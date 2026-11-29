@@ -7,3 +7,5 @@ dist/
 *.db
 out/
 .godot/
+.claude/model-route.off
+.claude/settings.local.json

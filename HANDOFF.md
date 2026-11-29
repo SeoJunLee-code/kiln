@@ -2,7 +2,16 @@
 
 갱신: 2026-11-28 (클라우드 세션 2: 규칙을 선택형 부품으로, 빌드에서 설명문 제거, `diff`·`--before` 통합, `body step=H` 계단, 원 충돌 `round` — 바로 아래 절. 그 앞에 클라우드 세션: 봉인 명세 6개, Godot 분석, 규칙 부품·3D 겹층·경사로·감쇠·`drive`, `apply`·`diff`·`--watch`, `solve --budget` — 바로 아래 절. 그 앞에 22차: 낡은 문서 정리, 코드 변경 없음. H2·H3 각 9회 끝, 판정 대기. 남은 실행은 H1. 그 앞에 21차: 비교 준비 — 격리되는 실행 명령, `agentcost`의 시간 분리, Gem Vault 화면 합격 검사, Godot 에이전트 도구 조사, H2·H3 명세. 전부 `proof/compare/`. 그 앞에 계획 변경, 문서만: 비교 실험을 Lite 남은 일보다 먼저 하고 승리 조건을 게이트에 더했다 — "다음 일" 맨 위. 그 앞에 20차: C의 (6) UI — `button`·`pin`, 입력 줄 `TICK NAME tap`. 같은 세션에서 (7)의 첫 측정만 했다: 틱당 할당 5~11KB, `bench/alloc.ts`, 아래 "다음 일"의 (7). 그 앞에 19차: C의 (5) 오디오 `sound`와 부품 `web/audio.ts`. 그 앞에 18차: C의 (4) 게임패드. 그 앞에 17차: C의 넷째 덩어리 — 레벨 간 상태 `tally`·`keep`. 그 앞에 16차: C의 둘째·셋째 덩어리 — `build`가 엔진 파일을 줄여 싣는다(`src/squeeze.ts`, 2D Lite 93,775 → 61,108바이트, 예산을 72,000으로 조였다), 스프라이트 애니메이션 `anim`. 그 앞에 15차: C의 첫 행 — 타일 문자별 색·이미지 `tiles paint=`, `#` 값 처리와 경고 K317~K319. 그 앞에 14차: 같은 명세를 Godot+에이전트로 만들고 Kiln으로 다시 실행해 비용을 비교했다 — `proof/lite/COMPARE.md`. 그 앞에 13차: Lite 증명 게임의 프레임 속도를 이 PC에서 규칙대로 쟀다 — `bench/frames.ts`, `proof/lite/FPS.md`. 그 앞에 12차: 헤드리스에서 장면이 `load`에서 끝나고 `--follow`로 다음 장면까지 간다. 입력 파일의 `expect`로 한 장면을 여러 번 검사한다. 그 앞에 11차: `solve`가 벽을 돌아가는 경로 거리를 쓰고 `count NAME == 0`을 지킨다. 그 앞에 10차: 실제 에이전트가 Lite 증명 게임을 끝까지 만들었고 비용을 기록했다. 그 앞에 9차: 에디션 선을 코드에 그었다 — `check`의 축별 에디션 판정, `--edition` 상한, `build`의 부품 선별과 바이트 예산. 그 앞에 8차 강체 규모 측정)
 
-## 2026-11-29 로컬 세션: `solve`가 레벨을 읽는다 (가장 최근. 먼저 읽을 것)
+## 2026-11-29 로컬 세션: 모델 분담 훅, 언어 판단, 이동체 프로파일 (가장 최근. 먼저 읽을 것)
+
+- **모델 분담**: 코어·물리·렌더링은 Fable, 에디터 UI·파일 I/O·플랫폼·테스트는 Opus만 고친다. 훅이 강제하고 막힌 변경은 "모델 작업 대기열"로 넘긴다. 자세한 것은 "작업 규칙" 절.
+- **언어 판단**: 지금은 TypeScript(엔진 전부) + Rust(Rapier WASM, 물리 솔버) + WGSL/GLSL(셰이더)이다. 측정 없이 언어를 늘리지 않는다. 늘린다면 Rust→WASM 한 가지만, 병목으로 확인된 한 모듈만, TS 구현을 폴백과 해시 비교 기준으로 남기는 방식이다. Zig·Odin은 학습 데이터·생태계가 작고, C++는 빌드가 무겁고, Mojo는 WASM·게임용이 아니다. 강체 1000개는 시간의 77%가 이미 Rust 솔버 안이라 언어 교체로 얻을 것이 적다(`bench/PHYSICS.md`).
+- **이동체 프로파일**(측정만, 코드 변경 없음): 이동체 1만 + 블록 5000 장면을 공식 벤치로 재니 12.4ms/틱으로 60Hz에 들었다(`bench/PERF.md` 11-26 기록은 31.5ms, 탈락). 단독 실행은 6.9ms. 최종 해시(`c6d8cc25` 등)가 기록과 같으니 결과는 그대로이고 그 뒤 최적화로 빨라진 것이다. 5000+1000은 11.8 → 3.6ms.
+  - `node --cpu-prof` 자체 시간: `step`(sim.ts:448) 41.6%, `blockers`(236) 17.7%, `take`(279) 8.5%, `solidIndex`(208) 4.5%, GC 2.1%. 충돌 검사는 이미 격자와 블록 색인 캐시를 써서 알고리즘상 뻔한 낭비는 없다. 다음 단계는 이 안쪽 루프를 다듬거나 Rust/WASM이지만, 60Hz 안이라 지금은 근거가 없다.
+  - **수치는 잠정**이다. 다른 세션이 비용 측정을 돌리던 중이라 PC가 조용하지 않았다(정수 기준 작업 81 → 98ms, 10만 `fall`은 기록 54.9보다 느린 117.5ms). 그래서 `PERF.md`·`CROWD.md`는 갱신하지 않았다.
+- **다음 일**: PC가 조용할 때 `node bench/perf.ts --write`, `node bench/crowd.ts --write`로 표를 갱신하고, 10만 `fall`이 실제 병목인지 다시 잰다. `sim.ts`를 고쳐야 하면 Fable 몫이다(2026-11-29 기준 Fable 주간 한도 94%, 11-30 리셋 뒤).
+
+## 2026-11-29 로컬 세션: `solve`가 레벨을 읽는다 (그 앞)
 
 브랜치 `solve/ground-field`, PR SeoJunLee-code/kiln#4. 전체 기록과 측정 표는 `docs/SOLVE-2026-11-29.md`. 게임 실행은 하나도 바뀌지 않았다(`examples/HASHES` 그대로). 바뀐 파일: `src/solve.ts`, `src/commands.ts`, `src/run.ts`, `tests/solveway.test.ts`(9개), `tests/cases.test.ts`.
 
@@ -172,6 +181,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 - 덩어리마다 `npm test`, `node scripts/hashes.ts --check`, `node scripts/images.ts`를 돌리고, 커밋·push한 뒤 CI 세 개(`ci`, `images`, `demo`)가 초록인지 본다.
 - 기준 이미지를 바꿔야 하면 `images` 워크플로의 아티팩트(`gh run download <id> -n images`)를 받아 `tests/images/`에 넣는다. 이 PC에서 만든 이미지를 기준으로 쓰지 않는다.
 - 사용자 지시(2026-11-26): 멈추지 말고 진행하고, 5시간 한도 98%에서만 멈춘다. 95% 근처에서는 새 덩어리를 시작하지 않는다. `mcp__ccd_session_mgmt__get_usage`로 확인한다.
+- 모델 분담(사용자 지시 2026-11-29, 훅으로 강제): 코어 아키텍처·물리·렌더링 파이프라인은 Fable, 에디터 UI·파일 I/O·플랫폼 바인딩·테스트는 Opus만 고친다. 파일별 배정은 `.claude/model-routes.json`, 검사는 `.claude/hooks/model-route.cjs`(Edit/Write/Bash 쓰기 전에 트랜스크립트의 마지막 모델을 본다). 두 목록에 없는 파일(docs, examples, bench 등)은 아무 모델이나 고친다. 막힌 변경은 버리지 않는다: 훅이 이 문서 맨 위 "모델 작업 대기열"에 담당 모델 이름으로 한 줄을 넣고 원래 도구 호출을 `.claude/handoff/<id>.json`에 저장한다. 막힌 모델은 그 줄의 "이유:"를 채우고, 담당 모델은 세션을 시작할 때 SessionStart 훅이 보여 주는 자기 줄을 먼저 처리한 뒤 줄과 제안 파일을 지운다. 새 파일을 `src/`·`web/`에 만들면 `node .claude/hooks/model-route.cjs --check`가 실패하니 목록에 넣는다. 잠시 끄려면 `.claude/model-route.off`를 만든다(커밋 안 됨).
 - 여러 줄 코드를 셸 heredoc 안의 파이썬으로 고치면 `\n` 이스케이프가 깨진다. 파일은 Write/Edit 도구로 쓴다.
 
 ## 현재 상태
