@@ -47,14 +47,19 @@ export interface Player {
 export async function openPlayer(sceneFile: string, options: LookOptions = {}): Promise<Player> {
   const server = await serve(sceneFile, options.inputFile, 0);
   const browser = options.browser ?? await launch({ args: GPU_SWITCHES });
+  let opened: { close(): Promise<void> } | undefined;
+  // A borrowed browser stays open, but the page goes: a caller taking many pictures with one
+  // browser (scripts/images.ts, scripts/autojudge.ts) used to leave a live player tab per picture.
   const close = async (): Promise<void> => {
-    if (!options.browser) await browser.close();
+    if (options.browser) await opened?.close();
+    else await browser.close();
     server.close();
   };
   try {
     // Pictures come from a texture, so WebGPU is not asked to show anything unless the caller wants that.
     const url = `http://127.0.0.1:${server.port}/?paused${options.onscreen ? '' : '&offscreen'}${options.query ? `&${options.query}` : ''}`;
     const page = await browser.open(url, { width: options.width ?? 960, height: options.height ?? 600 });
+    opened = page;
     const state = await page.eval<{ error: string; ready: boolean }>(`new Promise((done) => {
       const started = Date.now();
       const poll = () => {
