@@ -136,7 +136,7 @@ export async function kilnFrames(game: string, out: string, engine = REPO): Prom
       for (const tick of ticksFor(has ? lastTickOf(readFileSync(input, 'utf8')) : 0)) {
         const file = `${scene.replace(/\.kiln$/, '')}@${tick}.png`
         try {
-          const seen = await look(join(game, scene), { tick, inputFile: has ? input : undefined, browser })
+          const seen = await look(join(game, scene), { tick, inputFile: has ? input : undefined, browser, closePage: true })
           writeFileSync(join(out, file), seen.png)
           frames.push({ file, what: `scene \`${scene}\` at tick ${seen.tick}${has ? ', replaying the input its agent saved' : ', untouched'}${seen.errors.length ? `; the page reported: ${seen.errors[0]}` : ''}` })
         } catch (e) {

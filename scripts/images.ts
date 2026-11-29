@@ -45,7 +45,7 @@ let failed = 0;
 try {
   for (const [scene, tick, renderer, own] of CASES) {
     const file = join(ROOT, 'examples', `${scene}.kiln`), name = `${scene}@${tick}.png`;
-    const seen = await look(file, { tick, inputFile: join(ROOT, 'examples', `${scene}.input`), browser, query: renderer && `renderer=${renderer}` });
+    const seen = await look(file, { tick, inputFile: join(ROOT, 'examples', `${scene}.input`), browser, closePage: true, query: renderer && `renderer=${renderer}` });
     const drawn = renderer === 'webgpu' ? name.replace('.png', '.webgpu.png') : name, ref = join(REFERENCES, own ? drawn : name);
     const writes = write && (own || renderer !== 'webgpu');
     writeFileSync(join(ACTUAL, drawn), seen.png);
