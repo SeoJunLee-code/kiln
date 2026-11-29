@@ -143,7 +143,9 @@ test('solve: 2D walls made of boxes, no map: the way goes round them, and to the
 });
 
 test('solve: a 2D jumper with no map is not held back for jumping above everything', async () => {
-  // The grid is laid over what the scene holds; one who jumps is above the highest of it.
+  // The grid is laid over what the scene holds; one who jumps is above the highest of it, and
+  // is put in the edge cell. Not a door: it guards the map-less grid itself, which took this
+  // scene from 214 states to 4,333 before the edge cell (the solve before the grid passes too).
   const s = await command('solve', { file: fileURLToPath(new URL('../examples/lift.kiln', import.meta.url)) });
   assert.equal(s.code, 0, s.text);
   assert.ok(Number(/states=(\d+)/.exec(s.text)![1]) < 1_000, s.text);
