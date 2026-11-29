@@ -60,7 +60,26 @@ const GOALS = ['reach', 'gone', 'event'];
  *   physicsCache  bytes of physics snapshots to keep (physics scenes only)
  *   scripts  the text of the scene's `use` files: an action they name ('a', 'b') is tried too
  */
-export function solve(sceneText: string, opts: { file?: string; mods?: Mods; stepTicks?: number; maxStates?: number; physicsCache?: number; scripts?: string; budgetMs?: number } = {}): SolveResult {
+export interface SolveOptions { file?: string; mods?: Mods; stepTicks?: number; maxStates?: number; physicsCache?: number; scripts?: string; budgetMs?: number }
+export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
+  // A body the keys push has inertia: it cannot change its course every few ticks, and a search
+  // that tries to makes a great many states that differ by nothing a player could do. So such a
+  // scene is searched with long holds first, and with shorter ones only if that finds nothing.
+  if (opts.stepTicks || !parseScene(sceneText, opts.file).world.query('drive').length) return search(sceneText, opts);
+  const holds = [20, 10, 5], share = [0.25, 0.25, 0.5];
+  let last: SolveResult | null = null, states = 0;
+  for (let i = 0; i < holds.length; i++) {
+    const r = search(sceneText, { ...opts, stepTicks: holds[i], budgetMs: opts.budgetMs && opts.budgetMs * share[i] });
+    states += r.states;
+    if (r.ok) return { ...r, states };
+    // Nothing to look for, or an end that is not a matter of how the keys are held.
+    if (!r.input && !r.states) return r;
+    last = r;
+  }
+  return { ...last!, states, note: last!.note.replace(/gave up after \d+ s \(\d+ states;/, `gave up after ${Math.round((opts.budgetMs ?? 0) / 1000)} s (${states} states, holding keys for 20, 10 and 5 ticks;`) };
+}
+
+function search(sceneText: string, opts: SolveOptions): SolveResult {
   const { world, expects: raw } = parseScene(sceneText, opts.file);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const parsed = parseExpects(raw, world, opts.file);
@@ -135,18 +154,53 @@ export function solve(sceneText: string, opts: { file?: string; mods?: Mods; ste
     }
     return m;
   };
-  // Distance along the way round the walls, for 2D scenes with tiles. A straight line points
-  // through walls, and through a door that is still closed. The grid takes the first map's cell
-  // size and covers every map that sits on it (rooms side by side); walls are their solid tiles
-  // plus every solid thing that cannot move. Gravity is not looked at: a way through the air
-  // counts, so for a jumping game this is still closer to the truth than the straight line, no
-  // more. The field for a cell is found once per set of walls (a removed door changes the set).
-  const maps = ground ? [] : world.query('tiles', 'pos').filter((id) => world.get(id, 'tiles')!.plane === 'xy');
-  const grid = !maps.length ? null : (() => {
+  // Distance along the way round the walls. A straight line points through walls, and through a
+  // door that is still closed. The grid lies on the plane the steered things walk on: x and y,
+  // or x and z for a 3D scene (a floor plan). With tile maps it takes the first map's cell size
+  // and covers every map that sits on it (rooms side by side); walls are their solid tiles plus
+  // every solid thing that cannot move. A 3D scene with no map gets a grid of half units over
+  // everything that has a place. Gravity is not looked at: a way through the air counts, so for
+  // a jumping game this is still closer to the truth than the straight line, no more. The field
+  // for a cell is found once per set of walls (a removed door changes the set).
+  const V = ground ? 'z' : 'y', VS = ground ? 'd' : 'h';
+  const maps = world.query('tiles', 'pos').filter((id) => world.get(id, 'tiles')!.plane === (ground ? 'xz' : 'xy'));
+  // In 3D a solid is a wall only where it stands in a body's way: the floor under the feet is
+  // not one, nor a ledge a body steps up. One who jumps is stopped only by what is as tall as it.
+  const steered = [...world.query('ctrl', 'pos', 'box'), ...world.query('drive', 'pos', 'box')];
+  const span = !ground || !steered.length ? null : (() => {
+    let top = -Infinity, feet = Infinity;
+    for (const id of steered) {
+      const p = world.get(id, 'pos')!, b = world.get(id, 'box')!, up = (world.get(id, 'body')?.step as number | undefined) ?? 0;
+      const lo = p.y as number, hi = lo + (b.h as number);
+      // y grows the way gravity pulls; with gravity the other way the feet are at the small end.
+      if (world.gy >= 0) { top = Math.max(top, lo); feet = Math.min(feet, jumper ? lo + 1 : hi - up); }
+      else { top = Math.max(top, jumper ? hi - 1 : lo + up); feet = Math.min(feet, hi); }
+    }
+    return { lo: top, hi: feet };
+  })();
+  // A ball the keys push meets a turned solid as the ramp it is; the grid cannot tell where that lets it through.
+  const rolled = world.query('drive').length > 0;
+  const laid = (() => {
+    if (!maps.length) {
+      if (!ground) return null;
+      const all = world.query('pos', 'box');
+      if (!all.length) return null;
+      const size = 32768;
+      let x0 = Infinity, v0 = Infinity, x1 = -Infinity, v1 = -Infinity;
+      for (const id of all) {
+        const p = world.get(id, 'pos')!, b = world.get(id, 'box')!;
+        x0 = Math.min(x0, p.x as number); x1 = Math.max(x1, (p.x as number) + (b.w as number));
+        v0 = Math.min(v0, p[V] as number); v1 = Math.max(v1, (p[V] as number) + (b[VS] as number));
+      }
+      x0 = Math.floor(x0 / size) * size; v0 = Math.floor(v0 / size) * size;
+      const w = Math.ceil((x1 - x0) / size), h = Math.ceil((v1 - v0) / size);
+      if (w < 1 || h < 1 || w * h > 1 << 18) return null;
+      return { x: x0, y: v0, size, walls: new Uint8Array(w * h), w, h, exact: false };
+    }
     const size = world.get(maps[0], 'tiles')!.size as number, p0 = world.get(maps[0], 'pos')!;
     const on = maps.map((id) => {
       const tl = world.get(id, 'tiles')!, p = world.get(id, 'pos')!;
-      return { c: ((p.x as number) - (p0.x as number)) / size, r: ((p.y as number) - (p0.y as number)) / size, rows: tileRows(tl), solid: tl.solid as string, fits: tl.size === size };
+      return { c: ((p.x as number) - (p0.x as number)) / size, r: ((p[V] as number) - (p0[V] as number)) / size, rows: tileRows(tl), solid: tl.solid as string, fits: tl.size === size };
     }).filter((m) => m.fits && Number.isInteger(m.c) && Number.isInteger(m.r));
     const c0 = Math.min(...on.map((m) => m.c)), r0 = Math.min(...on.map((m) => m.r));
     const w = Math.max(...on.map((m) => m.c + Math.max(...m.rows.map((r) => r.length)))) - c0;
@@ -155,16 +209,58 @@ export function solve(sceneText: string, opts: { file?: string; mods?: Mods; ste
     if (w * h > 1 << 18) return null;
     const walls = new Uint8Array(w * h);
     for (const m of on) m.rows.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (m.solid.includes(row[c])) walls[(m.r - r0 + r) * w + m.c - c0 + c] = 1; });
-    return { x: (p0.x as number) + c0 * size, y: (p0.y as number) + r0 * size, size, walls, w, h };
+    return { x: (p0.x as number) + c0 * size, y: (p0[V] as number) + r0 * size, size, walls, w, h, exact: true };
+  })();
+  // Under gravity a way has to have ground under it: where no solid that stays put lies below
+  // the feet there is nothing to walk on, and the shortest way round a wall is often off the edge.
+  const grid = (() => {
+    if (!laid || !span || !world.gy || !steered.some((id) => world.has(id, 'body') || world.has(id, 'drive'))) return laid;
+    const floors = world.query('solid', 'pos', 'box').filter((id) => {
+      if (world.has(id, 'push') || world.has(id, 'vel') || world.has(id, 'tiles')) return false;
+      const y = world.get(id, 'pos')!.y as number, h = world.get(id, 'box')!.h as number;
+      // A ball goes where its ramps take it, up or down: for it whatever is not a wall is ground.
+      if (rolled) return world.has(id, 'rot') || world.has(id, 'quat') || !(y < span.hi && y + h > span.lo);
+      return world.gy > 0 ? y >= span.hi : y + h <= span.lo;
+    });
+    if (!floors.length) return laid;
+    const ground = new Uint8Array(laid.w * laid.h);
+    for (const id of floors) {
+      const p = world.get(id, 'pos')!, b = world.get(id, 'box')!, half = laid.size >> 1;
+      const c0 = Math.max(0, Math.ceil(((p.x as number) - laid.x - half) / laid.size)), c1 = Math.min(laid.w - 1, Math.floor(((p.x as number) + (b.w as number) - laid.x - half) / laid.size));
+      const r0 = Math.max(0, Math.ceil(((p[V] as number) - laid.y - half) / laid.size)), r1 = Math.min(laid.h - 1, Math.floor(((p[V] as number) + (b[VS] as number) - laid.y - half) / laid.size));
+      for (let r = r0; r <= r1; r++) ground.fill(1, r * laid.w + c0, r * laid.w + c1 + 1);
+    }
+    for (let c = 0; c < ground.length; c++) if (!ground[c]) laid.walls[c] = 1;
+    return laid;
   })();
   const fields = new Map<string, Int32Array | null>();
   const cellOf = (w: World, id: number): number => {
     const p = w.get(id, 'pos'), b = w.get(id, 'box');
     if (!grid || !p || !b) return -1;
-    const cx = Math.floor(((p.x as number) + ((b.w as number) >> 1) - grid.x) / grid.size), cy = Math.floor(((p.y as number) + ((b.h as number) >> 1) - grid.y) / grid.size);
+    const cx = Math.floor(((p.x as number) + ((b.w as number) >> 1) - grid.x) / grid.size), cy = Math.floor(((p[V] as number) + ((b[VS] as number) >> 1) - grid.y) / grid.size);
     return cx < 0 || cy < 0 || cx >= grid.w || cy >= grid.h ? -1 : cy * grid.w + cx;
   };
-  const fixed = (w: World): number[] => w.query('solid', 'pos', 'box').filter((id) => !w.has(id, 'push') && !w.has(id, 'vel') && !w.has(id, 'tiles'));
+  /** Mark the cells a solid fills: the one under its middle, and each it covers half of (a quarter on the finer grid of a scene with no map). */
+  const cover = (w: World, id: number, into: Uint8Array): void => {
+    if (!grid) return;
+    const mid = cellOf(w, id);
+    if (mid >= 0) into[mid] = 1;
+    const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, part = grid.size >> (grid.exact ? 1 : 2);
+    const ax = (p.x as number) - grid.x, av = (p[V] as number) - grid.y, bw = b.w as number, bv = b[VS] as number;
+    const c0 = Math.max(0, Math.floor(ax / grid.size)), c1 = Math.min(grid.w - 1, Math.floor((ax + bw - 1) / grid.size));
+    const r0 = Math.max(0, Math.floor(av / grid.size)), r1 = Math.min(grid.h - 1, Math.floor((av + bv - 1) / grid.size));
+    for (let r = r0; r <= r1; r++) {
+      if (Math.min(av + bv, (r + 1) * grid.size) - Math.max(av, r * grid.size) < Math.min(part, bv)) continue;
+      for (let c = c0; c <= c1; c++) if (Math.min(ax + bw, (c + 1) * grid.size) - Math.max(ax, c * grid.size) >= Math.min(part, bw)) into[r * grid.w + c] = 1;
+    }
+  };
+  const fixed = (w: World): number[] => w.query('solid', 'pos', 'box').filter((id) => {
+    if (w.has(id, 'push') || w.has(id, 'vel') || w.has(id, 'tiles')) return false;
+    if (!span) return true;
+    if (rolled && (w.has(id, 'rot') || w.has(id, 'quat'))) return false;
+    const y = w.get(id, 'pos')!.y as number;
+    return y < span.hi && y + (w.get(id, 'box')!.h as number) > span.lo;
+  });
   /** Steps from every cell to the cell of `to`; null when `to` is walled in or off the map. */
   const field = (w: World, to: number, walls: number[], sig: string): Int32Array | null => {
     const start = cellOf(w, to);
@@ -173,7 +269,9 @@ export function solve(sceneText: string, opts: { file?: string; mods?: Mods; ste
     const had = fields.get(k);
     if (had !== undefined) return had;
     const blocked = grid.walls.slice();
-    for (const id of walls) { const c = id === to ? -1 : cellOf(w, id); if (c >= 0) blocked[c] = 1; }
+    for (const id of walls) if (id !== to) cover(w, id, blocked);
+    // What stands on a wall's cell without being one (a gem on a ledge) is still a place to get to.
+    if (!grid.exact) blocked[start] = 0;
     let out: Int32Array | null = null;
     if (!blocked[start]) {
       out = new Int32Array(grid.w * grid.h).fill(-1);
@@ -191,50 +289,118 @@ export function solve(sceneText: string, opts: { file?: string; mods?: Mods; ste
     fields.set(k, out);
     return out;
   };
-  // A goal with no way to it yet still pulls, but less than any goal that can be walked to.
-  const NO_WAY = 2 ** 27;
-  const walked = (w: World, ids: number[], others: number[]): number => {
-    if (!grid) return nearest(w, ids, others);
-    const walls = fixed(w), sig = walls.join(',');
-    let m = Infinity;
-    for (const i of ids) {
-      const f = field(w, i, walls, sig);
-      for (const o of others) {
-        if (i === o) continue;
-        const g = gap(w, i, o);
-        if (g === null) continue;
-        // The straight gap, plus the cells the walls add to the way: smooth where nothing is in
-        // the way, and right about which side of a wall is nearer.
-        const from = cellOf(w, i), at = cellOf(w, o), steps = f && at >= 0 ? f[at] : -1;
-        const direct = Math.abs((from % grid.w) - (at % grid.w)) + Math.abs(Math.floor(from / grid.w) - Math.floor(at / grid.w));
-        m = Math.min(m, Math.max(g, 0) + (steps < 0 ? NO_WAY : (steps - direct) * grid.size));
+
+  // What the scene's own lines say takes a wall away: a trigger whose action despawns something,
+  // itself or through the events it sets off (`when`, a tally's `then`). The search reads them
+  // so that a shut door pulls toward its key instead of toward the door.
+  const heard = new Map<string, string[]>();
+  const hears = (event: string, action: string): void => { if (event) heard.set(event, [...(heard.get(event) ?? []), action]); };
+  for (const id of world.query('when')) { const c = world.get(id, 'when')!; hears(c.event as string, c.action as string); }
+  for (const id of world.query('tally')) { const c = world.get(id, 'tally')!; if (c.then) hears(c.event as string, `emit:${c.then}`); }
+  const removes = (event: string, action: string): string[] => {
+    const refs: string[] = [], done = new Set<string>();
+    const hear = (ev: string): void => {
+      if (!ev || done.has(ev)) return;
+      done.add(ev);
+      for (const a of heard.get(ev) ?? []) act(a);
+    };
+    const act = (a: string): void => {
+      for (const part of a.split('+')) {
+        if (part.startsWith('despawn:')) refs.push(part.slice(8));
+        else if (part.startsWith('emit:')) hear(part.slice(5));
       }
+    };
+    act(action);
+    hear(event);
+    return refs;
+  };
+  const openers = world.query('trigger', 'pos', 'box')
+    .map((id) => { const t = world.get(id, 'trigger')!; return { id, refs: removes(t.event as string, t.action as string) }; })
+    .filter((o) => o.refs.length);
+
+  // A goal with no way to it yet still pulls, but less than any goal that can be walked to. One
+  // whose way a trigger would open pulls toward that trigger, between the two.
+  const NO_WAY = 2 ** 27, OPENS = 2 ** 26, LEVEL = 2 ** 24;
+  /** From `i` to the nearest of `others`. `shut` is filled with those of them no way leads to. */
+  const toward = (w: World, i: number, others: number[], walls: number[], level: number, chain: number[], shut?: number[]): number => {
+    const f = field(w, i, walls, walls.join(','));
+    const from = cellOf(w, i), closed: number[] = [];
+    let m = Infinity;
+    for (const o of others) {
+      if (i === o) continue;
+      const g = gap(w, i, o);
+      if (g === null) continue;
+      // The straight gap, plus the cells the walls add to the way: smooth where nothing is in
+      // the way, and right about which side of a wall is nearer.
+      const at = cellOf(w, o);
+      let steps = f && at >= 0 ? f[at] : -1;
+      // On the finer grid a body beside a wall, or at the edge of its floor, can have its middle in a cell that is not part of the way: the cell next to it will do.
+      if (steps < 0 && f && at >= 0 && !grid!.exact) for (const nb of [at - 1, at + 1, at - grid!.w, at + grid!.w]) if (f[nb] >= 0 && (steps < 0 || f[nb] + 1 < steps)) steps = f[nb] + 1;
+      if (steps < 0) { closed.push(o); m = Math.min(m, Math.max(g, 0) + NO_WAY); continue; }
+      const direct = Math.abs((from % grid!.w) - (at % grid!.w)) + Math.abs(Math.floor(from / grid!.w) - Math.floor(at / grid!.w));
+      m = Math.min(m, Math.max(g, 0) + Math.max(0, steps - direct) * grid!.size);
     }
+    if (m < NO_WAY || !closed.length) return m;
+    shut?.push(i);
+    if (level >= 3) return m;
+    const live = openers.filter((op) => w.names[op.id] != null && !chain.includes(op.id) && op.id !== i);
+    const doors = (ops: typeof openers): Set<number> => {
+      const out = new Set<number>();
+      for (const op of ops) for (const r of op.refs) for (const id of w.match(r)) if (walls.includes(id)) out.add(id);
+      return out;
+    };
+    const opens = (ops: typeof openers): boolean => {
+      const gone = doors(ops);
+      if (!gone.size) return false;
+      const rest = walls.filter((id) => !gone.has(id)), f2 = field(w, i, rest, rest.join(','));
+      return !!f2 && closed.some((o) => { const at = cellOf(w, o); return at >= 0 && f2[at] >= 0; });
+    };
+    let keys = live.filter((op) => opens([op]));
+    // Two doors in a row: no one key is enough, all of them together are.
+    if (!keys.length && live.length > 1 && opens(live)) keys = live.filter((op) => doors([op]).size);
+    let best = Infinity;
+    for (const op of keys) best = Math.min(best, toward(w, op.id, w.match(w.get(op.id, 'trigger')!.target as string), walls, level + 1, [...chain, op.id]));
+    if (best >= NO_WAY) return m;
+    return best >= OPENS ? best + LEVEL : OPENS + Math.min(best, LEVEL - 1);
+  };
+  const walked = (w: World, ids: number[], others: number[], shut?: number[]): number => {
+    if (!grid) return nearest(w, ids, others);
+    const walls = fixed(w);
+    let m = Infinity;
+    for (const i of ids) m = Math.min(m, toward(w, i, others, walls, 0, [], shut));
     return m;
+  };
+  /** Who has to meet whom for a goal: pairs of (those waited at, those who come). */
+  const meetings = (w: World, e: Expect): [number[], number[]][] => {
+    if (e.kind === 'reach') return [[w.match(e.b), w.match(e.a)]];
+    // gone: whoever the entity's own trigger waits for. event: the triggers that emit it.
+    const ids = e.kind === 'gone' ? w.match(e.a) : w.query('trigger').filter((id) => w.get(id, 'trigger')!.event === e.a);
+    return ids.filter((id) => w.has(id, 'trigger')).map((id) => [[id], w.match(w.get(id, 'trigger')!.target as string)]);
   };
   const heuristic = (n: Node): number => {
     let h = Infinity;
     for (const e of n.ex) {
       if (e.ok || !GOALS.includes(e.kind)) continue;
       let d = Infinity;
+      for (const [at, who] of meetings(n.w, e)) d = Math.min(d, walked(n.w, at, who));
       if (e.kind === 'reach') {
-        d = walked(n.w, n.w.match(e.b), n.w.match(e.a));
         // When the thing that has to arrive is not steered directly (a crate), getting the
         // steered entity next to it comes first; that is a much weaker pull than the goal itself.
         const ctrl = n.w.query('ctrl'), movers = n.w.match(e.a).filter((id) => !ctrl.includes(id));
         if (movers.length) { const c = walked(n.w, movers, ctrl); if (c !== Infinity) d = d * 16 + c; }
       }
-      else {
-        // gone: whoever the entity's own trigger waits for. event: the triggers that emit it.
-        const ids = e.kind === 'gone' ? n.w.match(e.a) : n.w.query('trigger').filter((id) => n.w.get(id, 'trigger')!.event === e.a);
-        for (const id of ids) {
-          const tr = n.w.get(id, 'trigger');
-          if (tr) d = Math.min(d, walked(n.w, [id], n.w.match(tr.target as string)));
-        }
-      }
       h = Math.min(h, d);
     }
     return h === Infinity ? 0 : h;
+  };
+  /** Said with a failure when the walls, not the search, are why: nothing in the scene opens a way to the goal. */
+  const walledIn = (w: World, e: Expect): string => {
+    if (!grid?.exact) return '';
+    const shut: number[] = [];
+    let d = Infinity;
+    for (const [at, who] of meetings(w, e)) d = Math.min(d, walked(w, at, who, shut));
+    if (d < NO_WAY || !shut.length) return '';
+    return `; the walls leave no way to ${[...new Set(shut.map((id) => w.names[id]))].slice(0, 3).join(', ')}, and no trigger in the scene takes one of them away`;
   };
   // Order: fewer open goals first, then nearer to one, then shorter inputs; ties by age.
   // All integers, so the search order (and the answer) is the same on every machine.
@@ -373,7 +539,7 @@ export function solve(sceneText: string, opts: { file?: string; mods?: Mods; ste
   if (!goal) {
     const open = best.ex.find((e) => GOALS.includes(e.kind) && !e.ok)!;
     const why = late ? `gave up after ${Math.round(opts.budgetMs! / 1000)} s (${seen.size} states; --budget SECONDS for longer, --step N for coarser moves)` : seen.size > maxStates ? `gave up after ${maxStates} states` : `no input reaches the goals by tick ${limit}`;
-    return { ...fail(`${why}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}`, best.w.tick, seen.size), input: script(best) };
+    return { ...fail(`${why}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}${walledIn(best.w, open)}`, best.w.tick, seen.size), input: script(best) };
   }
 
   return { ok: true, input: script(goal), tick: goal.w.tick, states: seen.size, note: '', ...(physics ? { resimulated } : {}) };

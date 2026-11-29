@@ -89,8 +89,24 @@ export function view(w: World, plane: 'xy' | 'xz' = 'xy', maxW = 100, maxH = 50)
     x1 = Math.max(x1, Math.ceil(((p.x as number) + Math.max(...rows.map((r) => r.length)) * (t.size as number)) / ONE));
     y1 = Math.max(y1, Math.ceil(((p[V] as number) + rows.length * (t.size as number)) / ONE));
   }
+  // A zone much larger than the level (a pit under everything that catches what falls) would
+  // fill the picture and push the level out of it: it is drawn where it shows, and does not
+  // set the frame. It does when it is under three times the rest, or when there is nothing else.
+  const zone = (id: number): boolean => w.has(id, 'trigger') && !w.has(id, 'solid');
+  let fw = 0, fh = 0;
+  if (items.some((id) => !zone(id)) || maps.length) {
+    let a0 = x0, b0 = y0, a1 = x1, b1 = y1;
+    for (const id of items) {
+      if (zone(id)) continue;
+      const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+      a0 = Math.min(a0, p.x as number / ONE); b0 = Math.min(b0, p[V] as number / ONE);
+      a1 = Math.max(a1, ((p.x as number) + (b.w as number)) / ONE); b1 = Math.max(b1, ((p[V] as number) + (b[H] as number)) / ONE);
+    }
+    fw = Math.max(a1 - a0, 8) * ONE * 3; fh = Math.max(b1 - b0, 8) * ONE * 3;
+  }
   for (const id of items) {
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+    if (fw && zone(id) && ((b.w as number) > fw || (b[H] as number) > fh)) continue;
     x0 = Math.min(x0, Math.floor((p.x as number) / ONE));
     y0 = Math.min(y0, Math.floor((p[V] as number) / ONE));
     x1 = Math.max(x1, Math.ceil(((p.x as number) + (b.w as number)) / ONE));

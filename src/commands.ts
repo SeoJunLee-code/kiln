@@ -259,7 +259,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         // Show where the furthest attempt ended, so the level can be fixed without guessing.
         if (s.input) {
           const far = run(text, { input: s.input, file, mods, ticks: s.tick - parseScene(text, file).world.tick });
-          out.push(`furthest attempt, tick ${s.tick}:`, view(far.world).trimEnd());
+          // A 3D scene walked on x and z is shown from above: from the side it is one line.
+          const above = far.world.query('ctrl').some((id) => far.world.get(id, 'ctrl')!.plane === 'xz') || far.world.query('drive').some((id) => far.world.get(id, 'drive')!.plane !== 'xy');
+          out.push(`furthest attempt, tick ${s.tick}${above ? ', from above' : ''}:`, view(far.world, above ? 'xz' : 'xy').trimEnd());
           if (a.out) writeFileSync(a.out, s.input);
         }
         out.push(`fail tick=${s.tick} states=${s.states}${a.out && s.input ? ` wrote=${a.out} (furthest attempt, not a solution)` : ''}`);
@@ -313,9 +315,13 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const path = [basename(file)];
     // A run depends only on the scene, its input and what was kept: the same load twice is a circle.
     const seen = new Map<string, number>();
+    let round = '';
     while (a.follow && r.load !== undefined && r.ok) {
       if (a.scene !== undefined) return out.push('E K002 follow needs a scene file, not scene text'), done(2);
       const state = JSON.stringify([r.load, r.kept]), first = seen.get(state);
+      // A game that starts again from its ending has been played through once it is back where it
+      // was: that is its end, not a fault. One scene loading itself is an input that does not move on.
+      if (first !== undefined && new Set(path.slice(first)).size > 1) { round = `round ${[...path.slice(first), r.load].join(' > ')}: back where it was, with the same input and kept state; followed once`; break; }
       if (first !== undefined) return out.push(`E K132 the game goes round for ever: ${[...path.slice(first), r.load].join(' > ')}, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load again; give it an input that moves on)`), done(2);
       if (path.length >= FOLLOW_MAX) return out.push(`E K132 still loading after ${FOLLOW_MAX} scenes: ${tally(path)}; last ${path.slice(-3).join(' > ')} (hint: a scene that loads itself with a kept value that always changes never ends)`), done(2);
       seen.set(state, path.length);
@@ -328,6 +334,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       report(r, next);
       path.push(basename(next));
     }
+    if (round) out.push(round);
     if (paths.length) out.push(...samples, ...(last ? [last] : []));
     if (a.events) for (const ev of r.world.events) out.push(`event ${ev.tick} ${ev.name} ${ev.a} ${ev.b}`.trimEnd());
     if (a.observe) out.push(observe(r.world).trimEnd());
