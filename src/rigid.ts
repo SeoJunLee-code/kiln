@@ -131,14 +131,14 @@ const out = new Float64Array(13), scratch = new Float64Array(13);
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map() };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), still: new Set() };
   }
-  const { world, kinds, maps, joints, seen } = link;
+  const { world, kinds, maps, joints, seen, still } = link;
 
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order.
   for (const [id, kind] of kinds) {
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id);
+      world.removeBody(id); kinds.delete(id); seen.delete(id); still.delete(id);
       // The backend let go of the joints that held it.
       for (const [owner, tie] of joints) if (owner === id || tie.to === id) joints.delete(owner);
     }
@@ -243,7 +243,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
  * is in its way, and returns how far it went.
  */
 export function advance(w: World, nudge: (id: number, a: number, want: number) => number): void {
-  const { world, kinds, seen } = w.link as Link;
+  const { world, kinds, seen, still } = w.link as Link;
   for (const [id, kind] of kinds) {
     if (kind !== 'kinematic') continue;
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
@@ -298,8 +298,14 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   }
 
   // The backend's result, rounded to fixed-point, becomes what the rest of the engine sees.
+  // A body asleep now and at the last read has not moved since (whatever moves it wakes it
+  // first), so its mirror already holds this and one question replaces four reads and the writing back.
   for (const [id, kind] of kinds) {
     if (kind !== 'dynamic') continue;
+    if (world.asleep(id)) {
+      if (still.has(id)) continue;
+      still.add(id);
+    } else still.delete(id);
     let out = seen.get(id);
     if (!out) seen.set(id, out = new Float64Array(13));
     world.read(id, out);

@@ -146,6 +146,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // them is the places sim.ts calls it from and the circle the 2D player draws: about 700 bytes.
 // Measured 69,248 (2D), 104,534 (3D), 72,785 (2D with particles and sound): 74,000 and 105,000.
 const BUDGET = { lite2d: 74_000, lite3d: 105_000, standard: 4_630_000 };
+// What a player waits for is the transfer, not the bytes on disk: a static host compresses each
+// file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
+// 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
+const GZIP = { lite2d: 26_000, lite3d: 39_000 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
@@ -208,6 +212,8 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const flat = built(game(['maze.kiln', 'platformer.kiln', 'hero.svg']), 'maze.kiln');
   assert.deepEqual([flat.parts, flat.web], [[], ['player.js']]);
   assert.ok(flat.engineBytes <= BUDGET.lite2d, `2D Lite engine is ${flat.engineBytes} bytes, budget ${BUDGET.lite2d}`);
+  assert.ok(flat.engineGzip > 0 && flat.engineGzip < flat.engineBytes / 2, `2D Lite transfer is ${flat.engineGzip} of ${flat.engineBytes} bytes`);
+  assert.ok(flat.engineGzip <= GZIP.lite2d, `2D Lite engine sends ${flat.engineGzip} bytes gzipped, budget ${GZIP.lite2d}`);
   // The player asks for its parts by the names a static host will have. inspect.js is the panel
   // of `play`: named here, never written into a build and never asked for by a built game.
   // nav.js, rules.js and netplay.js are asked for only by games that use them.
@@ -221,6 +227,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const solid = built(game(['arena3d.kiln', 'gem.obj']), 'arena3d.kiln');
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(solid.engineBytes <= BUDGET.lite3d, `3D Lite engine is ${solid.engineBytes} bytes, budget ${BUDGET.lite3d}`);
+  assert.ok(solid.engineGzip <= GZIP.lite3d, `3D Lite engine sends ${solid.engineGzip} bytes gzipped, budget ${GZIP.lite3d}`);
 
   const sparks = built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln');
   assert.ok(!sparks.written.includes('engine/web/particles.js'), 'no particles, no particle part');
@@ -245,4 +252,13 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const all = built(root('examples'), 'tumble3d.kiln');
   assert.deepEqual(all.parts, ['3d', 'audio', 'gltf', 'rapier', 'round', 'rules']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
+});
+
+test('build: a part named only in a script comment is not shipped; one named in code or a scene is', async () => {
+  const { usedParts } = await import('../src/build.ts');
+  assert.deepEqual(usedParts('cam.ts', `// one day: w.add(0, 'eye', {})\n/* 'sound' too */\nexport default (k) => {};\n`), []);
+  assert.deepEqual(usedParts('cam.ts', `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0 }));\n`), ['3d']);
+  assert.deepEqual(usedParts('cam.ts', `const s = "// 'nav' in a string is code";\nexport default (k) => {};\n`), ['nav']);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  sound coin.wav\n  timer 5\n`), ['audio', 'rules']);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  trigger door reset:here\n`), ['rules']);
 });

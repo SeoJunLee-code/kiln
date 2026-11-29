@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
 
@@ -64,6 +65,25 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  */
 const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/rules.ts': 'rules', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
 
+// The components that bring a part: a component line in a scene, or a quoted name in a script.
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['particles', 'particles'], ['rules', 'timer|when'], ['round', 'round']];
+const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
+const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
+
+/**
+ * The parts a scene or script names. A script is read without its comments (a name in a
+ * comment brought a whole renderer before), strings kept; a script that will not parse is
+ * read as written. A script that builds a name at run time is still missed.
+ */
+export function usedParts(file: string, text: string): string[] {
+  const script = file.endsWith('.ts');
+  let code = text;
+  if (script) try { code = squeeze(stripTypeScriptTypes(text)); } catch { /* `check` says what is wrong */ }
+  const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
+  if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
+  return found;
+}
+
 /**
  * Write a folder that any static web host can serve (the developer's side panel is hidden
  * unless `panel`): the player, the engine modules it
@@ -71,15 +91,16 @@ const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d'
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number } {
   const written: string[] = [];
-  let engineBytes = 0;
+  // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
+  let engineBytes = 0, engineGzip = 0;
   const put = (rel: string, data: string | Buffer): void => {
     const path = join(outDir, rel);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
     written.push(rel);
-    if (rel.startsWith('engine/')) engineBytes += Buffer.byteLength(data);
+    if (rel.startsWith('engine/')) { engineBytes += Buffer.byteLength(data); engineGzip += gzipSync(data, { level: 9 }).length; }
   };
 
   const gameDir = dirname(resolve(sceneFile));
@@ -97,13 +118,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     if (!statSync(path).isFile()) continue;
     if (!ASSETS.test(f)) { skipped.push(f); continue; }
     if (/\.(gltf|glb)$/i.test(f)) parts.add('gltf');
-    // `eye` as a component line in a scene, or as a quoted name in a script.
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]eye['"`]/ : /^\s+eye(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('3d');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]sound['"`]/ : /^\s+sound(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('audio');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]nav['"`]/ : /^\s+nav(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('nav');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]particles['"`]/ : /^\s+particles(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('particles');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`](timer|when)['"`]|reset:/ : /^\s+(timer|when)(\s|$)|reset:/m).test(readFileSync(path, 'utf8'))) parts.add('rules');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]round['"`]/ : /^\s+round(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('round');
+    if (/\.(kiln|ts)$/.test(f)) for (const p of usedParts(f, readFileSync(path, 'utf8'))) parts.add(p);
     if (f.endsWith('.kiln')) scenes.push(f);
     if (f.endsWith('.kiln') && /^world\b.*\splayers=([2-9]|[1-9]\d)\b/m.test(readFileSync(path, 'utf8'))) parts.add('net');
     if (f.endsWith('.ts')) put(`game/${f.replace(/\.ts$/, '.js')}`, toJs(readFileSync(path, 'utf8')));
@@ -143,5 +158,5 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   put('index.html', readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js'));
   put('config.json', JSON.stringify({ scene: basename(sceneFile), input: false, built: true, scenes, nav: parts.has('nav'), rules: parts.has('rules'), round: parts.has('round'), particles: parts.has('particles'), panel: !!opts.panel }));
   parts.delete('rigid'); // it is the backend's other half, not a part of its own
-  return { written, skipped, parts: [...parts].sort(), engineBytes };
+  return { written, skipped, parts: [...parts].sort(), engineBytes, engineGzip };
 }

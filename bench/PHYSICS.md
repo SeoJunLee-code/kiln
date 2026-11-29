@@ -7,7 +7,7 @@ median of 240 ticks (each column its own median). One thread, no rendering.
 Node v24, Rapier 0.21.0 (deterministic build), one laptop-class machine. One run; expect some noise.
 
 Measured at the machine's sustained speed, after six seconds of full load. A fixed loop of
-integer work took 81 ms when the process started, 248 ms before the first row and 239 ms
+integer work took 84 ms when the process started, 98 ms before the first row and 151 ms
 after the last: where the first is much lower, a game's first seconds run that much faster
 than these numbers, and where the last two differ, the rows are not comparable.
 
@@ -21,11 +21,11 @@ is then put in its new place, and a mover's sweep has to ask about the near ones
 
 | Rigid bodies | ms per tick | worst tick | solver | Kiln | Kiln's share | fits 60 Hz | written, ms per tick | final hash | written, final hash |
 |---|---|---|---|---|---|---|---|---|---|
-| 50 | 2.166 | 7.4 | 1.345 | 0.816 | 38% | yes | 2.956 | f722066f | 48f52bb8 |
-| 200 | 5.194 | 7.2 | 3.651 | 1.503 | 29% | yes | 4.837 | 0d2c11cb | a43bd460 |
-| 500 | 7.881 | 11.3 | 5.605 | 2.445 | 31% | yes | 11.118 | 72af9e79 | e7a6b8db |
-| 1000 | 23.730 | 31.5 | 18.378 | 5.438 | 23% | no | 26.528 | 028d1cfc | 24e727e1 |
-| 2000 | 45.247 | 59.0 | 36.482 | 8.707 | 19% | no | 53.644 | 6d5527f5 | 95506492 |
+| 50 | 0.908 | 4.0 | 0.522 | 0.338 | 37% | yes | 1.062 | f722066f | 48f52bb8 |
+| 200 | 2.335 | 6.4 | 1.612 | 0.694 | 30% | yes | 2.701 | 0d2c11cb | a43bd460 |
+| 500 | 4.680 | 7.3 | 3.323 | 1.286 | 27% | yes | 6.660 | 72af9e79 | e7a6b8db |
+| 1000 | 11.272 | 20.9 | 8.950 | 2.383 | 21% | yes | 12.981 | 028d1cfc | 24e727e1 |
+| 2000 | 28.991 | 38.6 | 23.756 | 5.210 | 18% | no | 35.555 | 6d5527f5 | 95506492 |
 
 ## Backend calls per tick
 
@@ -34,11 +34,27 @@ they measure (the tick is slower than above), so the times are upper bounds.
 
 | Rigid bodies | ms per tick, timed | read calls | read ms | cast calls | cast ms | touching calls | touching ms | moveKinematic calls | moveKinematic ms |
 |---|---|---|---|---|---|---|---|---|---|
-| 50 | 2.080 | 54.0 | 0.113 | 4.1 | 0.202 | 4.0 | 0.097 | 4.0 | 0.007 |
-| 200 | 4.851 | 206.9 | 0.260 | 10.4 | 0.480 | 4.0 | 0.095 | 4.0 | 0.005 |
-| 500 | 7.770 | 505.4 | 0.621 | 6.5 | 0.332 | 4.0 | 0.085 | 4.0 | 0.006 |
-| 1000 | 22.258 | 1011.5 | 1.267 | 12.9 | 0.677 | 4.0 | 0.157 | 4.0 | 0.007 |
-| 2000 | 45.136 | 2006.6 | 2.565 | 8.7 | 0.539 | 4.0 | 0.160 | 4.0 | 0.007 |
+| 50 | 0.781 | 50.8 | 0.046 | 4.1 | 0.077 | 4.0 | 0.038 | 4.0 | 0.003 |
+| 200 | 2.791 | 201.5 | 0.148 | 10.4 | 0.283 | 4.0 | 0.055 | 4.0 | 0.002 |
+| 500 | 4.866 | 410.9 | 0.303 | 6.5 | 0.207 | 4.0 | 0.050 | 4.0 | 0.003 |
+| 1000 | 14.581 | 1005.6 | 0.777 | 12.9 | 0.468 | 4.0 | 0.106 | 4.0 | 0.006 |
+| 2000 | 29.690 | 1998.8 | 1.614 | 8.7 | 0.358 | 4.0 | 0.117 | 4.0 | 0.004 |
+
+## At rest
+
+The same number of crates standing in one layer on a floor, nothing else moving: after
+300 ticks they sleep. Median of 240 ticks. "Kiln" is the tick less the solver's step;
+"reads skipped" is the share of body reads left out because the body was asleep then and at the read before.
+"Every body read" is the same scene with the skip turned off (each body read every tick, as
+before it existed); the run stops if the two end in different states.
+
+| Rigid bodies | ms per tick | solver | Kiln | reads skipped | every body read, ms per tick | every body read, Kiln | final hash |
+|---|---|---|---|---|---|---|---|
+| 50 | 0.096 | 0.042 | 0.055 | 100% | 0.130 | 0.096 | 05302e0b |
+| 200 | 0.291 | 0.109 | 0.182 | 100% | 0.447 | 0.343 | 9da4b252 |
+| 500 | 0.685 | 0.219 | 0.466 | 100% | 1.138 | 0.912 | cebf061a |
+| 1000 | 0.882 | 0.274 | 0.608 | 100% | 2.523 | 2.050 | 1b39186b |
+| 2000 | 2.340 | 0.643 | 1.697 | 100% | 4.827 | 3.973 | 130dcb9e |
 
 ## Saving and restoring
 
@@ -46,10 +62,10 @@ What `solve` pays to keep a search node's physics state and to go back to it.
 
 | Rigid bodies | snapshot, KiB | save, ms | restore, ms | snapshots in solve's 256 MiB |
 |---|---|---|---|---|
-| 50 | 133 | 1.11 | 2.69 | 1977 |
-| 200 | 493 | 1.03 | 1.61 | 531 |
-| 500 | 964 | 2.22 | 3.74 | 271 |
-| 1000 | 2573 | 6.16 | 7.50 | 101 |
-| 2000 | 5155 | 12.48 | 14.08 | 50 |
+| 50 | 133 | 0.66 | 1.56 | 1977 |
+| 200 | 493 | 0.54 | 0.79 | 531 |
+| 500 | 964 | 1.50 | 1.38 | 271 |
+| 1000 | 2573 | 2.80 | 5.92 | 101 |
+| 2000 | 5155 | 8.82 | 10.57 | 50 |
 
 The hash columns are there so that an optimisation which changes results cannot go unnoticed.
