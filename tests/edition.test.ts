@@ -253,3 +253,12 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual(all.parts, ['3d', 'audio', 'gltf', 'rapier', 'round', 'rules']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
+
+test('build: a part named only in a script comment is not shipped; one named in code or a scene is', async () => {
+  const { usedParts } = await import('../src/build.ts');
+  assert.deepEqual(usedParts('cam.ts', `// one day: w.add(0, 'eye', {})\n/* 'sound' too */\nexport default (k) => {};\n`), []);
+  assert.deepEqual(usedParts('cam.ts', `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0 }));\n`), ['3d']);
+  assert.deepEqual(usedParts('cam.ts', `const s = "// 'nav' in a string is code";\nexport default (k) => {};\n`), ['nav']);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  sound coin.wav\n  timer 5\n`), ['audio', 'rules']);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  trigger door reset:here\n`), ['rules']);
+});

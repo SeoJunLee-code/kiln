@@ -65,6 +65,25 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  */
 const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/rules.ts': 'rules', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
 
+// The components that bring a part: a component line in a scene, or a quoted name in a script.
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['particles', 'particles'], ['rules', 'timer|when'], ['round', 'round']];
+const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
+const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
+
+/**
+ * The parts a scene or script names. A script is read without its comments (a name in a
+ * comment brought a whole renderer before), strings kept; a script that will not parse is
+ * read as written. A script that builds a name at run time is still missed.
+ */
+export function usedParts(file: string, text: string): string[] {
+  const script = file.endsWith('.ts');
+  let code = text;
+  if (script) try { code = squeeze(stripTypeScriptTypes(text)); } catch { /* `check` says what is wrong */ }
+  const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
+  if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
+  return found;
+}
+
 /**
  * Write a folder that any static web host can serve (the developer's side panel is hidden
  * unless `panel`): the player, the engine modules it
@@ -99,13 +118,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     if (!statSync(path).isFile()) continue;
     if (!ASSETS.test(f)) { skipped.push(f); continue; }
     if (/\.(gltf|glb)$/i.test(f)) parts.add('gltf');
-    // `eye` as a component line in a scene, or as a quoted name in a script.
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]eye['"`]/ : /^\s+eye(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('3d');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]sound['"`]/ : /^\s+sound(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('audio');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]nav['"`]/ : /^\s+nav(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('nav');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]particles['"`]/ : /^\s+particles(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('particles');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`](timer|when)['"`]|reset:/ : /^\s+(timer|when)(\s|$)|reset:/m).test(readFileSync(path, 'utf8'))) parts.add('rules');
-    if (/\.(kiln|ts)$/.test(f) && (f.endsWith('.ts') ? /['"`]round['"`]/ : /^\s+round(\s|$)/m).test(readFileSync(path, 'utf8'))) parts.add('round');
+    if (/\.(kiln|ts)$/.test(f)) for (const p of usedParts(f, readFileSync(path, 'utf8'))) parts.add(p);
     if (f.endsWith('.kiln')) scenes.push(f);
     if (f.endsWith('.kiln') && /^world\b.*\splayers=([2-9]|[1-9]\d)\b/m.test(readFileSync(path, 'utf8'))) parts.add('net');
     if (f.endsWith('.ts')) put(`game/${f.replace(/\.ts$/, '.js')}`, toJs(readFileSync(path, 'utf8')));
