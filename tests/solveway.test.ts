@@ -1,0 +1,242 @@
+// `solve` knows the way in 3D as in 2D, and reads what the scene says opens a door: a search
+// that the straight line sent to a shut door for tens of thousands of states goes to the key.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { command } from '../src/commands.ts';
+
+async function solved(scene: string): Promise<number> {
+  const s = await command('solve', { scene });
+  assert.equal(s.code, 0, s.text);
+  const lines = s.text.trimEnd().split('\n');
+  const r = await command('test', { scene, input: lines.slice(0, -1).join('\n') + '\n' });
+  assert.equal(r.code, 0, r.text);
+  return Number(/states=(\d+)/.exec(lines[lines.length - 1])![1]);
+}
+
+// The exit is in a room whose only door is far from its key, and nearer in a straight line
+// than the key is.
+const ROOMS = `    ##############################
+    #@...........#...............#
+    #............#...............#
+    #............#.......g.......#
+    #............#...............#
+    #............#..##########...#
+    #............#..#........#...#
+    #............#..#...E....#...#
+    #............#..#........#...#
+    #............#..#........#...#
+    #............#..####D#####...#
+    #............#...............#
+    #............#############...#
+    #............................#
+    #.......g....................#
+    #............................#
+    #...k........................#
+    ##############################
+`;
+const flat = (key: string, more = ''): string => `world hz=60
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+prefab g
+  box 0.5 0.5
+  tag gem
+  trigger hero gem despawn-self
+prefab key
+  box 0.5 0.5
+  ${key}
+prefab door
+  box 1 1
+  solid
+prefab exit
+  box 0.8 0.8
+  trigger hero win
+${more}entity map
+  pos 0 0
+  tiles spawn=@:hero,k:key,D:door,E:exit,g:g
+${ROOMS}expect gone #gem by 6000
+expect event win by 6000
+`;
+const floorPlan = `world hz=60 gravity=0,30
+prefab hero
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 0 xz
+prefab g
+  box 0.5 0.5 0.5
+  tag gem
+  trigger hero gem despawn-self
+prefab key
+  box 0.5 0.5 0.5
+  trigger hero key despawn-self+despawn:door
+prefab door
+  box 1 1 1
+  solid
+prefab exit
+  box 0.8 1 0.8
+  trigger hero win
+entity floor
+  pos 0 0 0
+  box 30 1 18
+  solid
+entity map
+  pos 0 -1 0
+  tiles plane=xz spawn=@:hero,k:key,D:door,E:exit,g:g
+${ROOMS}expect gone #gem by 6000
+expect event win by 6000
+`;
+
+test('solve: a shut door pulls toward the key that opens it', async () => {
+  // 65,594 states before the search read the key's action.
+  const states = await solved(flat('trigger hero key despawn-self+despawn:door'));
+  assert.ok(states < 6_000, `states ${states}`);
+});
+
+test('solve: the key may open the door through a `when` line or a tally', async () => {
+  const byWhen = await solved(flat('trigger hero key despawn-self', 'entity rule\n  when key despawn:door\n'));
+  assert.ok(byWhen < 6_000, `when: states ${byWhen}`);
+  const byTally = await solved(flat('trigger hero key despawn-self', 'entity rule\n  tally key hit=1 then=open\n  when open despawn:door\n'));
+  assert.ok(byTally < 6_000, `tally: states ${byTally}`);
+});
+
+test('solve: a 3D floor plan is walked round its walls, the floor under the feet is not one', async () => {
+  // 79,277 states while distance in 3D was a straight line.
+  const states = await solved(floorPlan);
+  assert.ok(states < 6_000, `states ${states}`);
+});
+
+test('solve: a key behind another door: the search goes for the first key first', async () => {
+  const scene = `world hz=60
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+entity red
+  pos 1.2 5.2
+  box 0.5 0.5
+  trigger hero red despawn-self+despawn:reddoor
+entity blue
+  pos 19.2 5.2
+  box 0.5 0.5
+  trigger hero blue despawn-self+despawn:bluedoor
+entity reddoor
+  pos 12 5
+  box 1 1
+  solid
+entity bluedoor
+  pos 10 3
+  box 1 1
+  solid
+entity exit
+  pos 10.1 1.1
+  box 0.8 0.8
+  trigger hero win
+entity map
+  pos 0 0
+  tiles spawn=@:hero
+    #####################
+    #......#.....#......#
+    #......#.....#......#
+    #......###.###......#
+    #...........#.......#
+    #.........@.........#
+    #...........#.......#
+    #####################
+expect event win by 6000
+`;
+  // The exit's room opens with the blue key; the blue key's side opens with the red one.
+  const states = await solved(scene);
+  assert.ok(states < 8_000, `states ${states}`);
+});
+
+test('solve: 3D walls made of boxes, no map: the way goes round them', async () => {
+  const scene = `world hz=60 gravity=0,30
+entity hero
+  pos 1 -1 1
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 0 xz
+entity floor
+  pos 0 0 0
+  box 20 1 12
+  solid
+entity wall1
+  pos 6 -2 0
+  box 0.4 2 9
+  solid
+entity wall2
+  pos 12 -2 3
+  box 0.4 2 9
+  solid
+entity exit
+  pos 18 -1 1
+  box 1 1 1
+  trigger hero win
+entity pit
+  pos -5 5 -5
+  box 30 1 22
+  trigger hero fell
+expect event win by 3000
+expect never hero pit
+`;
+  const states = await solved(scene);
+  assert.ok(states < 1_500, `states ${states}`);
+});
+
+test('solve: when the walls are why, the failure says so; a door with a key is not that', async () => {
+  const shut = (extra: string): string => 'entity map\n  pos 0 0\n  tiles\n    #######\n    #..#..#\n    #######\n' +
+    'entity hero\n  pos 1.1 1.1\n  box 0.8 0.8\n  vel\n  ctrl 4\n' +
+    'entity gem\n  pos 5.2 1.2\n  box 0.5 0.5\n  trigger hero gem despawn-self\n' + extra +
+    'expect gone gem by 120\n';
+  const r = await command('solve', { scene: shut('') });
+  assert.equal(r.code, 1);
+  assert.match(r.text, /still open: gone gem by 120.*; the walls leave no way to gem, and no trigger in the scene takes one of them away/);
+  // A button could open it, which the search does not walk to: nothing is claimed about triggers then either way.
+  const far = await command('solve', { scene: shut('entity key\n  pos 2.2 1.2\n  box 0.3 0.3\n  trigger hero key despawn:nothing\n') });
+  assert.match(far.text, /the walls leave no way to gem/);
+});
+
+test('solve: two doors in a row, a key for each: both keys are fetched', async () => {
+  const scene = `world hz=60
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+entity k1
+  pos 1.2 5.2
+  box 0.5 0.5
+  trigger hero k1 despawn-self+despawn:d1
+entity k2
+  pos 1.2 1.2
+  box 0.5 0.5
+  trigger hero k2 despawn-self+despawn:d2
+entity d1
+  pos 14 3
+  box 1 1
+  solid
+entity d2
+  pos 16 3
+  box 1 1
+  solid
+entity exit
+  pos 18.1 3.1
+  box 0.8 0.8
+  trigger hero win
+entity map
+  pos 0 0
+  tiles spawn=@:hero
+    ####################
+    #............#######
+    #............#######
+    #.....@............#
+    #............#######
+    #............#######
+    ####################
+expect event win by 6000
+`;
+  const states = await solved(scene);
+  assert.ok(states < 6_000, `states ${states}`);
+});
