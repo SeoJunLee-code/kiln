@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cost, godotFailed, kilnFailed, report } from '../scripts/agentcost.ts';
+import { cost, godotFailed, kilnFailed, report, tune } from '../scripts/agentcost.ts';
 
 const line = (o: unknown): string => JSON.stringify(o);
 const use = (id: string, name: string, input: Record<string, unknown>): string =>
@@ -103,4 +103,25 @@ test('agent cost: a run woken again after its last turn is added up over its res
   assert.deepEqual([c.turns, c.seconds, c.modelSeconds, c.usd, c.stretches], [52, 675, 262, 0.75, 2]);
   assert.deepEqual([c.input, c.cacheWrite, c.cacheRead, c.output], [2, 20, 200, 340]);
   assert.match(report(c), /time +11m 15s in 2 stretches/);
+});
+
+test('agent cost: --tune counts scene changes that only touch numbers and the test or run straight after', () => {
+  const log = [
+    use('1', 'Write', { file_path: 'game\\a.kiln', content: 'speed 5\nname hero' }),
+    use('2', 'Edit', { file_path: 'game/a.kiln', old_string: 'speed 5', new_string: 'speed 7' }),
+    use('3', 'mcp__kiln__kiln', { cmd: 'test' }),
+    use('4', 'Edit', { file_path: 'game/a.kiln', old_string: 'hero', new_string: 'cat' }),
+    use('5', 'Edit', { file_path: 'game/b.input', old_string: '10 jump', new_string: '12 jump' }),
+    use('6', 'Write', { file_path: 'game/a.kiln', content: 'speed 9.5\nname cat' }),
+    use('7', 'mcp__kiln__kiln', { cmd: 'run' }),
+    use('8', 'Edit', { file_path: 'src/x.ts', old_string: '1', new_string: '2' }),
+    use('9', 'mcp__kiln__kiln', { cmd: 'check' }),
+  ].join('\n');
+  // The first Write makes the file, so it is not a change; the last Write is compared with the
+  // file as the two Edits left it. The .ts edit and the check are neither.
+  assert.deepEqual(tune(log), { changes: 4, numeric: 3, pairs: 2, streaks: 2, streakTurns: 5 });
+  // A numeric change cut off from the test by another call is not a streak.
+  const cut = [use('1', 'Edit', { file_path: 'a.kiln', old_string: 'x 1', new_string: 'x 2' }),
+    use('2', 'Read', { file_path: 'a.kiln' }), use('3', 'mcp__kiln__kiln', { cmd: 'test' })].join('\n');
+  assert.deepEqual(tune(cut), { changes: 1, numeric: 1, pairs: 0, streaks: 0, streakTurns: 0 });
 });

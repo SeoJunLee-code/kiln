@@ -1,7 +1,7 @@
 // Agent cost from a recorded agent run: tokens, time, tool calls, and the failures the agent
 // met on the way. Input is the stream-json log of a headless Claude Code run
 // (`claude -p ... --output-format stream-json --verbose`).
-//   node scripts/agentcost.ts LOG.jsonl [--calls]
+//   node scripts/agentcost.ts LOG.jsonl [--calls] [--tune]
 // Lines of the log carry the time they were written, so a call's time is the gap between the
 // line that asked for it and the line that answered.
 import { readFileSync } from 'node:fs';
@@ -125,11 +125,61 @@ export function report(c: Cost): string {
   ].join('\n') + '\n';
 }
 
+// How much of a run went into trying numbers: changes to a .kiln or .input file that altered
+// nothing but numbers, and the test or run that came straight after. A streak is one or more
+// such changes in a row ending in a `kiln test` or `kiln run`; its turns are the changes plus
+// that one call. A Write counts when the log shows what the file held before it.
+export type Tune = { changes: number; numeric: number; pairs: number; streaks: number; streakTurns: number };
+export function tune(log: string): Tune {
+  const mask = (s: string): string => s.replace(/-?\d+(\.\d+)?/g, '0');
+  const onlyNumbers = (a: string, b: string): boolean => a !== b && mask(a) === mask(b);
+  const held = new Map<string, string>();
+  const steps: ('numeric' | 'check' | 'other')[] = [];
+  const out: Tune = { changes: 0, numeric: 0, pairs: 0, streaks: 0, streakTurns: 0 };
+  for (const raw of log.split('\n')) {
+    if (!raw.trim()) continue;
+    let m: Line;
+    try { m = JSON.parse(raw); } catch { continue; }
+    for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
+      if (b.type !== 'tool_use') continue;
+      const path = String(b.input?.file_path ?? '').replace(/\\/g, '/');
+      const scene = /\.(kiln|input)$/.test(path);
+      let step: 'numeric' | 'check' | 'other' = 'other';
+      if (b.name === 'mcp__kiln__kiln' && /^(test|run)$/.test(String(b.input?.cmd))) step = 'check';
+      else if (b.name === 'Edit' && scene) {
+        const from = String(b.input?.old_string ?? ''), to = String(b.input?.new_string ?? '');
+        out.changes++;
+        if (onlyNumbers(from, to)) step = 'numeric';
+        const before = held.get(path);
+        if (before !== undefined) held.set(path, b.input?.replace_all ? before.split(from).join(to) : before.replace(from, () => to));
+      } else if (b.name === 'Write' && scene) {
+        const before = held.get(path), now = String(b.input?.content ?? '');
+        if (before !== undefined) { out.changes++; if (onlyNumbers(before, now)) step = 'numeric'; }
+        held.set(path, now);
+      }
+      steps.push(step);
+    }
+  }
+  let run = 0;
+  steps.forEach((s, i) => {
+    if (s === 'numeric') { out.numeric++; run++; if (steps[i + 1] === 'check') out.pairs++; return; }
+    if (s === 'check' && run > 0) { out.streaks++; out.streakTurns += run + 1; }
+    run = 0;
+  });
+  return out;
+}
+
 if (process.argv[1]?.endsWith('agentcost.ts')) {
   const file = process.argv[2];
-  if (!file) { console.error('usage: node scripts/agentcost.ts LOG.jsonl [--calls]'); process.exit(2); }
+  if (!file) { console.error('usage: node scripts/agentcost.ts LOG.jsonl [--calls] [--tune]'); process.exit(2); }
   const c = cost(readFileSync(file, 'utf8'));
   process.stdout.write(report(c));
+  if (process.argv.includes('--tune')) {
+    const u = tune(readFileSync(file, 'utf8'));
+    const share = (v: number): string => (c.turns ? ((100 * v) / c.turns).toFixed(1) : '0.0') + '% of turns';
+    console.log(`scene changes    ${u.changes} to .kiln/.input files that existed, ${u.numeric} of them numbers only`);
+    console.log(`  then test/run  ${u.pairs} at once; ${u.streaks} streaks taking ${u.streakTurns} turns (${share(u.streakTurns)})`);
+  }
   if (process.argv.includes('--calls')) {
     c.calls.forEach((k, i) => console.log(`${String(i + 1).padStart(3)} ${k.failed ? 'x' : ' '} ${k.cmd ? k.tool + ' ' + k.cmd : k.tool}${k.ms >= 0 ? ` ${(k.ms / 1000).toFixed(1)}s` : ''}${k.failed ? '  ' + k.first : ''}`));
   }
