@@ -2,7 +2,17 @@
 
 갱신: 2026-11-28 (클라우드 세션 2: 규칙을 선택형 부품으로, 빌드에서 설명문 제거, `diff`·`--before` 통합, `body step=H` 계단, 원 충돌 `round` — 바로 아래 절. 그 앞에 클라우드 세션: 봉인 명세 6개, Godot 분석, 규칙 부품·3D 겹층·경사로·감쇠·`drive`, `apply`·`diff`·`--watch`, `solve --budget` — 바로 아래 절. 그 앞에 22차: 낡은 문서 정리, 코드 변경 없음. H2·H3 각 9회 끝, 판정 대기. 남은 실행은 H1. 그 앞에 21차: 비교 준비 — 격리되는 실행 명령, `agentcost`의 시간 분리, Gem Vault 화면 합격 검사, Godot 에이전트 도구 조사, H2·H3 명세. 전부 `proof/compare/`. 그 앞에 계획 변경, 문서만: 비교 실험을 Lite 남은 일보다 먼저 하고 승리 조건을 게이트에 더했다 — "다음 일" 맨 위. 그 앞에 20차: C의 (6) UI — `button`·`pin`, 입력 줄 `TICK NAME tap`. 같은 세션에서 (7)의 첫 측정만 했다: 틱당 할당 5~11KB, `bench/alloc.ts`, 아래 "다음 일"의 (7). 그 앞에 19차: C의 (5) 오디오 `sound`와 부품 `web/audio.ts`. 그 앞에 18차: C의 (4) 게임패드. 그 앞에 17차: C의 넷째 덩어리 — 레벨 간 상태 `tally`·`keep`. 그 앞에 16차: C의 둘째·셋째 덩어리 — `build`가 엔진 파일을 줄여 싣는다(`src/squeeze.ts`, 2D Lite 93,775 → 61,108바이트, 예산을 72,000으로 조였다), 스프라이트 애니메이션 `anim`. 그 앞에 15차: C의 첫 행 — 타일 문자별 색·이미지 `tiles paint=`, `#` 값 처리와 경고 K317~K319. 그 앞에 14차: 같은 명세를 Godot+에이전트로 만들고 Kiln으로 다시 실행해 비용을 비교했다 — `proof/lite/COMPARE.md`. 그 앞에 13차: Lite 증명 게임의 프레임 속도를 이 PC에서 규칙대로 쟀다 — `bench/frames.ts`, `proof/lite/FPS.md`. 그 앞에 12차: 헤드리스에서 장면이 `load`에서 끝나고 `--follow`로 다음 장면까지 간다. 입력 파일의 `expect`로 한 장면을 여러 번 검사한다. 그 앞에 11차: `solve`가 벽을 돌아가는 경로 거리를 쓰고 `count NAME == 0`을 지킨다. 그 앞에 10차: 실제 에이전트가 Lite 증명 게임을 끝까지 만들었고 비용을 기록했다. 그 앞에 9차: 에디션 선을 코드에 그었다 — `check`의 축별 에디션 판정, `--edition` 상한, `build`의 부품 선별과 바이트 예산. 그 앞에 8차 강체 규모 측정)
 
-## 2026-11-29 로컬 세션: 모델 분담 훅, 언어 판단, 이동체 프로파일 (가장 최근. 먼저 읽을 것)
+## 2026-11-29 오후 로컬 세션: 정비 (가장 최근. 먼저 읽을 것)
+
+사용자 지시: "할 거 정리해서 알려주고 전부 작업해." 이 세션은 Opus라 Opus 몫과 아무 모델 몫만 했다. 토큰 가드(22만)가 떠서 중간에 새 세션으로 넘겼다.
+
+- **PR 병합은 자동 모드 분류기가 막았다**(`gh pr merge 5`, 이유 "Destructive or Unwanted Actions"). 우회하지 않았다. 병합은 사용자 확인 뒤에 한다. 대기 중인 PR: SeoJunLee-code/kiln#5(자동 판정 판정 명령, CI 전부 초록, 병합 가능), SeoJunLee-code/kiln#6(`solve` 문 셋), SeoJunLee-code/kiln#7(이 브랜치).
+- **#6에 시험을 넣었다**(`59abf23`): 대기열의 Opus 줄(`solve` 문 시험 7개)은 다른 Opus 세션이 `test/solve-doors`에 `tests/solveopen.test.ts`로 이미 만들어 두었다. 그 파일을 가져오고 제안 파일을 지웠다. 그 브랜치에서 `npm test` 288개 중 통과 287·건너뜀 1·실패 0, `hashes --check` 일치, `images` 0 실패(이 PC는 참고 출력). 대기열에는 Fable 줄 하나(굴리는 공의 `--step` 결함, `src/solve.ts`)를 넣었다. #5와 #6은 둘 다 `HANDOFF.md` 머리를 고쳐 두 번째로 합치는 쪽이 충돌한다.
+- **#7(이 브랜치 `upkeep/2026-11-29`, 워크트리 `../kiln-wt/upkeep`)**: `scripts/images.ts`에 `marbles@100`, `roll3d@90`(WebGPU 전용)을 넣었다. 에디션 시험("WebGPU만 그리는 장면 = 그리기가 Standard인 장면") 통과. 첫 `images` CI는 "no reference"로 실패하는 게 정상이고, 그 산출물(`gh run download ID -n images`)을 눈으로 보고 `tests/images/marbles@100.png`, `roll3d@90.webgpu.png`로 넣으면 끝난다.
+- **남은 Opus·공용 일(새 세션에 넘김)**: (1) #7 기준 이미지 넣기 (2) PC가 조용할 때 `node bench/perf.ts --write`, `node bench/crowd.ts --write` (3) 3D 겹층·Enter 키를 실제 창에서 확인(`node src/cli.ts play examples/roll3d.kiln`) (4) H1·H2 자동 판정 묶음 만들기(`autojudge --packets`, 판정 모델은 사람 판정 전에는 돌리지 않는다) (5) `tests/autojudge.test.ts`가 가끔 10분 넘게 멈추는 원인 (6) 병합된 워크트리 `opt`·`solve3d`·`solvetest` 정리.
+- **Fable 몫(주간 한도 95%, 11-30 리셋 뒤)**: 대기열의 `--step` 결함, 원 구르기·튀기, 다각형, 캐릭터 경사·snap down, 10만 `fall` 병목.
+
+## 2026-11-29 로컬 세션: 모델 분담 훅, 언어 판단, 이동체 프로파일 (그 앞)
 
 - **모델 분담**: 코어·물리·렌더링은 Fable, 에디터 UI·파일 I/O·플랫폼·테스트는 Opus만 고친다. 훅이 강제하고 막힌 변경은 "모델 작업 대기열"로 넘긴다. 자세한 것은 "작업 규칙" 절.
 - **언어 판단**: 지금은 TypeScript(엔진 전부) + Rust(Rapier WASM, 물리 솔버) + WGSL/GLSL(셰이더)이다. 측정 없이 언어를 늘리지 않는다. 늘린다면 Rust→WASM 한 가지만, 병목으로 확인된 한 모듈만, TS 구현을 폴백과 해시 비교 기준으로 남기는 방식이다. Zig·Odin은 학습 데이터·생태계가 작고, C++는 빌드가 무겁고, Mojo는 WASM·게임용이 아니다. 강체 1000개는 시간의 77%가 이미 Rust 솔버 안이라 언어 교체로 얻을 것이 적다(`bench/PHYSICS.md`).
