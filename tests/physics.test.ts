@@ -11,6 +11,7 @@ import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, restoreLink, saveLink } from '../src/physics.ts';
+import type { Link } from '../src/physics.ts';
 import { run } from '../src/run.ts';
 import { KilnFail, parseScene, serialize } from '../src/scene.ts';
 import { hash, step } from '../src/sim.ts';
@@ -68,6 +69,35 @@ test('physics: a box falls, lands on the floor and comes to rest; a bouncy ball 
   assert.ok(dullTop > -1.2, `the dull ball rose to ${dullTop}`);
   assert.ok(livelyTop < -3, `the lively ball only rose to ${livelyTop}`);
   freeLink(w);
+});
+
+test('physics: a body asleep is not read again, and a script that moves it wakes it; same state as reading every tick', { skip }, () => {
+  const scene = `world gravity=0,30 physics=rapier\n${FLOOR}` +
+    'entity crate\n  pos 0 -1 0\n  box 1 1 1\n  rigid\n' + 'entity other\n  pos 4 -1 0\n  box 1 1 1\n  rigid\n' +
+    // These fall, tumble and settle, so the step that puts them to sleep also moves them: that read must not be left out.
+    'entity ball\n  pos -4 -6 0\n  box 1 1 1\n  rigid ball\n' + 'entity tilted\n  pos 7 -5 3\n  box 1 0.5 2\n  rigid\n  quat 0.2 0.1 0 0.97 sx=90 sz=40\n';
+  const play = (sleepy: boolean): { w: World; reads: number[] } => {
+    const w = parseScene(scene).world, reads: number[] = [];
+    step(w);
+    const b = (w.link as Link).world, read = b.read.bind(b);
+    if (!sleepy) b.asleep = () => false;
+    let n = 0;
+    b.read = (key, out) => { n++; read(key, out); };
+    for (let t = 0; t < 300; t++) step(w);
+    for (let t = 0; t < 10; t++) { n = 0; step(w); reads.push(n); }
+    // A script lifts the sleeping crate and gives the other a push: both have to move.
+    (w.get(w.ids.get('crate')!, 'pos')!.y as number) -= 3 * ONE;
+    (w.get(w.ids.get('other')!, 'vel')!.x as number) = 5 * ONE;
+    for (let t = 0; t < 5; t++) step(w);
+    return { w, reads };
+  };
+  const a = play(true), b = play(false);
+  assert.deepEqual(a.reads, Array(10).fill(0), 'bodies at rest: no reads');
+  assert.deepEqual(b.reads, Array(10).fill(4));
+  assert.ok(at(a.w, 'crate', 'pos', 'y') < -2 && at(a.w, 'crate', 'vel', 'y') > 1, `lifted crate y=${at(a.w, 'crate', 'pos', 'y')} vel=${at(a.w, 'crate', 'vel', 'y')}`);
+  assert.ok(at(a.w, 'other', 'pos', 'x') > 4.2, `pushed crate x=${at(a.w, 'other', 'pos', 'x')}`);
+  assert.equal(hash(a.w), hash(b.w));
+  freeLink(a.w); freeLink(b.w);
 });
 
 test('physics: the same scene gives the same state, pinned so that every OS must agree', { skip }, () => {

@@ -35,6 +35,18 @@ function scene(n: number): string {
 
 const world = (n: number): World => parseScene(scene(n)).world;
 
+/** `n` rigid bodies standing in one layer on a floor, nothing moving them: after two seconds Rapier puts them to sleep. */
+function restScene(n: number): string {
+  const side = Math.ceil(Math.sqrt(n)), width = side * 1.25 + 2;
+  const out = ['world hz=60 gravity=0,30 physics=rapier', `entity floor\n  pos 0 0 0\n  box ${width} 1 ${width}\n  solid`];
+  for (let i = 0; i < n; i++) {
+    const x = 1 + (i % side) * 1.25, z = 1 + Math.floor(i / side) * 1.25;
+    out.push(`entity r${i}\n  pos ${x.toFixed(2)} -0.80 ${z.toFixed(2)}\n  box 0.8 0.8 0.8\n  rigid box`);
+  }
+  return out.join('\n') + '\n';
+}
+const REST_WARM = 300;
+
 const median = (xs: number[]): number => xs.sort((a, b) => a - b)[xs.length >> 1];
 
 /** Median milliseconds per tick; `before` runs ahead of every tick (a stand-in for a script). */
@@ -71,7 +83,7 @@ const nudgeAll = (w: World): void => { for (const id of w.query('rigid', 'pos'))
 await loadBackend('rapier');
 const { burst, before } = settle();
 const sizes = [50, 200, 500, 1000, 2000].slice(0, +(process.env.KILN_PERF_ROWS ?? 5));
-const speed: string[] = [], where: string[] = [], snap: string[] = [];
+const atRest: string[] = [], speed: string[] = [], where: string[] = [], snap: string[] = [];
 for (const n of sizes) {
   // 1. A clean run: one timer around the whole tick and one around the backend's step.
   let w = world(n);
@@ -117,9 +129,30 @@ for (const n of sizes) {
   const written = time(w, nudgeAll), hw = hash(w);
   freeLink(w);
 
+  // 5. A resting pile: the same number of bodies, asleep. Run twice, the second time with the
+  // backend saying no body sleeps, so that every body is read every tick as before the skip.
+  const rested = (skip: boolean): { ms: number; solver: number; reads: number; h: string } => {
+    const r = parseScene(restScene(n)).world;
+    step(r);
+    const ri = (r.link as Link).world, rsolve = ri.step.bind(ri), rread = ri.read.bind(ri);
+    if (!skip) ri.asleep = (): boolean => false;
+    for (let i = 1; i < REST_WARM; i++) step(r);
+    let rStep = 0, reads = 0;
+    ri.step = (): void => { const t = performance.now(); rsolve(); rStep = performance.now() - t; };
+    ri.read = (key: number, o: Float64Array): void => { reads++; rread(key, o); };
+    const rw: number[] = [], rs: number[] = [];
+    for (let i = 0; i < TICKS; i++) { const t = performance.now(); step(r); rw.push(performance.now() - t); rs.push(rStep); }
+    const res = { ms: median(rw), solver: median(rs), reads, h: hash(r) };
+    freeLink(r);
+    return res;
+  };
+  const slept = rested(true), all = rested(false);
+  if (slept.h !== all.h) throw new Error(`skipping sleeping bodies changed the result for ${n} bodies`);
+
   console.error(`${n} bodies: ${ms.toFixed(3)} ms/tick (solver ${solver.toFixed(3)}, kiln ${kiln.toFixed(3)}, worst ${worst.toFixed(1)}), written ${written.toFixed(3)}, save ${save.toFixed(2)} restore ${restore.toFixed(2)} ms, ${bytes} bytes`);
   speed.push(`| ${n} | ${ms.toFixed(3)} | ${worst.toFixed(1)} | ${solver.toFixed(3)} | ${kiln.toFixed(3)} | ${Math.round((kiln / ms) * 100)}% | ${ms <= 1000 / 60 ? 'yes' : 'no'} | ${written.toFixed(3)} | ${h} | ${hw} |`);
   where.push(`| ${n} | ${timed.toFixed(3)} | ${['read', 'cast', 'touching', 'moveKinematic'].map((m) => `${per(m).calls.toFixed(1)} | ${per(m).ms.toFixed(3)}`).join(' | ')} |`);
+  atRest.push(`| ${n} | ${slept.ms.toFixed(3)} | ${slept.solver.toFixed(3)} | ${(slept.ms - slept.solver).toFixed(3)} | ${Math.round((1 - slept.reads / (n * TICKS)) * 100)}% | ${all.ms.toFixed(3)} | ${(all.ms - all.solver).toFixed(3)} | ${slept.h} |`);
   snap.push(`| ${n} | ${(bytes / 1024).toFixed(0)} | ${save.toFixed(2)} | ${restore.toFixed(2)} | ${Math.floor((256 * 1024 * 1024) / bytes)} |`);
 }
 
@@ -156,6 +189,18 @@ they measure (the tick is slower than above), so the times are upper bounds.
 | Rigid bodies | ms per tick, timed | read calls | read ms | cast calls | cast ms | touching calls | touching ms | moveKinematic calls | moveKinematic ms |
 |---|---|---|---|---|---|---|---|---|---|
 ${where.join('\n')}
+
+## At rest
+
+The same number of crates standing in one layer on a floor, nothing else moving: after
+${REST_WARM} ticks they sleep. Median of ${TICKS} ticks. "Kiln" is the tick less the solver's step;
+"reads skipped" is the share of body reads left out because the body was asleep then and at the read before.
+"Every body read" is the same scene with the skip turned off (each body read every tick, as
+before it existed); the run stops if the two end in different states.
+
+| Rigid bodies | ms per tick | solver | Kiln | reads skipped | every body read, ms per tick | every body read, Kiln | final hash |
+|---|---|---|---|---|---|---|---|
+${atRest.join('\n')}
 
 ## Saving and restoring
 

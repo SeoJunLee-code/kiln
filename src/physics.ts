@@ -82,6 +82,8 @@ export interface BackendWorld {
   touching(key: number): { key: number; j: number[] }[];
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
   read(key: number, out: Float64Array): void;
+  /** True while the backend leaves a body out of its steps (asleep): until something wakes it, nothing about it changes. */
+  asleep(key: number): boolean;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
   /** The whole state, restorable exactly, and its size in bytes. */
@@ -128,6 +130,8 @@ export interface Link {
   joints: Map<number, Tie>;
   /** What the last step read from the backend for each rigid body, so that the next tick need not ask again. Not saved. */
   seen: Map<number, Float64Array>;
+  /** Rigid bodies that were asleep when the last step read them: `seen` still holds what they are. Not saved. */
+  still: Set<number>;
 }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
 export interface Tie { made: string; drive: string; to: number | null }
@@ -161,7 +165,7 @@ export function saveLink(w: World): SavedLink | null {
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map() } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), still: new Set() } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {

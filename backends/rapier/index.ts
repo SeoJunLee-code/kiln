@@ -191,6 +191,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       out[7] = v.x; out[8] = v.y; out[9] = v.z;
       out[10] = w.x; out[11] = w.y; out[12] = w.z;
     },
+    asleep(key: number): boolean { return body(key).isSleeping(); },
     hash(): number {
       // The 32-bit values the engine holds, for every dynamic body in the order they were added.
       const values: number[] = [];
