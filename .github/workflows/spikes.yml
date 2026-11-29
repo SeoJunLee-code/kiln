@@ -35,6 +35,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         mode: [default, software]
+        # Known answer, recorded in spikes/RESULTS.md: a GitHub Windows runner has
+        # no software adapter (requestAdapter returns null). Windows is still probed
+        # in default mode; running the failing pair again would only keep this red.
+        exclude:
+          - os: windows-latest
+            mode: software
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
