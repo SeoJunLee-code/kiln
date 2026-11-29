@@ -96,20 +96,69 @@ function targets(input) {
   return rel ? [rel] : [];
 }
 
+// A refused change is not lost: it goes to the queue in HANDOFF.md for the model that owns the file,
+// with the exact tool call saved under .claude/handoff/ so that model can carry it out.
+const HANDOFF = path.join(ROOT, 'HANDOFF.md');
+const QUEUE = '## 모델 작업 대기열';
+
+function enqueue(input, bad, model) {
+  const crypto = require('crypto');
+  const call = { tool_name: input.tool_name, tool_input: input.tool_input };
+  const id = crypto.createHash('sha1').update(JSON.stringify(call)).digest('hex').slice(0, 8);
+  const proposal = `.claude/handoff/${id}.json`;
+  let doc = fs.existsSync(HANDOFF) ? fs.readFileSync(HANDOFF, 'utf8') : '# HANDOFF\n';
+  if (doc.includes(proposal)) return proposal;
+  fs.mkdirSync(path.join(ROOT, '.claude', 'handoff'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, proposal), JSON.stringify({ ...call, from: model || 'unknown', files: bad.map(([r]) => r) }, null, 2) + '\n');
+  const day = new Date().toISOString().slice(0, 10);
+  const entries = bad.map(([rel, g]) =>
+    `- [ ] **${g}** · \`${rel}\` · ${day} ${model || 'unknown'}가 막힘 · 제안 \`${proposal}\` · 이유: (막힌 모델이 채울 것)`).join('\n');
+  if (!doc.includes(QUEUE)) {
+    const intro = `${QUEUE}\n\n담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.\n\n`;
+    const at = doc.search(/^## /m);
+    doc = at < 0 ? `${doc.trimEnd()}\n\n${intro}` : doc.slice(0, at) + intro + doc.slice(at);
+  }
+  const start = doc.indexOf(QUEUE);
+  const next = doc.indexOf('\n## ', start + QUEUE.length);
+  const end = next < 0 ? doc.length : next + 1;
+  doc = doc.slice(0, end).trimEnd() + '\n' + entries + '\n\n' + doc.slice(end);
+  fs.writeFileSync(HANDOFF, doc);
+  return proposal;
+}
+
+// SessionStart: tell the model what is waiting for it.
+function announce(input) {
+  const model = String(input.model || '').toLowerCase();
+  const g = GROUPS.find((x) => model.includes(x));
+  if (!g || !fs.existsSync(HANDOFF)) return;
+  const mine = fs.readFileSync(HANDOFF, 'utf8').split('\n').filter((l) => l.startsWith(`- [ ] **${g}**`));
+  if (mine.length) {
+    process.stdout.write(`Kiln: HANDOFF.md "${QUEUE.slice(3)}"에 이 모델(${g}) 담당 일이 ${mine.length}건 있다. 먼저 처리하고 끝난 줄과 제안 파일을 지운다.\n${mine.join('\n')}\n`);
+  }
+}
+
 function main(raw) {
   if (fs.existsSync(path.join(ROOT, '.claude', 'model-route.off'))) return;
   let input;
   try { input = JSON.parse(raw); } catch { return; }
+  if (input.hook_event_name === 'SessionStart') return announce(input);
   const owned = targets(input).map((rel) => [rel, owner(rel)]).filter(([, g]) => g);
   if (!owned.length) return;
   const model = lastModel(transcriptFor(input) || '') || '';
   const bad = owned.filter(([, g]) => !model.toLowerCase().includes(g));
   if (!bad.length) return;
   const lines = bad.map(([rel, g]) => `  ${rel} -> ${g} (${routes[g].why})`);
+  let queued = '';
+  try {
+    const p = enqueue(input, bad, model);
+    queued = `The change was queued for that model in HANDOFF.md ("${QUEUE.slice(3)}"), with the call saved at ${p}. ` +
+      `Fill in that line's "이유:" with one sentence on what you meant to change and why, then carry on with other work.\n`;
+  } catch (e) {
+    queued = `Queuing it in HANDOFF.md failed (${e.message}); write the request there yourself.\n`;
+  }
   process.stderr.write(
     `Kiln model routing: this session is running ${model || 'an unknown model'}, and these files belong to another model:\n` +
-    `${lines.join('\n')}\n` +
-    `Switch the session's model (or hand the change to a session on that model). Routes: .claude/model-routes.json\n`,
+    `${lines.join('\n')}\n${queued}Routes: .claude/model-routes.json\n`,
   );
   process.exit(2);
 }
