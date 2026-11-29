@@ -10,7 +10,8 @@
 //   node scripts/autojudge.ts ARCHIVE --judge OUT --with "COMMAND"
 //       runs COMMAND once per packet with the packet folder as its last argument; COMMAND
 //       prints one JSON object {"1":"pass","2":"fail","3":"unsure",...}. Answers go to
-//       ARCHIVE/auto-results.json. The command is the owner's (a headless model call).
+//       ARCHIVE/auto-results.json. The command is the owner's (a headless model call);
+//       `node scripts/judgewith.ts --claude CLAUDE.exe` is one: pictures only, no tools.
 //   node scripts/autojudge.ts ARCHIVE --agree
 //       auto-results.json against judge-results.json (scripts/judge.ts): per spec, how many
 //       checks both judged, how many agree, and which way the disagreements lean per engine.

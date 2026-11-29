@@ -2,7 +2,17 @@
 
 갱신: 2026-11-28 (클라우드 세션 2: 규칙을 선택형 부품으로, 빌드에서 설명문 제거, `diff`·`--before` 통합, `body step=H` 계단, 원 충돌 `round` — 바로 아래 절. 그 앞에 클라우드 세션: 봉인 명세 6개, Godot 분석, 규칙 부품·3D 겹층·경사로·감쇠·`drive`, `apply`·`diff`·`--watch`, `solve --budget` — 바로 아래 절. 그 앞에 22차: 낡은 문서 정리, 코드 변경 없음. H2·H3 각 9회 끝, 판정 대기. 남은 실행은 H1. 그 앞에 21차: 비교 준비 — 격리되는 실행 명령, `agentcost`의 시간 분리, Gem Vault 화면 합격 검사, Godot 에이전트 도구 조사, H2·H3 명세. 전부 `proof/compare/`. 그 앞에 계획 변경, 문서만: 비교 실험을 Lite 남은 일보다 먼저 하고 승리 조건을 게이트에 더했다 — "다음 일" 맨 위. 그 앞에 20차: C의 (6) UI — `button`·`pin`, 입력 줄 `TICK NAME tap`. 같은 세션에서 (7)의 첫 측정만 했다: 틱당 할당 5~11KB, `bench/alloc.ts`, 아래 "다음 일"의 (7). 그 앞에 19차: C의 (5) 오디오 `sound`와 부품 `web/audio.ts`. 그 앞에 18차: C의 (4) 게임패드. 그 앞에 17차: C의 넷째 덩어리 — 레벨 간 상태 `tally`·`keep`. 그 앞에 16차: C의 둘째·셋째 덩어리 — `build`가 엔진 파일을 줄여 싣는다(`src/squeeze.ts`, 2D Lite 93,775 → 61,108바이트, 예산을 72,000으로 조였다), 스프라이트 애니메이션 `anim`. 그 앞에 15차: C의 첫 행 — 타일 문자별 색·이미지 `tiles paint=`, `#` 값 처리와 경고 K317~K319. 그 앞에 14차: 같은 명세를 Godot+에이전트로 만들고 Kiln으로 다시 실행해 비용을 비교했다 — `proof/lite/COMPARE.md`. 그 앞에 13차: Lite 증명 게임의 프레임 속도를 이 PC에서 규칙대로 쟀다 — `bench/frames.ts`, `proof/lite/FPS.md`. 그 앞에 12차: 헤드리스에서 장면이 `load`에서 끝나고 `--follow`로 다음 장면까지 간다. 입력 파일의 `expect`로 한 장면을 여러 번 검사한다. 그 앞에 11차: `solve`가 벽을 돌아가는 경로 거리를 쓰고 `count NAME == 0`을 지킨다. 그 앞에 10차: 실제 에이전트가 Lite 증명 게임을 끝까지 만들었고 비용을 기록했다. 그 앞에 9차: 에디션 선을 코드에 그었다 — `check`의 축별 에디션 판정, `--edition` 상한, `build`의 부품 선별과 바이트 예산. 그 앞에 8차 강체 규모 측정)
 
-## 2026-11-29 로컬 세션: 모델 분담 훅, 언어 판단, 이동체 프로파일 (가장 최근. 먼저 읽을 것)
+## 2026-11-29 로컬 세션: 자동 판정의 판정 명령 (가장 최근. 먼저 읽을 것)
+
+브랜치 `judge/headless`(워크트리 `../kiln-wt/judge`, 같은 시간에 다른 세션이 `solve`·비용 재측정을 하고 있어 겹치지 않게 했다). 엔진 코드 변경 0. 기록 전문은 `proof/compare/AUTOJUDGE-H3.md`.
+
+- `scripts/judgewith.ts`(테스트 `tests/judgewith.test.ts` 4개): `autojudge --with`에 넣는 판정 명령. 묶음 하나에 헤드리스 Claude Code 한 번. 그림은 stdin의 이미지 블록으로 넣고 도구는 0개(`--tools ""`)라 판정 모델은 파일·게임 소스·엔진을 못 본다. 격리 플래그는 비교 실행과 같다. 묶음 제목(실행 이름 = 엔진)·그림 파일 이름·`.kiln`을 가린다. 답은 JSON 먼저, 그 뒤 pass/fail마다 근거 그림 한 줄. JSON만 `autojudge`로, 전문은 묶음 옆 `answer.json`.
+- `claude.exe` 위치: 데스크톱 앱이 깐 것(PATH에 없다). `--claude 경로` 또는 `KILN_CLAUDE`.
+- H3 9묶음을 한 번 돌렸다(Sonnet, 약 $0.47, 3분 안): Godot 0~1개, Kiln 2~4개 답(16개 중). 결과 `_archive/kiln-compare/auto-results.json`. kiln-2는 세 번 돌려 5·6번은 같고 1·13번은 흔들렸다. 1번 검사("시작한 곳에 오류 없음")는 그림으로 판정할 수 없는 항목이라 판정이 갈린다. kiln-2의 6번 fail은 그림을 직접 보고 맞는 읽기임을 확인했다(`level3@450`에서 목숨 2, 점수 0, 시간 53, 레벨이 화면에서 사라짐).
+- **사용자 몫**: 사람 판정(`judge.ts`)을 **`auto-results.json`·`answer.json`을 열기 전에** 한다. 그 뒤 `node scripts/autojudge.ts ../_archive/kiln-compare --agree`.
+- 남은 것: H1·H2 묶음 만들기, 흔들림을 여러 번 돌려 재기, 더 싼 모델.
+
+## 2026-11-29 로컬 세션: 모델 분담 훅, 언어 판단, 이동체 프로파일 (그 앞)
 
 - **모델 분담**: 코어·물리·렌더링은 Fable, 에디터 UI·파일 I/O·플랫폼·테스트는 Opus만 고친다. 훅이 강제하고 막힌 변경은 "모델 작업 대기열"로 넘긴다. 자세한 것은 "작업 규칙" 절.
 - **언어 판단**: 지금은 TypeScript(엔진 전부) + Rust(Rapier WASM, 물리 솔버) + WGSL/GLSL(셰이더)이다. 측정 없이 언어를 늘리지 않는다. 늘린다면 Rust→WASM 한 가지만, 병목으로 확인된 한 모듈만, TS 구현을 폴백과 해시 비교 기준으로 남기는 방식이다. Zig·Odin은 학습 데이터·생태계가 작고, C++는 빌드가 무겁고, Mojo는 WASM·게임용이 아니다. 강체 1000개는 시간의 77%가 이미 Rust 솔버 안이라 언어 교체로 얻을 것이 적다(`bench/PHYSICS.md`).
@@ -45,7 +55,7 @@
 
 - 해 둔 것: `engine-1f50d8d`(복제본 + `npm ci --prefix backends/rapier`). Kiln 3게임의 `test` 통과, 첫 장면은 kiln-1 `main.kiln`, kiln-2·3 `menu.kiln`. `play` 서버 기동 확인(창을 띄워 보지는 않았다). 자동 판정 묶음 9개 `auto-packets-H3/`(보관본의 사본으로 만들어 원본은 그대로). `judge-results.json`은 아직 없다.
 - 묶음의 한계: Godot 묶음은 키를 안 누른 3초라 확인한 한 장은 제목 화면뿐이었다. 대부분 `unsure`가 예상된다.
-- **판정 명령(헤드리스 모델 호출)은 아직 만들지 않았다.**
+- ~~판정 명령(헤드리스 모델 호출)은 아직 만들지 않았다.~~ 만들었다: `scripts/judgewith.ts`(맨 위 절).
 - `scripts/agentcost.ts`의 `--tune`(11-28 사전 시험)은 로컬에 커밋 안 된 채 있다. 이번 커밋에도 안 넣었다.
 
 ## 2026-11-28 클라우드 세션 2
