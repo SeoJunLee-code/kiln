@@ -2,7 +2,29 @@
 
 갱신: 2026-11-28 (클라우드 세션 2: 규칙을 선택형 부품으로, 빌드에서 설명문 제거, `diff`·`--before` 통합, `body step=H` 계단, 원 충돌 `round` — 바로 아래 절. 그 앞에 클라우드 세션: 봉인 명세 6개, Godot 분석, 규칙 부품·3D 겹층·경사로·감쇠·`drive`, `apply`·`diff`·`--watch`, `solve --budget` — 바로 아래 절. 그 앞에 22차: 낡은 문서 정리, 코드 변경 없음. H2·H3 각 9회 끝, 판정 대기. 남은 실행은 H1. 그 앞에 21차: 비교 준비 — 격리되는 실행 명령, `agentcost`의 시간 분리, Gem Vault 화면 합격 검사, Godot 에이전트 도구 조사, H2·H3 명세. 전부 `proof/compare/`. 그 앞에 계획 변경, 문서만: 비교 실험을 Lite 남은 일보다 먼저 하고 승리 조건을 게이트에 더했다 — "다음 일" 맨 위. 그 앞에 20차: C의 (6) UI — `button`·`pin`, 입력 줄 `TICK NAME tap`. 같은 세션에서 (7)의 첫 측정만 했다: 틱당 할당 5~11KB, `bench/alloc.ts`, 아래 "다음 일"의 (7). 그 앞에 19차: C의 (5) 오디오 `sound`와 부품 `web/audio.ts`. 그 앞에 18차: C의 (4) 게임패드. 그 앞에 17차: C의 넷째 덩어리 — 레벨 간 상태 `tally`·`keep`. 그 앞에 16차: C의 둘째·셋째 덩어리 — `build`가 엔진 파일을 줄여 싣는다(`src/squeeze.ts`, 2D Lite 93,775 → 61,108바이트, 예산을 72,000으로 조였다), 스프라이트 애니메이션 `anim`. 그 앞에 15차: C의 첫 행 — 타일 문자별 색·이미지 `tiles paint=`, `#` 값 처리와 경고 K317~K319. 그 앞에 14차: 같은 명세를 Godot+에이전트로 만들고 Kiln으로 다시 실행해 비용을 비교했다 — `proof/lite/COMPARE.md`. 그 앞에 13차: Lite 증명 게임의 프레임 속도를 이 PC에서 규칙대로 쟀다 — `bench/frames.ts`, `proof/lite/FPS.md`. 그 앞에 12차: 헤드리스에서 장면이 `load`에서 끝나고 `--follow`로 다음 장면까지 간다. 입력 파일의 `expect`로 한 장면을 여러 번 검사한다. 그 앞에 11차: `solve`가 벽을 돌아가는 경로 거리를 쓰고 `count NAME == 0`을 지킨다. 그 앞에 10차: 실제 에이전트가 Lite 증명 게임을 끝까지 만들었고 비용을 기록했다. 그 앞에 9차: 에디션 선을 코드에 그었다 — `check`의 축별 에디션 판정, `--edition` 상한, `build`의 부품 선별과 바이트 예산. 그 앞에 8차 강체 규모 측정)
 
-## 2026-11-28 클라우드 세션 2 (가장 최근. 먼저 읽을 것)
+## 2026-11-29 로컬 세션: 0번 기준선, H3 판정 준비 (가장 최근. 먼저 읽을 것)
+
+### 0번 기준선 (끝) — `proof/compare/BASELINE.md`
+
+- 엔진 `5b3dbec`, Kiln만 H3 3회·H1 3회. 6회 모두 스스로 종료, 합계 $4.60(+기동 확인 $0.04). 개발용 측정이라 승패에 넣지 않는다.
+- 중앙값: H3 $1.136 → **$0.727**, 턴 118 → **59**. H1 $1.172 → **$0.852**, 턴 90 → **46**. 가격·턴 범위는 이전과 겹치지 않는다.
+- `apply`는 6회 모두 썼다(`kiln` 호출의 20~42%). 턴 25% 기준은 넘었지만 **`apply` 덕이라고만 할 수 없다**(스크립트 재로딩 수리, 규칙 부품 등이 같이 들어갔다).
+- 규칙 부품: H3 3게임 모두 스크립트 0바이트(전에는 7,083~8,677), 게임 글 중앙값 −45%. H1은 안 썼고 스크립트 크기 범위가 겹친다.
+- 게임 화면 판정은 안 했다. 결과물: `_archive/kiln-compare/baseline-5b3dbec/`.
+- 로그에서 본 것: H3 3회 모두 `E K132` 한 번(승리 화면에서 첫 판으로 도는 장면을 따라감), H1 kiln-3은 `look`의 `E K101 duplicate component 'pos'`를 5번 연달아 받았다.
+
+### H3 판정 준비 (끝) — 다음은 사용자 몫
+
+1. 저장소 폴더에서 판정(9게임 × 16항목). Kiln 게임은 **반드시** 고정 엔진으로 띄운다:
+   `node scripts/judge.ts ../_archive/kiln-compare --spec H3 --engine ../_archive/kiln-compare/engine-1f50d8d`
+2. 끝나면 일치율: 판정 명령으로 `node scripts/autojudge.ts ../_archive/kiln-compare --spec H3 --judge ../_archive/kiln-compare/auto-packets-H3 --with "판정 명령"` → `... --agree`.
+
+- 해 둔 것: `engine-1f50d8d`(복제본 + `npm ci --prefix backends/rapier`). Kiln 3게임의 `test` 통과, 첫 장면은 kiln-1 `main.kiln`, kiln-2·3 `menu.kiln`. `play` 서버 기동 확인(창을 띄워 보지는 않았다). 자동 판정 묶음 9개 `auto-packets-H3/`(보관본의 사본으로 만들어 원본은 그대로). `judge-results.json`은 아직 없다.
+- 묶음의 한계: Godot 묶음은 키를 안 누른 3초라 확인한 한 장은 제목 화면뿐이었다. 대부분 `unsure`가 예상된다.
+- **판정 명령(헤드리스 모델 호출)은 아직 만들지 않았다.**
+- `scripts/agentcost.ts`의 `--tune`(11-28 사전 시험)은 로컬에 커밋 안 된 채 있다. 이번 커밋에도 안 넣었다.
+
+## 2026-11-28 클라우드 세션 2
 
 사용자 지시: "진행중인 것 확인하고 개발을 이어 나가라." 아래 절의 "다음에 집을 일"을 순서대로 했다. 브랜치 `claude/check-progress-continue-dev-m44f6e`, PR SeoJunLee-code/kiln#2(초안). 이 컨테이너는 Node 22가 기본이라 Node 24를 `npm i --prefix /opt/node24 node@24`로 따로 깔아 썼다. **측정(에이전트 비교·화면 판정·프레임)은 이번에도 하지 않았다.**
 
