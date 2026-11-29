@@ -80,7 +80,7 @@ does that thing best. The agent-first rows belong to the core and hold in all th
 | Feature | Edition | Unity | Kiln | Check |
 |---|---|---|---|---|
 | Frame rate on a phone and on a low-end laptop | Lite | yes | none | touch is tested with synthetic events only; never run on a phone |
-| 100,000 entities: time per tick | Standard | yes (DOTS) | works | measured once on a laptop-class PC (`bench/CROWD.md`): 100,000 moving entities fit 60 Hz (about 14 ms); 100,000 falling bodies that each test for collision do not (about 50 ms). One thread; no check holds the time |
+| 100,000 entities: time per tick | Standard | yes (DOTS) | works | measured on a laptop-class PC (`bench/CROWD.md`): 100,000 moving entities took about 14 ms on 2026-11-28, but 18 to 19 ms on the same PC and the same commit on 2026-11-29 (current code 19 to 24 ms), so they do not reliably fit 60 Hz; 100,000 falling bodies that each test for collision do not (50 to 96 ms across those runs). One thread; the machine's speed moves these numbers more than the code does; no check holds the time |
 | Number of platforms a game ships to | Standard | 20+ | 1 (web) | build test |
 | Assets and plug-ins made by others | — | yes | none | code cannot close this |
 

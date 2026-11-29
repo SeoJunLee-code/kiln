@@ -46,6 +46,8 @@ export interface Page {
   errors(): string[];
   /** A DevTools protocol call on this page, for what the calls above do not cover. */
   send(method: string, params?: object): Promise<any>;
+  /** Close this page (tab). The browser stays open. */
+  close(): Promise<void>;
 }
 
 export interface Browser {
@@ -130,18 +132,37 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const errors: string[] = [];
       let loaded: () => void = () => {};
       const load = new Promise<void>((ok) => { loaded = ok; });
-      listeners.add((method, params, session) => {
+      const listener = (method: string, params: any, session: string | undefined): void => {
         if (session !== sessionId) return;
         if (method === 'Page.loadEventFired') loaded();
         if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails?.exception?.description ?? params.exceptionDetails?.text ?? 'exception');
         if (method === 'Runtime.consoleAPICalled' && params.type === 'error') errors.push(params.args.map((a: any) => a.value ?? a.description ?? '').join(' '));
-      });
-      await send('Page.enable', {}, sessionId);
-      await send('Runtime.enable', {}, sessionId);
-      if (size) await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false }, sessionId);
-      await send('Page.navigate', { url }, sessionId);
-      await load;
+      };
+      listeners.add(listener);
+      let closed = false;
+      const closePage = async (): Promise<void> => {
+        if (closed) return;
+        closed = true;
+        listeners.delete(listener);
+        try { await send('Target.closeTarget', { targetId }); } catch { /* the browser is gone */ }
+      };
+      try {
+        await send('Page.enable', {}, sessionId);
+        await send('Runtime.enable', {}, sessionId);
+        if (size) await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false }, sessionId);
+        await send('Page.navigate', { url }, sessionId);
+        // The load event is the one wait no protocol call bounds: on a busy machine it once
+        // never came and a test sat for over ten minutes. It gets the same limit as a call.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([load, new Promise<never>((_, fail) => {
+          timer = setTimeout(() => fail(new Error(`${url} did not load in ${timeout}ms`)), timeout);
+        })]).finally(() => clearTimeout(timer));
+      } catch (e) {
+        await closePage();
+        throw e;
+      }
       return {
+        close: closePage,
         async eval(expression) {
           const reply = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
           if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text);
