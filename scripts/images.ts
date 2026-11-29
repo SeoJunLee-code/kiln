@@ -25,7 +25,8 @@ const ACTUAL = join(ROOT, 'out', 'images');
 // its own reference, NAME.webgpu.png.
 const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
   ['maze', 0], ['cave', 60], ['dungeon', 0], ['platformer', 90], ['level1', 0], ['title', 0],
-  ['sokoban', 120], ['quest', 200], ['windmill', 100], ['garden', 60], ['stroll', 150],
+  ['sokoban', 120], ['quest', 200], ['windmill', 100], ['garden', 60], ['stroll', 150], ['marbles', 100],
+  ['roll3d', 90, 'webgpu', 'own'],
   ['arena3d', 120, 'webgl2'], ['arena3d', 120, 'webgpu'], ['crypt3d', 60, 'webgl2'], ['crypt3d', 60, 'webgpu'],
   ['orrery3d', 100, 'webgpu', 'own'], ['gallery3d', 10, 'webgpu', 'own'], ['tumble3d', 70, 'webgpu', 'own'], ['rig3d', 15, 'webgpu', 'own'], ['lamps3d', 90, 'webgpu', 'own'],
 ];
@@ -44,7 +45,7 @@ let failed = 0;
 try {
   for (const [scene, tick, renderer, own] of CASES) {
     const file = join(ROOT, 'examples', `${scene}.kiln`), name = `${scene}@${tick}.png`;
-    const seen = await look(file, { tick, inputFile: join(ROOT, 'examples', `${scene}.input`), browser, query: renderer && `renderer=${renderer}` });
+    const seen = await look(file, { tick, inputFile: join(ROOT, 'examples', `${scene}.input`), browser, closePage: true, query: renderer && `renderer=${renderer}` });
     const drawn = renderer === 'webgpu' ? name.replace('.png', '.webgpu.png') : name, ref = join(REFERENCES, own ? drawn : name);
     const writes = write && (own || renderer !== 'webgpu');
     writeFileSync(join(ACTUAL, drawn), seen.png);

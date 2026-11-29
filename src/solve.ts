@@ -131,6 +131,8 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     let s = n.ex.map((e) => (e.ok === undefined ? '?' : +e.ok)).join('');
     if (n.w.gx !== world.gx || n.w.gy !== world.gy || n.w.gz !== world.gz) s += `g${n.w.gx},${n.w.gy},${n.w.gz}`;
     for (const id of walls0) if (n.w.names[id] == null) s += `-${id}`;
+    // Held or not is the same world, but only one of the two can press a button's key next.
+    for (const k of keyed) if (n.w.pressed.has(k as string)) s += `^${k}`;
     n.w.names.forEach((name, id) => {
       // Maps never change.
       if (name == null || n.w.has(id, 'tiles') || (still.has(id) && asWritten(n.w, id))) return;
@@ -158,8 +160,9 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   // door that is still closed. The grid lies on the plane the steered things walk on: x and y,
   // or x and z for a 3D scene (a floor plan). With tile maps it takes the first map's cell size
   // and covers every map that sits on it (rooms side by side); walls are their solid tiles plus
-  // every solid thing that cannot move. A 3D scene with no map gets a grid of half units over
-  // everything that has a place. Gravity is not looked at: a way through the air counts, so for
+  // every solid thing that cannot move. A scene with no map gets a grid of half units over
+  // everything that has a place (in 2D of whole units or more when the scene is too wide for
+  // that). Gravity is not looked at in 2D: a way through the air counts, so for
   // a jumping game this is still closer to the truth than the straight line, no more. The field
   // for a cell is found once per set of walls (a removed door changes the set).
   const V = ground ? 'z' : 'y', VS = ground ? 'd' : 'h';
@@ -182,16 +185,20 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   const rolled = world.query('drive').length > 0;
   const laid = (() => {
     if (!maps.length) {
-      if (!ground) return null;
+      // In 2D only where something is steered past walls that stay put; a scene of menus has neither.
+      if (!ground && (!steered.length || !walls0.length)) return null;
       const all = world.query('pos', 'box');
       if (!all.length) return null;
-      const size = 32768;
+      let size = 32768;
       let x0 = Infinity, v0 = Infinity, x1 = -Infinity, v1 = -Infinity;
       for (const id of all) {
         const p = world.get(id, 'pos')!, b = world.get(id, 'box')!;
         x0 = Math.min(x0, p.x as number); x1 = Math.max(x1, (p.x as number) + (b.w as number));
         v0 = Math.min(v0, p[V] as number); v1 = Math.max(v1, (p[V] as number) + (b[VS] as number));
       }
+      // Room to jump above the highest thing and to step past the outermost.
+      if (!ground) { x0 -= 4 * 65536; v0 -= 4 * 65536; x1 += 4 * 65536; v1 += 4 * 65536; }
+      while (!ground && size < 1 << 19 && Math.ceil((x1 - x0) / size + 1) * Math.ceil((v1 - v0) / size + 1) > 1 << 18) size *= 2;
       x0 = Math.floor(x0 / size) * size; v0 = Math.floor(v0 / size) * size;
       const w = Math.ceil((x1 - x0) / size), h = Math.ceil((v1 - v0) / size);
       if (w < 1 || h < 1 || w * h > 1 << 18) return null;
@@ -238,6 +245,8 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     const p = w.get(id, 'pos'), b = w.get(id, 'box');
     if (!grid || !p || !b) return -1;
     const cx = Math.floor(((p.x as number) + ((b.w as number) >> 1) - grid.x) / grid.size), cy = Math.floor(((p[V] as number) + ((b[VS] as number) >> 1) - grid.y) / grid.size);
+    // In 2D with no map nothing bounds the level: one who is past the grid is at its edge.
+    if (!ground && !grid.exact) return Math.max(0, Math.min(grid.h - 1, cy)) * grid.w + Math.max(0, Math.min(grid.w - 1, cx));
     return cx < 0 || cy < 0 || cx >= grid.w || cy >= grid.h ? -1 : cy * grid.w + cx;
   };
   /** Mark the cells a solid fills: the one under its middle, and each it covers half of (a quarter on the finer grid of a scene with no map). */
@@ -314,13 +323,82 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     hear(event);
     return refs;
   };
-  const openers = world.query('trigger', 'pos', 'box')
-    .map((id) => { const t = world.get(id, 'trigger')!; return { id, refs: removes(t.event as string, t.action as string) }; })
+  // `who` has to come to the opener: its trigger's target, or (null) whoever is steered.
+  interface Opener { id: number; refs: string[]; who: string | null }
+  const openers: Opener[] = world.query('trigger', 'pos', 'box')
+    .map((id) => { const t = world.get(id, 'trigger')!; return { id, refs: removes(t.event as string, t.action as string), who: t.target as string }; })
     .filter((o) => o.refs.length);
+  // What opens from anywhere: a timer that is running, a button whose key the search presses.
+  // Nothing has to be walked to, so the goal pulls along the way that will be there.
+  const free: string[] = [];
+  for (const id of world.query('timer')) { const t = world.get(id, 'timer')!; if (t.on) free.push(...removes(t.event as string, t.action as string)); }
+  for (const id of world.query('button')) { const b = world.get(id, 'button')!; if (choices.some((c) => c.includes(b.key as string))) free.push(...removes(b.event as string, b.action as string)); }
+
+  // A script says nothing the search can read, so it is asked: once, before the search, a copy
+  // of the scene has the steered entity put on each thing it could touch, and the walls that
+  // are gone a few ticks later are what that thing opens. When walls go only after several
+  // things were touched (every gem), each of those the walls need is a key to them. This is
+  // a guess about the level, like the rest of the distance: it orders the search, no more.
+  const PROBE_TICKS = 3, PROBE_MOST = 48;
+  const probe = (): void => {
+    const hero = steered[0];
+    const cands = world.query('pos', 'box').filter((id) => !steered.includes(id) && !world.has(id, 'tiles') && !world.has(id, 'solid')).slice(0, PROBE_MOST);
+    if (hero === undefined || !cands.length) return;
+    const visit = (w: World, c: number): void => {
+      const p = w.get(hero, 'pos'), b = w.get(hero, 'box'), cp = w.get(c, 'pos'), cb = w.get(c, 'box');
+      if (!p || !b || !cp || !cb) return;
+      p.x = (cp.x as number) + (((cb.w as number) - (b.w as number)) >> 1);
+      p.y = (cp.y as number) + (((cb.h as number) - (b.h as number)) >> 1);
+      if (ground) p.z = (cp.z as number) + (((cb.d as number) - (b.d as number)) >> 1);
+      w.pressed = new Set();
+      for (let i = 0; i < PROBE_TICKS; i++) step(w);
+    };
+    /** The walls gone after the steered entity went to each of `seq` in turn (or stood still as long). */
+    const tour = (seq: number[], still = false): { gone: Set<number>; w: World; at: Map<number, number> } => {
+      const w = cloneWorld(world), gone = new Set<number>(), at = new Map<number, number>();
+      // On a round of several the others' triggers are left out: a guard met on the way would end it.
+      if (seq.length > 1 && !still) for (const id of w.query('trigger')) if (!seq.includes(id)) w.drop(id, 'trigger');
+      seq.forEach((c, n) => {
+        if (still) { w.pressed = new Set(); for (let i = 0; i < PROBE_TICKS; i++) step(w); } else if (w.names[c] != null) visit(w, c);
+        for (const id of walls0) if (w.names[id] == null && !gone.has(id)) { gone.add(id); at.set(id, n); }
+      });
+      if (world.physics) freeLink(w);
+      return { gone, w, at };
+    };
+    const add = (c: number, door: number): void => {
+      const ref = world.names[door]!;
+      let op = openers.find((o) => o.id === c);
+      if (!op) openers.push(op = { id: c, refs: [], who: null });
+      if (!op.refs.includes(ref)) op.refs.push(ref);
+    };
+    const idle = tour(cands, true).gone, known = new Set<number>(), taken: number[] = [];
+    for (const c of cands) {
+      const t = tour([c]);
+      if (t.w.names[c] == null) taken.push(c);
+      for (const d of t.gone) if (!idle.has(d)) { known.add(d); add(c, d); }
+    }
+    // A backend that keeps its own bodies does not see an entity moved under it, so only the first visit of a copy is trusted there.
+    if (world.physics || taken.length < 2) return;
+    const all = tour(taken);
+    for (const [door, n] of all.at) {
+      if (idle.has(door) || known.has(door)) continue;
+      let need = taken.slice(0, n + 1);
+      for (const c of [...need]) {
+        const rest = need.filter((x) => x !== c);
+        if (tour(rest).gone.has(door)) need = rest;
+      }
+      for (const c of need) add(c, door);
+    }
+  };
+  if (grid && walls0.length && (world.pre.length || world.post.length)) {
+    // A script that cannot bear being asked this way leaves the search as it was.
+    const before = openers.length;
+    try { probe(); } catch { openers.length = before; }
+  }
 
   // A goal with no way to it yet still pulls, but less than any goal that can be walked to. One
   // whose way a trigger would open pulls toward that trigger, between the two.
-  const NO_WAY = 2 ** 27, OPENS = 2 ** 26, LEVEL = 2 ** 24;
+  const NO_WAY = 2 ** 27, OPENS = 2 ** 26, LEVEL = 2 ** 24, KEY = 2 ** 22;
   /** From `i` to the nearest of `others`. `shut` is filled with those of them no way leads to. */
   const toward = (w: World, i: number, others: number[], walls: number[], level: number, chain: number[], shut?: number[]): number => {
     const f = field(w, i, walls, walls.join(','));
@@ -359,8 +437,17 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     // Two doors in a row: no one key is enough, all of them together are.
     if (!keys.length && live.length > 1 && opens(live)) keys = live.filter((op) => doors([op]).size);
     let best = Infinity;
-    for (const op of keys) best = Math.min(best, toward(w, op.id, w.match(w.get(op.id, 'trigger')!.target as string), walls, level + 1, [...chain, op.id]));
-    if (best >= NO_WAY) return m;
+    for (const op of keys) best = Math.min(best, toward(w, op.id, op.who === null ? steered.filter((id) => w.names[id] != null) : w.match(op.who), walls, level + 1, [...chain, op.id]));
+    // Each key taken has to bring the goal nearer, though the next one is further off than this one was.
+    if (best < OPENS) best += Math.min(keys.length - 1, 3) * KEY;
+    if (best >= NO_WAY) {
+      if (!free.length) return m;
+      const gone = new Set<number>();
+      for (const r of free) for (const id of w.match(r)) if (walls.includes(id)) gone.add(id);
+      if (!gone.size) return m;
+      best = toward(w, i, others, walls.filter((id) => !gone.has(id)), level + 1, chain);
+      if (best >= NO_WAY) return m;
+    }
     return best >= OPENS ? best + LEVEL : OPENS + Math.min(best, LEVEL - 1);
   };
   const walked = (w: World, ids: number[], others: number[], shut?: number[]): number => {
@@ -455,9 +542,12 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   };
   /** Advance a copy of a node's world by one key choice. Returns false if a `never` broke. */
   const advance = (w: World, ex: Expect[], keys: string[]): boolean => {
+    // A button answers a key going down, not one held, so the search says which went down, as the input it writes will.
+    const down = keyed.length ? keys.filter((k) => keyed.includes(k) && !w.pressed.has(k)) : [];
     w.pressed = new Set(keys);
     for (let i = 0; i < stepTicks; i++) {
-      step(w);
+      if (!i && down.length) step(w, new Map([[w.tick, down.map((k): [string, boolean] => [k, true])]]));
+      else step(w);
       evalTick(w, ex);
       if (ex.some((e) => e.ok === false)) return false;
       let over = false;

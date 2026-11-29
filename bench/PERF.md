@@ -6,16 +6,16 @@ blocks, so every body runs a collision query every tick. One thread, no renderin
 Node v24, one laptop-class machine. One run; expect some noise.
 
 Measured at the machine's sustained speed, after six seconds of full load. A fixed loop of
-integer work took 80 ms when the process started, 260 ms before the first row and 236 ms
+integer work took 80 ms when the process started, 124 ms before the first row and 156 ms
 after the last: where the first is much lower, a game's first seconds run that much faster
 than these numbers, and where the last two differ, the rows are not comparable.
 
 | Moving bodies | Solid blocks | ms per tick | ticks per second | fits 60 Hz | final hash |
 |---|---|---|---|---|---|
-| 100 | 100 | 0.541 | 1848 | yes | 41bfae0a |
-| 1000 | 100 | 2.069 | 483 | yes | 69246b8a |
-| 1000 | 1000 | 3.286 | 304 | yes | 70f8f2b1 |
-| 5000 | 1000 | 11.785 | 85 | yes | a0fc0de2 |
-| 10000 | 5000 | 31.484 | 32 | no | c6d8cc25 |
+| 100 | 100 | 0.143 | 6988 | yes | 41bfae0a |
+| 1000 | 100 | 0.532 | 1878 | yes | 69246b8a |
+| 1000 | 1000 | 1.231 | 812 | yes | 70f8f2b1 |
+| 5000 | 1000 | 5.037 | 199 | yes | a0fc0de2 |
+| 10000 | 5000 | 12.597 | 79 | yes | c6d8cc25 |
 
 The hash column is there so that an optimisation which changes results cannot go unnoticed.

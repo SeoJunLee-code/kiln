@@ -22,6 +22,14 @@ export interface LookOptions {
   onscreen?: boolean;
   /** A browser to reuse; without one, look starts its own and closes it. */
   browser?: Browser;
+  /**
+   * With a borrowed browser, close the page when done, so a caller taking many pictures
+   * (scripts/images.ts, scripts/autojudge.ts) does not leave a live player tab per picture.
+   * Off by default: on the Windows CI runner (software WebGPU), closing a WebGPU page and
+   * opening the next one at once left the next page's WebGPU start waiting past the 15 s
+   * limit, in a different test each run (PR #9). With pages left open it passed.
+   */
+  closePage?: boolean;
 }
 
 export interface Look {
@@ -47,14 +55,18 @@ export interface Player {
 export async function openPlayer(sceneFile: string, options: LookOptions = {}): Promise<Player> {
   const server = await serve(sceneFile, options.inputFile, 0);
   const browser = options.browser ?? await launch({ args: GPU_SWITCHES });
+  let opened: { close(): Promise<void> } | undefined;
+  // A borrowed browser stays open; its page goes only when the caller asks (closePage).
   const close = async (): Promise<void> => {
     if (!options.browser) await browser.close();
+    else if (options.closePage) await opened?.close();
     server.close();
   };
   try {
     // Pictures come from a texture, so WebGPU is not asked to show anything unless the caller wants that.
     const url = `http://127.0.0.1:${server.port}/?paused${options.onscreen ? '' : '&offscreen'}${options.query ? `&${options.query}` : ''}`;
     const page = await browser.open(url, { width: options.width ?? 960, height: options.height ?? 600 });
+    opened = page;
     const state = await page.eval<{ error: string; ready: boolean }>(`new Promise((done) => {
       const started = Date.now();
       const poll = () => {
