@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
 
@@ -71,15 +72,16 @@ const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d'
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number } {
   const written: string[] = [];
-  let engineBytes = 0;
+  // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
+  let engineBytes = 0, engineGzip = 0;
   const put = (rel: string, data: string | Buffer): void => {
     const path = join(outDir, rel);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
     written.push(rel);
-    if (rel.startsWith('engine/')) engineBytes += Buffer.byteLength(data);
+    if (rel.startsWith('engine/')) { engineBytes += Buffer.byteLength(data); engineGzip += gzipSync(data, { level: 9 }).length; }
   };
 
   const gameDir = dirname(resolve(sceneFile));
@@ -143,5 +145,5 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   put('index.html', readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js'));
   put('config.json', JSON.stringify({ scene: basename(sceneFile), input: false, built: true, scenes, nav: parts.has('nav'), rules: parts.has('rules'), round: parts.has('round'), particles: parts.has('particles'), panel: !!opts.panel }));
   parts.delete('rigid'); // it is the backend's other half, not a part of its own
-  return { written, skipped, parts: [...parts].sort(), engineBytes };
+  return { written, skipped, parts: [...parts].sort(), engineBytes, engineGzip };
 }

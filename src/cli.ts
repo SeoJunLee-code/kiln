@@ -85,7 +85,7 @@ if (cmd === 'mcp') {
   try {
     const b = build(rest[0], out, { panel: rest.includes('--panel') });
     if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
-    console.log(`ok built files=${b.written.length} engine_bytes=${b.engineBytes} parts=${b.parts.join(',') || 'none'} out=${out}`);
+    console.log(`ok built files=${b.written.length} engine_bytes=${b.engineBytes} engine_gzip=${b.engineGzip} parts=${b.parts.join(',') || 'none'} out=${out}`);
   } catch (e) {
     console.log(`E K001 build failed: ${(e as Error).message}`);
     process.exitCode = 2;
