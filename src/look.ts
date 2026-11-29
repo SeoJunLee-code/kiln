@@ -51,8 +51,10 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
   // A borrowed browser stays open, but the page goes: a caller taking many pictures with one
   // browser (scripts/images.ts, scripts/autojudge.ts) used to leave a live player tab per picture.
   const close = async (): Promise<void> => {
-    if (options.browser) await opened?.close();
-    else await browser.close();
+    // EXPERIMENT (PR #9, Windows CI): leave the borrowed browser's page open, as before #7,
+    // to see whether closing it is what keeps the next WebGPU page from starting.
+    if (!options.browser) await browser.close();
+    void opened;
     server.close();
   };
   try {
