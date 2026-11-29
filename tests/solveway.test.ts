@@ -240,3 +240,45 @@ expect event win by 6000
   const states = await solved(scene);
   assert.ok(states < 6_000, `states ${states}`);
 });
+
+// A ball the keys push, on an L of floor over a pit, no walls. Three agents built this level
+// for a 3D spec; `solve` gave up on two of them after 60 seconds while it held keys for 5 ticks.
+const track = `world hz=60 gravity=0,20,0 physics=rapier
+entity ball
+  pos -0.5 -1 -0.5
+  box 1 1 1
+  rigid shape=ball friction=0.8 damp=0.7 spin=0.7
+  drive 6 plane=xz top=6
+entity floor1
+  pos -3 0 -16
+  box 6 1 19
+  solid
+entity floor2
+  pos 3 0 -16
+  box 16 1 6
+  solid
+entity goal
+  pos 15 -0.15 -15
+  box 3.5 0.16 4
+  trigger ball win load:won.kiln
+entity pit
+  pos -100 8 -120
+  box 200 4 200
+  trigger ball fell
+expect event win by 900
+expect count fell == 0 at 900
+`;
+
+test('solve: a rolled ball is steered with long holds first, and stays on its floor', { timeout: 120000 }, async () => {
+  const states = await solved(track);
+  assert.ok(states < 2_000, `states ${states}`);
+});
+
+test('solve: a 3D failure is drawn from above, and a pit under everything does not fill the picture', { timeout: 120000 }, async () => {
+  const r = await command('solve', { scene: track.replace('box 16 1 6', 'box 5 1 6'), budget: 4 });
+  assert.equal(r.code, 1, r.text);
+  assert.match(r.text, /holding keys for 20, 10 and 5 ticks/);
+  assert.match(r.text, /^furthest attempt, tick \d+, from above:$/m);
+  const rows = r.text.split('\n').filter((l) => /^[.#pbg@]+$/.test(l));
+  assert.ok(rows.length > 5 && rows.length < 40 && rows.every((l) => l.length < 40), r.text);
+});

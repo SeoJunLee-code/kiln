@@ -60,7 +60,26 @@ const GOALS = ['reach', 'gone', 'event'];
  *   physicsCache  bytes of physics snapshots to keep (physics scenes only)
  *   scripts  the text of the scene's `use` files: an action they name ('a', 'b') is tried too
  */
-export function solve(sceneText: string, opts: { file?: string; mods?: Mods; stepTicks?: number; maxStates?: number; physicsCache?: number; scripts?: string; budgetMs?: number } = {}): SolveResult {
+export interface SolveOptions { file?: string; mods?: Mods; stepTicks?: number; maxStates?: number; physicsCache?: number; scripts?: string; budgetMs?: number }
+export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
+  // A body the keys push has inertia: it cannot change its course every few ticks, and a search
+  // that tries to makes a great many states that differ by nothing a player could do. So such a
+  // scene is searched with long holds first, and with shorter ones only if that finds nothing.
+  if (opts.stepTicks || !parseScene(sceneText, opts.file).world.query('drive').length) return search(sceneText, opts);
+  const holds = [20, 10, 5], share = [0.25, 0.25, 0.5];
+  let last: SolveResult | null = null, states = 0;
+  for (let i = 0; i < holds.length; i++) {
+    const r = search(sceneText, { ...opts, stepTicks: holds[i], budgetMs: opts.budgetMs && opts.budgetMs * share[i] });
+    states += r.states;
+    if (r.ok) return { ...r, states };
+    // Nothing to look for, or an end that is not a matter of how the keys are held.
+    if (!r.input && !r.states) return r;
+    last = r;
+  }
+  return { ...last!, states, note: last!.note.replace(/gave up after \d+ s \(\d+ states;/, `gave up after ${Math.round((opts.budgetMs ?? 0) / 1000)} s (${states} states, holding keys for 20, 10 and 5 ticks;`) };
+}
+
+function search(sceneText: string, opts: SolveOptions): SolveResult {
   const { world, expects: raw } = parseScene(sceneText, opts.file);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const parsed = parseExpects(raw, world, opts.file);
@@ -198,8 +217,10 @@ export function solve(sceneText: string, opts: { file?: string; mods?: Mods; ste
     if (!laid || !span || !world.gy || !steered.some((id) => world.has(id, 'body') || world.has(id, 'drive'))) return laid;
     const floors = world.query('solid', 'pos', 'box').filter((id) => {
       if (world.has(id, 'push') || world.has(id, 'vel') || world.has(id, 'tiles')) return false;
-      const y = world.get(id, 'pos')!.y as number;
-      return world.gy > 0 ? y >= span.hi : y + (world.get(id, 'box')!.h as number) <= span.lo;
+      const y = world.get(id, 'pos')!.y as number, h = world.get(id, 'box')!.h as number;
+      // A ball goes where its ramps take it, up or down: for it whatever is not a wall is ground.
+      if (rolled) return world.has(id, 'rot') || world.has(id, 'quat') || !(y < span.hi && y + h > span.lo);
+      return world.gy > 0 ? y >= span.hi : y + h <= span.lo;
     });
     if (!floors.length) return laid;
     const ground = new Uint8Array(laid.w * laid.h);
@@ -312,20 +333,9 @@ export function solve(sceneText: string, opts: { file?: string; mods?: Mods; ste
       // The straight gap, plus the cells the walls add to the way: smooth where nothing is in
       // the way, and right about which side of a wall is nearer.
       const at = cellOf(w, o);
-      if (f && at >= 0 && !grid!.exact) {
-        // No corridors here to keep a body on the way, so the distance has to fall smoothly as
-        // it walks: through the middle of its own cell or of one beside it, whichever is nearer
-        // the goal. (That also lets a body stand in a cell a wall beside it takes.)
-        const po = w.get(o, 'pos')!, bo = w.get(o, 'box')!, bi = w.get(i, 'box')!, size = grid!.size, cx = at % grid!.w;
-        const ox = (po.x as number) + ((bo.w as number) >> 1) - grid!.x, ov = (po[V] as number) + ((bo[VS] as number) >> 1) - grid!.y;
-        let est = Infinity;
-        for (const nb of [at, cx > 0 ? at - 1 : -1, cx < grid!.w - 1 ? at + 1 : -1, at - grid!.w, at + grid!.w]) {
-          if (nb < 0 || nb >= f.length || f[nb] < 0) continue;
-          est = Math.min(est, f[nb] * size + Math.abs(ox - (nb % grid!.w) * size - (size >> 1)) + Math.abs(ov - Math.floor(nb / grid!.w) * size - (size >> 1)));
-        }
-        if (est < Infinity) { m = Math.min(m, Math.max(g, est - (((bo.w as number) + (bo[VS] as number) + (bi.w as number) + (bi[VS] as number)) >> 1), 0)); continue; }
-      }
-      const steps = f && at >= 0 ? f[at] : -1;
+      let steps = f && at >= 0 ? f[at] : -1;
+      // On the finer grid a body beside a wall, or at the edge of its floor, can have its middle in a cell that is not part of the way: the cell next to it will do.
+      if (steps < 0 && f && at >= 0 && !grid!.exact) for (const nb of [at - 1, at + 1, at - grid!.w, at + grid!.w]) if (f[nb] >= 0 && (steps < 0 || f[nb] + 1 < steps)) steps = f[nb] + 1;
       if (steps < 0) { closed.push(o); m = Math.min(m, Math.max(g, 0) + NO_WAY); continue; }
       const direct = Math.abs((from % grid!.w) - (at % grid!.w)) + Math.abs(Math.floor(from / grid!.w) - Math.floor(at / grid!.w));
       m = Math.min(m, Math.max(g, 0) + Math.max(0, steps - direct) * grid!.size);

@@ -110,6 +110,16 @@ test('--follow gives up on a scene that loads itself, and on one that loads noth
   // The same scene, input and kept state twice: a circle, said at once.
   assert.match(loop.text, /^E K132 the game goes round for ever: again\.kiln > again\.kiln, each time with the same/m);
   assert.equal(loop.text.match(/^scene /gm)?.length, 1, loop.text);
+  // A game whose ending starts it again is followed once round, and that passes.
+  const ring = mkdtempSync(join(tmpdir(), 'kiln-ring-'));
+  const room = (next: string): string => ['world hz=60 gravity=0,0', 'entity hero', '  pos 0 0', '  box 1 1', 'entity door', '  pos 0 0', '  box 1 1', `  trigger hero out load:${next}`, 'expect event out by 10', ''].join('\n');
+  writeFileSync(join(ring, 'title.kiln'), room('play.kiln'));
+  writeFileSync(join(ring, 'play.kiln'), room('won.kiln'));
+  writeFileSync(join(ring, 'won.kiln'), room('title.kiln'));
+  const round = await command('test', { file: join(ring, 'won.kiln'), follow: true });
+  assert.equal(round.code, 0, round.text);
+  assert.match(round.text, /^round title\.kiln > play\.kiln > won\.kiln > title\.kiln: back where it was/m);
+  assert.match(round.text, /^ok .* load=title\.kiln path=won\.kiln>title\.kiln>play\.kiln>won\.kiln$/m);
   // Kept state that changes every time is not a circle: the count of scenes ends it.
   const dir = mkdtempSync(join(tmpdir(), 'kiln-loop-'));
   const grows = join(dir, 'grows.kiln');
