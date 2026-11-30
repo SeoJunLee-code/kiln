@@ -66,9 +66,11 @@ const TOOL = {
       files: { type: 'array', description: 'apply: files to write whole, paths inside the game folder', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
       edits: { type: 'array', description: 'apply: exact replacements in existing files; old must match once', items: { type: 'object', properties: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'] } },
       test: { type: 'boolean', description: 'apply: false = write and check only' },
-      watch: { type: 'string', description: 'run, test, apply: values to print during the run, e.g. "ball.pos,lives.tally.n"' },
+      watch: { type: 'string', description: 'run, test, apply: values to print during the run, e.g. "ball.pos,lives.tally.n"; a name alone: all of it' },
       at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second)' },
       against: { type: 'string', description: 'diff: the other input file (same scene), or another version with the same input: a scene file or a git revision' },
+      set: { type: 'string', description: 'run, test: change values at a tick and go on: "TICK ENTITY COMPONENT values" scene lines, e.g. "120 ball vel y=-3; 200 door -solid"' },
+      save: { type: 'boolean', description: 'with set: if the run passes, write those values into the scene file' },
       budget: { type: 'integer', minimum: 1, description: 'solve: seconds before giving up with the furthest attempt (default 60)' },
     },
     required: ['cmd'],
@@ -124,6 +126,7 @@ async function handle(msg: Msg): Promise<unknown> {
         stepTicks: a.step as number | undefined,
         files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
         watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined, budget: a.budget as number | undefined,
+        set: a.set as string | undefined, save: a.save as boolean | undefined,
         view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
       });
       return { content: [{ type: 'text', text: r.text }], isError: r.code === 2 };

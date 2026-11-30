@@ -46,7 +46,11 @@ options:
   --view                 print an ASCII picture of the final state
   --top                  the same, looking down on the x/z plane (3D scenes)
   --observe              print one line per entity
-  --watch A.comp[.field],...   print these values during the run (--at 0,60,120: at these ticks)
+  --watch A.comp[.field],...   print these values during the run (--at 0,60,120: at these ticks);
+                         a name alone prints all of that entity
+  --set "TICK ENTITY COMPONENT values; ..."   test, run: change values at those ticks and go on
+                         ("120 ball vel y=-3", "200 door -solid"); --save: if the run passes,
+                         write the values into the scene file
   --events               print emitted events
   --out FILE             write the final state as a scene file
 `;
@@ -145,6 +149,8 @@ if (cmd === 'mcp') {
     else if (k === '--watch') a.watch = rest[++i];
     else if (k === '--at') a.at = rest[++i];
     else if (k === '--against') a.against = rest[++i];
+    else if (k === '--set') a.set = rest[++i] ?? '';
+    else if (k === '--save') a.save = true;
     else if (k === '--json') {
       try { Object.assign(a, JSON.parse((await import('node:fs')).readFileSync(rest[++i], 'utf8'))); }
       catch (e) { console.log(`E K002 --json: ${(e as Error).message}`); process.exit(2); }

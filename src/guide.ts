@@ -265,14 +265,16 @@ run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE
        saves it; --budget S (60), then the furthest attempt
 schema components only
-look   picture of the game view from a headless browser, with what is in it;
-       --tick N --input FILE --out FILE.png (needs Chrome/Edge)
-play   open in a browser (CLI only); what you press is recorded as an input script
+look   picture of the game view and what is in it (headless Chrome/Edge);
+       --tick N --input FILE --out FILE.png
+play   open in a browser (CLI only)
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
 Add to test/run/apply: --view (ASCII picture), --top (3D floor plan), --observe (positions),
---events, --watch ball.pos,lives.tally.n [--at 0,60].
+--events, --watch ball.pos,lives.tally.n,hero [--at 0,60] (hero: all of it).
+test/run --set "120 ball vel y=-3;200 door -solid": change values at those ticks (scene
+syntax) and go on. --save: write them in if the run passes.
 
 OUTPUT
 ok ... / fail ...        last line of every command
