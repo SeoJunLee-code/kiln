@@ -12,6 +12,10 @@ const HELP = `kiln <command> [scene] [options]
   solve SCENE            search for an input script that meets the scene's reach/gone/event expects
                          (--step N ticks per key choice, --max-states N, --budget SECONDS (default 60),
                          --out FILE saves the input; a search that runs out reports its furthest attempt)
+  fuzz SCENE             play it with random keys from a seed (--runs N, default 100; --seed S, default 1;
+                         --ticks N; --budget SECONDS): says scripts that throw, entities that leave the
+                         level, never lines some input breaks, and a game that is not the same twice;
+                         --case N prints run N's input and tests it
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
                          "edits":[{"path","old","new"}], "watch", "at", "events", "test"} (what an agent sends over MCP)
   diff SCENE --input A --against B
@@ -155,10 +159,14 @@ if (cmd === 'mcp') {
       try { Object.assign(a, JSON.parse((await import('node:fs')).readFileSync(rest[++i], 'utf8'))); }
       catch (e) { console.log(`E K002 --json: ${(e as Error).message}`); process.exit(2); }
     }
-    else if (k === '--step' || k === '--max-states' || k === '--budget') {
+    else if (k === '--step' || k === '--max-states' || k === '--budget' || k === '--runs' || k === '--case') {
       const n = /^[1-9]\d*$/.test(rest[++i] ?? '') ? +rest[i] : NaN;
       if (Number.isNaN(n)) { console.log(`E K002 ${k} must be a positive integer`); process.exit(2); }
-      a[k === '--step' ? 'stepTicks' : k === '--budget' ? 'budget' : 'maxStates'] = n;
+      a[({ '--step': 'stepTicks', '--budget': 'budget', '--max-states': 'maxStates', '--runs': 'runs', '--case': 'case' } as const)[k]] = n;
+    }
+    else if (k === '--seed') {
+      if (!/^\d+$/.test(rest[++i] ?? '')) { console.log('E K002 --seed must be a non-negative integer'); process.exit(2); }
+      a.seed = +rest[i];
     }
     else if (k === '--view' || k === '--top' || k === '--observe' || k === '--events' || k === '--follow') a[k.slice(2) as 'view' | 'top' | 'observe' | 'events' | 'follow'] = true;
     else { console.log(`E K002 unknown option '${k}'`); process.exit(2); }

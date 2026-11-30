@@ -255,12 +255,12 @@ expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
 INPUT  one per line: TICK ACTION down|up   actions: left right up down a b enter   (ui: TICK NAME tap)
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, argument cmd)
-check  parse and validate (a folder: every scene). Says the edition needed: lite runs
-       anywhere; [standard] parts need WebGPU (drawing) or megabytes more (physics). --edition lite: more is an error
+check  parse and validate (a folder: every scene); says the edition: lite runs anywhere,
+       [standard] parts need WebGPU (drawing) or megabytes (physics). --edition lite: more is an error
 test   run, evaluate expects; --input FILE; exit 1 if any fails. A folder: every scene
        with its NAME.input, then once per NAME.CASE.input. expect lines in an input
        replace the scene's. --follow: go on into the scene a load: opened, with its NAME.input
-       --before REV|OLD.kiln (also run): the first tick where it differs from that version, and what
+       --before REV|OLD.kiln (also run): first tick it differs from that version, and what
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE
        saves it; --budget S (60), then the furthest attempt
@@ -271,16 +271,17 @@ play   open in a browser (CLI only)
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
+fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
 Add to test/run/apply: --view (ASCII picture), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n,hero [--at 0,60] (hero: all of it).
-test/run --set "120 ball vel y=-3;200 door -solid": change values at those ticks (scene
-syntax) and go on. --save: write them in if the run passes.
+--set "120 ball vel y=-3;200 door -solid" (test/run): change values at a tick, go on;
+--save writes them in if it passes.
 
 OUTPUT
 ok ... / fail ...        last line of every command
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...)   all errors at once; fix all, rerun
-W CODE file message (hint: ...)   check only: runs, but part of it does nothing
+W CODE file message (hint: ...)   check, fuzz: runs, but something is off
 
 WORKFLOW
 1. apply the scene with expects that say what "working" means; fix what it reports.

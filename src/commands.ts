@@ -30,7 +30,7 @@ function tally(path: string[]): string {
   return [...n].map(([name, times]) => `${name} x${times}`).join(', ');
 }
 
-export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff'];
+export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'fuzz'];
 
 export interface CmdArgs {
   /** scene path; `use` paths resolve relative to it */
@@ -75,6 +75,10 @@ export interface CmdArgs {
   set?: string;
   /** with set: when the run passes, write those values into the scene file */
   save?: boolean;
+  /** fuzz: how many runs (default 100), the seed of their keys (default 1), and one run to play again */
+  runs?: number;
+  seed?: number;
+  case?: number;
 }
 
 /** One line of watched values: `watch TICK a.pos=1,2,0 lives.tally.n=3`. An entity that is not there reads `gone`. */
@@ -285,6 +289,30 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (a.out) writeFileSync(a.out, s.input);
       out.push(s.input.trimEnd(), `ok solved tick=${s.tick} states=${s.states}${a.out ? ` wrote=${a.out}` : ''}`);
       return done(0);
+    }
+    if (cmd === 'fuzz') {
+      const { caseInput, fuzz, keysOf, which } = await import('./fuzz.ts');
+      for (const k of ['runs', 'seed', 'case'] as const) if (a[k] !== undefined && !(Number.isInteger(a[k]) && a[k]! >= (k === 'seed' ? 0 : 1))) return out.push(`E K002 ${k} must be a ${k === 'seed' ? 'non-negative' : 'positive'} integer`), done(2);
+      const scripts = parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
+      const o = { file, mods, scripts, runs: a.runs, seed: a.seed, ticks: a.ticks, budgetMs: (a.budget ?? 60) * 1000, explain: (e: Error) => runtimeError(e, dirname(file)) };
+      const keys = keysOf(text, file, scripts);
+      if (!keys.moves.length && !keys.taps.length) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
+      // case=N: that run's input, played as test plays an input file.
+      if (a.case !== undefined) {
+        const c = caseInput(text, o, a.case);
+        const t = await command('test', { file, scene: a.scene, input: c.input, ticks: c.ticks });
+        return { text: `input of run ${a.case}:\n${c.input.replace(/^/gm, '  ').trimEnd()}\n${t.text}`, code: t.code };
+      }
+      const f = fuzz(text, o);
+      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`)];
+      out.push(`fuzz ${f.runs} run${f.runs === 1 ? '' : 's'} of ${f.ticks} ticks, seed ${a.seed ?? 1}, keys ${[...new Set(said)].join(' ')}${keys.players > 1 ? ` for ${keys.players} players` : ''}`);
+      f.errors.forEach((e, i) => {
+        out.push(`${e.line} -- ${which(e.runs, f.runs)}${i === 0 && e.input ? `; input of run ${e.runs[0]}:` : ''}`);
+        if (i === 0 && e.input) out.push(e.input.replace(/^/gm, '  ').trimEnd());
+      });
+      for (const w of f.warnings) out.push(`${w.line} -- ${which(w.runs, f.runs)}, fuzz case=${w.runs[0]} replays it`);
+      out.push(`${f.errors.length ? 'fail' : 'ok'} runs=${f.runs}${f.runs < f.asked ? `/${f.asked} (budget)` : ''} errors=${f.errors.length} warnings=${f.warnings.length} slowest=${f.slowestMs}ms`);
+      return done(f.errors.length ? 1 : 0);
     }
     if (cmd === 'diff') {
       if (!a.against) return out.push(`E K002 diff needs against: an input file (the same scene played another way), a scene file or a git revision (another version, the same input)`), done(2);

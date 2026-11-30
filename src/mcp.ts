@@ -43,7 +43,7 @@ const TOOL = {
     'test (run and evaluate the scene\'s expect lines), solve (search for an input script that meets the expects), ' +
     'schema (component reference), guide (manual), look (draw the scene in a headless browser and return the picture; ticks = tick to stop at), ' +
     'apply (write files and/or exact edits, then check and test the game folder, all in this one call: use it for every change), ' +
-    'diff (first tick at which two runs differ, and in what). ' +
+    'diff (first tick at which two runs differ, and in what), fuzz (play with random keys: scripts that throw, entities that leave the level). ' +
     'Output is compact text; errors are lines starting with "E CODE file:line".',
   inputSchema: {
     type: 'object',
@@ -71,7 +71,10 @@ const TOOL = {
       against: { type: 'string', description: 'diff: the other input file (same scene), or another version with the same input: a scene file or a git revision' },
       set: { type: 'string', description: 'run, test: change values at a tick and go on: "TICK ENTITY COMPONENT values" scene lines, e.g. "120 ball vel y=-3; 200 door -solid"' },
       save: { type: 'boolean', description: 'with set: if the run passes, write those values into the scene file' },
-      budget: { type: 'integer', minimum: 1, description: 'solve: seconds before giving up with the furthest attempt (default 60)' },
+      budget: { type: 'integer', minimum: 1, description: 'solve, fuzz: seconds before giving up (default 60)' },
+      runs: { type: 'integer', minimum: 1, description: 'fuzz: random inputs to play (default 100)' },
+      seed: { type: 'integer', minimum: 0, description: 'fuzz: seed of the keys (default 1)' },
+      case: { type: 'integer', minimum: 1, description: 'fuzz: print that run\'s input and test it' },
     },
     required: ['cmd'],
   },
@@ -127,6 +130,7 @@ async function handle(msg: Msg): Promise<unknown> {
         files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
         watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined, budget: a.budget as number | undefined,
         set: a.set as string | undefined, save: a.save as boolean | undefined,
+        runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined,
         view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
       });
       return { content: [{ type: 'text', text: r.text }], isError: r.code === 2 };
