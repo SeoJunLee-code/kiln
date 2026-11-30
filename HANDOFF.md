@@ -10,7 +10,12 @@
 - [ ] **fable** · `src/world.ts` · 2026-11-30 claude-opus-5-5가 막힘 · 제안 `.claude/handoff/d29a442e.json` · 이유: 고칠 것 없음. 컴포넌트 목록을 읽는 grep(읽기 전용)을 훅이 수정으로 잡은 오탐이다. 담당 모델은 이 줄과 제안 파일을 그냥 지우면 된다.
 - [ ] **fable** · `src/world.ts` · 2026-11-30 claude-opus-5-5가 막힘 · 제안 `.claude/handoff/80c230e2.json` · 이유: 고칠 것 없음. 위 줄의 오탐을 기록하는 커밋 명령의 메시지에 이 파일 경로가 들어 있어 훅이 다시 잡았다(훅은 명령 글자에 경로가 있기만 하면 막는다). 담당 모델은 이 줄과 제안 파일을 그냥 지우면 된다.
 
-## 2026-11-29 오후 로컬 세션: 정비 (가장 최근. 먼저 읽을 것)
+## 2026-11-30 클라우드 세션: 가져올 것 목록, 라우팅 훅 오탐 수정 (가장 최근)
+
+- **`docs/BORROW.ko.md`**: 다른 엔진(Unreal, RAGE, Decima, Frostbite, id Tech, Godot, RE Engine, Glacier)과 오픈소스(Jolt, Box2D, recast-navigation-js, meshoptimizer, ozz-animation, Flecs 등)에서 가져올 것을 지금 / 측정 후 / Standard / 나중 / 안 함으로 나누고 **opus·fable·아무 모델 담당**을 적었다. 지금 할 것: opus는 1번(실행 중 값 보기·고치기)·2번(다른 도구 glTF)·5번(시드 무작위 입력 시험), fable은 대기열의 `--step` 결함 다음 3번(트리거 공간 분할·할당 줄이기)·4번(`solve` 확장). 코드 변경은 없다.
+- **라우팅 훅 수정**(`.claude/hooks/model-route.cjs`): Bash 명령은 이제 실제로 쓰는 파일만 본다(리디렉션 대상, `rm`·`mv`·`cp`·`tee`·`sed -i`·`git checkout --`·`git restore` 등의 피연산자, `bash -c` 안, `$(…)` 안). 전에는 `2>/dev/null`이나 `git checkout -b`만 있어도 "쓰는 명령"으로 보고 글자에 든 담당 외 경로를 전부 막아서, 읽기 전용 grep과 커밋 메시지가 막혔다(위 대기열 두 줄). 대상에 변수가 있거나(`"$f"`) xargs로 넘기면 예전처럼 명령에 든 경로를 전부 본다. PowerShell은 예전 규칙 그대로. 시험: `tests/route.test.ts`(4개). `npm test` 298개 중 296 통과, 실패 0, 건너뜀 2(Rapier를 `npm ci --prefix backends/rapier`로 설치한 뒤. 설치 전에는 Rapier가 필요한 11개가 실패한다).
+
+## 2026-11-29 오후 로컬 세션: 정비 (먼저 읽을 것)
 
 사용자 지시: "할 거 정리해서 알려주고 전부 작업해." 이 세션은 Opus라 Opus 몫과 아무 모델 몫만 했다. 토큰 가드(22만)가 떠서 중간에 새 세션으로 넘겼다.
 
