@@ -1,4 +1,4 @@
-import { ONE, fdiv, isqrt, sinCos24, tickShare, wrapDeg } from './fx.ts';
+import { ONE, fdiv, isqrt, mul, sinCos24, tickShare, wrapDeg } from './fx.ts';
 import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
@@ -111,18 +111,21 @@ function pairKey(a: string, b: string): string {
   return key;
 }
 
-/** Filled in by round.ts when a game that has something `round` loads it. */
+/** Filled in by round.ts when a game that has something `round` or a `poly` loads it. */
 export const round: {
   meets?: (w: World, a: number, b: number) => boolean;
-  stop?: (to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, rr: boolean) => number;
+  /** `pts`: the corners of what is in the way, when it is a `poly`. */
+  stop?: (to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, rr: boolean, pts?: string) => number;
+  /** Turn a round mover's speed along what the last stop met: `keep` of it comes back, unless it met it slower than `rest`. */
+  turn?: (v: Comp, a: number, keep: number, rest: number) => void;
 } = {};
 
 /**
- * Do two entities with pos and box overlap? As boxes, unless one is `round`: then its
- * outline in x and y is the circle inside its box.
+ * Do two entities with pos and box overlap? As boxes, unless one is `round` (its outline
+ * in x and y is the circle inside its box) or a `poly` (the polygon its corners name).
  */
 export function meets(w: World, a: number, b: number): boolean {
-  if (round.meets && w.comps.get('round')?.size) return round.meets(w, a, b);
+  if (round.meets && (w.comps.get('round')?.size || w.comps.get('poly')?.size)) return round.meets(w, a, b);
   return overlap(w.get(a, 'pos')!, w.get(a, 'box')!, w.get(b, 'pos')!, w.get(b, 'box')!);
 }
 
@@ -297,18 +300,12 @@ const CUR = [0, 0, 0], D = [0, 0, 0], SIZE = [0, 0, 0], LO = [0, 0, 0], HI = [0,
 const SHOVE_AT = [0, 0, 0], SHOVE_SIZE = [0, 0, 0], SHOVE_LO = [0, 0, 0], SHOVE_HI = [0, 0, 0];
 
 /** Move a crate along one axis by up to `want`, stopping at whatever blocks it. Returns how far it went. */
-function shove(w: World, crate: Block, a: number, want: number, index: SolidIndex, maps: number[]): number {
+function shove(w: World, crate: Block, a: number, want: number): number {
   const from = crate[a];
-  let to = (from + want) | 0;
-  for (let i = 0; i < 3; i++) { SHOVE_AT[i] = crate[i] as number; SHOVE_SIZE[i] = crate[i + 3] as number; }
-  swept(SHOVE_AT, SHOVE_SIZE, a, to, SHOVE_LO, SHOVE_HI);
-  const hits = blockers(w, crate[6], index, maps, SHOVE_LO, SHOVE_HI, SHOVE_HITS);
-  for (let n = 0; n < hits.length; n++) {
-    const r = hits[n];
-    to = want > 0 ? Math.min(to, r[a] - crate[a + 3]) : Math.max(to, r[a] + r[a + 3]);
-  }
+  for (let i = 0; i < 3; i++) { SHOVE_AT[i] = crate[i]; SHOVE_SIZE[i] = crate[i + 3]; }
+  let to = reach(crate[6], SHOVE_AT, SHOVE_SIZE, a, (from + want) | 0, want, true);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, [crate[0], crate[1], crate[2]], [crate[3], crate[4], crate[5]], a, to - from, want);
+    const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want);
     if (hit) to = from + hit.go;
   }
   // The same array sits in the index, so later queries this tick see the crate where it now is.
@@ -350,23 +347,40 @@ const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as strin
 const stopped = (to: number, way: number, size: number, a: number, r: Block): number =>
   way > 0 ? Math.min(to, r[a] - size) : Math.max(to, r[a] + r[a + 3]);
 
+// Outlines that are not boxes, if the scene has any: most have none and pay nothing for them.
+let rounds: Map<number, Comp> | undefined, polys: Map<number, Comp> | undefined;
+/** Whether the stop that last cut a move short was against such an outline. */
+let bent = false;
+
+/** `stopped`, by the outlines the two have: the mover `id` going `way` along `a`, and `r` in its way. */
+function halt(id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
+  const mr = !!rounds && rounds.has(id), rr = !!rounds && rounds.has(r[6]), pts = polys && (polys.get(r[6])?.pts as string | undefined);
+  const shaped = a < 2 && (mr || rr || !!pts), t = shaped ? round.stop!(to, way, cur, size, a, r, mr, rr, pts) : stopped(to, way, size[a], a, r);
+  if (t !== to) bent = shaped;
+  return t;
+}
+
+// What this tick's sweeps go through: the world, its solids and its maps.
+const now = {} as { w: World; index: SolidIndex; maps: number[] };
+
+/** Where a move of `cur` along `on` towards `to` ends, among what is solid. `boxed`: whatever the mover's outline, it goes as its box. */
+function reach(id: number, cur: number[], size: number[], on: number, to: number, way: number, boxed?: boolean): number {
+  swept(cur, size, on, to, SHOVE_LO, SHOVE_HI);
+  const hits = blockers(now.w, id, now.index, now.maps, SHOVE_LO, SHOVE_HI, SHOVE_HITS);
+  for (let n = 0; n < hits.length; n++) to = boxed ? stopped(to, way, size[on], on, hits[n]) : halt(id, to, way, cur, size, on, hits[n]);
+  return to;
+}
+
 /**
  * A ledge in the way of a walking body: up by no more than `step`, across at that height,
  * and down again onto it, each a swept move like any other. True, with `cur` moved on
  * `a` and y, when that takes the body further than `got`, where staying down left it.
  */
-function climb(w: World, id: number, index: SolidIndex, maps: number[], cur: number[], size: number[], a: number, want: number, got: number, step: number): boolean {
-  // Where a move of `cur` along `on` towards `to` ends, among what is solid.
-  const reach = (on: number, to: number, way: number): number => {
-    swept(cur, size, on, to, SHOVE_LO, SHOVE_HI);
-    const hits = blockers(w, id, index, maps, SHOVE_LO, SHOVE_HI, SHOVE_HITS);
-    for (let n = 0; n < hits.length; n++) to = stopped(to, way, size[on], on, hits[n]);
-    return to;
-  };
-  const from = cur[a], y0 = cur[1], up = reach(1, (y0 - step) | 0, -1);
+function climb(w: World, id: number, cur: number[], size: number[], a: number, want: number, got: number, step: number): boolean {
+  const from = cur[a], y0 = cur[1], up = reach(id, cur, size, 1, (y0 - step) | 0, -1);
   if (up >= y0) return false;
   cur[1] = up;
-  let to = reach(a, (from + want) | 0, want);
+  let to = reach(id, cur, size, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
     const hit = physicsSweep(w, cur, size, a, to - from, want);
     if (hit) to = from + hit.go;
@@ -374,7 +388,7 @@ function climb(w: World, id: number, index: SolidIndex, maps: number[], cur: num
   if (want > 0 ? to <= got : to >= got) { cur[1] = y0; return false; }
   cur[a] = to;
   // Down onto the ledge, and never lower than it stood.
-  cur[1] = reach(1, y0, 1);
+  cur[1] = reach(id, cur, size, 1, y0, 1);
   return true;
 }
 
@@ -383,9 +397,6 @@ const DOOMED: number[] = [];
 
 /** Entities and tags this tick's actions put back as the scene began, with the event that asked. */
 const RESETS: string[] = [];
-
-/** The action names `check` accepts, for its hint. */
-export const ACTION_HINT = 'none, despawn-self, despawn-other, despawn:REF, load:FILE, emit:EVENT, reset:REF, reset:all';
 
 /** Do what a trigger, button, timer or `when` says; `who` is named by a load event, `cause` is the event behind it. */
 export function act(w: World, action: string, self: number, other: number | undefined, who: string, cause: string): void {
@@ -410,19 +421,14 @@ function settle(w: World): void {
   trim(RESETS, 0);
 }
 
-// What the physics step needs from this tick to move a mover that a body ran into.
-const moved = { w: undefined as unknown as World, index: undefined as unknown as SolidIndex, maps: [] as number[] };
-
 /** Move a mover along one axis by up to `want`, as far as nothing solid or rigid is in the way. */
 function nudge(id: number, a: number, want: number): number {
-  const { w, index, maps } = moved;
+  const w = now.w;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
   const cur = [p.x as number, p.y as number, p.z as number], size = [b.w as number, b.h as number, b.d as number];
   const from = cur[a];
-  let to = (from + want) | 0;
-  swept(cur, size, a, to, SHOVE_LO, SHOVE_HI);
-  const hits = blockers(w, id, index, maps, SHOVE_LO, SHOVE_HI, SHOVE_HITS);
-  for (let n = 0, r = hits[0]; n < hits.length; r = hits[++n]) to = want > 0 ? Math.max(from, Math.min(to, r[a] - size[a])) : Math.min(from, Math.max(to, r[a] + r[a + 3]));
+  let to = reach(id, cur, size, a, (from + want) | 0, want, true);
+  to = want > 0 ? Math.max(from, to) : Math.min(from, to);
   if (to !== from) {
     const hit = physicsSweep(w, cur, size, a, to - from, 0);
     if (hit) to = from + hit.go;
@@ -510,9 +516,11 @@ export function step(w: World, script?: InputScript): void {
 
   const index = solidIndex(w, find(w, SOLID));
   const maps = find(w, MAPS);
-  // Round things, if the scene has any: most have none and pay nothing for them.
-  const rounds = w.comps.get('round')?.size ? w.comps.get('round') : undefined;
-  if (rounds && !round.stop) throw missing("'round'");
+  now.w = w; now.index = index; now.maps = maps;
+  rounds = w.comps.get('round')?.size ? w.comps.get('round') : undefined;
+  polys = w.comps.get('poly')?.size ? w.comps.get('poly') : undefined;
+  if ((rounds || polys) && !round.stop) throw missing("'round' or 'poly'");
+  const bounces = w.comps.get('bounce');
   if (w.physics) physicsSync(w);
   for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
     const id = ids[n];
@@ -540,7 +548,6 @@ export function step(w: World, script?: InputScript): void {
       }
     }
     let grounded = 0, ride = -1;
-    const mr = !!rounds && rounds.has(id);
     for (let a = 0; a < 3; a++) {
       if (d[a] === 0) continue;
       let under = -1;
@@ -554,15 +561,14 @@ export function step(w: World, script?: InputScript): void {
       for (let i = 0; i < hits.length; i++) {
         const r = hits[i];
         if (!(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
-        else if (rounds && a < 2 && (mr || (r[6] >= 0 && rounds.has(r[6])))) to = round.stop!(to, d[a], cur, size, a, r, mr, !!(r[6] >= 0 && rounds.has(r[6])));
-        else to = stopped(to, d[a], size[a], a, r);
+        else to = halt(id, to, d[a], cur, size, a, r);
       }
       if (crates) {
         let near = crates[0];
         for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (d[a] > 0 ? r[a] < near[a] : r[a] > near[a]) near = r;
         const contact = d[a] > 0 ? near[a] - size[a] : near[a] + near[a + 3];
         // `to` is where the mover would end up without crates; anything past the contact point is the shove.
-        if (d[a] > 0 ? to > contact : to < contact) to = contact + shove(w, near, a, to - contact, index, maps);
+        if (d[a] > 0 ? to > contact : to < contact) to = contact + shove(w, near, a, to - contact);
         for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (r !== near) to = stopped(to, d[a], size[a], a, r);
       }
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
@@ -572,9 +578,15 @@ export function step(w: World, script?: InputScript): void {
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.
-      if (to !== free && a !== 1 && !crates && under < 0 && body && body.step && body.grounded && w.gy > 0 && climb(w, id, index, maps, cur, size, a, d[a], to, body.step as number)) to = cur[a];
+      if (to !== free && a !== 1 && !crates && under < 0 && body && body.step && body.grounded && w.gy > 0 && climb(w, id, cur, size, a, d[a], to, body.step as number)) to = cur[a];
       if (to !== free) {
-        v[P[a]] = 0;
+        // What stops it takes its speed that way; all of it, unless it bounces. Something round
+        // that does keeps the speed it has along what it met, so with nothing kept it rolls off.
+        const bn = bounces && bounces.get(id), keep = bn ? (bn.keep as number) : 0, was = v[P[a]] as number;
+        // Slower than gravity makes it in two ticks, it has come to rest.
+        const rest = (2 * Math.abs(a ? (a === 1 ? w.gy : w.gz) : w.gx)) / w.hz;
+        if (bn && bent && rounds && rounds.has(id) && !crates && under < 0) round.turn!(v, a, keep, rest);
+        else v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
         if (a === 1 && d[a] > 0) {
           grounded = 1;
           // What it landed on: the entity whose top it now rests on (lowest id if several).
@@ -584,6 +596,11 @@ export function step(w: World, script?: InputScript): void {
       }
       cur[a] = to;
     }
+    // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
+    if (body && body.step && body.grounded && !grounded && w.gy > 0 && d[1] >= 0) {
+      const far = (cur[1] + (body.step as number)) | 0, down = reach(id, cur, size, 1, far, 1);
+      if (down < far) { cur[1] = down; grounded = 1; v.y = 0; }
+    }
     for (let a = 0; a < 3; a++) p[P[a]] = cur[a];
     if (body) {
       body.grounded = grounded;
@@ -592,10 +609,7 @@ export function step(w: World, script?: InputScript): void {
   }
 
   // A rigid body that ran into a mover moves it aside: along one axis, as far as nothing solid is in the way.
-  if (w.physics) {
-    moved.w = w; moved.index = index; moved.maps = maps;
-    physicsStep(w, nudge);
-  }
+  if (w.physics) physicsStep(w, nudge);
 
   // Turning. An angle is added to exactly, like a position. A quaternion is multiplied by
   // this tick's small turn and then scaled back to unit length, all in fixed-point.
@@ -630,7 +644,7 @@ export function step(w: World, script?: InputScript): void {
       const o = others[m];
       const op = w.get(o, 'pos'), ob = w.get(o, 'box');
       if (o === t || !op || !ob) continue;
-      const touching = overlap(tp, tb, op, ob) && (!rounds || meets(w, t, o));
+      const touching = overlap(tp, tb, op, ob) && (!(rounds || polys) || meets(w, t, o));
       if (!touching && !w.overlaps.size) continue;
       const key = pairKey(w.names[t]!, w.names[o]!);
       if (!touching) { w.overlaps.delete(key); continue; }
