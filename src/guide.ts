@@ -7,6 +7,30 @@ import { registry } from './world.ts';
  * the last argument of defineComponent.
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
+  shapes: {
+    about: 'slopes, circles, bouncing and rolling',
+    text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):
+  round                  the circle inside the box; give it a square box
+  poly 0,2,4,0,4,2       a convex polygon: corners x,y from pos, inside the box, no spaces
+entity ramp              a slope up to the right, 4 across and 2 high
+  pos 4 6
+  box 4 2
+  poly 0,2,4,0,4,2
+  solid
+Only a solid or a trigger is met as its polygon. A poly that moves into things (vel, push,
+rigid) goes as its box; for a mover with another outline there is round.
+Walking a slope: body step=0.25 climbs slopes and ledges that rise up to that much in a
+tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
+Without step a slope stops a body like a wall.
+bounce 0.7 gives a mover back 0.7 of its speed off whatever stops it; bounce alone, all of it.
+A box comes back along the axis it hit. Something round leaves at the true angle of the
+corner, circle or slope it met. Under gravity it stays down once it lands slower than two
+ticks of gravity would make it. round + bounce 0 rolls: off corners and circles, and down a
+slope, faster every tick. Nothing slows it on the flat: there is no friction.
+A rigid body bounces by its own rigid bounce= (guide physics).
+check warns when a poly is not convex or leaves its box (K338), when it moves (K339), and
+when a body without step meets a slope (K340). The 3D view draws both outlines as boxes.`,
+  },
   physics: {
     about: 'bodies that fall, tumble, collide',
     text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
@@ -196,7 +220,7 @@ export function topicText(topic: string): string {
   const comps = schemaText(topic);
   return `KILN GUIDE: ${topic}  (${t.about})
 ${t.text}
-${comps && `
+${comps.trim() && `
 COMPONENTS
 ${comps}`}`;
 }

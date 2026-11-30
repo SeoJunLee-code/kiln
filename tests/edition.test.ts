@@ -145,7 +145,11 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // Circles (`round`) are a part (src/round.ts, about 1,900 bytes); what every build carries of
 // them is the places sim.ts calls it from and the circle the 2D player draws: about 700 bytes.
 // Measured 69,248 (2D), 104,534 (3D), 72,785 (2D with particles and sound): 74,000 and 105,000.
-const BUDGET = { lite2d: 74_000, lite3d: 105_000, standard: 4_630_000 };
+// The 2D player draws a `poly` as its polygon, with its glyph in the middle of its corners
+// (2026-11-30): 319 bytes in every build. Measured 70,484 (2D), 104,435 (3D), 74,021 (2D with
+// particles): the 2D budget is 74,500. Boxes are still drawn by fillRect: a path rect is a few
+// bytes shorter but is not drawn pixel for pixel the same, and every reference picture moved.
+const BUDGET = { lite2d: 74_500, lite3d: 105_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.

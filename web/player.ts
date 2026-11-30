@@ -294,7 +294,7 @@ try {
     const placed = (id: number): boolean => world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
     const layer = (id: number): number => (world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
-      const sp = world.get(id, 'sprite'), [x, y, w, h] = rect(id);
+      const sp = world.get(id, 'sprite'), [x, y, w, h, u] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       g.fillStyle = (world.has(id, 'solid') || world.has(id, 'button')) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color;
       const im = sp?.image ? image(sp.image as string) : null;
@@ -318,9 +318,18 @@ try {
         g.drawImage(im!, x - frameOf(world, id) * w, y, Math.max(1, an.frames as number) * w, h);
       } else if (im) g.drawImage(im, x, y, w, h);
       else {
+        // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
+        // (check says K338). Its glyph goes in the middle of its corners: inside it, not on its slope.
+        const c = String(world.get(id, 'poly')?.pts).split(',').map(Number), n = c.length;
+        let gx = w / 2, gy = h / 2;
         if (world.has(id, 'round')) {
           g.beginPath();
-          g.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 2 * Math.PI);
+          g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
+          g.fill();
+        } else if (n > 5 && !(n % 2) && !c.some(isNaN)) {
+          g.beginPath();
+          gx = gy = 0;
+          for (let i = 0; i < n; i += 2) g.lineTo(x + c[i] * u, y + c[i + 1] * u), gx += (2 * c[i] * u) / n, gy += (2 * c[i + 1] * u) / n;
           g.fill();
         } else g.fillRect(x, y, w, h);
         if (sp?.glyph) {
@@ -328,7 +337,7 @@ try {
           g.font = `600 ${Math.min(w, h) * 0.7}px ui-monospace, Consolas, monospace`;
           g.textAlign = 'center';
           g.textBaseline = 'middle';
-          g.fillText(sp.glyph as string, x + w / 2, y + h / 2);
+          g.fillText(sp.glyph as string, x + gx, y + gy);
         }
       }
       if (turn || an) g.restore();

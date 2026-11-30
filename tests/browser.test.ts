@@ -704,6 +704,57 @@ test('browser: a built game with rules runs them as headless does, and one witho
   } finally { site.close(); }
 });
 
+test('browser: a built game with a poly and nothing round carries the outline part, plays as headless does and draws the polygon', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  // A body with step walks up a ramp. The camera stays put and shows x 0 to 12, y 0 to 8.
+  const text = `world gravity=0,30
+entity eye
+  pos 6 4
+  camera 12 8
+entity hero
+  pos 1 5
+  box 1 1
+  vel 3 0
+  body step=0.25
+  sprite color=#00ff00
+entity floor
+  pos 0 6
+  box 12 1
+  solid
+  sprite color=#0000ff
+entity ramp
+  pos 4 4
+  box 4 2
+  poly 0,2,4,0,4,2
+  solid
+  sprite color=#ff0000
+`;
+  writeFileSync(join(dir, 'ramp.kiln'), text);
+  const b = build(join(dir, 'ramp.kiln'), out);
+  // Before, only 'round' brought the part, and this build stopped on its first tick.
+  assert.deepEqual(b.parts, ['round']);
+  assert.ok(b.written.includes('engine/src/round.js'));
+  const site = await host(out);
+  try {
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=ramp.kiln`, { width: 960, height: 600 });
+    const got = await page.eval<{ seen: Record<string, string>; hash: string }>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      kiln.runTo(0);
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, dpr = devicePixelRatio || 1, g = view.getContext('2d');
+      const s = Math.min(cw / 12, ch / 8), ox = (cw - 12 * s) / 2, oy = (ch - 8 * s) / 2;
+      const color = (x, y) => [...g.getImageData(Math.round((ox + x * s) * dpr), Math.round((oy + y * s) * dpr), 1, 1).data].slice(0, 3).join();
+      // Both points are inside the ramp's box: one under its slope, one over it.
+      const seen = { under: color(7.5, 5.5), over: color(4.5, 4.5), floor: color(2, 6.5) };
+      return { seen, hash: kiln.runTo(90) };
+    })()`);
+    assert.deepEqual(got.seen, { under: '255,0,0', over: '20,22,26', floor: '0,0,255' });
+    assert.equal(got.hash, run(text, { ticks: 90 }).hash);
+    assert.deepEqual(page.errors(), []);
+  } finally { site.close(); }
+});
+
 test('browser: two pages play one game through the relay of play, and stay in step', { skip }, async () => {
   const { serve } = await import('../src/serve.ts');
   const { mkdtempSync, writeFileSync } = await import('node:fs');
