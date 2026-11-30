@@ -8,6 +8,8 @@ import type { Box3, Renderer3 } from './mesh.ts';
 export { parseObj } from './mesh.ts';
 export type { Box3, Renderer3 } from './mesh.ts';
 
+// What the shader text below does, said here: a build ships that text as written, comments and all.
+//   `vec3 n = a_normal / u_size;`: Meshes live in a unit cube that is stretched to the box, so normals are un-stretched.
 const VS = `#version 300 es
 in vec3 a_pos;
 in vec3 a_normal;
@@ -21,13 +23,14 @@ out vec4 v_shadow;
 void main() {
   vec3 w = a_pos * u_size + u_off;
   v_world = vec3(w.x, -w.y, w.z);
-  // Meshes live in a unit cube that is stretched to the box, so normals are un-stretched.
   vec3 n = a_normal / u_size;
   v_normal = vec3(n.x, -n.y, n.z);
   v_shadow = u_light * vec4(v_world, 1.0);
   gl_Position = u_vp * vec4(v_world, 1.0);
 }`;
 
+// What the shader text below does, said here: a build ships that text as written, comments and all.
+//   `vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;`: Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
 const FS = `#version 300 es
 precision mediump float;
 precision mediump sampler2DShadow;
@@ -42,7 +45,6 @@ out vec4 o;
 void main() {
   vec3 n = normalize(v_normal);
   float facing = dot(n, u_sun);
-  // Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
   vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;
   float bias = mix(0.004, 0.0012, clamp(facing, 0.0, 1.0));
   float lit = 0.0;

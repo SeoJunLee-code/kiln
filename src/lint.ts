@@ -149,7 +149,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       }
       if (w.has(id, 'push') || w.has(id, 'rigid') || (w.has(id, 'vel') && !w.has(id, 'solid'))) warn('K339', `'${name}' has poly and moves: against what is solid it goes as its box (a pushed crate and a rigid body too)`, 'only a solid or a trigger is met as its polygon; for a mover with another outline there is round');
       // A slope nobody can walk: a body goes up one only with step.
-      const walker = pl && w.has(id, 'solid') ? w.query('body', 'ctrl').find((m) => !w.get(m, 'body')!.step && !w.has(m, 'round') && w.gy > 0) : undefined;
+      const walker = w.has(id, 'solid') && w.query('poly', 'solid')[0] === id ? w.query('body', 'ctrl').find((m) => !w.get(m, 'body')!.step && !w.has(m, 'round') && w.gy > 0) : undefined;
       if (walker !== undefined) warn('K340', `'${w.names[walker]}' has body without step, so the slope of '${name}' stops it like a wall and it hops going down`, `give '${w.names[walker]}' body step=0.25 (the height it may rise or drop in one tick)`);
     }
     const bn = w.get(id, 'bounce');

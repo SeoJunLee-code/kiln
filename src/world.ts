@@ -165,7 +165,8 @@ export class World {
   add(id: number, comp: string, data: Comp): Comp {
     let m = this.comps.get(comp);
     if (!m) this.comps.set(comp, (m = new Map()));
-    if (!m.has(id)) this.version++;
+    // A component put in the place of another is a change too: a kept answer holds the old one.
+    if (m.get(id) !== data) this.version++;
     m.set(id, data);
     return data;
   }

@@ -41,11 +41,17 @@ const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];
 // step() never runs inside itself, so one set serves every world, none of it is state, and
 // none of it hangs off a World (solve keeps a great many of those).
 
-/** A query asked every tick: the component names, and the list it was last answered with. */
-interface Ask { comps: string[]; out: number[]; world?: World; version: number }
-export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0 });
+/**
+ * A query asked every tick: the component names, and the list it was last answered with.
+ * `cols`: for each name in `also`, that component of each entity of the answer (or undefined),
+ * so a loop over a great many entities does not look each one up again every tick.
+ */
+interface Ask { comps: string[]; out: number[]; world?: World; version: number; also?: string[]; cols: (Comp | undefined)[][] }
+export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, cols: [] });
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
+BODY.also = ['vel'];
+MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
 export const TIMER = ask('timer'), WHEN = ask('when');
 
@@ -67,6 +73,11 @@ export function find(w: World, q: Ask): number[] {
   first?.forEach(collect);
   trim(out, asking.n);
   if (!asking.sorted) out.sort((a, b) => a - b);
+  if (q.also) for (let i = 0; i < q.also.length; i++) {
+    const m = w.comps.get(q.also[i]), col = q.cols[i] ??= [];
+    for (let n = 0; n < out.length; n++) col[n] = m && m.get(out[n]);
+    trim(col, out.length);
+  }
   return out;
 }
 
@@ -242,7 +253,8 @@ export function blockers(w: World, self: number, index: SolidIndex, maps: number
   const q = ++index.query;
   for (let i = 0; i < index.big.length; i++) n = take(index, index.big[i], q, self, lo, hi, out, n);
   const x1 = (hi[0] - 1) >> CELL_SHIFT, y1 = (hi[1] - 1) >> CELL_SHIFT;
-  for (let cx = lo[0] >> CELL_SHIFT; cx <= x1; cx++) for (let cy = lo[1] >> CELL_SHIFT; cy <= y1; cy++) {
+  // With nothing in the cells (a floor and walls only) there is nothing to look up.
+  if (index.big.length < index.ids.length) for (let cx = lo[0] >> CELL_SHIFT; cx <= x1; cx++) for (let cy = lo[1] >> CELL_SHIFT; cy <= y1; cy++) {
     const list = index.cells.get(cellKey(cx, cy));
     if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, out, n);
   }
@@ -504,14 +516,14 @@ export function step(w: World, script?: InputScript): void {
     if (x) w.get(id, 'anim')!.face = x > 0 ? 1 : -1;
   }
 
+  const gx = tickShare(w.gx, k, w.hz), gy = tickShare(w.gy, k, w.hz), gz = tickShare(w.gz, k, w.hz);
   for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
-    const id = ids[n];
     // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
-    if (w.physics && w.has(id, 'rigid')) continue;
-    const v = w.get(id, 'vel')!;
-    v.x = ((v.x as number) + tickShare(w.gx, k, w.hz)) | 0;
-    v.y = ((v.y as number) + tickShare(w.gy, k, w.hz)) | 0;
-    v.z = ((v.z as number) + tickShare(w.gz, k, w.hz)) | 0;
+    if (w.physics && w.has(ids[n], 'rigid')) continue;
+    const v = BODY.cols[0][n]!;
+    v.x = ((v.x as number) + gx) | 0;
+    v.y = ((v.y as number) + gy) | 0;
+    v.z = ((v.z as number) + gz) | 0;
   }
 
   const index = solidIndex(w, find(w, SOLID));
@@ -520,28 +532,31 @@ export function step(w: World, script?: InputScript): void {
   rounds = w.comps.get('round')?.size ? w.comps.get('round') : undefined;
   polys = w.comps.get('poly')?.size ? w.comps.get('poly') : undefined;
   if ((rounds || polys) && !round.stop) throw missing("'round' or 'poly'");
-  const bounces = w.comps.get('bounce');
+  const bounces = w.comps.get('bounce'), shaped = rounds || polys;
+  bent = false;
   if (w.physics) physicsSync(w);
+  let rode = '', pv: Comp | undefined;
   for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
     if (w.physics && w.has(id, 'rigid')) continue;
-    const p = w.get(id, 'pos')!, v = w.get(id, 'vel')!, b = w.get(id, 'box');
+    const of = MOVERS.cols, p = of[0][n]!, v = of[1][n]!, b = of[2][n];
     const cur = CUR, d = D;
     cur[0] = p.x as number; cur[1] = p.y as number; cur[2] = p.z as number;
-    d[0] = tickShare(v.x as number, k, w.hz); d[1] = tickShare(v.y as number, k, w.hz); d[2] = tickShare(v.z as number, k, w.hz);
-    if (!b || w.has(id, 'solid')) {
+    d[0] = tickShare(v.x as number, k, w.hz); d[1] = tickShare(v.y as number, k, w.hz); d[2] = v.z ? tickShare(v.z as number, k, w.hz) : 0;
+    if (!b || of[3][n]) {
       for (let a = 0; a < 3; a++) p[P[a]] = (cur[a] + d[a]) | 0;
       continue;
     }
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
     const size = SIZE;
     size[0] = b.w as number; size[1] = b.h as number; size[2] = b.d as number;
-    const body = w.get(id, 'body');
+    const body = of[4][n];
     // Standing on something that moves: go along with it sideways. (Vertically the platform
     // itself does the work: it is solid, so it lifts or drops whatever rests on it.)
     if (body?.ride) {
-      const pid = w.ids.get(body.ride as string), pv = pid === undefined ? undefined : w.get(pid, 'vel');
+      // Many stand on the same thing: it is looked up once.
+      if (body.ride !== rode) { rode = body.ride as string; const pid = w.ids.get(rode); pv = pid === undefined ? undefined : w.get(pid, 'vel'); }
       if (pv) {
         d[0] += tickShare(pv.x as number, k, w.hz);
         d[2] += tickShare(pv.z as number, k, w.hz);
@@ -561,7 +576,7 @@ export function step(w: World, script?: InputScript): void {
       for (let i = 0; i < hits.length; i++) {
         const r = hits[i];
         if (!(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
-        else to = halt(id, to, d[a], cur, size, a, r);
+        else to = shaped ? halt(id, to, d[a], cur, size, a, r) : stopped(to, d[a], size[a], a, r);
       }
       if (crates) {
         let near = crates[0];
@@ -601,7 +616,7 @@ export function step(w: World, script?: InputScript): void {
       const far = (cur[1] + (body.step as number)) | 0, down = reach(id, cur, size, 1, far, 1);
       if (down < far) { cur[1] = down; grounded = 1; v.y = 0; }
     }
-    for (let a = 0; a < 3; a++) p[P[a]] = cur[a];
+    p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
     if (body) {
       body.grounded = grounded;
       body.ride = ride >= 0 ? w.names[ride]! : '';
