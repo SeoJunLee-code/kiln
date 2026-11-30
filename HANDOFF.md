@@ -10,12 +10,28 @@
 - [ ] **fable** · `src/world.ts` · 2026-11-30 claude-opus-5-5가 막힘 · 제안 `.claude/handoff/d29a442e.json` · 이유: 고칠 것 없음. 컴포넌트 목록을 읽는 grep(읽기 전용)을 훅이 수정으로 잡은 오탐이다. 담당 모델은 이 줄과 제안 파일을 그냥 지우면 된다.
 - [ ] **fable** · `src/world.ts` · 2026-11-30 claude-opus-5-5가 막힘 · 제안 `.claude/handoff/80c230e2.json` · 이유: 고칠 것 없음. 위 줄의 오탐을 기록하는 커밋 명령의 메시지에 이 파일 경로가 들어 있어 훅이 다시 잡았다(훅은 명령 글자에 경로가 있기만 하면 막는다). 담당 모델은 이 줄과 제안 파일을 그냥 지우면 된다.
 
-## 2026-11-30 클라우드 세션: 가져올 것 목록, 라우팅 훅 오탐 수정 (가장 최근)
+## 2026-11-30 클라우드 세션 (Opus): `BORROW.ko.md`의 Opus 몫 (가장 최근. 먼저 읽을 것)
+
+사용자 지시: "읽고 opus가 해야할일 전부 진행해." 아래 절의 `docs/BORROW.ko.md`에서 opus 몫 중 조건 없이 할 수 있는 것(1·2·5·23번)과 아무 모델 몫인 라이선스 확인을 했다. 브랜치 `claude/keen-ptolemy-3vi2eh`는 PR SeoJunLee-code/kiln#10의 브랜치(`claude/affectionate-euler-9meyii`) 위에서 시작했다. #10이 먼저 합쳐지면 이 PR의 차이는 이 세션 것만 남는다. 엔진 코어(fable 파일)는 건드리지 않았고 `examples/HASHES`는 그대로다. 이 컨테이너의 Node 24는 `/opt/node24/bin`.
+
+- **1번 실행 중 값 보기·고치기, 헤드리스**(`src/set.ts`, `84ca993`): `run`·`test`에 `set`(MCP) / `--set`(CLI). 줄은 `TICK ENTITY COMPONENT 값…`(장면 줄과 같은 문법, 위치 값 또는 `name=value`), `TICK ENTITY -COMPONENT`는 떼기, `;`나 줄바꿈으로 여럿. 그 틱의 expect를 읽은 뒤, 다음 step 전에 바꾸고 이어서 돈다. 실행이 결정론적이라 "틱에서 멈추고 고치고 이어서"를 게임을 열어 둔 채 둘 필요가 없다. 주지 않은 필드는 지금 값을 지킨다. 줄의 잘못은 실행 전에 전부(K102·K103·K104·K107·K150·K151), 실행 중 못 한 변경은 실행 뒤에 오류로 말한다(그 틱에 없는 개체 K152, 실행이 닿지 않는 틱 K153, 필수 필드 없음 K105, 축 같은 장면 검사 K104). `ticks`가 없으면 마지막 변경 틱까지 돈다. 판정 줄 끝에 `set=N`(그 해시는 장면 자체의 해시가 아니다). `save`/`--save`: **실행이 통과할 때만** 그 값을 장면 파일의 해당 줄에 쓴다(들여쓰기·줄 끝 주석 유지, 없는 구성요소는 개체 블록 끝에 새 줄, `-COMP`는 줄 삭제, CRLF 유지). 타일 맵이 낳은 개체는 K154(프리팹을 손으로 고친다). `watch NAME`(구성요소 없이 이름만)은 그 개체 전부를 장면 줄로 보여 준다: `watch 30 hero{pos 2.5 4; vel 3; box 1 1; body 1 floor; ctrl 3}`. 강체(`rigid`)의 위치·속도도 바뀐다(백엔드가 거울 값 비교로 따라간다). `before`·`follow`·폴더와는 같이 못 쓴다. 시험 `tests/set.test.ts` 11개.
+- **1번, 플레이어 패널**(`a72dbf0`, `31e66e4`): `play`의 "Look into" 아래 "Change at this tick"에 고른 개체의 구성요소 줄(`vel y=-3`, `-solid`)을 넣고 Enter → 그 틱에 바뀌고 이어서 돈다. 플레이어가 step마다 모든 변경을 그 틱에 다시 하므로 되감기·재생해도 "장면 + 이 줄들"이다. x로 하나 되돌리고, "Save to scene"이 장면 파일에 쓴다: 페이지가 읽어 둔 원문에 `writeSets`로 새 글을 만들어 `POST /save`에 원문과 함께 보내고, 서버(`src/serve.ts`)는 자기 페이지(Origin·Host·JSON)일 때만, 게임 폴더의 `.kiln`에만, 파일이 그동안 안 바뀌었을 때만 쓴다(409). 네트워크 게임은 한쪽에서 바꾸지 않는다. 빌드에는 없다(`player.ts`에 훅 하나, 예산 통과). 첫 시험이 부하가 걸리면 3회 중 1회 30초 시간 초과였는데, 첫 프레임 전에는 개체 목록이 비어 있던 탓이었다: 패널이 만들어질 때 목록을 채운다. 시험 `tests/supervise.test.ts` 2개 추가.
+- **5번 `fuzz`**(`src/fuzz.ts`, `702aa76`): 시드로 정한 무작위 키를 헤드리스로 수백 번. 누르는 키는 `solve`처럼 장면이 읽는 것만(ctrl·drive, 버튼의 key, 스크립트가 따옴표로 쓰는 이름, 버튼 탭, 2인 이상은 `N:`), 조합 하나를 5~40틱씩. 말하는 것: 스크립트 예외(메시지마다 한 번, 실행 번호와 첫 입력 전문), **K162** 첫 실행을 마지막에 다시 하면 다른 게임(스크립트가 상태를 변수에 둠), **W K160** 레벨 상자(+ 그 크기만큼 여유) 밖으로 나간 개체(벽 통과, 바닥 없는 낙하), **W K161** 어떤 입력이 깨는 `never`·`count X == 0`. 목표(reach·gone·event)는 판정하지 않는다. `case=N`은 그 실행의 입력을 보여 주고 `test`로 돌린다. `--runs`(100), `--seed`(1), `--ticks`, `--budget`(60초). 오류가 있으면 exit 1. 시험 `tests/fuzz.test.ts` 7개.
+- **2번 Khronos glTF**(`a4c4ac6`, 사용자 승인: 작은 18개): `tests/gltf-samples/`(99,108바이트, 각 `metadata.json`의 라이선스가 CC0-1.0 하나뿐인 것만, 바이트 그대로, 출처 표는 그 폴더의 README와 `THIRD-PARTY.md`). `tests/gltfsamples.test.ts` 7개: 모델마다 삼각형·텍스처·애니메이션 이름·경고를 파일 JSON에서 센 값과 대조, `scene`이 가리키는 장면(MultipleScenes), 띠·부채(MeshPrimitiveModes), 재질·발광 텍스처·마스크·감싸기, data URI PNG, 계단·선형·3차 키(InterpolationTest, 두 키 사이 1/4 지점에서 0·0.25·0.156), 스킨, `check`·`play`·`build`가 전부 받고 ASCII가 아닌 파일 이름(`Unicode❤♻Test.glb`)도 서버·빌드를 지난다. **찾은 결함**: 정점 색(COLOR_0)이 말없이 버려졌다 → 이제 경고(그리려면 렌더러, fable). 나머지는 파일대로 읽혔다. 헤드리스 WebGPU로 그려 텍스처 방향(TextureCoordinateTest, SimpleTexture)을 눈으로 봤다. **Blender 내보내기는 못 했다**(이 컨테이너에 Blender가 없다).
+- **23번 `look MODEL`**(`6e26337`): `look`에 `.glb`/`.gltf`를 주면 그 모델만: 임시 폴더에 모델과 그것이 가리키는 파일(`sidecars`)을 두고, 가장 긴 변 2로 맞춰 앞·위·오른쪽에서 보고, 첫 애니메이션을 튼다(`--tick`이 시각. 이름에 공백이 있으면 장면 줄에 못 써서 멈춘 채). 리더가 버린 것은 W K315로. CLI·MCP 둘 다.
+- **라이선스 확인(아무 모델 몫)**: `docs/BORROW.ko.md` "확인하지 않은 것"에 적었다. glTF-IBL-Sampler·glTF-Sample-Viewer Apache-2.0, Recast zlib, recast-navigation-js MIT, Blast는 `NVIDIA-Omniverse/PhysX`의 `blast/`(저장소 BSD-3-Clause, 폴더에 따로 파일 없음, 확신 중간), toji 저장소는 라이선스 파일 없음(읽기만).
+- **안내문 예산 6,000 → 6,150자**(`tests/m1.test.ts` 주석): `--set`/`--save` 두 줄, `fuzz` 한 줄. `play`·`look`·`check`·`test --before` 줄을 줄여 넣었다. 지금 6,047자(시험 안에서는 시험이 등록한 스크립트 구성요소가 더해져 약 6,117).
+- **fuzz가 예제에서 찾은 것**: `examples/platformer.kiln`에서 시작점 왼쪽 끝으로 걸어 나가면 구덩이(pit, x 0~30)를 지나쳐 영원히 떨어진다(50회 중 35회). 구덩이에 빠져도 `fell` 사건뿐이라 계속 떨어진다. 예제는 고치지 않았다(`HASHES`·기준 이미지가 바뀐다). 고칠지는 사용자 판단.
+- **하지 않은 opus 몫과 이유**: 7번(2D 디버그 겹층)은 표가 "측정한 뒤 정한다"이고 그 측정은 1번 뒤 H3 재실행으로 `look` 호출 수를 재는 것이다(비용이 들고 보관 폴더·Godot이 로컬에 있다). 9번(자세 계산)은 fable의 `clip` 문법이 먼저, 16·17·19·21은 조건(외부 사용자, Ultra, 측정)이 아직이다. `set`은 세계 설정(gravity, hz)을 못 바꾼다. 6번의 측정(보관 게임 스크립트 분류)은 `_archive/kiln-compare`가 여기 없다.
+- **검사**: `npm test` 325개 중 통과 323·실패 0·건너뜀 2(전과 같은 둘: Linux 소프트웨어 WebGPU 캔버스, 이 Node로 못 만드는 데스크톱 실행 파일. `npm ci --prefix backends/rapier` 뒤), `node scripts/hashes.ts --check` 일치, `node .claude/hooks/model-route.cjs --check` 통과(새 파일 `src/set.ts`·`src/fuzz.ts`는 opus로 등록).
+- 대기열: opus 줄 없음. fable 줄 셋(`--step` 결함, 훅 오탐 두 줄)은 그대로 둔다.
+
+## 2026-11-30 클라우드 세션: 가져올 것 목록, 라우팅 훅 오탐 수정 (그 앞)
 
 - **`docs/BORROW.ko.md`**: 다른 엔진(Unreal, RAGE, Decima, Frostbite, id Tech, Godot, RE Engine, Glacier)과 오픈소스(Jolt, Box2D, recast-navigation-js, meshoptimizer, ozz-animation, Flecs 등)에서 가져올 것을 지금 / 측정 후 / Standard / 나중 / 안 함으로 나누고 **opus·fable·아무 모델 담당**을 적었다. 지금 할 것: opus는 1번(실행 중 값 보기·고치기)·2번(다른 도구 glTF)·5번(시드 무작위 입력 시험), fable은 대기열의 `--step` 결함 다음 3번(트리거 공간 분할·할당 줄이기)·4번(`solve` 확장). 코드 변경은 없다.
 - **라우팅 훅 수정**(`.claude/hooks/model-route.cjs`): Bash 명령은 이제 실제로 쓰는 파일만 본다(리디렉션 대상, `rm`·`mv`·`cp`·`tee`·`sed -i`·`git checkout --`·`git restore` 등의 피연산자, `bash -c` 안, `$(…)` 안). 전에는 `2>/dev/null`이나 `git checkout -b`만 있어도 "쓰는 명령"으로 보고 글자에 든 담당 외 경로를 전부 막아서, 읽기 전용 grep과 커밋 메시지가 막혔다(위 대기열 두 줄). 대상에 변수가 있거나(`"$f"`) xargs로 넘기면 예전처럼 명령에 든 경로를 전부 본다. PowerShell은 예전 규칙 그대로. 시험: `tests/route.test.ts`(4개). `npm test` 298개 중 296 통과, 실패 0, 건너뜀 2(Rapier를 `npm ci --prefix backends/rapier`로 설치한 뒤. 설치 전에는 Rapier가 필요한 11개가 실패한다).
 
-## 2026-11-29 오후 로컬 세션: 정비 (먼저 읽을 것)
+## 2026-11-29 오후 로컬 세션: 정비 (그 앞)
 
 사용자 지시: "할 거 정리해서 알려주고 전부 작업해." 이 세션은 Opus라 Opus 몫과 아무 모델 몫만 했다. 토큰 가드(22만)가 떠서 중간에 새 세션으로 넘겼다.
 
@@ -693,6 +709,7 @@ B의 (b)다. 설계는 **내가 정했다**(사용자 확인 없음). 새 expect
 1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), 봉인 명세 6개를 받아들일지와 측정 예산, `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것, 라이선스, Ultra 기준 기계.
 2. **모델**: 맨 위 "모델 작업 대기열" → 원 구르기·튀기, 다각형 → 캐릭터 경사·snap down → 10만 `fall` 병목과 `drift` 재측정. 담당 모델은 "작업 규칙"의 분담을 따른다.
 3. **그 뒤**: 봉인 명세 측정, 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계(맨 위 절들), `docs/PARITY.md`의 남은 행.
+4. **측정(사용자가 정할 것, 비용 있음)**: `set`·`watch NAME`·`fuzz`가 생긴 엔진으로 H3를 다시 돌려 턴과 `look` 호출 수가 주는지(BORROW 7번 판단의 근거, 0번 기준선과 비교).
 
 CI: `demo`의 Pages 배포 오류는 `--failed` 재실행이 아니라 `gh workflow run demo`로 새로 돌린다. `spikes`에서 Windows 소프트웨어 WebGPU 조합은 2026-11-30에 뺐다(`spikes/RESULTS.md`의 알려진 실패).
 

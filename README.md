@@ -38,8 +38,9 @@ Kiln is a few days old. The long-term aim is an engine that agents can take from
 | Several levels (a trigger loads the next scene) and a score or lives that go along (`tally`, `keep`) | Saving to disk |
 | `expect` checks with explanations on failure; TypeScript scripts with a determinism check | Asset pipeline |
 | Browser player: Canvas 2D, and lit, shadowed boxes and OBJ meshes for 3D scenes, drawn with WebGPU (WebGL2 where the browser has none) | Images, glyphs and labels in 3D |
-| glTF 2.0 models (.glb, .gltf) with metallic-roughness materials and textures, on WebGPU | Morph targets; environment lighting; files from exporters other than Godot are untested |
-| `look`: the scene drawn in a headless browser, returned to the agent as a picture | An editor for people, a profiler |
+| glTF 2.0 models (.glb, .gltf) with metallic-roughness materials and textures, on WebGPU; tested on Godot's exports and on eighteen of Khronos's sample models | Morph targets, vertex colours; environment lighting; Blender's exports are untested |
+| `look`: the scene (or one model) drawn in a headless browser, returned to the agent as a picture | An editor for people, a profiler |
+| `set`: change a value at a tick and go on, headless or in the player's panel, and write it into the scene; `fuzz`: play a scene with random keys from a seed and say what breaks | Changing world settings (gravity) while it runs |
 | `solve`: automatic search for a winning input | `solve` does not tap buttons |
 | `build`: export to a static web folder; MCP server and CLI | Desktop and mobile export |
 
@@ -270,7 +271,7 @@ Scripts must stay deterministic. `Math.random`, `Date`, timers and similar are r
 { "mcpServers": { "kiln": { "command": "node", "args": ["/path/to/kiln/src/cli.ts", "mcp"] } } }
 ```
 
-The server exposes one tool, `kiln`, with a `cmd` argument (`check`, `run`, `test`, `solve`, `schema`, `guide`). `guide` returns the core manual in one call (about 5,100 characters; a test keeps it under 5,600). Parts only some games need (`guide physics`, `guide view`, `guide script`; over MCP `topic=physics`) are named there in one line each and read on demand, so a new component does not make every agent's first call longer. With that an agent does not have to read this README or the source. One tool instead of many keeps the definition an agent carries in context small.
+The server exposes one tool, `kiln`, with a `cmd` argument (`check`, `run`, `test`, `solve`, `schema`, `guide`, `look`, `apply`, `diff`, `fuzz`). `guide` returns the core manual in one call (about 6,000 characters; a test keeps it under 6,150). Parts only some games need (`guide physics`, `guide view`, `guide script`; over MCP `topic=physics`) are named there in one line each and read on demand, so a new component does not make every agent's first call longer. With that an agent does not have to read this README or the source. One tool instead of many keeps the definition an agent carries in context small.
 
 ## Is it actually smaller?
 
