@@ -29,11 +29,24 @@ const DEPTH = `${FRAME}
   return frame.light * (mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0));
 }`;
 
+// What the shader text below does, said here: a build ships that text as written, comments and all.
+//   `struct Material { color: vec4f, emissive: vec4f,`: kind.x is 0 for the plain material and 1 for a metallic-roughness one.
+//     surface: metallic, roughness, alpha cutoff, normal scale. extra: occlusion strength, has a normal map.
+//   `const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);`: Light from all around, for metallic-roughness materials: a pale sky above, dark ground
+//     below. It stands in for an environment map, which there is not yet.
+//   `fn reach(lamp: Lamp, to: vec3f) -> vec3f {`: What a point light adds from direction l: its color, fading to nothing at its range.
+//   `fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f`: Cook-Torrance: GGX distribution, Smith-Schlick visibility, Schlick Fresnel. What a
+//     surface sends towards v of the light from l, for a light of strength 1/pi.
+//   `let stretch = vec3f(dot(v.m0.xyz, v.m0.xyz), dot`: The transform may stretch each axis differently, so normals are divided by the
+//     squared stretch before being turned: the inverse transpose, without inverting.
+//   `let base = textureSample(colorMap, textureSample`: Texture lookups and screen-space slopes have to come before any branch.
+//   `let s = f.shadow.xyz / f.shadow.w;`: Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
+//   `if (base.a < material.surface.z) { discard; }`: Metallic-roughness shading, computed in linear light and encoded at the end.
+//   `let p2 = cross(dp2, m); let p1 = cross(m, dp1);`: A tangent frame from how position and uv change across the screen, so models need not carry tangents.
+//   `var direct = shine(m, v, frame.sun.xyz, f0, diff`: The sun's strength is pi, so a white diffuse surface facing it comes out white.
 const MAIN = `${FRAME}
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
-// kind.x is 0 for the plain material and 1 for a metallic-roughness one.
-// surface: metallic, roughness, alpha cutoff, normal scale. extra: occlusion strength, has a normal map.
 struct Material { color: vec4f, emissive: vec4f, surface: vec4f, extra: vec4f, kind: vec4f };
 @group(1) @binding(0) var<uniform> material: Material;
 @group(1) @binding(1) var textureSampler: sampler;
@@ -48,20 +61,15 @@ struct Varying {
   @location(4) uv: vec2f,
 };
 const PI = 3.14159265;
-// Light from all around, for metallic-roughness materials: a pale sky above, dark ground
-// below. It stands in for an environment map, which there is not yet.
 const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);
 const GROUND_LIGHT = vec3f(0.12, 0.11, 0.10);
 fn around(dir: vec3f, blur: f32) -> vec3f {
   return mix(GROUND_LIGHT, SKY_LIGHT, smoothstep(-0.15 - blur, 0.25 + blur, dir.y));
 }
-// What a point light adds from direction l: its color, fading to nothing at its range.
 fn reach(lamp: Lamp, to: vec3f) -> vec3f {
   let near = clamp(1.0 - dot(to, to) / (lamp.at.w * lamp.at.w), 0.0, 1.0);
   return lamp.color.rgb * near * near;
 }
-// Cook-Torrance: GGX distribution, Smith-Schlick visibility, Schlick Fresnel. What a
-// surface sends towards v of the light from l, for a light of strength 1/pi.
 fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) -> vec3f {
   let h = normalize(v + l);
   let nl = max(dot(m, l), 0.0); let nv = max(dot(m, v), 0.001); let nh = max(dot(m, h), 0.0); let vh = max(dot(v, h), 0.0);
@@ -76,8 +84,6 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
 }
 @vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
-  // The transform may stretch each axis differently, so normals are divided by the
-  // squared stretch before being turned: the inverse transpose, without inverting.
   let stretch = vec3f(dot(v.m0.xyz, v.m0.xyz), dot(v.m1.xyz, v.m1.xyz), dot(v.m2.xyz, v.m2.xyz));
   var o: Varying;
   o.normal = mat3x3f(v.m0.xyz, v.m1.xyz, v.m2.xyz) * (v.normal / stretch);
@@ -89,7 +95,6 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   return o;
 }
 @fragment fn fs(f: Varying, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  // Texture lookups and screen-space slopes have to come before any branch.
   let base = textureSample(colorMap, textureSampler, f.uv) * material.color;
   let packed = textureSample(surfaceMap, textureSampler, f.uv);
   let bump = textureSample(normalMap, textureSampler, f.uv).xyz * 2.0 - 1.0;
@@ -98,7 +103,6 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let dp1 = dpdx(f.world); let dp2 = dpdy(f.world); let duv1 = dpdx(f.uv); let duv2 = dpdy(f.uv);
   let n = normalize(f.normal);
   let facing = dot(n, frame.sun.xyz);
-  // Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
   let s = f.shadow.xyz / f.shadow.w;
   let uv = s.xy * vec2f(0.5, -0.5) + 0.5;
   let bias = mix(0.004, 0.0012, clamp(facing, 0.0, 1.0));
@@ -122,12 +126,10 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
     return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
   }
 
-  // Metallic-roughness shading, computed in linear light and encoded at the end.
   if (base.a < material.surface.z) { discard; }
   var m = n;
   if (!front) { m = -m; }
   if (material.extra.y > 0.0) {
-    // A tangent frame from how position and uv change across the screen, so models need not carry tangents.
     let p2 = cross(dp2, m); let p1 = cross(m, dp1);
     let t = p2 * duv1.x + p1 * duv2.x; let b = p2 * duv1.y + p1 * duv2.y;
     let scale = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-12));
@@ -140,7 +142,6 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let nv = max(dot(m, v), 0.001);
   let f0 = mix(vec3f(0.04), albedo, metallic);
   let diffuse = albedo * (1.0 - metallic);
-  // The sun's strength is pi, so a white diffuse surface facing it comes out white.
   var direct = shine(m, v, frame.sun.xyz, f0, diffuse, rough) * lit * PI;
   for (var i = 0u; i < u32(frame.count.x); i++) {
     let to = frame.lamps[i].at.xyz - f.world;

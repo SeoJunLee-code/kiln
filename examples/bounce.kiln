@@ -1,0 +1,71 @@
+# Bouncing, no script: `bounce 0.7` gives a mover back 0.7 of its speed off
+# whatever stops it. The ball is round, so off a peg or a slope it leaves along the true
+# angle; the puck is a box and comes straight back off the walls for ever (`bounce` alone: 1).
+# The keys move the cup: catch the ball in the air.
+world hz=60 gravity=0,30
+
+entity ball
+  pos 2 0
+  box 1 1
+  round
+  vel
+  body
+  bounce 0.7
+  camera 14 11
+  sprite o crimson
+
+entity peg
+  pos 2.6 4
+  box 2 2
+  round
+  solid
+  sprite O steelblue
+
+entity ramp
+  pos 9 8
+  box 4 2
+  poly 0,2,4,0,4,2
+  solid
+  sprite / peru
+
+entity floor
+  pos 0 10
+  box 14 1
+  solid
+  sprite = slategray
+
+entity left
+  pos -1 0
+  box 1 11
+  solid
+
+entity right
+  pos 13 0
+  box 1 11
+  solid
+
+entity puck
+  pos 1 1
+  box 0.5 0.5
+  vel 6 0
+  bounce
+  tag puck
+  sprite . white
+
+entity bell
+  pos 12.5 0.75
+  box 0.5 1
+  trigger #puck ring
+  sprite | gold
+
+entity cup
+  pos 10 2
+  box 1.5 0.5
+  vel
+  ctrl 5
+  trigger ball in
+  sprite u limegreen
+
+expect event ring by 200
+expect count ring >= 3 at 900
+expect event in by 300
