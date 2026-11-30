@@ -158,3 +158,79 @@ test('browser: before and after are stepped together and what differs is listed'
     assert.deepEqual(page.errors(), [])
   } finally { server.close() }
 })
+
+// A value changed in the panel at a tick: the run goes on from it, a rewind makes it again,
+// undoing it gives back the scene's own run, and saving writes it into the scene file.
+test('browser: a value is changed at a tick, kept through a rewind, undone, and saved into the scene', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-change-'))
+  const scene = 'world gravity=0,0\nentity hero\n  pos 1 1\n  vel 2 0\n  box 1 1   # the one that moves\nentity wall\n  pos 9 1\n  box 1 1\n  solid\n'
+  writeFileSync(join(dir, 'a.kiln'), scene)
+  const plain = (t: number) => run(scene, { ticks: t }).hash
+  const server = await serve(join(dir, 'a.kiln'), undefined, 0)
+  try {
+    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused`, { width: 1000, height: 640 })
+    const out = await page.eval<Record<string, string | number>>(`new Promise((done) => {
+      const $ = (id) => document.getElementById(id)
+      const type = (text) => { const c = $('change'); c.value = text; c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })) }
+      const poll = async () => {
+        if (!window.kiln || !$('change')) return setTimeout(poll, 30)
+        const pick = $('entity'); pick.value = 'hero'; pick.dispatchEvent(new Event('change'))
+        kiln.seek(30)
+        // R typed into the field is a letter, not a restart.
+        $('change').dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }))
+        type('vel x=-1')
+        kiln.seek(60)
+        const x60 = kiln.world.get(kiln.world.ids.get('hero'), 'pos').x / 65536
+        type('nope 1')
+        const bad = $('changed').textContent
+        kiln.seek(10); kiln.seek(60)
+        const again = kiln.world.get(kiln.world.ids.get('hero'), 'pos').x / 65536
+        const listed = $('changes').textContent
+        $('save').click()
+        await new Promise((r) => setTimeout(r, 300))
+        const saved = $('changed').textContent
+        $('changes').querySelector('button').click()
+        done({ x60, again, bad, listed, saved, undone: kiln.hash(), tick: kiln.world.tick, left: $('changes').children.length, err: $('error').textContent })
+      }
+      poll()
+    })`)
+    // 30 ticks at 2 a second, then 30 at -1: 1 + 1 - 0.5.
+    assert.equal(out.x60, 1.5)
+    assert.equal(out.again, 1.5)
+    assert.match(String(out.bad), /^E K102 change:1 unknown component 'nope'/)
+    assert.match(String(out.listed), /30 hero vel x=-1/)
+    assert.match(String(out.saved), /^saved a\.kiln lines=1/)
+    assert.equal(out.tick, 60)
+    assert.equal(out.undone, plain(60))
+    assert.equal(out.left, 0)
+    assert.equal(out.err, '')
+    assert.deepEqual(page.errors(), [])
+    // The scene file now starts the hero at the speed it was given; the comment stays.
+    assert.equal(readFileSync(join(dir, 'a.kiln'), 'utf8'), scene.replace('  vel 2 0', '  vel -1'))
+  } finally { server.close() }
+})
+
+test('play: only the served page may save, only over a scene of the game, and not over a file changed since', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-save-'))
+  writeFileSync(join(dir, 'a.kiln'), 'entity a\n  pos 0 0\n')
+  writeFileSync(join(dir, 'notes.txt'), 'keep')
+  const server = await serve(join(dir, 'a.kiln'), undefined, 0)
+  const origin = `http://127.0.0.1:${server.port}`
+  const post = async (body: object, headers: Record<string, string> = { origin, 'content-type': 'application/json' }) => {
+    const r = await fetch(`${origin}/save`, { method: 'POST', headers, body: JSON.stringify(body) })
+    return [r.status, await r.text()] as const
+  }
+  try {
+    const base = 'entity a\n  pos 0 0\n', text = 'entity a\n  pos 1 0\n'
+    assert.equal((await post({ scene: 'a.kiln', base, text }, { origin: 'http://evil.test', 'content-type': 'application/json' }))[0], 403)
+    assert.equal((await post({ scene: 'a.kiln', base, text }, { origin, 'content-type': 'text/plain' }))[0], 403)
+    assert.equal((await post({ scene: 'notes.txt', base: 'keep', text: 'x' }))[0], 400)
+    assert.equal((await post({ scene: '../a.kiln', base, text }))[0], 400)
+    assert.equal((await post({ scene: 'a.kiln', base: 'entity b\n', text }))[0], 409)
+    assert.equal(readFileSync(join(dir, 'a.kiln'), 'utf8'), base)
+    assert.deepEqual(await post({ scene: 'a.kiln', base, text }), [200, 'saved a.kiln'])
+    assert.equal(readFileSync(join(dir, 'a.kiln'), 'utf8'), text)
+    assert.equal(readFileSync(join(dir, 'notes.txt'), 'utf8'), 'keep')
+    assert.equal((await fetch(`${origin}/game/a.kiln`, { method: 'POST' })).status, 404)
+  } finally { server.close() }
+})
