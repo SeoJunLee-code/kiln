@@ -8,7 +8,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
+import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
+import { GPU_SWITCHES, look } from '../src/look.ts';
+import { summarize } from '../src/png.ts';
 import { serve } from '../src/serve.ts';
 import { loadGltf, poseModel, splitGlb } from '../web/gltf.ts';
 import type { Model } from '../web/gltf.ts';
@@ -151,4 +154,23 @@ test('gltf samples: check, play and build take every one, with a file name that 
   } finally { server.close(); }
   const { written } = build(join(game, 'all.kiln'), join(game, 'out'));
   for (const n of names) assert.ok(written.includes(`game/${n}`), n);
+});
+
+test('look MODEL: a model alone is drawn, with the files it names and its animation, and what it loses is said', { skip: findChrome() ? false : 'no Chrome or Edge on this machine' }, async () => {
+  const browser = await launch({ args: GPU_SWITCHES });
+  try {
+    // The totem names a .bin and two images beside it.
+    const totem = await look(fileURLToPath(new URL('../examples/totem.gltf', import.meta.url)), { browser });
+    assert.deepEqual([totem.errors, totem.notes], [[], []]);
+    const s = summarize(totem.picture);
+    assert.ok(s.box && s.drawn > 0.02 && s.drawn < 0.6, `drawn ${s.drawn}`);
+    // The frame holds the whole model: nothing touches the edges.
+    assert.ok(s.box!.x0 > 0 && s.box!.y0 > 0 && s.box!.x1 < totem.picture.width - 1 && s.box!.y1 < totem.picture.height - 1, JSON.stringify(s.box));
+    // An animated model plays its first clip: two ticks, two pictures (WebGPU draws models; WebGL2 their boxes).
+    const tri = join(dir, 'AnimatedTriangle.gltf');
+    const [a, b] = [await look(tri, { browser, tick: 0 }), await look(tri, { browser, tick: 15 })];
+    if (a.renderer === 'webgpu') assert.notDeepEqual(a.png, b.png);
+    const morph = await look(join(dir, 'AnimatedMorphCube.glb'), { browser });
+    assert.deepEqual(morph.notes, MORPH);
+  } finally { await browser.close(); }
 });

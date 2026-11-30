@@ -31,7 +31,8 @@ const HELP = `kiln <command> [scene] [options]
                          (--before OLD.kiln|GITREV: the game as it was beside the game as it is)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
-                         --renderer webgpu|webgl2 for 3D; needs Chrome or Edge)
+                         --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
+                         a .glb or .gltf file: the model alone, playing its first animation
   relay                  pass the inputs of a network game between its players (--port N, default 8787;
                          --host 0.0.0.0 to be reached from other machines). play has one built in
   new DIR                start a game: starter scene, agent instructions, MCP config

@@ -49,7 +49,7 @@ const TOOL = {
     type: 'object',
     properties: {
       cmd: { type: 'string', enum: [...COMMANDS, 'look'] },
-      file: { type: 'string', description: 'scene file path' },
+      file: { type: 'string', description: 'scene file path (look: also a .glb/.gltf model alone)' },
       scene: { type: 'string', description: 'scene text, instead of file' },
       input: { type: 'string', description: 'input script text: "TICK ACTION down|up" lines' },
       input_file: { type: 'string' },
