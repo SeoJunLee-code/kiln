@@ -65,7 +65,13 @@ export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
   // A body the keys push has inertia: it cannot change its course every few ticks, and a search
   // that tries to makes a great many states that differ by nothing a player could do. So such a
   // scene is searched with long holds first, and with shorter ones only if that finds nothing.
-  if (opts.stepTicks || !parseScene(sceneText, opts.file).world.query('drive').length) return search(sceneText, opts);
+  const COARSER = ', --step N for coarser moves';
+  if (!parseScene(sceneText, opts.file).world.query('drive').length) return search(sceneText, opts);
+  if (opts.stepTicks) {
+    // A hold the caller chose is the only one tried. The line that sends others to --step must not send this one there again.
+    const r = search(sceneText, opts);
+    return r.ok ? r : { ...r, note: r.note.replace(COARSER, '; without --step a rolled ball is tried with holds of 20, 10 and 5 ticks') };
+  }
   const holds = [20, 10, 5], share = [0.25, 0.25, 0.5];
   let last: SolveResult | null = null, states = 0;
   for (let i = 0; i < holds.length; i++) {
@@ -76,7 +82,7 @@ export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
     if (!r.input && !r.states) return r;
     last = r;
   }
-  return { ...last!, states, note: last!.note.replace(/gave up after \d+ s \(\d+ states;/, `gave up after ${Math.round((opts.budgetMs ?? 0) / 1000)} s (${states} states, holding keys for 20, 10 and 5 ticks;`) };
+  return { ...last!, states, note: last!.note.replace(COARSER, '').replace(/gave up after \d+ s \(\d+ states;/, `gave up after ${Math.round((opts.budgetMs ?? 0) / 1000)} s (${states} states, holding keys for 20, 10 and 5 ticks;`) };
 }
 
 function search(sceneText: string, opts: SolveOptions): SolveResult {
@@ -241,10 +247,31 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     return laid;
   })();
   const fields = new Map<string, Int32Array | null>();
-  const cellOf = (w: World, id: number): number => {
+  // A ball the keys push keeps going. Where it is says little about where it can still get to:
+  // one that rolls at an edge faster than it can brake is as good as over it, many key choices
+  // before it falls, and with short holds a search that cannot see that tries every way of
+  // falling first. So such a ball is looked up where it would come to rest with the keys held
+  // against it. How hard the keys brake is asked of the scene once: a copy is pushed for a few ticks.
+  const BRAKE_TICKS = 10;
+  const brake = !rolled || !grid ? 0 : (() => {
+    const w = cloneWorld(world);
+    let most = 0;
+    try {
+      w.pressed = new Set(['right']);
+      for (let i = 0; i < BRAKE_TICKS; i++) step(w);
+      for (const id of w.query('drive', 'vel')) most = Math.max(most, Math.abs(w.get(id, 'vel')!.x as number));
+      if (world.physics) freeLink(w);
+    } catch { return 0; }
+    // Speed gained in a second of pushing.
+    return Math.floor((most * world.hz) / BRAKE_TICKS);
+  })();
+  const rest = (v: number): number => Math.trunc((v * Math.abs(v)) / (2 * brake));
+  const cellOf = (w: World, id: number, coast = false): number => {
     const p = w.get(id, 'pos'), b = w.get(id, 'box');
     if (!grid || !p || !b) return -1;
-    const cx = Math.floor(((p.x as number) + ((b.w as number) >> 1) - grid.x) / grid.size), cy = Math.floor(((p[V] as number) + ((b[VS] as number) >> 1) - grid.y) / grid.size);
+    const v = coast && brake ? w.get(id, 'vel') : undefined;
+    const px = (p.x as number) + (v ? rest(v.x as number) : 0), pv = (p[V] as number) + (v ? rest(v[V] as number) : 0);
+    const cx = Math.floor((px + ((b.w as number) >> 1) - grid.x) / grid.size), cy = Math.floor((pv + ((b[VS] as number) >> 1) - grid.y) / grid.size);
     // In 2D with no map nothing bounds the level: one who is past the grid is at its edge.
     if (!ground && !grid.exact) return Math.max(0, Math.min(grid.h - 1, cy)) * grid.w + Math.max(0, Math.min(grid.w - 1, cx));
     return cx < 0 || cy < 0 || cx >= grid.w || cy >= grid.h ? -1 : cy * grid.w + cx;
@@ -410,7 +437,7 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       if (g === null) continue;
       // The straight gap, plus the cells the walls add to the way: smooth where nothing is in
       // the way, and right about which side of a wall is nearer.
-      const at = cellOf(w, o);
+      const at = cellOf(w, o, rolled && w.has(o, 'drive'));
       let steps = f && at >= 0 ? f[at] : -1;
       // On the finer grid a body beside a wall, or at the edge of its floor, can have its middle in a cell that is not part of the way: the cell next to it will do.
       if (steps < 0 && f && at >= 0 && !grid!.exact) for (const nb of [at - 1, at + 1, at - grid!.w, at + grid!.w]) if (f[nb] >= 0 && (steps < 0 || f[nb] + 1 < steps)) steps = f[nb] + 1;
