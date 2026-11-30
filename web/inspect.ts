@@ -175,5 +175,7 @@ export function inspect(of: Inspected): () => void {
       g.strokeRect(x - 1, y - 1, wd + 2, h + 2);
     }
   };
+  // The list of entities is there from the start, not from the first frame drawn.
+  draw();
   return draw;
 }

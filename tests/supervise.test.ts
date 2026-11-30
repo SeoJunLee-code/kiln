@@ -173,7 +173,12 @@ test('browser: a value is changed at a tick, kept through a rewind, undone, and 
       const $ = (id) => document.getElementById(id)
       const type = (text) => { const c = $('change'); c.value = text; c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })) }
       const poll = async () => {
+        if ($('error').textContent) return done({ err: $('error').textContent })
         if (!window.kiln || !$('change')) return setTimeout(poll, 30)
+        // A fault in here is a failed test, not a call that never answers.
+        try { await steps() } catch (e) { done({ err: String(e) }) }
+      }
+      const steps = async () => {
         const pick = $('entity'); pick.value = 'hero'; pick.dispatchEvent(new Event('change'))
         kiln.seek(30)
         // R typed into the field is a letter, not a restart.
@@ -187,7 +192,7 @@ test('browser: a value is changed at a tick, kept through a rewind, undone, and 
         const again = kiln.world.get(kiln.world.ids.get('hero'), 'pos').x / 65536
         const listed = $('changes').textContent
         $('save').click()
-        await new Promise((r) => setTimeout(r, 300))
+        for (const end = Date.now() + 10000; Date.now() < end && $('changed').textContent === bad;) await new Promise((r) => setTimeout(r, 30))
         const saved = $('changed').textContent
         $('changes').querySelector('button').click()
         done({ x60, again, bad, listed, saved, undone: kiln.hash(), tick: kiln.world.tick, left: $('changes').children.length, err: $('error').textContent })
