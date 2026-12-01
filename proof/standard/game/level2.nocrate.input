@@ -1,0 +1,25 @@
+0 right down
+0 up down
+28 right up
+30 up up
+58 left down
+86 left up
+366 up down
+402 up up
+556 up down
+558 a down
+562 a up
+610 up up
+620 left down
+640 left up
+650 up down
+700 a down
+705 a up
+760 a down
+765 a up
+820 a down
+825 a up
+# Without the crate, jumping at the wall of the high ledge never gets the hero up there.
+expect at 900 hero.pos.y > -3
+expect at 900 found.tally.n == 3
+expect never hero gem_d

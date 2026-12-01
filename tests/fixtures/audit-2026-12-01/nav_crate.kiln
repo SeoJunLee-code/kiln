@@ -1,0 +1,29 @@
+# A wolf chases the hero straight along x; a heavy rigid crate stands in its way.
+# There is plenty of open floor around the crate.
+world hz=60 gravity=0,30 physics=rapier
+
+entity floor
+  pos 0 0 0
+  box 12 1 9
+  solid
+
+entity hero
+  pos 10 -1 4.1
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 10 xz
+
+entity crate
+  pos 5 -1 4
+  box 1 1 1
+  rigid density=1000
+
+entity wolf
+  pos 1.1 -0.8 4.1
+  box 0.8 0.8 0.8
+  vel
+  body
+  nav hero 3 1 plane=xz event=bitten
+
+expect event bitten by 900

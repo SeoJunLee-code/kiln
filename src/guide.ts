@@ -287,7 +287,7 @@ test   run, evaluate expects; --input FILE; exit 1 if any fails. A folder: every
        --before REV|OLD.kiln (also run): the first tick where it differs from that version, and what
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE
-       saves it; --budget S (60), then the furthest attempt
+       saves it; --budget S (60); --input FILE: go on from it
 schema components only
 look   picture of the game view from a headless browser, with what is in it;
        --tick N --input FILE --out FILE.png (needs Chrome/Edge)

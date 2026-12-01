@@ -11,7 +11,8 @@ const HELP = `kiln <command> [scene] [options]
                          and once more for each NAME.CASE.input (an input with its own expect lines)
   solve SCENE            search for an input script that meets the scene's reach/gone/event expects
                          (--step N ticks per key choice, --max-states N, --budget SECONDS (default 60),
-                         --out FILE saves the input; a search that runs out reports its furthest attempt)
+                         --out FILE saves the input; a search that runs out reports its furthest attempt;
+                         --input FILE goes on from where that input leaves the game)
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
                          "edits":[{"path","old","new"}], "watch", "at", "events", "test"} (what an agent sends over MCP)
   diff SCENE --input A --against B

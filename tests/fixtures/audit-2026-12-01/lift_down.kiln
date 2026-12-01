@@ -1,0 +1,21 @@
+# A hero stands on a lift that sinks at 3 units/s; it holds `a` to jump.
+world hz=60 gravity=0,30
+
+entity hero
+  pos 3 -1 0
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 10 xz
+
+entity lift
+  pos 0 0 0
+  box 8 0.5 4
+  solid
+  vel
+  pace y 0 10 3
+
+entity jumped
+  pos -20 -40 -20
+  box 50 37 50
+  trigger hero up

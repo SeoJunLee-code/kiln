@@ -297,7 +297,7 @@ scene format and the same agent tools in all three. Each edition is done when an
 agent has built its proof game and the cost of doing so is on record. So far
 `check` says which edition a game needs and why (`--edition lite` makes more an
 error), and `build` ships only the parts a game uses, within a byte budget
-(a 2D game carries about 70 KB of engine). The Lite proof game has been built once by an agent with no person helping (7 minutes, 37,711 tokens written, 7 failures it repaired itself: [proof/lite/RUN.md](proof/lite/RUN.md)). Its frame rate was measured on one Windows laptop, where no frame on the display took longer than 16.67 ms ([proof/lite/FPS.md](proof/lite/FPS.md)); phones and the reference machines are not measured yet, and the other two proof games are not built. See [docs/EDITIONS.md](docs/EDITIONS.md).
+(a 2D game carries about 70 KB of engine). The Lite proof game has been built once by an agent with no person helping (7 minutes, 37,711 tokens written, 7 failures it repaired itself: [proof/lite/RUN.md](proof/lite/RUN.md)). Its frame rate was measured on one Windows laptop, where no frame on the display took longer than 16.67 ms ([proof/lite/FPS.md](proof/lite/FPS.md)); phones and the reference machines are not measured yet. The Standard proof game, a third-person 3D collect-and-jump game in three levels, has a reference build made by an engine session ([proof/standard](proof/standard/SPEC.md)): every level is won by a recorded input and the whole game plays headless from title to end, but no agent has built it from the spec yet, its character model is generated rather than made in another tool, and nobody has played it on a screen. The Ultra proof game is not chosen. See [docs/EDITIONS.md](docs/EDITIONS.md).
 
 Next:
 

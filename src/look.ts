@@ -41,6 +41,8 @@ export interface Look {
   hash: string;
   /** Console errors and exceptions from the page. */
   errors: string[];
+  /** Set when the scene loads another before the tick asked for: what was drawn instead. */
+  ended?: string;
 }
 
 export interface Player {
@@ -89,12 +91,22 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
  * This is how an agent sees what a person would see.
  */
 export async function look(sceneFile: string, options: LookOptions = {}): Promise<Look> {
+  // The player page steps on past a load: (it is the page that opens the next scene), so the
+  // tick is first run headless: a scene that ends sooner is drawn where it ends, and said so.
+  let tick = options.tick ?? 0, ended: string | undefined;
+  if (tick > 0 || options.inputFile) {
+    const { command } = await import('./commands.ts');
+    const r = await command('run', { file: sceneFile, inputFile: options.inputFile, ticks: tick });
+    if (r.code === 2) throw new Error(r.text.split('\n')[0]);
+    const m = / tick=(\d+) .*load=(\S+)/.exec(r.text.trimEnd().split('\n').at(-1) ?? '');
+    if (m && +m[1] < tick) { ended = `the scene ends at tick ${m[1]} (load ${m[2]}): drawn there, not at tick ${tick}`; tick = +m[1]; }
+  }
   const player = await openPlayer(sceneFile, options);
   try {
     const shot = await player.page.eval<{ renderer: string; png: string; tick: number; hash: string }>(
-      `(async () => { const hash = kiln.runTo(${options.tick ?? 0}); const s = await kiln.shot(); return { ...s, tick: kiln.world.tick, hash }; })()`);
+      `(async () => { const hash = kiln.runTo(${tick}); const s = await kiln.shot(); return { ...s, tick: kiln.world.tick, hash }; })()`);
     const png = Buffer.from(shot.png.slice(shot.png.indexOf(',') + 1), 'base64');
-    return { png, picture: decodePng(png), renderer: shot.renderer, tick: shot.tick, hash: shot.hash, errors: player.page.errors() };
+    return { png, picture: decodePng(png), renderer: shot.renderer, tick: shot.tick, hash: shot.hash, errors: player.page.errors(), ...(ended ? { ended } : {}) };
   } finally {
     await player.close();
   }
@@ -107,6 +119,7 @@ export function describe(sceneFile: string, seen: Look): string {
   lines.push(s.box
     ? `drawn ${(s.drawn * 100).toFixed(1)}% of the frame, ${s.colors} colors, inside x=${s.box.x0}..${s.box.x1} y=${s.box.y0}..${s.box.y1}`
     : 'W K401 the frame is one flat color: nothing was drawn (hint: check the camera or eye, and that entities have pos and box)');
+  if (seen.ended) lines.push(`W K403 ${seen.ended}`);
   for (const error of seen.errors.slice(0, 5)) lines.push(`W K402 page error: ${error.split('\n')[0]}`);
   return lines.join('\n') + '\n';
 }

@@ -8,8 +8,30 @@
 
 - [ ] **fable** · `src/world.ts` · 2026-11-30 Opus 세션이 넘김 · 제안 없음 · 이유: `guide shapes`를 만들었다(`src/guide.ts`, 1,530자). `round`·`poly`·`bounce`의 `defineComponent`에 넷째 인자 `'shapes'`를 주면 셋이 핵심 목록에서 빠지고 "shapes: round poly bounce" 한 줄이 남는다(레지스트리를 고쳐 흉내 내어 쟀다: 핵심 5,926 → 5,728자, 주제 1,790자). 생긴 자리로 11-30에 줄인 설명(`solid`, `push`, `tag`, `trigger`, `tiles`, `ctrl`, `sprite`, `vel`, `box`, `round`)을 되살린다. 그러면 `tests/m1.test.ts`의 `waiting` 한 줄(주제에 구성요소가 없어도 되는 예외)은 저절로 꺼진다. 다음 Opus 세션이 지운다.
 - [ ] **fable** · `src/sim.ts` · 2026-11-30 Opus 세션이 넘김 · 제안 없음 · 이유: `body.ride`가 `poly` 경사 위에 서 있는 동안 비어 있다. 발이 그 solid 상자의 윗변 높이에 있을 때만 이름이 들어간다(`hits`의 `r[1] - size[1] === to`): `tests/shapes.test.ts`의 `HILL`에서 x=4~6에서는 `''`, 경사 끝 x=7에서 `up`. 내려갈 때도 같고, 턱을 snap down한 틱에도 한 틱 비어 있다(x=6에서 `''`, 다음 틱 `b`). 원이 경사를 굴러갈 때도 `''`. 움직이는 solid `poly`(K339가 막지 않는다) 위의 body는 그래서 따라가지 않을 것이다(재지 않음).
+- [ ] **fable** · `src/sim.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: **올라가는 발판 위에서 걷거나 뛰면 발판 반대쪽으로 순간이동**(x 3 → -0.8, 이 세션이 다시 돌려 확인). 내려가는 발판 위에서는 `grounded`가 12틱에 한 번만 1이라 점프가 안 된다. 고체 색인이 고체 이동 전(`sim.ts:529` 대 `:547`)에 만들어지고, 타는 것이 매 틱 발판에 묻힌 채 시작하며, `stopped()`(`:359`)가 이미 겹친 것을 `from`으로 막지 않는다. 안: 움직이는 solid를 먼저 옮기고 색인 상자를 고친다(`shove`처럼), 타는 것을 dy까지 싣는다, x·z·위쪽 y에서 이미 겹친 것은 무시하거나 `from`에 막는다(`nudge`처럼). 재현 `tests/fixtures/audit-2026-12-01/lift_walk.kiln`(+`.input`, `lift_jump.input`), `lift_down.kiln`(+`.input`, 대조 `lift_still.kiln`). 시험 `tests/standard.test.ts` "fault: walking on a rising lift"(todo)를 고친 뒤 `todo`를 뗀다.
+- [ ] **fable** · `src/rigid.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: **벽에 붙은 강체 상자에 "앞 + 점프"를 같은 틱에 누르면 상자가 초당 19유닛으로 날아간다**(Standard 증명 게임 level2의 자연스러운 조작). 하위 에이전트 분석: 스윕이 `max = 이동량`으로 캐스트해(`rigid.ts:224`) 스킨(1/128)보다 덜 남긴 채 멈추고, 다음 틱 위쪽 캐스트가 살짝 기운 상자를 dist 1e-4로 쳐 `go=0`과 밀기 충격을 준다(`:228`). 안: `|want| + SKIN`으로 캐스트, 운동 방향에 거의 수직인 법선의 맞음은 무시(또는 나머지 두 축으로 SKIN만큼 줄인 상자로 캐스트). 재현 `crate_launch.kiln`+`.input`, `crate.kiln`+`crate_top.input`. 시험 "fault: a crate pushed against a wall is not launched"(todo).
+- [ ] **fable** · `src/nav.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 셋. (1) 도착점에 정확히 닿기 전에 막히면(강체 상자) 다시 계획하지 않아 영원히 선다(`nav.ts:140`), 강체는 계획에 안 든다. (2) `plane=xz`의 `reach`·`event`가 높이를 안 본다(`:131-133`, `:114`): 선반 3.2 아래에서 "물었다"(이 세션이 확인). (3) 바닥 없는 칸으로 길을 내 가장자리에서 떨어진다(`:156-160`). 안: 진척 없는 틱 뒤 재계획, xz에서 세 번째 축 거리 포함, 중력이 있으면 발밑에 solid·타일 윗면이 있는 칸만 열림. 재현 `nav_crate.kiln`+`.input`, `nav_under.kiln`, `nav3d.kiln`. 시험 "fault: a nav chaser does not reach a target standing high above it"(todo).
+- [ ] **fable** · `src/sim.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: `pace`가 +방향으로 가다 막히면 영원히 선다(`sim.ts:500`: `v===0`이면 늘 +speed로 다시). -방향은 돌아선다(이 세션이 확인, 780틱 동안 x=4.2). 안: 마지막 방향을 필드로 두고 min·max 사이에서 v가 0이 되면 뒤집는다(해시가 바뀌는 장면이 있는지 `hashes --check`로). 재현 `pace_block.kiln`, 시험 "fault: a pacing guard blocked"(todo). 같은 파일에서 `ctrl ... xz` 대각선이 √2배 빠른 것(`:485-488`, 코드만 읽음)도 볼 것.
+- [ ] **fable** · `src/solve.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 3D 점프 레벨을 기본값으로 못 푼다. (1) 20→10→5틱 순서가 `drive` 장면에만 있다(`solve.ts:69`): 계단 3단 `b_nogem.kiln`이 기본값 20만 상태 포기, `--step 10` 5초. 걷는 캐릭터에도 같은 순서를. (2) 거리장이 높이를 모른다(`:293-299`, `:444`): 키보다 높은 발판 위 목표는 갇힌 것으로 보고 직선으로 끈다(`b_tower.kiln`, `e_crate.kiln`; `e_crate.hand.input`은 통과). 칸마다 윗면 높이를 두고 v²/2g 이하의 오르막만 잇는 장. Standard 증명 게임 세 레벨 모두 기본값으로 못 풀었다(`proof/standard/PLAN.ko.md`). 상태 상한 문구의 힌트와 `--input`(이어 풀기)은 Opus가 `commands.ts`에 넣었다.
+- [ ] **fable** · `src/run.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: `--top`(= 3D `solve` 실패 그림)이 쉬는 강체 상자(바닥에 0.0002 묻힘) 때문에 바닥 전체를 `#`로 그린다. 땅 높이를 `vel`이 있는 모든 비고체(`run.ts:121-122`)에서 잡기 때문. 조종되는 것(`ctrl`/`drive`)만, 작은 허용 오차로. 재현 `node src/cli.ts run examples/tumble3d.kiln --ticks 120 --top`.
+- [ ] **fable** · `src/scene.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 셋. (1) 엔티티가 프리팹을 쓸 수 없다(타일 `spawn`만): 3D 레벨은 보석 하나에 다섯 줄을 반복한다(`proof/standard/game/level1.kiln`). `entity gem_a` 아래 `like gem` 같은 한 줄. (2) `ctrl`·`drive`의 `plane`을 검사하지 않는다(`plane=zx`가 경고 없이 옆보기 조작, `h_plane.kiln`; `tiles`·`nav`만 검사, `scene.ts:190`, `:219`). (3) 장면 오류가 `expect` 오류를 가려 "한 번에 다"가 아니다(`g_parse.kiln`).
+- [ ] **fable** · `src/world.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 3인칭 캐릭터의 "가는 쪽 보기 + 상태별 클립"을 구성요소로(예: `clip run idle=idle air=jump`과 `face` 또는 `rot ... follow=vel`). 지금은 `proof/standard/game/hero.ts`(1.3KB, 정수 부호로 8방향)가 하고, 3인칭 게임마다 같은 스크립트가 필요하다. 그리는 쪽은 `web/view3.ts`. 장면에서 하늘색·주변광을 정하는 것도(밤 정원이 낮 하늘 아래다).
+- [ ] **fable** · `src/scene.ts` · 2026-12-01 claude-opus-5-5가 막힘 · 제안 `.claude/handoff/32c81eff.json` · 이유: 훅 오탐. 읽기만 한 `grep ... src/scene.ts`가 Opus 파일 `src/commands.ts`의 `sed -i`와 한 명령에 있었다. `scene.ts`는 바꾸려 하지 않았다(그 import는 Edit로 했다). 이 줄과 제안 파일을 지우면 된다(이 세션은 제안 파일 삭제를 권한 분류기가 막아 남겼다).
 
-## 2026-11-30 클라우드 세션: Opus 몫 (가장 최근. 먼저 읽을 것)
+## 2026-12-01 클라우드 세션: Opus 몫 (가장 최근. 먼저 읽을 것)
+
+사용자 지시: 감사, H1·H2·H3 판정 준비, Godot 벤치마크 설계, Standard 증명 게임 계획·구현, 핵심 기능 개선. "실제 게임 제작 성공과 검증이 우선". 브랜치 `claude/awesome-ritchie-2z3svn`. 엔진 동작(시뮬레이션)은 바뀌지 않았다(`hashes --check` 일치). Fable 파일은 고치지 않았다.
+
+- **감사** `docs/AUDIT-2026-12-01.ko.md`: 확인된 결함 22개(Fable 13, Opus 9). 재현 장면 `tests/fixtures/audit-2026-12-01/`. Fable 몫은 위 대기열, 그중 넷은 `tests/standard.test.ts`의 `todo` 시험(지금 실패, CI는 안 깨진다).
+- **Standard 증명 게임 참조 구현** `proof/standard/`(`SPEC.md`, `PLAN.ko.md`, `game/`): 3인칭 3D 수집·발판, 레벨 셋(점프·계단 / z 발판 + 강체 상자를 벽에 밀어 발판으로 / 평면도 정원 + 점광원 + `nav` 늑대), 제목·끝·게임 오버, 넘겨받는 보석·목숨. 규칙 스크립트 0줄, 캐릭터 표정 스크립트 `hero.ts` 하나. 스킨 캐릭터 `hero.glb`(뼈 7, 클립 `idle`·`run`·`jump`)는 `proof/standard/hero-model.ts`가 만든다. **엔진 세션이 만든 것이라 게이트의 "에이전트가 만든 증명 게임"이 아니고, 캐릭터도 "다른 도구"가 아니다**(`pip install bpy`를 권한 분류기가 막았다). 사람 화면 판정 0회.
+- **도구(Opus 파일)**: `solve --input FILE`(그 입력이 남긴 자리에서 이어 풀고, 처음부터 재생해 검사. level1이 20만 상태 포기 → 112상태), `solve`가 목표 뒤에 깨지는 답을 `ok solved`라 하지 않음, 상태 상한 문구에 힌트, `test DIR --follow`가 아무도 안 여는 장면에서 시작하고 지나간 장면은 혼자 안 돌림, `apply` 전부 아니면 무, `--watch` 오타 W K008·`--follow`의 모든 장면, `diff --against` 오류 코드, MCP `out`·`max_states`·`look`의 글 입력·`budget` 상한, `look`이 `load:` 뒤를 그리지 않음(W K403)·없는 입력 파일 K001. 시험 `tests/tools.test.ts` 8개.
+- **판정 준비** `proof/compare/JUDGING.ko.md`(사용자가 PC에서 따라 할 순서) + `scripts/judge.ts --preflight`(창 없이 띄울 수 있는지, 남은 판정 수).
+- **벤치마크 설계** `bench/GODOT-BENCH.ko.md`: 기능 탐침 20개, 성능 P1~P5, 에이전트 비용, **사람 개입 횟수**(보조 모드). `scripts/agentcost.ts`가 로그에서 사람 개입을 센다(`person stepped in`).
+- **핵심 안내문**: 6,000자 한도에 4자 남아 있었다. `solve` 줄의 ", then the furthest attempt"를 빼고 `--input`을 넣었다.
+- **훅 오탐 2번**: 세션 시작의 `ls`(줄과 제안 파일 지움), `grep src/scene.ts`가 `sed -i src/commands.ts` 옆에 있던 것(줄은 대기열에 이유를 채워 남김, 제안 파일 삭제는 권한 분류기가 막음).
+- **시험**: `npm test` 328개 중 통과 322·건너뜀 2·todo 4·실패 0. `hashes --check` 일치, `images` 0 실패(참고 출력).
+
+## 2026-11-30 클라우드 세션: Opus 몫 (그 앞)
 
 사용자 지시: "poly만 쓰는 게임의 빌드 … poly 그리기 … 이거 두개랑, opus가 할 일 전부 진행해." 대기열의 Opus 줄 다섯을 다 했다. 브랜치 `claude/zen-mendel-q4zjb5`는 #12(`claude/jolly-wozniak-f1db0n`) 위에서 시작했다: #12가 먼저 합쳐져야 한다. 엔진 동작은 바뀌지 않았다(`hashes --check` 일치). `npm test` 310개 중 통과 308·건너뜀 2·실패 0(이 컨테이너, Chromium으로 브라우저 시험 포함). Node 24는 `npm i --prefix /opt/node24 node@24`, Rapier는 `npm ci --prefix backends/rapier`로 깔아 썼다.
 
@@ -713,9 +735,10 @@ B의 (b)다. 설계는 **내가 정했다**(사용자 확인 없음). 새 expect
 
 ## 다음 일
 
-**2026-11-30 정리. 이 목록이 현재 순서다.** H1·H2·H3 실행(각 9회)과 0번 기준선은 끝났다.
+**2026-12-01 정리. 이 목록이 현재 순서다.** H1·H2·H3 실행(각 9회)과 0번 기준선은 끝났다. Standard 증명 게임의 참조 구현이 생겼다(`proof/standard/`).
 
-1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), 봉인 명세 6개를 받아들일지와 측정 예산, `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것, 라이선스, Ultra 기준 기계.
+0. **Fable(가장 먼저)**: 대기열의 승강기 순간이동과 강체 상자 튕김(3D 발판 게임의 기본 장치), 그다음 `solve`의 3D 점프 탐색, `nav` 셋. 고칠 때마다 `tests/standard.test.ts`의 해당 `todo`를 뗀다.
+1. **사용자**: H1·H2·H3 화면 판정(순서는 `proof/compare/JUDGING.ko.md`, 판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), Standard 게임 화면 판정(`proof/standard/SPEC.md` 15개), 캐릭터 출처(다른 도구) 결정, 게이트용 에이전트 실행 승인(유료), 봉인 명세 6개를 받아들일지와 측정 예산, `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것, 라이선스, Ultra 기준 기계, 훅 오탐 고치기 승인(`docs/AUDIT-2026-12-01.ko.md` 부채 첫 줄).
 2. **모델**: 맨 위 "모델 작업 대기열"(지금은 Fable 줄 둘: `guide shapes`에 구성요소 넣기와 설명 복구, 경사 위의 `ride`). Fable 몫으로 그 밖에 맨 위 두 절의 "남은 것": 움직이는 `poly`, 비스듬한 벽 따라 미끄러지기, 마찰, 3D의 원·다각형 그리기, 3D 경사. ~~원 구르기·튀기, 다각형 → 캐릭터 경사·snap down → 10만 `fall` 병목과 `drift` 재측정~~, ~~Opus 줄 다섯~~ 2026-11-30에 끝(맨 위 두 절). 합치는 순서: #12 → 이 브랜치. 담당 모델은 "작업 규칙"의 분담을 따른다.
 3. **그 뒤**: 봉인 명세 측정, 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계(맨 위 절들), `docs/PARITY.md`의 남은 행.
 

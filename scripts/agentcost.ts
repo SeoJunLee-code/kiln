@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 
 type Block = { type: string; name?: string; id?: string; input?: Record<string, unknown>; tool_use_id?: string; content?: unknown; is_error?: boolean; text?: string };
 type Line = {
-  type: string; subtype?: string; model?: string; timestamp?: string; duration_api_ms?: number;
+  type: string; subtype?: string; model?: string; timestamp?: string; duration_api_ms?: number; isMeta?: boolean; isSynthetic?: boolean;
   message?: { content?: Block[] | string };
   usage?: Record<string, unknown>; duration_ms?: number; num_turns?: number; total_cost_usd?: number; result?: string;
 };
@@ -22,6 +22,9 @@ export type Cost = {
   modelSeconds: number; toolSeconds: number; secondsBy: Record<string, number>;
   input: number; cacheWrite: number; cacheRead: number; output: number; usd: number;
   calls: Call[]; failures: number; byTool: Record<string, number>; failedBy: Record<string, number>;
+  // Times a person stepped into the run after it began: a message of theirs that is not a tool's
+  // answer (the first one, before the agent has said anything, is the prompt), or an interruption.
+  interventions: number;
 };
 
 const text = (c: unknown): string =>
@@ -41,8 +44,9 @@ export function godotFailed(reply: string): boolean {
 export function cost(log: string): Cost {
   const out: Cost = {
     model: '', finished: false, ended: 'cut off', turns: 0, seconds: 0, stretches: 0, modelSeconds: 0, toolSeconds: 0, secondsBy: {}, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0,
-    calls: [], failures: 0, byTool: {}, failedBy: {},
+    calls: [], failures: 0, byTool: {}, failedBy: {}, interventions: 0,
   };
+  let spoke = false, prompted = false;
   const open = new Map<string, Call>();
   const began = new Map<string, number>();
   const spans: [number, number][] = [];
@@ -54,6 +58,14 @@ export function cost(log: string): Cost {
     if (m.type === 'system' && m.subtype === 'init') out.model = m.model ?? '';
     const at = m.timestamp ? Date.parse(m.timestamp) : NaN;
     const blocks = Array.isArray(m.message?.content) ? m.message.content : [];
+    if (m.type === 'assistant') spoke = true;
+    if (m.type === 'user' && !m.isMeta && !m.isSynthetic) {
+      const said = typeof m.message?.content === 'string' ? m.message.content : blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+      if (said.trim() && !said.trimStart().startsWith('<system-reminder>')) {
+        if (!spoke && !prompted) prompted = true;
+        else out.interventions++;
+      }
+    }
     for (const b of blocks) {
       if (b.type === 'tool_use' && b.id) {
         const kiln = b.name === 'mcp__kiln__kiln';
@@ -122,6 +134,7 @@ export function report(c: Cost): string {
     `cost at API price  $${c.usd.toFixed(2)}`,
     `tool calls       ${c.calls.length}: ${list(c.byTool)}`,
     `failed calls     ${c.failures}: ${list(c.failedBy)}`,
+    `person stepped in  ${c.interventions}`,
   ].join('\n') + '\n';
 }
 

@@ -70,6 +70,8 @@ const TOOL = {
       at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second)' },
       against: { type: 'string', description: 'diff: the other input file (same scene), or another version with the same input: a scene file or a git revision' },
       budget: { type: 'integer', minimum: 1, description: 'solve: seconds before giving up with the furthest attempt (default 60)' },
+      max_states: { type: 'integer', minimum: 1, description: 'solve: distinct states before giving up (default 200000)' },
+      out: { type: 'string', description: 'solve: file to write the input it found; run, test: file to write the final state' },
     },
     required: ['cmd'],
   },
@@ -100,14 +102,18 @@ async function handle(msg: Msg): Promise<unknown> {
         // Scene text is drawn from a file of its own, outside the game: a use or an image path in it finds nothing.
         const dir = typeof a.file === 'string' ? undefined : mkdtempSync(join(tmpdir(), 'kiln-look-'));
         const file = dir ? join(dir, 'scene.kiln') : a.file as string;
+        // An input given as text is played the same way: from a file of its own.
+        const said = typeof a.input === 'string' && a.input_file === undefined ? mkdtempSync(join(tmpdir(), 'kiln-look-input-')) : undefined;
         try {
           if (dir) writeFileSync(file, a.scene as string);
-          const seen = await look(file, { tick: a.ticks as number | undefined, inputFile: a.input_file as string | undefined });
+          if (said) writeFileSync(join(said, 'input'), a.input as string);
+          const seen = await look(file, { tick: a.ticks as number | undefined, inputFile: said ? join(said, 'input') : a.input_file as string | undefined });
           return { content: [{ type: 'text', text: describe(file, seen) }, { type: 'image', data: seen.png.toString('base64'), mimeType: 'image/png' }] };
         } catch (e) {
           return { content: [{ type: 'text', text: `E K400 look failed: ${(e as Error).message.split('\n')[0]}\n` }], isError: true };
         } finally {
           if (dir) rmSync(dir, { recursive: true, force: true });
+          if (said) rmSync(said, { recursive: true, force: true });
         }
       }
       const cmd = String(a.cmd);
@@ -123,7 +129,10 @@ async function handle(msg: Msg): Promise<unknown> {
         edition: a.edition as string | undefined,
         stepTicks: a.step as number | undefined,
         files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
-        watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined, budget: a.budget as number | undefined,
+        watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined,
+        // A search must end, with its furthest attempt, before the server stops waiting for it.
+        budget: typeof a.budget === 'number' ? Math.min(a.budget, Math.max(1, Math.floor(LIMIT_MS / 1000) - 20)) : undefined,
+        maxStates: a.max_states as number | undefined, out: a.out as string | undefined,
         view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
       });
       return { content: [{ type: 'text', text: r.text }], isError: r.code === 2 };

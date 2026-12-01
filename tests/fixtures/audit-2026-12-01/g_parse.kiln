@@ -1,0 +1,19 @@
+world hz=60 gravity=0,30
+entity hero
+  pos 1 -1 1
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 5 10 plane=xyz
+  pace x 1 2 3
+entity floor
+  pos 0 0 0
+  box 10 1 10
+  solid
+  rigid
+entity gem
+  pos 3 -1 1
+  box 1 1 1
+  trigger hero gem despawn:self
+expect gone gem by 300
+expect reach hero gem by 300

@@ -12,8 +12,9 @@ import type { Edition } from './world.ts';
 import { loadBackend, physicsOf } from './physics.ts';
 import { observe, run, view } from './run.ts';
 import type { RunResult } from './run.ts';
-import { KilnFail, fmtDiag, parseScene, schemaText, serialize } from './scene.ts';
+import { KilnFail, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { solve } from './solve.ts';
+import { parseInput } from './sim.ts';
 import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
 import type { World } from './world.ts';
@@ -136,18 +137,35 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const scenes = all.filter((f) => f.endsWith('.kiln'));
     if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}`), done(2);
     let worst = 0, passed = 0, edition = 0, runs = 0, cases = 0;
-    for (const f of scenes) {
+    // Following a game, a run starts best where the game starts: scenes that no other scene
+    // loads go first. A scene an earlier run already played with its own input, and passed, is
+    // not run again by itself: alone it would start without the values the game carries to it.
+    const follow = cmd === 'test' && !!a.follow, played = new Map<string, string>();
+    let order = scenes;
+    if (follow) {
+      const loaded = new Set<string>();
+      for (const f of scenes) for (const m of readFileSync(join(a.file, f), 'utf8').matchAll(/load:([\w.\-]+\.kiln)/g)) if (m[1] !== f) loaded.add(m[1]);
+      order = [...scenes.filter((f) => !loaded.has(f)), ...scenes.filter((f) => loaded.has(f))];
+    }
+    for (const f of order) {
       const stem = f.replace(/\.kiln$/, '');
       // NAME.input is the scene's own input. NAME.CASE.input is one more run of the same scene,
       // with the expect lines written in that file (unless a scene NAME.CASE.kiln owns it).
       const extra = cmd === 'test' ? all.filter((x) => x.startsWith(`${stem}.`) && x.endsWith('.input') && x !== `${stem}.input` && !scenes.includes(x.replace(/\.input$/, '.kiln'))) : [];
       for (const inp of [`${stem}.input`, ...extra]) {
         const input = join(a.file, inp), label = inp === `${stem}.input` ? f : inp;
+        if (label === f && played.has(f)) {
+          runs++; passed++;
+          out.push(`${label} ok played in the run from ${played.get(f)}`);
+          continue;
+        }
         const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow, ticks: a.ticks } : { file: join(a.file, f), edition: a.edition });
         const lines = r.text.trimEnd().split('\n');
         runs++;
         if (label !== f) cases++;
         if (r.code === 0) passed++;
+        // A passing followed run played each scene on its path with that scene's own input.
+        if (follow && label === f && r.code === 0) for (const s of /path=(\S+)/.exec(lines.at(-1)!)?.[1].split('>') ?? []) if (!played.has(s)) played.set(s, f);
         // `test`: one line per run when it passes; everything it said when it does not. `check` is short already.
         if (r.code === 0 && cmd === 'test') out.push(...lines.slice(0, -1).filter((l) => /^(watch|event) /.test(l)).map((l) => `${label} ${l}`), `${label} ${lines.at(-1)}`);
         else out.push(...lines.map((l) => `${label} ${l}`));
@@ -169,20 +187,32 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       return full === base || !full.startsWith(base + sep) ? null : full;
     };
     let wrote = 0, edited = 0, bad = 0;
+    // All or nothing: every file and edit is worked out first, and written only when none
+    // failed, so the same call sent again after a fix meets the files as they were.
+    const next = new Map<string, string>();
     for (const f of a.files ?? []) {
       const full = typeof f?.path === 'string' && typeof f.content === 'string' ? inside(f.path) : null;
       if (!full) { out.push(`E K006 apply: '${f?.path}' is not a path inside the game folder with content`); bad++; continue; }
-      mkdirSync(dirname(full), { recursive: true });
-      writeFileSync(full, f.content);
+      next.set(full, f.content);
       wrote++;
     }
     for (const e of a.edits ?? []) {
       const full = typeof e?.path === 'string' && typeof e.old === 'string' && typeof e.new === 'string' ? inside(e.path) : null;
-      if (!full || !existsSync(full)) { out.push(`E K006 apply: cannot edit '${e?.path}': ${full ? 'no such file' : 'not a path inside the game folder with old and new'}`); bad++; continue; }
-      const now = readFileSync(full, 'utf8'), n = e.old ? now.split(e.old).length - 1 : 0;
-      if (n !== 1) { out.push(`E K007 apply: edit of '${e.path}' ${n ? `matches ${n} places` : 'matches nothing'} (hint: ${n ? 'give more of the surrounding text in old' : 'old must be the exact text now in the file; write the whole file with files instead'})`); bad++; continue; }
-      writeFileSync(full, now.replace(e.old, () => e.new));
+      if (!full || (!next.has(full) && !existsSync(full))) { out.push(`E K006 apply: cannot edit '${e?.path}': ${full ? 'no such file' : 'not a path inside the game folder with old and new'}`); bad++; continue; }
+      const now = next.get(full) ?? readFileSync(full, 'utf8'), n = e.old ? now.split(e.old).length - 1 : 0;
+      if (n !== 1) {
+        const done = !n && e.new && now.split(e.new).length === 2;
+        out.push(`E K007 apply: edit of '${e.path}' ${n ? `matches ${n} places` : 'matches nothing'} (hint: ${n ? 'give more of the surrounding text in old' : done ? 'the file already holds new: this edit looks applied' : 'old must be the exact text now in the file; write the whole file with files instead'})`);
+        bad++;
+        continue;
+      }
+      next.set(full, now.replace(e.old, () => e.new));
       edited++;
+    }
+    if (bad) return out.push(`nothing written: ${bad} of the ${(a.files?.length ?? 0) + (a.edits?.length ?? 0)} changes failed`, `fail apply errors=${bad}`), done(2);
+    for (const [full, content] of next) {
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content);
     }
     out.push(`wrote ${wrote} file${wrote === 1 ? '' : 's'}${edited ? `, edited ${edited}` : ''}`);
     if (!existsSync(target)) return out.push(`E K001 apply: nothing at '${target}' to check (hint: file is the game folder or one of its scenes)`, 'fail errors=1'), done(2);
@@ -252,34 +282,66 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (cmd === 'solve') {
       // The scripts say which of the other buttons the game reads (already loaded, so they can be read).
-      const scripts = parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
-      const s = solve(text, { file, mods, stepTicks: a.stepTicks, maxStates: a.maxStates, scripts, budgetMs: (a.budget ?? 60) * 1000 });
+      const scene = parseScene(text, file), scripts = scene.uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
+      // With an input, the search goes on from where that input leaves the game, and the answer
+      // is that input followed by what was found. A long level can so be solved a part at a time.
+      let from = text, lead = '';
+      if (input !== undefined && input.trim()) {
+        const keys = [...parseInput(input, a.inputFile).keys()], end = keys.length ? Math.max(...keys) + 1 : scene.world.tick;
+        const pre = run(text, { input, file, mods, ticks: Math.max(0, end - scene.world.tick) });
+        const left = pre.world.events.find((e) => e.name === 'load');
+        if (left) return out.push(`E K133 solve: the input leaves the scene at tick ${left.tick} (load ${left.a}) (hint: give the part of the input before that)`), done(2);
+        // The search starts with every key up, so the joined input lets go of what was still held.
+        const held = [...pre.world.pressed].sort();
+        pre.world.pressed.clear();
+        from = serialize(pre.world, scene.expects, scene.uses);
+        lead = [...input.split(/\r?\n/).filter((l) => /^\s*\d+\s/.test(l)).map((l) => l.trim()), ...held.map((k) => `${pre.world.tick} ${k} up`)].join('\n') + '\n';
+      }
+      const s = solve(from, { file, mods, stepTicks: a.stepTicks, maxStates: a.maxStates, scripts, budgetMs: (a.budget ?? 60) * 1000 });
+      const joined = s.input ? lead + s.input : s.input;
       if (!s.ok) {
-        out.push(`fail ${s.note}`);
+        // Out of states with the finest holds, the hint the time limit gives applies just as well.
+        out.push(`fail ${s.note}${/gave up after \d+ states/.test(s.note) && !a.stepTicks ? ' (hint: --step 10 or --step 20 tries fewer, longer key holds; --input FILE goes on from where that input leaves the game)' : ''}`);
         // Show where the furthest attempt ended, so the level can be fixed without guessing.
         if (s.input) {
-          const far = run(text, { input: s.input, file, mods, ticks: s.tick - parseScene(text, file).world.tick });
+          const far = run(from, { input: s.input, file, mods, ticks: s.tick - parseScene(from, file).world.tick });
           // A 3D scene walked on x and z is shown from above: from the side it is one line.
           const above = far.world.query('ctrl').some((id) => far.world.get(id, 'ctrl')!.plane === 'xz') || far.world.query('drive').some((id) => far.world.get(id, 'drive')!.plane !== 'xy');
           out.push(`furthest attempt, tick ${s.tick}${above ? ', from above' : ''}:`, view(far.world, above ? 'xz' : 'xy').trimEnd());
-          if (a.out) writeFileSync(a.out, s.input);
+          if (a.out) writeFileSync(a.out, joined);
         }
         out.push(`fail tick=${s.tick} states=${s.states}${a.out && s.input ? ` wrote=${a.out} (furthest attempt, not a solution)` : ''}`);
         return done(1);
       }
-      // Replay the answer through the normal path, so a solution is never reported without being checked.
-      const check = run(text, { input: s.input, file, mods, ticks: s.tick - parseScene(text, file).world.tick });
+      // Replay the answer through the normal path, from the scene's own start, so a solution is
+      // never reported without being checked.
+      const check = run(text, { input: joined, file, mods, ticks: s.tick - scene.world.tick });
       const broken = check.expects.filter((e) => e.kind !== 'at' && e.kind !== 'count' && e.ok === false);
-      if (broken.length) return out.push(`E K131 solver answer failed replay: ${broken[0].text}`), done(2);
-      if (a.out) writeFileSync(a.out, s.input);
-      out.push(s.input.trimEnd(), `ok solved tick=${s.tick} states=${s.states}${a.out ? ` wrote=${a.out}` : ''}`);
+      if (broken.length) return out.push(`E K131 solver answer failed replay: ${broken[0].text}${lead ? ' (hint: a physics scene does not go on exactly from a saved state; solve it without --input, or give a longer input)' : ''}`), done(2);
+      // The search stops at the tick its goals are met; what test checks goes on to the last
+      // expect, with every key let go. Something that breaks in that time (a guard that walks
+      // into the hero standing still, a count that rises) makes the answer one test fails.
+      const later = run(text, { input: joined, file, mods }).expects.filter((e) => e.kind !== 'at' && e.ok === false);
+      if (later.length) {
+        if (a.out) writeFileSync(a.out, joined);
+        out.push(joined.trimEnd(), `FAIL ${later[0].text}${later[0].note ? ` -- ${later[0].note}` : ''}`,
+          `fail the goals are met at tick ${s.tick}, but after the input ends this breaks (hint: give the goal that ends the level, such as event of the exit, or make what follows the goal safe)${a.out ? ` wrote=${a.out} (not a solution)` : ''}`);
+        return done(1);
+      }
+      if (a.out) writeFileSync(a.out, joined);
+      out.push(joined.trimEnd(), `ok solved tick=${s.tick} states=${s.states}${lead ? ` from=${parseScene(from, file).world.tick}` : ''}${a.out ? ` wrote=${a.out}` : ''}`);
       return done(0);
     }
     if (cmd === 'diff') {
       if (!a.against) return out.push(`E K002 diff needs against: an input file (the same scene played another way), a scene file or a git revision (another version, the same input)`), done(2);
       const { against, parting } = await import('./before.ts');
       const one = { file, text, input, inputFile: a.inputFile };
-      const other = against(a.against, one);
+      let other: ReturnType<typeof against>;
+      // A file or revision that is not there is the caller's to fix, said as such (not as the engine failing).
+      try { other = against(a.against, one); } catch (e) {
+        const m = (e as Error).message.split('\n')[0];
+        return out.push(m.startsWith('E ') ? m.replace('--before', '--against') : `E K001 diff: ${m}`, 'fail errors=1'), done(2);
+      }
       try {
         const p = await parting(one, other.side, a.ticks);
         const start = parseScene(text, file).world.tick;
@@ -293,6 +355,19 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       } finally { other.drop(); }
     }
     const paths = a.watch ? a.watch.split(',').map((x) => x.trim()).filter(Boolean) : [];
+    // A watched name the scene does not have at its start is most often a typo: say so, with
+    // the nearest name, rather than print `gone` or `none` as if the game had done it.
+    if (paths.length) {
+      const w0 = parseScene(text, file).world;
+      for (const p of paths) {
+        const [name, comp, field] = p.split('.'), def = registry.get(comp ?? '');
+        const why = !w0.ids.has(name) ? `no entity '${name}' at the start (hint: ${suggest(name, w0.ids.keys()) ?? 'one a script spawns later reads gone until then'})`
+          : comp === undefined ? `give a component: ${name}.pos or ${name}.tally.n`
+          : !def ? `no component '${comp}'${suggest(comp, registry.keys()) ? ` (hint: ${suggest(comp, registry.keys())})` : ''}`
+          : field !== undefined && !def.fields.some((f) => f.name === field) ? `'${comp}' has no field '${field}' (hint: ${def.fields.map((f) => f.name).join(' ') || 'it has none'})` : '';
+        if (why) out.push(`W K008 watch '${p}': ${why}`);
+      }
+    }
     const ats = a.at ? new Set(a.at.split(',').map((x) => +x)) : null, samples: string[] = [];
     let last = '';
     const each = !paths.length ? undefined : (w: World): void => {
@@ -327,10 +402,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       seen.set(state, path.length);
       const next = `${dirname(file)}/${r.load}`, nextInput = next.replace(/\.kiln$/, '.input');
       if (!existsSync(next)) return out.push(`E K001 ${path.at(-1)} loads '${r.load}', which is not next to it`), done(2);
+      // Watched values of each scene come before the line that closes it, and go on in the next.
+      if (paths.length) { out.push(...samples, ...(last ? [last] : [])); samples.length = 0; last = ''; }
       out.push(`scene ${path.at(-1)} tick=${r.world.tick} hash=${r.hash} passed=${r.expects.length} load=${r.load}`);
       const t = readFileSync(next, 'utf8'), m = await loadMods(t, next);
       await loadBackend(physicsOf(t), next);
-      r = run(t, { input: existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, file: next, inputFile: nextInput, ticks: a.ticks, mods: m, kept: r.kept });
+      r = run(t, { input: existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, file: next, inputFile: nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
       report(r, next);
       path.push(basename(next));
     }

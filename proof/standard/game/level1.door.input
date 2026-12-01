@@ -1,0 +1,28 @@
+0 up down
+55 a down
+60 a up
+130 a down
+135 a up
+165 up up
+165 right down
+190 a down
+195 a up
+230 right up
+230 up down
+265 a down
+270 a up
+340 up up
+340 left down
+345 left up
+345 up down
+350 up up
+350 left down
+355 left up
+355 up down
+360 up up
+360 right down
+361 right down
+# With three gems of four the gate stands: the hero walks into it and never reaches the exit.
+expect never hero exit
+expect count next == 0 at 700
+expect at 700 found.tally.n == 3

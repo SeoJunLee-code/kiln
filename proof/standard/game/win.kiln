@@ -1,0 +1,17 @@
+# The end: the gems of all three levels, as they were collected.
+world hz=60
+entity title
+  pin center 0 -2
+  label You_win! color=gold
+entity score
+  pin center 0 0
+  label Gems:_%
+  tally gem
+  keep tally
+entity again
+  pin center 0 2
+  box 5 1.2
+  sprite color=#2c3e50
+  label Enter:_play_again
+  button again load:title.kiln key=enter
+expect event again by 10
