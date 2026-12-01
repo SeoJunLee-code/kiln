@@ -2,11 +2,12 @@
 // It exposes a single tool on purpose: every tool definition costs the agent context on every turn.
 import { createInterface } from 'node:readline';
 import { Worker } from 'node:worker_threads';
+import { readFileSync } from 'node:fs';
 import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { Session } from './session.ts';
+import type { Answer } from './session.ts';
+import type { Seen } from './look.ts';
 
 // A client gives up on a call after some minutes and drops the server with it, so the
 // server gives up first and says why.
@@ -41,14 +42,15 @@ const TOOL = {
   description:
     'Kiln game engine. Call cmd=guide first: it returns the manual. cmd: check (validate a scene), run (simulate headless, returns state hash), ' +
     'test (run and evaluate the scene\'s expect lines), solve (search for an input script that meets the expects), ' +
-    'schema (component reference), guide (manual), look (draw the scene in a headless browser and return the picture; ticks = tick to stop at), ' +
+    'schema (component reference), guide (manual), look (the game view as a picture; ticks = tick to stop at), ' +
     'apply (write files and/or exact edits, then check and test the game folder, all in this one call: use it for every change), ' +
-    'diff (first tick at which two runs differ, and in what). ' +
+    'diff (first tick at which two runs differ, and in what), done (is the game finished, one call), ' +
+    'map (scenes, scripts, what uses what), more (all of a folded answer). ' +
     'Output is compact text; errors are lines starting with "E CODE file:line".',
   inputSchema: {
     type: 'object',
     properties: {
-      cmd: { type: 'string', enum: [...COMMANDS, 'look'] },
+      cmd: { type: 'string', enum: [...COMMANDS, 'look', 'more'] },
       file: { type: 'string', description: 'scene file path' },
       scene: { type: 'string', description: 'scene text, instead of file' },
       input: { type: 'string', description: 'input script text: "TICK ACTION down|up" lines' },
@@ -70,12 +72,49 @@ const TOOL = {
       at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second)' },
       against: { type: 'string', description: 'diff: the other input file (same scene), or another version with the same input: a scene file or a git revision' },
       budget: { type: 'integer', minimum: 1, description: 'solve: seconds before giving up with the furthest attempt (default 60)' },
+      solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing' },
+      detail: { type: 'string', description: 'look: low (default), full, x,y,w,h or text' },
+      focus: { type: 'string', description: 'map: a name; where it is defined and used' },
+      id: { type: 'integer', description: 'more: call number' },
     },
     required: ['cmd'],
   },
 };
 
 type Msg = { id?: unknown; method?: string; params?: Record<string, unknown> };
+
+const session = new Session();
+const seen = new Map<string, Seen>();
+
+const reply = (r: Answer): unknown => ({
+  content: [{ type: 'text', text: r.text }, ...(r.image ? [{ type: 'image', data: r.image, mimeType: 'image/png' }] : [])],
+  isError: r.code === 2,
+});
+
+/** The scene a call names, as text, for a quick look at what it uses ('' when unreadable). */
+function sceneText(a: Record<string, unknown>): string {
+  if (typeof a.scene === 'string') return a.scene;
+  try { return typeof a.file === 'string' ? readFileSync(a.file, 'utf8') : ''; } catch { return ''; }
+}
+
+/** One engine command. guide reads no game; every other command may import scripts, so it runs in a thread of its own. */
+function engine(cmd: string, a: Record<string, unknown>): Promise<Reply> {
+  return (cmd === 'guide' ? command : fresh)(cmd, {
+    file: a.file as string | undefined,
+    scene: a.scene as string | undefined,
+    input: a.input as string | undefined,
+    inputFile: a.input_file as string | undefined,
+    ticks: a.ticks as number | undefined,
+    before: a.before as string | undefined,
+    topic: a.topic as string | undefined,
+    edition: a.edition as string | undefined,
+    stepTicks: a.step as number | undefined,
+    files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
+    watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined, budget: a.budget as number | undefined,
+    solve: a.solve as boolean | undefined, focus: a.focus as string | undefined,
+    view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
+  });
+}
 const send = (m: unknown): void => void process.stdout.write(JSON.stringify(m) + '\n');
 
 async function handle(msg: Msg): Promise<unknown> {
@@ -93,40 +132,17 @@ async function handle(msg: Msg): Promise<unknown> {
     case 'tools/call': {
       if (msg.params?.name !== 'kiln') throw { code: -32602, message: `unknown tool '${msg.params?.name}'` };
       const a = (msg.params.arguments ?? {}) as Record<string, unknown>;
+      const call = ++session.calls;
+      if (a.cmd === 'more') return reply(session.more(a.id));
+      // detail=text is a picture in characters: a run, with no browser.
+      const cmd = a.cmd === 'look' && a.detail === 'text' ? 'run' : String(a.cmd);
+      const args = cmd === 'run' && a.cmd === 'look' ? { ...a, cmd: 'run', view: true, observe: true, top: /^\s+eye\b/m.test(sceneText(a)), detail: undefined } : a;
+      const key = session.key(String(a.cmd), a);
+      const again = session.recall(call, key);
+      if (again) return reply(again);
       // look answers with the picture itself, so the agent sees the frame without a second call.
-      if (a.cmd === 'look') {
-        if (typeof a.file !== 'string' && typeof a.scene !== 'string') return { content: [{ type: 'text', text: 'E K002 look needs file or scene\n' }], isError: true };
-        const { look, describe } = await import('./look.ts');
-        // Scene text is drawn from a file of its own, outside the game: a use or an image path in it finds nothing.
-        const dir = typeof a.file === 'string' ? undefined : mkdtempSync(join(tmpdir(), 'kiln-look-'));
-        const file = dir ? join(dir, 'scene.kiln') : a.file as string;
-        try {
-          if (dir) writeFileSync(file, a.scene as string);
-          const seen = await look(file, { tick: a.ticks as number | undefined, inputFile: a.input_file as string | undefined });
-          return { content: [{ type: 'text', text: describe(file, seen) }, { type: 'image', data: seen.png.toString('base64'), mimeType: 'image/png' }] };
-        } catch (e) {
-          return { content: [{ type: 'text', text: `E K400 look failed: ${(e as Error).message.split('\n')[0]}\n` }], isError: true };
-        } finally {
-          if (dir) rmSync(dir, { recursive: true, force: true });
-        }
-      }
-      const cmd = String(a.cmd);
-      // guide reads no game; every other command may import scripts.
-      const r = await (cmd === 'guide' ? command : fresh)(cmd, {
-        file: a.file as string | undefined,
-        scene: a.scene as string | undefined,
-        input: a.input as string | undefined,
-        inputFile: a.input_file as string | undefined,
-        ticks: a.ticks as number | undefined,
-        before: a.before as string | undefined,
-        topic: a.topic as string | undefined,
-        edition: a.edition as string | undefined,
-        stepTicks: a.step as number | undefined,
-        files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
-        watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined, budget: a.budget as number | undefined,
-        view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
-      });
-      return { content: [{ type: 'text', text: r.text }], isError: r.code === 2 };
+      const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args);
+      return reply(session.answer(call, key, fresh, a));
     }
     default:
       throw { code: -32601, message: `method not found: ${msg.method}` };

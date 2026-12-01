@@ -7,8 +7,12 @@
 //       one folder per game under OUT: frames (PNG) and PACKET.md (the checks and what each
 //       frame is). Kiln games: every scene at its start and through its own recorded input.
 //       Godot games: frames of the game left alone (--write-movie); see "Limits" below.
-//   node scripts/autojudge.ts ARCHIVE --judge OUT --with "COMMAND"
-//       runs COMMAND once per packet with the packet folder as its last argument; COMMAND
+//       Before the judge sees them, frames that show the same picture as one before are folded
+//       into it, and a frame of one flat color is marked: pixels decide that, the judge does not
+//       pay for it (sameFrames).
+//   node scripts/autojudge.ts ARCHIVE --judge OUT --with "COMMAND" [--parallel N]
+//       runs COMMAND once per packet with the packet folder as its last argument, N at a time
+//       (the packets are independent; default 1); COMMAND
 //       prints one JSON object {"1":"pass","2":"fail","3":"unsure",...}. Answers go to
 //       ARCHIVE/auto-results.json. The command is the owner's (a headless model call);
 //       `node scripts/judgewith.ts --claude CLAUDE.exe` is one: pictures only, no tools.
@@ -21,11 +25,13 @@
 // input happens to show it; a Godot game is seen only as it starts. So coverage is reported
 // beside agreement, and low coverage is a result. The judge sees pictures only, never the
 // engine's state. Sound and feel cannot be judged this way at all.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { checksFor, scanArchive } from './judge.ts'
+import { compare, decodePng, summarize } from '../src/png.ts'
+import type { Picture } from '../src/png.ts'
 import type { Check, Results, Spec, Target } from './judge.ts'
 
 export type Answer = 'pass' | 'fail' | 'unsure'
@@ -38,6 +44,28 @@ export function ticksFor(lastTick: number, frames = 4): number[] {
   const out = new Set<number>([0])
   for (let i = 1; i <= frames; i++) out.add(Math.round((lastTick * i) / frames))
   return [...out].sort((a, b) => a - b)
+}
+
+/**
+ * Frames that show what an earlier frame of the packet shows (fewer than 0.2% of pixels moved by
+ * more than 8 of 255, as scripts/images.ts counts) are folded into that one, so the judge reads
+ * each picture once; a frame of one flat color is marked. `read` gives a frame's pixels.
+ */
+export function sameFrames(frames: Frame[], read: (file: string) => Picture | null): { frames: Frame[], dropped: string[] } {
+  const kept: { frame: Frame, picture: Picture | null }[] = [], dropped: string[] = []
+  for (const f of frames) {
+    const picture = f.file === '(none)' ? null : read(f.file)
+    const twin = picture && kept.find((k) => k.picture && compare(k.picture, picture).changed < 0.002)
+    if (twin) {
+      twin.frame.what += `; the same picture as ${f.what.replace(/^scene `[^`]+` /, '').replace(/^the game /, '')}`
+      dropped.push(f.file)
+      continue
+    }
+    const frame = { ...f }
+    if (picture && !summarize(picture).box) frame.what += ' (one flat color: nothing is drawn)'
+    kept.push({ frame, picture })
+  }
+  return { frames: kept.map((k) => k.frame), dropped }
 }
 
 /** The last tick an input script names (0 when it has none). */
@@ -176,8 +204,9 @@ async function main(): Promise<void> {
       mkdirSync(dir, { recursive: true })
       const frames = t.engine === 'kiln' ? await kilnFrames(t.game, dir, flag('--engine') ? resolve(flag('--engine')!) : REPO)
         : flag('--godot') ? godotFrames(t.game, dir, flag('--godot')!) : [{ file: '(none)', what: 'no --godot executable was given' }]
-      writeFileSync(join(dir, 'PACKET.md'), packetText(t, checksFor(t.spec, docs), frames))
-      console.log(`${t.id} frames=${frames.filter((f) => f.file !== '(none)').length}`)
+      const same = sameFrames(frames, (f) => { try { return decodePng(readFileSync(join(dir, f))) } catch { return null } })
+      writeFileSync(join(dir, 'PACKET.md'), packetText(t, checksFor(t.spec, docs), same.frames))
+      console.log(`${t.id} frames=${same.frames.filter((f) => f.file !== '(none)').length}${same.dropped.length ? ` (${same.dropped.length} the same as another, folded)` : ''}`)
     }
     return
   }
@@ -185,14 +214,23 @@ async function main(): Promise<void> {
     const cmd = flag('--with')
     if (!cmd) { console.log('E K002 --judge needs --with "COMMAND"'); process.exit(2) }
     const auto = load<Auto>(autoFile)
-    for (const t of targets) {
-      const dir = join(out, t.id.replace('/', '-'))
-      if (!existsSync(join(dir, 'PACKET.md'))) continue
-      const r = spawnSync(`${cmd} "${dir}"`, { shell: true, encoding: 'utf8', timeout: 600_000 })
-      auto[t.id] = { spec: t.spec, setup: t.setup, checks: parseAnswer(r.stdout ?? '', checksFor(t.spec, docs)) }
-      writeFileSync(autoFile, JSON.stringify(auto, null, 2) + '\n')
-      console.log(`${t.id} ${Object.values(auto[t.id].checks).filter((a) => a !== 'unsure').length} answered`)
-    }
+    const todo = targets.filter((t) => existsSync(join(out, t.id.replace('/', '-'), 'PACKET.md')))
+    const run = (t: Target): Promise<void> => new Promise((done) => {
+      const child = spawn(`${cmd} "${join(out, t.id.replace('/', '-'))}"`, { shell: true })
+      let stdout = ''
+      child.stdout.on('data', (d) => { stdout += d })
+      const timer = setTimeout(() => child.kill(), 600_000)
+      child.on('close', () => {
+        clearTimeout(timer)
+        auto[t.id] = { spec: t.spec, setup: t.setup, checks: parseAnswer(stdout, checksFor(t.spec, docs)) }
+        writeFileSync(autoFile, JSON.stringify(auto, null, 2) + '\n')
+        console.log(`${t.id} ${Object.values(auto[t.id].checks).filter((a) => a !== 'unsure').length} answered`)
+        done()
+      })
+    })
+    let next = 0
+    const lanes = Math.max(1, Number(flag('--parallel') ?? 1))
+    await Promise.all(Array.from({ length: Math.min(lanes, todo.length) }, async () => { while (next < todo.length) await run(todo[next++]) }))
     return
   }
   console.log('E K002 give --packets OUT, --judge OUT --with "COMMAND", or --agree')

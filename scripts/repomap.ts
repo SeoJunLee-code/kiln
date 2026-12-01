@@ -1,0 +1,163 @@
+// The engine's own source as a map, for a session that works on it: what each file is, which
+// model owns it, what it exports and imports; where a name is defined and used; and which test
+// files a change can break, so the first test run after a change is the short one.
+//
+//   node scripts/repomap.ts                    one line per file: lines, owner, exports, imports
+//   node scripts/repomap.ts --symbol NAME      where NAME is defined, and the lines that use it
+//   node scripts/repomap.ts --affected [FILES] the test files a change to FILES reaches (default:
+//                                              what differs from origin/main, committed or not)
+//   node scripts/repomap.ts --affected --run   and run them (npm run test:affected)
+//
+// The index is kept in .cache/repomap.json and only files whose content changed are read again.
+// It reads text, not a syntax tree: imports are `from './x.ts'`, `import('./x.ts')` and
+// `new URL('./x.ts', import.meta.url)`; definitions are top-level declarations. A test also
+// counts as reaching a file when it starts the CLI (it names cli.ts) or names the file. When a
+// change reaches no test, or touches something no rule covers (package.json, a workflow), the
+// answer is "all". The full suite still runs before a push: this is the first run, not the last.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CACHE = join(ROOT, '.cache', 'repomap.json');
+const DIRS = ['src', 'web', 'scripts', 'scripts/batch', 'bench', 'tests', 'backends/rapier'];
+const VERSION = 1;
+
+export interface Sym { name: string; kind: string; line: number; exported: boolean }
+export interface Entry { hash: string; lines: number; imports: string[]; symbols: Sym[] }
+export interface Index { version: number; files: Record<string, Entry> }
+
+/** Top-level declarations and local imports of one file, from its text. */
+export function scan(path: string, text: string): Omit<Entry, 'hash'> {
+  const symbols: Sym[] = [], imports = new Set<string>();
+  const dir = posix.dirname(path);
+  const local = (spec: string): void => {
+    if (!spec.startsWith('.')) return;
+    imports.add(posix.normalize(posix.join(dir, spec)));
+  };
+  text.split('\n').forEach((l, i) => {
+    const m = /^(export\s+)?(?:default\s+)?(?:async\s+)?(function\*?|class|interface|type|const|let|var|enum)\s+([A-Za-z_$][\w$]*)/.exec(l);
+    if (m) symbols.push({ name: m[3], kind: m[2].replace('*', ''), line: i + 1, exported: !!m[1] });
+    for (const x of l.matchAll(/(?:from\s+|import\s*\(\s*|new URL\(\s*)(['"])(\.{1,2}\/[^'"]+)\1/g)) local(x[2]);
+  });
+  return { lines: text.split('\n').length, imports: [...imports].filter((p) => /\.(ts|js|cjs|mjs)$/.test(p)).sort(), symbols };
+}
+
+/** Every source file the map covers, relative to the root, with forward slashes. */
+export function sources(root = ROOT): string[] {
+  const out: string[] = [];
+  for (const d of DIRS) {
+    if (!existsSync(join(root, d))) continue;
+    for (const f of readdirSync(join(root, d))) {
+      const rel = `${d}/${f}`;
+      if (/\.(ts|cjs|js)$/.test(f) && statSync(join(root, rel)).isFile()) out.push(rel);
+    }
+  }
+  return out.sort();
+}
+
+/** The index, brought up to date: a file is read again only when its content changed. */
+export function index(root = ROOT, cacheFile = CACHE): { idx: Index; read: number; reused: number } {
+  let old: Index = { version: VERSION, files: {} };
+  try { const c = JSON.parse(readFileSync(cacheFile, 'utf8')) as Index; if (c.version === VERSION) old = c; } catch { /* no cache yet */ }
+  const idx: Index = { version: VERSION, files: {} };
+  let read = 0, reused = 0;
+  for (const f of sources(root)) {
+    const text = readFileSync(join(root, f), 'utf8'), hash = createHash('sha1').update(text).digest('hex');
+    const was = old.files[f];
+    if (was && was.hash === hash) { idx.files[f] = was; reused++; continue; }
+    idx.files[f] = { hash, ...scan(f, text) };
+    read++;
+  }
+  try { mkdirSync(dirname(cacheFile), { recursive: true }); writeFileSync(cacheFile, JSON.stringify(idx)); } catch { /* a read-only checkout still answers */ }
+  return { idx, read, reused };
+}
+
+/** The model a file belongs to (.claude/model-routes.json), or 'any'. */
+export function ownerOf(rel: string, root = ROOT): string {
+  try {
+    const routes = JSON.parse(readFileSync(join(root, '.claude', 'model-routes.json'), 'utf8'));
+    for (const g of ['fable', 'opus']) for (const p of routes[g].paths as string[]) if (p.endsWith('/') ? rel.startsWith(p) : rel === p) return g;
+  } catch { /* no routes */ }
+  return 'any';
+}
+
+/**
+ * The test files a change can break. A test reaches a file when it imports it, directly or
+ * through other files; when it starts the CLI (names cli.ts) and the CLI reaches it; or when the
+ * test's text names the file (examples, docs, fixtures). Null means "run them all".
+ */
+export function affected(changed: string[], idx: Index, readTest: (f: string) => string): string[] | null {
+  const files = Object.keys(idx.files), tests = files.filter((f) => /^tests\/.*\.test\.ts$/.test(f));
+  const reach = new Map<string, Set<string>>();
+  const closure = (f: string): Set<string> => {
+    if (reach.has(f)) return reach.get(f)!;
+    const seen = new Set<string>([f]);
+    reach.set(f, seen);
+    const stack = [f];
+    while (stack.length) for (const i of idx.files[stack.pop()!]?.imports ?? []) if (!seen.has(i)) { seen.add(i); stack.push(i); }
+    return seen;
+  };
+  const cli = closure('src/cli.ts');
+  // A test that opens the player in a browser, serves it or builds it hands the browser every
+  // engine file: it reaches them all. Read from what the test calls, not from its imports
+  // (commands.ts imports build.ts for one helper, and most tests import commands.ts).
+  const serves = (t: string): boolean => /\b(launch|serve|look|build|desktop|openPlayer|lookAnswer)\(|cmd: 'look'|findChrome/.test(readTest(t));
+  const out = new Set<string>();
+  for (const c of changed) {
+    if (/^tests\/.*\.test\.ts$/.test(c)) { out.add(c); continue; }
+    if (/^(package\.json|package-lock\.json|\.github\/|tests\/(images|fixtures)\/?$)/.test(c)) return null;
+    let hit = false;
+    for (const t of tests) {
+      const text = readTest(t), name = c.split('/').at(-1)!;
+      const viaImport = closure(t).has(c) || (/^(src|web)\//.test(c) && serves(t)), viaCli = cli.has(c) && /cli\.ts/.test(text);
+      const named = text.includes(c) || (name.length > 4 && text.includes(name)) || (/^examples\//.test(c) && text.includes(`'${name.replace(/\.\w+$/, '')}'`));
+      if (viaImport || viaCli || named) { out.add(t); hit = true; }
+    }
+    // Code no test reaches is a gap worth hearing about: run everything.
+    if (!hit && /^(src|web|backends)\//.test(c)) return null;
+  }
+  return [...out].sort();
+}
+
+/** Files that differ from origin/main: committed on this branch, staged, changed or new. */
+export function changedFiles(root = ROOT): string[] {
+  const git = (...a: string[]): string => spawnSync('git', a, { cwd: root, encoding: 'utf8' }).stdout ?? '';
+  const base = git('merge-base', 'HEAD', 'origin/main').trim() || 'HEAD';
+  const names = [git('diff', '--name-only', base), git('diff', '--name-only'), git('diff', '--name-only', '--cached'), git('ls-files', '--others', '--exclude-standard')].join('\n');
+  return [...new Set(names.split('\n').map((s) => s.trim()).filter(Boolean))].sort();
+}
+
+function main(argv: string[]): number {
+  const { idx, read, reused } = index();
+  if (argv.includes('--symbol')) {
+    const name = argv[argv.indexOf('--symbol') + 1] ?? '';
+    const word = new RegExp(`(^|[^\\w$])${name.replace(/[$]/g, '\\$')}([^\\w$]|$)`);
+    const defs = Object.entries(idx.files).flatMap(([f, e]) => e.symbols.filter((s) => s.name === name).map((s) => `def ${f}:${s.line} ${s.exported ? 'export ' : ''}${s.kind} ${s.name}`));
+    const uses: string[] = [];
+    for (const f of Object.keys(idx.files)) readFileSync(join(ROOT, f), 'utf8').split('\n').forEach((l, i) => { if (word.test(l) && !defs.includes(`def ${f}:${i + 1}`)) uses.push(`use ${f}:${i + 1} ${l.trim().slice(0, 100)}`); });
+    console.log([...defs, ...uses.slice(0, 60), ...(uses.length > 60 ? [`(${uses.length - 60} more)`] : []), `${defs.length ? 'ok' : 'fail'} symbol ${name} defined=${defs.length} used=${uses.length}`].join('\n'));
+    return defs.length ? 0 : 1;
+  }
+  if (argv.includes('--affected')) {
+    const given = argv.filter((a) => !a.startsWith('--')).map((f) => relative(ROOT, resolve(f)).replace(/\\/g, '/'));
+    const changed = given.length ? given : changedFiles();
+    const tests = affected(changed, idx, (f) => readFileSync(join(ROOT, f), 'utf8'));
+    const list = tests ?? Object.keys(idx.files).filter((f) => /^tests\/.*\.test\.ts$/.test(f));
+    console.log(`changed ${changed.length}: ${changed.slice(0, 12).join(' ')}${changed.length > 12 ? ' ...' : ''}`);
+    console.log(tests === null ? `affected: all ${list.length} test files (a change no rule narrows)` : `affected: ${list.length} of ${Object.keys(idx.files).filter((f) => /\.test\.ts$/.test(f)).length} test files: ${list.join(' ') || 'none'}`);
+    if (argv.includes('--run') && list.length) return spawnSync(process.execPath, ['--test', ...list], { cwd: ROOT, stdio: 'inherit' }).status ?? 1;
+    return 0;
+  }
+  for (const [f, e] of Object.entries(idx.files)) {
+    const exp = e.symbols.filter((s) => s.exported).map((s) => s.name);
+    const imp = e.imports.map((i) => i.replace(/^(src|web)\//, '').replace(/\.ts$/, ''));
+    console.log(`${f} ${e.lines} ${ownerOf(f)}${exp.length ? ` exports: ${exp.slice(0, 10).join(' ')}${exp.length > 10 ? ` +${exp.length - 10}` : ''}` : ''}${imp.length ? ` imports: ${imp.join(' ')}` : ''}`);
+  }
+  console.log(`ok repomap files=${Object.keys(idx.files).length} read=${read} reused=${reused} (--symbol NAME, --affected [FILES] [--run])`);
+  return 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
