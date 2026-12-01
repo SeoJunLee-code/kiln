@@ -120,6 +120,24 @@ function client() {
   return { call, close: () => child.kill() };
 }
 
+test('mcp: the tool definition is the same bytes every time and stays small: it is sent on every turn', async (t) => {
+  const child = spawn(process.execPath, [cli, 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => child.kill());
+  const got: string[] = [];
+  let buf = '';
+  const both = new Promise<void>((ok) => child.stdout.on('data', (d) => {
+    buf += d;
+    for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) got.push(JSON.stringify(JSON.parse(buf.slice(0, i)).result.tools));
+    if (got.length === 2) ok();
+  }));
+  for (const id of [1, 2]) child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list', params: {} }) + '\n');
+  await both;
+  assert.equal(got[0], got[1], 'nothing in it changes between calls, so it stays in the prompt cache');
+  // 3,036 characters before 2026-12-01; 3,450 with done, map, more, solve, detail and focus.
+  // Raise it only for something an agent needs on every turn.
+  assert.ok(got[0].length < 3600, `tool definition is ${got[0].length} characters`);
+});
+
 test('mcp: an unchanged test is answered from memory; a changed file is run again; more gives back what was folded', async (t) => {
   const dir = folder(), scene = join(dir, 'maze.kiln');
   writeFileSync(scene, MAZE);
@@ -254,4 +272,15 @@ test('preflight: methods, components and fields that do not exist are found befo
   const r = await command('check', { file: join(dir, 's.kiln') });
   assert.equal(r.code, 2);
   assert.match(r.text, /^E K126 a\.ts:1 'w\.emitt' is not part of the world \(hint: did you mean 'w\.emit'\?/m);
+});
+
+test('session: solve asked again on unchanged files with a larger budget is told it gave up there before', () => {
+  const s = new Session(), dir = folder(), scene = join(dir, 'a.kiln');
+  writeFileSync(scene, 'world hz=60\n');
+  const gaveUp = { text: 'fail no input reaches the goals by tick 240; best run met 0/1\nfail tick=55 states=788\n', code: 1 };
+  assert.doesNotMatch(s.answer(1, null, gaveUp, { cmd: 'solve', file: scene }).text, /^note:/m);
+  const again = s.answer(2, null, gaveUp, { cmd: 'solve', file: scene, budget: 200 }).text;
+  assert.match(again, /^note: solve gave up on these same files in call #1 too \(budget 60 s, step default, 788 states\); nothing in the game changed between the two\.$/m);
+  writeFileSync(scene, 'world hz=30\n');
+  assert.doesNotMatch(s.answer(3, null, gaveUp, { cmd: 'solve', file: scene, budget: 200 }).text, /^note:/m, 'after a change it is a new try');
 });

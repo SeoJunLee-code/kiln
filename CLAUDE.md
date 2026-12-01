@@ -1,0 +1,26 @@
+# 이 저장소에서 일하는 세션에게
+
+Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이전트용 안내는 `node src/cli.ts guide`와 `kiln new`가 쓰는 `AGENTS.md`다.
+
+## 먼저 읽을 것 (이 순서, 여기까지)
+
+1. `HANDOFF.md`의 "모델 작업 대기열", 맨 위 세션 절, "다음 일". 나머지 절은 필요할 때.
+2. 지난 기록 `docs/history/`는 처음부터 읽지 않는다. `grep`으로 찾는다.
+3. 코드는 파일을 통째로 열기 전에 `node scripts/repomap.ts`(파일마다 한 줄: 줄 수, 담당 모델, 내보내는 것, import)와 `node scripts/repomap.ts --symbol NAME`(정의와 쓰는 줄)으로 찾는다.
+
+## 검증
+
+- 고친 뒤 첫 실행은 `npm run test:affected`(바뀐 파일이 닿는 시험만). push 전에는 `npm test`, `node scripts/hashes.ts --check`, 그리는 것을 고쳤으면 `node scripts/images.ts`.
+- Node 24 이상이 필요하다. 클라우드 컨테이너에서는 `export PATH=/opt/node24/bin:$PATH`(없으면 `npm i --prefix /opt/node24 node@24`).
+
+## 모델 분담 훅
+
+- 파일마다 고칠 수 있는 모델이 정해져 있다(`.claude/model-routes.json`). 남의 파일은 고치지 말고 `HANDOFF.md` 대기열에 이유를 적는다.
+- 훅은 셸 명령 글에 다른 모델의 경로와 `>`·`rm`·`cp` 같은 쓰기가 함께 있으면 읽기만 하는 명령도 막고 대기열에 줄을 넣는다. 셸 heredoc으로 스크립트를 만들지 말고 Write 도구로 파일을 쓴 뒤 실행한다. 잘못 들어간 줄과 `.claude/handoff/` 제안 파일은 지운다.
+
+## 비용
+
+- 수치 집계·로그 분석·비교는 모델이 읽지 말고 스크립트로: `scripts/agentcost.ts`(`--attribute`, `--cache`), `scripts/ledger.ts report`, `bench/mcpsession.ts`.
+- 넓은 탐색은 가벼운 탐색 에이전트에 맡기고 결론만 받는다. 이 세션의 모델은 설계와 고치는 일에 쓴다.
+- 에이전트 실행은 돈이 든다. `scripts/agentrun.ts --dry`로 명령을 먼저 보고, 실제 실행은 사용자가 측정 예산을 정한 뒤에만 한다(`PLAN-NEXT.ko.md` "사용자가 정할 것").
+- 효과는 재서 말한다. 절감률을 추정으로 쓰지 않는다(`docs/COST-2026-12-01.ko.md`).

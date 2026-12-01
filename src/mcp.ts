@@ -44,9 +44,9 @@ const TOOL = {
     'test (run and evaluate the scene\'s expect lines), solve (search for an input script that meets the expects), ' +
     'schema (component reference), guide (manual), look (the game view as a picture; ticks = tick to stop at), ' +
     'apply (write files and/or exact edits, then check and test the game folder, all in this one call: use it for every change), ' +
-    'diff (first tick at which two runs differ, and in what), done (is the game finished: every check of it in one call), ' +
-    'map (the game folder: scenes, scripts, what uses what), more (the whole of an answer that was folded). ' +
-    'Output is compact text; errors are lines starting with "E CODE file:line". The same call on unchanged files is answered from memory.',
+    'diff (first tick at which two runs differ, and in what), done (is the game finished, one call), ' +
+    'map (scenes, scripts, what uses what), more (all of a folded answer). ' +
+    'Output is compact text; errors are lines starting with "E CODE file:line".',
   inputSchema: {
     type: 'object',
     properties: {
@@ -72,10 +72,10 @@ const TOOL = {
       at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second)' },
       against: { type: 'string', description: 'diff: the other input file (same scene), or another version with the same input: a scene file or a git revision' },
       budget: { type: 'integer', minimum: 1, description: 'solve: seconds before giving up with the furthest attempt (default 60)' },
-      solve: { type: 'boolean', description: 'apply: solve each scene that has goals and no NAME.input, and write it' },
-      detail: { type: 'string', description: 'look: low (default), full, x,y,w,h (a part at full size) or text (characters, no browser)' },
-      focus: { type: 'string', description: 'map: an entity, component or event name: only the lines that define or use it' },
-      id: { type: 'integer', description: 'more: the call number a folded answer names' },
+      solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing' },
+      detail: { type: 'string', description: 'look: low (default), full, x,y,w,h or text' },
+      focus: { type: 'string', description: 'map: a name; where it is defined and used' },
+      id: { type: 'integer', description: 'more: call number' },
     },
     required: ['cmd'],
   },

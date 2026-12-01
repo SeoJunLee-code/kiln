@@ -12,7 +12,7 @@
 // - A failure that keeps coming back while the files change gets a note saying so.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registry } from './world.ts';
 
@@ -123,6 +123,8 @@ export class Session {
   /** For each failure: the calls it came back in, and the state of the game each time. */
   private failures = new Map<string, { call: number; state: string }[]>();
   private lastFolded = 0;
+  /** solve calls that gave up, by scene and state of the game: asked again with other options, it is said. */
+  private gaveUp = new Map<string, { call: number; budget: unknown; step: unknown; states: string }>();
 
   /** A key for an answer that cannot change while the files do not, or null. */
   key(cmd: string, a: Args): string | null {
@@ -170,7 +172,7 @@ export class Session {
   answer(call: number, key: string | null, full: Answer, a: Args = {}): Answer {
     const dir = folderOf(a), state = dir ? digestFolder(dir) : null;
     // Paths inside the game folder are said from the folder: the agent named it.
-    const said = dir ? full.text.split(`${dir}/`).join('') : full.text;
+    const said = dir ? full.text.split(`${dir}/`).join('').split(`${dir}${sep}`).join('') : full.text;
     let lines = said.trimEnd().split('\n');
     const notes: string[] = [];
     let folded = false;
@@ -245,6 +247,14 @@ export class Session {
         const topic = back.map((b) => (b.rest.startsWith('E K') ? topicFor(b.rest) : undefined)).find(Boolean);
         notes.push(`note: back after ${back[0].tries - 1} changes to the game (calls #${back[0].calls.slice(-4).join(', #')}): ${what.join('; ')}${back.length > 3 ? `; and ${back.length - 3} more` : ''}. ` +
           `Those changes did not reach the cause: ${back[0].rest.startsWith('FAIL') ? 'watch the values involved (watch=, events=true) before the next one' : `read the line it names first${topic ? `; guide ${topic} explains it` : ''}`}.`);
+      }
+    }
+    // solve gave up on these same files before, with other options (a larger budget, another step).
+    if (a.cmd === 'solve' && typeof a.file === 'string' && state !== null) {
+      const where = `${resolve(a.file)}\0${state}`, before = this.gaveUp.get(where);
+      if (full.code === 1) {
+        if (before) notes.push(`note: solve gave up on these same files in call #${before.call} too (budget ${before.budget ?? 60} s, step ${before.step ?? 'default'}, ${before.states} states); nothing in the game changed between the two.`);
+        else this.gaveUp.set(where, { call, budget: a.budget, step: a.step, states: /states=(\d+)/.exec(said)?.[1] ?? '?' });
       }
     }
     if (notes.length) lines.splice(Math.max(0, lines.length - 1), 0, ...notes);
