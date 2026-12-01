@@ -1,0 +1,9 @@
+{
+  "name": "kiln-judge-batch",
+  "private": true,
+  "type": "module",
+  "description": "Optional: judge screen packets through the Message Batches API (half price, results within a day). The engine does not use it.",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.10.0"
+  }
+}

@@ -1,15 +1,17 @@
 // Agent cost from a recorded agent run: tokens, time, tool calls, and the failures the agent
 // met on the way. Input is the stream-json log of a headless Claude Code run
 // (`claude -p ... --output-format stream-json --verbose`).
-//   node scripts/agentcost.ts LOG.jsonl [--calls] [--tune]
+//   node scripts/agentcost.ts LOG.jsonl [--calls] [--tune] [--attribute] [--cache]
 // Lines of the log carry the time they were written, so a call's time is the gap between the
 // line that asked for it and the line that answered.
 import { readFileSync } from 'node:fs';
 
 type Block = { type: string; name?: string; id?: string; input?: Record<string, unknown>; tool_use_id?: string; content?: unknown; is_error?: boolean; text?: string };
+type Usage = { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number;
+  cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number } };
 type Line = {
   type: string; subtype?: string; model?: string; timestamp?: string; duration_api_ms?: number;
-  message?: { content?: Block[] | string };
+  message?: { id?: string; model?: string; content?: Block[] | string; usage?: Usage };
   usage?: Record<string, unknown>; duration_ms?: number; num_turns?: number; total_cost_usd?: number; result?: string;
 };
 
@@ -169,9 +171,144 @@ export function tune(log: string): Tune {
   return out;
 }
 
+// Prices per million tokens, Anthropic's first-party list as cached by the claude-api reference
+// on 2026-11-03: input, output, cache read. A cache write is 1.25x input for a 5-minute entry,
+// 2x for a 1-hour one. Check the price page before quoting these as today's.
+export const PRICES: Record<string, { input: number; output: number; read: number }> = {
+  'claude-sonnet-5-5': { input: 2, output: 10, read: 0.1 },
+  'claude-opus-5-5': { input: 4, output: 20, read: 0.2 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, read: 0.01 },
+  'claude-fable-5-2': { input: 8, output: 40, read: 0.2 },
+  'claude-sonnet-5': { input: 2, output: 10, read: 0.2 },
+  'claude-opus-5': { input: 5, output: 25, read: 0.5 },
+};
+export const priceOf = (model: string): { input: number; output: number; read: number } | undefined =>
+  PRICES[model] ?? Object.entries(PRICES).find(([k]) => model.startsWith(k))?.[1];
+
+/** One request to the model, as the log's assistant lines report it (lines of one response share an id). */
+export type Request = { id: string; input: number; write5m: number; write1h: number; read: number; output: number };
+
+/** The requests of a run in order, each once. */
+export function requests(log: string): Request[] {
+  const out: Request[] = [], seen = new Set<string>();
+  for (const raw of log.split('\n')) {
+    if (!raw.includes('"usage"')) continue;
+    let m: Line;
+    try { m = JSON.parse(raw); } catch { continue; }
+    const u = m.type === 'assistant' ? m.message?.usage : undefined;
+    if (!u) continue;
+    const id = m.message?.id ?? `line${out.length}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const write = Number(u.cache_creation_input_tokens ?? 0);
+    const w5 = Number(u.cache_creation?.ephemeral_5m_input_tokens ?? NaN), w1 = Number(u.cache_creation?.ephemeral_1h_input_tokens ?? NaN);
+    // Without the split the write is taken as a 1-hour entry, which is what fits the measured runs ("new" tokens at 2x input, PLAN-NEXT.ko.md).
+    const split = Number.isFinite(w5) && Number.isFinite(w1);
+    out.push({ id, input: Number(u.input_tokens ?? 0), write5m: split ? w5 : 0, write1h: split ? w1 : write, read: Number(u.cache_read_input_tokens ?? 0), output: Number(u.output_tokens ?? 0) });
+  }
+  return out;
+}
+
+export type CacheReport = {
+  requests: number; input: number; written: number; read: number; output: number; hitRate: number;
+  resets: number; usd: number; usdWithoutCache: number; priced: boolean;
+};
+
+/**
+ * How well the prompt cache did: the share of input read from it, the requests where most of
+ * what had been cached was written again (a changed prefix, an expired entry), and the price
+ * with the cache against the same tokens all billed as fresh input.
+ */
+export function cacheReport(log: string, model = cost(log).model): CacheReport {
+  const rs = requests(log), p = priceOf(model);
+  const sum = (f: (r: Request) => number): number => rs.reduce((n, r) => n + f(r), 0);
+  const input = sum((r) => r.input), written = sum((r) => r.write5m + r.write1h), read = sum((r) => r.read), output = sum((r) => r.output);
+  let resets = 0;
+  for (let i = 1; i < rs.length; i++) {
+    const before = rs[i - 1].read + rs[i - 1].write5m + rs[i - 1].write1h;
+    if (before > 2000 && rs[i].read < before / 2) resets++;
+  }
+  const usd = p ? (sum((r) => r.input) * p.input + sum((r) => r.write5m) * p.input * 1.25 + sum((r) => r.write1h) * p.input * 2 + read * p.read + output * p.output) / 1e6 : 0;
+  const usdWithoutCache = p ? ((input + written + read) * p.input + output * p.output) / 1e6 : 0;
+  const all = input + written + read;
+  return { requests: rs.length, input, written, read, output, hitRate: all ? read / all : 0, resets, usd, usdWithoutCache, priced: !!p };
+}
+
+/** Image tokens of a base64 PNG, roughly: width x height / 750. 1,600 when it is not a PNG. */
+function imageTokens(b64: string): number {
+  try {
+    const b = Buffer.from(b64.slice(0, 64), 'base64');
+    if (b.readUInt32BE(0) !== 0x89504e47) return 1600;
+    return Math.round((b.readUInt32BE(16) * b.readUInt32BE(20)) / 750);
+  } catch { return 1600; }
+}
+
+export type Share = { key: string; calls: number; tokens: number; images: number; rent: number };
+export type Attribution = { byTool: Share[]; byFile: Share[]; largest: { key: string; tokens: number }[]; requests: number };
+
+/**
+ * Where the input tokens of a run came from. Each tool answer enters the context once and is
+ * then read again by every later request: its rent is its tokens times the requests left after
+ * it, which is what it costs in cache reads. Text is counted at 4 characters a token, a picture
+ * by its size. By tool and command, and for Read, by file.
+ */
+export function attribute(log: string): Attribution {
+  const total = Math.max(1, requests(log).length);
+  const names = new Map<string, { key: string; file?: string }>();
+  const tools = new Map<string, Share>(), files = new Map<string, Share>();
+  const largest: { key: string; tokens: number }[] = [];
+  let made = 0;
+  const add = (map: Map<string, Share>, key: string, tokens: number, images: number, rent: number): void => {
+    const s = map.get(key) ?? { key, calls: 0, tokens: 0, images: 0, rent: 0 };
+    s.calls++; s.tokens += tokens; s.images += images; s.rent += rent;
+    map.set(key, s);
+  };
+  const seenIds = new Set<string>();
+  for (const raw of log.split('\n')) {
+    if (!raw.trim()) continue;
+    let m: Line;
+    try { m = JSON.parse(raw); } catch { continue; }
+    if (m.type === 'assistant' && m.message?.usage && m.message.id && !seenIds.has(m.message.id)) { seenIds.add(m.message.id); made++; }
+    for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
+      if (b.type === 'tool_use' && b.id) {
+        const kiln = b.name === 'mcp__kiln__kiln';
+        const key = kiln ? `kiln ${String(b.input?.cmd ?? '?')}` : b.name ?? '?';
+        names.set(b.id, { key, file: b.name === 'Read' ? String(b.input?.file_path ?? '').replace(/\\/g, '/').split('/').slice(-2).join('/') : undefined });
+      } else if (b.type === 'tool_result' && b.tool_use_id) {
+        const who = names.get(b.tool_use_id) ?? { key: '?' };
+        const parts = Array.isArray(b.content) ? b.content as Block[] : [{ type: 'text', text: String(b.content ?? '') } as Block];
+        let tokens = 0, images = 0;
+        for (const part of parts) {
+          if (part.type === 'image') { images++; tokens += imageTokens(String((part as unknown as { source?: { data?: string }; data?: string }).source?.data ?? (part as unknown as { data?: string }).data ?? '')); }
+          else tokens += Math.ceil((part.text ?? '').length / 4);
+        }
+        const rent = tokens * Math.max(0, total - made);
+        add(tools, who.key, tokens, images, rent);
+        if (who.file) add(files, who.file, tokens, images, rent);
+        largest.push({ key: `${who.key}${who.file ? ` ${who.file}` : ''}`, tokens });
+      }
+    }
+  }
+  const order = (m: Map<string, Share>): Share[] => [...m.values()].sort((a, b) => b.tokens + b.rent / 10 - (a.tokens + a.rent / 10));
+  return { byTool: order(tools), byFile: order(files), largest: largest.sort((a, b) => b.tokens - a.tokens).slice(0, 8), requests: made };
+}
+
+export function attributionReport(a: Attribution, model = ''): string {
+  const p = priceOf(model);
+  const n = (v: number): string => Math.round(v).toLocaleString('en-US');
+  const usd = (s: Share): string => (p ? ` ~$${((s.tokens * p.input * 2 + s.rent * p.read) / 1e6).toFixed(3)}` : '');
+  const row = (s: Share): string => `  ${s.key.padEnd(18)} ${String(s.calls).padStart(4)} calls ${n(s.tokens).padStart(8)} tokens${s.images ? ` (${s.images} pictures)` : ''}, read again ${n(s.rent)}${usd(s)}`;
+  return [
+    `answers by tool (tokens entering the context; "read again": those tokens times the requests after them${p ? '; $: written once at 2x input, then cache reads' : ''})`,
+    ...a.byTool.map(row),
+    ...(a.byFile.length ? ['Read by file', ...a.byFile.slice(0, 10).map(row)] : []),
+    `largest answers: ${a.largest.map((l) => `${l.key} ${n(l.tokens)}`).join(', ') || 'none'}`,
+  ].join('\n') + '\n';
+}
+
 if (process.argv[1]?.endsWith('agentcost.ts')) {
   const file = process.argv[2];
-  if (!file) { console.error('usage: node scripts/agentcost.ts LOG.jsonl [--calls] [--tune]'); process.exit(2); }
+  if (!file) { console.error('usage: node scripts/agentcost.ts LOG.jsonl [--calls] [--tune] [--attribute] [--cache]'); process.exit(2); }
   const c = cost(readFileSync(file, 'utf8'));
   process.stdout.write(report(c));
   if (process.argv.includes('--tune')) {
@@ -179,6 +316,14 @@ if (process.argv[1]?.endsWith('agentcost.ts')) {
     const share = (v: number): string => (c.turns ? ((100 * v) / c.turns).toFixed(1) : '0.0') + '% of turns';
     console.log(`scene changes    ${u.changes} to .kiln/.input files that existed, ${u.numeric} of them numbers only`);
     console.log(`  then test/run  ${u.pairs} at once; ${u.streaks} streaks taking ${u.streakTurns} turns (${share(u.streakTurns)})`);
+  }
+  if (process.argv.includes('--attribute')) process.stdout.write(attributionReport(attribute(readFileSync(file, 'utf8')), c.model));
+  if (process.argv.includes('--cache')) {
+    const k = cacheReport(readFileSync(file, 'utf8'), c.model), n = (v: number): string => v.toLocaleString('en-US');
+    console.log(`cache            ${k.requests} requests; read ${n(k.read)}, written ${n(k.written)}, fresh ${n(k.input)}: ${(k.hitRate * 100).toFixed(1)}% of input from the cache`);
+    console.log(`  resets         ${k.resets} requests read less than half of what the one before had cached`);
+    if (k.priced) console.log(`  price          $${k.usd.toFixed(3)} at list price, $${k.usdWithoutCache.toFixed(3)} if every input token were fresh (log says $${c.usd.toFixed(3)})`);
+    else console.log(`  price          no list price for '${c.model}' in PRICES`);
   }
   if (process.argv.includes('--calls')) {
     c.calls.forEach((k, i) => console.log(`${String(i + 1).padStart(3)} ${k.failed ? 'x' : ' '} ${k.cmd ? k.tool + ' ' + k.cmd : k.tool}${k.ms >= 0 ? ` ${(k.ms / 1000).toFixed(1)}s` : ''}${k.failed ? '  ' + k.first : ''}`));
