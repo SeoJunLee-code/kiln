@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { fmtFx } from '../src/fx.ts';
@@ -436,7 +437,7 @@ test('guide and build: the outlines are a topic of their own, friction with them
 
 test('examples: ferry, alley and ramp3d pass what they expect of themselves', async () => {
   for (const name of ['ferry', 'alley', 'ramp3d']) {
-    const file = new URL(`../examples/${name}.kiln`, import.meta.url).pathname;
+    const file = fileURLToPath(new URL(`../examples/${name}.kiln`, import.meta.url));
     const r = await command('test', { file, input: readFileSync(file.replace(/\.kiln$/, '.input'), 'utf8') });
     assert.equal(r.code, 0, `${name}:\n${r.text}`);
     assert.doesNotMatch(r.text, /^FAIL /m, name);
