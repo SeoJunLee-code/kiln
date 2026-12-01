@@ -5,7 +5,7 @@ import type { Model } from './gltf.ts';
 import type { Box3, Lamp, Renderer3 } from './mesh.ts';
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
-import { tileRows } from '../src/sim.ts';
+import { round, tileRows } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 
 export interface View3 {
@@ -110,7 +110,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
         p: [u(p.x), u(p.y), u(p.z)], s: [u(b.w), u(b.h), u(b.d)],
         // A model keeps its own colors unless the sprite names one, which then tints it.
         color: color === 'white' && sp?.mesh && isModel(sp.mesh as string) && renderer.addModel ? [1, 1, 1] : rgb(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color),
-        mesh: sp?.mesh ? wantMesh(sp.mesh as string) : undefined,
+        // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
+        mesh: sp?.mesh ? wantMesh(sp.mesh as string) : round.mesh?.(world, id, meshAsked, renderer),
       });
     }
     const e = world.get(eyeId, 'eye')!, p = world.get(eyeId, 'pos')!, b = world.get(eyeId, 'box');

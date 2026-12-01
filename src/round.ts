@@ -1,24 +1,31 @@
 // Outlines that are not boxes. `round`: the circle inside the entity's box. `poly`: the convex
-// polygon its corners name. For blocking and for overlap, in x and y.
+// polygon its corners name, or (`poly turned`) the box of a solid as its `rot` turns it.
+// For blocking and for overlap. A circle and named corners lie in x and y; a turned box
+// lies across the axis it is turned about.
 //
 // A part of its own: loaded when a game has something round or a poly, others do not carry it.
 // Whole numbers only. Lengths are doubled so that a centre is a whole number too, and a
 // root is rounded up, so the same sums give the same stop on every machine.
-import { fdiv, isqrt, parseFx } from './fx.ts';
-import { overlap, round } from './sim.ts';
+import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
+import { now, overlap, reach, round } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
-const P = ['x', 'y'], S = ['w', 'h'];
+const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];
 
 /** The least whole number whose square is not under `n`. */
 const rootUp = (n: number): number => { const r = isqrt(n); return r * r < n ? r + 1 : r; };
 
 /**
  * What the last stop that cut a move short met: the way from it to the mover, along the
- * move and across it, and how long that is. `turn` reads it.
+ * move and across it, and how long that is. `turn` and `slide` read it.
  */
 const N = [0, 0, 1];
+/** Whether that stop was against an outline, and the axis that lies across the move in the outline's plane. */
+let bent = false, across = 1;
+/** The same, kept by `turn` for the `slide` that follows it: other sweeps come between the two. */
+const KEPT = [0, 0, 1];
+let keptAcross = 1, live = false;
 
 const cut = new Map<string, number[]>();
 
@@ -48,9 +55,61 @@ export function corners(pts: string): number[] {
   return c;
 }
 
-/** Does the polygon `c` at `at` overlap the box at `bp`? Not when one of its sides has the whole box outside it. */
-function inside(c: number[], at: Comp, bp: Comp, bb: Comp): boolean {
-  const x0 = 2 * ((bp.x as number) - (at.x as number)), y0 = 2 * ((bp.y as number) - (at.y as number)), x1 = x0 + 2 * (bb.w as number), y1 = y0 + 2 * (bb.h as number);
+// The box of a solid as its `rot` turns it: the two axes it lies in, its corners (doubled, from
+// the corner of the box that holds them), and that box.
+let pu = 0, pv = 1;
+const TURNED = [0, 0, 0, 0, 0, 0, 0, 0], HOLD = [0, 0, 0, 0];
+const SC: [number, number] = [0, 0];
+
+/**
+ * Fills the above for a solid whose `poly` says `turned`. False when it stands as its box: no
+ * `rot`, or one at 0, or not a solid. A crate that is pushed stays its box as well.
+ */
+function turnedBox(w: World, id: number): boolean {
+  const rot = w.get(id, 'rot');
+  if (!rot || !rot.angle || !w.has(id, 'solid') || w.has(id, 'push')) return false;
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2;
+  pu = (k + 1) % 3; pv = (k + 2) % 3;
+  sinCos24(rot.angle as number, SC);
+  const su = b[S[pu]] as number, sv = b[S[pv]] as number, cu = 2 * (p[P[pu]] as number) + su, cv = 2 * (p[P[pv]] as number) + sv;
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let i = 0; i < 4; i++) {
+    // From the middle, going round as `corners` does.
+    const x = i === 1 || i === 2 ? su : -su, y = i > 1 ? sv : -sv;
+    const tx = cu + Math.round((x * SC[1] - y * SC[0]) / 16777216), ty = cv + Math.round((x * SC[0] + y * SC[1]) / 16777216);
+    TURNED[2 * i] = tx; TURNED[2 * i + 1] = ty;
+    if (tx < u0) u0 = tx;
+    if (tx > u1) u1 = tx;
+    if (ty < v0) v0 = ty;
+    if (ty > v1) v1 = ty;
+  }
+  HOLD[0] = fdiv(u0, 2); HOLD[1] = fdiv(v0, 2);
+  HOLD[2] = -fdiv(-u1, 2) - HOLD[0]; HOLD[3] = -fdiv(-v1, 2) - HOLD[1];
+  for (let i = 0; i < 8; i += 2) { TURNED[i] -= 2 * HOLD[0]; TURNED[i + 1] -= 2 * HOLD[1]; }
+  return true;
+}
+
+/** In the index a turned solid has the box that holds it turned, so that what comes near it finds it. */
+function grow(w: World, id: number, r: Block): void {
+  const pl = w.comps.get('poly')?.get(id);
+  if (!pl || pl.pts !== 'turned' || !turnedBox(w, id)) return;
+  r[pu] = HOLD[0]; r[pv] = HOLD[1]; r[pu + 3] = HOLD[2]; r[pv + 3] = HOLD[3];
+}
+
+/** The corners of the `poly` of `id`, with `pu` and `pv` the axes they lie in; undefined when it goes as its box. */
+function outline(w: World, id: number, pl: Comp | undefined): number[] | undefined {
+  if (!pl) return undefined;
+  if (pl.pts === 'turned') return turnedBox(w, id) ? TURNED : undefined;
+  const c = corners(pl.pts as string);
+  pu = 0; pv = 1;
+  return c.length ? c : undefined;
+}
+
+/**
+ * Does the polygon `c` overlap the box from (x0, y0) to (x1, y1)? All doubled, the box from
+ * where the polygon stands. Not when one of its sides has the whole box outside it.
+ */
+function within(c: number[], x0: number, y0: number, x1: number, y1: number): boolean {
   for (let i = 0; i < c.length; i += 2) {
     const j = (i + 2) % c.length, nx = c[j + 1] - c[i + 1], ny = c[i] - c[j];
     // The corner of the box that is furthest in.
@@ -59,9 +118,16 @@ function inside(c: number[], at: Comp, bp: Comp, bb: Comp): boolean {
   return true;
 }
 
+/** Does the polygon `c` at `at` overlap the box at `bp`? */
+function inside(c: number[], at: Comp, bp: Comp, bb: Comp): boolean {
+  const x0 = 2 * ((bp.x as number) - (at.x as number)), y0 = 2 * ((bp.y as number) - (at.y as number));
+  return within(c, x0, y0, x0 + 2 * (bb.w as number), y0 + 2 * (bb.h as number));
+}
+
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` or a `poly`.
- * A circle is met by its centre and reach; a polygon meets the other's box.
+ * A circle is met by its centre and reach; a polygon meets the other's box. (A turned box
+ * is not turned here: a trigger goes by the box as written.)
  */
 function meets(w: World, a: number, b: number): boolean {
   const ap = w.get(a, 'pos')!, ab = w.get(a, 'box')!, bp = w.get(b, 'pos')!, bb = w.get(b, 'box')!;
@@ -82,24 +148,23 @@ function meets(w: World, a: number, b: number): boolean {
   return sum < reach * reach;
 }
 
-/** The stop at `stop` if that is before `to`, never behind where the mover is; what it met is kept for `turn`. */
-function cutShort(to: number, way: number, from: number, stop: number, na: number, nb: number, len: number): number {
-  const res = way > 0 ? Math.min(to, Math.max(stop, from)) : Math.max(to, Math.min(stop, from));
+/**
+ * The stop at `stop` if that is before `to`, never behind where the mover is unless what it
+ * stands on has come up under it (`lift`); what it met is kept for `turn` and `slide`.
+ */
+function cutShort(to: number, way: number, from: number, stop: number, na: number, nb: number, len: number, lift?: boolean): number {
+  const res = way > 0 ? Math.min(to, lift ? stop : Math.max(stop, from)) : Math.max(to, Math.min(stop, from));
   if (res !== to) { N[0] = na; N[1] = nb; N[2] = len; }
   return res;
 }
 
 /**
- * `stopped` when the mover (`mr`) or what is in its way (`rr`) is round, for a move
- * along x or y. The circle meets a flat side as a box would; past the end of a side it
+ * Where a mover has to stop when it (`mr`) or what is in its way (`rr`) is round, for a
+ * move along x or y. The circle meets a flat side as a box would; past the end of a side it
  * meets the corner, or the other circle, later by the half chord at that height, or not
  * at all. The root is rounded up: a stop is never inside the other shape.
  */
-function stoppedRound(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, rr: boolean, pts?: string): number {
-  if (pts) {
-    const c = corners(pts);
-    if (c.length) return stoppedPoly(to, way, cur, size, a, r, mr, c);
-  }
+function stoppedRound(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, rr: boolean): number {
   const b = 1 - a, from = cur[a];
   const mc = 2 * cur[b] + size[b], rc = 2 * r[b] + r[b + 3], rca = 2 * r[a] + r[a + 3];
   const reach = (mr ? Math.min(size[0], size[1]) : 0) + (rr ? Math.min(r[3], r[4]) : 0);
@@ -123,8 +188,10 @@ function stoppedRound(to: number, way: number, cur: number[], size: number[], a:
  * (the side moved out by the radius) or a corner (the half chord, as above). What cannot be
  * had exactly is rounded towards the mover: a stop is never inside the polygon.
  */
-function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, c: number[]): number {
+function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, c: number[], lift?: boolean): number {
   const b = 1 - a, from = cur[a], oa = 2 * r[a], ob = 2 * r[b], n = c.length;
+  // In (along, across) the corners go round the other way when along is y.
+  const s = a ? -1 : 1;
   if (!mr) {
     const s0 = 2 * cur[b], s1 = s0 + 2 * size[b];
     let near = Infinity, far = -Infinity, lo = Infinity, hi = -Infinity;
@@ -146,11 +213,26 @@ function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: 
     // Beside the span, or behind the mover's middle: not in the way.
     const mid = 2 * (2 * from + size[a]);
     if (near > far || !(lo < s1 && hi > s0) || (way > 0 ? near + far <= mid : near + far >= mid)) return to;
-    return cutShort(to, way, from, way > 0 ? fdiv(near - 2 * size[a], 2) : -fdiv(-far, 2), -way, 0, 1);
+    // What the box met there. A side that comes into its span, where that side is nearest, is met
+    // by a corner of the box, and the way out is the side's; a corner inside the span meets the
+    // box's flat face.
+    const lead = way > 0 ? near : far;
+    let na = -way, nb = 0, nl = 1;
+    for (let i = 0; i < n; i += 2) {
+      const j = (i + 2) % n, pa = oa + c[i + a], pb = ob + c[i + b], qa = oa + c[j + a], qb = ob + c[j + b];
+      if (pb > s0 && pb < s1 && pa === lead) { na = -way; nb = 0; nl = 1; break; }
+      if (pb === qb || pa === qa || !(Math.max(pb, qb) > s0 && Math.min(pb, qb) < s1)) continue;
+      for (let q = s0; ; q = s1) {
+        if (Math.min(pb, qb) <= q && q <= Math.max(pb, qb)) {
+          const x = ((qa - pa) * (q - pb)) / (qb - pb);
+          if (pa + (way > 0 ? Math.floor(x) : Math.ceil(x)) === lead) { na = s * (qb - pb); nb = -s * (qa - pa); nl = rootUp((qa - pa) * (qa - pa) + (qb - pb) * (qb - pb)); }
+        }
+        if (q === s1) break;
+      }
+    }
+    return cutShort(to, way, from, way > 0 ? fdiv(near - 2 * size[a], 2) : -fdiv(-far, 2), na, nb, nl, lift);
   }
   const R = Math.min(size[0], size[1]), ca = 2 * from + size[a], cb = 2 * cur[b] + size[b];
-  // In (along, across) the corners go round the other way when along is y.
-  const s = a ? -1 : 1;
   let best = way > 0 ? Infinity : -Infinity, na = 0, nb = 0, nl = 1;
   for (let i = 0; i < n; i += 2) {
     const j = (i + 2) % n, pa = oa + c[i + a], pb = ob + c[i + b], ea = oa + c[j + a] - pa, eb = ob + c[j + b] - pb;
@@ -169,23 +251,223 @@ function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: 
     }
   }
   if (best === Infinity || best === -Infinity) return to;
-  return cutShort(to, way, from, way > 0 ? fdiv(best - size[a], 2) : -fdiv(size[a] - best, 2), na, nb, nl);
+  return cutShort(to, way, from, way > 0 ? fdiv(best - size[a], 2) : -fdiv(size[a] - best, 2), na, nb, nl, lift);
+}
+
+/** The side `edge` was last found on, or -1 for a corner. */
+let found = -1;
+
+/**
+ * The furthest (`top`) or the nearest place along `a` that the polygon `c`, standing at
+ * (oa, ob), has at `q` across; rounded outwards. A corner at an end of the span looked at
+ * counts as on the one side that goes on into the span (`inward`: 1 when the span is above
+ * `q`, -1 when below, 0 when `q` is inside it).
+ */
+function edge(c: number[], oa: number, ob: number, a: number, q: number, top: boolean, inward: number): number {
+  const b = 1 - a, n = c.length;
+  let best = top ? -Infinity : Infinity;
+  found = -1;
+  for (let i = 0; i < n; i += 2) {
+    const j = (i + 2) % n, pa = oa + c[i + a], pb = ob + c[i + b], qa = oa + c[j + a], qb = ob + c[j + b];
+    let x: number, on = -1;
+    if (pb === q) {
+      x = pa;
+      if (inward) {
+        const h = (i + n - 2) % n, out = Math.sign(qb - q) === inward, back = Math.sign(ob + c[h + b] - q) === inward;
+        if (out !== back) on = out ? i : h;
+      }
+    } else if (qb !== q && (pb < q) !== (qb < q)) {
+      const t = ((qa - pa) * (q - pb)) / (qb - pb);
+      x = pa + (top ? Math.ceil(t) : Math.floor(t));
+      on = i;
+    } else continue;
+    if (top ? x > best : x < best) { best = x; found = on; }
+  }
+  return best;
 }
 
 /**
- * A round mover's speed after the stop just made along `a`: what it had towards the thing it
- * met is taken away, and `keep` of that is given back the other way unless it was slower than
- * `rest`. What it had along the thing stays, so it slides off a corner and down a slope.
+ * A mover that is a polygon (`mc`, from where it is) against a polygon (`oc`, from `r`): how far
+ * it can go is the least gap between the leading side of the one and the facing side of the
+ * other, and that is at a corner of one of the two. Rounded towards the mover, as above.
  */
-function turn(v: Comp, a: number, keep: number, rest: number): void {
-  const va = v[P[a]] as number, vb = v[P[1 - a]] as number, len = N[2];
+function stoppedShapes(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mc: number[], oc: number[], lift?: boolean): number {
+  const b = 1 - a, from = cur[a], ma = 2 * from, mb = 2 * cur[b], oa = 2 * r[a], ob = 2 * r[b], up = way > 0, s = a ? -1 : 1;
+  let mlo = Infinity, mhi = -Infinity, olo = Infinity, ohi = -Infinity, m0 = Infinity, m1 = -Infinity;
+  for (let i = 0; i < mc.length; i += 2) {
+    const q = mb + mc[i + b], x = ma + mc[i + a];
+    if (q < mlo) mlo = q;
+    if (q > mhi) mhi = q;
+    if (x < m0) m0 = x;
+    if (x > m1) m1 = x;
+  }
+  for (let i = 0; i < oc.length; i += 2) {
+    const q = ob + oc[i + b];
+    if (q < olo) olo = q;
+    if (q > ohi) ohi = q;
+  }
+  // Where the two lie beside each other across the move; nowhere, and it is not in the way.
+  const lo = Math.max(mlo, olo), hi = Math.min(mhi, ohi);
+  if (lo >= hi) return to;
+  let gap = Infinity, o0 = Infinity, o1 = -Infinity, na = -way, nb = 0, nl = 1;
+  for (let pass = 0; pass < 2; pass++) {
+    const c = pass ? oc : mc, base = pass ? ob : mb;
+    for (let i = 0; i < c.length; i += 2) {
+      const q = base + c[i + b];
+      if (q < lo || q > hi) continue;
+      const inward = q === lo ? 1 : q === hi ? -1 : 0;
+      const lead = edge(mc, ma, mb, a, q, up, inward), le = found;
+      const back = edge(oc, oa, ob, a, q, up, inward);
+      const face = edge(oc, oa, ob, a, q, !up, inward), fe = found;
+      o0 = Math.min(o0, back, face); o1 = Math.max(o1, back, face);
+      const g = up ? face - lead : lead - face;
+      if (g >= gap) continue;
+      gap = g; na = -way; nb = 0; nl = 1;
+      // A corner on a slanted side: the way out is that side's. Two flat faces, or two corners: straight back.
+      for (let k = 0; k < 2; k++) {
+        const e = k ? le : fe, of = k ? mc : oc;
+        if (e < 0) continue;
+        const j = (e + 2) % of.length, ea = of[j + a] - of[e + a], eb = of[j + b] - of[e + b];
+        if (ea && eb) { na = s * eb; nb = -s * ea; nl = rootUp(ea * ea + eb * eb); break; }
+      }
+    }
+  }
+  // Behind the mover's middle: not in the way.
+  if (up ? o0 + o1 <= m0 + m1 : o0 + o1 >= m0 + m1) return to;
+  return cutShort(to, way, from, up ? from + fdiv(gap, 2) : from - fdiv(gap, 2), na, nb, nl, lift);
+}
+
+// Lists that are filled again for every stop: a move in two of three axes, what is in the way
+// where it will be at the end of the tick, a box as a polygon, and the two of a move turned about.
+const C2 = [0, 0], Z2 = [0, 0], CB = [0, 0], CS = [0, 0];
+const R2: Block = [0, 0, 0, 0, 0, 0, 0], R3: Block = [0, 0, 0, 0, 0, 0, 0], MB: Block = [0, 0, 0, 0, 0, 0, 0];
+const BOX = [0, 0, 0, 0, 0, 0, 0, 0];
+
+/**
+ * Where the mover `id`, going `way` along `a` towards `to`, stops for `r`: by the outlines the
+ * two have. The mover's is its circle or its named corners, in x and y; a solid that is shoved
+ * goes by its corners or its box. Along the axis an outline does not lie in, it is met as a box,
+ * and only where the two overlap as outlines.
+ */
+function stop(id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
+  const w = now.w, o = r[6], rounds = w.comps.get('round'), polys = w.comps.get('poly');
+  const oc = o >= 0 && polys ? outline(w, o, polys.get(o)) : undefined;
+  const u = oc ? pu : 0, v = oc ? pv : 1, flat = u === 0 && v === 1;
+  const mr = flat && !!rounds && rounds.has(id) && !w.has(id, 'solid'), rr = !oc && o >= 0 && !!rounds && rounds.has(o);
+  const mp = flat && !mr && polys ? polys.get(id) : undefined;
+  const mc = mp && mp.pts !== 'turned' && corners(mp.pts as string).length ? corners(mp.pts as string) : undefined;
+  let t: number;
+  if (!oc && !mc && !mr && !rr) t = way > 0 ? Math.min(to, r[a] - size[a]) : Math.max(to, r[a] + r[a + 3]);
+  else {
+    // A polygon that moves is met where it will be when the tick is over: what lands on it
+    // lands where it then is, and what it carries stays where it stood on it. One that has
+    // come up under the body it carries, moving or turning, lifts it.
+    let rb = r, lift = false;
+    const ov = oc ? w.get(o, 'vel') : undefined, moves = !!ov && !!(ov.x || ov.y || ov.z);
+    if (moves) {
+      const k = w.tick % w.hz;
+      for (let i = 0; i < 7; i++) R3[i] = i < 3 ? r[i] + tickShare(ov![P[i]] as number, k, w.hz) : r[i];
+      rb = R3;
+    }
+    if (oc && a === 1 && way > 0 && (moves || w.get(o, 'rot')?.spin)) {
+      const ride = w.get(id, 'body')?.ride;
+      lift = !!ride && w.ids.get(ride as string) === o;
+    }
+    if (a !== u && a !== v) {
+      if (oc && !within(oc, 2 * (cur[u] - rb[u]), 2 * (cur[v] - rb[v]), 2 * (cur[u] + size[u] - rb[u]), 2 * (cur[v] + size[v] - rb[v]))) return to;
+      if (mc && !within(mc, 2 * (rb[u] - cur[u]), 2 * (rb[v] - cur[v]), 2 * (rb[u] + rb[u + 3] - cur[u]), 2 * (rb[v] + rb[v + 3] - cur[v]))) return to;
+      t = way > 0 ? Math.min(to, rb[a] - size[a]) : Math.max(to, rb[a] + rb[a + 3]);
+    } else {
+      const ai = a === u ? 0 : 1;
+      let c2 = cur, s2 = size, r2 = rb;
+      if (!flat) {
+        C2[0] = cur[u]; C2[1] = cur[v]; Z2[0] = size[u]; Z2[1] = size[v];
+        R2[0] = rb[u]; R2[1] = rb[v]; R2[3] = rb[u + 3]; R2[4] = rb[v + 3]; R2[6] = o;
+        c2 = C2; s2 = Z2; r2 = R2;
+      }
+      if (mc && rr) {
+        // The circle as the mover, the other way: how far it could go is how far this one can.
+        CB[0] = r2[0]; CB[1] = r2[1]; CS[0] = r2[3]; CS[1] = r2[4]; MB[0] = c2[0]; MB[1] = c2[1];
+        t = cur[a] - (stoppedPoly(r2[ai] - (to - cur[a]), -way, CB, CS, ai, MB, true, mc) - r2[ai]);
+      } else if (mc) {
+        let against = oc;
+        if (!against) { BOX[2] = BOX[4] = 2 * r2[3]; BOX[5] = BOX[7] = 2 * r2[4]; against = BOX; }
+        t = stoppedShapes(to, way, c2, s2, ai, r2, mc, against, lift);
+      } else if (oc) t = stoppedPoly(to, way, c2, s2, ai, r2, mr, oc, lift);
+      else t = stoppedRound(to, way, c2, s2, ai, r2, mr, rr);
+      if (t !== to) { bent = true; across = a === u ? v : u; }
+      return t;
+    }
+  }
+  if (t !== to) bent = false;
+  return t;
+}
+
+/**
+ * After a stop along `a`. A round mover with `bounce` (`bn`) that met an outline: what speed it
+ * had towards the thing is taken away, and `keep` of that is given back the other way unless it
+ * was slower than `rest`. What it had along the thing stays, so it slides off a corner and
+ * down a slope. True when the speed was dealt with here.
+ */
+function turn(id: number, v: Comp, a: number, bn: Comp | undefined, rest: number): boolean {
+  live = bent;
+  if (bent) { KEPT[0] = N[0]; KEPT[1] = N[1]; KEPT[2] = N[2]; keptAcross = across; }
+  if (!bn || !bent || !now.w.has(id, 'round')) return false;
+  const pa = P[a], pb = P[across], va = v[pa] as number, vb = v[pb] as number, len = N[2];
   const into = (va * N[0] + vb * N[1]) / len;
-  if (into >= 0) return;
-  const k = (-into > rest ? 1 + keep / 65536 : 1) * into / len;
-  v[P[a]] = Math.round(va - k * N[0]) | 0;
-  v[P[1 - a]] = Math.round(vb - k * N[1]) | 0;
+  if (into >= 0) return true;
+  const k = (-into > rest ? 1 + (bn.keep as number) / 65536 : 1) * into / len;
+  v[pa] = Math.round(va - k * N[0]) | 0;
+  v[pb] = Math.round(vb - k * N[1]) | 0;
+  return true;
+}
+
+/**
+ * After that stop, for a mover the keys walk (`ctrl`) where gravity does not pull it along
+ * the thing: what was left of the move goes on along the slanted side or round the corner it
+ * met, first across (away from the thing), then along. Where it ends on `a`; `cur` is moved.
+ */
+function slide(id: number, cur: number[], size: number[], a: number, to: number, free: number): number {
+  if (!live) return to;
+  live = false;
+  const w = now.w, b = keptAcross, g = [w.gx, w.gy, w.gz];
+  if (!KEPT[0] || !KEPT[1] || !w.has(id, 'ctrl') || (w.has(id, 'body') && (g[a] || g[b]))) return to;
+  const left = free - to, k = (left * KEPT[0]) / (KEPT[2] * KEPT[2]);
+  const sb = Math.trunc(-k * KEPT[1]) | 0, sa = Math.trunc(left - k * KEPT[0]) | 0;
+  cur[a] = to;
+  if (sb) cur[b] = reach(id, cur, size, b, (cur[b] + sb) | 0, sb);
+  return sa ? reach(id, cur, size, a, (to + sa) | 0, sa) : to;
+}
+
+/**
+ * For the 3D view, which is not the simulation (floats are fine here): OBJ text of the outline
+ * as a prism through the depth of the box, with two corners of the box named so that it is
+ * fitted to the box as it lies in it. A circle is a prism of 32 sides.
+ */
+function mesh(w: World, id: number, asked: Set<string>, to: { addMesh(name: string, obj: string): void }): string | undefined {
+  const b = w.get(id, 'box'), pl = w.get(id, 'poly'), disc = w.has(id, 'round');
+  const c = !disc && pl ? corners(pl.pts as string) : [];
+  if (!b || (!disc && !c.length)) return undefined;
+  const bw = b.w as number, bh = b.h as number, name = `${disc ? 'round' : pl!.pts} ${bw} ${bh}`;
+  if (asked.has(name)) return name;
+  asked.add(name);
+  const at: number[] = [];
+  if (disc) for (let i = 0; i < 32; i++) at.push(bw + Math.min(bw, bh) * Math.cos((i * Math.PI) / 16), bh + Math.min(bw, bh) * Math.sin((i * Math.PI) / 16));
+  else at.push(...c);
+  const n = at.length / 2, out: string[] = [];
+  // OBJ has y up: the corners are written with y from the bottom of the box.
+  for (let z = 0; z < 2; z++) for (let i = 0; i < n; i++) out.push(`v ${at[2 * i]} ${2 * bh - at[2 * i + 1]} ${z}`);
+  out.push(`v 0 0 0`, `v ${2 * bw} ${2 * bh} 1`);
+  const ring = [...Array(n).keys()];
+  out.push(`f ${ring.map((i) => i + 1).join(' ')}`, `f ${ring.map((i) => 2 * n - i).join(' ')}`);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; out.push(`f ${j + 1} ${i + 1} ${i + 1 + n} ${j + 1 + n}`); }
+  to.addMesh(name, out.join('\n'));
+  return name;
 }
 
 round.meets = meets;
-round.stop = stoppedRound;
+round.stop = stop;
 round.turn = turn;
+round.slide = slide;
+round.grow = grow;
+round.mesh = mesh;

@@ -27,7 +27,7 @@ Kiln is a few days old. The long-term aim is an engine that agents can take from
 | Works today | Not yet |
 |---|---|
 | Text scenes, 30 built-in components, levels drawn as character grids with prefabs | Custom shaders, animation blending and IK, shadows from point lights |
-Fixed-point simulation on x, y and z; swept box collision; convex polygons (`poly`, corners as a list); circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`); triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms that carry what stands on them; a body that walks up stairs and slopes (`body step=H`) | Moving polygons, sliding along angled walls, friction, collision that follows rotation, 3D circles, polygons and slopes |
+Fixed-point simulation on x, y and z; swept box collision; convex polygons (`poly`, corners as a list) on solids, triggers, movers and pushed crates; circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`) and `friction`; a solid met as its `rot` turns it about one axis (`poly turned`: ramps and slanted walls, in 3D too); triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms, slopes among them, that carry what stands on them; a body that walks up stairs and slopes (`body step=H`); a character the keys walk goes on along a slanted wall; the 3D view draws circles and polygons | Concave polygons, collision that follows a free rotation (`quat`) or a turned trigger, a slope that pushes what it runs into |
 | Rotation as fixed-point state: an angle (`rot`) or a quaternion (`quat`), drawn in 2D and by WebGPU | Parent-child transforms |
 | Rigid bodies (box, ball, capsule, cylinder, cone) and joints (fixed, ball, hinge, slider, rope, spring) through an optional backend, Rapier's deterministic build: same hash on Linux, macOS and Windows, they block and shove the character, and `solve` searches through them | 2D rigid bodies, mesh colliders, breakable joints |
 | Path finding on a grid (`nav`): movers walk around what is solid | Navigation meshes, avoidance between movers |
@@ -190,7 +190,7 @@ origin 0,0
 fail tick=20 states=94
 ```
 
-Twenty of the twenty-one examples solve on one laptop, each in under two seconds (the one left is a title screen, which needs a tap); the one that takes the most search is [examples/quest.kiln](examples/quest.kiln): a key, a door and a guard sweeping the corridor. They include the 3D one, a crate-pushing puzzle ([examples/sokoban.kiln](examples/sokoban.kiln)), a gap that can only be crossed by riding a lift ([examples/lift.kiln](examples/lift.kiln)), a key-and-door puzzle ([examples/vault.kiln](examples/vault.kiln)) and a corridor of pacing guards where the crossing has to be timed ([examples/gauntlet.kiln](examples/gauntlet.kiln)). The search tries inputs that get nearer to a goal first; it has only been tried with one controllable character in small levels, and it gives up (and says so) when it runs out of states. `at` expectations are not searched for.
+Twenty-two of the twenty-four examples solve on one laptop (the twenty before 2026-12-01 each in under two seconds; of the three added then, `ramp3d` and `ferry` were tried once in a cloud container: 0.2 and 1.4 seconds); the two left are a title screen, which needs a tap, and [examples/alley.kiln](examples/alley.kiln), whose goal is an event a shoved crate sets off (the search gave up after 200,000 states); the one that takes the most search is [examples/quest.kiln](examples/quest.kiln): a key, a door and a guard sweeping the corridor. They include the 3D one, a crate-pushing puzzle ([examples/sokoban.kiln](examples/sokoban.kiln)), a gap that can only be crossed by riding a lift ([examples/lift.kiln](examples/lift.kiln)), a key-and-door puzzle ([examples/vault.kiln](examples/vault.kiln)) and a corridor of pacing guards where the crossing has to be timed ([examples/gauntlet.kiln](examples/gauntlet.kiln)). The search tries inputs that get nearer to a goal first; it has only been tried with one controllable character in small levels, and it gives up (and says so) when it runs out of states. `at` expectations are not searched for.
 
 ## 3D
 
@@ -303,7 +303,7 @@ error), and `build` ships only the parts a game uses, within a byte budget
 
 Next:
 
-1. Finish the shape work: moving polygons, sliding along angled walls, friction, and circles, polygons and slopes in 3D.
+1. What the shape work left: concave polygons, collision for a free rotation (`quat`), and a moving slope that pushes what stands in its way.
 2. Environment lighting and morph targets; glTF files from tools other than Godot.
 3. Measure the Lite proof game on a phone and build the Standard and Ultra proof games.
 4. Export targets (mobile, signed desktop builds) and networking beyond rollback (lobbies, rejoining).

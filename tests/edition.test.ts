@@ -149,6 +149,9 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // (2026-11-30): 319 bytes in every build. Measured 70,484 (2D), 104,435 (3D), 74,021 (2D with
 // particles): the 2D budget is 74,500. Boxes are still drawn by fillRect: a path rect is a few
 // bytes shorter but is not drawn pixel for pixel the same, and every reference picture moved.
+// Polygons that move, sliding along a slanted wall, `friction`, turned solids (`poly turned`) and the 3D
+// meshes of outlines (2026-12-01) are in the part `round`; every build carries 354 bytes of them in 2D
+// and 396 in 3D. Measured 70,838 (2D), 104,831 (3D), 74,375 (2D with particles): the budgets stay.
 const BUDGET = { lite2d: 74_500, lite3d: 105_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and

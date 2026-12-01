@@ -151,7 +151,7 @@ test('step: walking off a ledge no higher than step stays on the ground; off a h
   assert.deepEqual([s[260].y, s[260].grounded], [7.7, 1]);
 });
 
-test('check: K338 for a poly that is not one, not convex or out of its box; K339 for a poly that moves and rigid with bounce; K340 for a body that cannot walk a slope', async () => {
+test('check: K338 for a poly that is not one, not convex or out of its box; K339 for rigid with bounce; K340 for a body that cannot walk a slope', async () => {
   const says = async (scene: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => /^W K3(3[89]|40) /.test(l));
   const ramp = (pts: string, more: string[] = ['solid'], w = 4, h = 2): string => ent('r', 0, 0, w, h, [`poly ${pts}`, ...more]);
   assert.deepEqual(await says(ramp('0,2,4,0,4,2')), []);
@@ -160,9 +160,9 @@ test('check: K338 for a poly that is not one, not convex or out of its box; K339
   assert.match((await says(ramp('0,0,4,0,2,1,4,4,0,4', ['solid'], 4, 4)))[0], /^W K338 scene poly on 'r' is not convex/);
   assert.match((await says(ramp('0,0,2,2,4,4', ['solid'], 4, 4)))[0], /^W K338 .* not convex: a corner bends inwards, or all of them lie on a line/);
   assert.match((await says(ramp('0,2,5,0,4,2')))[0], /^W K338 scene poly on 'r' has a corner outside its box/);
-  // A poly is met as its polygon only when it stands still.
-  assert.match((await says(ramp('0,2,4,0,4,2', ['vel 1 0'])))[0], /^W K339 scene 'r' has poly and moves/);
-  assert.match((await says(ramp('0,2,4,0,4,2', ['solid', 'push'])))[0], /^W K339 scene 'r' has poly and moves/);
+  // A poly that moves goes by its polygon too (tests/outlines.test.ts): nothing to warn about.
+  assert.deepEqual(await says(ramp('0,2,4,0,4,2', ['vel 1 0'])), []);
+  assert.deepEqual(await says(ramp('0,2,4,0,4,2', ['solid', 'push'])), []);
   assert.deepEqual(await says(ramp('0,2,4,0,4,2', ['trigger hero on']) + ent('hero', 5, 0, 1, 1)), []);
   assert.match((await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid', 'bounce'])))[0], /^W K339 scene 'r' has bounce and rigid/);
   // A body the keys move, under gravity, beside a slope: only without step and not round.
@@ -178,7 +178,7 @@ test('guide shapes: what it shows checks clean, and what it says of the engine h
   assert.equal(t.code, 0);
   assert.match(t.text, /^KILN GUIDE: shapes {2}\(slopes, circles, bouncing and rolling\)$/m);
   // The ramp it shows is a real scene, and a body with the step it names walks it without a warning.
-  const ramp = t.text.slice(t.text.indexOf('entity ramp'), t.text.indexOf('Only a solid')).replace(/ {2,}a slope.*$/m, '');
+  const ramp = t.text.slice(t.text.indexOf('entity ramp'), t.text.indexOf('A poly is the outline')).replace(/ {2,}a slope.*$/m, '');
   const walker = GRAVITY + ent('hero', 0, 7, 1, 1, ['vel', 'body step=0.25', 'ctrl 4']) + ramp;
   const c = await command('check', { scene: walker });
   assert.equal(c.code, 0, c.text);
