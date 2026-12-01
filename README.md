@@ -22,17 +22,17 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 ## Where it stands
 
-Kiln is a few days old. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Unreal and Godot play for human teams. Today it is a small core: box-shaped worlds in 2D and 3D, with first steps into models, materials and rigid bodies.
+Kiln is a few days old. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Unreal and Godot play for human teams. Today it is a small core: boxes, circles and convex polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
 | Works today | Not yet |
 |---|---|
 | Text scenes, 30 built-in components, levels drawn as character grids with prefabs | Custom shaders, animation blending and IK, shadows from point lights |
-| Fixed-point simulation on x, y and z; swept box collision; triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms that carry what stands on them; circles (`round`) for blocking and overlap; a body that walks up stairs (`body step=H`) | Polygon collision, collision that follows rotation, rolling and bouncing circles, slopes for walkers |
+Fixed-point simulation on x, y and z; swept box collision; convex polygons (`poly`, corners as a list); circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`); triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms that carry what stands on them; a body that walks up stairs and slopes (`body step=H`) | Moving polygons, sliding along angled walls, friction, collision that follows rotation, 3D circles, polygons and slopes |
 | Rotation as fixed-point state: an angle (`rot`) or a quaternion (`quat`), drawn in 2D and by WebGPU | Parent-child transforms |
 | Rigid bodies (box, ball, capsule, cylinder, cone) and joints (fixed, ball, hinge, slider, rope, spring) through an optional backend, Rapier's deterministic build: same hash on Linux, macOS and Windows, they block and shove the character, and `solve` searches through them | 2D rigid bodies, mesh colliders, breakable joints |
 | Path finding on a grid (`nav`): movers walk around what is solid | Navigation meshes, avoidance between movers |
 | Network play by rollback (`world players=2`), with a relay | Lobbies, rejoining, authoritative servers |
-| 2D: sprites and sprite-sheet animation, a color or an image per tile character, labels, buttons, entities pinned to the screen | Particles, layout containers, text input |
+| 2D: sprites and sprite-sheet animation, a color or an image per tile character, labels, buttons, entities pinned to the screen; 2D particles, drawn the same on every replay | Layout containers, text input |
 | Sound files on events and one looping music track | Positional sound, fades |
 | Keyboard, touch and gamepad | Remapping, analog values |
 | Several levels (a trigger loads the next scene) and a score or lives that go along (`tally`, `keep`) | Saving to disk |
@@ -40,8 +40,8 @@ Kiln is a few days old. The long-term aim is an engine that agents can take from
 | Browser player: Canvas 2D, and lit, shadowed boxes and OBJ meshes for 3D scenes, drawn with WebGPU (WebGL2 where the browser has none) | Images, glyphs and labels in 3D |
 | glTF 2.0 models (.glb, .gltf) with metallic-roughness materials and textures, on WebGPU | Morph targets; environment lighting; files from exporters other than Godot are untested |
 | `look`: the scene drawn in a headless browser, returned to the agent as a picture | An editor for people, a profiler |
-| `solve`: automatic search for a winning input | `solve` does not tap buttons |
-| `build`: export to a static web folder; MCP server and CLI | Desktop and mobile export |
+| `solve`: automatic search for a winning input, pressing the keys scripts read and buttons | Holds each key for a chosen number of ticks (`--step`); its distance estimate ignores gravity |
+| `build`: export to a static web folder; `desktop`: a single-file program that opens the game in an installed Chrome or Edge window (unsigned); MCP server and CLI | Mobile export; signed desktop installers |
 
 Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). A comparison with Godot on held-out specs is under way and has no verdict yet. No human has play-tested a game yet. See [HANDOFF.md](HANDOFF.md) (Korean) for the detailed status and known limits.
 
@@ -297,14 +297,14 @@ scene format and the same agent tools in all three. Each edition is done when an
 agent has built its proof game and the cost of doing so is on record. So far
 `check` says which edition a game needs and why (`--edition lite` makes more an
 error), and `build` ships only the parts a game uses, within a byte budget
-(a 2D game carries about 90 KB of engine). The Lite proof game has been built once by an agent with no person helping (7 minutes, 37,711 tokens written, 7 failures it repaired itself: [proof/lite/RUN.md](proof/lite/RUN.md)); its frame rate on the reference machines is not measured, and the other two proof games are not built. See [docs/EDITIONS.md](docs/EDITIONS.md).
+(a 2D game carries about 70 KB of engine). The Lite proof game has been built once by an agent with no person helping (7 minutes, 37,711 tokens written, 7 failures it repaired itself: [proof/lite/RUN.md](proof/lite/RUN.md)). Its frame rate was measured on one Windows laptop, where no frame on the display took longer than 16.67 ms ([proof/lite/FPS.md](proof/lite/FPS.md)); phones and the reference machines are not measured yet, and the other two proof games are not built. See [docs/EDITIONS.md](docs/EDITIONS.md).
 
 Next:
 
-1. Finish what just landed: glTF files from other tools, animation and skins, environment lighting; bodies that move the character, more shapes, joints.
-2. Sprite animation, per-tile art, audio, UI.
-3. Connect a real agent over MCP and build a complete small game with it; measure the tokens.
-4. Export targets and networking built on the deterministic core (rollback, replays).
+1. Finish the shape work: moving polygons, sliding along angled walls, friction, and circles, polygons and slopes in 3D.
+2. Environment lighting and morph targets; glTF files from tools other than Godot.
+3. Measure the Lite proof game on a phone and build the Standard and Ultra proof games.
+4. Export targets (mobile, signed desktop builds) and networking beyond rollback (lobbies, rejoining).
 
 ## Safety
 
