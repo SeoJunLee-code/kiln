@@ -238,7 +238,7 @@ test('guide: the core and its topics cover every component and command, and each
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view levels rules ui audio script\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view levels rules ui audio script recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
@@ -246,7 +246,7 @@ test('guide: the core and its topics cover every component and command, and each
   assert.ok(g.length < 6000, `core guide is ${g.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
-  const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('A spawned prefab'));
+  const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('A prefab spawned once'));
   assert.equal((await command('check', { scene: sample })).code, 0);
   assert.ok(g.length < 6000, `guide is ${g.length} characters`);
 });

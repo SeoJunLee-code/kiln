@@ -1,8 +1,9 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { launch } from './chrome.ts';
 import type { Browser, Page } from './chrome.ts';
-import { decodePng, summarize } from './png.ts';
+import { changedBox, crop, decodePng, encodePng, shrink, summarize } from './png.ts';
 import type { Picture } from './png.ts';
 import { serve } from './serve.ts';
 
@@ -123,4 +124,69 @@ export async function lookCommand(sceneFile: string, out: string | undefined, op
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, seen.png);
   return { text: `${describe(sceneFile, seen)}image ${out ?? basename(file)} bytes=${seen.png.length}\n`, code: 0 };
+}
+
+/** A picture the MCP server has sent before, kept to send only what changed the next time. */
+export interface Seen { picture: Picture; call: number; tick: number }
+
+/** Image tokens of a picture as the model is billed for it, roughly: width x height / 750. */
+export const imageTokens = (p: { width: number; height: number }): number => Math.round((p.width * p.height) / 750);
+
+/**
+ * The `look` of the MCP server, in steps of detail, so a picture costs what the question needs:
+ *   detail=low (the default)   the frame at half size
+ *   detail=full                the whole frame
+ *   detail=x,y,w,h             that part of the full frame, at full size
+ * With no detail given, a scene looked at before in this session sends only the part of the
+ * frame that changed since, or no picture when nothing did. (detail=text, a picture in
+ * characters, never opens a browser; the server answers it with run.)
+ */
+export async function lookAnswer(a: Record<string, unknown>, call: number, seen: Map<string, Seen>): Promise<{ text: string; code: number; image?: string }> {
+  if (typeof a.file !== 'string' && typeof a.scene !== 'string') return { text: 'E K002 look needs file or scene\n', code: 2 };
+  const detail = typeof a.detail === 'string' ? a.detail.trim() : undefined;
+  const region = detail && /^\d+,\d+,\d+,\d+$/.test(detail) ? detail.split(',').map(Number) : undefined;
+  if (detail !== undefined && !region && detail !== 'low' && detail !== 'full') return { text: `E K002 look detail must be text, low, full or x,y,w,h, not '${detail}'\n`, code: 2 };
+  // Scene text is drawn from a file of its own, outside the game: a use or an image path in it finds nothing.
+  const dir = typeof a.file === 'string' ? undefined : mkdtempSync(join(tmpdir(), 'kiln-look-'));
+  const file = dir ? join(dir, 'scene.kiln') : a.file as string;
+  try {
+    if (dir) writeFileSync(file, a.scene as string);
+    const shot = await look(file, { tick: a.ticks as number | undefined, inputFile: a.input_file as string | undefined });
+    const frame = shot.picture, size = `${frame.width}x${frame.height}`;
+    const at = dir ? undefined : `${resolve(file)}\0${String(a.input_file ?? '')}`;
+    const before = at ? seen.get(at) : undefined;
+    if (at) seen.set(at, { picture: frame, call, tick: shot.tick });
+    let sent = frame, said: string;
+    if (region) {
+      const part = crop(frame, region[0], region[1], region[2], region[3]);
+      if (!part) return { text: `${describe(file, shot)}E K002 look region ${detail} is outside the ${size} frame\n`, code: 2 };
+      sent = part;
+      said = `image: x=${region[0]} y=${region[1]} ${part.width}x${part.height} of the ${size} frame, full size`;
+    } else if (detail === 'full') {
+      said = `image: the whole ${size} frame`;
+    } else if (detail === undefined && before) {
+      const d = changedBox(before.picture, frame);
+      const box = d?.box;
+      if (d && !box) return { text: `${describe(file, shot)}image: none, the same picture as call #${before.call} (tick ${before.tick}); detail=low to have it\n`, code: 0 };
+      if (d && box && box.w * box.h <= (frame.width * frame.height) / 2) {
+        // At the scale of the frame sent before (half), unless it is too small to read at that size.
+        const pad = 8, part = crop(frame, box.x - pad, box.y - pad, box.w + 2 * pad, box.h + 2 * pad)!;
+        const tiny = part.width < 128 || part.height < 128;
+        sent = tiny ? part : shrink(part, 2);
+        said = `image: what changed since call #${before.call} (tick ${before.tick}) only: x=${Math.max(0, box.x - pad)} y=${Math.max(0, box.y - pad)} ${part.width}x${part.height}, ${tiny ? 'full' : 'half'} size (detail=low: whole frame)`;
+      } else {
+        sent = shrink(frame, 2);
+        said = `image: half size ${sent.width}x${sent.height} (detail=full|x,y,w,h|text)`;
+      }
+    } else {
+      sent = shrink(frame, 2);
+      said = `image: half size ${sent.width}x${sent.height} (detail=full|x,y,w,h|text)`;
+    }
+    const png = sent === frame ? shot.png : encodePng(sent);
+    return { text: `${describe(file, shot)}${said}, ~${imageTokens(sent)} tokens\n`, code: 0, image: png.toString('base64') };
+  } catch (e) {
+    return { text: `E K400 look failed: ${(e as Error).message.split('\n')[0]}\n`, code: 2 };
+  } finally {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
 }

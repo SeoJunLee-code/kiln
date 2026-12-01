@@ -86,11 +86,15 @@ test('diff: the first tick two runs part, and what differs there', async () => {
 
 test('check: a script that fails in its first second fails the check, with its line', async () => {
   const dir = folder();
-  writeFileSync(join(dir, 'g.ts'), 'export default (k) => {\n  k.system((w) => {\n    if (w.tick === 20) w.nothing();\n  });\n};\n');
+  // Reading the text finds nothing wrong (an entity that is not there is a fact of the run), running it does.
+  writeFileSync(join(dir, 'g.ts'), "export default (k) => {\n  k.system((w) => {\n    if (w.tick === 20) w.get(w.ids.get('ghost'), 'pos').x = 1;\n  });\n};\n");
   writeFileSync(join(dir, 'a.kiln'), 'use ./g.ts\n' + SCENE);
   const r = await command('check', { file: join(dir, 'a.kiln') });
   assert.equal(r.code, 2);
-  assert.match(r.text, /^E K124 g\.ts:3 script failed while running: w\.nothing is not a function$/m);
+  assert.match(r.text, /^E K124 g\.ts:3 script failed while running: Cannot set properties of undefined/m);
+  // A method that does not exist is found before anything runs (src/preflight.ts).
+  writeFileSync(join(dir, 'g.ts'), 'export default (k) => {\n  k.system((w) => {\n    if (w.tick === 20) w.nothing();\n  });\n};\n');
+  assert.match((await command('check', { file: join(dir, 'a.kiln') })).text, /^E K126 g\.ts:3 'w\.nothing' is not part of the world/m);
 });
 
 test('solve: when its time is up it says so and shows how far it got', async () => {

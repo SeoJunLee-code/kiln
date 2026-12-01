@@ -19,6 +19,7 @@
       "src/launcher.cjs", "src/look.ts", "src/mcp.ts", "src/relay.ts", "src/worker.ts",
       "web/audio.ts", "web/netplay.ts",
       "src/before.ts", "src/expect.ts",
+      "src/session.ts", "src/preflight.ts", "src/gamemap.ts",
       "tests/", "scripts/hashes.ts", "scripts/images.ts"
     ]
   }

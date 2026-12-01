@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
@@ -6,7 +6,9 @@ import { fmtWarn, lint } from './lint.ts';
 import { sidecars } from './build.ts';
 import { loadGltf } from '../web/gltf.ts';
 import { parseExpects } from './expect.ts';
-import { TOPICS, guideText, topicText } from './guide.ts';
+import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
+import { entryOf, gameMap, sceneInfo } from './gamemap.ts';
+import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { loadBackend, physicsOf } from './physics.ts';
@@ -28,7 +30,7 @@ function tally(path: string[]): string {
   return [...n].map(([name, times]) => `${name} x${times}`).join(', ');
 }
 
-export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff'];
+export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map'];
 
 export interface CmdArgs {
   /** scene path; `use` paths resolve relative to it */
@@ -69,6 +71,10 @@ export interface CmdArgs {
   edits?: { path: string; old: string; new: string }[];
   /** apply: false writes and checks without running the tests */
   test?: boolean;
+  /** apply: solve each scene that has goals and no NAME.input, and write that file */
+  solve?: boolean;
+  /** map: only the lines that define or use this name */
+  focus?: string;
 }
 
 /** One line of watched values: `watch TICK a.pos=1,2,0 lives.tally.n=3`. An entity that is not there reads `gone`. */
@@ -117,6 +123,58 @@ function runtimeError(e: Error, folder: string): string {
   return at ? `E K124 ${at[1].slice(game.length)}:${at[2]} script failed while running: ${msg}` : `E K125 the engine failed: ${msg}`;
 }
 
+/**
+ * `done`: is the game finished, as far as the engine can tell? One call for what an agent would
+ * otherwise ask in several, with the same rule every time (it is also what scripts/agentrun.ts
+ * holds a run to). Items: the folder checks; every scene says what working means (expect lines,
+ * its own or in a case input); every scene and case passes with its input; every load: names a
+ * scene that is there; the game plays through from its first scene (test --follow).
+ * A person still has to look at it: none of this sees the screen.
+ */
+async function finished(target: string, edition?: string): Promise<{ text: string; code: number }> {
+  if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
+  const dir = statSync(target).isDirectory() ? target : dirname(target);
+  const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
+  if (!names.length) return { text: `E K001 no .kiln files in ${dir}\nfail done\n`, code: 2 };
+  const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
+  const item = (name: string, ok: boolean, say: string, detail: string[] = []): void => void items.push({ name, ok, say, detail: ok ? [] : detail.slice(0, 12) });
+  const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
+
+  const checked = await command('check', { file: dir, edition });
+  const verdict = checked.text.trimEnd().split('\n').at(-1) ?? '';
+  const warnings = checked.text.split('\n').filter((l) => / W K\d/.test(` ${l}`)).length;
+  item('check', checked.code !== 2, checked.code !== 2 ? `${/edition=\w+/.exec(verdict)?.[0] ?? ''} warnings=${warnings}` : verdict, body(checked.text));
+
+  const scenes = names.map((f) => sceneInfo(f, readFileSync(join(dir, f), 'utf8'), files));
+  const caseExpects = (s: { file: string; cases: string[] }): boolean => s.cases.some((c) => /^expect /m.test(readFileSync(join(dir, `${s.file.replace(/\.kiln$/, '')}.${c}.input`), 'utf8')));
+  const silent = scenes.filter((s) => !s.expects && !caseExpects(s)).map((s) => s.file);
+  item('expects', !silent.length, silent.length ? `no expect lines in ${silent.join(', ')}` : `every scene (${scenes.length}) has some`, silent.map((f) => `${f}: say what working means with expect lines`));
+
+  if (checked.code !== 2) {
+    const tested = await command('test', { file: dir });
+    const last = tested.text.trimEnd().split('\n').at(-1) ?? '';
+    const lacking = scenes.filter((s) => !s.input && /^expect (reach|gone|event) /m.test(readFileSync(join(dir, s.file), 'utf8'))).map((s) => s.file);
+    item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
+  } else item('test', false, 'not run: check failed');
+
+  const lost = scenes.flatMap((s) => s.loads.filter((l) => !existsSync(join(dir, l))).map((l) => `${s.file} loads ${l}, which is not there`));
+  item('loads', !lost.length, lost.length ? `${lost.length} load: names no scene` : `${scenes.reduce((n, s) => n + s.loads.length, 0)} load: lines, all there`, lost);
+
+  const first = entryOf(scenes)!;
+  if (checked.code !== 2 && scenes.length > 1) {
+    const input = join(dir, first.replace(/\.kiln$/, '.input'));
+    const played = await command('test', { file: join(dir, first), inputFile: existsSync(input) ? input : undefined, follow: true });
+    const last = played.text.trimEnd().split('\n').at(-1) ?? '';
+    const path = / path=(\S+)/.exec(last)?.[1] ?? first;
+    item('play-through', played.code === 0, played.code === 0 ? `${path}${/^round /m.test(played.text) ? ' (and round again)' : ''}` : `from ${first}: ${last}`, body(played.text));
+  } else item('play-through', checked.code !== 2, scenes.length > 1 ? 'not run: check failed' : `one scene, ${first}`);
+
+  const open = items.filter((i) => !i.ok);
+  const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
+  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
+  return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
+}
+
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [];
@@ -124,7 +182,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
   if (cmd === 'guide') {
     if (a.topic === undefined) return { text: guideText(), code: 0 };
-    if (!Object.hasOwn(TOPICS, a.topic)) return out.push(`E K003 unknown guide topic '${a.topic}' (hint: valid: ${Object.keys(TOPICS).join(' ')})`), done(2);
+    if (a.topic === 'recipes') return { text: recipesText(), code: /^E /.test(recipesText()) ? 2 : 0 };
+    if (a.topic.startsWith('recipes/')) {
+      const r = recipeText(a.topic.slice(8));
+      return r === null ? (out.push(`E K003 no recipe '${a.topic.slice(8)}' (hint: guide recipes lists them)`), done(2)) : { text: r, code: 0 };
+    }
+    if (!Object.hasOwn(TOPICS, a.topic)) return out.push(`E K003 unknown guide topic '${a.topic}' (hint: valid: ${Object.keys(TOPICS).join(' ')} recipes)`), done(2);
     return { text: topicText(a.topic), code: 0 };
   }
   if (cmd === 'schema' && !a.file && a.scene === undefined) return { text: schemaText(), code: 0 };
@@ -160,6 +223,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     return done(worst);
   }
 
+  if (cmd === 'map') return gameMap(a.file ?? '.', a.focus);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition);
+
   // `apply`: write, check and test in one call, so that a change and its verdict are one turn.
   if (cmd === 'apply') {
     const target = a.file ?? '.';
@@ -191,6 +257,19 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     // Of a check that passes, only what it warns about and its verdict are worth reading again.
     out.push(...lines.slice(0, -1).filter((l) => checked.code !== 0 || /(^| )[WE] K\d/.test(l)), `check ${lines.at(-1)}`);
     if (checked.code === 2 || bad) return out.push(`fail ${bad ? `apply errors=${bad}` : 'check'}`), done(2);
+    // solve=true: a scene with goals and no input of its own gets one from solve, written beside it.
+    if (a.solve) {
+      const dir = statSync(target).isDirectory() ? target : dirname(target);
+      const scenes = statSync(target).isDirectory() ? readdirSync(dir).filter((f) => f.endsWith('.kiln')).sort() : [basename(target)];
+      for (const f of scenes) {
+        const input = join(dir, f.replace(/\.kiln$/, '.input'));
+        if (existsSync(input) || !/^expect (reach|gone|event) /m.test(readFileSync(join(dir, f), 'utf8'))) continue;
+        const r = await command('solve', { file: join(dir, f), out: input, budget: Math.min(a.budget ?? 30, 60), stepTicks: a.stepTicks });
+        const last = r.text.trimEnd().split('\n').at(-1) ?? '';
+        out.push(r.code === 0 ? `solve ${f} ${last.replace(/ wrote=.*$/, '')} wrote=${basename(input)}` : `solve ${f} ${r.text.split('\n')[0]}`);
+        if (r.code !== 0 && existsSync(input)) rmSync(input);
+      }
+    }
     if (a.test === false) return out.push('ok applied, not tested'), done(0);
     const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks });
     out.push(...tested.text.trimEnd().split('\n').map((l) => `test ${l}`));
@@ -237,6 +316,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // The edition is worked out from what the scene uses. Over the ceiling, each use is an error.
       const need = needs(s), above = a.edition ? over(need, a.edition as Edition, file) : [];
       if (above.length) return out.push(...above.map(fmtDiag), `fail errors=${above.length}`), done(2);
+      // Scripts are read before they run: what the second below does not reach is found too.
+      if (s.uses.length && a.scene === undefined) {
+        const found = preflight(s.uses.map((u) => ({ file: u.replace(/^\.\//, ''), text: readFileSync(join(dirname(file), u), 'utf8') })));
+        if (found.some((f) => f.error)) return out.push(...found.map(fmtFinding), `fail errors=${found.filter((f) => f.error).length}`), done(2);
+        for (const f of found) { out.push(fmtFinding(f)); warnings.push({ code: f.code, file: f.file, line: f.line, msg: f.msg }); }
+      }
       // A script is tried for a second of game time, so a method that does not exist or a field
       // left out is found here, with its line, and not in the middle of the first test.
       if (s.uses.length) {

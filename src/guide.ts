@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
 
@@ -265,8 +266,8 @@ entity map
     #####
     #@.o#
     #####
-A spawned prefab used once keeps its name (hero); used several times it is numbered
-(coin1, coin2). Tag those and refer to them as #tag.
+A prefab spawned once keeps its name (hero); more often it is numbered (coin1, coin2):
+tag them and use #tag.
 
 EXPECT  A and B are entity names or #tags; N is a tick
 expect reach A B by N    A overlaps B at some tick <= N
@@ -278,38 +279,77 @@ expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
 
 INPUT  one per line: TICK ACTION down|up   actions: left right up down a b enter   (ui: TICK NAME tap)
 
-COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, argument cmd)
-check  parse and validate (a folder: every scene). Says the edition needed: lite runs
-       anywhere; [standard] parts need WebGPU (drawing) or megabytes more (physics). --edition lite: more is an error
-test   run, evaluate expects; --input FILE; exit 1 if any fails. A folder: every scene
-       with its NAME.input, then once per NAME.CASE.input. expect lines in an input
-       replace the scene's. --follow: go on into the scene a load: opened, with its NAME.input
-       --before REV|OLD.kiln (also run): the first tick where it differs from that version, and what
+COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
+check  parse and validate (a folder: every scene) and say the edition: lite runs
+       anywhere, standard needs WebGPU or physics. --edition lite: more is an error
+test   run and judge the expects (--input FILE). A folder: each scene with NAME.input, then
+       each NAME.CASE.input (its expect lines replace the scene's). --follow: on into the
+       scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
-solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE
-       saves it; --budget S (60), then the furthest attempt
+solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
+       --budget S (60), then the furthest attempt
 schema components only
-look   picture of the game view from a headless browser, with what is in it;
-       --tick N --input FILE --out FILE.png (needs Chrome/Edge)
-play   open in a browser (CLI only); what you press is recorded as an input script
+look   picture of the view: --tick N --input FILE. MCP detail=low (default; then
+       only what changed) | full | x,y,w,h | text (no browser)
+play   (CLI) open in a browser; what you press is recorded as input
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
-Add to test/run/apply: --view (ASCII picture), --top (3D floor plan), --observe (positions),
+done   finished? check, expects, tests, loads, play-through: one verdict
+map    scenes, scripts, what uses what; --focus NAME: where a name is used
+test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 
 OUTPUT
 ok ... / fail ...        last line of every command
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...)   all errors at once; fix all, rerun
-W CODE file message (hint: ...)   check only: runs, but part of it does nothing
+W CODE file message (hint: ...)   check: it runs, but part of it does nothing
 
-WORKFLOW
+WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects that say what "working" means; fix what it reports.
-2. solve. If it fails it prints the goal still open and a picture of the furthest
-   attempt: fix the level there. Save the input with --out; keep apply passing.
+2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
+   the furthest attempt: fix the level there. Keep apply passing.
+3. done: is it finished?
 
 SCRIPTS  only when components cannot express the rule: use ./file.ts exporting
 (k) => { k.system((w) => { ... }) }. Read \`guide script\` for the API before writing one.
 `;
+}
+
+/** The engine's examples folder: every scene in it passes its checks in CI (examples/HASHES, images). */
+const EXAMPLES = new URL('../examples/', import.meta.url);
+/** Components every game has; a recipe is listed by what it uses beyond these. */
+const PLAIN = new Set(['pos', 'box', 'vel', 'sprite', 'solid', 'label', 'world', 'tag']);
+
+/** `guide recipes`: the examples as games to start from, one line each. */
+export function recipesText(): string {
+  let names: string[];
+  try { names = readdirSync(EXAMPLES).filter((f) => f.endsWith('.kiln')).sort(); } catch { names = []; }
+  if (!names.length) return 'E K001 this copy of the engine has no examples folder, so no recipes\nfail\n';
+  const lines = names.map((f) => {
+    const text = readFileSync(new URL(f, EXAMPLES), 'utf8');
+    const about = text.split('\n').filter((l) => l.startsWith('#')).map((l) => l.slice(1).trim()).join(' ');
+    const sentence = /^.*?[.!?](?=\s|$)/.exec(about)?.[0] ?? about;
+    const first = sentence.length > 80 ? `${sentence.slice(0, 77)}...` : sentence;
+    const used = [...new Set([...text.matchAll(/^ {2}([a-z]\w*)/gm)].map((m) => m[1]))].filter((c) => registry.has(c) && !PLAIN.has(c));
+    const marks = [/^\s+eye\b/m.test(text) ? '3D' : '', /^use /m.test(text) ? 'script' : ''].filter(Boolean);
+    return `${f.replace(/\.kiln$/, '').padEnd(10)} ${first}  [${used.join(' ')}]${marks.length ? ` ${marks.join(' ')}` : ''}`;
+  });
+  return `KILN RECIPES  games that pass their checks in the engine's CI; copy and change one
+guide recipes/NAME prints its scene and scripts. Each has an input that solve found or a person recorded.
+${lines.join('\n')}
+`;
+}
+
+/** `guide recipes/NAME`: one example's scene and the scripts it uses. */
+export function recipeText(name: string): string | null {
+  if (!/^[\w-]+$/.test(name)) return null;
+  const at = new URL(`${name}.kiln`, EXAMPLES);
+  if (!existsSync(at)) return null;
+  const text = readFileSync(at, 'utf8');
+  const scripts = [...text.matchAll(/^use\s+\.\/(\S+)/gm)].map((m) => `--- ${m[1]}\n${readFileSync(new URL(m[1], EXAMPLES), 'utf8').trimEnd()}`);
+  const input = new URL(`${name}.input`, EXAMPLES);
+  const steps = existsSync(input) ? readFileSync(input, 'utf8').trim().split('\n').length : 0;
+  return `--- ${name}.kiln\n${text.trimEnd()}\n${scripts.join('\n')}${scripts.length ? '\n' : ''}--- (${name}.input: ${steps} lines; its own files may name images, meshes or sounds you have to make)\n`;
 }

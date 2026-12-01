@@ -13,7 +13,11 @@ const HELP = `kiln <command> [scene] [options]
                          (--step N ticks per key choice, --max-states N, --budget SECONDS (default 60),
                          --out FILE saves the input; a search that runs out reports its furthest attempt)
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
-                         "edits":[{"path","old","new"}], "watch", "at", "events", "test"} (what an agent sends over MCP)
+                         "edits":[{"path","old","new"}], "watch", "at", "events", "test", "solve"} (what an agent sends over MCP)
+  done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
+                         from the first scene, in one verdict
+  map DIR                the folder in a few lines: scenes, scripts, inputs, what loads and uses what
+                         (--focus NAME: the lines that define and use an entity, component or event)
   diff SCENE --input A --against B
                          the first tick at which two runs differ and what differs: B is another
                          input for the same scene, or another version of the scene (a .kiln file, or a git
@@ -145,6 +149,8 @@ if (cmd === 'mcp') {
     else if (k === '--watch') a.watch = rest[++i];
     else if (k === '--at') a.at = rest[++i];
     else if (k === '--against') a.against = rest[++i];
+    else if (k === '--focus') a.focus = rest[++i];
+    else if (k === '--solve') a.solve = true;
     else if (k === '--json') {
       try { Object.assign(a, JSON.parse((await import('node:fs')).readFileSync(rest[++i], 'utf8'))); }
       catch (e) { console.log(`E K002 --json: ${(e as Error).message}`); process.exit(2); }

@@ -45,15 +45,30 @@ Read the manual first. It is one short page:
 node ${cli} guide
 \`\`\`
 
-If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the shell: \`cmd=guide\`, then \`check\`, \`solve\`, \`test\`.
+If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the shell: \`cmd=guide\`, then \`apply\`, \`solve\`, \`done\`.
+\`guide recipes\` lists example games that pass their checks; start from the nearest one.
 
 ## Loop
 
 1. Say what "working" means as \`expect\` lines in the scene, before building it.
-2. \`check\` the scene. Fix every \`E\` line it prints, then check again.
-3. \`solve\` it. If it fails, the message says which goal is still open; fix the level, not the check.
-4. Save the answer with \`--out game.input\` and keep \`test game.kiln --input game.input\` passing after every change.
-5. Look with \`--view\` (ASCII) rather than a screenshot. \`play\` is for a person.
+2. Write and check in one call: \`apply\` (files and edits, then check and test). Fix every \`E\` line, then apply again.
+3. \`solve\` it, or \`apply\` with \`solve=true\`, which writes \`NAME.input\` for each scene that has goals and no input.
+   If it fails, the message says which goal is still open; fix the level, not the check.
+4. Keep \`test\` passing after every change. To see values during a run use \`watch\`, not a failing expect.
+5. Look with \`--view\` (ASCII) or \`look\` (a small picture first; \`detail=full\` only when needed). \`play\` is for a person.
+
+## Done means
+
+\`done\` passes: the folder checks, every scene has expect lines, every scene passes with its input,
+every \`load:\` names a scene that is there, and the game plays through from its first scene.
+Then look at each scene once. Stop when \`done\` passes and the pictures show what the task asks for.
+
+## Stop rules
+
+- The same call on unchanged files gets the same answer (the server says "same as call #N"): change something first.
+- A failure that comes back after three changes gets a note: read the line it names, or \`watch\` the values, before a fourth try.
+- \`solve\` that gives up twice on the same level: change the level or write the input by hand; do not raise the budget again.
+- \`map\` shows the folder and \`map focus=NAME\` where a name is used, instead of reading every file.
 
 ## Commands
 
@@ -61,6 +76,7 @@ If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the
 node ${cli} check game.kiln
 node ${cli} solve game.kiln --out game.input
 node ${cli} test game.kiln --input game.input --view
+node ${cli} done .
 node ${cli} play game.kiln
 node ${cli} build game.kiln --out dist
 \`\`\`

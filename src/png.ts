@@ -124,3 +124,46 @@ export function encodePng(p: Picture): Buffer {
   header.set([8, 6, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
+
+/** A picture made smaller by a whole factor: each output pixel is the mean of a factor x factor block. */
+export function shrink(p: Picture, factor: number): Picture {
+  if (factor <= 1) return p;
+  const width = Math.max(1, Math.floor(p.width / factor)), height = Math.max(1, Math.floor(p.height / factor));
+  const rgba = new Uint8Array(width * height * 4), n = factor * factor;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    for (let c = 0; c < 4; c++) {
+      let sum = 0;
+      for (let dy = 0; dy < factor; dy++) for (let dx = 0; dx < factor; dx++) sum += p.rgba[((y * factor + dy) * p.width + x * factor + dx) * 4 + c];
+      rgba[(y * width + x) * 4 + c] = Math.round(sum / n);
+    }
+  }
+  return { width, height, rgba };
+}
+
+/** The part of a picture inside a rectangle, clamped to the picture; null when nothing is left. */
+export function crop(p: Picture, x: number, y: number, w: number, h: number): Picture | null {
+  const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+  const x1 = Math.min(p.width, Math.floor(x + w)), y1 = Math.min(p.height, Math.floor(y + h));
+  if (x1 <= x0 || y1 <= y0) return null;
+  const width = x1 - x0, height = y1 - y0, rgba = new Uint8Array(width * height * 4);
+  for (let row = 0; row < height; row++) rgba.set(p.rgba.subarray(((y0 + row) * p.width + x0) * 4, ((y0 + row) * p.width + x1) * 4), row * width * 4);
+  return { width, height, rgba };
+}
+
+/** Where two pictures of the same size differ: the smallest rectangle holding every pixel that
+ *  moved by more than the tolerance, and the share of such pixels. Null box when none moved. */
+export function changedBox(a: Picture, b: Picture, channelTolerance = 8): { box: { x: number; y: number; w: number; h: number } | null; share: number } | null {
+  if (a.width !== b.width || a.height !== b.height) return null;
+  let x0 = a.width, y0 = a.height, x1 = -1, y1 = -1, n = 0;
+  for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
+    const i = (y * a.width + x) * 4;
+    const d = Math.max(Math.abs(a.rgba[i] - b.rgba[i]), Math.abs(a.rgba[i + 1] - b.rgba[i + 1]), Math.abs(a.rgba[i + 2] - b.rgba[i + 2]));
+    if (d <= channelTolerance) continue;
+    n++;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  return { box: x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, share: n / (a.width * a.height) };
+}
