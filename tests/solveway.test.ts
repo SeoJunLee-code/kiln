@@ -1,11 +1,15 @@
 // `solve` knows the way in 3D as in 2D, and reads what the scene says opens a door: a search
 // that the straight line sent to a shut door for tens of thousands of states goes to the key.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { command } from '../src/commands.ts';
 
-async function solved(scene: string): Promise<number> {
-  const s = await command('solve', { scene });
+const physics = existsSync(fileURLToPath(new URL('../backends/rapier/node_modules', import.meta.url))) ? false : 'the rapier backend is not installed (npm ci --prefix backends/rapier)';
+
+async function solved(scene: string, stepTicks?: number): Promise<number> {
+  const s = await command('solve', { scene, stepTicks });
   assert.equal(s.code, 0, s.text);
   const lines = s.text.trimEnd().split('\n');
   const r = await command('test', { scene, input: lines.slice(0, -1).join('\n') + '\n' });
@@ -281,4 +285,80 @@ test('solve: a 3D failure is drawn from above, and a pit under everything does n
   assert.match(r.text, /^furthest attempt, tick \d+, from above:$/m);
   const rows = r.text.split('\n').filter((l) => /^[.#pbg@]+$/.test(l));
   assert.ok(rows.length > 5 && rows.length < 40 && rows.every((l) => l.length < 40), r.text);
+});
+
+// Two bends and edges to fall off. With short holds the search saw only where the ball was, not
+// that a ball rolling at an edge faster than it can brake is as good as over it: it tried every
+// way of falling first, and with holds of 5 ticks gave up after 40 s and 30,314 states. Now a
+// rolled ball is looked up where it would come to rest with the keys held against it.
+// Measured on 2026-11-30: 480 states with holds of 5, 273 with 10, 262 without --step.
+const bends = `world hz=60 gravity=0,20 physics=rapier
+entity f1
+  pos -2 1 -2
+  box 4 1 10
+  solid
+entity f2
+  pos -2 1 -6
+  box 14 1 4
+  solid
+entity f3
+  pos 8 1 -16
+  box 4 1 10
+  solid
+entity f4
+  pos -6 1 -20
+  box 18 1 4
+  solid
+entity w1
+  pos 2 0 -2
+  box 0.5 1 4
+  solid
+entity ball
+  pos -0.4 0.2 6
+  box 0.8 0.8 0.8
+  rigid ball damp=0.4 spin=0.4
+  drive 14 top=7
+entity g1
+  pos 9.5 0.3 -4.5
+  box 0.5 0.5 0.5
+  trigger ball gem despawn-self
+entity g2
+  pos 9.5 0.3 -14
+  box 0.5 0.5 0.5
+  trigger ball gem despawn-self
+entity goal
+  pos -5 0 -19
+  box 2 1 2
+  trigger ball win despawn-other
+entity pit
+  pos -60 8 -60
+  box 120 1 120
+  trigger ball fell
+entity score
+  tally gem 0 1
+expect gone g1 by 1500
+expect gone g2 by 1500
+expect event win by 1800
+expect count fell == 0 at 1800
+`;
+
+test('solve: a rolled ball with short holds is looked up where it would stop, so edges do not swallow the search', { skip: physics, timeout: 120000 }, async () => {
+  const short = await solved(bends, 5);
+  assert.ok(short < 2_500, `holds of 5: states ${short}`);
+  // Before, 2,399.
+  const mid = await solved(bends, 10);
+  assert.ok(mid < 1_500, `holds of 10: states ${mid}`);
+  const own = await solved(bends);
+  assert.ok(own < 1_500, `without --step: states ${own}`);
+});
+
+test('solve: a rolled ball that is not solved is not sent to --step', { skip: physics, timeout: 120000 }, async () => {
+  const cut = track.replace('box 16 1 6', 'box 5 1 6');
+  const chosen = await command('solve', { scene: cut, stepTicks: 5, budget: 2 });
+  assert.equal(chosen.code, 1, chosen.text);
+  assert.doesNotMatch(chosen.text, /coarser/);
+  assert.match(chosen.text, /without --step a rolled ball is tried with holds of 20, 10 and 5 ticks/);
+  const own = await command('solve', { scene: cut, budget: 2 });
+  assert.equal(own.code, 1, own.text);
+  assert.doesNotMatch(own.text, /--step|coarser/);
 });
