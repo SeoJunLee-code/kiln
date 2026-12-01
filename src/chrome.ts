@@ -63,12 +63,14 @@ export interface LaunchOptions {
   window?: { width: number; height: number };
   /** Milliseconds to wait for the browser to start and for each protocol call. */
   timeout?: number;
+  /** Milliseconds to wait for the browser to start and take the connection, when that should differ from `timeout`. */
+  start?: number;
 }
 
 export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   const exe = findChrome();
   if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
-  const timeout = options.timeout ?? 30000;
+  const timeout = options.timeout ?? 30000, start = options.start ?? timeout;
   const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
   const child = spawn(exe, [
     ...(options.window ? [`--window-size=${options.window.width},${options.window.height}`, '--window-position=0,0'] : ['--headless=new']),
@@ -81,22 +83,36 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
+  // A browser that does not come up in time, or that cannot be reached, is stopped here. Left
+  // running it kept this process alive for ever: its pipe and its handle hold the event loop,
+  // and node --test waits for the file to exit (a CI job once sat six hours on it).
+  const abandon = (e: unknown): never => {
+    child.stderr.destroy();
+    child.once('exit', () => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder left behind is harmless */ } });
+    child.kill();
+    setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }, 3000).unref();
+    child.unref();
+    throw e;
+  };
+
   const endpoint = await new Promise<string>((ok, fail) => {
     let seen = '';
-    const timer = setTimeout(() => fail(new Error(`browser did not start in ${timeout}ms: ${seen.slice(-300)}`)), timeout);
+    const timer = setTimeout(() => fail(new Error(`browser did not start in ${start}ms: ${seen.slice(-300)}`)), start);
     child.stderr.on('data', (chunk: Buffer) => {
       seen += chunk.toString('utf8');
       const found = /DevTools listening on (ws:\/\/\S+)/.exec(seen);
       if (found) { clearTimeout(timer); ok(found[1]); }
     });
     child.once('exit', (code) => { clearTimeout(timer); fail(new Error(`browser exited with ${code}: ${seen.slice(-300)}`)); });
-  });
+  }).catch(abandon);
 
+  // The handshake gets the same limit: a browser that printed its address and then stalls answered nothing before.
   const socket = new WebSocket(endpoint);
   await new Promise<void>((ok, fail) => {
-    socket.addEventListener('open', () => ok(), { once: true });
-    socket.addEventListener('error', () => fail(new Error('could not connect to the browser')), { once: true });
-  });
+    const timer = setTimeout(() => fail(new Error(`could not connect to the browser in ${start}ms`)), start);
+    socket.addEventListener('open', () => { clearTimeout(timer); ok(); }, { once: true });
+    socket.addEventListener('error', () => { clearTimeout(timer); fail(new Error('could not connect to the browser')); }, { once: true });
+  }).catch((e) => { socket.close(); return abandon(e); });
 
   let nextId = 1;
   const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void }>();
