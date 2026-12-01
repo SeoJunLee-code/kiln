@@ -115,7 +115,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   }).catch((e) => { socket.close(); return abandon(e); });
 
   let nextId = 1;
-  const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void }>();
+  const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void; session?: string }>();
   const listeners = new Set<(method: string, params: any, session: string | undefined) => void>();
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(String(event.data));
@@ -126,6 +126,13 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       if (message.error) entry.fail(new Error(message.error.message));
       else entry.ok(message.result);
     } else {
+      // Target.closeTarget answers before the page's session is gone, and a call that reaches the
+      // session in between gets no reply at all: it used to wait out the whole limit (chromeload's
+      // first test, 10 s more about one run in eight, most runs on a loaded machine). Calls still
+      // waiting on a session that detaches fail now.
+      if (message.method === 'Target.detachedFromTarget') {
+        for (const [id, entry] of waiting) if (entry.session === message.params.sessionId) { waiting.delete(id); entry.fail(new Error('the page was closed')); }
+      }
       for (const listener of listeners) listener(message.method, message.params, message.sessionId);
     }
   });
@@ -137,6 +144,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       waiting.set(id, {
         ok: (v) => { clearTimeout(timer); ok(v); },
         fail: (e) => { clearTimeout(timer); fail(e); },
+        session: sessionId,
       });
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
@@ -177,19 +185,22 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         await closePage();
         throw e;
       }
+      // A closed page sends nothing: until its session detaches, Chrome would not answer.
+      const call = (method: string, params: object = {}): Promise<any> =>
+        closed ? Promise.reject(new Error(`${method}: the page was closed`)) : send(method, params, sessionId);
       return {
         close: closePage,
         async eval(expression) {
-          const reply = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
+          const reply = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
           if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text);
           return reply.result.value;
         },
         async screenshot() {
-          const { data } = await send('Page.captureScreenshot', { format: 'png' }, sessionId);
+          const { data } = await call('Page.captureScreenshot', { format: 'png' });
           return Buffer.from(data, 'base64');
         },
         errors: () => errors.slice(),
-        send: (method, params = {}) => send(method, params, sessionId),
+        send: call,
       };
     },
     async close() {
