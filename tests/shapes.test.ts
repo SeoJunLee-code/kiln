@@ -22,14 +22,14 @@ const GRAVITY = 'world gravity=0,30\n';
 const num = (v: unknown): number => Number(fmtFx(v as number));
 const near = (got: number, want: number, what: string, within = 0.00002): void => assert.ok(Math.abs(got - want) <= within, `${what}: ${got}, expected ${want}`);
 
-interface Seen { tick: number; x: number; y: number; vx: number; vy: number; grounded: number; events: string[] }
+interface Seen { tick: number; x: number; y: number; vx: number; vy: number; grounded: number; ride: string; events: string[] }
 /** Run a scene tick by tick and say where `name` was after each tick (0 is the scene as written). */
 function watch(text: string, name: string, ticks: number): Seen[] {
   const { world: w } = parseScene(text);
   const id = w.ids.get(name)!, seen: Seen[] = [];
   const look = (t: number, w: World): void => {
     const p = w.get(id, 'pos')!, v = w.get(id, 'vel'), b = w.get(id, 'body');
-    seen.push({ tick: t, x: num(p.x), y: num(p.y), vx: num(v?.x ?? 0), vy: num(v?.y ?? 0), grounded: (b?.grounded as number) ?? 0, events: w.events.map((e) => e.name) });
+    seen.push({ tick: t, x: num(p.x), y: num(p.y), vx: num(v?.x ?? 0), vy: num(v?.y ?? 0), grounded: (b?.grounded as number) ?? 0, ride: (b?.ride as string) ?? '', events: w.events.map((e) => e.name) });
   };
   look(0, w);
   for (let t = 1; t <= ticks; t++) { step(w); look(t, w); }
@@ -149,6 +149,47 @@ test('step: walking off a ledge no higher than step stays on the ground; off a h
   const off = s.filter((x) => x.x >= 12 && x.x < 12.5);
   assert.ok(off.length > 5 && off.every((x) => x.grounded === 0), 'a drop of 0.5 is a fall');
   assert.deepEqual([s[260].y, s[260].grounded], [7.7, 1]);
+});
+
+/** The names a run rode on, in order, each once however many ticks it lasted. */
+const rides = (s: Seen[]): string[] => s.map((x) => x.ride).filter((r, i, all) => r !== all[i - 1]);
+
+test('ride: a body on the ground names what it stands on, a slope as well as a flat top, every tick', () => {
+  const hill = watch(GRAVITY + ent('hero', 1, 7, 1, 1, ['vel 3 0', 'body step=0.25']) + HILL, 'hero', 360).slice(1);
+  assert.ok(hill.every((x) => x.grounded === 1 && x.ride !== ''), `empty at ${hill.find((x) => !x.ride)?.x}`);
+  assert.deepEqual(rides(hill), ['floor', 'up', 'top', 'down', 'floor']);
+  // Halfway up and halfway down, where only the slope is under its feet.
+  assert.equal(hill.find((x) => x.x === 6)!.ride, 'up');
+  assert.equal(hill.find((x) => x.x === 14)!.ride, 'down');
+  // Down a ledge it is snapped to (step), on the tick it goes down as on the next.
+  const ledges = watch(GRAVITY + ent('hero', 1, 5, 1, 1, ['vel 3 0', 'body step=0.25'])
+    + ent('a', 0, 6, 4, 1, ['solid']) + ent('b', 4, 6.2, 4, 1, ['solid']) + ent('c', 8, 6.4, 4, 1, ['solid']), 'hero', 200).slice(1);
+  assert.deepEqual(rides(ledges), ['a', 'b', 'c']);
+  assert.deepEqual([ledges[59].tick, ledges[59].ride, ledges[139].tick, ledges[139].ride], [60, 'b', 140, 'c']);
+});
+
+test('ride: something round names the slope it rolls down or rests on, and the corner it rests on', () => {
+  const rolls = watch(GRAVITY + ent('orb', 0.5, 3, 1, 1, ['round', 'vel', 'body', 'bounce 0']) + DOWNHILL, 'orb', 150);
+  const down = rolls.filter((x) => x.grounded === 1);
+  assert.deepEqual(rides(down), ['down', 'floor']);
+  assert.ok(down.filter((x) => x.ride === 'down').length > 40, 'all the way down the slope');
+  const rests = watch(GRAVITY + ent('orb', 0.5, 3, 1, 1, ['round', 'vel', 'body']) + DOWNHILL, 'orb', 150).filter((x) => x.grounded === 1);
+  assert.deepEqual(rides(rests), ['down']);
+  // Its box is over the block's corner, its circle on it.
+  const corner = watch(GRAVITY + ent('orb', 0.3, 3, 1, 1, ['round', 'vel', 'body']) + ent('block', 1, 6, 4, 1, ['solid']), 'orb', 120).filter((x) => x.grounded === 1);
+  assert.ok(corner.length > 90);
+  assert.deepEqual(rides(corner), ['block']);
+});
+
+test('ride: a body on a slope that moves sideways goes with it', () => {
+  // A wedge going right at 2 a second, its slope up to the right; the hero lands on the slope.
+  const scene = GRAVITY + ent('lift', 0, 6, 4, 2, ['vel 2 0', 'solid', 'poly 0,2,4,0,4,2']) + ent('hero', 1.5, 3, 1, 1, ['vel', 'body']);
+  const hero = watch(scene, 'hero', 120), lift = watch(scene, 'lift', 120);
+  const on = hero.slice(40);
+  assert.ok(on.every((x) => x.ride === 'lift' && x.grounded === 1), `off at tick ${on.find((x) => x.ride !== 'lift')?.tick}`);
+  // Where it stands on the wedge does not change: it is carried, not left behind.
+  near(hero[120].x - lift[120].x, hero[40].x - lift[40].x, 'place on the wedge', 0.00002);
+  assert.ok(lift[120].x - lift[40].x > 2.6, 'the wedge did move');
 });
 
 test('check: K338 for a poly that is not one, not convex or out of its box; K339 for a poly that moves and rigid with bounce; K340 for a body that cannot walk a slope', async () => {

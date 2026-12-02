@@ -6,10 +6,20 @@
 
 담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.
 
-- [ ] **opus** · `tests/round.test.ts` · 2026-12-02 Fable 세션이 넘김 · 제안 없음 · 이유: **`npm test`가 이 한 개로 실패한다.** 108행(`round: it is a line of the scene and of the guide`)이 핵심 안내문에서 `^round  -- `를 찾는데, `round`는 이제 `guide shapes`에 있다(11-30 Opus 줄대로 `world.ts`에서 주제를 줬다). `command('guide', { topic: 'shapes' })`의 글에서 찾도록 바꾼다(그 글에 `round  -- `로 시작하는 줄이 있다). 같이 `tests/m1.test.ts`의 `waiting` 한 줄과 그 위 주석 두 줄을 지운다(이제 늘 거짓).
-- [ ] **opus** · `tests/shapes.test.ts` · 2026-12-02 Fable 세션이 넘김 · 제안 없음 · 이유: `ride` 시험이 없다(`src/sim.ts`의 `landed`). 이 세션에서 잰 값(고치기 전 → 뒤). `HILL`을 `step=0.25`, `vel 3 0`으로 걷기: x 3.05~6.95 `''` → `up`(x 7.95까지), x 12.05~16 `''` → `down`(x 12~15.95), 착지한 뒤 빈 틱 0. 0.2 턱 셋(`a` 0,6 / `b` 4,6.2 / `c` 8,6.4, 영웅 1,5): 턱을 내려간 틱(60, 140)에 `''` → `b`, `c`. `DOWNHILL`의 공(`round`, `bounce 0`): 틱 24~69 `''` → `down`. `bounce` 없는 공: `''` → `down`. 상자 모서리에 얹힌 원(`orb` 0.3,3 / `block` 1,6 4x1): `''` → `block`. 옆으로 가는 쐐기(`lift` 0,6 4x2 `vel 2 0` `solid` `poly 0,2,4,0,4,2`, 그 위 `hero` 1.5,3 `vel` `body`): 틱 40~120에 `ride`가 `lift`인 틱 0 → 81, 쐐기 위에서 밀린 거리 2.6667 → 0.
+(지금 비어 있다. 2026-12-02 Opus 세션이 #20의 Opus 줄 둘을 처리했다.)
 
-## 2026-12-02 클라우드 세션: Fable 대기열 둘 (가장 최근. 먼저 읽을 것)
+## 2026-12-02 클라우드 세션: #20의 Opus 줄 둘 (가장 최근. 먼저 읽을 것)
+
+사용자 지시: "Handoff에 opus 할 일 진행". `main`의 대기열에는 Opus 줄이 없었고, 열린 PR #20(`claude/nifty-curie-8z8e8a`, Fable)의 대기열에 Opus 줄 둘이 있었다. 둘 다 #20의 엔진 변경 위에서만 성립해 브랜치 `claude/eager-hypatia-lmphgu`를 #20 위에서 시작했다: **#20이 먼저 합쳐져야 한다.** 시험만 고쳤다(엔진 불변, `hashes --check` 일치). `npm test` 338개 중 통과 336·건너뜀 2·실패 0(#20 단독으로는 실패 1).
+
+1. **`tests/round.test.ts`**: `round  -- ` 줄은 `guide shapes`에서 찾고, 핵심 안내문에는 `shapes: … round` 줄이 있는지 본다. **`tests/m1.test.ts`**: `waiting` 예외와 그 위 주석 두 줄을 지웠다.
+2. **`tests/shapes.test.ts`의 `ride` 시험 셋**(Fable이 적은 값을 탐침으로 다시 재어 같음을 확인): 경사 언덕을 걷는 동안 매 틱 `ride`가 비지 않고 `floor → up → top → down → floor`, x=6은 `up`·x=14는 `down`; 0.2 턱을 snap down한 틱 60·140에 `b`·`c`; `bounce 0` 공은 경사에서 `down` 뒤 `floor`, `bounce` 없는 공은 `down`, 모서리에 얹힌 원은 `block`; 옆으로 가는 쐐기 위의 영웅은 틱 40~120 내내 `lift`이고 쐐기 위 자리가 그대로(쐐기는 2.67 움직임). **`main` 엔진으로 돌려 셋 다 실패를 확인했다**(첫 빈 자리 x=3.05, 쐐기에서 틱 40에 벗어남).
+
+- **#18과 겹침(사용자·Fable이 정할 것)**: 열린 #18(`claude/confident-ptolemy-9t81pi`, Fable 12-01)도 같은 Fable 줄 둘(주제 `shapes`에 구성요소, 경사 위 `ride`)을 처리했고 같은 엔진 파일과 이 시험 파일들을 고친다. #18의 `round`·`m1` 시험 수정은 이 브랜치와 효과가 같다. 새 `ride` 시험 셋은 #18 엔진에서도 통과한다(쐐기 위 자리 0.56668로 일정). 둘 중 나중에 합치는 쪽이 충돌을 푼다.
+- **남은 것(Opus)**: #19 절의 "남은 것(Opus)"(봉인 명세 측정과 H3 레시피 끈 대조 실행은 비용이 들어 사용자 승인 뒤, H1 1회차의 `K310` 경고는 재현 못 함), #18의 새 그림 넷(`ferry`, `alley`, `ramp3d` 둘) 기준을 CI 산출물에서 넣기(#18 브랜치에서).
+- **훅 오탐 2번**: 읽기만 하는 명령과 이 절을 쓰던 셸 heredoc이 Fable 경로와 `>`를 한 글에 담아 막혔다. 들어간 줄과 제안 파일을 지웠다.
+
+## 2026-12-02 클라우드 세션: Fable 대기열 둘 (그 앞)
 
 사용자 지시: "HANDOFF.md 맨 위 모델 작업 대기열의 fable 줄 전부 해결". 둘 다 했다. 브랜치 `claude/nifty-curie-8z8e8a`. 예제의 해시는 하나도 바뀌지 않았다(`hashes --check` 일치). **`npm test` 335개 중 통과 332·건너뜀 2·실패 1**: 실패는 `tests/round.test.ts`의 한 줄이고 Opus 파일이라 대기열 첫 줄로 넘겼다(그 줄을 고치면 통과한다). 그리는 것은 고치지 않아 `images`는 돌리지 않았다. 이 세션은 Fable이라 Fable 파일과 담당 없는 파일만 고쳤다.
 
@@ -187,7 +197,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 
 0. **에이전트 비용 실측(사용자 승인 필요)**: `node scripts/agentrun.ts --spec H3.md --out ../runs --repeat 3 --engine 고정사본`(H3·H1 각 3회, 약 $4~6, `--dry`로 먼저 확인). 기준선은 `proof/compare/REMEASURE.md`. 끝나면 `node scripts/ledger.ts report`와 `docs/COST-2026-12-01.ko.md` "결과"를 갱신하고, 효과가 없는 기법은 되돌릴지 정한다.
 1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), 봉인 명세 6개를 받아들일지와 측정 예산, `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것, 라이선스, Ultra 기준 기계.
-2. **모델**: 맨 위 "모델 작업 대기열"(지금은 Opus 줄 둘: 실패하는 `round` 시험 한 줄과 `waiting` 지우기, `ride` 시험). Fable 몫: 움직이는 `poly`(이동체·밀리는 상자로서는 상자로 간다. 위로 가는 것은 body를 들어 올리지 못한다: 맨 위 절), 비스듬한 벽 따라 미끄러지기, 마찰, 3D의 원·다각형 그리기, 3D 경사. ~~Fable 대기열 둘(`guide shapes`에 구성요소와 설명 복구, 경사 위의 `ride`)~~ 2026-12-02에 끝(맨 위 절). ~~원 구르기·튀기, 다각형 → 캐릭터 경사·snap down → 10만 `fall` 병목과 `drift` 재측정~~, ~~Opus 줄 다섯~~ 2026-11-30에 끝(`docs/history/HANDOFF-2026-11.md`의 11-30 두 절). 담당 모델은 "작업 규칙"의 분담을 따른다.
+2. **모델**: 맨 위 "모델 작업 대기열"(지금 비어 있다. ~~Opus 줄 둘: `round` 시험과 `waiting`, `ride` 시험~~ 12-02에 끝, 맨 위 절). Fable 몫: 움직이는 `poly`(이동체·밀리는 상자로서는 상자로 간다. 위로 가는 것은 body를 들어 올리지 못한다: 맨 위 절), 비스듬한 벽 따라 미끄러지기, 마찰, 3D의 원·다각형 그리기, 3D 경사. ~~Fable 대기열 둘(`guide shapes`에 구성요소와 설명 복구, 경사 위의 `ride`)~~ 2026-12-02에 끝(맨 위 절). ~~원 구르기·튀기, 다각형 → 캐릭터 경사·snap down → 10만 `fall` 병목과 `drift` 재측정~~, ~~Opus 줄 다섯~~ 2026-11-30에 끝(`docs/history/HANDOFF-2026-11.md`의 11-30 두 절). 담당 모델은 "작업 규칙"의 분담을 따른다.
 3. **그 뒤**: 봉인 명세 측정, 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계(`docs/history/HANDOFF-2026-11.md`의 11-29·11-30 절), `docs/PARITY.md`의 남은 행.
 
 CI: `demo`의 Pages 배포 오류는 `--failed` 재실행이 아니라 `gh workflow run demo`로 새로 돌린다. `spikes`에서 Windows 소프트웨어 WebGPU 조합은 2026-11-30에 뺐다(`spikes/RESULTS.md`의 알려진 실패).

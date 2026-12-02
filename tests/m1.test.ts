@@ -231,10 +231,7 @@ test('guide: the core and its topics cover every component and command, and each
     const t = await command('guide', { topic });
     assert.equal(t.code, 0);
     assert.ok(t.text.length < 2500, `guide ${topic} is ${t.text.length} characters`);
-    // shapes is written before its components join it: round, poly and bounce are in the core
-    // until world.ts names the topic (queued in HANDOFF.md). Then this holds for it as for any other.
-    const waiting = topic === 'shapes' && !registry.get('poly')?.topic;
-    if (topic !== 'script' && topic !== 'net' && !waiting) assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
+    if (topic !== 'script' && topic !== 'net') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
