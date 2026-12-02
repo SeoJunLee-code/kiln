@@ -326,14 +326,20 @@ function main(raw) {
   const bad = owned.filter(([, g]) => !model.toLowerCase().includes(g));
   if (!bad.length) return;
   const lines = bad.map(([rel, g]) => `  ${rel} -> ${g} (${routes[g].why})`);
+  // 2026-12-02 rule: delegate to a subagent of the owning model (Agent tool, effort high).
+  // The queue entry is only the fallback for when no agent can run.
+  const who = [...new Set(bad.map(([, g]) => g))].join(' or ');
+  let proposal = '';
   let queued = '';
   try {
-    const p = enqueue(input, bad, model);
-    queued = `The change was queued for that model in HANDOFF.md ("${QUEUE.slice(3)}"), with the call saved at ${p}. ` +
-      `Fill in that line's "이유:" with one sentence on what you meant to change and why, then carry on with other work.\n`;
+    proposal = enqueue(input, bad, model);
   } catch (e) {
-    queued = `Queuing it in HANDOFF.md failed (${e.message}); write the request there yourself.\n`;
+    queued = `Saving the call failed (${e.message}).\n`;
   }
+  queued += `Delegate this change: start an Agent subagent with model: ${who} and effort: high, give it the change in words` +
+    `${proposal ? ` and the saved call at ${proposal}` : ''}, and let it make the edit. Its own transcript is the one the hook reads, so it passes. ` +
+    `Afterwards delete the queue line and the proposal file in HANDOFF.md ("${QUEUE.slice(3)}"). ` +
+    `If no agent can run, leave the line there for the owning model and carry on with other work.\n`;
   process.stderr.write(
     `Kiln model routing: this session is running ${model || 'an unknown model'}, and these files belong to another model:\n` +
     `${lines.join('\n')}\n${queued}Routes: .claude/model-routes.json\n`,
