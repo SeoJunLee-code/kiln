@@ -29,27 +29,27 @@ const f = (name: string, type: FieldType, def?: number | string): Field => ({ na
 
 defineComponent('pos', 'corner with the smallest x, y, z',
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx', 0)]);
-defineComponent('vel', 'units/second', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)]);
-defineComponent('box', 'size on x, y, (3D) z; for collision and triggers', [f('w', 'fx'), f('h', 'fx'), f('d', 'fx', 65536)]);
-defineComponent('solid', 'blocks what has pos+vel+box');
-defineComponent('push', 'on a solid: movers shove it (one at a time; not on y under gravity)');
-defineComponent('round', 'outline: the circle in its box, for blocking, triggers, reach; x and y only');
-defineComponent('poly', 'outline: convex polygon, corners x,y from pos (0,2,4,0,4,2: a ramp)', [f('pts', 'str')]);
-defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)]);
+defineComponent('vel', 'velocity in units/second', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)]);
+defineComponent('box', 'axis-aligned size on x, y and (3D) z; for collision and triggers', [f('w', 'fx'), f('h', 'fx'), f('d', 'fx', 65536)]);
+defineComponent('solid', 'blocks entities that have pos+vel+box');
+defineComponent('push', 'on a solid: movers shove it instead of stopping (one at a time; not along y under gravity)');
+defineComponent('round', 'its outline is the circle inside its box: for blocking, triggers and reach; x and y only', [], 'shapes');
+defineComponent('poly', 'outline: convex polygon, corners x,y from pos (0,2,4,0,4,2: a ramp)', [f('pts', 'str')], 'shapes');
+defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
 defineComponent('body', 'gets gravity; rides what it stands on. step=H: climbs ledges and slopes up to H. Engine-set: grounded, ride',
   [f('grounded', 'int', 0), f('ride', 'str', ''), f('step', 'fx', 0)]);
-defineComponent('ctrl', 'keys move it. jump=0: 4-way (under gravity it only walks). jump>0: up jumps when grounded. plane=xz (3D): up/down walk along z, `a` jumps. player: whose keys',
+defineComponent('ctrl', 'input-driven. jump=0: 4-way (a body under gravity only walks). jump>0: platformer, up jumps when grounded. plane=xz (3D): up/down walk along z, `a` jumps. player: whose keys',
   [f('speed', 'fx'), f('jump', 'fx', 0), f('plane', 'str', 'xy'), f('player', 'int', 1)]);
 defineComponent('pace', 'walks to and fro on axis (x, y, z), min to max, at speed; needs vel',
   [f('axis', 'str'), f('min', 'fx'), f('max', 'fx'), f('speed', 'fx')]);
 defineComponent('nav', 'walks to `to` (name or #tag) around solids. Needs vel and box (guide nav)',
   [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0)], 'nav', ['world', 'standard']);
-defineComponent('tag', 'group; refer to it as #name', [f('name', 'str')]);
-defineComponent('trigger', 'emits event when target (name or #tag) first overlaps. action: none, despawn-self, despawn-other, despawn:REF, load:FILE (event load; the scene ends, FILE opens); join with +',
+defineComponent('tag', 'group label; refer to it as #name', [f('name', 'str')]);
+defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF (name or #tag), load:FILE (event load; the scene ends and FILE opens); join with +',
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
-defineComponent('tiles', 'cells at pos. solid: chars that block. spawn: CHAR:PREFAB (o:coin,@:hero). paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows along z), depth: wall height',
+defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
-defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS. image (2D): svg/png by the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
+defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image (2D): svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
   [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')]);
 defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision ignores it',
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');

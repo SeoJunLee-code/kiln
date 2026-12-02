@@ -372,6 +372,21 @@ function halt(id: number, to: number, way: number, cur: number[], size: number[]
   return t;
 }
 
+/**
+ * What a mover that came down to `to`, short of `free`, rests on: of the entities in `hits`,
+ * the one that alone in its way would have stopped it there (the lowest id of several). Its
+ * top is at the mover's feet, or, for a slope, a circle or a corner under something round,
+ * its outline is. `ride` is the answer so far.
+ */
+function landed(id: number, cur: number[], size: number[], free: number, to: number, hits: Block[], ride: number): number {
+  const shaped = rounds || polys;
+  for (let n = 0; n < hits.length; n++) {
+    const r = hits[n];
+    if (r[6] >= 0 && (ride < 0 || r[6] < ride) && (shaped ? halt(id, free, 1, cur, size, 1, r) : r[1] - size[1]) === to) ride = r[6];
+  }
+  return ride;
+}
+
 // What this tick's sweeps go through: the world, its solids and its maps.
 const now = {} as { w: World; index: SolidIndex; maps: number[] };
 
@@ -604,8 +619,8 @@ export function step(w: World, script?: InputScript): void {
         else v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
         if (a === 1 && d[a] > 0) {
           grounded = 1;
-          // What it landed on: the entity whose top it now rests on (lowest id if several).
-          for (let n = 0, r = hits[0]; n < hits.length; r = hits[++n]) if (r[6] >= 0 && r[1] - size[1] === to && (ride < 0 || r[6] < ride)) ride = r[6];
+          // What it landed on: a flat top, a slope, a circle.
+          ride = landed(id, cur, size, free, to, hits, ride);
           if (under >= 0 && (ride < 0 || under < ride)) ride = under;
         }
       }
@@ -614,7 +629,7 @@ export function step(w: World, script?: InputScript): void {
     // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
     if (body && body.step && body.grounded && !grounded && w.gy > 0 && d[1] >= 0) {
       const far = (cur[1] + (body.step as number)) | 0, down = reach(id, cur, size, 1, far, 1);
-      if (down < far) { cur[1] = down; grounded = 1; v.y = 0; }
+      if (down < far) { ride = landed(id, cur, size, far, down, SHOVE_HITS.list, -1); cur[1] = down; grounded = 1; v.y = 0; }
     }
     p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
     if (body) {
