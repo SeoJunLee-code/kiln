@@ -260,13 +260,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       return full === base || !full.startsWith(base + sep) ? null : full;
     };
     let wrote = 0, edited = 0, bad = 0;
-    const touched: string[] = [];
     for (const f of a.files ?? []) {
       const full = typeof f?.path === 'string' && typeof f.content === 'string' ? inside(f.path) : null;
       if (!full) { out.push(`E K006 apply: '${f?.path}' is not a path inside the game folder with content`); bad++; continue; }
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, f.content);
-      touched.push(full);
       wrote++;
     }
     for (const e of a.edits ?? []) {
@@ -275,12 +273,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const now = readFileSync(full, 'utf8'), n = e.old ? now.split(e.old).length - 1 : 0;
       if (n !== 1) { out.push(`E K007 apply: edit of '${e.path}' ${n ? `matches ${n} places` : 'matches nothing'} (hint: ${n ? 'give more of the surrounding text in old' : 'old must be the exact text now in the file; write the whole file with files instead'})`); bad++; continue; }
       writeFileSync(full, now.replace(e.old, () => e.new));
-      touched.push(full);
       edited++;
     }
     out.push(`wrote ${wrote} file${wrote === 1 ? '' : 's'}${edited ? `, edited ${edited}` : ''}`);
     // file left out, no scenes here, and everything written went into one folder that has scenes:
     // that folder is the game (H1 2026-12-02: two applies to game/ checked '.' and failed).
+    const touched = [...(a.files ?? []), ...(a.edits ?? [])].map((x) => (typeof x?.path === 'string' ? inside(x.path) : null)).filter((x): x is string => !!x);
     const tops = [...new Set(touched.map((f) => relative(base, f).split(sep)[0]))];
     if (a.file === undefined && tops.length === 1 && touched.every((f) => f !== join(base, tops[0])) && !readdirSync(base).some((f) => f.endsWith('.kiln'))
       && readdirSync(join(base, tops[0])).some((f) => f.endsWith('.kiln'))) {
