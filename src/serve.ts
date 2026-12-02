@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, resolve, sep } from 'node:path';
@@ -37,6 +37,8 @@ export function earlier(before: string, sceneFile: string): { scene: string; rea
  *   /engine/...  files under the kiln folder (src/, web/)
  *   /game/...    files next to the scene (the scene itself and its scripts)
  *   /input       the input script given with --input, if any
+ *   POST /save   {scene, base, text}: the panel's changes written into a scene of the game
+ *                (web/inspect.ts), if the file still holds `base`
  * With `before` (a scene file, or a git revision of this one):
  *   /compare     the two side by side (web/compare.html)
  *   /before/...  the same pages and files as above, for the game as it was
@@ -68,8 +70,33 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
     send(res, 200, TYPES[ext] ?? 'text/plain', data);
   };
 
+  // The panel's changes, written into the scene. Only this server's own page may do it: a page
+  // of any other site could post here too, and the browser says whose page it is (Origin).
+  // The page sends the text it read beside the new one, so a file changed since is not overwritten.
+  const save = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): void => {
+    const port = (server.address() as import('node:net').AddressInfo).port, ours = [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
+    if (!ours.includes(String(req.headers.origin)) || !ours.includes(`http://${req.headers.host}`) || !/^application\/json/.test(String(req.headers['content-type']))) {
+      return send(res, 403, 'text/plain', 'E K006 save: only the page this server opened may write a scene');
+    }
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (c: string) => { body += c; if (body.length > 4 << 20) req.destroy(); });
+    req.on('end', () => {
+      let m: { scene?: unknown; base?: unknown; text?: unknown };
+      try { m = JSON.parse(body); } catch { return send(res, 400, 'text/plain', 'E K006 save: not JSON'); }
+      if (typeof m.scene !== 'string' || !scenes.includes(m.scene) || typeof m.base !== 'string' || typeof m.text !== 'string') {
+        return send(res, 400, 'text/plain', `E K006 save: '${String(m.scene)}' is not a scene of this game, or base or text is missing`);
+      }
+      const file = resolve(gameDir, m.scene);
+      if (here(m.scene)?.toString('utf8') !== m.base) return send(res, 409, 'text/plain', `E K006 save: ${m.scene} has changed since this page read it (hint: reload the page and make the change again)`);
+      writeFileSync(file, m.text);
+      send(res, 200, 'text/plain', `saved ${m.scene}`);
+    });
+  };
+
   const server = createServer((req, res) => {
     let path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    if (req.method === 'POST') return path === '/save' ? save(req, res) : send(res, 404, 'text/plain', 'not found');
     if (old && path === '/compare') return file(res, ROOT, 'web/compare.html');
     if (old && path.startsWith('/before/')) {
       path = path.slice(7);

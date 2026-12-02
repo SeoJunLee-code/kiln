@@ -1,0 +1,42 @@
+# 3D physics: the gem is on a ledge too high to jump to. Push the crate against
+# the ledge and use it as a step.
+world hz=60 gravity=0,30 physics=rapier
+
+entity hero
+  pos 1 -1 2
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 9 xz
+  eye 0 -8 9
+  sprite @ dodgerblue
+
+entity floor
+  pos 0 0 0
+  box 14 1 5
+  solid
+entity back
+  pos 0 -2 -0.5
+  box 14 2 0.5
+  solid
+entity front
+  pos 0 -2 5
+  box 14 2 0.5
+  solid
+entity ledge
+  pos 10 -2.2 0
+  box 4 2.2 5
+  solid
+
+entity crate
+  pos 4 -1.2 1.9
+  box 1.2 1.2 1.2
+  rigid friction=0.2
+
+entity gem
+  pos 12 -3 2.2
+  box 0.6 0.6 0.6
+  trigger hero gem despawn-self
+  sprite * gold
+
+expect gone gem by 1200

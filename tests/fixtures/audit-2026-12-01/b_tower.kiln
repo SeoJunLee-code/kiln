@@ -1,0 +1,51 @@
+# 3D: gem on top of a tower right next to the hero. The only way up is a stair
+# that starts far away (behind the hero): step1 -> step2 -> step3 -> tower.
+world hz=60 gravity=0,30
+
+entity hero
+  pos 5 -1 5
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 5 10 xz
+  eye 0 -8 9
+  sprite @ dodgerblue
+
+entity floor
+  pos 0 0 0
+  box 16 1 16
+  solid
+entity tower
+  pos 7 -4.8 4
+  box 3 4.8 3
+  solid
+entity step1
+  pos 0 -1.2 12
+  box 3 1.2 3
+  solid
+entity step2
+  pos 4 -2.4 12
+  box 3 2.4 3
+  solid
+entity step3
+  pos 8 -3.6 12
+  box 3 3.6 3
+  solid
+entity bridge
+  pos 8 -3.6 7
+  box 1 0.3 5
+  solid
+
+entity gem
+  pos 8.2 -5.5 5.2
+  box 0.6 0.6 0.6
+  trigger hero gem despawn-self
+  sprite * gold
+
+entity pit
+  pos -4 6 -4
+  box 30 1 30
+  trigger hero fell
+
+expect gone gem by 1500
+expect never hero pit

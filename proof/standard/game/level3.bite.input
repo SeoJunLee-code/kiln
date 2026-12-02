@@ -1,0 +1,8 @@
+# The wolf finds the hero after the first gem; a bite costs a life and starts the level again.
+0 down down
+90 down up
+expect event caught by 400
+expect at 400 lives.tally.n == 2
+expect at 400 found.tally.n == 0
+expect at 400 hero.pos.z == 2.6
+expect at 400 gem_b.pos.z == 10.7

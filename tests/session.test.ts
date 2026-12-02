@@ -50,6 +50,22 @@ test('session: warnings already reported are counted, not repeated; paths in the
   assert.match(rel.text, /^FAIL a\.kiln:4 reach a b by 9/m);
 });
 
+test('session: a warning said before is said again beside an error in the same file, where it may be the cause', () => {
+  const s = new Session();
+  const w = "W K128 rules.ts:32 'hb' holds 'box', which has no field 'x' (hint: its fields: w h d)";
+  const e = "E K124 rules.ts:36 script failed while running: Cannot set properties of undefined (setting 'x')";
+  s.answer(1, null, { text: `${w}\n${e}\ncheck fail errors=1\n`, code: 2 });
+  const again = s.answer(2, null, { text: `${w}\nW K310 a.kiln 'x' has 'sprite' but no 'box'\n${e}\ncheck fail errors=1\n`, code: 2 });
+  assert.match(again.text, /^W K128 rules\.ts:32 /m);
+  // Not when the error is elsewhere, nor when nothing failed.
+  s.answer(3, null, { text: 'W K310 a.kiln one\nok\n', code: 0 });
+  const other = s.answer(4, null, { text: `W K310 a.kiln one\n${w}\nE K124 other.ts:3 boom\nfail\n`, code: 2 });
+  assert.doesNotMatch(other.text, /^W K310 a\.kiln one$/m);
+  assert.doesNotMatch(other.text, /^W K128 /m);
+  const passing = s.answer(5, null, { text: `${w}\nok\n`, code: 0 });
+  assert.doesNotMatch(passing.text, /^W K128 /m);
+});
+
 test('session: the same question on unchanged files gets the earlier answer, short ones whole, long ones cut to what failed', () => {
   const s = new Session();
   s.answer(1, 'k1', { text: '0 right down\nok solved tick=9 states=3\n', code: 0 });
@@ -226,6 +242,18 @@ test('apply solve=true: scenes with goals and no input are solved and the input 
   assert.match(readFileSync(join(dir, 'maze.input'), 'utf8'), /^0 /);
   const again = await command('apply', { file: dir, files: [], solve: true });
   assert.doesNotMatch(again.text, /^solve /m, 'a scene with an input is left alone');
+});
+
+test('apply solve=true: the scenes share one budget, and those left when it is spent are said, not solved', async () => {
+  const dir = folder();
+  // The coin sits inside a solid, so solve searches until its time is up.
+  const stuck = 'world hz=60\nentity hero\n  pos 0 0\n  vel\n  box 1 1\n  body\n  ctrl 3\nentity cage\n  pos 40 40\n  box 1 1\n  solid\n' +
+    'entity coin\n  pos 40 40\n  box 1 1\n  trigger hero coin despawn-self\nexpect gone coin by 6000\n';
+  const t = Date.now();
+  const r = await command('apply', { file: dir, files: [{ path: 'a.kiln', content: stuck }, { path: 'b.kiln', content: stuck }], solve: true, budget: 3, test: false });
+  assert.ok(Date.now() - t < 6000, `${Date.now() - t} ms`);
+  assert.match(r.text, /^solve a\.kiln /m);
+  assert.match(r.text, /^solve b\.kiln skipped: the 3 s apply gives solve are used up \(solve it alone with cmd=solve\)$/m);
 });
 
 test('guide recipes: the examples listed by what they use; one recipe is its scene and scripts', async () => {

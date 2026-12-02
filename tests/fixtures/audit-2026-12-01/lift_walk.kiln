@@ -1,0 +1,16 @@
+# A hero stands on a lift that rises; walking right on it.
+world hz=60 gravity=0,30
+
+entity hero
+  pos 3 3 0
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 10 xz
+
+entity lift
+  pos 0 4 0
+  box 8 0.5 4
+  solid
+  vel
+  pace y -2 4 2
