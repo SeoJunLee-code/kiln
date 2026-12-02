@@ -51,6 +51,8 @@ export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, c
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
+/** The box solids that moved this tick: pos, box, vel, one after another. */
+const DRIFTS: Comp[] = [];
 BODY.also = ['vel'];
 MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
@@ -563,11 +565,13 @@ export function step(w: World, script?: InputScript): void {
   if (w.physics) physicsSync(w);
   // What is solid and moves goes first, through anything. The rest then meet it where this tick
   // leaves it: what it carries, or comes up under, is not left inside it.
+  let drifts = 0;
   for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
-    const p = w.get(id, 'pos')!, v = w.get(id, 'vel')!;
+    const p = w.get(id, 'pos')!, v = w.get(id, 'vel')!, b = w.get(id, 'box');
     for (let a = 0; a < 3; a++) if (v[P[a]]) p[P[a]] = ((p[P[a]] as number) + tickShare(v[P[a]] as number, k, w.hz)) | 0;
+    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) { DRIFTS[drifts++] = p; DRIFTS[drifts++] = b; DRIFTS[drifts++] = v; }
   }
   const index = solidIndex(w, find(w, SOLID));
   const maps = find(w, MAPS);
@@ -609,6 +613,18 @@ export function step(w: World, script?: InputScript): void {
         d[2] += tickShare(pv.z as number, k, w.hz);
         const py = lifts && pv.y ? tickShare(pv.y as number, k, w.hz) : 0;
         if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
+      }
+    }
+    // What a moving solid came into this tick goes ahead of it, as far as there is room.
+    for (let m = 0; m < drifts; m += 3) {
+      const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+      for (let a = 0; a < 3; a++) {
+        const by = sv[P[a]] ? tickShare(sv[P[a]] as number, k, w.hz) : 0, way = Math.sign(by), from = sp[P[a]] as number;
+        const deep = way > 0 ? from + (sb[S[a]] as number) - cur[a] : cur[a] + size[a] - from;
+        if (!way || deep <= 0 || deep > way * by) continue;
+        let in3 = true;
+        for (let c = 0; c < 3; c++) in3 &&= cur[c] < (sp[P[c]] as number) + (sb[S[c]] as number) && (sp[P[c]] as number) < cur[c] + size[c];
+        if (in3) cur[a] = reach(id, cur, size, a, cur[a] + way * deep, way * deep);
       }
     }
     let grounded = 0, ride = -1;
