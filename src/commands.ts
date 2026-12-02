@@ -44,6 +44,17 @@ export function gamePath(base: string, p: string): string {
   return resolve(base, p);
 }
 
+/** For a folder with no scenes: the folders right inside it that have some, as a hint (an agent that left out file= means ./game). */
+function scenesBelow(dir: string): string {
+  let below: string[] = [];
+  try {
+    below = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+      .filter((d) => { try { return readdirSync(join(dir, d.name)).some((f) => f.endsWith('.kiln')); } catch { return false; } })
+      .map((d) => relative(process.cwd(), join(dir, d.name)).split(sep).join('/') || d.name).sort();
+  } catch { /* not a folder we can read: no hint */ }
+  return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
+}
+
 export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map'];
 
 export interface CmdArgs {
@@ -149,7 +160,7 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
-  if (!names.length) return { text: `E K001 no .kiln files in ${dir}\nfail done\n`, code: 2 };
+  if (!names.length) return { text: `E K001 no .kiln files in ${dir}${scenesBelow(dir)}\nfail done\n`, code: 2 };
   const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
   const item = (name: string, ok: boolean, say: string, detail: string[] = []): void => void items.push({ name, ok, say, detail: ok ? [] : detail.slice(0, 12) });
   const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
@@ -211,7 +222,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if ((cmd === 'test' || cmd === 'check') && a.file && a.scene === undefined && existsSync(a.file) && statSync(a.file).isDirectory()) {
     const all = readdirSync(a.file).sort();
     const scenes = all.filter((f) => f.endsWith('.kiln'));
-    if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}`), done(2);
+    if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}${scenesBelow(a.file!)}`), done(2);
     let worst = 0, passed = 0, edition = 0, runs = 0, cases = 0;
     for (const f of scenes) {
       const stem = f.replace(/\.kiln$/, '');
