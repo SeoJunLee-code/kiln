@@ -117,9 +117,12 @@ export function view(w: World, plane: 'xy' | 'xz' = 'xy', maxW = 100, maxH = 50)
   // Draw order: solids, then static things, then movers, so the things that move stay visible.
   // Seen from above, height decides first: whatever is higher (smaller y) covers what is below.
   const layer = (id: number): number => (w.has(id, 'solid') ? 0 : w.has(id, 'vel') ? 2 : 1);
-  // Seen from above, a solid that lies under the feet of whatever moves is ground, not a wall.
-  const walkers = plane === 'xz' ? items.filter((id) => w.has(id, 'vel') && !w.has(id, 'solid')) : [];
-  const feet = walkers.length ? Math.max(...walkers.map((id) => (w.get(id, 'pos')!.y as number) + (w.get(id, 'box')!.h as number))) : Infinity;
+  // Seen from above, a solid that lies under the feet of whoever the keys move is ground, not a
+  // wall (of whatever moves, where no one is steered). A sixteenth of a unit is let pass: a rigid
+  // body at rest sits a hair inside the floor, and that must not turn the floor into a wall.
+  const moved = plane === 'xz' ? items.filter((id) => w.has(id, 'vel') && !w.has(id, 'solid')) : [];
+  const steered = moved.filter((id) => w.has(id, 'ctrl') || w.has(id, 'drive')), walkers = steered.length ? steered : moved;
+  const feet = walkers.length ? Math.max(...walkers.map((id) => (w.get(id, 'pos')!.y as number) + (w.get(id, 'box')!.h as number))) - (ONE >> 4) : Infinity;
   const height = (id: number): number => (plane === 'xz' ? -(w.get(id, 'pos')!.y as number) : 0);
   const order = [...items].sort((a, b) => (plane === 'xz' ? height(a) - height(b) || layer(a) - layer(b) : layer(a) - layer(b)) || a - b);
   const paint = (ids: number[]): void => {
