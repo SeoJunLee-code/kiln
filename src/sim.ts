@@ -51,7 +51,7 @@ export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, c
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 BODY.also = ['vel'];
-MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body'];
+MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
 export const TIMER = ask('timer'), WHEN = ask('when');
 
@@ -125,10 +125,16 @@ function pairKey(a: string, b: string): string {
 /** Filled in by round.ts when a game that has something `round` or a `poly` loads it. */
 export const round: {
   meets?: (w: World, a: number, b: number) => boolean;
-  /** `pts`: the corners of what is in the way, when it is a `poly`. */
-  stop?: (to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, rr: boolean, pts?: string) => number;
-  /** Turn a round mover's speed along what the last stop met: `keep` of it comes back, unless it met it slower than `rest`. */
-  turn?: (v: Comp, a: number, keep: number, rest: number) => void;
+  /** Where the mover `id`, going `way` along `a` towards `to`, stops for `r`: by the outlines the two have. */
+  stop?: (id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block) => number;
+  /** After a stop along `a`. True when it has turned the speed of something round with `bounce` (`bn`) along what it met: `rest` as in step. */
+  turn?: (id: number, v: Comp, a: number, bn: Comp | undefined, rest: number) => boolean;
+  /** After that: where a mover the keys walk ends up on `a`, having gone on along a slanted side (`cur` moves across). */
+  slide?: (id: number, cur: number[], size: number[], a: number, to: number, free: number) => number;
+  /** Makes `r`, the box of solid `id` in the index, the box its outline fills when it stands turned. */
+  grow?: (w: World, id: number, r: Block) => void;
+  /** 3D view: the mesh of the outline of `id`, by name; handed to the renderer when `asked` does not have it yet. */
+  mesh?: (w: World, id: number, asked: Set<string>, to: { addMesh(name: string, obj: string): void }) => string | undefined;
 } = {};
 
 /**
@@ -181,6 +187,15 @@ const cellKey = (cx: number, cy: number): number => (cx << 16) | (cy & 0xffff);
 
 const empty = (list: number[]): void => trim(list, 0);
 
+/** Fills `r` with the box of solid `s` as the index holds it: its own, or the one its outline fills when it stands turned. */
+function boxOf(w: World, s: number, r: Block): Block {
+  const p = w.get(s, 'pos')!, b = w.get(s, 'box')!;
+  r[0] = p.x as number; r[1] = p.y as number; r[2] = p.z as number; r[3] = b.w as number; r[4] = b.h as number; r[5] = b.d as number; r[6] = s;
+  round.grow?.(w, s, r);
+  return r;
+}
+const BOX_NOW: Block = [0, 0, 0, 0, 0, 0, 0];
+
 export function buildIndex(w: World, solids: number[], into?: SolidIndex): SolidIndex {
   const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], seen: new Int32Array(Math.max(16, solids.length)), query: 0 };
   const { ids, box, cells, crate } = index;
@@ -189,9 +204,7 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex): Solid
   cells.forEach(empty);
   let bigs = 0;
   for (let i = 0; i < solids.length; i++) {
-    const s = solids[i], sp = w.get(s, 'pos')!, sb = w.get(s, 'box')!;
-    const r = box[i] ?? (box[i] = [0, 0, 0, 0, 0, 0, 0]);
-    r[0] = sp.x as number; r[1] = sp.y as number; r[2] = sp.z as number; r[3] = sb.w as number; r[4] = sb.h as number; r[5] = sb.d as number; r[6] = s;
+    const s = solids[i], r = boxOf(w, s, box[i] ?? (box[i] = [0, 0, 0, 0, 0, 0, 0]));
     ids[i] = s;
     crate[i] = w.has(s, 'push');
     const x0 = r[0] >> CELL_SHIFT, x1 = (r[0] + r[3] - 1) >> CELL_SHIFT, y0 = r[1] >> CELL_SHIFT, y1 = (r[1] + r[4] - 1) >> CELL_SHIFT;
@@ -225,9 +238,9 @@ function solidIndex(w: World, solids: number[]): SolidIndex {
     let i = 0;
     for (; i < solids.length; i++) {
       const s = solids[i], r = old.box[i];
-      if (old.ids[i] !== s) break;
-      const p = w.get(s, 'pos')!, b = w.get(s, 'box')!;
-      if (r[0] !== p.x || r[1] !== p.y || r[2] !== p.z || r[3] !== b.w || r[4] !== b.h || r[5] !== b.d || old.crate[i] !== w.has(s, 'push')) break;
+      if (old.ids[i] !== s || old.crate[i] !== w.has(s, 'push')) break;
+      const t = boxOf(w, s, BOX_NOW);
+      if (r[0] !== t[0] || r[1] !== t[1] || r[2] !== t[2] || r[3] !== t[3] || r[4] !== t[4] || r[5] !== t[5]) break;
     }
     if (i === solids.length) {
       // `seen` holds query numbers; start them over long before they stop fitting.
@@ -315,7 +328,7 @@ const SHOVE_AT = [0, 0, 0], SHOVE_SIZE = [0, 0, 0], SHOVE_LO = [0, 0, 0], SHOVE_
 function shove(w: World, crate: Block, a: number, want: number): number {
   const from = crate[a];
   for (let i = 0; i < 3; i++) { SHOVE_AT[i] = crate[i]; SHOVE_SIZE[i] = crate[i + 3]; }
-  let to = reach(crate[6], SHOVE_AT, SHOVE_SIZE, a, (from + want) | 0, want, true);
+  let to = reach(crate[6], SHOVE_AT, SHOVE_SIZE, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
     const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want);
     if (hit) to = from + hit.go;
@@ -359,24 +372,29 @@ const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as strin
 const stopped = (to: number, way: number, size: number, a: number, r: Block): number =>
   way > 0 ? Math.min(to, r[a] - size) : Math.max(to, r[a] + r[a + 3]);
 
-// Outlines that are not boxes, if the scene has any: most have none and pay nothing for them.
-let rounds: Map<number, Comp> | undefined, polys: Map<number, Comp> | undefined;
-/** Whether the stop that last cut a move short was against such an outline. */
-let bent = false;
+// Whether the scene has outlines that are not boxes: most have none and pay nothing for them.
+let shaped = false;
 
 /** `stopped`, by the outlines the two have: the mover `id` going `way` along `a`, and `r` in its way. */
-function halt(id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
-  const mr = !!rounds && rounds.has(id), rr = !!rounds && rounds.has(r[6]), pts = polys && (polys.get(r[6])?.pts as string | undefined);
-  const shaped = a < 2 && (mr || rr || !!pts), t = shaped ? round.stop!(to, way, cur, size, a, r, mr, rr, pts) : stopped(to, way, size[a], a, r);
-  if (t !== to) bent = shaped;
-  return t;
+const halt = (id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number =>
+  shaped ? round.stop!(id, to, way, cur, size, a, r) : stopped(to, way, size[a], a, r);
+
+/** Of `hits`, the entity a fall from `cur` towards `far` comes to rest on at `to` (the lowest id if several), or -1. */
+function onto(id: number, cur: number[], size: number[], far: number, to: number, hits: Block[]): number {
+  let ride = -1;
+  for (let n = 0; n < hits.length; n++) {
+    const r = hits[n];
+    // Among boxes that is the one whose top it rests on; an outline has to be asked where it stops the fall.
+    if (r[6] >= 0 && (ride < 0 || r[6] < ride) && (shaped ? round.stop!(id, far, 1, cur, size, 1, r) : r[1] - size[1]) === to) ride = r[6];
+  }
+  return ride;
 }
 
 // What this tick's sweeps go through: the world, its solids and its maps.
-const now = {} as { w: World; index: SolidIndex; maps: number[] };
+export const now = {} as { w: World; index: SolidIndex; maps: number[] };
 
 /** Where a move of `cur` along `on` towards `to` ends, among what is solid. `boxed`: whatever the mover's outline, it goes as its box. */
-function reach(id: number, cur: number[], size: number[], on: number, to: number, way: number, boxed?: boolean): number {
+export function reach(id: number, cur: number[], size: number[], on: number, to: number, way: number, boxed?: boolean): number {
   swept(cur, size, on, to, SHOVE_LO, SHOVE_HI);
   const hits = blockers(now.w, id, now.index, now.maps, SHOVE_LO, SHOVE_HI, SHOVE_HITS);
   for (let n = 0; n < hits.length; n++) to = boxed ? stopped(to, way, size[on], on, hits[n]) : halt(id, to, way, cur, size, on, hits[n]);
@@ -529,11 +547,9 @@ export function step(w: World, script?: InputScript): void {
   const index = solidIndex(w, find(w, SOLID));
   const maps = find(w, MAPS);
   now.w = w; now.index = index; now.maps = maps;
-  rounds = w.comps.get('round')?.size ? w.comps.get('round') : undefined;
-  polys = w.comps.get('poly')?.size ? w.comps.get('poly') : undefined;
-  if ((rounds || polys) && !round.stop) throw missing("'round' or 'poly'");
-  const bounces = w.comps.get('bounce'), shaped = rounds || polys;
-  bent = false;
+  shaped = !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
+  if (shaped && !round.stop) throw missing("'round' or 'poly'");
+  const bounces = w.comps.get('bounce');
   if (w.physics) physicsSync(w);
   let rode = '', pv: Comp | undefined;
   for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
@@ -576,15 +592,15 @@ export function step(w: World, script?: InputScript): void {
       for (let i = 0; i < hits.length; i++) {
         const r = hits[i];
         if (!(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
-        else to = shaped ? halt(id, to, d[a], cur, size, a, r) : stopped(to, d[a], size[a], a, r);
+        else to = shaped ? round.stop!(id, to, d[a], cur, size, a, r) : stopped(to, d[a], size[a], a, r);
       }
       if (crates) {
         let near = crates[0];
         for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (d[a] > 0 ? r[a] < near[a] : r[a] > near[a]) near = r;
-        const contact = d[a] > 0 ? near[a] - size[a] : near[a] + near[a + 3];
-        // `to` is where the mover would end up without crates; anything past the contact point is the shove.
-        if (d[a] > 0 ? to > contact : to < contact) to = contact + shove(w, near, a, to - contact);
-        for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (r !== near) to = stopped(to, d[a], size[a], a, r);
+        // `to` is where the mover would end up without crates; anything past where it touches the nearest is the shove.
+        const contact = halt(id, to, d[a], cur, size, a, near);
+        if (contact !== to) to = contact + shove(w, near, a, to - contact);
+        for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (r !== near) to = halt(id, to, d[a], cur, size, a, r);
       }
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
       // backend knows exactly, so it is asked how far this box can go before touching one.
@@ -600,21 +616,27 @@ export function step(w: World, script?: InputScript): void {
         const bn = bounces && bounces.get(id), keep = bn ? (bn.keep as number) : 0, was = v[P[a]] as number;
         // Slower than gravity makes it in two ticks, it has come to rest.
         const rest = (2 * Math.abs(a ? (a === 1 ? w.gy : w.gz) : w.gx)) / w.hz;
-        if (bn && bent && rounds && rounds.has(id) && !crates && under < 0) round.turn!(v, a, keep, rest);
-        else v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
+        if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest))) v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
         if (a === 1 && d[a] > 0) {
           grounded = 1;
-          // What it landed on: the entity whose top it now rests on (lowest id if several).
-          for (let n = 0, r = hits[0]; n < hits.length; r = hits[++n]) if (r[6] >= 0 && r[1] - size[1] === to && (ride < 0 || r[6] < ride)) ride = r[6];
+          // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
+          ride = onto(id, cur, size, free, to, hits);
           if (under >= 0 && (ride < 0 || under < ride)) ride = under;
         }
+        if (shaped) to = round.slide!(id, cur, size, a, to, free);
       }
       cur[a] = to;
     }
     // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
     if (body && body.step && body.grounded && !grounded && w.gy > 0 && d[1] >= 0) {
       const far = (cur[1] + (body.step as number)) | 0, down = reach(id, cur, size, 1, far, 1);
-      if (down < far) { cur[1] = down; grounded = 1; v.y = 0; }
+      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list); cur[1] = down; grounded = 1; v.y = 0; }
+    }
+    // Friction takes so much of its speed a second: from a body under gravity only on the ground.
+    const fr = of[5][n];
+    if (fr && (grounded || !body || !(w.gx | w.gy | w.gz))) {
+      const x = v.x as number, y = v.y as number, z = v.z as number, l = isqrt(x * x + y * y + z * z), m = Math.max(0, l - tickShare(fr.k as number, k, w.hz));
+      if (l) for (let a = 0; a < 3; a++) v[P[a]] = (((v[P[a]] as number) * m) / l) | 0;
     }
     p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
     if (body) {
@@ -659,7 +681,7 @@ export function step(w: World, script?: InputScript): void {
       const o = others[m];
       const op = w.get(o, 'pos'), ob = w.get(o, 'box');
       if (o === t || !op || !ob) continue;
-      const touching = overlap(tp, tb, op, ob) && (!(rounds || polys) || meets(w, t, o));
+      const touching = overlap(tp, tb, op, ob) && (!shaped || meets(w, t, o));
       if (!touching && !w.overlaps.size) continue;
       const key = pairKey(w.names[t]!, w.names[o]!);
       if (!touching) { w.overlaps.delete(key); continue; }

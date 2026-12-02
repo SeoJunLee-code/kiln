@@ -105,5 +105,7 @@ test('round: check says when the box is not square, and only games with somethin
 
 test('round: it is a line of the scene and of the guide', async () => {
   assert.ok(parseScene(ent('a', 0, 0, 1, 1, ['round'])).world.has(0, 'round'));
-  assert.match((await command('guide', {})).text, /^round {2}-- /m);
+  // With poly, bounce and friction it is a topic of its own: the core guide names it, `guide shapes` explains it.
+  assert.match((await command('guide', {})).text, /^shapes: round /m);
+  assert.match((await command('guide', { topic: 'shapes' })).text, /^round {2}-- /m);
 });

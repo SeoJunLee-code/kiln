@@ -205,12 +205,17 @@ export class Session {
     for (const [at, where] of also) out[at] += ` (the same in ${where.length} more: ${where.slice(0, 5).join(', ')}${where.length > 5 ? ', ...' : ''})`;
     lines = out;
 
-    // Warnings this session has reported already: counted, not repeated.
+    // Warnings this session has reported already: counted, not repeated. Except a warning about a
+    // file an error of this same answer names: it may be the cause, and hidden it was not read
+    // (H1 2026-12-02: K128 on rules.ts folded away under eight answers failing at rules.ts:36).
     const fresh: string[] = [];
     let old = 0, oldAt = -1;
+    const fileOf = (s: string): string[] => [...s.matchAll(/(\S+\.(?:kiln|ts|js|input)):\d+/g)].map((m) => m[1]);
+    const erring = new Set(lines.flatMap((l) => (parts(l).rest.startsWith('E K') ? fileOf(parts(l).rest) : [])));
     for (const l of lines) {
       const { rest } = parts(l);
-      if (rest.startsWith('W K') && this.warned.has(rest)) { if (oldAt < 0) oldAt = fresh.length; old++; continue; }
+      const near = rest.startsWith('W K') && fileOf(rest).some((f) => erring.has(f));
+      if (rest.startsWith('W K') && this.warned.has(rest) && !near) { if (oldAt < 0) oldAt = fresh.length; old++; continue; }
       if (rest.startsWith('W K')) this.warned.add(rest);
       fresh.push(l);
     }

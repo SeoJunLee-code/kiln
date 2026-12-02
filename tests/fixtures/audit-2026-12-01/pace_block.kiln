@@ -1,0 +1,27 @@
+# Two patrollers pace on x between 1 and 9. A wall stands at x=5..6 in each one's way.
+# `east` starts heading right (+x) and meets the wall moving right;
+# `west` starts at max, heads left (-x) and meets the wall moving left.
+world hz=60 gravity=0,30
+
+entity floor
+  pos 0 0 0
+  box 12 1 6
+  solid
+entity wall
+  pos 5 -2 0
+  box 1 2 6
+  solid
+
+entity east
+  pos 1 -0.8 1
+  box 0.8 0.8 0.8
+  vel
+  body
+  pace x 1 9 2
+
+entity west
+  pos 9 -0.8 4
+  box 0.8 0.8 0.8
+  vel
+  body
+  pace x 1 9 2

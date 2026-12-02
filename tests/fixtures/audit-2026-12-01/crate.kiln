@@ -1,0 +1,19 @@
+# Push a rigid crate along +x, then jump onto it.
+world hz=60 gravity=0,30 physics=rapier
+
+entity hero
+  pos 1 -1 1.1
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 10 xz
+
+entity floor
+  pos -10 0 -10
+  box 30 1 30
+  solid
+
+entity crate
+  pos 3 -1 1
+  box 1 1 1
+  rigid

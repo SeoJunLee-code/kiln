@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { sidecars } from './build.ts';
 import { launch } from './chrome.ts';
 import type { Browser, Page } from './chrome.ts';
 import { changedBox, crop, decodePng, encodePng, shrink, summarize } from './png.ts';
@@ -42,6 +43,34 @@ export interface Look {
   hash: string;
   /** Console errors and exceptions from the page. */
   errors: string[];
+  /** For a model looked at alone: what the reader left out of it. */
+  notes?: string[];
+  /** Set when the scene loads another before the tick asked for: what was drawn instead. */
+  ended?: string;
+}
+
+const MODEL = /\.(gltf|glb)$/i;
+
+/**
+ * A model alone, as a scene: in a folder of its own with the files the model names, fitted
+ * to a box whose largest side is 2, seen from the front, above and to the right, playing its
+ * first animation if it has one (the tick says when).
+ */
+export async function modelScene(modelFile: string): Promise<{ scene: string; notes: string[]; drop: () => void }> {
+  const { loadGltf } = await import('../web/gltf.ts');
+  const name = basename(modelFile), from = dirname(modelFile), data = readFileSync(modelFile);
+  const model = await loadGltf(new Uint8Array(data), async (uri) => new Uint8Array(readFileSync(join(from, uri))));
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-model-'));
+  writeFileSync(join(dir, name), data);
+  for (const f of sidecars(name, data).files) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    copyFileSync(join(from, f), join(dir, f));
+  }
+  const k = 2 / Math.max(...model.size, 1e-9), side = model.size.map((x) => Math.max(0.05, +(x * k).toFixed(3)));
+  // A clip name with a space cannot be written in a scene line: such a model is shown still.
+  const first = model.clips[0]?.name, clip = first && !/\s/.test(first) ? `\n  clip ${first}` : '';
+  writeFileSync(join(dir, 'model.kiln'), `world hz=60\nentity model\n  pos 0 0 0\n  box ${side.join(' ')}\n  eye 2.6 -2 5 fov=40\n  sprite mesh=${name}${clip}\n`);
+  return { scene: join(dir, 'model.kiln'), notes: model.warnings, drop: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 export interface Player {
@@ -90,12 +119,26 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
  * This is how an agent sees what a person would see.
  */
 export async function look(sceneFile: string, options: LookOptions = {}): Promise<Look> {
+  if (MODEL.test(sceneFile)) {
+    const m = await modelScene(sceneFile);
+    try { return { ...await look(m.scene, options), notes: m.notes }; } finally { m.drop(); }
+  }
+  // The player page steps on past a load: (it is the page that opens the next scene), so the
+  // tick is first run headless: a scene that ends sooner is drawn where it ends, and said so.
+  let tick = options.tick ?? 0, ended: string | undefined;
+  if (tick > 0 || options.inputFile) {
+    const { command } = await import('./commands.ts');
+    const r = await command('run', { file: sceneFile, inputFile: options.inputFile, ticks: tick });
+    if (r.code === 2) throw new Error(r.text.split('\n')[0]);
+    const m = / tick=(\d+) .*load=(\S+)/.exec(r.text.trimEnd().split('\n').at(-1) ?? '');
+    if (m && +m[1] < tick) { ended = `the scene ends at tick ${m[1]} (load ${m[2]}): drawn there, not at tick ${tick}`; tick = +m[1]; }
+  }
   const player = await openPlayer(sceneFile, options);
   try {
     const shot = await player.page.eval<{ renderer: string; png: string; tick: number; hash: string }>(
-      `(async () => { const hash = kiln.runTo(${options.tick ?? 0}); const s = await kiln.shot(); return { ...s, tick: kiln.world.tick, hash }; })()`);
+      `(async () => { const hash = kiln.runTo(${tick}); const s = await kiln.shot(); return { ...s, tick: kiln.world.tick, hash }; })()`);
     const png = Buffer.from(shot.png.slice(shot.png.indexOf(',') + 1), 'base64');
-    return { png, picture: decodePng(png), renderer: shot.renderer, tick: shot.tick, hash: shot.hash, errors: player.page.errors() };
+    return { png, picture: decodePng(png), renderer: shot.renderer, tick: shot.tick, hash: shot.hash, errors: player.page.errors(), ...(ended ? { ended } : {}) };
   } finally {
     await player.close();
   }
@@ -108,6 +151,8 @@ export function describe(sceneFile: string, seen: Look): string {
   lines.push(s.box
     ? `drawn ${(s.drawn * 100).toFixed(1)}% of the frame, ${s.colors} colors, inside x=${s.box.x0}..${s.box.x1} y=${s.box.y0}..${s.box.y1}`
     : 'W K401 the frame is one flat color: nothing was drawn (hint: check the camera or eye, and that entities have pos and box)');
+  for (const note of seen.notes ?? []) lines.push(`W K315 ${basename(sceneFile)}: ${note}`);
+  if (seen.ended) lines.push(`W K403 ${seen.ended}`);
   for (const error of seen.errors.slice(0, 5)) lines.push(`W K402 page error: ${error.split('\n')[0]}`);
   return lines.join('\n') + '\n';
 }
@@ -120,7 +165,7 @@ export async function lookCommand(sceneFile: string, out: string | undefined, op
   } catch (e) {
     return { text: `E K400 look failed: ${(e as Error).message.split('\n')[0]}\n`, code: 2 };
   }
-  const file = resolve(out ?? `${basename(sceneFile).replace(/\.kiln$/, '')}.png`);
+  const file = resolve(out ?? `${basename(sceneFile).replace(/\.(kiln|gltf|glb)$/i, '')}.png`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, seen.png);
   return { text: `${describe(sceneFile, seen)}image ${out ?? basename(file)} bytes=${seen.png.length}\n`, code: 0 };
@@ -149,11 +194,14 @@ export async function lookAnswer(a: Record<string, unknown>, call: number, seen:
   // Scene text is drawn from a file of its own, outside the game: a use or an image path in it finds nothing.
   const dir = typeof a.file === 'string' ? undefined : mkdtempSync(join(tmpdir(), 'kiln-look-'));
   const file = dir ? join(dir, 'scene.kiln') : a.file as string;
+  // An input given as text is played the same way: from a file of its own.
+  const inputDir = typeof a.input === 'string' && a.input_file === undefined ? mkdtempSync(join(tmpdir(), 'kiln-look-input-')) : undefined;
   try {
     if (dir) writeFileSync(file, a.scene as string);
-    const shot = await look(file, { tick: a.ticks as number | undefined, inputFile: a.input_file as string | undefined });
+    if (inputDir) writeFileSync(join(inputDir, 'input'), a.input as string);
+    const shot = await look(file, { tick: a.ticks as number | undefined, inputFile: inputDir ? join(inputDir, 'input') : a.input_file as string | undefined });
     const frame = shot.picture, size = `${frame.width}x${frame.height}`;
-    const at = dir ? undefined : `${resolve(file)}\0${String(a.input_file ?? '')}`;
+    const at = dir ? undefined : `${resolve(file)}\0${String(a.input_file ?? '')}\0${inputDir ? String(a.input) : ''}`;
     const before = at ? seen.get(at) : undefined;
     if (at) seen.set(at, { picture: frame, call, tick: shot.tick });
     let sent = frame, said: string;
@@ -188,5 +236,6 @@ export async function lookAnswer(a: Record<string, unknown>, call: number, seen:
     return { text: `E K400 look failed: ${(e as Error).message.split('\n')[0]}\n`, code: 2 };
   } finally {
     if (dir) rmSync(dir, { recursive: true, force: true });
+    if (inputDir) rmSync(inputDir, { recursive: true, force: true });
   }
 }

@@ -1,0 +1,12 @@
+# Out of lives. Enter starts the game again from level 1 with three lives and no gems.
+world hz=60
+entity title
+  pin center 0 -1.5
+  label Game_over color=#ff6b6b
+entity again
+  pin center 0 1
+  box 5 1.2
+  sprite color=#2c3e50
+  label Enter:_play_again
+  button again load:level1.kiln key=enter
+expect event again by 10

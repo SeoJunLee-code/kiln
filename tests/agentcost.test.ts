@@ -125,3 +125,21 @@ test('agent cost: --tune counts scene changes that only touch numbers and the te
     use('2', 'Read', { file_path: 'a.kiln' }), use('3', 'mcp__kiln__kiln', { cmd: 'test' })].join('\n');
   assert.deepEqual(tune(cut), { changes: 1, numeric: 1, pairs: 0, streaks: 0, streakTurns: 0 });
 });
+
+test('agent cost: a person stepping in is counted, the prompt and tool answers are not', () => {
+  const said = (content: unknown, extra: Record<string, unknown> = {}): string => line({ type: 'user', message: { content }, ...extra });
+  const log = [
+    said('Read SPEC.md and build the game.'),
+    use('1', 'mcp__kiln__kiln', { cmd: 'guide' }),
+    result('1', [{ type: 'text', text: 'KILN GUIDE\n' }]),
+    said([{ type: 'text', text: '<system-reminder>the harness speaking</system-reminder>' }]),
+    said('note', { isMeta: true }),
+    said([{ type: 'text', text: 'The camera is behind a wall, move it.' }]),
+    said([{ type: 'text', text: '[Request interrupted by user]' }]),
+    line({ type: 'result', subtype: 'success', num_turns: 3, duration_ms: 1000, total_cost_usd: 0.01, usage: {} }),
+  ].join('\n');
+  const c = cost(log);
+  assert.equal(c.interventions, 2);
+  assert.match(report(c), /person stepped in +2/);
+  assert.equal(cost(use('1', 'mcp__kiln__kiln', { cmd: 'guide' })).interventions, 0);
+});

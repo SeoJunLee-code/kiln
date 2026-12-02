@@ -18,19 +18,23 @@ entity ramp              a slope up to the right, 4 across and 2 high
   box 4 2
   poly 0,2,4,0,4,2
   solid
-Only a solid or a trigger is met as its polygon. A poly that moves into things (vel, push,
-rigid) goes as its box; for a mover with another outline there is round.
+A poly is the outline of whatever has it: a solid, a trigger, a mover (vel), a crate (push).
+A solid poly that moves (pace) carries the body that stands on it; body ride names it.
+poly turned: a solid box is met as its rot turns it (not quat, not a trigger). In 3D
+rot 20 axis=x makes a ramp along z, axis=y a slanted wall.
 Walking a slope: body step=0.25 climbs slopes and ledges that rise up to that much in a
 tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
-Without step a slope stops a body like a wall.
+Without step a slope stops a body like a wall. Where gravity does not pull along it, a mover
+the keys walk (ctrl) goes on along a slanted wall; something round, round a corner too.
 bounce 0.7 gives a mover back 0.7 of its speed off whatever stops it; bounce alone, all of it.
 A box comes back along the axis it hit. Something round leaves at the true angle of the
 corner, circle or slope it met. Under gravity it stays down once it lands slower than two
 ticks of gravity would make it. round + bounce 0 rolls: off corners and circles, and down a
-slope, faster every tick. Nothing slows it on the flat: there is no friction.
-A rigid body bounces by its own rigid bounce= (guide physics).
-check warns when a poly is not convex or leaves its box (K338), when it moves (K339), and
-when a body without step meets a slope (K340). The 3D view draws both outlines as boxes.`,
+slope, faster every tick; friction 6 takes 6 a second off it, to rest where that is enough.
+A rigid body bounces and is slowed by its own rigid bounce= friction= (guide physics).
+check warns of a poly that is not convex or leaves its box (K338), of poly, bounce or
+friction on a rigid (K339), and of a body without step at a slope (K340). The 3D view
+draws round as a disc through the box and a poly as a prism.`,
   },
   physics: {
     about: 'bodies that fall, tumble, collide',
@@ -287,7 +291,7 @@ test   run and judge the expects (--input FILE). A folder: each scene with NAME.
        scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
-       --budget S (60), then the furthest attempt
+       --budget S (60); --input FILE: go on from it
 schema components only
 look   picture of the view: --tick N --input FILE. MCP detail=low (default; then
        only what changed) | full | x,y,w,h | text (no browser)
@@ -297,14 +301,16 @@ apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}]
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through: one verdict
 map    scenes, scripts, what uses what; --focus NAME: where a name is used
+fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
+--set "120 ball vel y=-3" (test/run): change values at a tick; --save keeps them
 
 OUTPUT
 ok ... / fail ...        last line of every command
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...)   all errors at once; fix all, rerun
-W CODE file message (hint: ...)   check: it runs, but part of it does nothing
+W CODE file message (hint: ...)   check, fuzz: it runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects that say what "working" means; fix what it reports.

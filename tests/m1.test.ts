@@ -231,10 +231,7 @@ test('guide: the core and its topics cover every component and command, and each
     const t = await command('guide', { topic });
     assert.equal(t.code, 0);
     assert.ok(t.text.length < 2500, `guide ${topic} is ${t.text.length} characters`);
-    // shapes is written before its components join it: round, poly and bounce are in the core
-    // until world.ts names the topic (queued in HANDOFF.md). Then this holds for it as for any other.
-    const waiting = topic === 'shapes' && !registry.get('poly')?.topic;
-    if (topic !== 'script' && topic !== 'net' && !waiting) assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
+    if (topic !== 'script' && topic !== 'net') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
@@ -243,12 +240,14 @@ test('guide: the core and its topics cover every component and command, and each
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
   // 6,000 since `round` (a shape of the core list, the same day).
-  assert.ok(g.length < 6000, `core guide is ${g.length} characters`);
+  // 6,150 since --set/--save and fuzz (2026-11-30): change a value at a tick and go on (what
+  // agents did with failing expects), and a command line for random keys; other lines were cut to fit.
+  assert.ok(g.length < 6150, `core guide is ${g.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('A prefab spawned once'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(g.length < 6000, `guide is ${g.length} characters`);
+  assert.ok(g.length < 6150, `guide is ${g.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {

@@ -1,0 +1,27 @@
+# glTF files other tools wrote
+
+Eighteen models from Khronos's [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets)
+(`Models/NAME/`, the `main` branch, fetched 2026-11-30). Each one's `metadata.json` gives
+**CC0-1.0** as its only licence; models that also carry CC-BY or a trademark notice were left
+out. The files are byte for byte as published. `tests/gltfsamples.test.ts` reads them.
+
+| File | Variant | Bytes | What it tries |
+|---|---|---|---|
+| `Triangle.gltf` | glTF-Embedded | 1,122 | one triangle, buffer as a data URI |
+| `TriangleWithoutIndices.gltf` | glTF-Embedded | 804 | the same with no index list |
+| `SimpleMeshes.gltf` | glTF-Embedded | 1,489 | one mesh used by two nodes |
+| `SimpleMaterial.gltf` | glTF-Embedded | 1,333 | metallic-roughness factors |
+| `SimpleTexture.gltf` | glTF-Embedded | 6,044 | an inline PNG, mirrored wrapping |
+| `SimpleSkin.gltf` | glTF-Embedded | 3,566 | a skin and its animation |
+| `SimpleMorph.gltf` | glTF-Embedded | 3,000 | morph targets (not supported: a warning) |
+| `AnimatedTriangle.gltf` | glTF-Embedded | 2,182 | a turning node |
+| `MultipleScenes.gltf` | glTF-Embedded | 2,075 | two scenes; `scene` names the second |
+| `Cameras.gltf` | glTF-Embedded | 1,691 | cameras in the file (Kiln's `eye` decides the view) |
+| `MeshPrimitiveModes.gltf` | glTF-Embedded | 4,374 | points, lines, strips, fans |
+| `BoxVertexColors.glb` | glTF-Binary | 1,924 | vertex colours (not supported: a warning) |
+| `InterpolationTest.glb` | glTF-Binary | 7,952 | step, linear and cubic keys |
+| `TextureCoordinateTest.glb` | glTF-Binary | 14,232 | which way texture coordinates run |
+| `TextureEncodingTest.glb` | glTF-Binary | 21,612 | eight textures, two wrap modes |
+| `TextureLinearInterpolationTest.glb` | glTF-Binary | 13,468 | emissive textures, a masked material |
+| `AnimatedMorphCube.glb` | glTF-Binary | 6,752 | morph animation (not supported: a warning) |
+| `Unicode❤♻Test.glb` | glTF-Binary | 5,488 | a file name that is not ASCII |
