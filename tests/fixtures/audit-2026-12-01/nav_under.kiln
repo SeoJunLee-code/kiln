@@ -1,0 +1,30 @@
+# The hero stands on a high platform, 4 units above the floor. The wolf walks under it
+# and "bites" the hero through the platform.
+world hz=60 gravity=0,30
+
+entity floor
+  pos 0 0 0
+  box 10 1 10
+  solid
+
+entity shelf
+  pos 5 -4 3
+  box 4 0.5 4
+  solid
+
+entity hero
+  pos 6.6 -5 4.6
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 10 xz
+
+entity wolf
+  pos 1 -0.8 1
+  box 0.8 0.8 0.8
+  vel
+  body
+  nav hero 3 0.5 plane=xz event=bitten
+
+expect never wolf hero
+expect count bitten == 0 at 600

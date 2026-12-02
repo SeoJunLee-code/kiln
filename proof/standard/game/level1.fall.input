@@ -1,0 +1,7 @@
+# Walking off the start costs a life and puts the hero back where the level began.
+0 down down
+30 down up
+expect event fell by 200
+expect at 200 lives.tally.n == 2
+expect at 200 hero.pos.z == 1
+expect at 200 hero.body.grounded == 1

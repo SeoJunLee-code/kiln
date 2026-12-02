@@ -11,7 +11,8 @@ const HELP = `kiln <command> [scene] [options]
                          and once more for each NAME.CASE.input (an input with its own expect lines)
   solve SCENE            search for an input script that meets the scene's reach/gone/event expects
                          (--step N ticks per key choice, --max-states N, --budget SECONDS (default 60),
-                         --out FILE saves the input; a search that runs out reports its furthest attempt)
+                         --out FILE saves the input; a search that runs out reports its furthest attempt;
+                         --input FILE goes on from where that input leaves the game)
   fuzz SCENE             play it with random keys from a seed (--runs N, default 100; --seed S, default 1;
                          --ticks N; --budget SECONDS): says scripts that throw, entities that leave the
                          level, never lines some input breaks, and a game that is not the same twice;

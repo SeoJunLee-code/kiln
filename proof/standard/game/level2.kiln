@@ -1,0 +1,117 @@
+# Sky Garden, level 2: ride the moving platform over the gap, then push the crate against
+# the wall of the high ledge and climb it. The ledge is higher than a jump reaches.
+world hz=60 gravity=0,30 physics=rapier
+use ./hero.ts
+
+entity hero
+  pos -0.4 -1.6 1
+  box 0.8 1.6 0.8
+  vel
+  body step=0.35
+  ctrl 5 11 xz
+  eye 0 -4.5 7
+  rot 0 axis=y
+  face
+  sprite @ white mesh=hero.glb
+  clip idle
+
+entity start
+  pos -3 0 -3
+  box 6 1 6
+  solid
+  sprite color=#5b8c51
+entity lift
+  pos -1.5 0 -6
+  box 3 0.5 3
+  solid
+  vel
+  pace z -14 -6 2.5
+  sprite color=#b07d3c
+entity far
+  pos -3 0 -21
+  box 7 1 6
+  solid
+  sprite color=#6d9a5f
+entity ledge
+  pos -3 -2.6 -27
+  box 7 3.6 6
+  solid
+  sprite color=#86b476
+
+entity crate
+  pos 1.6 -1 -17.5
+  box 1 1 1
+  rigid density=0.6
+  sprite mesh=crate.glb
+
+entity gem_a
+  pos 2.2 -0.9 -1.8
+  box 0.6 0.7 0.6
+  tag gem
+  trigger hero gem despawn-self
+  rot 0 spin=120 axis=y
+  sprite * gold mesh=gem.obj
+entity gem_b
+  pos -0.3 -1.6 -10
+  box 0.6 0.7 0.6
+  tag gem
+  trigger hero gem despawn-self
+  rot 0 spin=120 axis=y
+  sprite * gold mesh=gem.obj
+entity gem_c
+  pos -2.4 -0.9 -15.8
+  box 0.6 0.7 0.6
+  tag gem
+  trigger hero gem despawn-self
+  rot 0 spin=120 axis=y
+  sprite * gold mesh=gem.obj
+entity gem_d
+  pos -1.8 -3.5 -24
+  box 0.6 0.7 0.6
+  tag gem
+  trigger hero gem despawn-self
+  rot 0 spin=120 axis=y
+  sprite * gold mesh=gem.obj
+
+entity exit
+  pos 2.2 -4.2 -25.5
+  box 1.2 1.6 1.2
+  trigger hero next load:level3.kiln
+  light #7fd4ff range=4
+  sprite E #7fd4ff mesh=spire.obj
+entity gate
+  pos 2 -4.6 -25.7
+  box 1.6 2 1.6
+  solid
+  sprite color=#c0392b
+
+entity found
+  tally gem hit=4 then=open
+entity opener
+  when open despawn:gate
+
+entity pit
+  pos -40 8 -60
+  box 80 1 80
+  trigger hero fell
+entity lives
+  pin top-right -0.3 0.3
+  label Lives_%
+  tally fell 3 -1 then=dead
+  keep tally
+entity score
+  pin top-left 0.3 0.3
+  label Gems_%
+  tally gem
+  keep tally
+entity name
+  pin top 0 0.3
+  label Level_2
+entity again
+  when fell reset:all
+entity over
+  when dead load:gameover.kiln
+
+expect gone #gem by 2400
+expect event next by 2400
+expect count fell == 0 at 2400

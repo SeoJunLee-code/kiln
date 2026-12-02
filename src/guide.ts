@@ -291,7 +291,7 @@ test   run and judge the expects (--input FILE). A folder: each scene with NAME.
        scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
-       --budget S (60), then the furthest attempt
+       --budget S (60); --input FILE: go on from it
 schema components only
 look   picture of the view: --tick N --input FILE. MCP detail=low (default; then
        only what changed) | full | x,y,w,h | text (no browser)

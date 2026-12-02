@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checksFor, firstScene, isJudged, parseChecks, scanArchive, tally } from '../scripts/judge.ts'
+import { checksFor, firstScene, isJudged, parseChecks, preflight, scanArchive, tally } from '../scripts/judge.ts'
 import type { Results } from '../scripts/judge.ts'
 
 const docs = fileURLToPath(new URL('../proof/compare', import.meta.url))
@@ -90,4 +90,33 @@ test('judge: a run passes only when every check passed', () => {
   assert.deepEqual(tally(['a', 'b', 'c', 'd'].map(target), results, () => checks), [{ spec: 'H1', setup: 'kiln', results: 4, passed: 1, failed: 1, open: 2 }])
   assert.equal(isJudged(results['H1/c'], checks), true)
   assert.equal(isJudged(results['H1/b'], checks), false)
+})
+
+test('judge: preflight says which results would not start, without opening a window', () => {
+  const engine = fileURLToPath(new URL('..', import.meta.url))
+  const good = 'world hz=60\nentity a\n  pos 0 0\n  box 1 1\n'
+  const root = folder({
+    'holdout/H3/kiln-1/game/level1.kiln': good,
+    'holdout/H3/kiln-2/game/level1.kiln': 'world hz=60\nentity a\n  pos 0\n',
+    'holdout/H3/kiln-3/game/a.kiln': good,
+    'holdout/H3/kiln-3/game/b.kiln': good,
+    'holdout/H3/godot-file-1/game/project.godot': '',
+    'holdout/H3/godot-file-2/game/main.tscn': '',
+  })
+  try {
+    const opts = { godot: join(root, 'no-godot.exe'), engine }
+    const got = Object.fromEntries(scanArchive(root).map((t) => [t.name, preflight(t, opts)]))
+    assert.equal(got['kiln-1'].ok, true, got['kiln-1'].note)
+    assert.match(got['kiln-1'].note, /level1\.kiln/)
+    assert.equal(got['kiln-2'].ok, false)
+    assert.match(got['kiln-2'].note, /check/)
+    assert.equal(got['kiln-3'].ok, false)
+    assert.match(got['kiln-3'].note, /a\.kiln b\.kiln/)
+    assert.equal(got['godot-file-1'].ok, false)
+    assert.match(got['godot-file-1'].note, /Godot/)
+    assert.match(got['godot-file-2'].note, /project\.godot/)
+    assert.equal(preflight(scanArchive(root)[0], { ...opts, engine: root }).ok, false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

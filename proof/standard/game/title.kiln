@@ -1,0 +1,15 @@
+# Sky Garden: a third-person collect-and-jump game in three levels.
+world hz=60
+entity name
+  pin center 0 -2
+  label Sky_Garden color=#7fd4ff
+entity help
+  pin center 0 -0.5
+  label Arrows_walk,_Space_jumps._Take_every_gem_to_open_the_exit.
+entity start
+  pin center 0 1.5
+  box 5 1.2
+  sprite color=#2c3e50
+  label Press_Enter
+  button start load:level1.kiln key=enter
+expect event start by 10

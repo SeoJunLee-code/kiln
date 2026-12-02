@@ -1,0 +1,19 @@
+world hz=60 gravity=0,30 physics=rapier
+entity hero
+  pos 0 -1.6 0
+  box 0.8 1.6 0.8
+  vel
+  body
+  ctrl 5 11 xz
+entity floor
+  pos -3 0 -8
+  box 6 1 10
+  solid
+entity wall
+  pos -3 -3 -9
+  box 6 4 1
+  solid
+entity crate
+  pos -0.1 -1 -3
+  box 1 1 1
+  rigid density=0.6

@@ -1,0 +1,28 @@
+# A wolf chases the hero across a 3D floor, around a wall.
+world hz=60 gravity=0,30
+
+entity hero
+  pos 8 -1 1
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 10 xz
+
+entity floor
+  pos 0 0 0
+  box 10 1 10
+  solid
+
+entity wall
+  pos 4 -2 0
+  box 1 2 7
+  solid
+
+entity wolf
+  pos 1 -1 1
+  box 0.8 0.8 0.8
+  vel
+  body
+  nav hero 3 1 plane=xz event=bitten
+
+expect event bitten by 600

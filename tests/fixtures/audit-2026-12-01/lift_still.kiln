@@ -1,0 +1,14 @@
+# Control: the same, but the platform stands still. Holding `a` jumps at once.
+world hz=60 gravity=0,30
+
+entity hero
+  pos 3 -1 0
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 10 xz
+
+entity lift
+  pos 0 0 0
+  box 8 0.5 4
+  solid

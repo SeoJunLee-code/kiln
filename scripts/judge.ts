@@ -130,6 +130,31 @@ export function tally(targets: Target[], results: Results, checks: (spec: Spec) 
   return [...rows.values()]
 }
 
+export interface Ready { id: string, ok: boolean, note: string }
+
+/**
+ * Whether a result can be judged, found without opening a window: a Kiln game needs a first
+ * scene and a scene folder that passes `check` with the engine it is judged on; a Godot game
+ * needs its project file and the Godot program. Run before the judging session, so a broken
+ * start is found while nobody sits waiting.
+ */
+export function preflight(t: Target, opts: { godot: string, engine: string }): Ready {
+  const no = (note: string): Ready => ({ id: t.id, ok: false, note })
+  if (t.engine === 'godot') {
+    if (!existsSync(join(t.game, 'project.godot'))) return no('project.godot 없음')
+    if (!existsSync(opts.godot)) return no(`Godot 실행 파일 없음: ${opts.godot} (--godot PATH)`)
+    return { id: t.id, ok: true, note: 'Godot 프로젝트' }
+  }
+  const cli = join(opts.engine, 'src', 'cli.ts')
+  if (!existsSync(cli)) return no(`엔진 폴더에 src/cli.ts 없음: ${opts.engine} (--engine DIR)`)
+  const scene = firstScene(t.game, t.log)
+  if (!scene) return no(`첫 장면을 못 정함(판정 때 물어봄): ${readdirSync(t.game).filter((f) => f.endsWith('.kiln')).join(' ')}`)
+  const r = spawnSync(process.execPath, [cli, 'check', t.game], { encoding: 'utf8', timeout: 120000 })
+  const last = `${r.stdout ?? ''}`.trim().split('\n').filter((l) => /^(ok|fail|E )/.test(l))
+  if (r.status !== 0) return no(`check 실패 (첫 장면 ${scene}): ${last.slice(-3).join(' | ') || r.error?.message || `exit ${r.status}`}`)
+  return { id: t.id, ok: true, note: `첫 장면 ${scene}` }
+}
+
 // --- the interactive part ---
 
 /** The same keys with the keyboard left in Korean. */
@@ -251,16 +276,17 @@ function report(rows: Row[]): void {
 async function main(args: string[]): Promise<number> {
   const options: Record<string, string> = {}
   const rest: string[] = []
-  let wantsReport = false
+  let wantsReport = false, wantsPreflight = false
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--report') wantsReport = true
+    else if (args[i] === '--preflight') wantsPreflight = true
     else if (['--spec', '--only', '--godot', '--engine'].includes(args[i]) && args[i + 1]) options[args[i].slice(2)] = args[++i]
     else if (!args[i].startsWith('--')) rest.push(args[i])
     else { console.log(`알 수 없는 옵션: ${args[i]}`); return 2 }
   }
   const spec = SPECS.find((s) => s.toLowerCase() === options.spec?.toLowerCase())
   if (rest.length !== 1 || (options.spec && !spec)) {
-    console.log('node scripts/judge.ts ARCHIVE [--spec H1|H2|H3|gemvault] [--only NAME] [--godot PATH] [--engine DIR] [--report]')
+    console.log('node scripts/judge.ts ARCHIVE [--spec H1|H2|H3|gemvault] [--only NAME] [--godot PATH] [--engine DIR] [--report | --preflight]')
     return 2
   }
   const archive = resolve(rest[0])
@@ -276,6 +302,17 @@ async function main(args: string[]): Promise<number> {
   const engine = resolve(options.engine ?? REPO)
   const commit = spawnSync('git', ['-C', engine, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout?.trim() || undefined
   const todo = targets.filter((t) => !isJudged(results[t.id], checks(t.spec)))
+  if (wantsPreflight) {
+    let bad = 0, left = 0
+    for (const t of todo) {
+      const r = preflight(t, { godot, engine })
+      if (!r.ok) bad++
+      left += checks(t.spec).filter((c) => !results[t.id]?.checks[c.n]).length
+      console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.id}  ${r.note}`)
+    }
+    console.log(`남은 결과물 ${todo.length}개, 남은 판정 ${left}개(한 판정 30초로 잡으면 약 ${Math.ceil(left / 2)}분), 띄우지 못할 것 ${bad}개. 엔진 ${commit ?? engine}`)
+    return bad ? 1 : 0
+  }
   console.log('녹화: 게임 창을 누르고 Win+Alt+R')
   console.log(`결과물 ${targets.length}개 중 남은 것 ${todo.length}개. 키: Enter 통과 / f 실패 / s 건너뜀 / r 게임 다시 띄우기 / q 저장하고 끝`)
   const term = terminal()
