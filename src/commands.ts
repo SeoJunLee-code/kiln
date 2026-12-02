@@ -272,13 +272,19 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     out.push(...lines.slice(0, -1).filter((l) => checked.code !== 0 || /(^| )[WE] K\d/.test(l)), `check ${lines.at(-1)}`);
     if (checked.code === 2 || bad) return out.push(`fail ${bad ? `apply errors=${bad}` : 'check'}`), done(2);
     // solve=true: a scene with goals and no input of its own gets one from solve, written beside it.
+    // The scenes share one budget (default 40 s, at most 60), so the call ends in about that time
+    // however many scenes need an input: an agent's tool call has a clock too (H3 2026-12-02: a
+    // client that stops tool calls at 60 s cut one off while two scenes were being solved).
     if (a.solve) {
       const dir = statSync(target).isDirectory() ? target : dirname(target);
       const scenes = statSync(target).isDirectory() ? readdirSync(dir).filter((f) => f.endsWith('.kiln')).sort() : [basename(target)];
+      const total = Math.min(a.budget ?? 40, 60), until = Date.now() + total * 1000;
       for (const f of scenes) {
         const input = join(dir, f.replace(/\.kiln$/, '.input'));
         if (existsSync(input) || !/^expect (reach|gone|event) /m.test(readFileSync(join(dir, f), 'utf8'))) continue;
-        const r = await command('solve', { file: join(dir, f), out: input, budget: Math.min(a.budget ?? 30, 60), stepTicks: a.stepTicks });
+        const left = Math.floor((until - Date.now()) / 1000);
+        if (left < 2) { out.push(`solve ${f} skipped: the ${total} s apply gives solve are used up (solve it alone with cmd=solve)`); continue; }
+        const r = await command('solve', { file: join(dir, f), out: input, budget: left, stepTicks: a.stepTicks });
         const last = r.text.trimEnd().split('\n').at(-1) ?? '';
         out.push(r.code === 0 ? `solve ${f} ${last.replace(/ wrote=.*$/, '')} wrote=${basename(input)}` : `solve ${f} ${r.text.split('\n')[0]}`);
         if (r.code !== 0 && existsSync(input)) rmSync(input);

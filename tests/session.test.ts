@@ -244,6 +244,18 @@ test('apply solve=true: scenes with goals and no input are solved and the input 
   assert.doesNotMatch(again.text, /^solve /m, 'a scene with an input is left alone');
 });
 
+test('apply solve=true: the scenes share one budget, and those left when it is spent are said, not solved', async () => {
+  const dir = folder();
+  // The coin sits inside a solid, so solve searches until its time is up.
+  const stuck = 'world hz=60\nentity hero\n  pos 0 0\n  vel\n  box 1 1\n  body\n  ctrl 3\nentity cage\n  pos 40 40\n  box 1 1\n  solid\n' +
+    'entity coin\n  pos 40 40\n  box 1 1\n  trigger hero coin despawn-self\nexpect gone coin by 6000\n';
+  const t = Date.now();
+  const r = await command('apply', { file: dir, files: [{ path: 'a.kiln', content: stuck }, { path: 'b.kiln', content: stuck }], solve: true, budget: 3, test: false });
+  assert.ok(Date.now() - t < 6000, `${Date.now() - t} ms`);
+  assert.match(r.text, /^solve a\.kiln /m);
+  assert.match(r.text, /^solve b\.kiln skipped: the 3 s apply gives solve are used up \(solve it alone with cmd=solve\)$/m);
+});
+
 test('guide recipes: the examples listed by what they use; one recipe is its scene and scripts', async () => {
   const list = await command('guide', { topic: 'recipes' });
   assert.equal(list.code, 0);
