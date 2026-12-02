@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
 import { fmtWarn, lint } from './lint.ts';
@@ -28,6 +28,31 @@ function tally(path: string[]): string {
   const n = new Map<string, number>();
   for (const p of path) n.set(p, (n.get(p) ?? 0) + 1);
   return [...n].map(([name, times]) => `${name} x${times}`).join(', ');
+}
+
+/**
+ * Where an `apply` path lands. Paths are inside the game folder, but a path that starts with that
+ * folder as it is named from where the command runs (`game/a.kiln` with file `game/a.kiln`) means
+ * the same file, not `game/game/a.kiln`: an agent names files the way it named `file`, and with
+ * `file` left out the same words already meant that (H1 2026-12-02: eight rewrites went to
+ * game/game/ while check kept reading the old game/main.kiln).
+ */
+export function gamePath(base: string, p: string): string {
+  const rel = relative(process.cwd(), base).split(sep).join('/');
+  const named = p.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (rel && rel !== '.' && !rel.startsWith('..') && !isAbsolute(rel) && named.startsWith(rel + '/')) return resolve(named);
+  return resolve(base, p);
+}
+
+/** For a folder with no scenes: the folders right inside it that have some, as a hint (an agent that left out file= means ./game). */
+function scenesBelow(dir: string): string {
+  let below: string[] = [];
+  try {
+    below = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+      .filter((d) => { try { return readdirSync(join(dir, d.name)).some((f) => f.endsWith('.kiln')); } catch { return false; } })
+      .map((d) => relative(process.cwd(), join(dir, d.name)).split(sep).join('/') || d.name).sort();
+  } catch { /* not a folder we can read: no hint */ }
+  return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
 export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map'];
@@ -135,7 +160,7 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
-  if (!names.length) return { text: `E K001 no .kiln files in ${dir}\nfail done\n`, code: 2 };
+  if (!names.length) return { text: `E K001 no .kiln files in ${dir}${scenesBelow(dir)}\nfail done\n`, code: 2 };
   const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
   const item = (name: string, ok: boolean, say: string, detail: string[] = []): void => void items.push({ name, ok, say, detail: ok ? [] : detail.slice(0, 12) });
   const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
@@ -197,7 +222,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if ((cmd === 'test' || cmd === 'check') && a.file && a.scene === undefined && existsSync(a.file) && statSync(a.file).isDirectory()) {
     const all = readdirSync(a.file).sort();
     const scenes = all.filter((f) => f.endsWith('.kiln'));
-    if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}`), done(2);
+    if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}${scenesBelow(a.file!)}`), done(2);
     let worst = 0, passed = 0, edition = 0, runs = 0, cases = 0;
     for (const f of scenes) {
       const stem = f.replace(/\.kiln$/, '');
@@ -228,10 +253,10 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
 
   // `apply`: write, check and test in one call, so that a change and its verdict are one turn.
   if (cmd === 'apply') {
-    const target = a.file ?? '.';
+    let target = a.file ?? '.';
     const base = resolve(existsSync(target) && statSync(target).isDirectory() ? target : dirname(target));
     const inside = (p: string): string | null => {
-      const full = resolve(base, p);
+      const full = gamePath(base, p);
       return full === base || !full.startsWith(base + sep) ? null : full;
     };
     let wrote = 0, edited = 0, bad = 0;
@@ -251,6 +276,15 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       edited++;
     }
     out.push(`wrote ${wrote} file${wrote === 1 ? '' : 's'}${edited ? `, edited ${edited}` : ''}`);
+    // file left out, no scenes here, and everything written went into one folder that has scenes:
+    // that folder is the game (H1 2026-12-02: two applies to game/ checked '.' and failed).
+    const touched = [...(a.files ?? []), ...(a.edits ?? [])].map((x) => (typeof x?.path === 'string' ? inside(x.path) : null)).filter((x): x is string => !!x);
+    const tops = [...new Set(touched.map((f) => relative(base, f).split(sep)[0]))];
+    if (a.file === undefined && tops.length === 1 && touched.every((f) => f !== join(base, tops[0])) && !readdirSync(base).some((f) => f.endsWith('.kiln'))
+      && readdirSync(join(base, tops[0])).some((f) => f.endsWith('.kiln'))) {
+      target = relative(process.cwd(), join(base, tops[0])) || tops[0];
+      out.push(`apply: file left out; checked ${target}, the folder the files went to (give file=${target} next time)`);
+    }
     if (!existsSync(target)) return out.push(`E K001 apply: nothing at '${target}' to check (hint: file is the game folder or one of its scenes)`, 'fail errors=1'), done(2);
     const checked = await command('check', { file: target, edition: a.edition });
     const lines = checked.text.trimEnd().split('\n');
@@ -258,13 +292,19 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     out.push(...lines.slice(0, -1).filter((l) => checked.code !== 0 || /(^| )[WE] K\d/.test(l)), `check ${lines.at(-1)}`);
     if (checked.code === 2 || bad) return out.push(`fail ${bad ? `apply errors=${bad}` : 'check'}`), done(2);
     // solve=true: a scene with goals and no input of its own gets one from solve, written beside it.
+    // The scenes share one budget (default 40 s, at most 60), so the call ends in about that time
+    // however many scenes need an input: an agent's tool call has a clock too (H3 2026-12-02: a
+    // client that stops tool calls at 60 s cut one off while two scenes were being solved).
     if (a.solve) {
       const dir = statSync(target).isDirectory() ? target : dirname(target);
       const scenes = statSync(target).isDirectory() ? readdirSync(dir).filter((f) => f.endsWith('.kiln')).sort() : [basename(target)];
+      const total = Math.min(a.budget ?? 40, 60), until = Date.now() + total * 1000;
       for (const f of scenes) {
         const input = join(dir, f.replace(/\.kiln$/, '.input'));
         if (existsSync(input) || !/^expect (reach|gone|event) /m.test(readFileSync(join(dir, f), 'utf8'))) continue;
-        const r = await command('solve', { file: join(dir, f), out: input, budget: Math.min(a.budget ?? 30, 60), stepTicks: a.stepTicks });
+        const left = Math.floor((until - Date.now()) / 1000);
+        if (left < 2) { out.push(`solve ${f} skipped: the ${total} s apply gives solve are used up (solve it alone with cmd=solve)`); continue; }
+        const r = await command('solve', { file: join(dir, f), out: input, budget: left, stepTicks: a.stepTicks });
         const last = r.text.trimEnd().split('\n').at(-1) ?? '';
         out.push(r.code === 0 ? `solve ${f} ${last.replace(/ wrote=.*$/, '')} wrote=${basename(input)}` : `solve ${f} ${r.text.split('\n')[0]}`);
         if (r.code !== 0 && existsSync(input)) rmSync(input);
