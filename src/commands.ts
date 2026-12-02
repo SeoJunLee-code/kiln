@@ -5,16 +5,18 @@ import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
 import { fmtWarn, lint } from './lint.ts';
 import { sidecars } from './build.ts';
 import { loadGltf } from '../web/gltf.ts';
-import { parseExpects } from './expect.ts';
+import { lastTick, parseExpects } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { entryOf, gameMap, sceneInfo } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { loadBackend, physicsOf } from './physics.ts';
-import { observe, run, view } from './run.ts';
+import { observe, run, splitInput, view } from './run.ts';
 import type { RunResult } from './run.ts';
-import { KilnFail, fmtDiag, parseScene, schemaText, serialize } from './scene.ts';
+import { KilnFail, compLine, fmtDiag, parseScene, schemaText, serialize } from './scene.ts';
+import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
+import type { SetLine } from './set.ts';
 import { solve } from './solve.ts';
 import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
@@ -55,7 +57,7 @@ function scenesBelow(dir: string): string {
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
-export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map'];
+export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz'];
 
 export interface CmdArgs {
   /** scene path; `use` paths resolve relative to it */
@@ -100,6 +102,14 @@ export interface CmdArgs {
   solve?: boolean;
   /** map: only the lines that define or use this name */
   focus?: string;
+  /** run, test: changes made as the run goes, "TICK ENTITY COMPONENT values" lines (src/set.ts) */
+  set?: string;
+  /** with set: when the run passes, write those values into the scene file */
+  save?: boolean;
+  /** fuzz: how many runs (default 100), the seed of their keys (default 1), and one run to play again */
+  runs?: number;
+  seed?: number;
+  case?: number;
 }
 
 /** One line of watched values: `watch TICK a.pos=1,2,0 lives.tally.n=3`. An entity that is not there reads `gone`. */
@@ -108,7 +118,9 @@ function watched(w: World, paths: string[]): string {
     const [name, comp, field] = path.split('.');
     const id = w.ids.get(name);
     if (id === undefined) return `${path}=gone`;
-    const c = comp ? w.get(id, comp) : undefined, def = registry.get(comp ?? '');
+    // A name alone: all of it, as the scene lines it would have now (what a set line can change).
+    if (comp === undefined) return `${path}{${[...registry.values()].filter((d) => d.name !== 'tiles' && w.has(id, d.name)).map((d) => compLine(d, w.get(id, d.name)!).trim()).join('; ')}}`;
+    const c = w.get(id, comp), def = registry.get(comp);
     if (!c || !def) return `${path}=none`;
     const show = (f: { name: string; type: string }): string => (f.type === 'fx' ? fmtFx(c[f.name] as number) : String(c[f.name]));
     if (field === undefined) return `${path}=${def.fields.map(show).join(',')}`;
@@ -217,12 +229,15 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
   if (cmd === 'schema' && !a.file && a.scene === undefined) return { text: schemaText(), code: 0 };
   if (a.edition !== undefined && !isEdition(a.edition)) return out.push(`E K002 edition must be one of: ${EDITIONS.join(' ')}`), done(2);
+  if ((a.set !== undefined || a.save) && cmd !== 'run' && cmd !== 'test') return out.push(`E K002 set and save work with run and test`), done(2);
+  if (a.save && (a.set === undefined || a.scene !== undefined)) return out.push(`E K002 save needs set and a scene file`), done(2);
 
   // `test DIR`, `check DIR`: every scene in the folder; `test` gives each the input file of the same name if there is one.
   if ((cmd === 'test' || cmd === 'check') && a.file && a.scene === undefined && existsSync(a.file) && statSync(a.file).isDirectory()) {
     const all = readdirSync(a.file).sort();
     const scenes = all.filter((f) => f.endsWith('.kiln'));
     if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}${scenesBelow(a.file!)}`), done(2);
+    if (a.set !== undefined) return out.push(`E K002 set needs one scene file, not a folder (hint: its lines name the entities of one scene)`), done(2);
     let worst = 0, passed = 0, edition = 0, runs = 0, cases = 0;
     for (const f of scenes) {
       const stem = f.replace(/\.kiln$/, '');
@@ -400,6 +415,30 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       out.push(s.input.trimEnd(), `ok solved tick=${s.tick} states=${s.states}${a.out ? ` wrote=${a.out}` : ''}`);
       return done(0);
     }
+    if (cmd === 'fuzz') {
+      const { caseInput, fuzz, keysOf, which } = await import('./fuzz.ts');
+      for (const k of ['runs', 'seed', 'case'] as const) if (a[k] !== undefined && !(Number.isInteger(a[k]) && a[k]! >= (k === 'seed' ? 0 : 1))) return out.push(`E K002 ${k} must be a ${k === 'seed' ? 'non-negative' : 'positive'} integer`), done(2);
+      const scripts = parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
+      const o = { file, mods, scripts, runs: a.runs, seed: a.seed, ticks: a.ticks, budgetMs: (a.budget ?? 60) * 1000, explain: (e: Error) => runtimeError(e, dirname(file)) };
+      const keys = keysOf(text, file, scripts);
+      if (!keys.moves.length && !keys.taps.length) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
+      // case=N: that run's input, played as test plays an input file.
+      if (a.case !== undefined) {
+        const c = caseInput(text, o, a.case);
+        const t = await command('test', { file, scene: a.scene, input: c.input, ticks: c.ticks });
+        return { text: `input of run ${a.case}:\n${c.input.replace(/^/gm, '  ').trimEnd()}\n${t.text}`, code: t.code };
+      }
+      const f = fuzz(text, o);
+      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`)];
+      out.push(`fuzz ${f.runs} run${f.runs === 1 ? '' : 's'} of ${f.ticks} ticks, seed ${a.seed ?? 1}, keys ${[...new Set(said)].join(' ')}${keys.players > 1 ? ` for ${keys.players} players` : ''}`);
+      f.errors.forEach((e, i) => {
+        out.push(`${e.line} -- ${which(e.runs, f.runs)}${i === 0 && e.input ? `; input of run ${e.runs[0]}:` : ''}`);
+        if (i === 0 && e.input) out.push(e.input.replace(/^/gm, '  ').trimEnd());
+      });
+      for (const w of f.warnings) out.push(`${w.line} -- ${which(w.runs, f.runs)}, fuzz case=${w.runs[0]} replays it`);
+      out.push(`${f.errors.length ? 'fail' : 'ok'} runs=${f.runs}${f.runs < f.asked ? `/${f.asked} (budget)` : ''} errors=${f.errors.length} warnings=${f.warnings.length} slowest=${f.slowestMs}ms`);
+      return done(f.errors.length ? 1 : 0);
+    }
     if (cmd === 'diff') {
       if (!a.against) return out.push(`E K002 diff needs against: an input file (the same scene played another way), a scene file or a git revision (another version, the same input)`), done(2);
       const { against, parting } = await import('./before.ts');
@@ -420,14 +459,34 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const paths = a.watch ? a.watch.split(',').map((x) => x.trim()).filter(Boolean) : [];
     const ats = a.at ? new Set(a.at.split(',').map((x) => +x)) : null, samples: string[] = [];
     let last = '';
-    const each = !paths.length ? undefined : (w: World): void => {
+    const start = parseScene(text, file).world.tick;
+    // set: every line is read before the run; a change that cannot be made is said after it.
+    let sets: SetLine[] = [], ticks = a.ticks;
+    const setErrs: string[] = [];
+    if (a.set !== undefined) {
+      if (a.before !== undefined || a.follow) return out.push('E K002 set cannot go with before or follow'), done(2);
+      const p = parseSets(a.set);
+      if (p.diags.length) return out.push(...p.diags.map(fmt), `fail errors=${p.diags.length}`), done(2);
+      sets = p.sets;
+      // Without ticks, the run goes on to the last change as well as to the last expect.
+      if (ticks === undefined && sets.length) {
+        const s0 = parseScene(text, file), own = input === undefined ? undefined : splitInput(input);
+        ticks = Math.max(lastTick(parseExpects(own?.expects.length ? own.expects : s0.expects, s0.world, file)), ...sets.map((x) => x.tick)) - start;
+        if (ticks < 0) ticks = 0;
+      }
+    }
+    const each = !paths.length && !sets.length ? undefined : (w: World): void => {
+      if (sets.length) setErrs.push(...applySets(w, sets));
+      if (!paths.length) return;
       last = '';
       if (ats ? ats.has(w.tick) : w.tick % w.hz === 0 && samples.length < 10) samples.push(watched(w, paths));
       else last = watched(w, paths);
     };
-    const start = parseScene(text, file).world.tick;
-    let r = run(text, { input, file, inputFile: a.inputFile, ticks: a.ticks, mods, each });
+    let r = run(text, { input, file, inputFile: a.inputFile, ticks, mods, each });
     const first = r;
+    // A change that was asked for and not made leaves a run that is not the one asked about.
+    setErrs.push(...unreached(sets, start, r.world.tick));
+    if (setErrs.length) return out.push(...setErrs, `fail errors=${setErrs.length}`), done(2);
     const report = (r: RunResult, file: string): void => {
       if (cmd !== 'test') return;
       // Following a game through its scenes, only what failed is worth a line.
@@ -473,7 +532,17 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     const failed = r.expects.filter((e) => !e.ok).length;
     const bad = cmd === 'test' && failed > 0;
-    out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}`);
+    if (a.save) {
+      if (bad) out.push(`not saved: the test failed`);
+      else {
+        const w = writeSets(text, sets, file);
+        if (w.diags.length) return out.push(...w.diags.map(fmt), `fail errors=${w.diags.length}`), done(2);
+        if (w.lines) writeFileSync(file, w.text);
+        out.push(`saved ${basename(file)} lines=${w.lines}`);
+      }
+    }
+    // The hash of a run with changes is not the scene's own: the verdict says so.
+    out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}`);
     return done(bad ? 1 : 0);
   } catch (e) {
     if (e instanceof KilnFail) return out.push(e.message, `fail errors=${e.diags.length}`), done(2);

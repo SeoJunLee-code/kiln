@@ -301,14 +301,16 @@ apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}]
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through: one verdict
 map    scenes, scripts, what uses what; --focus NAME: where a name is used
+fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
+--set "120 ball vel y=-3" (test/run): change values at a tick; --save keeps them
 
 OUTPUT
 ok ... / fail ...        last line of every command
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...)   all errors at once; fix all, rerun
-W CODE file message (hint: ...)   check: it runs, but part of it does nothing
+W CODE file message (hint: ...)   check, fuzz: it runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects that say what "working" means; fix what it reports.

@@ -19,11 +19,11 @@
 
 | # | 일 | 담당 | 파일 | 출처(아이디어 / 구현) | 근거 |
 |---|---|---|---|---|---|
-| 1 | **실행 중 값 보기·고치기**: 틱에서 멈추고, 개체 값을 읽고 고치고, 이어서 돌리고, 원하면 장면 파일에 쓴다 | 나눔: **opus 주도**. fable은 `World`·`api.ts`에 새 진입점이 필요할 때만 | `src/mcp.ts`, `src/worker.ts`, `src/commands.ts`, `web/inspect.ts`, `web/player.ts` / (`src/api.ts`, `src/world.ts`) | UE4SS 실행 중 편집, Unreal 플레이 중 편집, Glacier Live Editing / 직접 구현(저장·복원과 장면 왕복이 이미 있다) | H3에서 Kiln 턴이 Godot의 2~3배, 값을 읽으려고 실패하는 `expect`를 썼다(`PLAN-NEXT.ko.md`) |
-| 2 | **다른 도구가 내보낸 glTF 검증**: Khronos 샘플 중 CC0만, Blender | **opus**. 그려지는 모양이 틀리면 fable(`web/gpu.ts`) | `web/gltf.ts`, `tests/gltf.test.ts`, `examples/ASSETS.md` | FModel·AssetRipper가 뽑는 glTF도 같은 경로 | `HANDOFF.md` "다른 도구의 glTF": Godot 내보내기만 확인, Khronos 미시험. 내려받기 전에 파일·출처·크기를 사용자에게 확인 |
+| 1 | **끝(2026-11-30, `set`·`save`·`watch NAME`, 플레이어 패널).** **실행 중 값 보기·고치기**: 틱에서 멈추고, 개체 값을 읽고 고치고, 이어서 돌리고, 원하면 장면 파일에 쓴다 | 나눔: **opus 주도**. fable은 `World`·`api.ts`에 새 진입점이 필요할 때만 | `src/mcp.ts`, `src/worker.ts`, `src/commands.ts`, `web/inspect.ts`, `web/player.ts` / (`src/api.ts`, `src/world.ts`) | UE4SS 실행 중 편집, Unreal 플레이 중 편집, Glacier Live Editing / 직접 구현(저장·복원과 장면 왕복이 이미 있다) | H3에서 Kiln 턴이 Godot의 2~3배, 값을 읽으려고 실패하는 `expect`를 썼다(`PLAN-NEXT.ko.md`) |
+| 2 | **Khronos 끝(2026-11-30, 18개, `tests/gltf-samples/`). Blender는 남음.** **다른 도구가 내보낸 glTF 검증**: Khronos 샘플 중 CC0만, Blender | **opus**. 그려지는 모양이 틀리면 fable(`web/gpu.ts`) | `web/gltf.ts`, `tests/gltf.test.ts`, `examples/ASSETS.md` | FModel·AssetRipper가 뽑는 glTF도 같은 경로 | `HANDOFF.md` "다른 도구의 glTF": Godot 내보내기만 확인, Khronos 미시험. 내려받기 전에 파일·출처·크기를 사용자에게 확인 |
 | 3 | **트리거 공간 분할 + 틱당 할당 줄이기**: 고체용 격자 색인을 트리거에도 쓰고, `query` 결과를 캐시한다 | **fable** | `src/sim.ts`, `src/world.ts` | Spatial Partitioning, Flecs의 캐시된 쿼리(MIT, 생각만) | 트리거가 매 틱 `트리거 × 대상`을 전부 본다(`src/sim.ts`의 트리거 루프). `HANDOFF.md` (7)의 (가)~(바)와 같은 작업이고, `examples/HASHES`가 한 줄도 안 바뀌는 것이 검사 |
 | 4 | **`solve` 확장**: 버튼 누르기, 3D 시간 예산, `tune`(장면 숫자 찾기) | **fable** | `src/solve.ts` | Glacier Automated Playtesting / 직접 | 이미 계획(`PLAN-NEXT.ko.md` C). 대기열의 `--step` 결함 먼저 |
-| 5 | **시드 무작위 입력 시험**: 정한 시드로 입력 수백 개를 헤드리스로 돌려 오류·멈춤·`expect` 위반을 보고 | **opus**(명령). 시뮬레이션 API는 있는 그대로 쓴다 | `src/commands.ts`, `src/cli.ts`, `tests/` | Automated Playtesting | 결정론과 헤드리스 덕에 싸고, 재현 입력이 그대로 남는다 |
+| 5 | **끝(2026-11-30, `fuzz`).** **시드 무작위 입력 시험**: 정한 시드로 입력 수백 개를 헤드리스로 돌려 오류·멈춤·`expect` 위반을 보고 | **opus**(명령). 시뮬레이션 API는 있는 그대로 쓴다 | `src/commands.ts`, `src/cli.ts`, `tests/` | Automated Playtesting | 결정론과 헤드리스 덕에 싸고, 재현 입력이 그대로 남는다 |
 
 ## 측정한 뒤 정한다
 
@@ -56,7 +56,7 @@
 | 20 | 중첩 프리팹·변형 | **fable** (`src/scene.ts`) | 실제 게임에서 장면 중복이 비용으로 잡힐 때 |
 | 21 | 사람용 레벨 에디터 | **opus** (`web/`) | 외부 사람 사용자가 생길 때. 1번(실행 중 편집 + 장면 쓰기) 위에 얹는다 |
 | 22 | 월드 스트리밍 | **fable** | Ultra. 장면 64개 한도(K132)와 같이 다시 본다 |
-| 23 | 모델 하나 미리보기(`look model.glb`) | **opus** (`src/look.ts`) | 여유가 있을 때 |
+| 23 | **끝(2026-11-30).** 모델 하나 미리보기(`look model.glb`) | **opus** (`src/look.ts`) | 여유가 있을 때 |
 
 동적 GI(Lumen급), GPU 구동 컬링(Nanite급)은 외장 GPU 기계가 생길 때까지 손대지 않는다. Bevy의 미트렛 렌더러는 64비트 아토믹을 써서 WebGPU에서 돌지 않는다.
 
@@ -78,7 +78,11 @@
 
 ## 확인하지 않은 것
 
-- 라이선스: toji/webgpu-clustered-shading, NVIDIA Blast, glTF-IBL-Sampler와 glTF-Sample-Viewer 원본, Recast 원본.
+- ~~라이선스: toji/webgpu-clustered-shading, NVIDIA Blast, glTF-IBL-Sampler와 glTF-Sample-Viewer 원본, Recast 원본.~~ 2026-11-30에 각 저장소의 라이선스 파일을 직접 읽었다(raw.githubusercontent.com):
+  - glTF-IBL-Sampler(`LICENSE`), glTF-Sample-Viewer(`LICENSE.md`): Apache-2.0. 8번에 쓸 수 있다(고지 필요).
+  - Recast 원본(`recastnavigation/recastnavigation`의 `License.txt`): zlib. recast-navigation-js(`LICENSE`): MIT. 11번에 쓸 수 있다.
+  - NVIDIA Blast: 지금은 `NVIDIA-Omniverse/PhysX` 저장소의 `blast/` 안에 있다. 저장소의 `LICENSE.md`가 BSD-3-Clause이고 `blast/`에는 따로 라이선스 파일이 없다. 저장소 전체 라이선스가 덮는다고 읽었지만(확신 중간), 받기 전에 그 폴더의 파일 머리말을 확인한다.
+  - toji/webgpu-clustered-shading: `main`·`master`에 `LICENSE`가 없고 README에도 라이선스 말이 없다. 라이선스 없음 = 모든 권리 보유로 보고 읽기만 한다(지금 표대로).
 - Jolt npm 배포판이 결정론 옵션으로 빌드됐는지, Box2D WASM이 네이티브와 같은 결과를 내는지.
 - 위 후보 중 내려받거나 돌려 본 것은 없다. 검색 결과와 각 프로젝트 문서만 봤다.
 

@@ -329,6 +329,8 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
       const values = (name: string): Float64Array => (prim.attributes[name] === undefined ? new Float64Array(0) : accessor(prim.attributes[name]).data);
       const list = prim.indices === undefined ? Float64Array.from({ length: pos.count }, (_, i) => i) : accessor(prim.indices).data;
       if (prim.targets?.length) warn('morph targets are ignored');
+      // Khronos's BoxVertexColors: without this the colours were lost without a word.
+      if (prim.attributes.COLOR_0 !== undefined) warn('vertex colors are ignored');
       if (prim.attributes.JOINTS_1 !== undefined) warn('only the first four joints of a vertex are used');
       const joints = values('JOINTS_0'), weights = values('WEIGHTS_0');
       const skin = node.skin !== undefined && skins[node.skin] && joints.length && weights.length ? node.skin : -1;
