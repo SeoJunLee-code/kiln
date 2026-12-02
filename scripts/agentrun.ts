@@ -6,7 +6,7 @@
 //   node scripts/agentrun.ts --contract C.json [--dry]
 //   node scripts/agentrun.ts --spec SPEC.md --out RUNS [--models sonnet:medium,opus:medium]
 //        [--route auto] [--repeat 3] [--parallel 2] [--budget 8] [--timeout 3600]
-//        [--engine DIR] [--claude PATH] [--dry]
+//        [--engine DIR] [--claude PATH] [--tool-clock SECONDS] [--dry]
 //
 // Escalation: the models are tried in order on the same folder. A step that leaves the game
 // failing `done` hands it to the next model with the done lines and nothing else of the
@@ -47,6 +47,20 @@ export interface Contract {
   budget?: number;
   timeout?: number;
   claude?: string;
+  /**
+   * Seconds the agent's side waits for one tool call (MCP_TOOL_TIMEOUT). Left out: no clock of
+   * our own, and none inherited from the shell, as in the comparison runs. A cloud container that
+   * sets MCP_TOOL_TIMEOUT=60000 cut off a `kiln` call in the 2026-12-02 series that way.
+   */
+  toolClock?: number;
+}
+
+/** The environment of one step: the shell's, without its tool clock unless the contract gives one. */
+export function stepEnv(c: Pick<Contract, 'toolClock'>, from: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...from };
+  delete env.MCP_TOOL_TIMEOUT;
+  if (c.toolClock) env.MCP_TOOL_TIMEOUT = String(c.toolClock * 1000);
+  return env;
 }
 
 export const PROMPT = 'Read SPEC.md and build the game with the Kiln engine through the `kiln` tool. Put every file in ./game. Nobody will answer questions; keep going until everything under "What done means" holds.';
@@ -96,9 +110,9 @@ export function argv(r: Rung, prompt: string, mcp: string, budget: number): stri
     '--disable-slash-commands', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(budget)];
 }
 
-function step(claude: string, args: string[], cwd: string, log: string, timeoutS: number): Promise<number | null> {
+function step(claude: string, args: string[], cwd: string, log: string, timeoutS: number, env: NodeJS.ProcessEnv = process.env): Promise<number | null> {
   return new Promise((done) => {
-    const child = spawn(claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(claude, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => out.push(d));
@@ -127,7 +141,7 @@ export async function runOne(c: Contract, n: number, start: number, dry: boolean
   let words = prompt, last: { ok: boolean | null; text: string } = { ok: null, text: '' }, usd = 0, turns = 0, output = 0, seconds = 0, failures = 0;
   for (const r of c.models.slice(start)) {
     const file = join(dir, `log-${steps.length + 1}.jsonl`);
-    await step(claude, argv(r, words, mcp, c.budget ?? 8), dir, file, c.timeout ?? 3600);
+    await step(claude, argv(r, words, mcp, c.budget ?? 8), dir, file, c.timeout ?? 3600, stepEnv(c));
     const k = cost(readFileSync(file, 'utf8'));
     last = doneOf(game, engine);
     steps.push({ model: r.model, effort: r.effort, usd: k.usd, done: last.ok });
@@ -141,7 +155,7 @@ export async function runOne(c: Contract, n: number, start: number, dry: boolean
   const run: Run = {
     date: new Date().toISOString().slice(0, 10), spec: c.name ?? basename(c.spec, '.md'), class: classify(readFileSync(c.spec, 'utf8')), setup: 'kiln', engine: basename(engine),
     model: steps.length > 1 ? steps.map((s) => s.model).join('>') : first.model, effort: first.effort,
-    usd, turns, output, seconds, failures, done: last.ok, judge: null, steps,
+    usd, turns, output, seconds, failures, done: last.ok, judge: null, steps, ...(c.toolClock ? { note: `tool clock ${c.toolClock} s` } : {}),
   };
   writeFileSync(join(dir, 'summary.json'), JSON.stringify(run, null, 2) + '\n');
   return run;
@@ -172,6 +186,7 @@ export async function main(argvIn: string[], log: (s: string) => void = console.
     timeout: Number(flag('--timeout') ?? fromFile.timeout ?? 3600),
     engine: flag('--engine') ?? fromFile.engine,
     claude: flag('--claude') ?? fromFile.claude,
+    toolClock: flag('--tool-clock') ? Number(flag('--tool-clock')) : fromFile.toolClock,
   };
   if (!c.spec || !existsSync(c.spec) || !c.out) { log('E K002 agentrun needs --spec FILE (that exists) and --out DIR, or a --contract with both'); return 2; }
   const dry = argvIn.includes('--dry');

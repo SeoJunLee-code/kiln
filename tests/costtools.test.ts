@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { attribute, cacheReport, priceOf, requests } from '../scripts/agentcost.ts';
-import { argv, classify, handOn, ladder, main as agentrun, route } from '../scripts/agentrun.ts';
+import { argv, classify, handOn, ladder, main as agentrun, route, stepEnv } from '../scripts/agentrun.ts';
 import { packetText, sameFrames } from '../scripts/autojudge.ts';
 import { batchUsd, firstJson, idOf, main as judgebatch, request } from '../scripts/batch/judgebatch.ts';
 import { summarize } from '../scripts/ledger.ts';
@@ -93,6 +93,12 @@ test('agentrun --dry: what would run, and nothing spent', async () => {
   assert.match(said[0], /class 3d-physics; start claude-sonnet-5-5:medium .*2 run\(s\).*at most 2 step\(s\)/);
   assert.equal(said.filter((s) => /^ {2}step 2: .*--model claude-opus-5-5 --effort high/.test(s)).length, 2);
   assert.equal(await agentrun(['--out', dir, '--dry'], (s) => said.push(s)), 2);
+});
+
+test('agentrun: a step does not inherit the shell\'s tool clock; a contract can set one', () => {
+  const shell = { PATH: '/bin', MCP_TOOL_TIMEOUT: '60000' };
+  assert.deepEqual(stepEnv({}, shell), { PATH: '/bin' });
+  assert.deepEqual(stepEnv({ toolClock: 120 }, shell), { PATH: '/bin', MCP_TOOL_TIMEOUT: '120000' });
 });
 
 test('autojudge: a frame that shows what an earlier one shows is folded into it, and a blank frame is marked', () => {
