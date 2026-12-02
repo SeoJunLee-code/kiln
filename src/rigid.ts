@@ -247,7 +247,18 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   for (const [id, kind] of kinds) {
     if (kind !== 'kinematic') continue;
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
-    world.moveKinematic(id, [num(p, 'x') + num(b, 'w') / 2, num(p, 'y') + num(b, 'h') / 2, num(p, 'z') + num(b, 'd') / 2]);
+    const half = [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2], at = [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]];
+    // A mover goes one axis at a time, and every leg was swept. The backend takes it straight
+    // from where it was to where it is. Where that line cuts through a body the legs went
+    // round (up past the edge of a crate, then over it), the mover is put there instead: it
+    // touched nothing on its way, so it strikes nothing.
+    let put = false;
+    if (!w.has(id, 'solid') && w.has(id, 'vel')) {
+      world.read(id, out);
+      const dx = at[0] - out[0], dy = at[1] - out[1], dz = at[2] - out[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) put = !!world.cast(half, [out[0], out[1], out[2]], [dx / len, dy / len, dz / len], len);
+    }
+    world.moveKinematic(id, at, put);
   }
   // Pushes that the scene or a script asked for: a force every tick, an impulse once.
   for (const id of w.query('force')) {

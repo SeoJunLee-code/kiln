@@ -513,14 +513,17 @@ export function step(w: World, script?: InputScript): void {
     const id = ids[n];
     const c = w.get(id, 'ctrl')!, v = w.get(id, 'vel')!;
     const speed = c.speed as number, jump = c.jump as number, p = c.player as number;
-    v.x = (held(w, 'right', p) - held(w, 'left', p)) * speed;
+    const x = held(w, 'right', p) - held(w, 'left', p), o = held(w, 'down', p) - held(w, 'up', p);
+    // Along both axes of the ground at once it still goes at `speed`, not at the diagonal of two speeds.
+    const walk = x && o && (c.plane === 'xz' || !(jump > 0 || (w.gy && w.has(id, 'body')))) ? mul(speed, 46341) : speed;
+    v.x = x * walk;
     if (c.plane === 'xz') {
       // Ground plane is x/z: up/down walk along z, and `a` jumps.
-      v.z = (held(w, 'down', p) - held(w, 'up', p)) * speed;
+      v.z = o * walk;
       if (jump > 0 && held(w, 'a', p) && w.get(id, 'body')?.grounded) v.y = -jump;
     } else if (jump > 0) {
       if (held(w, 'up', p) && w.get(id, 'body')?.grounded) v.y = -jump;
-    } else if (!w.gy || !w.has(id, 'body')) v.y = (held(w, 'down', p) - held(w, 'up', p)) * speed;
+    } else if (!w.gy || !w.has(id, 'body')) v.y = o * walk;
     // A body under gravity with no jump walks: its fall is gravity's, not the keys'.
   }
 

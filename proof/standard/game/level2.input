@@ -1,7 +1,7 @@
 0 right down
-0 up down
 28 right up
-30 up up
+28 up down
+58 up up
 58 left down
 86 left up
 366 up down
@@ -22,11 +22,11 @@
 975 a down
 980 a up
 1010 up up
-1020 left down
 1020 up down
 1030 up up
-1060 left up
-1065 right down
-1065 up down
-1076 up up
-1113 right up
+1030 left down
+1070 left up
+1075 up down
+1086 up up
+1086 right down
+1134 right up

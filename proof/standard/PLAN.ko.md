@@ -17,7 +17,7 @@
 |---|---|---|---|
 | `title.kiln` | 제목, Enter | `title.input` | 2 |
 | `level1.kiln` | 점프로 건너는 발판, 높은 발판, 계단(`body step`), 보석 4, 닫힌 출구(`tally hit=4 then=open` + `when open despawn:gate`), 떨어지면 목숨 -1 + `reset:all` | `level1.input` | 417 |
-| `level2.kiln` | z로 오가는 발판(`pace` + `solid` + `vel`, 타면 실려 간다), 강체 상자(`rigid`, `physics=rapier`)를 높은 턱 벽에 밀어 붙여 발판으로 쓰기 | `level2.input` | 1102 |
+| `level2.kiln` | z로 오가는 발판(`pace` + `solid` + `vel`, 타면 실려 간다), 강체 상자(`rigid`, `physics=rapier`)를 높은 턱 벽에 밀어 붙여 발판으로 쓰기 | `level2.input` | 1123 |
 | `level3.kiln` | 평면도 타일 정원(벽 2.5, 점프 2.0이라 못 넘는다), 점광원 셋, 길을 찾아 쫓는 늑대(`nav hero 2.5 plane=xz cell=2 event=caught`), 물리면 `when caught emit:fell` | `level3.input` | 1468 |
 | `win.kiln`, `gameover.kiln` | 끝 화면(넘겨받은 보석 수), 다시 하기 | `*.input` | 2 |
 | `hero.ts` | 캐릭터가 가는 쪽을 보고(`rot axis=y`, 8방향, 정수 부호만) 상태에 맞는 클립(`idle`/`run`/`jump`)을 고른다. 그리기만 바뀐다 | | |
