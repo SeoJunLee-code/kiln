@@ -6,8 +6,8 @@
 // A part of its own: loaded when a game has something round or a poly, others do not carry it.
 // Whole numbers only. Lengths are doubled so that a centre is a whole number too, and a
 // root is rounded up, so the same sums give the same stop on every machine.
-import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
-import { now, overlap, reach, round } from './sim.ts';
+import { fdiv, isqrt, parseFx, sinCos24 } from './fx.ts';
+import { now, overlap, reach, round, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -340,7 +340,7 @@ function stoppedShapes(to: number, way: number, cur: number[], size: number[], a
 // Lists that are filled again for every stop: a move in two of three axes, what is in the way
 // where it will be at the end of the tick, a box as a polygon, and the two of a move turned about.
 const C2 = [0, 0], Z2 = [0, 0], CB = [0, 0], CS = [0, 0];
-const R2: Block = [0, 0, 0, 0, 0, 0, 0], R3: Block = [0, 0, 0, 0, 0, 0, 0], MB: Block = [0, 0, 0, 0, 0, 0, 0];
+const R2: Block = [0, 0, 0, 0, 0, 0, 0], MB: Block = [0, 0, 0, 0, 0, 0, 0];
 const BOX = [0, 0, 0, 0, 0, 0, 0, 0];
 
 /**
@@ -357,26 +357,24 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
   const mp = flat && !mr && polys ? polys.get(id) : undefined;
   const mc = mp && mp.pts !== 'turned' && corners(mp.pts as string).length ? corners(mp.pts as string) : undefined;
   let t: number;
-  if (!oc && !mc && !mr && !rr) t = way > 0 ? Math.min(to, r[a] - size[a]) : Math.max(to, r[a] + r[a + 3]);
+  if (!oc && !mc && !mr && !rr) t = stopped(to, way, cur, size, a, r);
   else {
-    // A polygon that moves is met where it will be when the tick is over: what lands on it
-    // lands where it then is, and what it carries stays where it stood on it. One that has
-    // come up under the body it carries, moving or turning, lifts it.
-    let rb = r, lift = false;
-    const ov = oc ? w.get(o, 'vel') : undefined, moves = !!ov && !!(ov.x || ov.y || ov.z);
-    if (moves) {
-      const k = w.tick % w.hz;
-      for (let i = 0; i < 7; i++) R3[i] = i < 3 ? r[i] + tickShare(ov![P[i]] as number, k, w.hz) : r[i];
-      rb = R3;
-    }
-    if (oc && a === 1 && way > 0 && (moves || w.get(o, 'rot')?.spin)) {
-      const ride = w.get(id, 'body')?.ride;
-      lift = !!ride && w.ids.get(ride as string) === o;
+    // A solid that moves has moved already (sim.ts): what lands on it lands where it now is,
+    // and what it carries stays where it stood on it. A polygon that has come up under the
+    // body it carries, moving or turning, lifts it.
+    const rb = r;
+    let lift = false;
+    if (oc && a === 1 && way > 0) {
+      const ov = w.get(o, 'vel');
+      if ((ov && (ov.x || ov.y || ov.z)) || w.get(o, 'rot')?.spin) {
+        const ride = w.get(id, 'body')?.ride;
+        lift = !!ride && w.ids.get(ride as string) === o;
+      }
     }
     if (a !== u && a !== v) {
       if (oc && !within(oc, 2 * (cur[u] - rb[u]), 2 * (cur[v] - rb[v]), 2 * (cur[u] + size[u] - rb[u]), 2 * (cur[v] + size[v] - rb[v]))) return to;
       if (mc && !within(mc, 2 * (rb[u] - cur[u]), 2 * (rb[v] - cur[v]), 2 * (rb[u] + rb[u + 3] - cur[u]), 2 * (rb[v] + rb[v + 3] - cur[v]))) return to;
-      t = way > 0 ? Math.min(to, rb[a] - size[a]) : Math.max(to, rb[a] + rb[a + 3]);
+      t = stopped(to, way, cur, size, a, rb);
     } else {
       const ai = a === u ? 0 : 1;
       let c2 = cur, s2 = size, r2 = rb;
