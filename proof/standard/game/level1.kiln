@@ -1,7 +1,6 @@
 # Sky Garden, level 1: jumps and steps. Collect the four gems; the gate over the exit opens.
 # y grows downward: a platform whose top is at y=-1.2 stands 1.2 above the start.
 world hz=60 gravity=0,30
-use ./hero.ts
 
 entity hero
   pos -0.4 -1.6 1

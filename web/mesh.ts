@@ -127,8 +127,8 @@ export function boxMatrix(out: Float32Array, at: number, b: Box3): void {
 export interface Renderer3 {
   /** Which backend draws: 'webgl2' or 'webgpu'. */
   name: string;
-  /** `lamps` are drawn by WebGPU only. */
-  draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps?: Lamp[]): void;
+  /** `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule). */
+  draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[]): void;
   /** Register OBJ text under a name; boxes that ask for it are drawn as that mesh, fitted to their box. */
   addMesh(name: string, obj: string): void;
   /** Register a glTF model under a name, like addMesh. Resolves when its textures are ready. Only WebGPU has it. */
@@ -139,5 +139,3 @@ export interface Renderer3 {
 
 export const SUN = [0.45, 0.8, 0.4];
 export const SHADOW_SIZE = 2048;
-/** The color behind everything, also what distance fades to. */
-export const SKY = [0.078, 0.086, 0.102];

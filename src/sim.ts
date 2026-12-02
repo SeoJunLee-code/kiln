@@ -48,7 +48,7 @@ const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];
  */
 interface Ask { comps: string[]; out: number[]; world?: World; version: number; also?: string[]; cols: (Comp | undefined)[][] }
 export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, cols: [] });
-const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel');
+const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
 BODY.also = ['vel'];
@@ -728,6 +728,15 @@ export function step(w: World, script?: InputScript): void {
     }
   }
   settle(w);
+  // How a 3D character looks, from where the tick left it: turned one of eight ways (whole
+  // signs, so every machine turns it alike), and the clip for standing, moving or the air.
+  for (let n = 0, ids = find(w, FACE); n < ids.length; n++) {
+    const id = ids[n], f = w.get(id, 'face')!, v = w.get(id, 'vel')!, r = w.get(id, 'rot'), c = w.get(id, 'clip');
+    const x = Math.sign(v.x as number), z = Math.sign(v.z as number);
+    if (r && (x || z)) r.angle = (x ? x * (90 - 45 * z) : z < 0 ? 180 : 0) * ONE;
+    const want = w.get(id, 'body')?.grounded === 0 ? f.jump : x || z ? f.run : f.idle;
+    if (c && c.name !== want) { c.name = want; c.from = w.tick; }
+  }
   for (let n = 0; n < w.post.length; n++) w.post[n](w);
   if (rules.timers) rules.timers(w);
   else if (find(w, TIMER).length || find(w, WHEN).length) throw missing("'timer', 'when' or 'reset:'");

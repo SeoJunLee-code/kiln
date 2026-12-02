@@ -1,7 +1,6 @@
 # Sky Garden, level 2: ride the moving platform over the gap, then push the crate against
 # the wall of the high ledge and climb it. The ledge is higher than a jump reaches.
 world hz=60 gravity=0,30 physics=rapier
-use ./hero.ts
 
 entity hero
   pos -0.4 -1.6 1

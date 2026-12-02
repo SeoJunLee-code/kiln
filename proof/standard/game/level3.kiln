@@ -2,7 +2,6 @@
 # Take the four gems and reach the exit before it bites; a bite costs a life and starts
 # the level again. The walls are taller than a jump, so the garden is the whole level.
 world hz=60 gravity=0,30
-use ./hero.ts
 
 entity hero
   pos 2.6 -1.6 2.6
@@ -60,6 +59,9 @@ entity gem_c
 entity gem_d
   pos 6.7 -0.9 14.7
   like gem
+
+entity dusk
+  sky #0b1230 light=0.3
 
 entity lamp_a
   pos 2.8 -2.2 6.8
