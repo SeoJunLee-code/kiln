@@ -56,34 +56,24 @@ entity ledge
   solid
   sprite color=#93c083
 
+prefab gem
+  box 0.6 0.7 0.6
+  tag gem
+  trigger hero gem despawn-self
+  rot 0 spin=120 axis=y
+  sprite * gold mesh=gem.obj
 entity gem_a
   pos -0.3 -0.9 -7.3
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_b
   pos -0.3 -2.1 -13.3
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_c
   pos 5.7 -3.1 -13.3
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_d
   pos 1.7 -4.3 -22
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 
 entity exit
   pos 5.5 -5 -23.5
