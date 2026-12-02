@@ -29,7 +29,7 @@ function relOf(file, cwd) {
   return rel.startsWith('..') || path.isAbsolute(rel) ? null : rel;
 }
 
-if (process.argv[2] === '--check') {
+if (require.main === module && process.argv[2] === '--check') {
   const missing = [];
   for (const dir of ['src', 'web']) {
     for (const f of fs.readdirSync(path.join(ROOT, dir))) {
@@ -74,21 +74,199 @@ function transcriptFor(input) {
   return t;
 }
 
-// Files a tool call would change. Bash is a best guess: a routed path named in a command that writes.
+const ROUTED = GROUPS.flatMap((g) => routes[g].paths);
+
+// Routed paths a text names anywhere. The fallback when a command's targets cannot be read off it.
+const named = (text) => ROUTED.filter((p) => norm(text).includes(p));
+
+// The routed paths a written word stands for: the file itself, every routed path under a folder
+// (`rm -r src`), or what a glob matches (`rm src/*.ts`).
+function expand(word, cwd) {
+  const rel = relOf(word, cwd);
+  if (rel === null) return [];
+  const wild = rel.search(/[*?[]/);
+  if (wild >= 0) {
+    const re = new RegExp('^' + rel.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*\*/g, '\0').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\0/g, '.*') + '$');
+    const pre = rel.slice(0, wild);
+    return ROUTED.filter((p) => (p.endsWith('/') ? re.test(p.slice(0, -1)) || pre.startsWith(p) : re.test(p)));
+  }
+  const r = rel.replace(/\/$/, '');
+  if (owner(r)) return [r];
+  return ROUTED.filter((p) => r === '' || p.startsWith(r + '/'));
+}
+
+// Heredoc bodies are data (a commit message, the text `cat > FILE` writes); the redirection stays.
+function stripHeredocs(cmd) {
+  const lines = cmd.split('\n'), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const tags = [];
+    out.push(lines[i].replace(/(?<!<)<<(?!<)(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/g, (_, dash, q, tag) => { tags.push({ tag, dash }); return ''; }));
+    for (const t of tags) {
+      while (++i < lines.length && (t.dash ? lines[i].replace(/^\t+/, '') : lines[i]) !== t.tag);
+    }
+  }
+  return out.join('\n');
+}
+
+// Shell words with quotes taken off, control operators and redirections. Not a whole shell:
+// enough to tell which words a command writes. `$(` and backticks split, so what runs inside
+// them is looked at as a command of its own.
+function lex(s) {
+  const toks = [];
+  let i = 0, cur = null;
+  const push = () => { if (cur !== null) { toks.push({ t: 'w', v: cur }); cur = null; } };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "'") {
+      const j = s.indexOf("'", i + 1), e = j < 0 ? s.length : j;
+      cur = (cur ?? '') + s.slice(i + 1, e); i = e + 1;
+    } else if (c === '"') {
+      let v = ''; i++;
+      while (i < s.length && s[i] !== '"') {
+        if (s[i] === '\\' && '"\\$`\n'.includes(s[i + 1] ?? '')) { v += s[i + 1]; i += 2; } else v += s[i++];
+      }
+      i++; cur = (cur ?? '') + v;
+    } else if (c === '\\') {
+      if (s[i + 1] !== '\n') cur = (cur ?? '') + (s[i + 1] ?? '');
+      i += 2;
+    } else if (c === ' ' || c === '\t' || c === '\r') {
+      push(); i++;
+    } else if (c === '#' && cur === null) {
+      while (i < s.length && s[i] !== '\n') i++;
+    } else if (c === '>' || c === '<' || (c === '&' && s[i + 1] === '>')) {
+      if (cur !== null && /^\d+$/.test(cur)) cur = null; else push(); // `2>`: the number is the stream
+      const m = /^(&>>|&>|>>|>\||>&|>|<<<|<&|<>|<)/.exec(s.slice(i))[0];
+      toks.push({ t: 'r', v: m }); i += m.length;
+    } else if (';&|\n()`'.includes(c)) {
+      push();
+      const m = /^(&&|\|\||;;|\|&|[;&|\n()`])/.exec(s.slice(i))[0];
+      toks.push({ t: 'op', v: m }); i += m.length;
+    } else {
+      cur = (cur ?? '') + c; i++;
+    }
+  }
+  push();
+  return toks;
+}
+
+function simpleCommands(toks) {
+  const cmds = [];
+  let c = { words: [], redirs: [] };
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.t === 'op') { if (c.words.length || c.redirs.length) cmds.push(c); c = { words: [], redirs: [] }; }
+    else if (t.t === 'r') { const n = toks[i + 1]; if (n && n.t === 'w') { c.redirs.push({ op: t.v, to: n.v }); i++; } }
+    else c.words.push(t.v);
+  }
+  if (c.words.length || c.redirs.length) cmds.push(c);
+  return cmds;
+}
+
+// Operands of a command: words that are not options, skipping the value of each option in `valued`.
+function operands(args, valued = []) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') { out.push(...args.slice(i + 1)); break; }
+    if (valued.includes(a)) { i++; continue; }
+    if (a.startsWith('-') && a !== '-') continue;
+    out.push(a);
+  }
+  return out;
+}
+const valueOf = (args, flags) => { const i = args.findIndex((a) => flags.includes(a)); return i >= 0 ? args[i + 1] : undefined; };
+
+const PREFIX = new Set(['sudo', 'env', 'command', 'nohup', 'time', 'exec', 'then', 'do', 'else', 'elif', 'if', 'while', 'until', '{', '}', '!']);
+const WRITERS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'touch', 'truncate', 'mv', 'cp', 'install', 'ln', 'tee', 'dd', 'patch']);
+const INLINE_WRITE = /writeFile|appendFile|createWriteStream|rmSync|unlinkSync|renameSync|copyFile|truncate|\.write_text|os\.remove|os\.unlink|shutil\.|open\s*\([^)]*,\s*['"][wa+]/;
+const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+
+// Files a Bash command writes, as routed paths. A target with a variable in it, or a writer fed by
+// xargs, cannot be read off the command, so then every routed path the command names counts (the
+// old rule). Reading a file, naming one in a message or a heredoc, and `2>/dev/null` change nothing.
+function bashTargets(cmd, cwd0) {
+  const out = new Set();
+  let whole = false;
+  let cwd = cwd0 || ROOT;
+  for (const c of simpleCommands(lex(stripHeredocs(cmd)))) {
+    let here = cwd;
+    const add = (w) => { if (w === undefined) return; if (/[$`]/.test(w)) { whole = true; return; } for (const r of expand(w, here)) out.add(r); };
+    const own = () => { for (const p of named([...c.words, ...c.redirs.map((r) => r.to)].join(' '))) out.add(p); };
+    for (const r of c.redirs) {
+      if (['>', '>>', '>|', '&>', '&>>', '<>'].includes(r.op) && !/^\/dev\//.test(r.to)) add(r.to);
+      else if (r.op === '>&' && !/^(\d+|-)$/.test(r.to)) add(r.to);
+    }
+    let w = c.words.slice();
+    while (w.length && (PREFIX.has(w[0]) || /^[A-Za-z_]\w*=/.test(w[0]))) w.shift();
+    if (!w.length) continue;
+    const name = path.basename(w[0]), args = w.slice(1);
+    if (name === 'cd') { if (args[0] && !/[$`]/.test(args[0])) cwd = path.resolve(cwd, args[0]); continue; }
+    if (['rm', 'rmdir', 'unlink', 'shred', 'touch', 'tee'].includes(name)) operands(args).forEach(add);
+    else if (name === 'truncate') operands(args, ['-s', '-r', '--size', '--reference']).forEach(add);
+    else if (name === 'mv') { operands(args, ['-t', '-S', '--target-directory', '--suffix']).forEach(add); add(valueOf(args, ['-t', '--target-directory'])); }
+    else if (['cp', 'install', 'ln'].includes(name)) {
+      const ops = operands(args, ['-t', '-S', '-m', '-o', '-g', '--target-directory', '--suffix', '--mode']);
+      const dir = valueOf(args, ['-t', '--target-directory']);
+      if (dir !== undefined) ops.forEach((s) => add(path.join(dir, path.basename(s))));
+      else if (ops.length >= 2) {
+        const dest = ops[ops.length - 1], srcs = ops.slice(0, -1);
+        // Into a folder, the copies are what change, not the folder's other files.
+        if (dest.endsWith('/') || srcs.length > 1 || isDir(path.resolve(here, dest))) srcs.forEach((s) => add(path.join(dest, path.basename(s))));
+        else add(dest);
+      }
+    } else if (name === 'sed' || name === 'perl') {
+      if (!args.some((a) => a === '--in-place' || /^-[A-Za-z]*i/.test(a))) {
+        if (name === 'perl' && INLINE_WRITE.test(args.join(' '))) own();
+        continue;
+      }
+      const script = name === 'sed' ? ['-e', '-f', '--expression', '--file'] : ['-e', '-E'];
+      const ops = operands(args, [...script, '-l', '-M', '-I', '--line-length']);
+      (args.some((a) => script.includes(a)) ? ops : ops.slice(1)).forEach(add);
+    } else if (name === 'dd') args.filter((a) => a.startsWith('of=')).forEach((a) => add(a.slice(3)));
+    else if (name === 'git') {
+      let i = 0;
+      while (i < args.length && args[i].startsWith('-')) {
+        if (args[i] === '-C' && args[i + 1] !== undefined) here = path.resolve(here, args[++i]);
+        else if (args[i] === '-c') i++;
+        i++;
+      }
+      const sub = args[i], rest = args.slice(i + 1);
+      const dd = rest.indexOf('--');
+      if (sub === 'checkout') {
+        if (dd >= 0) rest.slice(dd + 1).forEach(add);
+        else operands(rest, ['-b', '-B', '--orphan']).filter((a) => isFile(path.resolve(here, a))).forEach(add);
+      } else if (sub === 'restore') operands(rest, ['-s', '--source']).forEach(add);
+      else if (sub === 'rm' || sub === 'mv') operands(rest).forEach(add);
+      else if (sub === 'apply' || sub === 'am') own();
+    } else if (name === 'patch') own();
+    else if (name === 'xargs') {
+      const inner = operands(args, ['-I', '-n', '-P', '-d', '-L', '-s', '-E', '-a'])[0];
+      if (inner && (WRITERS.has(path.basename(inner)) || ((inner === 'sed' || inner === 'perl') && args.some((a) => /^-[A-Za-z]*i/.test(a))))) whole = true;
+    } else if (name === 'find') {
+      const e = args.findIndex((a) => a === '-exec' || a === '-execdir');
+      if (args.includes('-delete') || (e >= 0 && (WRITERS.has(path.basename(args[e + 1] || '')) || /^-[A-Za-z]*i/.test(args[e + 2] || '')))) own();
+    } else if (['bash', 'sh', 'zsh', 'dash'].includes(name)) {
+      const i = args.indexOf('-c');
+      if (i >= 0 && args[i + 1] !== undefined) bashTargets(args[i + 1], here).forEach((p) => out.add(p));
+    } else if (['node', 'deno', 'bun', 'python', 'python3', 'ruby'].includes(name)) {
+      if (INLINE_WRITE.test(args.join(' '))) own();
+    }
+  }
+  if (whole) for (const p of named(cmd)) out.add(p);
+  return [...out];
+}
+
+// Files a tool call would change. Bash: what bashTargets reads off the command. PowerShell keeps
+// the coarse rule: a routed path named in a command that looks like it writes.
 function targets(input) {
   const ti = input.tool_input || {};
   const cwd = input.cwd;
-  if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') {
+  if (input.tool_name === 'Bash') return bashTargets(String(ti.command || ''), cwd);
+  if (input.tool_name === 'PowerShell') {
     const cmd = String(ti.command || '');
-    const writes = /(^|[^<>&])>{1,2}(?!&)|\bsed\s+(-\w*\s+)*-i|\btee\b|\b(mv|cp|rm|truncate|patch)\b|\bgit\s+(apply|checkout|restore|mv|rm)\b|Set-Content|Out-File|Add-Content|Remove-Item|Move-Item|Copy-Item|writeFile/i;
-    if (!writes.test(cmd)) return [];
-    const hits = [];
-    for (const g of GROUPS) {
-      for (const p of routes[g].paths) {
-        if (norm(cmd).includes(p)) hits.push(p);
-      }
-    }
-    return hits;
+    const writes = /(^|[^<>&])>{1,2}(?!&)|\b(mv|cp|rm)\b|\bgit\s+(apply|checkout|restore|mv|rm)\b|Set-Content|Out-File|Add-Content|Remove-Item|Move-Item|Copy-Item|writeFile/i;
+    return writes.test(cmd) ? named(cmd) : [];
   }
   const f = ti.file_path || ti.notebook_path;
   if (!f) return [];
@@ -163,7 +341,11 @@ function main(raw) {
   process.exit(2);
 }
 
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (c) => { raw += c; });
-process.stdin.on('end', () => main(raw));
+module.exports = { targets, bashTargets, owner };
+
+if (require.main === module) {
+  let raw = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (c) => { raw += c; });
+  process.stdin.on('end', () => main(raw));
+}
