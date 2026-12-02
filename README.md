@@ -22,7 +22,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 ## Where it stands
 
-Kiln is a few days old. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Unreal and Godot play for human teams. Today it is a small core: boxes, circles and convex polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
+Kiln is a few days old. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and convex polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
 | Works today | Not yet |
 |---|---|
@@ -286,26 +286,26 @@ Rigid bodies (the Rapier backend) on the same laptop: a pile of 500 crates and b
 
 ## Roadmap
 
-The aim is Godot's feature set first, then Unreal's, kept in a form an agent can
+The aim is Godot's feature set, kept in a form an agent can
 write and check. [docs/PARITY.md](docs/PARITY.md) is the scoreboard: every feature
 against both engines, and one rule — a feature counts only when a check in CI fails
 if it breaks. Comparisons of speed follow [bench/PROTOCOL.md](bench/PROTOCOL.md):
 same scene, same settings, same machine; average FPS, 1% low and GPU frame time.
 
-The plan is three editions over one shared core, so a small game does not carry
-what a large one needs: **Lite** (runs without WebGPU, no dependencies),
-**Standard** (an integrated GPU with WebGPU) and **Ultra** (a discrete GPU). One
-scene format and the same agent tools in all three. Each edition is done when an
+The plan is two editions over one shared core, so a small game does not carry
+what a large one needs: **Lite** (runs without WebGPU, no dependencies) and
+**Standard** (an integrated GPU with WebGPU). One scene format and the same agent
+tools in both. Each edition is done when an
 agent has built its proof game and the cost of doing so is on record. So far
 `check` says which edition a game needs and why (`--edition lite` makes more an
 error), and `build` ships only the parts a game uses, within a byte budget
-(a 2D game carries about 70 KB of engine). The Lite proof game has been built once by an agent with no person helping (7 minutes, 37,711 tokens written, 7 failures it repaired itself: [proof/lite/RUN.md](proof/lite/RUN.md)). Its frame rate was measured on one Windows laptop, where no frame on the display took longer than 16.67 ms ([proof/lite/FPS.md](proof/lite/FPS.md)); phones and the reference machines are not measured yet, and the other two proof games are not built. See [docs/EDITIONS.md](docs/EDITIONS.md).
+(a 2D game carries about 70 KB of engine). The Lite proof game has been built once by an agent with no person helping (7 minutes, 37,711 tokens written, 7 failures it repaired itself: [proof/lite/RUN.md](proof/lite/RUN.md)). Its frame rate was measured on one Windows laptop, where no frame on the display took longer than 16.67 ms ([proof/lite/FPS.md](proof/lite/FPS.md)); phones and the reference machines are not measured yet, and the Standard proof game is not built. See [docs/EDITIONS.md](docs/EDITIONS.md).
 
 Next:
 
 1. Finish the shape work: moving polygons, sliding along angled walls, friction, and circles, polygons and slopes in 3D.
 2. Environment lighting and morph targets; glTF files from tools other than Godot.
-3. Measure the Lite proof game on a phone and build the Standard and Ultra proof games.
+3. Measure the Lite proof game on a phone and build the Standard proof game.
 4. Export targets (mobile, signed desktop builds) and networking beyond rollback (lobbies, rejoining).
 
 ## Safety
