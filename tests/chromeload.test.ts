@@ -1,7 +1,8 @@
 // The browser driver's own waits. A page whose load event never comes used to hold `open`
 // forever (a test once sat for over ten minutes on a busy machine); now it fails in the
 // driver's time limit like any protocol call, and its tab is closed. A browser that does not
-// start in its limit is stopped, so the process that asked for it can still end. Without
+// start in its limit is stopped, so the process that asked for it can still end. A call to a
+// page being closed fails when it closes instead of at the limit. Without
 // Chrome or Edge on the machine this is skipped.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -23,12 +24,31 @@ test('chrome: a page that never finishes loading fails in the time limit; a clos
     const page = await browser.open('data:text/html,<p>ready</p>');
     assert.equal(await page.eval('document.body.textContent'), 'ready');
     await page.close();
-    await assert.rejects(page.eval('1'));
+    // At once: sent to a page still being closed, a call got no answer and waited out the 10 s.
+    await assert.rejects(page.eval('1'), /the page was closed/);
     await page.close();
   } finally {
     await browser.close();
     server.closeAllConnections();
     server.close();
+  }
+});
+
+test('chrome: a call still waiting when its page closes fails then, not at the time limit', { skip }, async () => {
+  // Target.closeTarget answers before the page's session is gone; what was in flight got no reply.
+  // Before, this eval failed only at the 10 s limit, every time.
+  const browser = await launch({ timeout: 10000, start: 60000 });
+  try {
+    const page = await browser.open('data:text/html,<p>ready</p>');
+    const stuck = page.eval('new Promise(() => {})').then(() => 'settled', (e: Error) => e.message);
+    await new Promise((ok) => setTimeout(ok, 50));
+    const began = performance.now();
+    await page.close();
+    assert.equal(await stuck, 'the page was closed');
+    const took = performance.now() - began;
+    assert.ok(took < 5000, `the waiting call failed ${Math.round(took)} ms after close`);
+  } finally {
+    await browser.close();
   }
 });
 
