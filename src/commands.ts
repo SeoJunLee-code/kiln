@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
 import { fmtWarn, lint } from './lint.ts';
@@ -28,6 +28,20 @@ function tally(path: string[]): string {
   const n = new Map<string, number>();
   for (const p of path) n.set(p, (n.get(p) ?? 0) + 1);
   return [...n].map(([name, times]) => `${name} x${times}`).join(', ');
+}
+
+/**
+ * Where an `apply` path lands. Paths are inside the game folder, but a path that starts with that
+ * folder as it is named from where the command runs (`game/a.kiln` with file `game/a.kiln`) means
+ * the same file, not `game/game/a.kiln`: an agent names files the way it named `file`, and with
+ * `file` left out the same words already meant that (H1 2026-12-02: eight rewrites went to
+ * game/game/ while check kept reading the old game/main.kiln).
+ */
+export function gamePath(base: string, p: string): string {
+  const rel = relative(process.cwd(), base).split(sep).join('/');
+  const named = p.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (rel && rel !== '.' && !rel.startsWith('..') && !isAbsolute(rel) && named.startsWith(rel + '/')) return resolve(named);
+  return resolve(base, p);
 }
 
 export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map'];
@@ -231,7 +245,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const target = a.file ?? '.';
     const base = resolve(existsSync(target) && statSync(target).isDirectory() ? target : dirname(target));
     const inside = (p: string): string | null => {
-      const full = resolve(base, p);
+      const full = gamePath(base, p);
       return full === base || !full.startsWith(base + sep) ? null : full;
     };
     let wrote = 0, edited = 0, bad = 0;

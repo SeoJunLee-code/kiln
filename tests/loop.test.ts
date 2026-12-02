@@ -1,7 +1,7 @@
 // The working loop in one call: apply writes, checks and tests; watch prints values as a run
 // goes; diff says where two runs part; check tries the scripts; solve stops when its time is up.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -59,6 +59,23 @@ test('apply: an edit must match once; a failing test or a broken scene is said, 
   assert.doesNotMatch(broken.text, /^test /m);
   const out = await command('apply', { file: dir, files: [{ path: '../escape.kiln', content: 'x' }] });
   assert.match(out.text, /^E K006 apply: '\.\.\/escape\.kiln' is not a path inside the game folder/m);
+});
+
+test('apply: a path that starts with the game folder as file names it is that file, not one in a folder inside', async () => {
+  const root = folder(), was = process.cwd();
+  process.chdir(root);
+  try {
+    mkdirSync('game');
+    const r = await command('apply', { file: 'game/a.kiln', files: [{ path: 'game/a.kiln', content: SCENE }, { path: 'game/a.input', content: '0 right down\n' }], test: false });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(existsSync(join(root, 'game', 'game')), false);
+    const e = await command('apply', { file: 'game', edits: [{ path: './game/a.kiln', old: 'ctrl 3', new: 'ctrl 2' }], test: false });
+    assert.equal(e.code, 0, e.text);
+    assert.match(readFileSync(join(root, 'game', 'a.kiln'), 'utf8'), /ctrl 2/);
+    // Paths from the game folder still mean what they meant.
+    await command('apply', { file: 'game', files: [{ path: 'b.kiln', content: SCENE }], test: false });
+    assert.equal(existsSync(join(root, 'game', 'b.kiln')), true);
+  } finally { process.chdir(was); }
 });
 
 test('apply: test=false writes and checks only', async () => {
