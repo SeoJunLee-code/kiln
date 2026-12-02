@@ -93,7 +93,32 @@ once before, on `1f50d8d` ([`RESULT-H2.md`](RESULT-H2.md)), before every change 
      scenes names the folder inside it that has them (H1 run 2 called `done` from the run
      folder).
 - Three runs per spec, one model, one machine, other conditions than the earlier series (see
-  above). Nobody has judged the games on a screen; `done` passing is the agent's own tests.
+  above).
+
+## H1 again with the three faults fixed: engine `6681405`
+
+The same contract on the branch of this file at `6681405`, right after the nine (08:29 to
+08:56 UTC, same container, same inherited 60 s tool clock). $2.99 for the three.
+
+| Run | Time | Turns | Output tokens | Price | Failed calls |
+|---|---|---|---|---|---|
+| H1 1 | 10:50 | 86 | 64,720 | $1.378 | 7 |
+| H1 2 | 9:22 | 51 | 50,859 | $0.980 | 5 |
+| H1 3 | 6:10 | 37 | 33,736 | $0.631 | 4 |
+
+- **The faults are gone from the logs; the price is not lower.** No file went to `game/game/`
+  and no edit missed its file. Failed calls 7, 5, 4 against 15, 6, 6. Median price $0.980
+  (0.631–1.378) against $0.914 (0.729–1.104): the ranges overlap, and the spread inside each
+  three (more than 2x) is larger than any difference between them. Run 1 spent its turns on 18
+  `run` calls and 18 `Edit`s tuning its game, nothing the engine refused.
+- **Every one of the three lost 60 s to `solve`**: called without a budget, it searches for its
+  default 60 s, and the inherited tool clock is also 60 s, so the agent's side gave up first
+  each time. Claude Code's own default clock is much longer and the earlier series never met
+  it, so the engine's default was left as it is; `scripts/agentrun.ts` no longer passes the
+  shell's `MCP_TOOL_TIMEOUT` to the agent (`--tool-clock` sets one on purpose and the ledger
+  line says so).
+- H1 run 2 still called `apply` twice without `file` from the run folder before following the
+  hint; `apply` now checks the one folder the files went to in that case. Nobody has judged the games on a screen; `done` passing is the agent's own tests.
 
 Kept outside the repository, in the container that ran them: the games, the logs, the
 contracts and the scripts that read the logs. The container is not kept.

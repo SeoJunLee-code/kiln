@@ -75,6 +75,11 @@ test('apply: a path that starts with the game folder as file names it is that fi
     // Paths from the game folder still mean what they meant.
     await command('apply', { file: 'game', files: [{ path: 'b.kiln', content: SCENE }], test: false });
     assert.equal(existsSync(join(root, 'game', 'b.kiln')), true);
+    // apply with file left out, writing into game/ from the folder above, checks game.
+    const left = await command('apply', { files: [{ path: 'game/c.kiln', content: SCENE }], test: false });
+    assert.equal(left.code, 0, left.text);
+    assert.match(left.text, /^apply: file left out; checked game, the folder the files went to \(give file=game next time\)$/m);
+    assert.match(left.text, /^check ok scenes=3 /m);
     // From the folder above, done and check say where the scenes are.
     assert.match((await command('done', {})).text, /^E K001 no \.kiln files in \. \(hint: the scenes are in game: give file=game\)$/m);
     assert.match((await command('check', { file: '.' })).text, /^E K001 no \.kiln files in \. \(hint: the scenes are in game: give file=game\)$/m);
