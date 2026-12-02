@@ -15,7 +15,11 @@
 - [ ] **fable** · `src/scene.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 셋. (1) 엔티티가 프리팹을 쓸 수 없다(타일 `spawn`만): 3D 레벨은 보석 하나에 다섯 줄을 반복한다(`proof/standard/game/level1.kiln`). `entity gem_a` 아래 `like gem` 같은 한 줄. (2) `ctrl`·`drive`의 `plane`을 검사하지 않는다(`plane=zx`가 경고 없이 옆보기 조작, `h_plane.kiln`; `tiles`·`nav`만 검사, `scene.ts:190`, `:219`). (3) 장면 오류가 `expect` 오류를 가려 "한 번에 다"가 아니다(`g_parse.kiln`).
 - [ ] **fable** · `src/world.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 3인칭 캐릭터의 "가는 쪽 보기 + 상태별 클립"을 구성요소로(예: `clip run idle=idle air=jump`과 `face` 또는 `rot ... follow=vel`). 지금은 `proof/standard/game/hero.ts`(1.3KB, 정수 부호로 8방향)가 하고, 3인칭 게임마다 같은 스크립트가 필요하다. 그리는 쪽은 `web/view3.ts`. 장면에서 하늘색·주변광을 정하는 것도(밤 정원이 낮 하늘 아래다).
 
-## 2026-12-02 클라우드 세션: #20의 Opus 줄 둘, 열린 PR 전부 병합 (가장 최근. 먼저 읽을 것)
+## 2026-12-02 클라우드 세션: 라이선스 듀얼, 봉인 명세 6개 허용 (가장 최근. 먼저 읽을 것)
+
+사용자 지시: "듀얼, 명세 허용". 라이선스: `MIT OR Apache-2.0`. `LICENSE`를 `LICENSE-MIT`(내용 그대로)로 옮기고 `LICENSE-APACHE`(Debian의 `/usr/share/common-licenses/Apache-2.0`, 202줄, sha256 `cfc7749b…`)를 넣었다. `LICENSE`는 두 파일을 가리키는 짧은 글이고 기여 조항을 적었다. `package.json`, README "License", `CONTRIBUTING.md`의 기여 조항을 맞췄다. 봉인 명세: `proof/compare/sealed/README.md`에 승인 날짜와 해시 확인 결과를 적었다(여섯 개 모두 OK). **승인은 측정이 아니다**: 실행은 아직 없고 README대로 사용자 머신(헤드리스 에이전트 프로그램과 Godot 실행 파일)에서 한다. `tests/sealed.test.ts` 통과.
+
+## 2026-12-02 클라우드 세션: #20의 Opus 줄 둘, 열린 PR 전부 병합 (그 앞)
 
 사용자 지시: "Handoff에 opus 할 일 진행", 이어서 "PR 합쳐 싹다, merge 해". 열린 PR 아홉(#8, #10, #11, #15, #17, #18, #19, #20, #21)을 브랜치 `claude/eager-hypatia-lmphgu`(PR #21)에 차례로 합쳐 충돌을 풀고 시험한 뒤 `main`에 넣었다. `npm test` 411개 중 통과 405·건너뜀 2·todo 4(#15가 Fable에게 넘긴 결함)·실패 0, `hashes --check` 일치, `images` 0 실패(이 컨테이너는 참고 출력. #18의 새 그림 넷은 아직 기준 없음).
 
@@ -266,7 +270,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 **2026-12-02 정리. 이 목록이 현재 순서다.** 모델 몫의 할 일은 여기에 다시 적지 않는다: 맨 위 "모델 작업 대기열"이 정본이고, 그다음은 담당 모델의 가장 최근 세션 절 "남은 것"이다. 끝난 일은 지우고 세션 절에만 남긴다.
 
 0. **에이전트 비용 실측**: 2026-12-02에 돌렸다(맨 위 절). 효과가 없는 기법을 되돌릴지는 그 결과로 정한다.
-1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), 봉인 명세 6개를 받아들일지, `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것, 라이선스.
+1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것. (라이선스 듀얼과 봉인 명세 6개 허용은 2026-12-02에 끝났다.)
 2. **모델**: 대기열의 자기 줄 → 자기 몫의 가장 최근 세션 절 "남은 것". 분담은 "작업 규칙".
 3. **그 뒤**: 봉인 명세 측정(1번의 승인 뒤), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행.
 

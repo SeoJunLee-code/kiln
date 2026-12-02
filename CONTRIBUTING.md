@@ -43,4 +43,4 @@ Tests live in `tests/` and use Node's built-in runner. A behavior change needs a
 
 ## License
 
-By contributing you agree that your contribution is licensed under the MIT license of this repository.
+By contributing you agree that your contribution is licensed under either the MIT license or the Apache License 2.0, at the user's option, as described in [LICENSE](LICENSE).

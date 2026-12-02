@@ -14,6 +14,8 @@ development specs now.
 | [`S5.md`](S5.md) | two players (paddle duel) | 16 |
 | [`S6.md`](S6.md) | sound carries the game (brick breaker) | 16 |
 
+**Accepted by the owner on 2026-12-02** as the held-out set, after reading the text above. `sha256sum -c SEAL.sha256` on that date: all six OK. Accepting them does not run them: the runs are not done yet and happen on the owner's machine, as below.
+
 ## Rules
 
 - **The seal.** [`SEAL.sha256`](SEAL.sha256) holds the SHA-256 of each spec file as
