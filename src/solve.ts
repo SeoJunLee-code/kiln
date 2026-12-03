@@ -4,11 +4,15 @@
 // input script that `kiln test` replays.
 import { evalTick, gap, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
+import { fmtFx } from './fx.ts';
+import { run } from './run.ts';
 import type { Mods } from './run.ts';
 import { parseScene } from './scene.ts';
+import { fmt, parseSets, writeSets } from './set.ts';
 import { freeLink, restoreLink, saveLink } from './physics.ts';
 import type { SavedLink } from './physics.ts';
-import { step, tileRows } from './sim.ts';
+import { round, step, tileRows } from './sim.ts';
+import type { Block } from './sim.ts';
 import { World, registry } from './world.ts';
 
 /** Independent copy of a world. Script systems are shared, so scripts must keep their state in components. */
@@ -46,6 +50,11 @@ export interface SolveResult {
   note: string;
   /** Physics scenes only: search steps that had to be simulated again because their snapshot had left the cache. */
   resimulated?: number;
+  /** When not ok, what ended the search: its time, its states, or (none) every input it could try. */
+  end?: 'time' | 'states' | 'none';
+  /** When not ok: how many goals the furthest attempt met, and how far it still was (less is nearer). */
+  met?: number;
+  far?: number;
 }
 
 const GOALS = ['reach', 'gone', 'event'];
@@ -55,40 +64,151 @@ const GOALS = ['reach', 'gone', 'event'];
  * breaking a `never` or a `count NAME == 0 at N`. Other `at` and `count` expectations are not
  * searched for (they are checked by `test`).
  *   stepTicks  how long each key choice is held (smaller = finer control, larger search)
- *   maxStates  give up after this many distinct states
+ *   maxStates  give up after this many distinct states (each way of the plan may use as many)
  *   budgetMs   give up after this long; the furthest attempt is reported as with maxStates
+ *   rounds     a scene that is tried with several holds: the first round gives each hold this
+ *              many states, each round after it twice as many, up to maxStates (see solvePlan)
  *   physicsCache  bytes of physics snapshots to keep (physics scenes only)
  *   scripts  the text of the scene's `use` files: an action they name ('a', 'b') is tried too
+ * When no way is cut short by the clock the answer depends on nothing but the scene: the same
+ * on every machine, however fast, and however many of the plan's ways are run at once (see solvePick).
  */
-export interface SolveOptions { file?: string; mods?: Mods; stepTicks?: number; maxStates?: number; physicsCache?: number; scripts?: string; budgetMs?: number }
-export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
-  // A body the keys push has inertia: it cannot change its course every few ticks, and a search
-  // that tries to makes a great many states that differ by nothing a player could do. So such a
-  // scene is searched with long holds first, and with shorter ones only if that finds nothing.
-  // One who walks a 3D floor is in the same place: five ways to go (ten with a jump) on three
-  // axes, and at five ticks a hold a flight of stairs is past any number of states.
-  const COARSER = ', --step N for coarser moves';
-  const first = parseScene(sceneText, opts.file).world, rolled = first.query('drive').length > 0;
-  if (!rolled && !first.query('ctrl').some((id) => first.get(id, 'ctrl')!.plane === 'xz')) return search(sceneText, opts);
-  if (opts.stepTicks) {
-    // A hold the caller chose is the only one tried. The line that sends others to --step must not send this one there again.
-    const r = search(sceneText, opts);
-    return r.ok ? r : { ...r, note: r.note.replace(COARSER, `; without --step ${rolled ? 'a rolled ball' : 'a 3D walker'} is tried with holds of 20, 10 and 5 ticks`) };
+export interface SolveOptions { file?: string; mods?: Mods; stepTicks?: number; maxStates?: number; physicsCache?: number; scripts?: string; budgetMs?: number; rounds?: number }
+
+// A body the keys push has inertia: it cannot change its course every few ticks, and a search
+// that tries to makes a great many states that differ by nothing a player could do. So such a
+// scene is searched with long holds first, and with shorter ones only if that finds nothing.
+// One who walks a 3D floor is in the same place: five ways to go (ten with a jump) on three
+// axes, and at five ticks a hold a flight of stairs is past any number of states.
+const HOLDS = [20, 10, 5], SHARES = [0.25, 0.25, 0.5];
+const COARSER = ', --step N for coarser moves';
+
+/**
+ * The ways `solve` tries a scene, in the order their answers count: how long each holds a key
+ * choice, and either its share of a time budget when the ways are run one after another, or
+ * (`rounds`) the states it may use. `kind` says what makes the scene one that is tried several
+ * ways ('' for one that is tried one way).
+ *
+ * Without `rounds` a hold that finds nothing runs until its share of the time is gone: level 3
+ * of the proof game spent 15 of its 16 seconds on holds of 20 ticks, and holds of 10 then
+ * solved it in under one. With `rounds: N` the plan goes round the holds instead: each gets N
+ * states, then 2N, 4N and so on up to maxStates, a hold that has no more to try dropping out.
+ * What a round costs is a count of states, not of seconds, so the plan and its answer are the
+ * same wherever it runs.
+ */
+export interface SolvePlan { tries: { stepTicks: number; share: number; maxStates?: number }[]; kind: '' | 'a rolled ball' | 'a 3D walker'; rounds: boolean }
+export function solvePlan(sceneText: string, opts: SolveOptions = {}): SolvePlan {
+  const first = parseScene(sceneText, opts.file).world;
+  const kind = first.query('drive').length ? 'a rolled ball' : first.query('ctrl').some((id) => first.get(id, 'ctrl')!.plane === 'xz') ? 'a 3D walker' : '';
+  // A hold the caller chose is the only one tried.
+  if (!kind || opts.stepTicks) return { tries: [{ stepTicks: opts.stepTicks ?? 5, share: 1 }], kind, rounds: false };
+  if (!opts.rounds || opts.rounds < 1) return { tries: HOLDS.map((stepTicks, i) => ({ stepTicks, share: SHARES[i] })), kind, rounds: false };
+  const tries: SolvePlan['tries'] = [], most = opts.maxStates ?? 200000;
+  for (let n = Math.floor(opts.rounds), last = 0; last < most; n *= 2) {
+    last = Math.min(n, most);
+    for (const stepTicks of HOLDS) tries.push({ stepTicks, share: 1, maxStates: last });
   }
-  const holds = [20, 10, 5], share = [0.25, 0.25, 0.5];
-  let last: SolveResult | null = null, states = 0;
-  for (let i = 0; i < holds.length; i++) {
-    const r = search(sceneText, { ...opts, stepTicks: holds[i], budgetMs: opts.budgetMs && opts.budgetMs * share[i] });
-    states += r.states;
-    if (r.ok) return { ...r, states };
-    // Nothing to look for, or an end that is not a matter of how the keys are held.
-    if (!r.input && !r.states) return r;
-    last = r;
-  }
-  return { ...last!, states, note: last!.note.replace(COARSER, '').replace(/gave up after \d+ s \(\d+ states;/, `gave up after ${Math.round((opts.budgetMs ?? 0) / 1000)} s (${states} states, holding keys for 20, 10 and 5 ticks;`) };
+  return { tries, kind, rounds: true };
 }
 
+/**
+ * One way of the plan, alone: `index` counts from 0. `budgetMs` is this way's own, and so is
+ * `maxStates` unless the plan gives the way one. Everything it is given but `mods` and
+ * everything it returns is plain data, so a way can be run in a thread of its own (which loads
+ * `mods` and the physics backend as the command does).
+ */
+export function solveTry(sceneText: string, opts: SolveOptions = {}, index = 0, plan: SolvePlan = solvePlan(sceneText, opts)): SolveResult {
+  const t = plan.tries[index];
+  return search(sceneText, { ...opts, stepTicks: t.stepTicks, maxStates: t.maxStates ?? opts.maxStates });
+}
+
+/**
+ * What the ways tried so far decide. `results[i]` is what way i gave, or null while it is not
+ * known. The answer is the first success in the order of the plan, never the first to finish:
+ * a way counts only once every way before it is known to have failed. So one thread and many
+ * give the same answer, to the letter, as long as no way is cut short by the clock.
+ *   done    the answer stands (`result`); nothing still running can change it
+ *   drop    ways not yet known that can no longer matter: whoever runs them may stop them, or
+ *           never start them. A hold that has tried every input it has (it ended by neither
+ *           states nor time) is not tried again with more states: its later ways are dropped.
+ *   over    the clock has run out and the ways not known never will be: the first success
+ *           known is the answer (which that is may then depend on the machine), or else the
+ *           failure is told from what is known
+ */
+export function solvePick(plan: SolvePlan, results: (SolveResult | null | undefined)[], opts: SolveOptions = {}, over = false): { done: boolean; result?: SolveResult; drop: number[] } {
+  const n = plan.tries.length, drop: number[] = [];
+  // Nothing to look for is an end that is not a matter of how the keys are held.
+  const final = (r: SolveResult): boolean => r.ok || (!r.input && !r.states);
+  // What stands for each way: its own result, or that of the same hold where it ran out of inputs.
+  const known: (SolveResult | null)[] = [];
+  for (let i = 0; i < n; i++) {
+    let r = results[i] ?? null;
+    for (let j = 0; j < i && !r; j++) if (plan.tries[j].stepTicks === plan.tries[i].stepTicks && results[j] && !results[j]!.ok && results[j]!.end === 'none') r = results[j]!;
+    known.push(r);
+    if (r && !results[i]) drop.push(i);
+  }
+  const settled = known.findIndex((r) => r && final(r));
+  if (settled >= 0) for (let i = settled + 1; i < n; i++) if (!known[i]) drop.push(i);
+  let states = 0;
+  for (let i = 0; i < n; i++) {
+    const r = known[i];
+    if (!r) { if (over) continue; return { done: false, drop }; }
+    if (results[i]) states += r.states;
+    if (final(r)) return { done: true, result: r.ok && n > 1 ? { ...r, states } : r, drop };
+  }
+  const all = known.filter((r): r is SolveResult => !!r), last = all[all.length - 1];
+  const holds = [...new Set(plan.tries.map((t) => t.stepTicks))];
+  const tried = holds.length > 1 ? `, holding keys for ${holds.slice(0, -1).join(', ')} and ${holds[holds.length - 1]} ticks` : '';
+  const late = `gave up after ${Math.round((opts.budgetMs ?? 0) / 1000)} s (${states} states${tried}; --budget SECONDS for longer${tried ? '' : COARSER})`;
+  if (!last) return { done: true, result: { ok: false, input: '', tick: 0, states: 0, note: late, end: 'time' }, drop };
+  if (n === 1) {
+    // The line that sends others to --step must not send one who chose a hold there again.
+    const note = plan.kind && opts.stepTicks ? last.note.replace(COARSER, `; without --step ${plan.kind} is tried with holds of ${HOLDS.slice(0, -1).join(', ')} and ${HOLDS[HOLDS.length - 1]} ticks`) : last.note;
+    return { done: true, result: { ...last, note }, drop };
+  }
+  // The furthest attempt of them all: most goals met, then nearest; the later way when two are level.
+  let best = last;
+  for (let i = all.length - 2; i >= 0; i--) {
+    const r = all[i], m = r.met ?? 0, bm = best.met ?? 0;
+    if (m > bm || (m === bm && (r.far ?? Infinity) < (best.far ?? Infinity))) best = r;
+  }
+  // Why it ended is said of the last way, the finest hold, which tries all that the others do. What was still open, of the furthest.
+  const cut = (note: string): number => { const i = note.indexOf('; best run met'); return i < 0 ? note.length : i; };
+  const timed = over || last.end === 'time';
+  const why = timed ? late : last.note.slice(0, cut(last.note)).replace(COARSER, '');
+  return { done: true, result: { ...best, states, end: timed ? 'time' : last.end, note: why + best.note.slice(cut(best.note)) }, drop };
+}
+
+/**
+ * The ways of the plan one after another. A time budget is shared out among them, and what
+ * one leaves unused goes to those after it; in rounds each way may use all the time there
+ * still is, and the search is over when one is cut short by it.
+ */
+export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
+  const plan = solvePlan(sceneText, opts), results: (SolveResult | null)[] = plan.tries.map(() => null);
+  const began = performance.now();
+  let shares = plan.tries.reduce((s, t) => s + t.share, 0);
+  for (let i = 0; i < plan.tries.length; i++) {
+    const t = plan.tries[i], left = opts.budgetMs && Math.max(1, opts.budgetMs - (performance.now() - began));
+    const budgetMs = left && (plan.rounds ? left : (left * t.share) / shares);
+    shares -= t.share;
+    // A way the ways before it have made needless is not run.
+    if (!solvePick(plan, results, opts).drop.includes(i)) results[i] = solveTry(sceneText, { ...opts, budgetMs }, i, plan);
+    const picked = solvePick(plan, results, opts, plan.rounds && results[i]?.end === 'time');
+    if (picked.done) return picked.result!;
+  }
+  return solvePick(plan, results, opts, true).result!;
+}
+
+// A cell of the way-finding grid against a solid whose outline is not its box (`round`, `poly`,
+// `poly turned`): the engine's own overlap test is asked, of the solid's components and a box
+// for the cell, alone in a world of their own, so that no world of the search is touched.
+const lab = new World(), labCell = lab.spawn('cell'), labWall = lab.spawn('wall');
+const labPos = lab.add(labCell, 'pos', { x: 0, y: 0, z: 0 }), labBox = lab.add(labCell, 'box', { w: 0, h: 0, d: 0 });
+const SHAPE = ['pos', 'box', 'solid', 'round', 'poly', 'rot', 'quat'], AXES = ['x', 'y', 'z'], SIZES = ['w', 'h', 'd'];
+
 function search(sceneText: string, opts: SolveOptions): SolveResult {
+  const began = performance.now();
   const { world, expects: raw } = parseScene(sceneText, opts.file);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const parsed = parseExpects(raw, world, opts.file);
@@ -116,6 +236,27 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   const extra = ['a', 'b', 'enter'].filter((k) => !(ground && jumper && k === 'a') && (keyed.includes(k) || new RegExp(`['"\`]${k}['"\`]`).test(opts.scripts ?? '')));
   const moves = [...choices];
   for (const k of extra) choices.push(...moves.map((m) => [...m, k]));
+  // A button no key presses is tapped (`TICK NAME tap`), when the scene has anything that could
+  // answer: an action of its own, a line or a goal that waits for its event, or a script. One
+  // that does nothing is left alone, and so are those a script makes later: an input may only tap
+  // what the scene begins with.
+  const waited = new Set([...parsed.filter((e) => e.kind === 'event' || e.kind === 'count').map((e) => e.a), ...world.query('when').map((id) => world.get(id, 'when')!.event as string), ...world.query('tally').map((id) => world.get(id, 'tally')!.event as string)]);
+  const tapped = world.query('button').filter((id) => {
+    const b = world.get(id, 'button')!;
+    return !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || world.pre.length + world.post.length > 0);
+  });
+  const isTap = (k: string): boolean => k[3] === ':';
+  /** What a node may do next: the key choices, and each button still there tapped, with the keys let go and with them held as they are. */
+  const options = (n: Node): string[][] => {
+    if (!tapped.length) return choices;
+    const out = [...choices], held = n.keys.filter((k) => !isTap(k));
+    for (const id of tapped) {
+      if (n.w.names[id] == null || !n.w.has(id, 'button')) continue;
+      out.push([`tap:${n.w.names[id]}`]);
+      if (held.length) out.push([...held, `tap:${n.w.names[id]}`]);
+    }
+    return out;
+  };
 
   const count = (ex: Expect[]): number => ex.filter((e) => GOALS.includes(e.kind) && e.ok).length;
   // Two states count as the same when every non-static entity matches to 1/64 of a unit.
@@ -195,10 +336,12 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   // How far up one of the steered gets from where it stands: the top of its jump (a tick's worth
   // short of the sum, as the engine steps it), or the ledge it walks up. 0 when heights are not looked at.
   // `leap`: how far it gets across on the way up to that top, which is as far as a gap may be wide.
-  let rise = 0, leap = 0;
+  let rise = 0, leap = 0, climbs = false;
   if (span && !rolled && world.gy > 0 && !maps.length) for (const id of steered) {
     const c = world.get(id, 'ctrl'), jump = (c?.jump as number | undefined) ?? 0, up = (world.get(id, 'body')?.step as number | undefined) ?? 0;
     if (!world.has(id, 'body')) continue;
+    // `body step` is what takes a body up a slope (without it a slope stops it like a wall).
+    if (up > 0) climbs = true;
     rise = Math.max(rise, up, 1, Math.floor((jump * jump) / (2 * world.gy) - jump / (2 * world.hz)));
     leap = Math.max(leap, Math.floor((((c?.speed as number | undefined) ?? 0) * jump) / world.gy));
   }
@@ -294,9 +437,87 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     if (!ground && !grid.exact) return Math.max(0, Math.min(grid.h - 1, cy)) * grid.w + Math.max(0, Math.min(grid.w - 1, cx));
     return cx < 0 || cy < 0 || cx >= grid.w || cy >= grid.h ? -1 : cy * grid.w + cx;
   };
+  // The cells an outline fills, kept by what it is and where it stands: walls seldom change, and a field is asked for often.
+  const shapes = new Map<string, number[]>();
+  const AV = ground ? 2 : 1, AO = ground ? 1 : 2, HELD: Block = [0, 0, 0, 0, 0, 0, 0];
+  /**
+   * The same for a solid whose outline is not its box: each cell whose middle the outline
+   * reaches (the middle half on the finer grid; a box fills a cell by the same measure). A ramp,
+   * a pillar or a wall that stands turned so leave open the cells their boxes cover and they do not.
+   */
+  const shaped = (w: World, id: number): boolean => !!round.meets && (w.has(id, 'round') || w.has(id, 'poly'));
+  const shapeKey = (w: World, id: number): string => {
+    let k = '';
+    for (const c of SHAPE) { const d = w.get(id, c); k += ';'; if (d) for (const f in d) k += `${d[f]},`; }
+    return k;
+  };
+  /** Stands the solid in the lab, and fills HELD with the box that holds it there: one that stands turned reaches out of its own. */
+  const stand = (w: World, id: number): void => {
+    for (const c of SHAPE) { const d = w.get(id, c); if (d) lab.add(labWall, c, d); else lab.drop(labWall, c); }
+    const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+    for (let i = 0; i < 3; i++) { HELD[i] = p[AXES[i]] as number; HELD[i + 3] = b[SIZES[i]] as number; }
+    round.grow?.(lab, labWall, HELD);
+  };
+  const shape = (w: World, id: number, into: Uint8Array): void => {
+    const k = shapeKey(w, id);
+    let cells = shapes.get(k);
+    if (!cells) {
+      if (shapes.size > 4096) shapes.clear();
+      shapes.set(k, (cells = []));
+      stand(w, id);
+      const size = grid!.size;
+      // Across the plane of the grid a cell is as tall as those who walk it (a 3D floor plan), or as the solid itself.
+      const tall = !!span && span.hi > span.lo;
+      labPos[AXES[AO]] = tall ? span!.lo : HELD[AO]; labBox[SIZES[AO]] = tall ? span!.hi - span!.lo : HELD[AO + 3];
+      const meets = (cell: number, inset: number): boolean => {
+        const cx = cell % grid!.w;
+        labPos.x = grid!.x + cx * size + inset; labPos[V] = grid!.y + ((cell - cx) / grid!.w) * size + inset;
+        labBox.w = labBox[VS] = size - 2 * inset;
+        return round.meets!(lab, labCell, labWall);
+      };
+      const c0 = Math.max(0, Math.floor((HELD[0] - grid!.x) / size)), c1 = Math.min(grid!.w - 1, Math.floor((HELD[0] + HELD[3] - 1 - grid!.x) / size));
+      const r0 = Math.max(0, Math.floor((HELD[AV] - grid!.y) / size)), r1 = Math.min(grid!.h - 1, Math.floor((HELD[AV] + HELD[AV + 3] - 1 - grid!.y) / size));
+      const inset = grid!.exact ? (size >> 1) - 1 : size >> 2;
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (meets(r * grid!.w + c, inset)) cells.push(r * grid!.w + c);
+      // One too thin to reach the middle of any cell stands in the cell under its own middle, where it is in that one at all.
+      const mid = cellOf(w, id);
+      if (!cells.length && mid >= 0 && meets(mid, 0)) cells.push(mid);
+    }
+    for (let i = 0; i < cells.length; i++) into[cells[i]] = 1;
+  };
+  // With heights: where an outline stands over the middle of a cell, and how high its top is
+  // there (cell and y, one after the other): a ramp is as high as it has come by that cell, not
+  // as high as its box. Found by lowering a thin column from the top of the box that holds it
+  // until it meets, to a sixteenth of a unit.
+  const peaks = new Map<string, number[]>();
+  const peak = (w: World, id: number): number[] => {
+    const k = shapeKey(w, id);
+    let out = peaks.get(k);
+    if (out) return out;
+    if (peaks.size > 4096) peaks.clear();
+    peaks.set(k, (out = []));
+    stand(w, id);
+    const size = grid!.size, half = size >> 1;
+    const c0 = Math.max(0, Math.ceil((HELD[0] - grid!.x - half) / size)), c1 = Math.min(grid!.w - 1, Math.floor((HELD[0] + HELD[3] - grid!.x - half) / size));
+    const r0 = Math.max(0, Math.ceil((HELD[2] - grid!.y - half) / size)), r1 = Math.min(grid!.h - 1, Math.floor((HELD[2] + HELD[5] - grid!.y - half) / size));
+    labBox.w = labBox.d = 2;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      labPos.x = grid!.x + c * size + half - 1; labPos.z = grid!.y + r * size + half - 1; labPos.y = HELD[1]; labBox.h = HELD[4];
+      if (!round.meets!(lab, labCell, labWall)) continue;
+      let clear = 0, hit = HELD[4];
+      while (hit - clear > 4096) {
+        const h = (clear + hit) >> 1;
+        labBox.h = h;
+        if (round.meets!(lab, labCell, labWall)) hit = h; else clear = h;
+      }
+      out.push(r * grid!.w + c, HELD[1] + clear);
+    }
+    return out;
+  };
   /** Mark the cells a solid fills: the one under its middle, and each it covers half of (a quarter on the finer grid of a scene with no map). */
   const cover = (w: World, id: number, into: Uint8Array): void => {
     if (!grid) return;
+    if (shaped(w, id)) return shape(w, id, into);
     const mid = cellOf(w, id);
     if (mid >= 0) into[mid] = 1;
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, part = grid.size >> (grid.exact ? 1 : 2);
@@ -330,13 +551,20 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       // up (down is always a way). A cell with nothing under it is no place to stand, but a jump
       // crosses as many of them as `leap` covers, and whatever else lies lower than both its ends.
       const top = new Float64Array(grid.w * grid.h).fill(Infinity), half = grid.size >> 1;
+      // Which outline the height of a cell is the height of (its id and one; 0: a box, or nothing).
+      const slope = new Int32Array(grid.w * grid.h);
       const lay = (x0: number, x1: number, z0: number, z1: number, y: number): void => {
         const c0 = Math.max(0, Math.ceil((x0 - grid.x - half) / grid.size)), c1 = Math.min(grid.w - 1, Math.floor((x1 - grid.x - half) / grid.size));
         const r0 = Math.max(0, Math.ceil((z0 - grid.y - half) / grid.size)), r1 = Math.min(grid.h - 1, Math.floor((z1 - grid.y - half) / grid.size));
-        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (y < top[r * grid.w + c]) top[r * grid.w + c] = y;
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (y < top[r * grid.w + c]) { top[r * grid.w + c] = y; slope[r * grid.w + c] = 0; }
       };
       for (const id of walls) {
         if (id === to) continue;
+        if (shaped(w, id)) {
+          const at = peak(w, id);
+          for (let i = 0; i < at.length; i += 2) if (at[i + 1] < top[at[i]]) { top[at[i]] = at[i + 1]; slope[at[i]] = id + 1; }
+          continue;
+        }
         const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
         lay(p.x as number, (p.x as number) + (b.w as number), p.z as number, (p.z as number) + (b.d as number), p.y as number);
       }
@@ -365,7 +593,8 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let n = 1; n <= far; n++) {
           const x = cx + n * dx, y = cy + n * dy, nb = y * grid.w + x;
           if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) break;
-          if (top[nb] !== Infinity && top[nb] - top[c] <= rise && (out[nb] < 0 || out[nb] > d + n)) { out[nb] = d + n; (rings[d + n] ??= []).push(nb); }
+          // Up a slope there is no step to take: one who climbs at all walks from a cell of an outline to the next cell of it.
+          if (top[nb] !== Infinity && (top[nb] - top[c] <= rise || (n === 1 && climbs && slope[c] && slope[nb] === slope[c])) && (out[nb] < 0 || out[nb] > d + n)) { out[nb] = d + n; (rings[d + n] ??= []).push(nb); }
           // What stands more than a jump higher than here is a wall across any jump to here.
           if (top[nb] < top[c] - rise) break;
         }
@@ -374,8 +603,7 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       return out;
     }
     const blocked = grid.walls.slice();
-    for (const id of walls) if (id !== to) cover(w, id, blocked);
-    // What stands on a wall's cell without being one (a gem on a ledge) is still a place to get to.
+    for (const id of walls) if (id !== to) cover(w, id, blocked);    // What stands on a wall's cell without being one (a gem on a ledge) is still a place to get to.
     if (!grid.exact) blocked[start] = 0;
     if (!blocked[start]) {
       out = new Int32Array(grid.w * grid.h).fill(-1);
@@ -427,7 +655,7 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   // Nothing has to be walked to, so the goal pulls along the way that will be there.
   const free: string[] = [];
   for (const id of world.query('timer')) { const t = world.get(id, 'timer')!; if (t.on) free.push(...removes(t.event as string, t.action as string)); }
-  for (const id of world.query('button')) { const b = world.get(id, 'button')!; if (choices.some((c) => c.includes(b.key as string))) free.push(...removes(b.event as string, b.action as string)); }
+  for (const id of world.query('button')) { const b = world.get(id, 'button')!; if (tapped.includes(id) || choices.some((c) => c.includes(b.key as string))) free.push(...removes(b.event as string, b.action as string)); }
 
   // A script says nothing the search can read, so it is asked: once, before the search, a copy
   // of the scene has the steered entity put on each thing it could touch, and the walls that
@@ -695,8 +923,9 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   /** Advance a copy of a node's world by one key choice. Returns false if a `never` broke. */
   const advance = (w: World, ex: Expect[], keys: string[]): boolean => {
     // A button answers a key going down, not one held, so the search says which went down, as the input it writes will.
-    const down = keyed.length ? keys.filter((k) => keyed.includes(k) && !w.pressed.has(k)) : [];
-    w.pressed = new Set(keys);
+    // A tap is not held: it goes down with the first tick of the choice and is over.
+    const down = keyed.length || tapped.length ? keys.filter((k) => isTap(k) || (keyed.includes(k) && !w.pressed.has(k))) : [];
+    w.pressed = new Set(tapped.length ? keys.filter((k) => !isTap(k)) : keys);
     for (let i = 0; i < stepTicks; i++) {
       if (!i && down.length) step(w, new Map([[w.tick, down.map((k): [string, boolean] => [k, true])]]));
       else step(w);
@@ -736,13 +965,17 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   // Furthest attempt so far: fewest open goals, then nearest to the next one.
   let best = root, bestF = Infinity, goal: Node | null = root.done === goals ? root : null;
 
-  const deadline = opts.budgetMs ? performance.now() + opts.budgetMs : Infinity;
+  // The time is counted from where this search began: reading the scene and asking it about its
+  // doors is part of what the caller waits for. It is looked at between key choices too, since
+  // in a physics scene one node's choices can take a good part of a second.
+  const deadline = opts.budgetMs ? began + opts.budgetMs : Infinity;
   let late = false;
-  while (heap.length && !goal && seen.size <= maxStates) {
+  search: while (heap.length && !goal && seen.size <= maxStates) {
     if (performance.now() > deadline) { late = true; break; }
     const n = pop();
     if (n.w.tick >= limit) continue;
-    for (const keys of choices) {
+    for (const keys of options(n)) {
+      if (performance.now() > deadline) { late = true; break search; }
       const c: Node = { w: cloneWorld(n.w), ex: n.ex.map((e) => ({ ...e })), parent: n, keys, done: 0, depth: n.depth + 1, f: 0, seq: seq++ };
       if (physics) restoreLink(c.w, physicsAt(n));
       const alive = advance(c.w, c.ex, keys);
@@ -769,9 +1002,11 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     const lines: string[] = [];
     let held: string[] = [], t = root.w.tick;
     for (const n of path) {
-      for (const a of held) if (!n.keys.includes(a)) lines.push(`${t} ${a} up`);
-      for (const a of n.keys) if (!held.includes(a)) lines.push(`${t} ${a} down`);
-      held = n.keys;
+      const keys = tapped.length ? n.keys.filter((k) => !isTap(k)) : n.keys;
+      for (const a of held) if (!keys.includes(a)) lines.push(`${t} ${a} up`);
+      for (const a of keys) if (!held.includes(a)) lines.push(`${t} ${a} down`);
+      for (const a of n.keys) if (isTap(a)) lines.push(`${t} ${a.slice(4)} tap`);
+      held = keys;
       t += stepTicks;
     }
     for (const a of held) lines.push(`${t} ${a} up`);
@@ -781,8 +1016,154 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   if (!goal) {
     const open = best.ex.find((e) => GOALS.includes(e.kind) && !e.ok)!;
     const why = late ? `gave up after ${Math.round(opts.budgetMs! / 1000)} s (${seen.size} states; --budget SECONDS for longer, --step N for coarser moves)` : seen.size > maxStates ? `gave up after ${maxStates} states` : `no input reaches the goals by tick ${limit}`;
-    return { ...fail(`${why}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}${walledIn(best.w, open)}`, best.w.tick, seen.size), input: script(best) };
+    return { ...fail(`${why}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}${walledIn(best.w, open)}`, best.w.tick, seen.size), input: script(best), end: late ? 'time' : seen.size > maxStates ? 'states' : 'none', met: best.done, far: bestF };
   }
 
   return { ok: true, input: script(goal), tick: goal.w.tick, states: seen.size, note: '', ...(physics ? { resimulated } : {}) };
+}
+
+/**
+ * `tune`: a number of the scene is looked for instead of an input. One field of one entity is
+ * given each value of a range in turn, written into the scene as `set` and `--write` write it,
+ * and the scene is run as `test` runs it (or solved, with `solve`); a value passes when every
+ * expect does.
+ *   what       ENTITY.COMP.FIELD, as an `expect at` line names a field (a number, not a text)
+ *   min, max   the range, as numbers are written in a scene
+ *   step       the grain of the answer (default 0.01; 1 for a whole-number field)
+ *   cuts       how many stretches the range is first cut into (default 16)
+ *   input, inputFile, ticks   as for a run: the input the scene is played with
+ *   solve      a value passes when `solve` finds an input for it (maxStates each, default 20000;
+ *              no clock, so the answer is the same on every machine). stepTicks, scripts: as for solve
+ * How: the ends of the stretches are tried in order (17 runs). Of the runs of neighbours that
+ * pass, the widest is taken (the first of equals), each of its two ends is found to the grain
+ * by halving, and the answer is its middle: the value with the most room on both sides, so
+ * that the next change to the scene is least likely to break it. A stretch that passes but is
+ * narrower than a cut can be missed; a narrower range or more cuts finds it.
+ */
+export interface TuneOptions {
+  file?: string; mods?: Mods; input?: string; inputFile?: string; ticks?: number;
+  what: string; min: string | number; max: string | number; step?: string | number; cuts?: number;
+  solve?: boolean; maxStates?: number; stepTicks?: number; scripts?: string;
+}
+export interface TuneResult {
+  ok: boolean;
+  /** The value found, as it is written in a scene; '' when none passes. */
+  value: string;
+  /** The stretch of values around it that pass, as written. */
+  from: string;
+  to: string;
+  /** The value the scene has now ('' when the entity has no such component), and whether it lies in that stretch. */
+  was: string;
+  wasIn: boolean;
+  /** The line that makes the change when given to `set`: `0 ball vel y=-3.47`. */
+  set: string;
+  /** The scene with the value written into it ('' when none passes). */
+  scene: string;
+  /** How many times the scene was run or solved. */
+  runs: number;
+  /** Every value tried, in the order of the values, and what it gave: '' when it passed, else the first expect that failed. */
+  tried: { value: string; ok: boolean; why: string }[];
+  /** '' when ok; else why not, as one line. */
+  note: string;
+  /** With `solve`: the input found for `value`. */
+  input?: string;
+}
+export function tune(sceneText: string, opts: TuneOptions): TuneResult {
+  const none = (note: string, runs = 0, tried: TuneResult['tried'] = [], was = ''): TuneResult => ({ ok: false, value: '', from: '', to: '', was, wasIn: false, set: '', scene: '', runs, tried, note });
+  const [name, comp, field, more] = opts.what.trim().split(/[.\s]+/);
+  if (!name || !comp || !field || more !== undefined) return none(`'${opts.what}' must be ENTITY.COMP.FIELD (e.g. ball.vel.y)`);
+  const fd = registry.get(comp)?.fields.find((f) => f.name === field);
+  if (!fd) return none(`unknown field '${comp}.${field}'`);
+  if (fd.type === 'str') return none(`${comp}.${field} is a text, not a number`);
+  // The values tried are decimal numbers of so many places, counted as whole numbers of the last place.
+  const num = /^-?\d+(?:\.(\d+))?$/, texts = [String(opts.min), String(opts.max), String(opts.step ?? (fd.type === 'int' ? 1 : 0.01))];
+  const bad = texts.find((t) => !num.test(t));
+  if (bad !== undefined) return none(`'${bad}' is not a number`);
+  const places = Math.max(...texts.map((t) => num.exec(t)![1]?.length ?? 0));
+  if (places > (fd.type === 'int' ? 0 : 4)) return none(fd.type === 'int' ? `${comp}.${field} is a whole number: min, max and step must be too` : 'min, max and step take four decimal places at most');
+  const unit = 10 ** places, [lo, hi, grain] = texts.map((t) => Math.round(Number(t) * unit));
+  if (grain < 1) return none('step must be above 0');
+  if (hi < lo) return none(`min ${texts[0]} is above max ${texts[1]}`);
+  const last = Math.floor((hi - lo) / grain);
+  const written = (k: number): string => {
+    const v = lo + k * grain, a = Math.abs(v), frac = places ? String(a % unit).padStart(places, '0').replace(/0+$/, '') : '';
+    return `${v < 0 ? '-' : ''}${Math.floor(a / unit)}${frac ? `.${frac}` : ''}`;
+  };
+  // The scene's own checks see each value: one it cannot hold (a box of no size) fails like any other.
+  const line = (k: number): string => `0 ${name} ${comp} ${field}=${written(k)}`;
+  const put = (k: number): { text: string; why: string } => {
+    try {
+      const read = parseSets(line(k)), w = read.diags.length ? null : writeSets(sceneText, read.sets, opts.file ?? 'scene');
+      const diag = read.diags[0] ?? w!.diags[0];
+      return diag ? { text: '', why: fmt(diag) } : { text: w!.text, why: '' };
+    } catch (e) { return { text: '', why: (e as Error).message.split('\n')[0] }; }
+  };
+  let start: ReturnType<typeof parseScene>;
+  try { start = parseScene(sceneText, opts.file); } catch (e) { return none((e as Error).message.split('\n')[0]); }
+  const id = start.world.ids.get(name), now = id === undefined ? undefined : start.world.get(id, comp)?.[field];
+  if (id === undefined) return none(`no entity '${name}' in the scene`);
+  const was = now === undefined ? '' : fd.type === 'fx' ? fmtFx(now as number) : String(now);
+  // A fault that is not about the value (an entity a tile map spawned has no lines to write to) is the same for every value.
+  const first = put(0);
+  if (first.why && put(last).why === first.why) return none(first.why.replace(/^E K\d+ \S+ /, ''), 0, [], was);
+
+  let runs = 0;
+  const seen = new Map<number, { ok: boolean; why: string; input?: string }>();
+  const at = (k: number): boolean => {
+    let r = seen.get(k);
+    if (!r) {
+      const p = put(k);
+      if (p.why) r = { ok: false, why: p.why };
+      else {
+        runs++;
+        try {
+          if (opts.solve) {
+            const s = solve(p.text, { file: opts.file, mods: opts.mods, scripts: opts.scripts, stepTicks: opts.stepTicks, maxStates: opts.maxStates ?? 20000 });
+            r = { ok: s.ok, why: s.ok ? '' : s.note, input: s.input };
+          } else {
+            const g = run(p.text, { input: opts.input, inputFile: opts.inputFile, file: opts.file, mods: opts.mods, ticks: opts.ticks });
+            if (g.world.physics) freeLink(g.world);
+            const broke = g.expects.find((e) => !e.ok);
+            r = { ok: g.ok && g.expects.length > 0, why: broke ? `${broke.text}${broke.note ? ` -- ${broke.note}` : ''}` : g.expects.length ? '' : 'the scene has no expect to pass' };
+          }
+        } catch (e) { r = { ok: false, why: (e as Error).message.split('\n')[0] }; }
+      }
+      seen.set(k, r);
+    }
+    return r.ok;
+  };
+  const tried = (): TuneResult['tried'] => [...seen.keys()].sort((a, b) => a - b).map((k) => ({ value: written(k), ok: seen.get(k)!.ok, why: seen.get(k)!.why }));
+
+  // The ends of the cuts, in order.
+  const cuts = Math.max(1, Math.min(last, Math.floor(opts.cuts ?? 16))), marks: number[] = [];
+  for (let j = 0; j <= cuts; j++) { const k = Math.round((j * last) / cuts); if (marks[marks.length - 1] !== k) marks.push(k); }
+  for (const k of marks) {
+    at(k);
+    // Nothing to pass, or nothing to look for: no value changes that.
+    if (/^(the scene has no expect to pass|nothing to solve)/.test(seen.get(k)!.why)) return none(seen.get(k)!.why, runs, tried(), was);
+  }
+  // The widest run of neighbours that pass; the first of equals.
+  let a = -1, b = -1;
+  for (let i = 0; i < marks.length; i++) {
+    if (!at(marks[i])) continue;
+    let j = i;
+    while (j + 1 < marks.length && at(marks[j + 1])) j++;
+    if (a < 0 || marks[j] - marks[i] > marks[b] - marks[a]) { a = i; b = j; }
+    i = j;
+  }
+  if (a < 0) {
+    const ends = marks.length > 1 ? `at ${written(0)}: ${seen.get(0)!.why}; at ${written(last)}: ${seen.get(last)!.why}` : seen.get(0)!.why;
+    return none(`no value of ${name}.${comp}.${field} from ${written(0)} to ${written(last)} passes (${marks.length} tried): ${ends}`, runs, tried(), was);
+  }
+  // Each end to the grain: between the last that fails and the first that passes.
+  const edge = (pass: number, fail: number): number => {
+    while (Math.abs(pass - fail) > 1) { const mid = (pass + fail) >> 1; if (at(mid)) pass = mid; else fail = mid; }
+    return pass;
+  };
+  const from = a > 0 ? edge(marks[a], marks[a - 1]) : marks[a], to = b < marks.length - 1 ? edge(marks[b], marks[b + 1]) : marks[b];
+  // The middle of it, or (should a gap in the stretch lie just there) the mark nearest the middle.
+  let k = (from + to) >> 1;
+  if (!at(k)) k = marks.slice(a, b + 1).reduce((m, x) => (Math.abs(2 * x - from - to) < Math.abs(2 * m - from - to) ? x : m), marks[a]);
+  const own = now === undefined ? NaN : ((now as number) / (fd.type === 'fx' ? 65536 : 1)) * unit;
+  return { ok: true, value: written(k), from: written(from), to: written(to), was, wasIn: own >= lo + from * grain && own <= lo + to * grain, set: line(k), scene: put(k).text, runs, tried: tried(), note: '', ...(opts.solve ? { input: seen.get(k)!.input } : {}) };
 }
