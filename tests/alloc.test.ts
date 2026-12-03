@@ -24,14 +24,16 @@ test('a tick in which nothing happens allocates nearly nothing', () => {
 });
 
 // One byte per entity and tick would be 10,000 here: whatever a tick allocates, it must
-// not grow with the number of entities.
+// not grow with the number of entities. `statics` (10,000 solids kept in the index while a
+// platform moves among them) and `coins` (10,000 triggers asked by the one thing they wait
+// for) were 13 bytes a tick each on 2026-12-03, as drift and fall are.
 test('ten thousand moving entities allocate nearly nothing per tick', () => {
   const program = `
     import { crowd } from ${JSON.stringify(new URL('../bench/crowd.ts', import.meta.url).href)};
     import { median } from ${JSON.stringify(new URL('../bench/alloc.ts', import.meta.url).href)};
     import { step } from ${JSON.stringify(new URL('../src/sim.ts', import.meta.url).href)};
     const out = {};
-    for (const kind of ['drift', 'fall']) {
+    for (const kind of ['drift', 'fall', 'statics', 'coins']) {
       const w = crowd(10000, kind);
       for (let i = 0; i < 600; i++) step(w);
       out[kind] = median(() => { for (let i = 0; i < 20; i++) step(w); }, 20, 11);

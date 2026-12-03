@@ -219,6 +219,30 @@ test('squeeze: comments, indentation and blank lines go; strings, templates and 
   for (const f of readdirSync(dir)) execFileSync(process.execPath, ['--check', join(dir, f)], { stdio: 'pipe' });
 });
 
+test('squeeze: the space a stripped type leaves before , ) and ; goes, but not inside a string, template or regular expression', async () => {
+  const { squeeze } = await import('../src/squeeze.ts');
+  const { stripTypeScriptTypes } = await import('node:module');
+  const ts = [
+    'function f(a: number, b?: string): void { let n: number; g(a as number, b!); }',
+    'const s = "a , b ) c ;", r = /x ,y [ )]z ;/g, t = `p , q ${ f(1 , 2 ) } r ;`;',
+    'for (let i = 0 ; i < 2 ; i++) h(i , /a [ )]/ );',
+  ].join('\n');
+  const { execFileSync } = await import('node:child_process');
+  const js = stripTypeScriptTypes(ts);
+  assert.match(js, / [,);]/, 'the stripped types leave such spaces');
+  assert.equal(squeeze(js), [
+    'function f(a, b) { let n; g(a, b); }',
+    'const s = "a , b ) c ;", r = /x ,y [ )]z ;/g, t = `p , q ${ f(1, 2) } r ;`;',
+    'for (let i = 0; i < 2; i++) h(i, /a [ )]/);',
+    '',
+  ].join('\n'));
+  assert.equal(squeeze(squeeze(js)), squeeze(js));
+  // What squeeze leaves runs as what it was given.
+  const run = (code: string): string => execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+  const probe = `const seen = [], h = (...x) => seen.push(x.map(String));\n${js}\nfunction g(...x) { return x; }\nconsole.log(JSON.stringify([s, r.source, t, seen]));`;
+  assert.equal(run(squeeze(probe)), run(probe));
+});
+
 test('edition: a built game carries only the parts it uses, within the byte budget', async () => {
   const { build } = await import('../src/build.ts');
   const { copyFileSync, existsSync } = await import('node:fs');

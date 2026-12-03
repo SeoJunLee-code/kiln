@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { GCProfiler } from 'node:v8';
 import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
 import { fmtWarn, lint } from './lint.ts';
 import { sidecars } from './build.ts';
@@ -18,7 +19,9 @@ import { KilnFail, compLine, fmtDiag, parseScene, schemaText, serialize, suggest
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solve } from './solve.ts';
-import { parseInput } from './sim.ts';
+import { STAGES, hash, parseInput, probe, step } from './sim.ts';
+import type { InputScript } from './sim.ts';
+import type { Mods } from './run.ts';
 import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
 import type { World } from './world.ts';
@@ -58,7 +61,7 @@ function scenesBelow(dir: string): string {
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
-export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz'];
+export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile'];
 
 export interface CmdArgs {
   /** scene path; `use` paths resolve relative to it */
@@ -111,6 +114,8 @@ export interface CmdArgs {
   runs?: number;
   seed?: number;
   case?: number;
+  /** profile: write a Chrome Trace Event file here (also taken from out) */
+  trace?: string;
 }
 
 /** One line of watched values: `watch TICK a.pos=1,2,0 lives.tally.n=3`. An entity that is not there reads `gone`. */
@@ -159,6 +164,119 @@ function runtimeError(e: Error, folder: string): string {
     .find((m) => m && m[1].startsWith(game) && !m[1].startsWith(engine));
   const msg = String(e.message ?? e).split('\n')[0];
   return at ? `E K124 ${at[1].slice(game.length)}:${at[2]} script failed while running: ${msg}` : `E K125 the engine failed: ${msg}`;
+}
+
+/** What `probe.n` counts, in the order `profile` prints them. */
+const COUNTS = ['solids', 'moved', 'queries', 'triggers', 'pairs', 'rebuilt'] as const;
+
+/** A count in a few characters: 1234, 12.3, 1.23, 0.004. */
+const short = (x: number): string => (x >= 100 ? String(Math.round(x)) : x >= 10 ? x.toFixed(1) : x >= 0.01 || x === 0 ? x.toFixed(2) : x.toPrecision(1));
+
+/**
+ * `profile`: the scene played for `ticks` ticks (default: to the last tick of its input, or 600)
+ * with the ends of step()'s stages timed (sim.ts `probe`) and what each tick did counted. A few
+ * lines for an agent; `trace` also writes every tick and stage as Chrome Trace Event JSON, which
+ * ui.perfetto.dev and chrome://tracing open. The run is then played again with no one timing it,
+ * and the two must end alike: measuring may not change a game. The bytes that second run allocates
+ * are the growth of the heap plus what the collector freed meanwhile (v8.GCProfiler): what
+ * bench/alloc.ts measures, without the flags it needs to keep the collector out of the way.
+ */
+function profiled(text: string, file: string, script: InputScript, ticks: number | undefined, mods: Mods, inputName?: string, trace?: string): { lines: string[]; code: number } {
+  const open = (): World => {
+    const w = parseScene(text, file).world;
+    w.pre = mods.pre;
+    w.post = mods.post;
+    return w;
+  };
+  const w = open(), start = w.tick;
+  let lastKey = -1;
+  for (const t of script.keys()) if (t > lastKey) lastKey = t;
+  const n = ticks ?? (lastKey >= start ? lastKey + 1 - start : 600);
+  // Every mark of every tick is written into arrays made beforehand: timing must not allocate.
+  const CAP = STAGES.length + 4, NC = COUNTS.length + 1, stageOf = new Map(STAGES.map((s, i) => [s, i]));
+  const markAt = new Float64Array(n * CAP), markOf = new Uint8Array(n * CAP), marks = new Uint8Array(n);
+  const began = new Float64Array(n), ended = new Float64Array(n), counted = new Float64Array(n * NC);
+  let t = 0, stranger = '', ran = 0, load: string | undefined;
+  for (const k of COUNTS) probe.n[k] = 0;
+  probe.at = (stage: string): void => {
+    const m = marks[t];
+    if (m === CAP) return;
+    const s = stageOf.get(stage);
+    if (s === undefined) { stranger ||= stage; return; }
+    markAt[t * CAP + m] = performance.now();
+    markOf[t * CAP + m] = s;
+    marks[t] = m + 1;
+  };
+  try {
+    for (t = 0; t < n && load === undefined; t++) {
+      const heard = w.events.length;
+      began[t] = performance.now();
+      step(w, script);
+      ended[t] = performance.now();
+      for (let k = 0; k < COUNTS.length; k++) counted[t * NC + k] = probe.n[COUNTS[k]];
+      counted[t * NC + COUNTS.length] = w.ids.size;
+      // A scene is over at the tick a trigger loads another, as run has it.
+      for (let i = heard; i < w.events.length && load === undefined; i++) if (w.events[i].name === 'load' && w.events[i].a) load = w.events[i].a;
+    }
+    ran = t;
+  } finally {
+    probe.at = undefined;
+  }
+  // The same run again with nothing timing it: it must end alike, and what it allocates is the
+  // game's alone (reading the clock allocates). The engine is warm by now, as in bench/alloc.ts.
+  const ref = open(), gc = new GCProfiler();
+  let freed = 0, heap1 = 0;
+  gc.start();
+  const heap0 = process.memoryUsage().heapUsed;
+  try {
+    for (let i = 0; i < ran; i++) step(ref, script);
+    heap1 = process.memoryUsage().heapUsed;
+  } finally { for (const s of gc.stop().statistics) freed += s.beforeGC.heapStatistics.usedHeapSize - s.afterGC.heapStatistics.usedHeapSize; }
+  const h = hash(w), unmeasured = hash(ref);
+
+  const lines = [`profile ${basename(file)}: ${ran} ticks from tick ${start}, ${inputName ? `input ${basename(inputName)}` : 'no input'}${load !== undefined ? `, ended by load ${load}` : ''} (times: this machine, this one run)`];
+  let total = 0, slow = 0;
+  const stageMs = new Float64Array(STAGES.length);
+  for (let i = 0; i < ran; i++) {
+    const d = ended[i] - began[i];
+    total += d;
+    if (d > ended[slow] - began[slow]) slow = i;
+    let prev = began[i];
+    for (let j = 0; j < marks[i]; j++) { stageMs[markOf[i * CAP + j]] += markAt[i * CAP + j] - prev; prev = markAt[i * CAP + j]; }
+  }
+  const ms = (x: number): string => (x >= 0.001 || x === 0 ? x.toFixed(3) : x.toPrecision(1));
+  lines.push(`time ${ms(total / ran)} ms/tick, slowest ${ms(ended[slow] - began[slow])} ms (tick ${start + slow}; the first ticks include compiling)`);
+  const shown = STAGES.map((s, i) => ({ s, ms: stageMs[i] })).filter((x) => x.ms >= total * 0.005).sort((a, b) => b.ms - a.ms);
+  lines.push(`stages ms/tick: ${shown.map((x) => `${x.s} ${ms(x.ms / ran)} (${Math.round((100 * x.ms) / total)}%)`).join(', ') || 'none above 0.5%'}`);
+  const sum = (k: number): number => counted[(ran - 1) * NC + k];
+  let entities = 0;
+  for (let i = 0; i < ran; i++) entities += counted[i * NC + COUNTS.length];
+  const rebuilt = sum(COUNTS.indexOf('rebuilt'));
+  lines.push(`per tick: entities ${short(entities / ran)}, ${COUNTS.filter((k) => k !== 'rebuilt').map((k) => `${k} ${short(sum(COUNTS.indexOf(k)) / ran)}`).join(', ')}; index made anew ${rebuilt} time${rebuilt === 1 ? '' : 's'}`);
+  lines.push(`alloc ${Math.round((heap1 - heap0 + freed) / ran)} bytes/tick (the same run again, untimed: heap growth plus what the collector freed)`);
+  if (stranger) lines.push(`W K008 profile: step marked a stage '${stranger}' that STAGES does not name; its time is in the next stage's`);
+  if (trace) {
+    const t0 = began[0], us = (ms: number): number => Math.round((ms - t0) * 1000 * 1000) / 1000, ev: string[] = [];
+    const at = { pid: 1, tid: 1 };
+    ev.push(JSON.stringify({ name: 'process_name', ph: 'M', ...at, args: { name: `kiln profile ${basename(file)}` } }), JSON.stringify({ name: 'thread_name', ph: 'M', ...at, args: { name: 'step' } }));
+    for (let i = 0; i < ran; i++) {
+      ev.push(JSON.stringify({ name: 'tick', cat: 'tick', ph: 'X', ts: us(began[i]), dur: us(ended[i]) - us(began[i]), ...at, args: { tick: start + i } }));
+      let prev = began[i];
+      for (let j = 0; j < marks[i]; j++) {
+        const end = markAt[i * CAP + j];
+        ev.push(JSON.stringify({ name: STAGES[markOf[i * CAP + j]], cat: 'stage', ph: 'X', ts: us(prev), dur: us(end) - us(prev), ...at }));
+        prev = end;
+      }
+      const args: Record<string, number> = { entities: counted[i * NC + COUNTS.length] };
+      COUNTS.forEach((k, c) => { args[k] = counted[i * NC + c] - (i ? counted[(i - 1) * NC + c] : 0); });
+      ev.push(JSON.stringify({ name: 'counts', ph: 'C', ts: us(began[i]), ...at, args }));
+    }
+    writeFileSync(trace, `{"displayTimeUnit":"ms","traceEvents":[\n${ev.join(',\n')}\n]}\n`);
+    lines.push(`trace ${trace}: ${ev.length} events (open it in ui.perfetto.dev or chrome://tracing)`);
+  }
+  if (h !== unmeasured) return { lines: [...lines, `E K125 the engine failed: the measured run ends with hash ${h}, the same run unmeasured with ${unmeasured}`, 'fail errors=1'], code: 2 };
+  lines.push(`ok profile ticks=${ran} tick=${w.tick} hash=${h}`);
+  return { lines, code: 0 };
 }
 
 /**
@@ -362,6 +480,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
 
   const file = a.file ?? 'scene';
+  // profile, given no input: the scene's own NAME.input when it has one.
+  if (cmd === 'profile' && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) a = { ...a, inputFile: file.replace(/\.kiln$/, '.input') };
   let text = a.scene, input = a.input;
   try {
     text ??= readFileSync(file, 'utf8');
@@ -375,6 +495,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const mods = await loadMods(text, file);
     await loadBackend(physicsOf(text), file);
     if (cmd === 'schema') return { text: schemaText(), code: 0 };
+    if (cmd === 'profile') {
+      if (a.ticks === 0) return out.push('E K002 profile needs at least one tick'), done(2);
+      const script = parseInput(input === undefined ? '' : splitInput(input).input, a.inputFile);
+      const p = profiled(text, file, script, a.ticks, mods, a.inputFile ?? (input === undefined ? undefined : 'input'), a.trace ?? a.out);
+      return out.push(...p.lines), done(p.code);
+    }
     if (cmd === 'check') {
       // The scene and its expect lines are read together, so one reply names what is wrong in both.
       const s = read(text, file);

@@ -326,13 +326,14 @@ solve  find an input meeting reach/gone/event, keeping never and count X == 0; -
 schema components only
 look   picture of the view: --tick N --input FILE. MCP detail=low (default; then
        only what changed) | full | x,y,w,h | text (no browser)
-play   (CLI) open in a browser; what you press is recorded as input
+play   (CLI) open in a browser; what you press is recorded
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through: one verdict
-map    scenes, scripts, what uses what; --focus NAME: where a name is used
+map    scenes, scripts, what uses what; --focus NAME: its uses
 fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
+profile ms per tick stage; --trace FILE
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): change values at a tick; --save keeps them

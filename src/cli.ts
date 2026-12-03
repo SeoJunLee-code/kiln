@@ -17,6 +17,10 @@ const HELP = `kiln <command> [scene] [options]
                          --ticks N; --budget SECONDS): says scripts that throw, entities that leave the
                          level, never lines some input breaks, and a game that is not the same twice;
                          --case N prints run N's input and tests it
+  profile SCENE [INPUT]  play it (with INPUT, else its NAME.input) and time each stage of a tick, with
+                         what each tick did (solids, index questions, trigger pairs, bytes allocated);
+                         --ticks N (default: the input's last tick, or 600); --trace FILE writes
+                         Chrome Trace Event JSON (open it in ui.perfetto.dev). Times are this machine's
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
                          "edits":[{"path","old","new"}], "watch", "at", "events", "test", "solve"} (what an agent sends over MCP)
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
@@ -150,8 +154,13 @@ if (cmd === 'mcp') {
   const a: CmdArgs = {};
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i];
-    if (!k.startsWith('--')) a.file ??= k;
+    if (!k.startsWith('--')) {
+      // profile GAME.kiln INPUT: the input may follow the scene without --input.
+      if (a.file === undefined) a.file = k;
+      else if (cmd === 'profile') a.inputFile ??= k;
+    }
     else if (k === '--input') a.inputFile = rest[++i];
+    else if (k === '--trace') a.trace = rest[++i];
     else if (k === '--out') a.out = rest[++i];
     else if (k === '--before') a.before = rest[++i] ?? '';
     else if (k === '--edition') a.edition = rest[++i] ?? '';

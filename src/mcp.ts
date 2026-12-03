@@ -40,12 +40,12 @@ function fresh(cmd: string, args: CmdArgs): Promise<Reply> {
 const TOOL = {
   name: 'kiln',
   description:
-    'Kiln game engine. Call cmd=guide first: it returns the manual. cmd: check (validate a scene), run (simulate headless, returns state hash), ' +
-    'test (run and evaluate the scene\'s expect lines), solve (search for an input script that meets the expects), ' +
-    'schema (component reference), guide (manual), look (the game view as a picture; ticks = tick to stop at), ' +
+    'Kiln game engine. Call cmd=guide first: it returns the manual. cmd: check (validate), run (headless; state hash), ' +
+    'test (run and judge the scene\'s expect lines), solve (find an input meeting the expects), ' +
+    'schema (component reference), look (the game view as a picture; ticks = tick to stop at), ' +
     'apply (write files and/or exact edits, then check and test the game folder, all in this one call: use it for every change), ' +
     'diff (first tick at which two runs differ, and in what), done (is the game finished, one call), ' +
-    'map (scenes, scripts, what uses what), fuzz (random keys; runs, seed, case), more (all of a folded answer). ' +
+    'map (scenes, scripts, what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), more (all of a folded answer). ' +
     'Output is compact text; errors are lines starting with "E CODE file:line".',
   inputSchema: {
     type: 'object',
