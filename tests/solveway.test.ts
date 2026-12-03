@@ -362,3 +362,18 @@ test('solve: a rolled ball that is not solved is not sent to --step', { skip: ph
   assert.equal(own.code, 1, own.text);
   assert.doesNotMatch(own.text, /--step|coarser/);
 });
+
+// 3D jumping levels (2026-12-02): a walker on x/z gets holds of 20, 10 and 5 ticks and a way
+// that knows heights and jumps, so these solve with the default options in a few hundred
+// states. Before, the stairs alone gave up after 200,000.
+const fixture = (p: string): string => fileURLToPath(new URL(`./fixtures/audit-2026-12-01/${p}`, import.meta.url));
+for (const [name, file] of [['a stair to climb', fixture('b_nogem.kiln')], ['a gem on a tower reached by a stair behind the hero', fixture('b_tower.kiln')], ['the Standard game, level 1', fileURLToPath(new URL('../proof/standard/game/level1.kiln', import.meta.url))]]) {
+  test(`solve 3D: ${name} is solved with the default options`, async () => {
+    const s = await command('solve', { file, budget: 10 });
+    assert.equal(s.code, 0, s.text);
+    const lines = s.text.trimEnd().split('\n'), states = Number(/states=(\d+)/.exec(lines.at(-1)!)![1]);
+    assert.ok(states < 5000, `${states} states`);
+    const r = await command('test', { file, input: lines.slice(0, -1).join('\n') + '\n' });
+    assert.equal(r.code, 0, r.text);
+  });
+}

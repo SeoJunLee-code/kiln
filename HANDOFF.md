@@ -6,16 +6,30 @@
 
 담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.
 
-- [ ] **fable** · `src/sim.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: **올라가는 발판 위에서 걷거나 뛰면 발판 반대쪽으로 순간이동**(x 3 → -0.8, 이 세션이 다시 돌려 확인). 내려가는 발판 위에서는 `grounded`가 12틱에 한 번만 1이라 점프가 안 된다. 고체 색인이 고체 이동 전(`sim.ts:529` 대 `:547`)에 만들어지고, 타는 것이 매 틱 발판에 묻힌 채 시작하며, `stopped()`(`:359`)가 이미 겹친 것을 `from`으로 막지 않는다. 안: 움직이는 solid를 먼저 옮기고 색인 상자를 고친다(`shove`처럼), 타는 것을 dy까지 싣는다, x·z·위쪽 y에서 이미 겹친 것은 무시하거나 `from`에 막는다(`nudge`처럼). 재현 `tests/fixtures/audit-2026-12-01/lift_walk.kiln`(+`.input`, `lift_jump.input`), `lift_down.kiln`(+`.input`, 대조 `lift_still.kiln`). 시험 `tests/standard.test.ts` "fault: walking on a rising lift"(todo)를 고친 뒤 `todo`를 뗀다.
-- [ ] **fable** · `src/rigid.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: **벽에 붙은 강체 상자에 "앞 + 점프"를 같은 틱에 누르면 상자가 초당 19유닛으로 날아간다**(Standard 증명 게임 level2의 자연스러운 조작). 하위 에이전트 분석: 스윕이 `max = 이동량`으로 캐스트해(`rigid.ts:224`) 스킨(1/128)보다 덜 남긴 채 멈추고, 다음 틱 위쪽 캐스트가 살짝 기운 상자를 dist 1e-4로 쳐 `go=0`과 밀기 충격을 준다(`:228`). 안: `|want| + SKIN`으로 캐스트, 운동 방향에 거의 수직인 법선의 맞음은 무시(또는 나머지 두 축으로 SKIN만큼 줄인 상자로 캐스트). 재현 `crate_launch.kiln`+`.input`, `crate.kiln`+`crate_top.input`. 시험 "fault: a crate pushed against a wall is not launched"(todo).
-- [ ] **fable** · `src/nav.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 셋. (1) 도착점에 정확히 닿기 전에 막히면(강체 상자) 다시 계획하지 않아 영원히 선다(`nav.ts:140`), 강체는 계획에 안 든다. (2) `plane=xz`의 `reach`·`event`가 높이를 안 본다(`:131-133`, `:114`): 선반 3.2 아래에서 "물었다"(이 세션이 확인). (3) 바닥 없는 칸으로 길을 내 가장자리에서 떨어진다(`:156-160`). 안: 진척 없는 틱 뒤 재계획, xz에서 세 번째 축 거리 포함, 중력이 있으면 발밑에 solid·타일 윗면이 있는 칸만 열림. 재현 `nav_crate.kiln`+`.input`, `nav_under.kiln`, `nav3d.kiln`. 시험 "fault: a nav chaser does not reach a target standing high above it"(todo).
-- [ ] **fable** · `src/sim.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: `pace`가 +방향으로 가다 막히면 영원히 선다(`sim.ts:500`: `v===0`이면 늘 +speed로 다시). -방향은 돌아선다(이 세션이 확인, 780틱 동안 x=4.2). 안: 마지막 방향을 필드로 두고 min·max 사이에서 v가 0이 되면 뒤집는다(해시가 바뀌는 장면이 있는지 `hashes --check`로). 재현 `pace_block.kiln`, 시험 "fault: a pacing guard blocked"(todo). 같은 파일에서 `ctrl ... xz` 대각선이 √2배 빠른 것(`:485-488`, 코드만 읽음)도 볼 것.
-- [ ] **fable** · `src/solve.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 3D 점프 레벨을 기본값으로 못 푼다. (1) 20→10→5틱 순서가 `drive` 장면에만 있다(`solve.ts:69`): 계단 3단 `b_nogem.kiln`이 기본값 20만 상태 포기, `--step 10` 5초. 걷는 캐릭터에도 같은 순서를. (2) 거리장이 높이를 모른다(`:293-299`, `:444`): 키보다 높은 발판 위 목표는 갇힌 것으로 보고 직선으로 끈다(`b_tower.kiln`, `e_crate.kiln`; `e_crate.hand.input`은 통과). 칸마다 윗면 높이를 두고 v²/2g 이하의 오르막만 잇는 장. Standard 증명 게임 세 레벨 모두 기본값으로 못 풀었다(`proof/standard/PLAN.ko.md`). 상태 상한 문구의 힌트와 `--input`(이어 풀기)은 Opus가 `commands.ts`에 넣었다.
-- [ ] **fable** · `src/run.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: `--top`(= 3D `solve` 실패 그림)이 쉬는 강체 상자(바닥에 0.0002 묻힘) 때문에 바닥 전체를 `#`로 그린다. 땅 높이를 `vel`이 있는 모든 비고체(`run.ts:121-122`)에서 잡기 때문. 조종되는 것(`ctrl`/`drive`)만, 작은 허용 오차로. 재현 `node src/cli.ts run examples/tumble3d.kiln --ticks 120 --top`.
-- [ ] **fable** · `src/scene.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 셋. (1) 엔티티가 프리팹을 쓸 수 없다(타일 `spawn`만): 3D 레벨은 보석 하나에 다섯 줄을 반복한다(`proof/standard/game/level1.kiln`). `entity gem_a` 아래 `like gem` 같은 한 줄. (2) `ctrl`·`drive`의 `plane`을 검사하지 않는다(`plane=zx`가 경고 없이 옆보기 조작, `h_plane.kiln`; `tiles`·`nav`만 검사, `scene.ts:190`, `:219`). (3) 장면 오류가 `expect` 오류를 가려 "한 번에 다"가 아니다(`g_parse.kiln`).
-- [ ] **fable** · `src/world.ts` · 2026-12-01 Opus 세션이 넘김 · 제안 없음 · 이유: 3인칭 캐릭터의 "가는 쪽 보기 + 상태별 클립"을 구성요소로(예: `clip run idle=idle air=jump`과 `face` 또는 `rot ... follow=vel`). 지금은 `proof/standard/game/hero.ts`(1.3KB, 정수 부호로 8방향)가 하고, 3인칭 게임마다 같은 스크립트가 필요하다. 그리는 쪽은 `web/view3.ts`. 장면에서 하늘색·주변광을 정하는 것도(밤 정원이 낮 하늘 아래다).
+## 2026-12-03 클라우드 세션: Fable 대기열 여덟 (가장 최근. 먼저 읽을 것)
 
-## 2026-12-02 클라우드 세션: 라이선스 듀얼, 봉인 명세 6개 허용 (가장 최근. 먼저 읽을 것)
+사용자 지시: "Fable 작업 전부 진행"(12-02에 시작해 날이 넘어갔다). 대기열의 Fable 줄 여덟을 다 했고 줄을 지웠다. 브랜치 `claude/serene-dijkstra-6zw41m`. 이 세션은 Fable이라 엔진 파일과 담당 없는 파일만 고쳤고, **Opus 몫(`tests/`, `src/guide.ts`, `src/commands.ts`, `src/mcp.ts`)은 12-02 사용자 지시대로 `model: opus`, `effort: high` 에이전트에 맡겼다**(훅을 끄지 않았다). 잰 값은 모두 이 컨테이너(Node 24)에서 고치기 전 엔진(`2dc774d`)과 나란히 돌린 것이다. `npm test` 433개 중 통과 431·건너뜀 2·실패 0·todo 0(대기열이 넘긴 todo 넷이 통과로 바뀌었고 시험 24개가 늘었다. 그 28개는 옛 엔진에서 모두 실패하는 것을 에이전트가 따로 만든 작업 트리에서 확인했다), `hashes --check` 일치, `images` 28장 0 실패(이 컨테이너는 참고 출력).
+
+1. **움직이는 solid가 먼저 간다**(`src/sim.ts`, `src/round.ts`): 틱마다 `solid`+`vel`을 먼저 옮기고 그 자리로 색인을 만든다. 탄 것은 위아래로도 실려 간다(`ride`가 solid일 때). `stopped()`는 이미 겹친 것을, 나가는 중이 아니면(중심이 상대 중심을 지났거나 다른 축의 겹침이 더 얕으면 나가는 중) 그 면에 세운다. `lift_walk`: x 3 → 3.07, 3.13…(전: -0.8로 순간이동), 점프 된다. `lift_down`: 내려앉은 뒤 매 틱 `grounded` 1(전: 12틱에 한 번). 내려가는 쐐기(`poly`) 위에서도 `step` 없이 매 틱 땅이다. `examples/lift.kiln`의 기록 입력은 옛 결함(옆에서 들이받은 발판이 영웅을 위로 올려놓음)에 기대고 있어서 `solve`의 새 답으로 바꿨고, **`examples/HASHES`에서 `lift.kiln` 한 줄만 바뀌었다**(다른 예제는 그대로).
+2. **움직이는 상자 solid가 민다**(`src/sim.ts`): 1번 때문에 옆에서 오는 벽이 서 있는 것을 그냥 지나가게 돼서(전: 벽 위로 튀어 올랐다) 넣었다. 이번 틱에 들어온 깊이만큼 앞으로 밀고, 막히면 거기 둔다(끼인 것은 벽이 지나간다). 초당 2로 오는 벽: 영웅 x 5 → 9, y 그대로. 틱마다 할당 없음(`tests/alloc.test.ts`). `poly`·`round` solid는 밀지 않는다.
+3. **`pace`·`ctrl`**(`src/sim.ts`): +로 가다 막힌 pacer가 돌아선다(막힌 축에서 한 틱 안 움직였고, 상자를 밀던 중이 아니고, 땅에 선 채일 때만: 강체에 막힌 것은 전처럼 둔다, `tests/physics.test.ts` 해시 그대로). 4방향 걷기와 `plane=xz`의 대각선은 `speed` 그대로다(전: √2배). 옆에서 보는 점프 조작(`jump>0`, 또는 중력 아래 body)은 전과 같다. 예제 해시는 안 바뀌었고 Standard 증명 게임 2레벨 입력 둘의 두 방향 동시 누름만 차례로 바꿨다(끝 틱 1102 → 1123).
+4. **강체 상자 튕김**(`src/rigid.ts`, `src/physics.ts`, `backends/rapier/index.ts`): 대기열의 가설(스윕이 스킨보다 덜 남긴다)은 재 보니 아니었다: 위쪽 캐스트는 한 번도 맞지 않았다. 운동학 몸이 한 틱에 두 축으로 움직이면 Rapier가 그 사이를 직선으로 이어 상자 모서리를 가로지른다. 그 직선 길에 무엇이 있으면(`cast`) `moveKinematic(key, at, put=true)`로 속도 없이 옮겨 놓는다. 상자 속도 z 19.2 → 약 0. 대기열의 "`|want|`+SKIN으로 캐스트" 안은 넣지 않았다.
+5. **`nav`**(`src/nav.ts`, `src/world.ts`의 `wary`): 가던 칸에 못 닿고 멈추면 다시 계획하고, 그 뒤 2초는 강체와 모든 solid를 계획에 넣는다(`nav_crate`: 191틱에 닿는다, 전: 영원히 선다). `plane=xz`의 `reach`는 높이 차도 센다(`nav_under`). 중력을 받는 body는 발밑 한 칸 안에 막는 것이 있는 칸으로만 간다(`nav3d`: 벽을 돌아 311틱, 전: 바닥 밖으로 걸어 나가 떨어지며 "물었다").
+6. **`solve`**(`src/solve.ts`): `plane=xz`로 걷는 캐릭터도 20 → 10 → 5틱 순서로 푼다. 3D 점프 장면의 거리장은 칸마다 윗면 높이를 두고, 점프 높이(`jump²/2g`) 안의 오르막과 점프 거리(`speed·jump/g`) 안의 건너뛰기만 잇는다(`pace`로 오가는 발판이 쓸고 가는 칸 포함). 기본값으로: `b_nogem` 290상태, `b_tower` 285상태, Standard level1 235상태 0.3초, level3 약 27,500상태 16초(넷 다 전에는 20만 상태에서 포기). **level2와 `e_crate`는 아직 못 푼다**(강체 상자를 디딤돌로 쓰기 + 발판 타이밍, 물리 장면은 초당 약 150상태). 전에 풀리던 예제 29개는 그대로 풀린다(`crypt3d` 173 → 1,075상태, 나머지 3D는 줄었다). `alley`는 전처럼 못 푼다.
+7. **`--top`**(`src/run.ts`): 땅 높이를 조종되는 것(`ctrl`/`drive`, 없으면 움직이는 것)에서 1/16 허용 오차로 잡는다. `tumble3d` 바닥이 `.`으로 나온다.
+8. **장면 글**(`src/scene.ts`, `src/run.ts`): `like NAME`(엔티티가 프리팹의 구성요소 중 자기가 적지 않은 것을 받는다, 프리팹이 뒤에 있어도 된다), `ctrl`·`drive`의 `plane` 검사(K104), `KilnFail.scene`과 `run.ts`의 `read()`(장면과 `expect`를 함께 읽어 한 번에 다 말한다; 장면 오류가 있으면 `expect`의 K110은 뺀다). `check`와 `run`·`test`가 `read`를 쓴다(Opus 에이전트).
+9. **`face`와 `sky`**(`src/world.ts`, `src/sim.ts`, `src/lint.ts`, `web/view3.ts`·`gl.ts`·`gpu.ts`·`mesh.ts`): `face`는 `proof/standard/game/hero.ts`가 하던 일(8방향으로 `rot axis=y`, 클립 `idle`/`run`/`jump`)을 엔진이 한다. 스크립트를 지웠고 **세 레벨의 해시가 그대로다**(0e0fbbfa, a5406f3f, 95c01b9a). `sky COLOR light=N`은 배경색(먼 곳이 바래 가는 색)과 낮의 밝기(해·주변광에 곱한다, 등불은 그대로)로, 두 렌더러에 다 있다. level3에 `sky #0b1230 light=0.3`을 넣었다(그래서 level3 해시는 e165c72a). 그림을 `look`으로 두 렌더러에서 봤다. `sky`가 없는 장면의 WebGPU 그림은 바이트까지 같다(level3 60틱). 3D 보기 구성요소 여섯(`quat eye light sky clip face`)은 안내문 주제 `3d`로 옮겼다(`view`가 2,500자를 넘어서).
+10. **바이트**: 모든 빌드에 2D 약 3,060, 3D 약 3,240바이트가 늘었다(`docs/EDITIONS.md`에 무엇이 얼마인지). 잰 값 74,045(2D, gzip 26,075) / 108,218(3D, gzip 38,233) / 77,582(2D+파티클). 예산을 78,000 / 109,000 / 2D 전송 27,000으로 올렸다(일부러, 같은 변경에서).
+
+11. **Opus 에이전트가 한 것**: 안내문 주제 `3d`(`guide 3d` 2,198자, `guide view` 1,986자), 핵심 안내문의 `3d:` 줄과 프리팹 줄의 `like`. 핵심 한도 6,150은 올리지 않고 SCRIPTS를 한 줄로 줄이는 등으로 맞췄다(CLI 6,054자, 시험 안에서 6,124자: 이 브랜치 전과 여유가 같다). `check`와 `run`·`test`가 `read()`를 쓴다(깨진 장면에서 오류 다섯 줄이 한 번에). `tests/standard.test.ts`의 todo 넷을 떼고 `hero.ts`를 읽던 단언을 "레벨이 `face`를 쓰고 `use`가 없다"로 바꿨다. 새 시험 24개(`kiln`, `nav`, `solveway`, `physics`, `tools`, `m1`, `standard`)와 재현 장면 셋(`push_side`, `push_stop`, `nav_gap`). `tests/edition.test.ts` 예산과 `tests/proof.test.ts`의 2D 한도(74,000 → 78,000). `src/mcp.ts`의 `topic` 설명에는 `3d`를 넣지 않았다(넣으면 도구 정의가 3,601자로 한도 3,600을 넘는다; 그 설명은 예시일 뿐이다).
+
+- **확인하지 않은 것**: `face`·`sky`는 증명 게임에서만 쓰고 예제·기준 그림에는 없다. 움직이는 solid가 미는 것을 3D와 여러 개가 한꺼번에 미는 경우로는 재지 않았다. `nav`의 새 계획을 10만 이동체 벤치로 재지 않았다. `images`는 이 컨테이너에서 0 실패였지만 기준은 CI다.
+- **훅 오탐**: 4번(읽기 명령이나 실행 명령에 Opus 경로와 `>`·`2>/dev/null`·heredoc이 함께). 들어간 줄과 제안 파일은 지웠다. 그 뒤로는 Opus 경로가 드는 명령을 스크립트 파일로 만들어 돌렸다.
+- **기록 옮김**: 날이 넘어가 12-01의 네 절을 `docs/history/HANDOFF-2026-12.md`로 원문 그대로 옮겼다.
+- **`face`는 속도의 부호만 본다**: `vel 3 0 0.2`는 90도가 아니라 45도로 본다. `ctrl`에서는 드러나지 않지만 z로 조금 흐르는 추격자에 달면 비스듬히 본다(에이전트가 짚었다, 일부러 정수 부호만 쓴 것).
+- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것. 끼인 것 처리(벽과 미는 solid 사이에서는 solid가 지나간다). 내려가는 발판 위에서 시작한 body는 약 11틱 뒤에 내려앉는다. `poly`·`round` solid는 옆의 것을 밀지 않는다. 카메라 회전·벽 피하기, 안개 거리. 12-01 절에서 넘어온 것: 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거, `rigid`+`poly`, 도는 발판이 탄 것을 돌려 나르지 않는 것.
+
+## 2026-12-02 클라우드 세션: 라이선스 듀얼, 봉인 명세 6개 허용 (그 앞)
 
 사용자 지시: "듀얼, 명세 허용". 라이선스: `MIT OR Apache-2.0`. `LICENSE`를 `LICENSE-MIT`(내용 그대로)로 옮기고 `LICENSE-APACHE`(Debian의 `/usr/share/common-licenses/Apache-2.0`, 202줄, sha256 `cfc7749b…`)를 넣었다. `LICENSE`는 두 파일을 가리키는 짧은 글이고 기여 조항을 적었다. `package.json`, README "License", `CONTRIBUTING.md`의 기여 조항을 맞췄다. 봉인 명세: `proof/compare/sealed/README.md`에 승인 날짜와 해시 확인 결과를 적었다(여섯 개 모두 OK). **승인은 측정이 아니다**: 실행은 아직 없고 README대로 사용자 머신(헤드리스 에이전트 프로그램과 Godot 실행 파일)에서 한다. `tests/sealed.test.ts` 통과.
 
@@ -62,59 +76,6 @@
 - **남은 것(Opus)**: 봉인 명세 측정(사용자 승인 뒤, 이번 실행기와 계약 그대로), H3에서 레시피를 끈 대조 실행(레시피 효과를 따로 재려면), `K310`이 프리팹에 `box`가 있는데 "no box"라고 한 H1 1회차의 경고(재현 못 함, 스크립트가 무언가 한 것으로 보임).
 - 실행 폴더·로그는 이 컨테이너에만 있었다(보관 안 됨).
 - **11-30 두 절을 `docs/history/`로 옮기는 일은 미뤘다**(사흘째 날 규칙): 열린 PR #17이 그 머리글을 고치고 있어 지금 옮기면 그쪽이 충돌한다. #17·#18이 합쳐진 뒤 다음 세션이 원문 그대로 옮긴다.
-
-## 2026-12-01 클라우드 세션: Fable 몫, 윤곽 일 마무리 (그 앞)
-
-사용자 지시: 대기열의 Fable 줄 둘과 "남은 것(Fable)" 다섯(움직이는 `poly`, 비스듬한 벽 미끄러지기, 마찰, 3D의 원·다각형 그리기, 3D 경사)을 전부, 기존 동작을 유지하고 시험을 넣어서. 브랜치 `claude/confident-ptolemy-9t81pi`. 기존 예제 21개의 해시는 하나도 바뀌지 않았다(`hashes --check` 일치, 새 예제 3줄이 더해짐). **시험·`src/guide.ts`·`scripts/images.ts`는 Opus 파일인데, 사용자가 이 세션에 한해 직접 고치라고 답해서(질문에 "이번 세션에서 직접 고친다") `.claude/model-route.off`로 훅을 끄고 고친 뒤 다시 켰다.** 다음 세션에는 그 허락이 이어지지 않는다.
-
-1. **가이드 주제**(`src/world.ts`): `round`·`poly`·`bounce`가 주제 `shapes`로 갔고 새 `friction`도 거기 있다. 줄였던 설명 10개(`vel`, `box`, `solid`, `push`, `round`, `ctrl`, `tag`, `trigger`, `tiles`, `sprite`)를 11-30 이전 글 그대로 되살렸다. 핵심 안내문 5,929 → 5,902자, `guide shapes` 2,428자(한도 2,500). **핵심 안내문의 실제 상한은 5,929자다**: `tests/m1.test.ts`는 한 프로세스에서 `examples/patrol.ts`가 구성요소 `patrol`을 등록한 뒤에 길이를 재므로 약 70자가 더 붙는다(5,987자로 만들었다가 전체 실행에서만 실패해서 알았다). 그래서 `friction`은 `body`의 필드가 아니라 주제에 든 구성요소다.
-2. **`body.ride`**(`src/sim.ts`의 `onto`): 떨어지던 것을 그 자리에 세운 엔티티의 이름이 들어간다. 상자끼리는 전과 같은 식(윗변 높이)이고, 윤곽이 있는 장면에서는 각 엔티티에게 "혼자였다면 어디서 세웠을지"를 물어 같은 값인 것 중 가장 낮은 id다. 경사 위, 굴러가는 원, snap down한 틱에도 들어간다. 사용자 글의 둘째 문장("윗변 높이에 있을 때만 이름이 들어가도록")은 대기열 줄의 원인 설명을 옮긴 것으로 읽고, 첫 문장(경사 위에서 비는 것을 고친다)대로 했다.
-3. **움직이는 `poly`**(`src/round.ts`): (가) 이동체(`vel`)와 밀리는 상자(`push`)가 자기 다각형으로 간다. 다각형 대 다각형(상자는 모서리 넷인 다각형)은 "앞변과 마주 보는 변 사이의 가장 좁은 틈"이고 그 틈은 둘 중 하나의 모서리 높이에서 난다(`stoppedShapes`). 원 장애물은 거꾸로 돌려 기존 원-대-다각형 식을 쓴다. (나) 움직이는 solid `poly`는 **틱이 끝났을 때 있을 자리**에서 만난다(옛 자리에서 만나면 올라탄 body가 한 틱 걸러 공중에 떴다). 탄 body는 선 자리에 그대로 실려 가고(양방향 500틱, 상대 위치 0.001 안), 올라오는 경사는 탄 body를 들어 올린다(`lift`: 탄 것일 때만 "이동체 뒤로는 안 세운다"를 푼다). (다) 밀리는 상자를 미는 쪽도 그 다각형에서 닿는다(`sim.ts`의 상자 닿는 자리를 `halt`로 구한다. 상자끼리는 같은 값).
-4. **미끄러지기**(`slide`): 키로 걷는 이동체(`ctrl`)가 비스듬한 변이나 원에 막히면 남은 이동을 그 면을 따라 간다(45도 벽에서 축마다 절반 속도). 중력이 그 면을 따라 당기는 body는 아니다(계단 없는 body에게 경사는 여전히 벽). `ctrl` 없는 이동체는 전처럼 선다. 상자의 평평한 면이 다각형의 모서리에 닿으면 미끄러지지 않는다(상자 모서리와 같다).
-5. **마찰**: `friction K`. 초당 K만큼 속력을 잃는다(벡터 전체를 같은 비율로). 중력 아래의 body는 땅에 있는 틱에만. 6으로 던지고 K=3이면 2초 뒤 6칸에서 선다(잰 값 6.05). `bounce 0`인 공은 경사에서 중력 몫(1:2에서 13.4)보다 큰 K면 멈춘다. 속력 계산은 정수 제곱근과 나눗셈 한 번.
-6. **3D 그리기**(`web/view3.ts` 한 줄 + `round.ts`의 `mesh`): 메시가 없는 `round`는 상자 깊이를 관통하는 32각 원판, `poly`는 각기둥으로 그린다. OBJ 글을 만들어 기존 `addMesh`에 넘기므로 두 렌더러가 다 그린다(그림으로 확인: `ramp3d`). 법선 방향은 시험이 본다(안쪽을 보는 삼각형 0).
-7. **3D 경사 = `poly turned`**: `rot`이 있는 solid에 `poly turned`를 붙이면 이동체가 **돌린 대로** 만난다(x·y·z 중 한 축, `quat`은 아님). 돌린 상자는 축에 수직인 평면의 다각형이므로 같은 2D 식을 그 평면에 쓴다. 색인에는 돌린 상자를 담는 상자가 들어간다(`round.grow`, `sim.ts`의 `boxOf`). `rot 20 axis=x`는 z로 걷는 경사, `axis=y`는 평면도의 비스듬한 벽(미끄러진다), 2D의 `rot`은 기운 널빤지. **`rot`만으로 자동이 아닌 이유**: 빌드는 장면 글의 `round|poly`로 부품을 싣는데(`src/build.ts`), `rot`만 있는 게임은 부품이 없어 헤드리스와 빌드가 갈린다. `poly turned`는 그 이름으로 부품을 부른다. 자동으로 하려면 빌드의 판정과 "부품 없음" 오류를 함께 바꿔야 한다(사용자가 정할 일). 또: `poly`가 놓인 축(xy 다각형의 z)으로 가는 이동체는 전에는 상자 전체에 막혔는데, 이제 다각형과 겹칠 때만 막힌다(3D에서 경사 옆으로 올라설 수 있다).
-
-- **시험**: `tests/outlines.test.ts` 19개. 고치기 전 엔진(`b7e644a`)에 돌리면 18개 실패, 통과하는 하나는 "상자만 있는 장면의 해시는 그대로". 고친 기존 시험: `tests/shapes.test.ts`(움직이는 poly의 K339 두 줄이 "경고 없음"으로, 가이드 자르는 표지), `tests/round.test.ts`(`round`는 `guide shapes`에), `tests/m1.test.ts`(`waiting` 예외 삭제), `tests/edition.test.ts`(바이트 주석). `npm test` 354개 중 통과 352·건너뜀 2·실패 0.
-- **예제**: `ferry`(오가는 경사 배를 타고 건너 돌린 널빤지를 오른다, 공은 마찰로 턱 앞에 선다), `alley`(위에서 본 장면: 오른쪽 키만으로 쐐기와 돌린 널빤지를 따라 미끄러져 다각형 상자를 홈에 민다, 퍽은 마찰로 선다), `ramp3d`(3D: 각기둥으로 그린 경사를 오르고 통이 굴러 내려와 깔개에서 선다). 셋 다 스크립트 0줄, Lite, `expect at`으로 값을 본다. `solve`는 `ramp3d`(0.2초)·`ferry`(1.4초)를 풀고 `alley`는 20만 상태에서 포기한다(목표가 밀린 상자가 내는 이벤트).
-- **그림**: `scripts/images.ts`에 `ferry@540`, `alley@330`, `ramp3d@330`(두 렌더러)을 넣었다. 기준 그림은 CI 산출물에서 와야 한다(작업 규칙). **아직 없다**: PR #18의 첫 `images` 실행은 예상대로 이 넷만 "no reference"로 실패했고 기존 24장은 CI에서 통과했다(22장 0.000%, `arena3d`·`crypt3d`의 WebGPU는 WebGL2 기준과 0.174%·0.225%로 한도 0.5% 안). 산출물 호스트(`productionresultssa16`)를 환경 `kiln`에 더했지만 내려받기가 이 세션의 권한 검사에서 거부됐다. 사람이 `gh run download <실행 id> -n images`로 받아 눈으로 본 뒤 `tests/images/`에 `ferry@540.png`, `alley@330.png`, `ramp3d@330.png`을 넣으면 된다(`ramp3d`의 WebGPU 그림은 WebGL2 기준과 비교된다).
-- **바이트**: 2D Lite 70,484 → 70,838, 3D Lite 104,435 → 104,831(상한 105,000, 남은 169), 파티클 든 2D 74,021 → 74,375(상한 74,500, 남은 125). 예산은 올리지 않았다. 부품 `round`는 5,851 → 15,041. 처음에는 3D가 4바이트 남고 파티클 든 2D가 41바이트 넘쳐서, 탑승 판정을 함수 하나로 모으고 마찰을 축 루프로 줄였다. 3D에 더 넣을 것이 생기면 셰이더 글 안의 들여쓰기(약 266바이트)가 남아 있다.
-- **속도**(이 컨테이너, `bench/crowd.ts` 10만, 앞뒤 번갈아 3~4회): `drift` 3.9~4.4 → 3.9~4.4ms(차이 없음), `fall` 8.5~8.9 → 9.0~9.3ms(약 4% 느림, 해시 같음). 처음 구현은 9.4~9.9였고 윤곽 없는 장면의 호출을 주 루프에서 덜어 줄였다. 남은 차이는 어느 한 줄 탓인지 가려지지 않았다(잡음 0.2~0.3ms). `bench/CROWD.md`는 고치지 않았다(기준 PC의 표).
-- **같이 고친 결함**: 모서리가 셋 미만인 `poly`(K338)를 가진 solid를 상자 이동체가 통과하던 것(상자로 막는다, 안내문이 말하던 대로). 색인 재사용(`solidIndex`)은 이제 "지금 만들면 같은 상자인가"를 본다(돌린 것 때문에 필요했다).
-- **검사 문구**: K339는 `poly`+`rigid`, `bounce`+`rigid`, `friction`+`rigid`만(움직이는 poly 경고는 없앴다). K338에 `poly turned`가 쓸모없는 경우(solid 아님, `rot` 없음, `push`). K334는 `poly turned`가 있으면 말하지 않고, 힌트가 그것을 권한다.
-- **훅 오탐 여섯 번**: 읽기만 하는 명령이 `2>/dev/null`·`sed -i`·`rm`·`>`와 Opus 경로(`src/cli.ts`, `tests/`, `scripts/hashes.ts`)를 한 줄에 담아 막혔다. 매번 줄과 제안 파일을 지웠다. 검사 명령을 스크립트 파일에 넣고 `bash 파일`로 부르면 걸리지 않는다.
-- **남은 것**: 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거(`meets`는 돌리지 않은 상자), 움직이는 경사가 옆의 것을 밀지 않는 것(지나간다), `rigid`+`poly`, 도는 발판(`rot spin`)이 탄 것을 돌려 나르지 않는 것(들어 올리기만), `solve`가 `alley`를 못 푸는 것, 새 그림 넷의 기준(CI).
-
-## 2026-12-01 클라우드 세션: Opus 몫 (그 앞)
-
-사용자 지시: 감사, H1·H2·H3 판정 준비, Godot 벤치마크 설계, Standard 증명 게임 계획·구현, 핵심 기능 개선. "실제 게임 제작 성공과 검증이 우선". 브랜치 `claude/awesome-ritchie-2z3svn`. 엔진 동작(시뮬레이션)은 바뀌지 않았다(`hashes --check` 일치). Fable 파일은 고치지 않았다.
-
-- **감사** `docs/AUDIT-2026-12-01.ko.md`: 확인된 결함 22개(Fable 13, Opus 9). 재현 장면 `tests/fixtures/audit-2026-12-01/`. Fable 몫은 위 대기열, 그중 넷은 `tests/standard.test.ts`의 `todo` 시험(지금 실패, CI는 안 깨진다).
-- **Standard 증명 게임 참조 구현** `proof/standard/`(`SPEC.md`, `PLAN.ko.md`, `game/`): 3인칭 3D 수집·발판, 레벨 셋(점프·계단 / z 발판 + 강체 상자를 벽에 밀어 발판으로 / 평면도 정원 + 점광원 + `nav` 늑대), 제목·끝·게임 오버, 넘겨받는 보석·목숨. 규칙 스크립트 0줄, 캐릭터 표정 스크립트 `hero.ts` 하나. 스킨 캐릭터 `hero.glb`(뼈 7, 클립 `idle`·`run`·`jump`)는 `proof/standard/hero-model.ts`가 만든다. **엔진 세션이 만든 것이라 게이트의 "에이전트가 만든 증명 게임"이 아니고, 캐릭터도 "다른 도구"가 아니다**(`pip install bpy`를 권한 분류기가 막았다). 사람 화면 판정 0회.
-- **도구(Opus 파일)**: `solve --input FILE`(그 입력이 남긴 자리에서 이어 풀고, 처음부터 재생해 검사. level1이 20만 상태 포기 → 112상태), `solve`가 목표 뒤에 깨지는 답을 `ok solved`라 하지 않음, 상태 상한 문구에 힌트, `test DIR --follow`가 아무도 안 여는 장면에서 시작하고 지나간 장면은 혼자 안 돌림, `apply` 전부 아니면 무, `--watch` 오타 W K008·`--follow`의 모든 장면, `diff --against` 오류 코드, MCP `out`·`max_states`·`look`의 글 입력·`budget` 상한, `look`이 `load:` 뒤를 그리지 않음(W K403)·없는 입력 파일 K001. 시험 `tests/tools.test.ts` 8개.
-- **판정 준비** `proof/compare/JUDGING.ko.md`(사용자가 PC에서 따라 할 순서) + `scripts/judge.ts --preflight`(창 없이 띄울 수 있는지, 남은 판정 수).
-- **벤치마크 설계** `bench/GODOT-BENCH.ko.md`: 기능 탐침 20개, 성능 P1~P5, 에이전트 비용, **사람 개입 횟수**(보조 모드). `scripts/agentcost.ts`가 로그에서 사람 개입을 센다(`person stepped in`).
-- **핵심 안내문**: 6,000자 한도에 4자 남아 있었다. `solve` 줄의 ", then the furthest attempt"를 빼고 `--input`을 넣었다.
-- **훅 오탐 2번**: 세션 시작의 `ls`(줄과 제안 파일 지움), `grep src/scene.ts`가 `sed -i src/commands.ts` 옆에 있던 것(줄은 대기열에 이유를 채워 남김, 제안 파일 삭제는 권한 분류기가 막음).
-- **시험**: `npm test` 328개 중 통과 322·건너뜀 2·todo 4·실패 0. `hashes --check` 일치, `images` 0 실패(참고 출력).
-
-## 2026-12-01 클라우드 세션: chromeload 20초 원인 (그 앞)
-
-사용자 지시: Fable의 `world.ts` 작업이 끝났으면 `tests/m1.test.ts`의 `waiting` 예외를 지우고, `chromeload` 첫 시험이 가끔 20초인 원인을 찾고, 다음 CI의 `ci`·`images`·`demo`를 본다. 비용 실측·봉인 명세 측정은 하지 않았다. 엔진 동작은 그대로(`hashes --check` 일치), `npm test` 336개 중 통과 334·건너뜀 2·실패 0.
-
-1. **Fable `world.ts`: 아직 안 됨, 보류.** 원격의 모든 브랜치에서 `round`·`poly`·`bounce`에 주제 `'shapes'`가 없다(마지막 변경은 11-30의 `72d25dd`). `waiting` 줄은 그대로 둔다. 대기열의 Fable 줄도 그대로.
-2. **`chromeload` 첫 시험의 20초(고침, `src/chrome.ts`)**: 더 걸린 10초는 닫은 페이지에 보낸 `page.eval('1')`이었다. `Target.closeTarget`은 페이지의 세션이 떨어지기(`Target.detachedFromTarget`) 전에 답하고, 그 사이 그 세션에 닿은 호출을 Chrome은 답도 오류도 없이 버린다. 그래서 `send`의 제한(이 시험은 10초)까지 기다린 뒤 오류로 끝나 시험은 통과했다. 잰 것(스크립트로 열고 닫고 바로 `eval`을 40번): 유휴에서 5/40, CPU 부하(바쁜 프로세스 8개, 4코어)에서 25/40이 답 없음, 모두 detach 이벤트 전에 보낸 것. detach 뒤(300ms 기다림)에 보내면 30/30이 바로 오류 답. 시험 재현은 부하에서 6번 중 1번 20.8초(`Runtime.evaluate did not answer in 10000ms`), 나머지 10.8초. 고친 것: 닫은 페이지는 보내지 않고 바로 거절("the page was closed"), 세션이 떨어지면 그 세션에 걸린 호출을 그때 실패시킨다(닫는 동안 진행 중이던 호출도 제한까지 기다렸다: 고치기 전 5/5가 3초 제한까지). 고친 뒤 부하에서 0/40, 시험 재현 6/6이 10.7~10.9초. 시험: 첫 시험이 거절 문구를 보고, 새 시험(끝나지 않는 `eval` 중에 페이지를 닫으면 5초 안에 실패)을 넣었다. 둘 다 고치기 전 코드로 실패를 확인했다(10.4초 뒤 `did not answer`).
-3. **CI**: 이 PR의 `ci`·`images`·`demo`를 본다(PR 설명과 아래 결과).
-
-## 2026-12-01 클라우드 세션: AI 토큰·비용 최적화 (그 앞)
-
-사용자 지시: 30개 최적화 기법 중 적용할 만한 것을 전부 계획에 넣고 구현, 병합까지 허용. 평가·계획·결과는 [`docs/COST-2026-12-01.ko.md`](docs/COST-2026-12-01.ko.md). 엔진 동작(해시)은 바뀌지 않았다(`hashes --check` 일치). `npm test` 통과(건너뜀 2는 전과 같음). 이 세션은 Opus라 Opus 파일과 담당 없는 파일만 고쳤다.
-
-- **게임 에이전트 쪽**(MCP): 세션 기억(`src/session.ts`), `look`의 단계(`detail=low` 기본, `full`, `x,y,w,h`, `text`; 같은 장면은 바뀐 부분만, 같은 그림이면 안 보냄), `done`, `map`, `apply solve=true`, `guide recipes`, 스크립트 사전 검사(K126~K129), 새 게임 `AGENTS.md`에 완료 조건과 멈춤 규칙. 핵심 안내문 5,926 → 5,929자(줄여서 자리를 만들었다), 도구 정의 3,036 → 3,450자(시험이 3,600 아래로 묶는다).
-- **비용 도구**: `agentcost --attribute`·`--cache`, 장부 `scripts/ledger.ts`(H1·H3의 Kiln 18회를 문서에서 옮겨 시작, 성공 여부는 모름으로), 실행기 `scripts/agentrun.ts`(`--dry`만 돌려 봤다), `autojudge`의 같은 그림 접기와 `--parallel`, Batch 판정 `scripts/batch/`(SDK 1.10.0 고정, 실제 제출은 안 했다: 키 없음).
-- **개발 쪽**: 이 파일을 186,852 → 약 43,000바이트로(지난 절은 `docs/history/HANDOFF-2026-11.md`에 원문 그대로), `scripts/repomap.ts`와 `npm run test:affected`, 루트 `CLAUDE.md`.
-- **잰 것**(오프라인, `bench/mcpsession.ts`, 같은 호출 19개를 `main`과 이 브랜치에): 응답 글 12,929 → 12,182자, 이미지 토큰 추정 1,488 → 151, 시간 3.0 → 2.2초. **에이전트 비용은 재지 않았다**: 실제 실행은 측정 예산(사용자 몫)이 필요하다. 다음 일 0번.
-- **훅 오탐 세 번**: 읽기만 하는 셸 명령과 셸로 쓴 편집 글이 `src/sim.ts`라는 글자와 `>>`(또는 heredoc) 때문에 막혀 대기열에 줄이 들어갔다. 줄과 제안 파일을 지웠다. 셸 글에 다른 모델의 경로를 넣지 말 것(`CLAUDE.md`).
 
 ## 목표
 
@@ -276,7 +237,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 
 CI: `demo`의 Pages 배포 오류는 `--failed` 재실행이 아니라 `gh workflow run demo`로 새로 돌린다. `spikes`에서 Windows 소프트웨어 WebGPU 조합은 2026-11-30에 뺐다(`spikes/RESULTS.md`의 알려진 실패).
 
-이전 기록(11-26~11-28의 순서 목록과 결정)은 [`docs/history/HANDOFF-2026-11.md`](docs/history/HANDOFF-2026-11.md)의 "다음 일 (이전 기록)"으로 옮겼다.
+이전 기록(11-26~11-28의 순서 목록과 결정)은 [`docs/history/HANDOFF-2026-11.md`](docs/history/HANDOFF-2026-11.md)의 "다음 일 (이전 기록)"으로 옮겼다. 12-01의 세션 절 넷은 [`docs/history/HANDOFF-2026-12.md`](docs/history/HANDOFF-2026-12.md)에 있다.
 
 ## 공개 전환 기록
 

@@ -104,7 +104,7 @@ state from a cheating peer; solve only presses for player 1.`,
   view: {
     about: 'turning, animation, cameras, labels',
     text: `None of these change collision, triggers or solve: they see the unturned box.
-2D shows rot about z only. 3D needs an entity with eye. Check the picture with look.
+2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
 Animation (2D): draw the frames in one image, side by side, all the same size and looking
 right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
 The frame comes from the tick alone: tick*fps/hz, so a replay draws the same pictures.
@@ -116,6 +116,33 @@ Particles (2D) are only drawn: no collision, no dot in the game state, the same 
 on=EVENT bursts when the event names this entity, as the trigger or as what touched it;
 an event a script emits with no names bursts every listener. An entity that despawns on
 that event still bursts.`,
+  },
+  '3d': {
+    about: 'lamps, sky, animated characters',
+    text: `A scene is drawn in 3D when an entity has eye: the camera keeps that offset from it and
+looks at it. None of this changes collision, triggers or solve. Check the picture with look.
+sprite mesh=NAME.obj (or .gltf, .glb beside the scene) draws the box as that model, fitted
+to it. rot 20 axis=x|y|z turns what is drawn; quat is the turn of a rigid body (guide physics).
+The day lights everything. Dusk or night lets lamps show: one sky line per scene,
+  sky #0b1230 light=0.3   the colour behind everything and how bright the day is
+and a light on what glows (a torch, a gem): light color=orange range=6. Lamps are drawn
+with WebGPU (the standard edition); WebGL draws the sky and the day, not them.
+A third-person character, with a glTF that has clips idle, run and jump:
+entity hero
+  pos 0 -1.6 0
+  box 0.8 1.6 0.8
+  vel
+  body
+  ctrl 5 11 xz
+  eye 0 -9 6.5
+  rot 0 axis=y
+  face
+  sprite mesh=hero.glb
+  clip idle
+face turns rot to one of eight ways after vel (0: towards +z, 90: +x) and sets the clip:
+idle standing, run moving, jump off the ground (face idle=stand run=walk: other names).
+A clip plays from the tick it was set, so a replay draws the same pictures. check warns of a
+clip the model does not have (K315), and of face or sky that does nothing (K341).`,
   },
   levels: {
     about: 'a score or lives, kept across scenes',
@@ -251,9 +278,9 @@ SCENE
 world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..] below marks optional
-prefab NAME                         a component list without pos, used by tiles spawn
-use ./file.ts                       load a script (see SCRIPTS)
-expect ...                          a check (see EXPECT)
+prefab NAME                         components without pos, used by tiles spawn or an entity's like NAME
+use ./file.ts                       load a script (SCRIPTS)
+expect ...                          a check (EXPECT)
 # comment
 Units: 1 = one cell. y grows DOWN (above the floor = smaller y). z is depth, 3D only.
 
@@ -270,8 +297,8 @@ entity map
     #####
     #@.o#
     #####
-A prefab spawned once keeps its name (hero); more often it is numbered (coin1, coin2):
-tag them and use #tag.
+A prefab spawned once keeps its name (hero); more are numbered (coin1, coin2): tag
+them and use #tag.
 
 EXPECT  A and B are entity names or #tags; N is a tick
 expect reach A B by N    A overlaps B at some tick <= N
@@ -318,8 +345,7 @@ WORKFLOW  (guide recipes: tested games to copy)
    the furthest attempt: fix the level there. Keep apply passing.
 3. done: is it finished?
 
-SCRIPTS  only when components cannot express the rule: use ./file.ts exporting
-(k) => { k.system((w) => { ... }) }. Read \`guide script\` for the API before writing one.
+SCRIPTS  only when components cannot express the rule: use ./file.ts; read \`guide script\` first.
 `;
 }
 

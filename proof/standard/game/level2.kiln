@@ -1,7 +1,6 @@
 # Sky Garden, level 2: ride the moving platform over the gap, then push the crate against
 # the wall of the high ledge and climb it. The ledge is higher than a jump reaches.
 world hz=60 gravity=0,30 physics=rapier
-use ./hero.ts
 
 entity hero
   pos -0.4 -1.6 1
@@ -44,34 +43,24 @@ entity crate
   rigid density=0.6
   sprite mesh=crate.glb
 
+prefab gem
+  box 0.6 0.7 0.6
+  tag gem
+  trigger hero gem despawn-self
+  rot 0 spin=120 axis=y
+  sprite * gold mesh=gem.obj
 entity gem_a
   pos 2.2 -0.9 -1.8
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_b
   pos -0.3 -1.6 -10
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_c
   pos -2.4 -0.9 -15.8
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_d
   pos -1.8 -3.5 -24
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 
 entity exit
   pos 2.2 -4.2 -25.5

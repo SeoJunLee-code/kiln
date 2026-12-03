@@ -5,14 +5,14 @@ import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
 import { fmtWarn, lint } from './lint.ts';
 import { sidecars } from './build.ts';
 import { loadGltf } from '../web/gltf.ts';
-import { lastTick, parseExpects } from './expect.ts';
+import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { entryOf, gameMap, sceneInfo } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { loadBackend, physicsOf } from './physics.ts';
-import { observe, run, splitInput, view } from './run.ts';
+import { observe, read, run, splitInput, view } from './run.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
@@ -376,8 +376,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     await loadBackend(physicsOf(text), file);
     if (cmd === 'schema') return { text: schemaText(), code: 0 };
     if (cmd === 'check') {
-      const s = parseScene(text, file);
-      parseExpects(s.expects, s.world, file);
+      // The scene and its expect lines are read together, so one reply names what is wrong in both.
+      const s = read(text, file);
       // Files can only be checked when the scene came from disk.
       const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text);
       // A model is read the way the player will read it, so what it would lose shows up here.
@@ -518,11 +518,14 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         return done(1);
       } finally { other.drop(); }
     }
+    // Read as run reads it, so a broken scene names its expect errors too, before anything else is said.
+    const own = input === undefined ? undefined : splitInput(input);
+    const s0 = read(text, file, own?.expects, own?.expects.length ? a.inputFile ?? 'input' : file);
     const paths = a.watch ? a.watch.split(',').map((x) => x.trim()).filter(Boolean) : [];
     // A watched name the scene does not have at its start is most often a typo: say so, with
     // the nearest name, rather than print `gone` or `none` as if the game had done it.
     if (paths.length) {
-      const w0 = parseScene(text, file).world;
+      const w0 = s0.world;
       for (const p of paths) {
         const [name, comp, field] = p.split('.'), def = registry.get(comp ?? '');
         const why = !w0.ids.has(name) ? `no entity '${name}' at the start (hint: ${suggest(name, w0.ids.keys()) ?? 'one a script spawns later reads gone until then'})`
@@ -534,7 +537,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     const ats = a.at ? new Set(a.at.split(',').map((x) => +x)) : null, samples: string[] = [];
     let last = '';
-    const start = parseScene(text, file).world.tick;
+    const start = s0.world.tick;
     // set: every line is read before the run; a change that cannot be made is said after it.
     let sets: SetLine[] = [], ticks = a.ticks;
     const setErrs: string[] = [];
@@ -545,8 +548,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       sets = p.sets;
       // Without ticks, the run goes on to the last change as well as to the last expect.
       if (ticks === undefined && sets.length) {
-        const s0 = parseScene(text, file), own = input === undefined ? undefined : splitInput(input);
-        ticks = Math.max(lastTick(parseExpects(own?.expects.length ? own.expects : s0.expects, s0.world, file)), ...sets.map((x) => x.tick)) - start;
+        ticks = Math.max(lastTick(s0.checks), ...sets.map((x) => x.tick)) - start;
         if (ticks < 0) ticks = 0;
       }
     }

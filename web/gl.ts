@@ -40,6 +40,7 @@ in vec4 v_shadow;
 uniform vec3 u_color;
 uniform vec3 u_eye;
 uniform vec3 u_sun;
+uniform vec4 u_sky;
 uniform sampler2DShadow u_map;
 out vec4 o;
 void main() {
@@ -56,9 +57,9 @@ void main() {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || s.z > 1.0) lit = 1.0;
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
-  vec3 c = u_color * (0.30 + 0.66 * sun + 0.12 * fill);
+  vec3 c = u_color * (0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
   float fog = clamp(distance(v_world, u_eye) / 60.0, 0.0, 0.6);
-  o = vec4(mix(c, vec3(0.078, 0.086, 0.102), fog), 1.0);
+  o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
 
 const FS_DEPTH = `#version 300 es
@@ -139,7 +140,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const data = parseObj(obj);
       if (data.length) meshes.set(name, upload(data));
     },
-    draw(boxes, eye, target, fovDeg) {
+    draw(boxes, eye, target, fovDeg, _, sky) {
       const dpr = window.devicePixelRatio || 1;
       const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -159,13 +160,14 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
-      gl.clearColor(0.078, 0.086, 0.102, 1);
+      gl.clearColor(sky[0], sky[1], sky[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(main);
       gl.uniformMatrix4fv(gl.getUniformLocation(main, 'u_vp'), false, mul(perspective(fovDeg, w / Math.max(h, 1), 0.1, 200), lookAt(e, t)));
       gl.uniformMatrix4fv(gl.getUniformLocation(main, 'u_light'), false, lightVp);
       gl.uniform3fv(gl.getUniformLocation(main, 'u_eye'), e);
       gl.uniform3fv(gl.getUniformLocation(main, 'u_sun'), sun);
+      gl.uniform4fv(gl.getUniformLocation(main, 'u_sky'), sky);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(gl.getUniformLocation(main, 'u_map'), 0);

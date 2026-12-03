@@ -2,7 +2,7 @@ import { ONE, fmtFx } from './fx.ts';
 import { evalTick, finish, lastTick, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { KilnFail, kept, parseScene, suggest, take } from './scene.ts';
-import type { RawExpect } from './scene.ts';
+import type { Diag, RawExpect, Scene } from './scene.ts';
 import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
 import type { System, World } from './world.ts';
 import './nav.ts';
@@ -36,16 +36,37 @@ export function splitInput(text: string): { input: string; expects: RawExpect[] 
 }
 
 /**
+ * A scene and its expectations read together: one failure names what is wrong in both.
+ * `own`: expectations from an input file (named `from`), which stand in for the scene's.
+ */
+export function read(text: string, file?: string, own?: RawExpect[], from = file): Scene & { checks: Expect[] } {
+  let s: Scene, bad: Diag[] = [];
+  try { s = parseScene(text, file); } catch (e) {
+    if (!(e instanceof KilnFail) || !e.scene) throw e;
+    s = e.scene;
+    bad = e.diags;
+  }
+  try {
+    const checks = parseExpects(own?.length ? own : s.expects, s.world, from);
+    if (!bad.length) return { ...s, checks };
+  } catch (e) {
+    if (!(e instanceof KilnFail)) throw e;
+    // After a scene error a name may be unknown only because of it: then say what the line itself gets wrong.
+    bad.push(...e.diags.filter((d) => !bad.length || d.code !== 'K110'));
+  }
+  throw new KilnFail(bad);
+}
+
+/**
  * Load a scene, run it headless, and evaluate its `expect` lines.
  * A scene is over at the tick a trigger loads another one: the run stops there, as the player does.
  */
 export function run(sceneText: string, opts: { input?: string; ticks?: number; file?: string; inputFile?: string; mods?: Mods; kept?: string; each?: (w: World) => void; onTick?: (hash: string) => void } = {}): RunResult {
-  const { world, expects: raw, uses } = parseScene(sceneText, opts.file);
-  if (opts.kept) take(world, opts.kept);
-  if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const own = opts.input === undefined ? undefined : splitInput(opts.input);
   const from = own?.expects.length ? opts.inputFile ?? 'input' : opts.file ?? 'scene';
-  const expects = parseExpects(own?.expects.length ? own.expects : raw, world, from);
+  const { world, checks: expects, uses } = read(sceneText, opts.file, own?.expects, from);
+  if (opts.kept) take(world, opts.kept);
+  if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const script = own && parseInput(own.input, opts.inputFile);
   // A tap on something that is not a button would do nothing, silently.
   for (const [action] of [...script?.values() ?? []].flat()) {
@@ -117,9 +138,12 @@ export function view(w: World, plane: 'xy' | 'xz' = 'xy', maxW = 100, maxH = 50)
   // Draw order: solids, then static things, then movers, so the things that move stay visible.
   // Seen from above, height decides first: whatever is higher (smaller y) covers what is below.
   const layer = (id: number): number => (w.has(id, 'solid') ? 0 : w.has(id, 'vel') ? 2 : 1);
-  // Seen from above, a solid that lies under the feet of whatever moves is ground, not a wall.
-  const walkers = plane === 'xz' ? items.filter((id) => w.has(id, 'vel') && !w.has(id, 'solid')) : [];
-  const feet = walkers.length ? Math.max(...walkers.map((id) => (w.get(id, 'pos')!.y as number) + (w.get(id, 'box')!.h as number))) : Infinity;
+  // Seen from above, a solid that lies under the feet of whoever the keys move is ground, not a
+  // wall (of whatever moves, where no one is steered). A sixteenth of a unit is let pass: a rigid
+  // body at rest sits a hair inside the floor, and that must not turn the floor into a wall.
+  const moved = plane === 'xz' ? items.filter((id) => w.has(id, 'vel') && !w.has(id, 'solid')) : [];
+  const steered = moved.filter((id) => w.has(id, 'ctrl') || w.has(id, 'drive')), walkers = steered.length ? steered : moved;
+  const feet = walkers.length ? Math.max(...walkers.map((id) => (w.get(id, 'pos')!.y as number) + (w.get(id, 'box')!.h as number))) - (ONE >> 4) : Infinity;
   const height = (id: number): number => (plane === 'xz' ? -(w.get(id, 'pos')!.y as number) : 0);
   const order = [...items].sort((a, b) => (plane === 'xz' ? height(a) - height(b) || layer(a) - layer(b) : layer(a) - layer(b)) || a - b);
   const paint = (ids: number[]): void => {

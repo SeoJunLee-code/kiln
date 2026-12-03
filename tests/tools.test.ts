@@ -152,3 +152,46 @@ test('mcp: out and max_states reach solve', { timeout: 60000 }, async () => {
   assert.ok(existsSync(join(dir, 'won.input')));
   assert.match(replies[3].result.content[0].text, /gave up after 3 states/);
 });
+
+// 2026-12-02: a scene with errors in its components and in its expect lines is reported whole,
+// by check and by test alike, so one fix-and-rerun round mends all of it.
+const BROKEN = `world hz=60
+prefab gem
+  box 1 1 1
+  trigger hero gem despawn-self
+entity hero
+  pos 0 0
+  box 1 1
+  vel
+  ctrl 5 0 plane=zx
+entity gem_a
+  like gme
+  pos 3 0
+  glow 1
+expect at 10 hero.pos.q == 1
+expect gone
+`;
+
+test('check, test and run: errors in the scene and in its expect lines come in one reply', async () => {
+  const dir = folder({ 'broken.kiln': BROKEN });
+  const want = [
+    /^E K104 \S+:9 ctrl plane must be xy or xz, got 'zx'$/,
+    /^E K102 \S+:13 unknown component 'glow'$/,
+    /^E K110 \S+:11 unknown prefab 'gme' \(hint: did you mean 'gem'\?\)$/,
+    /^E K111 \S+:14 unknown field 'pos\.q'/,
+    /^E K111 \S+:15 cannot parse 'expect gone'/,
+  ];
+  for (const cmd of ['check', 'test', 'run'] as const) {
+    for (const r of [await command(cmd, { file: join(dir, 'broken.kiln') }), await command(cmd, { scene: BROKEN })]) {
+      assert.equal(r.code, 2, r.text);
+      const lines = r.text.trimEnd().split('\n');
+      assert.equal(lines.length, want.length + 1, `${cmd}:\n${r.text}`);
+      want.forEach((re, i) => assert.match(lines[i], re, `${cmd}:\n${r.text}`));
+      assert.equal(lines.at(-1), 'fail errors=5');
+    }
+  }
+  // Expect lines given with the input are read with the scene the same way, and named after it.
+  const own = await command('test', { scene: BROKEN.replace(/^expect.*\n/gm, ''), input: 'expect gone\n', inputFile: 'broken.case.input' });
+  assert.match(own.text, /^E K111 broken\.case\.input:1 cannot parse 'expect gone'/m, own.text);
+  assert.match(own.text, /^fail errors=4$/m, own.text);
+});

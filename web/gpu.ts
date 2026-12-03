@@ -6,7 +6,7 @@
 //
 // WebGPU's types are not declared here, so its objects are `any`; the engine has no
 // dependency to take them from.
-import { boxMatrix, cube, lookAt, MAX_LAMPS, mul, norm, ortho01, parseObj, perspective01, sub, SHADOW_SIZE, SKY, SUN } from './mesh.ts';
+import { boxMatrix, cube, lookAt, MAX_LAMPS, mul, norm, ortho01, parseObj, perspective01, sub, SHADOW_SIZE, SUN } from './mesh.ts';
 import type { Box3, Lamp, Renderer3 } from './mesh.ts';
 import type { Model, Poses, Wrap } from './gltf.ts';
 
@@ -122,7 +122,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
       let to = frame.lamps[i].at.xyz - f.world;
       lamps += reach(frame.lamps[i], to) * max(dot(n, normalize(to)), 0.0);
     }
-    let c = f.color * (vec3f(0.30 + 0.66 * sun + 0.12 * fill) + lamps);
+    let c = f.color * (vec3f(0.30 + 0.66 * sun + 0.12 * fill) * frame.sky.a + lamps);
     return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
   }
 
@@ -142,7 +142,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let nv = max(dot(m, v), 0.001);
   let f0 = mix(vec3f(0.04), albedo, metallic);
   let diffuse = albedo * (1.0 - metallic);
-  var direct = shine(m, v, frame.sun.xyz, f0, diffuse, rough) * lit * PI;
+  var direct = shine(m, v, frame.sun.xyz, f0, diffuse, rough) * lit * PI * frame.sky.a;
   for (var i = 0u; i < u32(frame.count.x); i++) {
     let to = frame.lamps[i].at.xyz - f.world;
     direct += shine(m, v, normalize(to), f0, diffuse, rough) * reach(frame.lamps[i], to) * PI;
@@ -150,7 +150,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let grazing = f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
   let shade = mix(1.0, occlusion, material.extra.x);
   let ambient = (diffuse * around(m, 0.6) * 0.45 + grazing * around(reflect(-v, m), rough)) * shade;
-  let linear = direct + ambient + glow;
+  let linear = direct + ambient * frame.sky.a + glow;
   let c = pow(min(linear, vec3f(1.0)), vec3f(1.0 / 2.2));
   return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
 }`;
@@ -331,7 +331,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   };
 
   // Draw one frame into `into`, a texture of the canvas's size and format.
-  const render = (boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], into: any): void => {
+  const render = (boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], into: any): void => {
     const w = canvas.width, h = canvas.height;
 
     // Instances, grouped so that each mesh is one draw call.
@@ -365,7 +365,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     frame.set(light, 16);
     frame.set(e, 32);
     frame.set(sun, 36);
-    frame.set(SKY, 40);
+    frame.set(sky, 40);
     // With more lights than there is room for, the ones nearest what the camera looks at count.
     const off = (l: Lamp): number => Math.hypot(...sub(l.p, target));
     const near = lamps.length > MAX_LAMPS ? [...lamps].sort((x, y) => off(x) - off(y)).slice(0, MAX_LAMPS) : lamps;
@@ -390,7 +390,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     drawAll(shadowPass, false);
     shadowPass.end();
     const mainPass = encoder.beginRenderPass({
-      colorAttachments: [{ view: color.createView(), resolveTarget: into.createView(), clearValue: [...SKY, 1], loadOp: 'clear', storeOp: 'discard' }],
+      colorAttachments: [{ view: color.createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
       depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
     mainPass.setPipeline(mainPipeline);
@@ -400,7 +400,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     device.queue.submit([encoder.finish()]);
   };
 
-  let last: [Box3[], number[], number[], number, Lamp[]] | undefined;
+  let last: [Box3[], number[], number[], number, Lamp[], number[]] | undefined;
   return {
     name: 'webgpu',
     addMesh(name, obj) {
@@ -443,10 +443,10 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         (into, data) => into.forEach((mesh, i) => device.queue.writeBuffer(mesh.buffer, 0, data[i])),
       ));
     },
-    draw(boxes, eye, target, fovDeg, lamps = []) {
-      last = [boxes, eye, target, fovDeg, lamps];
+    draw(...all) {
+      last = all;
       fit();
-      if (context) render(boxes, eye, target, fovDeg, lamps, context.getCurrentTexture());
+      if (context) render(...all, context.getCurrentTexture());
     },
     // The canvas cannot be read back reliably: with software rendering on Linux it comes
     // back blank. So the last frame is drawn again into a texture and copied out of that.
