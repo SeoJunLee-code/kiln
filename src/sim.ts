@@ -567,13 +567,15 @@ export function step(w: World, script?: InputScript): void {
   if (w.physics) physicsSync(w);
   // What is solid and moves goes first, through anything. The rest then meet it where this tick
   // leaves it: what it carries, or comes up under, is not left inside it.
-  let drifts = 0;
+  let drifts = 0, sink = 0;
   for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
     const p = w.get(id, 'pos')!, v = w.get(id, 'vel')!, b = w.get(id, 'box');
     for (let a = 0; a < 3; a++) if (v[P[a]]) p[P[a]] = ((p[P[a]] as number) + tickShare(v[P[a]] as number, k, w.hz)) | 0;
-    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) { DRIFTS[drifts++] = p; DRIFTS[drifts++] = b; DRIFTS[drifts++] = v; }
+    // The fastest that anything sinks (a second's worth: further than any of them went this tick).
+    sink = Math.max(sink, v.y as number);
+    if (b &&!w.has(id, 'poly') && !w.has(id, 'round')) { DRIFTS[drifts++] = p; DRIFTS[drifts++] = b; DRIFTS[drifts++] = v; }
   }
   const index = solidIndex(w, find(w, SOLID));
   const maps = find(w, MAPS);
@@ -599,6 +601,12 @@ export function step(w: World, script?: InputScript): void {
     const size = SIZE;
     size[0] = b.w as number; size[1] = b.h as number; size[2] = b.d as number;
     const body = of[4][n];
+    // In the air, with something under its feet that has just sunk from them: it stood on that
+    // as the tick began (a scene begins so, with nothing landed on yet), and rides it down.
+    if (sink && body && !body.ride && !body.grounded && d[1] > 0) {
+      const to = reach(id, cur, size, 1, cur[1] + sink, 1), on = onto(id, cur, size, to + 1, to, SHOVE_HITS.list);
+      if (on >= 0 && to - tickShare((w.get(on, 'vel')?.y as number) ?? 0, k, w.hz) === cur[1]) body.ride = w.names[on]!;
+    }
     // Standing on something that moves: go along with it. Sideways that is added to its own
     // move; up or down it is taken there first (what the backend moves is not: that has yet to go),
     // so it stands on the thing every tick of the way and can walk and jump there.
