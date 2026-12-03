@@ -11,6 +11,7 @@ import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
+import type { Picture } from '../src/png.ts';
 
 const ex = (name: string): string => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
 const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
@@ -898,4 +899,261 @@ entity tap
   } finally {
     await player.close();
   }
+});
+
+// The 3D camera (2026-12-03): eye turn, drag and wall, sky fog, and the arrow keys going by the view.
+// Pictures are told apart by shares of a color, which software rendering keeps steady.
+const RENDERERS = ['webgl2', 'webgpu'];
+const pictureOf = (url: string): Picture => decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+/** Share of the picture where one channel (0 red, 1 green, 2 blue) clearly leads the other two. */
+const lead = (p: Picture, c: number): number => {
+  let n = 0;
+  for (let i = 0; i < p.rgba.length; i += 4) {
+    const v = p.rgba[i + c], o = [0, 1, 2].filter((k) => k !== c).map((k) => p.rgba[i + k]);
+    if (v > 60 && o.every((x) => v > 2 * x)) n++;
+  }
+  return n / (p.width * p.height);
+};
+/** A scene (and its input) written to a fresh folder; the scene's path. */
+const sceneFile = (text: string, input?: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-cam-'));
+  writeFileSync(join(dir, 's.kiln'), text);
+  if (input !== undefined) writeFileSync(join(dir, 's.input'), input);
+  return join(dir, 's.kiln');
+};
+/**
+ * Pictures of a scene drawn by one renderer: each step is code run in the page first, with `w`
+ * the world and `id(NAME)` an entity. Null when the browser lacks the renderer.
+ */
+const picturesOf = async (file: string, renderer: string, steps: string[], width = 480, height = 300): Promise<Picture[] | null> => {
+  const player = await openPlayer(file, { browser, query: `renderer=${renderer}`, width, height });
+  try {
+    const r = await player.page.eval<{ renderer: string; pngs: string[] }>(`(async () => {
+      const w = kiln.world, id = (n) => w.ids.get(n), pngs = [];
+      let renderer = '';
+      for (const step of ${JSON.stringify(steps)}) { eval(step); const s = await kiln.shot(); renderer = s.renderer; pngs.push(s.png); }
+      return { renderer, pngs };
+    })()`);
+    assert.deepEqual(player.page.errors(), [], renderer);
+    return r.renderer === renderer ? r.pngs.map(pictureOf) : null;
+  } finally { await player.close(); }
+};
+// A blue hero on a grey floor, a tall red post on its +x side. The camera starts behind it on +z.
+const POSTED = `world hz=60
+entity floor
+  pos -8 0 -8
+  box 16 1 16
+  sprite color=#808080
+entity hero
+  pos 0 -1 0
+  box 1 1 1
+  vel
+  ctrl 4 0 xz
+  eye 0 -1.5 6
+  sprite color=#0000ff
+entity post
+  pos 3 -2 0
+  box 1 2 1
+  sprite color=#ff0000
+`;
+
+for (const renderer of RENDERERS) test(`browser: eye turn swings the camera round the entity, 90 from +z to +x (${renderer})`, { skip }, async () => {
+  const set = (turn: number): string => `w.get(id('hero'), 'eye').turn = ${turn * 65536}`;
+  const shots = await picturesOf(sceneFile(POSTED), renderer, [set(0), set(90), set(360), set(-90),
+    // An eye added by a script before turn, drag and wall were there: drawn as turn=0.
+    `w.add(id('hero'), 'eye', { x: 0, y: -1.5 * 65536, z: 6 * 65536, fov: 55 })`]);
+  if (!shots) return; // this browser lacks the renderer
+  const [t0, t90, t360, back, old] = shots;
+  assert.ok(compare(t0, t360).changed < 0.001, `turn=360 differs from turn=0 in ${compare(t0, t360).changed}`);
+  assert.ok(compare(t0, old).changed < 0.001, `an eye without the newer fields is not drawn as turn=0: ${compare(t0, old).changed}`);
+  assert.ok(compare(t0, t90).changed > 0.05, `turn=90 looks like turn=0: ${compare(t0, t90).changed}`);
+  // turn=0: the post stands right of the hero (+x is to the right, looking along -z).
+  let sx = 0, n = 0;
+  for (let i = 0; i < t0.rgba.length; i += 4) if (t0.rgba[i] > 60 && t0.rgba[i] > 2 * t0.rgba[i + 1] && t0.rgba[i] > 2 * t0.rgba[i + 2]) { sx += (i / 4) % t0.width; n++; }
+  assert.ok(n > 0 && sx / n > t0.width * 0.55, `the post is not right of the middle at turn=0 (${(sx / n).toFixed(0)} of ${t0.width})`);
+  // turn=90: the camera is on +x, so the post stands between it and the hero and hides it;
+  // at -90 it is on -x and the post is behind the hero.
+  const blue = [t0, t90, back].map((p) => lead(p, 2)), red = [t0, t90, back].map((p) => lead(p, 0));
+  assert.ok(blue[1] < blue[0] / 3 && blue[1] < blue[2] / 3, `blue (hero) at turn 0/90/-90: ${blue.map((b) => b.toFixed(4))}`);
+  assert.ok(red[1] > red[0] * 2 && red[1] > red[2] * 2, `red (post) at turn 0/90/-90: ${red.map((b) => b.toFixed(4))}`);
+});
+
+for (const renderer of RENDERERS) test(`browser: eye wall=1 brings the camera in front of a solid wall, not of a box that is not solid (${renderer})`, { skip }, async () => {
+  const scene = `world hz=60
+entity floor
+  pos -8 0 -8
+  box 16 1 16
+  sprite color=#808080
+entity hero
+  pos 0 -1 0
+  box 1 1 1
+  eye 0 -1 6 wall=1
+  sprite color=#0000ff
+entity wall
+  pos -6 -6 3
+  box 13 6 0.5
+  solid
+  sprite color=#808080
+`;
+  const shots = await picturesOf(sceneFile(scene), renderer, ['', `w.get(id('hero'), 'eye').wall = 0`, `w.get(id('hero'), 'eye').wall = 1; w.drop(id('wall'), 'solid')`]);
+  if (!shots) return;
+  const blue = shots.map((p) => lead(p, 2));
+  assert.ok(blue[0] > 0.02, `wall=1: the hero shows in ${blue[0].toFixed(4)} of the picture`);
+  assert.ok(blue[1] < 0.001, `wall=0: the wall should hide the hero, which shows in ${blue[1].toFixed(4)}`);
+  assert.ok(blue[2] < 0.001, `a box that is not solid pulled the camera in: the hero shows in ${blue[2].toFixed(4)}`);
+});
+
+for (const renderer of RENDERERS) test(`browser: eye wall=1 counts a wall whose edge is in line with the entity's middle (${renderer})`, { skip }, async () => {
+  // The offset does not move along x (eye 0 ...), and the wall's least x is the hero's middle x
+  // (0.5): its x bounds are 0 / 0, which once made the wall not count.
+  const scene = `world hz=60
+entity floor
+  pos -8 0 -8
+  box 16 1 16
+  sprite color=#808080
+entity hero
+  pos 0 -1 0
+  box 1 1 1
+  eye 0 -3 6 wall=1
+  sprite color=#0000ff
+entity wall
+  pos 0.5 -6 3
+  box 6 6 0.5
+  solid
+  sprite color=#808080
+`;
+  const eye = `w.get(id('hero'), 'eye')`, wall = `w.get(id('wall'), 'pos')`;
+  const shots = await picturesOf(sceneFile(scene), renderer, ['', `${eye}.wall = 0`,
+    // The same wall on the other side, its greatest x the middle's: the rule is that it does not count.
+    `${wall}.x = -5.5 * 65536`, `${eye}.wall = 1`]);
+  if (!shots) return;
+  const blue = shots.map((p) => lead(p, 2));
+  // Without wall=1 the wall hides the hero's right half; with it the camera comes in front and the hero is large.
+  assert.ok(blue[0] > 3 * blue[1] && compare(shots[0], shots[1]).changed > 0.05, `the camera did not come in: the hero shows in ${blue.map((b) => b.toFixed(4))}`);
+  assert.equal(compare(shots[2], shots[3]).changed, 0, 'a wall whose greatest x is in line with the middle pulled the camera in');
+});
+
+for (const renderer of RENDERERS) test(`browser: sky fog is how far the fade to the sky color reaches; no fog is fog=60 (${renderer})`, { skip }, async () => {
+  // A white wall 18 units away fills the view; the hero (in the middle) is a speck.
+  const scene = `world hz=60
+entity hero
+  pos 0 -1 0
+  box 0.2 0.2 0.2
+  eye 0 0 2
+entity far
+  pos -30 -30 -16
+  box 60 60 1
+  sprite color=#ffffff
+entity mist
+  sky #203080
+`;
+  const sky = [0x20, 0x30, 0x80];
+  const shots = await picturesOf(sceneFile(scene), renderer, ['', `w.get(id('mist'), 'sky').fog = 12 * 65536`, `w.get(id('mist'), 'sky').fog = 60 * 65536`,
+    // A sky added by a script before fog was there.
+    `w.add(id('mist'), 'sky', { color: '#203080', light: 65536 })`]);
+  if (!shots) return;
+  // Mean distance of a pixel from the sky color.
+  const off = shots.map((p) => {
+    let d = 0;
+    for (let i = 0; i < p.rgba.length; i += 4) d += Math.abs(p.rgba[i] - sky[0]) + Math.abs(p.rgba[i + 1] - sky[1]) + Math.abs(p.rgba[i + 2] - sky[2]);
+    return d / (p.width * p.height);
+  });
+  assert.ok(off[1] < off[0] * 0.75, `fog=12 is not nearer the sky than the default: ${off.map((d) => d.toFixed(1))}`);
+  assert.equal(compare(shots[0], shots[2], 0).changed, 0, 'sky without fog draws other than fog=60');
+  assert.equal(compare(shots[0], shots[3], 0).changed, 0, 'a sky without the fog field draws other than fog=60');
+});
+
+test('browser: mist3d draws the same picture in WebGL2 and WebGPU', { skip }, async () => {
+  const at = { tick: 130, inputFile: ex('mist3d.input'), browser };
+  const gl = await look(ex('mist3d.kiln'), { ...at, query: 'renderer=webgl2' });
+  const gpu = await look(ex('mist3d.kiln'), { ...at, query: 'renderer=webgpu' });
+  assert.equal(gl.renderer, 'webgl2');
+  assert.deepEqual([gl.errors, gpu.errors], [[], []]);
+  if (gpu.renderer !== 'webgpu') return; // no WebGPU here
+  // The tolerance scripts/images.ts holds the renderers to: a channel off by more than 8 in at most 0.5% of pixels.
+  const d = compare(gl.picture, gpu.picture, 8);
+  assert.ok(d.sameSize && d.changed <= 0.005, `WebGPU differs from WebGL2 in ${(d.changed * 100).toFixed(3)}% of pixels`);
+});
+
+for (const renderer of RENDERERS) test(`browser: eye drag=1 lets a pointer drag over the view swing it; without drag it does not (${renderer})`, { skip }, async () => {
+  // movementX -270 is 90 degrees.
+  const drag = `document.getElementById('view3d').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 1, movementX: -270 }))`;
+  const eye = `w.get(id('hero'), 'eye')`;
+  const shots = await picturesOf(sceneFile(POSTED), renderer, ['', drag,
+    // drag=1 from here: what was dragged while it was off is forgotten (no jump); each drag adds 90.
+    `${eye}.drag = 1`, drag, drag,
+    `${eye}.drag = 0; ${eye}.turn = 90 * 65536`, `${eye}.turn = 180 * 65536`]);
+  if (!shots) return;
+  const [still, dragged, on, once, twice, t90, t180] = shots;
+  assert.equal(compare(still, dragged).changed, 0, 'a drag swung a view without drag=1');
+  assert.ok(compare(still, on).changed < 0.001, `turning drag on made the view jump (${compare(still, on).changed})`);
+  assert.ok(compare(still, t90).changed > 0.05);
+  assert.ok(compare(once, t90).changed < 0.001, `a drag of 270 pixels is not 90 degrees (${compare(once, t90).changed})`);
+  assert.ok(compare(twice, t180).changed < 0.001, `a second drag of 270 pixels is not 90 degrees more (${compare(twice, t180).changed})`);
+});
+
+test('browser: over a turned 3D view the arrow keys go by it, are recorded as world actions and let go as pressed', { skip }, async () => {
+  const { run } = await import('../src/run.ts');
+  const scene = POSTED.replace('eye 0 -1.5 6', 'eye 0 -1.5 6 turn=90 drag=1');
+  const player = await openPlayer(sceneFile(scene), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ renderer: string; log: string; x: number[]; z: number[]; held: string[]; hash: string; flat: string; touch: string[] }>(`(async () => {
+      const key = (type, key, repeat = false) => dispatchEvent(new KeyboardEvent(type, { key, repeat }));
+      const drag = (dx) => document.getElementById('view3d').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 1, movementX: dx }));
+      const w = () => kiln.world, hero = () => w().get(w().ids.get('hero'), 'pos');
+      const { renderer } = await kiln.shot();
+      kiln.runTo(1);
+      // turn=90: the camera is on +x, so up (away from it) is -x.
+      key('keydown', 'ArrowUp');
+      kiln.runTo(20);
+      const x = [hero().x], z = [hero().z];
+      // Swung a further 90 while held: a repeat does not press anything new, and the key comes
+      // up as left, what it went down as.
+      drag(-270);
+      kiln.runTo(21);
+      key('keydown', 'ArrowUp', true);
+      kiln.runTo(22);
+      key('keyup', 'ArrowUp');
+      // Now at 180 the camera is on -z: up is +z, and right is -x.
+      key('keydown', 'ArrowUp');
+      kiln.runTo(30);
+      key('keyup', 'ArrowUp');
+      x.push(hero().x); z.push(hero().z);
+      key('keydown', 'ArrowRight');
+      kiln.runTo(32);
+      key('keyup', 'ArrowRight');
+      kiln.runTo(40);
+      const log = kiln.inputLog(), held = [...w().pressed], hash = kiln.hash();
+      // Without its eye the scene is drawn in 2D, and ArrowUp is up again.
+      w().drop(w().ids.get('hero'), 'eye');
+      await kiln.shot();
+      key('keydown', 'ArrowUp');
+      key('keyup', 'ArrowUp');
+      return { renderer, log, x, z, held, hash, flat: kiln.inputLog().slice(log.length), touch: [...document.querySelectorAll('canvas')].map((c) => getComputedStyle(c).touchAction) };
+    })()`);
+    if (r.renderer !== 'webgl2') return;
+    assert.equal(r.log, ['1 left down', '22 left up', '22 down down', '30 down up', '30 left down', '32 left up'].join('\n'));
+    assert.ok(r.x[0] < -0.5 * 65536 && r.z[0] === 0, `ArrowUp at turn=90 did not walk along -x: x ${r.x[0] / 65536} z ${r.z[0] / 65536}`);
+    assert.ok(r.z[1] > 0.3 * 65536, `ArrowUp at turn=180 did not walk along +z: z ${r.z[1] / 65536}`);
+    assert.deepEqual(r.held, [], 'a key stayed held');
+    assert.equal(r.flat, '\n40 up down\n40 up up');
+    // A finger dragged over the game reaches pointermove rather than scroll the page.
+    assert.deepEqual(r.touch, ['none', 'none']);
+    // What was recorded replays headless to the hash the player reached.
+    assert.equal(run(scene, { input: `${r.log}\n`, ticks: 40 }).hash, r.hash);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+
+  // A 2D scene records the keys as they are.
+  const flat = await openPlayer(ex('maze.kiln'), { browser });
+  try {
+    const log = await flat.page.eval<string>(`(async () => {
+      await kiln.shot();
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      kiln.runTo(3);
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' }));
+      return kiln.inputLog();
+    })()`);
+    assert.equal(log, '0 up down\n3 up up');
+  } finally { await flat.close(); }
 });

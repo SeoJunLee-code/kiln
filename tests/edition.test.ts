@@ -160,11 +160,21 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // `like` and the plane check (scene.ts +614), reading scene and expect errors together (run.ts
 // +545), and `sky` in both renderers (+180). Measured 74,045 (2D, gzip 26,075), 108,218 (3D, gzip
 // 38,233), 77,582 (2D with particles): 78,000 and 109,000, and the 2D transfer budget 27,000.
+// The 3D camera (2026-12-03): `eye turn` (the offset swung round the entity), `drag` (a pointer
+// drag swings it further), the arrow keys going by the view (the player's hook, 166 bytes in every
+// build), `wall` (the camera stops short of a solid) and `sky fog` (the fade's distance), paid for
+// in part by both renderers taking the frame's camera matrices and canvas size from one place
+// (mesh.ts `frameOf`, `fit`). Measured on top of main's changes of the same day (`build` leaving out
+// what only `play` runs, 284 bytes back in every build; sim.ts +401 from the lifts, outlines and
+// turned zones): 74,418 (2D, gzip 26,165), 108,930 (3D, gzip 38,585), 77,955 (2D with particles):
+// the budgets stay.
+// With the shapes work merged too, the casts out of sim.ts, scene.ts and view3.ts (components read as
+// `Vals`) and `part` in place of 17 tickShare calls (docs/EDITIONS.md, "2026-12-03, the two merged"):
+// 74,236 (2D, gzip 26,202), 108,730 (3D, gzip 38,616), 77,773 (2D with particles, gzip 27,935).
 // A solid is stopped by what it cannot push (2026-12-03, tests/carry.test.ts): it goes back to where
-// the two touch, a pacer turns round, plain vel loses that axis. Inline in sim.ts's step for a box,
-// in the part `round` (pushed) for other outlines: 103 bytes in every build on top of 74,343 /
-// 108,516 / 77,880. Measured 74,446 (2D, gzip 26,197), 108,619 (3D, gzip 38,355), 77,983 (2D with
-// particles): the budgets stay.
+// the two touch, a pacer turns round, plain vel loses that axis; inline in sim.ts's step for a box, in
+// the part `round` for other outlines. 100 bytes in every build: 74,336 (2D, gzip 26,238), 108,830 (3D,
+// gzip 38,652), 77,873 (2D with particles, gzip 27,971). The budgets stay.
 const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and

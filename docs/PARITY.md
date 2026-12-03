@@ -23,14 +23,14 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-11-28, 64 rows: **23 gated in full, 22 gated in part, 7 works,
+Counted on 2026-12-03, 65 rows: **23 gated in full, 23 gated in part, 7 works,
 11 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 3 | 6 | 0 | 0 | 25 |
-| Lite | 6 | 8 | 0 | 2 | 0 | 16 |
+| Lite | 6 | 9 | 0 | 2 | 0 | 17 |
 | Lite? | 0 | 2 | 0 | 0 | 0 | 2 |
 | Standard | 1 | 9 | 1 | 2 | 1 | 14 |
 | Ultra | 0 | 0 | 0 | 5 | 0 | 5 |
@@ -128,6 +128,7 @@ Neither engine was built for this; these rows are why Kiln exists.
 | Feature | Edition | Godot | Unity | Unreal | Kiln | Check |
 |---|---|---|---|---|---|---|
 | Boxes and OBJ meshes, one shadowed sun | Lite | yes | yes | yes | **gated** | reference images, both renderers |
+| Camera: turned, swung by the player, clear of walls; fog distance | Lite | yes | yes | yes | **gated** (`eye turn= drag= wall=`, `sky fog=`) | browser tests in both renderers: a turn of 90 puts the camera on +x and 360 draws what 0 draws; a wall between hides the entity without `wall=1` and not with it; a far box is nearer the sky color with a short fog; a drag swings the view only with `drag=1`, and an arrow key pressed in a turned view is recorded as the world action it became, which replays headless to the same hash. Reference image (`mist3d`, one for both renderers). The camera is a function of the tick's state and the drag: no smoothing, so it jumps when a wall comes between; it tests solids as unturned boxes, and under a ceiling the half height it keeps can be inside it; drag is the pointer only (no right stick, no pointer lock); the keys turn by quarter turns, so at 45 degrees "up" is 45 degrees off |
 | WebGPU renderer | Standard | — | — | — | **gated** | held to the WebGL2 reference images; canvas output tested on Windows and macOS |
 | Rotation and full transforms | Standard | yes | yes | yes | **gated** (WebGPU; no parenting) | quaternion is hashed state on 3 OSes; WebGPU-only reference image (`orrery3d`). Collision ignores it unless the thing says `poly turned` (2026-12-03: a box turned by a quaternion is met about all its axes) |
 | glTF import | Standard | yes | yes | yes | **gated** (no morph targets or extensions) | reader tests; `check` reports what a model would lose (K315); WebGPU-only reference image (`gallery3d`). Skins and animations load (the row below). Files from this project's writer and from Godot 4.7.2's exporter (a texture in a subfolder is built and served). Khronos sample models are untried |
