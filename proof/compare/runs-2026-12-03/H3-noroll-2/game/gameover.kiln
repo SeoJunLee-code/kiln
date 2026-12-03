@@ -1,0 +1,13 @@
+world hz=60 gravity=0,0
+entity title
+  pin center 0 -2
+  label Game_over
+entity prompt
+  pin center 0 0
+  label Press_Enter_for_menu
+expect at 1 title.pin.where == center
+entity back
+  pin bottom 0 -2
+  box 6 1.5
+  button go load:menu.kiln key=enter
+  label Enter

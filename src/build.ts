@@ -46,9 +46,12 @@ const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
 const LAZY = /(import\(')(\.\.?\/[^']+)\.ts'/g;
 // What a component is for, said in world.ts for `guide`: a running game never reads it.
 const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
-// What only `play` runs (its panel and the changes made from it), marked in the engine source
-// by /*play*/ ... /*/play*/. A built game never has the panel, so it does not carry these.
-const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
+// What only `play` and `check` use, marked in the engine source by /*play*/ ... /*/play*/: the
+// panel of `play` and the changes made from it (web/player.ts). A built game never runs these, so
+// it does not carry them. A line that ends in `// dev only` is the older mark of the same thing
+// (src/scene.ts, what it keeps for lint) and has to be a whole statement; it goes once scene.ts
+// is marked /*play*/ too.
+const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\/|^.*\/\/ dev only\n/gm;
 const unplay = (rel: string, js: string): string => {
   const out = js.replace(PLAY, '');
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);

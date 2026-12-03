@@ -1,0 +1,77 @@
+world hz=60 gravity=0,9.8,0 physics=rapier
+prefab pick
+  box 0.6 0.6 0.6
+  tag pick
+  sprite color=gold
+  trigger ball coin action=despawn-self
+entity sky
+  sky #2a1b4a light=1
+entity floorA
+  pos -2 0 -4
+  box 4 1 8
+  solid
+  sprite color=slategray
+entity ramp
+  pos -2 -1.73 -13.87
+  box 4 1 10
+  rot -20 axis=x
+  solid
+  sprite color=sienna
+entity top
+  pos -2 -3.4 -21
+  box 4 1 8
+  solid
+  sprite color=slategray
+entity goal
+  pos -1 -3.5 -20
+  box 2 0.2 2
+  sprite color=lime
+  trigger ball won load:level3.kiln
+entity p1
+  like pick
+  pos -0.3 -1 0
+entity p2
+  like pick
+  pos -0.3 -1.5 -6
+entity p3
+  like pick
+  pos -0.3 -2.2 -8
+entity p4
+  like pick
+  pos -0.3 -3 -10.5
+entity p5
+  like pick
+  pos -0.3 -4.3 -14.5
+entity p6
+  like pick
+  pos -0.3 -4.4 -17
+entity ball
+  pos -0.5 -1 2
+  box 1 1 1
+  rigid shape=ball damp=0.5 spin=0.5
+  drive 40 top=7
+  eye 0 -7 7
+  sprite mesh=ball.obj color=orange
+entity pit
+  pos -100 12 -100
+  box 200 1 200
+  trigger ball fell
+entity lives
+  pin top-left 0.3 0.3
+  label Lives:_%
+  tally fell 3 -1 then=dead
+  keep tally
+entity score
+  pin top-right -0.3 0.3
+  label Score:_%
+  tally coin
+  keep tally
+entity clock
+  pin top 0 0.3
+  label Time:_%
+  timer 60 fell
+entity again
+  when fell reset:all
+expect reach ball goal by 900
+entity over
+  when dead load:gameover.kiln

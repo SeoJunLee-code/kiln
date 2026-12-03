@@ -1,0 +1,79 @@
+world hz=60 gravity=0,30 physics=rapier
+
+prefab coin
+  box 0.6 0.6 0.6
+  tag coin
+  trigger ball coin action=despawn-self
+  sprite color=gold
+
+entity ball
+  pos 1.6 -1 12
+  box 0.8 0.8 0.8
+  rigid ball friction=0.6 damp=0.6 spin=0.6
+  drive 14 top=7
+  eye 0 -8 7
+  sprite color=tomato
+
+entity seg1
+  pos 0 0 -2
+  box 4 1 16
+  solid
+  sprite color=dimgray
+entity seg2
+  pos 4 0 -4
+  box 10 1 8
+  solid
+  sprite color=dimgray
+entity start
+  pos 0 -0.02 10.5
+  box 4 0.05 3.5
+  sprite color=royalblue
+entity goal
+  pos 12 -0.5 0.5
+  box 2 0.5 3
+  trigger ball won action=load:level2.kiln
+  sprite color=limegreen
+
+entity c1
+  like coin
+  pos 1.7 -0.9 8
+entity c2
+  like coin
+  pos 1.7 -0.9 4.5
+entity c3
+  like coin
+  pos 1.7 -0.9 1.2
+entity c4
+  like coin
+  pos 5.5 -0.9 1.7
+entity c5
+  like coin
+  pos 8 -0.9 1.7
+entity c6
+  like coin
+  pos 10.5 -0.9 1.7
+
+entity pit
+  pos -50 8 -50
+  box 120 1 120
+  trigger ball fell
+
+entity score
+  pin top-left 0.3 0.3
+  label Score:_%
+  tally coin
+  keep tally
+entity lives
+  pin top 0 0.3
+  label Lives:_%
+  tally fell 3 -1 then=dead
+  keep tally
+entity clock
+  pin top-right -0.3 0.3
+  label Time:_%
+  timer 60 fell
+entity again
+  when fell reset:all
+expect event won by 600
+entity over
+  when dead load:gameover.kiln

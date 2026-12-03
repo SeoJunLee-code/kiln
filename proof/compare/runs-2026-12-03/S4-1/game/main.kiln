@@ -1,0 +1,138 @@
+world hz=60 seed=7
+use ./life.ts
+
+entity bg
+  pos -0.2 0.8
+  box 40.4 30.4
+  sprite color=#586174
+
+expect at 2 ctl.life.gen == 0
+expect at 8 ctl.life.board != ""
+expect at 15 ctl.life.gen == 2
+expect at 40 ctl.life.gen == 2
+
+prefab cell
+  box 0.94 0.94
+  sprite color=#1b2230
+  button cell
+
+entity board
+  pos 0 1
+  tiles spawn=o:cell
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+
+entity cam
+  pos 35.5 15.5
+  box 1 1
+  camera 72 32
+
+entity ctl
+  pos 0 0
+  box 1 1
+  life
+
+entity play
+  pin top-right -6.2 0.4
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Play
+  button play key=a
+entity step
+  pin top-right -3.2 0.4
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Step
+  button step key=b
+entity clear
+  pin top-right -6.2 1.5
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Clear
+  button clear
+entity random
+  pin top-right -3.2 1.5
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Random
+  button random key=enter
+entity slower
+  pin top-right -6.2 2.6
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Slower
+  button slower
+entity faster
+  pin top-right -3.2 2.6
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Faster
+  button faster
+entity undo
+  pin top-right -6.2 3.7
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Undo
+  button undo
+entity glider
+  pin top-right -6.2 5.1
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Glider
+  button glider
+entity blinker
+  pin top-right -3.2 5.1
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Blinker
+  button blinker
+entity block
+  pin top-right -6.2 6.2
+  box 2.8 0.9
+  sprite color=#2f6f8f
+  label Block
+  button block
+
+entity t_gen
+  pin top-right -5 7.6
+  label Generation_0
+entity t_alive
+  pin top-right -5 8.4
+  label Alive_0
+entity t_speed
+  pin top-right -5 9.2
+  label Speed_5
+entity t_cell
+  pin top-right -5 10
+  label Cell_-,-
+entity t_stable
+  pin top-right -5 10.8
+  label Stable

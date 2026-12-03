@@ -1,0 +1,18 @@
+world hz=60
+entity cam
+  pos 0 0 0
+  eye 0 -2 8
+expect event back by 300
+entity title
+  pin center 0 -2
+  label You_win
+entity score
+  pin center 0 0
+  label Score:_%
+  tally coin
+  keep tally
+entity hint
+  pin center 0 2
+  box 8 1.5
+  label Press_Enter
+  button back load:menu.kiln key=enter

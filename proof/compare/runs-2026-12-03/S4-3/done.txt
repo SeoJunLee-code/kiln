@@ -1,0 +1,6 @@
+ok   check: edition=lite warnings=0
+ok   expects: every scene (1) has some
+ok   test: scenes=1 passed=1 failed=0
+ok   loads: 0 load: lines, all there
+ok   play-through: one scene, t.kiln
+ok done scenes=1 first=t.kiln (no one has looked at the screen yet: look, or a person)

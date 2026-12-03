@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-03",
+  "spec": "H3-norecipes",
+  "class": "3d-physics",
+  "setup": "kiln",
+  "engine": "kiln-e821abe-norecipes",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "usd": 0.2874506,
+  "turns": 31,
+  "output": 12304,
+  "seconds": 205,
+  "failures": 5,
+  "done": true,
+  "judge": null,
+  "steps": [
+    {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "usd": 0.2874506,
+      "done": true
+    }
+  ]
+}

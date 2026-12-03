@@ -1,0 +1,14 @@
+world hz=60
+entity cam
+  pos 0 0 0
+  eye 0 -2 8
+expect event back by 300
+entity title
+  pin center 0 -2
+  label Game_over
+  box 8 1.5
+  sprite color=darkred
+  button back load:menu.kiln key=enter
+entity hint
+  pin center 0 2
+  label Press_Enter

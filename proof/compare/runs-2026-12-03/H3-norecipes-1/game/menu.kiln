@@ -1,0 +1,14 @@
+world hz=60
+entity cam
+  pos 0 0 0
+  eye 0 -2 8
+expect event start by 300
+entity title
+  pin center 0 -2
+  label ROLLING_BALL
+entity prompt
+  pin center 0 0
+  box 8 1.5
+  sprite color=teal
+  label Press_Enter
+  button start load:level1.kiln key=enter

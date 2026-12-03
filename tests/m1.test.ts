@@ -450,6 +450,19 @@ test('check: warns about parts of a scene that load but silently do nothing', as
   assert.match(lines.at(-1)!, /^ok entities=3 expects=1 scripts=0 edition=lite warnings=\d+$/);
 
   assert.match((await command('check', { scene: 'entity a\n  pos 0 0\n  rot 30\n' })).text, /^W K310 scene 'a' has 'rot' but no 'box'/m);
+
+  // An entity named as a prefab is not made from it (H1 2026-12-02: "no box", though the prefab had one).
+  const hero = 'entity hero\n  pos 1 1\n  box 1 1\n  ctrl 3\n  vel 0 0\n';
+  const spike = 'prefab spike\n  box 1 1\n  sprite color=#f00\n  trigger hero none\n';
+  const twin = (await command('check', { scene: `${spike}${hero}entity spike\n  pos 3 1\n  trigger hero none\n` })).text;
+  assert.match(twin, /^W K342 scene 'spike' has the name of prefab 'spike' but is not like it, so it has none of the prefab's components \(hint: add 'like spike' under entity 'spike'\)$/m);
+  assert.match(twin, /^W K310 scene 'spike' has 'trigger' but no 'box', so it does nothing \(hint: add 'like spike' under entity 'spike': prefab 'spike' has box\)$/m);
+  assert.equal(twin.match(/K342/g)!.length, 1, 'one mistake, one K342');
+  assert.doesNotMatch((await command('check', { scene: `${spike}${hero}entity spike\n  like spike\n  pos 3 1\n` })).text, /K342|K310/);
+  assert.match((await command('check', { scene: `${spike}${hero}` })).text, /^W K342 scene prefab 'spike' is used by no tiles spawn and no like, so it makes nothing/m);
+  const map = (row: string) => `${spike}${hero}entity map\n  pos 0 0\n  tiles 1 spawn=s:spike\n    ${row}\n`;
+  assert.match((await command('check', { scene: map('#..#') })).text, /^W K342 scene prefab 'spike' is spawned by 's' in a tiles spawn table, but no row has 's'/m);
+  assert.doesNotMatch((await command('check', { scene: map('#s.s#') })).text, /K342/);
   const none = await command('check', { scene: 'entity a\n  pos 0 0\n' });
   assert.match(none.text, /^W K300 .*no expect lines/m);
   assert.match(none.text, /warnings=1$/m);
