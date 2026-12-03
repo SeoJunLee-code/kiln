@@ -1,0 +1,9 @@
+engine: /tmp/claude-0/-home-user-kiln/d8be2509-e465-5c2c-b693-e0407d14b479/scratchpad/simleft/base
+the bar's end goes, a tick   cases   times a puck was crossed   (times the bar came round to a puck's bearing)
+  up to 0.5 thick             43          0                   1539
+  0.5 to 1 thick              52         79                   4692
+  1 to 4 thick               194       9754                   43020
+  4 to 16 thick              108      19497                   33990
+  over 16 thick                3       1028                   1170
+a bar turned by rot  at 40 a tick, 6 pucks shut in with it: 1511 bytes allocated a tick, 5.5 us a tick
+a bar turned by quat at 40 a tick, 6 pucks shut in with it: 848 bytes allocated a tick, 3.9 us a tick

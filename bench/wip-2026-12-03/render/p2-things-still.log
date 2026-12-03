@@ -1,0 +1,23 @@
+ 22:36:06 up 26 min,  0 user,  load average: 5.92, 5.10, 3.86
+work copy synced
+== before (HEAD), round 1
+webgpu: build=2.100 render=1.700 frame=869.4 drawn=1656 shadow=1543 left-out=1302 bytes=255920
+webgpu all: build=2.200 render=1.300 frame=586.4 drawn=4501 shadow=0 left-out=0 bytes=360080
+webgl2: build=2.200 render=3.900 frame=0.0 drawn=1656 shadow=1543 left-out=1302 bytes=0
+webgl2 all: build=2.000 render=7.200 frame=0.0 drawn=4501 shadow=0 left-out=0 bytes=0
+== after (work), round 1
+webgpu: build=1.400 render=0.200 frame=720.6 drawn=1656 shadow=1543 left-out=1302 bytes=0
+webgpu all: build=1.400 render=0.400 frame=941.6 drawn=4501 shadow=0 left-out=0 bytes=0
+webgl2: build=1.200 render=3.800 frame=0.0 drawn=1656 shadow=1543 left-out=1302 bytes=0
+webgl2 all: build=1.100 render=6.600 frame=0.0 drawn=4501 shadow=0 left-out=0 bytes=0
+== before (HEAD), round 2
+webgpu: build=2.400 render=1.500 frame=529.8 drawn=1656 shadow=1543 left-out=1302 bytes=255920
+webgpu all: build=2.300 render=1.200 frame=726.8 drawn=4501 shadow=0 left-out=0 bytes=360080
+webgl2: build=4.100 render=6.300 frame=0.0 drawn=1656 shadow=1543 left-out=1302 bytes=0
+webgl2 all: build=3.300 render=6.900 frame=0.0 drawn=4501 shadow=0 left-out=0 bytes=0
+== after (work), round 2
+webgpu: build=1.500 render=0.200 frame=802.6 drawn=1656 shadow=1543 left-out=1302 bytes=0
+webgpu all: build=1.400 render=0.200 frame=768.9 drawn=4501 shadow=0 left-out=0 bytes=0
+webgl2: build=1.200 render=4.000 frame=0.0 drawn=1656 shadow=1543 left-out=1302 bytes=0
+webgl2 all: build=1.700 render=12.300 frame=0.0 drawn=4501 shadow=0 left-out=0 bytes=0
+ 22:40:11 up 30 min,  0 user,  load average: 8.27, 7.07, 4.98
