@@ -1,0 +1,36 @@
+world hz=60
+# A 3D floor plan, no gravity. One long wall stands turned 45 degrees about y: it runs from
+# near one corner of the room to near the opposite one, and the way past is the gap at an end.
+# As its own box the wall lies straight across the middle of the room and leaves no gap at all.
+entity hero
+  pos 1 0 10
+  box 0.8 1 0.8
+  vel
+  ctrl 4 0 xz
+entity wall
+  pos -1 0 5.5
+  box 15 1 1
+  solid
+  rot 45 axis=y
+  poly turned
+entity n
+  pos -1 0 -1
+  box 14 1 1
+  solid
+entity s
+  pos -1 0 12
+  box 14 1 1
+  solid
+entity w
+  pos -1 0 0
+  box 1 1 12
+  solid
+entity e
+  pos 12 0 0
+  box 1 1 12
+  solid
+entity gem
+  pos 10 0 1.5
+  box 0.5 0.5 0.5
+  trigger hero got despawn-self
+expect gone gem by 1200

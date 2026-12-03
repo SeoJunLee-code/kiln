@@ -40,26 +40,30 @@ function fresh(cmd: string, args: CmdArgs): Promise<Reply> {
 const TOOL = {
   name: 'kiln',
   description:
-    'Kiln game engine. Call cmd=guide first: it returns the manual. cmd: check (validate), run (headless; state hash), ' +
-    'test (run and judge the scene\'s expect lines), solve (find an input meeting the expects), ' +
-    'schema (component reference), look (the game view as a picture; ticks = tick to stop at), ' +
-    'apply (write files and/or exact edits, then check and test the game folder, all in this one call: use it for every change), ' +
-    'diff (first tick at which two runs differ, and in what), done (is the game finished, one call), ' +
+    'Kiln game engine. Call cmd=guide first (the manual). cmd: check (validate), run (headless; state hash), ' +
+    'test (judge the expect lines), solve (find an input meeting the expects), ' +
+    'tune (a value of what=ball.vel.y in min..max that passes the expects; save=true keeps it), ' +
+    'schema (component reference), look (picture of the game view at tick=ticks), ' +
+    'apply (write files and/or exact edits, then check and test the folder, one call: use it for every change), ' +
+    'diff (first tick two runs differ, and how), done (is the game finished), ' +
     'map (scenes, scripts, what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), more (all of a folded answer). ' +
-    'Output is compact text; errors are lines starting with "E CODE file:line".',
+    'Errors: lines E CODE file:line.',
   inputSchema: {
     type: 'object',
     properties: {
       cmd: { type: 'string', enum: [...COMMANDS, 'look', 'more'] },
       file: { type: 'string', description: 'scene file (look: or .glb)' },
       scene: { type: 'string', description: 'scene text, instead of file' },
-      input: { type: 'string', description: 'input script text: "TICK ACTION down|up" lines' },
+      input: { type: 'string', description: '"TICK ACTION down|up" lines' },
       input_file: { type: 'string' },
       topic: { type: 'string', description: 'guide: a part it lists (physics, view)' },
-      edition: { type: 'string', description: 'check: lite, standard or ultra; needing more is an error' },
+      edition: { type: 'string', description: 'check: lite|standard|ultra; more is an error' },
       ticks: { type: 'integer', minimum: 0 },
-      step: { type: 'integer', minimum: 1, description: 'solve: ticks per key choice (default 5)' },
-      view: { type: 'boolean', description: 'append ASCII picture of the final state' },
+      step: { type: 'number', description: 'solve: ticks per key choice (5); tune: grain' },
+      what: { type: 'string' },
+      min: { type: 'number' },
+      max: { type: 'number' },
+      view: { type: 'boolean', description: 'append ASCII picture of the end' },
       top: { type: 'boolean', description: 'append ASCII floor plan (x/z) for 3D' },
       observe: { type: 'boolean', description: 'append one line per entity' },
       events: { type: 'boolean', description: 'append emitted events' },
@@ -68,11 +72,11 @@ const TOOL = {
       files: { type: 'array', description: 'apply: files to write whole, paths inside the game folder', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
       edits: { type: 'array', description: 'apply: exact replacements in existing files; old must match once', items: { type: 'object', properties: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'] } },
       test: { type: 'boolean', description: 'apply: false = write and check only' },
-      watch: { type: 'string', description: 'run, test, apply: values to print during the run, e.g. "ball.pos,lives.tally.n"; a name alone: all of it' },
+      watch: { type: 'string', description: 'run, test, apply: values to print, e.g. "ball.pos,lives.tally.n"; a name alone: all of it' },
       at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second)' },
-      against: { type: 'string', description: 'diff: the other input file, or another scene file or git revision' },
+      against: { type: 'string', description: 'diff: other input file, scene file or git revision' },
       set: { type: 'string', description: 'run, test: "120 ball vel y=-3" lines; save=true keeps them' },
-      budget: { type: 'integer', minimum: 1, description: 'solve, fuzz: seconds before giving up (60)' },
+      budget: { type: 'integer', minimum: 1, description: 'solve, fuzz: seconds before giving up (45)' },
       out: { type: 'string', description: 'solve: write the input found; run, test: final state' },
       solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing' },
       detail: { type: 'string', description: 'look: low (default), full, x,y,w,h or text' },
@@ -110,14 +114,18 @@ function engine(cmd: string, a: Record<string, unknown>): Promise<Reply> {
     before: a.before as string | undefined,
     topic: a.topic as string | undefined,
     edition: a.edition as string | undefined,
-    stepTicks: a.step as number | undefined,
+    // tune: step is the grain of the value, a number as a scene writes it; save=true writes it.
+    stepTicks: a.cmd === 'tune' ? undefined : a.step as number | undefined,
+    grain: a.cmd === 'tune' && a.step !== undefined ? String(a.step) : undefined,
+    what: a.what as string | undefined, min: a.min as number | undefined, max: a.max as number | undefined, cuts: a.cuts as number | undefined,
+    write: a.cmd === 'tune' ? !!(a.write ?? a.save) : undefined,
     files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
     watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined,
     // A search must end, with its furthest attempt, before the server stops waiting for it.
     budget: typeof a.budget === 'number' ? Math.min(a.budget, Math.max(1, Math.floor(LIMIT_MS / 1000) - 20)) : undefined,
     maxStates: a.max_states as number | undefined, out: a.out as string | undefined,
     solve: a.solve as boolean | undefined, focus: a.focus as string | undefined,
-    set: a.set as string | undefined, save: a.save as boolean | undefined,
+    set: a.set as string | undefined, save: a.cmd === 'tune' ? undefined : a.save as boolean | undefined,
     runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined,
     view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
   });

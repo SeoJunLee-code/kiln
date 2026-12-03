@@ -1,0 +1,29 @@
+world hz=60
+# Buttons nothing answers (no action, no line or goal that waits for the event, no script):
+# they must not be tapped, so the search has the same states as without them.
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+prefab exit
+  box 0.8 0.8
+  trigger hero win
+entity deco1
+  pos 1 8
+  box 3 1
+  label Hello
+  button hello
+entity deco2
+  pos 5 8
+  box 3 1
+  label Again
+  button again
+entity map
+  pos 0 0
+  tiles spawn=@:hero,E:exit
+    ############
+    #@...#.....#
+    #.......E..#
+    #....#.....#
+    ############
+expect event win by 600

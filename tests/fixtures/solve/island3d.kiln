@@ -1,0 +1,28 @@
+world hz=60 gravity=0,30
+# A deck in the middle of a floor, two units up. The gem lies on the edge of the deck that
+# faces the hero; the only way up is a ramp on the far side. As its box the ramp is a block as
+# high as the deck: no step leads onto it, and the goal pulls straight at the deck's near wall.
+entity floor
+  pos 0 0 0
+  box 22 1 12
+  solid
+entity hero
+  pos 1 -1 5.6
+  box 0.8 1 0.8
+  vel
+  body step=0.25
+  ctrl 4 0 xz
+entity deck
+  pos 10 -2 3
+  box 6 2 6
+  solid
+entity ramp
+  pos 16 -2 5
+  box 4 2 2
+  poly 0,0,4,2,0,2
+  solid
+entity gem
+  pos 10.25 -2.6 5.75
+  box 0.5 0.5 0.5
+  trigger hero got despawn-self
+expect gone gem by 1500

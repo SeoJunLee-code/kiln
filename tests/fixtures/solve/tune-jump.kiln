@@ -1,0 +1,21 @@
+world hz=60 gravity=0,30
+# A ledge three units up: how hard must the hero jump for the level to have a solution?
+entity hero
+  pos 1 8
+  box 0.8 1
+  vel
+  body
+  ctrl 4 5
+entity floor
+  pos 0 9
+  box 14 1
+  solid
+entity ledge
+  pos 7 6
+  box 7 3
+  solid
+entity gem
+  pos 12 5.25
+  box 0.5 0.5
+  trigger hero got despawn-self
+expect gone gem by 600

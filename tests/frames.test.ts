@@ -31,10 +31,21 @@ const zeros = (r: Record<string, unknown>, where: string): void => {
   assert.deepEqual(bad, [], `${where}: ${JSON.stringify(r, null, 1)}`);
 };
 
-// In the 2D page: the canvas's pixels, and how many bytes two pictures differ in.
+// In the 2D page: the canvas's pixels, and how many bytes two pictures differ in. The player's
+// canvas is never read itself: Chrome moves a 2D canvas that is read back a few times from the
+// GPU to software, and on macOS the two draw a few edge pixels apart (CI, 2026-12-03: the first
+// two pictures differed from the later ones by about 900 bytes). A copy into a canvas made to be
+// read keeps the player's on one rasteriser for the whole test.
 const PAGE2 = `
 window.F = {
-  pic() { const c = document.getElementById('view'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data; },
+  pic() {
+    const v = document.getElementById('view'), c = F.scratch ??= document.createElement('canvas');
+    if (c.width !== v.width || c.height !== v.height) { c.width = v.width; c.height = v.height; F.g = null; }
+    const g = F.g ??= c.getContext('2d', { willReadFrequently: true });
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(v, 0, 0);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  },
   diff(a, b) { if (a.length !== b.length) return -1; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; },
   get(name, comp) { return kiln.world.get(kiln.world.ids.get(name), comp); },
 };`;
@@ -238,6 +249,9 @@ window.T = {
     document.body.append(canvas);
     const loading = [];
     const view = await m.makeView3(canvas, new URL('game/', location.href), loading, (p) => p);
+    // A browser without the renderer asked for (Windows CI has no WebGPU) makes no view: a name
+    // that is no renderer's tells the test to stop there. Not kept, so nothing draws with it.
+    if (!view) { canvas.remove(); return { name: '' }; }
     view.canvas = canvas; view.loading = loading;
     return (this.views[key] = view);
   },
@@ -445,15 +459,26 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
     const yard = await player.page.eval<Record<string, unknown>>(`(async () => {
       const out = {}, view = await T.view('c'), w = await T.world(${JSON.stringify(YARD)});
       const back = w.ids.get('back'), solid = w.get(back, 'solid'), e = w.get(w.ids.get('hero'), 'eye');
-      const near = await T.pic(view, w);
-      w.drop(back, 'solid');
-      const far = await T.pic(view, w);
-      out['(the wall pulls the camera in: with and without differ by)'] = T.diff(near, far);
-      w.add(back, 'solid', solid);
-      out['between ticks the camera comes in at once'] = T.diff(await T.pic(view, w, 0.5), near);
-      w.drop(back, 'solid');
-      out['going out it is still near on the first frame'] = T.diff(await T.pic(view, w, 0.5), far) > 0 ? 0 : 1;
-      out['a picture without along is where the tick puts it'] = T.diff(await T.pic(view, w), far);
+      // The camera goes back out over about 0.2 s of the page's clock: that clock is the test's
+      // here, so a slow machine (CI, 137 ms a frame) does not see it out before the first frame.
+      // T.pic may draw more than once for one picture; the clock is set before it, not between.
+      const clock = { t: 1e6 };
+      let near, far;
+      Object.defineProperty(performance, 'now', { value: () => clock.t, configurable: true, writable: true });
+      try {
+        near = await T.pic(view, w);
+        w.drop(back, 'solid');
+        far = await T.pic(view, w);
+        out['(the wall pulls the camera in: with and without differ by)'] = T.diff(near, far);
+        w.add(back, 'solid', solid);
+        out['between ticks the camera comes in at once'] = T.diff(await T.pic(view, w, 0.5), near);
+        w.drop(back, 'solid');
+        clock.t += 16;
+        out['going out it is still near on the first frame'] = T.diff(await T.pic(view, w, 0.5), far) > 0 ? 0 : 1;
+        clock.t += 1000;
+        out['a second later it is out'] = T.diff(await T.pic(view, w, 0.5), far);
+        out['a picture without along is where the tick puts it'] = T.diff(await T.pic(view, w), far);
+      } finally { delete performance.now; }
 
       // Half a second at full throw is a quarter turn; back the other way is where it was; without drag nothing.
       view.stick(1, 0, 500);

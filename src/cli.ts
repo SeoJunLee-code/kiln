@@ -10,17 +10,28 @@ const HELP = `kiln <command> [scene] [options]
                          with a folder: every scene in it, each with its NAME.input if present,
                          and once more for each NAME.CASE.input (an input with its own expect lines)
   solve SCENE            search for an input script that meets the scene's reach/gone/event expects
-                         (--step N ticks per key choice, --max-states N, --budget SECONDS (default 60),
-                         --out FILE saves the input; a search that runs out reports its furthest attempt;
-                         --input FILE goes on from where that input leaves the game)
+                         (--step N ticks per key choice, --max-states N, --budget SECONDS (default 45,
+                         the whole search), --out FILE saves the input; a search that runs out reports
+                         its furthest attempt; --input FILE goes on from where that input leaves the game).
+                         A 3D or rolled scene is tried with holds of 20, 10 and 5 ticks, in rounds of
+                         --rounds N states each (default 2000, doubled each round; 0: shares of the
+                         clock instead), side by side on --threads N (default: one per way, up to the
+                         cores free); the answer is the first success in that order, whatever the threads
+  tune SCENE WHAT        find a value of WHAT (ENTITY.COMP.FIELD, e.g. ball.vel.y) between --min A and
+                         --max B for which every expect passes (--solve: for which solve finds an input):
+                         the middle of the widest stretch that passes, to --step S (default 0.01, 1 for
+                         a whole number; --cuts N first tries, default 16). Prints the value, the stretch,
+                         the set line and the runs; --write writes the value into SCENE. --input, --ticks
   fuzz SCENE             play it with random keys from a seed (--runs N, default 100; --seed S, default 1;
-                         --ticks N; --budget SECONDS): says scripts that throw, entities that leave the
-                         level, never lines some input breaks, and a game that is not the same twice;
-                         --case N prints run N's input and tests it
+                         --ticks N; --budget SECONDS, default 45; --threads N, default one per 100 runs):
+                         says scripts that throw, entities that leave the level, never lines some input
+                         breaks, and a game that is not the same twice; --case N prints run N's input
+                         and tests it
   profile SCENE [INPUT]  play it (with INPUT, else its NAME.input) and time each stage of a tick, with
                          what each tick did (solids, index questions, trigger pairs, bytes allocated);
-                         --ticks N (default: the input's last tick, or 600); --trace FILE writes
-                         Chrome Trace Event JSON (open it in ui.perfetto.dev). Times are this machine's
+                         --ticks N (default: as long as test plays it, or to the input's last tick if
+                         later, else 600); --trace FILE writes Chrome Trace Event JSON (open it in
+                         ui.perfetto.dev). Times are this machine's
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
                          "edits":[{"path","old","new"}], "watch", "at", "events", "test", "solve"} (what an agent sends over MCP)
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
@@ -158,6 +169,7 @@ if (cmd === 'mcp') {
       // profile GAME.kiln INPUT: the input may follow the scene without --input.
       if (a.file === undefined) a.file = k;
       else if (cmd === 'profile') a.inputFile ??= k;
+      else if (cmd === 'tune') a.what ??= k;
     }
     else if (k === '--input') a.inputFile = rest[++i];
     else if (k === '--trace') a.trace = rest[++i];
@@ -176,10 +188,17 @@ if (cmd === 'mcp') {
       try { Object.assign(a, JSON.parse((await import('node:fs')).readFileSync(rest[++i], 'utf8'))); }
       catch (e) { console.log(`E K002 --json: ${(e as Error).message}`); process.exit(2); }
     }
-    else if (k === '--step' || k === '--max-states' || k === '--budget' || k === '--runs' || k === '--case') {
+    // tune: the grain and the range are numbers as a scene writes them (0.05, -3).
+    else if (cmd === 'tune' && (k === '--step' || k === '--min' || k === '--max')) a[({ '--step': 'grain', '--min': 'min', '--max': 'max' } as const)[k]] = rest[++i] ?? '';
+    else if (k === '--write') a.write = true;
+    else if (k === '--rounds') {
+      if (!/^\d+$/.test(rest[++i] ?? '')) { console.log('E K002 --rounds must be a non-negative integer'); process.exit(2); }
+      a.rounds = +rest[i];
+    }
+    else if (k === '--step' || k === '--max-states' || k === '--budget' || k === '--runs' || k === '--case' || k === '--threads' || k === '--cuts') {
       const n = /^[1-9]\d*$/.test(rest[++i] ?? '') ? +rest[i] : NaN;
       if (Number.isNaN(n)) { console.log(`E K002 ${k} must be a positive integer`); process.exit(2); }
-      a[({ '--step': 'stepTicks', '--budget': 'budget', '--max-states': 'maxStates', '--runs': 'runs', '--case': 'case' } as const)[k]] = n;
+      a[({ '--step': 'stepTicks', '--budget': 'budget', '--max-states': 'maxStates', '--runs': 'runs', '--case': 'case', '--threads': 'threads', '--cuts': 'cuts' } as const)[k]] = n;
     }
     else if (k === '--seed') {
       if (!/^\d+$/.test(rest[++i] ?? '')) { console.log('E K002 --seed must be a non-negative integer'); process.exit(2); }

@@ -83,6 +83,17 @@ test('profile: the command says stages, counts, bytes and the hash run gives', a
   const plain = await command('profile', { scene: 'world hz=60\nentity a\n  pos 0 0\n  box 1 1\n  vel 1 0\n' });
   assert.match(plain.text, /^profile scene: 600 ticks from tick 0, no input /);
   assert.equal((await command('profile', { file: ex('maze.kiln'), ticks: 0 })).code, 2);
+
+  // An input that ends early does not end the profile: it plays as long as test plays the scene
+  // (to tick 240, the last tick maze's expect lines name), with the same hash.
+  const short1 = await command('profile', { file: ex('maze.kiln'), input: '0 right down\n' });
+  const tested = await command('test', { file: ex('maze.kiln'), input: '0 right down\n' });
+  const [, tick, th] = /tick=(\d+) hash=(\w+)/.exec(tested.text.trimEnd().split('\n').at(-1)!)!;
+  assert.equal(tick, '240');
+  assert.match(short1.text, new RegExp(`^ok profile ticks=240 tick=240 hash=${th}$`, 'm'));
+  // An input that goes on past the expects is played to its end; one with expect lines of its own, as far as they need.
+  assert.match((await command('profile', { file: ex('maze.kiln'), input: '0 right down\n400 right up\n' })).text, /^ok profile ticks=401 tick=401 /m);
+  assert.match((await command('profile', { file: ex('maze.kiln'), input: '0 right down\nexpect at 90 player.pos.x > 0\n' })).text, /^ok profile ticks=90 tick=90 /m);
 });
 
 test('profile: --trace writes Chrome Trace Event JSON with a span for each tick and its stages', async () => {

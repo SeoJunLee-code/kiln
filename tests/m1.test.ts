@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -242,12 +242,16 @@ test('guide: the core and its topics cover every component and command, and each
   // 6,000 since `round` (a shape of the core list, the same day).
   // 6,150 since --set/--save and fuzz (2026-11-30): change a value at a tick and go on (what
   // agents did with failing expects), and a command line for random keys; other lines were cut to fit.
-  assert.ok(g.length < 6150, `core guide is ${g.length} characters`);
+  // Measured on the guide an agent gets, from a process of its own: in this one, scripts the
+  // tests before this one ran have registered their components (patrol's line, 70 characters),
+  // and the guide lists them too. (2026-12-03: 6,148 alone, 6,218 here.)
+  const own = spawnSync(process.execPath, [cli, 'guide'], { encoding: 'utf8' }).stdout;
+  assert.ok(own.length > 5000 && own.length < 6150, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('A prefab spawned once'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(g.length < 6150, `guide is ${g.length} characters`);
+  assert.ok(own.length < 6150, `guide is ${own.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {

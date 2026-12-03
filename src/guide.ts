@@ -208,7 +208,7 @@ A click or tap on a button's box emits its event and does its action; key=a lets
 key (Z, Space, a pad's A) press it too. A button with pos instead of pin is in the world.
 A press is input, so it is recorded and replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
-solve never taps: give test an input with the taps. Check the picture with look.
+solve taps the buttons there at the start, not ones spawned later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
 unpinned labels and buttons are not drawn there.`,
   },
@@ -343,7 +343,8 @@ test   run and judge the expects (--input FILE). A folder: each scene with NAME.
        scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
-       --budget S (60); --input FILE: go on from it
+       --budget S (45); --input FILE: go on from it
+tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
 schema components only
 look   picture of the view: --tick N --input FILE. MCP detail=low (default; then
        only what changed) | full | x,y,w,h | text (no browser)

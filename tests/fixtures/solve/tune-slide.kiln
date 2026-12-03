@@ -1,0 +1,16 @@
+world hz=60
+# A puck slides at a speed that does not change: it must reach the goal within a second and
+# must not touch the wall within two.
+entity puck
+  pos 0 0
+  box 1 1
+  vel 3 0
+entity goal
+  pos 10.005 0
+  box 1 1
+entity wall
+  pos 19.995 0
+  box 1 1
+expect reach puck goal by 60
+expect never puck wall
+expect at 120 puck.pos.y == 0

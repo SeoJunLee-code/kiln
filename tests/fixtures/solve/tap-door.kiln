@@ -1,0 +1,27 @@
+world hz=60
+# A door only a button on the screen opens: the button has no key, so it has to be tapped.
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+prefab door
+  box 1 1
+  solid
+  tag door
+prefab exit
+  box 0.8 0.8
+  trigger hero win
+entity lever
+  pos 1 8
+  box 3 1
+  label Open
+  button open despawn:#door
+entity map
+  pos 0 0
+  tiles spawn=@:hero,D:door,E:exit
+    ############
+    #@...#.....#
+    #....D..E..#
+    #....#.....#
+    ############
+expect event win by 600
