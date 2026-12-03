@@ -332,15 +332,18 @@ test('poly turned: a solid is met as its rot turns it, also where it leaves its 
   // Its lower side comes down to y = 4 at x = 4 - 0.933 cos 30 - 0.25 sin 30 = 3.067, where the fly's upper right corner meets it.
   const free = under(['rot 30', 'poly turned']);
   assert.ok(free <= 3.067 - 0.4 && free > 3.066 - 0.4, `under the raised end the way is free as far as the plank: ${free}`);
-  // A plank that turns (spin) is met as it stands each tick, and lifts what it carries on the side that comes up.
+  // A plank that turns (spin) is met as it stands each tick, lifts what it carries on the side that comes up,
+  // and carries it round its middle: the crate, landed at x = 1, goes towards the middle (x near 1.55 at tick 150).
   const turning = watch(GRAVITY + ent('crate', 1, 2, 1, 1, ['vel', 'body']) + plank(['rot 0 spin=10', 'poly turned']), 'crate', 150);
   const on = turning.filter((x) => x.ride === 'plank');
   assert.ok(on.length > 100 && on[on.length - 1].y < on[0].y - 0.5, `carried up ${on[0]?.y - on[on.length - 1]?.y} in ${on.length} ticks`);
+  assert.ok(on[on.length - 1].x > on[0].x + 0.4, `carried round from x = ${on[0]?.x} to ${on[on.length - 1]?.x}`);
   for (const x of on) {
-    // It is met as it stood when the tick began: at (tick - 1) / 6 degrees. Its left half comes up, so the
-    // crate rests on it by its left edge (x = 1), 3 left of the plank's middle.
-    const a = rad((x.tick - 1) / 6), top = 4.25 + ((1 - 4 - 0.25 * Math.sin(a)) / Math.cos(a)) * Math.sin(a) - 0.25 * Math.cos(a);
-    near(x.y + 1, top, `tick ${x.tick}: on the turning plank`, 0.02);
+    // It is met as it stood when the tick began: at (tick - 1) / 6 degrees. Its left half comes up, so its upper
+    // side is highest under the crate's left edge, and the crate rests on it there, at the x it has been carried to.
+    // (Met as it stands at the end of the tick, t / 6 degrees, the feet would be about 0.009 off.)
+    const a = rad((x.tick - 1) / 6), top = 4.25 + ((x.x - 4 - 0.25 * Math.sin(a)) / Math.cos(a)) * Math.sin(a) - 0.25 * Math.cos(a);
+    near(x.y + 1, top, `tick ${x.tick} at x = ${x.x}: on the turning plank`, 0.002);
   }
   // A body with step walks up a slab turned 20 degrees and off its upper end: the slab's lower end comes out
   // of the floor (its upper side is 6.9 + 3 sin 20 - cos 20 = 6.99 there, the floor is at 7).
