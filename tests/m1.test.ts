@@ -480,6 +480,30 @@ test('check: face and sky that would do nothing are warned of (K341)', async () 
   assert.deepEqual(await k341(`entity dusk\n  sky #0b1230 light=0.3\n${hero}  eye 0 -8 9\n`), []);
 });
 
+test('eye turn/drag/wall and sky fog: parsed, written back, defaults left out; fog <= 0 is K342', async () => {
+  const text = (eye: string, sky: string): string => `entity hero\n  pos 1 -1 2\n  box 1 1 1\n  eye ${eye}\nentity mist\n  sky ${sky}\n`;
+  const w = parseScene(text('0 -3 6 turn=30 drag=1 wall=1', '#9aa7b5 fog=16'), 's').world;
+  const hero = w.ids.get('hero')!, mist = w.ids.get('mist')!;
+  assert.deepEqual([w.get(hero, 'eye')!.turn, w.get(hero, 'eye')!.drag, w.get(hero, 'eye')!.wall, w.get(hero, 'eye')!.fov], [30 * 65536, 1, 1, 55]);
+  assert.equal(w.get(mist, 'sky')!.fog, 16 * 65536);
+  const once = serialize(w);
+  assert.match(once, /^ {2}eye 0 -3 6 55 30 1 1$/m);
+  assert.match(once, /^ {2}sky #9aa7b5 1 16$/m);
+  assert.equal(serialize(parseScene(once, 's').world), once, 'written back, it reads the same');
+  // Without them (or with them at their defaults) a scene is written exactly as before: nothing trails.
+  for (const [eye, sky] of [['0 -8 9', '#000000'], ['0 -8 9 55 turn=0 drag=0 wall=0', '#000000 light=1 fog=60']]) {
+    const t = serialize(parseScene(text(eye, sky), 's').world);
+    assert.match(t, /^ {2}eye 0 -8 9\n/m, eye);
+    assert.match(t, /^ {2}sky #000000\n/m, sky);
+  }
+  const k342 = async (fog: string): Promise<string[]> => (await command('check', { scene: `${text('0 -8 9', `#000000${fog}`)}expect at 1 hero.pos.x == 1\n` })).text.split('\n').filter((l) => l.startsWith('W K342'));
+  assert.equal((await k342(' fog=0')).length, 1);
+  assert.match((await k342(' fog=0'))[0], /^W K342 scene 'sky' on 'mist' has fog 0, .*a distance \(hint: fog=60 /);
+  assert.equal((await k342(' fog=-2')).length, 1);
+  assert.deepEqual(await k342(''), []);
+  assert.deepEqual(await k342(' fog=12'), []);
+});
+
 test('guide 3d: the view, lamps, sky and a third-person character, with an example that checks', async () => {
   const core = (await command('guide', {})).text;
   assert.match(core, /^3d: quat eye light sky clip face {2}-- /m);

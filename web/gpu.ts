@@ -6,7 +6,7 @@
 //
 // WebGPU's types are not declared here, so its objects are `any`; the engine has no
 // dependency to take them from.
-import { boxMatrix, cube, lookAt, MAX_LAMPS, mul, norm, ortho01, parseObj, perspective01, sub, SHADOW_SIZE, SUN } from './mesh.ts';
+import { boxMatrix, cube, fit, frameOf, MAX_LAMPS, parseObj, sub, SHADOW_SIZE } from './mesh.ts';
 import type { Box3, Lamp, Renderer3 } from './mesh.ts';
 import type { Model, Poses, Wrap } from './gltf.ts';
 
@@ -113,7 +113,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   } }
   lit *= 0.25;
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || s.z > 1.0) { lit = 1.0; }
-  let fog = clamp(distance(f.world, frame.eye.xyz) / 60.0, 0.0, 0.6);
+  let fog = clamp(distance(f.world, frame.eye.xyz) / frame.eye.w, 0.0, 0.6);
   if (material.kind.x == 0.0) {
     let sun = max(facing, 0.0) * lit;
     let fill = max(dot(n, normalize(vec3f(-0.5, 0.2, -0.6))), 0.0);
@@ -313,14 +313,11 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   let instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
   // Multisampled color and depth, remade when the canvas changes size.
   let color: any, depth: any, sizedFor = '';
-  const sun = norm(SUN);
 
   // Match the canvas and the multisampled targets to the size the page shows the canvas at.
   // This has to happen before the canvas is asked for its texture, which takes the canvas's size.
-  const fit = (): void => {
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const sized = (): void => {
+    const [w, h] = fit(canvas);
     if (sizedFor !== `${w}x${h}`) {
       color?.destroy();
       depth?.destroy();
@@ -357,11 +354,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     }
     device.queue.writeBuffer(instanceBuffer, 0, instances, 0, at);
 
-    // The sun's box: centred on what the camera looks at, wide enough for the area around it.
-    const t = [target[0], -target[1], target[2]], e = [eye[0], -eye[1], eye[2]];
-    const reach = Math.max(14, Math.hypot(...sub(e, t)) * 1.6);
-    const light = mul(ortho01(reach, 0.1, reach * 4), lookAt([t[0] + sun[0] * reach * 2, t[1] + sun[1] * reach * 2, t[2] + sun[2] * reach * 2], t));
-    frame.set(mul(perspective01(fovDeg, w / h, 0.1, 200), lookAt(e, t)), 0);
+    const [e, sun, light, vp] = frameOf(eye, target, fovDeg, w / h, true);
+    frame.set(vp, 0);
     frame.set(light, 16);
     frame.set(e, 32);
     frame.set(sun, 36);
@@ -445,7 +439,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     },
     draw(...all) {
       last = all;
-      fit();
+      sized();
       if (context) render(...all, context.getCurrentTexture());
     },
     // The canvas cannot be read back reliably: with software rendering on Linux it comes

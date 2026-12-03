@@ -9,6 +9,13 @@ export type Axis = 'drawing' | 'physics' | 'world' | 'network';
 /** `needs`: set when the component is not in Lite: the axis it counts on and the edition that has it. */
 export interface CompDef { name: string; doc: string; fields: Field[]; topic?: string; needs?: [Axis, Edition] }
 export type Comp = Record<string, number | string>;
+/**
+ * A component as the code that runs it reads it: each field is what the component's
+ * definition says (the scene parser has checked it), so a line does not say `as number`
+ * again. A cast in brackets stays in a built file as the brackets and a space; the step
+ * alone had 110 casts. Use it where a component is read many times; `Comp` elsewhere.
+ */
+export type Vals = Record<string, any>;
 export interface GameEvent { tick: number; name: string; a: string; b: string }
 export type System = (w: World) => void;
 
@@ -34,7 +41,7 @@ defineComponent('box', 'axis-aligned size on x, y and (3D) z; for collision and 
 defineComponent('solid', 'blocks entities that have pos+vel+box');
 defineComponent('push', 'on a solid: movers shove it instead of stopping (one at a time; not along y under gravity)');
 defineComponent('round', 'its outline is the circle inside its box: for blocking, triggers and reach; x and y only', [], 'shapes');
-defineComponent('poly', 'outline: convex polygon, corners x,y from pos (0,2,4,0,4,2: a ramp). poly turned: on a solid, its box as rot turns it about one axis (a ramp in 3D)', [f('pts', 'str')], 'shapes');
+defineComponent('poly', 'outline: polygon, corners x,y from pos (0,2,4,0,4,2: a ramp); may bend inwards. poly turned: its box as rot or quat turns it (a ramp in 3D)', [f('pts', 'str')], 'shapes');
 defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
 defineComponent('friction', 'on a mover: it loses K of its speed each second (at 6 with friction 3: still after 2 seconds). A body under gravity loses it only on the ground', [f('k', 'fx')], 'shapes');
 defineComponent('body', 'gets gravity; rides what it stands on. step=H: climbs ledges and slopes up to H. Engine-set: grounded, ride',
@@ -52,9 +59,9 @@ defineComponent('tiles', 'grid of cells at pos. solid: characters that block. sp
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
 defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image (2D): svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
   [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')]);
-defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision ignores it, but for a solid with poly turned (guide shapes)',
+defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision ignores it, but with poly turned (guide shapes)',
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
-defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes',
+defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes. Collides like rot',
   [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('w', 'fx', 65536), f('sx', 'fx', 0), f('sy', 'fx', 0), f('sz', 'fx', 0)], '3d', ['drawing', 'standard']);
 defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder or cone (the last three stand along y). damp, spin: share of speed and of turning lost each second. ccd=1: never passes through a thin wall however fast',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);
@@ -64,15 +71,15 @@ defineComponent('impulse', 'on a rigid: one shove (mass x speed), then removed. 
 defineComponent('force', 'on a rigid: a push every tick; ox oy oz as for impulse', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('drive', 'on a rigid: the keys push it (a ball that is rolled, not placed). power: the force. plane=xz: up/down along z; xy: along y. top: no push beyond this speed (0: none). Pair with rigid damp= so it slows by itself',
   [f('power', 'fx'), f('plane', 'str', 'xz'), f('top', 'fx', 0), f('player', 'int', 1)], 'physics', ['physics', 'standard']);
-defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless',
-  [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55)], '3d');
-defineComponent('light', '3D: point light at the middle of the entity, reaching range units. WebGPU; the 32 nearest the view',
+defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset is turned (90: +z to +x); arrow keys go by it (up: away from the camera). drag=1: so does a pointer drag. wall=1: comes closer rather than behind a solid',
+  [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
+defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
-defineComponent('sky', '3D view: the color behind everything, which the distance fades to. light: how bright the day is (0.2: night, where lights show)',
-  [f('color', 'str', '#14161a'), f('light', 'fx', 65536)], '3d');
+defineComponent('sky', '3D view: the color behind everything, which distance fades to. light: daylight (0.2: night, lights show). fog: how far the fade reaches (12: thick mist)',
+  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536)], '3d');
 defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
-defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip to idle standing, run moving, jump in the air (a body off the ground)',
+defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',
   [f('idle', 'str', 'idle'), f('run', 'str', 'run'), f('jump', 'str', 'jump')], '3d');
 defineComponent('particles', '2D: small squares from the middle of the box, rate a second and/or count at once on EVENT. angle: degrees, 0 right, 90 down',
   [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white')], 'view');

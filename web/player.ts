@@ -50,11 +50,10 @@ let log: string[] = [];
 // The last tick of `log`: after a rewind it lies ahead, and a new press drops what follows.
 let ahead = 0;
 // The supervisor's panel, called after each draw; only `play` has it (see inspect.ts).
-let panel: (() => void) | undefined;
-// Its changes to values, made after each tick the page steps (see src/set.ts). Only the panel of
-// `play` sets them, so a built game is built without them: src/build.ts drops each line marked
-// `// dev only`, and such a line has to be a whole statement.
-let changes: ((w: World) => void) | undefined; // dev only
+// Code between /*play*/ and /*/play*/ is `play`'s alone: `build` leaves it out of a built game.
+/*play*/let panel: (() => void) | undefined;
+// Its changes to values, made after each tick the page steps (see src/set.ts).
+let changes: ((w: World) => void) | undefined;/*/play*/
 // Keys held right now. Tracked here because world.pressed only changes on the next tick.
 const held = new Set<string>();
 // What the gamepads held when last asked.
@@ -155,7 +154,7 @@ try {
     }
     if (x0 <= x1) bounds = { x: x0 / ONE - 0.5, y: y0 / ONE - 0.5, w: (x1 - x0) / ONE + 1, h: (y1 - y0) / ONE + 1 };
     evalTick(world, expects);
-    changes?.(world); // dev only
+    /*play*/changes?.(world);/*/play*/
     dots?.reset();
     dots?.update(world);
   };
@@ -167,7 +166,7 @@ try {
     else heard = Math.min(heard, world.events.length);
     evalTick(world, expects);
     // A network game is the same on both sides: nobody changes it from one.
-    if (!net) changes?.(world); // dev only
+    /*play*/if (!net) changes?.(world);/*/play*/
     dots?.update(world);
     for (; heard < world.events.length; heard++) {
       const ev = world.events[heard];
@@ -190,10 +189,15 @@ try {
     if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!); return sounds?.ready; }));
   };
 
-  const press = (action: string, down: boolean): void => {
+  // Over the 3D view an arrow goes by it (up: away from the camera), and is let go as what it
+  // was pressed as, though the view swung meanwhile. The log holds what the world was given.
+  const turned = new Map<string, string>();
+  const press = (key: string, down: boolean): void => {
     // A tap on a button (tap:NAME) is not held: every one counts.
-    const tap = action[3] === ':';
+    const tap = key[3] === ':', action = turned.get(key) ?? (down && !canvas3.hidden ? view3!.key(key) : key);
+    if (!down) turned.delete(key);
     if (replay !== null || (!tap && held.has(action) === down)) return;
+    if (down) turned.set(key, action);
     if (ahead > world.tick) {
       log = log.filter((l) => parseInt(l) < world.tick);
       for (const t of script.keys()) if (t >= world.tick) script.delete(t);
@@ -375,12 +379,7 @@ try {
       if (replay === null) script = parseInput(was.join('\n'), 'input');
     }
     const over = (): boolean => world.events.some((e) => e.name === 'load' && !!e.a);
-    while (world.tick < t && !over()) {
-      step(world, script);
-      evalTick(world, expects);
-      changes?.(world); // dev only
-      dots?.update(world);
-    }
+    while (world.tick < t && !over()) { step(world, script); evalTick(world, expects); /*play*/changes?.(world);/*/play*/ dots?.update(world); }
     heard = world.events.length;
     draw();
     hud();
@@ -392,7 +391,7 @@ try {
   document.body.classList.toggle('bare', bare);
 
   const hud = (): void => {
-    panel?.();
+    /*play*/panel?.();/*/play*/
     if (bare) {
       // What a player of a network game must still see: waiting, gone, out of sync.
       const s = net?.session();
@@ -472,7 +471,7 @@ try {
   };
   requestAnimationFrame(frame);
 
-  if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; } }); // dev only
+  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; } });/*/play*/
 
   // For inspection and automated checks from the console.
   Object.assign(window, {

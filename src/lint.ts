@@ -1,6 +1,6 @@
 import type { Diag, Scene } from './scene.ts';
 import { paintOf, suggest } from './scene.ts';
-import { parseFx } from './fx.ts';
+import { fmtFx, parseFx } from './fx.ts';
 import { ACTIONS } from './sim.ts';
 import { registry } from './world.ts';
 
@@ -136,14 +136,16 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
     const rb = w.has(id, 'round') ? w.get(id, 'box') : undefined;
     if (rb && rb.w !== rb.h) warn('K337', `'${name}' is round in a box that is not square: the circle is as wide as the shorter side, in the middle`, 'give it a square box');
-    // A polygon that is not one, is not convex, or reaches out of the box that finds it.
+    // A polygon that is not one, or reaches out of the box that finds it.
     const pl = w.get(id, 'poly'), pb = w.get(id, 'box');
     if (pl && pb) {
       const c = (pl.pts as string).split(',').map((t) => parseFx(t)) as number[];
       const n = c.length;
-      // `poly turned` is the box as rot turns it: only for a solid that stands, and only rot says how.
+      // `poly turned` is the box as rot or quat turns it: for a solid that stands (movers meet it so) and for what a trigger looks at.
       if (pl.pts === 'turned') {
-        if (!w.has(id, 'solid') || w.has(id, 'push') || !w.has(id, 'rot')) warn('K338', `poly turned on '${name}' does nothing: it makes movers meet a solid as its rot turns it, and '${name}' ${!w.has(id, 'rot') ? 'has no rot' : w.has(id, 'push') ? 'is pushed' : 'is not solid'}`, 'for a ramp: solid, rot ANGLE axis=x (or y, z), poly turned; quat does not turn it');
+        const why = !w.has(id, 'rot') && !w.has(id, 'quat') ? 'has no rot or quat' : w.has(id, 'push') ? 'is pushed' : w.has(id, 'rigid') ? 'is rigid (that turns by itself)'
+          : !w.has(id, 'solid') && !w.has(id, 'trigger') && !w.query('trigger').some((t) => w.match(w.get(t, 'trigger')!.target as string).includes(id)) ? 'is neither solid nor in a trigger' : '';
+        if (why) warn('K338', `poly turned on '${name}' does nothing: it makes movers meet a solid, and a trigger meet anything, as its rot or quat turns it, and '${name}' ${why}`, 'for a ramp: solid, rot ANGLE axis=x (or y, z), poly turned');
       } else if (n < 6 || n % 2 || c.includes(null as unknown as number)) warn('K338', `poly on '${name}' is '${pl.pts}': it needs three corners or more, as x,y,x,y,... with no spaces`, 'a ramp in box 4 2: poly 0,2,4,0,4,2');
       else {
         let left = 0, right = 0;
@@ -152,11 +154,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
           if (turn > 0) left++;
           if (turn < 0) right++;
         }
-        if ((left && right) || !(left + right)) warn('K338', `poly on '${name}' is not convex: a corner bends inwards, or all of them lie on a line`, 'split it into convex entities, corners in order round the outline');
+        if (!(left + right)) warn('K338', `poly on '${name}' has no inside: all its corners lie on a line`, 'corners in order round the outline; it may bend inwards but not cross itself');
         else if (c.some((v, i) => v < 0 || v > (pb[i % 2 ? 'h' : 'w'] as number))) warn('K338', `poly on '${name}' has a corner outside its box: nothing meets it there`, 'corners are x,y from pos; make the box as wide and as high as the furthest of them');
       }
-      // A mover and a pushed crate go as their polygon; a rigid body is the backend's, which knows its own shapes only.
-      if (w.has(id, 'rigid')) warn('K339', `'${name}' has poly and rigid: a rigid body goes as its rigid shape (box, ball, ...), not as the polygon`, `drop rigid from '${name}' and give it vel, or drop poly`);
       // A slope nobody can walk: a body goes up one only with step.
       const walker = w.has(id, 'solid') && w.query('poly', 'solid')[0] === id ? w.query('body', 'ctrl').find((m) => !w.get(m, 'body')!.step && !w.has(m, 'round') && w.gy > 0) : undefined;
       if (walker !== undefined) warn('K340', `'${w.names[walker]}' has body without step, so the slope of '${name}' stops it like a wall and it hops going down`, `give '${w.names[walker]}' body step=0.25 (the height it may rise or drop in one tick)`);
@@ -168,9 +168,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (tal && tal.then && !tal.by) warn('K336', `tally on '${name}' has then=${tal.then} but by=0, so n never reaches ${tal.hit}`);
     // A wall that stands turned is turned for rigid bodies only.
     if (w.physics && w.has(id, 'solid') && !w.has(id, 'vel') && !w.has(id, 'push') && (w.has(id, 'quat') || (w.get(id, 'rot')?.angle ?? 0) !== 0)
-      && !(pl?.pts === 'turned' && !w.has(id, 'quat'))
+      && pl?.pts !== 'turned'
       && w.query('pos', 'vel', 'box').some((m) => !w.has(m, 'rigid') && !w.has(m, 'solid'))) {
-      warn('K334', `'${name}' is a turned solid: rigid bodies meet it as turned, but movers (ctrl, pace, body) still meet its unturned box`, w.has(id, 'quat') ? 'keep movers away from it, or turn it with rot about one axis and add poly turned' : `add poly turned to '${name}': movers then meet it as rot turns it (a ramp: give the mover body step=H)`);
+      warn('K334', `'${name}' is a turned solid: rigid bodies meet it as turned, but movers (ctrl, pace, body) still meet its unturned box`, `add poly turned to '${name}': movers then meet it as its ${w.has(id, 'quat') ? 'quat' : 'rot'} turns it (a ramp: give the mover body step=H)`);
     }
     const bt = w.get(id, 'button'), pn = w.get(id, 'pin');
     if (bt) {
@@ -214,6 +214,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       warn('K341', `'face' on '${name}' does nothing: it turns the rot (axis=y) and sets the clip of something that has vel`, `add 'vel' and 'rot 0 axis=y'`);
     }
     if (w.has(id, 'sky') && !w.query('eye').length) warn('K341', `'sky' on '${name}' does nothing: only the 3D view has one, and nothing has 'eye'`);
+    if (w.has(id, 'sky') && (w.get(id, 'sky')!.fog as number) <= 0) warn('K342', `'sky' on '${name}' has fog ${fmtFx(w.get(id, 'sky')!.fog as number)}, which fades everything, however near; it is a distance`, `fog=60 is the usual day, fog=12 a thick mist`);
     if (w.has(id, 'ctrl') && w.get(id, 'ctrl')!.plane === 'xz' && !w.query('eye').length) {
       warn('K313', `'${name}' walks on the x/z plane but nothing has 'eye', so the player will draw it in 2D`, `add 'eye 0 -8 9' to '${name}'`);
     }

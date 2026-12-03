@@ -30,6 +30,11 @@ export interface BodyDesc {
   spinDamp?: number;
   /** Full continuous collision detection for a fast dynamic body. */
   ccd?: boolean;
+  /**
+   * Instead of `shape`: the body is these pieces together, each the hull of its points
+   * (x, y, z from the centre, one after another). A polygon through the depth of its box.
+   */
+  hull?: number[][];
 }
 
 /** A tie between two bodies. Anchors and frames are in each body's own space. */

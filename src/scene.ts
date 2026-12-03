@@ -1,6 +1,6 @@
 import { fmtFx, parseFx } from './fx.ts';
 import { JOINTS, SHAPES, World, registry } from './world.ts';
-import type { Comp, CompDef, Field } from './world.ts';
+import type { Comp, CompDef, Field, Vals } from './world.ts';
 
 export interface Diag { code: string; file: string; line: number; msg: string; hint?: string }
 export const fmtDiag = (d: Diag): string =>
@@ -85,7 +85,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
   let curPrefab: string | null = null;
   // The tiles component whose rows are being read, and where each one was declared.
   let rowsOf: Comp | null = null;
-  const tileLines: [number, Comp, number][] = [];
+  const tileLines: [number, Vals, number][] = [];
 
   text.split(/\r?\n/).forEach((raw, i) => {
     const line = i + 1;
@@ -175,7 +175,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     if (!def) return err('K102', line, `unknown component '${tok[0]}'`, suggest(tok[0], registry.keys()));
     if (world.has(id, def.name)) return err('K101', line, `duplicate component '${def.name}' on '${world.names[id]}'`);
 
-    const data: Comp = {};
+    const data: Vals = {};
     let n = 0, bad = false;
     for (const t of tok.slice(1)) {
       const eq = t.indexOf('=');
@@ -205,15 +205,15 @@ export function parseScene(text: string, file = 'scene'): Scene {
       bad = true;
     }
     if (def.name === 'tiles' && !bad && data.paint) {
-      for (const p of (data.paint as string).split(',')) {
+      for (const p of data.paint.split(',')) {
         if (p[1] !== ':' || !p[2]) { err('K104', line, `paint entry '${p}' must be CHAR:COLOR or CHAR:IMAGE`, 'e.g. paint=#:teal,.:grass.svg'); bad = true; }
       }
     }
-    if (def.name === 'pace' && !bad && !['x', 'y', 'z'].includes(data.axis as string)) {
+    if (def.name === 'pace' && !bad && !['x', 'y', 'z'].includes(data.axis)) {
       err('K104', line, `pace axis must be x, y or z, got '${data.axis}'`, 'usage: pace axis min max speed');
       bad = true;
     }
-    if (def.name === 'rot' && !bad && !['x', 'y', 'z'].includes(data.axis as string)) {
+    if (def.name === 'rot' && !bad && !['x', 'y', 'z'].includes(data.axis)) {
       err('K104', line, `rot axis must be x, y or z, got '${data.axis}'`, 'usage: rot angle [spin] [axis]');
       bad = true;
     }
@@ -221,24 +221,24 @@ export function parseScene(text: string, file = 'scene'): Scene {
       err('K104', line, `quat 0 0 0 0 is not an orientation`, 'no turn is quat 0 0 0 1');
       bad = true;
     }
-    if (def.name === 'rigid' && !bad && !SHAPES.includes(data.shape as string)) {
+    if (def.name === 'rigid' && !bad && !SHAPES.includes(data.shape)) {
       err('K104', line, `rigid shape must be one of ${SHAPES.join(', ')}, got '${data.shape}'`);
       bad = true;
     }
     if (def.name === 'joint' && !bad) {
-      if (!JOINTS.includes(data.kind as string)) { err('K104', line, `joint kind must be one of ${JOINTS.join(', ')}, got '${data.kind}'`); bad = true; }
-      else if (!['x', 'y', 'z'].includes(data.axis as string)) { err('K104', line, `joint axis must be x, y or z, got '${data.axis}'`); bad = true; }
+      if (!JOINTS.includes(data.kind)) { err('K104', line, `joint kind must be one of ${JOINTS.join(', ')}, got '${data.kind}'`); bad = true; }
+      else if (!['x', 'y', 'z'].includes(data.axis)) { err('K104', line, `joint axis must be x, y or z, got '${data.axis}'`); bad = true; }
     }
-    if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane as string) || (data.cell as number) < 4096)) {
+    if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane) || data.cell < 4096)) {
       err('K104', line, `nav plane must be xy or xz, and cell at least 1/16`, 'e.g. nav hero 3 plane=xz');
       bad = true;
     }
-    if (def.name === 'ctrl' && !bad && ((data.player as number) < 1 || (data.player as number) > 64)) {
+    if (def.name === 'ctrl' && !bad && (data.player < 1 || data.player > 64)) {
       err('K104', line, `ctrl player must be 1 to 64`);
       bad = true;
     }
     if (['trigger', 'button', 'timer', 'when'].includes(def.name) && !bad) {
-      for (const act of (data.action as string).split('+')) {
+      for (const act of data.action.split('+')) {
         if (!/^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-]*|load:[\w.-]+\.kiln|emit:[A-Za-z_][\w-]*|reset:(all|#?[A-Za-z_][\w-]*))$/.test(act)) {
           err('K104', line, `unknown ${def.name} action '${act}'`, suggest(act, ['none', 'despawn-self', 'despawn-other', 'reset:all']) ?? 'valid: none, despawn-self, despawn-other, despawn:NAME, despawn:#tag, load:FILE.kiln, emit:EVENT, reset:NAME, reset:#tag, reset:all; join with +');
           bad = true;
@@ -267,15 +267,15 @@ export function parseScene(text: string, file = 'scene'): Scene {
     // Replace spawn characters with entities built from prefabs. Afterwards the scene is
     // plain entities, so saving and loading it does not spawn anything twice.
     const table = new Map<string, string>();
-    for (const pair of (t.spawn as string).split(',')) {
+    for (const pair of t.spawn.split(',')) {
       const name = pair.slice(2);
       if (pair[1] !== ':' || !name) err('K104', line, `spawn entry '${pair}' must be CHAR:PREFAB`, 'e.g. spawn=o:coin,@:hero');
       else if (!prefabs.has(name)) err('K110', line, `unknown prefab '${name}'`, suggest(name, prefabs.keys()) ?? `define it with a top-level 'prefab ${name}' block`);
       else table.set(pair[0], name);
     }
-    const mp = world.get(mapId, 'pos');
+    const mp: Vals | undefined = world.get(mapId, 'pos');
     if (!mp) { err('K105', line, `'tiles' with spawn needs 'pos' on the same entity`); continue; }
-    const rows = (t.rows as string).split('\n'), size = t.size as number;
+    const rows: string[] = t.rows.split('\n'), size: number = t.size;
     const total = new Map<string, number>(), seq = new Map<string, number>();
     for (const row of rows) for (const ch of row) {
       const name = table.get(ch);
@@ -293,18 +293,18 @@ export function parseScene(text: string, file = 'scene'): Scene {
       // For lint, a spawned entity is one more that took the prefab (the like loop above is over).
       likes.push([id, name, line]); // dev only
       for (const l of prefabs.get(name)!) addComp(id, l.tok, l.line);
-      const b = world.get(id, 'box');
+      const b: Vals | undefined = world.get(id, 'box');
       // Centred in its cell when it has a box.
-      const cx = (mp.x as number) + c * size + (b ? (size - (b.w as number)) >> 1 : 0);
+      const cx = mp.x + c * size + (b ? (size - b.w) >> 1 : 0);
       // On a floor plan the row gives z, and the entity stands on the level the walls stand on.
       if (t.plane === 'xz') {
         world.add(id, 'pos', {
           x: cx,
-          y: (mp.y as number) + (t.depth as number) - (b ? (b.h as number) : 0),
-          z: (mp.z as number) + r * size + (b ? (size - (b.d as number)) >> 1 : 0),
+          y: mp.y + t.depth - (b ? b.h : 0),
+          z: mp.z + r * size + (b ? (size - b.d) >> 1 : 0),
         });
       } else {
-        world.add(id, 'pos', { x: cx, y: (mp.y as number) + r * size + (b ? (size - (b.h as number)) >> 1 : 0), z: mp.z as number });
+        world.add(id, 'pos', { x: cx, y: mp.y + r * size + (b ? (size - b.h) >> 1 : 0), z: mp.z });
       }
       return '.';
     }).join('')).join('\n');
@@ -342,7 +342,7 @@ export function kept(w: World): string {
   for (const id of w.query('keep')) {
     out.push(`entity ${w.names[id]}`);
     for (const n of (w.get(id, 'keep')!.what as string).split(',')) {
-      const def = registry.get(n), c = w.get(id, n);
+      const def = registry.get(n), c: Vals | undefined = w.get(id, n);
       if (def && c && n !== 'tiles') out.push(compLine(def, c));
     }
   }
@@ -375,10 +375,10 @@ export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = 
     if (name == null) return;
     out.push(`entity ${name}`);
     for (const def of registry.values()) {
-      const c = w.get(id, def.name);
+      const c: Vals | undefined = w.get(id, def.name);
       if (!c) continue;
       out.push(compLine(def, c));
-      if (def.name === 'tiles') for (const r of (c.rows as string).split('\n')) out.push(`    ${r}`);
+      if (def.name === 'tiles') for (const r of c.rows.split('\n')) out.push(`    ${r}`);
     }
   });
   if (w.pressed.size || w.overlaps.size || w.origin) {

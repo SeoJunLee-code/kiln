@@ -22,12 +22,12 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 ## Where it stands
 
-Kiln is a few days old. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and convex polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
+Kiln is a few days old. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
 | Works today | Not yet |
 |---|---|
 | Text scenes, 40 built-in components, levels drawn as character grids with prefabs | Custom shaders, animation blending and IK, shadows from point lights |
-Fixed-point simulation on x, y and z; swept box collision; convex polygons (`poly`, corners as a list) on solids, triggers, movers and pushed crates; circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`) and `friction`; a solid met as its `rot` turns it about one axis (`poly turned`: ramps and slanted walls, in 3D too); triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms, slopes among them, that carry what stands on them; a body that walks up stairs and slopes (`body step=H`); a character the keys walk goes on along a slanted wall; the 3D view draws circles and polygons | Concave polygons, collision that follows a free rotation (`quat`) or a turned trigger, a slope that pushes what it runs into |
+Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, corners as a list, which may bend inwards) on solids, triggers, movers, pushed crates and rigid bodies; circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`) and `friction`; a solid or a trigger met as its `rot` or `quat` turns it (`poly turned`: ramps, slanted walls and blades, in 3D about any axis); triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms of any outline that carry what stands on them, push what stands in their way and, when they spin, take their rider round; a body that walks up stairs and slopes (`body step=H`); a character the keys walk goes on along a slanted wall; the 3D view draws circles and polygons | A pushed crate or a mover that is itself turned, polygons that cross themselves |
 | Rotation as fixed-point state: an angle (`rot`) or a quaternion (`quat`), drawn in 2D and by WebGPU | Parent-child transforms |
 | Rigid bodies (box, ball, capsule, cylinder, cone) and joints (fixed, ball, hinge, slider, rope, spring) through an optional backend, Rapier's deterministic build: same hash on Linux, macOS and Windows, they block and shove the character, and `solve` searches through them | 2D rigid bodies, mesh colliders, breakable joints |
 | Path finding on a grid (`nav`): movers walk around what is solid | Navigation meshes, avoidance between movers |
@@ -44,7 +44,7 @@ Fixed-point simulation on x, y and z; swept box collision; convex polygons (`pol
 | `solve`: automatic search for a winning input, pressing the keys scripts read and buttons | Holds each key for a chosen number of ticks (`--step`); its distance estimate ignores gravity |
 | `build`: export to a static web folder; `desktop`: a single-file program that opens the game in an installed Chrome or Edge window (unsigned); MCP server and CLI | Mobile export; signed desktop installers |
 
-Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). A comparison with Godot on held-out specs is under way and has no verdict yet. No human has play-tested a game yet. See [HANDOFF.md](HANDOFF.md) (Korean) for the detailed status and known limits.
+Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). A comparison with Godot on held-out specs is under way and has no verdict yet. No human has play-tested a game yet. See [HANDOFF.md](HANDOFF.md) and [docs/STATE.md](docs/STATE.md) (Korean) for the detailed status and known limits.
 
 ## Try it
 
@@ -222,6 +222,8 @@ entity floor
   solid
 ```
 
+The camera is the `eye` line: an offset from its entity, which it looks at. `turn=30` swings the offset round the entity, `drag=1` lets the player swing it with the pointer (the arrow keys then go by the view: up walks away from the camera), and `wall=1` brings it closer rather than let a wall hide the entity. `sky COLOR fog=16` sets the color behind everything and how far the fade to it reaches ([examples/mist3d.kiln](examples/mist3d.kiln)). Both renderers draw these the same.
+
 A 3D level can also be drawn as a floor plan. `plane=xz` lays a tile map flat, with `depth` as the wall height ([examples/crypt3d.kiln](examples/crypt3d.kiln)):
 
 ```
@@ -312,7 +314,7 @@ error), and `build` ships only the parts a game uses, within a byte budget
 
 Next:
 
-1. What the shape work left: concave polygons, collision for a free rotation (`quat`), and a moving slope that pushes what stands in its way.
+1. What the shape work left: a mover or a pushed crate that is itself turned, and what happens to something caught between a wall and a solid that pushes it (the solid goes on through).
 2. Environment lighting and morph targets; glTF files from tools other than Godot.
 3. Measure the Lite proof game on a phone and build the Standard proof game.
 4. Export targets (mobile, signed desktop builds) and networking beyond rollback (lobbies, rejoining).
@@ -327,4 +329,4 @@ Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.
 
 ## License
 
-MIT
+Kiln is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. See [LICENSE](LICENSE).
