@@ -1,6 +1,6 @@
 # 다른 엔진·오픈소스에서 가져올 것 (담당 모델별)
 
-2026-11-30 클라우드 세션에서 정리했다. 사용자가 준 참고 목록 셋을 이 저장소의 코드와 측정에 대 보고 골랐다.
+2026-11-30 클라우드 세션에서 정리했다. 사용자가 준 참고 목록 셋을 이 저장소의 코드와 측정에 대 보고 골랐다. **2026-12-03에 24~43번을 더했다**: 사용자가 준 목록 둘(Godot·Unity·Unreal·Bevy·O3DE의 장점, "Kiln 최적화 구조 18개")과 그 밖의 엔진을 대 본 것이고, 무엇이 이미 있는지는 [`ENGINES-2026-12-03.ko.md`](ENGINES-2026-12-03.ko.md)에 있다.
 
 - 리버싱·모딩 도구: FModel, UE4SS, AssetRipper, Cpp2IL, GDRE Tools
 - 엔진 일곱: Unreal(렌더링·에디터·월드 관리), RAGE(오픈월드 시뮬레이션), Decima(환경 렌더링·지형), Frostbite(대규모 시스템·파괴), id Tech(GPU 최적화), Godot(모듈식 구조), RE Engine(캐릭터·환경 렌더링)
@@ -21,16 +21,28 @@
 |---|---|---|---|---|---|
 | 1 | **끝(2026-11-30, `set`·`save`·`watch NAME`, 플레이어 패널).** **실행 중 값 보기·고치기**: 틱에서 멈추고, 개체 값을 읽고 고치고, 이어서 돌리고, 원하면 장면 파일에 쓴다 | 나눔: **opus 주도**. fable은 `World`·`api.ts`에 새 진입점이 필요할 때만 | `src/mcp.ts`, `src/worker.ts`, `src/commands.ts`, `web/inspect.ts`, `web/player.ts` / (`src/api.ts`, `src/world.ts`) | UE4SS 실행 중 편집, Unreal 플레이 중 편집, Glacier Live Editing / 직접 구현(저장·복원과 장면 왕복이 이미 있다) | H3에서 Kiln 턴이 Godot의 2~3배, 값을 읽으려고 실패하는 `expect`를 썼다(`PLAN-NEXT.ko.md`) |
 | 2 | **Khronos 끝(2026-11-30, 18개, `tests/gltf-samples/`). Blender는 남음.** **다른 도구가 내보낸 glTF 검증**: Khronos 샘플 중 CC0만, Blender | **opus**. 그려지는 모양이 틀리면 fable(`web/gpu.ts`) | `web/gltf.ts`, `tests/gltf.test.ts`, `examples/ASSETS.md` | FModel·AssetRipper가 뽑는 glTF도 같은 경로 | `HANDOFF.md` "다른 도구의 glTF": Godot 내보내기만 확인, Khronos 미시험. 내려받기 전에 파일·출처·크기를 사용자에게 확인 |
-| 3 | **트리거 공간 분할 + 틱당 할당 줄이기**: 고체용 격자 색인을 트리거에도 쓰고, `query` 결과를 캐시한다 | **fable** | `src/sim.ts`, `src/world.ts` | Spatial Partitioning, Flecs의 캐시된 쿼리(MIT, 생각만) | 트리거가 매 틱 `트리거 × 대상`을 전부 본다(`src/sim.ts`의 트리거 루프). `HANDOFF.md` (7)의 (가)~(바)와 같은 작업이고, `examples/HASHES`가 한 줄도 안 바뀌는 것이 검사 |
+| 3 | **트리거 공간 분할 + 틱당 할당 줄이기**: 고체용 격자 색인을 트리거에도 쓰고, `query` 결과를 캐시한다. **2026-12-03 확인: 쿼리 캐시와 틱당 할당 0은 됐다(`src/sim.ts`의 `ask`·`find`, `tests/alloc.test.ts`). 트리거 분할이 남았다.** 26과 한 묶음 | **fable** | `src/sim.ts`, `src/world.ts` | Spatial Partitioning, Flecs의 캐시된 쿼리(MIT, 생각만) | 트리거가 매 틱 `트리거 × 대상`을 전부 본다(`src/sim.ts`의 트리거 루프). `HANDOFF.md` (7)의 (가)~(바)와 같은 작업이고, `examples/HASHES`가 한 줄도 안 바뀌는 것이 검사 |
 | 4 | **`solve` 확장**: 버튼 누르기, 3D 시간 예산, `tune`(장면 숫자 찾기) | **fable** | `src/solve.ts` | Glacier Automated Playtesting / 직접 | 이미 계획(`PLAN-NEXT.ko.md` C). 대기열의 `--step` 결함 먼저 |
 | 5 | **끝(2026-11-30, `fuzz`).** **시드 무작위 입력 시험**: 정한 시드로 입력 수백 개를 헤드리스로 돌려 오류·멈춤·`expect` 위반을 보고 | **opus**(명령). 시뮬레이션 API는 있는 그대로 쓴다 | `src/commands.ts`, `src/cli.ts`, `tests/` | Automated Playtesting | 결정론과 헤드리스 덕에 싸고, 재현 입력이 그대로 남는다 |
+| 24 | **프로파일러 `profile`**: 틱의 단계마다(입력, `ctrl`, 스크립트 `pre`, 중력, 이동·스윕, 물리 동기화·스텝, 회전, 트리거, 스크립트 `post`, `tally`) 시간과 개수(개체, 고체, 색인 재생성, 트리거 쌍 비교, 할당)를 잰다. 에이전트에게는 몇 줄 요약, 사람에게는 Chrome Trace Event JSON(Perfetto에서 연다). 브라우저 쪽: 프레임을 시뮬레이션·그리기·GPU(`timestamp-query`가 있으면)로 나누고, 에셋마다 받은 바이트·시간 | 나눔: **fable**(`src/sim.ts`의 단계 경계 훅, `src/rigid.ts`·`src/physics.ts`의 동기화·스텝, `web/gpu.ts`의 GPU 시간) / **opus**(명령 `src/commands.ts`·`src/cli.ts`·`src/mcp.ts`, `web/player.ts`, 시험) | 위 | Unreal Insights, Tracy / Chrome Trace Event 형식(생각만, 직접 쓴다) | 점수판 Profiler 행 none. 24~43의 "재는 법"이 모두 이것으로 잰다. 지금 벤치 다섯(`bench/`)은 틱·프레임 전체 시간이고 단계별은 물리 솔버 몫뿐. 검사: 켜고 끈 해시가 같고, 껐을 때 틱당 할당이 0(`tests/alloc.test.ts`) |
+| 25 | **도구를 여러 스레드로**: `solve`는 지금 차례로 해 보는 설정(3D 걷기의 20 → 10 → 5틱 등)을 `worker_threads`에서 나란히 돌리고, **먼저 끝난 것이 아니라 정한 순서에서 앞선 성공**을 답으로 고른다(스레드 수와 무관하게 같은 답). `fuzz runs=N`과 `test DIR`은 나눠 돌린다 | 나눔: **fable**(`src/solve.ts`: 설정을 따로 돌릴 수 있게, 예산을 시간이 아닌 상태 수로도) / **opus**(`src/worker.ts`·`src/commands.ts`의 일꾼 풀, `src/fuzz.ts`, 시험) | 위 | Unity Jobs, Jolt 작업 시스템(생각만) | 2026-12-02 실측에서 H1 세 번 모두 기본 60초 `solve`가 60초 도구 시계에 잘렸고, 앞 측정의 H1 한 번은 `solve`에 469초를 썼다(`proof/compare/REMEASURE-2026-12-02.md`). Standard level3 풀이 16초. 검사: 스레드 1과 N의 답이 입력 글자까지 같다 |
+| 26 | **격자 색인을 3D와 움직이는 고체에 맞게**: (가) 칸을 나누는 두 축을 장면에서 고른다(3D 바닥 장면은 x·z). (나) 안 움직이는 고체(`vel`·`push` 없음)의 색인은 구성요소가 붙거나 떨어질 때만 다시 만들고, 움직이는 고체는 작은 목록으로 따로 본다. 3번과 한 묶음 | **fable** | `src/sim.ts`, `src/nav.ts` | Spatial Partitioning, Dirty Flag | `buildIndex`·`cellKey`가 x·y만 쓴다: `plane=xz` 장면은 x가 같은 고체가 z와 무관하게 한 칸에 모인다. `solidIndex`는 상자가 하나라도 움직이면 전체를 다시 만든다(움직이는 발판 하나로 매 틱). 검사: `examples/HASHES` 불변. 24로 `bench/crowd.ts`에 3D 장면과 "안 움직이는 고체 1만 + 발판 1" 장면을 더해 전후 |
+| 27 | **3D 그리기의 CPU 줄이기**: (가) 절두체 컬링: 인스턴스마다 경계 상자를 시야 절두체와, 그림자 패스는 빛이 닿는 범위와 비교. (나) 안 움직이는 인스턴스는 버퍼에 한 번 올리고 바뀐 것만 다시. (다) 프레임마다 새로 만드는 `Map`·배열을 다시 쓴다 | **fable** | `web/gpu.ts`, `web/view3.ts`, `web/mesh.ts` | Godot RenderingServer 컬링, three.js 인스턴스 컬링(생각만) | 지금 매 프레임 모든 물체를 그림자·본 패스에 다 그리고 인스턴스 버퍼 전체를 다시 올린다(`web/gpu.ts`의 `render`). 검사: 기준 이미지 그대로(컬링이 화소를 바꾸면 안 된다). 24의 브라우저 프레임 시간으로 level3와 큰 상자 장면 전후. Standard 증명 게임 기준 PC 측정(`proof/standard/PLAN.ko.md`)과 같이 |
+| 28 | **그리기 보간**: 앞 틱과 이번 틱 사이를 남은 누적 시간의 비율로 섞어 그린다(자리, `rot`, `quat`). 순간 이동(`load:`, `reset:`, 새로 생긴 개체, 한 틱에 칸보다 먼 이동)은 섞지 않는다. 그리기만 바꾼다(해시 무관). `look`과 기준 이미지는 정확한 틱으로 그린다 | 나눔: **opus**(`web/player.ts`: 앞 틱 자리 보관과 비율, 2D) / **fable**(`web/view3.ts`, 3D) | 위 | Glenn Fiedler "Fix Your Timestep", Godot 4의 physics interpolation | 플레이어는 마지막 틱의 상태를 그린다(`web/player.ts`의 프레임 루프). 화면이 틱보다 빠르면 같은 그림이 되풀이된다(끊김 정도는 재지 않았다). 검사: 브라우저 시험(비율 0.5에서 두 틱의 가운데, 순간 이동은 안 섞음), 기준 이미지 불변 |
 
 ## 측정한 뒤 정한다
 
 | # | 일 | 담당 | 정하는 측정 | 측정 담당 |
 |---|---|---|---|---|
 | 6 | **선언형 상태 기계**(행동 계층): 상태마다 `pace`·`nav`·속도, 사건·시간·거리로 넘어감. 행동 트리가 아니라 상태 기계(텍스트로 짧고 상태가 해시에 들어간다) | **fable** (`src/world.ts`, `src/rules.ts`, `src/scene.ts`, `src/solve.ts`) | H1·H3 보관 게임의 스크립트를 줄 단위로 적 행동 / 게임 규칙 / 물리 조정 / 기타로 나눈다. 적 행동이 큰 덩어리면 넣고 작으면 넣지 않는다 | **아무 모델**(`proof/compare/`, 읽기만) |
-| 7 | **디버그 겹층**: 충돌 상자, 트리거 영역, 길찾기 경로, 속도를 `look`·`play`에 겹쳐 그린다 | 나눔: **opus**(`src/look.ts`, `web/player.ts`, 2D) / **fable**(`web/gpu.ts`, `web/view3.ts`, 3D) | 1번 뒤 H3를 다시 돌려 `look` 호출 수(지금 12~19번)가 줄어드는지 | 아무 모델 |
+| 7 | **디버그 겹층**: 충돌 상자, 트리거 영역, 길찾기 경로, 속도를 `look`·`play`에 겹쳐 그린다. 2026-12-03 더함: `play` 패널에 사건·트리거 겹침·타이머를 틱 축에 늘어놓은 시간 막대(Unreal Rewind Debugger) | 나눔: **opus**(`src/look.ts`, `web/player.ts`, `web/inspect.ts`, 2D와 시간 막대) / **fable**(`web/gpu.ts`, `web/view3.ts`, 3D) | 1번 뒤 H3를 다시 돌려 `look` 호출 수(지금 12~19번)가 줄어드는지 | 아무 모델 |
+| 29 | **바뀐 것만 보기**: (가) 쉬는 이동체(속도 0, 땅에 있음, 발밑 색인이 그대로)는 이동 질의를 건너뛴다(Factorio의 쉬는 개체, Box2D의 잠). 결과 해시는 같아야 한다. (나) 스크립트가 쓴 구성요소를 표시해(Bevy `Changed<T>`) 강체 동기화가 그것만 거울과 비교 | **fable** (`src/sim.ts`, `src/world.ts`, `src/api.ts`, `src/rigid.ts`) | 24로 `fall` 10만 개체(77.8ms, `bench/CROWD.md`)의 단계별 시간과, 잠든 강체 2000개에서 남은 1.7ms 중 비교의 몫(`docs/OPTIMIZE-2026-11-29.md` 4절). (나)는 스크립트가 객체를 직접 고치므로 표시하는 방법(프록시는 느리다)의 비용을 먼저 잰다 | 아무 모델(`bench/`) |
+| 30 | **기본 동작 더하기**(Construct·GameMaker의 behaviors를 후보 목록으로): Kiln에 없는 것 중 한쪽 발판(Jump-thru), 화면 감싸기(Wrap), 흔들림(Sine), 각도 직진(Bullet), 겨냥(Turret), 시야(Line of sight) | **fable** (`src/world.ts`, `src/sim.ts`, `src/lint.ts`) | 6번과 같은 측정(보관 게임 스크립트를 줄 단위로 나눔)에서 이 동작들이 차지하는 바이트. 큰 것만 넣는다(`timer`·`when`·`reset:`를 넣을 때와 같은 기준, `PRETEST-RESULT.ko.md`) | 아무 모델(`proof/compare/`, 읽기만) |
+| 31 | **자동 타일**: `tiles`의 칸 그림을 이웃 8칸으로 고른다(16장·47장 규칙). 에이전트가 `#`만 써도 벽 모서리·이음이 맞게 그려진다. 그리기만 바꾼다 | 나눔: **fable**(`src/world.ts`의 `tiles` 필드, `web/view3.ts` 3D) / **opus**(`web/player.ts` 2D) | 사람 화면 판정(H1~H3)에서 "보기에 나쁘다"가 실패 이유로 나오는지. Godot TileSet 지형, LDtk 자동 층, Tiled Wang 세트를 참고(생각만) | 사용자 판정 뒤, 아무 모델 |
+| 32 | **`follow REF dx dy dz`**: 다른 개체에 붙어 다닌다(칼, 횃불의 빛, 머리 위 막대). 트리 없이 구성요소 하나이고 상태라 해시에 들어간다 | **fable** (`src/world.ts`, `src/sim.ts`) | 보관 게임 스크립트에서 "A의 자리를 B에 복사"하는 줄의 바이트. Flecs `ChildOf`, Construct `Pin`, Godot 자식 노드 참고(`docs/GODOT-NOTES.md` 12번: 트리는 안 한다) | 아무 모델 |
+| 33 | **장면 사이 공유 프리팹 파일**: 장면이 다른 `.kiln`의 `prefab` 블록을 읽는다. 개체는 여전히 평평하고 오류는 그 파일의 `파일:줄`. `map`·`build`·세션 다이제스트가 그 파일을 의존성으로 안다 | 나눔: **fable**(`src/scene.ts`) / **opus**(`src/gamemap.ts`, `src/build.ts`, `src/session.ts`, `src/guide.ts`, 시험) | Standard 증명 게임은 `prefab gem`을 세 레벨에 복사했고 세 레벨 모두에 똑같은 줄이 46줄이다(빈 줄 빼고 345줄 중). 보관 게임들에서 장면 사이에 되풀이된 바이트와, 그것이 에이전트 출력 토큰(가격의 45~53%)에서 차지하는 몫. Godot PackedScene·Resource, Unity 프리팹 에셋 참고. 20번(중첩·변형)보다 먼저 | 아무 모델 |
+| 34 | **2D 안 바뀌는 타일 층 캐시**: 바뀌지 않는 `tiles`를 화면 밖 캔버스에 한 번 그려 두고 통째로 그린다 | **opus** (`web/player.ts`) | 200×200 타일 장면의 2D 그리기 시간(24의 브라우저 쪽). Lite 증명 게임은 이미 60fps(`proof/lite/FPS.md`)라 큰 맵에서 느릴 때만. 기준 이미지가 허용 오차 안인지(지금 칸을 0.5px 겹쳐 그린다) | 아무 모델(`bench/`) |
+| 35 | **다음 장면 미리 받기**: `load:FILE`은 장면 글에 적혀 있으니, 플레이 중에 그 장면 글과 에셋을 미리 받는다(Defold 컬렉션 프록시의 작은 판) | **opus** (`web/player.ts`) | `load:` 사건부터 다음 장면 첫 프레임까지의 시간(`bench/start.ts`를 늘린다). 짧으면 안 한다 | 아무 모델 |
 
 ## Standard 게이트 (증명 게임: 다른 도구의 glTF 캐릭터, 조명, 밀리는 상자, 쫓는 적)
 
@@ -40,7 +52,9 @@
 | 9 | **애니메이션 블렌딩 + 2본 IK** | 나눔: **opus**(자세 계산이 `web/gltf.ts`에 있다) / **fable**(`clip` 구성요소와 장면 문법, `src/world.ts`·`src/scene.ts`) | 위 | RE Engine / ozz-animation(MIT) 설계: 로컬 공간에서 섞고 그 뒤에 IK | 분량이 작아 직접 짠다 |
 | 10 | **클러스터드 라이팅, 점광원·캐스케이드 그림자** | **fable** | `web/gpu.ts` | id Tech / three.js ClusteredLighting(MIT) | toji 샘플은 라이선스 미확인이라 읽기만 |
 | 11 | **내비메시와 서로 피하기** | **fable** | `src/nav.ts`, `backends/recast/` | RAGE / recast-navigation-js(MIT, WASM, Crowd) | 원본 Recast 라이선스(zlib로 알려짐), 세 OS 해시 |
-| 12 | **아키타입 ECS**(10만 개체) | **fable** | `src/world.ts` | Frostbite·Unity DOTS / Flecs(MIT) 설계 | 3번 뒤. `bench/CROWD.md` 기준 |
+| 12 | **아키타입 ECS**(10만 개체) | **fable** | `src/world.ts` | Frostbite·Unity DOTS / Flecs(MIT) 설계 | 3번 뒤. `bench/CROWD.md` 기준. 2026-12-03: 24로 어느 단계가 느린지 먼저 보고, `pos`·`vel`·`box`의 열 배열(Int32Array)부터. 스크립트가 받는 구성요소 객체의 모양은 지킨다 |
+| 36 | **타일 벽 합치기와 칸 가시성**: (가) `plane=xz` 타일의 이웃한 같은 칠의 벽 칸을 큰 상자 몇 개로 합친다(탐욕 합치기, Kiln판 HLOD). (나) 카메라 칸에서 타일 격자로 광선을 던져 안 보이는 덩어리는 그리지 않는다(Kiln판 오클루전). 그리기만 바꾼다 | **fable** | `web/view3.ts`, `web/mesh.ts`, `web/gpu.ts` | Unreal HLOD, 마인크래프트식 탐욕 메시, 포털·PVS(생각만) | 27 뒤. level3·`crypt3d`의 인스턴스 수와 프레임 시간(24). 기준 이미지가 허용 오차 안 |
+| 37 | **WebGPU 렌더 번들**: 안 움직이는 그리기 명령을 `GPURenderBundle`에 한 번 기록해 다시 쓴다. 새 파이프라인 종류가 생기면 불러오는 동안 `createRenderPipelineAsync`로 만든다 | **fable** | `web/gpu.ts` | Babylon.js 스냅샷 렌더링(생각만) | 27의 (나) 뒤, 24에서 명령 기록이 프레임의 큰 몫일 때 |
 
 ## 나중
 
@@ -53,10 +67,16 @@
 | 17 | 무거운 에셋 파이프라인: 오프라인 LOD(meshoptimizer, MIT), 텍스처 압축 | 아무 모델(`scripts/`) + **opus**(`src/build.ts`) | Ultra. 내용 기준 증분(`docs/EDITIONS.md`). Lite의 "빌드 단계 없음"은 지킨다 |
 | 18 | AI LOD, 업데이트 빈도 조절 | **fable** | AI 시스템이 틱 시간을 차지한다는 측정(아무 모델, `bench/`)이 나올 때. 규칙 4번 |
 | 19 | 애니메이션 LOD | **opus**(`web/gltf.ts`의 자세 계산) | 몇 캐릭터까지 버티는지 잰 뒤. Ultra 목표는 100캐릭터 |
-| 20 | 중첩 프리팹·변형 | **fable** (`src/scene.ts`) | 실제 게임에서 장면 중복이 비용으로 잡힐 때 |
+| 20 | 중첩 프리팹·변형 | **fable** (`src/scene.ts`) | 실제 게임에서 장면 중복이 비용으로 잡힐 때. 장면 사이의 중복은 33이 먼저 잰다 |
 | 21 | 사람용 레벨 에디터 | **opus** (`web/`) | 외부 사람 사용자가 생길 때. 1번(실행 중 편집 + 장면 쓰기) 위에 얹는다 |
 | 22 | 월드 스트리밍 | **fable** | Ultra. 장면 64개 한도(K132)와 같이 다시 본다 |
 | 23 | **끝(2026-11-30).** 모델 하나 미리보기(`look model.glb`) | **opus** (`src/look.ts`) | 여유가 있을 때 |
+| 38 | GPU 컬링: 계산 셰이더가 인스턴스를 거르고 `drawIndirect`로 그린다 | **fable** (`web/gpu.ts`) | 인스턴스가 수만이고 27의 CPU 컬링이 프레임의 큰 몫일 때. `indirect-first-instance`는 선택 기능이라 없을 때의 길도 둔다 |
+| 39 | 틱 안 병렬 시뮬레이션: 읽기만 하는 단계(겹침 찾기 등)를 나눠 돌리고 id 순으로 합친다 | **fable** (`src/sim.ts`) | 12 뒤, 24에서 그 단계가 크다고 나올 때. 웹에서 `SharedArrayBuffer`는 교차 출처 격리(COOP/COEP 머리글)가 있어야 하는데 GitHub Pages는 머리글을 정할 수 없다 |
+| 40 | 렌더 그래프: 패스와 임시 텍스처를 그래프로 | **fable** (`web/gpu.ts`) | IBL(8)·캐스케이드(10)·후처리로 패스가 넷을 넘을 때. Frostbite FrameGraph 참고 |
+| 41 | 재생 리로드: `play`가 게임 폴더를 지켜보다 파일이 바뀌면 처음부터 기록한 입력을 새 코드로 다시 돌려 같은 틱에서 잇고, 앞 판과 처음 달라진 틱을 말한다(`before`가 이미 하는 일) | **opus** (`src/serve.ts`, `web/player.ts`) | 21과 같이: 사람이 `play`를 쓰기 시작할 때. Bevy 핫 리로드를 결정론으로 바꾼 것 |
+| 42 | 패키지: `use` 스크립트·구성요소·안내문 주제·예제를 한 폴더에 버전과 함께 | **opus** (`src/commands.ts`, `src/new.ts`, `src/guide.ts`) + **fable**(스크립트 구성요소의 주제) | 외부 사용자가 생길 때. 점수판 "Assets and plug-ins made by others". Bevy Plugin, Unity 패키지, O3DE Gem 참고 |
+| 43 | 압축 에셋 읽기: KTX2/Basis 텍스처, glTF `EXT_meshopt_compression` | **opus** (`web/gltf.ts`) + 선택형 디코더(`backends/`식, 코어 의존성 0을 지킨다) | 17과 같이 |
 
 동적 GI(Lumen급), GPU 구동 컬링(Nanite급)은 외장 GPU 기계가 생길 때까지 손대지 않는다. Bevy의 미트렛 렌더러는 64비트 아토믹을 써서 WebGPU에서 돌지 않는다.
 
@@ -69,12 +89,18 @@
 | 사건 중심 AI를 기능으로 | `trigger`·`when`·`timer`·`tally`가 이미 사건으로 움직인다. 내부의 매 틱 조회를 줄이는 것만 3번에 들어간다 |
 | 엔진 수준 절차적 생성 | 에이전트가 레벨을 텍스트로 바로 쓴다. 결정론적 `rand()`·`world seed`가 있어서 생성한 레벨을 `solve`로 확인하는 것은 지금 스크립트로도 된다 |
 | Cpp2IL, GDRE식 복원 | Kiln 빌드는 장면 원문과 타입만 벗긴 JS를 싣는다. 되살릴 것이 없다 |
+| 개체 번호를 다시 쓰는 풀(Object Pooling) | 반복이 오름차순 id라 번호를 다시 쓰면 순서와 해시가 바뀐다. 틱당 할당은 이미 0이다. 그리기 쪽 할당만 27에서 |
+| Burst식 네이티브·WASM 컴파일 | 빌드 단계 없음과 충돌하고 스크립트 API를 바꿔야 한다. 같은 효과는 V8 위의 열 배열(12)로 먼저 잰다 |
+| 임포트 캐시(O3DE Asset Processor, Godot `.import`) | 텍스트 diff에 안 보이는 상태가 장면 곁에 생긴다(`docs/GODOT-NOTES.md` 3절) |
+| 화면 안팎으로 정하는 업데이트 LOD(Godot `VisibleOnScreenEnabler` 등) | 받는 규칙 4 |
+| Unreal식 HLOD(대리 메시 굽기)와 World Partition | 넓은 월드 목표가 없다(Ultra 삭제). 필요한 부분은 36 |
 
 ## 담당별 요약
 
-- **opus**: 1(주도), 2, 5, 7(2D·`look`), 9(자세 계산), 16, 17(`build`), 19, 21, 23
-- **fable**: 3, 4, 6, 7(3D), 8(셰이더), 9(구성요소), 10, 11, 12, 13, 14, 15, 18, 20, 22. 대기열의 `src/solve.ts` `--step` 결함이 4번보다 먼저다
-- **아무 모델**: 6·7의 측정, 8의 사전 필터 스크립트, 14의 조각 생성, 17의 오프라인 도구, 18의 측정, 위 라이선스 확인
+- **opus**: 1(주도), 2, 5, 7(2D·`look`·시간 막대), 9(자세 계산), 16, 17(`build`), 19, 21, 23, 24(명령·플레이어), 25(일꾼 풀), 28(플레이어·2D), 31(2D), 33(지도·빌드·세션), 34, 35, 41, 42, 43
+- **fable**: 3, 4, 6, 7(3D), 8(셰이더), 9(구성요소), 10, 11, 12, 13, 14, 15, 18, 20, 22, 24(틱 훅·GPU 시간), 25(`solve`), 26, 27, 28(3D), 29, 30, 31(구성요소·3D), 32, 33(장면 읽기), 36, 37, 38, 39, 40, 42(주제). 대기열의 `src/solve.ts` `--step` 결함이 4번보다 먼저다
+- **아무 모델**: 6·7의 측정, 8의 사전 필터 스크립트, 14의 조각 생성, 17의 오프라인 도구, 18의 측정, 29~35의 측정, 위 라이선스 확인
+- **순서(2026-12-03)**: 24 → 25 → 3+26 → 27·28. 이유는 `docs/ENGINES-2026-12-03.ko.md` 5절
 
 ## 확인하지 않은 것
 
