@@ -1,4 +1,4 @@
-// Slopes, rolling and bouncing: `poly` (a convex outline its corners name), `bounce` (what a
+// Slopes, rolling and bouncing: `poly` (an outline its corners name, which may bend inwards), `bounce` (what a
 // mover gets back of its speed off what stops it), and a body with `step` that walks up and
 // down slopes and ledges without leaving the ground. Rounding goes towards the mover, so a stop
 // is never inside what stopped it: the distances below are checked to a hundredth of a
@@ -13,7 +13,7 @@ import { command } from '../src/commands.ts';
 import { fmtFx } from '../src/fx.ts';
 import '../src/round.ts';
 import { parseScene } from '../src/scene.ts';
-import { step } from '../src/sim.ts';
+import { hash, round, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 
 const ent = (name: string, x: number, y: number, w: number, h: number, more: string[] = []): string =>
@@ -192,14 +192,121 @@ test('ride: a body on a slope that moves sideways goes with it', () => {
   assert.ok(lift[120].x - lift[40].x > 2.6, 'the wedge did move');
 });
 
-test('check: K338 for a poly that is not one, not convex or out of its box; K339 for rigid with bounce; K340 for a body that cannot walk a slope', async () => {
+// --- A polygon that bends inwards (2026-12-03): met as convex pieces, never as its box or its hull. ---
+
+/** Twice the area of the ring of corners `c` (x,y,x,y,...), signed by the way it goes round. */
+const area2 = (c: number[]): number => {
+  let s = 0;
+  for (let i = 0; i < c.length; i += 2) { const j = (i + 2) % c.length; s += c[i] * c[j + 1] - c[j] * c[i + 1]; }
+  return s;
+};
+
+test('poly that bends inwards: it is cut into convex pieces that fill it, each corner one of its own', () => {
+  const D = 131072; // corners come back doubled, in fixed point
+  // A U open to the left (a notch 4 deep and 2 high in a 6 by 4 block): area 24 - 8 = 16, in 3 pieces.
+  // An L (a step: 6 by 1, then 6 by 3): area 6 + 18 = 24, in 2. A convex ramp is its own one piece;
+  // a square with a dent in its right side (to (2, 1)) is 16 less the dent, 4: two pieces.
+  for (const [pts, n, area] of [['0,0,6,0,6,4,0,4,0,3,4,3,4,1,0,1', 3, 16], ['0,2,6,2,6,0,12,0,12,3,0,3', 2, 24], ['0,2,4,0,4,2', 1, 4], ['0,0,4,0,2,1,4,4,0,4', 2, 12]] as const) {
+    const parts = round.parts!(pts), own = new Set(pts.split(',').map(Number).reduce<string[]>((o, v, i, a) => (i % 2 ? o : [...o, `${v},${a[i + 1]}`]), []));
+    assert.equal(parts.length, n, pts);
+    let sum = 0;
+    for (const p of parts) {
+      const c = p.map((v) => v / D);
+      for (let i = 0; i < c.length; i += 2) assert.ok(own.has(`${c[i]},${c[i + 1]}`), `${pts}: corner ${c[i]},${c[i + 1]} is not one of the polygon's`);
+      // Convex: the outline turns the same way at every corner.
+      const turns = c.map((_, i) => i).filter((i) => i % 2 === 0).map((i) => {
+        const m = c.length, ax = c[(i + 2) % m] - c[i], ay = c[(i + 3) % m] - c[i + 1], bx = c[(i + 4) % m] - c[(i + 2) % m], by = c[(i + 5) % m] - c[(i + 3) % m];
+        return Math.sign(ax * by - ay * bx);
+      });
+      assert.ok(turns.every((t) => t >= 0) || turns.every((t) => t <= 0), `${pts}: a piece bends inwards: ${c}`);
+      sum += Math.abs(area2(c)) / 2;
+    }
+    // Pieces that do not overlap and leave nothing out add up to the whole.
+    assert.equal(sum, area, pts);
+  }
+});
+
+// Seen from above: a U-shaped wall, its notch x 4..8 and y 3..5, open to the left.
+const U = ent('u', 4, 2, 6, 4, ['poly 0,0,6,0,6,4,0,4,0,3,4,3,4,1,0,1', 'solid']);
+
+test('poly that bends inwards: a mover goes into the notch of a U to its inner wall, a trigger in the notch fires, a ball meets an arm', () => {
+  // Into the notch: its right side at the inner wall, x = 8 - 0.8. The box of the U would have stopped it at 4 - 0.8.
+  const s = watch(ent('hero', 1, 3.6, 0.8, 0.8, ['vel 4 0']) + U + ent('pad', 7.5, 3.8, 0.4, 0.4, ['trigger hero inside']), 'hero', 150);
+  assert.deepEqual([s[150].x, s[150].y, s[150].vx], [7.2, 3.6, 0]);
+  // The pad is reached when the right side passes 7.5: x = 1 + 4t / 60 > 6.7 at tick 86.
+  assert.equal(s.find((x) => x.events.includes('inside'))!.tick, 86);
+  // In the notch it goes up and down as far as the arms: y 3, and 5 - 0.8.
+  assert.equal(watch(ent('hero', 5, 4, 0.8, 0.8, ['vel 0 -4']) + U, 'hero', 60)[60].y, 3);
+  assert.equal(watch(ent('hero', 5, 3.5, 0.8, 0.8, ['vel 0 4']) + U, 'hero', 60)[60].y, 4.2);
+  // Level with an arm the U is in the way where its box is: x 4 - 0.8.
+  assert.equal(watch(ent('hero', 1, 2.5, 0.8, 0.8, ['vel 4 0']) + U, 'hero', 120)[120].x, 3.2);
+  // A ball whose centre (y 5.5) is level with the lower arm (y 5..6) meets its flat end: x = 4 - 0.6.
+  const ball = watch(ent('ball', 1, 5.2, 0.6, 0.6, ['round', 'vel 5 0']) + U, 'ball', 120)[120];
+  assert.deepEqual([ball.x, ball.vx], [3.4, 0]);
+});
+
+test('poly that bends inwards: a body stands at the foot of an L and stops at its step; a ball rests in a V and a body walks out of it', () => {
+  // The L's low part is x 0..6 with its top at y 7, its high part x 6..12 with its top at y 5.
+  const l = watch(GRAVITY + ent('hero', 1, 6, 0.8, 1, ['vel 3 0', 'body']) + ent('l', 0, 5, 12, 3, ['poly 0,2,6,2,6,0,12,0,12,3,0,3', 'solid']), 'hero', 150);
+  assert.ok(l.slice(1).every((x) => x.grounded === 1 && x.ride === 'l' && x.y === 6), 'on the low part all the way');
+  assert.deepEqual([l[150].x, l[150].vx], [5.2, 0]);
+  // A V: down from (0, 5) to its lowest corner (3, 7) and up to (6, 5), sides of 2 in 3.
+  const V = ent('v', 0, 5, 6, 3, ['poly 0,0,3,2,6,0,6,3,0,3', 'solid']);
+  const ball = watch(GRAVITY + ent('ball', 0.5, 3, 0.6, 0.6, ['round', 'vel', 'body', 'bounce 0', 'friction 2']) + V, 'ball', 300);
+  // It rolls down, up the other side and back, and ends over the corner, touching both sides: its centre
+  // at x 3, above the corner by r / cos(atan(2/3)) = 0.3 * √13 / 3. Rounded towards the ball: never lower.
+  // (It does not lie quite still there: the todo test below.)
+  const rest = 7 - 0.1 * Math.sqrt(13) - 0.3;
+  for (const x of ball.slice(200)) {
+    assert.deepEqual([x.grounded, x.ride], [1, 'v'], `tick ${x.tick}`);
+    near(x.x + 0.3, 3, `tick ${x.tick}: over the corner`, 0.002);
+    assert.ok(x.y <= rest && rest - x.y < 0.001, `tick ${x.tick}: y ${x.y}, exactly ${rest}`);
+  }
+  // A body with step lands on the right side, walks down it and up the left side, its feet on the V every tick.
+  const ground = (x: number): number => {
+    const at = (u: number): number => 5 + (2 / 3) * Math.min(u, 6 - u);
+    return Math.min(at(Math.max(0, x)), at(Math.min(6, x + 0.6)));
+  };
+  const walk = watch(GRAVITY + ent('hero', 5, 3.5, 0.6, 0.8, ['vel -3 0', 'body step=0.3']) + V, 'hero', 120);
+  const landed = walk.findIndex((x) => x.grounded === 1);
+  const along = walk.slice(landed).filter((x) => x.x >= 0);
+  assert.ok(landed > 0 && along.length > 80, `landed at ${landed}, ${along.length} ticks on the V`);
+  for (const x of along) {
+    assert.deepEqual([x.grounded, x.ride, x.vx], [1, 'v', -3], `tick ${x.tick} at x=${x.x}`);
+    near(x.y + 0.8, ground(x.x), `tick ${x.tick}: feet at x=${x.x}`, 0.0001);
+  }
+  assert.equal(along[along.length - 1].y + 0.8, 5, 'up to the top of the left side');
+});
+
+// Found 2026-12-03: in the V the ball rocks between x 2.69913 and 2.70087 every tick for ever, its speed
+// +-0.1466 on x and 0.0978 on y, friction or not. Friction 2 is less than gravity along a side (30 * 2 / √13
+// = 16.6 a second), so it does not hold the ball on one side; but between two sides there is nowhere to roll.
+test('poly that bends inwards: a ball that has rolled into a V lies still in it', { todo: 'engine: it rocks a hair to and fro for ever (reported 2026-12-03)' }, () => {
+  const ball = watch(GRAVITY + ent('ball', 0.5, 3, 0.6, 0.6, ['round', 'vel', 'body', 'bounce 0', 'friction 2']) + ent('v', 0, 5, 6, 3, ['poly 0,0,3,2,6,0,6,3,0,3', 'solid']), 'ball', 300);
+  assert.ok(ball.slice(200).every((x) => x.x === ball[300].x && x.y === ball[300].y && x.vx === 0 && x.vy === 0), `x ${ball[299].x} then ${ball[300].x}, speed ${ball[300].vx},${ball[300].vy}`);
+});
+
+test('poly that bends inwards: the same scene gives the same state, pinned so that every OS must agree', () => {
+  // The V and the U above, the body that walks the V, the ball that rolls into it, and a crate that is itself a polygon
+  // that bends inwards (a box with a notch in its underside) walking along the top of the U and off it.
+  const { world: w } = parseScene(GRAVITY + ent('hero', 5, 3.5, 0.6, 0.8, ['vel -3 0', 'body step=0.3']) + ent('ball', 0.5, 3, 0.6, 0.6, ['round', 'vel', 'body', 'bounce 0', 'friction 2'])
+    + ent('v', 0, 5, 6, 3, ['poly 0,0,3,2,6,0,6,3,0,3', 'solid']) + ent('u', 8, 2, 6, 4, ['poly 0,0,6,0,6,4,0,4,0,3,4,3,4,1,0,1', 'solid']) + ent('crate', 13, 0, 1, 1, ['vel -2 0', 'body', 'poly 0,0,1,0,1,1,0.5,0.4,0,1']));
+  for (let t = 0; t < 150; t++) step(w);
+  const crate = w.get(w.ids.get('crate')!, 'pos')!;
+  assert.deepEqual([num(crate.x), num(crate.y), w.get(w.ids.get('crate')!, 'body')!.ride], [8, 1, 'u'], 'the crate walks the top of the U on its two feet');
+  for (let t = 150; t < 300; t++) step(w);
+  assert.equal(hash(w), '4ad48ec4');
+});
+
+test('check: K338 for a poly that is not one, has no inside or is out of its box; K339 for rigid with bounce; K340 for a body that cannot walk a slope', async () => {
   const says = async (scene: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => /^W K3(3[89]|40) /.test(l));
   const ramp = (pts: string, more: string[] = ['solid'], w = 4, h = 2): string => ent('r', 0, 0, w, h, [`poly ${pts}`, ...more]);
   assert.deepEqual(await says(ramp('0,2,4,0,4,2')), []);
   assert.match((await says(ramp('0,2,4,0')))[0], /^W K338 scene poly on 'r' is '0,2,4,0': it needs three corners or more/);
   assert.match((await says(ramp('0,2,4,0,4,x')))[0], /^W K338 .* three corners or more, as x,y,x,y,\.\.\. with no spaces/);
-  assert.match((await says(ramp('0,0,4,0,2,1,4,4,0,4', ['solid'], 4, 4)))[0], /^W K338 scene poly on 'r' is not convex/);
-  assert.match((await says(ramp('0,0,2,2,4,4', ['solid'], 4, 4)))[0], /^W K338 .* not convex: a corner bends inwards, or all of them lie on a line/);
+  // A polygon may bend inwards (it is met as convex pieces, above); one whose corners all lie on a line has no inside.
+  assert.deepEqual(await says(ramp('0,0,4,0,2,1,4,4,0,4', ['solid'], 4, 4)), []);
+  assert.match((await says(ramp('0,0,2,2,4,4', ['solid'], 4, 4)))[0], /^W K338 scene poly on 'r' has no inside: all its corners lie on a line/);
   assert.match((await says(ramp('0,2,5,0,4,2')))[0], /^W K338 scene poly on 'r' has a corner outside its box/);
   // A poly that moves goes by its polygon too (tests/outlines.test.ts): nothing to warn about.
   assert.deepEqual(await says(ramp('0,2,4,0,4,2', ['vel 1 0'])), []);

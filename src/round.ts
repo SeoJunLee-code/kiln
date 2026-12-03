@@ -1,13 +1,15 @@
-// Outlines that are not boxes. `round`: the circle inside the entity's box. `poly`: the convex
-// polygon its corners name, or (`poly turned`) the box of a solid as its `rot` turns it.
-// For blocking and for overlap. A circle and named corners lie in x and y; a turned box
-// lies across the axis it is turned about.
+// Outlines that are not boxes. `round`: the circle inside the entity's box. `poly`: the
+// polygon its corners name, or (`poly turned`) the box as its `rot` or its `quat` turns it.
+// For blocking and for overlap. A circle and named corners lie in x and y; a box turned by
+// `rot` lies across the axis it is turned about, one turned by `quat` any way at all.
 //
 // A part of its own: loaded when a game has something round or a poly, others do not carry it.
 // Whole numbers only. Lengths are doubled so that a centre is a whole number too, and a
-// root is rounded up, so the same sums give the same stop on every machine.
+// root is rounded up, so the same sums give the same stop on every machine. (A box turned by
+// `quat` is worked out with sums, products and quotients of whole numbers that may outgrow
+// 2^53: those round the same way on every machine too, and its stops keep a unit clear.)
 import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
-import { now, overlap, reach, round, stopped } from './sim.ts';
+import { now, reach, round, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -55,19 +57,84 @@ export function corners(pts: string): number[] {
   return c;
 }
 
-// The box of a solid as its `rot` turns it: the two axes it lies in, its corners (doubled, from
+// A polygon that bends inwards is met as pieces that do not. `whole`: the pieces of a ring of
+// corners. `cuts`: for a piece, which of its sides are cuts across the polygon and not sides of it.
+const whole = new WeakMap<number[], number[][]>(), cuts = new WeakMap<number[], boolean[]>();
+
+/**
+ * The convex pieces of the polygon `c` (itself, alone, when it bends nowhere inwards). A piece
+ * is cut off from a corner: that corner and as many of those after it as still make a convex
+ * outline with nothing else of the polygon in it. Begun at a corner that bends inwards, so
+ * the cut takes that bend away.
+ */
+function pieces(c: number[]): number[][] {
+  return whole.get(c) ?? cutUp(c);
+}
+
+/** Cuts `c` into its pieces and keeps them. Apart from `pieces`, so that asking again allocates nothing. */
+function cutUp(c: number[]): number[][] {
+  const out: number[][] = [];
+  whole.set(c, out);
+  // Which way the outline turns at j, coming from i and going on to k: over 0 is a corner that sticks out.
+  const at = (i: number, j: number, k: number): number => (c[2 * j] - c[2 * i]) * (c[2 * k + 1] - c[2 * j + 1]) - (c[2 * j + 1] - c[2 * i + 1]) * (c[2 * k] - c[2 * j]);
+  let ring = [...Array(c.length / 2).keys()], cut = ring.map(() => false);
+  const piece = (ids: number[], inner: boolean[]): void => {
+    const p: number[] = [];
+    for (const i of ids) p.push(c[2 * i], c[2 * i + 1]);
+    out.push(p);
+    cuts.set(p, inner);
+  };
+  for (;;) {
+    const m = ring.length;
+    let bend = -1;
+    for (let i = 0; i < m && bend < 0; i++) if (at(ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]) < 0) bend = i;
+    if (bend < 0 || m < 4) break;
+    let n = 2, i0 = bend;
+    for (let s = 0; s < m && n < 3; s++) {
+      i0 = (bend + s) % m;
+      const a = ring[i0];
+      for (n = 2; n < m - 1; n++) {
+        const u = ring[(i0 + n - 1) % m], v = ring[(i0 + n) % m];
+        if (!(at(ring[(i0 + n - 2) % m], u, v) > 0 && at(u, v, a) > 0 && at(v, a, ring[(i0 + 1) % m]) > 0)) break;
+        let clear = true;
+        for (let q = 0; q < m && clear; q++) {
+          const p = ring[q];
+          clear = p === a || p === u || p === v || at(a, u, p) < 0 || at(u, v, p) < 0 || at(v, a, p) < 0;
+        }
+        if (!clear) break;
+      }
+    }
+    // An outline that crosses itself has no such piece: what is left goes as it is.
+    if (n < 3) break;
+    const ids: number[] = [], inner: boolean[] = [], left: number[] = [], kept: boolean[] = [];
+    for (let j = 0; j < m; j++) {
+      const k = (i0 + j) % m;
+      if (j < n) { ids.push(ring[k]); inner.push(j === n - 1 || cut[k]); }
+      if (!j || j >= n - 1) { left.push(ring[k]); kept.push(!j || cut[k]); }
+    }
+    piece(ids, inner);
+    ring = left; cut = kept;
+  }
+  if (out.length) piece(ring, cut);
+  else out.push(c);
+  return out;
+}
+
+// The box of an entity as its `rot` turns it: the two axes it lies in, its corners (doubled, from
 // the corner of the box that holds them), and that box.
 let pu = 0, pv = 1;
 const TURNED = [0, 0, 0, 0, 0, 0, 0, 0], HOLD = [0, 0, 0, 0];
 const SC: [number, number] = [0, 0];
+whole.set(TURNED, [TURNED]);
 
 /**
- * Fills the above for a solid whose `poly` says `turned`. False when it stands as its box: no
- * `rot`, or one at 0, or not a solid. A crate that is pushed stays its box as well.
+ * Fills the above for an entity whose `poly` says `turned`. False when it stands as its box: no
+ * `rot`, or one at 0, or (unless `loose`: for overlap, not for blocking) not a solid. A crate
+ * that is pushed stays its box as well.
  */
-function turnedBox(w: World, id: number, zone?: boolean): boolean {
+function turnedBox(w: World, id: number, loose?: boolean): boolean {
   const rot = w.get(id, 'rot');
-  if (!rot || !rot.angle || !(zone || w.has(id, 'solid')) || w.has(id, 'push')) return false;
+  if (!rot || !rot.angle || w.has(id, 'push') || !(loose || w.has(id, 'solid'))) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2;
   pu = (k + 1) % 3; pv = (k + 2) % 3;
   sinCos24(rot.angle as number, SC);
@@ -89,11 +156,107 @@ function turnedBox(w: World, id: number, zone?: boolean): boolean {
   return true;
 }
 
-/** In the index a turned solid has the box that holds it turned, so that what comes near it finds it. */
-function grow(w: World, id: number, r: Block): void {
+// A box as its `quat` turns it: its middle and its sizes (both doubled), and the three ways its
+// sides run (65536 long; OU[3 * j + i] is how far side j goes along axis i).
+const OC = [0, 0, 0], OH = [0, 0, 0], OU = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+/** Fills the above for an entity whose `poly` says `turned` and that has a `quat` that turns it. False as for `turnedBox`. */
+function quatBox(w: World, id: number, loose?: boolean): boolean {
+  const q = w.comps.get('quat')?.get(id);
+  if (!q || !(q.x || q.y || q.z) || w.has(id, 'push') || !(loose || w.has(id, 'solid'))) return false;
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, x = q.x as number, y = q.y as number, z = q.z as number, v = q.w as number;
+  for (let i = 0; i < 3; i++) { OH[i] = b[S[i]] as number; OC[i] = 2 * (p[P[i]] as number) + OH[i]; }
+  // Whatever its length, a quaternion says one turn.
+  const k = 131072 / (x * x + y * y + z * z + v * v);
+  OU[0] = 65536 - Math.round((y * y + z * z) * k); OU[1] = Math.round((x * y + z * v) * k); OU[2] = Math.round((x * z - y * v) * k);
+  OU[3] = Math.round((x * y - z * v) * k); OU[4] = 65536 - Math.round((x * x + z * z) * k); OU[5] = Math.round((y * z + x * v) * k);
+  OU[6] = Math.round((x * z + y * v) * k); OU[7] = Math.round((y * z - x * v) * k); OU[8] = 65536 - Math.round((x * x + y * y) * k);
+  return true;
+}
+
+// What `comes` found for a box that moves: how far (doubled) until it comes into the turned box
+// and until it is out of it again; the way from the turned box to it where it comes in (three from FX);
+// and, of the ways the two overlap as they stand, the one they are least far in on (three from GX),
+// with whether the move does not take them further in on it.
+// Kept in a typed array: a number that is no small integer, put in a variable up here, would be
+// allocated anew every time.
+const SW = new Float64Array(8), ENTER = 0, EXIT = 1, FX = 2, GX = 5;
+let outward = false;
+
+/**
+ * A box (corner at pos[0..2], sizes at size[at..at + 2]) against the turned box `quatBox` filled
+ * in. As it stands when `a` is -1: true when the two overlap. Going along axis `a` the way of
+ * `sg`: true when it comes into the turned box, sooner or later, or is in it. Two boxes are
+ * apart when their shadows on some line are: on one of the three axes, along one of the three
+ * sides of the turned box, or across one of each.
+ */
+function comes(pos: number[], size: number[], at: number, a: number, sg: number): boolean {
+  const px = 2 * pos[0] + size[at] - OC[0], py = 2 * pos[1] + size[at + 1] - OC[1], pz = 2 * pos[2] + size[at + 2] - OC[2];
+  let least = Infinity, enter = -Infinity, exit = Infinity;
+  for (let n = 0; n < 15; n++) {
+    let lx = 0, ly = 0, lz = 0;
+    if (n < 3) { lx = +(n === 0); ly = +(n === 1); lz = +(n === 2); }
+    else if (n < 6) { lx = OU[3 * n - 9]; ly = OU[3 * n - 8]; lz = OU[3 * n - 7]; }
+    else {
+      const i = (n - 6) % 3, j = 3 * Math.floor((n - 6) / 3), ux = OU[j], uy = OU[j + 1], uz = OU[j + 2];
+      if (i === 0) { ly = -uz; lz = uy; } else if (i === 1) { lx = uz; lz = -ux; } else { lx = -uy; ly = ux; }
+    }
+    const ll = lx * lx + ly * ly + lz * lz;
+    // A side that runs along an axis: across the two there is no line.
+    if (ll < 4096 && n > 5) continue;
+    let r = size[at] * Math.abs(lx) + size[at + 1] * Math.abs(ly) + size[at + 2] * Math.abs(lz);
+    for (let j = 0; j < 9; j += 3) r += (OH[j / 3] * Math.abs(OU[j] * lx + OU[j + 1] * ly + OU[j + 2] * lz)) / 65536;
+    const p0 = px * lx + py * ly + pz * lz, deep = r - Math.abs(p0), v = a < 0 ? 0 : sg * (a === 0 ? lx : a === 1 ? ly : lz);
+    if (!v) { if (deep <= 0) return false; }
+    else {
+      const t0 = (-r - p0) / v, t1 = (r - p0) / v;
+      if (Math.min(t0, t1) > enter) { enter = Math.min(t0, t1); SW[FX] = v > 0 ? -lx : lx; SW[FX + 1] = v > 0 ? -ly : ly; SW[FX + 2] = v > 0 ? -lz : lz; }
+      if (Math.max(t0, t1) < exit) exit = Math.max(t0, t1);
+    }
+    if (deep > 0 && (deep * deep) / ll < least) {
+      least = (deep * deep) / ll;
+      SW[GX] = p0 < 0 ? -lx : lx; SW[GX + 1] = p0 < 0 ? -ly : ly; SW[GX + 2] = p0 < 0 ? -lz : lz;
+      outward = p0 * v >= 0;
+    }
+  }
+  SW[ENTER] = enter; SW[EXIT] = exit;
+  return enter < exit;
+}
+
+/** Which other axis the way out of the last stop against a box turned by `quat` leans along most. */
+let leans = 1;
+
+/**
+ * Where a mover's box, going `way` along `a` towards `to`, stops for the turned box `quatBox`
+ * filled in: a unit before the two would touch. One it is already in (it has turned into the
+ * mover) stops it only from going further in on the side it is least far in on, as a box does;
+ * with `lift` it is put back up to where it came in.
+ */
+function stoppedQuat(to: number, way: number, cur: number[], size: number[], a: number, lift?: boolean): number {
+  const from = cur[a], sg = way > 0 ? 1 : -1;
+  if (!comes(cur, size, 0, a, sg) || SW[EXIT] <= 0 || (SW[ENTER] < 0 && outward)) return to;
+  const n = SW[ENTER] < 0 && !lift ? GX : FX, b = (a + 1) % 3, c = (a + 2) % 3;
+  leans = Math.abs(SW[n + b]) >= Math.abs(SW[n + c]) ? b : c;
+  return cutShort(to, way, from, from + sg * (Math.floor(SW[ENTER] / 2) - 1), SW[n + a], SW[n + leans], rootUp(SW[n] * SW[n] + SW[n + 1] * SW[n + 1] + SW[n + 2] * SW[n + 2]), lift);
+}
+
+/**
+ * In the index a turned solid has the box that holds it turned, so that what comes near it finds
+ * it. True when `id` stands turned; `loose` as for `turnedBox`.
+ */
+function grow(w: World, id: number, r: Block, loose?: boolean): boolean {
   const pl = w.comps.get('poly')?.get(id);
-  if (!pl || pl.pts !== 'turned' || !turnedBox(w, id)) return;
+  if (!pl || pl.pts !== 'turned') return false;
+  if (quatBox(w, id, loose)) {
+    for (let i = 0; i < 3; i++) {
+      const e = Math.ceil((OH[0] * Math.abs(OU[i]) + OH[1] * Math.abs(OU[3 + i]) + OH[2] * Math.abs(OU[6 + i])) / 65536) + 1;
+      r[i] = fdiv(OC[i] - e, 2); r[i + 3] = -fdiv(-OC[i] - e, 2) - r[i];
+    }
+    return true;
+  }
+  if (!turnedBox(w, id, loose)) return false;
   r[pu] = HOLD[0]; r[pv] = HOLD[1]; r[pu + 3] = HOLD[2]; r[pv + 3] = HOLD[3];
+  return true;
 }
 
 /** The corners of the `poly` of `id`, with `pu` and `pv` the axes they lie in; undefined when it goes as its box. */
@@ -118,43 +281,64 @@ function within(c: number[], x0: number, y0: number, x1: number, y1: number): bo
   return true;
 }
 
-/** Does the polygon `c` at `at` overlap the box at `bp`? */
-function inside(c: number[], at: Comp, bp: Comp, bb: Comp): boolean {
-  const x0 = 2 * ((bp.x as number) - (at.x as number)), y0 = 2 * ((bp.y as number) - (at.y as number));
-  return within(c, x0, y0, x0 + 2 * (bb.w as number), y0 + 2 * (bb.h as number));
+/** The same for an outline that may bend inwards: does one of its pieces? */
+function touches(c: number[], x0: number, y0: number, x1: number, y1: number): boolean {
+  const ps = pieces(c);
+  for (let i = 0; i < ps.length; i++) if (within(ps[i], x0, y0, x1, y1)) return true;
+  return false;
+}
+
+// The boxes of the two that `meets` is asked about: their own, or the ones that hold them turned.
+const HA: Block = [0, 0, 0, 0, 0, 0, 0], HB: Block = [0, 0, 0, 0, 0, 0, 0];
+
+/** Fills `r` with the box of `id`: its own, or the one that holds it as it stands turned (true then). */
+function hold(w: World, id: number, r: Block): boolean {
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+  for (let i = 0; i < 3; i++) { r[i] = p[P[i]] as number; r[i + 3] = b[S[i]] as number; }
+  return grow(w, id, r, true);
+}
+
+/** Does `id`, which stands turned, overlap the box `r`? (Along the axis `rot` turns it about, `meets` has seen that it does.) */
+function turnedMeets(w: World, id: number, r: Block): boolean {
+  if (quatBox(w, id, true)) return comes(r, r, 3, -1, 0);
+  turnedBox(w, id, true);
+  const x0 = 2 * (r[pu] - HOLD[0]), y0 = 2 * (r[pv] - HOLD[1]);
+  return within(TURNED, x0, y0, x0 + 2 * r[pu + 3], y0 + 2 * r[pv + 3]);
+}
+
+/** Does the polygon whose corners `pts` names, standing at `at`, overlap the box `o`? One that names none is its box. */
+function inside(pts: string, at: Block, o: Block): boolean {
+  const c = corners(pts), x0 = 2 * (o[0] - at[0]), y0 = 2 * (o[1] - at[1]);
+  return !c.length || touches(c, x0, y0, x0 + 2 * o[3], y0 + 2 * o[4]);
 }
 
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` or a `poly`.
- * A circle is met by its centre and reach; a polygon meets the other's box. A box that stands
- * turned (`poly turned` with a `rot`: a zone as well as a solid) is met as it stands, by the
- * other's box as written; of two that stand turned, the first is the one turned.
+ * A circle is met by its centre and reach; a polygon meets the other's box. One with
+ * `poly turned` is met as its `rot` or `quat` turns it, solid or not (a trigger that turns),
+ * against the other's box, or the box that holds the other if that stands turned too.
  */
-function meets(w: World, a: number, b: number): boolean {
-  const ap = w.get(a, 'pos')!, ab = w.get(a, 'box')!, bp = w.get(b, 'pos')!, bb = w.get(b, 'box')!;
-  const apoly = w.get(a, 'poly'), bpoly = w.get(b, 'poly');
-  const t = apoly && apoly.pts === 'turned' && turnedBox(w, a, true) ? a : bpoly && bpoly.pts === 'turned' && turnedBox(w, b, true) ? b : -1;
-  if (t >= 0) {
-    const tp = t === a ? ap : bp, tb = t === a ? ab : bb, op = t === a ? bp : ap, ob = t === a ? bb : ab, k = 3 - pu - pv;
-    const u0 = (op[P[pu]] as number) - HOLD[0], v0 = (op[P[pv]] as number) - HOLD[1], su = ob[S[pu]] as number, sv = ob[S[pv]] as number;
-    // Along the axis it is turned about, and by the box that holds it turned, as boxes; then by its sides.
-    if (!((op[P[k]] as number) < (tp[P[k]] as number) + (tb[S[k]] as number) && (tp[P[k]] as number) < (op[P[k]] as number) + (ob[S[k]] as number))) return false;
-    if (!(u0 < HOLD[2] && u0 + su > 0 && v0 < HOLD[3] && v0 + sv > 0)) return false;
-    return within(TURNED, 2 * u0, 2 * v0, 2 * (u0 + su), 2 * (v0 + sv));
+function meets(w: World, a: number, b: number, near?: boolean): boolean {
+  // `near` false: the caller saw that their own boxes are apart. Only one that stands turned reaches out of its box.
+  if (near === false) {
+    const polys = w.comps.get('poly');
+    if (polys?.get(a)?.pts !== 'turned' && polys?.get(b)?.pts !== 'turned') return false;
   }
-  if (!overlap(ap, ab, bp, bb)) return false;
-  if (apoly) { const c = corners(apoly.pts as string); if (c.length && !inside(c, ap, bp, bb)) return false; }
-  if (bpoly) { const c = corners(bpoly.pts as string); if (c.length && !inside(c, bp, ap, ab)) return false; }
+  const ta = hold(w, a, HA), tb = hold(w, b, HB);
+  for (let i = 0; i < 3; i++) if (!(HA[i] < HB[i] + HB[i + 3] && HA[i] + HA[i + 3] > HB[i])) return false;
+  if ((ta && !turnedMeets(w, a, HB)) || (tb && !turnedMeets(w, b, HA))) return false;
+  const apoly = w.get(a, 'poly'), bpoly = w.get(b, 'poly');
+  if ((apoly && !ta && !inside(apoly.pts as string, HA, HB)) || (bpoly && !tb && !inside(bpoly.pts as string, HB, HA))) return false;
   const ar = w.has(a, 'round'), br = w.has(b, 'round');
   if (!ar && !br) return true;
   let sum = 0;
   for (let i = 0; i < 2; i++) {
-    const ac = 2 * (ap[P[i]] as number) + (ab[S[i]] as number), bc = 2 * (bp[P[i]] as number) + (bb[S[i]] as number);
+    const ac = 2 * HA[i] + HA[i + 3], bc = 2 * HB[i] + HB[i + 3];
     // From the centre of a circle to the other: its centre, or the nearest point of its box.
-    const e = ar && br ? ac - bc : ar ? Math.max(0, 2 * (bp[P[i]] as number) - ac, ac - bc - (bb[S[i]] as number)) : Math.max(0, 2 * (ap[P[i]] as number) - bc, bc - ac - (ab[S[i]] as number));
+    const e = ar && br ? ac - bc : ar ? Math.max(0, 2 * HB[i] - ac, ac - bc - HB[i + 3]) : Math.max(0, 2 * HA[i] - bc, bc - ac - HA[i + 3]);
     sum += e * e;
   }
-  const reach = (ar ? Math.min(ab.w as number, ab.h as number) : 0) + (br ? Math.min(bb.w as number, bb.h as number) : 0);
+  const reach = (ar ? Math.min(HA[3], HA[4]) : 0) + (br ? Math.min(HB[3], HB[4]) : 0);
   return sum < reach * reach;
 }
 
@@ -198,6 +382,10 @@ function stoppedRound(to: number, way: number, cur: number[], size: number[], a:
  * (the side moved out by the radius) or a corner (the half chord, as above). What cannot be
  * had exactly is rounded towards the mover: a stop is never inside the polygon.
  */
+// For the pieces of a polygon that bends inwards: which sides of the piece that stands in the
+// way, and of the piece that moves, are cuts. Nothing is met on a cut, so no way out is taken from one.
+let seam: boolean[] | undefined, mseam: boolean[] | undefined;
+
 function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mr: boolean, c: number[], lift?: boolean): number {
   const b = 1 - a, from = cur[a], oa = 2 * r[a], ob = 2 * r[b], n = c.length;
   // In (along, across) the corners go round the other way when along is y.
@@ -231,7 +419,7 @@ function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: 
     for (let i = 0; i < n; i += 2) {
       const j = (i + 2) % n, pa = oa + c[i + a], pb = ob + c[i + b], qa = oa + c[j + a], qb = ob + c[j + b];
       if (pb > s0 && pb < s1 && pa === lead) { na = -way; nb = 0; nl = 1; break; }
-      if (pb === qb || pa === qa || !(Math.max(pb, qb) > s0 && Math.min(pb, qb) < s1)) continue;
+      if (pb === qb || pa === qa || (seam && seam[i >> 1]) || !(Math.max(pb, qb) > s0 && Math.min(pb, qb) < s1)) continue;
       for (let q = s0; ; q = s1) {
         if (Math.min(pb, qb) <= q && q <= Math.max(pb, qb)) {
           const x = ((qa - pa) * (q - pb)) / (qb - pb);
@@ -252,7 +440,7 @@ function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: 
       if (way > 0 ? h < best : h > best) { best = h; na = h - pa; nb = e; nl = R; }
     }
     // A side that faces the mover: the centre can come no nearer than the radius to its line.
-    if (eb && s * eb * way < 0) {
+    if (eb && s * eb * way < 0 && !(seam && seam[i >> 1])) {
       const len = rootUp(ea * ea + eb * eb), x = (s * R * len + e * ea) / eb;
       const h = pa + (way > 0 ? Math.floor(x) : Math.ceil(x)), line = pa + (e * ea) / eb;
       // Only where the touch is on the side itself, and the centre has not crossed the line.
@@ -326,9 +514,9 @@ function stoppedShapes(to: number, way: number, cur: number[], size: number[], a
       const q = base + c[i + b];
       if (q < lo || q > hi) continue;
       const inward = q === lo ? 1 : q === hi ? -1 : 0;
-      const lead = edge(mc, ma, mb, a, q, up, inward), le = found;
+      const lead = edge(mc, ma, mb, a, q, up, inward), le = mseam && mseam[found >> 1] ? -1 : found;
       const back = edge(oc, oa, ob, a, q, up, inward);
-      const face = edge(oc, oa, ob, a, q, !up, inward), fe = found;
+      const face = edge(oc, oa, ob, a, q, !up, inward), fe = seam && seam[found >> 1] ? -1 : found;
       o0 = Math.min(o0, back, face); o1 = Math.max(o1, back, face);
       const g = up ? face - lead : lead - face;
       if (g >= gap) continue;
@@ -351,7 +539,15 @@ function stoppedShapes(to: number, way: number, cur: number[], size: number[], a
 // where it will be at the end of the tick, a box as a polygon, and the two of a move turned about.
 const C2 = [0, 0], Z2 = [0, 0], CB = [0, 0], CS = [0, 0];
 const R2: Block = [0, 0, 0, 0, 0, 0, 0], MB: Block = [0, 0, 0, 0, 0, 0, 0];
-const BOX = [0, 0, 0, 0, 0, 0, 0, 0];
+const BOX = [0, 0, 0, 0, 0, 0, 0, 0], BOXES = [BOX];
+
+/** Whether the solid `o`, moving or turning, carries the body `id`: what has come up under it then lifts it. */
+function lifts(w: World, id: number, o: number): boolean {
+  const ov = w.get(o, 'vel'), q = w.get(o, 'quat');
+  if (!(ov && (ov.x || ov.y || ov.z)) && !w.get(o, 'rot')?.spin && !(q && (q.sx || q.sy || q.sz))) return false;
+  const ride = w.get(id, 'body')?.ride;
+  return !!ride && w.ids.get(ride as string) === o;
+}
 
 /**
  * Where the mover `id`, going `way` along `a` towards `to`, stops for `r`: by the outlines the
@@ -361,7 +557,15 @@ const BOX = [0, 0, 0, 0, 0, 0, 0, 0];
  */
 function stop(id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
   const w = now.w, o = r[6], rounds = w.comps.get('round'), polys = w.comps.get('poly');
-  const oc = o >= 0 && polys ? outline(w, o, polys.get(o)) : undefined;
+  const op = o >= 0 && polys ? polys.get(o) : undefined;
+  // A box turned any way is met by the mover's box, whatever outline that has.
+  if (op && op.pts === 'turned' && quatBox(w, o)) {
+    OC[a] += back;
+    const t = stoppedQuat(to, way, cur, size, a, a === 1 && way > 0 && lifts(w, id, o));
+    if (t !== to) { bent = N[1] !== 0; across = leans; }
+    return t;
+  }
+  const oc = outline(w, o, op);
   const u = oc ? pu : 0, v = oc ? pv : 1, flat = u === 0 && v === 1;
   const mr = flat && !!rounds && rounds.has(id) && !w.has(id, 'solid'), rr = !oc && o >= 0 && !!rounds && rounds.has(o);
   const mp = flat && !mr && polys ? polys.get(id) : undefined;
@@ -372,18 +576,10 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
     // A solid that moves has moved already (sim.ts): what lands on it lands where it now is,
     // and what it carries stays where it stood on it. A polygon that has come up under the
     // body it carries, moving or turning, lifts it.
-    const rb = r;
-    let lift = false;
-    if (oc && a === 1 && way > 0) {
-      const ov = w.get(o, 'vel');
-      if ((ov && (ov.x || ov.y || ov.z)) || w.get(o, 'rot')?.spin) {
-        const ride = w.get(id, 'body')?.ride;
-        lift = !!ride && w.ids.get(ride as string) === o;
-      }
-    }
+    const rb = r, lift = !!oc && a === 1 && way > 0 && lifts(w, id, o);
     if (a !== u && a !== v) {
-      if (oc && !within(oc, 2 * (cur[u] - rb[u]), 2 * (cur[v] - rb[v]), 2 * (cur[u] + size[u] - rb[u]), 2 * (cur[v] + size[v] - rb[v]))) return to;
-      if (mc && !within(mc, 2 * (rb[u] - cur[u]), 2 * (rb[v] - cur[v]), 2 * (rb[u] + rb[u + 3] - cur[u]), 2 * (rb[v] + rb[v + 3] - cur[v]))) return to;
+      if (oc && !touches(oc, 2 * (cur[u] - rb[u]), 2 * (cur[v] - rb[v]), 2 * (cur[u] + size[u] - rb[u]), 2 * (cur[v] + size[v] - rb[v]))) return to;
+      if (mc && !touches(mc, 2 * (rb[u] - cur[u]), 2 * (rb[v] - cur[v]), 2 * (rb[u] + rb[u + 3] - cur[u]), 2 * (rb[v] + rb[v + 3] - cur[v]))) return to;
       t = stopped(to, way, cur, size, a, rb);
     } else {
       const ai = a === u ? 0 : 1;
@@ -393,16 +589,26 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
         R2[0] = rb[u]; R2[1] = rb[v]; R2[3] = rb[u + 3]; R2[4] = rb[v + 3]; R2[6] = o;
         c2 = C2; s2 = Z2; r2 = R2;
       }
+      // An outline that bends inwards is met piece by piece: the stop is the nearest that any of them makes.
+      const ops = oc ? pieces(oc) : BOXES, mps = mc ? pieces(mc) : BOXES;
+      t = to;
       if (mc && rr) {
         // The circle as the mover, the other way: how far it could go is how far this one can.
         CB[0] = r2[0]; CB[1] = r2[1]; CS[0] = r2[3]; CS[1] = r2[4]; MB[0] = c2[0]; MB[1] = c2[1];
-        t = cur[a] - (stoppedPoly(r2[ai] - (to - cur[a]), -way, CB, CS, ai, MB, true, mc) - r2[ai]);
+        for (let m = 0; m < mps.length; m++) {
+          seam = cuts.get(mps[m]);
+          t = cur[a] - (stoppedPoly(r2[ai] - (t - cur[a]), -way, CB, CS, ai, MB, true, mps[m]) - r2[ai]);
+        }
       } else if (mc) {
-        let against = oc;
-        if (!against) { BOX[2] = BOX[4] = 2 * r2[3]; BOX[5] = BOX[7] = 2 * r2[4]; against = BOX; }
-        t = stoppedShapes(to, way, c2, s2, ai, r2, mc, against, lift);
-      } else if (oc) t = stoppedPoly(to, way, c2, s2, ai, r2, mr, oc, lift);
-      else t = stoppedRound(to, way, c2, s2, ai, r2, mr, rr);
+        if (!oc) { BOX[2] = BOX[4] = 2 * r2[3]; BOX[5] = BOX[7] = 2 * r2[4]; }
+        for (let m = 0; m < mps.length; m++) for (let n = 0; n < ops.length; n++) {
+          mseam = cuts.get(mps[m]); seam = cuts.get(ops[n]);
+          t = stoppedShapes(t, way, c2, s2, ai, r2, mps[m], ops[n], lift);
+        }
+      } else if (oc) for (let n = 0; n < ops.length; n++) {
+        seam = cuts.get(ops[n]);
+        t = stoppedPoly(t, way, c2, s2, ai, r2, mr, ops[n], lift);
+      } else t = stoppedRound(to, way, c2, s2, ai, r2, mr, rr);
       if (t !== to) { bent = true; across = a === u ? v : u; }
       return t;
     }
@@ -438,8 +644,10 @@ function turn(id: number, v: Comp, a: number, bn: Comp | undefined, rest: number
 function slide(id: number, cur: number[], size: number[], a: number, to: number, free: number): number {
   if (!live) return to;
   live = false;
-  const w = now.w, b = keptAcross, g = [w.gx, w.gy, w.gz];
-  if (!KEPT[0] || !KEPT[1] || !w.has(id, 'ctrl') || (w.has(id, 'body') && (g[a] || g[b]))) return to;
+  const w = now.w, b = keptAcross;
+  // Gravity along `a` or `b` (spelt out: a list or a function made here would be allocated every time).
+  const pulled = (a !== 0 && b !== 0 ? 0 : w.gx) || (a !== 1 && b !== 1 ? 0 : w.gy) || (a !== 2 && b !== 2 ? 0 : w.gz);
+  if (!KEPT[0] || !KEPT[1] || !w.has(id, 'ctrl') || (w.has(id, 'body') && pulled)) return to;
   const left = free - to, k = (left * KEPT[0]) / (KEPT[2] * KEPT[2]);
   const sb = Math.trunc(-k * KEPT[1]) | 0, sa = Math.trunc(left - k * KEPT[0]) | 0;
   cur[a] = to;
@@ -459,77 +667,88 @@ function mesh(w: World, id: number, asked: Set<string>, to: { addMesh(name: stri
   const bw = b.w as number, bh = b.h as number, name = `${disc ? 'round' : pl!.pts} ${bw} ${bh}`;
   if (asked.has(name)) return name;
   asked.add(name);
-  const at: number[] = [];
-  if (disc) for (let i = 0; i < 32; i++) at.push(bw + Math.min(bw, bh) * Math.cos((i * Math.PI) / 16), bh + Math.min(bw, bh) * Math.sin((i * Math.PI) / 16));
-  else at.push(...c);
-  const n = at.length / 2, out: string[] = [];
-  // OBJ has y up: the corners are written with y from the bottom of the box.
-  for (let z = 0; z < 2; z++) for (let i = 0; i < n; i++) out.push(`v ${at[2 * i]} ${2 * bh - at[2 * i + 1]} ${z}`);
-  out.push(`v 0 0 0`, `v ${2 * bw} ${2 * bh} 1`);
-  const ring = [...Array(n).keys()];
-  out.push(`f ${ring.map((i) => i + 1).join(' ')}`, `f ${ring.map((i) => 2 * n - i).join(' ')}`);
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; out.push(`f ${j + 1} ${i + 1} ${i + 1 + n} ${j + 1 + n}`); }
+  const rim: number[] = [];
+  if (disc) for (let i = 0; i < 32; i++) rim.push(bw + Math.min(bw, bh) * Math.cos((i * Math.PI) / 16), bh + Math.min(bw, bh) * Math.sin((i * Math.PI) / 16));
+  // A polygon that bends inwards is a prism for each of its pieces, with no wall where it was cut.
+  const out: string[] = [], faces: string[] = [];
+  let base = 0;
+  for (const at of disc ? [rim] : pieces(c)) {
+    const n = at.length / 2, inner = cuts.get(at);
+    // OBJ has y up: the corners are written with y from the bottom of the box.
+    for (let z = 0; z < 2; z++) for (let i = 0; i < n; i++) out.push(`v ${at[2 * i]} ${2 * bh - at[2 * i + 1]} ${z}`);
+    const ring = [...Array(n).keys()];
+    faces.push(`f ${ring.map((i) => base + i + 1).join(' ')}`, `f ${ring.map((i) => base + 2 * n - i).join(' ')}`);
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (!inner?.[i]) faces.push(`f ${base + j + 1} ${base + i + 1} ${base + i + 1 + n} ${base + j + 1 + n}`); }
+    base += 2 * n;
+  }
+  out.push(`v 0 0 0`, `v ${2 * bw} ${2 * bh} 1`, ...faces);
   to.addMesh(name, out.join('\n'));
   return name;
 }
 
-// The solids with an outline that move, lowest id first, as of the tick and world they were listed for.
-const MOVED: number[] = [], AHEAD = [0, 0, 0], AT: Block = [0, 0, 0, 0, 0, 0, 0];
-let listed: World | undefined, listedAt = -1;
-const OUTLINES = ['poly', 'round'];
+// The box of a solid that moved this tick, for `pushed`, and how far back along the axis asked
+// about (doubled) a box turned by `quat` is to be taken: that one is not placed by the box handed over.
+const PB: Block = [0, 0, 0, 0, 0, 0, 0];
+let back = 0;
 
 /**
- * Before a mover goes. What it rides, when that is a solid that stands turned and spins about the
- * axis gravity pulls along (a turntable), takes it round with it: `d` gets this tick's share of
- * the turn about the middle of the thing. And what a moving outline (`poly`, `round`) came into
- * this tick goes ahead of it, as far as there is room: from where the mover would be had it
- * gone along with the solid, back to where it is, it stops at the outline. What rides the solid
- * is carried by it, not pushed.
+ * What a moving solid that is not a plain box came into this tick goes ahead of it, as far as
+ * there is room: the mover `id` (at `cur`, moved here), for each of the `n` solids in `ids`
+ * but the one it stands on (`ride`: that one carries it). How far it is in is asked the other
+ * way about: the solid put back where it was, and the mover gone as far towards it as the
+ * solid has come. Where that would have stopped it is where the solid has pushed it from.
  */
-function shift(id: number, cur: number[], size: number[], d: number[]): void {
-  const w = now.w, k = w.tick % w.hz, ride = w.get(id, 'body')?.ride, on = ride ? w.ids.get(ride as string) : undefined;
-  const rot = on === undefined ? undefined : w.get(on, 'rot');
-  if (rot && rot.spin && rot.axis === 'y' && w.gy && w.has(on!, 'solid') && w.get(on!, 'poly')?.pts === 'turned') {
-    const p = w.get(on!, 'pos')!, b = w.get(on!, 'box')!;
-    sinCos24(tickShare(rot.spin as number, k, w.hz), SC);
-    // From the middle of the thing to the middle of the rider, doubled so both are whole numbers; z then x, as it is turned.
-    const ru = 2 * cur[2] + size[2] - 2 * (p.z as number) - (b.d as number), rv = 2 * cur[0] + size[0] - 2 * (p.x as number) - (b.w as number);
-    d[2] += Math.round((ru * SC[1] - rv * SC[0]) / 16777216 - ru) >> 1;
-    d[0] += Math.round((ru * SC[0] + rv * SC[1]) / 16777216 - rv) >> 1;
-  }
-  if (listed !== w || listedAt !== w.tick) {
-    listed = w; listedAt = w.tick;
-    let n = 0;
-    for (const name of OUTLINES) for (const sid of w.comps.get(name)?.keys() ?? []) {
-      const v = w.get(sid, 'vel');
-      if (!v || !(v.x || v.y || v.z) || !w.has(sid, 'solid') || !w.has(sid, 'box') || w.has(sid, 'push') || (n && MOVED.lastIndexOf(sid, n - 1) >= 0)) continue;
-      let i = n++;
-      for (; i > 0 && MOVED[i - 1] > sid; i--) MOVED[i] = MOVED[i - 1];
-      MOVED[i] = sid;
-    }
-    MOVED.length = n;
-  }
-  for (let m = 0; m < MOVED.length; m++) {
-    const sid = MOVED[m];
-    if (sid === id || sid === on) continue;
-    const sp = w.get(sid, 'pos')!, sb = w.get(sid, 'box')!, sv = w.get(sid, 'vel')!, r = AT;
-    for (let a = 0; a < 3; a++) { r[a] = sp[P[a]] as number; r[a + 3] = sb[S[a]] as number; }
-    r[6] = sid;
-    grow(w, sid, r);
+function pushed(id: number, cur: number[], size: number[], ids: number[], n: number, ride: string | undefined, k: number): void {
+  const w = now.w;
+  for (let m = 0; m < n; m++) {
+    const s = ids[m], v = w.get(s, 'vel')!;
+    if (w.names[s] === ride) continue;
+    hold(w, s, PB);
+    PB[6] = s;
     for (let a = 0; a < 3; a++) {
-      const by = sv[P[a]] ? tickShare(sv[P[a]] as number, k, w.hz) : 0;
-      if (!by || !(cur[0] < r[0] + r[3] && r[0] < cur[0] + size[0] && cur[1] < r[1] + r[4] && r[1] < cur[1] + size[1] && cur[2] < r[2] + r[5] && r[2] < cur[2] + size[2])) continue;
-      AHEAD[0] = cur[0]; AHEAD[1] = cur[1]; AHEAD[2] = cur[2]; AHEAD[a] = cur[a] + by;
-      const t = stop(id, cur[a], -by, AHEAD, size, a, r);
-      if (by > 0 ? t > cur[a] : t < cur[a]) cur[a] = reach(id, cur, size, a, t, by);
+      const by = v[P[a]] ? tickShare(v[P[a]] as number, k, w.hz) : 0, far = Math.abs(by);
+      if (!by || !(cur[0] < PB[0] + PB[3] + far && PB[0] - far < cur[0] + size[0] && cur[1] < PB[1] + PB[4] + far && PB[1] - far < cur[1] + size[1] && cur[2] < PB[2] + PB[5] + far && PB[2] - far < cur[2] + size[2])) continue;
+      PB[a] -= by; back = -2 * by;
+      const deep = stop(id, cur[a] - by, -by, cur, size, a, PB) + by - cur[a];
+      PB[a] += by; back = 0;
+      if (deep * by > 0) cur[a] = reach(id, cur, size, a, cur[a] + deep, deep);
     }
   }
 }
 
+const SPUN = [0, 0, 0];
+
+/**
+ * A body that stands on a solid with `poly turned` that spins goes round with it: its feet, by
+ * the turn the solid made at the end of the last tick, about the middle of the solid's box.
+ * Sideways that is added to its own move (`d`); up or down it is taken there first.
+ */
+function carry(o: number, id: number, cur: number[], size: number[], d: number[]): void {
+  const w = now.w, q = w.get(o, 'quat'), rot = w.get(o, 'rot'), hz = w.hz, k = (w.tick + hz - 1) % hz;
+  if (!w.tick || w.get(o, 'poly')?.pts !== 'turned') return;
+  SPUN[0] = SPUN[1] = SPUN[2] = 0;
+  if (q) { SPUN[0] = tickShare(q.sx as number, k, hz); SPUN[1] = tickShare(q.sy as number, k, hz); SPUN[2] = tickShare(q.sz as number, k, hz); }
+  else if (rot && rot.spin) SPUN[rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2] = tickShare(rot.spin as number, k, hz);
+  const angle = isqrt(SPUN[0] * SPUN[0] + SPUN[1] * SPUN[1] + SPUN[2] * SPUN[2]);
+  if (!angle) return;
+  sinCos24(angle, SC);
+  const p = w.get(o, 'pos')!, b = w.get(o, 'box')!, sn = SC[0] / 16777216, cs = SC[1] / 16777216;
+  const ux = SPUN[0] / angle, uy = SPUN[1] / angle, uz = SPUN[2] / angle;
+  // From the middle of the solid to the middle of the body's feet, doubled.
+  const rx = 2 * cur[0] + size[0] - 2 * (p.x as number) - (b.w as number), ry = 2 * cur[1] + (w.gy < 0 ? 0 : 2 * size[1]) - 2 * (p.y as number) - (b.h as number), rz = 2 * cur[2] + size[2] - 2 * (p.z as number) - (b.d as number);
+  const along = (ux * rx + uy * ry + uz * rz) * (1 - cs);
+  const dy = Math.round((ry * cs + (uz * rx - ux * rz) * sn + uy * along - ry) / 2);
+  d[0] += Math.round((rx * cs + (uy * rz - uz * ry) * sn + ux * along - rx) / 2);
+  d[2] += Math.round((rz * cs + (ux * ry - uy * rx) * sn + uz * along - rz) / 2);
+  if (dy) cur[1] = reach(id, cur, size, 1, cur[1] + dy, dy);
+}
+
 round.meets = meets;
-round.shift = shift;
 round.stop = stop;
 round.turn = turn;
 round.slide = slide;
 round.grow = grow;
 round.mesh = mesh;
+round.pushed = pushed;
+round.carry = carry;
+round.parts = (pts: string): number[][] => pieces(corners(pts));
