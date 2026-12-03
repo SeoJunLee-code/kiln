@@ -64,12 +64,12 @@ defineComponent('impulse', 'on a rigid: one shove (mass x speed), then removed. 
 defineComponent('force', 'on a rigid: a push every tick; ox oy oz as for impulse', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('drive', 'on a rigid: the keys push it (a ball that is rolled, not placed). power: the force. plane=xz: up/down along z; xy: along y. top: no push beyond this speed (0: none). Pair with rigid damp= so it slows by itself',
   [f('power', 'fx'), f('plane', 'str', 'xz'), f('top', 'fx', 0), f('player', 'int', 1)], 'physics', ['physics', 'standard']);
-defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless',
-  [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55)], '3d');
+defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset is swung round it (90: from +z to +x); the arrow keys go by it (up: away from the camera). drag=1: a pointer drag swings it too. wall=1: comes closer rather than go behind a solid',
+  [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
 defineComponent('light', '3D: point light at the middle of the entity, reaching range units. WebGPU; the 32 nearest the view',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
-defineComponent('sky', '3D view: the color behind everything, which the distance fades to. light: how bright the day is (0.2: night, where lights show)',
-  [f('color', 'str', '#14161a'), f('light', 'fx', 65536)], '3d');
+defineComponent('sky', '3D view: the color behind everything, which the distance fades to. light: how bright the day is (0.2: night, where lights show). fog: how far the fade reaches (12: thick mist)',
+  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536)], '3d');
 defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip to idle standing, run moving, jump in the air (a body off the ground)',

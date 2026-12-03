@@ -2,7 +2,7 @@
 // sun. No dependencies. The simulation's y axis points down; it is flipped here so that
 // "up" looks up.
 
-import { cube, lookAt, mul, norm, ortho, parseObj, perspective, sub, SHADOW_SIZE, SUN } from './mesh.ts';
+import { cube, fit, frameOf, parseObj, SHADOW_SIZE } from './mesh.ts';
 import type { Box3, Renderer3 } from './mesh.ts';
 
 export { parseObj } from './mesh.ts';
@@ -38,7 +38,7 @@ in vec3 v_normal;
 in vec3 v_world;
 in vec4 v_shadow;
 uniform vec3 u_color;
-uniform vec3 u_eye;
+uniform vec4 u_eye;
 uniform vec3 u_sun;
 uniform vec4 u_sky;
 uniform sampler2DShadow u_map;
@@ -58,7 +58,7 @@ void main() {
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
   vec3 c = u_color * (0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
-  float fog = clamp(distance(v_world, u_eye) / 60.0, 0.0, 0.6);
+  float fog = clamp(distance(v_world, u_eye.xyz) / u_eye.w, 0.0, 0.6);
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
 
@@ -120,7 +120,6 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
   gl.readBuffer(gl.NONE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const sun = norm(SUN);
   const boxesPass = (prog: WebGLProgram, boxes: Box3[], color: boolean): void => {
     const uOff = gl.getUniformLocation(prog, 'u_off'), uSize = gl.getUniformLocation(prog, 'u_size');
     const uColor = color ? gl.getUniformLocation(prog, 'u_color') : null;
@@ -141,15 +140,9 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       if (data.length) meshes.set(name, upload(data));
     },
     draw(boxes, eye, target, fovDeg, _, sky) {
-      const dpr = window.devicePixelRatio || 1;
-      const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      const [w, h] = fit(canvas), [e, sun, lightVp, vp] = frameOf(eye, target, fovDeg, w / h);
+      const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(main, name);
       gl.enable(gl.DEPTH_TEST);
-
-      // The sun's box: centred on what the camera looks at, wide enough for the area around it.
-      const t = [target[0], -target[1], target[2]], e = [eye[0], -eye[1], eye[2]];
-      const reach = Math.max(14, Math.hypot(...sub(e, t)) * 1.6);
-      const lightVp = mul(ortho(reach, 0.1, reach * 4), lookAt([t[0] + sun[0] * reach * 2, t[1] + sun[1] * reach * 2, t[2] + sun[2] * reach * 2], t));
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
@@ -163,14 +156,14 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.clearColor(sky[0], sky[1], sky[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(main);
-      gl.uniformMatrix4fv(gl.getUniformLocation(main, 'u_vp'), false, mul(perspective(fovDeg, w / Math.max(h, 1), 0.1, 200), lookAt(e, t)));
-      gl.uniformMatrix4fv(gl.getUniformLocation(main, 'u_light'), false, lightVp);
-      gl.uniform3fv(gl.getUniformLocation(main, 'u_eye'), e);
-      gl.uniform3fv(gl.getUniformLocation(main, 'u_sun'), sun);
-      gl.uniform4fv(gl.getUniformLocation(main, 'u_sky'), sky);
+      gl.uniformMatrix4fv(at('u_vp'), false, vp);
+      gl.uniformMatrix4fv(at('u_light'), false, lightVp);
+      gl.uniform4fv(at('u_eye'), e);
+      gl.uniform3fv(at('u_sun'), sun);
+      gl.uniform4fv(at('u_sky'), sky);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
-      gl.uniform1i(gl.getUniformLocation(main, 'u_map'), 0);
+      gl.uniform1i(at('u_map'), 0);
       boxesPass(main, boxes, true);
     },
   };
