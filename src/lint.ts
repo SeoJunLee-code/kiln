@@ -63,7 +63,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (name == null) return;
     // An entity named as a prefab is not made from it: only `like` (or a tiles spawn) gives it the prefab's components.
     const twin = scene.took?.some((t) => t[0] === id && t[1] === name) ? undefined : scene.prefabs?.get(name);
-    if (twin) warn('K342', `'${name}' has the name of prefab '${name}' but is not like it, so it has none of the prefab's components`, `add 'like ${name}' under entity '${name}'`);
+    if (twin) warn('K343', `'${name}' has the name of prefab '${name}' but is not like it, so it has none of the prefab's components`, `add 'like ${name}' under entity '${name}'`);
     for (const [comp, needs] of Object.entries(NEEDS)) {
       if (!w.has(id, comp)) continue;
       // A pinned entity has its place on the screen instead of pos.
@@ -225,8 +225,8 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (scene.took!.some((t) => t[1] === p) || w.ids.has(p)) continue;
     // A spawn table may name it and no row have its character: the table is gone once read, the text has it.
     const ch = new RegExp(`\\sspawn=(?:\\S*,)?(\\S):${p}(?=[,\\s]|$)`).exec(text)?.[1];
-    if (ch) warn('K342', `prefab '${p}' is spawned by '${ch}' in a tiles spawn table, but no row has '${ch}', so it makes nothing`, `put '${ch}' in a row where one should stand`);
-    else warn('K342', `prefab '${p}' is used by no tiles spawn and no like, so it makes nothing`, `spawn it from a tiles line (spawn=CHAR:${p}), or add 'like ${p}' under an entity`);
+    if (ch) warn('K343', `prefab '${p}' is spawned by '${ch}' in a tiles spawn table, but no row has '${ch}', so it makes nothing`, `put '${ch}' in a row where one should stand`);
+    else warn('K343', `prefab '${p}' is used by no tiles spawn and no like, so it makes nothing`, `spawn it from a tiles line (spawn=CHAR:${p}), or add 'like ${p}' under an entity`);
   }
   // A comment that starts where a component's first text value would go was probably meant
   // as the value: `sprite # red` has no glyph. (A tiles line keeps its '#', see parseScene.)
