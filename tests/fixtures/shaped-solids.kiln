@@ -1,0 +1,58 @@
+# For tests/alloc.test.ts: shaped solids that move, push, carry and turn, for ever. Under gravity in 3D.
+# A wedge and a boulder pace in step, 3 apart, and shove the rock between them to and fro; a table
+# turned by quat spins with a rider on it; a blade turned by rot spins
+# through a trigger's reach, round a post the hero stands by.
+world hz=60 gravity=0,30,0
+
+entity floor
+  pos -10 1 -10
+  box 40 1 40
+  solid
+
+entity wedge
+  pos 0 -0.6 0
+  box 2 1.6 1
+  poly 0,0,2,1,0,1.6
+  solid
+  vel
+  pace x 0 4 2
+
+entity boulder
+  pos 5 -0.6 0
+  box 1.6 1.6 1
+  round
+  solid
+  vel
+  pace x 5 9 2
+
+entity rock
+  pos 4 0.2 0.2
+  box 0.6 0.8 0.6
+  vel
+  body
+
+entity table
+  pos 0 -0.5 5
+  box 6 0.5 6
+  solid
+  quat 0 0 0 1 sy=40
+  poly turned
+
+entity rider
+  pos 3.8 -1.5 7.6
+  box 0.6 1 0.6
+  vel
+  body
+
+entity blade
+  pos 0 -1 12
+  box 4 0.3 0.3
+  rot 0 spin=60 axis=y
+  poly turned
+  trigger hero brushed
+
+entity hero
+  pos 1.5 0 13.5
+  box 0.6 1 0.6
+  vel
+  body

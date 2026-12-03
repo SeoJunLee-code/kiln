@@ -31,8 +31,8 @@ export interface BodyDesc {
   /** Full continuous collision detection for a fast dynamic body. */
   ccd?: boolean;
   /**
-   * Instead of `shape`: convex pieces that together are the body, each a list of points
-   * (x, y, z from `at`, one after another) whose hull is the piece.
+   * Instead of `shape`: the body is these pieces together, each the hull of its points
+   * (x, y, z from the centre, one after another). A polygon through the depth of its box.
    */
   hull?: number[][];
 }
@@ -62,11 +62,8 @@ export interface BackendWorld {
   removeJoint(key: number): void;
   /** Limits (none when min >= max) and a motor (none when power is 0) of a hinge or slider; hinges in radians. */
   driveJoint(key: number, min: number, max: number, motor: number, power: number): void;
-  /**
-   * Where a kinematic body's centre should be after the next step. `put`: it is set down there, not moved there (it carries no speed into the step).
-   * `rot`: how it should stand turned by then (a quaternion); left out, as it stands.
-   */
-  moveKinematic(key: number, at: number[], put?: boolean, rot?: number[]): void;
+  /** Where a kinematic body's centre should be after the next step. `put`: it is set down there, not moved there (it carries no speed into the step). */
+  moveKinematic(key: number, at: number[], put?: boolean): void;
   /**
    * How far an unturned box (half sizes, centre `at`) can go along the unit vector `dir`, up
    * to `max`, before it touches a dynamic body, and which body; null when nothing is in the way.

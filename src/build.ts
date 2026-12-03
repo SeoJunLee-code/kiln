@@ -46,6 +46,14 @@ const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
 const LAZY = /(import\(')(\.\.?\/[^']+)\.ts'/g;
 // What a component is for, said in world.ts for `guide`: a running game never reads it.
 const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
+// What only `play` runs (its panel and the changes made from it), marked in the engine source
+// by /*play*/ ... /*/play*/. A built game never has the panel, so it does not carry these.
+const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
+const unplay = (rel: string, js: string): string => {
+  const out = js.replace(PLAY, '');
+  if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
+  return out;
+};
 const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'");
 
 /**
@@ -136,7 +144,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const todo = ['web/player.ts'], seen = new Set(todo);
   while (todo.length) {
     const rel = todo.pop()!;
-    const js = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8'));
+    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')));
     for (const m of [...js.matchAll(IMPORT), ...js.matchAll(LAZY)]) {
       const dep = posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
       if (seen.has(dep) || (dep in PARTS && !parts.has(PARTS[dep]))) continue;

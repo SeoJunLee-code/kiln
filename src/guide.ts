@@ -12,36 +12,37 @@ export const TOPICS: Record<string, { about: string; text: string }> = {
     about: 'slopes, circles, bouncing and rolling',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):
   round                  the circle inside the box; give it a square box
-  poly 0,2,4,0,4,2       corners x,y from pos in order round, in the box, no spaces; may bend in
+  poly 0,2,4,0,4,2       a polygon: corners x,y from pos, inside the box, no spaces
 entity ramp              a slope up to the right, 4 across and 2 high
   pos 4 6
   box 4 2
   poly 0,2,4,0,4,2
   solid
-A poly is the outline of whatever has it: a solid, a trigger, a mover (vel), a crate (push).
-A solid poly that moves (pace) carries the body that stands on it; body ride names it.
-poly turned: the box as its rot or quat turns it, any way round; for movers on a solid
-(not a pushed crate), for triggers on anything. In 3D rot 20 axis=x is a ramp along z.
-Walking a slope: body step=0.25 climbs slopes and ledges up to that much a tick, and on
-the way down stays on the ground (grounded stays 1).
+A poly is the outline of whatever has it: a solid, a trigger, a mover (vel), a crate (push),
+a rigid body. It may bend inwards (an L, a U).
+A solid of any outline that moves pushes what is in its way and carries what stands on
+it (body ride names it).
+poly turned: a solid or a trigger is met as its rot or quat turns it. In 3D rot 20 axis=x
+makes a ramp along z, axis=y a slanted wall. One that spins carries its rider round.
+Walking a slope: body step=0.25 climbs slopes and ledges that rise up to that much in a
+tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
 Without step a slope stops a body like a wall. Where gravity does not pull along it, a mover
 the keys walk (ctrl) goes on along a slanted wall; something round, round a corner too.
 bounce 0.7 gives a mover back 0.7 of its speed off whatever stops it; bounce alone, all of it.
 A box comes back along the axis it hit. Something round leaves at the true angle of the
 corner, circle or slope it met. Under gravity it stays down once it lands slower than two
-ticks of gravity. round + bounce 0 rolls: off corners and circles, and down a slope,
-faster every tick; friction 6 takes 6 a second off it, to rest where that is enough.
-A rigid body bounces and is slowed by its own rigid bounce= friction= (guide physics);
-with a poly it is that polygon as a prism. check: K338 a poly that crosses itself, leaves
-its box, or (turned) does nothing; K339 bounce or friction on a rigid, a poly on a rigid
-ball etc.; K340 a body without step at a slope. The 3D view draws round as a disc and a
-poly as a prism, through the box.`,
+ticks of gravity would make it. round + bounce 0 rolls: off corners and circles, and down a
+slope, faster every tick; friction 6 takes 6 a second off it, to rest where that is enough.
+A rigid body has its own rigid bounce= friction= (guide physics).
+check warns of a poly with no inside or out of its box (K338), of bounce or friction
+on a rigid (K339), and of a body without step at a slope (K340). The 3D view
+draws round as a disc through the box and a poly as a prism.`,
   },
   physics: {
     about: 'bodies that fall, tumble, collide',
     text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size; the last three stand along
-y with radius w/2). solid entities and tiles are fixed colliders. Movers (pos+vel+box, such as the ctrl
+y with radius w/2), or its poly. solid entities and tiles are fixed colliders. Movers (pos+vel+box, such as the ctrl
 character) stop at a body, shove it by their weight, and can stand and ride on it.
 A body that hits a mover moves it a little, more the heavier the body (a mover weighs its
 box's volume); one that a force keeps pushing takes the mover along, never through a solid.
@@ -49,12 +50,12 @@ pos, vel, quat of a rigid show the backend's, rounded. A script moves a body
 by writing them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz
 its spin. What it does not write stays exact. Or add a push:
 w.add(id, 'impulse', { x, y, z }), through the centre of mass; with ox oy oz it lands that
-far off the centre, turning it too. 3D only.
+far from the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (a ball
 that comes to rest by itself); 0, the default, never slows in the air. ccd=1 for bullets.
 A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
-roll on it as drawn, movers too with poly turned (check warns). A poly is a prism here.
+roll on it as drawn; movers only with poly turned (check warns).
 A physics scene saved as text mid-run does not continue exactly: rerun it.
 Joints (hinge, slider, rope, spring, weld): guide joints.`,
   },
@@ -104,7 +105,8 @@ state from a cheating peer; solve only presses for player 1.`,
   },
   view: {
     about: 'turning, animation, cameras, labels',
-    text: `None of these change collision, triggers or solve: they see the unturned box.
+    text: `None of these change collision, triggers or solve: they see the unturned box
+(but for rot with poly turned: guide shapes).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
 Animation (2D): draw the frames in one image, side by side, all the same size and looking
 right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
@@ -123,7 +125,8 @@ that event still bursts.`,
     text: `A scene is drawn in 3D when an entity has eye: the camera keeps that offset from it and
 looks at it. None of this changes collision, triggers or solve. Check the picture with look.
 sprite mesh=NAME.obj (or .gltf, .glb beside the scene) draws the box as that model, fitted
-to it. rot 20 axis=x|y|z turns what is drawn; quat is the turn of a rigid body (guide physics).
+to it. rot 20 axis=x|y|z turns what is drawn; quat is the turn of a rigid body (guide physics),
+and with poly turned of what movers and triggers meet (guide shapes).
 The day lights everything. Dusk or night lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   the colour behind everything and how bright the day is
 and a light on what glows (a torch, a gem): light color=orange range=6. Lamps are drawn

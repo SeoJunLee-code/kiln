@@ -1,489 +1,223 @@
-// Outlines that bend inwards and boxes that stand turned any way: a `poly` cut into triangles
-// (a cup, a V, an L that moves or is pushed), a solid turned by `quat` with `poly turned`
-// (the same as `rot` where both can say it, and about two axes at once where only quat can),
-// triggers that meet a box as it stands turned, and rigid bodies that are a `poly` or meet one,
-// against the rapier backend. The numbers are worked by hand in the comments. A stop is rounded
-// towards the mover, so it is checked from that side; the tolerances say how much rounding,
-// or the backend's own way of resting, is allowed. Every new kind of scene gives the same hash
-// twice, after other scenes and when stepped in turn with them.
+// `poly turned` since 2026-12-03: what stands turned by `quat` is met as turned as well as what
+// `rot` turns; a trigger that stands turned reaches out of its box; a moving solid that is not a
+// plain box pushes what is ahead of it; and a solid that spins carries what stands on it round.
+// The numbers are worked by hand in the comments (or by a float check written here, apart from
+// the engine's whole-number sums); stops are rounded towards the mover, so those are checked
+// from the right side.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { command } from '../src/commands.ts';
-import { gap } from '../src/expect.ts';
+import { test } from 'node:test';
 import { fmtFx } from '../src/fx.ts';
-import { freeLink, loadBackend } from '../src/physics.ts';
 import '../src/round.ts';
 import { parseScene } from '../src/scene.ts';
-import { hash, parseInput, round, step } from '../src/sim.ts';
+import { hash, parseInput, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
-import { parseObj } from '../web/mesh.ts';
-
-const root = (rel: string): string => fileURLToPath(new URL(`../${rel}`, import.meta.url));
-const skip = existsSync(root('backends/rapier/node_modules')) ? false : 'the rapier backend is not installed (npm ci --prefix backends/rapier)';
-before(async () => { if (!skip) await loadBackend('rapier'); });
 
 const ent = (name: string, x: number, y: number, w: number, h: number, more: string[] = []): string =>
   [`entity ${name}`, `  pos ${x} ${y}`, `  box ${w} ${h}`, ...more.map((m) => `  ${m}`), ''].join('\n');
-/** The same with a third axis: pos and box as lists. */
 const ent3 = (name: string, p: number[], b: number[], more: string[] = []): string =>
   [`entity ${name}`, `  pos ${p.join(' ')}`, `  box ${b.join(' ')}`, ...more.map((m) => `  ${m}`), ''].join('\n');
-const GRAVITY = 'world gravity=0,30\n', G3 = 'world gravity=0,30,0\n', RAPIER = 'world gravity=0,30 physics=rapier\n';
+const G2 = 'world gravity=0,30\n', G3 = 'world gravity=0,30,0\n';
 const num = (v: unknown): number => Number(fmtFx(v as number));
-const near = (got: number, want: number, what: string, within = 0.00002): void => assert.ok(Math.abs(got - want) <= within, `${what}: ${got}, expected ${want} within ${within}`);
+const near = (got: number, want: number, what: string, within = 0.00002): void => assert.ok(Math.abs(got - want) <= within, `${what}: ${got}, expected ${want}`);
 const rad = (deg: number): number => (deg * Math.PI) / 180;
-/**
- * The corners of a box turned by rot or quat are rounded to the nearest unit of the simulation (1/65536), so what
- * rests on one may be that much into it (1e-5 for the crate on the ramp below): two units of slack on that side.
- */
-const UNIT = 2 / 65536;
-/** `quat` for a turn of `deg` degrees about `axis`, to five places as a scene would write it. */
-const q = (deg: number, axis: number[]): string => {
-  const s = Math.sin(rad(deg) / 2), l = Math.hypot(...axis);
-  return `quat ${axis.map((x) => ((x / l) * s).toFixed(5)).join(' ')} ${Math.cos(rad(deg) / 2).toFixed(5)}`;
-};
 
-interface Seen { tick: number; x: number; y: number; z: number; grounded: number; ride: string }
+interface Seen { tick: number; x: number; y: number; z: number; grounded: number; ride: string; events: string[] }
 const seenOf = (w: World, name: string, tick: number): Seen => {
   const id = w.ids.get(name)!, p = w.get(id, 'pos')!, b = w.get(id, 'body');
-  return { tick, x: num(p.x), y: num(p.y), z: num(p.z), grounded: (b?.grounded as number) ?? 0, ride: (b?.ride as string) ?? '' };
+  return { tick, x: num(p.x), y: num(p.y), z: num(p.z), grounded: (b?.grounded as number) ?? 0, ride: (b?.ride as string) ?? '', events: w.events.filter((e) => e.tick === w.tick).map((e) => e.name) };
 };
-/** Run a scene tick by tick and say where `name` was after each tick (0 is the scene as written). */
-function watch(text: string, name: string, ticks: number, input = ''): Seen[] {
+/** Run a scene tick by tick and say where each of `names` was after each tick (0 is the scene as written). */
+function watch(text: string, names: string[], ticks: number, input = '', also?: (w: World, tick: number) => void): Record<string, Seen[]> {
   const { world: w } = parseScene(text);
   const script = input ? parseInput(input) : undefined;
-  const seen = [seenOf(w, name, 0)];
-  for (let t = 1; t <= ticks; t++) { step(w, script); seen.push(seenOf(w, name, t)); }
-  if (w.link) freeLink(w);
-  return seen;
-}
-/** Where each of `names` is after `ticks`. */
-const after = (text: string, names: string[], ticks: number): Record<string, Seen> => {
-  const { world: w } = parseScene(text);
-  for (let t = 1; t <= ticks; t++) step(w);
-  const out = Object.fromEntries(names.map((n) => [n, seenOf(w, n, ticks)]));
-  if (w.link) freeLink(w);
+  const out: Record<string, Seen[]> = Object.fromEntries(names.map((n) => [n, [seenOf(w, n, 0)]]));
+  for (let t = 1; t <= ticks; t++) { step(w, script); for (const n of names) out[n].push(seenOf(w, n, t)); also?.(w, t); }
   return out;
-};
-/** The events of the first tick, as name>other. */
-const fired = (text: string): string[] => {
-  const { world: w } = parseScene(text);
-  step(w);
-  return w.events.map((e) => `${e.name}>${e.b}`).sort();
-};
-/** The hash of a scene after `ticks`. */
-const hashOf = (text: string, ticks: number): string => {
-  const { world: w } = parseScene(text);
-  for (let t = 0; t < ticks; t++) step(w);
-  const h = hash(w);
-  if (w.link) freeLink(w);
-  return h;
-};
+}
+/** The quaternion of a turn of `deg` degrees about the axis (x, y, z) of length 1, as `quat` takes it. */
+const quatOf = (deg: number, x: number, y: number, z: number): number[] => [x, y, z].map((v) => v * Math.sin(rad(deg) / 2)).concat(Math.cos(rad(deg) / 2));
 
-// A cup 6 wide and 4 high, its hollow 4 wide and 3 deep (x 3 to 7, y 6 to 9), on a floor at y = 10.
-const CUP = 'poly 0,0,1,0,1,3,5,3,5,0,6,0,6,4,0,4';
-const FLOOR = ent('floor', 0, 10, 30, 1, ['solid']);
-const IN_CUP = ent('inbox', 4.5, 0, 1, 1, ['vel', 'body']) + ent('rimbox', 1.5, 0, 1, 1, ['vel', 'body'])
-  + ent('walker', 12, 9, 1, 1, ['vel -3 0', 'body']) + ent('inner', 4, 8, 1, 1, ['vel 3 0', 'body']);
-// A V 6 wide and 4 high: its sides come down from the top corners to the bottom of the notch at (15, 9).
-const VEE = ent('vee', 12, 6, 6, 4, ['poly 0,0,3,3,6,0,6,4,0,4', 'solid']);
-const BALL = ent('ball', 13, 2, 1, 1, ['round', 'vel', 'body', 'bounce 0']);
-// An L with its notch at the upper right (x 1 to 2, y 0 to 1 of its box), and one with its notch at the lower left that fits it.
-const ELL = 'poly 0,0,1,0,1,1,2,1,2,2,0,2', JAY = 'poly 0,0,2,0,2,2,1,2,1,1,0,1';
+// A slab 3 wide, 0.4 thick and 6 long, its middle at (2.5, -0.8, 6), turned 20 degrees about x: its far end is up.
+const RAMP = (turn: string): string => G3 + ent3('hero', [2, -1, 0.5], [0.8, 1, 0.8], ['vel', 'body step=0.3', 'ctrl 3 0 xz']) + ent3('floor', [0, 0, 0], [10, 1, 12], ['solid'])
+  + ent3('ramp', [1, -1, 3], [3, 0.4, 6], ['solid', turn, 'poly turned']);
 
-test('concave: a box falls into a cup and lands on its bottom, another on its rim; the walls stop walkers inside and out', () => {
-  const s = after(GRAVITY + FLOOR + ent('cup', 2, 6, 6, 4, [CUP, 'solid']) + IN_CUP, ['inbox', 'rimbox', 'walker', 'inner'], 300);
-  // Into the hollow (x 4.5 to 5.5 is inside 3 to 7) and down to its bottom at y = 9: as a box it would stop on top at y = 5.
-  assert.deepEqual([s.inbox.x, s.inbox.y, s.inbox.grounded, s.inbox.ride], [4.5, 8, 1, 'cup']);
-  // Over the left wall (x 2 to 3) from 1.5 to 2.5: on the rim at y = 6.
-  assert.deepEqual([s.rimbox.x, s.rimbox.y, s.rimbox.ride], [1.5, 5, 'cup']);
-  // From outside, at the outer wall (x = 8); from inside the hollow, at the inner side of the right wall (x = 7).
-  assert.deepEqual([s.walker.x, s.walker.y, s.walker.ride], [8, 9, 'floor']);
-  assert.deepEqual([s.inner.x, s.inner.y, s.inner.ride], [6, 8, 'cup']);
-  // The same cup written as three convex solids gives the same stops, everywhere.
-  const parts = ent('cupl', 2, 6, 1, 4, ['solid']) + ent('cupr', 7, 6, 1, 4, ['solid']) + ent('cupb', 3, 9, 4, 1, ['solid']);
-  const p = after(GRAVITY + FLOOR + parts + IN_CUP, ['inbox', 'rimbox', 'walker', 'inner'], 300);
-  for (const n of ['inbox', 'rimbox', 'walker', 'inner']) assert.deepEqual([p[n].x, p[n].y, p[n].grounded], [s[n].x, s[n].y, s[n].grounded], n);
-});
-
-test('concave: a ball rolls to the bottom of a V and rests between its sides, as it does on two triangles', () => {
-  // Each side is at 45 degrees, so the ball of radius 0.5 rests with its centre r sqrt 2 above the bottom of the notch
-  // at (15, 9): pos = (15 - 0.5, 9 - 0.5 sqrt 2 - 0.5) = (14.5, 7.79289). Rounded towards the ball, so never lower.
-  const v = watch(GRAVITY + FLOOR + VEE + BALL, 'ball', 300);
-  const y = 9 - 0.5 * Math.SQRT2 - 0.5;
-  for (const x of v.slice(100)) {
-    near(x.x, 14.5, `tick ${x.tick}: x in the notch`, 0.0001);
-    assert.ok(x.y <= y && x.y > y - 0.0001, `tick ${x.tick}: y ${x.y}, expected just above ${y}`);
-    assert.deepEqual([x.grounded, x.ride], [1, 'vee']);
+test('quat: a ramp turned by quat is walked as the same ramp turned by rot, its feet on its upper side', () => {
+  const q = quatOf(20, 1, 0, 0);
+  const byRot = watch(RAMP('rot 20 axis=x'), ['hero'], 240, '0 down down\n').hero, byQuat = watch(RAMP(`quat ${q.map((v) => v.toFixed(6)).join(' ')}`), ['hero'], 240, '0 down down\n').hero;
+  // Its upper side at z: -0.8 - 0.2 cos 20 - t sin 20, t = (z - 6 + 0.2 sin 20) / cos 20. The hero's far edge is the higher one.
+  const top = (z: number): number => -0.8 - 0.2 * Math.cos(rad(20)) - ((z - 6 + 0.2 * Math.sin(rad(20))) / Math.cos(rad(20))) * Math.sin(rad(20));
+  const on = byQuat.filter((x) => x.ride === 'ramp');
+  assert.ok(on.length > 100, `on the ramp for ${on.length} ticks`);
+  for (const x of on.filter((y) => y.z + 0.8 < 8.8)) {
+    near(x.y + 1, top(x.z + 0.8), `tick ${x.tick} at z=${x.z}: feet on the ramp`, 0.001);
+    assert.equal(x.grounded, 1);
   }
-  // Written as two triangles side by side it rests at the same place to the last unit.
-  const two = ent('vl', 12, 6, 3, 4, ['poly 0,0,3,3,3,4,0,4', 'solid']) + ent('vr', 15, 6, 3, 4, ['poly 0,3,3,0,3,4,0,4', 'solid']);
-  const t = watch(GRAVITY + FLOOR + two + BALL, 'ball', 300)[300];
-  assert.deepEqual([t.x, t.y], [v[300].x, v[300].y]);
+  assert.ok(Math.min(...on.map((x) => x.y)) < -3, 'it climbed two units');
+  // The two turns are the same ramp: the walks differ by what a quaternion of six places rounds off.
+  for (let t = 0; t <= 240; t++) {
+    near(byQuat[t].y, byRot[t].y, `tick ${t}: y by quat and by rot`, 0.0002);
+    assert.deepEqual([byQuat[t].z, byQuat[t].ride], [byRot[t].z, byRot[t].ride], `tick ${t}`);
+  }
+  // Without poly turned the slab is its box, 0.4 high: a step of 0.3 does not get over it.
+  assert.equal(watch(RAMP(`quat ${q.join(' ')}`).replace('  poly turned\n', ''), ['hero'], 240, '0 down down\n').hero[240].z, 2.2);
 });
 
-test('concave: a trigger inside the hollow of a cup does not fire, one that overlaps its bottom does', () => {
-  // The hollow is x 3 to 7, y 6 to 9 exactly: a zone that fills it only touches the walls and the bottom.
-  const cup = ent('cup', 2, 6, 6, 4, [CUP, 'solid']);
-  assert.deepEqual(fired(cup + ent('zone', 3, 6, 4, 3, ['trigger cup hit'])), []);
-  assert.deepEqual(fired(cup + ent('zone', 3, 8.5, 4, 1, ['trigger cup hit'])), ['hit>cup']);
-  // The box of the cup is all of it: as a box the zone in the hollow would fire.
-  assert.deepEqual(fired(ent('cup', 2, 6, 6, 4, ['solid']) + ent('zone', 3, 6, 4, 3, ['trigger cup hit'])), ['hit>cup']);
-  // The cup as the trigger: a box in the hollow and the circle that fills it (radius 1.5 about (5, 7.5)) do not fire, a
-  // box in its left wall does.
-  const zone = ent('cup', 2, 6, 6, 4, [CUP, 'trigger #t hit']);
-  assert.deepEqual(fired(zone + ent('p', 4, 7, 1, 1, ['tag t']) + ent('r', 3, 6, 4, 3, ['round', 'tag t']) + ent('q', 2.5, 7, 0.4, 0.4, ['tag t'])), ['hit>q']);
-});
-
-test('concave: an L that moves, or is pushed, goes into a wall as far as its notch lets it; two that fit lock together', () => {
-  // A peg at the height of the notch (y 0 to 1): the L's arm there ends at x + 1, so it stops at x = 6 - 1 = 5. As a box, at 4.
-  const peg = ent('peg', 6, 0, 1, 1, ['solid']);
-  assert.equal(watch(ent('ell', 0, 0, 2, 2, [ELL, 'vel 3 0']) + peg, 'ell', 200)[200].x, 5);
-  assert.equal(watch(ent('ell', 0, 0, 2, 2, ['vel 3 0']) + peg, 'ell', 200)[200].x, 4);
-  // Pushed by a hero along its foot (y 1 to 2), the crate goes on until its arm meets the peg; the hero stops behind it.
-  const pushed = after(ent('hero', -2, 1, 1, 1, ['vel 3 0']) + ent('ell', 0, 0, 2, 2, [ELL, 'solid', 'push']) + peg, ['ell', 'hero'], 200);
-  assert.deepEqual([pushed.ell.x, pushed.hero.x], [5, 4]);
-  // An L with its notch at the lower left comes in from the right: its top meets the arm (x 0 to 1) and its leg the
-  // foot (x 0 to 2) at the same place, x = 1. As boxes, at 2. Both outlines bend inwards here.
-  assert.equal(watch(ent('a', 0, 0, 2, 2, [ELL, 'solid']) + ent('b', 10, 0, 2, 2, [JAY, 'vel -3 0']), 'b', 300)[300].x, 1);
-  assert.equal(watch(ent('a', 0, 0, 2, 2, [ELL, 'solid']) + ent('b', 10, 0, 2, 2, ['vel -3 0']), 'b', 300)[300].x, 2);
-  // Against something round: the arm meets the circle (centre 6.5, 0.5) at its left, x = 6, so the L stops at 5; a ball
-  // 0.5 across at the height of the arm (y 0.25 to 0.75) stops at the arm's left side, x = 6 - 0.5.
-  assert.equal(watch(ent('ell', 0, 0, 2, 2, [ELL, 'vel 3 0']) + ent('peg', 6, 0, 1, 1, ['solid', 'round']), 'ell', 200)[200].x, 5);
-  assert.equal(watch(ent('ell', 6, 0, 2, 2, [ELL, 'solid']) + ent('ball', 0, 0.25, 0.5, 0.5, ['round', 'vel 3 0']), 'ball', 200)[200].x, 5.5);
-  // A T (a bar 1 high, a stem 1 wide under its middle) dropped into the cup: 3 wide, it goes in and stands on its stem
-  // on the bottom (y 9), pos 7; 5 wide, its bar rests on the rims (y 6), pos 5, the stem hanging free in the hollow.
-  const tee = (x: number, w: number): Seen => watch(GRAVITY + ent('cup', 2, 6, 6, 4, [CUP, 'solid']) + ent('t', x, 0, w, 2, [`poly 0,0,${w},0,${w},1,${w / 2 + 0.5},1,${w / 2 + 0.5},2,${w / 2 - 0.5},2,${w / 2 - 0.5},1,0,1`, 'vel', 'body']), 't', 200)[200];
-  assert.deepEqual([tee(3.5, 3).y, tee(3.5, 3).ride], [7, 'cup']);
-  assert.deepEqual([tee(2.5, 5).y, tee(2.5, 5).ride], [5, 'cup']);
-});
-
-test('3D view: the mesh of a concave poly faces outwards everywhere, and its ends cover the polygon, not its hull', () => {
-  /** Whether (x, y) lies inside the polygon `c` (x,y pairs), by counting the sides a ray to the right crosses. */
-  const inPoly = (c: number[], x: number, y: number): boolean => {
-    let odd = false;
-    for (let i = 0, j = c.length - 2; i < c.length; j = i, i += 2) {
-      if ((c[i + 1] > y) !== (c[j + 1] > y) && x < c[i] + ((c[j] - c[i]) * (y - c[i + 1])) / (c[j + 1] - c[i + 1])) odd = !odd;
+test('quat: a plank turned about two axes at once is walked over and never entered', () => {
+  // Turned 15 degrees about z after 20 about x. Whether the hero's box is in the plank is worked here in floats,
+  // by the shadows of the two boxes on the fifteen lines that can part them (three axes, three sides, nine crosses).
+  const mul = (a: number[], b: number[]): number[] => [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+  const q = mul(quatOf(15, 0, 0, 1), quatOf(20, 1, 0, 0));
+  const turn = (v: number[]): number[] => mul(mul(q, [...v, 0]), [-q[0], -q[1], -q[2], q[3]]).slice(0, 3);
+  const scene = G3 + ent3('hero', [2, -3, 1], [0.8, 1, 0.8], ['vel', 'body step=0.3', 'ctrl 3 0 xz']) + ent3('floor', [-5, 0, -5], [20, 1, 22], ['solid'])
+    + ent3('plank', [0, -1.5, 2], [5, 0.4, 6], ['solid', `quat ${q.map((v) => v.toFixed(6)).join(' ')}`, 'poly turned']);
+  const C = [2.5, -1.3, 5], H = [2.5, 0.2, 3], U = [turn([1, 0, 0]), turn([0, 1, 0]), turn([0, 0, 1])], E = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const lines = [...E, ...U, ...E.flatMap((e) => U.map((u) => [e[1] * u[2] - e[2] * u[1], e[2] * u[0] - e[0] * u[2], e[0] * u[1] - e[1] * u[0]]))];
+  /** How far in: the least overlap of the shadows (below 0, apart by that much). */
+  const inside = (x: number, y: number, z: number): number => {
+    const c = [x + 0.4 - C[0], y + 0.5 - C[1], z + 0.4 - C[2]], h = [0.4, 0.5, 0.4];
+    let least = Infinity;
+    for (const l of lines) {
+      const len = Math.hypot(...l);
+      if (len < 1e-6) continue;
+      const r = h.reduce((s, v, i) => s + v * Math.abs(l[i]), 0) + U.reduce((s, u, j) => s + H[j] * Math.abs(u[0] * l[0] + u[1] * l[1] + u[2] * l[2]), 0);
+      least = Math.min(least, (r - Math.abs(c[0] * l[0] + c[1] * l[1] + c[2] * l[2])) / len);
     }
-    return odd;
+    return least;
   };
-  for (const [pts, w, h, area, tris] of [[CUP.slice(5), 6, 4, 12, 8 * 2 + 2 * 6], ['0,0,3,3,6,0,6,4,0,4', 6, 4, 15, 5 * 2 + 2 * 3]] as const) {
-    const { world } = parseScene(ent3('a', [0, 0, 0], [w, h, 3], [`poly ${pts}`]));
-    let obj = '';
-    round.mesh!(world, 0, new Set(), { addMesh: (_n, o) => { obj = o; } });
-    // In the unit cube the renderer stretches over the box, y down as the simulation has it.
-    const c = pts.split(',').map((v, i) => +v / (i % 2 ? h : w)), t = parseObj(obj), e = 0.001;
-    const solid = (p: number[]): boolean => p[2] > 0 && p[2] < 1 && inPoly(c, p[0], p[1]);
-    let volume = 0, ends = 0;
-    assert.equal(t.length / 18, tris, `${pts}: two ends of ${tris / 2 - c.length} triangles and a side of two for each corner`);
-    for (let o = 0; o < t.length; o += 18) {
-      const a = [0, 1, 2].map((k) => t[o + k]), b = [0, 1, 2].map((k) => t[o + 6 + k]), d = [0, 1, 2].map((k) => t[o + 12 + k]);
-      const n = [0, 1, 2].map((k) => t[o + 3 + k]), mid = [0, 1, 2].map((k) => (a[k] + b[k] + d[k]) / 3);
-      const u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => d[k] - a[k]);
-      const size = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
-      // Just in front of the face is outside the prism, just behind it inside.
-      assert.ok(!solid(mid.map((m, k) => m + e * n[k])) && solid(mid.map((m, k) => m - e * n[k])), `${pts}: triangle at ${mid.map((m) => m.toFixed(3))} looks inwards (normal ${[...n].map((x) => x.toFixed(2))})`);
-      volume += (size * (n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2])) / 3;
-      if (Math.abs(n[2]) > 0.999) ends += size;
-    }
-    // The polygon's share of its box: the cup 12 of 24, the V 15 of 24. Its hull would fill the box.
-    near(volume, area / (w * h), `${pts}: volume in the unit cube`, 1e-5);
-    near(ends, (2 * area) / (w * h), `${pts}: the two ends`, 1e-5);
+  // Onto it from its side, across it, up along it, back down and off it again.
+  const input = ['0 down down', '150 down up', '150 right down', '210 right up', '210 up down', '210 left down', '370 left up', '430 left down', '430 down down', '430 up up', '630 left up', '630 down up', ''].join('\n');
+  const s = watch(scene, ['hero'], 660, input).hero;
+  let worst = -Infinity, close = Infinity;
+  for (const x of s) {
+    const d = inside(x.x, x.y, x.z);
+    worst = Math.max(worst, d);
+    if (x.ride === 'plank') close = Math.min(close, -d);
   }
+  assert.ok(worst < 0.00005, `the hero was in the plank by ${worst}`);
+  const rode = s.filter((x) => x.ride === 'plank');
+  assert.ok(rode.length > 100 && rode.every((x) => x.grounded === 1), `on the plank for ${rode.length} ticks`);
+  assert.ok(close < 0.001, `standing on it, not over it: ${close}`);
 });
 
-/** A slab, a crate or a hero and a ball in 3D, with the slab turned by `turn` (rot or quat). */
-const turnedScenes = (rot: boolean): Record<string, { text: string; name: string; ticks: number; input?: string }> => {
-  const t = (deg: number, axis: 'x' | 'y'): string => (rot ? `rot ${deg} axis=${axis}` : q(deg, axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
-  const floor = ent3('floor', [-5, 3, -5], [20, 1, 40], ['solid']);
-  const ramp = ent3('ramp', [0, 2.5, 4], [3, 0.5, 6], ['solid', t(20, 'x'), 'poly turned']);
-  return {
-    walk: { text: G3 + ent3('hero', [1, 2, 0], [1, 1, 1], ['vel 0 0 2', 'body step=0.25']) + floor + ramp, name: 'hero', ticks: 240 },
-    drop: { text: G3 + ent3('crate', [1, -2, 7], [1, 1, 1], ['vel', 'body']) + floor + ramp, name: 'crate', ticks: 120 },
-    // The wall goes 0.5 into the floor, so that its lower side is below the hero's feet (walls level with the feet or
-    // above them are slid along the same way: see the test of the wall whose lower side is level with the feet, below).
-    slide: { text: G3 + ent3('hero', [0, 2, 3], [1, 1, 1], ['vel', 'body', 'ctrl 4 plane=xz']) + floor + ent3('wall', [5, 0.5, 3], [6, 3, 1], ['solid', t(45, 'y'), 'poly turned']), name: 'hero', ticks: 200, input: '0 right down\n' },
-    roll: { text: G3 + ent3('orb', [1, -1, 5], [1, 1, 1], ['round', 'vel', 'body', 'bounce 0']) + floor + ent3('ramp', [0, 2, 2], [3, 0.5, 8], ['solid', t(-20, 'x'), 'poly turned']), name: 'orb', ticks: 60 },
+// Seen from above, no gravity. The hero (y 2.3 to 2.8) goes right at 3 and never touches a box below y 2.8.
+const HERO = ent('hero', 0, 2.3, 0.5, 0.5, ['vel 3 0']);
+
+test('poly turned on a trigger: met as rot or quat turns it, where its box is not, and as it spins', () => {
+  // A blade 6 by 0.4 about (7, 4.2), turned 45 degrees: its lower left side is the line y - x = -2.8 + 0.2 √2,
+  // which the hero's upper right corner (x + 0.5, 2.3) crosses at x = 4.3172, at 3 a second at tick 87.
+  const blade = (more: string[]): string => ent('blade', 4, 4, 6, 0.4, ['trigger hero cut', ...more]);
+  const first = (scene: string, event: string): number | undefined => watch(scene, ['hero'], 200).hero.find((x) => x.events.includes(event))?.tick;
+  assert.equal(first(HERO + blade(['rot 45', 'poly turned']), 'cut'), 87);
+  // As its box (y 4 to 4.4) it is never touched: without poly turned, or without rot.
+  for (const more of [['rot 45'], ['poly turned'], []]) assert.equal(first(HERO + blade(more), 'cut'), undefined, more.join());
+  // The same blade lying in x and z, turned 45 degrees about y by quat: its near side is x + z = 11.2 - 0.2 √2,
+  // which the hero's far right corner (x + 0.5, z 2.8) reaches at x = 7.6172: tick 153.
+  const q = quatOf(45, 0, 1, 0).map((v) => v.toFixed(6)).join(' ');
+  const flat = (more: string[]): string => ent3('hero', [0, -0.5, 2.3], [0.5, 0.5, 0.5], ['vel 3 0 0']) + ent3('blade', [4, -0.5, 4], [6, 0.4, 0.4], ['trigger hero cut', ...more]);
+  assert.equal(first(flat([`quat ${q}`, 'poly turned']), 'cut'), 153);
+  assert.equal(first(flat([`quat ${q}`]), 'cut'), undefined);
+  // A fan 4 by 0.2 about (14, 2.1) spinning at 90 a second: it reaches the hero as it sweeps by, each time anew.
+  // Its box (y 2 to 2.2) never does. When, is worked here in floats from its angle and the hero's place.
+  const meets = (x: number, a: number): boolean => {
+    const u = [Math.cos(rad(a)), Math.sin(rad(a))], v = [-u[1], u[0]], b = [x + 0.25 - 14, 2.55 - 2.1];
+    return [[1, 0], [0, 1], u, v].every(([lx, ly]) => Math.abs(b[0] * lx + b[1] * ly) < 0.25 * Math.abs(lx) + 0.25 * Math.abs(ly) + 2 * Math.abs(u[0] * lx + u[1] * ly) + 0.1 * Math.abs(v[0] * lx + v[1] * ly));
   };
-};
+  const fan = (more: string[]): string => HERO + ent('fan', 12, 2, 4, 0.2, ['rot 0 spin=90', 'trigger hero blown', ...more]);
+  const touched: number[] = [];
+  let was = false;
+  const s = watch(fan(['poly turned']), ['hero'], 300, '', (w, t) => {
+    const now = meets(num(w.get(w.ids.get('hero')!, 'pos')!.x), num(w.get(w.ids.get('fan')!, 'rot')!.angle));
+    if (now && !was) touched.push(t);
+    was = now;
+  }).hero;
+  assert.deepEqual(touched, [231, 272]);
+  assert.deepEqual(s.filter((x) => x.events.includes('blown')).map((x) => x.tick), touched);
+  assert.equal(watch(fan([]), ['hero'], 300).hero.find((x) => x.events.includes('blown')), undefined);
+});
 
-test('quat solid: a turn about one axis written as quat is met as the same turn written as rot', () => {
-  const byRot = turnedScenes(true), byQuat = turnedScenes(false);
-  for (const k of Object.keys(byRot)) {
-    const a = watch(byRot[k].text, byRot[k].name, byRot[k].ticks, byRot[k].input), b = watch(byQuat[k].text, byQuat[k].name, byQuat[k].ticks, byQuat[k].input);
-    // rot is turned by whole-number sines, quat by its four numbers to five places: they agree to a thousandth.
-    for (let i = 0; i < a.length; i++) {
-      for (const f of ['x', 'y', 'z'] as const) near(b[i][f], a[i][f], `${k} tick ${i} ${f}`, 0.001);
-      assert.equal(b[i].ride, a[i].ride, `${k} tick ${i}`);
+test('moving solid: a bar turned 45 degrees about y, by quat or by rot, pushes what is ahead of it by its turned outline', () => {
+  // The bar's footprint is 4 by 0.5 turned about its middle (x + 2, z 0.25). The rock (z 0 to 0.6) meets its long
+  // side, (dx + dz) / √2 = 0.25: furthest ahead at z 0, dz = -0.25, where dx = 0.25 √2 + 0.25. So rock.x = bar.x + 2.6036.
+  const lane = (n: string, z: number, turn: string): string => ent3(`${n}bar`, [0, 0, z], [4, 1, 0.5], ['solid', turn, 'poly turned', 'vel 2 0 0']) + ent3(`${n}rock`, [6, 0, z], [0.6, 0.6, 0.6], ['vel']);
+  const q = quatOf(45, 0, 1, 0).map((v) => v.toFixed(6)).join(' ');
+  const s = watch(lane('q', 0, `quat ${q}`) + lane('r', 10, 'rot 45 axis=y'), ['qbar', 'qrock', 'rbar', 'rrock'], 240);
+  const ahead = 2 + 0.25 * Math.SQRT2 + 0.25;
+  for (const n of ['q', 'r']) {
+    for (let t = 0; t <= 240; t++) {
+      const bx = s[`${n}bar`][t].x, r = s[`${n}rock`][t];
+      const want = Math.max(6, bx + ahead);
+      assert.ok(r.x >= want - 0.00002 && r.x - want < 0.0002, `${n} tick ${t}: rock at ${r.x}, bar at ${bx}, exactly ${want}`);
+      assert.deepEqual([r.y, r.z], [0, n === 'q' ? 0 : 10]);
     }
   }
-  // And both are where the turned slab is: its upper side at z is 2.75 - 0.25 / cos 20 - (z - 7) tan 20, highest
-  // under the crate's far edge z = 8 (2.1200), so the crate rests at 1.1200 (rounded towards it: never lower).
-  const crate = watch(byQuat.drop.text, 'crate', 120)[120], top = 2.75 - 0.25 / Math.cos(rad(20)) - Math.tan(rad(20)) - 1;
-  assert.ok(crate.y <= top + UNIT && crate.y > top - 0.001 && crate.ride === 'ramp', `crate at ${crate.y}, the slab's side at ${top}`);
-  // The hero walks up it along z with its feet under its front edge on the slab.
-  const hero = watch(byQuat.walk.text, 'hero', 240).filter((x) => x.ride === 'ramp' && x.z + 1 < 9.5);
-  assert.ok(hero.length > 60, `on the ramp for ${hero.length} ticks`);
-  for (const x of hero) near(x.y + 1, 2.75 - 0.25 / Math.cos(rad(20)) - (x.z + 1 - 7) * Math.tan(rad(20)), `tick ${x.tick}: feet on the ramp`, 0.001);
-  // Along the wall turned 45 about y, half the speed on each axis; its box would have stopped him at x = 4.
-  const wall = watch(byQuat.slide.text, 'hero', 200, '0 right down\n'), met = wall.findIndex((x) => x.z !== 3);
-  assert.ok(met > 0 && wall[met].x > 4.5);
-  near(wall[met + 30].x - wall[met].x, 1, 'x in half a second', 0.02);
+  // Without poly turned the bar is its box, 4 long: then it pushes the rock at bar.x + 4, as boxes always did.
+  const box = watch(lane('q', 0, `quat ${q}`).replace('  poly turned\n', ''), ['qbar', 'qrock'], 240);
+  near(box.qrock[240].x - box.qbar[240].x, 4, 'as a box', 0.00001);
 });
 
-test('quat solid: a wall whose lower side is level with the feet, above them or in the floor, turned by quat or rot, is slid along the same way', () => {
-  // The lower side of a wall turned about y lies across the hero's span where it stands on the floor (y = 3, level with
-  // the feet) or ends above them (y = 2.5); the way out must still be along the wall, not straight back (which once
-  // stopped the hero dead at x = 5.79286). Sunk 0.5 into the floor it is below the feet.
-  const walls: [number[], number[]][] = [[[5, 0, 3], [6, 3, 1]], [[5, 0, 3], [6, 2.5, 1]], [[5, 0.5, 3], [6, 3, 1]]];
-  for (const [pos, box] of walls) {
-    for (const deg of [45, -45, 20]) {
-      const t = (rot: boolean): Seen[] => watch(G3 + ent3('hero', [0, 2, 3], [1, 1, 1], ['vel', 'body', 'ctrl 4 plane=xz']) + ent3('floor', [-5, 3, -5], [20, 1, 40], ['solid'])
-        + ent3('wall', pos, box, ['solid', rot ? `rot ${deg} axis=y` : q(deg, [0, 1, 0]), 'poly turned']), 'hero', 200, '0 right down\n');
-      const a = t(true), b = t(false), what = `wall at ${pos} box ${box} turned ${deg}`;
-      // As above, rot and quat agree to a thousandth.
-      for (let i = 0; i < a.length; i++) {
-        for (const f of ['x', 'y', 'z'] as const) near(b[i][f], a[i][f], `${what}: tick ${i} ${f}`, 0.001);
-        assert.equal(b[i].ride, a[i].ride, `${what}: tick ${i}`);
-      }
-      // Both slide: once the wall turns the hero off z = 3 (away from it: -z for 45 and 20, +z for -45), x keeps growing
-      // every tick for half a second, by at least half a unit, and z goes on moving the same way.
-      for (const s of [a, b]) {
-        const met = s.findIndex((x) => x.z !== 3), way = deg < 0 ? 1 : -1;
-        assert.ok(met > 0, `${what}: met the wall`);
-        for (let i = met + 1; i <= met + 30; i++) assert.ok(s[i].x > s[i - 1].x, `${what}: tick ${i} x ${s[i].x} after ${s[i - 1].x}`);
-        assert.ok(s[met + 30].x - s[met].x > 0.5, `${what}: x from ${s[met].x} to ${s[met + 30].x}`);
-        assert.ok((s[met + 30].z - s[met].z) * way > 0.3, `${what}: z from ${s[met].z} to ${s[met + 30].z}`);
-      }
+// A table 8 by 0.5 by 8 about (4, 0.25, 4), spinning about y at 45 a second; the hero's middle starts 2 to its right.
+const TABLE = (spin: string): string => G3 + ent3('table', [0, 0, 0], [8, 0.5, 8], ['solid', spin, 'poly turned']) + ent3('hero', [5.6, -1, 3.6], [0.8, 1, 0.8], ['vel', 'body']);
+
+test('spinning platform: a turntable carries its rider round, by rot or by quat, and the rider is back after a turn', () => {
+  for (const spin of ['rot 0 spin=45 axis=y', 'quat 0 0 0 1 sy=45']) {
+    const s = watch(TABLE(spin), ['hero'], 480).hero;
+    // Movers meet the table as it stood when the tick began, so the rider is a tick behind it: after tick t it has
+    // gone (t - 1) * 0.75 degrees round. Turned the way the table turns about y, (2, 0) from the middle goes to (2 cos a, -2 sin a).
+    let worst = 0;
+    for (const x of s.slice(1)) {
+      const a = rad((x.tick - 1) * 0.75);
+      worst = Math.max(worst, Math.hypot(x.x + 0.4 - (4 + 2 * Math.cos(a)), x.z + 0.4 - (4 - 2 * Math.sin(a))));
+      // (A stop against what quat turns keeps a unit of 1/65536 clear.)
+      assert.deepEqual([x.grounded, x.ride], [1, 'table'], `${spin}, tick ${x.tick}`);
+      near(x.y, -1, `${spin}, tick ${x.tick}: on the table`);
+    }
+    assert.ok(worst < 0.001, `${spin}: off its circle by ${worst}`);
+    // Half a turn puts it on the far side; a whole turn back where it began (less the tick it is behind).
+    near(s[241].x, 1.6, `${spin}: half a turn`, 0.001);
+    near(s[481 - 1].x + 0.4, 4 + 2 * Math.cos(rad(479 * 0.75)), `${spin}: a whole turn`, 0.001);
+  }
+});
+
+test('spinning platform: a seesaw that turns keeps both its riders on its upper side and carries them round, one going down and one up', () => {
+  // A plank 10 by 0.4 about (5, 5.2), turning at 6 degrees a second, its right end going down. Each rider rests by its
+  // left corner, the higher one: the upper side under it at angle a is 5.2 + t sin a - 0.2 cos a, t = (x - 5 - 0.2 sin a) / cos a.
+  const top = (x: number, a: number): number => 5.2 + ((x - 5 - 0.2 * Math.sin(a)) / Math.cos(a)) * Math.sin(a) - 0.2 * Math.cos(a);
+  const rider = (n: string, x: number): string => ent(n, x, 3.9, 0.8, 1, ['vel', 'body step=0.3']);
+  const angles: number[] = [0];
+  const s = watch(G2 + ent('plank', 0, 5, 10, 0.4, ['solid', 'rot 0 spin=6', 'poly turned']) + rider('right', 7.6) + rider('left', 1.6), ['right', 'left'], 400, '',
+    (w) => angles.push(num(w.get(w.ids.get('plank')!, 'rot')!.angle)));
+  for (const n of ['right', 'left']) {
+    const on = s[n].filter((x) => x.ride === 'plank');
+    assert.ok(on.length > 390, `${n} on the plank for ${on.length} ticks`);
+    // Met as the plank stood when the tick began.
+    for (const x of on) {
+      const gap = top(x.x, rad(angles[x.tick - 1])) - (x.y + 1);
+      assert.ok(gap > -0.00002 && gap < 0.0001, `${n}, tick ${x.tick}: ${gap} over the plank`);
     }
   }
+  // At 40 degrees the right rider is about 4 sin 40 = 2.6 lower than at the start, the left one as much higher, less
+  // what the plank's turn has moved them in along it.
+  assert.ok(s.right[400].y - s.right[0].y > 1.5 && s.left[0].y - s.left[400].y > 1.5, `right ${s.right[400].y}, left ${s.left[400].y}`);
+  // And they go round with it: each stands 3 from the middle, so the turn brings them 3 (1 - cos a) nearer to it across,
+  // the left one to the right and the right one to the left. (Both feet are as high over the plank's middle line,
+  // so what that height adds to each, h sin a, is the same both ways and drops out of the gap between them.)
+  const a = rad(angles[399]);
+  near((s.right[0].x - s.left[0].x) - (s.right[400].x - s.left[400].x), 6 * (1 - Math.cos(a)), 'nearer to each other', 0.01);
 });
 
-// A slab 6 by 0.5 by 6 with its middle at C = (3, 1.25, 3), turned 25 degrees about (1, 0, 1). Its own y axis, turned:
-// n = (0, cos 25, 0) + sin 25 (u x y) with u = (1, 0, 1) / sqrt 2, so n = (-sin 25 / sqrt 2, cos 25, sin 25 / sqrt 2).
-// Its upper side is where n . (p - C) = -0.25, so at (x, z) it is at y = 1.25 + (-0.25 + k (x - 3) - k (z - 3)) / cos 25
-// with k = sin 25 / sqrt 2: highest (least y) where x - z is least.
-const slabTop = (deg: number, x: number, z: number): number => 1.25 + (-0.25 + (Math.sin(rad(deg)) / Math.SQRT2) * (x - z)) / Math.cos(rad(deg));
-const SLAB = (more: string[], deg = 25): string => ent3('slab', [0, 1, 0], [6, 0.5, 6], ['solid', ...more, q(deg, [1, 0, 1])]);
-const FLOOR3 = ent3('floor', [-4, 3, -4], [20, 1, 24], ['solid']);
-
-test('quat solid: a slab turned about two axes at once holds a crate at the height of the plane under its highest corner', () => {
-  // A crate 1 wide at (x, z) touches with its corner (x, z + 1): x - z - 1 is least there. On the diagonal x = z all
-  // at y = 1.25 - (0.25 + k) / cos 25 = 0.64442 (pos -0.35558); at (4, 1) the corner (4, 2): 1.63362 (pos 0.63362).
-  for (const [x, z] of [[1, 1], [2.5, 2.5], [4, 4], [4, 1]]) {
-    const s = watch(G3 + ent3('crate', [x, -3, z], [1, 1, 1], ['vel', 'body']) + FLOOR3 + SLAB(['poly turned']), 'crate', 120)[120];
-    const want = slabTop(25, x, z + 1) - 1;
-    assert.ok(s.y <= want + UNIT && s.y > want - 0.001, `crate at ${x},${z}: y ${s.y}, the plane gives ${want}`);
-    assert.deepEqual([s.x, s.z, s.grounded, s.ride], [x, z, 1, 'slab']);
-  }
-  // Without poly turned it is its box, its top at y = 1.
-  assert.equal(watch(G3 + ent3('crate', [1, -3, 1], [1, 1, 1], ['vel', 'body']) + FLOOR3 + SLAB([]), 'crate', 120)[120].y, 0);
-});
-
-test('quat solid: one that spins (quat sx=) lifts the crate that rides it', () => {
-  // Turning 10 degrees a second about x through its middle (3, 1.25, 3), met as it stood when the tick began: at
-  // (tick - 1) / 6 degrees. Its side is at 1.25 + (-0.25 - (z - 3) sin a) / cos a, highest at one edge of the crate (z = 3 +- 0.5).
-  const s = watch(G3 + ent3('crate', [2.5, -1, 2.5], [1, 1, 1], ['vel', 'body']) + FLOOR3 + ent3('slab', [0, 1, 0], [6, 0.5, 6], ['solid', 'quat 0 0 0 1 sx=10', 'poly turned']), 'crate', 150);
-  const on = s.filter((x) => x.ride === 'slab');
-  assert.ok(on.length > 100 && on[on.length - 1].y < on[0].y - 0.2, `carried up ${on[0]?.y - on[on.length - 1]?.y} in ${on.length} ticks`);
-  for (const x of on.filter((y) => y.tick > 40)) {
-    const a = rad((x.tick - 1) / 6);
-    near(x.y + 1, 1.25 - (0.25 + 0.5 * Math.sin(a)) / Math.cos(a), `tick ${x.tick}: on the turning slab`, 0.01);
-  }
-});
-
-// A plank 6 by 0.5 with its middle at (3, 3.25), turned 45 degrees clockwise (y down): its right end goes down to the
-// right. A peg at (4.6, 4.7) is under it there and not in its box (y 3 to 3.5); one at (5.4, 3) is in its box at the
-// right end and 1.5 off the turned plank; one at (2.75, 3) is at the middle of both.
-const PEGS = ent('up', 4.6, 4.7, 0.5, 0.5, ['tag t']) + ent('mid', 2.75, 3, 0.5, 0.5, ['tag t']) + ent('end', 5.4, 3, 0.5, 0.5, ['tag t']);
-const plank = (name: string, y: number, more: string[]): string => ent(name, 0, y, 6, 0.5, more);
-
-test('turned trigger: a plank that stands turned (rot or quat, with poly turned) fires for what its turned box reaches', () => {
-  for (const turn of ['rot 45', q(45, [0, 0, 1])]) {
-    assert.deepEqual(fired(plank('zone', 3, ['trigger #t hit', turn, 'poly turned']) + PEGS), ['hit>mid', 'hit>up'], turn);
-    // Without poly turned the way it was: the box as written.
-    assert.deepEqual(fired(plank('zone', 3, ['trigger #t hit', turn]) + PEGS), ['hit>end', 'hit>mid'], turn);
-  }
-  assert.deepEqual(fired(plank('zone', 3, ['trigger #t hit']) + PEGS), ['hit>end', 'hit>mid']);
-  // What the trigger looks for may stand turned too, solid or not; the trigger is then met as its box.
-  const target = plank('plank', 3, ['rot 45', 'poly turned']) + ent('z1', 4.6, 4.7, 0.5, 0.5, ['trigger plank under']) + ent('z2', 5.4, 3, 0.5, 0.5, ['trigger plank end']);
-  assert.deepEqual(fired(target), ['under>plank']);
-  assert.deepEqual(fired(target.replace('  poly turned\n', '')), ['end>plank']);
-  assert.deepEqual(fired(target.replace('  rot 45\n', `  ${q(45, [0, 0, 1])}\n  solid\n`)), ['under>plank']);
-  // Two planks turned upright, 5 apart as written: their boxes do not overlap, turned they overlap from y 5.25 to 6.25.
-  // Only when both are turned.
-  const pair = (a: string, b: string): string[] => fired(plank('a', 3, ['trigger b cross', 'rot 90', a]) + plank('b', 8, ['rot 90', b]));
-  assert.deepEqual(pair('poly turned', 'poly turned'), ['cross>b']);
-  assert.deepEqual(pair('poly turned', 'tag x'), []);
-  assert.deepEqual(pair('tag x', 'poly turned'), []);
-});
-
-test('turned trigger: a quarter turn is exact, and touching is not overlapping', () => {
-  // Upright, the plank stands from x 2.75 to 3.25 and y 0.25 to 6.25.
-  for (const turn of ['rot 90', 'quat 0 0 0.70711 0.70711', 'rot -90 axis=z']) {
-    const at = (x: number, y: number): string[] => fired(plank('zone', 3, ['trigger #t hit', turn, 'poly turned']) + ent('peg', x, y, 0.5, 0.5, ['tag t']));
-    assert.deepEqual(at(3.25, 1), [], `${turn}: touching its right side`);
-    assert.deepEqual(at(2.25, 1), [], `${turn}: touching its left side`);
-    assert.deepEqual(at(3, 6.25), [], `${turn}: touching its lower end`);
-    assert.deepEqual(at(3, -0.25), [], `${turn}: touching its upper end`);
-    assert.deepEqual(at(3.2421875, 1), ['hit>peg'], `${turn}: 1/128 in`);
-    assert.deepEqual(at(3, 6.2421875), ['hit>peg'], `${turn}: 1/128 in at the end`);
-  }
-});
-
-test('expect reach: a box that stands turned reaches what its turned outline meets, not what only its written box does', async () => {
-  const { world: w } = parseScene(plank('plank', 3, ['rot 45', 'poly turned']) + PEGS);
-  const id = (n: string): number => w.ids.get(n)!;
-  assert.equal(gap(w, id('plank'), id('up')), -1);
-  assert.equal(gap(w, id('up'), id('plank')), -1);
-  assert.equal(gap(w, id('plank'), id('mid')), -1);
-  // Its written box overlaps the end peg, the plank does not: as near as can be without touching, as for a circle.
-  assert.equal(gap(w, id('plank'), id('end')), 1);
-  const r = await command('test', { scene: plank('plank', 3, ['rot 45', 'poly turned']) + PEGS, input: 'expect reach plank up by 1\nexpect never plank end\nexpect reach #t plank by 1\n' });
-  assert.equal(r.code, 0, r.text);
-  assert.match(r.text, /^pass input:1 reach plank up by 1 -- tick 0$/m);
-  assert.match(r.text, /^pass input:2 never plank end/m);
-  // Without poly turned: the written box, as it always was.
-  const plain = await command('test', { scene: plank('plank', 3, ['rot 45']) + PEGS, input: 'expect reach plank up by 1\nexpect reach plank end by 1\n' });
-  assert.match(plain.text, /^FAIL input:1 reach plank up by 1 -- closest gap /m);
-  assert.match(plain.text, /^pass input:2 reach plank end by 1 -- tick 0$/m);
-  // Two circles whose boxes overlap but they do not, as before.
-  const { world: c } = parseScene(ent('a', 0, 0, 2, 2, ['round']) + ent('b', 1.8, 1.8, 2, 2, ['round']));
-  assert.equal(gap(c, 0, 1), 1);
-});
-
-// Rigid bodies against outlines, and outlines that are rigid bodies (world physics=rapier).
-const RFLOOR = ent3('floor', [-10, 10, -10], [40, 1, 30], ['solid']);
-const RVEE = ent3('vee', [12, 6, 0], [6, 4, 1], ['poly 0,0,3,3,6,0,6,4,0,4', 'solid']);
-
-test('rigid + poly: a rigid ball rests in a V where the core\'s round ball does; a box in the notch of a rigid L', { skip }, () => {
-  // As above: (14.5, 7.79289), the centre r sqrt 2 above the bottom of the notch. The backend rests its own way: a hundredth.
-  const core = after(GRAVITY + RFLOOR + RVEE + ent3('ball', [13, 2, 0], [1, 1, 1], ['round', 'vel', 'body', 'bounce 0']), ['ball'], 300).ball;
-  const rigid = after(RAPIER + RFLOOR + RVEE + ent3('ball', [13, 2, 0], [1, 1, 1], ['rigid ball']), ['ball'], 300).ball;
-  for (const s of [core, rigid]) { near(s.x, 14.5, 'x', 0.01); near(s.y, 9 - 0.5 * Math.SQRT2 - 0.5, 'y', 0.01); }
-  // Without the poly the V is its box: the ball stays on its top at y = 6, where it fell.
-  const box = after(RAPIER + RFLOOR + RVEE.replace(/ {2}poly.*\n/, '') + ent3('ball', [13, 2, 0], [1, 1, 1], ['rigid ball']), ['ball'], 300).ball;
-  near(box.x, 13, 'on the box: x', 0.01);
-  near(box.y, 5, 'on the box: y', 0.01);
-  // A heavy rigid L (its notch x 1 to 2, y 8 to 9) on the floor, a small box dropped into the notch: on the step at
-  // y = 9, so pos 8.5; with no poly the L is its box, top at y = 8, so 7.5. The L itself stands on the floor (y 8 to 10).
-  const ell = (more: string[]): Record<string, Seen> => after(RAPIER + RFLOOR + ent3('ell', [0, 8, 0], [2, 2, 1], [...more, 'rigid density=20']) + ent3('pea', [1.25, 6, 0.25], [0.5, 0.5, 0.5], ['rigid']), ['ell', 'pea'], 240);
-  const notched = ell([ELL]), plain = ell([]);
-  near(notched.pea.y, 8.5, 'in the notch', 0.01);
-  assert.ok(notched.pea.x > 1 && notched.pea.x < 1.5, `in the notch: x ${notched.pea.x}`);
-  near(notched.ell.y, 8, 'the L on the floor', 0.01);
-  near(plain.pea.y, 7.5, 'on the box', 0.01);
-});
-
-test('rigid + poly: a mover lands on the slope of a rigid wedge, not on the top of its box', { skip }, () => {
-  // The wedge 0,2,4,0,4,2 from (0, 8): its slope y = 10 - x / 2. The hero (x 0.2 to 0.7) meets it under its right
-  // edge at y = 9.65, so pos 9.15, as on a solid wedge in the core. On a rigid body a mover stands a little above it
-  // (0.0076 here, and the same on the top of a rigid box): within a hundredth.
-  const wedge = (more: string[]): Seen => after(RAPIER + RFLOOR + ent3('wedge', [0, 8, 0], [4, 2, 1], [...more, 'rigid density=50']) + ent3('hero', [0.2, 3, 0], [0.5, 0.5, 1], ['vel', 'body']), ['hero'], 120).hero;
-  const slope = wedge(['poly 0,2,4,0,4,2']);
-  assert.ok(slope.y <= 9.15 && slope.y > 9.14 && slope.ride === 'wedge', `on the slope: ${slope.y} on '${slope.ride}'`);
-  const top = wedge([]);
-  assert.ok(top.y <= 7.5 && top.y > 7.49, `on the box: ${top.y}`);
-  near(9.15 - slope.y, 7.5 - top.y, 'the same gap on both', 0.001);
-  // A solid wedge in the core: exactly on the slope.
-  assert.equal(after(GRAVITY + RFLOOR + ent3('wedge', [0, 8, 0], [4, 2, 1], ['poly 0,2,4,0,4,2', 'solid']) + ent3('hero', [0.2, 3, 0], [0.5, 0.5, 1], ['vel', 'body']), ['hero'], 120).hero.y, 9.15);
-});
-
-test('rigid + quat slab: a brick set down as the slab lies stays lying on it, and the core\'s crate rests on the same plane', { skip }, () => {
-  // Turned 12 degrees about (1, 0, 1). A brick 1 by 1 by 1 with the same quat, its middle 0.25 + 0.5 = 0.75 off the
-  // slab's mid-plane along n. The crate, as above, with its corner (x, z + 1) on the upper side.
-  const deg = 12, slab = SLAB(['poly turned'], deg), k = Math.sin(rad(deg)) / Math.SQRT2, n = [-k, Math.cos(rad(deg)), k];
-  const { world: w } = parseScene(RAPIER + FLOOR3 + slab + ent3('brick', [2.5, -0.5, 2.5], [1, 1, 1], ['rigid friction=2', q(deg, [1, 0, 1])]));
-  for (let t = 0; t < 120; t++) step(w);
-  const b = w.get(w.ids.get('brick')!, 'pos')!, bq = w.get(w.ids.get('brick')!, 'quat')!;
-  const mid = [num(b.x) + 0.5 - 3, num(b.y) + 0.5 - 1.25, num(b.z) + 0.5 - 3];
-  near(mid[0] * n[0] + mid[1] * n[1] + mid[2] * n[2], -0.75, 'brick: its middle off the mid-plane', 0.005);
-  const want = q(deg, [1, 0, 1]).split(' ').slice(1).map(Number);
-  ['x', 'y', 'z', 'w'].forEach((f, i) => near(num(bq[f]), want[i], `brick quat ${f}`, 0.002));
-  freeLink(w);
-  // The crate: slab top under (2.5, 3.5) = 1.25 - (0.25 + k) / cos 12 = 0.84411, so pos -0.15589; with the backend there
-  // or not, the same.
-  const crate = (world: string): Seen => after(world + FLOOR3 + slab + ent3('crate', [2.5, -3, 2.5], [1, 1, 1], ['vel', 'body']), ['crate'], 120).crate;
-  const withBackend = crate(RAPIER), without = crate(G3);
-  const top = slabTop(deg, 2.5, 3.5) - 1;
-  assert.ok(withBackend.y <= top + UNIT && withBackend.y > top - 0.001, `crate y ${withBackend.y}, the plane ${top}`);
-  assert.deepEqual([without.x, without.y, without.z], [withBackend.x, withBackend.y, withBackend.z]);
-});
-
-test('rigid + turning solid: a slab that spins with poly turned is turned in the backend and tips a ball off; without, it stays', { skip }, () => {
-  // A slab 6 by 0.5 by 2 at y 5, spinning 20 degrees a second about z; a rigid ball on it at x 2.5. In two seconds the
-  // slab is 40 degrees over: the ball rolls off and down to the floor (y 10, so pos 9).
-  const turning = (more: string[]): Seen => after(RAPIER + RFLOOR + ent3('slab', [0, 5, 0], [6, 0.5, 2], ['solid', ...more]) + ent3('ball', [2.5, 3, 0.5], [1, 1, 1], ['rigid ball']), ['ball'], 120).ball;
-  for (const spin of [['rot 0 spin=20', 'poly turned'], ['quat 0 0 0 1 sz=20', 'poly turned']]) {
-    const s = turning(spin);
-    assert.ok(s.y > 8.9 && s.x > 6, `${spin[0]}: the ball at ${s.x}, ${s.y}`);
-  }
-  // Without poly turned a solid that keeps turning stays at its first angle for rigid bodies: the ball stays on top.
-  for (const spin of [['rot 0 spin=20'], ['quat 0 0 0 1 sz=20']]) {
-    const s = turning(spin);
-    near(s.x, 2.5, `${spin[0]} alone: x`, 0.01);
-    near(s.y, 4, `${spin[0]} alone: y`, 0.01);
-  }
-});
-
-test('rigid + poly turned: a trigger sees a tumbled rigid stick where it stands, not where its box is written', { skip }, () => {
-  // A stick 4 by 0.5 by 0.5 turned upright (90 about z): from x 1.75 to 2.25 and y 5.25 to 9.25. The tall gate is
-  // in that, the flat one in the box as written (x 0 to 4, y 7 to 7.5).
-  const stick = (more: string[]): string => RAPIER + RFLOOR + ent3('stick', [0, 7, 0], [4, 0.5, 0.5], ['rigid', q(90, [0, 0, 1]), ...more])
-    + ent3('gate', [1.75, 6, 0], [0.5, 0.5, 0.5], ['trigger stick tall']) + ent3('low', [0, 7, 0], [0.5, 0.5, 0.5], ['trigger stick flat']);
-  const events = (text: string): string[] => {
+test('poly turned: scenes turned by quat, a turned trigger and a turntable give the same state, pinned so that every OS must agree', () => {
+  const run = (text: string, ticks: number, input = ''): string => {
     const { world: w } = parseScene(text);
-    step(w);
-    const e = w.events.map((x) => `${x.name}>${x.b}`);
-    freeLink(w);
-    return e;
+    const script = input ? parseInput(input) : undefined;
+    for (let t = 0; t < ticks; t++) step(w, script);
+    return hash(w);
   };
-  assert.deepEqual(events(stick(['poly turned'])), ['tall>stick']);
-  assert.deepEqual(events(stick([])), ['flat>stick']);
-});
-
-// The new kinds of scene, for the hashes. The 2D ones and the 3D ones in the core, then those with the backend.
-const CORE: [string, string, number][] = [
-  ['cup', GRAVITY + FLOOR + ent('cup', 2, 6, 6, 4, [CUP, 'solid']) + IN_CUP + ent('zone', 3, 8.5, 4, 1, ['trigger cup hit']), 200],
-  ['vee', GRAVITY + FLOOR + VEE + BALL, 200],
-  ['ell', ent('hero', -2, 1, 1, 1, ['vel 3 0']) + ent('ell', 0, 0, 2, 2, [ELL, 'solid', 'push']) + ent('peg', 6, 0, 1, 1, ['solid']) + ent('b', 10, 3, 2, 2, [JAY, 'vel -3 0']) + ent('a', 0, 3, 2, 2, [ELL, 'solid']), 200],
-  ['slab', G3 + ent3('crate', [4, -3, 1], [1, 1, 1], ['vel', 'body']) + ent3('hero', [-3, 2, 2.5], [1, 1, 1], ['vel 2 0 0', 'body step=0.25']) + FLOOR3 + SLAB(['poly turned']), 200],
-  ['spin', G3 + ent3('crate', [2.5, -1, 2.5], [1, 1, 1], ['vel', 'body']) + FLOOR3 + ent3('slab', [0, 1, 0], [6, 0.5, 6], ['solid', 'quat 0 0 0 1 sx=10', 'poly turned']), 150],
-  ['wall', turnedScenes(false).slide.text, 200],
-  ['trigger', plank('zone', 3, ['trigger #t hit', q(45, [0, 0, 1]), 'poly turned', 'vel 0 1']) + PEGS, 60],
-];
-const RIGID: [string, string, number][] = [
-  ['vee', RAPIER + RFLOOR + RVEE + ent3('ball', [13, 2, 0], [1, 1, 1], ['rigid ball']), 200],
-  ['ell', RAPIER + RFLOOR + ent3('ell', [0, 8, 0], [2, 2, 1], [ELL, 'rigid density=20']) + ent3('pea', [1.25, 6, 0.25], [0.5, 0.5, 0.5], ['rigid']) + ent3('hero', [0.2, 3, 0], [0.5, 0.5, 1], ['vel', 'body']), 200],
-  ['slab', RAPIER + FLOOR3 + SLAB(['poly turned'], 12) + ent3('brick', [2.5, -0.5, 2.5], [1, 1, 1], ['rigid friction=2', q(12, [1, 0, 1])]) + ent3('crate', [4, -3, 1], [1, 1, 1], ['vel', 'body']), 120],
-  ['spin', RAPIER + RFLOOR + ent3('slab', [0, 5, 0], [6, 0.5, 2], ['solid', 'quat 0 0 0 1 sz=20', 'poly turned']) + ent3('ball', [2.5, 3, 0.5], [1, 1, 1], ['rigid ball']), 120],
-  ['stick', RAPIER + RFLOOR + ent3('stick', [0, 7, 0], [4, 0.5, 0.5], ['rigid', q(80, [0, 0, 1]), 'poly turned']) + ent3('gate', [1.75, 6, 0], [0.5, 0.5, 0.5], ['trigger stick tall']), 120],
-];
-// The hashes these give, pinned so that every OS must agree (CI runs this on three). After a change to the engine
-// that moves them on purpose, read the new ones off the failure.
-const PINNED_CORE = 'cup=3e600629 vee=de001c3e ell=5c8825a9 slab=64d37f00 spin=34fb09c6 wall=70ae372d trigger=1b1339e5';
-const PINNED_RIGID = 'vee=786f041c ell=5eaf2fc6 slab=c5759c58 spin=339a3783 stick=225d4399';
-
-/** Each scene run on its own, then all of them stepped in turn a tick at a time: the same hashes. */
-const sameEveryWay = (scenes: [string, string, number][]): string[] => {
-  const alone = scenes.map(([, text, ticks]) => hashOf(text, ticks));
-  // Again, the other way round: what one scene leaves behind in the engine does not reach the next.
-  assert.deepEqual([...scenes].reverse().map(([, text, ticks]) => hashOf(text, ticks)).reverse(), alone);
-  const worlds = scenes.map(([, text]) => parseScene(text).world), most = Math.max(...scenes.map((s) => s[2]));
-  for (let t = 0; t < most; t++) worlds.forEach((w, i) => { if (t < scenes[i][2]) step(w); });
-  assert.deepEqual(worlds.map((w) => hash(w)), alone, 'stepped in turn');
-  for (const w of worlds) if (w.link) freeLink(w);
-  return alone;
-};
-
-test('determinism: every new kind of scene gives the same hash alone, after the others, and stepped in turn with them', () => {
-  const hashes = sameEveryWay(CORE);
-  assert.equal(new Set(hashes).size, hashes.length);
-  assert.equal(CORE.map(([n], i) => `${n}=${hashes[i]}`).join(' '), PINNED_CORE);
-});
-
-test('determinism: the same with rigid bodies and the backend', { skip }, () => {
-  const hashes = sameEveryWay(RIGID);
-  assert.equal(RIGID.map(([n], i) => `${n}=${hashes[i]}`).join(' '), PINNED_RIGID);
+  const q = quatOf(20, 1, 0, 0).map((v) => v.toFixed(6)).join(' ');
+  assert.deepEqual([
+    run(RAMP(`quat ${q}`), 240, '0 down down\n'),
+    run(HERO + ent('blade', 4, 4, 6, 0.4, ['trigger hero cut', 'rot 45', 'poly turned']) + ent('fan', 12, 2, 4, 0.2, ['rot 0 spin=90', 'trigger hero blown', 'poly turned']), 300),
+    run(TABLE('quat 0 0 0 1 sy=45') + ent3('bar', [-6, -1, 2], [4, 1, 0.5], ['solid', `quat ${quatOf(30, 0, 1, 0).join(' ')}`, 'poly turned', 'vel 1 0 0']), 480),
+  ], ['44638bb6', '4e9b11e8', 'd0368021']);
 });

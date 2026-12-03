@@ -131,39 +131,27 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
     const rb = w.has(id, 'round') ? w.get(id, 'box') : undefined;
     if (rb && rb.w !== rb.h) warn('K337', `'${name}' is round in a box that is not square: the circle is as wide as the shorter side, in the middle`, 'give it a square box');
-    // A polygon that is not one, crosses itself, or reaches out of the box that finds it.
+    // A polygon that is not one, or reaches out of the box that finds it.
     const pl = w.get(id, 'poly'), pb = w.get(id, 'box');
     if (pl && pb) {
       const c = (pl.pts as string).split(',').map((t) => parseFx(t)) as number[];
       const n = c.length;
-      // `poly turned` is the box as rot or quat turns it: for movers when it is a solid that is not pushed,
-      // for a trigger and for what a trigger looks for (a rigid body gets its quat from the backend).
+      // `poly turned` is the box as rot or quat turns it: for a solid that stands (movers meet it so) and for what a trigger looks at.
       if (pl.pts === 'turned') {
-        const sought = w.has(id, 'solid') || w.has(id, 'trigger') || w.query('trigger').some((t) => w.match(w.get(t, 'trigger')!.target as string).includes(id));
-        if (w.has(id, 'push') || !sought || !(w.has(id, 'rot') || w.has(id, 'quat') || w.has(id, 'rigid'))) warn('K338', `poly turned on '${name}' does nothing: it makes movers meet a solid, and triggers meet anything, as its rot or quat turns it, and '${name}' ${w.has(id, 'push') ? 'is pushed' : !sought ? 'is not solid, and is no trigger nor what one looks for' : 'has no rot or quat'}`, 'for a ramp: solid, rot ANGLE axis=x (or y, z) or quat X Y Z W, poly turned');
+        const why = !w.has(id, 'rot') && !w.has(id, 'quat') ? 'has no rot or quat' : w.has(id, 'push') ? 'is pushed' : w.has(id, 'rigid') ? 'is rigid (that turns by itself)'
+          : !w.has(id, 'solid') && !w.has(id, 'trigger') && !w.query('trigger').some((t) => w.match(w.get(t, 'trigger')!.target as string).includes(id)) ? 'is neither solid nor in a trigger' : '';
+        if (why) warn('K338', `poly turned on '${name}' does nothing: it makes movers meet a solid, and a trigger meet anything, as its rot or quat turns it, and '${name}' ${why}`, 'for a ramp: solid, rot ANGLE axis=x (or y, z), poly turned');
       } else if (n < 6 || n % 2 || c.includes(null as unknown as number)) warn('K338', `poly on '${name}' is '${pl.pts}': it needs three corners or more, as x,y,x,y,... with no spaces`, 'a ramp in box 4 2: poly 0,2,4,0,4,2');
       else {
-        // Which side of the line from corner i to corner j the corner k lies on.
-        const side = (i: number, j: number, k: number): number => Math.sign((c[j] - c[i]) * (c[k + 1] - c[i + 1]) - (c[j + 1] - c[i + 1]) * (c[k] - c[i]));
-        let area = 0, crossed = false;
+        let left = 0, right = 0;
         for (let i = 0; i < n; i += 2) {
-          const j = (i + 2) % n;
-          area += c[i] * c[j + 1] - c[j] * c[i + 1];
-          // Two sides that are not neighbours and yet meet: each has the ends of the other on both its sides, or one of them on it.
-          for (let k = i + 4; k < n && !crossed; k += 2) {
-            const l = (k + 2) % n;
-            if (l === i) continue;
-            const a = side(i, j, k), b = side(i, j, l), d = side(k, l, i), e = side(k, l, j);
-            const within = (p: number, q: number, r: number): boolean => Math.min(c[p], c[q]) <= c[r] && c[r] <= Math.max(c[p], c[q]) && Math.min(c[p + 1], c[q + 1]) <= c[r + 1] && c[r + 1] <= Math.max(c[p + 1], c[q + 1]);
-            crossed = (a !== b && d !== e) || (!a && within(i, j, k)) || (!b && within(i, j, l)) || (!d && within(k, l, i)) || (!e && within(k, l, j));
-          }
+          const j = (i + 2) % n, k = (i + 4) % n, turn = (c[j] - c[i]) * (c[k + 1] - c[j + 1]) - (c[j + 1] - c[i + 1]) * (c[k] - c[j]);
+          if (turn > 0) left++;
+          if (turn < 0) right++;
         }
-        if (crossed || !area) warn('K338', `poly on '${name}' ${crossed ? 'crosses or touches itself' : 'has all its corners on a line'}: it is met as if it were convex, which it is not`, 'name the corners in order round the outline, each once; it may bend inwards');
+        if (!(left + right)) warn('K338', `poly on '${name}' has no inside: all its corners lie on a line`, 'corners in order round the outline; it may bend inwards but not cross itself');
         else if (c.some((v, i) => v < 0 || v > (pb[i % 2 ? 'h' : 'w'] as number))) warn('K338', `poly on '${name}' has a corner outside its box: nothing meets it there`, 'corners are x,y from pos; make the box as wide and as high as the furthest of them');
       }
-      // A rigid body with a poly is the polygon through the depth of its box, whatever its rigid shape says.
-      const shape = w.get(id, 'rigid')?.shape;
-      if (shape && shape !== 'box' && pl.pts !== 'turned') warn('K339', `'${name}' has poly and rigid ${shape}: a rigid body with a poly goes as the polygon through the depth of its box, not as a ${shape}`, `drop poly from '${name}', or write rigid without a shape`);
       // A slope nobody can walk: a body goes up one only with step.
       const walker = w.has(id, 'solid') && w.query('poly', 'solid')[0] === id ? w.query('body', 'ctrl').find((m) => !w.get(m, 'body')!.step && !w.has(m, 'round') && w.gy > 0) : undefined;
       if (walker !== undefined) warn('K340', `'${w.names[walker]}' has body without step, so the slope of '${name}' stops it like a wall and it hops going down`, `give '${w.names[walker]}' body step=0.25 (the height it may rise or drop in one tick)`);
@@ -177,7 +165,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (w.physics && w.has(id, 'solid') && !w.has(id, 'vel') && !w.has(id, 'push') && (w.has(id, 'quat') || (w.get(id, 'rot')?.angle ?? 0) !== 0)
       && pl?.pts !== 'turned'
       && w.query('pos', 'vel', 'box').some((m) => !w.has(m, 'rigid') && !w.has(m, 'solid'))) {
-      warn('K334', `'${name}' is a turned solid: rigid bodies meet it as turned, but movers (ctrl, pace, body) still meet its unturned box`, `add poly turned to '${name}': movers then meet it as it stands turned (a ramp: give the mover body step=H)`);
+      warn('K334', `'${name}' is a turned solid: rigid bodies meet it as turned, but movers (ctrl, pace, body) still meet its unturned box`, `add poly turned to '${name}': movers then meet it as its ${w.has(id, 'quat') ? 'quat' : 'rot'} turns it (a ramp: give the mover body step=H)`);
     }
     const bt = w.get(id, 'button'), pn = w.get(id, 'pin');
     if (bt) {

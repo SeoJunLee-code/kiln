@@ -10,20 +10,17 @@
 
 담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.
 
-## 2026-12-03 클라우드 세션 요약: 오목 다각형, `quat` solid, 돌린 트리거, `rigid`+`poly`
+## 2026-12-03 클라우드 세션 요약: 윤곽 작업이 남긴 일곱, main의 #28·#29·#30과 합침 (전문은 `docs/history/HANDOFF-2026-12.md`)
 
-사용자 지시: 남은 것(Fable) 중 이 넷을 처리하고 결정성과 rapier 일치를 시험으로 지킬 것. 브랜치 `claude/gifted-bohr-d2v9l6`, 설명은 PR 본문과 커밋. Opus 몫(`tests/`, `src/guide.ts`, `src/expect.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. 마지막 커밋 시점: `npm test` 456개 중 통과 454·건너뜀 2·실패 0, `hashes --check` 일치. 새 시험은 `tests/turned.test.ts`(19개).
+PR #25의 "남은 것" 가운데 일곱을 했다(브랜치 `claude/cool-darwin-svb0qj`, PR #31: 무엇을 어떻게는 그 본문과 커밋). 같은 날 main에 먼저 들어간 #28(`build`가 `play`만 쓰는 코드를 뺀다), #29(다섯 엔진 대조, `docs/BORROW.ko.md` 24~43), #30(`solve`가 alley·`e_crate`·level2를 푼다, 발판 고침)과 병합 커밋에서 합쳤다. #30과 겹친 셋(윤곽 solid가 미는 것, 도는 발판, 돌린 트리거)은 #31의 구현(`round.pushed`·`carry`·`meets`)만 남기고 #30의 `round.shift`는 뺐다. #30의 시험은 그대로 통과한다. `npm test` 465개 중 통과 461·실패 0·건너뜀 2·todo 2, `hashes --check` 일치(예제 해시 그대로), `images` 0 실패(이 컨테이너 값은 참고).
 
-- **오목 `poly`**: 귀 자르기로 삼각형으로 나눠 그 합으로 막고 겹친다(`src/round.ts`의 `parts`). 볼록한 것은 전과 비트까지 같다.
-- **`quat` solid**: `solid` + `quat` + `poly turned`면 이동체가 아무 축으로나 돌린 상자를 만난다(`stoppedTurned`). 같은 회전을 `rot`으로 쓴 것과 소수 넷째 자리까지 같다.
-- **돌린 트리거**: `poly turned`가 있으면 트리거와 그 대상이 `rot`·`quat`대로 돈 상자로 겹친다(`frame`, `cross`). 강체에 붙이면 백엔드가 굴린 대로.
-- **`rigid`+`poly`와 백엔드**: `poly`가 있는 강체와 solid는 rapier에서 다각형 기둥이다(오목은 삼각형마다 하나). `poly turned` solid는 움직이거나 돌아도 백엔드에서 같이 돈다(`src/rigid.ts`, `backends/rapier`).
-- 검사 문구 K338·K339·K334, 예제 `quarry3d`(넷을 한 장면에, `examples/HASHES`에 한 줄 추가, 그 밖의 줄은 그대로).
+- 오목 `poly`, `quat`+`poly turned` solid, 돌린 트리거, 상자가 아닌 solid가 미는 것, 도는 발판이 탄 것을 돌려 나르는 것(`src/round.ts`, `src/sim.ts`). `rigid`+`poly`와 강체가 만나는 `poly` solid(`rigid.ts`, `physics.ts`, `backends/rapier`). `check` K334·K338·K339(`src/lint.ts`).
+- 바이트: 2D 74,343 / 3D 108,516 / 2D 전송 26,161, 예산 그대로(`docs/EDITIONS.md`).
 
-- **확인하지 않은 것**: `quarry3d`의 기준 그림은 없다(`scripts/images.ts`에 넣지 않았다. 이 컨테이너에서 두 렌더러로 그려 눈으로만 봤고 WebGL2는 회전을 그리지 않는다). 새 해시는 이 컨테이너(Linux, V8)에서만 나왔다: macOS·Windows는 CI가 처음 본다. 윤곽 있는 장면의 속도는 재지 못했다(예제 600틱이 1~5ms라 잡음에 묻힌다. `bench/crowd` 10만은 앞뒤 차이가 잡음 안). 오목 다각형 이동체끼리, `solve`·`nav`와 새 윤곽의 조합.
-- **알려진 점**: `quat` solid와 돌린 트리거 앞에서 상대는 자기 상자로 간다(원·다각형 윤곽 아님). `quat` 계산에는 부동소수점 사칙연산이 들어간다(초월 함수 없음). `round` solid는 백엔드에서 여전히 상자다. 훅 오탐 한 번(읽기 명령에 `src/cli.ts`와 `>`): 줄과 제안 파일을 지웠다.
-- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것, 끼인 것 처리, 내려가는 발판 위 시작 body의 약 11틱 지연, `poly`·`round`·돌린 solid가 옆의 것을 못 미는 것, 도는 발판이 탄 것을 못 돌려 나름, 카메라 회전·벽 피하기, 안개 거리, `round` solid의 백엔드 모양.
-- **남은 것(Opus)**: 없음.
+- **확인하지 않은 것**: 강체 껍질 해시의 세 OS 일치(CI가 본다). 오목 다각형의 2D 글리프 자리. 돌린 것 둘이 만나는 겹침. 새 기능은 예제·기준 그림에 없다(시험에만). BORROW 24~43의 효과(재는 법만 있다).
+- **알려진 점**: todo 시험 둘: V자 골의 둥근 것이 ±0.0009로 흔들리며 서지 않는다(`tests/shapes.test.ts`), `solve`는 `at` 기대를 보지 않는다(`tests/solveway.test.ts`). 제자리에서 도는 solid는 옆의 것을 쓸어 밀지 않는다. `quat` 판 위에 선 것은 한 단위(0.00002) 떠 있다.
+- **남은 것(Fable)**: 위 todo 둘. `solve`의 격자가 윤곽을 상자로 덮는 것. 스스로 움직이는 이동체와 밀리는 상자는 돌린 대로가 아니다. 카메라 회전·벽 피하기, 안개 거리. 새 기능의 예제 장면. BORROW 24(틱 훅)·25(`solve`)·26·27·28(3D).
+- **남은 것(Opus)**: `expect reach`(`src/expect.ts`)가 자기 상자 밖으로 나온 돌린 것에 닿은 것을 세지 않는다. BORROW 24(명령·플레이어)·25(일꾼 풀)·28(플레이어). 순서는 24 → 25 → 3+26 → 27·28.
 
 ## 다음 일
 
@@ -33,5 +30,6 @@
 2. **모델**: 대기열의 자기 줄 → 자기 몫의 가장 최근 세션 절 "남은 것". 분담은 `docs/STATE.md`의 "작업 규칙".
 3. **그 뒤**: 봉인 명세 측정(사용자 예산 승인 뒤), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행.
 4. **문맥 비용**: 2026-12-03에 계정 플러그인 23개를 프로젝트 `.claude/settings.json`에서 껐다(헤드리스 첫 호출 50,020 → 39,277토큰, `docs/CONTEXT-2026-12-03.ko.md`). `node scripts/sessioncost.ts`로 새 세션의 첫 호출을 보고 대화형 값을 기록한다.
+5. **엔진 구조(2026-12-03)**: `docs/BORROW.ko.md` 24 → 25 → 3+26 → 27·28(프로파일러, 병렬 도구, 격자, 3D 컬링, 보간). 무엇이 이미 있는지는 `docs/ENGINES-2026-12-03.ko.md`.
 
 CI: `demo`의 Pages 배포 오류는 `--failed` 재실행이 아니라 `gh workflow run demo`로 새로 돌린다. `spikes`에서 Windows 소프트웨어 WebGPU 조합은 2026-11-30에 뺐다(`spikes/RESULTS.md`의 알려진 실패).

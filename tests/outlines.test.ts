@@ -1,7 +1,7 @@
 // Outlines that move and outlines in 3D: what a body stands on when that is a slope, a `poly`
-// that moves (a platform, a mover, a pushed crate), going on along a slanted wall, `friction`,
-// the mesh the 3D view draws an outline with, and a solid met as its `rot` turns it
-// (`poly turned`). The numbers are worked by hand in the comments; where a stop cannot be had
+// that moves (a platform, a mover, a pushed crate, a solid that pushes), going on along a slanted
+// wall, `friction`, the mesh the 3D view draws an outline with, and a solid met as its `rot` turns
+// it (`poly turned`; quat, turned triggers and spinning platforms: tests/turned.test.ts). The numbers are worked by hand in the comments; where a stop cannot be had
 // exactly it is rounded towards the mover, so those are checked from the right side.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -178,15 +178,79 @@ test('moving poly: a crate that is a polygon is shoved, stops by its corners, an
   assert.ok(watch(ent('hero', 8, -1, 1, 1, ['vel -3 0']) + crate(3) + back, 'hero', 300)[300].x < 3.1);
 });
 
-test('check: a poly that moves is not warned about; with rigid it is the prism, warned only beside a shape that is not box; friction with rigid still is', async () => {
+/** Run a scene and say where each of `names` was after each tick, as watch does for one. */
+function watchAll(text: string, names: string[], ticks: number, input = ''): Record<string, Seen[]> {
+  const out: Record<string, Seen[]> = Object.fromEntries(names.map((n) => [n, []]));
+  const first = watch(text, names[0], ticks, input, (w, t) => { for (const n of names.slice(1)) out[n][t] = seenOf(w, n, t); });
+  out[names[0]] = first;
+  return out;
+}
+
+test('moving solid: a wedge and a boulder push what stands ahead of them, by their outlines; a wall holds it and they go on', () => {
+  // Seen from above, both going right at 2. The wedge leads with its point (2, 1): the rock (y 0.7 to 1.3) is in
+  // front of the point and is pushed with its left side on it, at wedge.x + 2. The boulder is a circle of radius 1
+  // about (x + 1, 5); the pebble's lower side, y 4.7, is 0.3 above the centre line, where the circle reaches
+  // x + 1 + √(1 - 0.09): pushed at least that far (a root is rounded up), never into the boulder.
+  const s = watchAll(ent('wedge', 0, 0, 2, 2, ['poly 0,0,2,1,0,2', 'solid', 'vel 2 0']) + ent('rock', 4, 0.7, 0.6, 0.6, ['vel'])
+    + ent('boulder', 0, 4, 2, 2, ['round', 'solid', 'vel 2 0']) + ent('pebble', 4, 4.1, 0.6, 0.6, ['vel'])
+    + ent('wall', 9, 0, 1, 7, ['solid']), ['wedge', 'rock', 'boulder', 'pebble'], 360);
+  const reach = 1 + Math.sqrt(1 - 0.09);
+  for (let t = 1; t <= 360; t++) {
+    const wx = s.wedge[t].x, bx = s.boulder[t].x;
+    // Until the point reaches it the rock stands; then it goes ahead of the point until the wall holds it at 9 - 0.6.
+    near(s.rock[t].x, Math.min(8.4, Math.max(4, wx + 2)), `tick ${t}: rock, the wedge at ${wx}`, 0.00001);
+    assert.equal(s.rock[t].y, 0.7);
+    const p = s.pebble[t].x, want = Math.min(8.4, Math.max(4, bx + reach));
+    assert.ok(p >= want - 0.00002 && p - want < 0.0001, `tick ${t}: pebble at ${p}, boulder at ${bx}, exactly ${want}`);
+  }
+  // The solids go on through the wall and past what it held (what is solid and moves goes through anything).
+  assert.deepEqual([s.wedge[360].x, s.boulder[360].x], [12, 12]);
+  // Before they reach it nothing moves: at tick 59 the point is at 3.97.
+  assert.equal(s.rock[59].x, 4);
+});
+
+test('moving solid: under gravity a wedge sliding along the floor shoves a body before it and carries the one on its slope', () => {
+  // The wedge, 3 by 2 and going right at 2, rises to the right: its right side is upright, x + 3, from y 3 to 5.
+  // The hero stands on the floor (y 4 to 5) at x 5: from tick 60 it is shoved, hero.x = wedge.x + 3, still on the floor.
+  // The rider lands on the slope and is carried: its place on the wedge stays, its feet where the slope is.
+  const s = watchAll(GRAVITY + ent('floor', -5, 5, 40, 1, ['solid']) + ent('wedge', 0, 3, 3, 2, ['poly 0,2,3,0,3,2', 'solid', 'vel 2 0'])
+    + ent('hero', 5, 4, 0.8, 1, ['vel', 'body']) + ent('rider', 1.6, 0, 0.6, 0.8, ['vel', 'body step=0.3']), ['wedge', 'hero', 'rider'], 240);
+  for (let t = 1; t <= 240; t++) {
+    const wx = s.wedge[t].x, h = s.hero[t], r = s.rider[t];
+    near(h.x, Math.max(5, wx + 3), `tick ${t}: hero, the wedge at ${wx}`, 0.00001);
+    assert.deepEqual([h.y, h.grounded, h.ride], [4, 1, 'floor'], `tick ${t}`);
+    if (!r.grounded) continue;
+    assert.equal(r.ride, 'wedge');
+    // Carried, not shoved as well: where it stands on the wedge does not change once it is down.
+    const at = s.rider[240].x - s.wedge[240].x;
+    near(r.x - wx, at, `tick ${t}: rider on the wedge`, 0.00002);
+    // Its right side is the higher corner: the slope is (2/3)(at + 0.6) above the bottom of the wedge's box (y 5) there.
+    near(r.y + 0.8, 5 - (2 / 3) * (at + 0.6), `tick ${t}: rider's feet on the slope`, 0.0001);
+  }
+  assert.ok(s.rider.slice(40).every((r) => r.grounded === 1), 'the rider is down by tick 40 and stays');
+});
+
+test('moving solid: the same scene gives the same state, pinned so that every OS must agree', () => {
+  const { world: w } = parseScene(GRAVITY + ent('floor', -5, 5, 40, 1, ['solid']) + ent('wedge', 0, 3, 3, 2, ['poly 0,2,3,0,3,2', 'solid', 'vel 2 0'])
+    + ent('hero', 5, 4, 0.8, 1, ['vel', 'body']) + ent('rider', 1.6, 0, 0.6, 0.8, ['vel', 'body step=0.3'])
+    + ent('ledge', -5, -3, 40, 1, ['solid']) + ent('boulder', 0, -5, 2, 2, ['round', 'solid', 'vel 1.5 0']) + ent('pebble', 4, -4, 0.6, 0.6, ['vel', 'body'])
+    + ent('wall', 14, -6, 1, 3, ['solid']));
+  for (let t = 0; t < 300; t++) step(w);
+  // On the ledge the pebble's top is 0.4 above the boulder's centre line: shoved at x + 1 + √(1 - 0.16).
+  const at = (n: string): number => num(w.get(w.ids.get(n)!, 'pos')!.x);
+  near(at('pebble') - at('boulder'), 1 + Math.sqrt(0.84), 'pebble ahead of the boulder', 0.0001);
+  for (let t = 300; t < 600; t++) step(w);
+  assert.equal(hash(w), '9848994d');
+});
+
+test('check: a poly that moves, or is rigid, is not warned about; friction with rigid still is', async () => {
   const says = async (scene: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => /^W K33[89] /.test(l));
   assert.deepEqual(await says(ent('r', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'vel 1 0'])), []);
   assert.deepEqual(await says(ent('r', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'solid', 'push'])), []);
   assert.deepEqual(await says(ent('r', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'solid', 'vel', 'pace x 0 4 1'])), []);
-  // A rigid body with a poly is the polygon through the depth of its box (tests/turned.test.ts): rigid and rigid box say nothing else.
+  // A rigid body with a poly has that polygon as its shape (tests/physics.test.ts), one that bends inwards too.
   assert.deepEqual(await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid', 'poly 0,1,1,0,1,1'])), []);
-  assert.deepEqual(await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid box', 'poly 0,1,1,0,1,1'])), []);
-  assert.match((await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid ball', 'poly 0,1,1,0,1,1'])))[0], /^W K339 scene 'r' has poly and rigid ball: a rigid body with a poly goes as the polygon through the depth of its box, not as a ball \(hint: drop poly from 'r', or write rigid without a shape\)/);
+  assert.deepEqual(await says('world physics=rapier\n' + ent('r', 0, 0, 3, 3, ['rigid', 'poly 0,0,3,0,3,3,2,3,2,1,0,1'])), []);
   assert.match((await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid', 'friction 2'])))[0], /^W K339 scene 'r' has friction and rigid/);
   assert.deepEqual(await says(ent('r', 0, 0, 1, 1, ['vel 1 0', 'friction 2'])), []);
 });
@@ -313,6 +377,54 @@ test('3D view: the mesh of an outline is a prism through the box, faces outwards
   assert.equal(made(['solid', 'rot 20', 'poly turned']).name, undefined, 'a turned box is drawn as the box, turned');
 });
 
+test('3D view: a polygon that bends inwards is a prism for each convex piece, walled only where the polygon has a side', () => {
+  // The U of tests/shapes.test.ts in a box 6 by 4 by 3. In the unit cube the renderer stretches over the box its
+  // corners are x / 6, y / 4; its area is 16 / 24 of the square, its outline 1 + 1 + 1 + 1/4 + 2/3 + 1/2 + 2/3 + 1/4 = 16/3 long.
+  const { world: w } = parseScene(ent3('u', [0, 0, 0], [6, 4, 3], ['poly 0,0,6,0,6,4,0,4,0,3,4,3,4,1,0,1', 'solid']));
+  let obj = '';
+  round.mesh!(w, 0, new Set(), { addMesh: (_n, o) => { obj = o; } });
+  const ring = [0, 0, 6, 0, 6, 4, 0, 4, 0, 3, 4, 3, 4, 1, 0, 1].map((v, i) => v / (i % 2 ? 4 : 6));
+  /** Is (x, y) inside the U? (Crossings of a ray to the right.) */
+  const inU = (x: number, y: number): boolean => {
+    let odd = false;
+    for (let i = 0; i < ring.length; i += 2) {
+      const j = (i + 2) % ring.length, [ax, ay, bx, by] = [ring[i], ring[i + 1], ring[j], ring[j + 1]];
+      if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) odd = !odd;
+    }
+    return odd;
+  };
+  /** How far (x, y) is from the nearest side of the U. */
+  const off = (x: number, y: number): number => {
+    let d = Infinity;
+    for (let i = 0; i < ring.length; i += 2) {
+      const j = (i + 2) % ring.length, ex = ring[j] - ring[i], ey = ring[j + 1] - ring[i + 1];
+      const t = Math.max(0, Math.min(1, ((x - ring[i]) * ex + (y - ring[i + 1]) * ey) / (ex * ex + ey * ey)));
+      d = Math.min(d, Math.hypot(x - ring[i] - t * ex, y - ring[i + 1] - t * ey));
+    }
+    return d;
+  };
+  const t = parseObj(obj);
+  let ends = 0, walls = 0;
+  for (let o = 0; o < t.length; o += 18) {
+    const a = [0, 1, 2].map((k) => t[o + k]), b = [0, 1, 2].map((k) => t[o + 6 + k]), c = [0, 1, 2].map((k) => t[o + 12 + k]), n = [t[o + 3], t[o + 4], t[o + 5]];
+    const area = Math.hypot(...[0, 1, 2].map((k) => { const u = (k + 1) % 3, v = (k + 2) % 3; return (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]); })) / 2;
+    const mid = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+    if (Math.abs(n[2]) > 0.99) {
+      // An end: inside the U, facing away from the middle of the depth.
+      ends += area;
+      assert.ok(inU(mid[0], mid[1]), `an end at ${mid} is outside the U`);
+      assert.ok(n[2] * (mid[2] - 0.5) > 0, `an end at ${mid} faces inwards`);
+    } else {
+      // A wall: on a side of the U (none where it was cut), facing out of it.
+      walls += area;
+      assert.ok(Math.abs(n[2]) < 1e-6 && off(mid[0], mid[1]) < 1e-6, `a wall at ${mid} is not on a side of the U`);
+      assert.ok(!inU(mid[0] + n[0] * 0.01, mid[1] + n[1] * 0.01) && inU(mid[0] - n[0] * 0.01, mid[1] - n[1] * 0.01), `a wall at ${mid} faces inwards`);
+    }
+  }
+  near(ends, 2 * (16 / 24), 'the two ends', 1e-5);
+  near(walls, 16 / 3, 'the walls', 1e-5);
+});
+
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
 test('poly turned: a solid is met as its rot turns it, also where it leaves its own box', () => {
@@ -341,10 +453,15 @@ test('poly turned: a solid is met as its rot turns it, also where it leaves its 
   assert.ok(on.length > 100 && on[on.length - 1].y < on[0].y - 0.5, `carried up ${on[0]?.y - on[on.length - 1]?.y} in ${on.length} ticks`);
   for (const x of on) {
     // It is met as it stood when the tick began: at (tick - 1) / 6 degrees. Its left half comes up, so the
-    // crate rests on it by its left edge (x = 1), 3 left of the plank's middle.
-    const a = rad((x.tick - 1) / 6), top = 4.25 + ((1 - 4 - 0.25 * Math.sin(a)) / Math.cos(a)) * Math.sin(a) - 0.25 * Math.cos(a);
+    // crate rests on it by its left edge, wherever the plank has carried that.
+    const a = rad((x.tick - 1) / 6), top = 4.25 + ((x.x - 4 - 0.25 * Math.sin(a)) / Math.cos(a)) * Math.sin(a) - 0.25 * Math.cos(a);
     near(x.y + 1, top, `tick ${x.tick}: on the turning plank`, 0.02);
   }
+  // It goes round with the plank (tests/turned.test.ts), so it does not stay at x = 1: the plank's left part
+  // turns in towards its middle. Its feet, 2.5 left of the middle, turned 23 degrees from where it landed
+  // (at 2 degrees): 4 - 2.5 cos 23 - 0.5 = 1.2 at least, more where the plank lifts it.
+  assert.ok(on.every((x, i) => !i || x.x >= on[i - 1].x), 'it only goes one way');
+  assert.ok(on[on.length - 1].x > 1.2 && on[on.length - 1].x < 1.5, `carried round to x=${on[on.length - 1].x}`);
   // A body with step walks up a slab turned 20 degrees and off its upper end: the slab's lower end comes out
   // of the floor (its upper side is 6.9 + 3 sin 20 - cos 20 = 6.99 there, the floor is at 7).
   const walk = watch(GRAVITY + ent('hero', 9, 6, 1, 1, ['vel -2 0', 'body step=0.25']) + ent('floor', -4, 7, 20, 1, ['solid']) + ent('ramp', 2, 5.9, 6, 2, ['solid', 'rot 20', 'poly turned']), 'hero', 260);
@@ -401,24 +518,24 @@ test('3D: a poly lies in x and y; along z it is met as its box, and only where t
   near(s.find((x) => x.x >= 2)!.y + 1, 2 - (s.find((x) => x.x >= 2)!.x + 1) / 2, 'feet on the ramp, 3 along', 0.001);
 });
 
-test('check: poly turned needs rot or quat on a solid that is not pushed, a trigger or what one looks for; K334 leaves any turned solid with it alone', async () => {
+test('check: poly turned needs rot or quat on a solid or on what a trigger meets, not pushed or rigid; K334 leaves a turned solid with it alone', async () => {
   const says = async (scene: string, code: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => l.startsWith(`W ${code} `));
   const slab = (more: string[]): string => ent3('slab', [0, 0, 0], [3, 0.5, 6], more);
   assert.deepEqual(await says(slab(['solid', 'rot 20 axis=x', 'poly turned']), 'K338'), []);
   assert.deepEqual(await says(slab(['solid', 'quat 0.1736 0 0 0.9848', 'poly turned']), 'K338'), []);
-  assert.match((await says(slab(['solid', 'poly turned']), 'K338'))[0], /^W K338 scene poly turned on 'slab' does nothing: it makes movers meet a solid, and triggers meet anything, as its rot or quat turns it, and 'slab' has no rot or quat \(hint: for a ramp: solid, rot ANGLE axis=x \(or y, z\) or quat X Y Z W, poly turned\)/);
-  // A trigger, and what a trigger looks for, are met turned too, solid or not (tests/turned.test.ts).
+  assert.match((await says(slab(['solid', 'poly turned']), 'K338'))[0], /^W K338 scene poly turned on 'slab' does nothing: .* 'slab' has no rot or quat/);
+  // A trigger is met as it stands turned (tests/turned.test.ts), and so is what a trigger looks for.
   assert.deepEqual(await says(slab(['rot 20', 'poly turned', 'trigger hero on']) + ent('hero', 9, 9, 1, 1), 'K338'), []);
-  assert.deepEqual(await says(slab(['rot 20', 'poly turned', 'tag t']) + ent('zone', 9, 9, 1, 1, ['trigger #t on']), 'K338'), []);
-  assert.deepEqual(await says('world physics=rapier\n' + slab(['rigid', 'poly turned']) + ent('zone', 9, 9, 1, 1, ['trigger slab on']), 'K338'), []);
-  assert.match((await says(slab(['rot 20', 'poly turned']), 'K338'))[0], /'slab' is not solid, and is no trigger nor what one looks for/);
+  assert.deepEqual(await says(slab(['rot 20', 'poly turned']) + ent('pad', 9, 9, 1, 1, ['trigger slab on']), 'K338'), []);
+  assert.match((await says(slab(['rot 20', 'poly turned']) + ent('pad', 9, 9, 1, 1, ['trigger hero on']) + ent('hero', 9, 9, 1, 1), 'K338'))[0], /'slab' is neither solid nor in a trigger/);
   assert.match((await says(slab(['solid', 'push', 'rot 20', 'poly turned']), 'K338'))[0], /'slab' is pushed/);
-  // With a physics backend a turned solid is turned for rigid bodies only, unless it says poly turned: with rot or with quat.
+  assert.match((await says('world physics=rapier\n' + slab(['rigid', 'rot 20', 'poly turned']), 'K338'))[0], /'slab' is rigid \(that turns by itself\)/);
+  // With a physics backend a turned solid is turned for rigid bodies only, unless it says poly turned, with rot or with quat.
   const world = 'world gravity=0,20 physics=rapier\n', hero = ent3('hero', [0, -2, 0], [1, 1, 1], ['vel', 'body', 'ctrl 3 plane=xz']);
-  assert.match((await says(world + hero + slab(['solid', 'rot 20 axis=x']), 'K334'))[0], /^W K334 scene 'slab' is a turned solid.*\(hint: add poly turned to 'slab': movers then meet it as it stands turned/);
-  assert.match((await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848']), 'K334'))[0], /^W K334 scene 'slab' is a turned solid.*\(hint: add poly turned to 'slab'/);
+  assert.match((await says(world + hero + slab(['solid', 'rot 20 axis=x']), 'K334'))[0], /^W K334 scene 'slab' is a turned solid.*\(hint: add poly turned to 'slab': movers then meet it as its rot turns it/);
   assert.deepEqual(await says(world + hero + slab(['solid', 'rot 20 axis=x', 'poly turned']), 'K334'), []);
   assert.deepEqual(await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848', 'poly turned']), 'K334'), []);
+  assert.match((await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848']), 'K334'))[0], /hint: add poly turned to 'slab': movers then meet it as its quat turns it/);
 });
 
 test('guide and build: the outlines are a topic of their own, friction with them; a turned solid brings the part', async () => {
