@@ -6,7 +6,7 @@
 // A part of its own: loaded when a game has something round or a poly, others do not carry it.
 // Whole numbers only. Lengths are doubled so that a centre is a whole number too, and a
 // root is rounded up, so the same sums give the same stop on every machine.
-import { fdiv, isqrt, parseFx, sinCos24 } from './fx.ts';
+import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
 import { now, overlap, reach, round, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
@@ -65,9 +65,9 @@ const SC: [number, number] = [0, 0];
  * Fills the above for a solid whose `poly` says `turned`. False when it stands as its box: no
  * `rot`, or one at 0, or not a solid. A crate that is pushed stays its box as well.
  */
-function turnedBox(w: World, id: number): boolean {
+function turnedBox(w: World, id: number, zone?: boolean): boolean {
   const rot = w.get(id, 'rot');
-  if (!rot || !rot.angle || !w.has(id, 'solid') || w.has(id, 'push')) return false;
+  if (!rot || !rot.angle || !(zone || w.has(id, 'solid')) || w.has(id, 'push')) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2;
   pu = (k + 1) % 3; pv = (k + 2) % 3;
   sinCos24(rot.angle as number, SC);
@@ -126,13 +126,23 @@ function inside(c: number[], at: Comp, bp: Comp, bb: Comp): boolean {
 
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` or a `poly`.
- * A circle is met by its centre and reach; a polygon meets the other's box. (A turned box
- * is not turned here: a trigger goes by the box as written.)
+ * A circle is met by its centre and reach; a polygon meets the other's box. A box that stands
+ * turned (`poly turned` with a `rot`: a zone as well as a solid) is met as it stands, by the
+ * other's box as written; of two that stand turned, the first is the one turned.
  */
 function meets(w: World, a: number, b: number): boolean {
   const ap = w.get(a, 'pos')!, ab = w.get(a, 'box')!, bp = w.get(b, 'pos')!, bb = w.get(b, 'box')!;
-  if (!overlap(ap, ab, bp, bb)) return false;
   const apoly = w.get(a, 'poly'), bpoly = w.get(b, 'poly');
+  const t = apoly && apoly.pts === 'turned' && turnedBox(w, a, true) ? a : bpoly && bpoly.pts === 'turned' && turnedBox(w, b, true) ? b : -1;
+  if (t >= 0) {
+    const tp = t === a ? ap : bp, tb = t === a ? ab : bb, op = t === a ? bp : ap, ob = t === a ? bb : ab, k = 3 - pu - pv;
+    const u0 = (op[P[pu]] as number) - HOLD[0], v0 = (op[P[pv]] as number) - HOLD[1], su = ob[S[pu]] as number, sv = ob[S[pv]] as number;
+    // Along the axis it is turned about, and by the box that holds it turned, as boxes; then by its sides.
+    if (!((op[P[k]] as number) < (tp[P[k]] as number) + (tb[S[k]] as number) && (tp[P[k]] as number) < (op[P[k]] as number) + (ob[S[k]] as number))) return false;
+    if (!(u0 < HOLD[2] && u0 + su > 0 && v0 < HOLD[3] && v0 + sv > 0)) return false;
+    return within(TURNED, 2 * u0, 2 * v0, 2 * (u0 + su), 2 * (v0 + sv));
+  }
+  if (!overlap(ap, ab, bp, bb)) return false;
   if (apoly) { const c = corners(apoly.pts as string); if (c.length && !inside(c, ap, bp, bb)) return false; }
   if (bpoly) { const c = corners(bpoly.pts as string); if (c.length && !inside(c, bp, ap, ab)) return false; }
   const ar = w.has(a, 'round'), br = w.has(b, 'round');
@@ -463,7 +473,61 @@ function mesh(w: World, id: number, asked: Set<string>, to: { addMesh(name: stri
   return name;
 }
 
+// The solids with an outline that move, lowest id first, as of the tick and world they were listed for.
+const MOVED: number[] = [], AHEAD = [0, 0, 0], AT: Block = [0, 0, 0, 0, 0, 0, 0];
+let listed: World | undefined, listedAt = -1;
+const OUTLINES = ['poly', 'round'];
+
+/**
+ * Before a mover goes. What it rides, when that is a solid that stands turned and spins about the
+ * axis gravity pulls along (a turntable), takes it round with it: `d` gets this tick's share of
+ * the turn about the middle of the thing. And what a moving outline (`poly`, `round`) came into
+ * this tick goes ahead of it, as far as there is room: from where the mover would be had it
+ * gone along with the solid, back to where it is, it stops at the outline. What rides the solid
+ * is carried by it, not pushed.
+ */
+function shift(id: number, cur: number[], size: number[], d: number[]): void {
+  const w = now.w, k = w.tick % w.hz, ride = w.get(id, 'body')?.ride, on = ride ? w.ids.get(ride as string) : undefined;
+  const rot = on === undefined ? undefined : w.get(on, 'rot');
+  if (rot && rot.spin && rot.axis === 'y' && w.gy && w.has(on!, 'solid') && w.get(on!, 'poly')?.pts === 'turned') {
+    const p = w.get(on!, 'pos')!, b = w.get(on!, 'box')!;
+    sinCos24(tickShare(rot.spin as number, k, w.hz), SC);
+    // From the middle of the thing to the middle of the rider, doubled so both are whole numbers; z then x, as it is turned.
+    const ru = 2 * cur[2] + size[2] - 2 * (p.z as number) - (b.d as number), rv = 2 * cur[0] + size[0] - 2 * (p.x as number) - (b.w as number);
+    d[2] += Math.round((ru * SC[1] - rv * SC[0]) / 16777216 - ru) >> 1;
+    d[0] += Math.round((ru * SC[0] + rv * SC[1]) / 16777216 - rv) >> 1;
+  }
+  if (listed !== w || listedAt !== w.tick) {
+    listed = w; listedAt = w.tick;
+    let n = 0;
+    for (const name of OUTLINES) for (const sid of w.comps.get(name)?.keys() ?? []) {
+      const v = w.get(sid, 'vel');
+      if (!v || !(v.x || v.y || v.z) || !w.has(sid, 'solid') || !w.has(sid, 'box') || w.has(sid, 'push') || (n && MOVED.lastIndexOf(sid, n - 1) >= 0)) continue;
+      let i = n++;
+      for (; i > 0 && MOVED[i - 1] > sid; i--) MOVED[i] = MOVED[i - 1];
+      MOVED[i] = sid;
+    }
+    MOVED.length = n;
+  }
+  for (let m = 0; m < MOVED.length; m++) {
+    const sid = MOVED[m];
+    if (sid === id || sid === on) continue;
+    const sp = w.get(sid, 'pos')!, sb = w.get(sid, 'box')!, sv = w.get(sid, 'vel')!, r = AT;
+    for (let a = 0; a < 3; a++) { r[a] = sp[P[a]] as number; r[a + 3] = sb[S[a]] as number; }
+    r[6] = sid;
+    grow(w, sid, r);
+    for (let a = 0; a < 3; a++) {
+      const by = sv[P[a]] ? tickShare(sv[P[a]] as number, k, w.hz) : 0;
+      if (!by || !(cur[0] < r[0] + r[3] && r[0] < cur[0] + size[0] && cur[1] < r[1] + r[4] && r[1] < cur[1] + size[1] && cur[2] < r[2] + r[5] && r[2] < cur[2] + size[2])) continue;
+      AHEAD[0] = cur[0]; AHEAD[1] = cur[1]; AHEAD[2] = cur[2]; AHEAD[a] = cur[a] + by;
+      const t = stop(id, cur[a], -by, AHEAD, size, a, r);
+      if (by > 0 ? t > cur[a] : t < cur[a]) cur[a] = reach(id, cur, size, a, t, by);
+    }
+  }
+}
+
 round.meets = meets;
+round.shift = shift;
 round.stop = stop;
 round.turn = turn;
 round.slide = slide;

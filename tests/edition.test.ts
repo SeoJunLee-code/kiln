@@ -164,8 +164,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // drag swings it further), the arrow keys going by the view (the player's hook, 166 bytes in every
 // build), `wall` (the camera stops short of a solid) and `sky fog` (the fade's distance), paid for
 // in part by both renderers taking the frame's camera matrices and canvas size from one place
-// (mesh.ts `frameOf`, `fit`). Measured 74,301 (2D, gzip 26,153), 108,948 (3D, gzip 38,594), 77,838
-// (2D with particles): the budgets stay.
+// (mesh.ts `frameOf`, `fit`). Measured on top of main's changes of the same day (`build` leaving out
+// what only `play` runs, 284 bytes back in every build; sim.ts +401 from the lifts, outlines and
+// turned zones): 74,418 (2D, gzip 26,165), 108,930 (3D, gzip 38,585), 77,955 (2D with particles):
+// the budgets stay.
 const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -236,14 +238,17 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(flat.engineGzip > 0 && flat.engineGzip < flat.engineBytes / 2, `2D Lite transfer is ${flat.engineGzip} of ${flat.engineBytes} bytes`);
   assert.ok(flat.engineGzip <= GZIP.lite2d, `2D Lite engine sends ${flat.engineGzip} bytes gzipped, budget ${GZIP.lite2d}`);
   // The player asks for its parts by the names a static host will have. inspect.js is the panel
-  // of `play`: named here, never written into a build and never asked for by a built game.
+  // of `play`: the player's code for it (and for the changes made from it) is marked /*play*/
+  // and left out of a build, so a built game neither names nor carries it.
   // nav.js, rules.js and netplay.js are asked for only by games that use them.
   assert.ok(!flat.written.includes('engine/src/rules.js') && !flat.written.includes('engine/src/round.js'));
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './inspect.js', './netplay.js', './particles.js', './view3.js']);
+  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
+  assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
 
   const solid = built(game(['arena3d.kiln', 'gem.obj']), 'arena3d.kiln');
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);

@@ -97,7 +97,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
           if (row[c] === '.') continue;
           const flat = t.plane === 'xz';
           boxes.push({
-            p: flat ? [u(p.x) + c * size, u(p.y), u(p.z) + r * size] : [u(p.x) + c * size, u(p.y) + r * size, u(p.z)],
+            p: [u(p.x) + c * size, u(p.y) + (flat ? 0 : r * size), u(p.z) + (flat ? r * size : 0)],
             s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
             wall: (t.solid as string).includes(row[c]),
             // A painted color shows in 3D too; a painted image is for the 2D view only.

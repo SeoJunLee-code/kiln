@@ -156,8 +156,7 @@ export function frameOf(eye: number[], target: number[], fovDeg: number, aspect:
 
 /** Match a canvas to the size the page shows it at, in device pixels (never none), and return that size. */
 export function fit(canvas: HTMLCanvasElement): number[] {
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight].map((n) => Math.max(1, Math.round(n * (window.devicePixelRatio || 1))));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   return [w, h];
 }

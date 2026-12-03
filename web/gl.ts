@@ -120,13 +120,14 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
   gl.readBuffer(gl.NONE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const boxesPass = (prog: WebGLProgram, boxes: Box3[], color: boolean): void => {
-    const uOff = gl.getUniformLocation(prog, 'u_off'), uSize = gl.getUniformLocation(prog, 'u_size');
-    const uColor = color ? gl.getUniformLocation(prog, 'u_color') : null;
+  const at = (prog: WebGLProgram, name: string): WebGLUniformLocation | null => gl.getUniformLocation(prog, name);
+  // The depth program has no u_color: its place is null there, and a value set at null is dropped.
+  const boxesPass = (prog: WebGLProgram, boxes: Box3[]): void => {
+    const uOff = at(prog, 'u_off'), uSize = at(prog, 'u_size'), uColor = at(prog, 'u_color');
     for (const b of boxes) {
       gl.uniform3fv(uOff, b.p);
       gl.uniform3fv(uSize, b.s);
-      if (uColor) gl.uniform3fv(uColor, b.color);
+      gl.uniform3fv(uColor, b.color);
       const m = (b.mesh && meshes.get(b.mesh)) || box;
       gl.bindVertexArray(m.vao);
       gl.drawArrays(gl.TRIANGLES, 0, m.count);
@@ -141,30 +142,29 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     },
     draw(boxes, eye, target, fovDeg, _, sky) {
       const [w, h] = fit(canvas), [e, sun, lightVp, vp] = frameOf(eye, target, fovDeg, w / h);
-      const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(main, name);
       gl.enable(gl.DEPTH_TEST);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(depth);
-      gl.uniformMatrix4fv(gl.getUniformLocation(depth, 'u_vp'), false, lightVp);
-      boxesPass(depth, boxes, false);
+      gl.uniformMatrix4fv(at(depth, 'u_vp'), false, lightVp);
+      boxesPass(depth, boxes);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
       gl.clearColor(sky[0], sky[1], sky[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(main);
-      gl.uniformMatrix4fv(at('u_vp'), false, vp);
-      gl.uniformMatrix4fv(at('u_light'), false, lightVp);
-      gl.uniform4fv(at('u_eye'), e);
-      gl.uniform3fv(at('u_sun'), sun);
-      gl.uniform4fv(at('u_sky'), sky);
+      gl.uniformMatrix4fv(at(main, 'u_vp'), false, vp);
+      gl.uniformMatrix4fv(at(main, 'u_light'), false, lightVp);
+      gl.uniform4fv(at(main, 'u_eye'), e);
+      gl.uniform3fv(at(main, 'u_sun'), sun);
+      gl.uniform4fv(at(main, 'u_sky'), sky);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
-      gl.uniform1i(at('u_map'), 0);
-      boxesPass(main, boxes, true);
+      gl.uniform1i(at(main, 'u_map'), 0);
+      boxesPass(main, boxes);
     },
   };
 }
