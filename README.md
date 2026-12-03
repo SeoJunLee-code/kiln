@@ -26,7 +26,7 @@ Kiln is a few days old. The long-term aim is an engine that agents can take from
 
 | Works today | Not yet |
 |---|---|
-| Text scenes, 30 built-in components, levels drawn as character grids with prefabs | Custom shaders, animation blending and IK, shadows from point lights |
+| Text scenes, 40 built-in components, levels drawn as character grids with prefabs | Custom shaders, animation blending and IK, shadows from point lights |
 Fixed-point simulation on x, y and z; swept box collision; convex polygons (`poly`, corners as a list) on solids, triggers, movers and pushed crates; circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`) and `friction`; a solid met as its `rot` turns it about one axis (`poly turned`: ramps and slanted walls, in 3D too); triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms, slopes among them, that carry what stands on them; a body that walks up stairs and slopes (`body step=H`); a character the keys walk goes on along a slanted wall; the 3D view draws circles and polygons | Concave polygons, collision that follows a free rotation (`quat`) or a turned trigger, a slope that pushes what it runs into |
 | Rotation as fixed-point state: an angle (`rot`) or a quaternion (`quat`), drawn in 2D and by WebGPU | Parent-child transforms |
 | Rigid bodies (box, ball, capsule, cylinder, cone) and joints (fixed, ball, hinge, slider, rope, spring) through an optional backend, Rapier's deterministic build: same hash on Linux, macOS and Windows, they block and shove the character, and `solve` searches through them | 2D rigid bodies, mesh colliders, breakable joints |
@@ -132,6 +132,14 @@ entity map
     #########
 
 expect gone #coin by 600
+```
+
+An entity written by hand takes a prefab's components with `like` (what it writes itself wins), so a 3D level places a gem in three lines:
+
+```
+entity gem_a
+  pos 5.7 -3.1 -13.3
+  like gem
 ```
 
 Values are positional or `name=value`. `node src/cli.ts schema` prints the component reference in a compact form meant to be pasted into an agent's context.
