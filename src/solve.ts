@@ -260,6 +260,11 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     return laid;
   })();
   const fields = new Map<string, Int32Array | null>();
+  // With heights: the height of each cell of a field, kept with it, and what can be shoved to
+  // where it makes a step (a crate, rigid or pushed, no taller than a jump).
+  const tops = new Map<string, Float64Array>();
+  const stones = (w: World): number[] => (rise ? w.query('pos', 'box').filter((id) => (w.has(id, 'rigid') || w.has(id, 'push')) && !steered.includes(id) && (w.get(id, 'box')!.h as number) <= rise) : []);
+  const stoneSig = (w: World, ids: number[]): string => ids.map((id) => { const p = w.get(id, 'pos')!; return `${cellOf(w, id)}:${(p.y as number) >> 14}`; }).join(',');
   // A ball the keys push keeps going. Where it is says little about where it can still get to:
   // one that rolls at an edge faster than it can brake is as good as over it, many key choices
   // before it falls, and with short holds a search that cannot see that tries every way of
@@ -341,6 +346,13 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
         if (c.axis === 'x') lay(lo, hi + (b.w as number), p.z as number, (p.z as number) + (b.d as number), p.y as number);
         else if (c.axis === 'z') lay(p.x as number, (p.x as number) + (b.w as number), lo, hi + (b.d as number), p.y as number);
       }
+      // A crate is ground where it lies now: it can be stood on, and jumped on from.
+      for (const id of stones(w)) {
+        if (id === to) continue;
+        const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+        lay(p.x as number, (p.x as number) + (b.w as number), p.z as number, (p.z as number) + (b.d as number), p.y as number);
+      }
+      tops.set(k, top);
       // What hangs over nothing is got to from the height it is at.
       if (top[start] === Infinity) top[start] = (w.get(to, 'pos')!.y as number) + (w.get(to, 'box')!.h as number);
       out = new Int32Array(grid.w * grid.h).fill(-1);
@@ -481,11 +493,58 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
 
   // A goal with no way to it yet still pulls, but less than any goal that can be walked to. One
   // whose way a trigger would open pulls toward that trigger, between the two.
-  const NO_WAY = 2 ** 27, OPENS = 2 ** 26, LEVEL = 2 ** 24, KEY = 2 ** 22;
+  const NO_WAY = 2 ** 27, OPENS = 2 ** 26, LEVEL = 2 ** 24, KEY = 2 ** 22, STEP = 2 ** 25;
+  /**
+   * A ledge too high to jump to, and a crate that would make a step of it: how far the crate is
+   * from the nearest cell where it would (beside a cell the way goes on from, and no more than a
+   * jump under it once the crate is there), with how far `who` are from where they could shove it
+   * that way (behind it, going round it when they are on the wrong side), as the lesser part.
+   * Infinity when no crate would do.
+   */
+  const stepped = (w: World, f: Int32Array, top: Float64Array, who: number[]): number => {
+    let best = Infinity;
+    for (const s of stones(w)) {
+      const h = w.get(s, 'box')!.h as number, at = cellOf(w, s);
+      if (at < 0) continue;
+      const sx = at % grid!.w, sy = (at - sx) / grid!.w;
+      let near = Infinity, tx = 0, ty = 0;
+      for (let c = 0; c < f.length; c++) {
+        if (f[c] < 0) continue;
+        const cx = c % grid!.w, cy = (c - cx) / grid!.w;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = cx + dx, y = cy + dy, nb = y * grid!.w + x;
+          if (x < 0 || y < 0 || x >= grid!.w || y >= grid!.h || f[nb] >= 0 || top[nb] === Infinity) continue;
+          if (top[nb] - h - top[c] > rise || top[nb] - h < top[c]) continue;
+          const far = Math.abs(x - sx) + Math.abs(y - sy);
+          if (far < near) { near = far; tx = x - sx; ty = y - sy; }
+        }
+      }
+      if (near === Infinity) continue;
+      let come = Infinity;
+      // The axis the crate has to go along, and which way: 0 when it is there already.
+      const a = Math.abs(tx) >= Math.abs(ty) ? 'x' : V, o2 = a === 'x' ? V : 'x', way = Math.sign(a === 'x' ? tx : ty);
+      const sp = w.get(s, 'pos')!, sb = w.get(s, 'box')!, len = (n: string): string => (n === 'x' ? 'w' : VS);
+      for (const o of who) {
+        const g = o === s ? null : gap(w, s, o), p = w.get(o, 'pos'), b = w.get(o, 'box');
+        if (g === null || !p || !b) continue;
+        if (!way) { come = Math.min(come, Math.max(g, 0)); continue; }
+        // From the middle of the crate to the middle of the one who shoves, along and across.
+        const along = ((p[a] as number) + ((b[len(a)] as number) >> 1) - (sp[a] as number) - ((sb[len(a)] as number) >> 1)) * way;
+        const side = Math.abs((p[o2] as number) + ((b[len(o2)] as number) >> 1) - (sp[o2] as number) - ((sb[len(o2)] as number) >> 1));
+        const clear = ((b[len(a)] as number) + (sb[len(a)] as number)) >> 1, wide = ((b[len(o2)] as number) + (sb[len(o2)] as number)) >> 1;
+        // Ahead of it and in its way: out to the side first, and back in behind it.
+        come = Math.min(come, Math.abs(along + clear) + side + (along > -clear && side < wide ? 2 * (wide - side) : 0));
+      }
+      if (come === Infinity) continue;
+      best = Math.min(best, near * grid!.size * 16 + come);
+    }
+    return best;
+  };
   /** From `i` to the nearest of `others`. `shut` is filled with those of them no way leads to. */
   const toward = (w: World, i: number, others: number[], walls: number[], level: number, chain: number[], shut?: number[]): number => {
-    const f = field(w, i, walls, walls.join(','));
-    const from = cellOf(w, i), closed: number[] = [];
+    const lie = stones(w), sig = lie.length ? `${walls.join(',')}/${stoneSig(w, lie)}` : walls.join(',');
+    const f = field(w, i, walls, sig);
+    const from = cellOf(w, i), closed: number[] = [], high = rise ? tops.get(`${sig}|${from}`) : undefined;
     let m = Infinity;
     for (const o of others) {
       if (i === o) continue;
@@ -496,13 +555,17 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       const at = cellOf(w, o, rolled && w.has(o, 'drive'));
       let steps = f && at >= 0 ? f[at] : -1;
       // On the finer grid a body beside a wall, or at the edge of its floor, can have its middle in a cell that is not part of the way: the cell next to it will do.
-      if (steps < 0 && f && at >= 0 && !grid!.exact) for (const nb of [at - 1, at + 1, at - grid!.w, at + grid!.w]) if (f[nb] >= 0 && (steps < 0 || f[nb] + 1 < steps)) steps = f[nb] + 1;
+      if (steps < 0 && f && at >= 0 && !grid!.exact) for (const nb of [at - 1, at + 1, at - grid!.w, at + grid!.w]) if (f[nb] >= 0 && (steps < 0 || f[nb] + 1 < steps) && (!high || high[at] === Infinity || high[at] - high[nb] <= rise)) steps = f[nb] + 1;
       if (steps < 0) { closed.push(o); m = Math.min(m, Math.max(g, 0) + NO_WAY); continue; }
       const direct = Math.abs((from % grid!.w) - (at % grid!.w)) + Math.abs(Math.floor(from / grid!.w) - Math.floor(at / grid!.w));
       m = Math.min(m, Math.max(g, 0) + Math.max(0, steps - direct) * grid!.size);
     }
     if (m < NO_WAY || !closed.length) return m;
     shut?.push(i);
+    if (f && lie.length && level === 0) {
+      const d = stepped(w, f, high!, closed);
+      if (d !== Infinity) return STEP + Math.min(d, STEP - 1);
+    }
     if (level >= 3) return m;
     const live = openers.filter((op) => w.names[op.id] != null && !chain.includes(op.id) && op.id !== i);
     const doors = (ops: typeof openers): Set<number> => {
@@ -558,6 +621,12 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
         // steered entity next to it comes first; that is a much weaker pull than the goal itself.
         const ctrl = n.w.query('ctrl'), movers = n.w.match(e.a).filter((id) => !ctrl.includes(id));
         if (movers.length) { const c = walked(n.w, movers, ctrl); if (c !== Infinity) d = d * 16 + c; }
+      } else if (d !== Infinity) {
+        // The same when a trigger waits for a crate: nothing brings the two together until the
+        // steered entity is at the crate, so that pulls first.
+        const ctrl = n.w.query('ctrl'), crates: number[] = [];
+        for (const [at, who] of meetings(n.w, e)) for (const id of [...at, ...who]) if (n.w.has(id, 'push') && !ctrl.includes(id) && !crates.includes(id)) crates.push(id);
+        if (crates.length && ctrl.length) { const c = walked(n.w, crates, ctrl); if (c !== Infinity) d = d * 16 + c; }
       }
       h = Math.min(h, d);
     }
