@@ -236,14 +236,17 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(flat.engineGzip > 0 && flat.engineGzip < flat.engineBytes / 2, `2D Lite transfer is ${flat.engineGzip} of ${flat.engineBytes} bytes`);
   assert.ok(flat.engineGzip <= GZIP.lite2d, `2D Lite engine sends ${flat.engineGzip} bytes gzipped, budget ${GZIP.lite2d}`);
   // The player asks for its parts by the names a static host will have. inspect.js is the panel
-  // of `play`: named here, never written into a build and never asked for by a built game.
+  // of `play`: the player's code for it (and for the changes made from it) is marked /*play*/
+  // and left out of a build, so a built game neither names nor carries it.
   // nav.js, rules.js and netplay.js are asked for only by games that use them.
   assert.ok(!flat.written.includes('engine/src/rules.js') && !flat.written.includes('engine/src/round.js'));
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './inspect.js', './netplay.js', './particles.js', './view3.js']);
+  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
+  assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
 
   const solid = built(game(['arena3d.kiln', 'gem.obj']), 'arena3d.kiln');
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);
