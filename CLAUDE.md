@@ -4,7 +4,10 @@ Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이�
 
 ## 먼저 읽을 것 (이 순서, 여기까지)
 
-1. `HANDOFF.md`의 "모델 작업 대기열", 맨 위 세션 절, "다음 일". 나머지 절은 필요할 때.
+1. `HANDOFF.md` 전체(약 2.8k자: 대기열, 최근 세션 요약, 다음 일). 목표·결정·작업 규칙·현재 상태·알려진 한계는 `docs/STATE.md`에 있고 필요할 때만 `grep -n "^## "`로 절을 찾아 연다. 시작 읽기 크기는 `node scripts/ctxbudget.ts --check`가 지킨다.
+   - 세션 절을 쓸 때: 맨 위에 요약 하나(2,000자 이하), 전에 있던 절은 전문 그대로 `docs/history/`로. 코드 변경 설명은 커밋·PR 본문에 쓴다.
+   - 이 저장소 밖에서 깔리는 시작 문맥(시스템·도구·플러그인·스킬 목록)이 약 90k토큰이다. 킬른 문서는 그중 약 3~6k. `node scripts/sessioncost.ts`로 이 세션의 실제 값을 본다.
+   - `docs/COST-2026-12-01.ko.md`, `PLAN-NEXT.ko.md`는 통째로 읽지 않는다(각 약 10k·20k토큰). 필요한 절만 `grep`.
 2. 지난 기록 `docs/history/`는 처음부터 읽지 않는다. `grep`으로 찾는다.
 3. 코드는 파일을 통째로 열기 전에 `node scripts/repomap.ts`(파일마다 한 줄: 줄 수, 담당 모델, 내보내는 것, import)와 `node scripts/repomap.ts --symbol NAME`(정의와 쓰는 줄)으로 찾는다.
 
