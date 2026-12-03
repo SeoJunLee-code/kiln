@@ -12,7 +12,9 @@ const FLAGS = ['--min-semi-space-size=64', '--max-semi-space-size=64'];
 const CEILING = 400;
 
 test('a tick in which nothing happens allocates nearly nothing', () => {
-  for (const scene of ['maze', 'platformer', 'level1', 'lift']) {
+  // shaped-solids: solids that are not boxes moving, pushing, carrying a rider round and turning through a trigger
+  // (2026-12-03; the engine measured 27 to 62 bytes a tick for such scenes with the heap sampler).
+  for (const scene of ['maze', 'platformer', 'level1', 'lift', '../tests/fixtures/shaped-solids']) {
     // One scene to a process: what else was run in it changes the numbers.
     const out = execFileSync(process.execPath, [...FLAGS, here('../bench/alloc.ts'), here(`../examples/${scene}.kiln`)], { encoding: 'utf8' });
     const [r] = JSON.parse(out) as { idleBytesPerTick: number }[];

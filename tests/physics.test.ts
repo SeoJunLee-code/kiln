@@ -520,6 +520,47 @@ test('physics: a solid that stands turned is a ramp for rigid bodies', { skip },
   assert.ok(Math.abs(at(asQuat, 'ball', 'pos', 'z') - at(quat, 'ball', 'pos', 'z')) < 0.05);
 });
 
+// A wedge 4 by 2 by 2 on the floor with a ball dropped on its left half, and a cup 3 by 3 by 1 with a ball dropped
+// into its mouth. As boxes, or each as the polygon its poly names (the cup's bends inwards: a hollow x 9..10 down
+// to y -1, between two sides 1 wide).
+const RIGS = (polys: boolean): string => `world hz=60 gravity=0,30 physics=rapier
+${FLOOR.replace('20 1 20', '30 1 30')}entity wedge\n  pos 0 -2 0\n  box 4 2 2\n  rigid friction=1\n${polys ? '  poly 0,2,4,0,4,2\n' : ''}` +
+  'entity ball\n  pos 1.6 -4 0.6\n  box 0.8 0.8 0.8\n  rigid shape=ball\n' +
+  `entity cup\n  pos 8 -3 0\n  box 3 3 1\n  rigid\n${polys ? '  poly 0,0,1,0,1,2,2,2,2,0,3,0,3,3,0,3\n' : ''}` +
+  'entity drop\n  pos 9.1 -5 0.1\n  box 0.8 0.8 0.8\n  rigid shape=ball\n';
+
+test('physics: a rigid body with a poly has that polygon as its shape, also one that bends inwards', { skip }, () => {
+  const box = run(RIGS(false), { ticks: 80 }).world, poly = run(RIGS(true), { ticks: 80 });
+  const where = (w: World, n: string): string => `${at(w, n, 'pos', 'x')}, ${at(w, n, 'pos', 'y')}`;
+  // On the box the ball stays on its top: y -2 - 0.8 (give or take the hair the backend lets bodies sink), x as it fell.
+  assert.ok(Math.abs(at(box, 'ball', 'pos', 'y') + 2.8) < 0.01 && Math.abs(at(box, 'ball', 'pos', 'x') - 1.6) < 0.01, `on the box: ${where(box, 'ball')}`);
+  // On the wedge, which rises to the right, x 1.6 is on a slope of 1 in 2: the ball rolls off its low end, x 0,
+  // and on along the floor (y -0.8).
+  assert.ok(at(poly.world, 'ball', 'pos', 'x') < -2 && Math.abs(at(poly.world, 'ball', 'pos', 'y') + 0.8) < 0.01, `off the wedge: ${where(poly.world, 'ball')}`);
+  // Into the cup the ball falls to the bottom of the hollow, y -1: its box at -1.8. On the box of the cup it stays
+  // at its top, y -3: its box at -3.8.
+  assert.ok(Math.abs(at(poly.world, 'drop', 'pos', 'y') + 1.8) < 0.01 && Math.abs(at(poly.world, 'drop', 'pos', 'x') - 9.1) < 0.01, `in the cup: ${where(poly.world, 'drop')}`);
+  assert.ok(Math.abs(at(box, 'drop', 'pos', 'y') + 3.8) < 0.01, `on the box of the cup: ${where(box, 'drop')}`);
+  // The cup and the wedge stand where they stood.
+  for (const n of ['cup', 'wedge']) assert.ok(Math.abs(at(poly.world, n, 'pos', 'x') - (n === 'cup' ? 8 : 0)) < 0.01, `${n} at ${where(poly.world, n)}`);
+  // Same scene, same state, pinned so that every OS must agree.
+  assert.equal(run(RIGS(true), { ticks: 80 }).hash, poly.hash);
+  assert.equal(poly.hash, '389da83c');
+  freeLink(box); freeLink(poly.world);
+});
+
+test('physics: a solid that is not rigid is its poly to rigid bodies too', { skip }, () => {
+  // The wedge of the test above, standing still as a solid: a ball dropped on its slope rolls down it, off its low end.
+  const wedge = (poly: string): string => `world hz=60 gravity=0,30 physics=rapier\n${FLOOR.replace('20 1 20', '30 1 30')}entity wedge\n  pos 0 -2 0\n  box 4 2 2\n  solid\n${poly}` +
+    'entity ball\n  pos 1.6 -4 0.6\n  box 0.8 0.8 0.8\n  rigid shape=ball\n';
+  const rolled = run(wedge('  poly 0,2,4,0,4,2\n'), { ticks: 80 }), stays = run(wedge(''), { ticks: 80 }).world;
+  assert.ok(at(rolled.world, 'ball', 'pos', 'x') < -2 && Math.abs(at(rolled.world, 'ball', 'pos', 'y') + 0.8) < 0.01, `rolled to ${at(rolled.world, 'ball', 'pos', 'x')}, ${at(rolled.world, 'ball', 'pos', 'y')}`);
+  // Without the poly the solid is its box: the ball stays on top of it, at y -2 - 0.8.
+  assert.ok(Math.abs(at(stays, 'ball', 'pos', 'y') + 2.8) < 0.01 && Math.abs(at(stays, 'ball', 'pos', 'x') - 1.6) < 0.01, `on the box at ${at(stays, 'ball', 'pos', 'x')}, ${at(stays, 'ball', 'pos', 'y')}`);
+  assert.equal(rolled.hash, 'b50690dd');
+  freeLink(rolled.world); freeLink(stays);
+});
+
 test('physics: check says that movers do not see the turn of a solid', { skip }, async () => {
   const scene = 'world gravity=0,20 physics=rapier\nentity ramp\n  pos 0 0 0\n  box 4 1 4\n  solid\n  rot 20 axis=x\nentity hero\n  pos 0 -1 0\n  vel\n  box 1 1 1\n  ctrl 3\n';
   assert.match((await command('check', { scene })).text, /^W K334 scene 'ramp' is a turned solid/m);

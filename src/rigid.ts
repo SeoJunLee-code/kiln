@@ -3,6 +3,7 @@
 // does not carry it. This is the one place in the simulation where floats appear.
 import { ONE, sinCos24 } from './fx.ts';
 import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
+import { round } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -29,12 +30,23 @@ function turnOf(w: World, id: number): number[] {
 function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, r = w.get(id, 'rigid'), q = w.get(id, 'quat'), v = w.get(id, 'vel');
   const half = [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2];
-  // A wall that never moves may stand turned (a ramp). What the fixed-point core moves may not.
+  // A `poly` is that polygon through the depth of the box, for a rigid body and for a solid a
+  // rigid body meets: a prism for each of its convex pieces, corners from the middle of the box.
+  const pl = w.get(id, 'poly');
+  const hull = pl && round.parts?.(pl.pts as string).filter((c) => c.length > 5).map((c) => {
+    const at: number[] = [];
+    for (const z of [-half[2], half[2]]) for (let i = 0; i < c.length; i += 2) at.push(c[i] / (2 * ONE) - half[0], c[i + 1] / (2 * ONE) - half[1], z);
+    return at;
+  });
+  // A wall that never moves may stand turned (a ramp). What the fixed-point core moves may not,
+  // and a polygon written by its corners is not turned for the core either.
   if (kind === 'fixed') return {
+    ...(hull && hull.length ? { hull } : {}),
     kind, shape: 'box', half, at: [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]],
-    rot: turnOf(w, id), vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
+    rot: hull && hull.length ? [0, 0, 0, 1] : turnOf(w, id), vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
   };
   return {
+    ...(hull && hull.length ? { hull } : {}),
     kind, shape: (r?.shape as string | undefined) ?? 'box', half,
     at: [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]],
     // Only a rigid body's turn counts: for everything else collision ignores rotation, here too.

@@ -160,11 +160,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // `like` and the plane check (scene.ts +614), reading scene and expect errors together (run.ts
 // +545), and `sky` in both renderers (+180). Measured 74,045 (2D, gzip 26,075), 108,218 (3D, gzip
 // 38,233), 77,582 (2D with particles): 78,000 and 109,000, and the 2D transfer budget 27,000.
-// Moving solids made right (2026-12-03): a body that begins on a sinking lift rides it, a `poly` or
-// `round` solid pushes as a box does, a platform that turns carries its rider round (about any axis),
-// and a solid is stopped by what it cannot push (tests/carry.test.ts). The stop rule is inline in
-// sim.ts's step, with the pace kept beside each moved solid; its twin for outlines and the turning are
-// in the part `round`. Measured 74,375 (2D, gzip 26,143), 108,548 (3D, gzip 38,301), 77,912 (2D with
+// A solid is stopped by what it cannot push (2026-12-03, tests/carry.test.ts): it goes back to where
+// the two touch, a pacer turns round, plain vel loses that axis. Inline in sim.ts's step for a box,
+// in the part `round` (pushed) for other outlines: 103 bytes in every build on top of 74,343 /
+// 108,516 / 77,880. Measured 74,446 (2D, gzip 26,197), 108,619 (3D, gzip 38,355), 77,983 (2D with
 // particles): the budgets stay.
 const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each

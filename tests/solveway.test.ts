@@ -377,3 +377,26 @@ for (const [name, file] of [['a stair to climb', fixture('b_nogem.kiln')], ['a g
     assert.equal(r.code, 0, r.text);
   });
 }
+
+// A trigger that waits for something pushed (2026-12-03): in alley the hero has to shove the dart into the notch
+// (`expect event docked`), and the search did not know that the hero must get to the dart first; it gave up
+// after 200,000 states. Now such a goal pulls the steered entity to the pushed thing, as `reach` of a crate does.
+// Measured on 2026-12-03: 510 states.
+test('solve: alley, whose trigger waits for a crate the hero shoves, is solved in a few hundred states', { timeout: 120000 }, async () => {
+  const file = fileURLToPath(new URL('../examples/alley.kiln', import.meta.url));
+  const s = await command('solve', { file, maxStates: 5000, budget: 60 });
+  assert.equal(s.code, 0, s.text);
+  const lines = s.text.trimEnd().split('\n'), states = Number(/states=(\d+)/.exec(lines.at(-1)!)![1]);
+  assert.ok(states < 1_500, `${states} states`);
+  const r = await command('test', { file, input: lines.slice(0, -1).join('\n') + '\n' });
+  assert.match(r.text, /^pass \S+alley\.kiln:\d+ event docked by 600/m, r.text);
+});
+
+// Found 2026-12-03: the input solve gives lets go of the keys on the tick the dart is docked (370), and the dart
+// stops at x 20.49612, so the scene's own `expect at 600 dart.pos.x == 20.5` fails on it while solve says solved.
+test('solve: what alley is solved with passes every expect of alley', { timeout: 120000, todo: 'engine: solve stops at the goals, an `at` expect of the scene still fails (reported 2026-12-03)' }, async () => {
+  const file = fileURLToPath(new URL('../examples/alley.kiln', import.meta.url));
+  const s = await command('solve', { file, maxStates: 5000, budget: 60 });
+  const r = await command('test', { file, input: s.text.trimEnd().split('\n').slice(0, -1).join('\n') + '\n' });
+  assert.equal(r.code, 0, r.text);
+});
