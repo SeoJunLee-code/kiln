@@ -312,7 +312,7 @@ error), and `build` ships only the parts a game uses, within a byte budget
 
 Next:
 
-1. What the shape work left: concave polygons, collision for a free rotation (`quat`), and a moving slope that pushes what stands in its way.
+1. What the shape work left: concave polygons and collision for a free rotation (`quat`).
 2. Environment lighting and morph targets; glTF files from tools other than Godot.
 3. Measure the Lite proof game on a phone and build the Standard proof game.
 4. Export targets (mobile, signed desktop builds) and networking beyond rollback (lobbies, rejoining).
