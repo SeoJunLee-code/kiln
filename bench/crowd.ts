@@ -11,11 +11,43 @@ import { hash, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 import { median } from './alloc.ts';
 
-export type Kind = 'drift' | 'fall';
+export type Kind = 'drift' | 'fall' | 'statics' | 'floor3d' | 'coins' | 'swarm';
+
+/** Scenes for the index (BORROW 3 and 26): what stands still beside what moves, a 3D floor, triggers. */
+function indexed(count: number, kind: Kind, rnd: (n: number) => number): string[] {
+  const width = Math.ceil(Math.sqrt(count) * 4);
+  if (kind === 'statics') {
+    // `count` solids that never move, one platform that does, and a few bodies that fall among them.
+    const out = ['world hz=60 gravity=0,30', `entity floor\n  pos 0 ${width}\n  box ${width} 2\n  solid`];
+    for (let i = 0; i < count; i++) out.push(`entity s${i}\n  pos ${rnd(width - 1)} ${rnd(width - 2)}\n  box 0.8 0.8\n  solid`);
+    out.push(`entity lift\n  pos 2 ${width - 3}\n  box 4 1\n  solid\n  vel 2 0\n  pace x 2 ${width - 6} 2`);
+    for (let i = 0; i < 200; i++) out.push(`entity m${i}\n  pos ${rnd(width - 1)}.${rnd(9)} ${rnd(width - 2)}.3\n  box 0.6 0.6\n  vel ${rnd(5) - 2} 0\n  body`);
+    return out;
+  }
+  if (kind === 'floor3d') {
+    // A floor along x and z, pillars on it, and `count` bodies that walk about on it.
+    const out = ['world hz=60 gravity=0,30', `entity floor\n  pos 0 0 0\n  box ${width} 1 ${width}\n  solid`];
+    for (let i = 0; i < count / 4; i++) out.push(`entity p${i}\n  pos ${rnd(width - 1)} -2 ${rnd(width - 1)}\n  box 0.8 2 0.8\n  solid`);
+    for (let i = 0; i < count; i++) out.push(`entity m${i}\n  pos ${rnd(width - 1)}.${rnd(9)} -0.8 ${rnd(width - 1)}.${rnd(9)}\n  box 0.6 0.8 0.6\n  vel ${rnd(5) - 2} 0 ${rnd(5) - 2}\n  body`);
+    return out;
+  }
+  if (kind === 'coins') {
+    // `count` triggers that wait for one thing, which walks to and fro through them.
+    const out = ['world hz=60', `entity hero\n  pos 1 1\n  box 0.8 0.8\n  vel 4 3\n  pace x 0 ${width - 1} 4`];
+    for (let i = 0; i < count; i++) out.push(`entity c${i}\n  pos ${rnd(width - 1)} ${rnd(width - 1)}\n  box 0.5 0.5\n  trigger hero got`);
+    return out;
+  }
+  // swarm: triggers that move, a tenth of `count`, each looking for any of `count` things with one tag, which move too.
+  const out = ['world hz=60'];
+  for (let i = 0; i < count; i++) out.push(`entity f${i}\n  pos ${rnd(width - 1)} ${rnd(width - 1)}\n  box 0.6 0.6\n  vel ${rnd(5) - 2} ${rnd(5) - 2}\n  tag foe`);
+  for (let i = 0; i < count / 10; i++) out.push(`entity b${i}\n  pos ${rnd(width - 1)} ${rnd(width - 1)}\n  box 0.4 0.4\n  vel ${rnd(9) - 4} ${rnd(9) - 4}\n  trigger #foe hit`);
+  return out;
+}
 
 export function crowd(count: number, kind: Kind): World {
   let seed = 12345;
   const rnd = (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % n;
+  if (kind !== 'drift' && kind !== 'fall') return parseScene(indexed(count, kind, rnd).join('\n') + '\n').world;
   const width = Math.ceil(Math.sqrt(count) * 12);
   const out = [kind === 'drift' ? 'world hz=60' : 'world hz=60 gravity=0,30'];
   if (kind === 'fall') out.push(`entity floor\n  pos 0 60\n  box ${width} 2\n  solid`);

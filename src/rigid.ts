@@ -4,6 +4,7 @@
 import { ONE, sinCos24 } from './fx.ts';
 import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
 import { round } from './sim.ts';
+/*play*/import { probe } from './sim.ts';/*/play*/
 import type { Comp, World } from './world.ts';
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -294,7 +295,10 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     world.push(id, [num(j, 'x'), num(j, 'y'), num(j, 'z')], spot(w, world, id, j));
     w.drop(id, 'impulse');
   }
+  // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.
+  /*play*/probe.at?.('feed');/*/play*/
   world.step();
+  /*play*/probe.at?.('solver');/*/play*/
 
   // Bodies move the movers they ran into. To the backend a mover has no mass to speak of: it
   // is a wall that walks, and a body that hits it loses all its speed towards it. Here the
