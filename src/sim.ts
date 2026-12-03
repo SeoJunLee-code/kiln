@@ -134,6 +134,8 @@ export const round: {
   turn?: (id: number, v: Comp, a: number, bn: Comp | undefined, rest: number) => boolean;
   /** After that: where a mover the keys walk ends up on `a`, having gone on along a slanted side (`cur` moves across). */
   slide?: (id: number, cur: number[], size: number[], a: number, to: number, free: number) => number;
+  /** What stands on solid `o` goes round with it as its `rot` spins (`poly turned`): added to the move `d` of `id`, up and down gone at once (`cur`). */
+  carry?: (o: number, id: number, cur: number[], size: number[], d: number[], k: number) => void;
   /** Makes `r`, the box of solid `id` in the index, the box its outline fills when it stands turned. */
   grow?: (w: World, id: number, r: Block) => void;
   /** 3D view: the mesh of the outline of `id`, by name; handed to the renderer when `asked` does not have it yet. */
@@ -579,7 +581,7 @@ export function step(w: World, script?: InputScript): void {
   shaped = !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
   if (shaped && !round.stop) throw missing("'round' or 'poly'");
   const bounces = w.comps.get('bounce');
-  let rode = '', pv: Comp | undefined, lifts = false;
+  let rode = '', pid: number | undefined, pv: Comp | undefined, lifts = false;
   for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
@@ -604,8 +606,8 @@ export function step(w: World, script?: InputScript): void {
       // Many stand on the same thing: it is looked up once.
       if (body.ride !== rode) {
         rode = body.ride as string;
-        const pid = w.ids.get(rode);
-        pv = pid === undefined ? undefined : w.get(pid, 'vel');
+        pid = w.ids.get(rode);
+        pv =pid === undefined ? undefined : w.get(pid, 'vel');
         lifts = !!pv && w.has(pid!, 'solid');
       }
       if (pv) {
@@ -614,6 +616,8 @@ export function step(w: World, script?: InputScript): void {
         const py = lifts && pv.y ? tickShare(pv.y as number, k, w.hz) : 0;
         if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
       }
+      // What turns takes it round as well.
+      if (shaped && pid !== undefined) round.carry!(pid, id, cur, size, d, k);
     }
     // What a moving solid came into this tick goes ahead of it, as far as there is room.
     for (let m = 0; m < drifts; m += 3) {

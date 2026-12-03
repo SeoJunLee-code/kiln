@@ -6,7 +6,7 @@
 // A part of its own: loaded when a game has something round or a poly, others do not carry it.
 // Whole numbers only. Lengths are doubled so that a centre is a whole number too, and a
 // root is rounded up, so the same sums give the same stop on every machine.
-import { fdiv, isqrt, parseFx, sinCos24 } from './fx.ts';
+import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
 import { now, overlap, reach, round, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
@@ -94,6 +94,31 @@ function grow(w: World, id: number, r: Block): void {
   const pl = w.comps.get('poly')?.get(id);
   if (!pl || pl.pts !== 'turned' || !turnedBox(w, id)) return;
   r[pu] = HOLD[0]; r[pv] = HOLD[1]; r[pu + 3] = HOLD[2]; r[pv + 3] = HOLD[3];
+}
+
+const BY = [0, 0, 0];
+
+/**
+ * What stands on the solid `o` goes round its middle with it, by this tick's share of its
+ * spin: a turntable (about y) takes it along the ground, a plank that tips takes it along and
+ * up or down. Along the ground that is added to its move `d`; up or down it goes there first,
+ * as on a lift. Only a solid that is met as turned (`poly turned`) carries so. The carried
+ * thing keeps facing the way it did.
+ */
+function carry(o: number, id: number, cur: number[], size: number[], d: number[], k: number): void {
+  const w = now.w, rot = w.get(o, 'rot');
+  if (!rot || !rot.spin || w.get(o, 'poly')?.pts !== 'turned' || !w.has(o, 'solid') || w.has(o, 'push')) return;
+  const p = w.get(o, 'pos')!, b = w.get(o, 'box')!, a = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2, u = (a + 1) % 3, v = (a + 2) % 3;
+  sinCos24(tickShare(rot.spin as number, k, w.hz), SC);
+  // From its middle to the middle of what it carries (where the solid's own move takes that),
+  // doubled; then how far the turn takes it, as `turnedBox` turns a corner.
+  const x = 2 * (cur[u] + d[u] - (p[P[u]] as number)) + size[u] - (b[S[u]] as number), y = 2 * (cur[v] + d[v] - (p[P[v]] as number)) + size[v] - (b[S[v]] as number);
+  const c = SC[1] - 16777216;
+  BY[a] = 0;
+  BY[u] = Math.round((x * c - y * SC[0]) / 33554432);
+  BY[v] = Math.round((x * SC[0] + y * c) / 33554432);
+  d[0] += BY[0]; d[2] += BY[2];
+  if (BY[1]) cur[1] = reach(id, cur, size, 1, (cur[1] + BY[1]) | 0, BY[1]);
 }
 
 /** The corners of the `poly` of `id`, with `pu` and `pv` the axes they lie in; undefined when it goes as its box. */
@@ -468,4 +493,5 @@ round.stop = stop;
 round.turn = turn;
 round.slide = slide;
 round.grow = grow;
+round.carry = carry;
 round.mesh = mesh;
