@@ -6,8 +6,8 @@
 //
 // WebGPU's types are not declared here, so its objects are `any`; the engine has no
 // dependency to take them from.
-import { boxMatrix, cube, fit, frameOf, MAX_LAMPS, parseObj, sub, SHADOW_SIZE } from './mesh.ts';
-import type { Box3, Lamp, Renderer3 } from './mesh.ts';
+import { boxMatrix, cube, fit, frameOf, MAX_LAMPS, parseObj, planes, seen, sub, SHADOW_SIZE } from './mesh.ts';
+import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import type { Model, Poses, Wrap } from './gltf.ts';
 
 const SAMPLES = 4;
@@ -179,7 +179,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   if (!gpu) return null;
   const adapter = await gpu.requestAdapter();
   if (!adapter) return null;
-  const device = await adapter.requestDevice();
+  // (`play` asks for the GPU's clock where there is one: see `stats`.)
+  const device = await adapter.requestDevice(/*play*/adapter.features.has('timestamp-query') ? { requiredFeatures: ['timestamp-query'] } : {}/*/play*/);
   // A canvas keeps the first kind of context it gives out, so this is asked for last.
   const context = offscreen ? null : canvas.getContext('webgpu') as any;
   if (!offscreen && !context) return null;
@@ -190,12 +191,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   device.lost.then((info: any) => console.error(`webgpu: device lost (${info.reason}): ${info.message}`));
   const USAGE = (globalThis as any).GPUBufferUsage, TEX = (globalThis as any).GPUTextureUsage;
 
-  // Vertices are position (3), normal (3), uv (2). `material` is a bind group.
-  interface Mesh { buffer: any; count: number; material: any }
+  // Vertices are position (3), normal (3), uv (2). `material` is a bind group. While a frame is
+  // drawn (`frame` says which one last used the mesh): the boxes that use it, those in view
+  // first (`seen`) and then those only the shadow map takes (`dark`), and where its first instance is.
+  interface Mesh { buffer: any; count: number; material: any; frame: number; seen: Box3[]; dark: Box3[]; first: number }
   const upload = (data: Float32Array, material: any): Mesh => {
     const buffer = device.createBuffer({ size: data.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
     device.queue.writeBuffer(buffer, 0, data);
-    return { buffer, count: data.length / 8, material };
+    return { buffer, count: data.length / 8, material, frame: 0, seen: [], dark: [], first: 0 };
   };
   /** Position + normal triangles (the cube, OBJ meshes) with a zero uv added. */
   const withUv = (data: Float32Array): Float32Array => {
@@ -292,7 +295,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     });
   };
   const PLAIN = makeMaterial([1, 1, 1, 1], [WHITE, WHITE, FLAT, WHITE, WHITE], sampler('repeat', 'repeat', true));
-  const box = upload(withUv(cube()), PLAIN);
+  const box = [upload(withUv(cube()), PLAIN)];
 
   // Depth-only target the sun renders into.
   const shadowMap = device.createTexture({ size: [SHADOW_SIZE, SHADOW_SIZE], format: 'depth32float', usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING });
@@ -313,6 +316,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   let instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
   // Multisampled color and depth, remade when the canvas changes size.
   let color: any, depth: any, sizedFor = '';
+  // The meshes a frame draws, in the order its boxes first ask for them. The list and each
+  // mesh's own lists are used again every frame.
+  const order: Mesh[] = [];
+  let frameNo = 0, at = 0;
+  /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
+  // The GPU's clock, made when it is first asked for (`stats.time`): a query at each end of the
+  // frame's passes and the buffer they are read back through, one reading at a time.
+  let clock: any, reading = false;/*/play*/
 
   // Match the canvas and the multisampled targets to the size the page shows the canvas at.
   // This has to happen before the canvas is asked for its texture, which takes the canvas's size.
@@ -327,18 +338,38 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     }
   };
 
+  // One box's instance goes into the buffer. What a fixed box comes to is worked out once and kept on it.
+  const put = (b: Box3): void => {
+    if (b.m) instances.set(b.m, at);
+    else {
+      boxMatrix(instances, at, b);
+      instances[at + 16] = b.color[0]; instances[at + 17] = b.color[1]; instances[at + 18] = b.color[2]; instances[at + 19] = 1;
+      if (b.fixed) b.m = instances.slice(at, at + INSTANCE_FLOATS);
+    }
+    at += INSTANCE_FLOATS;
+  };
+
   // Draw one frame into `into`, a texture of the canvas's size and format.
   const render = (boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], into: any): void => {
+    /*play*/const began = performance.now();
+    stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
     const w = canvas.width, h = canvas.height;
+    const [e, sun, light, vp] = frameOf(eye, target, fovDeg, w / h, true);
+    const view = planes(vp), lit = planes(light);
 
-    // Instances, grouped so that each mesh is one draw call.
-    const groups = new Map<Mesh, Box3[]>();
+    // Instances, grouped so that each mesh is one draw call. A box out of view is left out of
+    // the picture, and one outside the sun's box as well out of the shadow map too (out of view
+    // it can still throw a shadow into it). Meshes are drawn in the order the boxes ask for
+    // them, whatever is left out, so the picture is the one all of them would give.
+    order.length = 0;
+    frameNo++;
     let total = 0;
-    for (const b of boxes) for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!)) || (b.mesh && meshes.get(b.mesh)) || [box]) {
-      let group = groups.get(mesh);
-      if (!group) groups.set(mesh, (group = []));
-      group.push(b);
-      total++;
+    for (const b of boxes) {
+      const v = /*play*/stats.all || /*/play*/seen(view, b), s = v || seen(lit, b);
+      for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!)) || (b.mesh && meshes.get(b.mesh)) || box) {
+        if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
+        if (s) { (v ? mesh.seen : mesh.dark).push(b); total++; }/*play*/ else stats.culled++;/*/play*/
+      }
     }
     for (const poses of moving.values()) poses.sweep();
     if (total * INSTANCE_FLOATS > instances.length) {
@@ -346,15 +377,16 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       instanceBuffer.destroy();
       instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
     }
-    let at = 0;
-    for (const group of groups.values()) for (const b of group) {
-      boxMatrix(instances, at, b);
-      instances[at + 16] = b.color[0]; instances[at + 17] = b.color[1]; instances[at + 18] = b.color[2]; instances[at + 19] = 1;
-      at += INSTANCE_FLOATS;
+    at = 0;
+    for (const mesh of order) {
+      mesh.first = at / INSTANCE_FLOATS;
+      mesh.seen.forEach(put);
+      mesh.dark.forEach(put);
+      /*play*/stats.drawn += mesh.seen.length;
+      stats.shadow += mesh.dark.length;/*/play*/
     }
     device.queue.writeBuffer(instanceBuffer, 0, instances, 0, at);
 
-    const [e, sun, light, vp] = frameOf(eye, target, fovDeg, w / h, true);
     frame.set(vp, 0);
     frame.set(light, 16);
     frame.set(e, 32);
@@ -367,18 +399,24 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, 0], 48 + i * 8));
     device.queue.writeBuffer(frameBuffer, 0, frame);
 
+    // The shadow map takes what is in view too: what of that lies outside the sun's box the GPU drops.
     const drawAll = (pass: any, shaded: boolean): void => {
       pass.setVertexBuffer(1, instanceBuffer);
-      let first = 0;
-      for (const [mesh, group] of groups) {
+      for (const mesh of order) {
+        const n = mesh.seen.length + (shaded ? 0 : mesh.dark.length);
+        if (!n) continue;
         if (shaded) pass.setBindGroup(1, mesh.material);
         pass.setVertexBuffer(0, mesh.buffer);
-        pass.draw(mesh.count, group.length, 0, first);
-        first += group.length;
+        pass.draw(mesh.count, n, 0, mesh.first);
       }
     };
+    /*play*/if (stats.time && !clock && device.features.has('timestamp-query')) clock = {
+      set: device.createQuerySet({ type: 'timestamp', count: 2 }),
+      held: device.createBuffer({ size: 16, usage: USAGE.QUERY_RESOLVE | USAGE.COPY_SRC }),
+      read: device.createBuffer({ size: 16, usage: USAGE.COPY_DST | USAGE.MAP_READ }),
+    };/*/play*/
     const encoder = device.createCommandEncoder();
-    const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+    const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }/*play*/, timestampWrites: clock && { querySet: clock.set, beginningOfPassWriteIndex: 0 }/*/play*/ });
     shadowPass.setPipeline(shadowPipeline);
     shadowPass.setBindGroup(0, shadowBind);
     drawAll(shadowPass, false);
@@ -386,17 +424,34 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const mainPass = encoder.beginRenderPass({
       colorAttachments: [{ view: color.createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
       depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+      /*play*/timestampWrites: clock && { querySet: clock.set, endOfPassWriteIndex: 1 },/*/play*/
     });
     mainPass.setPipeline(mainPipeline);
     mainPass.setBindGroup(0, mainBind);
     drawAll(mainPass, true);
     mainPass.end();
+    /*play*/if (clock) {
+      encoder.resolveQuerySet(clock.set, 0, 2, clock.held, 0);
+      if (!reading) encoder.copyBufferToBuffer(clock.held, 0, clock.read, 0, 16);
+    }/*/play*/
     device.queue.submit([encoder.finish()]);
+    /*play*/if (clock && !reading) {
+      reading = true;
+      clock.read.mapAsync((globalThis as any).GPUMapMode.READ).then(() => {
+        const t = new BigInt64Array(clock.read.getMappedRange());
+        stats.gpu = Number(t[1] - t[0]) / 1e6;
+        clock.read.unmap();
+        reading = false;
+      });
+    }
+    stats.bytes = at * 4;
+    stats.cpu = performance.now() - began;/*/play*/
   };
 
   let last: [Box3[], number[], number[], number, Lamp[], number[]] | undefined;
   return {
     name: 'webgpu',
+    /*play*/stats,/*/play*/
     addMesh(name, obj) {
       const data = parseObj(obj);
       if (data.length) meshes.set(name, [upload(withUv(data), PLAIN)]);
