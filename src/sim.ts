@@ -58,7 +58,7 @@ let partK = 0, partHz = 1;
 /** The share of a per-second amount that the tick being stepped takes. */
 const part = (perSecond: number): number => tickShare(perSecond, partK, partHz);
 BODY.also = ['vel'];
-MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace'];
+MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
 export const TIMER = ask('timer'), WHEN = ask('when');
 // What `current` reads of each entity in an index: the last is what makes a solid a crate, and a trigger's own.
@@ -162,6 +162,8 @@ export const round: {
   grow?: (w: World, id: number, r: Block, loose?: boolean) => void;
   /** Moves `cur`, the mover `id`, ahead of the `n` solids in `ids` (not plain boxes) that moved into it this tick; not of the one named `ride`. */
   pushed?: (id: number, cur: number[], size: number[], ids: number[], n: number, ride: string | undefined, k: number) => void;
+  /** Adds to the `n` solids in `ids` those that stand turned and spin where they are: how many there then are. */
+  spun?: (w: World, ids: number[], n: number) => number;
   /** The body `id` on the solid `o` goes round with it as it spins: added to `d`, and to `cur` up or down. */
   carry?: (o: number, id: number, cur: number[], size: number[], d: number[]) => void;
   /** The convex pieces of the polygon `pts` names: corners x,y from pos, doubled. */
@@ -237,7 +239,7 @@ function boxOf(w: World, s: number, r: Block, loose?: boolean): Block {
   round.grow?.(w, s, r, loose);
   return r;
 }
-const BOX_NOW: Block = [0, 0, 0, 0, 0, 0, 0];
+const BOX_NOW: Block = [0, 0, 0, 0, 0, 0, 0], HELD: Block = [0, 0, 0, 0, 0, 0, 0];
 
 // The cells a box touches, along x and along the index's other axis: `span` fills these.
 let cx0 = 0, cx1 = 0, cy0 = 0, cy1 = 0;
@@ -446,8 +448,9 @@ function shove(w: World, crate: Block, a: number, want: number): number {
     if (hit) to = from + hit.go;
   }
   // The same array sits in the index, so later queries this tick see the crate where it now is.
+  // (It is the box that holds the crate as it stands turned, so the crate goes as far as that has.)
   crate[a] = to;
-  w.get(crate[6], 'pos')![P[a]] = to;
+  w.get(crate[6], 'pos')![P[a]] += to - from;
   return to - from;
 }
 
@@ -783,6 +786,8 @@ export function step(w: World, script?: InputScript): void {
   now.w = w; now.index = index; now.maps = maps;
   shaped = !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
   if (shaped && !round.stop) throw missing("'round' or 'poly'");
+  // A solid that spins where it stands sweeps aside what it turns into, as one that moves pushes.
+  if (shaped) slid = round.spun!(w, SLID, slid);
   /*play*/probe.n.solids += index.ids.length; probe.at?.('index');/*/play*/
   const bounces = w.comps.get('bounce');
   let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
@@ -802,6 +807,10 @@ export function step(w: World, script?: InputScript): void {
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
     const size = SIZE;
     size[0] = b.w; size[1] = b.h; size[2] = b.d;
+    // One that stands turned (`poly turned`) goes as the box that holds it so: that is what is swept,
+    // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
+    const held = of[7][n] ? boxOf(w, id, HELD, true) : undefined;
+    if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
     const body: Vals | undefined = of[4][n];
     // Standing on something that moves: go along with it. Sideways that is added to its own
     // move; up or down it is taken there first (what the backend moves is not: that has yet to go),
@@ -810,7 +819,7 @@ export function step(w: World, script?: InputScript): void {
     // says it rides: it is taken to ride it from this tick, not left in the air to fall after it.
     if (body && !body.ride && !body.grounded && w.gy > 0) for (const s of DRIFT.out) {
       const q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
-      if (e && y > 0 && p.y + b.h === q.y - part(y) && p.x < q.x + e.w && q.x < p.x + b.w && p.z < q.z + e.d && q.z < p.z + b.d) body.ride = w.names[s]!;
+      if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) body.ride = w.names[s]!;
     }
     if (body?.ride) {
       // Many stand on the same thing: it is looked up once.
@@ -908,6 +917,7 @@ export function step(w: World, script?: InputScript): void {
       if (l) for (let a = 0; a < 3; a++) v[P[a]] = ((v[P[a]] * m) / l) | 0;
     }
     p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
+    if (held) { p.x -= held[0]; p.y -= held[1]; p.z -= held[2]; }
     if (body) {
       body.grounded = grounded;
       body.ride = ride >= 0 ? w.names[ride]! : '';

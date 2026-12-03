@@ -9,7 +9,7 @@
 // `quat` is worked out with sums, products and quotients of whole numbers that may outgrow
 // 2^53: those round the same way on every machine too, and its stops keep a unit clear.)
 import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
-import { now, reach, round, stopped } from './sim.ts';
+import { ask, find, now, reach, round, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -129,12 +129,11 @@ whole.set(TURNED, [TURNED]);
 
 /**
  * Fills the above for an entity whose `poly` says `turned`. False when it stands as its box: no
- * `rot`, or one at 0, or (unless `loose`: for overlap, not for blocking) not a solid. A crate
- * that is pushed stays its box as well.
+ * `rot`, or one at 0, or (unless `loose`: for overlap, and for a mover's own outline) not a solid.
  */
 function turnedBox(w: World, id: number, loose?: boolean): boolean {
   const rot = w.get(id, 'rot');
-  if (!rot || !rot.angle || w.has(id, 'push') || !(loose || w.has(id, 'solid'))) return false;
+  if (!rot || !rot.angle || !(loose || w.has(id, 'solid'))) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2;
   pu = (k + 1) % 3; pv = (k + 2) % 3;
   sinCos24(rot.angle as number, SC);
@@ -163,7 +162,7 @@ const OC = [0, 0, 0], OH = [0, 0, 0], OU = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 /** Fills the above for an entity whose `poly` says `turned` and that has a `quat` that turns it. False as for `turnedBox`. */
 function quatBox(w: World, id: number, loose?: boolean): boolean {
   const q = w.comps.get('quat')?.get(id);
-  if (!q || !(q.x || q.y || q.z) || w.has(id, 'push') || !(loose || w.has(id, 'solid'))) return false;
+  if (!q || !(q.x || q.y || q.z) || !(loose || w.has(id, 'solid'))) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, x = q.x as number, y = q.y as number, z = q.z as number, v = q.w as number;
   for (let i = 0; i < 3; i++) { OH[i] = b[S[i]] as number; OC[i] = 2 * (p[P[i]] as number) + OH[i]; }
   // Whatever its length, a quaternion says one turn.
@@ -174,13 +173,26 @@ function quatBox(w: World, id: number, loose?: boolean): boolean {
   return true;
 }
 
+/** The same for one that a `rot` turns, about its one axis: for what is asked of a box turned any way. */
+function rotBox(w: World, id: number, loose?: boolean): boolean {
+  const rot = w.get(id, 'rot');
+  if (!rot || !rot.angle || !(loose || w.has(id, 'solid'))) return false;
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2, u = (k + 1) % 3, v = (k + 2) % 3;
+  sinCos24(rot.angle as number, SC);
+  const sn = Math.round(SC[0] / 256), cs = Math.round(SC[1] / 256);
+  for (let i = 0; i < 3; i++) { OH[i] = b[S[i]] as number; OC[i] = 2 * (p[P[i]] as number) + OH[i]; }
+  OU.fill(0);
+  OU[4 * k] = 65536; OU[4 * u] = OU[4 * v] = cs; OU[3 * u + v] = sn; OU[3 * v + u] = -sn;
+  return true;
+}
+
 // What `comes` found for a box that moves: how far (doubled) until it comes into the turned box
 // and until it is out of it again; the way from the turned box to it where it comes in (three from FX);
 // and, of the ways the two overlap as they stand, the one they are least far in on (three from GX),
-// with whether the move does not take them further in on it.
+// with whether the move does not take them further in on it, and how far in that is (doubled, squared).
 // Kept in a typed array: a number that is no small integer, put in a variable up here, would be
 // allocated anew every time.
-const SW = new Float64Array(8), ENTER = 0, EXIT = 1, FX = 2, GX = 5;
+const SW = new Float64Array(9), ENTER = 0, EXIT = 1, FX = 2, GX = 5, LEAST = 8;
 let outward = false;
 
 /**
@@ -219,7 +231,7 @@ function comes(pos: number[], size: number[], at: number, a: number, sg: number)
       outward = p0 * v >= 0;
     }
   }
-  SW[ENTER] = enter; SW[EXIT] = exit;
+  SW[ENTER] = enter; SW[EXIT] = exit; SW[LEAST] = least;
   return enter < exit;
 }
 
@@ -238,6 +250,20 @@ function stoppedQuat(to: number, way: number, cur: number[], size: number[], a: 
   const n = SW[ENTER] < 0 && !lift ? GX : FX, b = (a + 1) % 3, c = (a + 2) % 3;
   leans = Math.abs(SW[n + b]) >= Math.abs(SW[n + c]) ? b : c;
   return cutShort(to, way, from, from + sg * (Math.floor(SW[ENTER] / 2) - 1), SW[n + a], SW[n + leans], rootUp(SW[n] * SW[n] + SW[n + 1] * SW[n + 1] + SW[n + 2] * SW[n + 2]), lift);
+}
+
+/**
+ * The same for a mover that stands turned itself (`quatBox` or `rotBox` filled in for it; `cur`
+ * and `size` are the box that holds it so) against the box `r`: asked the other way about, `r`
+ * coming the other way at the mover's turned box.
+ */
+function stoppedTurned(to: number, way: number, cur: number[], size: number[], a: number, r: Block, lift?: boolean): number {
+  const from = cur[a], sg = way > 0 ? 1 : -1;
+  for (let i = 0; i < 3; i++) OC[i] = 2 * cur[i] + size[i];
+  if (!comes(r, r, 3, a, -sg) || SW[EXIT] <= 0 || (SW[ENTER] < 0 && outward)) return to;
+  const n = SW[ENTER] < 0 && !lift ? GX : FX, b = (a + 1) % 3, c = (a + 2) % 3;
+  leans = Math.abs(SW[n + b]) >= Math.abs(SW[n + c]) ? b : c;
+  return cutShort(to, way, from, from + sg * (Math.floor(SW[ENTER] / 2) - 1), -SW[n + a], -SW[n + leans], rootUp(SW[n] * SW[n] + SW[n + 1] * SW[n + 1] + SW[n + 2] * SW[n + 2]), lift);
 }
 
 /**
@@ -541,10 +567,16 @@ const C2 = [0, 0], Z2 = [0, 0], CB = [0, 0], CS = [0, 0];
 const R2: Block = [0, 0, 0, 0, 0, 0, 0], MB: Block = [0, 0, 0, 0, 0, 0, 0];
 const BOX = [0, 0, 0, 0, 0, 0, 0, 0], BOXES = [BOX];
 
+/** Whether `o` turns as the ticks go by. */
+function spins(w: World, o: number): boolean {
+  const q = w.get(o, 'quat');
+  return !!(w.get(o, 'rot')?.spin || (q && (q.sx || q.sy || q.sz)));
+}
+
 /** Whether the solid `o`, moving or turning, carries the body `id`: what has come up under it then lifts it. */
 function lifts(w: World, id: number, o: number): boolean {
-  const ov = w.get(o, 'vel'), q = w.get(o, 'quat');
-  if (!(ov && (ov.x || ov.y || ov.z)) && !w.get(o, 'rot')?.spin && !(q && (q.sx || q.sy || q.sz))) return false;
+  const ov = w.get(o, 'vel');
+  if (!(ov && (ov.x || ov.y || ov.z)) && !spins(w, o)) return false;
   const ride = w.get(id, 'body')?.ride;
   return !!ride && w.ids.get(ride as string) === o;
 }
@@ -566,6 +598,14 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
     return t;
   }
   const oc = outline(w, o, op);
+  // A mover that stands turned itself (a crate that is shoved too) meets a plain box or a tile as it
+  // stands. Anything else it meets as the box that holds it turned, which is what `cur` and `size` are.
+  if (!oc && polys && polys.get(id)?.pts === 'turned' && !(o >= 0 && rounds && rounds.has(o)) && (quatBox(w, id, true) || rotBox(w, id, true))) {
+    // One that spins has turned a corner down into what it stands on: it is put back up on it.
+    const t = stoppedTurned(to, way, cur, size, a, r, a === 1 && way > 0 && spins(w, id));
+    if (t !== to) { bent = N[1] !== 0; across = leans; }
+    return t;
+  }
   const u = oc ? pu : 0, v = oc ? pv : 1, flat = u === 0 && v === 1;
   const mr = flat && !!rounds && rounds.has(id) && !w.has(id, 'solid'), rr = !oc && o >= 0 && !!rounds && rounds.has(o);
   const mp = flat && !mr && polys ? polys.get(id) : undefined;
@@ -701,11 +741,11 @@ let back = 0;
 function pushed(id: number, cur: number[], size: number[], ids: number[], n: number, ride: string | undefined, k: number): void {
   const w = now.w;
   for (let m = 0; m < n; m++) {
-    const s = ids[m], v = w.get(s, 'vel')!;
+    const s = ids[m], v = w.get(s, 'vel');
     if (w.names[s] === ride) continue;
     hold(w, s, PB);
     PB[6] = s;
-    for (let a = 0; a < 3; a++) {
+    if (v) for (let a = 0; a < 3; a++) {
       const by = v[P[a]] ? tickShare(v[P[a]] as number, k, w.hz) : 0, far = Math.abs(by);
       if (!by || !(cur[0] < PB[0] + PB[3] + far && PB[0] - far < cur[0] + size[0] && cur[1] < PB[1] + PB[4] + far && PB[1] - far < cur[1] + size[1] && cur[2] < PB[2] + PB[5] + far && PB[2] - far < cur[2] + size[2])) continue;
       PB[a] -= by; back = -2 * by;
@@ -713,7 +753,29 @@ function pushed(id: number, cur: number[], size: number[], ids: number[], n: num
       PB[a] += by; back = 0;
       if (deep * by > 0) cur[a] = reach(id, cur, size, a, cur[a] + deep, deep);
     }
+    // One that spins where it stands sweeps aside what it has turned into: out the way the two are
+    // least far in, a unit clear, as far as there is room. (What stands on it is carried instead.)
+    if (!spins(w, s) || w.get(s, 'poly')!.pts !== 'turned' || !(quatBox(w, s) || rotBox(w, s)) || !comes(cur, size, 0, -1, 0)) continue;
+    const gx = SW[GX], gy = SW[GX + 1], gz = SW[GX + 2], far = (Math.ceil(Math.sqrt(SW[LEAST])) + 2) / (2 * Math.sqrt(gx * gx + gy * gy + gz * gz));
+    for (let a = 0; a < 3; a++) {
+      const g = SW[GX + a], by = g > 0 ? Math.ceil(far * g) : -Math.ceil(-far * g);
+      if (by) cur[a] = reach(id, cur, size, a, cur[a] + by, by);
+    }
   }
+}
+
+const TURNS = ask('poly', 'solid', 'pos', 'box');
+
+/** Adds the solids that stand turned and spin to the `n` in `ids` that moved (those not there already): how many there then are. */
+function spun(w: World, ids: number[], n: number): number {
+  const all = find(w, TURNS), had = n;
+  next: for (let i = 0; i < all.length; i++) {
+    const s = all[i];
+    if (w.get(s, 'poly')!.pts !== 'turned' || !spins(w, s)) continue;
+    for (let m = 0; m < had; m++) if (ids[m] === s) continue next;
+    ids[n++] = s;
+  }
+  return n;
 }
 
 const SPUN = [0, 0, 0];
@@ -750,5 +812,6 @@ round.slide = slide;
 round.grow = grow;
 round.mesh = mesh;
 round.pushed = pushed;
+round.spun = spun;
 round.carry = carry;
 round.parts = (pts: string): number[][] => pieces(corners(pts));
