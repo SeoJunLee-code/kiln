@@ -157,8 +157,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (!(left + right)) warn('K338', `poly on '${name}' has no inside: all its corners lie on a line`, 'corners in order round the outline; it may bend inwards but not cross itself');
         else if (c.some((v, i) => v < 0 || v > (pb[i % 2 ? 'h' : 'w'] as number))) warn('K338', `poly on '${name}' has a corner outside its box: nothing meets it there`, 'corners are x,y from pos; make the box as wide and as high as the furthest of them');
       }
-      // A slope nobody can walk: a body goes up one only with step.
-      const walker = w.has(id, 'solid') && w.query('poly', 'solid')[0] === id ? w.query('body', 'ctrl').find((m) => !w.get(m, 'body')!.step && !w.has(m, 'round') && w.gy > 0) : undefined;
+      // A slope nobody can walk: a body goes up one only with step. (One turned about y alone is a wall, not a slope.)
+      const slopes = (s: number): boolean => w.get(s, 'poly')!.pts !== 'turned' || w.has(s, 'quat') || w.get(s, 'rot')?.axis !== 'y';
+      const walker = w.has(id, 'solid') && w.query('poly', 'solid').find(slopes) === id ? w.query('body', 'ctrl').find((m) => !w.get(m, 'body')!.step && !w.has(m, 'round') && w.gy > 0) : undefined;
       if (walker !== undefined) warn('K340', `'${w.names[walker]}' has body without step, so the slope of '${name}' stops it like a wall and it hops going down`, `give '${w.names[walker]}' body step=0.25 (the height it may rise or drop in one tick)`);
     }
     const bn = w.get(id, 'bounce');
