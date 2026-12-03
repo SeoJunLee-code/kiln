@@ -1,4 +1,4 @@
-// 2026-12-03, pinned from the checks the stopped sim agent wrote (bench/wip-2026-12-03/sim, gone since):
+// 2026-12-03, pinned from the checks the stopped sim agent wrote (in bench/wip-2026-12-03/sim until it was removed):
 // a mover that stands turned by `rot` meets a ball, a polygon and another turned solid by its own
 // corners, not by the box that holds it; and a solid that spins fast enough to step over a thing in
 // one tick goes through that turn in parts, so it never passes through what it sweeps.
