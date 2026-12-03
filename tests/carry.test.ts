@@ -80,6 +80,17 @@ test('spin: a turning platform carries its rider round its middle, the way its o
       assert.ok(on.length > 100, `rode the plank on ${on.length} ticks`);
       assert.ok(s[150].x >= 1.3 && s[150].x <= 1.8, `x at tick 150: ${s[150].x}`);
     },
+    'D, a turntable that also moves': () => {
+      // The table of A going to and fro on x at 2 a second as it turns. On tick 1 it moves 1/30 before the hero
+      // has landed, so his middle is 3 - 1/30 = 2.967 from the table's; after that he is carried with both the
+      // move and the turn, and that distance is kept.
+      const table = ent3('table', [0, 5, 0], [8, 1, 8], ['solid', 'vel', 'pace x 0 12 2', 'rot spin=90 axis=y', 'poly turned']);
+      const s = film(G + table + ent3('hero', [6.5, 4, 3.5], [1, 1, 1], ['vel', 'body']), ['hero', 'table'], 241);
+      for (const { hero, table: t } of s.slice(1)) {
+        const d = Math.hypot(hero.x + 0.5 - (t.x + 4), hero.z + 0.5 - (t.z + 4));
+        assert.ok(hero.grounded === 1 && hero.ride === 'table' && Math.abs(hero.y - 4) <= 0.00002 && d >= 2.95 && d <= 3.05, `tick ${hero.tick}: at ${hero.x},${hero.y},${hero.z}, ${d} from the table's middle, grounded ${hero.grounded}, ride '${hero.ride}'`);
+      }
+    },
   });
 });
 
@@ -128,12 +139,24 @@ test('shove: a moving poly or round solid pushes what stands beside it as a box 
     ball: ent('ball', 2, 8, 2, 2, ['solid', 'vel', 'round', 'pace x 2 8 2']),
   };
   const ticks = [60, 90, 120, 180, 240], want = [6, 7, 8, 10, 10];
-  cases(Object.fromEntries(Object.entries(pushers).map(([name, pusher]) => [name, () => {
-    const s = film(G + FLOOR + pusher + HERO, ['hero'], 240).map((x) => x.hero);
-    // Pushed along the floor, not lifted onto the slope or over the ball: y stays 9.
-    const got = ticks.map((t) => `${s[t].x},${s[t].y}`);
-    assert.ok(ticks.every((t, i) => Math.abs(s[t].x - want[i]) <= 0.002 && s[t].y === 9), `hero at ticks ${ticks.join(' ')}: ${got.join(' ')}, expected x ${want.join(' ')} and y 9`);
-  }])));
+  cases({
+    ...Object.fromEntries(Object.entries(pushers).map(([name, pusher]) => [name, () => {
+      const s = film(G + FLOOR + pusher + HERO, ['hero'], 240).map((x) => x.hero);
+      // Pushed along the floor, not lifted onto the slope or over the ball: y stays 9.
+      const got = ticks.map((t) => `${s[t].x},${s[t].y}`);
+      assert.ok(ticks.every((t, i) => Math.abs(s[t].x - want[i]) <= 0.002 && s[t].y === 9), `hero at ticks ${ticks.join(' ')}: ${got.join(' ')}, expected x ${want.join(' ')} and y 9`);
+    }])),
+    'a turned box in 3D': () => {
+      // A gate 2 by 2 by 2 turned 45 degrees about y is a diamond in x, z: its tip is sqrt 2 from its middle, at
+      // z = gate.z + 1 + 1.41421, and at x = 5, the middle of the hero's x 4.6 to 5.4. Going along z from 2 to 8 at
+      // 2 a second, it pushes the hero along z ahead of the tip: hero.z = gate.z + 2.41422 (at tick 60 the gate is
+      // at 4), and leaves him at 10.41422 when it turns back at 8 (tick 180).
+      const s = film(G + ent3('floor', [0, 10, 0], [20, 1, 20], ['solid']) + ent3('gate', [4, 8, 2], [2, 2, 2], ['solid', 'vel', 'rot 45 axis=y', 'poly turned', 'pace z 2 8 2']) + ent3('hero', [4.6, 9, 6], [0.8, 1, 0.8], ['vel', 'body']), ['hero'], 240).map((x) => x.hero);
+      const at = [60, 90, 120, 180, 240], wz = [6.41422, 7.41422, 8.41422, 10.41422, 10.41422];
+      const got = at.map((t) => `${s[t].x},${s[t].y},${s[t].z}`);
+      assert.ok(at.every((t, i) => Math.abs(s[t].z - wz[i]) <= 0.002 && s[t].x === 4.6 && s[t].y === 9), `hero at ticks ${at.join(' ')}: ${got.join(' ')}, expected z ${wz.join(' ')} at x 4.6, y 9`);
+    },
+  });
 });
 
 test('caught: a moving solid is stopped by what it cannot push out of its way, and turns back if it paces', () => {
@@ -179,6 +202,16 @@ test('caught: a moving solid is stopped by what it cannot push out of its way, a
       // The wedge of shove: its toe (x + 2) pushes the hero to the stop, hero at 6.2 and wedge at 4.2 (tick 66).
       const s = film(G + FLOOR + ent('plow', 2, 8, 2, 2, ['solid', 'vel', 'poly 0,0,2,2,0,2', 'pace x 2 8 2']) + HERO + STOP, ['hero', 'plow'], 400);
       for (const { hero, plow } of s) assert.ok(plow.x + 2 <= hero.x + 0.002 && hero.y === 9, `tick ${hero.tick}: wedge at ${plow.x}, hero at ${hero.x},${hero.y}`);
+    },
+    '(f) not caught: a hero who walks against the wall': () => {
+      // As (a) without the stop, the hero walking left at 4 a second: the two meet at tick 20 (5 - 20/15 =
+      // 3 + 20/30). The wall pushes him back the way he walks, nothing holds him, so it is not stopped: at ticks
+      // 30, 60, 90, 120 it is at 3, 4, 5, 6 and he is flush against it, at wall.x + 1.
+      const wall = ent('wall', 2, 8, 1, 2, ['vel', 'solid', 'pace x 2 8 2']);
+      const s = film(G + FLOOR + wall + ent('hero', 5, 9, 0.8, 1, ['vel', 'body', 'ctrl 4 9']), ['hero', 'wall'], 120, '0 left down\n');
+      const at = [30, 60, 90, 120];
+      const got = at.map((t) => `${s[t].wall.x}/${s[t].hero.x}`);
+      assert.ok(at.every((t, i) => Math.abs(s[t].wall.x - (3 + i)) <= 0.002 && Math.abs(s[t].hero.x - s[t].wall.x - 1) <= 0.002), `wall/hero x at ticks ${at.join(' ')}: ${got.join(' ')}, expected wall 3 4 5 6 and hero 1 ahead`);
     },
   });
 });

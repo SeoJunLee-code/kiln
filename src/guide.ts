@@ -33,10 +33,10 @@ A box comes back along the axis it hit. Something round leaves at the true angle
 corner, circle or slope it met. Under gravity it stays down once it lands slower than two
 ticks of gravity. round + bounce 0 rolls: off corners and circles, and down a
 slope, faster every tick; friction 6 takes 6 a second off it, to rest where that is enough.
-A rigid body bounces and is slowed by its own rigid bounce= friction= (guide physics).
-check warns of a poly that is not convex or leaves its box (K338), of poly, bounce or
-friction on a rigid (K339), and of a body without step at a slope (K340). The 3D view
-draws round as a disc through the box and a poly as a prism.`,
+A rigid bounces and slows by its own rigid bounce= friction= (guide physics).
+check warns of a poly not convex or out of its box (K338), poly, bounce or friction on a
+rigid (K339), and a body without step at a slope (K340). The 3D view draws round as a
+disc through the box and a poly as a prism.`,
   },
   physics: {
     about: 'bodies that fall, tumble, collide',

@@ -10,19 +10,19 @@
 
 담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.
 
-## 2026-12-03 클라우드 세션 요약: Fable 대기열 여덟 (전문은 `docs/history/HANDOFF-2026-12.md`)
+## 2026-12-03 클라우드 세션 요약: 움직이는 solid 네 가지 (PR #33)
 
-Fable 줄 여덟을 다 했다(브랜치 `claude/serene-dijkstra-6zw41m`, PR #25). Opus 몫(`tests/`, `src/guide.ts`, `src/commands.ts`, `src/mcp.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. `npm test` 433개 중 통과 431·건너뜀 2·실패 0, `hashes --check` 일치(`examples/HASHES`는 `lift.kiln` 한 줄만 바뀜), `images` 28장 0 실패(이 컨테이너 값은 참고, 기준은 CI).
+Fable "남은 것" 중 네 항목을 순서대로, 항목마다 재현 시험(`tests/carry.test.ts`)을 먼저 두고 고쳤다(브랜치 `claude/laughing-ride-69ymkf`, PR #33: 설명은 커밋과 PR 본문). Opus 몫(`tests/`, `src/guide.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. `npm test` 441개 중 통과 439·건너뜀 2·실패 0, `hashes --check` 일치(`examples/HASHES` 안 바뀜). `images`는 돌리지 않았다(그리는 것은 안 고쳤다).
 
-- 움직이는 solid가 먼저 가고 탄 것을 싣는다. 움직이는 상자 solid가 민다(`src/sim.ts`, `src/round.ts`).
-- `pace` 되돌아섬, `ctrl` 대각선 속도(`src/sim.ts`). 강체 상자 튕김(`rigid.ts`, `physics.ts`, `backends/rapier`).
-- `nav` 재계획과 `plane=xz` 높이(`src/nav.ts`), `solve`의 3D 점프 거리장(`src/solve.ts`), `--top` 땅 높이(`src/run.ts`).
-- 장면 글 `like NAME`, `ctrl`·`drive`의 `plane` 검사(K104), `check`·`run`·`test`가 오류를 한 번에 다 말함(`read()`).
-- `face`·`sky`(`world.ts`·`sim.ts`·`web/` 렌더러): 증명 게임의 `hero.ts` 삭제, level3 해시는 e165c72a. 바이트 예산 78,000 / 109,000 / 2D 전송 27,000(`docs/EDITIONS.md`).
+- 도는 발판(`rot spin`+`poly turned`)이 탄 것을 돌려 나른다(`src/round.ts`의 `carry`).
+- 내려가는 발판 위에서 시작한 body가 첫 틱부터 탄다(`src/sim.ts`).
+- 움직이는 `poly`·`round` solid가 옆의 것을 민다(`round.ts`의 `shove`).
+- 끼인 것: 못 미는 것에 닿은 solid는 맞닿은 자리에서 멈춘다. `pace`면 돌아서고 아니면 그 축 속도를 잃는다(`sim.ts`의 `push`). **이 규칙은 세션이 정했고 사용자는 아직 확인하지 않았다.** `crush` 같은 이벤트는 없다.
+- 바이트 예산 78,500 / 109,500(코어 +800: 2D 74,845, 3D 109,018, 2D+파티클 78,382, `docs/EDITIONS.md`).
 
-- **확인하지 않은 것**: `face`·`sky`는 증명 게임에서만 쓰고 예제·기준 그림에는 없다. 움직이는 solid가 미는 것을 3D와 여러 개가 한꺼번에 미는 경우, `nav`의 새 계획의 10만 이동체 벤치.
-- **알려진 점**: `face`는 속도의 부호만 본다(`vel 3 0 0.2`는 45도). 훅 오탐은 Opus 경로가 드는 명령을 스크립트 파일로 만들어 돌려 피했다.
-- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것, 끼인 것 처리, 내려가는 발판 위 시작 body의 약 11틱 지연, `poly`·`round` solid가 옆의 것을 못 미는 것, 카메라 회전·벽 피하기, 안개 거리. 12-01에서 넘어온 것: 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거, `rigid`+`poly`, 도는 발판이 탄 것을 못 돌려 나름.
+- **확인하지 않은 것**: `images`와 브라우저 화면, 강체(물리 백엔드)가 있는 장면의 끼임, 여러 solid가 한 body를 한꺼번에 미는 경우.
+- **알려진 점**(`docs/STATE.md` "알려진 한계"의 시뮬레이션): 발판이 끼여 멈춘 틱에 먼저 처리된 다른 승객은 약 8틱 공중에 뜬다. 밀리던 것이 낮은 턱·경사에 걸려도 끼인 것으로 본다. 도는 발판은 탄 것의 방향(`rot`)은 안 돌리고 한 틱 늦게 돌기 시작한다. 움직이는 solid는 `push` 상자를 밀지 않는다.
+- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것, 카메라 회전·벽 피하기, 안개 거리, 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거, `rigid`+`poly`, 위 알려진 점 넷.
 - **남은 것(Opus)**: 없음.
 
 ## 다음 일
