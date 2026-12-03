@@ -31,6 +31,28 @@ test('solve: a button on the screen is tapped when it does something, and not wh
   assert.equal(idle.states, 109);
 });
 
+test('solve: a button a script makes later is tapped once it is one, and the input that does so passes test', async () => {
+  // Before, only the buttons the scene began with were tapped: the search gave up after 24,685 states.
+  const late = await command('solve', { file: fixture('tap-late.kiln') });
+  assert.equal(late.code, 0, late.text);
+  assert.match(late.text, /^(3[0-9]|[4-9]\d|1\d\d) bell tap$/m, 'tapped at tick 30 or after, when it is a button');
+  assert.match(late.text, /states=922\b/);
+  const input = late.text.trimEnd().split('\n').slice(0, -1).join('\n') + '\n';
+  assert.equal((await command('test', { file: fixture('tap-late.kiln'), input })).code, 0, 'the answer passes test');
+});
+
+test('solve: goals that come by themselves are not pulled towards, and steep slopes are walked up from their foot', () => {
+  // turnstile: a bolt that flies and a puck that is swept in are goals no key brings nearer; ranked as if they were
+  // the search ran out of 200,000 states.
+  const turn = solved(root('examples/turnstile.kiln'));
+  assert.equal(turn.ok, true, turn.note);
+  assert.equal(turn.states, 356);
+  // A ramp twice as steep as island3d's, whose first cell of the grid is higher than the hero steps up.
+  const steep = solved(fixture('steep3d.kiln'));
+  assert.equal(steep.ok, true, steep.note);
+  assert.ok(steep.states < 500, `steep3d: ${steep.states} states`);
+});
+
 test('solve: the way-finding grid knows outlines: a corner a slanted solid leaves free is a way', () => {
   const notch = solved(fixture('notch.kiln'));
   assert.equal(notch.ok, true, notch.note);

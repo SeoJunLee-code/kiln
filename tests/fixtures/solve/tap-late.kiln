@@ -1,0 +1,13 @@
+world hz=60
+use ./tap-late.ts
+# A button that is not one when the scene begins: a script makes the bell a button at tick 30.
+# solve taps it once it is one (tests/solvegain.test.ts); an input may tap it, as the scene begins with it.
+entity hero
+  pos 1 1
+  box 1 1
+  vel
+  ctrl 4
+entity bell
+  pos 5 1
+  box 1 1
+expect event rung by 200

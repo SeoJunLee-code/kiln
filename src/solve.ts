@@ -253,20 +253,23 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   for (const k of extra) choices.push(...moves.map((m) => [...m, k]));
   // A button no key presses is tapped (`TICK NAME tap`), when the scene has anything that could
   // answer: an action of its own, a line or a goal that waits for its event, or a script. One
-  // that does nothing is left alone, and so are those a script makes later: an input may only tap
-  // what the scene begins with.
+  // that does nothing is left alone. Only a script makes a button later (a reset brings back what
+  // the scene began with), so with one the buttons are looked for in each world the search reaches.
   const waited = new Set([...parsed.filter((e) => e.kind === 'event' || e.kind === 'count').map((e) => e.a), ...world.query('when').map((id) => world.get(id, 'when')!.event as string), ...world.query('tally').map((id) => world.get(id, 'tally')!.event as string)]);
-  const tapped = world.query('button').filter((id) => {
-    const b = world.get(id, 'button')!;
-    return !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || world.pre.length + world.post.length > 0);
-  });
+  const scripted = world.pre.length + world.post.length > 0;
+  const tappable = (w: World, id: number): boolean => {
+    // (Made by a script under a name the scene did not begin with, it is not one an input can tap.)
+    const b = w.get(id, 'button');
+    return !!b && world.ids.has(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted);
+  };
+  const tapped = world.query('button').filter((id) => tappable(world, id)), taps = tapped.length > 0 || scripted;
   const isTap = (k: string): boolean => k[3] === ':';
   /** What a node may do next: the key choices, and each button still there tapped, with the keys let go and with them held as they are. */
   const options = (n: Node): string[][] => {
-    if (!tapped.length) return choices;
+    if (!taps) return choices;
     const out = [...choices], held = n.keys.filter((k) => !isTap(k));
-    for (const id of tapped) {
-      if (n.w.names[id] == null || !n.w.has(id, 'button')) continue;
+    for (const id of scripted ? n.w.query('button') : tapped) {
+      if (n.w.names[id] == null || !tappable(n.w, id)) continue;
       out.push([`tap:${n.w.names[id]}`]);
       if (held.length) out.push([...held, `tap:${n.w.names[id]}`]);
     }
@@ -979,8 +982,8 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   const advance =(w: World, ex: Expect[], keys: string[]): boolean => {
     // A button answers a key going down, not one held, so the search says which went down, as the input it writes will.
     // A tap is not held: it goes down with the first tick of the choice and is over.
-    const down = keyed.length || tapped.length ? keys.filter((k) => isTap(k) || (keyed.includes(k) && !w.pressed.has(k))) : [];
-    w.pressed = new Set(tapped.length ? keys.filter((k) => !isTap(k)) : keys);
+    const down = keyed.length || taps ? keys.filter((k) => isTap(k) || (keyed.includes(k) && !w.pressed.has(k))) : [];
+    w.pressed = new Set(taps ? keys.filter((k) => !isTap(k)) : keys);
     for (let i = 0; i < stepTicks; i++) {
       if (!i && down.length) step(w, new Map([[w.tick, down.map((k): [string, boolean] => [k, true])]]));
       else step(w);
@@ -1106,7 +1109,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     const lines: string[] = [];
     let held: string[] = [], t = root.w.tick;
     for (const n of path) {
-      const keys = tapped.length ? n.keys.filter((k) => !isTap(k)) : n.keys;
+      const keys = taps ? n.keys.filter((k) => !isTap(k)) : n.keys;
       for (const a of held) if (!keys.includes(a)) lines.push(`${t} ${a} up`);
       for (const a of keys) if (!held.includes(a)) lines.push(`${t} ${a} down`);
       for (const a of n.keys) if (isTap(a)) lines.push(`${t} ${a.slice(4)} tap`);
