@@ -14,6 +14,10 @@ import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
 const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];
+// A place's or a size's value along axis `i`, read by name: in a loop that runs every tick, `p[P[i]]` (a keyed
+// load) makes a new number each time where the field has held a number that is no small integer.
+const at = (p: Comp, i: number): number => (i === 0 ? p.x : i === 1 ? p.y : p.z) as number;
+const side = (b: Comp, i: number): number => (i === 0 ? b.w : i === 1 ? b.h : b.d) as number;
 
 /** The least whole number whose square is not under `n`. */
 const rootUp = (n: number): number => { const r = isqrt(n); return r * r < n ? r + 1 : r; };
@@ -160,13 +164,13 @@ function turnedBox(w: World, id: number, loose?: boolean, c = TURNED): boolean {
 
 // A box as its `quat` turns it: its middle and its sizes (both doubled), and the three ways its
 // sides run (65536 long; OU[3 * j + i] is how far side j goes along axis i).
-const OC = [0, 0, 0], OH = [0, 0, 0], OU = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+const OC = new Float64Array(3), OH = new Float64Array(3), OU = new Float64Array(9);
 
 /** Fills the above for an entity whose `poly` says `turned` and that has a `quat` that turns it (`q`: as that one turns it). False as for `turnedBox`. */
 function quatBox(w: World, id: number, loose?: boolean, q = w.comps.get('quat')?.get(id)): boolean {
   if (!q || !(q.x || q.y || q.z) || !(loose || w.has(id, 'solid'))) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, x = q.x as number, y = q.y as number, z = q.z as number, v = q.w as number;
-  for (let i = 0; i < 3; i++) { OH[i] = b[S[i]] as number; OC[i] = 2 * (p[P[i]] as number) + OH[i]; }
+  for (let i = 0; i < 3; i++) { OH[i] = side(b, i); OC[i] = 2 * at(p, i) + OH[i]; }
   // Whatever its length, a quaternion says one turn.
   const k = 131072 / (x * x + y * y + z * z + v * v);
   OU[0] = 65536 - Math.round((y * y + z * z) * k); OU[1] = Math.round((x * y + z * v) * k); OU[2] = Math.round((x * z - y * v) * k);
@@ -182,7 +186,7 @@ function rotBox(w: World, id: number, loose?: boolean, less = 0): boolean {
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2, u = (k + 1) % 3, v = (k + 2) % 3;
   sinCos24((rot.angle as number) - less, SC);
   const sn = Math.round(SC[0] / 256), cs = Math.round(SC[1] / 256);
-  for (let i = 0; i < 3; i++) { OH[i] = b[S[i]] as number; OC[i] = 2 * (p[P[i]] as number) + OH[i]; }
+  for (let i = 0; i < 3; i++) { OH[i] = side(b, i); OC[i] = 2 * at(p, i) + OH[i]; }
   // (Not `fill`: that allocates once a number that is no small integer, a -0, has been put in the list.)
   for (let i = 0; i < 9; i++) OU[i] = 0;
   OU[4 * k] = 65536; OU[4 * u] = OU[4 * v] = cs; OU[3 * u + v] = sn; OU[3 * v + u] = -sn;
@@ -323,7 +327,7 @@ const HA: Block = [0, 0, 0, 0, 0, 0, 0], HB: Block = [0, 0, 0, 0, 0, 0, 0];
 /** Fills `r` with the box of `id`: its own, or the one that holds it as it stands turned (true then). */
 function hold(w: World, id: number, r: Block): boolean {
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
-  for (let i = 0; i < 3; i++) { r[i] = p[P[i]] as number; r[i + 3] = b[S[i]] as number; }
+  for (let i = 0; i < 3; i++) { r[i] = at(p, i); r[i + 3] = side(b, i); }
   return grow(w, id, r, true);
 }
 
@@ -805,7 +809,7 @@ function swept(w: World, s: number, cur: number[], size: number[]): number {
   let least = Infinity, all = 0, apart = 0;
   for (let i = 0; i < 3; i++) {
     // From the solid's middle to the mover's box, doubled: further than the solid is from corner to corner, it is out of reach.
-    const e = b[S[i]] as number, g = Math.abs(2 * cur[i] + size[i] - 2 * (p[P[i]] as number) - e) - size[i];
+    const e = side(b, i), g = Math.abs(2 * cur[i] + size[i] - 2 * at(p, i) - e) - size[i];
     all += e * e;
     if (g > 0) apart += g * g;
     if ((q || !SPUN[i]) && e < least) least = e;
@@ -819,7 +823,8 @@ function posed(w: World, s: number, i: number): boolean {
   const q = w.get(s, 'quat'), f = -i / parts;
   if (!q) return rotBox(w, s, false, -Math.round((SPUN[0] + SPUN[1] + SPUN[2]) * f));
   QK.x = q.x; QK.y = q.y; QK.z = q.z; QK.w = q.w;
-  spinQuat(QK, Math.round(SPUN[0] * f), Math.round(SPUN[1] * f), Math.round(SPUN[2] * f));
+  // (`| 0`: an axis it does not turn about would give -0, which is made anew each time it is handed over.)
+  spinQuat(QK, Math.round(SPUN[0] * f) | 0, Math.round(SPUN[1] * f) | 0, Math.round(SPUN[2] * f) | 0);
   return quatBox(w, s, false, QK);
 }
 

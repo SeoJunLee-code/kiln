@@ -14,7 +14,9 @@ const CEILING = 400;
 test('a tick in which nothing happens allocates nearly nothing', () => {
   // shaped-solids: solids that are not boxes moving, pushing, carrying a rider round and turning through a trigger
   // (2026-12-03; the engine measured 27 to 62 bytes a tick for such scenes with the heap sampler).
-  for (const scene of ['maze', 'platformer', 'level1', 'lift', '../tests/fixtures/shaped-solids']) {
+  // fast-spin: two bars, by quat and by rot, whose 40-degree turns are gone through in parts for the pucks they
+  // sweep (9,040 bytes a tick before the parts were kept out of objects and keyed loads; 1 after, 2026-12-03).
+  for (const scene of ['maze', 'platformer', 'level1', 'lift', '../tests/fixtures/shaped-solids', '../tests/fixtures/fast-spin']) {
     // One scene to a process: what else was run in it changes the numbers.
     const out = execFileSync(process.execPath, [...FLAGS, here('../bench/alloc.ts'), here(`../examples/${scene}.kiln`)], { encoding: 'utf8' });
     const [r] = JSON.parse(out) as { idleBytesPerTick: number }[];

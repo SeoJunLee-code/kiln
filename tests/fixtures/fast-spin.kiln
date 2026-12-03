@@ -1,0 +1,102 @@
+# For tests/alloc.test.ts: two bars that turn 40 degrees a tick, each shut in a pen with six pucks it sweeps
+# round for ever, one turned by quat and one by rot. A turn that large is gone through in parts (src/round.ts,
+# `swept`), every tick, for every puck in reach: that must not allocate either (it was 4,500 bytes a tick for quat).
+world hz=60
+
+entity qbar
+  pos 8 9.8
+  box 4 0.4
+  solid
+  quat 0 0 0 1 sz=2400
+  poly turned
+
+entity rbar
+  pos 28 9.8
+  box 4 0.4
+  solid
+  rot 0 spin=2400
+  poly turned
+
+entity q0
+  pos 11 8.6
+  box 0.5 0.5
+  vel 0 0
+entity q1
+  pos 8.2 9.1
+  box 0.4 0.4
+  vel 0 0
+entity q2
+  pos 9.4 11.2
+  box 0.5 0.5
+  vel 0 0
+entity q3
+  pos 10.6 10.9
+  box 0.3 0.3
+  vel 0 0
+entity q4
+  pos 8.9 8.4
+  box 0.5 0.5
+  vel 0 0
+entity q5
+  pos 11.3 10.4
+  box 0.4 0.4
+  vel 0 0
+
+entity r0
+  pos 31 8.6
+  box 0.5 0.5
+  vel 0 0
+entity r1
+  pos 28.2 9.1
+  box 0.4 0.4
+  vel 0 0
+entity r2
+  pos 29.4 11.2
+  box 0.5 0.5
+  vel 0 0
+entity r3
+  pos 30.6 10.9
+  box 0.3 0.3
+  vel 0 0
+entity r4
+  pos 28.9 8.4
+  box 0.5 0.5
+  vel 0 0
+entity r5
+  pos 31.3 10.4
+  box 0.4 0.4
+  vel 0 0
+
+entity ql
+  pos 7 7
+  box 0.5 6
+  solid
+entity qr
+  pos 12.5 7
+  box 0.5 6
+  solid
+entity qu
+  pos 7 7
+  box 6 0.5
+  solid
+entity qd
+  pos 7 12.5
+  box 6 0.5
+  solid
+
+entity rl
+  pos 27 7
+  box 0.5 6
+  solid
+entity rr
+  pos 32.5 7
+  box 0.5 6
+  solid
+entity ru
+  pos 27 7
+  box 6 0.5
+  solid
+entity rd
+  pos 27 12.5
+  box 6 0.5
+  solid
