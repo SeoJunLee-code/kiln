@@ -3,7 +3,7 @@
 // does not carry it. This is the one place in the simulation where floats appear.
 import { ONE, sinCos24 } from './fx.ts';
 import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
-import { round } from './sim.ts';
+import { ask, find, round } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -12,6 +12,10 @@ const toFx = (x: number): number => Math.max(-2147483647, Math.min(2147483647, M
 const DEG = Math.PI / 180;
 // Tile cells get keys below every entity id: map id and cell index packed into a negative number.
 const cellKey = (map: number, index: number): number => -(map * 1048576 + index) - 1;
+// Asked every tick, so each answer is kept until somebody gains or loses a component (`find`).
+// A loop here may give or take one while it reads its list (a new body's vel and quat, an
+// impulse once spent): the list in hand stays as it was until the same question is asked again.
+const JOINTS = ask('joint'), BOXES = ask('pos', 'box'), MAPS = ask('tiles', 'pos'), FORCES = ask('force'), DRIVES = ask('drive'), IMPULSES = ask('impulse');
 
 /** The turn of a wall that stands turned: its `quat`, or its `rot` about one axis (as the 3D view draws it). */
 function turnOf(w: World, id: number): number[] {
@@ -106,8 +110,8 @@ function jointSync(w: World, link: Link): void {
     world.removeJoint(id);
     joints.delete(id);
   }
-  for (const id of w.query('joint')) {
-    const j = w.get(id, 'joint')!;
+  for (let n = 0, ids = find(w, JOINTS); n < ids.length; n++) {
+    const id = ids[n], j = w.get(id, 'joint')!;
     const to = j.to === 'world' ? null : w.ids.get(j.to as string);
     const made = `${j.kind} ${j.to} ${j.x} ${j.y} ${j.z} ${j.axis} ${j.length} ${j.stiff} ${j.damp}`;
     let tie = joints.get(id);
@@ -182,8 +186,8 @@ export function sync(w: World, backend: Backend | null): void {
     const vel = v && (v.x !== toFx(out[7]) || v.y !== toFx(out[8]) || v.z !== toFx(out[9])) ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : null;
     if (at || rot || vel || spin) world.place(id, at, rot, vel, spin);
   }
-  for (const id of w.query('pos', 'box')) {
-    const kind = kindOf(w, id);
+  for (let n = 0, ids = find(w, BOXES); n < ids.length; n++) {
+    const id = ids[n], kind = kindOf(w, id);
     if (!kind || kinds.has(id)) continue;
     if (kind === 'dynamic') {
       // A rigid body's motion is mirrored into these, so they have to exist.
@@ -193,7 +197,8 @@ export function sync(w: World, backend: Backend | null): void {
     world.addBody(id, describe(w, id, kind));
     kinds.set(id, kind);
   }
-  for (const m of w.query('tiles', 'pos')) {
+  for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
+    const m = ids[n];
     if (maps.has(m)) continue;
     maps.add(m);
     const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, size = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz';
@@ -273,12 +278,13 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     world.moveKinematic(id, at, put);
   }
   // Pushes that the scene or a script asked for: a force every tick, an impulse once.
-  for (const id of w.query('force')) {
-    const f = w.get(id, 'force')!;
+  for (let n = 0, ids = find(w, FORCES); n < ids.length; n++) {
+    const id = ids[n], f = w.get(id, 'force')!;
     if (kinds.get(id) === 'dynamic') world.push(id, [num(f, 'x') / w.hz, num(f, 'y') / w.hz, num(f, 'z') / w.hz], spot(w, world, id, f));
   }
   // Keys that push: a force along what is held, unless the body already goes that fast that way.
-  for (const id of w.query('drive')) {
+  for (let n = 0, ids = find(w, DRIVES); n < ids.length; n++) {
+    const id = ids[n];
     if (kinds.get(id) !== 'dynamic') continue;
     const d = w.get(id, 'drive')!, pl = d.player as number, v = w.get(id, 'vel')!;
     const along = (w.on('right', pl) ? 1 : 0) - (w.on('left', pl) ? 1 : 0), across = (w.on('down', pl) ? 1 : 0) - (w.on('up', pl) ? 1 : 0);
@@ -288,7 +294,8 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     const px = along && !(top && vx * along >= top) ? along * f : 0, po = across && !(top && vo * across >= top) ? across * f : 0;
     if (px || po) world.push(id, flat ? [px, 0, po] : [px, po, 0]);
   }
-  for (const id of w.query('impulse')) {
+  for (let n = 0, ids = find(w, IMPULSES); n < ids.length; n++) {
+    const id = ids[n];
     if (kinds.get(id) !== 'dynamic') continue;
     const j = w.get(id, 'impulse')!;
     world.push(id, [num(j, 'x'), num(j, 'y'), num(j, 'z')], spot(w, world, id, j));

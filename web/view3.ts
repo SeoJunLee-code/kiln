@@ -87,24 +87,36 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const DIRS = ['up', 'left', 'down', 'right'];
   const key = (action: string): string => { const i = DIRS.indexOf(action); return i < 0 ? action : DIRS[(i + quarter) & 3]; };
 
+  // A map's boxes, kept for as long as its `tiles` and `pos` say what they said when the boxes
+  // were made (most of a level is tiles, and they seldom change). Kept by the `tiles` component
+  // itself, so a map put in another's place starts anew. For drawing only: no state is in it.
+  const tiled = new WeakMap<Vals, { t: Vals; p: Vals; b: Box3[] }>();
+  const same = (a: Vals, b: Vals): boolean => { for (const f in a) if (a[f] !== b[f]) return false; return true; };
+
   const draw = (world: World, eyeId: number): void => {
-    const boxes: Box3[] = [];
+    let boxes: Box3[] = [];
     const u = (n: number): number => n / ONE;
     for (const m of world.query('tiles', 'pos')) {
       const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!, size = u(t.size);
-      tileRows(t).forEach((row, r) => {
-        for (let c = 0; c < row.length; c++) {
-          if (row[c] === '.') continue;
-          const flat = t.plane === 'xz';
-          boxes.push({
-            p: [u(p.x) + c * size, u(p.y) + (flat ? 0 : r * size), u(p.z) + (flat ? r * size : 0)],
-            s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
-            wall: t.solid.includes(row[c]),
-            // A painted color shows in 3D too; a painted image is for the 2D view only.
-            color: rgb(paintOf(t.paint).get(row[c])?.[0] || (t.solid.includes(row[c]) ? '#59616e' : '#7a8494')),
-          });
-        }
-      });
+      let k = tiled.get(t);
+      if (!k || !same(t, k.t) || !same(p, k.p)) {
+        const b: Box3[] = [];
+        tiled.set(t, (k = { t: { ...t }, p: { ...p }, b }));
+        tileRows(t).forEach((row, r) => {
+          for (let c = 0; c < row.length; c++) {
+            if (row[c] === '.') continue;
+            const flat = t.plane === 'xz', wall = t.solid.includes(row[c]);
+            b.push({
+              p: [u(p.x) + c * size, u(p.y) + (flat ? 0 : r * size), u(p.z) + (flat ? r * size : 0)],
+              s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
+              wall,
+              // A painted color shows in 3D too; a painted image is for the 2D view only.
+              color: rgb(paintOf(t.paint).get(row[c])?.[0] || (wall ? '#59616e' : '#7a8494')),
+            });
+          }
+        });
+      }
+      boxes = boxes.concat(k.b);
     }
     for (const id of world.query('pos', 'box')) {
       const p: Vals = world.get(id, 'pos')!, b: Vals = world.get(id, 'box')!, sp: Vals | undefined = world.get(id, 'sprite'), color = sp?.color ?? 'white';
