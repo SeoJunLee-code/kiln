@@ -1,6 +1,6 @@
 import type { Diag, Scene } from './scene.ts';
 import { paintOf, suggest } from './scene.ts';
-import { parseFx } from './fx.ts';
+import { fmtFx, parseFx } from './fx.ts';
 import { ACTIONS } from './sim.ts';
 import { registry } from './world.ts';
 
@@ -209,6 +209,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       warn('K341', `'face' on '${name}' does nothing: it turns the rot (axis=y) and sets the clip of something that has vel`, `add 'vel' and 'rot 0 axis=y'`);
     }
     if (w.has(id, 'sky') && !w.query('eye').length) warn('K341', `'sky' on '${name}' does nothing: only the 3D view has one, and nothing has 'eye'`);
+    if (w.has(id, 'sky') && (w.get(id, 'sky')!.fog as number) <= 0) warn('K342', `'sky' on '${name}' has fog ${fmtFx(w.get(id, 'sky')!.fog as number)}, which fades everything, however near; it is a distance`, `fog=60 is the usual day, fog=12 a thick mist`);
     if (w.has(id, 'ctrl') && w.get(id, 'ctrl')!.plane === 'xz' && !w.query('eye').length) {
       warn('K313', `'${name}' walks on the x/z plane but nothing has 'eye', so the player will draw it in 2D`, `add 'eye 0 -8 9' to '${name}'`);
     }

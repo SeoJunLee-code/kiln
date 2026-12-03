@@ -86,6 +86,8 @@ export function mul(a: number[], b: number[]): Float32Array {
 /** A thing to draw: where its box is, how big, what color, and optionally the name of a mesh to draw inside it. */
 export interface Box3 {
   p: number[]; s: number[]; color: number[]; mesh?: string;
+  /** It blocks movers: a camera that keeps clear of walls (`eye wall=1`) stays in front of it. */
+  wall?: boolean;
   /** Orientation as a quaternion (x, y, z, w) in the simulation's axes, turning the box about its centre. */
   q?: number[];
   /** A moving model's `clip` component, and when it is being looked at: an animation's time comes from the tick alone, so a replay draws the same frames. */
@@ -127,7 +129,7 @@ export function boxMatrix(out: Float32Array, at: number, b: Box3): void {
 export interface Renderer3 {
   /** Which backend draws: 'webgl2' or 'webgpu'. */
   name: string;
-  /** `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule). */
+  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule). */
   draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[]): void;
   /** Register OBJ text under a name; boxes that ask for it are drawn as that mesh, fitted to their box. */
   addMesh(name: string, obj: string): void;
@@ -139,3 +141,22 @@ export interface Renderer3 {
 
 export const SUN = [0.45, 0.8, 0.4];
 export const SHADOW_SIZE = 2048;
+
+/**
+ * A frame's camera, worked out in one place so that both renderers draw the same picture.
+ * With y flipped so that "up" looks up: the eye (then its fog distance), the way to the sun,
+ * the sun's matrix and the view's. The sun's box is centred on what the camera looks at, wide
+ * enough for the area around it. `zero`: clip depth runs 0..1 (WebGPU), not -1..1.
+ */
+export function frameOf(eye: number[], target: number[], fovDeg: number, aspect: number, zero?: boolean): [number[], number[], Float32Array, Float32Array] {
+  const t = [target[0], -target[1], target[2]], e = [eye[0], -eye[1], eye[2], eye[3]], sun = norm(SUN);
+  const reach = Math.max(14, Math.hypot(...sub(e, t)) * 1.6);
+  return [e, sun, mul((zero ? ortho01 : ortho)(reach, 0.1, reach * 4), lookAt([t[0] + sun[0] * reach * 2, t[1] + sun[1] * reach * 2, t[2] + sun[2] * reach * 2], t)), mul((zero ? perspective01 : perspective)(fovDeg, aspect, 0.1, 200), lookAt(e, t))];
+}
+
+/** Match a canvas to the size the page shows it at, in device pixels (never none), and return that size. */
+export function fit(canvas: HTMLCanvasElement): number[] {
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight].map((n) => Math.max(1, Math.round(n * (window.devicePixelRatio || 1))));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  return [w, h];
+}
