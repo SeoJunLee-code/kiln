@@ -779,6 +779,17 @@ test('guide script: the example it shows runs as written', async () => {
   writeFileSync(join(dir, 's.kiln'), ['world hz=60', 'use ./lamp.ts', 'entity a', '  pos 1 1', '  lamp', ''].join(String.fromCharCode(10)));
   const r = await command('run', { file: join(dir, 's.kiln'), ticks: 3 });
   assert.equal(r.code, 0, r.text);
+  // The idioms (a press, a mode, a pool, an overlap, a label) are one script that plays as it says.
+  const idioms = text.slice(text.lastIndexOf('export default'), text.indexOf('UNITS'));
+  writeFileSync(join(dir, 'run.ts'), idioms);
+  const rock = (n: string, x: number, y: number) => [`entity ${n}`, `  pos ${x} ${y}`, '  box 1 1', '  vel', '  tag rock'];
+  writeFileSync(join(dir, 'run.kiln'), ['world hz=60', 'use ./run.ts', 'entity game', '  game', 'entity hud', '  pos 0 0', '  label _',
+    'entity hero', '  pos 2 4', '  box 1 1', ...rock('r0', 10, 1), ...rock('r1', 20, 4),
+    'expect at 9 game.game.mode == 0', 'expect at 30 game.game.mode == 1', 'expect at 30 r1.pos.x < 20', 'expect at 200 game.game.mode == 2',
+    'expect at 200 game.game.score == 1', 'expect at 200 r0.pos.x > 10', ''].join(String.fromCharCode(10)));
+  const played = await command('test', { file: join(dir, 'run.kiln'), input: '10 a down\n40 a up\n50 a down\n' });
+  assert.equal(played.code, 0, played.text);
+  assert.match(played.text, /passed=6 failed=0/);
 });
 
 test('particles: a drawing, with warnings for the lines that would show nothing', async () => {

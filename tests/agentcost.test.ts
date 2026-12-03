@@ -29,7 +29,8 @@ test('agent cost: tokens, time, calls and failures are read from a run log', () 
     result('4', [{ type: 'text', text: 'ok edition=lite\n' }]),
     'not json',
     line({ type: 'result', subtype: 'success', num_turns: 5, duration_ms: 61500, total_cost_usd: 0.1234,
-      usage: { input_tokens: 10, cache_creation_input_tokens: 2000, cache_read_input_tokens: 30000, output_tokens: 400 } }),
+      usage: { input_tokens: 10, cache_creation_input_tokens: 2000, cache_read_input_tokens: 30000, output_tokens: 400,
+        output_tokens_details: { thinking_tokens: 300 } } }),
   ].join('\n');
   const c = cost(log);
   assert.equal(c.model, 'some-model');
@@ -44,6 +45,9 @@ test('agent cost: tokens, time, calls and failures are read from a run log', () 
   const r = report(c);
   assert.match(r, /tokens in +32,010 \(new 2,010, reread from cache 30,000\)/);
   assert.match(r, /failed calls +1: kiln check 1/);
+  assert.equal(c.thinking, 300);
+  assert.match(r, /tokens out +400, of which thinking 300 \(75%\)/);
+  assert.doesNotMatch(report(cost(line({ type: 'result', subtype: 'success', usage: { output_tokens: 400 } }))), /thinking/);
 });
 
 test('a run cut off before its result line is not counted as finished', () => {

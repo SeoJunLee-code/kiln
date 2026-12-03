@@ -243,10 +243,30 @@ spawn(name) -> id   throws if the name is taken: put w.tick or a count in it
 despawn(id)
 on(action) held now   emit(event, a, b) heard by expect, tally, sound
 rand() uint32   tick   hz   gx gy gz   events: {tick, name, a, b}[] so far
-VALUES  pos vel box are {x, y, z}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
+VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
 RULES  no floats, no Math.random or Date; keep state in components, not in variables.
-console.log shows in the reply.`,
+console.log shows in the reply.
+IDIOMS  a runner; entities game (game), hud (pos label), hero (pos box), #rock (pos box vel)
+export default (k) => {
+  k.component('game', 'run state', ['mode', 'was', 'score'].map((name) => ({ name, type: 'int', def: 0 })));
+  k.system((w) => {
+    const g = w.get(w.ids.get('game'), 'game');
+    const press = w.on('a') && !g.was;    // down this tick; on() alone: held
+    g.was = w.on('a') ? 1 : 0;
+    if (press && g.mode !== 1) { g.mode = 1; g.score = 0; }   // mode: 0 title, 1 play, 2 over
+    const hp = w.get(w.ids.get('hero'), 'pos'), hb = w.get(w.ids.get('hero'), 'box');
+    for (const id of w.match('#rock')) {  // a pool: put back what scrolled off, no spawn
+      const p = w.get(id, 'pos'), b = w.get(id, 'box');
+      w.get(id, 'vel').x = g.mode === 1 ? k.fx(-6) : 0;
+      if (p.x < k.fx(-2)) { p.x = k.fx(20); p.y = w.rand() % k.fx(8); g.score += 1; }
+      if (g.mode === 1 && p.x < hp.x + hb.w && hp.x < p.x + b.w && p.y < hp.y + hb.h && hp.y < p.y + b.h) g.mode = 2;
+    }
+    w.get(w.ids.get('hud'), 'label').text = ['press_a', 'score_' + g.score, 'over_' + g.score][g.mode];
+  });
+};
+UNITS  n * k.ONE: n units as fx. Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
+w.rand() % 6: 0 to 5.`,
   },
 };
 
