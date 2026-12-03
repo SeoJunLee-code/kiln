@@ -4,6 +4,23 @@
 
 2026-12-03에 12-02의 네 절과 12-03 절 전문도 `HANDOFF.md`에서 원문 그대로 옮겼다(`HANDOFF.md`의 12-03 절은 요약이다). 아래 맨 앞 다섯 절이 그것이다.
 
+2026-12-03(두 번째 세션)에 `HANDOFF.md`에 있던 "Fable 대기열 여덟" 요약 절도 원문 그대로 옮겼다(바로 아래. 그 전문은 그다음 절이다).
+
+## 2026-12-03 클라우드 세션 요약: Fable 대기열 여덟 (`HANDOFF.md`에 있던 요약, 전문은 바로 아래 절)
+
+Fable 줄 여덟을 다 했다(브랜치 `claude/serene-dijkstra-6zw41m`, PR #25). Opus 몫(`tests/`, `src/guide.ts`, `src/commands.ts`, `src/mcp.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. `npm test` 433개 중 통과 431·건너뜀 2·실패 0, `hashes --check` 일치(`examples/HASHES`는 `lift.kiln` 한 줄만 바뀜), `images` 28장 0 실패(이 컨테이너 값은 참고, 기준은 CI).
+
+- 움직이는 solid가 먼저 가고 탄 것을 싣는다. 움직이는 상자 solid가 민다(`src/sim.ts`, `src/round.ts`).
+- `pace` 되돌아섬, `ctrl` 대각선 속도(`src/sim.ts`). 강체 상자 튕김(`rigid.ts`, `physics.ts`, `backends/rapier`).
+- `nav` 재계획과 `plane=xz` 높이(`src/nav.ts`), `solve`의 3D 점프 거리장(`src/solve.ts`), `--top` 땅 높이(`src/run.ts`).
+- 장면 글 `like NAME`, `ctrl`·`drive`의 `plane` 검사(K104), `check`·`run`·`test`가 오류를 한 번에 다 말함(`read()`).
+- `face`·`sky`(`world.ts`·`sim.ts`·`web/` 렌더러): 증명 게임의 `hero.ts` 삭제, level3 해시는 e165c72a. 바이트 예산 78,000 / 109,000 / 2D 전송 27,000(`docs/EDITIONS.md`).
+
+- **확인하지 않은 것**: `face`·`sky`는 증명 게임에서만 쓰고 예제·기준 그림에는 없다. 움직이는 solid가 미는 것을 3D와 여러 개가 한꺼번에 미는 경우, `nav`의 새 계획의 10만 이동체 벤치.
+- **알려진 점**: `face`는 속도의 부호만 본다(`vel 3 0 0.2`는 45도). 훅 오탐은 Opus 경로가 드는 명령을 스크립트 파일로 만들어 돌려 피했다.
+- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것, 끼인 것 처리, 내려가는 발판 위 시작 body의 약 11틱 지연, `poly`·`round` solid가 옆의 것을 못 미는 것, 카메라 회전·벽 피하기, 안개 거리. 12-01에서 넘어온 것: 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거, `rigid`+`poly`, 도는 발판이 탄 것을 못 돌려 나름.
+- **남은 것(Opus)**: 없음.
+
 ## 2026-12-03 클라우드 세션: Fable 대기열 여덟 (가장 최근. 먼저 읽을 것)
 
 사용자 지시: "Fable 작업 전부 진행"(12-02에 시작해 날이 넘어갔다). 대기열의 Fable 줄 여덟을 다 했고 줄을 지웠다. 브랜치 `claude/serene-dijkstra-6zw41m`. 이 세션은 Fable이라 엔진 파일과 담당 없는 파일만 고쳤고, **Opus 몫(`tests/`, `src/guide.ts`, `src/commands.ts`, `src/mcp.ts`)은 12-02 사용자 지시대로 `model: opus`, `effort: high` 에이전트에 맡겼다**(훅을 끄지 않았다). 잰 값은 모두 이 컨테이너(Node 24)에서 고치기 전 엔진(`2dc774d`)과 나란히 돌린 것이다. `npm test` 433개 중 통과 431·건너뜀 2·실패 0·todo 0(대기열이 넘긴 todo 넷이 통과로 바뀌었고 시험 24개가 늘었다. 그 28개는 옛 엔진에서 모두 실패하는 것을 에이전트가 따로 만든 작업 트리에서 확인했다), `hashes --check` 일치, `images` 28장 0 실패(이 컨테이너는 참고 출력).

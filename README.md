@@ -222,6 +222,8 @@ entity floor
   solid
 ```
 
+The camera is the `eye` line: an offset from its entity, which it looks at. `turn=30` swings the offset round the entity, `drag=1` lets the player swing it with the pointer (the arrow keys then go by the view: up walks away from the camera), and `wall=1` brings it closer rather than let a wall hide the entity. `sky COLOR fog=16` sets the color behind everything and how far the fade to it reaches ([examples/mist3d.kiln](examples/mist3d.kiln)). Both renderers draw these the same.
+
 A 3D level can also be drawn as a floor plan. `plane=xz` lays a tile map flat, with `depth` as the wall height ([examples/crypt3d.kiln](examples/crypt3d.kiln)):
 
 ```

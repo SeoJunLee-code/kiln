@@ -188,10 +188,15 @@ try {
     if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!); return sounds?.ready; }));
   };
 
-  const press = (action: string, down: boolean): void => {
+  // Over the 3D view an arrow goes by it (up: away from the camera), and is let go as what it
+  // was pressed as, though the view swung meanwhile. The log holds what the world was given.
+  const turned = new Map<string, string>();
+  const press = (key: string, down: boolean): void => {
     // A tap on a button (tap:NAME) is not held: every one counts.
-    const tap = action[3] === ':';
+    const tap = key[3] === ':', action = turned.get(key) ?? (down && !canvas3.hidden ? view3!.key(key) : key);
+    if (!down) turned.delete(key);
     if (replay !== null || (!tap && held.has(action) === down)) return;
+    if (down) turned.set(key, action);
     if (ahead > world.tick) {
       log = log.filter((l) => parseInt(l) < world.tick);
       for (const t of script.keys()) if (t >= world.tick) script.delete(t);

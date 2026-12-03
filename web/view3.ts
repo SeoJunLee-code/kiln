@@ -137,8 +137,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     });
     const [skyId] = world.query('sky'), sky = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // The offset, swung about the upright axis by `turn` and, with `drag`, by the pointer.
-    // (A script may have added the eye without the newer fields.)
-    const deg = (u(e.turn) || 0) + (e.drag ? swung : 0), a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+    // (A script may have added the eye without the newer fields.) What was dragged while `drag`
+    // was off is forgotten, so that turning it on later does not jump.
+    const deg = (u(e.turn) || 0) + (e.drag ? swung : (swung = 0)), a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
     quarter = Math.round(deg / 90);
     const off = [u(e.x) * cos + u(e.z) * sin, u(e.y), u(e.z) * cos - u(e.x) * sin];
     // wall: the camera stops a tenth short of the first solid box between the entity and where it
@@ -148,7 +149,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     if (e.wall) for (const b of boxes) if (b.wall) {
       let lo = 0, hi = near;
       off.forEach((d, i) => {
-        const x = (b.p[i] - target[i]) / d, y = (b.p[i] + b.s[i] - target[i]) / d;
+        // (0 / 0, a face in line with the middle on an axis the offset does not move along: 0.)
+        const x = (b.p[i] - target[i]) / d || 0, y = (b.p[i] + b.s[i] - target[i]) / d || 0;
         lo = Math.max(lo, Math.min(x, y));
         hi = Math.min(hi, Math.max(x, y));
       });

@@ -30,6 +30,7 @@ const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
   ['ramp3d', 330, 'webgl2'], ['ramp3d', 330, 'webgpu'],
   ['roll3d', 90, 'webgpu', 'own'],
   ['arena3d', 120, 'webgl2'], ['arena3d', 120, 'webgpu'], ['crypt3d', 60, 'webgl2'], ['crypt3d', 60, 'webgpu'],
+  ['mist3d', 130, 'webgl2'], ['mist3d', 130, 'webgpu'],
   ['orrery3d', 100, 'webgpu', 'own'], ['gallery3d', 10, 'webgpu', 'own'], ['tumble3d', 70, 'webgpu', 'own'], ['rig3d', 15, 'webgpu', 'own'], ['lamps3d', 90, 'webgpu', 'own'],
 ];
 // A pixel counts as changed when a channel moves by more than 8 of 255. A picture fails
