@@ -176,11 +176,14 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // the two touch, a pacer turns round, plain vel loses that axis; inline in sim.ts's step for a box, in
 // the part `round` for other outlines. 100 bytes in every build: 74,334 (2D, gzip 26,246), 108,828 (3D,
 // gzip 38,660), 77,871 (2D with particles, gzip 27,979). The budgets stay.
-const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
+// PR #37 (2026-12-03: the index across ticks, the trigger grid, turned movers and sweeps, culling and
+// drawing between ticks, the right stick): 79,325 (2D, gzip 27,771), 118,279 (3D, gzip 41,940), 82,830
+// (2D with particles, gzip 29,487). Raised to what was measured; docs/EDITIONS.md says where it went.
+const BUDGET = { lite2d: 85_000, lite3d: 122_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 27_000, lite3d: 39_000 };
+const GZIP = { lite2d: 29_000, lite3d: 43_000 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
