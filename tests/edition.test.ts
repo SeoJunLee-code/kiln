@@ -160,6 +160,8 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // `like` and the plane check (scene.ts +614), reading scene and expect errors together (run.ts
 // +545), and `sky` in both renderers (+180). Measured 74,045 (2D, gzip 26,075), 108,218 (3D, gzip
 // 38,233), 77,582 (2D with particles): 78,000 and 109,000, and the 2D transfer budget 27,000.
+// 2026-12-03: lines marked `// dev only` (the `set` hook, the line that asks for the panel) are not
+// built: 261 bytes. Measured 73,784 (2D), 107,957 (3D), 77,321 (2D with particles): the budgets stay.
 const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -229,15 +231,21 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(flat.engineBytes <= BUDGET.lite2d, `2D Lite engine is ${flat.engineBytes} bytes, budget ${BUDGET.lite2d}`);
   assert.ok(flat.engineGzip > 0 && flat.engineGzip < flat.engineBytes / 2, `2D Lite transfer is ${flat.engineGzip} of ${flat.engineBytes} bytes`);
   assert.ok(flat.engineGzip <= GZIP.lite2d, `2D Lite engine sends ${flat.engineGzip} bytes gzipped, budget ${GZIP.lite2d}`);
-  // The player asks for its parts by the names a static host will have. inspect.js is the panel
-  // of `play`: named here, never written into a build and never asked for by a built game.
-  // nav.js, rules.js and netplay.js are asked for only by games that use them.
+  // The player asks for its parts by the names a static host will have. nav.js, rules.js and
+  // netplay.js are asked for only by games that use them. inspect.js is the panel of `play`: the
+  // line that asks for it is `// dev only`, so a built game does not even name it.
   assert.ok(!flat.written.includes('engine/src/rules.js') && !flat.written.includes('engine/src/round.js'));
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './inspect.js', './netplay.js', './particles.js', './view3.js']);
+  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  // The hook `set` uses from the panel (`// dev only` lines of web/player.ts) is not in a build,
+  // and the player without those lines still parses.
+  const devLines = readFileSync(root('web/player.ts'), 'utf8').split('\n').filter((l) => l.endsWith('// dev only'));
+  assert.ok(devLines.length >= 5 && !/\bchanges\b/.test(player) && !/inspect/.test(player), 'a dev only line is in the built player');
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, ['--check', '--input-type=module'], { input: player, stdio: ['pipe', 'pipe', 'pipe'] });
 
   const solid = built(game(['arena3d.kiln', 'gem.obj']), 'arena3d.kiln');
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);

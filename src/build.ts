@@ -46,6 +46,8 @@ const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
 const LAZY = /(import\(')(\.\.?\/[^']+)\.ts'/g;
 // What a component is for, said in world.ts for `guide`: a running game never reads it.
 const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
+// A line of an engine file that ends in `// dev only` is for `play` and not in a built game (web/player.ts).
+const DEV = /^.*\/\/ dev only\n/gm;
 const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'");
 
 /**
@@ -136,7 +138,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const todo = ['web/player.ts'], seen = new Set(todo);
   while (todo.length) {
     const rel = todo.pop()!;
-    const js = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8'));
+    const js = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')).replace(DEV, '');
     for (const m of [...js.matchAll(IMPORT), ...js.matchAll(LAZY)]) {
       const dep = posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
       if (seen.has(dep) || (dep in PARTS && !parts.has(PARTS[dep]))) continue;

@@ -51,8 +51,10 @@ let log: string[] = [];
 let ahead = 0;
 // The supervisor's panel, called after each draw; only `play` has it (see inspect.ts).
 let panel: (() => void) | undefined;
-// Its changes to values, made after each tick the page steps (see src/set.ts).
-let changes: ((w: World) => void) | undefined;
+// Its changes to values, made after each tick the page steps (see src/set.ts). Only the panel of
+// `play` sets them, so a built game is built without them: src/build.ts drops each line marked
+// `// dev only`, and such a line has to be a whole statement.
+let changes: ((w: World) => void) | undefined; // dev only
 // Keys held right now. Tracked here because world.pressed only changes on the next tick.
 const held = new Set<string>();
 // What the gamepads held when last asked.
@@ -153,7 +155,7 @@ try {
     }
     if (x0 <= x1) bounds = { x: x0 / ONE - 0.5, y: y0 / ONE - 0.5, w: (x1 - x0) / ONE + 1, h: (y1 - y0) / ONE + 1 };
     evalTick(world, expects);
-    changes?.(world);
+    changes?.(world); // dev only
     dots?.reset();
     dots?.update(world);
   };
@@ -165,7 +167,7 @@ try {
     else heard = Math.min(heard, world.events.length);
     evalTick(world, expects);
     // A network game is the same on both sides: nobody changes it from one.
-    if (!net) changes?.(world);
+    if (!net) changes?.(world); // dev only
     dots?.update(world);
     for (; heard < world.events.length; heard++) {
       const ev = world.events[heard];
@@ -373,7 +375,12 @@ try {
       if (replay === null) script = parseInput(was.join('\n'), 'input');
     }
     const over = (): boolean => world.events.some((e) => e.name === 'load' && !!e.a);
-    while (world.tick < t && !over()) { step(world, script); evalTick(world, expects); changes?.(world); dots?.update(world); }
+    while (world.tick < t && !over()) {
+      step(world, script);
+      evalTick(world, expects);
+      changes?.(world); // dev only
+      dots?.update(world);
+    }
     heard = world.events.length;
     draw();
     hud();
@@ -465,7 +472,7 @@ try {
   };
   requestAnimationFrame(frame);
 
-  if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; } });
+  if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; } }); // dev only
 
   // For inspection and automated checks from the console.
   Object.assign(window, {
