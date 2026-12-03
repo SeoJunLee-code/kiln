@@ -10,20 +10,17 @@
 
 담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.
 
-## 2026-12-03 클라우드 세션 요약: Fable 대기열 여덟 (전문은 `docs/history/HANDOFF-2026-12.md`)
+## 2026-12-03 클라우드 세션 요약: 다섯 엔진과 최적화 구조 18개 대조
 
-Fable 줄 여덟을 다 했다(브랜치 `claude/serene-dijkstra-6zw41m`, PR #25). Opus 몫(`tests/`, `src/guide.ts`, `src/commands.ts`, `src/mcp.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. `npm test` 433개 중 통과 431·건너뜀 2·실패 0, `hashes --check` 일치(`examples/HASHES`는 `lift.kiln` 한 줄만 바뀜), `images` 28장 0 실패(이 컨테이너 값은 참고, 기준은 CI).
+사용자 지시: Godot·Unity·Unreal·Bevy·O3DE에서 가져올 것과 "Kiln 최적화 구조 18개"를 확인해 이미 있는 것과 적용할 것을 정리하고, 적용할 것과 다른 엔진의 장점을 계획에 넣을 것. 문서만 고쳤다(PR #29, 브랜치 `claude/sharp-lovelace-24sqg6`). `npm test` 433개 중 통과 431·건너뜀 2·실패 0, `hashes --check` 일치.
 
-- 움직이는 solid가 먼저 가고 탄 것을 싣는다. 움직이는 상자 solid가 민다(`src/sim.ts`, `src/round.ts`).
-- `pace` 되돌아섬, `ctrl` 대각선 속도(`src/sim.ts`). 강체 상자 튕김(`rigid.ts`, `physics.ts`, `backends/rapier`).
-- `nav` 재계획과 `plane=xz` 높이(`src/nav.ts`), `solve`의 3D 점프 거리장(`src/solve.ts`), `--top` 땅 높이(`src/run.ts`).
-- 장면 글 `like NAME`, `ctrl`·`drive`의 `plane` 검사(K104), `check`·`run`·`test`가 오류를 한 번에 다 말함(`read()`).
-- `face`·`sky`(`world.ts`·`sim.ts`·`web/` 렌더러): 증명 게임의 `hero.ts` 삭제, level3 해시는 e165c72a. 바이트 예산 78,000 / 109,000 / 2D 전송 27,000(`docs/EDITIONS.md`).
+- [`docs/ENGINES-2026-12-03.ko.md`](docs/ENGINES-2026-12-03.ko.md): 18개 중 있음 3·일부 9·없음 6, 줄마다 코드 근거. 다섯 엔진의 항목, 목록 밖 엔진에서 가져올 것, 가져오지 않는 것과 이유.
+- [`docs/BORROW.ko.md`](docs/BORROW.ko.md) 24~43번(담당 모델·파일·재는 법). 지금: 24 프로파일러 `profile`, 25 `solve`·`fuzz`·`test` 병렬(스레드 수와 무관하게 같은 답), 26 격자 색인(3D 평면, 움직이는 고체 분리; 3번과 한 묶음), 27 3D 절두체 컬링·안 움직이는 인스턴스, 28 그리기 보간. 측정한 뒤 29~35, Standard 게이트 36·37, 나중 38~43.
+- 코드에서 새로 확인: 고체 격자가 x·y만 쓴다(`plane=xz`는 z로 칸이 안 나뉜다), 움직이는 고체 하나면 색인을 매 틱 다시 만든다, WebGPU는 컬링 없이 매 프레임 인스턴스를 다 올려 두 패스에 그린다, 플레이어는 보간이 없다, Standard 증명 게임 세 레벨에 똑같은 줄 46줄. BORROW 3번의 쿼리 캐시는 이미 됐다.
 
-- **확인하지 않은 것**: `face`·`sky`는 증명 게임에서만 쓰고 예제·기준 그림에는 없다. 움직이는 solid가 미는 것을 3D와 여러 개가 한꺼번에 미는 경우, `nav`의 새 계획의 10만 이동체 벤치.
-- **알려진 점**: `face`는 속도의 부호만 본다(`vel 3 0 0.2`는 45도). 훅 오탐은 Opus 경로가 드는 명령을 스크립트 파일로 만들어 돌려 피했다.
-- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것, 끼인 것 처리, 내려가는 발판 위 시작 body의 약 11틱 지연, `poly`·`round` solid가 옆의 것을 못 미는 것, 카메라 회전·벽 피하기, 안개 거리. 12-01에서 넘어온 것: 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거, `rigid`+`poly`, 도는 발판이 탄 것을 못 돌려 나름.
-- **남은 것(Opus)**: 없음.
+- **확인하지 않은 것**: 위 항목들의 효과(재는 법만 적었다). 다른 엔진 설명은 그 문서를 다시 읽지 않고 적었다.
+- **남은 것(Fable)**: BORROW 24(틱 훅)·25(`solve`)·26·27·28(3D). 앞 세션(PR #25)의 남은 것(Fable)도 그대로다: `docs/history/HANDOFF-2026-12.md` 맨 앞 절.
+- **남은 것(Opus)**: BORROW 24(명령·플레이어)·25(일꾼 풀)·28(플레이어). 순서는 24 → 25 → 3+26 → 27·28.
 
 ## 다음 일
 
@@ -33,5 +30,6 @@ Fable 줄 여덟을 다 했다(브랜치 `claude/serene-dijkstra-6zw41m`, PR #25
 2. **모델**: 대기열의 자기 줄 → 자기 몫의 가장 최근 세션 절 "남은 것". 분담은 `docs/STATE.md`의 "작업 규칙".
 3. **그 뒤**: 봉인 명세 측정(사용자 예산 승인 뒤), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행.
 4. **문맥 비용**: 2026-12-03에 계정 플러그인 23개를 프로젝트 `.claude/settings.json`에서 껐다(헤드리스 첫 호출 50,020 → 39,277토큰, `docs/CONTEXT-2026-12-03.ko.md`). `node scripts/sessioncost.ts`로 새 세션의 첫 호출을 보고 대화형 값을 기록한다.
+5. **엔진 구조(2026-12-03)**: `docs/BORROW.ko.md` 24 → 25 → 3+26 → 27·28(프로파일러, 병렬 도구, 격자, 3D 컬링, 보간). 무엇이 이미 있는지는 `docs/ENGINES-2026-12-03.ko.md`.
 
 CI: `demo`의 Pages 배포 오류는 `--failed` 재실행이 아니라 `gh workflow run demo`로 새로 돌린다. `spikes`에서 Windows 소프트웨어 WebGPU 조합은 2026-11-30에 뺐다(`spikes/RESULTS.md`의 알려진 실패).
