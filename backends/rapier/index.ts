@@ -51,13 +51,19 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
     if (moved) world.propagateModifiedBodyPositionsToColliders();
     moved = false;
   };
-  // How far a body's shape reaches from its centre, at most.
+  // How far a body's shape reaches from its centre, at most. One made of hulls reaches as far as their furthest point.
   const reach = new Map<number, number>();
   const reachOf = (key: number): number => {
     let r = reach.get(key);
     if (r === undefined) {
-      const s = body(key).collider(0).shape;
-      reach.set(key, r = s.halfExtents ? Math.hypot(s.halfExtents.x, s.halfExtents.y, s.halfExtents.z) : s.radius + (s.halfHeight ?? 0));
+      const b = body(key);
+      r = 0;
+      for (let i = 0; i < b.numColliders(); i++) {
+        const s = b.collider(i).shape, v = s.vertices;
+        if (v) for (let k = 0; k < v.length; k += 3) r = Math.max(r, Math.hypot(v[k], v[k + 1], v[k + 2]));
+        else r = Math.max(r, s.halfExtents ? Math.hypot(s.halfExtents.x, s.halfExtents.y, s.halfExtents.z) : s.radius + (s.halfHeight ?? 0));
+      }
+      reach.set(key, r);
     }
     return r!;
   };
@@ -72,9 +78,10 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       if (b.spinDamp) desc.setAngularDamping(b.spinDamp);
       if (b.ccd) desc.setCcdEnabled(true);
       const made = world.createRigidBody(desc);
-      const shape = colliderOf(b);
+      // One collider, or one for each convex piece of an outline. A piece with no volume (a box of no depth) makes none.
+      const hulls = (b.hull ?? []).map((points) => R.ColliderDesc.convexHull(new Float32Array(points))).filter((c: any) => c);
       // The bouncier of two touching things decides: `bounce=0.8` then means what it says on any floor.
-      world.createCollider(shape.setDensity(b.density).setRestitution(b.bounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setFriction(b.friction), made);
+      for (const shape of hulls.length ? hulls : [colliderOf(b)]) world.createCollider(shape.setDensity(b.density).setRestitution(b.bounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setFriction(b.friction), made);
       handles.set(key, made.handle);
       keys.set(made.handle, key);
       if (b.kind === 'dynamic') fresh.add(key);
@@ -139,8 +146,10 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
         // The margin is far above what 32-bit floats lose at these sizes.
         const r = reachOf(key) + 0.01 + (Math.abs(c.x) + Math.abs(c.y) + Math.abs(c.z)) * 1e-5;
         if (dx * dx + dy * dy + dz * dz > r * r) continue;
-        const h = b.collider(0).castShape(STILL, shape, from, UNTURNED, along, 0, max, false);
-        if (h && (!found || h.time_of_impact < found.dist)) found = { dist: h.time_of_impact, key };
+        for (let i = 0; i < b.numColliders(); i++) {
+          const h = b.collider(i).castShape(STILL, shape, from, UNTURNED, along, 0, max, false);
+          if (h && (!found || h.time_of_impact < found.dist)) found = { dist: h.time_of_impact, key };
+        }
       }
       return found;
     },
@@ -163,9 +172,10 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       }
     },
     mass(key: number): number { return body(key).mass(); },
-    moveKinematic(key: number, at: number[], put?: boolean): void {
+    moveKinematic(key: number, at: number[], put?: boolean, rot?: number[]): void {
       if (put) body(key).setTranslation({ x: at[0], y: at[1], z: at[2] }, true);
       else body(key).setNextKinematicTranslation({ x: at[0], y: at[1], z: at[2] });
+      if (rot) body(key).setNextKinematicRotation(quat(rot));
     },
     step(): void { world.step(); fresh.clear(); moved = false; },
     touching(key: number): { key: number; j: number[] }[] {

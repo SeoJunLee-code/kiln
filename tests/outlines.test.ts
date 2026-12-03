@@ -178,12 +178,15 @@ test('moving poly: a crate that is a polygon is shoved, stops by its corners, an
   assert.ok(watch(ent('hero', 8, -1, 1, 1, ['vel -3 0']) + crate(3) + back, 'hero', 300)[300].x < 3.1);
 });
 
-test('check: a poly that moves is no longer warned about; with rigid it still is, and so is friction with rigid', async () => {
+test('check: a poly that moves is not warned about; with rigid it is the prism, warned only beside a shape that is not box; friction with rigid still is', async () => {
   const says = async (scene: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => /^W K33[89] /.test(l));
   assert.deepEqual(await says(ent('r', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'vel 1 0'])), []);
   assert.deepEqual(await says(ent('r', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'solid', 'push'])), []);
   assert.deepEqual(await says(ent('r', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'solid', 'vel', 'pace x 0 4 1'])), []);
-  assert.match((await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid', 'poly 0,1,1,0,1,1'])))[0], /^W K339 scene 'r' has poly and rigid: a rigid body goes as its rigid shape/);
+  // A rigid body with a poly is the polygon through the depth of its box (tests/turned.test.ts): rigid and rigid box say nothing else.
+  assert.deepEqual(await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid', 'poly 0,1,1,0,1,1'])), []);
+  assert.deepEqual(await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid box', 'poly 0,1,1,0,1,1'])), []);
+  assert.match((await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid ball', 'poly 0,1,1,0,1,1'])))[0], /^W K339 scene 'r' has poly and rigid ball: a rigid body with a poly goes as the polygon through the depth of its box, not as a ball \(hint: drop poly from 'r', or write rigid without a shape\)/);
   assert.match((await says('world physics=rapier\n' + ent('r', 0, 0, 1, 1, ['rigid', 'friction 2'])))[0], /^W K339 scene 'r' has friction and rigid/);
   assert.deepEqual(await says(ent('r', 0, 0, 1, 1, ['vel 1 0', 'friction 2'])), []);
 });
@@ -398,18 +401,24 @@ test('3D: a poly lies in x and y; along z it is met as its box, and only where t
   near(s.find((x) => x.x >= 2)!.y + 1, 2 - (s.find((x) => x.x >= 2)!.x + 1) / 2, 'feet on the ramp, 3 along', 0.001);
 });
 
-test('check: poly turned needs a solid with rot that is not pushed; K334 leaves a turned solid with it alone', async () => {
+test('check: poly turned needs rot or quat on a solid that is not pushed, a trigger or what one looks for; K334 leaves any turned solid with it alone', async () => {
   const says = async (scene: string, code: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => l.startsWith(`W ${code} `));
   const slab = (more: string[]): string => ent3('slab', [0, 0, 0], [3, 0.5, 6], more);
   assert.deepEqual(await says(slab(['solid', 'rot 20 axis=x', 'poly turned']), 'K338'), []);
-  assert.match((await says(slab(['solid', 'poly turned']), 'K338'))[0], /^W K338 scene poly turned on 'slab' does nothing: .* 'slab' has no rot/);
-  assert.match((await says(slab(['rot 20', 'poly turned', 'trigger hero on']) + ent('hero', 9, 9, 1, 1), 'K338'))[0], /'slab' is not solid/);
+  assert.deepEqual(await says(slab(['solid', 'quat 0.1736 0 0 0.9848', 'poly turned']), 'K338'), []);
+  assert.match((await says(slab(['solid', 'poly turned']), 'K338'))[0], /^W K338 scene poly turned on 'slab' does nothing: it makes movers meet a solid, and triggers meet anything, as its rot or quat turns it, and 'slab' has no rot or quat \(hint: for a ramp: solid, rot ANGLE axis=x \(or y, z\) or quat X Y Z W, poly turned\)/);
+  // A trigger, and what a trigger looks for, are met turned too, solid or not (tests/turned.test.ts).
+  assert.deepEqual(await says(slab(['rot 20', 'poly turned', 'trigger hero on']) + ent('hero', 9, 9, 1, 1), 'K338'), []);
+  assert.deepEqual(await says(slab(['rot 20', 'poly turned', 'tag t']) + ent('zone', 9, 9, 1, 1, ['trigger #t on']), 'K338'), []);
+  assert.deepEqual(await says('world physics=rapier\n' + slab(['rigid', 'poly turned']) + ent('zone', 9, 9, 1, 1, ['trigger slab on']), 'K338'), []);
+  assert.match((await says(slab(['rot 20', 'poly turned']), 'K338'))[0], /'slab' is not solid, and is no trigger nor what one looks for/);
   assert.match((await says(slab(['solid', 'push', 'rot 20', 'poly turned']), 'K338'))[0], /'slab' is pushed/);
-  // With a physics backend a turned solid is turned for rigid bodies only, unless it says poly turned.
+  // With a physics backend a turned solid is turned for rigid bodies only, unless it says poly turned: with rot or with quat.
   const world = 'world gravity=0,20 physics=rapier\n', hero = ent3('hero', [0, -2, 0], [1, 1, 1], ['vel', 'body', 'ctrl 3 plane=xz']);
-  assert.match((await says(world + hero + slab(['solid', 'rot 20 axis=x']), 'K334'))[0], /^W K334 scene 'slab' is a turned solid.*\(hint: add poly turned to 'slab'/);
+  assert.match((await says(world + hero + slab(['solid', 'rot 20 axis=x']), 'K334'))[0], /^W K334 scene 'slab' is a turned solid.*\(hint: add poly turned to 'slab': movers then meet it as it stands turned/);
+  assert.match((await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848']), 'K334'))[0], /^W K334 scene 'slab' is a turned solid.*\(hint: add poly turned to 'slab'/);
   assert.deepEqual(await says(world + hero + slab(['solid', 'rot 20 axis=x', 'poly turned']), 'K334'), []);
-  assert.match((await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848', 'poly turned']), 'K334'))[0], /hint: keep movers away from it, or turn it with rot/);
+  assert.deepEqual(await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848', 'poly turned']), 'K334'), []);
 });
 
 test('guide and build: the outlines are a topic of their own, friction with them; a turned solid brings the part', async () => {

@@ -34,7 +34,7 @@ defineComponent('box', 'axis-aligned size on x, y and (3D) z; for collision and 
 defineComponent('solid', 'blocks entities that have pos+vel+box');
 defineComponent('push', 'on a solid: movers shove it instead of stopping (one at a time; not along y under gravity)');
 defineComponent('round', 'its outline is the circle inside its box: for blocking, triggers and reach; x and y only', [], 'shapes');
-defineComponent('poly', 'outline: convex polygon, corners x,y from pos (0,2,4,0,4,2: a ramp). poly turned: on a solid, its box as rot turns it about one axis (a ramp in 3D)', [f('pts', 'str')], 'shapes');
+defineComponent('poly', 'outline: polygon, corners x,y from pos in order (0,2,4,0,4,2: a ramp); may bend inwards. poly turned: its box as rot or quat turns it (a ramp in 3D)', [f('pts', 'str')], 'shapes');
 defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
 defineComponent('friction', 'on a mover: it loses K of its speed each second (at 6 with friction 3: still after 2 seconds). A body under gravity loses it only on the ground', [f('k', 'fx')], 'shapes');
 defineComponent('body', 'gets gravity; rides what it stands on. step=H: climbs ledges and slopes up to H. Engine-set: grounded, ride',
@@ -52,9 +52,9 @@ defineComponent('tiles', 'grid of cells at pos. solid: characters that block. sp
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
 defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image (2D): svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
   [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')]);
-defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision ignores it, but for a solid with poly turned (guide shapes)',
+defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision ignores it, but with poly turned (guide shapes)',
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
-defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes',
+defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes. Collision ignores it, but with poly turned (guide shapes)',
   [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('w', 'fx', 65536), f('sx', 'fx', 0), f('sy', 'fx', 0), f('sz', 'fx', 0)], '3d', ['drawing', 'standard']);
 defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder or cone (the last three stand along y). damp, spin: share of speed and of turning lost each second. ccd=1: never passes through a thin wall however fast',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);

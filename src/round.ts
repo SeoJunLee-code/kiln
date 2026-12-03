@@ -1,7 +1,8 @@
-// Outlines that are not boxes. `round`: the circle inside the entity's box. `poly`: the convex
-// polygon its corners name, or (`poly turned`) the box of a solid as its `rot` turns it.
-// For blocking and for overlap. A circle and named corners lie in x and y; a turned box
-// lies across the axis it is turned about.
+// Outlines that are not boxes. `round`: the circle inside the entity's box. `poly`: the
+// polygon its corners name, or (`poly turned`) the box as its `rot` or its `quat` turns it.
+// For blocking and for overlap. A circle and named corners lie in x and y; a box turned by
+// `rot` lies across the axis it is turned about, one turned by `quat` any way at all.
+// A polygon that bends inwards is cut into triangles, and is where any of them is.
 //
 // A part of its own: loaded when a game has something round or a poly, others do not carry it.
 // Whole numbers only. Lengths are doubled so that a centre is a whole number too, and a
@@ -50,9 +51,63 @@ export function corners(pts: string): number[] {
       c.push(2 * read[k]!, 2 * read[k + 1]!);
     }
   }
-  if (cut.size > 4096) cut.clear();
+  if (cut.size > 4096) { cut.clear(); split.clear(); }
   cut.set(pts, c);
   return c;
+}
+
+/**
+ * A polygon that bends inwards, as triangles that fill it: their corners (`p`, each as
+ * `corners` gives them), which of the polygon's corners those are (`ix`), and for each the
+ * sides that are cuts through the polygon, not sides of it (`in`: bit k for the side from its
+ * corner k).
+ */
+interface Parts { p: number[][]; ix: number[]; in: number[] }
+const split = new Map<number[], Parts | null>();
+
+/** Twice the area of the corners i, j, k of `c`: above 0 when they go round as `corners` has them. */
+const bend = (c: number[], i: number, j: number, k: number): number =>
+  (c[2 * j] - c[2 * i]) * (c[2 * k + 1] - c[2 * j + 1]) - (c[2 * j + 1] - c[2 * i + 1]) * (c[2 * k] - c[2 * j]);
+
+/**
+ * The triangles of the polygon `c` when a corner of it bends inwards; null for a convex one
+ * (it is met whole), and for one that crosses itself (it is met as if it were convex). An ear is
+ * cut off at a time: a corner that bends outwards with no other corner in or on its triangle.
+ * The first such corner is taken, so the same text is always cut the same way.
+ */
+function parts(c: number[]): Parts | null {
+  let s = split.get(c);
+  if (s !== undefined) return s;
+  s = null;
+  const n = c.length >> 1, left: number[] = [];
+  let dent = false;
+  for (let i = 0; i < n; i++) { left.push(i); if (bend(c, i, (i + 1) % n, (i + 2) % n) < 0) dent = true; }
+  if (dent) {
+    const made: Parts = { p: [], ix: [], in: [] };
+    while (left.length > 2) {
+      const m = left.length;
+      let k = 0;
+      for (; k < m; k++) {
+        const i = left[(k + m - 1) % m], j = left[k], l = left[(k + 1) % m];
+        if (bend(c, i, j, l) <= 0) continue;
+        let free = true;
+        for (let q = 0; q < m && free; q++) {
+          const o = left[q];
+          if (o !== i && o !== j && o !== l && bend(c, i, j, o) >= 0 && bend(c, j, l, o) >= 0 && bend(c, l, i, o) >= 0) free = false;
+        }
+        if (!free) continue;
+        made.p.push([c[2 * i], c[2 * i + 1], c[2 * j], c[2 * j + 1], c[2 * l], c[2 * l + 1]]);
+        made.ix.push(i, j, l);
+        made.in.push(+(j !== (i + 1) % n) | (+(l !== (j + 1) % n) << 1) | (+(i !== (l + 1) % n) << 2));
+        left.splice(k, 1);
+        break;
+      }
+      if (k === m) break;
+    }
+    if (left.length === 2) s = made;
+  }
+  split.set(c, s);
+  return s;
 }
 
 // The box of a solid as its `rot` turns it: the two axes it lies in, its corners (doubled, from
@@ -63,11 +118,12 @@ const SC: [number, number] = [0, 0];
 
 /**
  * Fills the above for a solid whose `poly` says `turned`. False when it stands as its box: no
- * `rot`, or one at 0, or not a solid. A crate that is pushed stays its box as well.
+ * `rot`, or one at 0, or not a solid. A crate that is pushed stays its box as well. With a
+ * `quat` it is that which turns it (`turned3`), as it is for the view and for rigid bodies.
  */
 function turnedBox(w: World, id: number): boolean {
   const rot = w.get(id, 'rot');
-  if (!rot || !rot.angle || !w.has(id, 'solid') || w.has(id, 'push')) return false;
+  if (!rot || !rot.angle || !w.has(id, 'solid') || w.has(id, 'push') || w.has(id, 'quat')) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2;
   pu = (k + 1) % 3; pv = (k + 2) % 3;
   sinCos24(rot.angle as number, SC);
@@ -89,11 +145,119 @@ function turnedBox(w: World, id: number): boolean {
   return true;
 }
 
+// The box of a solid as its `quat` turns it: its eight corners (x, y, z of each, doubled; corner
+// k is at the far end on x when k has bit 0, on y bit 1, on z bit 2), the box that holds them,
+// and where its own three axes point (M[3 * row + axis], unit length).
+const Q8: number[] = new Array(24).fill(0), HOLD3 = [0, 0, 0, 0, 0, 0], M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+/** Fills `m` with the turn of `q`: plain divisions and products, so every machine has the same nine numbers. */
+function turnOf(q: Comp, m: number[]): boolean {
+  const x = q.x as number, y = q.y as number, z = q.z as number, v = q.w as number, n = x * x + y * y + z * z + v * v;
+  if (!n || !(x || y || z)) return false;
+  m[0] = (v * v + x * x - y * y - z * z) / n; m[1] = (2 * (x * y - v * z)) / n; m[2] = (2 * (x * z + v * y)) / n;
+  m[3] = (2 * (x * y + v * z)) / n; m[4] = (v * v - x * x + y * y - z * z) / n; m[5] = (2 * (y * z - v * x)) / n;
+  m[6] = (2 * (x * z - v * y)) / n; m[7] = (2 * (y * z + v * x)) / n; m[8] = (v * v - x * x - y * y + z * z) / n;
+  return true;
+}
+
+/**
+ * Fills the above for a solid whose `poly` says `turned` and that has a `quat`. False when it
+ * stands as its box: a `quat` that turns nothing, or not a solid, or a crate that is pushed.
+ */
+function turned3(w: World, id: number): boolean {
+  const q = w.get(id, 'quat');
+  if (!q || !w.has(id, 'solid') || w.has(id, 'push') || !turnOf(q, M)) return false;
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+  for (let a = 0; a < 3; a++) {
+    const c = 2 * (p[P[a]] as number) + (b[S[a]] as number);
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      const at = c + Math.round((k & 1 ? 1 : -1) * (b.w as number) * M[3 * a] + (k & 2 ? 1 : -1) * (b.h as number) * M[3 * a + 1] + (k & 4 ? 1 : -1) * (b.d as number) * M[3 * a + 2]);
+      Q8[3 * k + a] = at;
+      if (at < lo) lo = at;
+      if (at > hi) hi = at;
+    }
+    HOLD3[a] = fdiv(lo, 2); HOLD3[a + 3] = -fdiv(-hi, 2) - HOLD3[a];
+  }
+  return true;
+}
+
 /** In the index a turned solid has the box that holds it turned, so that what comes near it finds it. */
 function grow(w: World, id: number, r: Block): void {
   const pl = w.comps.get('poly')?.get(id);
-  if (!pl || pl.pts !== 'turned' || !turnedBox(w, id)) return;
-  r[pu] = HOLD[0]; r[pv] = HOLD[1]; r[pu + 3] = HOLD[2]; r[pv + 3] = HOLD[3];
+  if (!pl || pl.pts !== 'turned') return;
+  if (turned3(w, id)) for (let a = 0; a < 6; a++) r[a] = HOLD3[a];
+  else if (turnedBox(w, id)) { r[pu] = HOLD[0]; r[pv] = HOLD[1]; r[pu + 3] = HOLD[2]; r[pv + 3] = HOLD[3]; }
+}
+
+// The sides of that box, each by its four corners going round: the low and the high side on x, on y, on z.
+const SIDES = [0, 2, 6, 4, 1, 3, 7, 5, 0, 1, 5, 4, 2, 3, 7, 6, 0, 1, 3, 2, 4, 5, 7, 6];
+// A side as it is cut down to what lies in a mover's way: for each corner where it is along the
+// move and on the two axes across it, and which of those two it was cut on (bit 0, bit 1).
+let V1: number[] = [], V2: number[] = [];
+
+/** Cuts the `n` corners in V1 down to those with `sign` * (place on `k`) <= `sign` * `at`. How many are left, in V1. */
+function clip(n: number, k: number, at: number, sign: number): number {
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const p = 4 * i, q = 4 * ((i + 1) % n), dp = sign * (V1[p + k] - at), dq = sign * (V1[q + k] - at);
+    if (dp <= 0) { V2[m] = V1[p]; V2[m + 1] = V1[p + 1]; V2[m + 2] = V1[p + 2]; V2[m + 3] = V1[p + 3]; m += 4; }
+    if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) {
+      const t = dp / (dp - dq);
+      for (let j = 0; j < 3; j++) V2[m + j] = j === k ? at : V1[p + j] + t * (V1[q + j] - V1[p + j]);
+      // On a cut both ends lie on, it lies on that one too.
+      V2[m + 3] = (V1[p + 3] & V1[q + 3]) | k;
+      m += 4;
+    }
+  }
+  const t = V1; V1 = V2; V2 = t;
+  return m >> 2;
+}
+
+/** The axis across the move that the last stop at a box turned by `quat` leans on. */
+let lean = 0;
+
+/**
+ * Where a mover's box, going `way` along `a` towards `to`, stops for the box in Q8. As at a
+ * polygon: it stops at the nearest the turned box comes within the mover's own span on the two
+ * axes across the move, and that is found on the six sides, each cut down to that span. Where
+ * the nearest is a side met by an edge of the mover along the move, the way out is that side's.
+ */
+function stoppedTurned(to: number, way: number, cur: number[], size: number[], a: number, lift: boolean): number {
+  const b = (a + 1) % 3, c = (a + 2) % 3, from = cur[a];
+  const b0 = 2 * cur[b], b1 = b0 + 2 * size[b], c0 = 2 * cur[c], c1 = c0 + 2 * size[c];
+  let near = Infinity, far = -Infinity, lob = Infinity, hib = -Infinity, loc = Infinity, hic = -Infinity, nf = -1, ff = -1;
+  for (let f = 0; f < 6; f++) {
+    for (let i = 0; i < 4; i++) {
+      const k = 3 * SIDES[4 * f + i];
+      V1[4 * i] = Q8[k + a]; V1[4 * i + 1] = Q8[k + b]; V1[4 * i + 2] = Q8[k + c]; V1[4 * i + 3] = 0;
+    }
+    let n = clip(4, 1, b0, -1);
+    if (n) n = clip(n, 1, b1, 1);
+    if (n) n = clip(n, 2, c0, -1);
+    if (n) n = clip(n, 2, c1, 1);
+    for (let i = 0; i < n; i++) {
+      const x = V1[4 * i], y = V1[4 * i + 1], z = V1[4 * i + 2], on = V1[4 * i + 3] === 3 ? f : -1;
+      if (x < near) { near = x; nf = on; }
+      if (x > far) { far = x; ff = on; }
+      if (y < lob) lob = y;
+      if (y > hib) hib = y;
+      if (z < loc) loc = z;
+      if (z > hic) hic = z;
+    }
+  }
+  // Beside the span (or only touching it), or behind the mover's middle: not in the way.
+  if (!(lob < hib && loc < hic) || (way > 0 ? near + far <= 2 * (2 * from + size[a]) : near + far >= 2 * (2 * from + size[a]))) return to;
+  let na = -way, nb = 0, nl = 1;
+  const f = way > 0 ? nf : ff;
+  if (f >= 0) {
+    // That side looks out along its own axis of the box, one way or the other.
+    const k = f >> 1, s = f & 1 ? 1048576 : -1048576, xb = Math.round(s * M[3 * b + k]), xc = Math.round(s * M[3 * c + k]);
+    lean = Math.abs(xc) > Math.abs(xb) ? c : b;
+    na = Math.round(s * M[3 * a + k]); nb = lean === c ? xc : xb; nl = rootUp(na * na + nb * nb);
+    if (!nb || na * way >= 0) { na = -way; nb = 0; nl = 1; }
+  }
+  return cutShort(to, way, from, way > 0 ? fdiv(Math.floor(near) - 2 * size[a], 2) : -fdiv(-Math.ceil(far), 2), na, nb, nl, lift);
 }
 
 /** The corners of the `poly` of `id`, with `pu` and `pv` the axes they lie in; undefined when it goes as its box. */
@@ -118,21 +282,85 @@ function within(c: number[], x0: number, y0: number, x1: number, y1: number): bo
   return true;
 }
 
-/** Does the polygon `c` at `at` overlap the box at `bp`? */
+/** Does the polygon `c` at `at` overlap the box at `bp`? One that bends inwards does where a triangle of it does. */
 function inside(c: number[], at: Comp, bp: Comp, bb: Comp): boolean {
   const x0 = 2 * ((bp.x as number) - (at.x as number)), y0 = 2 * ((bp.y as number) - (at.y as number));
-  return within(c, x0, y0, x0 + 2 * (bb.w as number), y0 + 2 * (bb.h as number));
+  const x1 = x0 + 2 * (bb.w as number), y1 = y0 + 2 * (bb.h as number), s = parts(c);
+  if (!s) return within(c, x0, y0, x1, y1);
+  for (let i = 0; i < s.p.length; i++) if (within(s.p[i], x0, y0, x1, y1)) return true;
+  return false;
+}
+
+// Two boxes as they stand, turned or not: the middle (doubled), the size, and the turn as in M.
+const FA: number[] = new Array(15).fill(0), FB: number[] = new Array(15).fill(0);
+const RR: number[] = new Array(9).fill(0), TA = [0, 0, 0];
+
+/**
+ * Fills `f` with the box of `id` as it stands. True when it stands turned: its `poly` says
+ * `turned`, and its `quat` or (with none) its `rot` turns it. What is pushed stays its box.
+ */
+function frame(w: World, id: number, pl: Comp | undefined, f: number[]): boolean {
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+  for (let a = 0; a < 3; a++) { f[a] = 2 * (p[P[a]] as number) + (b[S[a]] as number); f[a + 3] = b[S[a]] as number; }
+  for (let i = 0; i < 9; i++) f[6 + i] = i % 4 ? 0 : 1;
+  if (!pl || pl.pts !== 'turned' || w.has(id, 'push')) return false;
+  const q = w.get(id, 'quat'), rot = w.get(id, 'rot');
+  if (q) {
+    if (!turnOf(q, M)) return false;
+    for (let i = 0; i < 9; i++) f[6 + i] = M[i];
+    return true;
+  }
+  if (!rot || !rot.angle) return false;
+  const k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2, u = (k + 1) % 3, v = (k + 2) % 3;
+  sinCos24(rot.angle as number, SC);
+  f[6 + 4 * u] = f[6 + 4 * v] = SC[1] / 16777216;
+  f[6 + 3 * v + u] = SC[0] / 16777216; f[6 + 3 * u + v] = -SC[0] / 16777216;
+  return true;
+}
+
+/**
+ * Do the boxes in FA and FB overlap? Not when they lie apart along an axis of the one, an
+ * axis of the other, or one that is square to an edge of each (edges that run the same way
+ * have none). Touching is not overlapping, as for boxes that are not turned.
+ */
+function cross(): boolean {
+  for (let i = 0; i < 3; i++) {
+    TA[i] = 0;
+    for (let k = 0; k < 3; k++) TA[i] += (FB[k] - FA[k]) * FA[6 + 3 * k + i];
+    for (let j = 0; j < 3; j++) {
+      let r = 0;
+      for (let k = 0; k < 3; k++) r += FA[6 + 3 * k + i] * FB[6 + 3 * k + j];
+      RR[3 * i + j] = r;
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    let reach = FA[3 + i], tb = 0, back = FB[3 + i];
+    for (let j = 0; j < 3; j++) { reach += FB[3 + j] * Math.abs(RR[3 * i + j]); tb += TA[j] * RR[3 * j + i]; back += FA[3 + j] * Math.abs(RR[3 * j + i]); }
+    if (Math.abs(TA[i]) >= reach || Math.abs(tb) >= back) return false;
+  }
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    const r = RR[3 * i + j], i1 = (i + 1) % 3, i2 = (i + 2) % 3, j1 = (j + 1) % 3, j2 = (j + 2) % 3;
+    if (1 - r * r < 1e-9) continue;
+    const reach = FA[3 + i1] * Math.abs(RR[3 * i2 + j]) + FA[3 + i2] * Math.abs(RR[3 * i1 + j]) + FB[3 + j1] * Math.abs(RR[3 * i + j2]) + FB[3 + j2] * Math.abs(RR[3 * i + j1]);
+    if (Math.abs(TA[i2] * RR[3 * i1 + j] - TA[i1] * RR[3 * i2 + j]) >= reach) return false;
+  }
+  return true;
 }
 
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` or a `poly`.
- * A circle is met by its centre and reach; a polygon meets the other's box. (A turned box
- * is not turned here: a trigger goes by the box as written.)
+ * A circle is met by its centre and reach; a polygon meets the other's box. One whose `poly`
+ * says `turned` is its box as its `rot` or `quat` turns it (a trigger, what a trigger looks
+ * for, a rigid body as it has tumbled), and meets the other as a box, turned or not.
  */
 function meets(w: World, a: number, b: number): boolean {
+  const apoly = w.get(a, 'poly'), bpoly = w.get(b, 'poly');
+  if ((apoly && apoly.pts === 'turned') || (bpoly && bpoly.pts === 'turned')) {
+    const ta = frame(w, a, apoly, FA), tb = frame(w, b, bpoly, FB);
+    if (ta || tb) return cross();
+  }
   const ap = w.get(a, 'pos')!, ab = w.get(a, 'box')!, bp = w.get(b, 'pos')!, bb = w.get(b, 'box')!;
   if (!overlap(ap, ab, bp, bb)) return false;
-  const apoly = w.get(a, 'poly'), bpoly = w.get(b, 'poly');
   if (apoly) { const c = corners(apoly.pts as string); if (c.length && !inside(c, ap, bp, bb)) return false; }
   if (bpoly) { const c = corners(bpoly.pts as string); if (c.length && !inside(c, bp, ap, ab)) return false; }
   const ar = w.has(a, 'round'), br = w.has(b, 'round');
@@ -182,6 +410,11 @@ function stoppedRound(to: number, way: number, cur: number[], size: number[], a:
   return cutShort(to, way, from, stop, way > 0 ? -half : half, side, reach);
 }
 
+// The sides of the triangle now looked at that are cuts through a polygon that bends inwards
+// (`parts`): of the polygon in the way, and of the mover's. Nothing touches a cut but at its
+// ends, so no stop is on one and none gives the way out.
+let ocut = 0, mcut = 0;
+
 /**
  * The same against a polygon with corners `c`. A box stops at the nearest the polygon comes
  * within the box's own span across the move. A circle stops where it first touches a side
@@ -221,7 +454,7 @@ function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: 
     for (let i = 0; i < n; i += 2) {
       const j = (i + 2) % n, pa = oa + c[i + a], pb = ob + c[i + b], qa = oa + c[j + a], qb = ob + c[j + b];
       if (pb > s0 && pb < s1 && pa === lead) { na = -way; nb = 0; nl = 1; break; }
-      if (pb === qb || pa === qa || !(Math.max(pb, qb) > s0 && Math.min(pb, qb) < s1)) continue;
+      if (pb === qb || pa === qa || (ocut >> (i >> 1)) & 1 || !(Math.max(pb, qb) > s0 && Math.min(pb, qb) < s1)) continue;
       for (let q = s0; ; q = s1) {
         if (Math.min(pb, qb) <= q && q <= Math.max(pb, qb)) {
           const x = ((qa - pa) * (q - pb)) / (qb - pb);
@@ -242,7 +475,7 @@ function stoppedPoly(to: number, way: number, cur: number[], size: number[], a: 
       if (way > 0 ? h < best : h > best) { best = h; na = h - pa; nb = e; nl = R; }
     }
     // A side that faces the mover: the centre can come no nearer than the radius to its line.
-    if (eb && s * eb * way < 0) {
+    if (eb && s * eb * way < 0 && !((ocut >> (i >> 1)) & 1)) {
       const len = rootUp(ea * ea + eb * eb), x = (s * R * len + e * ea) / eb;
       const h = pa + (way > 0 ? Math.floor(x) : Math.ceil(x)), line = pa + (e * ea) / eb;
       // Only where the touch is on the side itself, and the centre has not crossed the line.
@@ -326,7 +559,7 @@ function stoppedShapes(to: number, way: number, cur: number[], size: number[], a
       // A corner on a slanted side: the way out is that side's. Two flat faces, or two corners: straight back.
       for (let k = 0; k < 2; k++) {
         const e = k ? le : fe, of = k ? mc : oc;
-        if (e < 0) continue;
+        if (e < 0 || ((k ? mcut : ocut) >> (e >> 1)) & 1) continue;
         const j = (e + 2) % of.length, ea = of[j + a] - of[e + a], eb = of[j + b] - of[e + b];
         if (ea && eb) { na = s * eb; nb = -s * ea; nl = rootUp(ea * ea + eb * eb); break; }
       }
@@ -347,57 +580,80 @@ const BOX = [0, 0, 0, 0, 0, 0, 0, 0];
  * Where the mover `id`, going `way` along `a` towards `to`, stops for `r`: by the outlines the
  * two have. The mover's is its circle or its named corners, in x and y; a solid that is shoved
  * goes by its corners or its box. Along the axis an outline does not lie in, it is met as a box,
- * and only where the two overlap as outlines.
+ * and only where the two overlap as outlines. A polygon that bends inwards stops what any of
+ * its triangles stops. At a box turned by `quat` the mover goes as its own box.
  */
 function stop(id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
   const w = now.w, o = r[6], rounds = w.comps.get('round'), polys = w.comps.get('poly');
-  const oc = o >= 0 && polys ? outline(w, o, polys.get(o)) : undefined;
+  const op = o >= 0 && polys ? polys.get(o) : undefined, free = !!op && op.pts === 'turned' && turned3(w, o);
+  const oc = free ? undefined : outline(w, o, op);
   const u = oc ? pu : 0, v = oc ? pv : 1, flat = u === 0 && v === 1;
-  const mr = flat && !!rounds && rounds.has(id) && !w.has(id, 'solid'), rr = !oc && o >= 0 && !!rounds && rounds.has(o);
-  const mp = flat && !mr && polys ? polys.get(id) : undefined;
+  const mr = !free && flat && !!rounds && rounds.has(id) && !w.has(id, 'solid'), rr = !free && !oc && o >= 0 && !!rounds && rounds.has(o);
+  const mp = !free && flat && !mr && polys ? polys.get(id) : undefined;
   const mc = mp && mp.pts !== 'turned' && corners(mp.pts as string).length ? corners(mp.pts as string) : undefined;
-  let t: number;
-  if (!oc && !mc && !mr && !rr) t = stopped(to, way, cur, size, a, r);
-  else {
-    // A solid that moves has moved already (sim.ts): what lands on it lands where it now is,
-    // and what it carries stays where it stood on it. A polygon that has come up under the
-    // body it carries, moving or turning, lifts it.
-    const rb = r;
-    let lift = false;
-    if (oc && a === 1 && way > 0) {
-      const ov = w.get(o, 'vel');
-      if ((ov && (ov.x || ov.y || ov.z)) || w.get(o, 'rot')?.spin) {
-        const ride = w.get(id, 'body')?.ride;
-        lift = !!ride && w.ids.get(ride as string) === o;
-      }
-    }
-    if (a !== u && a !== v) {
-      if (oc && !within(oc, 2 * (cur[u] - rb[u]), 2 * (cur[v] - rb[v]), 2 * (cur[u] + size[u] - rb[u]), 2 * (cur[v] + size[v] - rb[v]))) return to;
-      if (mc && !within(mc, 2 * (rb[u] - cur[u]), 2 * (rb[v] - cur[v]), 2 * (rb[u] + rb[u + 3] - cur[u]), 2 * (rb[v] + rb[v + 3] - cur[v]))) return to;
-      t = stopped(to, way, cur, size, a, rb);
-    } else {
-      const ai = a === u ? 0 : 1;
-      let c2 = cur, s2 = size, r2 = rb;
-      if (!flat) {
-        C2[0] = cur[u]; C2[1] = cur[v]; Z2[0] = size[u]; Z2[1] = size[v];
-        R2[0] = rb[u]; R2[1] = rb[v]; R2[3] = rb[u + 3]; R2[4] = rb[v + 3]; R2[6] = o;
-        c2 = C2; s2 = Z2; r2 = R2;
-      }
-      if (mc && rr) {
-        // The circle as the mover, the other way: how far it could go is how far this one can.
-        CB[0] = r2[0]; CB[1] = r2[1]; CS[0] = r2[3]; CS[1] = r2[4]; MB[0] = c2[0]; MB[1] = c2[1];
-        t = cur[a] - (stoppedPoly(r2[ai] - (to - cur[a]), -way, CB, CS, ai, MB, true, mc) - r2[ai]);
-      } else if (mc) {
-        let against = oc;
-        if (!against) { BOX[2] = BOX[4] = 2 * r2[3]; BOX[5] = BOX[7] = 2 * r2[4]; against = BOX; }
-        t = stoppedShapes(to, way, c2, s2, ai, r2, mc, against, lift);
-      } else if (oc) t = stoppedPoly(to, way, c2, s2, ai, r2, mr, oc, lift);
-      else t = stoppedRound(to, way, c2, s2, ai, r2, mr, rr);
-      if (t !== to) { bent = true; across = a === u ? v : u; }
-      return t;
+  if (!free && !oc && !mc && !mr && !rr) {
+    const t = stopped(to, way, cur, size, a, r);
+    if (t !== to) bent = false;
+    return t;
+  }
+  // A solid that moves has moved already (sim.ts): what lands on it lands where it now is,
+  // and what it carries stays where it stood on it. A polygon that has come up under the
+  // body it carries, moving or turning, lifts it.
+  let lift = false;
+  if ((oc || free) && a === 1 && way > 0) {
+    const ov = w.get(o, 'vel'), q = free ? w.get(o, 'quat')! : undefined;
+    if ((ov && (ov.x || ov.y || ov.z)) || (q ? q.sx || q.sy || q.sz : w.get(o, 'rot')?.spin)) {
+      const ride = w.get(id, 'body')?.ride;
+      lift = !!ride && w.ids.get(ride as string) === o;
     }
   }
-  if (t !== to) bent = false;
+  if (free) {
+    const t = stoppedTurned(to, way, cur, size, a, lift);
+    if (t !== to) { bent = true; across = lean; }
+    return t;
+  }
+  const os = oc && oc !== TURNED ? parts(oc) : null, ms = mc ? parts(mc) : null;
+  if (!os && !ms) return against(to, way, cur, size, a, r, oc, mc, mr, rr, u, v, lift);
+  for (let i = 0, m = ms ? ms.p.length : 1; i < m; i++) for (let j = 0, n = os ? os.p.length : 1; j < n; j++) {
+    mcut = ms ? ms.in[i] : 0; ocut = os ? os.in[j] : 0;
+    to = against(to, way, cur, size, a, r, os ? os.p[j] : oc, ms ? ms.p[i] : mc, mr, rr, u, v, lift);
+  }
+  mcut = ocut = 0;
+  return to;
+}
+
+/** The same for one convex outline of each: `oc` of what is in the way (in the axes `u` and `v`), `mc` of the mover. */
+function against(to: number, way: number, cur: number[], size: number[], a: number, rb: Block, oc: number[] | undefined, mc: number[] | undefined, mr: boolean, rr: boolean, u: number, v: number, lift: boolean): number {
+  const flat = u === 0 && v === 1, o = rb[6];
+  let t: number;
+  if (a !== u && a !== v) {
+    if (oc && !within(oc, 2 * (cur[u] - rb[u]), 2 * (cur[v] - rb[v]), 2 * (cur[u] + size[u] - rb[u]), 2 * (cur[v] + size[v] - rb[v]))) return to;
+    if (mc && !within(mc, 2 * (rb[u] - cur[u]), 2 * (rb[v] - cur[v]), 2 * (rb[u] + rb[u + 3] - cur[u]), 2 * (rb[v] + rb[v + 3] - cur[v]))) return to;
+    t = stopped(to, way, cur, size, a, rb);
+    if (t !== to) bent = false;
+    return t;
+  }
+  const ai = a === u ? 0 : 1;
+  let c2 = cur, s2 = size, r2 = rb;
+  if (!flat) {
+    C2[0] = cur[u]; C2[1] = cur[v]; Z2[0] = size[u]; Z2[1] = size[v];
+    R2[0] = rb[u]; R2[1] = rb[v]; R2[3] = rb[u + 3]; R2[4] = rb[v + 3]; R2[6] = o;
+    c2 = C2; s2 = Z2; r2 = R2;
+  }
+  if (mc && rr) {
+    // The circle as the mover, the other way: how far it could go is how far this one can.
+    CB[0] = r2[0]; CB[1] = r2[1]; CS[0] = r2[3]; CS[1] = r2[4]; MB[0] = c2[0]; MB[1] = c2[1];
+    const cuts = ocut;
+    ocut = mcut;
+    t = cur[a] - (stoppedPoly(r2[ai] - (to - cur[a]), -way, CB, CS, ai, MB, true, mc) - r2[ai]);
+    ocut = cuts;
+  } else if (mc) {
+    let against = oc;
+    if (!against) { BOX[2] = BOX[4] = 2 * r2[3]; BOX[5] = BOX[7] = 2 * r2[4]; against = BOX; }
+    t = stoppedShapes(to, way, c2, s2, ai, r2, mc, against, lift);
+  } else if (oc) t = stoppedPoly(to, way, c2, s2, ai, r2, mr, oc, lift);
+  else t = stoppedRound(to, way, c2, s2, ai, r2, mr, rr);
+  if (t !== to) { bent = true; across = a === u ? v : u; }
   return t;
 }
 
@@ -456,14 +712,30 @@ function mesh(w: World, id: number, asked: Set<string>, to: { addMesh(name: stri
   // OBJ has y up: the corners are written with y from the bottom of the box.
   for (let z = 0; z < 2; z++) for (let i = 0; i < n; i++) out.push(`v ${at[2 * i]} ${2 * bh - at[2 * i + 1]} ${z}`);
   out.push(`v 0 0 0`, `v ${2 * bw} ${2 * bh} 1`);
-  const ring = [...Array(n).keys()];
-  out.push(`f ${ring.map((i) => i + 1).join(' ')}`, `f ${ring.map((i) => 2 * n - i).join(' ')}`);
+  const ring = [...Array(n).keys()], cuts = disc ? null : parts(c);
+  // The two ends: one face each, or the triangles of a polygon that bends inwards.
+  if (cuts) for (let i = 0; i < cuts.ix.length; i += 3) {
+    const [j, k, l] = [cuts.ix[i], cuts.ix[i + 1], cuts.ix[i + 2]];
+    out.push(`f ${j + 1} ${k + 1} ${l + 1}`, `f ${l + 1 + n} ${k + 1 + n} ${j + 1 + n}`);
+  } else out.push(`f ${ring.map((i) => i + 1).join(' ')}`, `f ${ring.map((i) => 2 * n - i).join(' ')}`);
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; out.push(`f ${j + 1} ${i + 1} ${i + 1 + n} ${j + 1 + n}`); }
   to.addMesh(name, out.join('\n'));
   return name;
 }
 
+/**
+ * For a physics backend (floats are fine there too): the outline of a `poly` as convex pieces,
+ * each the corners of one in x and y from the corner of the box, in units. Undefined for
+ * what goes as its box.
+ */
+function hull(w: World, id: number): number[][] | undefined {
+  const pl = w.get(id, 'poly'), c = pl ? corners(pl.pts as string) : [];
+  if (!c.length) return undefined;
+  return (parts(c)?.p ?? [c]).map((p) => p.map((x) => x / 131072));
+}
+
 round.meets = meets;
+round.hull = hull;
 round.stop = stop;
 round.turn = turn;
 round.slide = slide;

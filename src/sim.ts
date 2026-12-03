@@ -136,6 +136,8 @@ export const round: {
   slide?: (id: number, cur: number[], size: number[], a: number, to: number, free: number) => number;
   /** Makes `r`, the box of solid `id` in the index, the box its outline fills when it stands turned. */
   grow?: (w: World, id: number, r: Block) => void;
+  /** For a physics backend: the `poly` of `id` as convex pieces, x,y pairs in units from the corner of its box; undefined for a box. */
+  hull?: (w: World, id: number) => number[][] | undefined;
   /** 3D view: the mesh of the outline of `id`, by name; handed to the renderer when `asked` does not have it yet. */
   mesh?: (w: World, id: number, asked: Set<string>, to: { addMesh(name: string, obj: string): void }) => string | undefined;
 } = {};
@@ -732,7 +734,8 @@ export function step(w: World, script?: InputScript): void {
       const o = others[m];
       const op = w.get(o, 'pos'), ob = w.get(o, 'box');
       if (o === t || !op || !ob) continue;
-      const touching = overlap(tp, tb, op, ob) && (!shaped || meets(w, t, o));
+      // With outlines about, a box that stands turned may reach out of the box as written.
+      const touching = shaped ? round.meets!(w, t, o) : overlap(tp, tb, op, ob);
       if (!touching && !w.overlaps.size) continue;
       const key = pairKey(w.names[t]!, w.names[o]!);
       if (!touching) { w.overlaps.delete(key); continue; }

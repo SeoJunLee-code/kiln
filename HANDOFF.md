@@ -10,19 +10,19 @@
 
 담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.
 
-## 2026-12-03 클라우드 세션 요약: Fable 대기열 여덟 (전문은 `docs/history/HANDOFF-2026-12.md`)
+## 2026-12-03 클라우드 세션 요약: 오목 다각형, `quat` solid, 돌린 트리거, `rigid`+`poly`
 
-Fable 줄 여덟을 다 했다(브랜치 `claude/serene-dijkstra-6zw41m`, PR #25). Opus 몫(`tests/`, `src/guide.ts`, `src/commands.ts`, `src/mcp.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. `npm test` 433개 중 통과 431·건너뜀 2·실패 0, `hashes --check` 일치(`examples/HASHES`는 `lift.kiln` 한 줄만 바뀜), `images` 28장 0 실패(이 컨테이너 값은 참고, 기준은 CI).
+사용자 지시: 남은 것(Fable) 중 이 넷을 처리하고 결정성과 rapier 일치를 시험으로 지킬 것. 브랜치 `claude/gifted-bohr-d2v9l6`, 설명은 PR 본문과 커밋. Opus 몫(`tests/`, `src/guide.ts`, `src/expect.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. 첫 커밋 시점: `npm test` 437개 중 통과 434·건너뜀 2·실패 1(`quarry3d`가 `tests/edition.test.ts` 표에 아직 없음), `hashes --check` 일치. 새 시험 파일은 다음 커밋.
 
-- 움직이는 solid가 먼저 가고 탄 것을 싣는다. 움직이는 상자 solid가 민다(`src/sim.ts`, `src/round.ts`).
-- `pace` 되돌아섬, `ctrl` 대각선 속도(`src/sim.ts`). 강체 상자 튕김(`rigid.ts`, `physics.ts`, `backends/rapier`).
-- `nav` 재계획과 `plane=xz` 높이(`src/nav.ts`), `solve`의 3D 점프 거리장(`src/solve.ts`), `--top` 땅 높이(`src/run.ts`).
-- 장면 글 `like NAME`, `ctrl`·`drive`의 `plane` 검사(K104), `check`·`run`·`test`가 오류를 한 번에 다 말함(`read()`).
-- `face`·`sky`(`world.ts`·`sim.ts`·`web/` 렌더러): 증명 게임의 `hero.ts` 삭제, level3 해시는 e165c72a. 바이트 예산 78,000 / 109,000 / 2D 전송 27,000(`docs/EDITIONS.md`).
+- **오목 `poly`**: 귀 자르기로 삼각형으로 나눠 그 합으로 막고 겹친다(`src/round.ts`의 `parts`). 볼록한 것은 전과 비트까지 같다.
+- **`quat` solid**: `solid` + `quat` + `poly turned`면 이동체가 아무 축으로나 돌린 상자를 만난다(`stoppedTurned`). 같은 회전을 `rot`으로 쓴 것과 소수 넷째 자리까지 같다.
+- **돌린 트리거**: `poly turned`가 있으면 트리거와 그 대상이 `rot`·`quat`대로 돈 상자로 겹친다(`frame`, `cross`). 강체에 붙이면 백엔드가 굴린 대로.
+- **`rigid`+`poly`와 백엔드**: `poly`가 있는 강체와 solid는 rapier에서 다각형 기둥이다(오목은 삼각형마다 하나). `poly turned` solid는 움직이거나 돌아도 백엔드에서 같이 돈다(`src/rigid.ts`, `backends/rapier`).
+- 검사 문구 K338·K339·K334, 예제 `quarry3d`(넷을 한 장면에, `examples/HASHES`에 한 줄 추가, 그 밖의 줄은 그대로).
 
-- **확인하지 않은 것**: `face`·`sky`는 증명 게임에서만 쓰고 예제·기준 그림에는 없다. 움직이는 solid가 미는 것을 3D와 여러 개가 한꺼번에 미는 경우, `nav`의 새 계획의 10만 이동체 벤치.
-- **알려진 점**: `face`는 속도의 부호만 본다(`vel 3 0 0.2`는 45도). 훅 오탐은 Opus 경로가 드는 명령을 스크립트 파일로 만들어 돌려 피했다.
-- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것, 끼인 것 처리, 내려가는 발판 위 시작 body의 약 11틱 지연, `poly`·`round` solid가 옆의 것을 못 미는 것, 카메라 회전·벽 피하기, 안개 거리. 12-01에서 넘어온 것: 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거, `rigid`+`poly`, 도는 발판이 탄 것을 못 돌려 나름.
+- **확인하지 않은 것**: `quarry3d`의 기준 그림은 없다(`scripts/images.ts`에 넣지 않았다. 이 컨테이너에서 두 렌더러로 그려 눈으로만 봤고 WebGL2는 회전을 그리지 않는다). 새 해시는 이 컨테이너(Linux, V8)에서만 나왔다: macOS·Windows는 CI가 처음 본다. 윤곽 있는 장면의 속도는 재지 못했다(예제 600틱이 1~5ms라 잡음에 묻힌다. `bench/crowd` 10만은 앞뒤 차이가 잡음 안). 오목 다각형 이동체끼리, `solve`·`nav`와 새 윤곽의 조합.
+- **알려진 점**: `quat` solid와 돌린 트리거 앞에서 상대는 자기 상자로 간다(원·다각형 윤곽 아님). `quat` 계산에는 부동소수점 사칙연산이 들어간다(초월 함수 없음). `round` solid는 백엔드에서 여전히 상자다. 훅 오탐 한 번(읽기 명령에 `src/cli.ts`와 `>`): 줄과 제안 파일을 지웠다.
+- **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것, 끼인 것 처리, 내려가는 발판 위 시작 body의 약 11틱 지연, `poly`·`round`·돌린 solid가 옆의 것을 못 미는 것, 도는 발판이 탄 것을 못 돌려 나름, 카메라 회전·벽 피하기, 안개 거리, `round` solid의 백엔드 모양.
 - **남은 것(Opus)**: 없음.
 
 ## 다음 일

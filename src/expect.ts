@@ -89,6 +89,8 @@ export const lastTick = (es: Expect[]): number => es.reduce((m, e) => (Number.is
 export function gap(w: World, a: number, b: number): number | null {
   const ap = w.get(a, 'pos'), ab = w.get(a, 'box'), bp = w.get(b, 'pos'), bb = w.get(b, 'box');
   if (!ap || !ab || !bp || !bb) return null;
+  // A box that stands turned (poly turned) can reach out of the box as written: ask its outline first.
+  if ((w.get(a, 'poly')?.pts === 'turned' || w.get(b, 'poly')?.pts === 'turned') && meets(w, a, b)) return -1;
   // Boxes that overlap around circles that do not are as near as can be without touching.
   if (overlap(ap, ab, bp, bb)) return meets(w, a, b) ? -1 : 1;
   let g = 0;

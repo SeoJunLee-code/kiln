@@ -1,4 +1,4 @@
-// Slopes, rolling and bouncing: `poly` (a convex outline its corners name), `bounce` (what a
+// Slopes, rolling and bouncing: `poly` (an outline its corners name), `bounce` (what a
 // mover gets back of its speed off what stops it), and a body with `step` that walks up and
 // down slopes and ledges without leaving the ground. Rounding goes towards the mover, so a stop
 // is never inside what stopped it: the distances below are checked to a hundredth of a
@@ -192,14 +192,20 @@ test('ride: a body on a slope that moves sideways goes with it', () => {
   assert.ok(lift[120].x - lift[40].x > 2.6, 'the wedge did move');
 });
 
-test('check: K338 for a poly that is not one, not convex or out of its box; K339 for rigid with bounce; K340 for a body that cannot walk a slope', async () => {
+test('check: K338 for a poly that is not one, crosses itself, lies on a line or is out of its box (not for one that bends inwards); K339 for rigid with bounce; K340 for a body that cannot walk a slope', async () => {
   const says = async (scene: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => /^W K3(3[89]|40) /.test(l));
   const ramp = (pts: string, more: string[] = ['solid'], w = 4, h = 2): string => ent('r', 0, 0, w, h, [`poly ${pts}`, ...more]);
   assert.deepEqual(await says(ramp('0,2,4,0,4,2')), []);
   assert.match((await says(ramp('0,2,4,0')))[0], /^W K338 scene poly on 'r' is '0,2,4,0': it needs three corners or more/);
   assert.match((await says(ramp('0,2,4,0,4,x')))[0], /^W K338 .* three corners or more, as x,y,x,y,\.\.\. with no spaces/);
-  assert.match((await says(ramp('0,0,4,0,2,1,4,4,0,4', ['solid'], 4, 4)))[0], /^W K338 scene poly on 'r' is not convex/);
-  assert.match((await says(ramp('0,0,2,2,4,4', ['solid'], 4, 4)))[0], /^W K338 .* not convex: a corner bends inwards, or all of them lie on a line/);
+  // A polygon may bend inwards (it is cut into triangles: tests/turned.test.ts), in either order round.
+  assert.deepEqual(await says(ramp('0,0,4,0,2,1,4,4,0,4', ['solid'], 4, 4)), []);
+  assert.deepEqual(await says(ramp('0,4,4,4,2,1,4,0,0,0', ['solid'], 4, 4)), []);
+  assert.deepEqual(await says(ramp('0,0,1,0,1,3,5,3,5,0,6,0,6,4,0,4', ['solid'], 6, 4)), []);
+  // One whose sides cross (a bow tie), or that comes back to touch itself at a corner, is met as if convex, and warned about.
+  assert.match((await says(ramp('0,0,4,4,4,0,0,4', ['solid'], 4, 4)))[0], /^W K338 scene poly on 'r' crosses or touches itself: it is met as if it were convex, which it is not \(hint: name the corners in order round the outline, each once; it may bend inwards\)/);
+  assert.match((await says(ramp('0,0,4,0,4,4,2,0,0,4', ['solid'], 4, 4)))[0], /^W K338 scene poly on 'r' crosses or touches itself/);
+  assert.match((await says(ramp('0,0,2,2,4,4', ['solid'], 4, 4)))[0], /^W K338 scene poly on 'r' has all its corners on a line: it is met as if it were convex/);
   assert.match((await says(ramp('0,2,5,0,4,2')))[0], /^W K338 scene poly on 'r' has a corner outside its box/);
   // A poly that moves goes by its polygon too (tests/outlines.test.ts): nothing to warn about.
   assert.deepEqual(await says(ramp('0,2,4,0,4,2', ['vel 1 0'])), []);
