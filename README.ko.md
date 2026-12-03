@@ -41,7 +41,7 @@
 | `solve`: 레벨을 깨는 입력 자동 탐색(스크립트가 읽는 키와 버튼도 누름) | 키를 정한 틱 수만큼 누름(`--step`), 거리 추정이 중력을 무시함 |
 | `build`(정적 웹 내보내기), `desktop`(설치된 Chrome·Edge 창에서 여는 단일 실행 파일, 서명 없음), `new`, MCP 서버, CLI | 모바일 내보내기, 서명된 데스크톱 설치본 |
 
-Claude Code가 MCP 서버로 연결해 게임을 만든 실행 기록이 있습니다([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). 보류용 명세로 Godot와 비교하는 중이며 승패는 아직 없습니다. 사람이 직접 플레이 테스트한 적은 아직 없습니다. 자세한 상태와 한계는 [HANDOFF.md](HANDOFF.md)에 있습니다.
+Claude Code가 MCP 서버로 연결해 게임을 만든 실행 기록이 있습니다([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). 보류용 명세로 Godot와 비교하는 중이며 승패는 아직 없습니다. 사람이 직접 플레이 테스트한 적은 아직 없습니다. 자세한 상태와 한계는 [HANDOFF.md](HANDOFF.md)와 [docs/STATE.md](docs/STATE.md)에 있습니다.
 
 ## 써 보기
 
