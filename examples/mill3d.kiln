@@ -1,0 +1,66 @@
+# A hall of pillars with two beams that spin about y where they stand (`rot spin axis=y`,
+# `poly turned`): each sweeps the hero aside as it comes round, and what it cannot sweep
+# through a pillar it goes on through. The camera swings with a drag or the right stick
+# (`drag=1`) and comes closer rather than let a pillar hide the hero (`wall=1`); between
+# ticks the view is drawn between the two. Of the hall's boxes only those in sight are drawn.
+world hz=60 gravity=0,30
+
+prefab hero
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 0 xz
+  eye 0 -5 6 drag=1 wall=1
+  sprite @ dodgerblue
+prefab exit
+  box 0.8 1 0.8
+  trigger hero win
+  sprite E limegreen
+
+entity floor
+  pos 0 0 0
+  box 11 1 17
+  solid
+  sprite color=dimgray
+
+entity map
+  pos 0 -1 0
+  tiles plane=xz spawn=@:hero,E:exit
+    ###########
+    #....E....#
+    #.#.....#.#
+    #.........#
+    #.#.....#.#
+    #.........#
+    #.#.....#.#
+    #.........#
+    #.#.....#.#
+    #.........#
+    #.#.....#.#
+    #.........#
+    #.#.....#.#
+    #.........#
+    #.#.....#.#
+    #....@....#
+    ###########
+
+entity beam
+  pos 3 -1 11.3
+  box 5 1 0.4
+  solid
+  rot 0 spin=60 axis=y
+  poly turned
+  sprite color=peru
+
+entity vane
+  pos 3 -1 5.3
+  box 5 1 0.4
+  solid
+  rot 90 spin=-60 axis=y
+  poly turned
+  sprite color=peru
+
+expect at 90 hero.pos.x > 5.9
+expect at 180 hero.pos.x < 4.5
+expect at 180 hero.pos.y == -1
+expect event win by 300
