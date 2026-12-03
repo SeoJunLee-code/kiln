@@ -164,8 +164,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // drag swings it further), the arrow keys going by the view (the player's hook, 166 bytes in every
 // build), `wall` (the camera stops short of a solid) and `sky fog` (the fade's distance), paid for
 // in part by both renderers taking the frame's camera matrices and canvas size from one place
-// (mesh.ts `frameOf`, `fit`). Measured 74,301 (2D, gzip 26,153), 108,948 (3D, gzip 38,594), 77,838
-// (2D with particles): the budgets stay.
+// (mesh.ts `frameOf`, `fit`). Measured on top of main's changes of the same day (`build` leaving out
+// what only `play` runs, 284 bytes back in every build; sim.ts +401 from the lifts, outlines and
+// turned zones): 74,418 (2D, gzip 26,165), 108,930 (3D, gzip 38,585), 77,955 (2D with particles):
+// the budgets stay.
 const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
