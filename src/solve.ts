@@ -552,13 +552,16 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     for (const e of n.ex) {
       if (e.ok || !GOALS.includes(e.kind)) continue;
       let d = Infinity;
-      for (const [at, who] of meetings(n.w, e)) d = Math.min(d, walked(n.w, at, who));
-      if (e.kind === 'reach') {
-        // When the thing that has to arrive is not steered directly (a crate), getting the
-        // steered entity next to it comes first; that is a much weaker pull than the goal itself.
-        const ctrl = n.w.query('ctrl'), movers = n.w.match(e.a).filter((id) => !ctrl.includes(id));
-        if (movers.length) { const c = walked(n.w, movers, ctrl); if (c !== Infinity) d = d * 16 + c; }
+      // When the thing that has to arrive is not steered directly (a crate), getting the
+      // steered entity next to it comes first; that is a much weaker pull than the goal itself.
+      // The same for a trigger that waits for something the steered entity has to shove there.
+      const ctrl = n.w.query('ctrl'), movers: number[] = [];
+      for (const [at, who] of meetings(n.w, e)) {
+        d = Math.min(d, walked(n.w, at, who));
+        if (e.kind !== 'reach') for (const id of who) if (n.w.has(id, 'push') && !ctrl.includes(id)) movers.push(id);
       }
+      if (e.kind === 'reach') movers.push(...n.w.match(e.a).filter((id) => !ctrl.includes(id)));
+      if (movers.length) { const c = walked(n.w, movers, ctrl); if (c !== Infinity) d = d * 16 + c; }
       h = Math.min(h, d);
     }
     return h === Infinity ? 0 : h;

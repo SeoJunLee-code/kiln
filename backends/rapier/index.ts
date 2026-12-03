@@ -26,6 +26,12 @@ const quat = (q: number[]): { x: number; y: number; z: number; w: number } => ({
 /** A joint in Rapier's world and the keys of the two bodies it holds. */
 interface Held { handle: number; a: number; b: number }
 
+/** The colliders of a body: one for its shape, or one for each piece of its hull (a piece with no volume is left out). */
+function collidersOf(b: BodyDesc): any[] {
+  const made = (b.hull ?? []).map((at) => R.ColliderDesc.convexHull(new Float32Array(at))).filter(Boolean);
+  return made.length ? made : [colliderOf(b)];
+}
+
 function colliderOf(b: BodyDesc): any {
   const [hx, hy, hz] = b.half;
   if (b.shape === 'ball') return R.ColliderDesc.ball(hx);
@@ -56,8 +62,16 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
   const reachOf = (key: number): number => {
     let r = reach.get(key);
     if (r === undefined) {
-      const s = body(key).collider(0).shape;
-      reach.set(key, r = s.halfExtents ? Math.hypot(s.halfExtents.x, s.halfExtents.y, s.halfExtents.z) : s.radius + (s.halfHeight ?? 0));
+      const b = body(key);
+      r = 0;
+      // A body of several pieces reaches as far as the furthest corner of any of them.
+      for (let n = 0; n < b.numColliders(); n++) {
+        const s = b.collider(n).shape, v = s.vertices;
+        let far = v ? 0 : s.halfExtents ? Math.hypot(s.halfExtents.x, s.halfExtents.y, s.halfExtents.z) : s.radius + (s.halfHeight ?? 0);
+        if (v) for (let i = 0; i < v.length; i += 3) far = Math.max(far, Math.hypot(v[i], v[i + 1], v[i + 2]));
+        r = Math.max(r, far);
+      }
+      reach.set(key, r);
     }
     return r!;
   };
@@ -72,9 +86,8 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       if (b.spinDamp) desc.setAngularDamping(b.spinDamp);
       if (b.ccd) desc.setCcdEnabled(true);
       const made = world.createRigidBody(desc);
-      const shape = colliderOf(b);
       // The bouncier of two touching things decides: `bounce=0.8` then means what it says on any floor.
-      world.createCollider(shape.setDensity(b.density).setRestitution(b.bounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setFriction(b.friction), made);
+      for (const shape of collidersOf(b)) world.createCollider(shape.setDensity(b.density).setRestitution(b.bounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setFriction(b.friction), made);
       handles.set(key, made.handle);
       keys.set(made.handle, key);
       if (b.kind === 'dynamic') fresh.add(key);
@@ -139,8 +152,10 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
         // The margin is far above what 32-bit floats lose at these sizes.
         const r = reachOf(key) + 0.01 + (Math.abs(c.x) + Math.abs(c.y) + Math.abs(c.z)) * 1e-5;
         if (dx * dx + dy * dy + dz * dz > r * r) continue;
-        const h = b.collider(0).castShape(STILL, shape, from, UNTURNED, along, 0, max, false);
-        if (h && (!found || h.time_of_impact < found.dist)) found = { dist: h.time_of_impact, key };
+        for (let n = 0; n < b.numColliders(); n++) {
+          const h = b.collider(n).castShape(STILL, shape, from, UNTURNED, along, 0, max, false);
+          if (h && (!found || h.time_of_impact < found.dist)) found = { dist: h.time_of_impact, key };
+        }
       }
       return found;
     },
@@ -169,19 +184,23 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
     },
     step(): void { world.step(); fresh.clear(); moved = false; },
     touching(key: number): { key: number; j: number[] }[] {
-      const mine = body(key).collider(0), others: any[] = [], found: { key: number; j: number[] }[] = [];
-      world.contactPairsWith(mine, (other: any) => { if (other.parent()?.isDynamic()) others.push(other); });
-      for (const other of others) {
-        const j = [0, 0, 0];
-        world.contactPair(mine, other, (m: any, flipped: boolean) => {
-          // The normal points from the pair's first collider to its second; `flipped` says ours is the second.
-          const n = m.normal(), sign = flipped ? 1 : -1;
-          for (let i = 0; i < m.numContacts(); i++) {
-            const k = m.contactImpulse(i) * sign;
-            j[0] += n.x * k; j[1] += n.y * k; j[2] += n.z * k;
-          }
-        });
-        if (j[0] !== 0 || j[1] !== 0 || j[2] !== 0) found.push({ key: keys.get(other.parent().handle)!, j });
+      const b = body(key), found: { key: number; j: number[] }[] = [];
+      // A body of several pieces: what touches any of them, one entry for each other collider.
+      for (let n = 0; n < b.numColliders(); n++) {
+        const mine = b.collider(n), others: any[] = [];
+        world.contactPairsWith(mine, (other: any) => { if (other.parent()?.isDynamic()) others.push(other); });
+        for (const other of others) {
+          const j = [0, 0, 0];
+          world.contactPair(mine, other, (m: any, flipped: boolean) => {
+            // The normal points from the pair's first collider to its second; `flipped` says ours is the second.
+            const n = m.normal(), sign = flipped ? 1 : -1;
+            for (let i = 0; i < m.numContacts(); i++) {
+              const k = m.contactImpulse(i) * sign;
+              j[0] += n.x * k; j[1] += n.y * k; j[2] += n.z * k;
+            }
+          });
+          if (j[0] !== 0 || j[1] !== 0 || j[2] !== 0) found.push({ key: keys.get(other.parent().handle)!, j });
+        }
       }
       return found.sort((a, b) => a.key - b.key);
     },
