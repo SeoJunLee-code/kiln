@@ -28,7 +28,12 @@ const track = (scene: string, paths: string[], ticks: number, input?: string): s
 
 // --- solve ---
 
-/** Solve with the default options (a time limit only), replay the answer, and say how many states it took. */
+/**
+ * Solve with the default options (a time limit only), replay the answer, and say how many states it took.
+ * The budget (seconds) is a ceiling for a slow machine, not a measure of cost: a 3D walker is searched
+ * with holds of 20, 10 and 5 ticks, and the first pass, which finds these levels, gets a quarter of it.
+ * What guards the cost of the search is the bound on states each test asserts.
+ */
 async function solved(file: string, budget: number): Promise<number> {
   const s = await command('solve', { file, budget });
   assert.equal(s.code, 0, s.text.split('\n')[0]);
@@ -55,12 +60,12 @@ test('solve: a crate a trigger waits for is gone to first (alley)', async () => 
 // Before, the hero ran past the crate to the foot of the ledge (the cell beside a way counted
 // as on it, whatever its height) and jumped there until the time was up.
 test('solve 3D: a crate is shoved to a ledge too high to jump and climbed (e_crate)', { skip: rapier }, async () => {
-  const states = await solved(path('tests/fixtures/audit-2026-12-01/e_crate.kiln'), 30);
+  const states = await solved(path('tests/fixtures/audit-2026-12-01/e_crate.kiln'), 120);
   assert.ok(states < 5000, `${states} states`);
 });
 
 test('solve 3D: the Standard game, level 2 (a lift to ride, then a crate to shove and climb)', { skip: rapier }, async () => {
-  const states = await solved(path('proof/standard/game/level2.kiln'), 50);
+  const states = await solved(path('proof/standard/game/level2.kiln'), 200);
   assert.ok(states < 20000, `${states} states`);
 });
 
