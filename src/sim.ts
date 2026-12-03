@@ -453,7 +453,8 @@ function shove(w: World, crate: Block, a: number, want: number): number {
   // The same array sits in the index, so later queries this tick see the crate where it now is.
   // (It is the box that holds the crate as it stands turned, so the crate goes as far as that has.)
   crate[a] = to;
-  w.get(crate[6], 'pos')![P[a]] += to - from;
+  const p: Vals = w.get(crate[6], 'pos')!;
+  p[P[a]] += to - from;
   return to - from;
 }
 
