@@ -29,7 +29,7 @@
 - **`face`는 속도의 부호만 본다**: `vel 3 0 0.2`는 90도가 아니라 45도로 본다. `ctrl`에서는 드러나지 않지만 z로 조금 흐르는 추격자에 달면 비스듬히 본다(에이전트가 짚었다, 일부러 정수 부호만 쓴 것).
 - **남은 것(Fable)**: `solve`가 level2·`e_crate`·`alley`를 못 푸는 것. 끼인 것 처리(벽과 미는 solid 사이에서는 solid가 지나간다). 내려가는 발판 위에서 시작한 body는 약 11틱 뒤에 내려앉는다. `poly`·`round` solid는 옆의 것을 밀지 않는다. 카메라 회전·벽 피하기, 안개 거리. 12-01 절에서 넘어온 것: 오목 다각형, `quat`으로 돌린 solid, 돌린 트리거, `rigid`+`poly`, 도는 발판이 탄 것을 돌려 나르지 않는 것.
 
-## 2026-12-02 클라우드 세션: 라이선스 듀얼, 봉인 명세 6개 허용
+## 2026-12-02 클라우드 세션: 라이선스 듀얼, 봉인 명세 6개 허용 (그 앞)
 
 사용자 지시: "듀얼, 명세 허용". 라이선스: `MIT OR Apache-2.0`. `LICENSE`를 `LICENSE-MIT`(내용 그대로)로 옮기고 `LICENSE-APACHE`(Debian의 `/usr/share/common-licenses/Apache-2.0`, 202줄, sha256 `cfc7749b…`)를 넣었다. `LICENSE`는 두 파일을 가리키는 짧은 글이고 기여 조항을 적었다. `package.json`, README "License", `CONTRIBUTING.md`의 기여 조항을 맞췄다. 봉인 명세: `proof/compare/sealed/README.md`에 승인 날짜와 해시 확인 결과를 적었다(여섯 개 모두 OK). **승인은 측정이 아니다**: 실행은 아직 없고 README대로 사용자 머신(헤드리스 에이전트 프로그램과 Godot 실행 파일)에서 한다. `tests/sealed.test.ts` 통과.
 
