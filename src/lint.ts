@@ -141,11 +141,11 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (pl && pb) {
       const c = (pl.pts as string).split(',').map((t) => parseFx(t)) as number[];
       const n = c.length;
-      // `poly turned` is the box as rot or quat turns it: for a solid that stands (movers meet it so) and for what a trigger looks at.
+      // `poly turned` is the box as rot or quat turns it: for a solid (a crate too), for what moves by itself and for what a trigger looks at.
       if (pl.pts === 'turned') {
-        const why = !w.has(id, 'rot') && !w.has(id, 'quat') ? 'has no rot or quat' : w.has(id, 'push') ? 'is pushed' : w.has(id, 'rigid') ? 'is rigid (that turns by itself)'
-          : !w.has(id, 'solid') && !w.has(id, 'trigger') && !w.query('trigger').some((t) => w.match(w.get(t, 'trigger')!.target as string).includes(id)) ? 'is neither solid nor in a trigger' : '';
-        if (why) warn('K338', `poly turned on '${name}' does nothing: it makes movers meet a solid, and a trigger meet anything, as its rot or quat turns it, and '${name}' ${why}`, 'for a ramp: solid, rot ANGLE axis=x (or y, z), poly turned');
+        const why = !w.has(id, 'rot') && !w.has(id, 'quat') ? 'has no rot or quat' : w.has(id, 'rigid') ? 'is rigid (that turns by itself)'
+          : !w.has(id, 'solid') && !w.has(id, 'vel') && !w.has(id, 'trigger') && !w.query('trigger').some((t) => w.match(w.get(t, 'trigger')!.target as string).includes(id)) ? 'is neither solid nor in a trigger, and does not move (no vel)' : '';
+        if (why) warn('K338', `poly turned on '${name}' does nothing: it makes a solid, a mover and what a trigger looks at stand as rot or quat turns it, and '${name}' ${why}`, 'for a ramp: solid, rot ANGLE axis=x (or y, z), poly turned');
       } else if (n < 6 || n % 2 || c.includes(null as unknown as number)) warn('K338', `poly on '${name}' is '${pl.pts}': it needs three corners or more, as x,y,x,y,... with no spaces`, 'a ramp in box 4 2: poly 0,2,4,0,4,2');
       else {
         let left = 0, right = 0;
