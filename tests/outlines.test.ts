@@ -186,7 +186,7 @@ function watchAll(text: string, names: string[], ticks: number, input = ''): Rec
   return out;
 }
 
-test('moving solid: a wedge and a boulder push what stands ahead of them, by their outlines; a wall holds it and they go on', () => {
+test('moving solid: a wedge and a boulder push what stands ahead of them, by their outlines; a wall holds it and they stop at it', () => {
   // Seen from above, both going right at 2. The wedge leads with its point (2, 1): the rock (y 0.7 to 1.3) is in
   // front of the point and is pushed with its left side on it, at wedge.x + 2. The boulder is a circle of radius 1
   // about (x + 1, 5); the pebble's lower side, y 4.7, is 0.3 above the centre line, where the circle reaches
@@ -203,8 +203,11 @@ test('moving solid: a wedge and a boulder push what stands ahead of them, by the
     const p = s.pebble[t].x, want = Math.min(8.4, Math.max(4, bx + reach));
     assert.ok(p >= want - 0.00002 && p - want < 0.0001, `tick ${t}: pebble at ${p}, boulder at ${bx}, exactly ${want}`);
   }
-  // The solids go on through the wall and past what it held (what is solid and moves goes through anything).
-  assert.deepEqual([s.wedge[360].x, s.boulder[360].x], [12, 12]);
+  // What the wall holds, they cannot push: each stops where it touches it and, with plain vel, loses its speed
+  // on x (2026-12-03; before, they went on through it to x = 12). The wedge's point is at the rock's left side,
+  // 8.4: wedge.x = 6.4. The boulder is at 8.4 - reach = 6.44606, or up to 0.0001 short of it (the root rounded up).
+  assert.deepEqual([s.wedge[360].x, s.wedge[360].vx, s.boulder[360].vx], [6.4, 0, 0]);
+  assert.ok(s.boulder[360].x <= 8.4 - reach + 0.00002 && s.boulder[360].x > 8.4 - reach - 0.0001, `boulder at ${s.boulder[360].x}`);
   // Before they reach it nothing moves: at tick 59 the point is at 3.97.
   assert.equal(s.rock[59].x, 4);
 });
@@ -240,7 +243,12 @@ test('moving solid: the same scene gives the same state, pinned so that every OS
   const at = (n: string): number => num(w.get(w.ids.get(n)!, 'pos')!.x);
   near(at('pebble') - at('boulder'), 1 + Math.sqrt(0.84), 'pebble ahead of the boulder', 0.0001);
   for (let t = 300; t < 600; t++) step(w);
-  assert.equal(hash(w), '9848994d');
+  // The wall at 14 holds the pebble at 13.4, and the boulder, which cannot push it on, stops there and stands
+  // (2026-12-03; before, it went on through both, and the state pinned here was 9848994d).
+  near(at('pebble'), 13.4, 'pebble held by the wall');
+  assert.ok(at('boulder') <= 13.4 - 1 - Math.sqrt(0.84) + 0.00002 && at('boulder') > 13.4 - 1 - Math.sqrt(0.84) - 0.0001, `boulder at ${at('boulder')}`);
+  assert.equal(num(w.get(w.ids.get('boulder')!, 'vel')!.x), 0);
+  assert.equal(hash(w), '23f5cb75');
 });
 
 test('check: a poly that moves, or is rigid, is not warned about; friction with rigid still is', async () => {
@@ -447,15 +455,17 @@ test('poly turned: a solid is met as its rot turns it, also where it leaves its 
   // Its lower side comes down to y = 4 at x = 4 - 0.933 cos 30 - 0.25 sin 30 = 3.067, where the fly's upper right corner meets it.
   const free = under(['rot 30', 'poly turned']);
   assert.ok(free <= 3.067 - 0.4 && free > 3.066 - 0.4, `under the raised end the way is free as far as the plank: ${free}`);
-  // A plank that turns (spin) is met as it stands each tick, and lifts what it carries on the side that comes up.
+  // A plank that turns (spin) is met as it stands each tick, lifts what it carries on the side that comes up,
+  // and carries it round its middle.
   const turning = watch(GRAVITY + ent('crate', 1, 2, 1, 1, ['vel', 'body']) + plank(['rot 0 spin=10', 'poly turned']), 'crate', 150);
   const on = turning.filter((x) => x.ride === 'plank');
   assert.ok(on.length > 100 && on[on.length - 1].y < on[0].y - 0.5, `carried up ${on[0]?.y - on[on.length - 1]?.y} in ${on.length} ticks`);
   for (const x of on) {
-    // It is met as it stood when the tick began: at (tick - 1) / 6 degrees. Its left half comes up, so the
-    // crate rests on it by its left edge, wherever the plank has carried that.
+    // It is met as it stood when the tick began: at (tick - 1) / 6 degrees. Its left half comes up, so its upper
+    // side is highest under the crate's left edge, and the crate rests on it there, wherever the plank has carried
+    // that. (Met as it stands at the end of the tick, t / 6 degrees, the feet would be about 0.01 off.)
     const a = rad((x.tick - 1) / 6), top = 4.25 + ((x.x - 4 - 0.25 * Math.sin(a)) / Math.cos(a)) * Math.sin(a) - 0.25 * Math.cos(a);
-    near(x.y + 1, top, `tick ${x.tick}: on the turning plank`, 0.02);
+    near(x.y + 1, top, `tick ${x.tick} at x = ${x.x}: on the turning plank`, 0.002);
   }
   // It goes round with the plank (tests/turned.test.ts), so it does not stay at x = 1: the plank's left part
   // turns in towards its middle. Its feet, 2.5 left of the middle, turned 23 degrees from where it landed

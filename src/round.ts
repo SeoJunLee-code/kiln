@@ -9,7 +9,7 @@
 // `quat` is worked out with sums, products and quotients of whole numbers that may outgrow
 // 2^53: those round the same way on every machine too, and its stops keep a unit clear.)
 import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
-import { ask, find, now, reach, round, stopped } from './sim.ts';
+import { ask, find, now, reach, reindex, round, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -732,8 +732,8 @@ const PB: Block = [0, 0, 0, 0, 0, 0, 0];
 let back = 0;
 
 /**
- * What a moving solid that is not a plain box came into this tick goes ahead of it, as far as
- * there is room: the mover `id` (at `cur`, moved here), for each of the `n` solids in `ids`
+ * What a moving solid that is not a plain box came into this tick goes ahead of it (where
+ * there is no room for that, the solid is stopped): the mover `id` (at `cur`, moved here), for each of the `n` solids in `ids`
  * but the one it stands on (`ride`: that one carries it). How far it is in is asked the other
  * way about: the solid put back where it was, and the mover gone as far towards it as the
  * solid has come. Where that would have stopped it is where the solid has pushed it from.
@@ -751,7 +751,17 @@ function pushed(id: number, cur: number[], size: number[], ids: number[], n: num
       PB[a] -= by; back = -2 * by;
       const deep = stop(id, cur[a] - by, -by, cur, size, a, PB) + by - cur[a];
       PB[a] += by; back = 0;
-      if (deep * by > 0) cur[a] = reach(id, cur, size, a, cur[a] + deep, deep);
+      if (deep * by <= 0) continue;
+      // As step does for a box: where the mover is caught against something solid, the solid is
+      // stopped by it. It goes back to where the two touch (its box here too) and loses its speed
+      // that way, or turns round if it paces along it; the index is told where it now is.
+      const want = cur[a] + deep, short = (cur[a] = reach(id, cur, size, a, want, deep)) - want;
+      if (!short) continue;
+      const sp = w.get(s, 'pos')!;
+      sp[P[a]] = (sp[P[a]] as number) + short;
+      PB[a] += short;
+      v[P[a]] = w.get(s, 'pace')?.axis === P[a] ? -(v[P[a]] as number) : 0;
+      reindex(w);
     }
     // One that spins where it stands sweeps aside what it has turned into: out the way the two are
     // least far in, a unit clear, as far as there is room. (What stands on it is carried instead.)
@@ -778,7 +788,7 @@ function spun(w: World, ids: number[], n: number): number {
   return n;
 }
 
-const SPUN = [0, 0, 0];
+const SPUN = [0, 0, 0], MID = [0, 0, 0];
 
 /**
  * A body that stands on a solid with `poly turned` that spins goes round with it: its feet, by
@@ -796,8 +806,12 @@ function carry(o: number, id: number, cur: number[], size: number[], d: number[]
   sinCos24(angle, SC);
   const p = w.get(o, 'pos')!, b = w.get(o, 'box')!, sn = SC[0] / 16777216, cs = SC[1] / 16777216;
   const ux = SPUN[0] / angle, uy = SPUN[1] / angle, uz = SPUN[2] / angle;
-  // From the middle of the solid to the middle of the body's feet, doubled.
-  const rx = 2 * cur[0] + size[0] - 2 * (p.x as number) - (b.w as number), ry = 2 * cur[1] + (w.gy < 0 ? 0 : 2 * size[1]) - 2 * (p.y as number) - (b.h as number), rz = 2 * cur[2] + size[2] - 2 * (p.z as number) - (b.d as number);
+  // The middle of the solid, doubled, where it was before this tick's move of its own: the body
+  // has yet to go along with that. (What the backend moves has not gone yet either.)
+  const ov = w.physics && w.has(o, 'rigid') ? undefined : w.get(o, 'vel');
+  for (let a = 0; a < 3; a++) MID[a] = 2 * (p[P[a]] as number) + (b[S[a]] as number) - (ov ? 2 * tickShare(ov[P[a]] as number, w.tick % hz, hz) : 0);
+  // From there to the middle of the body's feet, doubled.
+  const rx = 2 * cur[0] + size[0] - MID[0], ry = 2 * cur[1] + (w.gy < 0 ? 0 : 2 * size[1]) - MID[1], rz = 2 * cur[2] + size[2] - MID[2];
   const along = (ux * rx + uy * ry + uz * rz) * (1 - cs);
   const dy = Math.round((ry * cs + (uz * rx - ux * rz) * sn + uy * along - ry) / 2);
   d[0] += Math.round((rx * cs + (uy * rz - uz * ry) * sn + ux * along - rx) / 2);

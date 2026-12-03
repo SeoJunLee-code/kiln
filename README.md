@@ -314,7 +314,7 @@ error), and `build` ships only the parts a game uses, within a byte budget
 
 Next:
 
-1. What the shape work left: a turned mover against another outline (it is met as the box that holds it), and what happens to something caught between a wall and a solid that pushes it (the solid goes on through).
+1. What the shape work left: a turned mover against another outline (it is met as the box that holds it).
 2. Environment lighting and morph targets; glTF files from tools other than Godot.
 3. Measure the Lite proof game on a phone and build the Standard proof game.
 4. Export targets (mobile, signed desktop builds) and networking beyond rollback (lobbies, rejoining).

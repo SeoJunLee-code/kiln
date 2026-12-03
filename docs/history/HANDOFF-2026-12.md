@@ -8,6 +8,22 @@
 
 2026-12-03, PR #26(Opus 남은 것 넷)을 main과 합치면서: main의 요약 절 "3D 카메라와 안개 거리, main의 #28~#31과 합침"(PR #32)과 PR #26의 절 "Opus 남은 것 넷" 전문을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다(바로 아래). `HANDOFF.md`의 요약은 이제 PR #26 하나다.
 
+2026-12-03, PR #33을 main과 합치면서: `HANDOFF.md`의 요약 자리에 있던 PR #26의 요약 절 "Opus 남은 것 넷"을 원문 그대로 맨 앞으로 옮겼다. 바로 아래 절이 그것이다.
+
+## 2026-12-03 클라우드 세션 요약: Opus 남은 것 넷(PR #26), main의 #28~#32와 합침 (전문은 `docs/history/HANDOFF-2026-12.md`)
+
+사용자 지시: 12-02 Opus 절 "남은 것" 넷 "ㄱㄱ". 브랜치 `claude/inspiring-rubin-s2d4ot`, PR #26. Fable 몫(`src/lint.ts`, `src/scene.ts`)은 Fable 에이전트가 했다. 설명은 PR·커밋 본문.
+
+- 봉인 S1·S2·S4의 Kiln 쪽 각 3회, 9회 모두 `done`(중앙값 $0.280 / $1.480 / $0.337, `proof/compare/MEASURE-2026-12-03.md`). **Godot 쪽과 화면 판정이 없어 승패는 말할 수 없다.**
+- H3 대조: 레시피를 빼도 $0.334·$0.362로, 12-02의 하락 대부분은 레시피가 아니다.
+- 빌드가 개발용 코드를 뺀다: main #28의 `/*play*/ ... /*/play*/` 하나로 합쳤다. `src/scene.ts`가 lint에 넘기는 두 줄만 옛 표시 `// dev only`(대기열). 합친 값 2D 74,234 / 3D 108,728 / 2D+파티클 77,771(예산 78,000 / 109,000).
+- 프리팹 경고: 이름만 같고 `like`가 없는 entity, 아무도 안 쓰는 프리팹, 줄에 없는 spawn 글자. 지금 번호가 #32의 `sky fog`와 같은 K342다(대기열).
+- `scripts/agentrun.ts`가 `--name`을 읽는다.
+- **확인하지 않은 것**: 봉인 게임을 화면으로. 실제 터치 기기의 끌기, WebGPU 그림 1/255 차이(#32).
+- **남은 것(Fable)**: `solve`의 격자가 윤곽을 상자로 덮는 것. 스스로 움직이는 이동체와 밀리는 상자는 돌린 대로가 아니다. 제자리에서 도는 solid가 옆의 것을 쓸어 미는 것. 카메라: 보간, 오른쪽 스틱. 새 기능의 예제 장면. BORROW 24(틱 훅)·25(`solve`)·26·27·28(3D).
+- **남은 것(Opus)**: `expect reach`(`src/expect.ts`)가 자기 상자 밖으로 나온 돌린 것에 닿은 것을 세지 않는다. BORROW 24(명령·플레이어)·25(일꾼 풀)·28(플레이어).
+- 사용자 몫: 봉인 S1·S2·S4의 Godot 쪽과 두 엔진의 화면 판정, 그 뒤 S5·S6·S3.
+
 ## 2026-12-03 클라우드 세션 요약: 3D 카메라와 안개 거리, main의 #28~#31과 합침 (그 앞 절들은 `docs/history/HANDOFF-2026-12.md`)
 
 사용자 지시: "남은 것(Fable)" 중 카메라 회전, 벽 피하기, 안개 거리(GL·WebGPU 같은 그림, 바이트 예산 안에서). 브랜치 `claude/amazing-sagan-7ljvwr`, draft PR #32. Opus 몫(`web/player.ts`, `web/index.html`, `tests/`, `scripts/images.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. 설명은 PR·커밋 본문에 있다.

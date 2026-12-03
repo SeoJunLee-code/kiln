@@ -172,6 +172,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // left out of a build too (marked /*play*/ like web/player.ts, which src/build.ts drops).
 // Measured 74,234 (2D, gzip 26,210), 108,728 (3D, gzip 38,624), 77,771 (2D with
 // particles, gzip 27,943): the budgets stay.
+// A solid is stopped by what it cannot push (2026-12-03, tests/carry.test.ts): it goes back to where
+// the two touch, a pacer turns round, plain vel loses that axis; inline in sim.ts's step for a box, in
+// the part `round` for other outlines. 100 bytes in every build: 74,334 (2D, gzip 26,246), 108,828 (3D,
+// gzip 38,660), 77,871 (2D with particles, gzip 27,979). The budgets stay.
 const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and

@@ -51,7 +51,7 @@ export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, c
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
-/** The box solids that moved this tick: pos, box, vel, one after another. `SLID`: the ids of the others that did. */
+/** The box solids that moved this tick: pos, box, vel and `pace` (or nothing), one after another. `SLID`: the ids of the others that did. */
 const DRIFTS: Vals[] = [], SLID: number[] = [];
 // What tick of its second step is on and how many a second has, for `part`: step sets them after the scripts' hooks.
 let partK = 0, partHz = 1;
@@ -297,6 +297,9 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?
 }
 
 let lastIndex: SolidIndex | undefined;
+
+/** A solid was put somewhere else in the middle of a tick (what it had caught stopped it): the tick's index is told where it now is. */
+export function reindex(w: World): void { current(w, SOLID, now.index); }
 
 /**
  * The index of the entities `q` asks for as they stand now (`q` has pos, box and poly in its
@@ -772,13 +775,14 @@ export function step(w: World, script?: InputScript): void {
   /*play*/probe.at?.('sync');/*/play*/
   // What is solid and moves goes first, through anything. The rest then meet it where this tick
   // leaves it: what it carries, or comes up under, is not left inside it.
-  let drifts = 0, slid = 0;
+  let slid = 0;
+  trim(DRIFTS, 0);
   for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
     const p: Vals = w.get(id, 'pos')!, v: Vals = w.get(id, 'vel')!, b: Vals | undefined = w.get(id, 'box');
     for (let a = 0; a < 3; a++) p[P[a]] = (p[P[a]] + part(v[P[a]])) | 0;
-    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) { DRIFTS[drifts++] = p; DRIFTS[drifts++] = b; DRIFTS[drifts++] = v; }
+    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) DRIFTS.push(p, b, v, w.get(id, 'pace')!);
     else if (b) SLID[slid++] = id;
   }
   const index = (lastIndex = current(w, SOLID, lastIndex));
@@ -838,16 +842,23 @@ export function step(w: World, script?: InputScript): void {
         if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
       }
     }
-    // What a moving solid came into this tick goes ahead of it, as far as there is room.
-    for (let m = 0; m < drifts; m += 3) {
+    // What a moving solid came into this tick goes ahead of it. Where there is no room for that
+    // (it is caught against something solid), the solid is stopped by it instead: it goes back to
+    // where the two touch, and as a mover that is stopped it loses its speed that way, or turns
+    // round if it paces along it. The index is then told where it now is (`reindex`).
+    // (`pushed` in round.ts does the same for a solid that is not a plain box.)
+    for (let m = 0; m < DRIFTS.length; m += 4) {
       const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
-      for (let a = 0; a < 3; a++) {
-        const by = part(sv[P[a]]), way = Math.sign(by), from = sp[P[a]];
-        const deep = way > 0 ? from + sb[S[a]] - cur[a] : cur[a] + size[a] - from;
-        if (deep <= 0 || deep > way * by) continue;
-        let in3 = true;
-        for (let c = 0; c < 3; c++) in3 &&= cur[c] < sp[P[c]] + sb[S[c]] && sp[P[c]] < cur[c] + size[c];
-        if (in3) cur[a] = reach(id, cur, size, a, cur[a] + way * deep, way * deep);
+      axes: for (let a = 0; a < 3; a++) {
+        // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
+        const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
+        if (push * by <= 0 || (push - by) * by > 0) continue;
+        for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
+        const want = cur[a] + push;
+        if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
+        sp[P[a]] = from + cur[a] - want;
+        sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
+        reindex(w);
       }
     }
     if (slid) round.pushed!(id, cur, size, SLID, slid, body?.ride, k);
@@ -868,7 +879,8 @@ export function step(w: World, script?: InputScript): void {
         else to = halt(id, to, d[a], cur, size, a, r);
       }
       // Put back out of what came into it (a lift under its feet): only as far as there is room
-      // behind it. Under a roof it stays, and the lift goes on through it.
+      // behind it. Under a roof it stays (a lift that came into it this tick was stopped for it
+      // above, where solids push; one it was already inside goes on through it).
       if ((to - from) * d[a] < 0) to = reach(id, cur, size, a, to, -d[a]);
       if (crates) {
         let near = crates[0];
