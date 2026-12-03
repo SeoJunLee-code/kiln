@@ -2,7 +2,7 @@
 // space itself: over "which keys are held for the next few ticks", nearest-to-a-goal
 // first, with identical states merged. A result is a proof that the level can be finished, as an
 // input script that `kiln test` replays.
-import { evalTick, gap, parseExpects } from './expect.ts';
+import { evalTick, finish, gap, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { fmtFx } from './fx.ts';
 import { run } from './run.ts';
@@ -61,8 +61,12 @@ const GOALS = ['reach', 'gone', 'event'];
 
 /**
  * Search for an input script that satisfies every reach/gone/event expectation without
- * breaking a `never` or a `count NAME == 0 at N`. Other `at` and `count` expectations are not
- * searched for (they are checked by `test`).
+ * breaking a `never` or a `count NAME == 0 at N`, and with which every `at` and `count` line
+ * holds at its tick: a run that is past such a tick with the line false is dropped, and one that
+ * has met the goals is the answer only if the lines still to come hold when the keys are let go
+ * and the game runs on to the last of them, as `test` runs it. Nothing pulls the search toward
+ * what such a line asks for: it is found when a run that meets the goals, or one that goes on
+ * from there, happens to pass it.
  *   stepTicks  how long each key choice is held (smaller = finer control, larger search)
  *   maxStates  give up after this many distinct states (each way of the plan may use as many)
  *   budgetMs   give up after this long; the furthest attempt is reported as with maxStates
@@ -134,6 +138,9 @@ export function solveTry(sceneText: string, opts: SolveOptions = {}, index = 0, 
  *   over    the clock has run out and the ways not known never will be: the first success
  *           known is the answer (which that is may then depend on the machine), or else the
  *           failure is told from what is known
+ * The states of every result given are added up, so give it only results of ways not in `drop`:
+ * one that finished on another thread before an earlier way made it needless is left out, or a
+ * pool reports more states than one thread would.
  */
 export function solvePick(plan: SolvePlan, results: (SolveResult | null | undefined)[], opts: SolveOptions = {}, over = false): { done: boolean; result?: SolveResult; drop: number[] } {
   const n = plan.tries.length, drop: number[] = [];
@@ -207,12 +214,20 @@ const lab = new World(), labCell = lab.spawn('cell'), labWall = lab.spawn('wall'
 const labPos = lab.add(labCell, 'pos', { x: 0, y: 0, z: 0 }), labBox = lab.add(labCell, 'box', { w: 0, h: 0, d: 0 });
 const SHAPE = ['pos', 'box', 'solid', 'round', 'poly', 'rot', 'quat'], AXES = ['x', 'y', 'z'], SIZES = ['w', 'h', 'd'];
 
-function search(sceneText: string, opts: SolveOptions): SolveResult {
-  const began = performance.now();
+/**
+ * One way of searching a scene. `timely`, `began` and `before` are for the second pass a scene
+ * with `at` lines may need (see where the search ends): the tick is then part of a state, the
+ * clock is the first pass's, and the states of the first pass are counted with this one's.
+ */
+function search(sceneText: string, opts: SolveOptions, timely = false, began = performance.now(), before = 0): SolveResult {
   const { world, expects: raw } = parseScene(sceneText, opts.file);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const parsed = parseExpects(raw, world, opts.file);
-  const expects = parsed.filter((e) => e.kind !== 'at' && e.kind !== 'count');
+  // `at` and `count` lines are read at one tick each. Those whose tick is still to come go with
+  // every run (one that is behind the start, when the search goes on from an input, is not this search's to keep).
+  const reads = (e: Expect): boolean => e.kind === 'at' || e.kind === 'count';
+  const expects = parsed.filter((e) => !reads(e) || e.by >= world.tick);
+  const lastRead = expects.reduce((m, e) => (reads(e) ? Math.max(m, e.by) : m), -1);
   // `count NAME == 0 at N` says an event must not happen up to tick N. The search treats it like
   // `never`: a run that emits NAME by then is dropped.
   const forbidden = parsed.filter((e) => e.kind === 'count' && ((e.val === 0 && (e.op === '==' || e.op === '<=')) || (e.val === 1 && e.op === '<')));
@@ -277,8 +292,15 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     return true;
   };
   const still = new Set(walls0);
+  // A line that only forbids an event says nothing a state does not: a run that breaks it is gone.
+  const told = expects.map((e) => !forbidden.includes(e));
+  // Lines that read a tick before the goals run out: a run has to be at the right place at that tick.
+  const early = expects.map((e, i) => told[i] && reads(e) && e.by < limit);
   const key = (n: Node): string => {
-    let s = n.ex.map((e) => (e.ok === undefined ? '?' : +e.ok)).join('');
+    let s = '';
+    for (let i = 0; i < n.ex.length; i++) if (told[i]) s += n.ex[i].ok === undefined ? '?' : +n.ex[i].ok!;
+    // When it matters (see `timely` below): the same place at another tick is another state.
+    if (timely) for (let i = 0; i < n.ex.length; i++) if (early[i] && n.ex[i].ok === undefined) { s += `@${n.w.tick}`; break; }
     if (n.w.gx !== world.gx || n.w.gy !== world.gy || n.w.gz !== world.gz) s += `g${n.w.gx},${n.w.gy},${n.w.gz}`;
     for (const id of walls0) if (n.w.names[id] == null) s += `-${id}`;
     // Held or not is the same world, but only one of the two can press a button's key next.
@@ -585,6 +607,27 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       if (top[start] === Infinity) top[start] = (w.get(to, 'pos')!.y as number) + (w.get(to, 'box')!.h as number);
       out = new Int32Array(grid.w * grid.h).fill(-1);
       out[start] = 0;
+      // The foot of a slope and its head. A height is that of the middle of a cell: the first cell
+      // of a slope is as far above the floor as the slope has risen by its middle, and the last as
+      // far under the ledge the slope leads to, which for a steep one is more than a step. One
+      // who climbs walks on and off all the same. So between a cell of an outline and the cell
+      // beside it that is not, in the line of two cells of that outline, a step may be as much
+      // higher as the outline rises from one of its cells to the next. (`c` is the cell stepped to, from `nb`.)
+      const ends = (c: number, nb: number, dx: number, dy: number): boolean => {
+        const cx = c % grid.w, cy = (c - cx) / grid.w;
+        const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < grid.w && y < grid.h;
+        // Onto the slope at `c`, which goes on up to the cell past it.
+        if (slope[c] && slope[nb] !== slope[c] && inside(cx - dx, cy - dy)) {
+          const on = (cy - dy) * grid.w + cx - dx;
+          if (slope[on] === slope[c] && top[nb] - top[c] <= rise + Math.max(0, top[c] - top[on])) return true;
+        }
+        // Off the slope at `nb`, which came up from the cell behind it.
+        if (slope[nb] && slope[nb] !== slope[c] && inside(cx + 2 * dx, cy + 2 * dy)) {
+          const from = (cy + 2 * dy) * grid.w + cx + 2 * dx;
+          if (slope[from] === slope[nb] && top[nb] - top[c] <= rise + Math.max(0, top[from] - top[nb])) return true;
+        }
+        return false;
+      };
       // Steps of several cells: the cells are taken in the order of their distance, a list for each.
       const far = Math.max(1, Math.floor(leap / grid.size)), rings: number[][] = [[start]];
       for (let d = 0; d < rings.length; d++) for (const c of rings[d] ?? []) {
@@ -594,7 +637,7 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
           const x = cx + n * dx, y = cy + n * dy, nb = y * grid.w + x;
           if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) break;
           // Up a slope there is no step to take: one who climbs at all walks from a cell of an outline to the next cell of it.
-          if (top[nb] !== Infinity && (top[nb] - top[c] <= rise || (n === 1 && climbs && slope[c] && slope[nb] === slope[c])) && (out[nb] < 0 || out[nb] > d + n)) { out[nb] = d + n; (rings[d + n] ??= []).push(nb); }
+          if (top[nb] !== Infinity && (top[nb] - top[c] <= rise || (n === 1 && climbs && ((slope[c] && slope[nb] === slope[c]) || ends(c, nb, dx, dy)))) && (out[nb] < 0 || out[nb] > d + n)) { out[nb] = d + n; (rings[d + n] ??= []).push(nb); }
           // What stands more than a jump higher than here is a wall across any jump to here.
           if (top[nb] < top[c] - rise) break;
         }
@@ -838,8 +881,15 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     const ids = e.kind === 'gone' ? w.match(e.a) : w.query('trigger').filter((id) => w.get(id, 'trigger')!.event === e.a);
     return ids.filter((id) => w.has(id, 'trigger')).map((id) => [[id], w.match(w.get(id, 'trigger')!.target as string)]);
   };
+  // A goal that comes about by itself (a bolt that flies to its mark, a puck the gate sweeps into
+  // its pen) gets nearer with every tick whatever the keys do. Were it to pull like the others,
+  // the nearest goal would be that one, and a run that stands still would look as good as any
+  // until it is met, with the time the steered one needed long gone (turnstile: 200,000 states
+  // and no answer; 356 now). So while a goal is open that the steered one, or something it can
+  // shove, has to come to, only such goals pull.
+  const ours = (w: World, id: number): boolean => steered.includes(id) || w.has(id, 'push') || w.has(id, 'rigid');
   const heuristic = (n: Node): number => {
-    let h = Infinity;
+    let h = Infinity, own = Infinity;
     for (const e of n.ex) {
       if (e.ok || !GOALS.includes(e.kind)) continue;
       let d = Infinity;
@@ -857,7 +907,9 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
         if (crates.length && ctrl.length) { const c = walked(n.w, crates, ctrl); if (c !== Infinity) d = d * 16 + c; }
       }
       h = Math.min(h, d);
+      if (d < own && meetings(n.w, e).some(([at, who]) => at.some((id) => ours(n.w, id)) || who.some((id) => ours(n.w, id)))) own = d;
     }
+    if (own !== Infinity) h = own;
     return h === Infinity ? 0 : h;
   };
   /** Said with a failure when the walls, not the search, are why: nothing in the scene opens a way to the goal. */
@@ -920,8 +972,11 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       old.phys = undefined;
     }
   };
-  /** Advance a copy of a node's world by one key choice. Returns false if a `never` broke. */
-  const advance = (w: World, ex: Expect[], keys: string[]): boolean => {
+  // How many runs each `at` or `count` line ended, to say so when nothing is found.
+  const cutBy = new Map<string, number>();
+  let cutEarly = false;
+  /** Advance a copy of a node's world by one key choice. Returns false if a `never` broke, or a line that reads this tick is false. */
+  const advance =(w: World, ex: Expect[], keys: string[]): boolean => {
     // A button answers a key going down, not one held, so the search says which went down, as the input it writes will.
     // A tap is not held: it goes down with the first tick of the choice and is over.
     const down = keyed.length || tapped.length ? keys.filter((k) => isTap(k) || (keyed.includes(k) && !w.pressed.has(k))) : [];
@@ -930,7 +985,11 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       if (!i && down.length) step(w, new Map([[w.tick, down.map((k): [string, boolean] => [k, true])]]));
       else step(w);
       evalTick(w, ex);
-      if (ex.some((e) => e.ok === false)) return false;
+      const broke = ex.findIndex((e) => e.ok === false);
+      if (broke >= 0) {
+        if (reads(ex[broke]) && told[broke]) { cutBy.set(ex[broke].text, (cutBy.get(ex[broke].text) ?? 0) + 1); if (ex[broke].by < limit) cutEarly = true; }
+        return false;
+      }
       let over = false;
       for (let j = w.events.length - 1; j >= 0 && w.events[j].tick === w.tick; j--) {
         if (forbidden.some((f) => f.a === w.events[j].name && w.tick <= f.by)) return false;
@@ -957,13 +1016,53 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     return saved;
   };
 
+  /**
+   * What `test` goes on to do once the input has ended: every key is let go, and the game runs on
+   * to the last tick a line reads (or until the scene loads another). The first `at` or `count`
+   * line that is false then, or null: only a run for which it is null is an answer. (`never`
+   * lines are not looked at here: one that breaks after the goals is told by the command.)
+   * `hold`: the keys the run ends with are kept down to that last tick instead, as an input that
+   * never lets go of them does. Holding on walks further, so then a `never` may not break either.
+   */
+  const after = (n: Node, hold = false): Expect | null => {
+    if (!n.ex.some((e) => reads(e) && e.ok === undefined)) return null;
+    const ex = n.ex.filter((e) => e.ok === undefined && (reads(e) || (hold && e.kind === 'never'))).map((e) => ({ ...e }));
+    const w = cloneWorld(n.w);
+    let load: string | undefined;
+    for (let j = w.events.length - 1; j >= 0 && w.events[j].tick === w.tick; j--) if (w.events[j].name === 'load' && w.events[j].a) load = String(w.events[j].a);
+    if (load === undefined) {
+      if (physics) restoreLink(w, physicsAt(n));
+      w.pressed = new Set(hold ? n.keys.filter((k) => !isTap(k)) : []);
+      while (w.tick < lastRead && load === undefined && !ex.some((e) => e.ok === false)) {
+        const heard = w.events.length;
+        step(w);
+        evalTick(w, ex);
+        for (let i = heard; i < w.events.length && load === undefined; i++) if (w.events[i].name === 'load' && w.events[i].a) load = String(w.events[i].a);
+      }
+      if (physics) freeLink(w);
+    }
+    finish(ex, w, load);
+    return ex.find((e) => e.ok === false) ?? null;
+  };
+
   evalTick(world, expects);
   let seq = 0;
   const root: Node = { w: world, ex: expects, parent: null, keys: [], done: count(expects), depth: 0, f: 0, seq: seq++, phys: physics ? null : undefined };
   const seen = new Set([key(root)]);
   push(root);
+  // The first run that met every goal and then failed a line that reads a later tick, and that line.
+  const near: { n: Node; why: Expect }[] = [];
+  // Whether the answer keeps its last keys down to the last tick a line reads (letting go failed one, holding on does not).
+  let holds = false;
+  const settled = (n: Node): boolean => {
+    const why = after(n);
+    if (!why) return true;
+    if (n.keys.some((k) => !isTap(k)) && !after(n, true)) return (holds = true);
+    if (!near.length) near.push({ n, why });
+    return false;
+  };
   // Furthest attempt so far: fewest open goals, then nearest to the next one.
-  let best = root, bestF = Infinity, goal: Node | null = root.done === goals ? root : null;
+  let best = root, bestF = Infinity, goal: Node | null = root.done === goals && settled(root) ? root : null;
 
   // The time is counted from where this search began: reading the scene and asking it about its
   // doors is part of what the caller waits for. It is looked at between key choices too, since
@@ -973,7 +1072,8 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   search: while (heap.length && !goal && seen.size <= maxStates) {
     if (performance.now() > deadline) { late = true; break; }
     const n = pop();
-    if (n.w.tick >= limit) continue;
+    // A run that has met the goals goes on only for the lines that read a later tick.
+    if (n.w.tick >= (n.done === goals ? Math.max(limit, lastRead) : limit)) continue;
     for (const keys of options(n)) {
       if (performance.now() > deadline) { late = true; break search; }
       const c: Node = { w: cloneWorld(n.w), ex: n.ex.map((e) => ({ ...e })), parent: n, keys, done: 0, depth: n.depth + 1, f: 0, seq: seq++ };
@@ -988,7 +1088,11 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       if (!fresh) continue;
       seen.add(k);
       c.done = count(c.ex);
-      if (c.done === goals) { goal = c; break; }
+      if (c.done === goals) {
+        if (settled(c)) { goal = c; break; }
+        // A scene that has loaded another is over: no key can mend what it left false.
+        if (c.w.events.some((e) => e.tick === c.w.tick && e.name === 'load' && e.a)) continue;
+      }
       c.f = rank(c);
       if (c.f - c.depth * 2048 < bestF) { best = c; bestF = c.f - c.depth * 2048; }
       push(c);
@@ -996,7 +1100,7 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   }
 
   // Walk back to the root and write key changes as an input script.
-  const script = (end: Node): string => {
+  const script = (end: Node, heldTo = 0): string => {
     const path: Node[] = [];
     for (let n: Node | null = end; n && n.parent; n = n.parent) path.unshift(n);
     const lines: string[] = [];
@@ -1009,17 +1113,33 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
       held = keys;
       t += stepTicks;
     }
-    for (const a of held) lines.push(`${t} ${a} up`);
+    for (const a of held) lines.push(`${Math.max(t, heldTo)} ${a} up`);
     return lines.join('\n') + (lines.length ? '\n' : '');
   };
 
+  const states = seen.size + before;
   if (!goal) {
+    const end = late ? 'time' : seen.size > maxStates ? 'states' : 'none';
+    // Two runs that come to the same place are one state, whichever tick each is at: that is what
+    // keeps a search small, and it is wrong for a line that reads an early tick (`at 60
+    // hero.pos.y > 5`), which the run that came first may fail and one that came later, or that
+    // waited, pass. So when such a line has ended runs and nothing was found, the scene is
+    // searched once more with the tick as part of a state for as long as such a line is open.
+    if (!timely && cutEarly && !late) return search(sceneText, opts, true, began, states);
+    const gaveUp = late ? `gave up after ${Math.round(opts.budgetMs! / 1000)} s (${states} states; --budget SECONDS for longer, --step N for coarser moves)` : seen.size > maxStates ? `gave up after ${maxStates} states` : '';
+    // Lines that read a tick and ended runs: the one that ended most is named, since it may be why nothing was found.
+    const worst = [...cutBy].sort((a, b) => b[1] - a[1])[0];
+    const cut = worst ? `; ${worst[1]} run${worst[1] > 1 ? 's' : ''} ended at: ${worst[0]}` : '';
+    if (near.length) {
+      // The goals were met, and a line that reads a later tick was false with every way of going on that was tried.
+      const { n, why: e } = near[0];
+      return { ...fail(`${gaveUp || `no input meets the goals and every line that reads a tick, by tick ${Math.max(limit, lastRead)}`}; best run met ${goals}/${goals} at tick ${n.w.tick}, and then fails: ${e.text}${e.note ? ` (${e.note})` : ''}${cut}`, n.w.tick, states), input: script(n), end, met: goals, far: 0 };
+    }
     const open = best.ex.find((e) => GOALS.includes(e.kind) && !e.ok)!;
-    const why = late ? `gave up after ${Math.round(opts.budgetMs! / 1000)} s (${seen.size} states; --budget SECONDS for longer, --step N for coarser moves)` : seen.size > maxStates ? `gave up after ${maxStates} states` : `no input reaches the goals by tick ${limit}`;
-    return { ...fail(`${why}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}${walledIn(best.w, open)}`, best.w.tick, seen.size), input: script(best), end: late ? 'time' : seen.size > maxStates ? 'states' : 'none', met: best.done, far: bestF };
+    return { ...fail(`${gaveUp || `no input reaches the goals by tick ${limit}`}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}${walledIn(best.w, open)}${cut}`, best.w.tick, states), input: script(best), end, met: best.done, far: bestF };
   }
 
-  return { ok: true, input: script(goal), tick: goal.w.tick, states: seen.size, note: '', ...(physics ? { resimulated } : {}) };
+  return { ok: true, input: script(goal, holds ? lastRead : 0), tick: goal.w.tick, states, note: '', ...(physics ? { resimulated } : {}) };
 }
 
 /**
