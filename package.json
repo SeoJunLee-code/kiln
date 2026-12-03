@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "description": "Agent-first deterministic game engine: text scenes, headless verification, machine-readable errors.",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "engines": { "node": ">=24" },
   "scripts": {
     "kiln": "node src/cli.ts",
