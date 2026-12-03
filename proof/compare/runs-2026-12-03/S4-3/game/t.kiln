@@ -1,0 +1,131 @@
+# Life board. Start: open this scene (t.kiln).
+use ./t.ts
+world hz=60
+
+prefab cell
+  box 0.92 0.92
+  sprite color=#2a2a33
+  button cell
+
+entity grid
+  pos 0.04 0.04
+  tiles spawn=o:cell
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+
+entity cam
+  pos 27 14.5
+  box 1 1
+  camera 56 30
+
+entity game
+  life
+
+entity play
+  pos 41 1
+  box 6.5 1.6
+  sprite color=teal
+  label Play
+  button play key=a
+entity step
+  pos 48.5 1
+  box 6.5 1.6
+  sprite color=teal
+  label Step
+  button step key=enter
+entity clear
+  pos 41 3
+  box 6.5 1.6
+  sprite color=teal
+  label Clear
+  button clear
+entity random
+  pos 48.5 3
+  box 6.5 1.6
+  sprite color=teal
+  label Random
+  button random
+entity slower
+  pos 41 5
+  box 6.5 1.6
+  sprite color=teal
+  label Slower
+  button slower
+entity faster
+  pos 48.5 5
+  box 6.5 1.6
+  sprite color=teal
+  label Faster
+  button faster
+entity undo
+  pos 41 7
+  box 6.5 1.6
+  sprite color=teal
+  label Undo
+  button undo key=b
+entity glider
+  pos 41 10
+  box 6.5 1.6
+  sprite color=#556
+  label Glider
+  button glider
+entity blinker
+  pos 48.5 10
+  box 6.5 1.6
+  sprite color=#556
+  label Blinker
+  button blinker
+entity block
+  pos 41 12
+  box 6.5 1.6
+  sprite color=#556
+  label Block
+  button block
+
+entity tgen
+  pos 41 15
+  label Generation_0
+entity talive
+  pos 41 17
+  label Alive_0
+entity tcell
+  pos 41 19
+  label Cell_-,-
+entity tspeed
+  pos 41 21
+  label Speed_5
+entity tstable
+  pos 41 23
+  label _
+
+expect at 5 cam.pos.x == 27
+expect at 5 game.life.gen == 0
+expect at 5 game.life.run == 0

@@ -1,0 +1,10 @@
+world hz=60
+entity title
+  pin center 0 -2
+  label Rolling_Ball
+expect event start by 60
+entity prompt
+  pin center 0 0.5
+  box 8 1.5
+  label Press_Enter
+  button start load:level1.kiln key=enter

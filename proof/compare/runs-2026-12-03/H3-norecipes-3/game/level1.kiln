@@ -1,0 +1,68 @@
+world hz=60 gravity=0,12,0 physics=rapier
+expect reach ball goal by 1800
+prefab coin
+  box 0.5 0.5 0.5
+  sprite color=gold
+  trigger ball coin despawn-self
+entity sun
+  pos 0 -30 0
+  sky #20304a light=1
+entity floorA
+  pos 0 0 -2
+  box 5 1 16
+  solid
+  sprite color=#557799
+entity floorB
+  pos 5 0 -2
+  box 10 1 6
+  solid
+  sprite color=#557799
+entity goal
+  pos 12 -0.1 -0.5
+  box 3 0.2 3
+  sprite color=lime
+  trigger ball win load:level2.kiln
+entity ball
+  pos 2 -1 12
+  box 1 1 1
+  rigid shape=ball density=1 friction=0.6 damp=0.5 spin=0.5
+  drive 30 plane=xz top=7
+  eye 0 -8 6 fov=55
+  sprite mesh=ball.obj color=orange
+entity c1
+  like coin
+  pos 1.75 -0.8 9
+entity c2
+  like coin
+  pos 1.75 -0.8 5
+entity c3
+  like coin
+  pos 2 -0.8 1
+entity c4
+  like coin
+  pos 7 -0.8 1
+entity c5
+  like coin
+  pos 10 -0.8 1
+entity pit
+  pos -50 8 -50
+  box 100 1 100
+  trigger ball fell
+entity lives
+  pin top-left 0.3 0.3
+  label Lives:_%
+  tally fell 3 -1 then=dead
+  keep tally
+entity score
+  pin top 0 0.3
+  label Score:_%
+  tally coin
+  keep tally
+entity clock
+  pin top-right -0.3 0.3
+  label Time:_%
+  timer 60 fell
+entity again
+  when fell reset:all
+entity over
+  when dead load:gameover.kiln

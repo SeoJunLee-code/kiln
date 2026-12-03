@@ -1,0 +1,12 @@
+entity name
+  pin top 0 3
+  label Rolling_Ball gold
+
+entity start
+  pin center
+  box 6 1.4
+  sprite color=teal
+  label Press_Enter
+  button start load:level1.kiln key=enter
+
+expect event start by 60

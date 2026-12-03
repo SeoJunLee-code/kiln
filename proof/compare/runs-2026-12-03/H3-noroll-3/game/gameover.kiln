@@ -1,0 +1,12 @@
+entity msg
+  pin center 0 -1
+  label Game_over red
+
+entity back
+  pin center 0 1
+  box 6 1.2
+  sprite color=teal
+  label Press_Enter
+  button back load:menu.kiln key=enter
+
+expect event back by 30

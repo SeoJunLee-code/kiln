@@ -1,0 +1,16 @@
+# Title screen: Enter starts a race.
+entity name
+  pin top 0 3
+  label LAP_RACE
+entity start
+  pin center
+  box 6 1.4
+  sprite color=teal
+  label Press_Enter
+  button start load:race.kiln key=enter
+entity hint
+  pin bottom 0 -1
+  label Arrows_drive,_three_laps
+
+expect event start by 60
+expect event load by 60

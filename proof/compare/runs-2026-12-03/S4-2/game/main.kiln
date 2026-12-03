@@ -1,0 +1,128 @@
+world hz=60 seed=1
+use ./life.ts
+
+entity cam
+  pos 26.95 14.95
+  box 0.1 0.1
+  camera 56 32
+
+entity backdrop
+  pos 0 0
+  box 40 30
+  sprite color=#555566
+
+prefab cell
+  box 0.94 0.94
+  sprite color=#1b1b24
+  button cell
+  cell
+
+entity board
+  pos 0 0
+  tiles spawn=o:cell
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+
+entity ctl
+  life
+
+prefab pbtn
+  box 5.6 1.8
+  sprite color=#3a5a8c
+
+entity play
+  pos 41.2 0.6
+  like pbtn
+  label Play
+  button play key=a
+entity step
+  pos 47.2 0.6
+  like pbtn
+  label Step
+  button step key=b
+entity clear
+  pos 41.2 2.8
+  like pbtn
+  label Clear
+  button clear
+entity random
+  pos 47.2 2.8
+  like pbtn
+  label Random
+  button random
+entity slower
+  pos 41.2 5
+  like pbtn
+  label Slower
+  button slower
+entity faster
+  pos 47.2 5
+  like pbtn
+  label Faster
+  button faster
+entity undo
+  pos 41.2 7.2
+  like pbtn
+  label Undo
+  button undo key=enter
+entity glider
+  pos 41.2 10
+  like pbtn
+  label Glider
+  button glider
+entity blinker
+  pos 47.2 10
+  like pbtn
+  label Blinker
+  button blinker
+entity block
+  pos 41.2 12.2
+  like pbtn
+  label Block
+  button block
+
+entity tgen
+  pos 41.2 17.5
+  label Generation_0
+entity talive
+  pos 41.2 19.5
+  label Alive_0
+entity tspeed
+  pos 41.2 21.5
+  label Speed_5_per_second
+entity tcell
+  pos 41.2 23.5
+  label Cell_-,-
+entity tstable
+  pos 41.2 25.5
+  label _
+
+expect at 1 ctl.life.gen == 0
