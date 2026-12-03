@@ -26,7 +26,7 @@ const ACTUAL = join(ROOT, 'out', 'images');
 const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
   ['maze', 0], ['cave', 60], ['dungeon', 0], ['platformer', 90], ['level1', 0], ['title', 0],
   ['sokoban', 120], ['quest', 200], ['windmill', 100], ['garden', 60], ['stroll', 150], ['marbles', 100],
-  ['slope', 150], ['bounce', 90], ['ferry', 540], ['alley', 330],
+  ['slope', 150], ['bounce', 90], ['ferry', 540], ['alley', 330], ['turnstile', 75],
   ['ramp3d', 330, 'webgl2'], ['ramp3d', 330, 'webgpu'],
   ['roll3d', 90, 'webgpu', 'own'],
   ['arena3d', 120, 'webgl2'], ['arena3d', 120, 'webgpu'], ['crypt3d', 60, 'webgl2'], ['crypt3d', 60, 'webgpu'],

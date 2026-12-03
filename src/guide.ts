@@ -22,8 +22,8 @@ A poly is the outline of a solid, a trigger, a mover (vel), a crate (push) or a 
 body. It may bend inwards (an L, a U).
 A solid of any outline that moves pushes what is in its way and carries what stands on
 it (body ride names it). What it cannot push stops it (a pacer turns back).
-poly turned: a solid or a trigger is met as its rot or quat turns it. In 3D rot 20 axis=x
-makes a ramp along z, axis=y a slanted wall. One that spins carries its rider round.
+poly turned: a solid, trigger, mover or crate stands as rot or quat turns it. In 3D rot 20
+axis=x makes a ramp along z, axis=y a slanted wall. Spinning, it sweeps and carries movers.
 Walking a slope: body step=0.25 climbs slopes and ledges up to that high in a
 tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
 Without step a slope stops a body like a wall. Where gravity does not pull along it, a mover
@@ -106,7 +106,8 @@ state from a cheating peer; solve only presses for player 1.`,
   view: {
     about: 'turning, animation, cameras, labels',
     text: `None of these change collision, triggers or solve: they see the unturned box
-(but for rot with poly turned: guide shapes).
+(but for rot with poly turned: guide shapes). A mover turned so meets boxes and tiles as it
+stands turned, and a round or a poly as the box that holds it.
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
 Animation (2D): draw the frames in one image, side by side, all the same size and looking
 right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
@@ -126,7 +127,7 @@ that event still bursts.`,
 looks at it. None of this changes collision, triggers or solve. Check the picture with look.
 sprite mesh=NAME.obj (or .gltf, .glb beside the scene) draws the box as that model, fitted
 to it. rot 20 axis=x|y|z turns what is drawn; quat is the turn of a rigid body (guide physics),
-and with poly turned of what movers and triggers meet (guide shapes).
+and with poly turned of solids, triggers and movers (guide shapes).
 The day lights everything. Dusk or night lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   the colour behind everything and how bright the day is
 and a light on what glows (a torch, a gem): light color=orange range=6. Lamps are drawn

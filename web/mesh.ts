@@ -94,7 +94,43 @@ export interface Box3 {
   clip?: import('../src/world.ts').Comp;
   tick?: number;
   hz?: number;
+  /** It never changes (a tile): a renderer may keep what it worked out for it in `m`. */
+  fixed?: boolean;
+  m?: Float32Array;
 }
+
+/**
+ * The six planes around what a view-projection matrix shows, four numbers each, for `seen`.
+ * They are in the simulation's axes (y down). A matrix whose depth runs 0..1 gets the near
+ * plane of one running -1..1, which lies a little nearer: nothing more is ever left out.
+ */
+export function planes(m: Float32Array): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 3; i++) for (let s = -1; s < 2; s += 2) out.push(m[3] + s * m[i], -m[7] - s * m[4 + i], m[11] + s * m[8 + i], m[15] + s * m[12 + i]);
+  return out;
+}
+
+/**
+ * Whether any of a box can be inside the planes: false only when all of it is outside one of
+ * them, so leaving it out changes no pixel. A turned box is taken as the ball around it; a
+ * model in a pose may reach out of its box and always counts.
+ */
+export function seen(pl: number[], b: Box3): boolean {
+  if (b.clip) return true;
+  const x = b.s[0] / 2, y = b.s[1] / 2, z = b.s[2] / 2, r = b.q ? Math.hypot(x, y, z) : 0;
+  for (let i = 0; i < 24; i += 4) {
+    if (pl[i] * (b.p[0] + x) + pl[i + 1] * (b.p[1] + y) + pl[i + 2] * (b.p[2] + z) + pl[i + 3] + Math.abs(pl[i]) * (r || x) + Math.abs(pl[i + 1]) * (r || y) + Math.abs(pl[i + 2]) * (r || z) < 0) return false;
+  }
+  return true;
+}
+
+/**
+ * What the last frame took, kept by a renderer that `play` runs (a built game has none): boxes
+ * drawn in view, drawn into the shadow map only, and left out; instance bytes sent; the
+ * renderer's time on the page's thread and, once `time` is set and the GPU can say, the GPU's
+ * time for the frame's passes (-1 until then), both in milliseconds. `all`: leave nothing out.
+ */
+export interface Stats { drawn: number; shadow: number; culled: number; bytes: number; cpu: number; gpu: number; time?: boolean; all?: boolean }
 
 /** A point light, in the simulation's axes; the color already carries its power. */
 export interface Lamp { p: number[]; color: number[]; range: number }
@@ -137,6 +173,7 @@ export interface Renderer3 {
   addModel?(name: string, model: import('./gltf.ts').Model): Promise<void>;
   /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. */
   read?(): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
+  stats?: Stats;
 }
 
 export const SUN = [0.45, 0.8, 0.4];

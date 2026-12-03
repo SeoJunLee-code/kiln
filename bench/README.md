@@ -4,6 +4,7 @@
 - `perf.ts`, `physics.ts`: simulation speed (`PERF.md`, `PHYSICS.md`).
 - `frames.ts`: frame rate of the Lite proof game in a browser window, by `PROTOCOL.md`. Result in `proof/lite/FPS.md`, per-frame times in `raw/`; `--summary raw/FILE.json.gz` recomputes a row.
 - `start.ts`: time to the first frame and memory after loading, for the built proof game. Result in `proof/lite/START.md`.
+- `draw3d.ts`: what a 3D frame costs the page's thread and how much of a big scene the view leaves out (`DRAW3D.md`).
 
 # Size benchmark: Kiln vs Godot
 

@@ -528,7 +528,7 @@ test('3D: a poly lies in x and y; along z it is met as its box, and only where t
   near(s.find((x) => x.x >= 2)!.y + 1, 2 - (s.find((x) => x.x >= 2)!.x + 1) / 2, 'feet on the ramp, 3 along', 0.001);
 });
 
-test('check: poly turned needs rot or quat on a solid or on what a trigger meets, not pushed or rigid; K334 leaves a turned solid with it alone', async () => {
+test('check: poly turned needs rot or quat on a solid (pushed too), a mover or what a trigger meets, not rigid; K334 leaves a turned solid with it alone', async () => {
   const says = async (scene: string, code: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => l.startsWith(`W ${code} `));
   const slab = (more: string[]): string => ent3('slab', [0, 0, 0], [3, 0.5, 6], more);
   assert.deepEqual(await says(slab(['solid', 'rot 20 axis=x', 'poly turned']), 'K338'), []);
@@ -537,8 +537,11 @@ test('check: poly turned needs rot or quat on a solid or on what a trigger meets
   // A trigger is met as it stands turned (tests/turned.test.ts), and so is what a trigger looks for.
   assert.deepEqual(await says(slab(['rot 20', 'poly turned', 'trigger hero on']) + ent('hero', 9, 9, 1, 1), 'K338'), []);
   assert.deepEqual(await says(slab(['rot 20', 'poly turned']) + ent('pad', 9, 9, 1, 1, ['trigger slab on']), 'K338'), []);
-  assert.match((await says(slab(['rot 20', 'poly turned']) + ent('pad', 9, 9, 1, 1, ['trigger hero on']) + ent('hero', 9, 9, 1, 1), 'K338'))[0], /'slab' is neither solid nor in a trigger/);
-  assert.match((await says(slab(['solid', 'push', 'rot 20', 'poly turned']), 'K338'))[0], /'slab' is pushed/);
+  assert.match((await says(slab(['rot 20', 'poly turned']) + ent('pad', 9, 9, 1, 1, ['trigger hero on']) + ent('hero', 9, 9, 1, 1), 'K338'))[0],
+    /^W K338 scene poly turned on 'slab' does nothing: it makes a solid, a mover and what a trigger looks at stand as rot or quat turns it, and 'slab' is neither solid nor in a trigger, and does not move \(no vel\)/);
+  // A mover stands turned against boxes and tiles, and so does a pushed crate (tests/turned.test.ts).
+  assert.deepEqual(await says(slab(['vel 1 0 0', 'rot 20', 'poly turned']), 'K338'), []);
+  assert.deepEqual(await says(slab(['solid', 'push', 'rot 20', 'poly turned']), 'K338'), []);
   assert.match((await says('world physics=rapier\n' + slab(['rigid', 'rot 20', 'poly turned']), 'K338'))[0], /'slab' is rigid \(that turns by itself\)/);
   // With a physics backend a turned solid is turned for rigid bodies only, unless it says poly turned, with rot or with quat.
   const world = 'world gravity=0,20 physics=rapier\n', hero = ent3('hero', [0, -2, 0], [1, 1, 1], ['vel', 'body', 'ctrl 3 plane=xz']);
