@@ -21,7 +21,7 @@ export interface RawExpect { line: number; text: string }
 /**
  * `at`: the line each thing was written on, keyed 'ID COMPONENT' or 'physics'. A spawned entity points at its prefab.
  * `prefabs`, `took`: each prefab's lines, and each entity that took one, by `like` or as a tiles spawn.
- * They are for lint (K342): a built game does not carry them.
+ * They are for lint (K343): a built game does not carry them.
  */
 export interface Scene {
   world: World; expects: RawExpect[]; uses: string[]; at: Map<string, number>;
@@ -291,7 +291,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
       if (world.ids.has(ename)) { err('K101', line, `spawned entity '${ename}' duplicates an existing entity`); return '.'; }
       const id = world.spawn(ename);
       // For lint, a spawned entity is one more that took the prefab (the like loop above is over).
-      likes.push([id, name, line]); // dev only
+      /*play*/ likes.push([id, name, line]); /*/play*/
       for (const l of prefabs.get(name)!) addComp(id, l.tok, l.line);
       const b: Vals | undefined = world.get(id, 'box');
       // Centred in its cell when it has a box.
@@ -311,8 +311,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
     t.spawn = '';
   }
   const scene: Scene = { world, expects, uses, at };
-  // What lint asks about prefabs. `build` drops a line that ends like this one, so it has to be a whole statement.
-  scene.prefabs = prefabs, scene.took = likes; // dev only
+  // What lint asks about prefabs. `build` drops what is between the marks, so they go around a whole statement.
+  /*play*/ scene.prefabs = prefabs, scene.took = likes; /*/play*/
   if (diags.length) throw new KilnFail(diags, scene);
   return scene;
 }
