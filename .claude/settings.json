@@ -3,7 +3,11 @@
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/model-route.cjs\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/model-route.cjs\"",
+            "timeout": 10
+          }
         ]
       }
     ],
@@ -11,9 +15,38 @@
       {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
         "hooks": [
-          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/model-route.cjs\"", "timeout": 10 }
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/model-route.cjs\"",
+            "timeout": 10
+          }
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "research-superpowers@synced": false,
+    "agent-ingest-audit-optimize@synced": false,
+    "academic-pdf-translation@synced": false,
+    "research-desk@synced": false,
+    "datarobot-agent-skills@synced": false,
+    "analytics-skills@synced": false,
+    "informatica-for-claude-platform@synced": false,
+    "maven-bio@synced": false,
+    "exa@synced": false,
+    "clickhouse@synced": false,
+    "small-business@synced": false,
+    "atlan@synced": false,
+    "brightdata-plugin@synced": false,
+    "design@synced": false,
+    "engineering@synced": false,
+    "bio-research@synced": false,
+    "sales@synced": false,
+    "productivity@synced": false,
+    "marketing@synced": false,
+    "finance@synced": false,
+    "enterprise-search@synced": false,
+    "data@synced": false,
+    "customer-support@synced": false
   }
 }
