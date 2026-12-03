@@ -61,11 +61,16 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
 
   w.names.forEach((name, id) => {
     if (name == null) return;
+    // An entity named as a prefab is not made from it: only `like` (or a tiles spawn) gives it the prefab's components.
+    const twin = scene.took?.some((t) => t[0] === id && t[1] === name) ? undefined : scene.prefabs?.get(name);
+    if (twin) warn('K342', `'${name}' has the name of prefab '${name}' but is not like it, so it has none of the prefab's components`, `add 'like ${name}' under entity '${name}'`);
     for (const [comp, needs] of Object.entries(NEEDS)) {
       if (!w.has(id, comp)) continue;
       // A pinned entity has its place on the screen instead of pos.
       const missing = needs.filter((n) => !w.has(id, n) && !(n === 'pos' && w.has(id, 'pin')));
-      if (missing.length) warn('K310', `'${name}' has '${comp}' but no ${missing.map((m) => `'${m}'`).join(' or ')}, so it does nothing`, `add ${missing.join(', ')} to '${name}'`);
+      // What is missing may be what the writer thought the prefab of the same name gave.
+      const like = twin && missing.every((m) => twin.some((l) => l.tok[0] === m || (m === 'pos' && l.tok[0] === 'pin')));
+      if (missing.length) warn('K310', `'${name}' has '${comp}' but no ${missing.map((m) => `'${m}'`).join(' or ')}, so it does nothing`, like ? `add 'like ${name}' under entity '${name}': prefab '${name}' has ${missing.join(', ').replace('pos', 'pin')}` : `add ${missing.join(', ')} to '${name}'`);
     }
     const tr = w.get(id, 'trigger');
     if (tr) {
@@ -214,6 +219,14 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
   });
 
+  // A prefab nothing takes makes nothing. (One whose name an entity has was told above.)
+  for (const p of scene.prefabs?.keys() ?? []) {
+    if (scene.took!.some((t) => t[1] === p) || w.ids.has(p)) continue;
+    // A spawn table may name it and no row have its character: the table is gone once read, the text has it.
+    const ch = new RegExp(`\\sspawn=(?:\\S*,)?(\\S):${p}(?=[,\\s]|$)`).exec(text)?.[1];
+    if (ch) warn('K342', `prefab '${p}' is spawned by '${ch}' in a tiles spawn table, but no row has '${ch}', so it makes nothing`, `put '${ch}' in a row where one should stand`);
+    else warn('K342', `prefab '${p}' is used by no tiles spawn and no like, so it makes nothing`, `spawn it from a tiles line (spawn=CHAR:${p}), or add 'like ${p}' under an entity`);
+  }
   // A comment that starts where a component's first text value would go was probably meant
   // as the value: `sprite # red` has no glyph. (A tiles line keeps its '#', see parseScene.)
   text.split(/\r?\n/).forEach((raw, i) => {

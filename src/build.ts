@@ -46,7 +46,8 @@ const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
 const LAZY = /(import\(')(\.\.?\/[^']+)\.ts'/g;
 // What a component is for, said in world.ts for `guide`: a running game never reads it.
 const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
-// A line of an engine file that ends in `// dev only` is for `play` and not in a built game (web/player.ts).
+// A line of an engine file that ends in `// dev only` is not in a built game: the `set` hook of
+// web/player.ts, what src/scene.ts keeps for lint. It has to be a whole statement.
 const DEV = /^.*\/\/ dev only\n/gm;
 const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'");
 

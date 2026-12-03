@@ -246,6 +246,8 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(devLines.length >= 5 && !/\bchanges\b/.test(player) && !/inspect/.test(player), 'a dev only line is in the built player');
   const { execFileSync } = await import('node:child_process');
   execFileSync(process.execPath, ['--check', '--input-type=module'], { input: player, stdio: ['pipe', 'pipe', 'pipe'] });
+  // What src/scene.ts keeps for lint (K342) is `// dev only` too.
+  assert.doesNotMatch(readFileSync(join(flat.out, 'engine/src/scene.js'), 'utf8'), /\btook\b|\.prefabs\b/);
 
   const solid = built(game(['arena3d.kiln', 'gem.obj']), 'arena3d.kiln');
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);

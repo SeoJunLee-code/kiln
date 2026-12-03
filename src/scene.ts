@@ -18,8 +18,15 @@ export class KilnFail extends Error {
 }
 
 export interface RawExpect { line: number; text: string }
-/** `at`: the line each thing was written on, keyed 'ID COMPONENT' or 'physics'. A spawned entity points at its prefab. */
-export interface Scene { world: World; expects: RawExpect[]; uses: string[]; at: Map<string, number> }
+/**
+ * `at`: the line each thing was written on, keyed 'ID COMPONENT' or 'physics'. A spawned entity points at its prefab.
+ * `prefabs`, `took`: each prefab's lines, and each entity that took one, by `like` or as a tiles spawn.
+ * They are for lint (K342): a built game does not carry them.
+ */
+export interface Scene {
+  world: World; expects: RawExpect[]; uses: string[]; at: Map<string, number>;
+  prefabs?: Map<string, { tok: string[]; line: number }[]>; took?: [id: number, prefab: string, line: number][];
+}
 
 const painted = new Map<string, Map<string, [color: string, image: string]>>();
 /** A tiles paint table, read once per text: character -> its color or its image file. */
@@ -283,6 +290,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
       const ename = total.get(name) === 1 ? name : `${name}${k}`;
       if (world.ids.has(ename)) { err('K101', line, `spawned entity '${ename}' duplicates an existing entity`); return '.'; }
       const id = world.spawn(ename);
+      // For lint, a spawned entity is one more that took the prefab (the like loop above is over).
+      likes.push([id, name, line]); // dev only
       for (const l of prefabs.get(name)!) addComp(id, l.tok, l.line);
       const b = world.get(id, 'box');
       // Centred in its cell when it has a box.
@@ -301,8 +310,11 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }).join('')).join('\n');
     t.spawn = '';
   }
-  if (diags.length) throw new KilnFail(diags, { world, expects, uses, at });
-  return { world, expects, uses, at };
+  const scene: Scene = { world, expects, uses, at };
+  // What lint asks about prefabs. `build` drops a line that ends like this one, so it has to be a whole statement.
+  scene.prefabs = prefabs, scene.took = likes; // dev only
+  if (diags.length) throw new KilnFail(diags, scene);
+  return scene;
 }
 
 /** One component as its scene line. */
