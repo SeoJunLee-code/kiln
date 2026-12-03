@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-03",
+  "spec": "H3-noroll",
+  "class": "3d-physics",
+  "setup": "kiln",
+  "engine": "kiln-e821abe-noroll",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "usd": 0.2829826,
+  "turns": 32,
+  "output": 12418,
+  "seconds": 155,
+  "failures": 3,
+  "done": true,
+  "judge": null,
+  "steps": [
+    {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "usd": 0.2829826,
+      "done": true
+    }
+  ]
+}

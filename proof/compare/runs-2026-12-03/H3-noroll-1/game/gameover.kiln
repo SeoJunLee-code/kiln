@@ -1,0 +1,13 @@
+world hz=60
+
+expect event back by 600
+
+entity title
+  pin center 0 -1.5
+  label Game_over
+
+entity prompt
+  pin center 0 1
+  box 6 1.2
+  label Press_Enter
+  button back load:menu.kiln key=enter

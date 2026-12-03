@@ -1,0 +1,206 @@
+# Lap race: three laps, one rival, a ramp and a gap, loose cones.
+world hz=60 gravity=0,30 physics=rapier
+use ./race.ts
+entity sky
+  sky #8ecae6 light=1
+
+prefab cone
+  box 0.8 1 0.8
+  rigid shape=cone damp=0.6 spin=0.6
+  sprite color=orange
+
+# ground: top at y=0; the gap is x 38..42, z 36..46
+entity floorA
+  pos 0 0 0
+  box 38 6 52
+  solid
+  sprite color=seagreen
+entity floorB
+  pos 42 0 0
+  box 28 6 52
+  solid
+  sprite color=seagreen
+entity floorC
+  pos 38 0 0
+  box 4 6 36
+  solid
+  sprite color=seagreen
+entity floorD
+  pos 38 0 46
+  box 4 6 6
+  solid
+  sprite color=seagreen
+
+# road
+entity roadA
+  pos 10 -0.06 38
+  box 24 0.06 6
+  sprite color=dimgray
+entity roadB
+  pos 42 -0.06 38
+  box 18 0.06 6
+  sprite color=dimgray
+entity roadC
+  pos 54 -0.06 24
+  box 6 0.06 20
+  sprite color=dimgray
+entity roadD
+  pos 38 -0.06 24
+  box 22 0.06 6
+  sprite color=dimgray
+entity roadE
+  pos 38 -0.06 8
+  box 6 0.06 22
+  sprite color=dimgray
+entity roadF
+  pos 10 -0.06 8
+  box 34 0.06 6
+  sprite color=dimgray
+entity roadG
+  pos 10 -0.06 8
+  box 6 0.06 36
+  sprite color=dimgray
+entity line
+  pos 20 -0.08 38
+  box 1 0.08 6
+  sprite color=white
+entity ramp
+  pos 34 -0.7 38
+  box 4 0.2 6
+  rot -17 axis=z
+  sprite color=orange
+
+entity walls
+  pos 0 -2 0
+  tiles plane=xz size=2 solid=# depth=2 paint=#:sienna
+    ###################################
+    ###################################
+    ###################################
+    ####...................############
+    ####...................############
+    ####...................############
+    ####...................############
+    ####...................############
+    ####.....#########.....############
+    ####.....#########.....############
+    ####.....#########.....############
+    ####.....#########.............####
+    ####.....#########.............####
+    ####.....#########.............####
+    ####.....#########.............####
+    ####.....#########.............####
+    ####.....#################.....####
+    ####.....#################.....####
+    ####...........................####
+    ####...........................####
+    ####...........................####
+    ####...........................####
+    ####...........................####
+    ###################################
+    ###################################
+    ###################################
+
+entity player
+  pos 25.2 -0.8 38.7
+  box 1.6 0.8 1.6
+  vel
+  body
+  car ai=0
+  rot 90 axis=y
+  eye 0 -3.2 -7
+  sprite color=crimson
+
+entity rival
+  pos 25.2 -0.8 41.7
+  box 1.6 0.8 1.6
+  vel
+  body
+  car ai=1
+  rot 90 axis=y
+  sprite color=dodgerblue
+
+entity cone1
+  like cone
+  pos 14.3 -1 36.4
+entity cone2
+  like cone
+  pos 47.6 -1 38.4
+entity cone3
+  like cone
+  pos 58.3 -1 35.6
+entity cone4
+  like cone
+  pos 54.9 -1 30.6
+entity cone5
+  like cone
+  pos 49.6 -1 28.3
+entity cone6
+  like cone
+  pos 42.3 -1 19.6
+entity cone7
+  like cone
+  pos 38.9 -1 14.6
+entity cone8
+  like cone
+  pos 19.6 -1 8.9
+entity cone9
+  like cone
+  pos 14.3 -1 19.6
+entity cone10
+  like cone
+  pos 10.9 -1 31.6
+
+entity race
+  race t=0
+
+entity hud_lap
+  pin top-left 0.5 0.4
+  label Lap_1/3
+entity hud_time
+  pin top 0 0.4
+  label 0.0
+entity hud_place
+  pin top-right -0.5 0.4
+  label 1st
+entity hud_speed
+  pin bottom-right -0.5 -0.4
+  label 0_km/h
+entity banner
+  pin center 0 -3
+  label 3
+
+entity panel
+  pin center 0 0
+  label _
+entity f1
+  pin center 0 -2.6
+  label _
+entity f2
+  pin center 0 -1.6
+  label _
+entity f3
+  pin center 0 -0.6
+  label _
+entity f4
+  pin center 0 0.4
+  label _
+entity f5
+  pin center 0 1.4
+  label _
+entity f6
+  pin center 0 2.4
+  label _
+entity f7
+  pin center 0 3.2
+  label _
+
+# nothing moves before Go (tick 180); then the player holding Up reaches top speed
+expect at 170 player.car.spd == 0
+expect at 170 rival.car.spd == 0
+expect at 300 player.car.spd > 10000
+expect at 300 player.car.lap == 0
+expect at 1000 rival.car.lap >= 1
+expect at 2000 rival.car.lap >= 2
+
+entity tohome
+  when toTitle load:title.kiln

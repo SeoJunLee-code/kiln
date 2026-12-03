@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-03",
+  "spec": "S1",
+  "class": "rules",
+  "setup": "kiln",
+  "engine": "kiln-e821abe",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "usd": 0.26331489999999996,
+  "turns": 19,
+  "output": 12677,
+  "seconds": 105,
+  "failures": 2,
+  "done": true,
+  "judge": null,
+  "steps": [
+    {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "usd": 0.26331489999999996,
+      "done": true
+    }
+  ]
+}

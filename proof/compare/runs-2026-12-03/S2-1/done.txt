@@ -1,0 +1,6 @@
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 passed=2 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: title.kiln>race.kiln
+ok done scenes=2 first=title.kiln (no one has looked at the screen yet: look, or a person)

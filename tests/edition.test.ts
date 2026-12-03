@@ -168,13 +168,14 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // what only `play` runs, 284 bytes back in every build; sim.ts +401 from the lifts, outlines and
 // turned zones): 74,418 (2D, gzip 26,165), 108,930 (3D, gzip 38,585), 77,955 (2D with particles):
 // the budgets stay.
-// With the shapes work merged too, the casts out of sim.ts, scene.ts and view3.ts (components read as
-// `Vals`) and `part` in place of 17 tickShare calls (docs/EDITIONS.md, "2026-12-03, the two merged"):
-// 74,236 (2D, gzip 26,202), 108,730 (3D, gzip 38,616), 77,773 (2D with particles, gzip 27,935).
+// PR #26 merged on top (2026-12-03): what src/scene.ts keeps for lint (the prefab warnings) is
+// left out of a build too (src/build.ts drops /*play*/ spans and the older `// dev only` lines
+// alike). Measured 74,234 (2D, gzip 26,210), 108,728 (3D, gzip 38,624), 77,771 (2D with
+// particles, gzip 27,943): the budgets stay.
 // A solid is stopped by what it cannot push (2026-12-03, tests/carry.test.ts): it goes back to where
 // the two touch, a pacer turns round, plain vel loses that axis; inline in sim.ts's step for a box, in
-// the part `round` for other outlines. 100 bytes in every build: 74,336 (2D, gzip 26,238), 108,830 (3D,
-// gzip 38,652), 77,873 (2D with particles, gzip 27,971). The budgets stay.
+// the part `round` for other outlines. 100 bytes in every build: 74,334 (2D, gzip 26,246), 108,828 (3D,
+// gzip 38,660), 77,871 (2D with particles, gzip 27,979). The budgets stay.
 const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -256,6 +257,11 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
   assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
+  // The player without that code still parses.
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, ['--check', '--input-type=module'], { input: player, stdio: ['pipe', 'pipe', 'pipe'] });
+  // What src/scene.ts keeps for lint (the prefab warnings) is marked `// dev only`, which `build` drops the same way.
+  assert.doesNotMatch(readFileSync(join(flat.out, 'engine/src/scene.js'), 'utf8'), /\btook\b|\.prefabs\b|dev only/);
 
   const solid = built(game(['arena3d.kiln', 'gem.obj']), 'arena3d.kiln');
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);

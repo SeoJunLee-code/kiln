@@ -1,0 +1,103 @@
+world hz=60 gravity=0,12,0 physics=rapier
+
+entity ball
+  pos 3 -1 14
+  box 1 1 1
+  rigid ball density=1 friction=0.6 damp=0.35 spin=0.3 ccd=1
+  drive 22 plane=xz top=7
+  eye 0 -7 7
+  sprite color=orange
+
+prefab coin
+  box 0.6 0.6 0.6
+  tag coin
+  trigger ball coin despawn-self
+  sprite color=gold
+
+prefab crate
+  box 1.8 1.8 1.8
+  rigid box density=0.1 friction=0.2 damp=0.3
+  sprite color=#c98a3b
+
+entity start
+  pos 0 0 11
+  box 6 1 6
+  solid
+  sprite color=#3a6ea5
+
+entity bridge
+  pos 2.3 0 0
+  box 2.4 1 11
+  solid
+  sprite color=#3a6ea5
+
+entity end
+  pos 0 0 -8
+  box 7 1 8
+  solid
+  sprite color=#3a6ea5
+
+entity b1
+  pos 2.6 -1.8 8.5
+  like crate
+entity b2
+  pos 2.6 -1.8 5.5
+  like crate
+entity b3
+  pos 2.6 -1.8 2.5
+  like crate
+
+expect reach ball goal by 1800
+
+entity pit
+  pos -60 12 -60
+  box 200 1 200
+  trigger ball fell
+
+entity goal
+  pos 2.5 -0.2 -6
+  box 2 0.4 2
+  trigger ball win load:win.kiln
+  sprite color=lime
+
+entity c1
+  pos 1 -1 13
+  like coin
+entity c2
+  pos 5 -1 13
+  like coin
+entity c3
+  pos 1 -1 11.5
+  like coin
+entity c4
+  pos 5 -1 11.5
+  like coin
+entity c5
+  pos 3 -1 -2
+  like coin
+entity c6
+  pos 5.5 -1 -4
+  like coin
+
+entity score
+  pin top-left 0.3 0.3
+  label Score:_%
+  tally coin
+  keep tally
+
+entity lives
+  pin top 0 0.3
+  label Lives:_%
+  tally fell 3 -1 then=dead
+  keep tally
+
+entity clock
+  pin top-right -0.3 0.3
+  label Time:_%
+  timer 60 fell
+
+entity again
+  when fell reset:all
+
+entity over
+  when dead load:gameover.kiln

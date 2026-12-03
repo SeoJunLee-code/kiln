@@ -1,0 +1,6 @@
+ok   check: edition=standard warnings=0
+ok   expects: every scene (6) has some
+ok   test: scenes=6 passed=6 failed=0
+ok   loads: 9 load: lines, all there
+ok   play-through: menu.kiln>level1.kiln>level2.kiln>level3.kiln>win.kiln
+ok done scenes=6 first=menu.kiln (no one has looked at the screen yet: look, or a person)
