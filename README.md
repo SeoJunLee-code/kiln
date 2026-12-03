@@ -44,7 +44,7 @@ Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, cor
 | `solve`: automatic search for a winning input, pressing the keys scripts read and buttons | Holds each key for a chosen number of ticks (`--step`); its distance estimate ignores gravity |
 | `build`: export to a static web folder; `desktop`: a single-file program that opens the game in an installed Chrome or Edge window (unsigned); MCP server and CLI | Mobile export; signed desktop installers |
 
-Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). A comparison with Godot on held-out specs is under way and has no verdict yet. No human has play-tested a game yet. See [HANDOFF.md](HANDOFF.md) (Korean) for the detailed status and known limits.
+Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). A comparison with Godot on held-out specs is under way and has no verdict yet. No human has play-tested a game yet. See [HANDOFF.md](HANDOFF.md) and [docs/STATE.md](docs/STATE.md) (Korean) for the detailed status and known limits.
 
 ## Try it
 
