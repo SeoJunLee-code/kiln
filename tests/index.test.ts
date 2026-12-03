@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { crowd } from '../bench/crowd.ts';
 import '../src/run.ts'; // the parts: nav, round, rules
 import { parseScene, serialize } from '../src/scene.ts';
@@ -12,8 +13,8 @@ import { buildIndex, hash, meets, overlap, parseInput, probe, step } from '../sr
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 
-const ex = (f: string): string => new URL(`../examples/${f}`, import.meta.url).pathname;
-const fixture = (f: string): string => new URL(`fixtures/${f}`, import.meta.url).pathname;
+const ex = (f: string): string => fileURLToPath(new URL(`../examples/${f}`, import.meta.url));
+const fixture = (f: string): string => fileURLToPath(new URL(`fixtures/${f}`, import.meta.url));
 
 /** Every trigger against every entity its target names: the `trigger:other` keys of those that touch. */
 function reference(w: World): string[] {
