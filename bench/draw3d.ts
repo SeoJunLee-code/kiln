@@ -7,6 +7,7 @@
 //   node bench/draw3d.ts --size 60       a smaller plan
 //   node bench/draw3d.ts --frames 8      fewer frames (drawing in software takes long)
 //   node bench/draw3d.ts --scene FILE    a scene of your own instead
+//   node bench/draw3d.ts --step          a tick goes by before every frame, which is drawn half way to it
 //
 // Printed per renderer, milliseconds a frame (the middle one of the frames): `build` is the view working out what to draw,
 // `render` the renderer's time on the page's thread (its own `stats.cpu`), `frame` a whole
@@ -59,7 +60,7 @@ interface Row { build: number; render: number; frame: number; stats: Record<stri
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (name: string): string | undefined => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
-  const SIZE = Number(arg('size') ?? 200), FRAMES = Number(arg('frames') ?? 60);
+  const SIZE = Number(arg('size') ?? 200), FRAMES = Number(arg('frames') ?? 60), STEP = process.argv.includes('--step');
   const file = arg('scene') ?? join(mkdtempSync(join(tmpdir(), 'kiln-draw3d-')), 'plan.kiln');
   if (!arg('scene')) writeFileSync(file, plan(SIZE));
 
@@ -82,12 +83,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         }
         if (view.name !== '${renderer}') return 'asked for ${renderer}, got ' + view.name;
         const w = kiln.world, eye = w.query('eye', 'pos')[0], stats = view.stats;
+        const sim = ${STEP} && await import('/engine/src/sim.ts');
         stats.all = ${all};
         const N = ${FRAMES};
         const build = [], render = [], frame = [];
         for (let i = -3; i < N; i++) {
+          if (sim) sim.step(w);
           const t0 = performance.now();
-          view.draw(w, eye);
+          view.draw(w, eye, sim ? 0.5 : undefined);
           const t1 = performance.now();
           // Offscreen, WebGPU draws in read; WebGL2 has drawn already.
           if (view.read) await view.read();

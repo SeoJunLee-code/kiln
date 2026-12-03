@@ -5,7 +5,7 @@ import type { Model } from './gltf.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
-import { round, tileRows } from '../src/sim.ts';
+import { ask, find, round, tileRows } from '../src/sim.ts';
 import type { Vals, World } from '../src/world.ts';
 
 export interface View3 {
@@ -103,31 +103,47 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
 
   // What a frame is drawn from, kept between frames. Tile boxes stand still: they are made once
   // and stay while nothing about a tile map changes (`laid`: what they were made from; `tiles`:
-  // how many they are). The boxes of things come after them, new every frame.
+  // how many they are). The boxes of things come after them: each thing keeps its own, and a
+  // frame writes into it only what is no longer so (`same`: nothing was, in any of them).
   const boxes: Box3[] = [];
-  let laid: unknown[] = [], tiles = 0;
+  let laid: unknown[] = [], tiles = 0, same = false;
+  // The things, asked as the simulation asks: the list and each one's components stand until
+  // something gains or loses a component.
+  const THINGS = ask('pos', 'box');
+  THINGS.also = ['pos', 'box', 'quat', 'rot', 'sprite', 'solid', 'clip', 'poly', 'round'];
   // For a frame between two ticks: the numbers a thing had at the tick before the last one seen
-  // (`a`) and at that one (`b`), by entity id (-1: the eye's own). `n`: which of the ticks seen
+  // (`a`) and at that one (`b`), by entity id (-1: the eye's own; -2 - id: a thing that has a
+  // `quat`, so that one which gains or loses it starts anew). `n`: which of the ticks seen
   // (`shot` counts them; `span`: how many ticks the last was on from the one before) they were
-  // last written at. `f`: how far along the frame is. None of this is game state: it is the view's.
-  const was = new Map<number, { n: number; a: number[]; b: number[] }>();
+  // last written at. `x`: the thing's box. `f`: how far along the frame is. None of this is game
+  // state: it is the view's.
+  interface Was { n: number; a: number[]; b: number[]; x?: Box3 }
+  const was = new Map<number, Was>();
   let shot = 0, span = 1, f = 1, seenTick = 0, seenWorld: World | undefined;
+  const forget = (r: Was, id: number): void => { if (r.n !== shot) was.delete(id); };
+  // Lists used again for every thing: its numbers now, how far each may go in a tick, where it
+  // is drawn, its size.
+  const NOW: number[] = [], FAR: (number | undefined)[] = [], OUT: number[] = [], S = [0, 0, 0], WHITE = [1, 1, 1], EYE = [90, , , , 0];
   /**
-   * `now`, or with part of a tick still to go, that far along from what `key` had the tick
-   * before. A number that went further than `far` of it in a tick did not come that way (it was
-   * put there), and what is new came from nowhere: those are drawn as they are. Of seven
-   * numbers the last four are a quaternion, which goes the short way round.
+   * Into OUT: the first `n` of NOW, or with part of a tick still to go, that far along from
+   * what `key` had the tick before. A number that went further than `far` of it in a tick did
+   * not come that way (it was put there), and what is new came from nowhere: those are drawn as
+   * they are. `turn`: which number is an angle in degrees, which goes the short way round and
+   * evenly; of seven numbers the last four are a quaternion, which goes the short way too.
    */
-  const ease = (key: number, now: number[], far: (number | undefined)[]): number[] => {
+  const ease = (key: number, n: number, far: (number | undefined)[], turn?: number): Was => {
     let r = was.get(key);
-    if (!r) was.set(key, (r = { n: shot, a: now, b: now }));
-    if (r.n !== shot) { r.a = r.n === shot - 1 ? r.b : now; r.n = shot; }
-    r.b = now;
-    const a = r.a;
-    if (f === 1 || now.some((x, i) => Math.abs(x - a[i]) > span * far[i]!)) return now;
-    const flip = a[3] * now[3] + a[4] * now[4] + a[5] * now[5] + a[6] * now[6] < 0 ? -1 : 1;
-    return now.map((x, i) => a[i] + (x * (i > 2 ? flip : 1) - a[i]) * f);
+    if (!r) was.set(key, (r = { n: shot, a: NOW.slice(0, n), b: NOW.slice(0, n) }));
+    if (r.n !== shot) { const a = r.a; r.a = r.b; r.b = a; r.n = shot; }
+    const a = r.a, b = r.b;
+    let cut = f === 1;
+    for (let i = 0; i < n; i++) { b[i] = NOW[i]; if (Math.abs(b[i] - a[i]) > span * far[i]!) cut = true; }
+    const flip = n > 5 && a[3] * b[3] + a[4] * b[4] + a[5] * b[5] + a[6] * b[6] < 0 ? -1 : 1;
+    for (let i = 0; i < n; i++) OUT[i] = cut ? b[i] : a[i] + (i === turn ? ((((b[i] - a[i]) % 360) + 540) % 360) - 180 : b[i] * (i > 2 ? flip : 1) - a[i]) * f;
+    return r;
   };
+  // A number goes into a kept list, and `same` is lost when it was not there already.
+  const put = (to: number[], at: number, v: number): void => { if (to[at] !== v) { to[at] = v; same = false; } };
   // How near walls have pulled the camera (1: not at all), and when the last frame was drawn.
   let pull = 1, then = 0;
 
@@ -138,7 +154,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const gone = world === seenWorld ? world.tick - seenTick : -1;
     if (gone < 0) was.clear();
     if (gone) {
-      for (const [id, r] of was) if (r.n !== shot) was.delete(id);
+      was.forEach(forget);
       shot++;
       span = Math.max(gone, 1);
       seenWorld = world;
@@ -146,12 +162,14 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     }
     // After several ticks at once the way from the last frame is taken as even steps, and the last of them is the one being crossed.
     f = along < 1 ? (span - 1 + along) / span : 1;
+    same = true;
 
     const maps = world.query('tiles', 'pos');
     const from = maps.flatMap((m) => { const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!; return [m, t.rows, t.size, t.depth, t.plane, t.solid, t.paint, p.x, p.y, p.z]; });
     if (from.length !== laid.length || from.some((x, i) => x !== laid[i])) {
       laid = from;
       boxes.length = 0;
+      same = false;
       for (const m of maps) {
         const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!, size = u(t.size);
         tileRows(t).forEach((row, r) => {
@@ -171,29 +189,40 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       }
       tiles = boxes.length;
     }
-    boxes.length = tiles;
 
-    // Where a thing is drawn and how it is turned (see `ease`): its place, its size, its turn.
-    // Going further in a tick than its own size and one unit more is a jump.
-    const at = (id: number): [number[], number[], number[] | undefined] => {
-      const p: Vals = world.get(id, 'pos')!, b: Vals | undefined = world.get(id, 'box'), qt: Vals | undefined = world.get(id, 'quat'), r: Vals | undefined = world.get(id, 'rot');
-      const s = [u(b?.w ?? 0), u(b?.h ?? 0), u(b?.d ?? 0)], half = (u(r?.angle ?? 0) * Math.PI) / 360, sin = Math.sin(half);
-      const v = ease(id, [u(p.x), u(p.y), u(p.z), ...(qt ? [u(qt.x), u(qt.y), u(qt.z), u(qt.w)] : [r?.axis === 'x' ? sin : 0, r?.axis === 'y' ? sin : 0, r?.axis === 'z' ? sin : 0, Math.cos(half)])], s.map((x) => 1 + x));
-      return [v.slice(0, 3), s, qt || r ? v.slice(3) : undefined];
+    // Where a thing is drawn and how it is turned (see `ease`), into OUT: its place, then its
+    // quaternion or, without one, the degrees of its `rot` and which axis that is about (a
+    // change of axis is not a turn). Its size goes into S. Going further in a tick than its own
+    // size and one unit more is a jump.
+    const at = (id: number, p: Vals, b?: Vals, qt?: Vals, r?: Vals): Was => {
+      S[0] = u(b?.w ?? 0); S[1] = u(b?.h ?? 0); S[2] = u(b?.d ?? 0);
+      NOW[0] = u(p.x); NOW[1] = u(p.y); NOW[2] = u(p.z);
+      for (let i = 0; i < 3; i++) FAR[i] = 1 + S[i];
+      if (qt) { NOW[3] = u(qt.x); NOW[4] = u(qt.y); NOW[5] = u(qt.z); NOW[6] = u(qt.w); } else { NOW[3] = u(r?.angle ?? 0); NOW[4] = 'xyz'.indexOf(r?.axis); }
+      FAR[4] = qt ? undefined : 0;
+      return ease(qt ? -2 - id : id, qt ? 7 : 5, FAR, qt ? undefined : 3);
     };
-    for (const id of world.query('pos', 'box')) {
-      const sp: Vals | undefined = world.get(id, 'sprite'), color = sp?.color ?? 'white', [p, s, q] = at(id);
-      boxes.push({
-        clip: world.get(id, 'clip'), tick: world.tick, hz: world.hz,
-        q, wall: world.has(id, 'solid'), p, s,
-        // A model keeps its own colors unless the sprite names one, which then tints it.
-        color: color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? [1, 1, 1] : rgb(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color),
-        // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
-        mesh: sp?.mesh ? wantMesh(sp.mesh) : round.mesh?.(world, id, meshAsked, renderer),
-      });
+    const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD] = THINGS.cols;
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i], r = at(id, P[i]!, B[i], Q[i], R[i]), sp = SP[i], color = sp?.color ?? 'white', wall = !!SO[i], clip = CL[i];
+      let x = r.x;
+      if (!x) { x = r.x = { p: [], s: [], color: WHITE }; same = false; }
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, S[k]); }
+      if (Q[i] || R[i]) {
+        const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
+        for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);
+      } else if (x.q) { x.q = undefined; same = false; }
+      // A model keeps its own colors unless the sprite names one, which then tints it.
+      const c = color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? WHITE : rgb(color === 'white' ? (wall ? '#59616e' : '#d7dbe2') : color);
+      // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
+      const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
+      if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
+      x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
+      boxes[tiles + i] = x;
     }
+    if (boxes.length !== tiles + ids.length) { boxes.length = tiles + ids.length; same = false; }
     // The middle of an entity as it is drawn: of its box, or its pos when it has none.
-    const mid = (id: number): number[] => { const [p, s] = at(id); return p.map((x, i) => x + s[i] / 2); };
+    const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
       const l: Vals = world.get(id, 'light')!;
@@ -202,7 +231,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // The eye's turn and offset go from tick to tick as things do. More than a quarter turn in
     // a tick, or the eye on another entity, is a cut. (A script may have added the eye without the newer fields.)
-    const [turn, ex, ey, ez] = ease(-1, [u(e.turn) || 0, u(e.x), u(e.y), u(e.z), eyeId], [90, , , , 0]);
+    NOW[0] = u(e.turn) || 0; NOW[1] = u(e.x); NOW[2] = u(e.y); NOW[3] = u(e.z); NOW[4] = eyeId;
+    ease(-1, 5, EYE);
+    const [turn, ex, ey, ez] = OUT;
     // The offset, swung about the upright axis by `turn` and, with `drag`, by the pointer or a
     // stick. What was swung while `drag` was off is forgotten, so that turning it on later does
     // not jump. The keys go by where the view stands at the tick itself.
@@ -228,7 +259,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const now = performance.now();
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
-    renderer.draw(boxes, [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], target, e.fov, lamps, sky ? [...rgb(sky.color), u(sky.light)] : [0.078, 0.086, 0.102, 1]);
+    renderer.draw(boxes, [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], target, e.fov, lamps, sky ? [...rgb(sky.color), u(sky.light)] : [0.078, 0.086, 0.102, 1], same);
   };
 
   return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, /*/play*/read: renderer.read?.bind(renderer) };

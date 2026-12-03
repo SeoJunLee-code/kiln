@@ -319,11 +319,12 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // The meshes a frame draws, in the order its boxes first ask for them. The list and each
   // mesh's own lists are used again every frame.
   const order: Mesh[] = [];
-  let frameNo = 0, at = 0;
+  // `fresh`: the instances in the buffer are of the boxes as they are now.
+  let frameNo = 0, at = 0, fresh = false;
   /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
   // The GPU's clock, made when it is first asked for (`stats.time`): a query at each end of the
   // frame's passes and the buffer they are read back through, one reading at a time.
-  let clock: any, reading = false;/*/play*/
+  let clock: any, reading = false, all: boolean | undefined;/*/play*/
 
   // Match the canvas and the multisampled targets to the size the page shows the canvas at.
   // This has to happen before the canvas is asked for its texture, which takes the canvas's size.
@@ -352,40 +353,48 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // Draw one frame into `into`, a texture of the canvas's size and format.
   const render = (boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], into: any): void => {
     /*play*/const began = performance.now();
-    stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
+    stats.bytes = 0;/*/play*/
     const w = canvas.width, h = canvas.height;
     const [e, sun, light, vp] = frameOf(eye, target, fovDeg, w / h, true);
-    const view = planes(vp), lit = planes(light);
 
     // Instances, grouped so that each mesh is one draw call. A box out of view is left out of
     // the picture, and one outside the sun's box as well out of the shadow map too (out of view
     // it can still throw a shadow into it). Meshes are drawn in the order the boxes ask for
     // them, whatever is left out, so the picture is the one all of them would give.
-    order.length = 0;
-    frameNo++;
-    let total = 0;
-    for (const b of boxes) {
-      const v = /*play*/stats.all || /*/play*/seen(view, b), s = v || seen(lit, b);
-      for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!)) || (b.mesh && meshes.get(b.mesh)) || box) {
-        if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
-        if (s) { (v ? mesh.seen : mesh.dark).push(b); total++; }/*play*/ else stats.culled++;/*/play*/
+    // They stand as they are in the buffer while the boxes do and what the camera and the sun
+    // take in does (the two matrices of the frame before are still in `frame`).
+    if (!fresh || /*play*/all !== stats.all || /*/play*/vp.some((x, i) => x !== frame[i]) || light.some((x, i) => x !== frame[16 + i])) {
+      fresh = true;
+      /*play*/all = stats.all;
+      stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
+      const view = planes(vp), lit = planes(light);
+      order.length = 0;
+      frameNo++;
+      let total = 0;
+      for (const b of boxes) {
+        const v = /*play*/stats.all || /*/play*/seen(view, b), s = v || seen(lit, b);
+        for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!)) || (b.mesh && meshes.get(b.mesh)) || box) {
+          if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
+          if (s) { (v ? mesh.seen : mesh.dark).push(b); total++; }/*play*/ else stats.culled++;/*/play*/
+        }
       }
+      for (const poses of moving.values()) poses.sweep();
+      if (total * INSTANCE_FLOATS > instances.length) {
+        instances = new Float32Array(Math.max(total, instances.length / INSTANCE_FLOATS * 2) * INSTANCE_FLOATS);
+        instanceBuffer.destroy();
+        instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
+      }
+      at = 0;
+      for (const mesh of order) {
+        mesh.first = at / INSTANCE_FLOATS;
+        mesh.seen.forEach(put);
+        mesh.dark.forEach(put);
+        /*play*/stats.drawn += mesh.seen.length;
+        stats.shadow += mesh.dark.length;/*/play*/
+      }
+      device.queue.writeBuffer(instanceBuffer, 0, instances, 0, at);
+      /*play*/stats.bytes = at * 4;/*/play*/
     }
-    for (const poses of moving.values()) poses.sweep();
-    if (total * INSTANCE_FLOATS > instances.length) {
-      instances = new Float32Array(Math.max(total, instances.length / INSTANCE_FLOATS * 2) * INSTANCE_FLOATS);
-      instanceBuffer.destroy();
-      instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
-    }
-    at = 0;
-    for (const mesh of order) {
-      mesh.first = at / INSTANCE_FLOATS;
-      mesh.seen.forEach(put);
-      mesh.dark.forEach(put);
-      /*play*/stats.drawn += mesh.seen.length;
-      stats.shadow += mesh.dark.length;/*/play*/
-    }
-    device.queue.writeBuffer(instanceBuffer, 0, instances, 0, at);
 
     frame.set(vp, 0);
     frame.set(light, 16);
@@ -444,7 +453,6 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         reading = false;
       });
     }
-    stats.bytes = at * 4;
     stats.cpu = performance.now() - began;/*/play*/
   };
 
@@ -455,6 +463,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     addMesh(name, obj) {
       const data = parseObj(obj);
       if (data.length) meshes.set(name, [upload(withUv(data), PLAIN)]);
+      fresh = false;
     },
     async addModel(name: string, model: Model) {
       // Each image becomes a texture per color space it is used in: color and glow are sRGB, the rest are plain numbers.
@@ -487,15 +496,18 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       const parts = model.parts.filter((p) => p.data.length).map((p) => upload(p.data, materials[p.material]));
       if (!parts.length) return;
       meshes.set(name, parts);
+      fresh = false;
       if (model.clips.length) moving.set(name, model.poses(
         () => parts.map((p) => upload(new Float32Array(p.count * 8), p.material)),
         (into, data) => into.forEach((mesh, i) => device.queue.writeBuffer(mesh.buffer, 0, data[i])),
       ));
     },
-    draw(...all) {
-      last = all;
+    draw(boxes, eye, target, fovDeg, lamps, sky, same) {
+      last = [boxes, eye, target, fovDeg, lamps, sky];
+      // Boxes that are no longer as they were need their instances made again, by whichever frame is drawn next.
+      if (!same) fresh = false;
       sized();
-      if (context) render(...all, context.getCurrentTexture());
+      if (context) render(...last, context.getCurrentTexture());
     },
     // The canvas cannot be read back reliably: with software rendering on Linux it comes
     // back blank. So the last frame is drawn again into a texture and copied out of that.

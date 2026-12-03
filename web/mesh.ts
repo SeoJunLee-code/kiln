@@ -149,24 +149,23 @@ export function boxMatrix(out: Float32Array, at: number, b: Box3): void {
     out[at + 12] = b.p[0]; out[at + 13] = -b.p[1]; out[at + 14] = b.p[2];
     return;
   }
-  const l = Math.hypot(...b.q) || 1, x = b.q[0] / l, y = b.q[1] / l, z = b.q[2] / l, w = b.q[3] / l;
-  const c = [
-    [(1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx],
-    [2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy],
-    [2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz],
-  ];
+  const l = Math.hypot(b.q[0], b.q[1], b.q[2], b.q[3]) || 1, x = b.q[0] / l, y = b.q[1] / l, z = b.q[2] / l, w = b.q[3] / l;
+  C[0] = (1 - 2 * (y * y + z * z)) * sx; C[1] = 2 * (x * y + z * w) * sx; C[2] = 2 * (x * z - y * w) * sx;
+  C[3] = 2 * (x * y - z * w) * sy; C[4] = (1 - 2 * (x * x + z * z)) * sy; C[5] = 2 * (y * z + x * w) * sy;
+  C[6] = 2 * (x * z + y * w) * sz; C[7] = 2 * (y * z - x * w) * sz; C[8] = (1 - 2 * (x * x + y * y)) * sz;
   for (let i = 0; i < 3; i++) {
-    out[at + i * 4] = c[i][0]; out[at + i * 4 + 1] = -c[i][1]; out[at + i * 4 + 2] = c[i][2];
+    out[at + i * 4] = C[i * 3]; out[at + i * 4 + 1] = -C[i * 3 + 1]; out[at + i * 4 + 2] = C[i * 3 + 2];
+    // The cube's centre (0.5, 0.5, 0.5) has to land on the box's centre.
+    out[at + 12 + i] = (b.p[i] + b.s[i] / 2 - (C[i] + C[3 + i] + C[6 + i]) / 2) * (i === 1 ? -1 : 1);
   }
-  // The cube's centre (0.5, 0.5, 0.5) has to land on the box's centre.
-  const t = [0, 1, 2].map((r) => b.p[r] + b.s[r] / 2 - (c[0][r] + c[1][r] + c[2][r]) / 2);
-  out[at + 12] = t[0]; out[at + 13] = -t[1]; out[at + 14] = t[2];
 }
+// The three columns of a turned box, used again for every box.
+const C: number[] = [];
 export interface Renderer3 {
   /** Which backend draws: 'webgl2' or 'webgpu'. */
   name: string;
-  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule). */
-  draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[]): void;
+  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule). `same`: the boxes are, one for one, as they were at the draw before. */
+  draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], same?: boolean): void;
   /** Register OBJ text under a name; boxes that ask for it are drawn as that mesh, fitted to their box. */
   addMesh(name: string, obj: string): void;
   /** Register a glTF model under a name, like addMesh. Resolves when its textures are ready. Only WebGPU has it. */

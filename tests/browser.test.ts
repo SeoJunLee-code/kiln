@@ -445,7 +445,7 @@ test('browser: rotation changes what is drawn, in 2D and by WebGPU', { skip }, a
       const shots = await player.page.eval<{ renderer: string; turned: string; flat: string }>(`(async () => {
         kiln.runTo(100);
         const first = await kiln.shot();
-        for (const c of ['rot', 'quat']) for (const id of kiln.world.query(c)) kiln.world.comps.get(c).delete(id);
+        for (const c of ['rot', 'quat']) for (const id of kiln.world.query(c)) kiln.world.drop(id, c);
         return { renderer: first.renderer, turned: first.png, flat: (await kiln.shot()).png };
       })()`);
       if (shots.renderer !== renderer) continue; // no WebGPU in this browser
@@ -491,7 +491,7 @@ test('browser: clip poses a model by the tick: it moves, comes round, and the sa
       const b = (await kiln.shot()).png;
       kiln.runTo(315);
       const again = (await kiln.shot()).png;
-      for (const id of kiln.world.query('clip')) kiln.world.comps.get('clip').delete(id);
+      for (const id of kiln.world.query('clip')) kiln.world.drop(id, 'clip');
       return { renderer: a.renderer, a: a.png, b, again, still: (await kiln.shot()).png };
     })()`);
     if (shots.renderer !== 'webgpu') return; // no WebGPU in this browser
