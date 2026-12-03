@@ -235,7 +235,7 @@ test('guide: the core and its topics cover every component and command, and each
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view levels rules ui audio script recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view 3d levels rules ui audio script recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
@@ -453,6 +453,32 @@ test('check: warns about parts of a scene that load but silently do nothing', as
   const none = await command('check', { scene: 'entity a\n  pos 0 0\n' });
   assert.match(none.text, /^W K300 .*no expect lines/m);
   assert.match(none.text, /warnings=1$/m);
+});
+
+test('check: face and sky that would do nothing are warned of (K341)', async () => {
+  const floor = 'entity floor\n  pos 0 0 0\n  box 10 1 10\n  solid\n', hero = 'entity hero\n  pos 0 -1 0\n  box 1 1 1\n';
+  const k341 = async (scene: string): Promise<string[]> => (await command('check', { scene: floor + scene })).text.split('\n').filter((l) => l.startsWith('W K341'));
+  const face = /^W K341 scene 'face' on 'hero' does nothing: it turns the rot \(axis=y\) and sets the clip of something that has vel/;
+  assert.match((await k341(`${hero}  rot 0 axis=y\n  face\n  eye 0 -8 9\n`)).join('\n'), face, 'no vel');
+  assert.match((await k341(`${hero}  vel\n  rot 0\n  face\n  eye 0 -8 9\n`)).join('\n'), face, 'rot about z and no clip');
+  assert.deepEqual(await k341(`${hero}  vel\n  rot 0 axis=y\n  face\n  eye 0 -8 9\n`), []);
+  assert.deepEqual(await k341(`${hero}  vel\n  face\n  clip idle\n  eye 0 -8 9\n`), [], 'a clip alone is something to set');
+  assert.deepEqual(await k341('entity dusk\n  sky #0b1230 light=0.3\n'), ["W K341 scene 'sky' on 'dusk' does nothing: only the 3D view has one, and nothing has 'eye'"]);
+  assert.deepEqual(await k341(`entity dusk\n  sky #0b1230 light=0.3\n${hero}  eye 0 -8 9\n`), []);
+});
+
+test('guide 3d: the view, lamps, sky and a third-person character, with an example that checks', async () => {
+  const core = (await command('guide', {})).text;
+  assert.match(core, /^3d: quat eye light sky clip face {2}-- /m);
+  assert.match(core, /^prefab NAME .*tiles spawn or an entity's like NAME$/m);
+  const t = (await command('guide', { topic: '3d' })).text;
+  for (const said of [/\beye\b/, /sky #0b1230 light=0\.3/, /^ {2}face$/m, /^ {2}clip idle$/m, /mesh=hero\.glb/, /K341/]) assert.match(t, said);
+  assert.doesNotMatch((await command('guide', { topic: 'view' })).text, /needs an entity with eye/, 'the 3D sentences moved out of view');
+  // The character in the topic is a scene that checks clean (but for having no expect).
+  const example = t.slice(t.indexOf('entity hero'), t.indexOf('face turns'));
+  const r = await command('check', { scene: `world gravity=0,30\n${example}entity floor\n  pos -5 0 -5\n  box 10 1 10\n  solid\nexpect at 1 hero.pos.y < 0\n` });
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /warnings=0$/m, r.text);
 });
 
 test('check: every example is free of warnings, and a missing asset is noticed', async () => {
