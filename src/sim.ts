@@ -51,8 +51,11 @@ export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, c
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
-/** The box solids that moved this tick: pos, box, vel, one after another. */
-const DRIFTS: Comp[] = [];
+/**
+ * The solids with a box that moved this tick, as lists in step: pos, box (none for one with
+ * an outline: round.ts pushes with those) and id of each, and how far it went on x, y and z.
+ */
+const DP: Comp[] = [], DB: (Comp | undefined)[] = [], DID: number[] = [], WENT: number[] = [];
 BODY.also = ['vel'];
 MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
@@ -136,6 +139,8 @@ export const round: {
   slide?: (id: number, cur: number[], size: number[], a: number, to: number, free: number) => number;
   /** What stands on solid `o` goes round with it as its `rot` spins (`poly turned`): added to the move `d` of `id`, up and down gone at once (`cur`). */
   carry?: (o: number, id: number, cur: number[], size: number[], d: number[], k: number) => void;
+  /** Solid `o` at `p`, which has an outline and went `went[at..at+2]` this tick, puts `id` ahead of it unless that (`body`) rides it: as step does for a box. */
+  shove?: (id: number, cur: number[], size: number[], o: number, p: Comp, went: number[], at: number, body: Comp | undefined) => void;
   /** Makes `r`, the box of solid `id` in the index, the box its outline fills when it stands turned. */
   grow?: (w: World, id: number, r: Block) => void;
   /** 3D view: the mesh of the outline of `id`, by name; handed to the renderer when `asked` does not have it yet. */
@@ -572,10 +577,10 @@ export function step(w: World, script?: InputScript): void {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
     const p = w.get(id, 'pos')!, v = w.get(id, 'vel')!, b = w.get(id, 'box');
-    for (let a = 0; a < 3; a++) if (v[P[a]]) p[P[a]] = ((p[P[a]] as number) + tickShare(v[P[a]] as number, k, w.hz)) | 0;
+    for (let a = 0; a < 3; a++) p[P[a]] = ((p[P[a]] as number) + (WENT[3 * drifts + a] = v[P[a]] ? tickShare(v[P[a]] as number, k, w.hz) : 0)) | 0;
     // The fastest that anything sinks (a second's worth: further than any of them went this tick).
     sink = Math.max(sink, v.y as number);
-    if (b &&!w.has(id, 'poly') && !w.has(id, 'round')) { DRIFTS[drifts++] = p; DRIFTS[drifts++] = b; DRIFTS[drifts++] = v; }
+    if (b) { DP[drifts] = p; DB[drifts] = w.has(id, 'poly') || w.has(id, 'round') ? undefined : b; DID[drifts++] = id; }
   }
   const index = solidIndex(w, find(w, SOLID));
   const maps = find(w, MAPS);
@@ -628,10 +633,11 @@ export function step(w: World, script?: InputScript): void {
       if (shaped && pid !== undefined) round.carry!(pid, id, cur, size, d, k);
     }
     // What a moving solid came into this tick goes ahead of it, as far as there is room.
-    for (let m = 0; m < drifts; m += 3) {
-      const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+    for (let m = 0; m < drifts; m++) {
+      const sp = DP[m], sb = DB[m];
+      if (!sb) { round.shove!(id, cur, size, DID[m], sp, WENT, 3 * m, body); continue; }
       for (let a = 0; a < 3; a++) {
-        const by = sv[P[a]] ? tickShare(sv[P[a]] as number, k, w.hz) : 0, way = Math.sign(by), from = sp[P[a]] as number;
+        const by = WENT[3 * m + a], way = Math.sign(by), from = sp[P[a]] as number;
         const deep = way > 0 ? from + (sb[S[a]] as number) - cur[a] : cur[a] + size[a] - from;
         if (!way || deep <= 0 || deep > way * by) continue;
         let in3 = true;
