@@ -1,0 +1,111 @@
+# Thrust runner. Space (a) rises, Enter starts, P (b) pauses. All logic in runner.ts.
+world hz=60 gravity=0,0
+use ./runner.ts
+
+expect at 1 game.game.mode == 0
+expect at 60 game.game.mode == 1
+expect at 60 game.game.scroll > 0
+expect at 700 game.game.mode == 2
+
+entity cam
+  pos 11.5 5.5
+  box 1 1
+  camera 24 12
+
+entity bg
+  pos 0 0
+  box 24 12
+  sprite color=#2a3b6e
+
+entity game
+  game
+
+entity ceil
+  pos 0 0
+  box 24 1
+  sprite color=#101018
+
+entity floor
+  pos 0 11
+  box 24 1
+  sprite color=#101018
+
+entity ob0
+  pos 30 1
+  box 1.5 3
+  sprite color=#e0a030
+entity ob1
+  pos 30 1
+  box 1.5 3
+  sprite color=#e0a030
+entity ob2
+  pos 30 1
+  box 1.5 3
+  sprite color=#e0a030
+entity ob3
+  pos 30 1
+  box 1.5 3
+  sprite color=#e0a030
+entity ob4
+  pos 30 1
+  box 1.5 3
+  sprite color=#e0a030
+entity ob5
+  pos 30 1
+  box 1.5 3
+  sprite color=#e0a030
+
+entity co0
+  pos 30 5
+  box 0.6 0.6
+  sprite color=gold
+entity co1
+  pos 30 5
+  box 0.6 0.6
+  sprite color=gold
+entity co2
+  pos 30 5
+  box 0.6 0.6
+  sprite color=gold
+entity co3
+  pos 30 5
+  box 0.6 0.6
+  sprite color=gold
+entity co4
+  pos 30 5
+  box 0.6 0.6
+  sprite color=gold
+entity co5
+  pos 30 5
+  box 0.6 0.6
+  sprite color=gold
+
+entity player
+  pos 3 10.2
+  box 0.8 0.8
+  sprite color=#40e0ff
+
+entity hud
+  pin top-left 0.3 0.3
+  label _
+entity hudc
+  pin top-right -0.3 0.3
+  label _
+entity m1
+  pin center 0 -2.5
+  label _
+entity m2
+  pin center 0 -1.2
+  label _
+entity m3
+  pin center 0 0
+  label _
+entity m4
+  pin center 0 1.2
+  label _
+entity m5
+  pin center 0 2.4
+  label _
+entity m6
+  pin center 0 3.8
+  label _

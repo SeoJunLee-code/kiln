@@ -1,0 +1,85 @@
+world hz=60
+use ./runner.ts
+
+entity bg
+  pos 0 0
+  box 32 18
+  sprite color=#1b2a49
+
+entity ceiling
+  pos 0 0
+  box 32 2
+  sprite color=#222
+
+entity floor
+  pos 0 16
+  box 32 2
+  sprite color=#222
+
+entity player
+  pos 4 15
+  box 1 1
+  sprite glyph=@ color=cyan
+
+entity cam
+  pos 15.5 8.5
+  box 1 1
+  camera 32 18
+  sprite color=transparent
+
+expect at 0 game.game.st == 0
+expect at 100 game.game.st == 1
+expect at 100 player.pos.y == 15
+expect at 700 game.game.st == 2
+expect at 700 game.game.best > 0
+
+entity game
+  game
+
+entity hud_dist
+  pin top-left 0.3 0.3
+  label _
+
+entity hud_coins
+  pin top-right -0.3 0.3
+  label _
+
+entity title
+  pin center 0 -2
+  label _
+
+entity title_best
+  pin center 0 0
+  label _
+
+entity title_enter
+  pin center 0 2
+  label _
+
+entity p_over
+  pin center 0 -3
+  label _
+
+entity p_dist
+  pin center 0 -1.5
+  label _
+
+entity p_coins
+  pin center 0 0
+  label _
+
+entity p_best
+  pin center 0 1.5
+  label _
+
+entity p_new
+  pin center 0 3
+  label _
+
+entity p_enter
+  pin center 0 4.5
+  label _
+
+entity paused
+  pin center 0 0
+  label _

@@ -33,6 +33,14 @@ development specs now.
 - **Run and judged on the owner's machine**, not here: the runs need the headless agent
   program and the Godot executable, and passing is judged by a person on the screen.
 
+## Runs so far
+
+- **2026-12-03, Kiln, S1, S2, S4**: three runs each on `e821abe`
+  ([`../MEASURE-2026-12-03.md`](../MEASURE-2026-12-03.md), games in
+  [`../runs-2026-12-03/`](../runs-2026-12-03)). The Godot setups of the same three are still
+  to run, on the owner's machine; until then the three stay held out for them, and a session
+  working on the engine still does not read them.
+
 ## What weakens the seal, said plainly
 
 - The plan asked for the text to be kept outside the repository with only the hashes

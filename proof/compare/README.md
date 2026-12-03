@@ -18,6 +18,7 @@ specs.
 | [`RESULT-H1.md`](RESULT-H1.md) | H1 run the same way. All nine ended by themselves; the three price ranges overlap ($0.80 to $1.29), and the Kiln runs were heavily exposed to the script fault. Verdict pending the screen checks |
 | [`BASELINE.md`](BASELINE.md) | Development measurement, not counted: H3 and H1 three times each on Kiln at `5b3dbec`. Price median $0.73 (H3) and $0.85 (H1), turns about half of before |
 | [`REMEASURE.md`](REMEASURE.md) | The same again at `5ea82de`, after `solve` reads the level: every range overlaps the baseline (H3 median $0.56, H1 $0.87), `E K132` no longer occurs, and two runs lost time inside `solve` |
+| [`MEASURE-2026-12-03.md`](MEASURE-2026-12-03.md), [`runs-2026-12-03/`](runs-2026-12-03) | The Kiln half of the first sealed set: S1, S2, S4 three times each at `e821abe`, all nine pass `done` (medians $0.28, $1.48, $0.34). Godot not run, nothing judged. And H3 without its recipe: $0.33–0.36, so most of the 2026-12-02 drop is not the recipe |
 | [`h1-sounds/`](h1-sounds) | The five sound files both engines are given for H1 (`node scripts/h1sounds.ts` makes them) |
 | [`h2-start/`](h2-start), [`H2-PLANTED.md`](H2-PLANTED.md) | The two starting games of H2 with the three defects in them, and where the defects are. No agent is given the second |
 

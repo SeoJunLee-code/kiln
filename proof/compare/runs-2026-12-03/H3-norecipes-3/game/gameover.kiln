@@ -1,0 +1,10 @@
+expect at 1 title.label.text == Game_over
+entity title
+  pin center 0 -2
+  label Game_over
+entity go
+  pin center 0 1
+  box 8 1.5
+  sprite color=maroon
+  label Press_Enter
+  button back load:menu.kiln key=enter

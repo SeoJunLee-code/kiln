@@ -1,0 +1,15 @@
+# Title screen: Enter starts a race.
+world hz=60 gravity=0,0
+
+entity name
+  pin center 0 -2
+  label Lap_Race
+
+entity start
+  pin center 0 1
+  box 8 1.4
+  sprite color=teal
+  label Press_Enter
+  button start load:race.kiln key=enter
+
+expect event start by 30

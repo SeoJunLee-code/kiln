@@ -1,0 +1,13 @@
+world hz=60
+expect event begin by 100
+entity name
+  pin center 0 -1.5
+  label LAP_RACE color=gold
+entity sub
+  pin center 0 0.5
+  label Press_Enter color=white
+entity go
+  pin bottom 0 -1
+  box 10 1.2
+  label Arrow_keys_drive color=gray
+  button begin load:race.kiln key=enter

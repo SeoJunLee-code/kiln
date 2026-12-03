@@ -1,0 +1,18 @@
+entity msg
+  pin center 0 -2
+  label You_win gold
+
+entity score
+  pin center 0 0
+  label Final_score:_%
+  tally coin
+  keep tally
+
+entity back
+  pin center 0 2
+  box 6 1.2
+  sprite color=teal
+  label Press_Enter
+  button back load:menu.kiln key=enter
+
+expect event back by 30

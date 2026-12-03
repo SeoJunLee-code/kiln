@@ -6,7 +6,7 @@
 //   node scripts/agentrun.ts --contract C.json [--dry]
 //   node scripts/agentrun.ts --spec SPEC.md --out RUNS [--models sonnet:medium,opus:medium]
 //        [--route auto] [--repeat 3] [--parallel 2] [--budget 8] [--timeout 3600]
-//        [--engine DIR] [--claude PATH] [--tool-clock SECONDS] [--dry]
+//        [--engine DIR] [--name NAME] [--claude PATH] [--tool-clock SECONDS] [--dry]
 //
 // Escalation: the models are tried in order on the same folder. A step that leaves the game
 // failing `done` hands it to the next model with the done lines and nothing else of the
@@ -178,6 +178,7 @@ export async function main(argvIn: string[], log: (s: string) => void = console.
     ...fromFile,
     spec: flag('--spec') ?? fromFile.spec ?? '',
     out: flag('--out') ?? fromFile.out ?? '',
+    name: flag('--name') ?? fromFile.name,
     models: flag('--models') ? ladder(flag('--models')!) : typeof fromFile.models === 'string' ? ladder(fromFile.models) : fromFile.models ?? ladder('sonnet:medium'),
     route: (flag('--route') as Contract['route']) ?? fromFile.route ?? 'first',
     repeat: Number(flag('--repeat') ?? fromFile.repeat ?? 1),

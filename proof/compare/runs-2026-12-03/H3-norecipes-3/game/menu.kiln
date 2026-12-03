@@ -1,0 +1,10 @@
+expect event start by 60
+entity title
+  pin center 0 -2
+  label Rolling_Ball
+entity go
+  pin center 0 1
+  box 8 1.5
+  sprite color=teal
+  label Press_Enter
+  button start load:level1.kiln key=enter
