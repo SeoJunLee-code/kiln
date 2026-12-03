@@ -8,9 +8,12 @@ export const fmtDiag = (d: Diag): string =>
 
 export class KilnFail extends Error {
   diags: Diag[];
-  constructor(diags: Diag[]) {
+  /** From parseScene: what could be read all the same, so that the rest can be checked too. */
+  scene?: Scene;
+  constructor(diags: Diag[], scene?: Scene) {
     super(diags.map(fmtDiag).join('\n'));
     this.diags = diags;
+    this.scene = scene;
   }
 }
 
@@ -69,8 +72,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
     if (!told.has(k)) { told.add(k); diags.push({ code, file, line, msg, hint }); }
   };
   let cur = -1;
-  // Prefabs: named component lists, instantiated by a tile map's `spawn` table.
+  // Prefabs: named component lists, instantiated by a tile map's `spawn` table or an entity's `like`.
   const prefabs = new Map<string, { tok: string[]; line: number }[]>();
+  const likes: [id: number, name: string, line: number][] = [];
   let curPrefab: string | null = null;
   // The tiles component whose rows are being read, and where each one was declared.
   let rowsOf: Comp | null = null;
@@ -149,12 +153,14 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }
 
     if (curPrefab) {
-      if (tok[0] === 'pos') return err('K109', line, `a prefab cannot have 'pos'`, 'the tile cell that spawns it gives the position');
+      if (tok[0] === 'pos' || tok[0] === 'like') return err('K109', line, `a prefab cannot have '${tok[0]}'`, 'the tile cell that spawns it, or the entity that is like it, gives the position');
       prefabs.get(curPrefab)!.push({ tok, line });
       return;
     }
     if (cur < 0) return err('K106', line, `component '${tok[0]}' is not under an entity`);
-    addComp(cur, tok, line);
+    if (tok[0] !== 'like') return addComp(cur, tok, line);
+    if (tok.length !== 2) return err('K100', line, `expected 'like PREFAB'`);
+    likes.push([cur, tok[1], line]);
   });
 
   function addComp(id: number, tok: string[], line: number): void {
@@ -187,8 +193,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
       if (fd.def === undefined) { if (!bad) err('K105', line, `'${def.name}' is missing '${fd.name}'`, `usage: ${sig(def)}`); bad = true; }
       else data[fd.name] = fd.def;
     }
-    if (def.name === 'tiles' && !bad && data.plane !== 'xy' && data.plane !== 'xz') {
-      err('K104', line, `tiles plane must be xy or xz, got '${data.plane}'`);
+    if (['tiles', 'ctrl', 'drive'].includes(def.name) && !bad && data.plane !== 'xy' && data.plane !== 'xz') {
+      err('K104', line, `${def.name} plane must be xy or xz, got '${data.plane}'`);
       bad = true;
     }
     if (def.name === 'tiles' && !bad && data.paint) {
@@ -242,6 +248,12 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }
   }
 
+  // An entity takes from a prefab what it did not write itself, wherever in the file the prefab is.
+  for (const [id, name, line] of likes) {
+    const from = prefabs.get(name);
+    if (!from) err('K110', line, `unknown prefab '${name}'`, suggest(name, prefabs.keys()) ?? `define it with a top-level 'prefab ${name}' block`);
+    else for (const l of from) if (!world.has(id, l.tok[0])) addComp(id, l.tok, l.line);
+  }
   for (const [mapId, t, line] of tileLines) {
     if (!t.rows) { err('K105', line, `'tiles' has no rows`, 'put the rows under it, each indented 4 spaces'); continue; }
     if (!t.spawn) continue;
@@ -289,7 +301,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }).join('')).join('\n');
     t.spawn = '';
   }
-  if (diags.length) throw new KilnFail(diags);
+  if (diags.length) throw new KilnFail(diags, { world, expects, uses, at });
   return { world, expects, uses, at };
 }
 

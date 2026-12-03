@@ -1,0 +1,18 @@
+# A wall that paces right (x 2..8) comes into the hero standing on the floor: it pushes him
+# along ahead of it, on the floor (not up onto its top).
+world hz=60 gravity=0,30
+entity floor
+  pos 0 10 0
+  box 20 1
+  solid
+entity wall
+  pos 2 8
+  box 1 2
+  vel
+  solid
+  pace x 2 8 2
+entity hero
+  pos 5 9
+  box 0.8 1
+  vel
+  body

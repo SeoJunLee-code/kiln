@@ -48,10 +48,13 @@ const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];
  */
 interface Ask { comps: string[]; out: number[]; world?: World; version: number; also?: string[]; cols: (Comp | undefined)[][] }
 export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, cols: [] });
-const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel');
+const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
+const DRIFT = ask('solid', 'pos', 'vel');
+/** The box solids that moved this tick: pos, box, vel, one after another. */
+const DRIFTS: Comp[] = [];
 BODY.also = ['vel'];
-MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction'];
+MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
 export const TIMER = ask('timer'), WHEN = ask('when');
 
@@ -368,16 +371,28 @@ export function spinQuat(q: Comp, tx: number, ty: number, tz: number): void {
 const held = (w: World, action: string, player: number): number => (w.on(action, player) ? 1 : 0);
 const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as string | undefined) ?? '';
 
-/** Where a mover going `way` along axis `a` has to stop for `r`, if that is before `to`. */
-const stopped = (to: number, way: number, size: number, a: number, r: Block): number =>
-  way > 0 ? Math.min(to, r[a] - size) : Math.max(to, r[a] + r[a + 3]);
+/**
+ * Where a mover at `cur` going `way` along axis `a` has to stop for `r`, if that is before `to`.
+ * One it is already inside (a lift that came up under it, a door that shut on it) stops it only
+ * along the axis it is least far in on, and only from going further in: there it is put back at
+ * that face. Any other way it is free to go.
+ */
+export function stopped(to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
+  const from = cur[a], at = way > 0 ? r[a] - size[a] : r[a] + r[a + 3], deep = way > 0 ? from - at : at - from;
+  if (deep <= 0) return way > 0 ? Math.min(to, at) : Math.max(to, at);
+  // Its middle is past the other's: it is on its way out.
+  if ((2 * (from - r[a]) + size[a] - r[a + 3]) * way >= 0) return to;
+  // An axis on which the two fill the same span (z, in 2D) says nothing.
+  for (let b = 0; b < 3; b++) if (b !== a && (cur[b] !== r[b] || size[b] !== r[b + 3]) && Math.min(cur[b] + size[b] - r[b], r[b] + r[b + 3] - cur[b]) < deep) return to;
+  return at;
+}
 
 // Whether the scene has outlines that are not boxes: most have none and pay nothing for them.
 let shaped = false;
 
 /** `stopped`, by the outlines the two have: the mover `id` going `way` along `a`, and `r` in its way. */
 const halt = (id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number =>
-  shaped ? round.stop!(id, to, way, cur, size, a, r) : stopped(to, way, size[a], a, r);
+  shaped ? round.stop!(id, to, way, cur, size, a, r) : stopped(to, way, cur, size, a, r);
 
 /** Of `hits`, the entity a fall from `cur` towards `far` comes to rest on at `to` (the lowest id if several), or -1. */
 function onto(id: number, cur: number[], size: number[], far: number, to: number, hits: Block[]): number {
@@ -397,7 +412,7 @@ export const now = {} as { w: World; index: SolidIndex; maps: number[] };
 export function reach(id: number, cur: number[], size: number[], on: number, to: number, way: number, boxed?: boolean): number {
   swept(cur, size, on, to, SHOVE_LO, SHOVE_HI);
   const hits = blockers(now.w, id, now.index, now.maps, SHOVE_LO, SHOVE_HI, SHOVE_HITS);
-  for (let n = 0; n < hits.length; n++) to = boxed ? stopped(to, way, size[on], on, hits[n]) : halt(id, to, way, cur, size, on, hits[n]);
+  for (let n = 0; n < hits.length; n++) to = boxed ? stopped(to, way, cur, size, on, hits[n]) : halt(id, to, way, cur, size, on, hits[n]);
   return to;
 }
 
@@ -500,14 +515,17 @@ export function step(w: World, script?: InputScript): void {
     const id = ids[n];
     const c = w.get(id, 'ctrl')!, v = w.get(id, 'vel')!;
     const speed = c.speed as number, jump = c.jump as number, p = c.player as number;
-    v.x = (held(w, 'right', p) - held(w, 'left', p)) * speed;
+    const x = held(w, 'right', p) - held(w, 'left', p), o = held(w, 'down', p) - held(w, 'up', p);
+    // Along both axes of the ground at once it still goes at `speed`, not at the diagonal of two speeds.
+    const walk = x && o && (c.plane === 'xz' || !(jump > 0 || (w.gy && w.has(id, 'body')))) ? mul(speed, 46341) : speed;
+    v.x = x * walk;
     if (c.plane === 'xz') {
       // Ground plane is x/z: up/down walk along z, and `a` jumps.
-      v.z = (held(w, 'down', p) - held(w, 'up', p)) * speed;
+      v.z = o * walk;
       if (jump > 0 && held(w, 'a', p) && w.get(id, 'body')?.grounded) v.y = -jump;
     } else if (jump > 0) {
       if (held(w, 'up', p) && w.get(id, 'body')?.grounded) v.y = -jump;
-    } else if (!w.gy || !w.has(id, 'body')) v.y = (held(w, 'down', p) - held(w, 'up', p)) * speed;
+    } else if (!w.gy || !w.has(id, 'body')) v.y = o * walk;
     // A body under gravity with no jump walks: its fall is gravity's, not the keys'.
   }
 
@@ -544,23 +562,34 @@ export function step(w: World, script?: InputScript): void {
     v.z = ((v.z as number) + gz) | 0;
   }
 
+  if (w.physics) physicsSync(w);
+  // What is solid and moves goes first, through anything. The rest then meet it where this tick
+  // leaves it: what it carries, or comes up under, is not left inside it.
+  let drifts = 0;
+  for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
+    const id = ids[n];
+    if (w.physics && w.has(id, 'rigid')) continue;
+    const p = w.get(id, 'pos')!, v = w.get(id, 'vel')!, b = w.get(id, 'box');
+    for (let a = 0; a < 3; a++) if (v[P[a]]) p[P[a]] = ((p[P[a]] as number) + tickShare(v[P[a]] as number, k, w.hz)) | 0;
+    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) { DRIFTS[drifts++] = p; DRIFTS[drifts++] = b; DRIFTS[drifts++] = v; }
+  }
   const index = solidIndex(w, find(w, SOLID));
   const maps = find(w, MAPS);
   now.w = w; now.index = index; now.maps = maps;
   shaped = !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
   if (shaped && !round.stop) throw missing("'round' or 'poly'");
   const bounces = w.comps.get('bounce');
-  if (w.physics) physicsSync(w);
-  let rode = '', pv: Comp | undefined;
+  let rode = '', pv: Comp | undefined, lifts = false;
   for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
     if (w.physics && w.has(id, 'rigid')) continue;
     const of = MOVERS.cols, p = of[0][n]!, v = of[1][n]!, b = of[2][n];
+    if (of[3][n]) continue;
     const cur = CUR, d = D;
     cur[0] = p.x as number; cur[1] = p.y as number; cur[2] = p.z as number;
     d[0] = tickShare(v.x as number, k, w.hz); d[1] = tickShare(v.y as number, k, w.hz); d[2] = v.z ? tickShare(v.z as number, k, w.hz) : 0;
-    if (!b || of[3][n]) {
+    if (!b) {
       for (let a = 0; a < 3; a++) p[P[a]] = (cur[a] + d[a]) | 0;
       continue;
     }
@@ -568,14 +597,34 @@ export function step(w: World, script?: InputScript): void {
     const size = SIZE;
     size[0] = b.w as number; size[1] = b.h as number; size[2] = b.d as number;
     const body = of[4][n];
-    // Standing on something that moves: go along with it sideways. (Vertically the platform
-    // itself does the work: it is solid, so it lifts or drops whatever rests on it.)
+    // Standing on something that moves: go along with it. Sideways that is added to its own
+    // move; up or down it is taken there first (what the backend moves is not: that has yet to go),
+    // so it stands on the thing every tick of the way and can walk and jump there.
     if (body?.ride) {
       // Many stand on the same thing: it is looked up once.
-      if (body.ride !== rode) { rode = body.ride as string; const pid = w.ids.get(rode); pv = pid === undefined ? undefined : w.get(pid, 'vel'); }
+      if (body.ride !== rode) {
+        rode = body.ride as string;
+        const pid = w.ids.get(rode);
+        pv = pid === undefined ? undefined : w.get(pid, 'vel');
+        lifts = !!pv && w.has(pid!, 'solid');
+      }
       if (pv) {
         d[0] += tickShare(pv.x as number, k, w.hz);
         d[2] += tickShare(pv.z as number, k, w.hz);
+        const py = lifts && pv.y ? tickShare(pv.y as number, k, w.hz) : 0;
+        if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
+      }
+    }
+    // What a moving solid came into this tick goes ahead of it, as far as there is room.
+    for (let m = 0; m < drifts; m += 3) {
+      const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+      for (let a = 0; a < 3; a++) {
+        const by = sv[P[a]] ? tickShare(sv[P[a]] as number, k, w.hz) : 0, way = Math.sign(by), from = sp[P[a]] as number;
+        const deep = way > 0 ? from + (sb[S[a]] as number) - cur[a] : cur[a] + size[a] - from;
+        if (!way || deep <= 0 || deep > way * by) continue;
+        let in3 = true;
+        for (let c = 0; c < 3; c++) in3 &&= cur[c] < (sp[P[c]] as number) + (sb[S[c]] as number) && (sp[P[c]] as number) < cur[c] + size[c];
+        if (in3) cur[a] = reach(id, cur, size, a, cur[a] + way * deep, way * deep);
       }
     }
     let grounded = 0, ride = -1;
@@ -592,7 +641,7 @@ export function step(w: World, script?: InputScript): void {
       for (let i = 0; i < hits.length; i++) {
         const r = hits[i];
         if (!(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
-        else to = shaped ? round.stop!(id, to, d[a], cur, size, a, r) : stopped(to, d[a], size[a], a, r);
+        else to = halt(id, to, d[a], cur, size, a, r);
       }
       if (crates) {
         let near = crates[0];
@@ -616,7 +665,9 @@ export function step(w: World, script?: InputScript): void {
         const bn = bounces && bounces.get(id), keep = bn ? (bn.keep as number) : 0, was = v[P[a]] as number;
         // Slower than gravity makes it in two ticks, it has come to rest.
         const rest = (2 * Math.abs(a ? (a === 1 ? w.gy : w.gz) : w.gx)) / w.hz;
-        if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest))) v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
+        // What paces to and fro turns round where something solid lets it get no further at all.
+        if (to === from && !crates && under < 0 && of[6][n]?.axis === P[a]) v[P[a]] = -was;
+        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest))) v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
         if (a === 1 && d[a] > 0) {
           grounded = 1;
           // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
@@ -693,6 +744,15 @@ export function step(w: World, script?: InputScript): void {
     }
   }
   settle(w);
+  // How a 3D character looks, from where the tick left it: turned one of eight ways (whole
+  // signs, so every machine turns it alike), and the clip for standing, moving or the air.
+  for (let n = 0, ids = find(w, FACE); n < ids.length; n++) {
+    const id = ids[n], f = w.get(id, 'face')!, v = w.get(id, 'vel')!, r = w.get(id, 'rot'), c = w.get(id, 'clip');
+    const x = Math.sign(v.x as number), z = Math.sign(v.z as number);
+    if (r && (x || z)) r.angle = (x ? x * (90 - 45 * z) : z < 0 ? 180 : 0) * ONE;
+    const want = w.get(id, 'body')?.grounded === 0 ? f.jump : x || z ? f.run : f.idle;
+    if (c && c.name !== want) { c.name = want; c.from = w.tick; }
+  }
   for (let n = 0; n < w.post.length; n++) w.post[n](w);
   if (rules.timers) rules.timers(w);
   else if (find(w, TIMER).length || find(w, WHEN).length) throw missing("'timer', 'when' or 'reset:'");

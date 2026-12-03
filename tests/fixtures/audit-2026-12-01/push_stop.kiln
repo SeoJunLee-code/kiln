@@ -1,0 +1,22 @@
+# The same, with a fixed solid at x=7 behind the hero: he is held between the two, on the
+# floor, and the wall goes through him rather than lift him.
+world hz=60 gravity=0,30
+entity floor
+  pos 0 10 0
+  box 20 1
+  solid
+entity wall
+  pos 2 8
+  box 1 2
+  vel
+  solid
+  pace x 2 8 2
+entity hero
+  pos 5 9
+  box 0.8 1
+  vel
+  body
+entity stop
+  pos 7 8
+  box 1 2
+  solid

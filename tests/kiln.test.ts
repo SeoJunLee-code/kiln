@@ -451,3 +451,156 @@ test('rot and quat: the matrix a renderer draws with turns the box about its cen
   assert.deepEqual(at(turned, [0, 0, 0]), [5, -2, 4]);
   assert.deepEqual(at(plain, [0, 0, 0]), [2, -3, 4]);
 });
+
+// --- Lifts, pushing walls, walking two ways, like, the plane check, face and sky (2026-12-02) ---
+
+const AUDIT = (name: string): string => readFileSync(new URL(`./fixtures/audit-2026-12-01/${name}`, import.meta.url), 'utf8');
+/** One field of one entity at every tick of a run, from tick 0, as text (fixed-point fields as numbers). */
+const track = (scene: string, path: string, ticks: number, input?: string): string[] => {
+  const [name, comp, field] = path.split('.'), out: string[] = [];
+  run(scene, {
+    input, ticks, each: (w) => {
+      const v = w.get(w.ids.get(name)!, comp)?.[field];
+      out.push(typeof v === 'number' && comp !== 'body' ? fmtFx(v) : String(v));
+    },
+  });
+  return out;
+};
+
+test('lift: a body walks on a rising lift from where it stands, and jumps off it', () => {
+  const lift = AUDIT('lift_walk.kiln');
+  // Walking right from x=3: a fifteenth of a unit a tick, not a jump to the lift's edge.
+  const x = track(lift, 'hero.pos.x', 13, AUDIT('lift_walk.input'));
+  assert.deepEqual(x.slice(10, 14), ['3', '3.06667', '3.13333', '3.2']);
+  // Jumping: the rider leaves the lift upwards (smaller y) at once.
+  const y = track(lift, 'hero.pos.y', 20, AUDIT('lift_jump.input')).map(Number);
+  assert.ok(y[11] < y[10] - 0.1 && y[20] < y[10] - 1, `y from tick 10: ${y.slice(10).join(' ')}`);
+});
+
+test('lift: a body on a sinking lift lands on it and is grounded on every tick after', () => {
+  const lift = AUDIT('lift_down.kiln');
+  const g = track(lift, 'hero.body.grounded', 120);
+  const landed = g.indexOf('1');
+  assert.ok(landed > 0 && landed <= 15, `landed at tick ${landed}`);
+  assert.deepEqual([...new Set(g.slice(landed))], ['1'], `grounded from tick ${landed}: ${g.join('')}`);
+  // Holding the jump key, it jumps as soon as it lands.
+  const y = track(lift, 'hero.pos.y', 20, AUDIT('lift_down.input')).map(Number);
+  assert.ok(y[16] < y[landed] - 0.3, `y from landing: ${y.slice(landed).join(' ')}`);
+});
+
+test('push: a moving wall pushes a body ahead of it along the floor, and does not lift it on top', () => {
+  const at = (scene: string, ticks: number[]): string[] => {
+    const x = track(scene, 'hero.pos.x', 240), y = track(scene, 'hero.pos.y', 240);
+    return ticks.map((t) => `${x[t]},${y[t]}`);
+  };
+  assert.deepEqual(at(AUDIT('push_side.kiln'), [60, 90, 120, 180, 240]), ['5,9', '6,9', '7,9', '9,9', '9,9']);
+  // With a fixed solid behind the body, it is held between the two, still on the floor.
+  assert.deepEqual(at(AUDIT('push_stop.kiln'), [90, 120, 150, 180]), ['6,9', '6.2,9', '6.2,9', '6.2,9']);
+});
+
+test('ctrl: two arrow keys at once walk the diagonal at the speed, and a platformer is unchanged', () => {
+  const vel = (scene: string): string[] => {
+    const w = run(scene, { input: '1 right down\n1 down down\n', ticks: 10 }).world, v = w.get(w.ids.get('hero')!, 'vel')!;
+    return [v.x, v.y, v.z].map((n) => fmtFx(n as number));
+  };
+  const diagonal = fmtFx(fx(5 * Math.SQRT1_2));
+  assert.equal(diagonal, '3.53554');
+  assert.deepEqual(vel('entity hero\n  pos 0 0 0\n  box 1 1 1\n  vel\n  ctrl 5 plane=xz\n'), [diagonal, '0', diagonal]);
+  assert.deepEqual(vel('entity hero\n  pos 0 0\n  box 1 1\n  vel\n  ctrl 5\n'), [diagonal, diagonal, '0']);
+  assert.deepEqual(vel('world gravity=0,30\nentity hero\n  pos 0 -1 0\n  box 1 1 1\n  vel\n  body\n  ctrl 5 10 xz\nentity floor\n  pos -10 0 -10\n  box 40 1 40\n  solid\n'), [diagonal, '0', diagonal]);
+  // Side view with gravity: down is not a direction, so right alone sets the pace.
+  assert.deepEqual(vel('world gravity=0,30\nentity hero\n  pos 0 0\n  box 1 1\n  vel\n  body\n  ctrl 5 10\nentity floor\n  pos -10 1\n  box 40 1\n  solid\n'), ['5', '0', '0']);
+});
+
+test('like: an entity takes the components of a prefab it did not write itself, the prefab may come later', () => {
+  const scene = 'entity a\n  like coin\n  pos 1 2\n  box 3 3\n' +
+    'entity b\n  pos 5 2\n  like coin\n' +
+    'prefab coin\n  box 0.5 0.5\n  sprite * gold\n  tag coin\n  trigger hero coin despawn-self\n' +
+    'entity hero\n  pos 0 2\n  box 1 1\n  vel 6 0\n';
+  const s = parseScene(scene), w = s.world;
+  const a = w.ids.get('a')!, b = w.ids.get('b')!;
+  assert.equal(fmtFx(w.get(a, 'box')!.w as number), '3', 'its own box line wins');
+  assert.equal(fmtFx(w.get(b, 'box')!.w as number), '0.5');
+  for (const id of [a, b]) {
+    assert.equal(w.get(id, 'sprite')!.color, 'gold');
+    assert.equal(w.get(id, 'tag')!.name, 'coin');
+    assert.ok(w.has(id, 'trigger'));
+  }
+  assert.deepEqual(w.match('#coin'), [a, b]);
+  // Saved, the scene is plain entities: no like, no prefab.
+  const text = serialize(w, s.expects);
+  assert.doesNotMatch(text, /^ {2}like |^prefab /m);
+  assert.equal(hash(parseScene(text).world), hash(w));
+  // And it plays: the hero runs through both coins.
+  assert.deepEqual(run(scene, { ticks: 120 }).world.events.map((e) => `${e.name} ${e.a}`), ['coin a', 'coin b']);
+});
+
+test('like: a missing name, an unknown prefab and a prefab that is like another are errors at their line', () => {
+  let fail: KilnFail | undefined;
+  try { parseScene('prefab gem\n  box 1 1\nprefab big\n  like gem\nentity a\n  pos 0 0\n  like\nentity b\n  pos 0 0\n  like gme\n', 's'); } catch (e) { fail = e as KilnFail; }
+  assert.ok(fail, 'no error');
+  const lines = fail!.diags.map((d) => `${d.code}:${d.line} ${d.msg}${d.hint ? ` (hint: ${d.hint})` : ''}`);
+  assert.ok(lines.some((l) => l.startsWith("K109:4 a prefab cannot have 'like'")), lines.join('\n'));
+  assert.ok(lines.some((l) => l.startsWith("K100:7 expected 'like PREFAB'")), lines.join('\n'));
+  assert.ok(lines.includes("K110:10 unknown prefab 'gme' (hint: did you mean 'gem'?)"), lines.join('\n'));
+});
+
+test('ctrl and drive: a plane other than xy or xz is an error', () => {
+  let fail: KilnFail | undefined;
+  try { parseScene('entity a\n  pos 0 0 0\n  box 1 1 1\n  vel\n  ctrl 5 plane=zx\nentity b\n  pos 3 0 0\n  box 1 1 1\n  rigid\n  drive 30 plane=yz\n', 's'); } catch (e) { fail = e as KilnFail; }
+  assert.deepEqual(fail?.diags.map((d) => `${d.code}:${d.line} ${d.msg}`), ["K104:5 ctrl plane must be xy or xz, got 'zx'", "K104:10 drive plane must be xy or xz, got 'yz'"]);
+  assert.deepEqual(codes(() => parseScene(AUDIT('h_plane.kiln'))), ['K104']);
+  assert.deepEqual(codes(() => parseScene('entity a\n  pos 0 0 0\n  box 1 1 1\n  vel\n  ctrl 5 plane=xz\n')), []);
+});
+
+test('read: a scene error and an expect error come back in one failure; a name lost to the scene error is not blamed', async () => {
+  const { read } = await import('../src/run.ts');
+  const diags = (text: string): string[] => {
+    try { read(text, 's'); } catch (e) { if (e instanceof KilnFail) return e.diags.map((d) => `${d.code}:${d.line}`); throw e; }
+    return [];
+  };
+  // parseScene keeps what it could read, so expects can be read against it.
+  let fail: KilnFail | undefined;
+  try { parseScene('entity a\n  pos 0 0\n  glow 1\n', 's'); } catch (e) { fail = e as KilnFail; }
+  assert.ok(fail?.scene?.world.ids.has('a'), 'the failure carries the scene read so far');
+  assert.deepEqual(diags('entity a\n  pos 0 0\n  box 1 1\n  glow 1\nexpect gone\nexpect at 10 a.pos.q == 1\n'), ['K102:4', 'K111:5', 'K111:6']);
+  // 'b' does not exist because its own line was wrong: only that line is reported, and the
+  // expect that names it is not; 'nobody' alone, with no scene error, is.
+  assert.deepEqual(diags('entity a\n  pos 0 0\nentity\n  pos 1 1\nexpect never a b\n'), diags('entity a\n  pos 0 0\nentity\n  pos 1 1\n'));
+  assert.deepEqual(diags('entity a\n  pos 0 0\n  like nope\nexpect never a nobody\nexpect gone\n'), ['K110:3', 'K111:5']);
+  assert.deepEqual(diags('entity a\n  pos 0 0\nexpect never a nobody\n'), ['K110:3']);
+  assert.equal(read('entity a\n  pos 0 0\nexpect gone a by 9\n', 's').checks.length, 1);
+});
+
+test('face: turns rot one of eight ways after vel and plays idle, run or jump from the tick it changed', () => {
+  const look = (vx: number, vz: number): string => {
+    const w = run(`entity hero\n  pos 0 0 0\n  box 1 1 1\n  vel ${vx} 0 ${vz}\n  rot 33 axis=y\n  face\n  clip idle\n`, { ticks: 3 }).world;
+    const c = w.get(0, 'clip')!;
+    return `${fmtFx(w.get(0, 'rot')!.angle as number)} ${c.name} ${c.from}`;
+  };
+  const ways: [number, number, number][] = [[0, 1, 0], [1, 1, 45], [1, 0, 90], [1, -1, 135], [0, -1, 180], [-1, -1, -135], [-1, 0, -90], [-1, 1, -45]];
+  for (const [x, z, angle] of ways) assert.equal(look(x, z), `${angle} run 1`, `vel ${x} 0 ${z}`);
+  assert.equal(look(0, 0), '33 idle 0', 'standing still: the turn it had, and the clip it started with');
+  // A body in the air jumps, lands to stand, and walks when a key is held; clip names by option.
+  const scene = 'world gravity=0,30\nentity hero\n  pos 0 -3 0\n  box 1 1 1\n  vel\n  body\n  ctrl 4 10 xz\n  rot 0 axis=y\n  face idle=stand run=walk jump=leap\n  clip stand\n' +
+    'entity floor\n  pos -10 0 -10\n  box 30 1 30\n  solid\n';
+  const seen: string[] = [];
+  run(scene, { input: '40 right down\n', ticks: 45, each: (w) => { const c = w.get(0, 'clip')!; seen.push(`${c.name}/${c.from}/${fmtFx(w.get(0, 'rot')!.angle as number)}`); } });
+  assert.equal(seen[0], 'stand/0/0');
+  assert.equal(seen[1], 'leap/1/0', 'off the ground from the start');
+  const landed = seen.findIndex((s) => s.startsWith('stand/') && s !== seen[0]);
+  assert.ok(landed > 1 && landed < 40, seen.join(' '));
+  assert.equal(seen[landed], `stand/${landed}/0`);
+  assert.equal(seen[41], 'walk/41/90');
+  assert.equal(seen[45], 'walk/41/90', 'from stays the tick the clip began');
+});
+
+test('sky: parsed, saved and read back with its colour and light', () => {
+  const w = parseScene('entity dusk\n  sky #0b1230 light=0.3\n').world;
+  const s = w.get(0, 'sky')!;
+  assert.deepEqual([s.color, fmtFx(s.light as number)], ['#0b1230', '0.3']);
+  const text = serialize(w);
+  assert.match(text, /^ {2}sky #0b1230 0\.3$/m);
+  assert.equal(hash(parseScene(text).world), hash(w));
+  assert.deepEqual([parseScene('entity d\n  sky\n').world.get(0, 'sky')!.color, fmtFx(parseScene('entity d\n  sky\n').world.get(0, 'sky')!.light as number)], ['#14161a', '1']);
+});

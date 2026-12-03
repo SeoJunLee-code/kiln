@@ -25,6 +25,8 @@ interface Ground {
   u: number; v: number; t: number;
   /** The mover's box: its size, and where it is on the third axis. */
   size: number[]; third: number;
+  /** Which way along the third axis gravity pulls the mover (1, -1), or 0: it then needs ground under it. */
+  fall: number;
 }
 
 const SIZE = ['w', 'h', 'd'], AXIS = ['x', 'y', 'z'];
@@ -36,6 +38,14 @@ function blocked(g: Ground, au: number, av: number, bu: number, bv: number): boo
   LO[g.u] = Math.min(au, bu) - hu; HI[g.u] = Math.max(au, bu) - hu + g.size[g.u];
   LO[g.v] = Math.min(av, bv) - hv; HI[g.v] = Math.max(av, bv) - hv + g.size[g.v];
   LO[g.t] = g.third; HI[g.t] = g.third + g.size[g.t];
+  return blockers(g.w, g.id, g.index, g.maps, LO, HI).length > 0;
+}
+
+/** Could the mover stand with its centre there? Clear of what is solid, and, where it would fall, with ground within a cell under it. */
+function free(g: Ground, cu: number, cv: number): boolean {
+  if (blocked(g, cu, cv, cu, cv)) return false;
+  if (!g.fall) return true;
+  LO[g.t] = g.fall > 0 ? g.third + g.size[g.t] : g.third - g.cell; HI[g.t] = LO[g.t] + g.cell;
   return blockers(g.w, g.id, g.index, g.maps, LO, HI).length > 0;
 }
 
@@ -106,6 +116,12 @@ const centreOf = (c: number, size: number): number => c * size + (size >> 1);
 /** The centre of a thing along one axis: the middle of its box, or its pos. */
 const middle = (w: World, id: number, a: number): number => (w.get(id, 'pos')![AXIS[a]] as number) + (((w.get(id, 'box')?.[SIZE[a]] as number | undefined) ?? 0) >> 1);
 
+/** How far apart two things are along one axis: the gap between their boxes, 0 where they overlap. */
+function apart(w: World, a: number, b: number, t: number): number {
+  const lo = w.get(a, 'pos')![AXIS[t]] as number, at = w.get(b, 'pos')![AXIS[t]] as number;
+  return Math.max(0, at - lo - ((w.get(a, 'box')?.[SIZE[t]] as number | undefined) ?? 0), lo - at - ((w.get(b, 'box')?.[SIZE[t]] as number | undefined) ?? 0));
+}
+
 /** The nearest entity the name or #tag stands for, itself aside; ties go to the lowest id. */
 function target(w: World, id: number, ref: string, u: number, v: number): number | undefined {
   let found: number | undefined, near = Infinity;
@@ -118,7 +134,7 @@ function target(w: World, id: number, ref: string, u: number, v: number): number
 }
 
 function steer(w: World, ids: number[]): void {
-  let ground: { index: SolidIndex; maps: number[] } | undefined;
+  let ground: { index: SolidIndex; maps: number[] } | undefined, wary: typeof ground;
   for (const id of ids) {
     const n: Comp = w.get(id, 'nav')!, p = w.get(id, 'pos')!, vel = w.get(id, 'vel')!, b = w.get(id, 'box');
     if (!b) continue;
@@ -128,8 +144,9 @@ function steer(w: World, ids: number[]): void {
     const goal = target(w, id, n.to as string, u, v);
     if (goal === undefined) { stop(); n.there = 0; continue; }
     const gu = middle(w, goal, u), gv = middle(w, goal, v);
-    const du = (gu - cu) / ONE, dv = (gv - cv) / ONE, reach = (n.reach as number) / ONE;
-    if (du * du + dv * dv <= reach * reach) {
+    // Above or below counts too: a target on a shelf overhead has not been reached.
+    const du = (gu - cu) / ONE, dv = (gv - cv) / ONE, dt = apart(w, id, goal, 3 - v) / ONE, reach = (n.reach as number) / ONE;
+    if (du * du + dv * dv + dt * dt <= reach * reach) {
       if (!n.there && n.event) w.emit(n.event as string, w.names[id]!, w.names[goal]!);
       n.there = 1;
       stop();
@@ -137,16 +154,22 @@ function steer(w: World, ids: number[]): void {
     }
     n.there = 0;
 
+    // On its way, and something took its speed before it got there (a crate, a body, a door that
+    // shut): it looks again, and for two seconds what can move is in its way like what cannot.
+    if (n.on && ((cu !== n.nx && !vel.x) || (cv !== n.ny && !vel[AXIS[v]]))) { n.on = 0; n.wary = 2 * w.hz; }
+    else if (n.wary) n.wary = (n.wary as number) - 1;
     if (n.on && cu === n.nx && cv === n.ny) n.on = 0;
     let wu = n.nx as number, wv = n.ny as number;
     if (!n.on) {
-      if (!ground) {
-        // What stands still: solids that do not move, and solid tiles.
-        const solids = w.query('solid', 'pos', 'box').filter((s) => !w.has(s, 'vel'));
-        ground = { index: buildIndex(w, solids), maps: w.query('tiles', 'pos') };
-      }
-      const cell = n.cell as number, third = 3 - v;
-      const g: Ground = { w, id, ...ground, cell, u, v, t: third, size: [b.w as number, b.h as number, b.d as number], third: p[AXIS[third]] as number };
+      const maps = w.query('tiles', 'pos');
+      // What stands still: solids that do not move, and solid tiles.
+      ground ??= { index: buildIndex(w, w.query('solid', 'pos', 'box').filter((s) => !w.has(s, 'vel'))), maps };
+      if (n.wary) wary ??= { index: buildIndex(w, [...w.query('solid', 'pos', 'box'), ...w.query('rigid', 'pos', 'box')]), maps };
+      const cell = n.cell as number, third = 3 - v, pull = [w.gx, w.gy, w.gz][third];
+      const g: Ground = {
+        w, id, ...(n.wary ? wary! : ground), cell, u, v, t: third, size: [b.w as number, b.h as number, b.d as number], third: p[AXIS[third]] as number,
+        fall: pull && w.has(id, 'body') ? Math.sign(pull) : 0,
+      };
       const from = [cellOf(cu, cell), cellOf(cv, cell)], to = [cellOf(gu, cell), cellOf(gv, cell)];
       if (from[0] === to[0] && from[1] === to[1]) {
         // The last stretch: straight to the target. Not remembered, since the target may move.
@@ -156,7 +179,7 @@ function steer(w: World, ids: number[]): void {
         const open = (a: number, c: number): boolean => {
           const k = key(a, c);
           let is = known.get(k);
-          if (is === undefined) known.set(k, is = !blocked(g, centreOf(a, cell), centreOf(c, cell), centreOf(a, cell), centreOf(c, cell)));
+          if (is === undefined) known.set(k, is = free(g, centreOf(a, cell), centreOf(c, cell)));
           return is;
         };
         const next = firstStep(open, from, to);

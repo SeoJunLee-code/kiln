@@ -2,7 +2,6 @@
 # Take the four gems and reach the exit before it bites; a bite costs a life and starts
 # the level again. The walls are taller than a jump, so the garden is the whole level.
 world hz=60 gravity=0,30
-use ./hero.ts
 
 entity hero
   pos 2.6 -1.6 2.6
@@ -42,34 +41,27 @@ entity wolf
   nav hero 2.5 reach=0.9 plane=xz cell=2 event=caught
   sprite W #8e8e9e
 
+prefab gem
+  box 0.6 0.7 0.6
+  tag gem
+  trigger hero gem despawn-self
+  rot 0 spin=120 axis=y
+  sprite * gold mesh=gem.obj
 entity gem_a
   pos 18.7 -0.9 2.7
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_b
   pos 2.7 -0.9 10.7
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_c
   pos 14.7 -0.9 6.7
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
 entity gem_d
   pos 6.7 -0.9 14.7
-  box 0.6 0.7 0.6
-  tag gem
-  trigger hero gem despawn-self
-  rot 0 spin=120 axis=y
-  sprite * gold mesh=gem.obj
+  like gem
+
+entity dusk
+  sky #0b1230 light=0.3
 
 entity lamp_a
   pos 2.8 -2.2 6.8

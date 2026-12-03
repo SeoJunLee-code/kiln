@@ -1,0 +1,37 @@
+# Two floors with a gap between them and a bridge at the far end. The straight way to the
+# hero is over the gap; the wolf has to go round by the bridge.
+world hz=60 gravity=0,30
+
+entity near
+  pos 0 0 0
+  box 4 1 10
+  solid
+entity far
+  pos 6 0 0
+  box 4 1 10
+  solid
+entity bridge
+  pos 4 0 8
+  box 2 1 2
+  solid
+
+entity hero
+  pos 8 -1 1
+  box 0.8 1 0.8
+  vel
+  body
+
+entity wolf
+  pos 1 -0.8 1
+  box 0.8 0.8 0.8
+  vel
+  body
+  nav hero 3 1 plane=xz event=bitten
+
+entity pit
+  pos -20 6 -20
+  box 60 1 60
+  trigger wolf fell
+
+expect event bitten by 900
+expect count fell == 0 at 900

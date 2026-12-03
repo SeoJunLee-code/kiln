@@ -579,3 +579,13 @@ test('physics: the 3D example with rules is solved and plays to its goal', { ski
   const solved = await command('solve', { file, budget: 30 });
   assert.match(solved.text, /^ok solved /m);
 });
+
+test('physics: the floor plan (--top) shows the floor as ground though rigid bodies rest a hair inside it', { skip }, async () => {
+  const r = await command('run', { file: root('examples/tumble3d.kiln'), ticks: 120, top: true });
+  assert.equal(r.code, 0, r.text);
+  const rows = r.text.split('\n'), first = rows.findIndex((l) => l.startsWith('origin '));
+  // Under the bodies the floor is '.', not a wall: rows of open floor, no '#' among them.
+  const floor = rows.slice(first + 2, first + 10);
+  assert.equal(floor.join('').replace(/[^#]/g, '').length <= 1, true, r.text);
+  assert.match(floor[0], /^\.+$/, r.text);
+});
