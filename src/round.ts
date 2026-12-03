@@ -7,7 +7,7 @@
 // Whole numbers only. Lengths are doubled so that a centre is a whole number too, and a
 // root is rounded up, so the same sums give the same stop on every machine.
 import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
-import { now, overlap, reach, round, stopped } from './sim.ts';
+import { now, overlap, push, reach, round, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -124,17 +124,17 @@ function carry(o: number, id: number, cur: number[], size: number[], d: number[]
 const SB: Block = [0, 0, 0, 0, 0, 0, 0], SA = [0, 0, 0];
 
 /**
- * The solid `o` at `p` has an outline and went `went[at..at+2]` this tick: what it came into
- * goes ahead of it, as with a box that moves (sim.ts). Seen from the solid, the mover came the
+ * Moved solid `m` (entity `o`, at `p`) has an outline and went `went[3 * m..]` this tick: what it
+ * came into goes ahead of it, as with a box that moves (`push` in sim.ts). Seen from the solid, the mover came the
  * other way: from where it would be had it gone along, to where it is. Where the outline stops
  * that is where the mover belongs. What stands on the solid goes with it already, and what was
  * inside it before it moved is left there.
  */
-function shove(id: number, cur: number[], size: number[], o: number, p: Comp, went: number[], at: number, body: Comp | undefined): void {
+function shove(id: number, cur: number[], size: number[], m: number, o: number, p: Comp, went: number[], body: Comp | undefined): void {
   const w = now.w, b = w.get(o, 'box')!;
   if (body && body.ride === w.names[o]) return;
   for (let a = 0; a < 3; a++) {
-    const by = went[at + a];
+    const by = went[3 * m + a];
     if (!by) continue;
     // The solid as the index holds it, and the way the mover came.
     for (let c = 0; c < 3; c++) { SB[c] = p[P[c]] as number; SB[c + 3] = b[S[c]] as number; SA[c] = cur[c]; }
@@ -145,7 +145,7 @@ function shove(id: number, cur: number[], size: number[], o: number, p: Comp, we
     for (let c = 0; c < 3; c++) near &&= Math.min(cur[c], SA[c]) < SB[c] + SB[c + 3] && SB[c] < Math.max(cur[c], SA[c]) + size[c];
     if (!near) continue;
     const go = stop(id, cur[a], -by, SA, size, a, SB) - cur[a];
-    if (go * by > 0 && go * go <= by * by) cur[a] = reach(id, cur, size, a, cur[a] + go, go);
+    if (go * by > 0 && go * go <= by * by) push(id, cur, size, a, go, m);
   }
 }
 
