@@ -6,7 +6,7 @@ import type { Box3, Lamp, Renderer3 } from './mesh.ts';
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
 import { round, tileRows } from '../src/sim.ts';
-import type { World } from '../src/world.ts';
+import type { Vals, World } from '../src/world.ts';
 
 export interface View3 {
   name: string;
@@ -89,9 +89,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
 
   const draw = (world: World, eyeId: number): void => {
     const boxes: Box3[] = [];
-    const u = (n: number | string): number => (n as number) / ONE;
+    const u = (n: number): number => n / ONE;
     for (const m of world.query('tiles', 'pos')) {
-      const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!, size = u(t.size);
+      const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!, size = u(t.size);
       tileRows(t).forEach((row, r) => {
         for (let c = 0; c < row.length; c++) {
           if (row[c] === '.') continue;
@@ -99,16 +99,16 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
           boxes.push({
             p: flat ? [u(p.x) + c * size, u(p.y), u(p.z) + r * size] : [u(p.x) + c * size, u(p.y) + r * size, u(p.z)],
             s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
-            wall: (t.solid as string).includes(row[c]),
+            wall: t.solid.includes(row[c]),
             // A painted color shows in 3D too; a painted image is for the 2D view only.
-            color: rgb(paintOf(t.paint as string).get(row[c])?.[0] || ((t.solid as string).includes(row[c]) ? '#59616e' : '#7a8494')),
+            color: rgb(paintOf(t.paint).get(row[c])?.[0] || (t.solid.includes(row[c]) ? '#59616e' : '#7a8494')),
           });
         }
       });
     }
     for (const id of world.query('pos', 'box')) {
-      const p = world.get(id, 'pos')!, b = world.get(id, 'box')!, sp = world.get(id, 'sprite'), color = (sp?.color as string) ?? 'white';
-      const qt = world.get(id, 'quat'), r = world.get(id, 'rot');
+      const p: Vals = world.get(id, 'pos')!, b: Vals = world.get(id, 'box')!, sp: Vals | undefined = world.get(id, 'sprite'), color = sp?.color ?? 'white';
+      const qt: Vals | undefined = world.get(id, 'quat'), r: Vals | undefined = world.get(id, 'rot');
       let q: number[] | undefined;
       if (qt) q = [u(qt.x), u(qt.y), u(qt.z), u(qt.w)];
       else if (r) {
@@ -120,22 +120,22 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
         q, wall: world.has(id, 'solid'),
         p: [u(p.x), u(p.y), u(p.z)], s: [u(b.w), u(b.h), u(b.d)],
         // A model keeps its own colors unless the sprite names one, which then tints it.
-        color: color === 'white' && sp?.mesh && isModel(sp.mesh as string) && renderer.addModel ? [1, 1, 1] : rgb(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color),
+        color: color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? [1, 1, 1] : rgb(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color),
         // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
-        mesh: sp?.mesh ? wantMesh(sp.mesh as string) : round.mesh?.(world, id, meshAsked, renderer),
+        mesh: sp?.mesh ? wantMesh(sp.mesh) : round.mesh?.(world, id, meshAsked, renderer),
       });
     }
     // The middle of an entity: of its box, or its pos when it has none.
     const mid = (id: number): number[] => {
-      const p = world.get(id, 'pos')!, b = world.get(id, 'box');
+      const p: Vals = world.get(id, 'pos')!, b: Vals | undefined = world.get(id, 'box');
       return [u(p.x) + u(b?.w ?? 0) / 2, u(p.y) + u(b?.h ?? 0) / 2, u(p.z) + u(b?.d ?? 0) / 2];
     };
-    const e = world.get(eyeId, 'eye')!, target = mid(eyeId);
+    const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
-      const l = world.get(id, 'light')!;
-      return { p: mid(id), color: rgb(l.color as string).map((c) => c * u(l.power)), range: u(l.range) };
+      const l: Vals = world.get(id, 'light')!;
+      return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range) };
     });
-    const [skyId] = world.query('sky'), sky = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
+    const [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // The offset, swung about the upright axis by `turn` and, with `drag`, by the pointer.
     // (A script may have added the eye without the newer fields.) What was dragged while `drag`
     // was off is forgotten, so that turning it on later does not jump.
@@ -156,7 +156,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       });
       if (lo > 0 && lo < hi) near = lo * 0.9;
     }
-    renderer.draw(boxes, [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(near, 0.5) : near)), u(sky?.fog ?? 60 * ONE)], target, e.fov as number, lamps, sky ? [...rgb(sky.color as string), u(sky.light)] : [0.078, 0.086, 0.102, 1]);
+    renderer.draw(boxes, [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(near, 0.5) : near)), u(sky?.fog ?? 60 * ONE)], target, e.fov, lamps, sky ? [...rgb(sky.color), u(sky.light)] : [0.078, 0.086, 0.102, 1]);
   };
 
   return { name: renderer.name, draw, key, read: renderer.read?.bind(renderer) };
