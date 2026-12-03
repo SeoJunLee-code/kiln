@@ -1,18 +1,17 @@
 {
-  "_": "Which model may edit which files. Enforced by .claude/hooks/model-route.cjs (PreToolUse on Edit/Write/NotebookEdit/Bash). Paths are relative to the repo root; a trailing / means the whole folder. Files listed in neither group are open to any model. To pause enforcement, create .claude/model-route.off (not committed).",
+  "_": "Which model may edit which files. Enforced by .claude/hooks/model-route.cjs (PreToolUse on Edit/Write/NotebookEdit/Bash). Paths are relative to the repo root; a trailing / means the whole folder. Files listed in neither group are open to any model. To pause enforcement, create .claude/model-route.off (not committed). 2026-12-03, user: every routed file is Opus's (the Fable group is empty); until then core architecture, physics and the rendering pipeline were Fable's.",
   "fable": {
-    "why": "core architecture, physics, rendering pipeline",
+    "why": "none since 2026-12-03 (user: everything to Opus)",
+    "paths": []
+  },
+  "opus": {
+    "why": "everything routed: editor UI, file I/O, platform bindings, tests, and since 2026-12-03 also core architecture, physics, rendering pipeline",
     "paths": [
       "src/api.ts", "src/edition.ts", "src/fx.ts", "src/lint.ts", "src/nav.ts", "src/net.ts",
       "src/physics.ts", "src/rigid.ts", "src/round.ts", "src/rules.ts", "src/run.ts",
       "src/scene.ts", "src/sim.ts", "src/solve.ts", "src/world.ts",
       "backends/",
-      "web/gl.ts", "web/gpu.ts", "web/mesh.ts", "web/particles.ts", "web/view3.ts"
-    ]
-  },
-  "opus": {
-    "why": "editor UI, file I/O, platform bindings, tests",
-    "paths": [
+      "web/gl.ts", "web/gpu.ts", "web/mesh.ts", "web/particles.ts", "web/view3.ts",
       "web/index.html", "web/inspect.ts", "web/player.ts", "web/compare.html", "web/compare.ts",
       "src/build.ts", "src/load.ts", "src/new.ts", "src/png.ts", "src/serve.ts", "src/squeeze.ts", "web/gltf.ts",
       "src/chrome.ts", "src/cli.ts", "src/commands.ts", "src/desktop.ts", "src/guide.ts",
