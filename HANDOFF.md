@@ -12,7 +12,7 @@
 
 ## 2026-12-03 클라우드 세션 요약: 오목 다각형, `quat` solid, 돌린 트리거, `rigid`+`poly`
 
-사용자 지시: 남은 것(Fable) 중 이 넷을 처리하고 결정성과 rapier 일치를 시험으로 지킬 것. 브랜치 `claude/gifted-bohr-d2v9l6`, 설명은 PR 본문과 커밋. Opus 몫(`tests/`, `src/guide.ts`, `src/expect.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. 첫 커밋 시점: `npm test` 437개 중 통과 434·건너뜀 2·실패 1(`quarry3d`가 `tests/edition.test.ts` 표에 아직 없음), `hashes --check` 일치. 새 시험 파일은 다음 커밋.
+사용자 지시: 남은 것(Fable) 중 이 넷을 처리하고 결정성과 rapier 일치를 시험으로 지킬 것. 브랜치 `claude/gifted-bohr-d2v9l6`, 설명은 PR 본문과 커밋. Opus 몫(`tests/`, `src/guide.ts`, `src/expect.ts`)은 `model: opus`, `effort: high` 에이전트가 했다. 마지막 커밋 시점: `npm test` 456개 중 통과 454·건너뜀 2·실패 0, `hashes --check` 일치. 새 시험은 `tests/turned.test.ts`(19개).
 
 - **오목 `poly`**: 귀 자르기로 삼각형으로 나눠 그 합으로 막고 겹친다(`src/round.ts`의 `parts`). 볼록한 것은 전과 비트까지 같다.
 - **`quat` solid**: `solid` + `quat` + `poly turned`면 이동체가 아무 축으로나 돌린 상자를 만난다(`stoppedTurned`). 같은 회전을 `rot`으로 쓴 것과 소수 넷째 자리까지 같다.

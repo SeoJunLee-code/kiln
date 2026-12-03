@@ -201,7 +201,8 @@ function clip(n: number, k: number, at: number, sign: number): number {
   let m = 0;
   for (let i = 0; i < n; i++) {
     const p = 4 * i, q = 4 * ((i + 1) % n), dp = sign * (V1[p + k] - at), dq = sign * (V1[q + k] - at);
-    if (dp <= 0) { V2[m] = V1[p]; V2[m + 1] = V1[p + 1]; V2[m + 2] = V1[p + 2]; V2[m + 3] = V1[p + 3]; m += 4; }
+    // A corner that lies on the cut is on it as much as one the cut made.
+    if (dp <= 0) { V2[m] = V1[p]; V2[m + 1] = V1[p + 1]; V2[m + 2] = V1[p + 2]; V2[m + 3] = dp ? V1[p + 3] : V1[p + 3] | k; m += 4; }
     if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) {
       const t = dp / (dp - dq);
       for (let j = 0; j < 3; j++) V2[m + j] = j === k ? at : V1[p + j] + t * (V1[q + j] - V1[p + j]);
@@ -220,13 +221,16 @@ let lean = 0;
 /**
  * Where a mover's box, going `way` along `a` towards `to`, stops for the box in Q8. As at a
  * polygon: it stops at the nearest the turned box comes within the mover's own span on the two
- * axes across the move, and that is found on the six sides, each cut down to that span. Where
- * the nearest is a side met by an edge of the mover along the move, the way out is that side's.
+ * axes across the move, and that is found on the six sides, each cut down to that span.
+ * The way out is that of a side that faces the mover and that the mover has come up against
+ * with what it has furthest that way: a corner, or an edge or a face where the side does not
+ * lean on an axis. That is where the nearest point of the side lies on the edge of the span
+ * on every axis the side leans on. Else it is straight back (a corner or an edge of the box).
  */
 function stoppedTurned(to: number, way: number, cur: number[], size: number[], a: number, lift: boolean): number {
   const b = (a + 1) % 3, c = (a + 2) % 3, from = cur[a];
   const b0 = 2 * cur[b], b1 = b0 + 2 * size[b], c0 = 2 * cur[c], c1 = c0 + 2 * size[c];
-  let near = Infinity, far = -Infinity, lob = Infinity, hib = -Infinity, loc = Infinity, hic = -Infinity, nf = -1, ff = -1;
+  let near = Infinity, far = -Infinity, lob = Infinity, hib = -Infinity, loc = Infinity, hic = -Infinity, met = -1, at = Infinity;
   for (let f = 0; f < 6; f++) {
     for (let i = 0; i < 4; i++) {
       const k = 3 * SIDES[4 * f + i];
@@ -236,26 +240,29 @@ function stoppedTurned(to: number, way: number, cur: number[], size: number[], a
     if (n) n = clip(n, 1, b1, 1);
     if (n) n = clip(n, 2, c0, -1);
     if (n) n = clip(n, 2, c1, 1);
+    // The side looks out along its own axis of the box, one way or the other: does it face the mover, and on which axes does it lean?
+    const k = f >> 1, s = f & 1 ? 1 : -1, faces = s * M[3 * a + k] * way < -1e-6;
+    const leans = (Math.abs(M[3 * b + k]) > 1e-6 ? 1 : 0) | (Math.abs(M[3 * c + k]) > 1e-6 ? 2 : 0);
     for (let i = 0; i < n; i++) {
-      const x = V1[4 * i], y = V1[4 * i + 1], z = V1[4 * i + 2], on = V1[4 * i + 3] === 3 ? f : -1;
-      if (x < near) { near = x; nf = on; }
-      if (x > far) { far = x; ff = on; }
+      const x = V1[4 * i], y = V1[4 * i + 1], z = V1[4 * i + 2];
+      if (x < near) near = x;
+      if (x > far) far = x;
       if (y < lob) lob = y;
       if (y > hib) hib = y;
       if (z < loc) loc = z;
       if (z > hic) hic = z;
+      if (faces && (V1[4 * i + 3] & leans) === leans && (way > 0 ? x : -x) < at) { at = way > 0 ? x : -x; met = f; }
     }
   }
   // Beside the span (or only touching it), or behind the mover's middle: not in the way.
   if (!(lob < hib && loc < hic) || (way > 0 ? near + far <= 2 * (2 * from + size[a]) : near + far >= 2 * (2 * from + size[a]))) return to;
   let na = -way, nb = 0, nl = 1;
-  const f = way > 0 ? nf : ff;
-  if (f >= 0) {
-    // That side looks out along its own axis of the box, one way or the other.
-    const k = f >> 1, s = f & 1 ? 1048576 : -1048576, xb = Math.round(s * M[3 * b + k]), xc = Math.round(s * M[3 * c + k]);
+  // The side counts when it is where the mover stops: within the one step a stop is rounded by.
+  if (met >= 0 && at <= (way > 0 ? near : -far) + 1) {
+    const k = met >> 1, s = met & 1 ? 1048576 : -1048576, xb = Math.round(s * M[3 * b + k]), xc = Math.round(s * M[3 * c + k]);
     lean = Math.abs(xc) > Math.abs(xb) ? c : b;
-    na = Math.round(s * M[3 * a + k]); nb = lean === c ? xc : xb; nl = rootUp(na * na + nb * nb);
-    if (!nb || na * way >= 0) { na = -way; nb = 0; nl = 1; }
+    nb = lean === c ? xc : xb;
+    if (nb) { na = Math.round(s * M[3 * a + k]); nl = rootUp(na * na + nb * nb); }
   }
   return cutShort(to, way, from, way > 0 ? fdiv(Math.floor(near) - 2 * size[a], 2) : -fdiv(-Math.ceil(far), 2), na, nb, nl, lift);
 }
