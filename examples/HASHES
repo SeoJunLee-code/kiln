@@ -27,5 +27,6 @@ sokoban.kiln tick=1200 hash=6bca2c72 expects=pass
 stroll.kiln tick=240 hash=a204c96a expects=pass
 title.kiln tick=11 hash=c66f1a6f expects=pass
 tumble3d.kiln tick=600 hash=14a9b8c2 expects=pass
+turnstile.kiln tick=420 hash=d4edaa74 expects=pass
 vault.kiln tick=900 hash=789cf99b expects=pass
 windmill.kiln tick=300 hash=dda423f2 expects=pass
