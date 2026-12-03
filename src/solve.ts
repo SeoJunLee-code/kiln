@@ -65,12 +65,15 @@ export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
   // A body the keys push has inertia: it cannot change its course every few ticks, and a search
   // that tries to makes a great many states that differ by nothing a player could do. So such a
   // scene is searched with long holds first, and with shorter ones only if that finds nothing.
+  // One who walks a 3D floor is in the same place: five ways to go (ten with a jump) on three
+  // axes, and at five ticks a hold a flight of stairs is past any number of states.
   const COARSER = ', --step N for coarser moves';
-  if (!parseScene(sceneText, opts.file).world.query('drive').length) return search(sceneText, opts);
+  const first = parseScene(sceneText, opts.file).world, rolled = first.query('drive').length > 0;
+  if (!rolled && !first.query('ctrl').some((id) => first.get(id, 'ctrl')!.plane === 'xz')) return search(sceneText, opts);
   if (opts.stepTicks) {
     // A hold the caller chose is the only one tried. The line that sends others to --step must not send this one there again.
     const r = search(sceneText, opts);
-    return r.ok ? r : { ...r, note: r.note.replace(COARSER, '; without --step a rolled ball is tried with holds of 20, 10 and 5 ticks') };
+    return r.ok ? r : { ...r, note: r.note.replace(COARSER, `; without --step ${rolled ? 'a rolled ball' : 'a 3D walker'} is tried with holds of 20, 10 and 5 ticks`) };
   }
   const holds = [20, 10, 5], share = [0.25, 0.25, 0.5];
   let last: SolveResult | null = null, states = 0;
@@ -189,6 +192,16 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   })();
   // A ball the keys push meets a turned solid as the ramp it is; the grid cannot tell where that lets it through.
   const rolled = world.query('drive').length > 0;
+  // How far up one of the steered gets from where it stands: the top of its jump (a tick's worth
+  // short of the sum, as the engine steps it), or the ledge it walks up. 0 when heights are not looked at.
+  // `leap`: how far it gets across on the way up to that top, which is as far as a gap may be wide.
+  let rise = 0, leap = 0;
+  if (span && !rolled && world.gy > 0 && !maps.length) for (const id of steered) {
+    const c = world.get(id, 'ctrl'), jump = (c?.jump as number | undefined) ?? 0, up = (world.get(id, 'body')?.step as number | undefined) ?? 0;
+    if (!world.has(id, 'body')) continue;
+    rise = Math.max(rise, up, 1, Math.floor((jump * jump) / (2 * world.gy) - jump / (2 * world.hz)));
+    leap = Math.max(leap, Math.floor((((c?.speed as number | undefined) ?? 0) * jump) / world.gy));
+  }
   const laid = (() => {
     if (!maps.length) {
       // In 2D only where something is steered past walls that stay put; a scene of menus has neither.
@@ -227,7 +240,7 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   // Under gravity a way has to have ground under it: where no solid that stays put lies below
   // the feet there is nothing to walk on, and the shortest way round a wall is often off the edge.
   const grid = (() => {
-    if (!laid || !span || !world.gy || !steered.some((id) => world.has(id, 'body') || world.has(id, 'drive'))) return laid;
+    if (!laid || rise || !span || !world.gy || !steered.some((id) => world.has(id, 'body') || world.has(id, 'drive'))) return laid;
     const floors = world.query('solid', 'pos', 'box').filter((id) => {
       if (world.has(id, 'push') || world.has(id, 'vel') || world.has(id, 'tiles')) return false;
       const y = world.get(id, 'pos')!.y as number, h = world.get(id, 'box')!.h as number;
@@ -292,7 +305,8 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
   };
   const fixed = (w: World): number[] => w.query('solid', 'pos', 'box').filter((id) => {
     if (w.has(id, 'push') || w.has(id, 'vel') || w.has(id, 'tiles')) return false;
-    if (!span) return true;
+    // With heights every solid that stays put is ground at the height of its top.
+    if (!span || rise) return true;
     if (rolled && (w.has(id, 'rot') || w.has(id, 'quat'))) return false;
     const y = w.get(id, 'pos')!.y as number;
     return y < span.hi && y + (w.get(id, 'box')!.h as number) > span.lo;
@@ -304,11 +318,53 @@ function search(sceneText: string, opts: SolveOptions): SolveResult {
     const k = `${sig}|${start}`;
     const had = fields.get(k);
     if (had !== undefined) return had;
+    let out: Int32Array | null = null;
+    if (rise) {
+      // A 3D level where things are jumped onto: each cell has the height of the highest solid under
+      // its middle, and a step leads from a cell to the next only where that is no more than `rise`
+      // up (down is always a way). A cell with nothing under it is no place to stand, but a jump
+      // crosses as many of them as `leap` covers, and whatever else lies lower than both its ends.
+      const top = new Float64Array(grid.w * grid.h).fill(Infinity), half = grid.size >> 1;
+      const lay = (x0: number, x1: number, z0: number, z1: number, y: number): void => {
+        const c0 = Math.max(0, Math.ceil((x0 - grid.x - half) / grid.size)), c1 = Math.min(grid.w - 1, Math.floor((x1 - grid.x - half) / grid.size));
+        const r0 = Math.max(0, Math.ceil((z0 - grid.y - half) / grid.size)), r1 = Math.min(grid.h - 1, Math.floor((z1 - grid.y - half) / grid.size));
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (y < top[r * grid.w + c]) top[r * grid.w + c] = y;
+      };
+      for (const id of walls) {
+        if (id === to) continue;
+        const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
+        lay(p.x as number, (p.x as number) + (b.w as number), p.z as number, (p.z as number) + (b.d as number), p.y as number);
+      }
+      // A platform that paces across is ground, some of the time, all along where it goes.
+      for (const id of w.query('solid', 'pace', 'pos', 'box')) {
+        const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, c = w.get(id, 'pace')!, lo = c.min as number, hi = c.max as number;
+        if (c.axis === 'x') lay(lo, hi + (b.w as number), p.z as number, (p.z as number) + (b.d as number), p.y as number);
+        else if (c.axis === 'z') lay(p.x as number, (p.x as number) + (b.w as number), lo, hi + (b.d as number), p.y as number);
+      }
+      // What hangs over nothing is got to from the height it is at.
+      if (top[start] === Infinity) top[start] = (w.get(to, 'pos')!.y as number) + (w.get(to, 'box')!.h as number);
+      out = new Int32Array(grid.w * grid.h).fill(-1);
+      out[start] = 0;
+      // Steps of several cells: the cells are taken in the order of their distance, a list for each.
+      const far = Math.max(1, Math.floor(leap / grid.size)), rings: number[][] = [[start]];
+      for (let d = 0; d < rings.length; d++) for (const c of rings[d] ?? []) {
+        if (out[c] !== d) continue;
+        const cx = c % grid.w, cy = (c - cx) / grid.w;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let n = 1; n <= far; n++) {
+          const x = cx + n * dx, y = cy + n * dy, nb = y * grid.w + x;
+          if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) break;
+          if (top[nb] !== Infinity && top[nb] - top[c] <= rise && (out[nb] < 0 || out[nb] > d + n)) { out[nb] = d + n; (rings[d + n] ??= []).push(nb); }
+          // What stands more than a jump higher than here is a wall across any jump to here.
+          if (top[nb] < top[c] - rise) break;
+        }
+      }
+      fields.set(k, out);
+      return out;
+    }
     const blocked = grid.walls.slice();
     for (const id of walls) if (id !== to) cover(w, id, blocked);
     // What stands on a wall's cell without being one (a gem on a ledge) is still a place to get to.
     if (!grid.exact) blocked[start] = 0;
-    let out: Int32Array | null = null;
     if (!blocked[start]) {
       out = new Int32Array(grid.w * grid.h).fill(-1);
       out[start] = 0;

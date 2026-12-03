@@ -120,7 +120,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const l = world.get(id, 'light')!, at = world.get(id, 'pos')!, size = world.get(id, 'box');
       return { p: [u(at.x) + u(size?.w ?? 0) / 2, u(at.y) + u(size?.h ?? 0) / 2, u(at.z) + u(size?.d ?? 0) / 2], color: rgb(l.color as string).map((c) => c * u(l.power)), range: u(l.range) };
     });
-    renderer.draw(boxes, [target[0] + u(e.x), target[1] + u(e.y), target[2] + u(e.z)], target, e.fov as number, lamps);
+    const [skyId] = world.query('sky'), sky = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
+    renderer.draw(boxes, [target[0] + u(e.x), target[1] + u(e.y), target[2] + u(e.z)], target, e.fov as number, lamps, sky ? [...rgb(sky.color as string), u(sky.light)] : [0.078, 0.086, 0.102, 1]);
   };
 
   return { name: renderer.name, draw, read: renderer.read?.bind(renderer) };

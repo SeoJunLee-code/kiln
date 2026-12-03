@@ -154,11 +154,17 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // and 396 in 3D. Measured 70,838 (2D), 104,831 (3D), 74,375 (2D with particles): the budgets stay.
 // The player's hook for `set` from the panel (2026-11-30, merged 2026-12-02) is 146 bytes in every 2D
 // build: 74,521 with particles, so the 2D budget is 75,000. 3D measured 104,977 against 105,000.
-const BUDGET = { lite2d: 75_000, lite3d: 105_000, standard: 4_630_000 };
+// Lifts and 3D characters (2026-12-02): every build carries about 3,060 bytes in 2D and 3,240 in 3D
+// for moving solids that go first, carry and push (lifts that can be walked and jumped on), the
+// overlap rule, a blocked pacer turning back, diagonal walking at speed and `face` (sim.ts +2,230),
+// `like` and the plane check (scene.ts +614), reading scene and expect errors together (run.ts
+// +545), and `sky` in both renderers (+180). Measured 74,045 (2D, gzip 26,075), 108,218 (3D, gzip
+// 38,233), 77,582 (2D with particles): 78,000 and 109,000, and the 2D transfer budget 27,000.
+const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 26_000, lite3d: 39_000 };
+const GZIP = { lite2d: 27_000, lite3d: 39_000 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');

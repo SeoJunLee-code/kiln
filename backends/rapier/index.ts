@@ -163,8 +163,9 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       }
     },
     mass(key: number): number { return body(key).mass(); },
-    moveKinematic(key: number, at: number[]): void {
-      body(key).setNextKinematicTranslation({ x: at[0], y: at[1], z: at[2] });
+    moveKinematic(key: number, at: number[], put?: boolean): void {
+      if (put) body(key).setTranslation({ x: at[0], y: at[1], z: at[2] }, true);
+      else body(key).setNextKinematicTranslation({ x: at[0], y: at[1], z: at[2] });
     },
     step(): void { world.step(); fresh.clear(); moved = false; },
     touching(key: number): { key: number; j: number[] }[] {

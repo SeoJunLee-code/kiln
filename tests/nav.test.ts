@@ -1,9 +1,10 @@
 // Navigation: movers find their way around solids, the same way everywhere.
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
@@ -86,4 +87,35 @@ test('nav: mistakes are errors or warnings, and only games that use it carry it'
   assert.ok(withNav.parts.includes('nav') && withNav.written.includes('engine/src/nav.js'));
   const without = game(goal(1, 1));
   assert.ok(!without.parts.includes('nav') && !without.written.includes('engine/src/nav.js'));
+});
+
+// 2026-12-02: a chaser that is stopped short plans again, and one with gravity keeps to the floor.
+const audit = (name: string): string => fileURLToPath(new URL(`./fixtures/audit-2026-12-01/${name}`, import.meta.url));
+const rapier = existsSync(fileURLToPath(new URL('../backends/rapier/node_modules', import.meta.url))) ? false : 'the rapier backend is not installed (npm ci --prefix backends/rapier)';
+const bites = (text: string): number[] => [...text.matchAll(/^event (\d+) bitten /gm)].map((m) => +m[1]);
+
+test('nav: a chaser stopped short by a heavy crate goes round it and bites', { skip: rapier }, async () => {
+  const r = await command('run', { file: audit('nav_crate.kiln'), inputFile: audit('nav_crate.input'), ticks: 900, events: true });
+  assert.equal(r.code, 0, r.text);
+  assert.equal(bites(r.text)[0], 191, r.text);
+});
+
+test('nav: on a 3D floor with gravity, the chaser goes round the wall and never walks off the floor', async () => {
+  const w = parseScene(readFileSync(audit('nav3d.kiln'), 'utf8')).world, ys: number[] = [];
+  for (let t = 0; t < 400; t++) { step(w); ys.push(at(w, 'wolf', 'y')); }
+  assert.ok(Math.max(...ys) <= -0.79, `the wolf fell to y=${Math.max(...ys)}`);
+  assert.equal(w.events.find((e) => e.name === 'bitten')?.tick, 311);
+});
+
+test('nav: it does not plan over a gap with no floor, but round by the bridge', async () => {
+  const r = await command('test', { file: audit('nav_gap.kiln'), events: true });
+  assert.equal(r.code, 0, r.text);
+  assert.doesNotMatch(r.text, /^event \d+ fell /m);
+  assert.equal(bites(r.text)[0], 362, r.text);
+});
+
+test('nav: on plane=xz a target on a shelf above is out of reach', async () => {
+  const r = await command('test', { file: audit('nav_under.kiln'), events: true });
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(bites(r.text), []);
 });

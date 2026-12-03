@@ -1,7 +1,7 @@
 // The Standard proof game (proof/standard): every level is won by its recorded input, the
 // whole game plays from the title to the end in one command, its negative cases hold, and
-// its character model has the clips the game asks for. Then acceptance tests, marked todo,
-// for engine faults found while building it: each fails today and passes once fixed.
+// its character model has the clips the game asks for. Then the engine faults found while
+// building it (fixed 2026-12-02): each failed then and passes now.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -44,10 +44,22 @@ test('standard game: the character model is skinned and has the clips the scenes
   assert.deepEqual(model.warnings, []);
   assert.deepEqual(model.clips.map((c) => c.name).sort(), ['idle', 'jump', 'run']);
   assert.equal(model.rig.skins.length, 1);
-  assert.ok(readFileSync(`${GAME}/hero.ts`, 'utf8').includes("'post'"), 'the look follows movement after it happens');
+  // The engine's own face turns the model and picks its clip: no level brings a script for it.
+  for (const level of ['level1', 'level2', 'level3']) {
+    const text = readFileSync(`${GAME}/${level}.kiln`, 'utf8');
+    assert.match(text, /^entity hero\n(  .*\n)*  face\n/m, `${level}: the hero has face`);
+    assert.doesNotMatch(text, /^use /m, `${level} has a use line`);
+  }
 });
 
-// --- engine faults found on the way (src/sim.ts, src/rigid.ts, src/nav.ts: Fable's files) ---
+test('standard game: like and face leave the levels as they ran before (same hashes)', { skip }, async () => {
+  for (const [level, tick, hash] of [['level1', 417, '0e0fbbfa'], ['level2', 1123, 'a5406f3f']] as const) {
+    const r = await command('run', { file: `${GAME}/${level}.kiln`, inputFile: `${GAME}/${level}.input` });
+    assert.match(r.text, new RegExp(`^ok tick=${tick} hash=${hash}`, 'm'), `${level}: ${r.text}`);
+  }
+});
+
+// --- engine faults found on the way (src/sim.ts, src/rigid.ts, src/nav.ts), fixed 2026-12-02 ---
 
 const LAUNCH = `world hz=60 gravity=0,30 physics=rapier
 entity hero
@@ -69,27 +81,27 @@ entity crate
   box 1 1 1
   rigid density=0.6
 `;
-test('fault: a crate pushed against a wall is not launched when the hero jumps at it', { skip: skip || false, todo: 'HANDOFF queue: crate launch (rigid.ts sweep with less than a skin left)' }, async () => {
+test('fault: a crate pushed against a wall is not launched when the hero jumps at it', { skip }, async () => {
   // Push the crate to the wall, let go, then press forward and jump in the same tick.
   const input = '0 up down\n180 up up\n200 up down\n200 a down\n205 a up\n';
   const r = await command('run', { scene: LAUNCH, input, ticks: 240, watch: 'crate.vel', at: '210,215' });
   for (const z of r.text.matchAll(/crate\.vel=[-\d.]+,[-\d.]+,([-\d.]+)/g)) assert.ok(Math.abs(+z[1]) < 3, `crate thrown at ${z[1]} units/s: ${r.text}`);
 });
 
-test('fault: walking on a rising lift does not teleport the rider', { todo: 'HANDOFF queue: rising lift (sim.ts index built before solid movers move; stopped() never clamps to from)' }, async () => {
+test('fault: walking on a rising lift does not teleport the rider', async () => {
   const scene = 'world hz=60 gravity=0,30\nentity hero\n  pos 3 3 0\n  box 0.8 1 0.8\n  vel\n  body\n  ctrl 4 10 xz\nentity lift\n  pos 0 4 0\n  box 8 0.5 4\n  solid\n  vel\n  pace y -2 4 2\n';
   const r = await command('run', { scene, input: '10 right down\n40 right up\n', ticks: 30, watch: 'hero.pos.x', at: '11' });
   const x = +/watch 11 hero\.pos\.x=([-\d.]+)/.exec(r.text)![1];
   assert.ok(x > 3, `the rider went from x=3 to ${x}`);
 });
 
-test('fault: a pacing guard blocked on its way out turns back instead of freezing', { todo: 'HANDOFF queue: pace (sim.ts restarts at +speed whenever v is 0)' }, async () => {
+test('fault: a pacing guard blocked on its way out turns back instead of freezing', async () => {
   const scene = 'world hz=60\nentity wall\n  pos 5 0\n  box 1 1\n  solid\nentity east\n  pos 1 0\n  box 0.8 0.8\n  vel\n  pace x 0 8 2\n';
   const r = await command('run', { scene, ticks: 600, watch: 'east.pos.x', at: '120,600' });
   assert.notEqual(/watch 120 east\.pos\.x=([-\d.]+)/.exec(r.text)![1], /watch 600 east\.pos\.x=([-\d.]+)/.exec(r.text)![1], r.text);
 });
 
-test('fault: a nav chaser does not reach a target standing high above it', { todo: 'HANDOFF queue: nav reach ignores height on plane=xz' }, async () => {
+test('fault: a nav chaser does not reach a target standing high above it', async () => {
   const scene = `world hz=60 gravity=0,30
 entity hero
   pos 4 -5 4
