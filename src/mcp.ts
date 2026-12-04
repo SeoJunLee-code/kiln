@@ -46,7 +46,7 @@ const TOOL = {
     'schema (component reference), look (picture of the game view at tick=ticks), ' +
     'apply (write files and/or exact edits, then check and test the folder, one call: use it for every change), ' +
     'diff (first tick two runs differ, and how), done (is the game finished), ' +
-    'map (scenes, scripts, what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), more (all of a folded answer). ' +
+    'map (scenes, scripts, what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), synctest (rollback check), more (all of a folded answer). ' +
     'Errors: lines E CODE file:line.',
   inputSchema: {
     type: 'object',
@@ -126,7 +126,7 @@ function engine(cmd: string, a: Record<string, unknown>): Promise<Reply> {
     maxStates: a.max_states as number | undefined, out: a.out as string | undefined,
     solve: a.solve as boolean | undefined, focus: a.focus as string | undefined,
     set: a.set as string | undefined, save: a.cmd === 'tune' ? undefined : a.save as boolean | undefined,
-    runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined,
+    runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined, rewind: a.rewind as number | undefined,
     view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
   });
 }
