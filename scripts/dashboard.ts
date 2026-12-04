@@ -42,7 +42,7 @@ export function tally(runs: { status: string; conclusion: string | null }[]): Ch
 
 /** owner/name from a git remote URL (https or ssh). */
 export function parseRepo(url: string): string | null {
-  const m = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url.trim());
+  const m = /(?:\/\/|@)github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url.trim());
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
