@@ -31,7 +31,7 @@ Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, cor
 | Rotation as fixed-point state: an angle (`rot`) or a quaternion (`quat`), drawn in 2D and by WebGPU | Parent-child transforms |
 | Rigid bodies (box, ball, capsule, cylinder, cone) and joints (fixed, ball, hinge, slider, rope, spring) through an optional backend, Rapier's deterministic build: same hash on Linux, macOS and Windows, they block and shove the character, and `solve` searches through them | 2D rigid bodies, mesh colliders, breakable joints |
 | Path finding on a grid (`nav`): movers walk around what is solid | Navigation meshes, avoidance between movers |
-| Network play by rollback (`world players=2`), with a relay | Lobbies, rejoining, authoritative servers |
+| Network play by rollback (`world players=2`), with a relay; `synctest`: each tick, go back a few ticks and run again, and say the first tick that comes out different (state a rollback would lose) | Lobbies, rejoining, authoritative servers |
 | 2D: sprites and sprite-sheet animation, a color or an image per tile character, labels, buttons, entities pinned to the screen; 2D particles, drawn the same on every replay | Layout containers, text input |
 | Sound files on events and one looping music track | Positional sound, fades |
 | Keyboard, touch and gamepad | Remapping, analog values |
