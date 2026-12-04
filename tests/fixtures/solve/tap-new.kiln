@@ -1,0 +1,10 @@
+world hz=60
+use ./tap-new.ts
+# A button the scene does not begin with: a script makes the gong, a button, at tick 30.
+# solve taps it by the name the script gives it, and test replays that (tests/solvegain.test.ts).
+entity hero
+  pos 1 1
+  box 1 1
+  vel
+  ctrl 4
+expect event rung by 200

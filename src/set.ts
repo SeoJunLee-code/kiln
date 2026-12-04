@@ -104,8 +104,9 @@ export function applySets(w: World, sets: SetLine[], file = 'set'): string[] {
     const def = registry.get(s.comp)!, now = w.get(id, s.comp);
     const m = merged(def, now, s, file);
     if (m.diag) { errs.push(fmt(m.diag)); continue; }
-    // Changed in place, so that whatever holds the component (a backend's mirror) sees it as written to.
-    if (now) Object.assign(now, m.comp);
+    // Changed in place, so that whatever holds the component (a backend's mirror) sees it as written to,
+    // and counted as a change: a thing that does not move by itself is then looked at again where it now is.
+    if (now) { Object.assign(now, m.comp); w.version++; }
     else w.add(id, s.comp, m.comp!);
   }
   return errs;

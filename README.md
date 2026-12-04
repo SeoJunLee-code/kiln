@@ -24,16 +24,16 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
-Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-04 it has 62 rows: **23 gated in full, 25 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **6 that are not there**. All 34 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
+Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-04 it has 62 rows: **23 gated in full, 25 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **6 that are not there**. All 35 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
 | Works today | Not yet |
 |---|---|
 | Text scenes, 40 built-in components, levels drawn as character grids with prefabs | Custom shaders, animation blending and IK, shadows from point lights |
-Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, corners as a list, which may bend inwards) on solids, triggers, movers, pushed crates and rigid bodies; circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`) and `friction`; a solid, a trigger, a mover or a pushed crate met as its `rot` or `quat` turns it (`poly turned`: ramps, slanted walls and blades, in 3D about any axis), a solid that spins where it stands sweeps what it turns into, and a mover turned by `rot` meets circles, polygons and turned solids by its own corners; triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms of any outline that carry what stands on them, push what stands in their way and, when they spin, take their rider round; a body that walks up stairs and slopes (`body step=H`); a character the keys walk goes on along a slanted wall; the 3D view draws circles and polygons | A mover turned by `quat`, or about another axis than what it meets, against a circle, a polygon or a turned box (its holding box is used); polygons that cross themselves |
+Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, corners as a list, which may bend inwards) on solids, triggers, movers, pushed crates and rigid bodies; circles (`round`) for blocking, overlap and rolling; bouncing (`bounce`) and `friction`; a solid, a trigger, a mover or a pushed crate met as its `rot` or `quat` turns it (`poly turned`: ramps, slanted walls and blades, in 3D about any axis), a solid that spins where it stands sweeps what it turns into, and a turned mover (by `rot` or `quat`, about any axis) meets circles, polygons and turned solids as it stands; triggers that emit events and remove things (keys, doors, pickups); pacing guards; pushable crates; moving platforms of any outline that carry what stands on them, push what stands in their way and, when they spin, take their rider round; a body that walks up stairs and slopes (`body step=H`); a character the keys walk goes on along a slanted wall; the 3D view draws circles and polygons | A round or polygon mover that is not turned, against a solid a `quat` turns (its holding box is used); polygons that cross themselves |
 | Rotation as fixed-point state: an angle (`rot`) or a quaternion (`quat`), drawn in 2D and by WebGPU | Parent-child transforms |
 | Rigid bodies (box, ball, capsule, cylinder, cone) and joints (fixed, ball, hinge, slider, rope, spring) through an optional backend, Rapier's deterministic build: same hash on Linux, macOS and Windows, they block and shove the character, and `solve` searches through them | 2D rigid bodies, mesh colliders, breakable joints |
 | Path finding on a grid (`nav`): movers walk around what is solid | Navigation meshes, avoidance between movers |
-| Network play by rollback (`world players=2`), with a relay | Lobbies, rejoining, authoritative servers |
+| Network play by rollback (`world players=2`), with a relay; `synctest`: each tick, go back a few ticks and run again, and say the first tick that comes out different (state a rollback would lose) | Lobbies, rejoining, authoritative servers |
 | 2D: sprites and sprite-sheet animation, a color or an image per tile character, labels, buttons, entities pinned to the screen; 2D particles, drawn the same on every replay | Layout containers, text input |
 | Sound files on events and one looping music track | Positional sound, fades |
 | Keyboard, touch and gamepad | Remapping, analog values |
@@ -43,7 +43,7 @@ Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, cor
 | glTF 2.0 models (.glb, .gltf) with metallic-roughness materials and textures, on WebGPU; tested on Godot's exports and on eighteen of Khronos's sample models | Morph targets, vertex colours; environment lighting; Blender's exports are untested |
 | `look`: the scene (or one model) drawn in a headless browser, returned to the agent as a picture; `profile`: the time and count of each stage of a tick, and a Chrome trace file | An editor for people (the player's panel changes values only), a profiler of script functions |
 | `set`: change a value at a tick and go on, headless or in the player's panel, and write it into the scene; `fuzz`: play a scene with random keys from a seed and say what breaks | Changing world settings (gravity) while it runs |
-| `solve`: automatic search for a winning input, pressing the keys scripts read and buttons | Holds each key for a chosen number of ticks (`--step`); in 2D its distance estimate ignores gravity; a button a script makes under a new name |
+| `solve`: automatic search for a winning input, pressing the keys scripts read and buttons | Holds each key for a chosen number of ticks (`--step`); in 2D its distance estimate ignores gravity |
 | `build`: export to a static web folder; `desktop`: a single-file program that opens the game in an installed Chrome or Edge window (unsigned); MCP server and CLI | Mobile export; signed desktop installers |
 
 Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). A comparison with Godot on held-out specs is under way and has no verdict yet. No human has play-tested a game yet. The detailed status is the [scoreboard](docs/PARITY.md); the maintainers' working notes and known limits are in [docs/STATE.md](docs/STATE.md) (Korean).
@@ -210,18 +210,19 @@ Every example is won by `solve` from nothing; `tests/solveall.test.ts` keeps it 
 | bounce | 130 | 1,562 | 0.2 | | patrol | 180 | 195 | 0.0 |
 | cave | 280 | 804 | 0.1 | | platformer | 250 | 256 | 0.0 |
 | crypt3d | 180 | 1,075 | 0.2 | | quarry3d | 260 | 63 | 0.9 |
-| dungeon | 210 | 192 | 0.0 | | quest | 375 | 703 | 0.1 |
-| ferry | 585 | 7,056 | 1.9 | | ramp3d | 200 | 48 | 0.1 |
-| gallery3d | 80 | 18 | 0.0 | | rig3d | 40 | 11 | 0.0 |
-| garden | 255 | 256 | 0.0 | | roll3d | 140 | 60 | 0.2 |
-| gauntlet | 240 | 549 | 0.1 | | slope | 230 | 236 | 0.0 |
-| lamps3d | 100 | 23 | 0.0 | | sokoban | 175 | 3,000 | 0.2 |
-| level1 | 187 | 586 | 0.1 | | stroll | 110 | 87 | 0.0 |
-| level2 | 105 | 152 | 0.0 | | title | 1 | 2 | 0.0 |
-| lift | 185 | 232 | 0.0 | | tumble3d | 120 | 32 | 0.1 |
-| marbles | 185 | 149 | 0.0 | | turnstile | 355 | 356 | 0.1 |
-| maze | 185 | 1,928 | 0.3 | | vault | 280 | 251 | 0.0 |
-| mill3d | 300 | 73 | 0.1 | | windmill | 170 | 323 | 0.0 |
+| diamond3d | 200 | 45 | 0.2 | | quest | 375 | 703 | 0.1 |
+| dungeon | 210 | 192 | 0.0 | | ramp3d | 200 | 48 | 0.1 |
+| ferry | 585 | 7,056 | 1.9 | | rig3d | 40 | 11 | 0.0 |
+| gallery3d | 80 | 18 | 0.0 | | roll3d | 140 | 60 | 0.2 |
+| garden | 255 | 256 | 0.0 | | slope | 230 | 236 | 0.0 |
+| gauntlet | 240 | 549 | 0.1 | | sokoban | 175 | 3,000 | 0.2 |
+| lamps3d | 100 | 23 | 0.0 | | stroll | 110 | 87 | 0.0 |
+| level1 | 187 | 586 | 0.1 | | title | 1 | 2 | 0.0 |
+| level2 | 105 | 152 | 0.0 | | tumble3d | 120 | 32 | 0.1 |
+| lift | 185 | 232 | 0.0 | | turnstile | 355 | 356 | 0.1 |
+| marbles | 185 | 149 | 0.0 | | vault | 280 | 251 | 0.0 |
+| maze | 185 | 1,928 | 0.3 | | windmill | 170 | 323 | 0.0 |
+| mill3d | 300 | 73 | 0.1 | | | | | |
 
 "Tick" is when the winning input meets every goal, "States" how many distinct states the search kept. They include a title screen won by a tap ([examples/title.kiln](examples/title.kiln)), a goal set off by a shoved crate ([examples/alley.kiln](examples/alley.kiln)), a crate-pushing puzzle ([examples/sokoban.kiln](examples/sokoban.kiln)), a gap crossed only by riding a lift ([examples/lift.kiln](examples/lift.kiln)), a key and a door ([examples/vault.kiln](examples/vault.kiln)), a corridor of pacing guards where the crossing has to be timed ([examples/gauntlet.kiln](examples/gauntlet.kiln)) and a push that wins through rigid-body physics ([examples/tumble3d.kiln](examples/tumble3d.kiln)). The search tries inputs that get nearer to a goal first; it has been tried with one controllable character in small levels, and it gives up (and says so) when it runs out of states. `at` expectations are not searched for.
 
@@ -325,7 +326,7 @@ To measure your own machine the same way others do, run **KilnBench v0.1**: four
 
 The aim is Godot's feature set, kept in a form an agent can write and check. [docs/PARITY.md](docs/PARITY.md) is the scoreboard: every feature against Godot and Unity, and one rule — a feature counts only when a check in CI fails if it breaks. [ROADMAP.md](ROADMAP.md) orders the work into Now, Next and Later, each step with the condition that says it is done, and lists the open engineering challenges in physics, rendering and search. Comparisons of speed with another engine follow [bench/PROTOCOL.md](bench/PROTOCOL.md): same scene, same settings, same machine.
 
-The plan is two editions over one shared core, so a small game does not carry what a large one needs: **Lite** (runs without WebGPU, no dependencies; the bar is Godot for 2D and Unity for phones) and **Standard** (an integrated GPU with WebGPU; the bar is Godot for 3D). One scene format and the same agent tools in both. A third, Unreal-class edition (Ultra) was dropped on 2026-12-02. `check` says which edition a game needs and why (`--edition lite` makes more an error), and `build` ships only the parts a game uses, within a byte budget: a 2D Lite game carries 79,325 bytes of engine (27,771 gzipped), a 3D Lite game 118,279.
+The plan is two editions over one shared core, so a small game does not carry what a large one needs: **Lite** (runs without WebGPU, no dependencies; the bar is Godot for 2D and Unity for phones) and **Standard** (an integrated GPU with WebGPU; the bar is Godot for 3D). One scene format and the same agent tools in both. A third, Unreal-class edition (Ultra) was dropped on 2026-12-02. `check` says which edition a game needs and why (`--edition lite` makes more an error), and `build` ships only the parts a game uses, within a byte budget: a 2D Lite game carries 79,998 bytes of engine (27,976 gzipped), a 3D Lite game 120,454.
 
 Where the two gates stand ([docs/PARITY.md](docs/PARITY.md), "Gates"):
 

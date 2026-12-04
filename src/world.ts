@@ -115,7 +115,9 @@ export class World {
   ids = new Map<string, number>();
   comps = new Map<string, Map<number, Comp>>();
   /** Counts the changes to who has which component, so an answer to a query can be kept until
-   *  one. Whoever replaces `comps` or writes to its maps directly raises it. Not state. */
+   *  one. Whoever replaces `comps` or writes to its maps directly raises it, and so does whoever
+   *  moves a thing from outside a step (`set`): the solid and trigger indexes look again only at what
+   *  a step moves by itself while this stays the same and no script runs. Not state. */
   version = 0;
   pressed = new Set<string>();
   /** "triggerName:otherName" pairs currently overlapping */

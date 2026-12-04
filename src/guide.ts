@@ -100,14 +100,14 @@ test and replay work on a network game without a network. Playing: open the game
 machine with ?net (the relay of \`play\` itself) or ?net=ws://HOST:8787/relay after
 "kiln relay"; &room=NAME separates games. The first to join is player 1.
 Peers send only inputs and roll back (src/net.ts), so scripts must keep what matters in the
-world, never in variables. Taps on buttons are not sent. No lobby, no rejoin, no hiding of
+world, never in variables: synctest finds what is not (it goes back and runs again). Taps on buttons are not sent. No lobby, no rejoin, no hiding of
 state from a cheating peer; solve only presses for player 1.`,
   },
   view: {
     about: 'turning, animation, cameras, labels',
     text: `None of these change collision, triggers or solve: they see the unturned box
-(but for rot with poly turned: guide shapes). A mover turned so meets boxes and tiles as it
-stands turned, and a round or a poly as the box that holds it.
+(but for rot with poly turned: guide shapes). A mover turned so meets everything as it stands
+turned (a round, along its axis, as a 32-sided prism).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
 Animation (2D): draw the frames in one image, side by side, all the same size and looking
 right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
@@ -208,7 +208,7 @@ A click or tap on a button's box emits its event and does its action; key=a lets
 key (Z, Space, a pad's A) press it too. A button with pos instead of pin is in the world.
 A press is input, so it is recorded and replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
-solve taps the buttons there at the start, not ones spawned later. Check the picture with look.
+solve taps buttons too, also ones a script spawns later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
 unpinned labels and buttons are not drawn there.`,
   },
@@ -246,7 +246,8 @@ on(action) held now   emit(event, a, b) heard by expect, tally, sound
 rand() uint32   tick   hz   gx gy gz   events: {tick, name, a, b}[] so far
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
-RULES  no floats, no Math.random or Date; keep state in components, not in variables.
+RULES  no floats, no Math.random or Date; keep state in components, not in variables
+(synctest finds a variable that matters).
 console.log shows in the reply.
 IDIOMS  a runner; entities game (game), hud (pos label), hero (pos box), #rock (pos box vel)
 export default (k) => {
@@ -336,9 +337,9 @@ expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
 INPUT  one per line: TICK ACTION down|up   actions: left right up down a b enter   (ui: TICK NAME tap)
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
-check  parse and validate (a folder: every scene) and say the edition: lite runs
+check  validate (a folder: every scene) and say the edition: lite runs
        anywhere, standard needs WebGPU or physics. --edition lite: more is an error
-test   run and judge the expects (--input FILE). A folder: each scene with NAME.input, then
+test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its expect lines replace the scene's). --follow: on into the
        scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
@@ -346,16 +347,17 @@ solve  find an input meeting reach/gone/event, keeping never and count X == 0; -
        --budget S (45); --input FILE: go on from it
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
 schema components only
-look   picture of the view: --tick N --input FILE. MCP detail=low (default; then
-       only what changed) | full | x,y,w,h | text (no browser)
+look   picture of the view: --tick N --input FILE. MCP detail=low (default: only
+       what changed) | full | x,y,w,h | text (no browser)
 play   (CLI) open in a browser; what you press is recorded
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
-done   finished? check, expects, tests, loads, play-through: one verdict
+done   finished? check, expects, tests, loads, play-through
 map    scenes, scripts, what uses what; --focus NAME: its uses
 fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
 profile ms per tick stage; --trace FILE
+synctest go back, run again: state a rollback loses
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): change values at a tick; --save keeps them
@@ -364,7 +366,7 @@ OUTPUT
 ok ... / fail ...        last line of every command
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...)   all errors at once; fix all, rerun
-W CODE file message (hint: ...)   check, fuzz: it runs, but part of it does nothing
+W CODE file message (hint: ...)   it runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects that say what "working" means; fix what it reports.

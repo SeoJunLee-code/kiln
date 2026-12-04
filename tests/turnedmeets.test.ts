@@ -3,7 +3,7 @@
 // corners, not by the box that holds it; and a solid that spins fast enough to step over a thing in
 // one tick goes through that turn in parts, so it never passes through what it sweeps.
 // Each scene's numbers were worked by hand (the comments); the fixed-point ends are what the engine
-// gives, and V and VI (not turned by this pass) must stay as they were.
+// gives. V and VI were met as boxes until 2026-12-04 (the test after this one).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../src/round.ts';
@@ -34,8 +34,8 @@ test('a mover that stands turned meets balls, polygons and turned solids by its 
   // IV. III in a floor plan, both turned about y: the same.
   assert.deepEqual(ends(H + ent('block', ['pos 5 0 1.9', 'box 2 1 2', 'solid', 'rot 45 axis=y', 'poly turned'])
     + ent('die', ['pos 1 0 2', 'box 1 1 1', 'vel 3 0 0', 'rot 45 axis=y', 'poly turned']), ['die']), [[247639, 0, 131072]]);
-  // V. III with the solid turned by a quat: the mover still meets it as its box (x=3.3787). VI. The diamond turned about y against a ball: as its box.
-  assert.deepEqual(ends(H + ent('block', ['pos 5 1.9', 'box 2 2', 'solid', 'quat 0 0 0.3826834 0.9238795', 'poly turned']) + DIE, ['die']), [[221424, 131072, 0]]);
+  // V. III with the solid turned by a quat: in 3D now (below), 3 units from III. VI. The diamond turned about y against a ball: here its shadow on x and y is its box, so the same.
+  assert.deepEqual(ends(H + ent('block', ['pos 5 1.9', 'box 2 2', 'solid', 'quat 0 0 0.3826834 0.9238795', 'poly turned']) + DIE, ['die']), [[247636, 131072, 0]]);
   assert.deepEqual(ends(H + ent('ball', ['pos 5 0.3 0', 'box 2 2 2', 'solid', 'round']) + ent('die', ['pos 1 2 0.5', 'box 1 1 1', 'vel 3 0 0', 'rot 45 axis=y', 'poly turned']), ['die']), [[267304, 131072, 32768]]);
   // VII. A crate that stands turned, shoved by a walker into the wedge of II, ends as the diamond of II does.
   assert.deepEqual(ends(H + WEDGE + ent('crate', ['pos 2.5 2', 'box 1 1', 'solid', 'push', 'rot 45', 'poly turned']) + ent('walker', ['pos 0.5 2.25', 'box 0.5 0.5', 'vel 3 0']), ['crate', 'walker']),
@@ -44,6 +44,31 @@ test('a mover that stands turned meets balls, polygons and turned solids by its 
   assert.deepEqual(ends(G + ent('ball', ['pos 1 5', 'box 2 2', 'solid', 'round']) + ent('die', ['pos 1.2 1', 'box 1 1', 'vel', 'body', 'rot 45', 'poly turned']), ['die']), [[78643, 251589, 0]]);
   // XI. Not a turned one: a triangle going down with its slant along the wedge's stops where they touch, y=11.5 (it used to go on through, to 17).
   assert.deepEqual(ends(H + ent('wedge', ['pos 10 10', 'box 3 3', 'solid', 'poly 3,0,3,3,0,3']) + ent('die', ['pos 7.5 5', 'box 4 4', 'vel 0 3', 'poly 0,0,4,0,0,4']), ['die']), [[491520, 753664, 0]]);
+});
+
+// 2026-12-04: a mover turned by `quat`, or by `rot` about another axis than what it meets, meets
+// balls, polygons and turned solids as solids in 3D (round.ts `stop3`), no longer as the box that
+// holds it. Each case is one where that box and the turned mover differ; the numbers are worked by
+// hand, the engine's a unit or two short of them (its stops keep a unit clear).
+test('a mover turned any way meets balls, polygons and turned solids as it stands, in 3D', () => {
+  const WEDGE3 = ent('wedge', ['pos 5 1 0', 'box 3 3 1', 'solid', 'poly 3,0,3,3,0,3']);
+  const BALL3 = ent('ball', ['pos 5 0.3 0', 'box 2 2 2', 'solid', 'round']);
+  const QX = 'quat 0.3826834 0 0 0.9238795', QZ = 'quat 0 0 0.3826834 0.9238795';
+  // IX. The die turned 45 about y, its middle at z=1.5: only its tip, 0.2071 either side of its middle
+  // along x, is beside the wedge (z up to 1). That meets the slant x + y = 9 at y=3: x=5.2929 (as its box: 4.7929).
+  assert.deepEqual(ends(H + WEDGE3 + ent('die', ['pos 1 2 1', 'box 1 1 1', 'vel 3 0 0', 'rot 45 axis=y', 'poly turned']), ['die']), [[346874, 131072, 65536]]);
+  // X. The same tip beside the ball (z up to 2, middle 2.5): its corner (x+0.2071, 2) on the circle, x=4.5788 (as its box: 4.0787).
+  assert.deepEqual(ends(H + BALL3 + ent('die', ['pos 1 2 2', 'box 1 1 1', 'vel 3 0 0', 'rot 45 axis=y', 'poly turned']), ['die']), [[300072, 131072, 131072]]);
+  // XII. Turned 45 about x by a quat: beside the ball only from y=2.2929 to 2.7071; its corner (x+1, 2.2929) on the circle, x=4.8811 (as its box: 4.1299).
+  assert.deepEqual(ends(H + BALL3 + ent('die', ['pos 1 2 2', 'box 1 1 1', 'vel 3 0 0', QX, 'poly turned']), ['die']), [[319878, 131072, 131072]]);
+  // XIII. XII's die going along z into the end of the ball, its middle 1.2 off the circle's: the slanted
+  // side reaches the end where y=2.3, z=-1.0071 (as its box: -1.2071). Along its own axis a circle is met as the
+  // polygon of 32 sides around it, whose corner at the top stands out 0.0048: -1.0120.
+  assert.deepEqual(ends(H + BALL3 + ent('die', ['pos 5.5 2 -4', 'box 1 1 1', 'vel 0 0 3', QX, 'poly turned']), ['die']), [[360448, 131072, -66321]]);
+  // XIV-XVI. I, II and III with the die turned about z by a quat instead of a rot: where those stop (300067, 346875, 247639).
+  assert.deepEqual(ends(H + BALL + ent('die', ['pos 1 2', 'box 1 1', 'vel 3 0', QZ, 'poly turned']), ['die']), [[300067, 131072, 0]]);
+  assert.deepEqual(ends(H + WEDGE + ent('die', ['pos 1 2', 'box 1 1', 'vel 3 0', QZ, 'poly turned']), ['die']), [[346873, 131072, 0]]);
+  assert.deepEqual(ends(H + ent('block', ['pos 5 1.9', 'box 2 2', 'solid', 'rot 45', 'poly turned']) + ent('die', ['pos 1 2', 'box 1 1', 'vel 3 0', QZ, 'poly turned']), ['die']), [[247637, 131072, 0]]);
 });
 
 // A bar 4 by 0.4 about (4, 4) spinning where it stands, and a puck 0.5 by 0.5 in its way.

@@ -12,14 +12,15 @@
 
 (비어 있음)
 
-## 2026-12-04 클라우드 세션 요약(Opus): 기여자가 길을 잃지 않게: 점수판·로드맵·기여 안내·KilnBench
+## 2026-12-04 클라우드 세션 요약(Opus): 열린 PR 병합, 남은 것 전부, BORROW 46~49, diamond3d (PR #51)
 
-사용자 지시: 기능 추가가 아니라 외부 기여자용 정리. 설명은 PR 본문과 커밋.
+사용자 지시: 전부 병합, 할 일 전부, Fable 몫도 Opus가. 설명은 커밋 본문, 잰 값은 `docs/BORROW.ko.md` 46~49행과 `docs/EDITIONS.md` 끝.
 
-- **한 것**: 코드의 `'ultra'` 제거(`--edition`은 lite·standard). `docs/PARITY.md` 재검증·재집계: 62행(전부 23, 일부 25, works 7, none 6). Ultra 5행 중 후처리·프로파일러는 Standard로, Nanite·Lumen·스트리밍은 집계 밖 "Left with Ultra" 표로. `tests/parity.test.ts`가 행이 대는 시험 파일·예제·기준 이미지·링크의 존재와 gated 행의 검사 칸을 본다. `ROADMAP.md`(Now/Next/Later, 완료 조건, Engineering Challenges), `CONTRIBUTING.md`, 이슈 양식 넷과 PR 양식, README 영·한, `EDITIONS.md`·`STATE.md` 동기화. `scripts/solveall.ts`와 `tests/solveall.test.ts`(예제 34개 모두 solve). KilnBench v0.1(`bench/KILNBENCH.md`, `bench/kilnbench.ts`, `tests/kilnbench.test.ts`). Good first issue 11개 등록(#39~#49), 라벨 `kilnbench`·`test result`·`engineering challenge` 만듦.
-- **확인한 것**: 이 컨테이너는 root라 Chrome에 `--no-sandbox`가 필요하다: `CI=1` 없이 돌리면 브라우저 시험이 실패하고 `tests/chromeload.test.ts`가 멈춘다(#39, 시험이 끝나지 않는 것은 #40). `CI=1`로 `npm test` 전부 통과.
-- **확인하지 않은 것**: 행 재검증은 시험 이름과 내용을 읽은 것이다(행마다 시험을 일부러 깨 보지는 않았다). KilnBench 시간은 공유 컨테이너 한 번이라 crowd가 두 배 가까이 흔들린다.
-- **남은 것(사용자)**: H1~H3 화면 판정. Lite 데모 셋 읽기(라이선스, 쓰는 행)는 아무 모델이나 할 수 있다(`ROADMAP.md` Now).
+- **한 것**: #33·#34·#37 병합 뒤 main(#38)과 합침. 색인은 스텝이 움직이는 것만 다시 본다·캐시 검사 모드(BORROW 47)·사원수 sqrt(49)(3401279). `quat`·다른 축으로 돈 이동체 대 공·다각형·돌린 solid 3D 스윕(be9efcf), 예제 `diamond3d`(141af8a). solve가 새 이름 버튼을 누름(9041bfc). `synctest`(48, 338ca8c)와 K164 캐시 검사(4da6a02). 3D 같은 그림 건너뛰기·WebGL2 인스턴스(46, f7688d5). 바이트 2D 79,998, 3D 120,454(예산 안). `statics` 할당이 가끔 6.5KB/틱이던 것(공중의 몸마다 `for...of`, main도 3,000틱에서): 인덱스 반복으로(0bd0e12).
+- **확인한 것**: `npm test` 통과(V 흔들림 todo 하나), `hashes.ts --check`, `images.ts` 실패 0, `probe.check`를 켠 전체 시험에서 낡은 캐시 0.
+- **확인하지 않은 것**: 실제 GPU·144Hz 화면(소프트웨어 렌더링의 호출 수만), `diamond3d`와 새 시험 값의 macOS·Windows 해시(이 PR의 CI가 처음).
+- **남은 것**: `ROADMAP.md` Now의 "Lite 데모 셋 읽기"는 이 세션에서 `godot-demo-projects`를 붙이는 것이 거부돼 못 했다(아무 모델이나, 저장소 접근만 있으면). 돌리지 않은 원·다각형 이동체 대 `quat` solid(감싸는 상자), V 흔들림 todo(`tests/shapes.test.ts`). Good first issue #39~#49는 외부 기여자 몫으로 둠.
+- 사용자 몫: H1~H3 화면 판정, 봉인 S1·S2·S4의 Godot 쪽.
 
 ## 다음 일
 

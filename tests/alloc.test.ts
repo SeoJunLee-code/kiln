@@ -29,6 +29,9 @@ test('a tick in which nothing happens allocates nearly nothing', () => {
 // not grow with the number of entities. `statics` (10,000 solids kept in the index while a
 // platform moves among them) and `coins` (10,000 triggers asked by the one thing they wait
 // for) were 13 bytes a tick each on 2026-12-03, as drift and fall are.
+// 2026-12-04: statics came out at about 6,500 in some runs (3 in 10 at 600 ticks, every run at 3,000, and
+// 4 in 10 at 3,000 on main before it): a `for...of` over the moving solids for each body in the air, whose
+// iterators V8 takes away only in some of its compiled forms of the step. It is an indexed loop now.
 test('ten thousand moving entities allocate nearly nothing per tick', () => {
   const program = `
     import { crowd } from ${JSON.stringify(new URL('../bench/crowd.ts', import.meta.url).href)};

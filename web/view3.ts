@@ -14,8 +14,10 @@ export interface View3 {
    * Draw the world from its eye. `along` is for a frame between two ticks: how much of the time
    * from the tick before to the world's tick has gone by (0..1), and things are drawn that far
    * along the way. Left out, the picture is of the tick as it is (what `look` takes).
+   * `keep` (the player's frame loop): the picture on the page stands, and nothing is drawn, when
+   * it would be drawn from just what it was drawn from last time.
    */
-  draw(world: World, eyeId: number, along?: number): void;
+  draw(world: World, eyeId: number, along?: number, keep?: boolean): void;
   /** The action an arrow key stands for while the view is turned: up goes away from the camera. */
   key(action: string): string;
   /**
@@ -45,8 +47,10 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const renderer = made;
 
   // Mesh files asked for so far. Each is fetched once and handed to the renderer when it
-  // arrives; until then (or if it fails) the entity is drawn as its box.
+  // arrives; until then (or if it fails) the entity is drawn as its box. One that arrives
+  // changes the picture: what the last was drawn from (`drawn`, see `draw`) is forgotten.
   const meshAsked = new Set<string>();
+  let drawn: unknown[] = [];
   const isModel = (path: string): boolean => /\.(gltf|glb)$/i.test(path);
   const bytesOf = async (url: URL): Promise<Uint8Array> => {
     const r = await fetch(url);
@@ -61,6 +65,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const model: Model = await reader.loadGltf(await bytesOf(at), (uri) => bytesOf(new URL(uri, at)));
       for (const w of model.warnings) console.warn(`${path}: ${w}`);
       await renderer.addModel?.(path, model);
+      drawn = [];
     } catch (e) {
       // Reported, so a check sees it; the entity is drawn as its box.
       console.error(`mesh ${path}: ${(e as Error).message}`);
@@ -70,7 +75,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     if (!meshAsked.has(path)) {
       meshAsked.add(path);
       if (isModel(path)) loading.push(loadModel(path));
-      else loading.push(fetch(new URL(path, game)).then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) renderer.addMesh(path, t); }).catch(() => {}));
+      else loading.push(fetch(new URL(path, game)).then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) { renderer.addMesh(path, t); drawn = []; } }).catch(() => {}));
     }
     return path;
   };
@@ -147,7 +152,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // How near walls have pulled the camera (1: not at all), and when the last frame was drawn.
   let pull = 1, then = 0;
 
-  const draw = (world: World, eyeId: number, along = 1): void => {
+  const draw = (world: World, eyeId: number, along = 1, keep?: boolean): void => {
     const u = (n: number): number => n / ONE;
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. In another world, or with time gone back, nothing is on its way from anywhere.
@@ -259,7 +264,14 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const now = performance.now();
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
-    renderer.draw(boxes, [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], target, e.fov, lamps, sky ? [...rgb(sky.color), u(sky.light)] : [0.078, 0.086, 0.102, 1], same);
+    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light)] : [0.078, 0.086, 0.102, 1];
+    // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
+    // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture.
+    const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range])];
+    if (keep && same && by.length === drawn.length && by.every((x, i) => x === drawn[i])) return;
+    drawn = by;
+    /*play*/if (renderer.stats) renderer.stats.frames = (renderer.stats.frames ?? 0) + 1;/*/play*/
+    renderer.draw(boxes, eye, target, e.fov, lamps, lit, same);
   };
 
   return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, /*/play*/read: renderer.read?.bind(renderer) };

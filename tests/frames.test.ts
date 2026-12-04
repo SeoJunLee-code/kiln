@@ -375,6 +375,29 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
     })()`);
     zeros(cull, `${renderer} culling`);
 
+    // A frame where nothing changed sends no instances: not with every box drawn either (the
+    // plan's 1,000-odd boxes), and again after the camera or a thing moved.
+    const sent = await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, view = await T.view('d'), w = await T.world(${JSON.stringify(scenes.plan)});
+      const eye = w.query('eye', 'pos')[0], e = w.get(eye, 'eye'), bytes = [];
+      // Offscreen, WebGPU draws in read; WebGL2 has drawn already.
+      const frame = async () => { view.draw(w, eye); if (view.read) await view.read(); bytes.push(view.stats.bytes); };
+      for (const all of [false, true]) {
+        view.stats.all = all;
+        await frame(); await frame();
+        e.turn += 10 * 65536;
+        await frame(); await frame();
+        w.get(eye, 'pos').x += 65536;
+        await frame(); await frame();
+      }
+      view.stats.all = false;
+      out['(bytes sent: first, still, camera turned, still, a thing moved, still; then with all boxes)'] = bytes.join(' ');
+      out['a frame where something changed sends instances'] = bytes.filter((b, i) => i % 2 === 0 && !(b > 0)).length;
+      out['a still frame sends none'] = bytes.filter((b, i) => i % 2 === 1 && b !== 0).length;
+      return out;
+    })()`);
+    zeros(sent, `${renderer} uploads`);
+
     // Frames between ticks (the 3D view's own ease): the picture is the world put that far by hand.
     const blend = await player.page.eval<Record<string, unknown>>(`(async () => {
       const out = {}, view = await T.view('b');
@@ -523,6 +546,24 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       frame((T0 += 250));
       out['(up before, and after half a second of the stick)'] = was + ' ' + kiln.view3.key('up');
       out['the right stick turned the view a quarter'] = kiln.view3.key('up') === 'right' ? 0 : 1;
+
+      // The loop has nothing drawn again that would come out as the picture on the page: paused
+      // with the stick at rest, no frame draws; the stick drawn back draws; running, the orrery's
+      // planets move and every frame draws.
+      const s3 = kiln.view3.stats, pictures = (n) => { const was = s3.frames; for (let i = 0; i < n; i++) frame((T0 += 16)); return s3.frames - was; };
+      pad.axes[2] = 0;
+      pictures(1);
+      const still = pictures(10);
+      pad.axes[2] = -1;
+      const swung = pictures(3);
+      pad.axes[2] = 0;
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+      const going = pictures(5);
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+      out['(pictures drawn: 10 paused frames, 3 with the stick, 5 running)'] = [still, swung, going].join(' ');
+      out['paused, the loop draws no picture again'] = still;
+      out['a stick held draws every frame'] = swung === 3 ? 0 : 1;
+      out['running, every frame draws'] = going === 5 ? 0 : 1;
       out['(stats in 3D)'] = JSON.stringify(kiln.stats());
       out['stats carry the renderer counts'] = typeof kiln.stats().drawn === 'number' ? 0 : 1;
       return out;

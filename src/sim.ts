@@ -47,7 +47,15 @@ const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];
  * so a loop over a great many entities does not look each one up again every tick.
  */
 interface Ask { comps: string[]; out: number[]; world?: World; version: number; also?: string[]; cols: (Vals | undefined)[][] }
-export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, cols: [] });
+/*play*/
+/** Every question asked with `ask`, wherever it was made: the cache check (`probe.check`) looks them all over. */
+const ASKS: Ask[] = [];
+/*/play*/
+export const ask = (...comps: string[]): Ask => {
+  const q: Ask = { comps, out: [], version: 0, cols: [] };
+  /*play*/ASKS.push(q);/*/play*/
+  return q;
+};
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
@@ -75,7 +83,7 @@ export const STAGES = ['input', 'ctrl', 'nav', 'pre', 'gravity', 'sync', 'index'
  * it, triggers, pairs of trigger and target looked at); the tool sets it back to nothing.
  * None of it is state, and a built game carries none of it (`build` leaves out what is marked play).
  */
-export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number> } =
+export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number>; check?: boolean } =
   { n: { solids: 0, rebuilt: 0, moved: 0, queries: 0, triggers: 0, pairs: 0 } };
 /*/play*/
 
@@ -224,6 +232,11 @@ export interface SolidIndex {
   wide: boolean[];
   /** Whose entities these were when it was last looked over, and as of which count of that world's changes. */
   world?: World; version: number;
+  /**
+   * The boxes the engine itself may move in a step (the entity has vel, rigid, push, rot or quat), as of
+   * that count of changes (`live` -1: to be found again). Only these are looked at again while nothing else can have moved.
+   */
+  live: number[]; liveAt: number;
 }
 
 // Cell edge is 4 units (2^18 in fixed-point), so a shift gives the cell coordinate.
@@ -271,7 +284,7 @@ function tidy(index: SolidIndex): void {
 /** An index of the boxes of `solids`. `loose`: each as it stands turned, solid or not, and none a crate (triggers). */
 export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?: boolean): SolidIndex {
   const n = solids.length;
-  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1 };
+  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1 };
   const { ids, box, cells, crate } = index;
   cells.forEach(empty);
   trim(index.big, 0);
@@ -293,7 +306,20 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?
   if (index.seen.length < n) index.seen = new Int32Array(n * 2);
   else index.seen.fill(0);
   index.query = 0;
+  index.liveAt = -1;
   return index;
+}
+
+const MOVED_BY_STEP = ['vel', 'rigid', 'push', 'rot', 'quat'];
+/** Finds the boxes of `index` that a step can move by itself: see `live`. */
+function lively(w: World, index: SolidIndex): void {
+  const { ids, live } = index;
+  let n = 0;
+  for (let i = 0; i < ids.length; i++) {
+    for (let k = 0; k < MOVED_BY_STEP.length; k++) if (w.has(ids[i], MOVED_BY_STEP[k])) { live[n++] = i; break; }
+  }
+  trim(live, n);
+  index.liveAt = w.version;
 }
 
 let lastIndex: SolidIndex | undefined;
@@ -317,7 +343,15 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
     /*play*/probe.n.rebuilt++;/*/play*/
   } else {
     const index = old!, t = BOX_NOW;
-    for (let i = 0; i < n; i++) {
+    // Since the last look at this world nothing has gained or lost a component and no script has run
+    // (a script may write any position, and whoever moves a thing from outside a step raises the count):
+    // then only what a step moves by itself can have gone elsewhere, and only that is looked at.
+    const kept = index.world === w && index.version === w.version && !w.pre.length && !w.post.length;
+    if (!kept) index.liveAt = -1;
+    else if (index.liveAt !== w.version) lively(w, index);
+    const live = index.live, m = kept ? live.length : n;
+    for (let k = 0; k < m; k++) {
+      const i = kept ? live[k] : k;
       const p = of[0][i]!, b = of[1][i]!, r = index.box[i];
       t[0] = p.x; t[1] = p.y; t[2] = p.z; t[3] = b.w; t[4] = b.h; t[5] = b.d;
       if (of[2][i]) round.grow?.(w, ids[i], t, loose);
@@ -340,8 +374,57 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
     if (index.query > 1e9) { index.query = 0; index.seen.fill(0); }
   }
   old!.world = w; old!.version = w.version;
+  /*play*/if (probe.check) checkIndex(w, q, old!, loose);/*/play*/
   return old!;
 }
+
+/*play*/
+/**
+ * The cache check (BORROW 47), on while `probe.check` is set: what a kept answer says is held
+ * against the same worked out afresh, and the first difference is an error naming the tick.
+ * It makes a tick far slower; a built game carries none of it.
+ */
+const cacheError = (w: World, what: string): Error => new Error(`cache check failed at tick ${w.tick}: ${what}`);
+const CHECK_BOX: Block = [0, 0, 0, 0, 0, 0, 0];
+
+/** An index after `current`: every box where its entity now is, in exactly the cells it touches or in `big`. */
+function checkIndex(w: World, q: Ask, index: SolidIndex, loose?: boolean): void {
+  const want = w.query(...q.comps), what = loose ? 'trigger index' : 'solid index';
+  if (want.length !== index.ids.length || want.some((id, i) => id !== index.ids[i])) throw cacheError(w, `${what} holds other entities than the world`);
+  let entries = 0, wide = 0;
+  for (let i = 0; i < want.length; i++) {
+    const id = want[i], r = index.box[i], t = boxOf(w, id, CHECK_BOX, loose), name = w.names[id];
+    if (index.crate[i] !== (!loose && w.has(id, 'push'))) throw cacheError(w, `${what}: ${name} is${index.crate[i] ? '' : ' not'} kept as a crate`);
+    for (let k = 0; k < 6; k++) if (r[k] !== t[k]) throw cacheError(w, `${what}: ${name} is kept at [${r.slice(0, 6).join(' ')}], it is at [${t.slice(0, 6).join(' ')}]`);
+    if (index.wide[i]) {
+      wide++;
+      if (!index.big.includes(i)) throw cacheError(w, `${what}: ${name} is wide but not in big`);
+      continue;
+    }
+    span(r, index.ax);
+    for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
+      entries++;
+      if (!index.cells.get(cellKey(cx, cy))?.includes(i)) throw cacheError(w, `${what}: ${name} is missing from a cell it touches`);
+    }
+  }
+  let held = 0;
+  index.cells.forEach((list) => { held += list.length; });
+  if (held !== entries || index.big.length !== wide) throw cacheError(w, `${what}: ${held - entries} cell entries and ${index.big.length - wide} in big are left over`);
+}
+
+/** Every answer `find` keeps for this world as of its count of changes: the same ids and columns as asked afresh. */
+function checkFinds(w: World): void {
+  for (const q of ASKS) {
+    if (q.world !== w || q.version !== w.version) continue;
+    const want = w.query(...q.comps);
+    if (want.length !== q.out.length || want.some((id, i) => id !== q.out[i])) throw cacheError(w, `find(${q.comps.join(' ')}) keeps ${q.out.length} entities, the world has ${want.length}: a map in world.comps was changed without raising world.version`);
+    if (q.also) for (let i = 0; i < q.also.length; i++) {
+      const m = w.comps.get(q.also[i]);
+      for (let n = 0; n < want.length; n++) if (q.cols[i][n] !== m?.get(want[n])) throw cacheError(w, `find(${q.comps.join(' ')}) keeps an old ${q.also[i]} of ${w.names[want[n]]}`);
+    }
+  }
+}
+/*/play*/
 
 /** A list of blockers that is filled again and again, with the boxes it made for tiles. */
 export interface Hits { list: Block[]; tiles: Block[] }
@@ -822,8 +905,9 @@ export function step(w: World, script?: InputScript): void {
     // so it stands on the thing every tick of the way and can walk and jump there.
     // One that begins right on top of a solid that sinks has not landed on it yet, so nothing
     // says it rides: it is taken to ride it from this tick, not left in the air to fall after it.
-    if (body && !body.ride && !body.grounded && w.gy > 0) for (const s of DRIFT.out) {
-      const q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
+    // By index: an iterator for each body in the air every tick is garbage wherever V8 does not take it away.
+    if (body && !body.ride && !body.grounded && w.gy > 0) for (let k = 0, drift = DRIFT.out; k < drift.length; k++) {
+      const s = drift[k], q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
       if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) body.ride = w.names[s]!;
     }
     if (body?.ride) {
@@ -1005,7 +1089,7 @@ export function step(w: World, script?: InputScript): void {
     from = end;
   }
   settle(w);
-  /*play*/probe.at?.('rules');/*/play*/
+  /*play*/probe.at?.('rules'); if (probe.check) checkFinds(w);/*/play*/
 }
 
 /**
