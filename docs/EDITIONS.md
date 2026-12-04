@@ -2,14 +2,14 @@
 
 A plan, decided 2026-11-26. Read each row's state before assuming a thing exists: most of this page is not built.
 
-Kiln will come in two editions, **Lite** and **Standard**, so that a small game does not carry what a large one needs. **Ultra was removed from the plan on 2026-12-02** (the owner's decision: Kiln will not build a high-end edition or an Unreal-class target). Where this page still names Ultra below, it is history; the code still has the word `'ultra'`, and its removal is pending (see [`HANDOFF.md`](../HANDOFF.md)). They are not three engines. There is one repository, one scene format and one set of agent tools; an edition is a name for how much of the engine a game uses.
+Kiln will come in two editions, **Lite** and **Standard**, so that a small game does not carry what a large one needs. **Ultra was removed from the plan on 2026-12-02** (the owner's decision: Kiln will not build a high-end edition or an Unreal-class target). The word left the code on 2026-12-04 (`'lite' | 'standard'`, and `--edition` takes those two); where this page still names Ultra below, it is history. They are not three engines. There is one repository, one scene format and one set of agent tools; an edition is a name for how much of the engine a game uses.
 
 ## Words
 
 | Word | Meaning |
 |---|---|
 | **core** | What every edition shares: `src/` (fixed-point simulation, scenes, `check`, `solve`, `guide`, MCP) and the player. No dependencies. |
-| **Lite**, **Standard** | Editions. In code: `'lite' \| 'standard'` (`'ultra'` still in code, removal pending). |
+| **Lite**, **Standard** | Editions. In code: `'lite' \| 'standard'`. |
 | **backend** | An optional part with its own pinned dependencies, loaded only when a scene asks for it (`backends/rapier`). |
 
 The first draft of this page called the editions Lite, Core and Pro and the shared part "the kernel". "Core" then meant two things and "Pro" read as a price, so the names changed the same day.
@@ -39,9 +39,9 @@ Inside the engine a game is measured on four axes, and its edition is the highes
 
 `check` reports each axis and the lines that set it (`physics standard: physics=rapier (line 1)`, one line per axis above Lite). The axes are why the two names are presets and not walls: a game that is Lite in drawing and Standard in physics ships the Lite renderer and the physics backend, nothing else.
 
-**Built (2026-11-26):** `check` does this for one scene or a folder, and `--edition` is the ceiling (error K140). A component names its axis and edition where it is defined (`defineComponent` in `src/world.ts`); features of a value or of a combination are listed in `src/edition.ts`. What sets an axis today: `physics=rapier`, `rigid`, `impulse`, `force` (physics); a glTF mesh, `quat`, and `rot` in a scene drawn in 3D (drawing, because the WebGL2 renderer does not turn boxes). Nothing sets the world or network axis yet. `build` ships parts by what the game folder holds (the renderers if anything has `eye`, the glTF reader if there is a model file, samples and music if anything has `sound`, a backend if a scene names it), and the engine bytes of a built game are held to a budget in `tests/edition.test.ts`.
+**Built (2026-11-26):** `check` does this for one scene or a folder, and `--edition` is the ceiling (error K140). A component names its axis and edition where it is defined (`defineComponent` in `src/world.ts`); features of a value or of a combination are listed in `src/edition.ts`. What sets an axis today: `physics=rapier`, `rigid`, `impulse`, `force` (physics); a glTF mesh, `quat`, and `rot` in a scene drawn in 3D (drawing, because the WebGL2 renderer does not turn boxes). Nothing set the world or network axis then; since then `nav` sets world and `players=` sets network. `build` ships parts by what the game folder holds (the renderers if anything has `eye`, the glTF reader if there is a model file, samples and music if anything has `sound`, a backend if a scene names it), and the engine bytes of a built game are held to a budget in `tests/edition.test.ts`.
 
-What is the same in all three: the scene text, the simulation rules, determinism, `check`, `solve`, `look`, `guide`, MCP, and the rule that a feature counts only when a check guards it. **An edition never changes how much the agent can do, only how much the game can show and simulate.**
+What is the same in both: the scene text, the simulation rules, determinism, `check`, `solve`, `look`, `guide`, MCP, and the rule that a feature counts only when a check guards it. **An edition never changes how much the agent can do, only how much the game can show and simulate.**
 
 ## Rules
 
@@ -124,10 +124,12 @@ Since then the 2D Lite game has grown to 67,497 bytes with gamepad, audio and UI
 
 2026-12-03: the 3D camera (`eye turn= drag= wall=`), the arrow keys going by a turned view and the fog distance (`sky fog=`) cost about 1,300 bytes in a 3D build: about 1,040 in the view and the two shaders, 166 in the player (every build), 90 for the field definitions (every build). About 700 came back from the 3D files, where the two renderers each worked out the frame's camera, sun box and view matrix and fitted the canvas (now one function each in `web/mesh.ts`), the view worked out an entity's middle twice, and the WebGL2 renderer looked up its uniforms the long way. Measured on top of the same day's other changes (`build` leaving out what only `play` runs, and the outline work in `sim.ts`): 2D Lite 74,418 (gzip 26,165), 3D Lite 108,930 (gzip 38,585), 2D with particles 77,955. The budgets stay at 78,000 and 109,000 (transfer 27,000 and 39,000). What is left is 70 bytes in 3D and 45 in 2D with particles: the next feature in either has to be a part, or to give bytes back first.
 
-Existing features by edition:
+Existing features by edition (2026-12-04; `check` decides it for a game, and 26 of the 34 examples are Lite, `tests/edition.test.ts`):
 
-- **Lite**: everything gated in the 2D table, boxes and OBJ meshes with one sun, rotation as drawn in 2D, the fixed-point box core, web export.
-- **Standard**: `physics=rapier` and everything under `rigid`, glTF, PBR materials, 3D rotation by quaternion.
+- **Lite**: everything gated in the 2D table of [`PARITY.md`](PARITY.md) (sprites and sprite animation, tile maps with per-tile art, boxes, circles and polygons, stairs and slopes, rotation in 2D and solids met as turned, particles, sound, labels and buttons, keyboard, touch and gamepad, state carried between levels), boxes and OBJ meshes in 3D with one shadowed sun, the turned and dragged camera and fog, both renderers, the fixed-point box core, web export, and every agent tool.
+- **Standard**: `physics=rapier` and everything under `rigid` (five shapes and six joints), glTF with skins and clips, PBR materials, point lights, 3D rotation by quaternion and `rot` in 3D, `nav` (world axis), `players=` (network axis).
+
+Where each gate stands, condition by condition, is in [`PARITY.md`](PARITY.md), "Gates"; the order of the work that is left is [`ROADMAP.md`](../ROADMAP.md).
 
 ## What each weakness of the other engines asks of Kiln
 
@@ -141,7 +143,7 @@ The last column is the present state, not the hope.
 | Unity: recompile and domain reload | State is text; reloading is parsing | True today |
 | Unity: three render pipelines | Rules 1, 2 and 6 | WebGL2 already cannot draw two of the 3D examples; rule 6 makes that a stated boundary instead of a gap |
 | Unity: package versions | Core has no dependencies; backends are pinned with a lockfile | True today |
-| Unity: licence trust | Rule 7; the licence question is settled before outside contributions | **Open: the owner has not decided** |
+| Unity: licence trust | Rule 7; the licence question is settled before outside contributions | Settled on 2026-12-02: MIT or Apache-2.0, at the user's option ([`LICENSE`](../LICENSE)) |
 | Godot: consoles | Needs platform contracts; also needs a runtime that is not a browser | Not started |
 | Godot: C# limits per platform | One script language everywhere | True today |
 | Godot: small ecosystem | Code cannot fix this. Games made by people outside the project are the measure | None |
@@ -158,12 +160,12 @@ The last column is the present state, not the hope.
 1. **Draw the line in code.** Each component and scene feature names its axis and edition; `check` reports per axis and why; `--edition` ceiling; the byte budget in CI; every example replayed under each edition to one hash.
 2. **Prove the core with a real agent.** Write the Lite proof game's spec, connect an agent over MCP, build it to the end, record the agent cost. Every edition rests on this. Run once (2026-11-26, [`proof/lite/RUN.md`](../proof/lite/RUN.md)): finished without a person. Since then ([`proof/lite/COMPARE.md`](../proof/lite/COMPARE.md)): what the run showed `solve` cannot do is fixed, a second run met no failure it had to repair, and the same spec was built once on Godot. Still open: repeats, so that the spread between runs is known.
 3. **The first comparison** (moved ahead of the rest of Lite on 2026-11-27), by the rules under "Winning, not only matching": isolation and the pass checks, the spread, then the held-out specs. All three held-out specs have been run; the screen checks are left.
-4. **Close the Lite gate**: sprite animation, per-tile art, audio, UI, gamepad, state between levels (all done); name the three Godot demos and rebuild them; the scoreboard's edition column and its count of rows gated in part (done); the remaining budgets; a run on a phone. Tools for the person who supervises start here: a before-and-after view of a change, stepping through a replay, looking into a scene (all three done, reading only: `play`).
+4. **Close the Lite gate**: sprite animation, per-tile art, audio, UI, gamepad, state between levels (all done); the three Godot demos (named 2026-11-28: read them for their licences and the rows they use, then rebuild them); the scoreboard's edition column and its count of rows gated in part (done); the remaining budgets; a run on a phone. Tools for the person who supervises start here: a before-and-after view of a change, stepping through a replay, looking into a scene (all three done, reading only: `play`).
 5. **Close the Standard gate**: glTF from other tools, animation and skins, lights, shapes and joints, navigation, networking, a hundred thousand entities with no allocation per tick, a desktop executable; its proof game and agent cost.
 
 (The runtime spike and Ultra were steps 4 and 7 until 2026-12-02; both were removed from the plan.)
 
-Beside these, and waiting on the owner: the licence, then an install in one line and a first tutorial, then one person outside the project building a game without help. Nothing is said in public about cost until the held-out comparison has a result.
+Beside these: the licence (settled 2026-12-02), then a way in for contributors (README, `ROADMAP.md`, `CONTRIBUTING.md`, issue forms, good first issues, KilnBench: 2026-12-04), an install in one line and a first tutorial, then one person outside the project building a game without help. Nothing is said in public about cost until the held-out comparison has a result.
 
 The study of Godot and Unity feeds the steps above as each is reached. Godot's code is MIT. Unity's sources are under a licence that does not allow copying into a public project; only structure, behaviour and numbers are taken from it, and the licence is read before starting.
 

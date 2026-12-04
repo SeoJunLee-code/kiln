@@ -1,0 +1,79 @@
+name: Bug
+description: Something Kiln does wrong. A scene is text, so the smallest scene that shows it is the best report.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A bug that comes with a scene and an input can be turned into a test, and a test is how it stays fixed.
+        Do not paste keys, tokens, personal data or absolute paths: this repository is public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: 'And why: a rule in the guide, another engine, a number worked out by hand.'
+    validations:
+      required: true
+  - type: textarea
+    id: scene
+    attributes:
+      label: Scene
+      description: The smallest `.kiln` scene that shows it. Cut everything that is not needed.
+      render: text
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: The `.input` lines, if keys matter (`TICK action`, for example `0 right`).
+      render: text
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and its output
+      description: What you ran and everything it printed, for example `node src/cli.ts test bug.kiln --input bug.input`.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happens
+      multiple: true
+      options:
+        - headless (run, test, solve, check)
+        - browser player (play, a built game)
+        - look
+        - MCP server
+        - build or desktop
+        - not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kiln commit
+      description: "`git rev-parse --short HEAD`"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: OS, Node version (`node --version`), and the browser with its version if it is drawn.
+    validations:
+      required: true
+  - type: dropdown
+    id: hash
+    attributes:
+      label: Does the state hash differ between machines?
+      description: 'The same scene and input must give the same hash on every OS. If yours differs from CI or another machine, say so here: that is a determinism bug.'
+      options:
+        - "no, or not checked"
+        - "yes: the same scene and input give different hashes on two machines"

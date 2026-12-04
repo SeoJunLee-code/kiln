@@ -1,0 +1,58 @@
+name: Benchmark result
+description: A KilnBench result from your machine, so it can be reproduced and compared.
+title: "KilnBench v0.1: "
+labels: [kilnbench]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The rules are in [bench/KILNBENCH.md](https://github.com/SeoJunLee-code/kiln/blob/main/bench/KILNBENCH.md). In short: a clean checkout of a commit on `main` or a tag, Node 24, the physics backend installed, the machine on mains power with nothing else heavy running, and this command:
+
+        ```
+        npm ci --prefix backends/rapier
+        node --min-semi-space-size=128 --max-semi-space-size=128 bench/kilnbench.ts --out kilnbench.json
+        ```
+
+        The result names the CPU model, the number of cores, the memory and the OS release, and nothing else about you or your machine.
+  - type: textarea
+    id: json
+    attributes:
+      label: Result
+      description: The whole of kilnbench.json.
+      render: json
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Machine
+      options:
+        - desktop
+        - laptop
+        - cloud or virtual machine
+        - other
+    validations:
+      required: true
+  - type: input
+    id: power
+    attributes:
+      label: Power mode
+      description: For example "mains, performance mode" or "battery, balanced".
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: 'Other programs running, cooling, a second run that differed, a count that differs from another result at the same commit (that is a bug: say so).'
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: "`commit` in the result does not end in `+changes`"
+          required: true
+        - label: "`pace.afterMs` is within 10% of `pace.beforeMs`"
+          required: true
+        - label: "`quick` is false"
+          required: true
