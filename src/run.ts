@@ -68,10 +68,12 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   if (opts.kept) take(world, opts.kept);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const script = own && parseInput(own.input, opts.inputFile);
-  // A tap on something that is not a button would do nothing, silently.
+  // A tap on something that is not a button would do nothing, silently. Where a script runs, one
+  // the scene begins with may be made a button later, so only a name that is nothing is wrong there.
+  const scripted = world.pre.length + world.post.length > 0;
   for (const [action] of [...script?.values() ?? []].flat()) {
-    const name = action[3] === ':' ? action.slice(4) : '';
-    if (name && world.match(name).every((id) => !world.has(id, 'button'))) {
+    const name = action[3] === ':' ? action.slice(4) : '', ids = name ? world.match(name) : [];
+    if (name && (scripted ? !ids.length : ids.every((id) => !world.has(id, 'button')))) {
       const buttons = world.query('button').map((id) => world.names[id]!);
       throw new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: 0, msg: `input taps '${name}', which is not an entity with 'button'`, hint: suggest(name, buttons) ?? (buttons.length ? `buttons: ${buttons.join(' ')}` : 'the scene has no button') }]);
     }

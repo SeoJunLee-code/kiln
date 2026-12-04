@@ -1,0 +1,17 @@
+world hz=60
+# The hero comes from a tile map: it has no entity lines of its own to write a value into.
+prefab hero
+  box 0.8 0.8
+  vel 1 0
+entity clock
+  pos 0 5
+  box 1 1
+  timer 1 ding on=0
+entity map
+  pos 0 0
+  tiles spawn=@:hero
+    #######
+    #@....#
+    #######
+expect at 60 hero.pos.x > 2
+expect event ding by 100

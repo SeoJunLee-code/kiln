@@ -18,24 +18,24 @@ entity ramp              a slope up to the right, 4 across and 2 high
   box 4 2
   poly 0,2,4,0,4,2
   solid
-A poly is the outline of whatever has it: a solid, a trigger, a mover (vel), a crate (push),
-a rigid body. It may bend inwards (an L, a U).
+A poly is the outline of a solid, a trigger, a mover (vel), a crate (push) or a rigid
+body. It may bend inwards (an L, a U).
 A solid of any outline that moves pushes what is in its way and carries what stands on
-it (body ride names it).
-poly turned: a solid or a trigger is met as its rot or quat turns it. In 3D rot 20 axis=x
-makes a ramp along z, axis=y a slanted wall. One that spins carries its rider round.
-Walking a slope: body step=0.25 climbs slopes and ledges that rise up to that much in a
+it (body ride names it). What it cannot push stops it (a pacer turns back).
+poly turned: a solid, trigger, mover or crate stands as rot or quat turns it. In 3D rot 20
+axis=x makes a ramp along z, axis=y a slanted wall. Spinning, it sweeps and carries movers.
+Walking a slope: body step=0.25 climbs slopes and ledges up to that high in a
 tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
 Without step a slope stops a body like a wall. Where gravity does not pull along it, a mover
 the keys walk (ctrl) goes on along a slanted wall; something round, round a corner too.
 bounce 0.7 gives a mover back 0.7 of its speed off whatever stops it; bounce alone, all of it.
 A box comes back along the axis it hit. Something round leaves at the true angle of the
 corner, circle or slope it met. Under gravity it stays down once it lands slower than two
-ticks of gravity would make it. round + bounce 0 rolls: off corners and circles, and down a
+ticks of gravity. round + bounce 0 rolls: off corners and circles, and down a
 slope, faster every tick; friction 6 takes 6 a second off it, to rest where that is enough.
 A rigid body has its own rigid bounce= friction= (guide physics).
-check warns of a poly with no inside or out of its box (K338), of bounce or friction
-on a rigid (K339), and of a body without step at a slope (K340). The 3D view
+check warns of a poly with no inside or out of its box (K338), bounce or friction
+on a rigid (K339), and a body without step at a slope (K340). The 3D view
 draws round as a disc through the box and a poly as a prism.`,
   },
   physics: {
@@ -106,7 +106,8 @@ state from a cheating peer; solve only presses for player 1.`,
   view: {
     about: 'turning, animation, cameras, labels',
     text: `None of these change collision, triggers or solve: they see the unturned box
-(but for rot with poly turned: guide shapes).
+(but for rot with poly turned: guide shapes). A mover turned so meets boxes and tiles as it
+stands turned, and a round or a poly as the box that holds it.
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
 Animation (2D): draw the frames in one image, side by side, all the same size and looking
 right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
@@ -126,7 +127,7 @@ that event still bursts.`,
 looks at it. None of this changes collision, triggers or solve. Check the picture with look.
 sprite mesh=NAME.obj (or .gltf, .glb beside the scene) draws the box as that model, fitted
 to it. rot 20 axis=x|y|z turns what is drawn; quat is the turn of a rigid body (guide physics),
-and with poly turned of what movers and triggers meet (guide shapes).
+and with poly turned of solids, triggers and movers (guide shapes).
 The day lights everything. Dusk or night lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   the colour behind everything and how bright the day is
 and a light on what glows (a torch, a gem): light color=orange range=6. Lamps are drawn
@@ -207,7 +208,7 @@ A click or tap on a button's box emits its event and does its action; key=a lets
 key (Z, Space, a pad's A) press it too. A button with pos instead of pin is in the world.
 A press is input, so it is recorded and replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
-solve never taps: give test an input with the taps. Check the picture with look.
+solve taps the buttons there at the start, not ones spawned later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
 unpinned labels and buttons are not drawn there.`,
   },
@@ -342,17 +343,19 @@ test   run and judge the expects (--input FILE). A folder: each scene with NAME.
        scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
-       --budget S (60); --input FILE: go on from it
+       --budget S (45); --input FILE: go on from it
+tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
 schema components only
 look   picture of the view: --tick N --input FILE. MCP detail=low (default; then
        only what changed) | full | x,y,w,h | text (no browser)
-play   (CLI) open in a browser; what you press is recorded as input
+play   (CLI) open in a browser; what you press is recorded
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through: one verdict
-map    scenes, scripts, what uses what; --focus NAME: where a name is used
+map    scenes, scripts, what uses what; --focus NAME: its uses
 fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
+profile ms per tick stage; --trace FILE
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): change values at a tick; --save keeps them

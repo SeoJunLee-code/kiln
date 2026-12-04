@@ -22,7 +22,20 @@ jobs:
           node-version: 24
       # The optional physics backend: one pinned package, used by the rigid-body example.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-      - run: node scripts/images.ts
+      - run: node scripts/images.ts | tee images.log
+        shell: bash
+      # A picture that has no reference yet, as text in the log: the artifact below is kept on a
+      # storage host that changes from run to run, and a session that may not reach it can still
+      # adopt the picture this job drew (base64 -d of what is between the two marks).
+      - name: Pictures with no reference, as text
+        if: failure()
+        shell: bash
+        run: |
+          grep ' no reference ' images.log | while read -r _ name _; do
+            echo "-----BEGIN $name-----"
+            base64 -w 76 "out/images/$name"
+            echo "-----END $name-----"
+          done || true
       # The pictures as drawn, to look at when a comparison fails or to adopt as new references.
       - uses: actions/upload-artifact@v4
         if: always()

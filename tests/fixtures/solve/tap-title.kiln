@@ -1,0 +1,8 @@
+world hz=60
+# A title screen: one button with no key. Tapping it is the whole level.
+entity start
+  pin center
+  box 4 1
+  label Start
+  button begin
+expect event begin by 60

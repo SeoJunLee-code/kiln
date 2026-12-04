@@ -2,8 +2,8 @@
 // sun. No dependencies. The simulation's y axis points down; it is flipped here so that
 // "up" looks up.
 
-import { cube, fit, frameOf, parseObj, SHADOW_SIZE } from './mesh.ts';
-import type { Box3, Renderer3 } from './mesh.ts';
+import { cube, fit, frameOf, parseObj, planes, seen, SHADOW_SIZE } from './mesh.ts';
+import type { Box3, Renderer3, Stats } from './mesh.ts';
 
 export { parseObj } from './mesh.ts';
 export type { Box3, Renderer3 } from './mesh.ts';
@@ -134,14 +134,30 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     }
   };
 
+  // A frame's boxes in view, and those the sun's box holds (out of view a box can still throw a
+  // shadow into it); what is in neither is not drawn. Both lists are used again every frame.
+  const shown: Box3[] = [], cast: Box3[] = [];
+  /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };/*/play*/
+
   return {
     name: 'webgl2',
+    /*play*/stats,/*/play*/
     addMesh(name, obj) {
       const data = parseObj(obj);
       if (data.length) meshes.set(name, upload(data));
     },
     draw(boxes, eye, target, fovDeg, _, sky) {
+      /*play*/const began = performance.now();
+      stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
       const [w, h] = fit(canvas), [e, sun, lightVp, vp] = frameOf(eye, target, fovDeg, w / h);
+      const view = planes(vp), lit = planes(lightVp);
+      shown.length = cast.length = 0;
+      for (const b of boxes) {
+        const v = /*play*/stats.all || /*/play*/seen(view, b), s = /*play*/stats.all || /*/play*/seen(lit, b);
+        if (v) shown.push(b);
+        if (s) cast.push(b);
+        /*play*/if (v) stats.drawn++; else if (s) stats.shadow++; else stats.culled++;/*/play*/
+      }
       gl.enable(gl.DEPTH_TEST);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -149,7 +165,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(depth);
       gl.uniformMatrix4fv(at(depth, 'u_vp'), false, lightVp);
-      boxesPass(depth, boxes);
+      boxesPass(depth, cast);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
@@ -164,7 +180,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);
-      boxesPass(main, boxes);
+      boxesPass(main, shown);
+      /*play*/stats.cpu = performance.now() - began;/*/play*/
     },
   };
 }

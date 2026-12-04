@@ -50,7 +50,7 @@ test('repomap: a change reaches the tests that import it, start the CLI on it, o
   assert.deepEqual(affected(['src/png.ts'], idx, read), ['tests/c.test.ts', 'tests/d.test.ts']);
   assert.equal(affected(['package.json'], idx, read), null, 'a change no rule narrows runs everything');
   assert.equal(affected(['src/lonely.ts'], { ...idx, files: { ...idx.files, 'tests/d.test.ts': entry([]) } }, (f) => (f === 'tests/d.test.ts' ? '' : read(f))), null, 'engine code no test reaches runs everything');
-  assert.equal(ownerOf('src/sim.ts'), 'fable');
+  assert.equal(ownerOf('src/sim.ts'), 'opus', 'every routed file is Opus\'s since 2026-12-03');
   assert.equal(ownerOf('src/session.ts'), 'opus');
   assert.equal(ownerOf('docs/x.md'), 'any');
 });

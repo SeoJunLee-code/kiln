@@ -215,23 +215,52 @@ try {
 
   // The 2D view as last drawn: its size, the pixels of one unit, and where the world's origin is.
   let cw = 1, ch = 1, scale = 1, ox = 0, oy = 0;
-  /** Where an entity is on the screen: left, top, width, height, and the pixels of one of its units. */
+  // A frame drawn part of the way to the next tick (`share`) shows things that far from where
+  // they were the tick before, as the 3D view does (its `ease`, which this agrees with). By id:
+  // x, y in units and the turn about z in degrees, at the tick before the last one drawn (`a`),
+  // at that one (`b`), and as drawn (`d`). What is new, a world other than the one drawn, time
+  // gone back, and a move further in a tick than the thing's size and a unit are drawn as they are.
+  const past = new Map<number, { n: number; a: number[]; b: number[]; d: number[] }>();
+  let shots = 0, span = 1, share = 1, seenTick = 0, seenWorld: World | undefined;
+  const exact = [0, 0, 0];
+  const place = (id: number): number[] => {
+    const v = (c: string, f: string): number => ((world.get(id, c)?.[f] as number) ?? 0) / ONE;
+    const r = world.get(id, 'rot');
+    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
+    // What is pinned to the screen is where its pin says.
+    if (world !== seenWorld || world.has(id, 'pin')) return exact;
+    let e = past.get(id);
+    if (!e) past.set(id, (e = { n: shots, a: exact.slice(), b: exact.slice(), d: exact.slice() }));
+    if (e.n !== shots) { const from = e.n === shots - 1 ? e.b : exact; for (let i = 0; i < 3; i++) e.a[i] = from[i]; e.n = shots; }
+    const a = e.a, d = e.d;
+    for (let i = 0; i < 3; i++) e.b[i] = d[i] = exact[i];
+    if (share < 1 && Math.abs(d[0] - a[0]) <= span * (1 + v('box', 'w')) && Math.abs(d[1] - a[1]) <= span * (1 + v('box', 'h'))) {
+      d[0] = a[0] + (d[0] - a[0]) * share;
+      d[1] = a[1] + (d[1] - a[1]) * share;
+      // A turn goes the short way round.
+      d[2] = a[2] + ((((d[2] - a[2]) % 360) + 540) % 360 - 180) * share;
+    }
+    return d;
+  };
+  /** Where an entity is on the screen as drawn: left, top, width, height, the pixels of one of its units, its turn in degrees. */
   const rect = (id: number): number[] => {
     const n = (c: string, f: string): number => ((world.get(id, c)?.[f] as number) ?? 0) / ONE;
-    const where = world.get(id, 'pin')?.where as string | undefined;
-    if (where === undefined) return [n('pos', 'x') * scale + ox, n('pos', 'y') * scale + oy, n('box', 'w') * scale, n('box', 'h') * scale, scale];
+    const where = world.get(id, 'pin')?.where as string | undefined, [x, y, t] = place(id);
+    if (where === undefined) return [x * scale + ox, y * scale + oy, n('box', 'w') * scale, n('box', 'h') * scale, scale, t];
     // A pinned entity is placed against the edges of the view, in units the camera does not change.
     const u = Math.min(cw, ch) / 12, w = n('box', 'w') * u, h = n('box', 'h') * u;
     const side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
-    return [(cw - w) * side('left', 'right') + n('pin', 'dx') * u, (ch - h) * side('top', 'bottom') + n('pin', 'dy') * u, w, h, u];
+    return [(cw - w) * side('left', 'right') + n('pin', 'dx') * u, (ch - h) * side('top', 'bottom') + n('pin', 'dy') * u, w, h, u, t];
   };
 
   // Gamepads in the standard layout: the d-pad or the left stick past half way, button 0 is a
   // and button 1 is b. Asked once a frame; only a change is passed on, as a key would be.
-  const pads = (): void => {
+  // The right stick turns a 3D view for the `ms` the frame took, as a pointer drag does.
+  const pads = (ms = 0): void => {
     const now: Record<string, boolean> = {};
     for (const p of navigator.getGamepads?.() ?? []) {
       if (!p) continue;
+      if (view3 && !canvas3.hidden) view3.stick(p.axes[2] ?? 0, p.axes[3] ?? 0, ms);
       const b = (i: number): boolean => !!p.buttons[i]?.pressed, [x, y] = p.axes;
       now.left ||= b(14) || x < -0.5;
       now.right ||= b(15) || x > 0.5;
@@ -248,7 +277,9 @@ try {
     }
   };
 
-  const draw = (): void => {
+  // `along`: for a frame between ticks, the share of a tick gone by since the last one (see
+  // `place`). Left out, the picture is of the tick as it is: what seek, runTo and shot show.
+  const draw = (along?: number): void => {
     const eyeId = world.query('eye', 'pos')[0];
     if (eyeId !== undefined) wantView3();
     const use3 = eyeId !== undefined && !!view3;
@@ -257,8 +288,20 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    if (use3) view3!.draw(world, eyeId);
+    if (use3) view3!.draw(world, eyeId, along);
     if (use3 && !hud) return;
+    // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
+    // is forgotten. After several ticks in one frame the way is taken in even steps.
+    const gone = world === seenWorld ? world.tick - seenTick : -1;
+    if (gone < 0) past.clear();
+    if (gone) {
+      for (const [id, e] of past) if (e.n !== shots) past.delete(id);
+      shots++;
+      span = Math.max(gone, 1);
+      seenWorld = world;
+      seenTick = world.tick;
+    }
+    share = along !== undefined && along < 1 ? (span - 1 + along) / span : 1;
     const dpr = window.devicePixelRatio || 1;
     cw = canvas.clientWidth;
     ch = canvas.clientHeight;
@@ -271,14 +314,14 @@ try {
     if (!hud) {
     g.fillStyle = '#14161a';
     g.fillRect(0, 0, cw, ch);
-    // With a camera entity the view is centred on it; otherwise the whole scene is fitted.
+    // With a camera entity the view is centred on it, where it is drawn; otherwise the whole scene is fitted.
     let vw = bounds.w, vh = bounds.h, vx = bounds.x, vy = bounds.y;
     const cam = world.query('camera', 'pos')[0];
     if (cam !== undefined) {
-      const c = world.get(cam, 'camera')!, cp = world.get(cam, 'pos')!, cb = world.get(cam, 'box');
+      const c = world.get(cam, 'camera')!, cb = world.get(cam, 'box'), [cx, cy] = place(cam);
       vw = (c.w as number) / ONE; vh = (c.h as number) / ONE;
-      vx = ((cp.x as number) + ((cb?.w as number) ?? 0) / 2) / ONE - vw / 2;
-      vy = ((cp.y as number) + ((cb?.h as number) ?? 0) / 2) / ONE - vh / 2;
+      vx = cx + ((cb?.w as number) ?? 0) / ONE / 2 - vw / 2;
+      vy = cy + ((cb?.h as number) ?? 0) / ONE / 2 - vh / 2;
     }
     scale = Math.min(cw / vw, ch / vh);
     ox = (cw - vw * scale) / 2 - vx * scale;
@@ -305,12 +348,12 @@ try {
     const placed = (id: number): boolean => world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
     const layer = (id: number): number => (world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
-      const sp = world.get(id, 'sprite'), [x, y, w, h, u] = rect(id);
+      const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       g.fillStyle = (world.has(id, 'solid') || world.has(id, 'button')) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color;
       const im = sp?.image ? image(sp.image as string) : null;
       // In 2D only a turn about z shows; it goes around the box's centre.
-      const r = world.get(id, 'rot'), turn = r && r.axis === 'z' ? ((r.angle as number) / ONE) * (Math.PI / 180) : 0;
+      const turn = deg * (Math.PI / 180);
       // A sheet of frames shows one of them, mirrored when the entity looks left.
       const an = im && world.get(id, 'anim'), flip = an && an.face === -1;
       if (turn || an) {
@@ -390,6 +433,17 @@ try {
   const bare = !!cfg.built && !cfg.panel && !asked.has('panel');
   document.body.classList.toggle('bare', bare);
 
+  /*play*/
+  // What frames take, for the profiler (`kiln.stats()`) and the panel: milliseconds in ticks, in
+  // drawing on this thread, and on the GPU where the browser tells (WebGPU's timestamp-query, a
+  // frame or two late). The last frame, and the mean of the last 60.
+  const split = { sim: 0, draw: 0, along: 1, frames: 0, ring: new Float64Array(120) };
+  const mean = (k: number): number => { let s = 0; const n = Math.min(split.frames, 60); for (let i = 0; i < n; i++) s += split.ring[i * 2 + k]; return n ? s / n : 0; };
+  // Only a page a person looks at keeps the GPU's clock running (?offscreen is for pictures).
+  const clock = !asked.has('offscreen');
+  const fixed = (n: number): string => n.toFixed(2);
+  /*/play*/
+
   const hud = (): void => {
     /*play*/panel?.();/*/play*/
     if (bare) {
@@ -398,7 +452,7 @@ try {
       $('note').textContent = net && (!s || s.desync != null) ? net.status() : '';
       return;
     }
-    $('state').textContent = `scene ${cfg.scene}\nmode  ${replay === null ? 'live input' : 'replaying input script'}${paused ? ' (paused)' : ''}\ntick  ${world.tick}\nhash  ${hash(world)}${net ? `\nnet   ${net.status()}` : ''}`;
+    $('state').textContent = `scene ${cfg.scene}\nmode  ${replay === null ? 'live input' : 'replaying input script'}${paused ? ' (paused)' : ''}\ntick  ${world.tick}\nhash  ${hash(world)}${net ? `\nnet   ${net.status()}` : ''}`/*play*/ + `\nframe ${fixed(mean(0))} sim ${fixed(mean(1))} draw${(view3?.stats?.gpu ?? -1) < 0 ? '' : ` ${fixed(view3!.stats!.gpu)} gpu`} ms`/*/play*/;
     const ex = $('expects');
     ex.replaceChildren(...expects.map((e) => {
       const d = document.createElement('div');
@@ -458,14 +512,27 @@ try {
   $('copy').onclick = () => navigator.clipboard.writeText(log.join('\n') + '\n');
 
   // Fixed-step loop: wall-clock time only decides how many ticks to run, never what a tick does.
+  // A frame drawn between ticks shows the share of the next tick that has gone by.
   let last = performance.now(), acc = 0;
   const frame = (now: number): void => {
-    acc += Math.min(now - last, 250);
+    const ms = Math.min(now - last, 250);
+    acc += ms;
     last = now;
     const dt = 1000 / world.hz;
-    pads();
+    pads(ms);
+    /*play*/const t0 = performance.now();/*/play*/
     while (acc >= dt) { acc -= dt; if (!paused) tick(); }
-    draw();
+    /*play*/const t1 = performance.now();/*/play*/
+    draw(paused ? 1 : acc / dt);
+    /*play*/
+    split.sim = t1 - t0;
+    split.draw = performance.now() - t1;
+    split.along = acc / dt;
+    const at = (split.frames++ % 60) * 2;
+    split.ring[at] = split.sim;
+    split.ring[at + 1] = split.draw;
+    if (clock && view3?.stats) view3.stats.time = true;
+    /*/play*/
     hud();
     requestAnimationFrame(frame);
   };
@@ -509,6 +576,25 @@ try {
         return { renderer: view3!.name, png: copy.toDataURL('image/png') };
       },
       expects: () => expects.map((e) => `${e.ok === undefined ? 'open' : e.ok ? 'pass' : 'FAIL'} ${e.text}`),
+      /*play*/
+      /** Draw a frame as the loop does, `along` of the way to the next tick (left out: the tick as it is). */
+      draw: (along?: number) => draw(along),
+      /** The 3D view, once a scene with an eye has asked for it. */
+      get view3() { return view3; },
+      /**
+       * What the last frame of the page's own loop took (ms in ticks, in drawing, on the GPU: -1
+       * when unknown), the share of a tick piled up after its ticks (`along`: it is drawn there
+       * unless paused), means of the last 60 frames, and the 3D renderer's counts. `gpu: true`
+       * starts the GPU's clock where the browser has one.
+       */
+      stats: (o: { gpu?: boolean } = {}) => {
+        const s = view3?.stats;
+        if (s && o.gpu) s.time = true;
+        return { sim: split.sim, draw: split.draw, gpu: s?.gpu ?? -1, along: split.along, frames: split.frames, mean: { sim: mean(0), draw: mean(1) }, drawn: s?.drawn, shadow: s?.shadow, culled: s?.culled };
+      },
+      /** Each file of the game the page fetched: its bytes over the wire and in all, and the milliseconds it took. */
+      assets: () => (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((r) => r.name.startsWith(GAME.href)).map((r) => ({ name: r.name.slice(GAME.href.length), sent: r.transferSize, bytes: r.decodedBodySize, ms: r.duration })),
+      /*/play*/
     },
   });
 } catch (e) {

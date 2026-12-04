@@ -55,7 +55,8 @@ test('a folder or a glob stands for the routed files in it', () => {
   assert.ok(bash('rm -r backends').includes('backends/'))
   const glob = bash('rm src/*.ts')
   assert.ok(glob.includes('src/sim.ts') && glob.includes('src/mcp.ts'))
-  assert.ok(bash('rm web/gpu.ts').every((p: string) => hook.owner(p) === 'fable'))
+  // Every routed file is Opus's since 2026-12-03 (the Fable group is empty).
+  assert.ok(bash('rm web/gpu.ts').every((p: string) => hook.owner(p) === 'opus'))
 })
 
 test('Edit and Write still go by the file they name', () => {

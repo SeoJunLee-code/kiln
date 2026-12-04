@@ -4,6 +4,7 @@
 import { ONE, sinCos24 } from './fx.ts';
 import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
 import { ask, find, round } from './sim.ts';
+/*play*/import { probe } from './sim.ts';/*/play*/
 import type { Comp, World } from './world.ts';
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -31,6 +32,16 @@ function turnOf(w: World, id: number): number[] {
   return [r.axis === 'x' ? sin : 0, r.axis === 'y' ? sin : 0, r.axis === 'z' ? sin : 0, c / 16777216];
 }
 
+/** Whether the core itself meets the solid `id` as it stands turned (`poly turned`): a crate that is pushed too. */
+const turns = (w: World, id: number): boolean => w.get(id, 'poly')?.pts === 'turned' && w.has(id, 'solid');
+
+/** Whether such a solid goes on turning: the backend then has to turn it every tick, as the core does. */
+function spins(w: World, id: number): boolean {
+  if (!turns(w, id)) return false;
+  const q = w.get(id, 'quat');
+  return !!(q ? q.sx || q.sy || q.sz : w.get(id, 'rot')?.spin);
+}
+
 function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, r = w.get(id, 'rigid'), q = w.get(id, 'quat'), v = w.get(id, 'vel');
   const half = [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2];
@@ -53,8 +64,9 @@ function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
     ...(hull && hull.length ? { hull } : {}),
     kind, shape: (r?.shape as string | undefined) ?? 'box', half,
     at: [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]],
-    // Only a rigid body's turn counts: for everything else collision ignores rotation, here too.
-    rot: kind === 'dynamic' && q ? [num(q, 'x'), num(q, 'y'), num(q, 'z'), num(q, 'w')] : [0, 0, 0, 1],
+    // A rigid body's turn counts, and that of a solid with `poly turned` that moves or goes on
+    // turning: for everything else collision ignores rotation, here too.
+    rot: kind === 'dynamic' && q ? [num(q, 'x'), num(q, 'y'), num(q, 'z'), num(q, 'w')] : kind === 'kinematic' && turns(w, id) ? turnOf(w, id) : [0, 0, 0, 1],
     vel: kind === 'dynamic' ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : [0, 0, 0],
     spin: kind === 'dynamic' ? [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG] : [0, 0, 0],
     density: r ? num(r, 'density') : 1, bounce: r ? num(r, 'bounce') : 0, friction: r ? num(r, 'friction') : 0.5,
@@ -135,7 +147,9 @@ function kindOf(w: World, id: number): BodyDesc['kind'] | null {
   if (w.has(id, 'rigid')) return 'dynamic';
   // Whatever the fixed-point core moves is a body the backend cannot move; walls just stand.
   if (w.has(id, 'vel') || w.has(id, 'push')) return 'kinematic';
-  return w.has(id, 'solid') ? 'fixed' : null;
+  if (!w.has(id, 'solid')) return null;
+  // A wall the core sees turning is turned here every tick, like one that moves.
+  return spins(w, id) ? 'kinematic' : 'fixed';
 }
 
 const out = new Float64Array(13), scratch = new Float64Array(13);
@@ -275,7 +289,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       const dx = at[0] - out[0], dy = at[1] - out[1], dz = at[2] - out[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) put = !!world.cast(half, [out[0], out[1], out[2]], [dx / len, dy / len, dz / len], len);
     }
-    world.moveKinematic(id, at, put);
+    world.moveKinematic(id, at, put, turns(w, id) ? turnOf(w, id) : undefined);
   }
   // Pushes that the scene or a script asked for: a force every tick, an impulse once.
   for (let n = 0, ids = find(w, FORCES); n < ids.length; n++) {
@@ -301,7 +315,10 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     world.push(id, [num(j, 'x'), num(j, 'y'), num(j, 'z')], spot(w, world, id, j));
     w.drop(id, 'impulse');
   }
+  // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.
+  /*play*/probe.at?.('feed');/*/play*/
   world.step();
+  /*play*/probe.at?.('solver');/*/play*/
 
   // Bodies move the movers they ran into. To the backend a mover has no mass to speak of: it
   // is a wall that walks, and a body that hits it loses all its speed towards it. Here the

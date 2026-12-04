@@ -116,58 +116,89 @@ export interface FuzzResult {
   errors: Found[]; warnings: Found[]; slowestMs: number;
 }
 
-export function fuzz(text: string, o: FuzzOptions): FuzzResult {
-  const s = parseScene(text, o.file), seed = o.seed ?? 1, asked = o.runs ?? 100;
+/** What some of the runs found, run by run, to be put together in the order of the runs (fuzzMerge). */
+export interface FuzzRuns {
+  done: { n: number; hash: string; ms: number; found: { error: boolean; key: string; line: string; input?: string }[] }[];
+  /** run 1 played again after the others, when asked and run 1 was among these */
+  again?: string;
+}
+
+/**
+ * The runs numbered in `runs`, in that order, until the budget (counted from `began`, a Date.now())
+ * is spent: run 1 is always played. With `again`, run 1 is played once more after the others: a
+ * game that keeps something outside its scene (a variable in a script) plays differently the
+ * second time. Runs share out over threads (worker.ts): each thread is given every Nth run.
+ */
+export function fuzzRuns(text: string, o: FuzzOptions, runs: number[], began = Date.now(), again = false): FuzzRuns {
+  const s = parseScene(text, o.file), seed = o.seed ?? 1;
   const keys = keysOf(text, o.file, o.scripts), { start, ticks } = lasting(text, o.file, o.ticks);
-  const box = bounds(s.world);
-  const errors = new Map<string, Found>(), warnings = new Map<string, Found>();
-  const note = (into: Map<string, Found>, key: string, line: string, n: number, input?: string): void => {
-    const f = into.get(key);
-    if (f) f.runs.push(n);
-    else into.set(key, { line, runs: [n], input });
-  };
-  const began = Date.now();
-  let done = 0, slowest = 0, first = '';
-  for (let n = 1; n <= asked; n++) {
+  const box = bounds(s.world), out: FuzzRuns = { done: [] };
+  for (const n of runs) {
     if (o.budgetMs !== undefined && n > 1 && Date.now() - began > o.budgetMs) break;
-    const input = inputFor(seed, n, keys, start, start + ticks);
-    let left = '';
+    const input = inputFor(seed, n, keys, start, start + ticks), found: FuzzRuns['done'][number]['found'] = [];
+    let left = '', hash = '';
     const each = !box ? undefined : (w: World): void => {
       if (left) return;
       for (const id of w.query('pos', 'vel')) {
         const p = w.get(id, 'pos')!, xyz = [p.x as number, p.y as number, p.z as number];
         if (xyz.every((v, i) => v >= box.lo[i] && v <= box.hi[i])) continue;
         left = w.names[id]!;
-        note(warnings, `left ${left}`, `W K160 ${left} left the level at tick ${w.tick} (pos ${xyz.slice(0, xyz[2] ? 3 : 2).map(fmtFx).join(',')}) (hint: a wall it went through, or a floor missing under a fall)`, n);
+        found.push({ error: false, key: `left ${left}`, line: `W K160 ${left} left the level at tick ${w.tick} (pos ${xyz.slice(0, xyz[2] ? 3 : 2).map(fmtFx).join(',')}) (hint: a wall it went through, or a floor missing under a fall)` });
         return;
       }
     };
     const t0 = Date.now();
     try {
       const r = run(text, { input, file: o.file, mods: o.mods, ticks, each });
-      if (n === 1) first = r.hash;
+      hash = r.hash;
       for (const e of r.expects) {
         const forbidden = e.kind === 'never' || (e.kind === 'count' && ((e.val === 0 && (e.op === '==' || e.op === '<=')) || (e.val === 1 && e.op === '<')));
-        if (forbidden && e.ok === false) note(warnings, `expect ${e.line}`, `W K161 ${o.file}:${e.line} ${e.text} broken${e.note ? ` (first: ${e.note})` : ''}`, n);
+        if (forbidden && e.ok === false) found.push({ error: false, key: `expect ${e.line}`, line: `W K161 ${o.file}:${e.line} ${e.text} broken${e.note ? ` (first: ${e.note})` : ''}` });
       }
       if (r.world.physics) freeLink(r.world);
     } catch (e) {
       const line = e instanceof KilnFail ? e.message.split('\n')[0] : (o.explain ?? ((x: Error) => `E K125 the engine failed: ${x.message.split('\n')[0]}`))(e as Error);
-      note(errors, line, line, n, input);
+      found.push({ error: true, key: line, line, input });
     }
-    slowest = Math.max(slowest, Date.now() - t0);
-    done++;
+    out.done.push({ n, hash, ms: Date.now() - t0, found });
   }
-  // The first run again, after all the others: a game that keeps something outside its scene
-  // (a variable in a script) plays differently the second time.
-  if (first && done > 1) {
+  if (again && out.done.some((d) => d.n === 1 && d.hash)) {
     try {
-      const again = run(text, { input: inputFor(seed, 1, keys, start, start + ticks), file: o.file, mods: o.mods, ticks });
-      if (again.world.physics) freeLink(again.world);
-      if (again.hash !== first) note(errors, 'twice', `E K162 run 1 played again gave another game (hash ${first}, then ${again.hash}) (hint: a script keeps state in a variable; keep it in components)`, 1);
+      const r = run(text, { input: inputFor(seed, 1, keys, start, start + ticks), file: o.file, mods: o.mods, ticks });
+      if (r.world.physics) freeLink(r.world);
+      out.again = r.hash;
     } catch { /* an error the second time was an error the first time too, or it is reported above */ }
   }
+  return out;
+}
+
+/** The parts put together: the runs from 1 for as long as there is no gap (a thread that ran out of time leaves one), in their order. */
+export function fuzzMerge(text: string, o: FuzzOptions, parts: FuzzRuns[]): FuzzResult {
+  const asked = o.runs ?? 100, keys = keysOf(text, o.file, o.scripts), { ticks } = lasting(text, o.file, o.ticks);
+  const byRun = new Map<number, FuzzRuns['done'][number]>();
+  for (const p of parts) for (const d of p.done) byRun.set(d.n, d);
+  const errors = new Map<string, Found>(), warnings = new Map<string, Found>();
+  const note = (into: Map<string, Found>, key: string, line: string, n: number, input?: string): void => {
+    const f = into.get(key);
+    if (f) f.runs.push(n);
+    else into.set(key, { line, runs: [n], input });
+  };
+  let done = 0, slowest = 0;
+  for (let n = 1; n <= asked && byRun.has(n); n++) {
+    const d = byRun.get(n)!;
+    for (const f of d.found) note(f.error ? errors : warnings, f.key, f.line, n, f.input);
+    slowest = Math.max(slowest, d.ms);
+    done++;
+  }
+  const first = byRun.get(1)?.hash, again = parts.find((p) => p.again !== undefined)?.again;
+  if (first && done > 1 && again !== undefined && again !== first) note(errors, 'twice', `E K162 run 1 played again gave another game (hash ${first}, then ${again}) (hint: a script keeps state in a variable; keep it in components)`, 1);
   return { runs: done, asked, ticks, keys, errors: [...errors.values()], warnings: [...warnings.values()], slowestMs: slowest };
+}
+
+/** fuzz in this thread: every run one after another, then run 1 again. */
+export function fuzz(text: string, o: FuzzOptions): FuzzResult {
+  const asked = o.runs ?? 100;
+  return fuzzMerge(text, o, [fuzzRuns(text, o, Array.from({ length: asked }, (_, i) => i + 1), Date.now(), asked > 1)]);
 }
 
 /** "3, 17, 40 (3 of 100)": the runs a fault was seen in, the first few. */

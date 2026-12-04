@@ -14,7 +14,9 @@ const CEILING = 400;
 test('a tick in which nothing happens allocates nearly nothing', () => {
   // shaped-solids: solids that are not boxes moving, pushing, carrying a rider round and turning through a trigger
   // (2026-12-03; the engine measured 27 to 62 bytes a tick for such scenes with the heap sampler).
-  for (const scene of ['maze', 'platformer', 'level1', 'lift', '../tests/fixtures/shaped-solids']) {
+  // fast-spin: two bars, by quat and by rot, whose 40-degree turns are gone through in parts for the pucks they
+  // sweep (9,040 bytes a tick before the parts were kept out of objects and keyed loads; 1 after, 2026-12-03).
+  for (const scene of ['maze', 'platformer', 'level1', 'lift', '../tests/fixtures/shaped-solids', '../tests/fixtures/fast-spin']) {
     // One scene to a process: what else was run in it changes the numbers.
     const out = execFileSync(process.execPath, [...FLAGS, here('../bench/alloc.ts'), here(`../examples/${scene}.kiln`)], { encoding: 'utf8' });
     const [r] = JSON.parse(out) as { idleBytesPerTick: number }[];
@@ -24,14 +26,16 @@ test('a tick in which nothing happens allocates nearly nothing', () => {
 });
 
 // One byte per entity and tick would be 10,000 here: whatever a tick allocates, it must
-// not grow with the number of entities.
+// not grow with the number of entities. `statics` (10,000 solids kept in the index while a
+// platform moves among them) and `coins` (10,000 triggers asked by the one thing they wait
+// for) were 13 bytes a tick each on 2026-12-03, as drift and fall are.
 test('ten thousand moving entities allocate nearly nothing per tick', () => {
   const program = `
     import { crowd } from ${JSON.stringify(new URL('../bench/crowd.ts', import.meta.url).href)};
     import { median } from ${JSON.stringify(new URL('../bench/alloc.ts', import.meta.url).href)};
     import { step } from ${JSON.stringify(new URL('../src/sim.ts', import.meta.url).href)};
     const out = {};
-    for (const kind of ['drift', 'fall']) {
+    for (const kind of ['drift', 'fall', 'statics', 'coins']) {
       const w = crowd(10000, kind);
       for (let i = 0; i < 600; i++) step(w);
       out[kind] = median(() => { for (let i = 0; i < 20; i++) step(w); }, 20, 11);

@@ -394,7 +394,8 @@ test('solve: alley, whose trigger waits for a crate the hero shoves, is solved i
 
 // Found 2026-12-03: the input solve gives lets go of the keys on the tick the dart is docked (370), and the dart
 // stops at x 20.49612, so the scene's own `expect at 600 dart.pos.x == 20.5` fails on it while solve says solved.
-test('solve: what alley is solved with passes every expect of alley', { timeout: 120000, todo: 'engine: solve stops at the goals, an `at` expect of the scene still fails (reported 2026-12-03)' }, async () => {
+// Since solve keeps `at` lines (a run that meets the goals is played on to the last tick a line reads) it passes.
+test('solve: what alley is solved with passes every expect of alley', { timeout: 120000 }, async () => {
   const file = fileURLToPath(new URL('../examples/alley.kiln', import.meta.url));
   const s = await command('solve', { file, maxStates: 5000, budget: 60 });
   const r = await command('test', { file, input: s.text.trimEnd().split('\n').slice(0, -1).join('\n') + '\n' });

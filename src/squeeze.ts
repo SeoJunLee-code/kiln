@@ -1,6 +1,7 @@
 /**
  * Take out of a JavaScript module what only a reader needs: comments, indentation,
- * blank lines, and the runs of spaces that stripped types leave behind. Line breaks
+ * blank lines, the runs of spaces that stripped types leave behind, and a space before
+ * `,`, `)` or `;`. Line breaks
  * between statements stay (so semicolon insertion sees the same lines), and nothing
  * inside a string, a template literal or a regular expression is touched.
  *
@@ -92,6 +93,8 @@ export function squeeze(code: string): string {
         braces[braces.length - 1]--;
       }
     }
+    // A stripped type leaves a space before what followed it (`a , b`, `f(x )`, `let n ;`): no token needs it.
+    if ((c === ',' || c === ')' || c === ';') && last() === ' ') out.pop();
     out.push(c);
     i++;
   }

@@ -42,8 +42,8 @@ test('proof game (Lite): the build carries the 2D engine only, inside the Lite b
   try {
     const b = build(at('level1.kiln'), out);
     assert.deepEqual(b.parts, []);
-    // The 2D Lite budget of tests/edition.test.ts (78,000 since lifts and `face`, 2026-12-02).
-    assert.ok(b.engineBytes <= 78_000, `engine bytes ${b.engineBytes}`);
+    // The 2D Lite budget of tests/edition.test.ts (85,000 since PR #37, 2026-12-03).
+    assert.ok(b.engineBytes <= 85_000, `engine bytes ${b.engineBytes}`);
     for (const f of readdirSync(GAME)) assert.ok(b.written.some((w) => w.replace(/\.js$/, '.ts').endsWith(f)), `${f} is missing from the build`);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });

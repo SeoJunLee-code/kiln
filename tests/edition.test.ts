@@ -13,7 +13,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['gallery3d', 'lamps3d', 'orrery3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['gallery3d', 'lamps3d', 'mill3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -172,11 +172,18 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // left out of a build too (marked /*play*/ like web/player.ts, which src/build.ts drops).
 // Measured 74,234 (2D, gzip 26,210), 108,728 (3D, gzip 38,624), 77,771 (2D with
 // particles, gzip 27,943): the budgets stay.
-const BUDGET = { lite2d: 78_000, lite3d: 109_000, standard: 4_630_000 };
+// A solid is stopped by what it cannot push (2026-12-03, tests/carry.test.ts): it goes back to where
+// the two touch, a pacer turns round, plain vel loses that axis; inline in sim.ts's step for a box, in
+// the part `round` for other outlines. 100 bytes in every build: 74,334 (2D, gzip 26,246), 108,828 (3D,
+// gzip 38,660), 77,871 (2D with particles, gzip 27,979). The budgets stay.
+// PR #37 (2026-12-03: the index across ticks, the trigger grid, turned movers and sweeps, culling and
+// drawing between ticks, the right stick): 79,325 (2D, gzip 27,771), 118,279 (3D, gzip 41,940), 82,830
+// (2D with particles, gzip 29,487). Raised to what was measured; docs/EDITIONS.md says where it went.
+const BUDGET = { lite2d: 85_000, lite3d: 122_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 27_000, lite3d: 39_000 };
+const GZIP = { lite2d: 29_000, lite3d: 43_000 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
@@ -217,6 +224,30 @@ test('squeeze: comments, indentation and blank lines go; strings, templates and 
     writeFileSync(join(dir, `${f.replace(/\W/g, '_')}.mjs`), out);
   }
   for (const f of readdirSync(dir)) execFileSync(process.execPath, ['--check', join(dir, f)], { stdio: 'pipe' });
+});
+
+test('squeeze: the space a stripped type leaves before , ) and ; goes, but not inside a string, template or regular expression', async () => {
+  const { squeeze } = await import('../src/squeeze.ts');
+  const { stripTypeScriptTypes } = await import('node:module');
+  const ts = [
+    'function f(a: number, b?: string): void { let n: number; g(a as number, b!); }',
+    'const s = "a , b ) c ;", r = /x ,y [ )]z ;/g, t = `p , q ${ f(1 , 2 ) } r ;`;',
+    'for (let i = 0 ; i < 2 ; i++) h(i , /a [ )]/ );',
+  ].join('\n');
+  const { execFileSync } = await import('node:child_process');
+  const js = stripTypeScriptTypes(ts);
+  assert.match(js, / [,);]/, 'the stripped types leave such spaces');
+  assert.equal(squeeze(js), [
+    'function f(a, b) { let n; g(a, b); }',
+    'const s = "a , b ) c ;", r = /x ,y [ )]z ;/g, t = `p , q ${ f(1, 2) } r ;`;',
+    'for (let i = 0; i < 2; i++) h(i, /a [ )]/);',
+    '',
+  ].join('\n'));
+  assert.equal(squeeze(squeeze(js)), squeeze(js));
+  // What squeeze leaves runs as what it was given.
+  const run = (code: string): string => execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+  const probe = `const seen = [], h = (...x) => seen.push(x.map(String));\n${js}\nfunction g(...x) { return x; }\nconsole.log(JSON.stringify([s, r.source, t, seen]));`;
+  assert.equal(run(squeeze(probe)), run(probe));
 });
 
 test('edition: a built game carries only the parts it uses, within the byte budget', async () => {

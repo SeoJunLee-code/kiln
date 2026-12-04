@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { GCProfiler } from 'node:v8';
 import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
 import { fmtWarn, lint } from './lint.ts';
 import { sidecars } from './build.ts';
@@ -17,8 +18,12 @@ import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
-import { solve } from './solve.ts';
-import { parseInput } from './sim.ts';
+import { solvePlan, tune } from './solve.ts';
+import { shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { STAGES, hash, parseInput, probe, step } from './sim.ts';
+import type { InputScript } from './sim.ts';
+import type { FuzzRuns } from './fuzz.ts';
+import type { Mods } from './run.ts';
 import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
 import type { World } from './world.ts';
@@ -58,7 +63,22 @@ function scenesBelow(dir: string): string {
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
-export const COMMANDS = ['check', 'run', 'test', 'solve', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz'];
+export const COMMANDS = ['check', 'run', 'test', 'solve', 'tune', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile'];
+
+/** Seconds solve and fuzz give themselves when not told: under the minute an agent's tool call may
+ * last (H1 and H3, 2026-12-02: clients that stop a call at 60 s cut off solve's 60), with room for
+ * the replay that checks an answer and for starting the threads. */
+const BUDGET_S = 45;
+/** States per way in solve's first round (solvePlan `rounds`): a count, not seconds, so the
+ * answer is the same with any number of threads on any machine. 2026-12-03, one after another:
+ * proof level 3 15.5 s -> 1.7 s (3,642 states, the same input); every other 3D example the same
+ * input in about the same time, mill3d 2.0 -> 3.4 s (9,717 states, the same input). */
+const SOLVE_ROUNDS = 2000;
+/** fuzz takes one more thread for every so many runs it is asked for. 2026-12-03, 4 cores at a load
+ * of about 2: 100 runs gain nothing from 4 threads (roll3d 2.2 s and 2.1 s; mill3d 0.36 s and 0.72 s:
+ * a thread takes about 0.1 to 0.3 s to start, and its first runs compile again), 600 runs do
+ * (roll3d 10.1 s -> 4.2 s, proof level 3 4.9 s -> 2.5 s). */
+const FUZZ_RUNS_PER_THREAD = 100;
 
 export interface CmdArgs {
   /** scene path; `use` paths resolve relative to it */
@@ -86,7 +106,7 @@ export interface CmdArgs {
   topic?: string;
   /** check: the largest edition the game may need (lite, standard, ultra); more is an error */
   edition?: string;
-  /** solve: seconds before it gives up and reports the furthest attempt (default 60) */
+  /** solve: seconds before it gives up and reports the furthest attempt (default 45) */
   budget?: number;
   /** run, test, apply: values to print as the run goes: "ball.pos,lives.tally.n" */
   watch?: string;
@@ -111,6 +131,20 @@ export interface CmdArgs {
   runs?: number;
   seed?: number;
   case?: number;
+  /** profile: write a Chrome Trace Event file here (also taken from out) */
+  trace?: string;
+  /** solve, fuzz: threads to use (default: solve one per way, fuzz one per 100 runs, up to the cores free); 1 = one after another in this thread */
+  threads?: number;
+  /** solve: states each way of a scene tried several ways gets in its first round, doubled each round (default 2000); 0 = shares of the clock instead */
+  rounds?: number;
+  /** tune: the number to find, ENTITY.COMP.FIELD; the range; its grain (default 0.01, 1 for a whole number); how many cuts it is first tried at (16) */
+  what?: string;
+  min?: string | number;
+  max?: string | number;
+  grain?: string | number;
+  cuts?: number;
+  /** tune: write the value found into the scene file */
+  write?: boolean;
 }
 
 /** One line of watched values: `watch TICK a.pos=1,2,0 lives.tally.n=3`. An entity that is not there reads `gone`. */
@@ -152,13 +186,128 @@ function differences(a: World, b: World, most = 12): string[] {
 
 /** What a scene run threw, as an error line that says where: in the game's script when the
  * stack passes through a file of the game's folder, in the engine when it does not. */
-function runtimeError(e: Error, folder: string): string {
+export function runtimeError(e: Error, folder: string): string {
   // Node names a module by its real path, so a linked folder (macOS /var) is followed first.
   const game = `${pathToFileURL(existsSync(folder) ? realpathSync(folder) : resolve(folder)).href}/`, engine = new URL('.', import.meta.url).href;
   const at = (e.stack ?? '').split('\n').map((l) => /(file:\/\/\/[^\s)]+):(\d+):\d+/.exec(l))
     .find((m) => m && m[1].startsWith(game) && !m[1].startsWith(engine));
   const msg = String(e.message ?? e).split('\n')[0];
   return at ? `E K124 ${at[1].slice(game.length)}:${at[2]} script failed while running: ${msg}` : `E K125 the engine failed: ${msg}`;
+}
+
+/** What `probe.n` counts, in the order `profile` prints them. */
+const COUNTS = ['solids', 'moved', 'queries', 'triggers', 'pairs', 'rebuilt'] as const;
+
+/** A count in a few characters: 1234, 12.3, 1.23, 0.004. */
+const short = (x: number): string => (x >= 100 ? String(Math.round(x)) : x >= 10 ? x.toFixed(1) : x >= 0.01 || x === 0 ? x.toFixed(2) : x.toPrecision(1));
+
+/**
+ * `profile`: the scene played for `ticks` ticks (default: as long as `test` plays it, to the
+ * last tick an expect needs, or to the last tick of its input if that is later; else 600)
+ * with the ends of step()'s stages timed (sim.ts `probe`) and what each tick did counted. A few
+ * lines for an agent; `trace` also writes every tick and stage as Chrome Trace Event JSON, which
+ * ui.perfetto.dev and chrome://tracing open. The run is then played again with no one timing it,
+ * and the two must end alike: measuring may not change a game. The bytes that second run allocates
+ * are the growth of the heap plus what the collector freed meanwhile (v8.GCProfiler): what
+ * bench/alloc.ts measures, without the flags it needs to keep the collector out of the way.
+ */
+function profiled(text: string, file: string, script: InputScript, ticks: number | undefined, mods: Mods, inputName?: string, trace?: string, expected = 0): { lines: string[]; code: number } {
+  const open = (): World => {
+    const w = parseScene(text, file).world;
+    w.pre = mods.pre;
+    w.post = mods.post;
+    return w;
+  };
+  const w = open(), start = w.tick;
+  let lastKey = -1;
+  for (const t of script.keys()) if (t > lastKey) lastKey = t;
+  const until = Math.max(lastKey + 1, expected);
+  const n = ticks ?? (until > start ? until - start : 600);
+  // Every mark of every tick is written into arrays made beforehand: timing must not allocate.
+  const CAP = STAGES.length + 4, NC = COUNTS.length + 1, stageOf = new Map(STAGES.map((s, i) => [s, i]));
+  const markAt = new Float64Array(n * CAP), markOf = new Uint8Array(n * CAP), marks = new Uint8Array(n);
+  const began = new Float64Array(n), ended = new Float64Array(n), counted = new Float64Array(n * NC);
+  let t = 0, stranger = '', ran = 0, load: string | undefined;
+  for (const k of COUNTS) probe.n[k] = 0;
+  probe.at = (stage: string): void => {
+    const m = marks[t];
+    if (m === CAP) return;
+    const s = stageOf.get(stage);
+    if (s === undefined) { stranger ||= stage; return; }
+    markAt[t * CAP + m] = performance.now();
+    markOf[t * CAP + m] = s;
+    marks[t] = m + 1;
+  };
+  try {
+    for (t = 0; t < n && load === undefined; t++) {
+      const heard = w.events.length;
+      began[t] = performance.now();
+      step(w, script);
+      ended[t] = performance.now();
+      for (let k = 0; k < COUNTS.length; k++) counted[t * NC + k] = probe.n[COUNTS[k]];
+      counted[t * NC + COUNTS.length] = w.ids.size;
+      // A scene is over at the tick a trigger loads another, as run has it.
+      for (let i = heard; i < w.events.length && load === undefined; i++) if (w.events[i].name === 'load' && w.events[i].a) load = w.events[i].a;
+    }
+    ran = t;
+  } finally {
+    probe.at = undefined;
+  }
+  // The same run again with nothing timing it: it must end alike, and what it allocates is the
+  // game's alone (reading the clock allocates). The engine is warm by now, as in bench/alloc.ts.
+  const ref = open(), gc = new GCProfiler();
+  let freed = 0, heap1 = 0;
+  gc.start();
+  const heap0 = process.memoryUsage().heapUsed;
+  try {
+    for (let i = 0; i < ran; i++) step(ref, script);
+    heap1 = process.memoryUsage().heapUsed;
+  } finally { for (const s of gc.stop().statistics) freed += s.beforeGC.heapStatistics.usedHeapSize - s.afterGC.heapStatistics.usedHeapSize; }
+  const h = hash(w), unmeasured = hash(ref);
+
+  const lines = [`profile ${basename(file)}: ${ran} ticks from tick ${start}, ${inputName ? `input ${basename(inputName)}` : 'no input'}${load !== undefined ? `, ended by load ${load}` : ''} (times: this machine, this one run)`];
+  let total = 0, slow = 0;
+  const stageMs = new Float64Array(STAGES.length);
+  for (let i = 0; i < ran; i++) {
+    const d = ended[i] - began[i];
+    total += d;
+    if (d > ended[slow] - began[slow]) slow = i;
+    let prev = began[i];
+    for (let j = 0; j < marks[i]; j++) { stageMs[markOf[i * CAP + j]] += markAt[i * CAP + j] - prev; prev = markAt[i * CAP + j]; }
+  }
+  const ms = (x: number): string => (x >= 0.001 || x === 0 ? x.toFixed(3) : x.toPrecision(1));
+  lines.push(`time ${ms(total / ran)} ms/tick, slowest ${ms(ended[slow] - began[slow])} ms (tick ${start + slow}; the first ticks include compiling)`);
+  const shown = STAGES.map((s, i) => ({ s, ms: stageMs[i] })).filter((x) => x.ms >= total * 0.005).sort((a, b) => b.ms - a.ms);
+  lines.push(`stages ms/tick: ${shown.map((x) => `${x.s} ${ms(x.ms / ran)} (${Math.round((100 * x.ms) / total)}%)`).join(', ') || 'none above 0.5%'}`);
+  const sum = (k: number): number => counted[(ran - 1) * NC + k];
+  let entities = 0;
+  for (let i = 0; i < ran; i++) entities += counted[i * NC + COUNTS.length];
+  const rebuilt = sum(COUNTS.indexOf('rebuilt'));
+  lines.push(`per tick: entities ${short(entities / ran)}, ${COUNTS.filter((k) => k !== 'rebuilt').map((k) => `${k} ${short(sum(COUNTS.indexOf(k)) / ran)}`).join(', ')}; index made anew ${rebuilt} time${rebuilt === 1 ? '' : 's'}`);
+  lines.push(`alloc ${Math.round((heap1 - heap0 + freed) / ran)} bytes/tick (the same run again, untimed: heap growth plus what the collector freed)`);
+  if (stranger) lines.push(`W K008 profile: step marked a stage '${stranger}' that STAGES does not name; its time is in the next stage's`);
+  if (trace) {
+    const t0 = began[0], us = (ms: number): number => Math.round((ms - t0) * 1000 * 1000) / 1000, ev: string[] = [];
+    const at = { pid: 1, tid: 1 };
+    ev.push(JSON.stringify({ name: 'process_name', ph: 'M', ...at, args: { name: `kiln profile ${basename(file)}` } }), JSON.stringify({ name: 'thread_name', ph: 'M', ...at, args: { name: 'step' } }));
+    for (let i = 0; i < ran; i++) {
+      ev.push(JSON.stringify({ name: 'tick', cat: 'tick', ph: 'X', ts: us(began[i]), dur: us(ended[i]) - us(began[i]), ...at, args: { tick: start + i } }));
+      let prev = began[i];
+      for (let j = 0; j < marks[i]; j++) {
+        const end = markAt[i * CAP + j];
+        ev.push(JSON.stringify({ name: STAGES[markOf[i * CAP + j]], cat: 'stage', ph: 'X', ts: us(prev), dur: us(end) - us(prev), ...at }));
+        prev = end;
+      }
+      const args: Record<string, number> = { entities: counted[i * NC + COUNTS.length] };
+      COUNTS.forEach((k, c) => { args[k] = counted[i * NC + c] - (i ? counted[(i - 1) * NC + c] : 0); });
+      ev.push(JSON.stringify({ name: 'counts', ph: 'C', ts: us(began[i]), ...at, args }));
+    }
+    writeFileSync(trace, `{"displayTimeUnit":"ms","traceEvents":[\n${ev.join(',\n')}\n]}\n`);
+    lines.push(`trace ${trace}: ${ev.length} events (open it in ui.perfetto.dev or chrome://tracing)`);
+  }
+  if (h !== unmeasured) return { lines: [...lines, `E K125 the engine failed: the measured run ends with hash ${h}, the same run unmeasured with ${unmeasured}`, 'fail errors=1'], code: 2 };
+  lines.push(`ok profile ticks=${ran} tick=${w.tick} hash=${h}`);
+  return { lines, code: 0 };
 }
 
 /**
@@ -362,6 +511,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
 
   const file = a.file ?? 'scene';
+  // profile, given no input: the scene's own NAME.input when it has one.
+  if (cmd === 'profile' && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) a = { ...a, inputFile: file.replace(/\.kiln$/, '.input') };
   let text = a.scene, input = a.input;
   try {
     text ??= readFileSync(file, 'utf8');
@@ -375,6 +526,15 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const mods = await loadMods(text, file);
     await loadBackend(physicsOf(text), file);
     if (cmd === 'schema') return { text: schemaText(), code: 0 };
+    if (cmd === 'profile') {
+      if (a.ticks === 0) return out.push('E K002 profile needs at least one tick'), done(2);
+      const own = input === undefined ? undefined : splitInput(input);
+      const script = parseInput(own?.input ?? '', a.inputFile);
+      // The expect lines say how long test plays the scene (the input's own, when it has them).
+      const expected = lastTick(read(text, file, own?.expects, own?.expects.length ? a.inputFile ?? 'input' : file).checks);
+      const p = profiled(text, file, script, a.ticks, mods, a.inputFile ?? (input === undefined ? undefined : 'input'), a.trace ?? a.out, expected);
+      return out.push(...p.lines), done(p.code);
+    }
     if (cmd === 'check') {
       // The scene and its expect lines are read together, so one reply names what is wrong in both.
       const s = read(text, file);
@@ -437,7 +597,14 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         from = serialize(pre.world, scene.expects, scene.uses);
         lead = [...input.split(/\r?\n/).filter((l) => /^\s*\d+\s/.test(l)).map((l) => l.trim()), ...held.map((k) => `${pre.world.tick} ${k} up`)].join('\n') + '\n';
       }
-      const s = solve(from, { file, mods, stepTicks: a.stepTicks, maxStates: a.maxStates, scripts, budgetMs: (a.budget ?? 60) * 1000 });
+      // A scene tried several ways (3D, a rolled ball) has its ways run side by side, each on a
+      // thread; the answer is the first success in the order of the plan, so it is the same
+      // whatever the number of threads (worker.ts).
+      if (a.rounds !== undefined && !(Number.isInteger(a.rounds) && a.rounds >= 0)) return out.push('E K002 rounds must be a non-negative integer'), done(2);
+      if (a.stepTicks !== undefined && !(Number.isInteger(a.stepTicks) && a.stepTicks >= 1)) return out.push('E K002 step must be a positive integer (ticks per key choice)'), done(2);
+      const so = { file, mods, stepTicks: a.stepTicks, maxStates: a.maxStates, scripts, budgetMs: (a.budget ?? BUDGET_S) * 1000, rounds: (a.rounds ?? SOLVE_ROUNDS) || undefined };
+      const ways = solvePlan(from, so).tries.length, threads = threadsFor(ways, a.threads), said = ways > 1 ? ` threads=${threads}` : '';
+      const s = await solveInThreads(from, so, threads, text);
       const joined = s.input ? lead + s.input : s.input;
       if (!s.ok) {
         // Out of states with the finest holds, the hint the time limit gives applies just as well.
@@ -450,7 +617,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
           out.push(`furthest attempt, tick ${s.tick}${above ? ', from above' : ''}:`, view(far.world, above ? 'xz' : 'xy').trimEnd());
           if (a.out) writeFileSync(a.out, joined);
         }
-        out.push(`fail tick=${s.tick} states=${s.states}${a.out && s.input ? ` wrote=${a.out} (furthest attempt, not a solution)` : ''}`);
+        out.push(`fail tick=${s.tick} states=${s.states}${said}${a.out && s.input ? ` wrote=${a.out} (furthest attempt, not a solution)` : ''}`);
         return done(1);
       }
       // Replay the answer through the normal path, from the scene's own start, so a solution is
@@ -469,14 +636,30 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         return done(1);
       }
       if (a.out) writeFileSync(a.out, joined);
-      out.push(joined.trimEnd(), `ok solved tick=${s.tick} states=${s.states}${lead ? ` from=${parseScene(from, file).world.tick}` : ''}${a.out ? ` wrote=${a.out}` : ''}`);
+      out.push(joined.trimEnd(), `ok solved tick=${s.tick} states=${s.states}${lead ? ` from=${parseScene(from, file).world.tick}` : ''}${said}${a.out ? ` wrote=${a.out}` : ''}`);
+      return done(0);
+    }
+    if (cmd === 'tune') {
+      if (!a.what || a.min === undefined || a.max === undefined) return out.push('E K002 tune needs what (ENTITY.COMP.FIELD, e.g. ball.vel.y), min and max'), done(2);
+      if (a.cuts !== undefined && !(Number.isInteger(a.cuts) && a.cuts >= 1)) return out.push('E K002 cuts must be a positive integer'), done(2);
+      if (a.write && a.scene !== undefined) return out.push('E K002 write needs a scene file'), done(2);
+      const scripts = a.solve ? parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n') : undefined;
+      const t = tune(text, { file, mods, input, inputFile: a.inputFile, ticks: a.ticks, what: a.what, min: a.min, max: a.max, step: a.grain, cuts: a.cuts, solve: a.solve, maxStates: a.maxStates, scripts });
+      // Nothing was tried: what was asked for is not a number of this scene.
+      if (!t.ok && !t.tried.length) return out.push(`E K002 tune: ${t.note}`, `fail runs=${t.runs}`), done(2);
+      if (!t.ok) return out.push(`fail ${t.note} runs=${t.runs}`), done(1);
+      const name = a.what.trim().split(/[.\s]+/).join('.');
+      out.push(`tune ${name}=${t.value}: the middle of ${t.from} to ${t.to}, which pass${t.was ? ` (the scene has ${t.was}, which ${t.wasIn ? 'passes too' : 'does not'})` : ''}`, `set ${t.set}`);
+      if (t.input) out.push(`input for ${t.value}:`, t.input.replace(/^/gm, '  ').trimEnd());
+      if (a.write) writeFileSync(file, t.scene);
+      out.push(`ok tune value=${t.value} from=${t.from} to=${t.to} runs=${t.runs}${a.write ? ` wrote=${basename(file)}` : ''}`);
       return done(0);
     }
     if (cmd === 'fuzz') {
-      const { caseInput, fuzz, keysOf, which } = await import('./fuzz.ts');
+      const { caseInput, fuzz, fuzzMerge, fuzzRuns, keysOf, which } = await import('./fuzz.ts');
       for (const k of ['runs', 'seed', 'case'] as const) if (a[k] !== undefined && !(Number.isInteger(a[k]) && a[k]! >= (k === 'seed' ? 0 : 1))) return out.push(`E K002 ${k} must be a ${k === 'seed' ? 'non-negative' : 'positive'} integer`), done(2);
       const scripts = parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
-      const o = { file, mods, scripts, runs: a.runs, seed: a.seed, ticks: a.ticks, budgetMs: (a.budget ?? 60) * 1000, explain: (e: Error) => runtimeError(e, dirname(file)) };
+      const o = { file, mods, scripts, runs: a.runs, seed: a.seed, ticks: a.ticks, budgetMs: (a.budget ?? BUDGET_S) * 1000, explain: (e: Error) => runtimeError(e, dirname(file)) };
       const keys = keysOf(text, file, scripts);
       if (!keys.moves.length && !keys.taps.length) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
       // case=N: that run's input, played as test plays an input file.
@@ -485,7 +668,18 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         const t = await command('test', { file, scene: a.scene, input: c.input, ticks: c.ticks });
         return { text: `input of run ${a.case}:\n${c.input.replace(/^/gm, '  ').trimEnd()}\n${t.text}`, code: t.code };
       }
-      const f = fuzz(text, o);
+      // The runs shared out over threads, every Nth to each, and put back in their order: the
+      // same text whatever N is (as long as the budget does not stop it). Run 1 is played again
+      // by the thread that played it, after its other runs.
+      const asked = a.runs ?? 100, threads = a.threads === undefined ? threadsFor(Math.ceil(asked / FUZZ_RUNS_PER_THREAD)) : threadsFor(asked, a.threads);
+      let f: ReturnType<typeof fuzz>;
+      if (threads > 1) {
+        const { mods: _m, explain: _e, ...plain } = o, began = Date.now();
+        const nth = (k: number): number[] => Array.from({ length: Math.ceil((asked - k) / threads) }, (_, i) => k + 1 + i * threads);
+        const jobs = Array.from({ length: threads }, (_, k) => ({ kind: 'fuzz' as const, text, file, opts: plain, runs: nth(k), began, again: k === 0 }));
+        const parts = await shareOut<FuzzRuns>(jobs, threads, async (j) => fuzzRuns(text, o, (j as typeof jobs[number]).runs, began, (j as typeof jobs[number]).again));
+        f = fuzzMerge(text, o, parts);
+      } else f = fuzz(text, o);
       const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`)];
       out.push(`fuzz ${f.runs} run${f.runs === 1 ? '' : 's'} of ${f.ticks} ticks, seed ${a.seed ?? 1}, keys ${[...new Set(said)].join(' ')}${keys.players > 1 ? ` for ${keys.players} players` : ''}`);
       f.errors.forEach((e, i) => {

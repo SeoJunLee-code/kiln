@@ -140,3 +140,25 @@ test('fuzz: a run cut short by the time budget says so', async () => {
   const r = await command('fuzz', { file: game({ 'g.kiln': ROOM }), runs: 100000, ticks: 600, budget: 1 });
   assert.match(r.text, /^ok runs=\d+\/100000 \(budget\) errors=0 warnings=0 /m);
 });
+
+test('fuzz --threads: the runs shared out over threads give the same text as one after another', { timeout: 60000 }, async () => {
+  const withScript = (name: string, script: string): string => game({ 'g.kiln': ROOM.replace('world hz=60 gravity=0,0\n', `world hz=60 gravity=0,0\nuse ./${name}\n`), [name]: script });
+  const files = [
+    // a script that throws on a path the tests never took: the runs it is found in, and the first one's input
+    withScript('rule.ts', "export default (k) => {\n  k.system((w) => {\n    const p = w.get(w.ids.get('hero'), 'pos');\n    if (p.x > 8 * k.ONE) w.get(w.ids.get('nobody'), 'pos').x = 1;\n  });\n};\n"),
+    // a script that keeps state in a variable: run 1 played again by the thread that played it
+    withScript('count.ts', "let n = 0;\nexport default (k) => {\n  k.system((w) => {\n    n++;\n    if (n === 10) w.get(w.ids.get('hero'), 'pos').y += k.ONE;\n  });\n};\n"),
+    // a hero that walks off a ledge and falls for ever
+    game({ 'g.kiln': 'world hz=60 gravity=0,30\nentity hero\n  pos 1 4\n  box 1 1\n  vel\n  body\n  ctrl 4 10\nentity ledge\n  pos 0 5\n  box 3 1\n  solid\nexpect at 300 hero.body.grounded == 1\n' }),
+  ];
+  const cut = (t: string): string => t.replace(/ slowest=\d+ms$/m, '');
+  for (const file of files) {
+    const one = await command('fuzz', { file, runs: 23, threads: 1 });
+    assert.notEqual(one.code, 2, one.text);
+    assert.match(one.text, /(E K12[45]|E K162|W K160)/, one.text);
+    for (const threads of [2, 3]) assert.equal(cut((await command('fuzz', { file, runs: 23, threads })).text), cut(one.text), `${file}, ${threads} threads`);
+  }
+  // A budget that runs out: the runs counted are those from 1 with no gap.
+  const r = await command('fuzz', { file: game({ 'g.kiln': ROOM }), runs: 100000, ticks: 600, budget: 1, threads: 3 });
+  assert.match(r.text, /^ok runs=\d+\/100000 \(budget\) errors=0 warnings=0 /m);
+});

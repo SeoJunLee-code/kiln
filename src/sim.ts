@@ -51,16 +51,33 @@ export const ask = (...comps: string[]): Ask => ({ comps, out: [], version: 0, c
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
-/** The box solids that moved this tick: pos, box, vel, one after another. `SLID`: the ids of the others that did. */
+/** The box solids that moved this tick: pos, box, vel and `pace` (or nothing), one after another. `SLID`: the ids of the others that did. */
 const DRIFTS: Vals[] = [], SLID: number[] = [];
 // What tick of its second step is on and how many a second has, for `part`: step sets them after the scripts' hooks.
 let partK = 0, partHz = 1;
 /** The share of a per-second amount that the tick being stepped takes. */
 const part = (perSecond: number): number => tickShare(perSecond, partK, partHz);
 BODY.also = ['vel'];
-MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace'];
+MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
 export const TIMER = ask('timer'), WHEN = ask('when');
+// What `current` reads of each entity in an index: the last is what makes a solid a crate, and a trigger's own.
+SOLID.also = ['pos', 'box', 'poly', 'push'];
+TRIGGER.also = ['pos', 'box', 'poly', 'trigger'];
+
+/*play*/
+/** The stages of a tick, in the order `step` goes through them (`feed`, `solver` and `read` are the backend's). */
+export const STAGES = ['input', 'ctrl', 'nav', 'pre', 'gravity', 'sync', 'index', 'move', 'feed', 'solver', 'read', 'turn', 'triggers', 'post', 'rules'];
+/**
+ * For a tool that measures (`profile`). `at`, when set, is called as each stage of a tick ends,
+ * with its name: the time since the call before it is that stage's. `n` counts what ticks did
+ * (solids in the index, times it was made anew, boxes put elsewhere in it, questions asked of
+ * it, triggers, pairs of trigger and target looked at); the tool sets it back to nothing.
+ * None of it is state, and a built game carries none of it (`build` leaves out what is marked play).
+ */
+export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number> } =
+  { n: { solids: 0, rebuilt: 0, moved: 0, queries: 0, triggers: 0, pairs: 0 } };
+/*/play*/
 
 /** Cut a reused list to `n`. Not by setting `length`: that gives the list's memory back, to be asked for again. */
 function trim(list: unknown[], n: number): void {
@@ -116,15 +133,18 @@ function targets(w: World, ref: string): number[] {
 
 // "trigger:other" as w.overlaps holds it, made once for a pair of names rather than every tick.
 const pairs = new Map<string, Map<string, string>>();
+/** The two names each of those keys was made of. */
+const sides = new Map<string, [string, string]>();
 let pairCount = 0;
 function pairKey(a: string, b: string): string {
   let of = pairs.get(a);
   let key = of?.get(b);
   if (key !== undefined) return key;
   // A game that keeps spawning new names must not grow this for ever.
-  if (pairCount >= 20000) { pairs.clear(); pairCount = 0; of = undefined; }
+  if (pairCount >= 20000) { pairs.clear(); sides.clear(); pairCount = 0; of = undefined; }
   if (!of) pairs.set(a, (of = new Map()));
   of.set(b, (key = `${a}:${b}`));
+  sides.set(key, [a, b]);
   pairCount++;
   return key;
 }
@@ -138,10 +158,12 @@ export const round: {
   turn?: (id: number, v: Vals, a: number, bn: Vals | undefined, rest: number) => boolean;
   /** After that: where a mover the keys walk ends up on `a`, having gone on along a slanted side (`cur` moves across). */
   slide?: (id: number, cur: number[], size: number[], a: number, to: number, free: number) => number;
-  /** Makes `r`, the box of solid `id` in the index, the box its outline fills when it stands turned. */
-  grow?: (w: World, id: number, r: Block) => void;
+  /** Makes `r`, the box of `id` in an index, the box its outline fills when it stands turned: a solid, or with `loose` anything. */
+  grow?: (w: World, id: number, r: Block, loose?: boolean) => void;
   /** Moves `cur`, the mover `id`, ahead of the `n` solids in `ids` (not plain boxes) that moved into it this tick; not of the one named `ride`. */
   pushed?: (id: number, cur: number[], size: number[], ids: number[], n: number, ride: string | undefined, k: number) => void;
+  /** Adds to the `n` solids in `ids` those that stand turned and spin where they are: how many there then are. */
+  spun?: (w: World, ids: number[], n: number) => number;
   /** The body `id` on the solid `o` goes round with it as it spins: added to `d`, and to `cur` up or down. */
   carry?: (o: number, id: number, cur: number[], size: number[], d: number[]) => void;
   /** The convex pieces of the polygon `pts` names: corners x,y from pos, doubled. */
@@ -189,10 +211,20 @@ export function tileAt(w: World, map: number, x: number, v: number): string {
 export type Block = [x: number, y: number, z: number, w: number, h: number, d: number, id: number];
 
 /**
- * Solids bucketed on a coarse x/y grid, rebuilt every tick. A query then looks only at
- * the cells its region touches instead of at every solid in the world.
+ * Boxes bucketed on a coarse grid: along x and along y, or z where they are spread wider that
+ * way (a 3D floor). A query then looks only at the cells its region touches instead of at every
+ * box. It is kept from tick to tick: a box that has moved is taken out of its cells and put in
+ * those it has come to, and the whole is made anew only when it is asked about other entities.
  */
-export interface SolidIndex { ids: number[]; box: Block[]; cells: Map<number, number[]>; big: number[]; crate: boolean[]; seen: Int32Array; query: number }
+export interface SolidIndex {
+  ids: number[]; box: Block[]; cells: Map<number, number[]>; big: number[]; crate: boolean[]; seen: Int32Array; query: number;
+  /** The axis the cells run along beside x. */
+  ax: number;
+  /** For each box, whether it is in `big` and not in the cells. */
+  wide: boolean[];
+  /** Whose entities these were when it was last looked over, and as of which count of that world's changes. */
+  world?: World; version: number;
+}
 
 // Cell edge is 4 units (2^18 in fixed-point), so a shift gives the cell coordinate.
 const CELL_SHIFT = 18;
@@ -200,43 +232,65 @@ const cellKey = (cx: number, cy: number): number => (cx << 16) | (cy & 0xffff);
 
 const empty = (list: number[]): void => trim(list, 0);
 
-/** Fills `r` with the box of solid `s` as the index holds it: its own, or the one its outline fills when it stands turned. */
-function boxOf(w: World, s: number, r: Block): Block {
+/** Fills `r` with the box of `s` as an index holds it: its own, or the one its outline fills when it stands turned (`loose`: solid or not). */
+function boxOf(w: World, s: number, r: Block, loose?: boolean): Block {
   const p: Vals = w.get(s, 'pos')!, b: Vals = w.get(s, 'box')!;
   r[0] = p.x; r[1] = p.y; r[2] = p.z; r[3] = b.w; r[4] = b.h; r[5] = b.d; r[6] = s;
-  round.grow?.(w, s, r);
+  round.grow?.(w, s, r, loose);
   return r;
 }
-const BOX_NOW: Block = [0, 0, 0, 0, 0, 0, 0];
+const BOX_NOW: Block = [0, 0, 0, 0, 0, 0, 0], HELD: Block = [0, 0, 0, 0, 0, 0, 0];
 
-export function buildIndex(w: World, solids: number[], into?: SolidIndex): SolidIndex {
-  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], seen: new Int32Array(Math.max(16, solids.length)), query: 0 };
+// The cells a box touches, along x and along the index's other axis: `span` fills these.
+let cx0 = 0, cx1 = 0, cy0 = 0, cy1 = 0;
+function span(r: Block, a: number): void {
+  // (A box with no width is in the cell its corner is in.)
+  cx0 = r[0] >> CELL_SHIFT; cx1 = Math.max(cx0, (r[0] + r[3] - 1) >> CELL_SHIFT);
+  cy0 = r[a] >> CELL_SHIFT; cy1 = Math.max(cy0, (r[a] + r[a + 3] - 1) >> CELL_SHIFT);
+}
+
+/** Puts box `i` of the index where it now is: in the cells it touches, or in `big`. */
+function place(index: SolidIndex, i: number): void {
+  span(index.box[i], index.ax);
+  // Something that covers many cells (a floor, a wall) is cheaper to test every time.
+  // Crates are kept there too: they move during the tick, and a cell entry would go stale.
+  if ((index.wide[i] = index.crate[i] || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
+  for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
+    const k = cellKey(cx, cy), list = index.cells.get(k);
+    if (list) list.push(i);
+    else index.cells.set(k, [i]);
+  }
+}
+
+/** A box that goes a long way leaves empty cells behind: they are dropped before they pile up. */
+function tidy(index: SolidIndex): void {
+  const cells = index.cells;
+  if (cells.size > 64 + 8 * index.ids.length) for (const [k, list] of cells) if (!list.length) cells.delete(k);
+}
+
+/** An index of the boxes of `solids`. `loose`: each as it stands turned, solid or not, and none a crate (triggers). */
+export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?: boolean): SolidIndex {
+  const n = solids.length;
+  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1 };
   const { ids, box, cells, crate } = index;
-  let { big } = index;
-  // Filled again where it stands: with a solid that moves, this runs every tick.
   cells.forEach(empty);
-  let bigs = 0;
-  for (let i = 0; i < solids.length; i++) {
-    const s = solids[i], r = boxOf(w, s, box[i] ?? (box[i] = [0, 0, 0, 0, 0, 0, 0]));
+  trim(index.big, 0);
+  // How far the boxes reach between them, along y and along z: the cells run along the wider.
+  let y0 = 0, y1 = 0, z0 = 0, z1 = 0;
+  for (let i = 0; i < n; i++) {
+    const s = solids[i], r = boxOf(w, s, box[i] ?? (box[i] = [0, 0, 0, 0, 0, 0, 0]), loose);
     ids[i] = s;
-    crate[i] = w.has(s, 'push');
-    const x0 = r[0] >> CELL_SHIFT, x1 = (r[0] + r[3] - 1) >> CELL_SHIFT, y0 = r[1] >> CELL_SHIFT, y1 = (r[1] + r[4] - 1) >> CELL_SHIFT;
-    // Something that covers many cells (a floor, a wall) is cheaper to test every time.
-    // Crates are kept there too: they move during the tick, and a cell entry would go stale.
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64 || crate[i]) { big[bigs++] = i; continue; }
-    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      const k = cellKey(cx, cy);
-      const list = cells.get(k);
-      if (list) list.push(i);
-      else cells.set(k, [i]);
-    }
+    crate[i] = !loose && w.has(s, 'push');
+    if (!i || r[1] < y0) y0 = r[1];
+    if (!i || r[1] + r[4] > y1) y1 = r[1] + r[4];
+    if (!i || r[2] < z0) z0 = r[2];
+    if (!i || r[2] + r[5] > z1) z1 = r[2] + r[5];
   }
-  trim(ids, solids.length); trim(box, solids.length); trim(crate, solids.length); trim(big, bigs);
-  // A solid that goes a long way leaves empty cells behind; start the map over before they pile up.
-  if (cells.size > 64 + 8 * solids.length) {
-    for (const [k, list] of cells) if (!list.length) cells.delete(k);
-  }
-  if (index.seen.length < solids.length) index.seen = new Int32Array(solids.length * 2);
+  trim(ids, n); trim(box, n); trim(crate, n); trim(index.wide, n);
+  index.ax = z1 - z0 > y1 - y0 ? 2 : 1;
+  for (let i = 0; i < n; i++) place(index, i);
+  tidy(index);
+  if (index.seen.length < n) index.seen = new Int32Array(n * 2);
   else index.seen.fill(0);
   index.query = 0;
   return index;
@@ -244,24 +298,49 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex): Solid
 
 let lastIndex: SolidIndex | undefined;
 
-/** The last tick's index while it still describes these solids, else a new one. */
-function solidIndex(w: World, solids: number[]): SolidIndex {
-  const old = lastIndex;
-  if (old && old.ids.length === solids.length) {
-    let i = 0;
-    for (; i < solids.length; i++) {
-      const s = solids[i], r = old.box[i];
-      if (old.ids[i] !== s || old.crate[i] !== w.has(s, 'push')) break;
-      const t = boxOf(w, s, BOX_NOW);
-      if (r[0] !== t[0] || r[1] !== t[1] || r[2] !== t[2] || r[3] !== t[3] || r[4] !== t[4] || r[5] !== t[5]) break;
-    }
-    if (i === solids.length) {
-      // `seen` holds query numbers; start them over long before they stop fitting.
-      if (old.query > 1e9) { old.query = 0; old.seen.fill(0); }
-      return old;
-    }
+/** A solid was put somewhere else in the middle of a tick (what it had caught stopped it): the tick's index is told where it now is. */
+export function reindex(w: World): void { current(w, SOLID, now.index); }
+
+/**
+ * The index of the entities `q` asks for as they stand now (`q` has pos, box and poly in its
+ * columns, then what makes one a crate): `old` while it is of the same ones, each box that has
+ * moved since put where it is; else made anew.
+ */
+function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean): SolidIndex {
+  const ids = find(w, q), of = q.cols, n = ids.length;
+  let same = !!old && old.ids.length === n;
+  if (same && (old!.world !== w || old!.version !== w.version)) {
+    for (let i = 0; same && i < n; i++) same = old!.ids[i] === ids[i] && old!.crate[i] === (!loose && !!of[3][i]);
   }
-  return (lastIndex = buildIndex(w, solids, old));
+  if (!same) {
+    old = buildIndex(w, ids, old, loose);
+    /*play*/probe.n.rebuilt++;/*/play*/
+  } else {
+    const index = old!, t = BOX_NOW;
+    for (let i = 0; i < n; i++) {
+      const p = of[0][i]!, b = of[1][i]!, r = index.box[i];
+      t[0] = p.x; t[1] = p.y; t[2] = p.z; t[3] = b.w; t[4] = b.h; t[5] = b.d;
+      if (of[2][i]) round.grow?.(w, ids[i], t, loose);
+      if (r[0] === t[0] && r[1] === t[1] && r[2] === t[2] && r[3] === t[3] && r[4] === t[4] && r[5] === t[5]) continue;
+      /*play*/probe.n.moved++;/*/play*/
+      // One in `big` stays there. Another leaves the cells it was in for those it has come to.
+      const wide = index.wide[i];
+      if (!wide) {
+        span(r, index.ax);
+        for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
+          const list = index.cells.get(cellKey(cx, cy))!, at = list.indexOf(i);
+          if (at >= 0) { list[at] = list[list.length - 1]; list.pop(); }
+        }
+      }
+      for (let k = 0; k < 6; k++) r[k] = t[k];
+      if (!wide) place(index, i);
+    }
+    tidy(index);
+    // `seen` holds query numbers; start them over long before they stop fitting.
+    if (index.query > 1e9) { index.query = 0; index.seen.fill(0); }
+  }
+  old!.world = w; old!.version = w.version;
+  return old!;
 }
 
 /** A list of blockers that is filled again and again, with the boxes it made for tiles. */
@@ -275,15 +354,8 @@ const MOVE_HITS = hitList(), SHOVE_HITS = hitList();
  */
 export function blockers(w: World, self: number, index: SolidIndex, maps: number[], lo: number[], hi: number[], into: Hits = hitList()): Block[] {
   const out = into.list;
-  let n = 0, made = 0;
-  const q = ++index.query;
-  for (let i = 0; i < index.big.length; i++) n = take(index, index.big[i], q, self, lo, hi, out, n);
-  const x1 = (hi[0] - 1) >> CELL_SHIFT, y1 = (hi[1] - 1) >> CELL_SHIFT;
-  // With nothing in the cells (a floor and walls only) there is nothing to look up.
-  if (index.big.length < index.ids.length) for (let cx = lo[0] >> CELL_SHIFT; cx <= x1; cx++) for (let cy = lo[1] >> CELL_SHIFT; cy <= y1; cy++) {
-    const list = index.cells.get(cellKey(cx, cy));
-    if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, out, n);
-  }
+  let n = gather(index, self, lo, hi), made = 0;
+  for (let i = 0; i < n; i++) out[i] = index.box[FOUND[i]];
   for (let k = 0, all = maps; k < all.length; k++) {
     const m = all[k];
     const t: Vals = w.get(m, 'tiles')!, mp: Vals = w.get(m, 'pos')!;
@@ -316,13 +388,45 @@ export function blockers(w: World, self: number, index: SolidIndex, maps: number
 
 const AT = [0, 0, 0];
 
-/** Add solid `i` to the list if this query has not seen it and it overlaps the region. */
-function take(index: SolidIndex, i: number, q: number, self: number, lo: number[], hi: number[], out: Block[], n: number): number {
+/** Which boxes of an index `gather` last found: their places in it. */
+const FOUND: number[] = [];
+
+/**
+ * Finds the boxes of the index that overlap the region lo..hi, but for that of `self`: how many,
+ * with their places in FOUND. Lowest id first, so that nothing a mover meets hangs on how
+ * the index happens to hold things: it is a matter of where they are and of nothing else.
+ */
+function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): number {
+  let n = 0;
+  const q = ++index.query, a = index.ax, big = index.big;
+  /*play*/probe.n.queries++;/*/play*/
+  for (let i = 0; i < big.length; i++) n = take(index, big[i], q, self, lo, hi, n);
+  // With nothing in the cells (a floor and walls only) there is nothing to look up.
+  if (big.length < index.ids.length) {
+    // (A region with no width looks in the cell it is in.)
+    const x0 = lo[0] >> CELL_SHIFT, x1 = Math.max(x0, (hi[0] - 1) >> CELL_SHIFT), y0 = lo[a] >> CELL_SHIFT, y1 = Math.max(y0, (hi[a] - 1) >> CELL_SHIFT);
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      const list = index.cells.get(cellKey(cx, cy));
+      if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, n);
+    }
+  }
+  // The places go as the ids do. Few are found at a time: each is put where it belongs among those before it.
+  for (let i = 1; i < n; i++) {
+    const x = FOUND[i];
+    let j = i;
+    for (; j > 0 && FOUND[j - 1] > x; j--) FOUND[j] = FOUND[j - 1];
+    FOUND[j] = x;
+  }
+  return n;
+}
+
+/** Add box `i` of the index to FOUND if this query has not seen it and it overlaps the region. */
+function take(index: SolidIndex, i: number, q: number, self: number, lo: number[], hi: number[], n: number): number {
   if (index.seen[i] === q) return n;
   index.seen[i] = q;
   if (index.ids[i] === self) return n;
   const r = index.box[i];
-  if (lo[0] < r[0] + r[3] && hi[0] > r[0] && lo[1] < r[1] + r[4] && hi[1] > r[1] && lo[2] < r[2] + r[5] && hi[2] > r[2]) out[n++] = r;
+  if (lo[0] < r[0] + r[3] && hi[0] > r[0] && lo[1] < r[1] + r[4] && hi[1] > r[1] && lo[2] < r[2] + r[5] && hi[2] > r[2]) FOUND[n++] = i;
   return n;
 }
 
@@ -347,8 +451,10 @@ function shove(w: World, crate: Block, a: number, want: number): number {
     if (hit) to = from + hit.go;
   }
   // The same array sits in the index, so later queries this tick see the crate where it now is.
+  // (It is the box that holds the crate as it stands turned, so the crate goes as far as that has.)
   crate[a] = to;
-  w.get(crate[6], 'pos')![P[a]] = to;
+  const p: Vals = w.get(crate[6], 'pos')!;
+  p[P[a]] += to - from;
   return to - from;
 }
 
@@ -505,6 +611,94 @@ const missing = (what: string): Error => new Error(`${what} is used but its part
 /** Filled in by nav.ts when a game that uses `nav` loads it. */
 export const nav: { run?: (w: World, ids: number[]) => void } = {};
 
+// The triggers as an index. Of what they look for: the target each names (`of`) and each of those once
+// (`refs`), as of the world and the count of its changes they were read at.
+let trigIndex: SolidIndex | undefined;
+const SOUGHT = { of: [] as string[], refs: [] as string[], once: new Set<string>(), world: undefined as World | undefined, version: -1 };
+// The pairs found touching in a tick: for each trigger (by its place in the index) the first, then each one's next and its target.
+let FIRST = new Int32Array(16);
+const NEXT: number[] = [], OTHER: number[] = [];
+
+/**
+ * A pair w.overlaps holds, if its trigger would still look at it (both are there with pos and
+ * box, and the one is what the other waits for): taken out once the two no longer touch.
+ */
+function parted(key: string): void {
+  const w = now.w;
+  let s = sides.get(key);
+  if (!s) {
+    // One this run did not make itself (it came with a saved state). No name has a colon in it.
+    const i = key.indexOf(':');
+    if (i < 0) return;
+    pairKey(key.slice(0, i), key.slice(i + 1));
+    s = sides.get(key)!;
+  }
+  const t = w.ids.get(s[0]), o = w.ids.get(s[1]);
+  if (t === undefined || o === undefined || t === o) return;
+  const tr: Vals | undefined = w.get(t, 'trigger'), tp: Vals | undefined = w.get(t, 'pos'), tb: Vals | undefined = w.get(t, 'box');
+  const op: Vals | undefined = w.get(o, 'pos'), ob: Vals | undefined = w.get(o, 'box');
+  if (!tr || !tp || !tb || !op || !ob) return;
+  const ref: string = tr.target;
+  if (ref[0] === '#') {
+    const name = w.get(o, 'tag')?.name as string | undefined;
+    if (name === undefined || name.length !== ref.length - 1 || !ref.endsWith(name)) return;
+  } else if (ref !== s[1]) return;
+  const near = overlap(tp, tb, op, ob);
+  if (!(shaped ? round.meets!(w, t, o, near) : near)) w.overlaps.delete(key);
+}
+
+/**
+ * Triggers and what they wait for. Not every trigger against every target: each thing waited
+ * for asks the index of the triggers which of them are at it, and only those pairs are looked
+ * at. What follows from a pair that has begun to touch then happens trigger by trigger, lowest
+ * id first, and for each trigger target by target the same way.
+ */
+function meet(w: World): void {
+  const index = (trigIndex = current(w, TRIGGER, trigIndex, true)), ids = index.ids, trs = TRIGGER.cols[3], n = ids.length, S = SOUGHT;
+  let known = S.world === w && S.version === w.version && S.of.length === n;
+  for (let i = 0; known && i < n; i++) known = S.of[i] === trs[i]!.target;
+  if (!known) {
+    S.once.clear();
+    trim(S.refs, 0);
+    for (let i = 0; i < n; i++) {
+      const ref: string = (S.of[i] = trs[i]!.target);
+      if (!S.once.has(ref)) { S.once.add(ref); S.refs.push(ref); }
+    }
+    trim(S.of, n);
+    S.world = w; S.version = w.version;
+  }
+  /*play*/probe.n.triggers += n;/*/play*/
+  if (w.overlaps.size) w.overlaps.forEach(parted);
+  if (FIRST.length < n) FIRST = new Int32Array(2 * n);
+  FIRST.fill(-1, 0, n);
+  let pairs = 0;
+  for (let k = 0; k < S.refs.length; k++) {
+    const ref = S.refs[k], others = targets(w, ref);
+    // From the last to the first: a trigger's list then begins with the lowest id of those it met.
+    for (let m = others.length - 1; m >= 0; m--) {
+      const o = others[m];
+      if (!w.has(o, 'pos') || !w.has(o, 'box')) continue;
+      const r = boxOf(w, o, BOX_NOW, true);
+      for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
+      for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
+        const i = FOUND[j];
+        /*play*/probe.n.pairs++;/*/play*/
+        // Their boxes overlap. By their outlines where the scene has any: one that stands turned reaches out of its own box.
+        if (S.of[i] !== ref || (shaped && !round.meets!(w, ids[i], o))) continue;
+        OTHER[pairs] = o; NEXT[pairs] = FIRST[i]; FIRST[i] = pairs++;
+      }
+    }
+  }
+  if (pairs) for (let i = 0; i < n; i++) for (let p = FIRST[i]; p >= 0; p = NEXT[p]) {
+    const t = ids[i], o = OTHER[p], tr = trs[i]!, key = pairKey(w.names[t]!, w.names[o]!);
+    if (w.overlaps.has(key)) continue;
+    w.overlaps.add(key);
+    w.met.push({ a: w.names[t]!, at: tagOf(w, t), b: w.names[o]!, bt: tagOf(w, o) });
+    w.events.push({ tick: w.tick, name: tr.event, a: w.names[t]!, b: w.names[o]! });
+    act(w, tr.action, t, o, w.names[o]!, tr.event);
+  }
+}
+
 /** Advance one fixed tick. System order is fixed: input, ctrl, pace, scripts (pre), gravity, move, physics, turn, triggers, scripts (post). */
 export function step(w: World, script?: InputScript): void {
   // The scene as its run began, kept only when a rule can ask to go back to it.
@@ -520,6 +714,7 @@ export function step(w: World, script?: InputScript): void {
   }
   const heard = w.events.length;
   const k = w.tick % w.hz;
+  /*play*/probe.at?.('input');/*/play*/
 
   for (let n = 0, ids = find(w, CTRL); n < ids.length; n++) {
     const id = ids[n];
@@ -546,13 +741,16 @@ export function step(w: World, script?: InputScript): void {
     else if (p[a] <= c.min || v[a] === 0) v[a] = c.speed;
   }
 
+  /*play*/probe.at?.('ctrl');/*/play*/
   const walkers = find(w, NAV);
   if (walkers.length) {
     if (!nav.run) throw missing("'nav'");
     nav.run(w, walkers);
   }
+  /*play*/probe.at?.('nav');/*/play*/
 
   for (let n = 0; n < w.pre.length; n++) w.pre[n](w);
+  /*play*/probe.at?.('pre');/*/play*/
 
   // Which way an animated sprite looks is state: it has to survive a save, and standing
   // still must not forget it. It follows what the entity is trying to do this tick.
@@ -573,23 +771,29 @@ export function step(w: World, script?: InputScript): void {
     v.z = (v.z + gz) | 0;
   }
 
+  /*play*/probe.at?.('gravity');/*/play*/
   if (w.physics) physicsSync(w);
+  /*play*/probe.at?.('sync');/*/play*/
   // What is solid and moves goes first, through anything. The rest then meet it where this tick
   // leaves it: what it carries, or comes up under, is not left inside it.
-  let drifts = 0, slid = 0;
+  let slid = 0;
+  trim(DRIFTS, 0);
   for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
     const p: Vals = w.get(id, 'pos')!, v: Vals = w.get(id, 'vel')!, b: Vals | undefined = w.get(id, 'box');
     for (let a = 0; a < 3; a++) p[P[a]] = (p[P[a]] + part(v[P[a]])) | 0;
-    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) { DRIFTS[drifts++] = p; DRIFTS[drifts++] = b; DRIFTS[drifts++] = v; }
+    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) DRIFTS.push(p, b, v, w.get(id, 'pace')!);
     else if (b) SLID[slid++] = id;
   }
-  const index = solidIndex(w, find(w, SOLID));
+  const index = (lastIndex = current(w, SOLID, lastIndex));
   const maps = find(w, MAPS);
   now.w = w; now.index = index; now.maps = maps;
   shaped = !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
   if (shaped && !round.stop) throw missing("'round' or 'poly'");
+  // A solid that spins where it stands sweeps aside what it turns into, as one that moves pushes.
+  if (shaped) slid = round.spun!(w, SLID, slid);
+  /*play*/probe.n.solids += index.ids.length; probe.at?.('index');/*/play*/
   const bounces = w.comps.get('bounce');
   let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
   for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
@@ -608,6 +812,10 @@ export function step(w: World, script?: InputScript): void {
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
     const size = SIZE;
     size[0] = b.w; size[1] = b.h; size[2] = b.d;
+    // One that stands turned (`poly turned`) goes as the box that holds it so: that is what is swept,
+    // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
+    const held = of[7][n] ? boxOf(w, id, HELD, true) : undefined;
+    if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
     const body: Vals | undefined = of[4][n];
     // Standing on something that moves: go along with it. Sideways that is added to its own
     // move; up or down it is taken there first (what the backend moves is not: that has yet to go),
@@ -616,7 +824,7 @@ export function step(w: World, script?: InputScript): void {
     // says it rides: it is taken to ride it from this tick, not left in the air to fall after it.
     if (body && !body.ride && !body.grounded && w.gy > 0) for (const s of DRIFT.out) {
       const q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
-      if (e && y > 0 && p.y + b.h === q.y - part(y) && p.x < q.x + e.w && q.x < p.x + b.w && p.z < q.z + e.d && q.z < p.z + b.d) body.ride = w.names[s]!;
+      if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) body.ride = w.names[s]!;
     }
     if (body?.ride) {
       // Many stand on the same thing: it is looked up once.
@@ -635,16 +843,23 @@ export function step(w: World, script?: InputScript): void {
         if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
       }
     }
-    // What a moving solid came into this tick goes ahead of it, as far as there is room.
-    for (let m = 0; m < drifts; m += 3) {
+    // What a moving solid came into this tick goes ahead of it. Where there is no room for that
+    // (it is caught against something solid), the solid is stopped by it instead: it goes back to
+    // where the two touch, and as a mover that is stopped it loses its speed that way, or turns
+    // round if it paces along it. The index is then told where it now is (`reindex`).
+    // (`pushed` in round.ts does the same for a solid that is not a plain box.)
+    for (let m = 0; m < DRIFTS.length; m += 4) {
       const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
-      for (let a = 0; a < 3; a++) {
-        const by = part(sv[P[a]]), way = Math.sign(by), from = sp[P[a]];
-        const deep = way > 0 ? from + sb[S[a]] - cur[a] : cur[a] + size[a] - from;
-        if (deep <= 0 || deep > way * by) continue;
-        let in3 = true;
-        for (let c = 0; c < 3; c++) in3 &&= cur[c] < sp[P[c]] + sb[S[c]] && sp[P[c]] < cur[c] + size[c];
-        if (in3) cur[a] = reach(id, cur, size, a, cur[a] + way * deep, way * deep);
+      axes: for (let a = 0; a < 3; a++) {
+        // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
+        const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
+        if (push * by <= 0 || (push - by) * by > 0) continue;
+        for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
+        const want = cur[a] + push;
+        if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
+        sp[P[a]] = from + cur[a] - want;
+        sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
+        reindex(w);
       }
     }
     if (slid) round.pushed!(id, cur, size, SLID, slid, body?.ride, k);
@@ -665,7 +880,8 @@ export function step(w: World, script?: InputScript): void {
         else to = halt(id, to, d[a], cur, size, a, r);
       }
       // Put back out of what came into it (a lift under its feet): only as far as there is room
-      // behind it. Under a roof it stays, and the lift goes on through it.
+      // behind it. Under a roof it stays (a lift that came into it this tick was stopped for it
+      // above, where solids push; one it was already inside goes on through it).
       if ((to - from) * d[a] < 0) to = reach(id, cur, size, a, to, -d[a]);
       if (crates) {
         let near = crates[0];
@@ -714,6 +930,7 @@ export function step(w: World, script?: InputScript): void {
       if (l) for (let a = 0; a < 3; a++) v[P[a]] = ((v[P[a]] * m) / l) | 0;
     }
     p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
+    if (held) { p.x -= held[0]; p.y -= held[1]; p.z -= held[2]; }
     if (body) {
       body.grounded = grounded;
       body.ride = ride >= 0 ? w.names[ride]! : '';
@@ -721,7 +938,9 @@ export function step(w: World, script?: InputScript): void {
   }
 
   // A rigid body that ran into a mover moves it aside: along one axis, as far as nothing solid is in the way.
+  /*play*/probe.at?.('move');/*/play*/
   if (w.physics) physicsStep(w, nudge);
+  /*play*/probe.at?.('read');/*/play*/
 
   // Turning. An angle is added to exactly, like a position. A quaternion is multiplied by
   // this tick's small turn and then scaled back to unit length, all in fixed-point.
@@ -739,6 +958,7 @@ export function step(w: World, script?: InputScript): void {
   }
 
   w.tick++;
+  /*play*/probe.at?.('turn');/*/play*/
 
   if (w.met.length) w.met = [];
   trim(DOOMED, 0);
@@ -750,25 +970,7 @@ export function step(w: World, script?: InputScript): void {
     w.events.push({ tick: w.tick, name: b.event, a: name, b: '' });
     act(w, b.action, id, undefined, name, b.event);
   }
-  for (let n = 0, triggers = find(w, TRIGGER); n < triggers.length; n++) {
-    const t = triggers[n];
-    const tr: Vals = w.get(t, 'trigger')!, tp: Vals = w.get(t, 'pos')!, tb: Vals = w.get(t, 'box')!;
-    for (let m = 0, others = targets(w, tr.target); m < others.length; m++) {
-      const o = others[m];
-      const op: Vals | undefined = w.get(o, 'pos'), ob: Vals | undefined = w.get(o, 'box');
-      if (o === t || !op || !ob) continue;
-      // By their outlines where the scene has any: one that stands turned reaches out of its box.
-      const near = overlap(tp, tb, op, ob), touching = shaped ? round.meets!(w, t, o, near) : near;
-      if (!touching && !w.overlaps.size) continue;
-      const key = pairKey(w.names[t]!, w.names[o]!);
-      if (!touching) { w.overlaps.delete(key); continue; }
-      if (w.overlaps.has(key)) continue;
-      w.overlaps.add(key);
-      w.met.push({ a: w.names[t]!, at: tagOf(w, t), b: w.names[o]!, bt: tagOf(w, o) });
-      w.events.push({ tick: w.tick, name: tr.event, a: w.names[t]!, b: w.names[o]! });
-      act(w, tr.action, t, o, w.names[o]!, tr.event);
-    }
-  }
+  if (find(w, TRIGGER).length) meet(w);
   settle(w);
   // How a 3D character looks, from where the tick left it: turned one of eight ways (whole
   // signs, so every machine turns it alike), and the clip for standing, moving or the air.
@@ -779,7 +981,9 @@ export function step(w: World, script?: InputScript): void {
     const want = w.get(id, 'body')?.grounded === 0 ? f.jump : x || z ? f.run : f.idle;
     if (c && c.name !== want) { c.name = want; c.from = w.tick; }
   }
+  /*play*/probe.at?.('triggers');/*/play*/
   for (let n = 0; n < w.post.length; n++) w.post[n](w);
+  /*play*/probe.at?.('post');/*/play*/
   if (rules.timers) rules.timers(w);
   else if (find(w, TIMER).length || find(w, WHEN).length) throw missing("'timer', 'when' or 'reset:'");
   // A tally counts what this step emitted, scripts included. It is state: saved and hashed.
@@ -801,6 +1005,7 @@ export function step(w: World, script?: InputScript): void {
     from = end;
   }
   settle(w);
+  /*play*/probe.at?.('rules');/*/play*/
 }
 
 /**

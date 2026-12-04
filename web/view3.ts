@@ -2,18 +2,30 @@
 // model reader and mesh files that takes. It is a part of its own so that a 2D game
 // carries none of it.
 import type { Model } from './gltf.ts';
-import type { Box3, Lamp, Renderer3 } from './mesh.ts';
+import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
-import { round, tileRows } from '../src/sim.ts';
+import { ask, find, round, tileRows } from '../src/sim.ts';
 import type { Vals, World } from '../src/world.ts';
 
 export interface View3 {
   name: string;
-  draw(world: World, eyeId: number): void;
+  /**
+   * Draw the world from its eye. `along` is for a frame between two ticks: how much of the time
+   * from the tick before to the world's tick has gone by (0..1), and things are drawn that far
+   * along the way. Left out, the picture is of the tick as it is (what `look` takes).
+   */
+  draw(world: World, eyeId: number, along?: number): void;
   /** The action an arrow key stands for while the view is turned: up goes away from the camera. */
   key(action: string): string;
+  /**
+   * A stick held to a side (`x` -1..1; `y` turns nothing yet) for `ms` milliseconds swings the
+   * view as a pointer drag does, where the eye has `drag`: half a turn a second at its full throw.
+   */
+  stick(x: number, y: number, ms: number): void;
   read: Renderer3['read'];
+  /** Under `play`: what the renderer's last frame took. */
+  stats?: Stats;
 }
 
 /**
@@ -84,76 +96,150 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // Only a drag over the view counts (a canvas has a width, a touch button has none).
   let swung = 0, quarter = 0;
   addEventListener('pointermove', (ev) => { if (ev.buttons && (ev.target as HTMLCanvasElement).width) swung -= ev.movementX / 3; });
+  // A stick swings it the same way, 180 degrees a second at its full throw; one at rest (within a fifth) does nothing.
+  const stick = (x: number, _y: number, ms: number): void => { if (Math.abs(x) > 0.2) swung -= x * ms * 0.18; };
   const DIRS = ['up', 'left', 'down', 'right'];
   const key = (action: string): string => { const i = DIRS.indexOf(action); return i < 0 ? action : DIRS[(i + quarter) & 3]; };
 
-  // A map's boxes, kept for as long as its `tiles` and `pos` say what they said when the boxes
-  // were made (most of a level is tiles, and they seldom change). Kept by the `tiles` component
-  // itself, so a map put in another's place starts anew. For drawing only: no state is in it.
-  const tiled = new WeakMap<Vals, { t: Vals; p: Vals; b: Box3[] }>();
-  const same = (a: Vals, b: Vals): boolean => { for (const f in a) if (a[f] !== b[f]) return false; return true; };
+  // What a frame is drawn from, kept between frames. Tile boxes stand still: they are made once
+  // and stay while nothing about a tile map changes (`laid`: what they were made from; `tiles`:
+  // how many they are). The boxes of things come after them: each thing keeps its own, and a
+  // frame writes into it only what is no longer so (`same`: nothing was, in any of them).
+  const boxes: Box3[] = [];
+  let laid: unknown[] = [], tiles = 0, same = false;
+  // The things, asked as the simulation asks: the list and each one's components stand until
+  // something gains or loses a component.
+  const THINGS = ask('pos', 'box');
+  THINGS.also = ['pos', 'box', 'quat', 'rot', 'sprite', 'solid', 'clip', 'poly', 'round'];
+  // For a frame between two ticks: the numbers a thing had at the tick before the last one seen
+  // (`a`) and at that one (`b`), by entity id (-1: the eye's own; -2 - id: a thing that has a
+  // `quat`, so that one which gains or loses it starts anew). `n`: which of the ticks seen
+  // (`shot` counts them; `span`: how many ticks the last was on from the one before) they were
+  // last written at. `x`: the thing's box. `f`: how far along the frame is. None of this is game
+  // state: it is the view's.
+  interface Was { n: number; a: number[]; b: number[]; x?: Box3 }
+  const was = new Map<number, Was>();
+  let shot = 0, span = 1, f = 1, seenTick = 0, seenWorld: World | undefined;
+  const forget = (r: Was, id: number): void => { if (r.n !== shot) was.delete(id); };
+  // Lists used again for every thing: its numbers now, how far each may go in a tick, where it
+  // is drawn, its size.
+  const NOW: number[] = [], FAR: (number | undefined)[] = [], OUT: number[] = [], S = [0, 0, 0], WHITE = [1, 1, 1], EYE = [90, , , , 0];
+  /**
+   * Into OUT: the first `n` of NOW, or with part of a tick still to go, that far along from
+   * what `key` had the tick before. A number that went further than `far` of it in a tick did
+   * not come that way (it was put there), and what is new came from nowhere: those are drawn as
+   * they are. `turn`: which number is an angle in degrees, which goes the short way round and
+   * evenly; of seven numbers the last four are a quaternion, which goes the short way too.
+   */
+  const ease = (key: number, n: number, far: (number | undefined)[], turn?: number): Was => {
+    let r = was.get(key);
+    if (!r) was.set(key, (r = { n: shot, a: NOW.slice(0, n), b: NOW.slice(0, n) }));
+    if (r.n !== shot) { const a = r.a; r.a = r.b; r.b = a; r.n = shot; }
+    const a = r.a, b = r.b;
+    let cut = f === 1;
+    for (let i = 0; i < n; i++) { b[i] = NOW[i]; if (Math.abs(b[i] - a[i]) > span * far[i]!) cut = true; }
+    const flip = n > 5 && a[3] * b[3] + a[4] * b[4] + a[5] * b[5] + a[6] * b[6] < 0 ? -1 : 1;
+    for (let i = 0; i < n; i++) OUT[i] = cut ? b[i] : a[i] + (i === turn ? ((((b[i] - a[i]) % 360) + 540) % 360) - 180 : b[i] * (i > 2 ? flip : 1) - a[i]) * f;
+    return r;
+  };
+  // A number goes into a kept list, and `same` is lost when it was not there already.
+  const put = (to: number[], at: number, v: number): void => { if (to[at] !== v) { to[at] = v; same = false; } };
+  // How near walls have pulled the camera (1: not at all), and when the last frame was drawn.
+  let pull = 1, then = 0;
 
-  const draw = (world: World, eyeId: number): void => {
-    let boxes: Box3[] = [];
+  const draw = (world: World, eyeId: number, along = 1): void => {
     const u = (n: number): number => n / ONE;
-    for (const m of world.query('tiles', 'pos')) {
-      const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!, size = u(t.size);
-      let k = tiled.get(t);
-      if (!k || !same(t, k.t) || !same(p, k.p)) {
-        const b: Box3[] = [];
-        tiled.set(t, (k = { t: { ...t }, p: { ...p }, b }));
+    // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
+    // is forgotten. In another world, or with time gone back, nothing is on its way from anywhere.
+    const gone = world === seenWorld ? world.tick - seenTick : -1;
+    if (gone < 0) was.clear();
+    if (gone) {
+      was.forEach(forget);
+      shot++;
+      span = Math.max(gone, 1);
+      seenWorld = world;
+      seenTick = world.tick;
+    }
+    // After several ticks at once the way from the last frame is taken as even steps, and the last of them is the one being crossed.
+    f = along < 1 ? (span - 1 + along) / span : 1;
+    same = true;
+
+    const maps = world.query('tiles', 'pos');
+    const from = maps.flatMap((m) => { const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!; return [m, t.rows, t.size, t.depth, t.plane, t.solid, t.paint, p.x, p.y, p.z]; });
+    if (from.length !== laid.length || from.some((x, i) => x !== laid[i])) {
+      laid = from;
+      boxes.length = 0;
+      same = false;
+      for (const m of maps) {
+        const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!, size = u(t.size);
         tileRows(t).forEach((row, r) => {
           for (let c = 0; c < row.length; c++) {
             if (row[c] === '.') continue;
-            const flat = t.plane === 'xz', wall = t.solid.includes(row[c]);
-            b.push({
+            const flat = t.plane === 'xz';
+            boxes.push({
               p: [u(p.x) + c * size, u(p.y) + (flat ? 0 : r * size), u(p.z) + (flat ? r * size : 0)],
               s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
-              wall,
+              wall: t.solid.includes(row[c]),
+              fixed: true,
               // A painted color shows in 3D too; a painted image is for the 2D view only.
-              color: rgb(paintOf(t.paint).get(row[c])?.[0] || (wall ? '#59616e' : '#7a8494')),
+              color: rgb(paintOf(t.paint).get(row[c])?.[0] || (t.solid.includes(row[c]) ? '#59616e' : '#7a8494')),
             });
           }
         });
       }
-      boxes = boxes.concat(k.b);
+      tiles = boxes.length;
     }
-    for (const id of world.query('pos', 'box')) {
-      const p: Vals = world.get(id, 'pos')!, b: Vals = world.get(id, 'box')!, sp: Vals | undefined = world.get(id, 'sprite'), color = sp?.color ?? 'white';
-      const qt: Vals | undefined = world.get(id, 'quat'), r: Vals | undefined = world.get(id, 'rot');
-      let q: number[] | undefined;
-      if (qt) q = [u(qt.x), u(qt.y), u(qt.z), u(qt.w)];
-      else if (r) {
-        const half = (u(r.angle) * Math.PI) / 360, s = Math.sin(half);
-        q = [r.axis === 'x' ? s : 0, r.axis === 'y' ? s : 0, r.axis === 'z' ? s : 0, Math.cos(half)];
-      }
-      boxes.push({
-        clip: world.get(id, 'clip'), tick: world.tick, hz: world.hz,
-        q, wall: world.has(id, 'solid'),
-        p: [u(p.x), u(p.y), u(p.z)], s: [u(b.w), u(b.h), u(b.d)],
-        // A model keeps its own colors unless the sprite names one, which then tints it.
-        color: color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? [1, 1, 1] : rgb(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color),
-        // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
-        mesh: sp?.mesh ? wantMesh(sp.mesh) : round.mesh?.(world, id, meshAsked, renderer),
-      });
-    }
-    // The middle of an entity: of its box, or its pos when it has none.
-    const mid = (id: number): number[] => {
-      const p: Vals = world.get(id, 'pos')!, b: Vals | undefined = world.get(id, 'box');
-      return [u(p.x) + u(b?.w ?? 0) / 2, u(p.y) + u(b?.h ?? 0) / 2, u(p.z) + u(b?.d ?? 0) / 2];
+
+    // Where a thing is drawn and how it is turned (see `ease`), into OUT: its place, then its
+    // quaternion or, without one, the degrees of its `rot` and which axis that is about (a
+    // change of axis is not a turn). Its size goes into S. Going further in a tick than its own
+    // size and one unit more is a jump.
+    const at = (id: number, p: Vals, b?: Vals, qt?: Vals, r?: Vals): Was => {
+      S[0] = u(b?.w ?? 0); S[1] = u(b?.h ?? 0); S[2] = u(b?.d ?? 0);
+      NOW[0] = u(p.x); NOW[1] = u(p.y); NOW[2] = u(p.z);
+      for (let i = 0; i < 3; i++) FAR[i] = 1 + S[i];
+      if (qt) { NOW[3] = u(qt.x); NOW[4] = u(qt.y); NOW[5] = u(qt.z); NOW[6] = u(qt.w); } else { NOW[3] = u(r?.angle ?? 0); NOW[4] = 'xyz'.indexOf(r?.axis); }
+      FAR[4] = qt ? undefined : 0;
+      return ease(qt ? -2 - id : id, qt ? 7 : 5, FAR, qt ? undefined : 3);
     };
+    const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD] = THINGS.cols;
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i], r = at(id, P[i]!, B[i], Q[i], R[i]), sp = SP[i], color = sp?.color ?? 'white', wall = !!SO[i], clip = CL[i];
+      let x = r.x;
+      if (!x) { x = r.x = { p: [], s: [], color: WHITE }; same = false; }
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, S[k]); }
+      if (Q[i] || R[i]) {
+        const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
+        for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);
+      } else if (x.q) { x.q = undefined; same = false; }
+      // A model keeps its own colors unless the sprite names one, which then tints it.
+      const c = color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? WHITE : rgb(color === 'white' ? (wall ? '#59616e' : '#d7dbe2') : color);
+      // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
+      const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
+      if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
+      x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
+      boxes[tiles + i] = x;
+    }
+    if (boxes.length !== tiles + ids.length) { boxes.length = tiles + ids.length; same = false; }
+    // The middle of an entity as it is drawn: of its box, or its pos when it has none.
+    const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
       const l: Vals = world.get(id, 'light')!;
       return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range) };
     });
     const [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
-    // The offset, swung about the upright axis by `turn` and, with `drag`, by the pointer.
-    // (A script may have added the eye without the newer fields.) What was dragged while `drag`
-    // was off is forgotten, so that turning it on later does not jump.
-    const deg = (u(e.turn) || 0) + (e.drag ? swung : (swung = 0)), a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-    quarter = Math.round(deg / 90);
-    const off = [u(e.x) * cos + u(e.z) * sin, u(e.y), u(e.z) * cos - u(e.x) * sin];
+    // The eye's turn and offset go from tick to tick as things do. More than a quarter turn in
+    // a tick, or the eye on another entity, is a cut. (A script may have added the eye without the newer fields.)
+    NOW[0] = u(e.turn) || 0; NOW[1] = u(e.x); NOW[2] = u(e.y); NOW[3] = u(e.z); NOW[4] = eyeId;
+    ease(-1, 5, EYE);
+    const [turn, ex, ey, ez] = OUT;
+    // The offset, swung about the upright axis by `turn` and, with `drag`, by the pointer or a
+    // stick. What was swung while `drag` was off is forgotten, so that turning it on later does
+    // not jump. The keys go by where the view stands at the tick itself.
+    const deg = turn + (e.drag ? swung : (swung = 0)), a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+    quarter = Math.round(((u(e.turn) || 0) + swung) / 90);
+    const off = [ex * cos + ez * sin, ey, ez * cos - ex * sin];
     // wall: the camera stops a tenth short of the first solid box between the entity and where it
     // would be (boxes as they stand unturned; one the entity's middle is inside does not count).
     // It keeps at least half its height: against a wall there is no room behind the entity, only above it.
@@ -168,8 +254,13 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       });
       if (lo > 0 && lo < hi) near = lo * 0.9;
     }
-    renderer.draw(boxes, [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(near, 0.5) : near)), u(sky?.fog ?? 60 * ONE)], target, e.fov, lamps, sky ? [...rgb(sky.color), u(sky.light)] : [0.078, 0.086, 0.102, 1]);
+    // Between ticks the camera comes in at once, so that it is never behind a wall, and goes
+    // back out over about a fifth of a second. A picture of a tick has it where the tick puts it.
+    const now = performance.now();
+    pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
+    then = now;
+    renderer.draw(boxes, [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], target, e.fov, lamps, sky ? [...rgb(sky.color), u(sky.light)] : [0.078, 0.086, 0.102, 1], same);
   };
 
-  return { name: renderer.name, draw, key, read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, /*/play*/read: renderer.read?.bind(renderer) };
 }

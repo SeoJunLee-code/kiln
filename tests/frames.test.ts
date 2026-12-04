@@ -1,0 +1,545 @@
+// Frames between ticks (2D and 3D), the right stick, boxes left out of a 3D view, and what a
+// frame costs, in a real browser. Pictures are compared byte for byte: a frame drawn part of the
+// way to the next tick is the picture of the world with everything put that far by hand.
+// Without a browser on the machine the browser tests are skipped.
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { plan } from '../bench/draw3d.ts';
+import { build } from '../src/build.ts';
+import { findChrome, launch } from '../src/chrome.ts';
+import type { Browser } from '../src/chrome.ts';
+import { GPU_SWITCHES, openPlayer } from '../src/look.ts';
+
+const ex = (name: string): string => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
+const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
+let browser: Browser;
+before(async () => { if (!skip) browser = await launch({ args: GPU_SWITCHES }); });
+after(async () => { if (!skip) await browser.close(); });
+const sceneFile = (text: string): string => {
+  const f = join(mkdtempSync(join(tmpdir(), 'kiln-frames-')), 's.kiln');
+  writeFileSync(f, text);
+  return f;
+};
+/** Asserts each entry: a name in brackets is only shown (SHOW=1 prints them), the rest are differing bytes (or a count of faults) that must be 0. */
+const zeros = (r: Record<string, unknown>, where: string): void => {
+  if (process.env.SHOW) console.log(where, r);
+  const bad = Object.entries(r).filter(([k, v]) => !k.startsWith('(') && v !== 0);
+  assert.deepEqual(bad, [], `${where}: ${JSON.stringify(r, null, 1)}`);
+};
+
+// In the 2D page: the canvas's pixels, and how many bytes two pictures differ in. The player's
+// canvas is never read itself: Chrome moves a 2D canvas that is read back a few times from the
+// GPU to software, and on macOS the two draw a few edge pixels apart (CI, 2026-12-03: the first
+// two pictures differed from the later ones by about 900 bytes). A copy into a canvas made to be
+// read keeps the player's on one rasteriser for the whole test.
+const PAGE2 = `
+window.F = {
+  pic() {
+    const v = document.getElementById('view'), c = F.scratch ??= document.createElement('canvas');
+    if (c.width !== v.width || c.height !== v.height) { c.width = v.width; c.height = v.height; F.g = null; }
+    const g = F.g ??= c.getContext('2d', { willReadFrequently: true });
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(v, 0, 0);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  },
+  diff(a, b) { if (a.length !== b.length) return -1; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; },
+  get(name, comp) { return kiln.world.get(kiln.world.ids.get(name), comp); },
+};`;
+
+// A mover one unit a tick, a bar that turns, a floor, and a box pinned to the screen. No camera: the view is fixed.
+const FLAT = `world hz=60 gravity=0,0
+entity ground
+  pos 0 6
+  box 20 1
+  solid
+  sprite color=#808080
+entity mover
+  pos 1 0
+  box 1 1
+  vel 60 0
+  sprite color=#ff0000
+entity bar
+  pos 12 2
+  box 4 0.5
+  rot spin=240 axis=z
+  sprite color=#ffff00
+entity tag
+  pin top-left 0.5 0.5
+  box 1 1
+  sprite color=#0000ff
+`;
+
+test('browser 2D: a frame between ticks draws things that far along, but not a jump, a new thing or a pinned one; seek and shot draw the tick', { skip }, async () => {
+  const player = await openPlayer(sceneFile(FLAT), { browser });
+  try {
+    const r = await player.page.eval<Record<string, unknown>>(`(async () => {${PAGE2}
+      const out = {}, mover = F.get('mover', 'pos'), bar = F.get('bar', 'rot');
+      // Put the mover and the bar that far from one tick's numbers to the other's, draw the tick as it is, and put them back.
+      const byHand = (m0, m1, a0, a1, k, also = () => {}) => {
+        const was = [mover.x, bar.angle];
+        mover.x = m0 + (m1 - m0) * k; bar.angle = a0 + (a1 - a0) * k; also();
+        kiln.draw();
+        const p = F.pic();
+        [mover.x, bar.angle] = was;
+        kiln.draw();
+        return p;
+      };
+      kiln.runTo(2);
+      const e2 = F.pic(), m2 = mover.x, a2 = bar.angle;
+      kiln.runTo(3);
+      const e3 = F.pic(), m3 = mover.x, a3 = bar.angle;
+      out['(tick 2 and tick 3 differ by)'] = F.diff(e2, e3);
+      kiln.draw(0.5);
+      const half = F.pic();
+      out['(share 0.5 and tick 3 differ by)'] = F.diff(half, e3);
+      out['share 0.5 = mover and bar put half way by hand'] = F.diff(half, byHand(m2, m3, a2, a3, 0.5));
+      kiln.draw(0);
+      out['share 0 at tick 3 = tick 2'] = F.diff(F.pic(), e2);
+      kiln.draw(1);
+      out['share 1 = tick 3'] = F.diff(F.pic(), e3);
+
+      // Two ticks in one frame: share 0.5 is three quarters of the way from tick 3 to tick 5.
+      kiln.runTo(5);
+      const m5 = mover.x, a5 = bar.angle;
+      kiln.draw(0.5);
+      out['two ticks, share 0.5 = three quarters by hand'] = F.diff(F.pic(), byHand(m3, m5, a3, a5, 0.75));
+
+      // A jump: ten units in a tick is drawn where it lands. (The bar stops turning, so all else stands still.)
+      bar.spin = 0;
+      F.get('mover', 'vel').x = 600 * 65536;
+      kiln.runTo(6);
+      const e6 = F.pic();
+      out['(the mover jumped units)'] = (mover.x - m5) / 65536;
+      kiln.draw(0.5);
+      out['a jump of ten units is drawn where it lands'] = F.diff(F.pic(), e6);
+
+      // A new thing is drawn where it is, while the mover goes half way.
+      F.get('mover', 'vel').x = -60 * 65536;
+      kiln.runTo(7);
+      const m7 = mover.x, w = kiln.world, id = w.spawn('late');
+      w.add(id, 'pos', { x: 3 * 65536, y: 3 * 65536, z: 0 });
+      w.add(id, 'box', { w: 65536, h: 65536, d: 65536 });
+      w.add(id, 'vel', { x: 60 * 65536, y: 0, z: 0 });
+      w.add(id, 'sprite', { color: '#00ff00' });
+      kiln.runTo(8);
+      const m8 = mover.x;
+      kiln.draw(0.5);
+      out['a new thing is drawn where it is, the rest half way'] = F.diff(F.pic(), byHand(m7, m8, bar.angle, bar.angle, 0.5));
+
+      // A pinned box goes where its pin now says at once; the new thing and the mover go half way.
+      const late = w.get(id, 'pos'), l8 = late.x, pin = F.get('tag', 'pin');
+      kiln.runTo(9);
+      pin.dx += 2 * 65536;
+      const l9 = late.x;
+      kiln.draw(0.5);
+      out['a pinned box is not blended'] = F.diff(F.pic(), byHand(m8, mover.x, bar.angle, bar.angle, 0.5, () => { late.x = (l8 + l9) / 2; }));
+      late.x = l9;
+
+      // seek and shot show the tick exactly, also straight after a frame between ticks.
+      kiln.draw();
+      const e9 = F.pic();
+      kiln.draw(0.5);
+      kiln.seek(9);
+      out['seek after a frame between ticks = the tick'] = F.diff(F.pic(), e9);
+      kiln.draw(0.5);
+      await kiln.shot();
+      out['shot after a frame between ticks = the tick'] = F.diff(F.pic(), e9);
+
+      // Rewound: another world, drawn as it is.
+      kiln.seek(3);
+      kiln.draw(0.5);
+      out['after a rewind a frame between ticks is the tick'] = F.diff(F.pic(), e3);
+      return out;
+    })()`);
+    zeros(r, '2D');
+    assert.ok((r['(tick 2 and tick 3 differ by)'] as number) > 0 && (r['(share 0.5 and tick 3 differ by)'] as number) > 0, 'nothing moved');
+    assert.equal(r['(the mover jumped units)'], 10);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
+// The camera follows the hero, a post stands still.
+const FOLLOW = `world hz=60 gravity=0,0
+entity hero
+  pos 0 0
+  box 1 1
+  vel 60 0
+  sprite color=#ff0000
+  camera 10 6
+entity post
+  pos 3 -1
+  box 1 2
+  sprite color=#ffff00
+entity floor
+  pos -5 1
+  box 30 1
+  sprite color=#808080
+`;
+
+test('browser 2D: the camera goes between ticks with what it follows, and the page loop draws at the share of a tick that piled up', { skip }, async () => {
+  const player = await openPlayer(sceneFile(FOLLOW), { browser });
+  try {
+    const r = await player.page.eval<Record<string, unknown>>(`(async () => {${PAGE2}
+      const out = {}, hero = F.get('hero', 'pos');
+      kiln.runTo(2);
+      const h2 = hero.x, e2 = F.pic();
+      kiln.runTo(3);
+      const h3 = hero.x, e3 = F.pic();
+      kiln.draw(0.5);
+      const half = F.pic();
+      hero.x = (h2 + h3) / 2;
+      kiln.draw();
+      out['share 0.5 = the hero and its camera half way by hand'] = F.diff(half, F.pic());
+      hero.x = h3;
+      out['(the post moved on the screen by)'] = F.diff(e2, e3);
+
+      // The page's own clock, by hand: requestAnimationFrame is taken over, and each frame is
+      // given its time. A paused frame says how much of a tick has piled up (stats().along);
+      // the next frame then gets the time for ticks and a half more.
+      let frame = null;
+      window.requestAnimationFrame = (f) => { frame = f; return 0; };
+      for (let i = 0; i < 200 && !frame; i++) await new Promise((r) => setTimeout(r, 10));
+      if (!frame) return { 'the loop never asked for a frame': 1 };
+      let T = performance.now() + 1000;
+      const dt = 1000 / kiln.world.hz;
+      const step = (ticks) => {
+        kiln.runTo(kiln.world.tick);            // paused
+        frame((T += 1));
+        const a = kiln.stats().along;
+        document.getElementById('pause').click(); // going
+        const from = kiln.world.tick;
+        frame((T += (ticks + 0.5 - a) * dt));
+        const s = kiln.stats(), pic = F.pic();
+        kiln.draw(s.along);
+        return { ticks: kiln.world.tick - from, along: s.along, same: F.diff(pic, F.pic()), s };
+      };
+      const one = step(1), two = step(2);
+      out['a frame of a tick and a half ran 1 tick'] = one.ticks - 1;
+      out['... and was drawn at the share that piled up (0.5)'] = Math.abs(one.along - 0.5) < 1e-6 ? 0 : one.along;
+      out['... which is the picture kiln.draw(share) makes'] = one.same;
+      out['a frame of two ticks and a half ran 2 ticks'] = two.ticks - 2;
+      out['... and was drawn as kiln.draw(share) draws it'] = two.same;
+      const s = two.s;
+      out['(stats)'] = JSON.stringify(s);
+      out['stats are numbers'] = ['sim', 'draw', 'along', 'frames'].every((k) => typeof s[k] === 'number' && s[k] >= 0) && s.gpu === -1 && s.mean.draw >= 0 ? 0 : 1;
+      out['the panel shows the frame'] = /\\nframe [\\d.]+ sim [\\d.]+ draw/.test(document.getElementById('state').textContent) ? 0 : 1;
+      out['assets: the scene file, with its bytes'] = kiln.assets().some((a) => a.name === 's.kiln' && a.bytes === ${Buffer.byteLength(FOLLOW)}) ? 0 : JSON.stringify(kiln.assets());
+      return out;
+    })()`);
+    zeros(r, '2D camera and loop');
+    assert.ok((r['(the post moved on the screen by)'] as number) > 0);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
+// The 3D checks, in the player's page with views of its own (T.view), each on a canvas of its own.
+// T.pic(view, world, along) draws and returns the pixels once every asset it asks for is there.
+const PAGE3 = `
+window.T = {
+  views: {},
+  async view(key) {
+    if (this.views[key]) return this.views[key];
+    const m = await import('/engine/web/view3.ts');
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px';
+    document.body.append(canvas);
+    const loading = [];
+    const view = await m.makeView3(canvas, new URL('game/', location.href), loading, (p) => p);
+    // A browser without the renderer asked for (Windows CI has no WebGPU) makes no view: a name
+    // that is no renderer's tells the test to stop there. Not kept, so nothing draws with it.
+    if (!view) { canvas.remove(); return { name: '' }; }
+    view.canvas = canvas; view.loading = loading;
+    return (this.views[key] = view);
+  },
+  async pic(view, w, along) {
+    const eye = w.query('eye', 'pos')[0];
+    const once = async () => {
+      view.draw(w, eye, along);
+      if (view.read) return (await view.read()).rgba;
+      const c = document.createElement('canvas'); c.width = view.canvas.width; c.height = view.canvas.height;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(view.canvas, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height).data;
+    };
+    let p = await once();
+    for (let seen = -1; seen !== view.loading.length;) { seen = view.loading.length; await Promise.all(view.loading); p = await once(); }
+    return p;
+  },
+  // The picture of the tick as it is, by a view that never draws anything else.
+  async exact(w) { return this.pic(await this.view('exact'), w); },
+  diff(a, b) { if (a.length !== b.length) return -1; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; },
+  async world(text) { return (await import('/engine/src/scene.ts')).parseScene(text, 'test.kiln').world; },
+  async run(w, t) { const { step } = await import('/engine/src/sim.ts'); while (w.tick < t) step(w, new Map()); },
+  wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+};`;
+
+const MOVERS = `world hz=60 gravity=0,0
+entity hero
+  pos 0 -1 0
+  box 0.8 1 0.8
+  vel 1.5 0 0.6
+  eye 0 -7 8
+  sprite @ dodgerblue
+entity floor
+  pos -10 0 -10
+  box 20 1 20
+  solid
+  sprite color=dimgray
+entity slider
+  pos -3 -1 2
+  box 1 1 1
+  vel 3 0 0
+  sprite color=gold
+entity top
+  pos 2 -1.5 -1
+  box 1 1 1
+  rot spin=240 axis=y
+  sprite color=tomato
+entity tumbler
+  pos -2 -2 -2
+  box 1 0.6 1.4
+  quat sx=80 sy=140 sz=30
+  sprite color=limegreen
+entity lamp
+  pos 0 -3 0
+  vel 1 0 0
+  light color=orange range=8
+entity map
+  pos -4 -1 -6
+  tiles plane=xz
+    #.#.#
+    .....
+    #.#.#
+`;
+
+const YARD = `world hz=60 gravity=0,0
+entity hero
+  pos 5 -1 5
+  box 0.8 1 0.8
+  vel
+  eye 0 -3 6 drag=1 wall=1
+  sprite @ dodgerblue
+entity floor
+  pos 0 0 0
+  box 14 1 14
+  solid
+  sprite color=darkolivegreen
+entity back
+  pos 3 -3 7.5
+  box 5 3 0.5
+  solid
+  sprite color=peru
+entity post
+  pos 8 -2 3
+  box 0.6 2 0.6
+  rot 30 axis=y
+  sprite color=gold
+`;
+
+for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): culling, frames between ticks, the camera, the stick and the GPU clock`, { skip }, async () => {
+  // The page plays the orrery (so the examples' meshes and models are there); the other scenes are worlds made in the page.
+  const player = await openPlayer(ex('orrery3d.kiln'), { browser, query: `renderer=${renderer}`, width: 640, height: 400 });
+  try {
+    const got = await player.page.eval<string>(`(async () => {${PAGE3}
+      return (await T.view('a')).name;
+    })()`);
+    if (got !== renderer) return; // this browser has no ${renderer}
+    const scenes = { plan: plan(40), rig: readFileSync(ex('rig3d.kiln'), 'utf8'), movers: MOVERS, yard: YARD };
+
+    // Culling: the picture is the same with every box drawn; out of sight boxes are left out.
+    const cull = await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, scenes = ${JSON.stringify(scenes)}, view = await T.view('a');
+      kiln.runTo(100);
+      const cases = [['plan', await T.world(scenes.plan), 0], ['orrery3d', kiln.world, 100], ['rig3d', await T.world(scenes.rig), 15]];
+      for (const [name, w, tick] of cases) {
+        await T.run(w, tick);
+        const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = { ...e };
+        for (const [zoom, turn, fov] of [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]]) {
+          e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom);
+          e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov;
+          view.stats.all = false;
+          const cut = await T.pic(view, w), s = { ...view.stats };
+          view.stats.all = true;
+          const all = await T.pic(view, w);
+          view.stats.all = false;
+          out[name + ' ' + [zoom, turn, fov] + ': all boxes drawn = some left out'] = T.diff(cut, all);
+          if (name === 'plan' && zoom === 1) out['plan: boxes are left out'] = s.culled > 0 ? 0 : s;
+          out['(' + name + ' ' + [zoom, turn, fov] + ' drawn/shadow/left out)'] = [s.drawn, s.shadow, s.culled].join('/');
+        }
+        Object.assign(e, was);
+      }
+      return out;
+    })()`);
+    zeros(cull, `${renderer} culling`);
+
+    // Frames between ticks (the 3D view's own ease): the picture is the world put that far by hand.
+    const blend = await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, view = await T.view('b');
+      let w = await T.world(${JSON.stringify(MOVERS)});
+      const id = (n) => w.ids.get(n), ids = ['hero', 'slider', 'lamp'].map(id);
+      const places = () => ids.map((i) => ({ ...w.get(i, 'pos') }));
+      const turns = () => [w.get(id('top'), 'rot').angle, { ...w.get(id('tumbler'), 'quat') }];
+      // Everything put k of the way from one tick's numbers (p0, t0) to another's (p1, t1).
+      const put = (p0, p1, t0, t1, k) => {
+        ids.forEach((i, n) => { const p = w.get(i, 'pos'); for (const c of ['x', 'y', 'z']) p[c] = p0[n][c] + (p1[n][c] - p0[n][c]) * k; });
+        w.get(id('top'), 'rot').angle = t0[0] + (t1[0] - t0[0]) * k;
+        const q = w.get(id('tumbler'), 'quat'), a = t0[1], b = t1[1], dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+        for (const c of ['x', 'y', 'z', 'w']) q[c] = a[c] + (b[c] * (dot < 0 ? -1 : 1) - a[c]) * k;
+      };
+      const back = (p, t) => { ids.forEach((i, n) => Object.assign(w.get(i, 'pos'), p[n])); w.get(id('top'), 'rot').angle = t[0]; Object.assign(w.get(id('tumbler'), 'quat'), t[1]); };
+
+      await T.run(w, 10);
+      const p10 = places(), t10 = turns(), e10 = await T.pic(view, w);
+      out['a view that has drawn before = a fresh view'] = T.diff(e10, await T.exact(w));
+      await T.run(w, 11);
+      const p11 = places(), t11 = turns();
+      const half = await T.pic(view, w, 0.5), zero = await T.pic(view, w, 0), e11 = await T.pic(view, w);
+      out['along=0 at tick 11 = tick 10'] = T.diff(zero, e10);
+      out['no along = a fresh view'] = T.diff(e11, await T.exact(w));
+      out['(along=0.5 and tick 11 differ by)'] = T.diff(half, e11);
+      put(p10, p11, t10, t11, 0.5);
+      out['along=0.5 = everything half way by hand'] = T.diff(half, await T.exact(w));
+      back(p11, t11);
+      // (The view takes a rot the short way between two quaternions, which is the angle half way
+      // at 0.5 only: the top stops turning here, and the tumbler's quaternion is put by hand.)
+      w.get(id('top'), 'rot').spin = 0;
+      await T.pic(view, w);
+      await T.run(w, 13);
+      const p13 = places(), t13 = turns(), two = await T.pic(view, w, 0.5);
+      put(p11, p13, t11, t13, 0.75);
+      out['two ticks later, along=0.5 = three quarters by hand'] = T.diff(two, await T.exact(w));
+      back(p13, t13);
+
+      // A jump, and a new thing: drawn where they are, with all else standing still.
+      for (const n of ['hero', 'slider', 'lamp']) { const v = w.get(id(n), 'vel'); v.x = v.y = v.z = 0; }
+      w.get(id('top'), 'rot').spin = 0;
+      const tq = w.get(id('tumbler'), 'quat'); tq.sx = tq.sy = tq.sz = 0;
+      await T.pic(view, w);
+      await T.run(w, 14);
+      w.get(id('slider'), 'pos').x += 10 * 65536;
+      out['a jump of 10 units is not blended'] = T.diff(await T.pic(view, w, 0.5), await T.exact(w));
+      await T.run(w, 15);
+      const late = w.spawn('late');
+      w.add(late, 'pos', { x: 65536, y: -2 * 65536, z: 65536 });
+      w.add(late, 'box', { w: 65536, h: 65536, d: 65536 });
+      out['a new thing is not blended'] = T.diff(await T.pic(view, w, 0.5), await T.exact(w));
+
+      // Tiles changed while it runs are drawn as a fresh view draws them.
+      const t = w.get(id('map'), 'tiles');
+      t.rows = t.rows.replace('#', '.');
+      out['tiles: a cell taken out of rows'] = T.diff(await T.pic(view, w), await T.exact(w));
+      t.solid = '';
+      out['tiles: solid changed'] = T.diff(await T.pic(view, w), await T.exact(w));
+      w.get(id('map'), 'pos').x += 65536;
+      out['tiles: the map moved'] = T.diff(await T.pic(view, w), await T.exact(w));
+
+      // The eye's turn goes between ticks; more than a quarter turn in a tick is a cut.
+      const e = w.get(id('hero'), 'eye');
+      await T.run(w, 16);
+      await T.pic(view, w);
+      await T.run(w, 17);
+      e.turn = 40 * 65536;
+      const turned = await T.pic(view, w, 0.5);
+      e.turn = 20 * 65536;
+      out['eye turn 0 -> 40 at along=0.5 = turn 20'] = T.diff(turned, await T.exact(w));
+      await T.run(w, 18);
+      await T.pic(view, w);
+      await T.run(w, 19);
+      e.turn = 150 * 65536;
+      out['eye turn 20 -> 150 is a cut'] = T.diff(await T.pic(view, w, 0.5), await T.exact(w));
+      return out;
+    })()`);
+    zeros(blend, `${renderer} blending`);
+    assert.ok((blend['(along=0.5 and tick 11 differ by)'] as number) > 0, 'nothing moved between ticks 10 and 11');
+
+    // The camera a wall pulls in, the stick, and the GPU clock.
+    const yard = await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, view = await T.view('c'), w = await T.world(${JSON.stringify(YARD)});
+      const back = w.ids.get('back'), solid = w.get(back, 'solid'), e = w.get(w.ids.get('hero'), 'eye');
+      // The camera goes back out over about 0.2 s of the page's clock: that clock is the test's
+      // here, so a slow machine (CI, 137 ms a frame) does not see it out before the first frame.
+      // T.pic may draw more than once for one picture; the clock is set before it, not between.
+      const clock = { t: 1e6 };
+      let near, far;
+      Object.defineProperty(performance, 'now', { value: () => clock.t, configurable: true, writable: true });
+      try {
+        near = await T.pic(view, w);
+        w.drop(back, 'solid');
+        far = await T.pic(view, w);
+        out['(the wall pulls the camera in: with and without differ by)'] = T.diff(near, far);
+        w.add(back, 'solid', solid);
+        out['between ticks the camera comes in at once'] = T.diff(await T.pic(view, w, 0.5), near);
+        w.drop(back, 'solid');
+        clock.t += 16;
+        out['going out it is still near on the first frame'] = T.diff(await T.pic(view, w, 0.5), far) > 0 ? 0 : 1;
+        clock.t += 1000;
+        out['a second later it is out'] = T.diff(await T.pic(view, w, 0.5), far);
+        out['a picture without along is where the tick puts it'] = T.diff(await T.pic(view, w), far);
+      } finally { delete performance.now; }
+
+      // Half a second at full throw is a quarter turn; back the other way is where it was; without drag nothing.
+      view.stick(1, 0, 500);
+      const stuck = await T.pic(view, w);
+      e.turn = -90 * 65536;
+      out['stick(1, 0, 500) = turn -90'] = T.diff(stuck, await T.exact(w));
+      e.turn = 0;
+      view.stick(-1, 0, 500);
+      out['stick(-1, 0, 500) brings the first picture back'] = T.diff(await T.pic(view, w), far);
+      e.drag = 0;
+      view.stick(1, 0, 500);
+      out['without drag the stick does nothing'] = T.diff(await T.pic(view, w), far);
+      e.drag = 1;
+
+      // The GPU's clock: a time where the browser has the feature, and the same picture.
+      const has = ${renderer === 'webgpu'} && !!(await navigator.gpu?.requestAdapter())?.features.has('timestamp-query');
+      view.stats.time = true;
+      for (let i = 0; i < 6 && view.stats.gpu < 0; i++) { await T.pic(view, w); await T.wait(30); }
+      out['(gpu ms, and whether the browser has the clock)'] = view.stats.gpu + ' ' + has;
+      out['the GPU clock gives a time where there is one'] = !has || view.stats.gpu >= 0 ? 0 : 1;
+      out['the picture is the same with the clock on'] = T.diff(await T.pic(view, w), far);
+      view.stats.time = false;
+      return out;
+    })()`);
+    zeros(yard, `${renderer} camera`);
+
+    // The player's own loop: a gamepad's right stick turns its view by the frame's time (two
+    // frames of 250 ms at full throw: a quarter turn, and up then walks to the right).
+    const stick = await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, w = kiln.world, e = w.get(w.query('eye', 'pos')[0], 'eye');
+      await kiln.shot();
+      let frame = null;
+      window.requestAnimationFrame = (f) => { frame = f; return 0; };
+      for (let i = 0; i < 200 && !frame; i++) await T.wait(10);
+      const pad = { axes: [0, 0, 1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+      navigator.getGamepads = () => [pad];
+      let T0 = performance.now() + 1000;
+      e.drag = 1;
+      frame((T0 += 16));
+      const was = kiln.view3.key('up');
+      frame((T0 += 250));
+      frame((T0 += 250));
+      out['(up before, and after half a second of the stick)'] = was + ' ' + kiln.view3.key('up');
+      out['the right stick turned the view a quarter'] = kiln.view3.key('up') === 'right' ? 0 : 1;
+      out['(stats in 3D)'] = JSON.stringify(kiln.stats());
+      out['stats carry the renderer counts'] = typeof kiln.stats().drawn === 'number' ? 0 : 1;
+      return out;
+    })()`);
+    zeros(stick, `${renderer} stick`);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
+test('a built game carries no frame split, no renderer stats and no GPU clock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-out-'));
+  for (const f of ['arena3d.kiln', 'gem.obj', 'spire.obj']) copyFileSync(ex(f), join(dir, f));
+  build(join(dir, 'arena3d.kiln'), out);
+  const js = (f: string): string => readFileSync(join(out, 'engine', f), 'utf8');
+  for (const word of ['stats', 'timestamp']) assert.ok(!js('web/gpu.js').includes(word), `gpu.js has '${word}'`);
+  for (const word of ['stats', 'split.sim', 'getEntriesByType']) assert.ok(!js('web/player.js').includes(word), `player.js has '${word}'`);
+  assert.ok(!js('web/view3.js').includes('stats'), 'view3.js has stats');
+  // What a built game does keep: frames between ticks and the stick.
+  assert.ok(js('web/player.js').includes('acc / dt') && js('web/player.js').includes('.stick('));
+});

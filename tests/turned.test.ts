@@ -1,7 +1,8 @@
 // `poly turned` since 2026-12-03: what stands turned by `quat` is met as turned as well as what
 // `rot` turns; a trigger that stands turned reaches out of its box; a moving solid that is not a
 // plain box pushes what is ahead of it; and a solid that spins carries what stands on it round.
-// The numbers are worked by hand in the comments (or by a float check written here, apart from
+// Since commit 84133d3 a mover and a pushed crate stand turned too (against boxes and tiles), and a
+// solid that spins where it stands sweeps the movers it turns into. The numbers are worked by hand in the comments (or by a float check written here, apart from
 // the engine's whole-number sums); stops are rounded towards the mover, so those are checked
 // from the right side.
 import assert from 'node:assert/strict';
@@ -220,4 +221,148 @@ test('poly turned: scenes turned by quat, a turned trigger and a turntable give 
     run(HERO + ent('blade', 4, 4, 6, 0.4, ['trigger hero cut', 'rot 45', 'poly turned']) + ent('fan', 12, 2, 4, 0.2, ['rot 0 spin=90', 'trigger hero blown', 'poly turned']), 300),
     run(TABLE('quat 0 0 0 1 sy=45') + ent3('bar', [-6, -1, 2], [4, 1, 0.5], ['solid', `quat ${quatOf(30, 0, 1, 0).join(' ')}`, 'poly turned', 'vel 1 0 0']), 480),
   ], ['44638bb6', '4e9b11e8', 'd0368021']);
+});
+
+// Movers and crates that stand turned, and a solid that spins where it stands. No gravity unless said; 60 ticks a second.
+const H60 = 'world hz=60\n';
+const WALL = ent('wall', 10, 0, 1, 6, ['solid']);
+/** Where `name` is after `ticks` ticks. */
+const end = (text: string, name: string, ticks: number): Seen => watch(text, [name], ticks)[name][ticks];
+/** How far a box (x, y, w, h) is in a w2 by h2 rectangle about (cx, cy) turned a degrees, by the four lines that can part them; below 0, apart. */
+const inTurned = (x: number, y: number, w: number, h: number, cx: number, cy: number, w2: number, h2: number, a: number): number => {
+  const u = [Math.cos(rad(a)), Math.sin(rad(a))], v = [-u[1], u[0]], d = [x + w / 2 - cx, y + h / 2 - cy];
+  return Math.min(...[[1, 0], [0, 1], u, v].map((l) => (w / 2) * Math.abs(l[0]) + (h / 2) * Math.abs(l[1])
+    + (w2 / 2) * Math.abs(u[0] * l[0] + u[1] * l[1]) + (h2 / 2) * Math.abs(v[0] * l[0] + v[1] * l[1]) - Math.abs(d[0] * l[0] + d[1] * l[1])));
+};
+
+test('poly turned on a mover: it meets a wall and tiles as rot turns it, not as its box', () => {
+  // A bar 4 by 0.5 going right at 3 a second at a wall at x = 10. As its box its right side stops at the wall: x = 6.
+  const bar = (more: string[]): string => H60 + ent('bar', 0, 2, 4, 0.5, ['vel 3 0', ...more]) + WALL;
+  assert.equal(end(bar([]), 'bar', 300).x, 6);
+  assert.equal(end(bar(['rot 90']), 'bar', 300).x, 6, 'turned, but without poly turned it is its box');
+  // Turned 90 about its middle (x + 2, 2.25) it is 0.5 wide and 4 high: x + 1.75 to x + 2.25. It stops at 10 - 2.25 = 7.75.
+  assert.equal(end(bar(['rot 90', 'poly turned']), 'bar', 300).x, 7.75);
+  // In a corridor of tiles one high (row 3, y 3 to 4; rows 2 and 4 are wall from x = 6), the bar as its box
+  // (y 3.25 to 3.75) goes through: 1 + 3 * 4 = 13 after four seconds. Turned it is y 1.5 to 5.5 and stops at 6 - 2.25 = 3.75.
+  const corridor = (more: string[]): string => H60 + ent('bar', 1, 3.25, 4, 0.5, ['vel 3 0', ...more])
+    + ['entity map', '  pos 0 0', '  tiles', ...['..........', '..........', '......####', '..........', '......####', '..........'].map((r) => `    ${r}`), ''].join('\n');
+  assert.equal(end(corridor([]), 'bar', 240).x, 13);
+  assert.equal(end(corridor(['rot 90']), 'bar', 240).x, 13);
+  assert.equal(end(corridor(['rot 90', 'poly turned']), 'bar', 240).x, 3.75);
+});
+
+test('poly turned on a mover: a square turned 45 meets a corner with its slanted side, lower than its box and later than the box that holds it', () => {
+  // A gem 2 by 2 turned 45 is a diamond about (x + 1, y + 1) reaching √2 = 1.4142 from its middle each way. It goes right at
+  // a block whose upper left corner is (6, 1). At dy below its middle the diamond reaches √2 - dy across, so it stops with
+  // its middle at 6 - (√2 - dy): x = 5 - √2 + dy. The box that holds the diamond (2.83 square) would stop at x = 6 - 2.4142 = 3.5858.
+  const gem = (y: number, more: string[]): string => H60 + ent('gem', 0, y, 2, 2, ['vel 3 0', ...more]) + ent('block', 6, -1, 2, 2, ['solid']);
+  const turned = ['rot 45', 'poly turned'];
+  // At y = 0.9 its box (0.9 to 2.9) meets the block too: at x = 4. The diamond, dy = 1.9 - 1 = 0.9: x = 4.4858.
+  assert.equal(end(gem(0.9, []), 'gem', 300).x, 4);
+  near(end(gem(0.9, turned), 'gem', 300).x, 5 - Math.SQRT2 + 0.9, 'y = 0.9', 0.0002);
+  // At y = 1.3 its box (1.3 to 3.3) passes over the block and goes on: 15 in five seconds. The diamond reaches down to
+  // 2.3 - 1.4142 = 0.886, below the block's top, and meets the corner 1.3 below its middle: x = 4.8858.
+  assert.equal(end(gem(1.3, []), 'gem', 300).x, 15);
+  assert.equal(end(gem(1.3, ['rot 45']), 'gem', 300).x, 15, 'without poly turned it is its box');
+  near(end(gem(1.3, turned), 'gem', 300).x, 5 - Math.SQRT2 + 1.3, 'y = 1.3', 0.0002);
+  // At y = 1.7 the diamond's lowest point, 2.7 - 1.4142 = 1.286, is over the block: it goes by.
+  assert.equal(end(gem(1.7, turned), 'gem', 300).x, 15);
+});
+
+test('poly turned on a pushed crate: it is shoved by its point and stops with its point at the wall', () => {
+  // A crate 1 by 1 about (4.5, 2.5) turned 45 reaches √2 / 2 = 0.7071 left and right. The hero (1 by 1, the same rows)
+  // touches its left point and shoves it; its right point stops at the wall: middle 10 - 0.7071, crate.x = 8.7929,
+  // hero.x = 9.2929 - 0.7071 - 1 = 7.5858. As its box the crate stops at 9 and the hero at 8.
+  const shove = (more: string[]): string => H60 + ent('hero', 0, 2, 1, 1, ['vel 3 0']) + ent('crate', 4, 2, 1, 1, ['solid', 'push', ...more]) + WALL;
+  const s = watch(shove(['rot 45', 'poly turned']), ['hero', 'crate'], 300);
+  near(s.crate[300].x, 10 - Math.SQRT1_2 - 0.5, 'crate', 0.0002);
+  near(s.hero[300].x, 10 - 2 * Math.SQRT1_2 - 1, 'hero', 0.0002);
+  // All the way, from the first tick the crate moves, the hero's right side is on the crate's left point.
+  const from = s.crate.findIndex((x) => x.x !== 4);
+  assert.ok(from > 0);
+  for (let t = from; t <= 300; t++) near(s.hero[t].x + 1, s.crate[t].x + 0.5 - Math.SQRT1_2, `tick ${t}: hero on the point`, 0.0002);
+  for (const more of [[], ['rot 45']]) {
+    const box = watch(shove(more), ['hero', 'crate'], 300);
+    assert.deepEqual([box.hero[300].x, box.crate[300].x], [8, 9], more.join());
+  }
+});
+
+test('poly turned on a body: a square that spins as it lies on the floor rises onto its corners and is never in the floor', () => {
+  // A die 1 by 1 spinning at 90 a second (1.5 a tick) falls onto a floor at y = 5. Turned a, it reaches
+  // (cos a + sin a) / 2 down from its middle: flat 0.5 (y = 4), a corner down √2 / 2 (y = 5 - 0.7071 - 0.5 = 3.7929).
+  // It is met as it stood when the tick began, so the angle that counts in tick t is that after tick t - 1.
+  const die = (more: string[]): string => 'world hz=60 gravity=0,30\n' + ent('floor', 0, 5, 10, 1, ['solid']) + ent('die', 4, 2, 1, 1, ['vel', 'body', 'rot 0 spin=90', ...more]);
+  const reach = (a: number): number => (Math.abs(Math.cos(rad(a))) + Math.abs(Math.sin(rad(a)))) / 2;
+  const s = watch(die(['poly turned']), ['die'], 240).die;
+  // It falls 2 in sqrt(2 * 2 / 30) = 0.37 s, 22 ticks, and lands on a corner already turned 30.
+  const landed = s.findIndex((x) => x.y + 0.5 + reach((x.tick - 1) * 1.5) > 4.99);
+  assert.ok(landed > 15 && landed <= 22, `landed at tick ${landed}`);
+  for (const x of s.slice(1)) {
+    assert.ok(x.y + 0.5 + reach((x.tick - 1) * 1.5) <= 5.00005, `tick ${x.tick}: in the floor at ${x.y}`);
+    if (x.tick >= landed) assert.ok(x.y >= 3.7929 - 0.0002 && x.y <= 4.00002, `tick ${x.tick}: y ${x.y}`);
+  }
+  // A corner straight down when ticks 31, 91, 151 and 211 begin: it stands on it.
+  for (const t of [31, 91, 151, 211]) near(s[t].y, 5 - Math.SQRT1_2 - 0.5, `tick ${t}: on its corner`, 0.0002);
+  // As its box it lies flat on the floor, its corners turning through it.
+  const flat = watch(die([]), ['die'], 240).die;
+  assert.ok(flat.slice(22).every((x) => x.y === 4));
+});
+
+// A bar 4 by 0.4 about (4, 4) spinning at 90 a second, and a puck 0.5 by 0.5 that lies still above its right half.
+const SWEEP = (more: string[], wall = ''): string => H60 + ent('bar', 2, 3.8, 4, 0.4, ['solid', 'rot 0 spin=90', ...more]) + ent('puck', 5, 2.6, 0.5, 0.5, ['vel 0 0']) + wall;
+
+test('poly turned on a spinning solid: it sweeps a mover it turns into out of its way, and not through a wall', () => {
+  const angles = [0];
+  const s = watch(SWEEP(['poly turned']), ['puck'], 480, '', (w) => angles.push(num(w.get(w.ids.get('bar')!, 'rot')!.angle))).puck;
+  // The bar first reaches the puck where it lies when it has turned 120 (worked here in floats): the puck moves in the tick that begins there.
+  const first = angles.findIndex((a) => inTurned(5, 2.6, 0.5, 0.5, 4, 4, 4, 0.4, a) > 0);
+  assert.equal(angles[first], 120);
+  assert.ok(inTurned(5, 2.6, 0.5, 0.5, 4, 4, 4, 0.4, 118.5) < 0);
+  assert.ok(s.slice(0, first + 1).every((x) => x.x === 5 && x.y === 2.6), 'still until the bar reaches it');
+  assert.ok(s[first + 1].x !== 5 || s[first + 1].y !== 2.6, 'moved then');
+  // After each tick it is out of the bar as the bar stood when the tick began.
+  for (const x of s.slice(1)) assert.ok(inTurned(x.x, x.y, 0.5, 0.5, 4, 4, 4, 0.4, angles[x.tick - 1]) <= 0.00005, `tick ${x.tick}: in the bar`);
+  // Swept to the bar's end and out of its reach: the second turn does not touch it.
+  assert.ok(Math.hypot(s[240].x - 5, s[240].y - 2.6) > 1, `swept to ${s[240].x}, ${s[240].y}`);
+  assert.deepEqual([s[480].x, s[480].y], [s[240].x, s[240].y]);
+  // As its box (y 3.8 to 4.2) the bar never reaches the puck.
+  assert.ok(watch(SWEEP([]), ['puck'], 240).puck.every((x) => x.x === 5 && x.y === 2.6));
+  // With a wall at x = 5.6 the sweep pushes the puck up to it and along it, never into it: x stays at most 5.6 - 0.5 = 5.1.
+  const walled = watch(SWEEP(['poly turned'], ent('right', 5.6, 0, 1, 6, ['solid'])), ['puck'], 240).puck;
+  assert.ok(walled.every((x) => x.x <= 5.1), `in the wall: ${Math.max(...walled.map((x) => x.x))}`);
+  assert.equal(Math.max(...walled.map((x) => x.x)), 5.1);
+  assert.ok(Math.max(...walled.map((x) => x.y)) > 4, 'swept along the wall');
+});
+
+// 3D: a beam 4 by 1 by 0.4 about (6, -0.5, 6) spinning about y on a floor, and a man standing beside its right half.
+const BEAM = (more: string[]): string => 'world hz=60 gravity=0,30\n' + ent3('floor', [0, 0, 0], [12, 1, 12], ['solid'])
+  + ent3('beam', [4, -1, 5.8], [4, 1, 0.4], ['solid', 'rot 0 spin=90 axis=y', ...more]) + ent3('man', [7, -1, 4.6], [0.6, 1, 0.6], ['vel', 'body']);
+
+test('3D: a beam that spins about y sweeps a body along the floor, which goes on standing on it', () => {
+  const angles = [0];
+  const s = watch(BEAM(['poly turned']), ['man'], 240, '', (w) => angles.push(num(w.get(w.ids.get('beam')!, 'rot')!.angle))).man;
+  // Seen from above, turned a about y, (1, 0) goes to (cos a, -sin a): the footprint is the 4 by 0.4 rectangle turned -a.
+  for (const x of s.slice(1)) {
+    assert.ok(inTurned(x.x, x.z, 0.6, 0.6, 6, 6, 4, 0.4, -angles[x.tick - 1]) <= 0.00005, `tick ${x.tick}: in the beam`);
+    assert.deepEqual([x.y, x.grounded, x.ride], [-1, 1, 'floor'], `tick ${x.tick}`);
+  }
+  assert.ok(Math.hypot(s[240].x - 7, s[240].z - 4.6) > 1, `swept to ${s[240].x}, ${s[240].z}`);
+  assert.ok(watch(BEAM([]), ['man'], 240).man.every((x) => x.x === 7 && x.z === 4.6 && x.y === -1));
+});
+
+test('poly turned on movers, crates and sweeps: the same state twice, pinned so that every OS must agree', () => {
+  const run = (text: string, ticks: number): string => {
+    const { world: w } = parseScene(text);
+    for (let t = 0; t < ticks; t++) step(w);
+    return hash(w);
+  };
+  const scenes: [string, number][] = [
+    [H60 + ent('gem', 0, 1.3, 2, 2, ['vel 3 0', 'rot 45', 'poly turned']) + ent('block', 6, -1, 2, 2, ['solid']), 300],
+    [H60 + ent('hero', 0, 2, 1, 1, ['vel 3 0']) + ent('crate', 4, 2, 1, 1, ['solid', 'push', 'rot 45', 'poly turned']) + WALL, 300],
+    [SWEEP(['poly turned']), 240],
+    [BEAM(['poly turned']), 240],
+  ];
+  const once = scenes.map(([s, n]) => run(s, n));
+  assert.deepEqual(scenes.map(([s, n]) => run(s, n)), once);
+  assert.deepEqual(once, ['5cc80bb3', '899aa035', '9389a6f8', '9f6d7e9c']);
 });

@@ -1,0 +1,17 @@
+world hz=60 gravity=0,20
+# A ball is thrown; the cup hangs in the air where only a band of speeds takes the ball:
+# too slow and it comes down short, too fast and it flies past above.
+entity ball
+  pos 0 5
+  box 0.5 0.5
+  vel 3 -8   # the number to find is x
+  body
+entity ground
+  pos -2 8
+  box 40 1
+  solid
+entity cup
+  pos 10 5.5
+  box 1.5 1
+  trigger ball in
+expect event in by 240
