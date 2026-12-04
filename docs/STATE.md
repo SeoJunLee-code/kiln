@@ -81,7 +81,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 | **`docs/PARITY.md`**, **`bench/PROTOCOL.md`** | 점수판, 측정 규칙 |
 | **`ROADMAP.md`**, **`CONTRIBUTING.md`**, `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md` | 2026-12-04: Now/Next/Later와 단계별 완료 조건, Engineering Challenges; 기여 안내(환경·검사·PR 규칙·난이도); 이슈 양식 넷(버그, 기능, 벤치 결과, 사람이 한 시험)과 PR 양식 |
 | **`bench/KILNBENCH.md`**, **`bench/kilnbench.ts`**, **`tests/kilnbench.test.ts`** | KilnBench v0.1(2026-12-04): Node만으로 도는 장면 넷(crowd-drift, crowd-fall, solve-examples, build-bytes), 셈(어느 기계에서나 같아야 함)과 시간(같은 조건끼리만 비교)을 나눈 규칙, JSON 결과 |
-| **`scripts/solveall.ts`**, **`tests/solveall.test.ts`** | 모든 예제에 `solve`(입력 없이): 표 출력(README의 표), 시험은 34개 모두 이기는지 |
+| **`scripts/solveall.ts`**, **`tests/solveall.test.ts`** | 모든 예제에 `solve`(입력 없이): 표 출력(README의 표), 시험은 모든 예제(35개)를 이기는지 |
 | **`tests/parity.test.ts`** | 점수판 행의 에디션·개수에 더해, 행이 이름을 댄 시험 파일·예제·기준 이미지·링크가 실제로 있는지, gated 행에 검사 칸이 있는지(2026-12-04) |
 | **`docs/EDITIONS.md`** | 에디션 계획(Lite·Standard): 용어, 기계 기준 정의, 축, 규칙, 게이트 조건(예산·증명 게임·에이전트 비용), 현재 기능의 에디션 분류와 크기 실측, 기존 엔진 단점별 대응, 계획 안의 충돌, 작업 순서 |
 | **`spikes/`** | 사전 시험과 결과(`RESULTS.md`). 엔진이 import하지 않는다 |
