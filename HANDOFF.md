@@ -12,14 +12,14 @@
 
 (비어 있음)
 
-## 2026-12-03 클라우드 세션 요약(Opus, 이어받음): 멈춘 셋 마침, 예산, PR #37 병합
+## 2026-12-04 클라우드 세션 요약(Opus): 기여자가 길을 잃지 않게: 점수판·로드맵·기여 안내·KilnBench
 
-앞 세션(전문은 `docs/history/HANDOFF-2026-12.md` 맨 앞)이 Fable 한도로 멈춘 sim·solve·render를 이어받아 끝냈다. 경로가 정해진 파일은 전부 Opus 몫(사용자, 12-03). 설명은 커밋 본문, 잰 값은 `docs/BORROW.ko.md` 4·27행과 `docs/EDITIONS.md` 끝.
+사용자 지시: 기능 추가가 아니라 외부 기여자용 정리. 설명은 PR 본문과 커밋.
 
-- **한 것**: sim(39bc4e3) 빠른 `quat` 회전 쓸기의 할당 9,040 → 1바이트/틱(키 읽기와 −0 인자), 돌린 이동체·빠른 회전 값 고정(`tests/turnedmeets.test.ts`, `fast-spin` 할당 시험). solve(fb8da0d) 스크립트가 나중에 만든 버튼, alley todo 해제, turnstile 356상태 고정. render(6212ebd) 패치를 얹고 브라우저 시험 둘은 `world.drop`으로(맵을 직접 지우면 버전이 안 바뀐다). 예산(2061272) 2D 85,000, 3D 122,000, gzip 29,000·43,000. `bench/wip-2026-12-03` 지움.
-- **확인하지 않은 것**: 실제 GPU, 사람 눈의 틱 사이 그리기. `scripts/images.ts`에서 level1@0·title@0(2D 글자)은 이 컨테이너에서 이 변경 없이도 기준과 다르다.
-- **남은 것(Opus)**: `quat`이나 다른 축으로 돈 이동체 대 윤곽(3D 스윕), 색인의 매 틱 확인, WebGL2의 인스턴스 재업로드, 새 이름으로 만든 버튼(`docs/STATE.md` 알려진 한계).
-- 사용자 몫: 봉인 S1·S2·S4의 Godot 쪽과 화면 판정. #33의 끼임 규칙 확인.
+- **한 것**: 코드의 `'ultra'` 제거(`--edition`은 lite·standard). `docs/PARITY.md` 재검증·재집계: 62행(전부 23, 일부 25, works 7, none 6). Ultra 5행 중 후처리·프로파일러는 Standard로, Nanite·Lumen·스트리밍은 집계 밖 "Left with Ultra" 표로. `tests/parity.test.ts`가 행이 대는 시험 파일·예제·기준 이미지·링크의 존재와 gated 행의 검사 칸을 본다. `ROADMAP.md`(Now/Next/Later, 완료 조건, Engineering Challenges), `CONTRIBUTING.md`, 이슈 양식 넷과 PR 양식, README 영·한, `EDITIONS.md`·`STATE.md` 동기화. `scripts/solveall.ts`와 `tests/solveall.test.ts`(예제 34개 모두 solve). KilnBench v0.1(`bench/KILNBENCH.md`, `bench/kilnbench.ts`, `tests/kilnbench.test.ts`). Good first issue 11개 등록(#39~#49), 라벨 `kilnbench`·`test result`·`engineering challenge` 만듦.
+- **확인한 것**: 이 컨테이너는 root라 Chrome에 `--no-sandbox`가 필요하다: `CI=1` 없이 돌리면 브라우저 시험이 실패하고 `tests/chromeload.test.ts`가 멈춘다(#39, 시험이 끝나지 않는 것은 #40). `CI=1`로 `npm test` 전부 통과.
+- **확인하지 않은 것**: 행 재검증은 시험 이름과 내용을 읽은 것이다(행마다 시험을 일부러 깨 보지는 않았다). KilnBench 시간은 공유 컨테이너 한 번이라 crowd가 두 배 가까이 흔들린다.
+- **남은 것(사용자)**: H1~H3 화면 판정. Lite 데모 셋 읽기(라이선스, 쓰는 행)는 아무 모델이나 할 수 있다(`ROADMAP.md` Now).
 
 ## 다음 일
 
@@ -27,7 +27,7 @@
 
 1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것.
 2. **모델**: 대기열의 자기 줄 → 자기 몫의 가장 최근 세션 절 "남은 것". 분담은 `docs/STATE.md`의 "작업 규칙".
-3. **그 뒤**: 봉인 S1·S2·S4의 Godot 쪽 실행(Kiln 쪽은 2026-12-03에 했다), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행.
+3. **그 뒤**: 봉인 S1·S2·S4의 Godot 쪽 실행(Kiln 쪽은 2026-12-03에 했다), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행. 외부에 보이는 순서와 완료 조건은 `ROADMAP.md`(2026-12-04)이고, 단계를 마치면 같은 PR에서 그 줄을 고친다.
 4. **문맥 비용**: 2026-12-03에 계정 플러그인 23개를 프로젝트 `.claude/settings.json`에서 껐다(헤드리스 첫 호출 50,020 → 39,277토큰, `docs/CONTEXT-2026-12-03.ko.md`). `node scripts/sessioncost.ts`로 새 세션의 첫 호출을 보고 대화형 값을 기록한다.
 5. **엔진 구조(2026-12-03)**: `docs/BORROW.ko.md` 24 → 25 → 3+26 → 27·28(프로파일러, 병렬 도구, 격자, 3D 컬링, 보간). 무엇이 이미 있는지는 `docs/ENGINES-2026-12-03.ko.md`.
 

@@ -1,0 +1,64 @@
+name: Test result
+description: Something you ran by hand that CI cannot run, such as a phone, a real gamepad, another browser or a person playing.
+title: "Test result: "
+labels: [test result]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Some scoreboard rows say "never tried on a phone", "never tried with a real pad", "nobody has listened". A report here is how such a row gets its first real run. Say exactly what you ran, so someone else can run it again.
+        Do not paste personal data: name the device model and browser, not who you are.
+  - type: dropdown
+    id: what
+    attributes:
+      label: What was tried
+      options:
+        - a game on a phone or tablet (touch, frame rate)
+        - a real gamepad
+        - sound, listened to by a person
+        - another browser (Firefox, Safari) or a discrete GPU
+        - a person playing a game to the end
+        - an agent building a game over MCP
+        - something else
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game or scene
+      description: For example "the live demo, scene level1" or "proof/lite/game built with kiln build".
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Kiln commit or demo date
+      description: "`git rev-parse --short HEAD`, or the date you opened the live demo."
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, OS and browser
+      description: For example "Pixel 7, Android 16, Chrome 142" or "Xbox controller over USB, Windows 11, Edge 142".
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: Step by step, so someone can do the same.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened
+      description: What worked, what did not, and numbers if you have them (frame rate, a frame time shown by the player, how long a level took).
+    validations:
+      required: true
+  - type: input
+    id: row
+    attributes:
+      label: Scoreboard row
+      description: Optional. The row of docs/PARITY.md this is about, for example "Frame rate on a phone and on a low-end laptop".

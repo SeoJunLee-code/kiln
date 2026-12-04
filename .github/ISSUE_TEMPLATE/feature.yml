@@ -1,0 +1,46 @@
+name: Feature
+description: Something a game needs that Kiln cannot do yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kiln counts a feature only when a check fails if it breaks ([docs/PARITY.md](https://github.com/SeoJunLee-code/kiln/blob/main/docs/PARITY.md)). So a proposal says what a game needs, where it sits on the scoreboard, and how it would be checked.
+        What only Unreal has (GPU-driven LOD, dynamic global illumination, world streaming) is not planned; see "Left with Ultra" in the scoreboard.
+  - type: textarea
+    id: need
+    attributes:
+      label: What a game needs
+      description: The game, the moment in it, and what cannot be done today. A scene that gets as close as Kiln can is welcome.
+    validations:
+      required: true
+  - type: input
+    id: row
+    attributes:
+      label: Scoreboard row
+      description: The row of docs/PARITY.md it moves, or "new row" with the edition (all, Lite, Standard) you think it belongs to.
+    validations:
+      required: true
+  - type: textarea
+    id: scene
+    attributes:
+      label: How it could look in a scene
+      description: The lines you would want to write. Scenes are read by agents that pay per token, so short is better.
+      render: text
+  - type: textarea
+    id: check
+    attributes:
+      label: How it would be checked
+      description: A test (with a number worked out by hand, if there is one), an example with its hash, a reference picture, or a budget.
+    validations:
+      required: true
+  - type: textarea
+    id: bar
+    attributes:
+      label: How Godot or Unity does it
+      description: Optional. Which engine does this best, and what it gives.
+  - type: textarea
+    id: cost
+    attributes:
+      label: Cost
+      description: Optional. Bytes every game would carry, or whether it can be a part only games that use it ship; whether it touches the simulation (hashes move) or only drawing.
