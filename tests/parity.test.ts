@@ -1,12 +1,18 @@
 // The scoreboard is the roadmap, so its counts are read from its own tables: a row
-// without an edition, or a summary that no longer matches the rows, fails here.
+// without an edition, or a summary that no longer matches the rows, fails here. So does a
+// row that names a check which is not there: a test file, an example, a reference image or
+// a linked file that does not exist, or a row that says gated with an empty check column.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const text = readFileSync(new URL('../docs/PARITY.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const root = fileURLToPath(new URL('..', import.meta.url))
+const text = readFileSync(join(root, 'docs/PARITY.md'), 'utf8').replace(/\r\n/g, '\n')
 
-const EDITIONS = ['all', 'Lite', 'Lite?', 'Standard', 'Ultra', '—']
+// Ultra was removed from the plan on 2026-12-02; its rows are in "Left with Ultra", outside the count.
+const EDITIONS = ['all', 'Lite', 'Lite?', 'Standard', '—']
 const STATUSES = ['full', 'part', 'works', 'none', 'number'] as const
 type Status = (typeof STATUSES)[number]
 
@@ -20,15 +26,18 @@ const status = (cell: string): Status => {
 
 /** Every feature row of every table that has a Kiln column. */
 const rows = () => {
-  const found: { name: string; edition: string; status: Status }[] = []
-  let kiln = -1
+  const found: { name: string; edition: string; status: Status; check: string; line: string }[] = []
+  let kiln = -1, check = -1
   for (const line of text.split('\n')) {
     const cells = line.startsWith('|') ? line.slice(1, -1).split('|').map(c => c.trim()) : null
     if (!cells) kiln = -1
     else if (cells[0] === 'Feature') {
       assert.equal(cells[1], 'Edition', `a table without an edition column: ${line}`)
       kiln = cells.indexOf('Kiln')
-    } else if (kiln >= 0 && !cells[0].startsWith('---')) found.push({ name: cells[0], edition: cells[1], status: status(cells[kiln]) })
+      check = cells.indexOf('Check')
+    } else if (kiln >= 0 && !cells[0].startsWith('---')) {
+      found.push({ name: cells[0], edition: cells[1], status: status(cells[kiln]), check: check >= 0 ? cells[check] ?? '' : '', line })
+    }
   }
   return found
 }
@@ -53,5 +62,36 @@ test('the counts written above the tables are the counts of the rows', () => {
     assert.ok(line, `no count line for ${edition}`)
     const of = all.filter(r => r.edition === edition)
     assert.deepEqual(line.split('|').slice(2, -1).map(Number), [...count(of), of.length], edition)
+  }
+  assert.ok(!text.split('\n').some(l => l.startsWith('| Ultra |')), 'Ultra has no count line any more')
+})
+
+test('a gated row names its check', () => {
+  for (const r of rows()) if (r.status === 'full' || r.status === 'part') assert.ok(r.check.length > 0, `${r.name}: gated, and the check column is empty`)
+})
+
+test('what the scoreboard names is there: test files, examples, reference images, linked files', () => {
+  const missing: string[] = []
+  for (const m of text.matchAll(/tests\/[\w-]+\.test\.ts/g)) if (!existsSync(join(root, m[0]))) missing.push(m[0])
+  // Links are relative to docs/; an anchor is not part of the path.
+  for (const m of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const target = m[1].split('#')[0]
+    if (target && !/^[a-z]+:/.test(target) && !existsSync(join(root, 'docs', target))) missing.push(target)
+  }
+  const hashed = new Set(readFileSync(join(root, 'examples/HASHES'), 'utf8').split('\n').map(l => l.split('.kiln')[0]).filter(Boolean))
+  for (const m of text.matchAll(/examples? ((?:`\w+`(?:, | and )?)+) in `examples\/HASHES`/g)) {
+    for (const [, name] of m[1].matchAll(/`(\w+)`/g)) if (!hashed.has(name)) missing.push(`examples/${name}.kiln in HASHES`)
+  }
+  const images = readdirSync(join(root, 'tests/images')).map(f => f.split('@')[0])
+  for (const m of text.matchAll(/[Rr]eference images? \(`(\w+)`/g)) if (!images.includes(m[1])) missing.push(`tests/images/${m[1]}@*.png`)
+  assert.deepEqual(missing, [], 'named in docs/PARITY.md and not in the repository')
+})
+
+test('the rows that left with Ultra are not counted', () => {
+  const left = text.slice(text.indexOf('## Left with Ultra'))
+  assert.ok(left.length > 100, 'the section is missing')
+  for (const name of ['Nanite', 'Lumen', 'World streaming']) {
+    assert.ok(left.includes(name), name)
+    assert.ok(!rows().some(r => r.name.includes(name)), `${name} is counted`)
   }
 })
