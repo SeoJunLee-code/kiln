@@ -69,11 +69,11 @@ test('edition: a use above the ceiling is an error with its line; at or under it
     'fail errors=3',
   ]);
   const open = await command('check', { scene });
-  for (const edition of ['standard', 'ultra']) assert.equal((await command('check', { scene, edition })).text, open.text);
+  assert.equal((await command('check', { scene, edition: 'standard' })).text, open.text);
   assert.equal((await command('check', { scene: `${BOX}expect at 1 a.pos.x == 0\n`, edition: 'lite' })).code, 0);
   const bad = await command('check', { scene, edition: 'max' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K002 edition must be one of: lite standard ultra$/m);
+  assert.match(bad.text, /^E K002 edition must be one of: lite standard$/m);
 });
 
 test('edition: an entity spawned from a prefab points at the prefab line', async () => {

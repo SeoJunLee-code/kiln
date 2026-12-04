@@ -3,7 +3,7 @@ import { registry } from './world.ts';
 import type { Axis, Edition } from './world.ts';
 
 /** Smallest first. Each edition contains the ones before it (docs/EDITIONS.md). */
-export const EDITIONS: Edition[] = ['lite', 'standard', 'ultra'];
+export const EDITIONS: Edition[] = ['lite', 'standard'];
 /** What a game is measured on. Its edition is the highest of these. */
 export const AXES: Axis[] = ['drawing', 'physics', 'world', 'network'];
 export const isEdition = (s: string): s is Edition => (EDITIONS as string[]).includes(s);
