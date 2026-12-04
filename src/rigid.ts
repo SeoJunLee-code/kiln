@@ -22,8 +22,10 @@ const JOINTS = ask('joint'), BOXES = ask('pos', 'box'), MAPS = ask('tiles', 'pos
 function turnOf(w: World, id: number): number[] {
   const q = w.get(id, 'quat'), r = w.get(id, 'rot');
   if (q) {
-    const n = Math.sqrt(num(q, 'x') ** 2 + num(q, 'y') ** 2 + num(q, 'z') ** 2 + num(q, 'w') ** 2);
-    return n > 0 ? [num(q, 'x') / n, num(q, 'y') / n, num(q, 'z') / n, num(q, 'w') / n] : [0, 0, 0, 1];
+    const x = num(q, 'x'), y = num(q, 'y'), z = num(q, 'z'), w4 = num(q, 'w');
+    // x * x and Math.sqrt, not ** or hypot: they round the same way in every JS engine.
+    const n = Math.sqrt(x * x + y * y + z * z + w4 * w4);
+    return n > 0 ? [x / n, y / n, z / n, w4 / n] : [0, 0, 0, 1];
   }
   if (!r || !r.angle) return [0, 0, 0, 1];
   // Half the angle from the integer table, so every machine builds the same collider.
@@ -92,7 +94,7 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
   const j = w.get(id, 'joint')!, kind = j.kind as string;
   const pose = (e: number): { at: number[]; rot: number[] } => {
     const d = describe(w, e, w.has(e, 'rigid') ? 'dynamic' : 'fixed');
-    const n = Math.hypot(d.rot[0], d.rot[1], d.rot[2], d.rot[3]) || 1;
+    const [qx, qy, qz, qw] = d.rot, n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw) || 1;
     return { at: d.at, rot: d.rot.map((x) => x / n) };
   };
   const a = pose(id), b = to === null ? { at: [0, 0, 0], rot: [0, 0, 0, 1] } : pose(to);
@@ -176,6 +178,7 @@ export function sync(w: World, backend: Backend | null): void {
   // A rigid body's components mirror the backend. Where one no longer says what the backend
   // says, something (a script, usually) wrote to it since the last step, and the body follows:
   // that is how a body is put somewhere or given a speed. Parts nobody wrote keep their exact value.
+  /*play*/if (probe.check) checkSeen(w, link);/*/play*/
   for (const [id, kind] of kinds) {
     if (kind !== 'dynamic') continue;
     // Nothing has touched the backend since the last step wrote the mirror, so what it read then still holds.
@@ -191,9 +194,10 @@ export function sync(w: World, backend: Backend | null): void {
     let rot: number[] | null = null, spin: number[] | null = null;
     if (q) {
       if (q.x !== toFx(out[3]) || q.y !== toFx(out[4]) || q.z !== toFx(out[5]) || q.w !== toFx(out[6])) {
-        const n = Math.hypot(num(q, 'x'), num(q, 'y'), num(q, 'z'), num(q, 'w'));
+        const qx = num(q, 'x'), qy = num(q, 'y'), qz = num(q, 'z'), qw = num(q, 'w');
+        const n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
         // A quaternion of length 0 is no direction at all: the body keeps the turn it has.
-        if (n > 0) rot = [num(q, 'x') / n, num(q, 'y') / n, num(q, 'z') / n, num(q, 'w') / n];
+        if (n > 0) rot = [qx / n, qy / n, qz / n, qw / n];
       }
       if (q.sx !== toFx(out[10] / DEG) || q.sy !== toFx(out[11] / DEG) || q.sz !== toFx(out[12] / DEG)) spin = [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG];
     }
@@ -362,5 +366,35 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     v.x = toFx(out[7]); v.y = toFx(out[8]); v.z = toFx(out[9]);
     q.sx = toFx(out[10] / DEG); q.sy = toFx(out[11] / DEG); q.sz = toFx(out[12] / DEG);
   }
+  /*play*/if (probe.check) checkMirror(w, w.link as Link);/*/play*/
 }
+
+/*play*/
+// The cache check (sim.ts `probe.check`, BORROW 47) for what this file keeps of the backend.
+const fresh = new Float64Array(13);
+const mirrorError = (w: World, what: string): Error => new Error(`cache check failed at tick ${w.tick}: ${what}`);
+
+/** What the last step read of each body (`seen`) is what the backend says now: nothing has moved it since. */
+function checkSeen(w: World, link: Link): void {
+  for (const [id, had] of link.seen) {
+    if (link.kinds.get(id) !== 'dynamic') continue;
+    link.world.read(id, fresh);
+    for (let k = 0; k < 13; k++) if (fresh[k] !== had[k]) throw mirrorError(w, `the backend's ${w.names[id]} is no longer what the last step read of it (value ${k})`);
+  }
+}
+
+/** After a step, every dynamic body's components are the backend's values rounded, those asleep and so not read again too. */
+function checkMirror(w: World, link: Link): void {
+  for (const [id, kind] of link.kinds) {
+    if (kind !== 'dynamic') continue;
+    link.world.read(id, fresh);
+    const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat')!, v = w.get(id, 'vel')!;
+    const want = [(toFx(fresh[0]) - ((b.w as number) >> 1)) | 0, (toFx(fresh[1]) - ((b.h as number) >> 1)) | 0, (toFx(fresh[2]) - ((b.d as number) >> 1)) | 0,
+      toFx(fresh[3]), toFx(fresh[4]), toFx(fresh[5]), toFx(fresh[6]), toFx(fresh[7]), toFx(fresh[8]), toFx(fresh[9]),
+      toFx(fresh[10] / DEG), toFx(fresh[11] / DEG), toFx(fresh[12] / DEG)];
+    const have = [p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, q.sx, q.sy, q.sz];
+    for (let k = 0; k < 13; k++) if (have[k] !== want[k]) throw mirrorError(w, `${w.names[id]}'s components are not the backend's (${link.still.has(id) ? 'asleep, not read' : 'read'}; value ${k}: ${have[k]}, backend ${want[k]})`);
+  }
+}
+/*/play*/
 

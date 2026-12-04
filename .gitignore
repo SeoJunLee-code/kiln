@@ -10,3 +10,4 @@ out/
 .claude/model-route.off
 .claude/settings.local.json
 .cache/
+.claude/worktrees/
