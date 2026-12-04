@@ -26,4 +26,4 @@ If the file passes, a bot merges it within a minute and the site shows it after 
 - `url` must be https on `github.io`, `itch.io`, `pages.dev`, `netlify.app` or `vercel.app`.
 - At most five files in the pull request, and nothing outside `gallery/entries/`. You can change or update only your own entry.
 
-A pull request that breaks a rule is not rejected: the bot says which rule, and a maintainer reads it. To take your game down, delete your file the same way. A link that turns out to be unsafe or not yours is removed by a maintainer without notice.
+A pull request that breaks a rule is not rejected: the bot says which rule, and a maintainer reads it. To take your game down, open a pull request that deletes your file: the bot does not merge deletions, so a maintainer does it. A link that turns out to be unsafe or not yours is removed by a maintainer without notice.
