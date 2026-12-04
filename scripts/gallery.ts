@@ -9,7 +9,7 @@
 // site under someone else's name. Anything else waits for a maintainer.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gh, ghJson, ghList, printable, repoFrom, prFrom, stickyComment } from './ghlib.ts';
+import { gh, ghJson, printable, repoFrom, prFrom, stickyComment } from './ghlib.ts';
 
 export const ENTRY_DIR = 'gallery/entries/';
 export const KEYS = ['title', 'github', 'repo', 'url', 'description', 'edition', 'added'] as const;
@@ -159,7 +159,13 @@ function main(): number {
       console.log('skip: pull request is closed or a draft');
       return 0;
     }
-    const files = ghList<PrFile>(`repos/${repo}/pulls/${n}/files`, MAX_FILES + 1);
+    if (pr.base.ref !== pr.base.repo.default_branch) {
+      console.log('manual: the pull request does not target the default branch');
+      return 0;
+    }
+    // The files of exactly the commit that gets merged. `pulls/N/files` follows the branch, so a
+    // push and a push back between two calls could show one set of files and merge another.
+    const files: PrFile[] = ghJson<any>(['api', `repos/${repo}/compare/${pr.base.sha}...${pr.head.sha}`]).files ?? [];
     const headRepo: string = pr.head.repo?.full_name ?? repo;
     const raw = (r: string, path: string, ref: string): string | null => {
       try {

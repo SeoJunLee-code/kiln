@@ -273,6 +273,258 @@ function stoppedTurned(to: number, way: number, cur: number[], size: number[], a
   return cutShort(to, way, from, from + sg * (Math.floor(SW[ENTER] / 2) - 1), -SW[n + a], -SW[n + leans], rootUp(SW[n] * SW[n] + SW[n + 1] * SW[n + 1] + SW[n + 2] * SW[n + 2]), lift);
 }
 
+// The 3D sweep of two solids (2026-12-04): a mover that stands turned any way against what is round,
+// a polygon or turned, where the two do not lie across the same axis. The mover is a box turned any
+// way, its middle at the origin (AM: where that is, doubled): doubled sizes AH and the ways its sides run AU (65536 long, as OU).
+// What is in its way is another such box (`BO`: middle BC from the mover's, BH, BU) or a convex
+// prism: the corners in BP (doubled, from the mover's middle) in the plane of axes bu and bv,
+// standing from bk0 to bk1 along bk. Both are met by their shadows on lines, as `comes` meets two
+// boxes: the sides of each, and across an edge of the one and an edge of the other.
+const AH = new Float64Array(3), AU = new Float64Array(9), AM = [0, 0, 0], BC = new Float64Array(3), BH = new Float64Array(3), BU = new Float64Array(9);
+let BO = false, bu = 0, bv = 1, bk = 2, bk0 = 0, bk1 = 0, bn = 0;
+const BP: number[] = [], E3 = new Float64Array(3);
+// The lines to look along, three numbers each, and how far apart the mover and the other are on one.
+let LINES = new Float64Array(3 * 64);
+let nl = 0, lo0 = 0, hi0 = 0;
+// A circle is met as the polygon of RING sides around it: its corners as cos and sin of each (2^24), and of half a side's turn.
+const RING = 32, RC: number[] = [], HALF: [number, number] = [0, 0];
+for (let i = 0; i < RING; i++) { sinCos24(i * ((360 / RING) * 65536), SC); RC.push(SC[1], SC[0]); }
+sinCos24((180 / RING) * 65536, HALF);
+
+/** Adds the line (x, y, z) to look along, unless it has no length. */
+function line(x: number, y: number, z: number): void {
+  if (!x && !y && !z) return;
+  if (LINES.length < 3 * nl + 3) { const more = new Float64Array(2 * LINES.length); more.set(LINES); LINES = more; }
+  LINES[3 * nl] = x; LINES[3 * nl + 1] = y; LINES[3 * nl + 2] = z; nl++;
+}
+
+/** Adds the line across (x, y, z) and the edge (ex, ey, ez), unless the two run (all but) the same way. */
+function across3(x: number, y: number, z: number, ex: number, ey: number, ez: number): void {
+  const cx = y * ez - z * ey, cy = z * ex - x * ez, cz = x * ey - y * ex;
+  // (Nearer than this to running the same way, rounding makes the line across them point anywhere.)
+  if ((cx * cx + cy * cy + cz * cz) * 1048576 > (x * x + y * y + z * z) * (ex * ex + ey * ey + ez * ez)) line(cx, cy, cz);
+}
+
+/** The lines to look along for the mover and what `BO`, BU or BP say is in its way. */
+function lines(): void {
+  nl = 0;
+  for (let j = 0; j < 9; j += 3) line(AU[j], AU[j + 1], AU[j + 2]);
+  if (BO) {
+    for (let j = 0; j < 9; j += 3) line(BU[j], BU[j + 1], BU[j + 2]);
+    for (let i = 0; i < 9; i += 3) for (let j = 0; j < 9; j += 3) across3(AU[i], AU[i + 1], AU[i + 2], BU[j], BU[j + 1], BU[j + 2]);
+    return;
+  }
+  const E = E3;
+  E[0] = E[1] = E[2] = 0; E[bk] = 65536;
+  line(E[0], E[1], E[2]);
+  for (let i = 0; i < 9; i += 3) across3(AU[i], AU[i + 1], AU[i + 2], E[0], E[1], E[2]);
+  for (let n = 0; n < bn; n += 2) {
+    const m = (n + 2) % bn, du = BP[m] - BP[n], dv = BP[m + 1] - BP[n + 1];
+    E[bk] = 0; E[bu] = dv; E[bv] = -du;
+    line(E[0], E[1], E[2]);
+    E[bu] = du; E[bv] = dv;
+    for (let i = 0; i < 9; i += 3) across3(AU[i], AU[i + 1], AU[i + 2], E[0], E[1], E[2]);
+  }
+}
+
+/** The shadow of what is in the mover's way on the line (x, y, z): from lo0 to hi0. */
+function shadow(x: number, y: number, z: number): void {
+  if (BO) {
+    const p = BC[0] * x + BC[1] * y + BC[2] * z;
+    let r = 0;
+    for (let j = 0; j < 9; j += 3) r += (BH[j / 3] * Math.abs(BU[j] * x + BU[j + 1] * y + BU[j + 2] * z)) / 65536;
+    lo0 = p - r; hi0 = p + r;
+    return;
+  }
+  const lu = bu === 0 ? x : bu === 1 ? y : z, lv = bv === 0 ? x : bv === 1 ? y : z, lk = bk === 0 ? x : bk === 1 ? y : z;
+  let l = Infinity, h = -Infinity;
+  for (let n = 0; n < bn; n += 2) {
+    const q = BP[n] * lu + BP[n + 1] * lv;
+    if (q < l) l = q;
+    if (q > h) h = q;
+  }
+  const k0 = bk0 * lk, k1 = bk1 * lk;
+  lo0 = l + Math.min(k0, k1); hi0 = h + Math.max(k0, k1);
+}
+
+/**
+ * The mover going along axis `a` the way of `sg` (`a` -1: as it stands) against what is in its
+ * way: fills SW and `outward` as `comes` does, true when it comes into it, sooner or later, or is in it.
+ */
+function sweep3(a: number, sg: number): boolean {
+  lines();
+  let least = Infinity, enter = -Infinity, exit = Infinity;
+  for (let n = 0; n < nl; n++) {
+    const lx = LINES[3 * n], ly = LINES[3 * n + 1], lz = LINES[3 * n + 2], ll = lx * lx + ly * ly + lz * lz;
+    let r = 0;
+    for (let j = 0; j < 9; j += 3) r += (AH[j / 3] * Math.abs(AU[j] * lx + AU[j + 1] * ly + AU[j + 2] * lz)) / 65536;
+    shadow(lx, ly, lz);
+    // The mover's shadow is from -r to r; how far the two are in on this line, and from its middle to the other's.
+    const deep = Math.min(r - lo0, hi0 + r), p0 = -(lo0 + hi0), v = a < 0 ? 0 : sg * (a === 0 ? lx : a === 1 ? ly : lz);
+    if (!v) { if (deep <= 0) return false; }
+    else {
+      const t0 = (lo0 - r) / v, t1 = (hi0 + r) / v;
+      if (Math.min(t0, t1) > enter) { enter = Math.min(t0, t1); SW[FX] = v > 0 ? -lx : lx; SW[FX + 1] = v > 0 ? -ly : ly; SW[FX + 2] = v > 0 ? -lz : lz; }
+      if (Math.max(t0, t1) < exit) exit = Math.max(t0, t1);
+    }
+    if (deep > 0 && (deep * deep) / ll < least) {
+      least = (deep * deep) / ll;
+      SW[GX] = p0 < 0 ? -lx : lx; SW[GX + 1] = p0 < 0 ? -ly : ly; SW[GX + 2] = p0 < 0 ? -lz : lz;
+      outward = p0 * v >= 0;
+    }
+  }
+  SW[ENTER] = enter; SW[EXIT] = exit; SW[LEAST] = least;
+  return enter < exit;
+}
+
+/** Where the mover stops for what `sweep3` is asked about, as `stoppedQuat` says it for a box. */
+function stopped3(to: number, way: number, cur: number[], a: number, lift: boolean): number {
+  const from = cur[a], sg = way > 0 ? 1 : -1;
+  if (!sweep3(a, sg) || SW[EXIT] <= 0 || (SW[ENTER] < 0 && outward)) return to;
+  const n = SW[ENTER] < 0 && !lift ? GX : FX, b = (a + 1) % 3, c = (a + 2) % 3;
+  leans = Math.abs(SW[n + b]) >= Math.abs(SW[n + c]) ? b : c;
+  return cutShort(to, way, from, from + sg * (Math.floor(SW[ENTER] / 2) - 1), SW[n + a], SW[n + leans], rootUp(SW[n] * SW[n] + SW[n + 1] * SW[n + 1] + SW[n + 2] * SW[n + 2]), lift);
+}
+
+// The shadow on x and y of the part of the turned mover that lies beside a circle along z: its
+// corners and where its edges cross the circle's ends (SX, SY; SZ: how high each corner is), the order
+// they go in along x (ORD), and the corners of the shadow (HULL).
+const SX = new Float64Array(32), SY = new Float64Array(32), CX = new Float64Array(8), CY = new Float64Array(8), SZ = new Float64Array(8);
+const ORD = new Int32Array(32), STACK = new Int32Array(64), HX = new Float64Array(32), HY = new Float64Array(32), HULL: number[] = [];
+
+/**
+ * Fills HULL with the shadow on x and y of the part of the mover (AH, AU, middle AM) between z0
+ * and z1 (doubled): from the corner of the box that holds it (`cur`, doubled), going round as
+ * `corners` does, each corner rounded away from the middle of the shadow so that it holds the whole
+ * of it. Empty when no part of the mover is there. Moving across z, the mover meets a circle that
+ * stands along z where this shadow meets it: as polygon against circle.
+ */
+function shade(cur: number[], z0: number, z1: number): void {
+  let n = 0, lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const s0 = i & 1 ? AH[0] : -AH[0], s1 = i & 2 ? AH[1] : -AH[1], s2 = i & 4 ? AH[2] : -AH[2];
+    CX[i] = AM[0] - 2 * cur[0] + (s0 * AU[0] + s1 * AU[3] + s2 * AU[6]) / 65536;
+    CY[i] = AM[1] - 2 * cur[1] + (s0 * AU[1] + s1 * AU[4] + s2 * AU[7]) / 65536;
+    const z = (SZ[i] = AM[2] + (s0 * AU[2] + s1 * AU[5] + s2 * AU[8]) / 65536);
+    if (z < lo) lo = z;
+    if (z > hi) hi = z;
+    if (z >= z0 && z <= z1) { SX[n] = CX[i]; SY[n] = CY[i]; n++; }
+  }
+  while (HULL.length) HULL.pop();
+  if (hi <= z0 || lo >= z1) return;
+  for (let i = 0; i < 8; i++) for (let bit = 1; bit < 8; bit <<= 1) {
+    const j = i ^ bit;
+    if (j < i) continue;
+    for (let z = z0; ; z = z1) {
+      if ((SZ[i] - z) * (SZ[j] - z) < 0) {
+        const f = (z - SZ[i]) / (SZ[j] - SZ[i]);
+        SX[n] = CX[i] + f * (CX[j] - CX[i]); SY[n] = CY[i] + f * (CY[j] - CY[i]); n++;
+      }
+      if (z === z1) break;
+    }
+  }
+  let mx = 0, my = 0;
+  for (let i = 0; i < n; i++) { mx += SX[i]; my += SY[i]; }
+  mx /= n; my /= n;
+  for (let i = 0; i < n; i++) {
+    SX[i] = SX[i] > mx ? Math.ceil(SX[i]) : SX[i] < mx ? Math.floor(SX[i]) : Math.round(SX[i]);
+    SY[i] = SY[i] > my ? Math.ceil(SY[i]) : SY[i] < my ? Math.floor(SY[i]) : Math.round(SY[i]);
+    // In order along x, then y.
+    let k = i;
+    while (k > 0 && (SX[ORD[k - 1]] > SX[i] || (SX[ORD[k - 1]] === SX[i] && SY[ORD[k - 1]] > SY[i]))) { ORD[k] = ORD[k - 1]; k--; }
+    ORD[k] = i;
+  }
+  // The lower side left to right, then the upper back (Andrew's chain): round the way that leaves the
+  // inside on the left, as `corners` goes. A corner that does not turn left is taken out again.
+  let h = 0;
+  for (let m = 0, base = 2; m < 2 * n - 1; m++) {
+    if (m === n) base = h + 1;
+    const k = ORD[m < n ? m : 2 * n - 2 - m];
+    while (h >= base && (SX[STACK[h - 1]] - SX[STACK[h - 2]]) * (SY[k] - SY[STACK[h - 2]]) - (SY[STACK[h - 1]] - SY[STACK[h - 2]]) * (SX[k] - SX[STACK[h - 2]]) <= 0) h--;
+    STACK[h++] = k;
+  }
+  h--;
+  if (h < 3) return;
+  for (let i = 0; i < h; i++) { HX[i] = SX[STACK[i]]; HY[i] = SY[STACK[i]]; HULL.push(HX[i], HY[i]); }
+}
+
+/** Puts the corners `c` (doubled, from (2 cu, 2 cv) less the mover's middle mu, mv) in BP. */
+function prism(c: number[], cu: number, cv: number): void {
+  bn = c.length;
+  for (let i = 0; i < bn; i += 2) { BP[i] = c[i] + cu; BP[i + 1] = c[i + 1] + cv; }
+  while (BP.length > bn) BP.pop();
+}
+
+/**
+ * Where the mover `id`, which stands turned, stops for `o` when the two do not lie across the
+ * same axis (the mover turned by `quat`, or by `rot` about another axis than `o` is round, a
+ * polygon or turned about) and `o` is round, a polygon or turned: met as solids in 3D. NaN when
+ * that is not so, and `stop` goes on as before. A circle is met as the polygon of 32 sides
+ * around it, so a mover stops up to half a percent of the radius short of it.
+ */
+function stop3(w: World, id: number, o: number, op: Comp | undefined, rr: boolean, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
+  let mk = -1;
+  if (!quatBox(w, id, true)) {
+    if (!rotBox(w, id, true)) return NaN;
+    const ax = w.get(id, 'rot')!.axis;
+    mk = ax === 'x' ? 0 : ax === 'y' ? 1 : 2;
+  }
+  for (let i = 0; i < 3; i++) { AH[i] = OH[i]; AM[i] = 2 * cur[i] + size[i]; }
+  for (let i = 0; i < 9; i++) AU[i] = OU[i];
+  let ps: number[][] | undefined, ring = false;
+  BO = false;
+  if (op && op.pts === 'turned') {
+    if (quatBox(w, o)) {
+      BO = true;
+      OC[a] += back;
+      for (let i = 0; i < 3; i++) { BC[i] = OC[i] - AM[i]; BH[i] = OH[i]; }
+      for (let i = 0; i < 9; i++) BU[i] = OU[i];
+    } else if (turnedBox(w, o)) {
+      if (mk === 3 - pu - pv) return NaN;
+      bu = pu; bv = pv; bk = 3 - pu - pv;
+      prism(TURNED, 2 * r[bu] - AM[bu], 2 * r[bv] - AM[bv]);
+    } else return NaN;
+  } else if (op || rr) {
+    if (mk === 2) return NaN;
+    bu = 0; bv = 1; bk = 2;
+    if (op) {
+      const c = corners(op.pts as string);
+      if (!c.length) return NaN;
+      ps = pieces(c);
+    } else ring = true;
+  } else return NaN;
+  bk0 = 2 * r[bk] - AM[bk]; bk1 = 2 * (r[bk] + r[bk + 3]) - AM[bk];
+  if (ring && a !== 2) {
+    // Across z: the shadow of the mover beside the circle, against the circle, exactly as a polygon
+    // that moves meets one (in `stop`: the circle the mover, the other way).
+    shade(cur, 2 * r[2], 2 * (r[2] + r[5]));
+    if (!HULL.length) return to;
+    CB[0] = r[0]; CB[1] = r[1]; CS[0] = r[3]; CS[1] = r[4]; MB[0] = cur[0]; MB[1] = cur[1];
+    seam = undefined;
+    const t = cur[a] - (stoppedPoly(r[a] - (to - cur[a]), -way, CB, CS, a, MB, true, HULL) - r[a]);
+    if (t !== to) { bent = true; across = 1 - a; }
+    return t;
+  }
+  const lift = a === 1 && way > 0 && lifts(w, id, o);
+  let t = to;
+  if (ps) for (let m = 0; m < ps.length; m++) { prism(ps[m], 2 * r[0] - AM[0], 2 * r[1] - AM[1]); t = stopped3(t, way, cur, a, lift); }
+  else {
+    if (ring) {
+      // Its corners rounded away from its middle: the polygon holds the whole circle.
+      const cx = 2 * r[0] + r[3] - AM[0], cy = 2 * r[1] + r[4] - AM[1], rad = Math.min(r[3], r[4]);
+      bn = 2 * RING;
+      for (let i = 0; i < bn; i += 2) {
+        const dx = (rad * RC[i]) / HALF[1], dy = (rad * RC[i + 1]) / HALF[1];
+        BP[i] = cx + (dx > 0 ? Math.ceil(dx) : Math.floor(dx)); BP[i + 1] = cy + (dy > 0 ? Math.ceil(dy) : Math.floor(dy));
+      }
+      while (BP.length > bn) BP.pop();
+    }
+    t = stopped3(t, way, cur, a, lift);
+  }
+  if (t !== to) { bent = N[1] !== 0; across = leans; }
+  return t;
+}
+
 /**
  * In the index a turned solid has the box that holds it turned, so that what comes near it finds
  * it. True when `id` stands turned; `loose` as for `turnedBox`.
@@ -599,6 +851,11 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
   const w = now.w, o = r[6], rounds = w.comps.get('round'), polys = w.comps.get('poly');
   if (o === skip) return to;
   const op = o >= 0 && polys ? polys.get(o) : undefined;
+  // A mover that stands turned against what is round, a polygon or turned, the two not across the same axis: in 3D.
+  if (o >= 0 && polys?.get(id)?.pts === 'turned' && (op || rounds?.has(o)) && !rounds?.has(id)) {
+    const t = stop3(w, id, o, op, !op && !!rounds?.has(o), to, way, cur, size, a, r);
+    if (t === t) return t;
+  }
   // A box turned any way is met by the mover's box, whatever outline that has.
   if (op && op.pts === 'turned' && quatBox(w, o)) {
     OC[a] += back;

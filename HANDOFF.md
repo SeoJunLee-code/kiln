@@ -12,14 +12,15 @@
 
 (비어 있음)
 
-## 2026-12-04 클라우드 세션 요약(Sonnet): 외부 사람을 보고 막히지 않게: 진행도 페이지·봇 셋
+## 2026-12-04 로컬 세션 요약(Sonnet): #50 병합, 갤러리 봇 빈틈, README 개수
 
-사용자 지시: 평가는 외부 개발자가 쓰고 버그 내고 PR 보내고 게임을 공개하는지로. 설명은 PR 본문과 커밋.
+사용자 지시: #51 CI 확인, #50 병합·자동화 검증, README 수치, Lite 데모, 휴대폰, Godot 비교.
 
-- **한 것**: `scripts/progress.ts`(PARITY·ROADMAP·갤러리·커뮤니티 수치로 정적 `/progress/` 페이지), `community.ts`(GitHub API로 외부 사람·PR·이슈·첫 사람 응답 중앙값), `gallery.ts`(`gallery/entries/*.json` 검증, 통과하면 봇이 병합), `triage.ts`(PR 라벨·메모), 워크플로 `triage`·`gallery`(AI 검토는 API 비용 때문에 뺐다), `pages.yml`에 매일 재빌드, `scripts/dashboard.ts`(내 컴퓨터에서만 도는 PR 관리 화면: 포크 CI 승인·병합·닫기), `CODEOWNERS`, `gallery/README.md`, CONTRIBUTING·README 갱신. 시험은 Opus 서브에이전트가 `tests/{gallery,triage,progress}.test.ts`로.
-- **확인한 것**: 진행도 페이지를 실제 파일과 실제 API로 만들어 화면으로 봤다(외부 0명이 정직한 출발점).
-- **확인하지 않은 것**: 워크플로는 GitHub에서 한 번도 돌지 않았다(포크 PR로 `gallery`·`triage` 시험 필요). 포크 PR 첫 실행 승인, "Allow auto-merge", 브랜치 보호는 저장소 설정이라 사용자 몫.
-- **남은 것(사용자)**: 저장소 설정(위), 홍보(나중에).
+- **한 것**: #50을 main(#51)과 합침. 갤러리 봇이 바뀐 파일 목록을 병합할 SHA에 고정해 읽고(`compare`), 기본 브랜치가 대상인 PR만 병합(`scripts/gallery.ts`). 한글 README 예제 수 35.
+- **확인하지 않은 것**: 포크에서 온 PR(다른 계정 필요). `main()`의 새 두 조건에는 시험이 없다(`tests/`는 Opus 몫).
+- **남은 것(Opus)**: 위 시험, README 개수를 지키는 시험, Lite 데모 셋 다시 만들기.
+- 사용자 몫: 휴대폰 측정, Godot 비교 예산, H1~H3 화면 판정.
+
 
 ## 다음 일
 

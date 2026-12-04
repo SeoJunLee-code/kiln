@@ -1,5 +1,26 @@
 # Kiln 인수인계: 지난 기록 (2026-12-01 ~)
 
+2026-12-04, #50을 병합한 로컬 세션이: 요약 절 "외부 사람을 보고 막히지 않게"(#50)와 "열린 PR 병합, 남은 것 전부"(#51)를 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
+## 2026-12-04 클라우드 세션 요약(Sonnet): 외부 사람을 보고 막히지 않게: 진행도 페이지·봇 셋
+
+사용자 지시: 평가는 외부 개발자가 쓰고 버그 내고 PR 보내고 게임을 공개하는지로. 설명은 PR 본문과 커밋.
+
+- **한 것**: `scripts/progress.ts`(PARITY·ROADMAP·갤러리·커뮤니티 수치로 정적 `/progress/` 페이지), `community.ts`(GitHub API로 외부 사람·PR·이슈·첫 사람 응답 중앙값), `gallery.ts`(`gallery/entries/*.json` 검증, 통과하면 봇이 병합), `triage.ts`(PR 라벨·메모), 워크플로 `triage`·`gallery`(AI 검토는 API 비용 때문에 뺐다), `pages.yml`에 매일 재빌드, `scripts/dashboard.ts`(내 컴퓨터에서만 도는 PR 관리 화면: 포크 CI 승인·병합·닫기), `CODEOWNERS`, `gallery/README.md`, CONTRIBUTING·README 갱신. 시험은 Opus 서브에이전트가 `tests/{gallery,triage,progress}.test.ts`로.
+- **확인한 것**: 진행도 페이지를 실제 파일과 실제 API로 만들어 화면으로 봤다(외부 0명이 정직한 출발점).
+- **확인하지 않은 것**: 워크플로는 GitHub에서 한 번도 돌지 않았다(포크 PR로 `gallery`·`triage` 시험 필요). 포크 PR 첫 실행 승인, "Allow auto-merge", 브랜치 보호는 저장소 설정이라 사용자 몫.
+- **남은 것(사용자)**: 저장소 설정(위), 홍보(나중에).
+
+## 2026-12-04 클라우드 세션 요약(Opus): 열린 PR 병합, 남은 것 전부, BORROW 46~49, diamond3d (PR #51)
+
+사용자 지시: 전부 병합, 할 일 전부, Fable 몫도 Opus가. 설명은 커밋 본문, 잰 값은 `docs/BORROW.ko.md` 46~49행과 `docs/EDITIONS.md` 끝.
+
+- **한 것**: #33·#34·#37 병합 뒤 main(#38)과 합침. 색인은 스텝이 움직이는 것만 다시 본다·캐시 검사 모드(BORROW 47)·사원수 sqrt(49)(3401279). `quat`·다른 축으로 돈 이동체 대 공·다각형·돌린 solid 3D 스윕(be9efcf), 예제 `diamond3d`(141af8a). solve가 새 이름 버튼을 누름(9041bfc). `synctest`(48, 338ca8c)와 K164 캐시 검사(4da6a02). 3D 같은 그림 건너뛰기·WebGL2 인스턴스(46, f7688d5). 바이트 2D 79,998, 3D 120,454(예산 안). `statics` 할당이 가끔 6.5KB/틱이던 것(공중의 몸마다 `for...of`, main도 3,000틱에서): 인덱스 반복으로(0bd0e12).
+- **확인한 것**: `npm test` 통과(V 흔들림 todo 하나), `hashes.ts --check`, `images.ts` 실패 0, `probe.check`를 켠 전체 시험에서 낡은 캐시 0.
+- **확인하지 않은 것**: 실제 GPU·144Hz 화면(소프트웨어 렌더링의 호출 수만), `diamond3d`와 새 시험 값의 macOS·Windows 해시(이 PR의 CI가 처음).
+- **남은 것**: `ROADMAP.md` Now의 "Lite 데모 셋 읽기"는 이 세션에서 `godot-demo-projects`를 붙이는 것이 거부돼 못 했다(아무 모델이나, 저장소 접근만 있으면). 돌리지 않은 원·다각형 이동체 대 `quat` solid(감싸는 상자), V 흔들림 todo(`tests/shapes.test.ts`). Good first issue #39~#49는 외부 기여자 몫으로 둠.
+- 사용자 몫: H1~H3 화면 판정, 봉인 S1·S2·S4의 Godot 쪽.
+
 2026-12-03에 `HANDOFF.md`에서 원문 그대로 옮겼다. 새 세션은 이 파일을 처음부터 읽지 않는다: `HANDOFF.md`가 지금 상태·결정·규칙이고, 여기는 `grep`으로 찾는다.
 
 2026-12-03에 12-02의 네 절과 12-03 절 전문도 `HANDOFF.md`에서 원문 그대로 옮겼다(`HANDOFF.md`의 12-03 절은 요약이다). "Fable 대기열 여덟" 전문부터 "에이전트 비용 실측"까지 다섯 절이 그것이다.
@@ -12,7 +33,7 @@
 
 2026-12-04, 기여자 정리 세션(Opus)이: 앞 세션의 요약 절 "멈춘 셋 마침, 예산, PR #37 병합"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
-2026-12-04, 같은 날 다음 세션이 `HANDOFF.md`에서 원문 그대로 옮김:
+2026-12-04, 열린 PR을 병합한 Opus 세션이: main(#38)의 요약 절 "기여자가 길을 잃지 않게: 점수판·로드맵·기여 안내·KilnBench"를 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 ## 2026-12-04 클라우드 세션 요약(Opus): 기여자가 길을 잃지 않게: 점수판·로드맵·기여 안내·KilnBench
 

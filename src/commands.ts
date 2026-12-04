@@ -63,7 +63,7 @@ function scenesBelow(dir: string): string {
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
-export const COMMANDS = ['check', 'run', 'test', 'solve', 'tune', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile'];
+export const COMMANDS = ['check', 'run', 'test', 'solve', 'tune', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile', 'synctest'];
 
 /** Seconds solve and fuzz give themselves when not told: under the minute an agent's tool call may
  * last (H1 and H3, 2026-12-02: clients that stop a call at 60 s cut off solve's 60), with room for
@@ -131,6 +131,8 @@ export interface CmdArgs {
   runs?: number;
   seed?: number;
   case?: number;
+  /** synctest: ticks it goes back after each tick (default 4, at most 30) */
+  rewind?: number;
   /** profile: write a Chrome Trace Event file here (also taken from out) */
   trace?: string;
   /** solve, fuzz: threads to use (default: solve one per way, fuzz one per 100 runs, up to the cores free); 1 = one after another in this thread */
@@ -511,8 +513,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
 
   const file = a.file ?? 'scene';
-  // profile, given no input: the scene's own NAME.input when it has one.
-  if (cmd === 'profile' && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) a = { ...a, inputFile: file.replace(/\.kiln$/, '.input') };
+  // profile and synctest, given no input: the scene's own NAME.input when it has one.
+  if ((cmd === 'profile' || cmd === 'synctest') && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) a = { ...a, inputFile: file.replace(/\.kiln$/, '.input') };
   let text = a.scene, input = a.input;
   try {
     text ??= readFileSync(file, 'utf8');
@@ -534,6 +536,21 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const expected = lastTick(read(text, file, own?.expects, own?.expects.length ? a.inputFile ?? 'input' : file).checks);
       const p = profiled(text, file, script, a.ticks, mods, a.inputFile ?? (input === undefined ? undefined : 'input'), a.trace ?? a.out, expected);
       return out.push(...p.lines), done(p.code);
+    }
+    if (cmd === 'synctest') {
+      const { REWIND, REWIND_MAX, synctest } = await import('./synctest.ts');
+      if (a.ticks === 0) return out.push('E K002 synctest needs at least one tick'), done(2);
+      const rewind = a.rewind ?? REWIND;
+      if (!(Number.isInteger(rewind) && rewind >= 1 && rewind <= REWIND_MAX)) return out.push(`E K002 rewind must be a whole number from 1 to ${REWIND_MAX}`), done(2);
+      const own = input === undefined ? undefined : splitInput(input);
+      const script = parseInput(own?.input ?? '', a.inputFile);
+      // As long as profile plays it: to the last tick an expect needs, or the input's last tick if later.
+      const start = parseScene(text, file).world.tick, expected = lastTick(read(text, file, own?.expects, own?.expects.length ? a.inputFile ?? 'input' : file).checks);
+      let lastKey = -1;
+      for (const t of script.keys()) if (t > lastKey) lastKey = t;
+      const until = Math.max(lastKey + 1, expected), ticks = a.ticks ?? (until > start ? until - start : 600);
+      const s = await synctest({ text, file, script, ticks, rewind, input, inputFile: a.inputFile, mods: () => loadMods(text, file) });
+      return out.push(...s.lines), done(s.code);
     }
     if (cmd === 'check') {
       // The scene and its expect lines are read together, so one reply names what is wrong in both.

@@ -32,6 +32,12 @@ const HELP = `kiln <command> [scene] [options]
                          --ticks N (default: as long as test plays it, or to the input's last tick if
                          later, else 600); --trace FILE writes Chrome Trace Event JSON (open it in
                          ui.perfetto.dev). Times are this machine's
+  synctest SCENE [INPUT] play it (with INPUT, else its NAME.input) as a network peer does: save every
+                         tick, and after each go back --rewind N ticks (default 4, at most 30) and run
+                         them again; each tick run again must give the same state and events, and a run
+                         without saving the same end. Says the first tick that differs and what differs
+                         (state a save leaves out, as a script variable); --ticks N as for profile.
+                         The engine's caches are checked against the same worked out afresh (K164)
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
                          "edits":[{"path","old","new"}], "watch", "at", "events", "test", "solve"} (what an agent sends over MCP)
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
@@ -168,7 +174,7 @@ if (cmd === 'mcp') {
     if (!k.startsWith('--')) {
       // profile GAME.kiln INPUT: the input may follow the scene without --input.
       if (a.file === undefined) a.file = k;
-      else if (cmd === 'profile') a.inputFile ??= k;
+      else if (cmd === 'profile' || cmd === 'synctest') a.inputFile ??= k;
       else if (cmd === 'tune') a.what ??= k;
     }
     else if (k === '--input') a.inputFile = rest[++i];
@@ -195,10 +201,10 @@ if (cmd === 'mcp') {
       if (!/^\d+$/.test(rest[++i] ?? '')) { console.log('E K002 --rounds must be a non-negative integer'); process.exit(2); }
       a.rounds = +rest[i];
     }
-    else if (k === '--step' || k === '--max-states' || k === '--budget' || k === '--runs' || k === '--case' || k === '--threads' || k === '--cuts') {
+    else if (k === '--step' || k === '--max-states' || k === '--budget' || k === '--runs' || k === '--case' || k === '--threads' || k === '--cuts' || k === '--rewind') {
       const n = /^[1-9]\d*$/.test(rest[++i] ?? '') ? +rest[i] : NaN;
       if (Number.isNaN(n)) { console.log(`E K002 ${k} must be a positive integer`); process.exit(2); }
-      a[({ '--step': 'stepTicks', '--budget': 'budget', '--max-states': 'maxStates', '--runs': 'runs', '--case': 'case', '--threads': 'threads', '--cuts': 'cuts' } as const)[k]] = n;
+      a[({ '--step': 'stepTicks', '--budget': 'budget', '--max-states': 'maxStates', '--runs': 'runs', '--case': 'case', '--threads': 'threads', '--cuts': 'cuts', '--rewind': 'rewind' } as const)[k]] = n;
     }
     else if (k === '--seed') {
       if (!/^\d+$/.test(rest[++i] ?? '')) { console.log('E K002 --seed must be a non-negative integer'); process.exit(2); }
