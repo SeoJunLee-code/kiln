@@ -27,7 +27,7 @@ Thanks for looking. Kiln is a game engine whose first user is an AI agent; it is
 
 The core installs nothing: after `git clone`, `node src/cli.ts guide` already works.
 
-Running as root in a container (Docker, a cloud machine)? Chrome refuses to start without `--no-sandbox`, which Kiln adds only when `CI` is set. Until that is fixed (a good first issue), run the tests with `CI=1`.
+Running as root in a container (Docker, a cloud machine)? Chrome refuses to start without `--no-sandbox`, which Kiln adds only when `CI` is set. Until that is fixed ([#39](https://github.com/SeoJunLee-code/kiln/issues/39)), run the tests with `CI=1`.
 
 ## Checks before a pull request
 
