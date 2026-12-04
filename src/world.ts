@@ -3,7 +3,7 @@ export type FieldType = 'fx' | 'int' | 'str';
 export interface Field { name: string; type: FieldType; def?: number | string }
 /** `topic`: documented in `guide TOPIC`; the core guide only names it. */
 /** The smallest edition that has a feature (docs/EDITIONS.md). Each contains the ones before it. */
-export type Edition = 'lite' | 'standard' | 'ultra';
+export type Edition = 'lite' | 'standard';
 /** What an edition is measured on; a game's edition is the highest of its axes. */
 export type Axis = 'drawing' | 'physics' | 'world' | 'network';
 /** `needs`: set when the component is not in Lite: the axis it counts on and the edition that has it. */

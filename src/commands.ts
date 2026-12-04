@@ -104,7 +104,7 @@ export interface CmdArgs {
   maxStates?: number;
   /** guide: print this part of the manual instead of the core */
   topic?: string;
-  /** check: the largest edition the game may need (lite, standard, ultra); more is an error */
+  /** check: the largest edition the game may need (lite, standard); more is an error */
   edition?: string;
   /** solve: seconds before it gives up and reports the furthest attempt (default 45) */
   budget?: number;

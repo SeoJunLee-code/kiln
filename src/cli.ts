@@ -3,8 +3,8 @@ import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
 
 const HELP = `kiln <command> [scene] [options]
-  check SCENE|DIR        parse and validate only; says the edition (lite, standard, ultra) the game needs,
-                         by axis, and why. --edition lite|standard|ultra: needing more is an error
+  check SCENE|DIR        parse and validate only; says the edition (lite, standard) the game needs,
+                         by axis, and why. --edition lite|standard: needing more is an error
   run SCENE              run headless, print state hash
   test SCENE|DIR         run and evaluate the scene's expect lines (exit 1 on failure);
                          with a folder: every scene in it, each with its NAME.input if present,
