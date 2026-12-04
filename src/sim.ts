@@ -905,8 +905,9 @@ export function step(w: World, script?: InputScript): void {
     // so it stands on the thing every tick of the way and can walk and jump there.
     // One that begins right on top of a solid that sinks has not landed on it yet, so nothing
     // says it rides: it is taken to ride it from this tick, not left in the air to fall after it.
-    if (body && !body.ride && !body.grounded && w.gy > 0) for (const s of DRIFT.out) {
-      const q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
+    // By index: an iterator for each body in the air every tick is garbage wherever V8 does not take it away.
+    if (body && !body.ride && !body.grounded && w.gy > 0) for (let k = 0, drift = DRIFT.out; k < drift.length; k++) {
+      const s = drift[k], q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
       if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) body.ride = w.names[s]!;
     }
     if (body?.ride) {
