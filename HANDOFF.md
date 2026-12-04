@@ -17,7 +17,7 @@
 사용자 지시: #51 CI 확인, #50 병합·자동화 검증, README 수치, Lite 데모, 휴대폰, Godot 비교.
 
 - **한 것**: #50을 main(#51)과 합침. 갤러리 봇이 바뀐 파일 목록을 병합할 SHA에 고정해 읽고(`compare`), 기본 브랜치가 대상인 PR만 병합(`scripts/gallery.ts`). 한글 README 예제 수 35.
-- **확인하지 않은 것**: 포크에서 온 PR(다른 계정 필요). `main()`의 새 두 조건에는 시험이 없다(`tests/`는 Opus 몫).
+- **확인하지 않은 것**: 병합 뒤 진행도 페이지는 실사이트에서 확인. 그러나 `triage`·`gallery`는 **시작 실패**(시험 PR #52): GitHub가 2026-12-02부터 공개 저장소의 `pull_request_target`을 기본 차단한다. 허용하려면 저장소의 Actions 이벤트 정책이 필요(사용자 결정, https://gh.io/securely-using-pull_request_target). 그 전에는 갤러리 자동 병합이 안 된다. `main()`의 새 두 조건에는 시험이 없다(`tests/`는 Opus 몫). 포크 PR 미시험.
 - **남은 것(Opus)**: 위 시험, README 개수를 지키는 시험, Lite 데모 셋 다시 만들기.
 - 사용자 몫: 휴대폰 측정, Godot 비교 예산, H1~H3 화면 판정.
 
