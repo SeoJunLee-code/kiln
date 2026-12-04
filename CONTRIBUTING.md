@@ -87,6 +87,10 @@ Two small workflows help; neither runs your code.
 
 The first time you send a pull request from a fork, GitHub makes a maintainer approve CI's first run. That is a GitHub rule, not a judgement of your change. Where the project stands, and what outside people have done, is on the [progress page](https://seojunlee-code.github.io/kiln/progress/).
 
+### For the maintainer
+
+`node scripts/dashboard.ts` opens a page on your own computer (127.0.0.1 only, your `gh` login) that lists open pull requests, sorted by what needs you: approve a first-time fork's CI run, merge, or close. Merge asks for green CI unless you choose "merge anyway".
+
 ## How hard is an issue?
 
 | Label | Size | What you need to know |

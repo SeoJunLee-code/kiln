@@ -16,7 +16,7 @@
 
 사용자 지시: 평가는 외부 개발자가 쓰고 버그 내고 PR 보내고 게임을 공개하는지로. 설명은 PR 본문과 커밋.
 
-- **한 것**: `scripts/progress.ts`(PARITY·ROADMAP·갤러리·커뮤니티 수치로 정적 `/progress/` 페이지), `community.ts`(GitHub API로 외부 사람·PR·이슈·첫 사람 응답 중앙값), `gallery.ts`(`gallery/entries/*.json` 검증, 통과하면 봇이 병합), `triage.ts`(PR 라벨·메모), 워크플로 `triage`·`gallery`(AI 검토는 API 비용 때문에 뺐다), `pages.yml`에 매일 재빌드, `CODEOWNERS`, `gallery/README.md`, CONTRIBUTING·README 갱신. 시험은 Opus 서브에이전트가 `tests/{gallery,triage,progress}.test.ts`로.
+- **한 것**: `scripts/progress.ts`(PARITY·ROADMAP·갤러리·커뮤니티 수치로 정적 `/progress/` 페이지), `community.ts`(GitHub API로 외부 사람·PR·이슈·첫 사람 응답 중앙값), `gallery.ts`(`gallery/entries/*.json` 검증, 통과하면 봇이 병합), `triage.ts`(PR 라벨·메모), 워크플로 `triage`·`gallery`(AI 검토는 API 비용 때문에 뺐다), `pages.yml`에 매일 재빌드, `scripts/dashboard.ts`(내 컴퓨터에서만 도는 PR 관리 화면: 포크 CI 승인·병합·닫기), `CODEOWNERS`, `gallery/README.md`, CONTRIBUTING·README 갱신. 시험은 Opus 서브에이전트가 `tests/{gallery,triage,progress}.test.ts`로.
 - **확인한 것**: 진행도 페이지를 실제 파일과 실제 API로 만들어 화면으로 봤다(외부 0명이 정직한 출발점).
 - **확인하지 않은 것**: 워크플로는 GitHub에서 한 번도 돌지 않았다(포크 PR로 `gallery`·`triage` 시험 필요). 포크 PR 첫 실행 승인, "Allow auto-merge", 브랜치 보호는 저장소 설정이라 사용자 몫.
 - **남은 것(사용자)**: 저장소 설정(위), 홍보(나중에).
