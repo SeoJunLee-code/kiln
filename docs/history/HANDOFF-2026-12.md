@@ -12,6 +12,17 @@
 
 2026-12-04, 기여자 정리 세션(Opus)이: 앞 세션의 요약 절 "멈춘 셋 마침, 예산, PR #37 병합"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
+2026-12-04, 같은 날 다음 세션이 `HANDOFF.md`에서 원문 그대로 옮김:
+
+## 2026-12-04 클라우드 세션 요약(Opus): 기여자가 길을 잃지 않게: 점수판·로드맵·기여 안내·KilnBench
+
+사용자 지시: 기능 추가가 아니라 외부 기여자용 정리. 설명은 PR 본문과 커밋.
+
+- **한 것**: 코드의 `'ultra'` 제거(`--edition`은 lite·standard). `docs/PARITY.md` 재검증·재집계: 62행(전부 23, 일부 25, works 7, none 6). Ultra 5행 중 후처리·프로파일러는 Standard로, Nanite·Lumen·스트리밍은 집계 밖 "Left with Ultra" 표로. `tests/parity.test.ts`가 행이 대는 시험 파일·예제·기준 이미지·링크의 존재와 gated 행의 검사 칸을 본다. `ROADMAP.md`(Now/Next/Later, 완료 조건, Engineering Challenges), `CONTRIBUTING.md`, 이슈 양식 넷과 PR 양식, README 영·한, `EDITIONS.md`·`STATE.md` 동기화. `scripts/solveall.ts`와 `tests/solveall.test.ts`(예제 34개 모두 solve). KilnBench v0.1(`bench/KILNBENCH.md`, `bench/kilnbench.ts`, `tests/kilnbench.test.ts`). Good first issue 11개 등록(#39~#49), 라벨 `kilnbench`·`test result`·`engineering challenge` 만듦.
+- **확인한 것**: 이 컨테이너는 root라 Chrome에 `--no-sandbox`가 필요하다: `CI=1` 없이 돌리면 브라우저 시험이 실패하고 `tests/chromeload.test.ts`가 멈춘다(#39, 시험이 끝나지 않는 것은 #40). `CI=1`로 `npm test` 전부 통과.
+- **확인하지 않은 것**: 행 재검증은 시험 이름과 내용을 읽은 것이다(행마다 시험을 일부러 깨 보지는 않았다). KilnBench 시간은 공유 컨테이너 한 번이라 crowd가 두 배 가까이 흔들린다.
+- **남은 것(사용자)**: H1~H3 화면 판정. Lite 데모 셋 읽기(라이선스, 쓰는 행)는 아무 모델이나 할 수 있다(`ROADMAP.md` Now).
+
 ## 2026-12-03 클라우드 세션 요약(Opus, 이어받음): 멈춘 셋 마침, 예산, PR #37 병합
 
 앞 세션(전문은 `docs/history/HANDOFF-2026-12.md` 맨 앞)이 Fable 한도로 멈춘 sim·solve·render를 이어받아 끝냈다. 경로가 정해진 파일은 전부 Opus 몫(사용자, 12-03). 설명은 커밋 본문, 잰 값은 `docs/BORROW.ko.md` 4·27행과 `docs/EDITIONS.md` 끝.

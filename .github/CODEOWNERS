@@ -1,0 +1,5 @@
+# Everything is read by the maintainer, except the gallery: entries there are checked and merged
+# by the bot (.github/workflows/gallery.yml), so no owner is asked to review them. The last
+# matching line wins; a line with no owner removes the owner for that path.
+*                  @SeoJunLee-code
+/gallery/entries/

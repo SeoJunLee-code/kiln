@@ -1,0 +1,32 @@
+name: triage
+
+# Labels a pull request by the folders it touches and leaves one note on what is missing.
+# It runs on `pull_request_target` so it can write to pull requests from forks, which means it
+# has a write token: it must NEVER check out, install or run the pull request's code. The
+# checkout below is the base branch (the default for this event), and scripts/triage.ts reads
+# the pull request through the API only. Do not add `ref:` to the checkout.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: triage-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/triage.ts --pr ${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}

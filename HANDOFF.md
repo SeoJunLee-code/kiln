@@ -12,14 +12,14 @@
 
 (비어 있음)
 
-## 2026-12-04 클라우드 세션 요약(Opus): 기여자가 길을 잃지 않게: 점수판·로드맵·기여 안내·KilnBench
+## 2026-12-04 클라우드 세션 요약(Sonnet): 외부 사람을 보고 막히지 않게: 진행도 페이지·봇 셋
 
-사용자 지시: 기능 추가가 아니라 외부 기여자용 정리. 설명은 PR 본문과 커밋.
+사용자 지시: 평가는 외부 개발자가 쓰고 버그 내고 PR 보내고 게임을 공개하는지로. 설명은 PR 본문과 커밋.
 
-- **한 것**: 코드의 `'ultra'` 제거(`--edition`은 lite·standard). `docs/PARITY.md` 재검증·재집계: 62행(전부 23, 일부 25, works 7, none 6). Ultra 5행 중 후처리·프로파일러는 Standard로, Nanite·Lumen·스트리밍은 집계 밖 "Left with Ultra" 표로. `tests/parity.test.ts`가 행이 대는 시험 파일·예제·기준 이미지·링크의 존재와 gated 행의 검사 칸을 본다. `ROADMAP.md`(Now/Next/Later, 완료 조건, Engineering Challenges), `CONTRIBUTING.md`, 이슈 양식 넷과 PR 양식, README 영·한, `EDITIONS.md`·`STATE.md` 동기화. `scripts/solveall.ts`와 `tests/solveall.test.ts`(예제 34개 모두 solve). KilnBench v0.1(`bench/KILNBENCH.md`, `bench/kilnbench.ts`, `tests/kilnbench.test.ts`). Good first issue 11개 등록(#39~#49), 라벨 `kilnbench`·`test result`·`engineering challenge` 만듦.
-- **확인한 것**: 이 컨테이너는 root라 Chrome에 `--no-sandbox`가 필요하다: `CI=1` 없이 돌리면 브라우저 시험이 실패하고 `tests/chromeload.test.ts`가 멈춘다(#39, 시험이 끝나지 않는 것은 #40). `CI=1`로 `npm test` 전부 통과.
-- **확인하지 않은 것**: 행 재검증은 시험 이름과 내용을 읽은 것이다(행마다 시험을 일부러 깨 보지는 않았다). KilnBench 시간은 공유 컨테이너 한 번이라 crowd가 두 배 가까이 흔들린다.
-- **남은 것(사용자)**: H1~H3 화면 판정. Lite 데모 셋 읽기(라이선스, 쓰는 행)는 아무 모델이나 할 수 있다(`ROADMAP.md` Now).
+- **한 것**: `scripts/progress.ts`(PARITY·ROADMAP·갤러리·커뮤니티 수치로 정적 `/progress/` 페이지), `community.ts`(GitHub API로 외부 사람·PR·이슈·첫 사람 응답 중앙값), `gallery.ts`(`gallery/entries/*.json` 검증, 통과하면 봇이 병합), `triage.ts`(PR 라벨·메모), `aireview.ts`(라벨 `ai-review`일 때만, `ANTHROPIC_API_KEY` 비밀값이 있을 때만). 워크플로 `triage`·`gallery`·`aireview`, `pages.yml`에 매일 재빌드, `CODEOWNERS`, `gallery/README.md`, CONTRIBUTING·README 갱신. 시험은 Opus 서브에이전트가 `tests/{gallery,triage,progress}.test.ts`로.
+- **확인한 것**: 진행도 페이지를 실제 파일과 실제 API로 만들어 화면으로 봤다(외부 0명이 정직한 출발점).
+- **확인하지 않은 것**: 워크플로는 GitHub에서 한 번도 돌지 않았다(포크 PR로 `gallery`·`triage` 시험 필요). 포크 PR 첫 실행 승인, "Allow auto-merge", 브랜치 보호는 저장소 설정이라 사용자 몫.
+- **남은 것(사용자)**: 저장소 설정(위), `ANTHROPIC_API_KEY` 비밀값을 넣을지 결정, 홍보(나중에).
 
 ## 다음 일
 
