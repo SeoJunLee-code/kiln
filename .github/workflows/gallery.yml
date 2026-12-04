@@ -1,0 +1,36 @@
+name: gallery
+
+# Merges a pull request on its own only when it is nothing but gallery entries that pass
+# `node scripts/gallery.ts` (plain text, one https link, the author's own GitHub account).
+# Anything else is left for a maintainer. Like triage.yml this runs on `pull_request_target`
+# with a write token, so it never checks out the pull request's code: it reads the entry files
+# through the API and checks them with the script from the base branch. Do not add `ref:`.
+# A merge made with the workflow's token does not start other workflows; the daily rebuild in
+# pages.yml puts the new game on the site.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'gallery/**'
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: gallery-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/gallery.ts --pr ${{ github.event.pull_request.number }} --merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}

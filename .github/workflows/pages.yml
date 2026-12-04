@@ -5,9 +5,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Rebuilt every day so the outside numbers and new gallery games show up without a push.
+  schedule:
+    - cron: '17 3 * * *'
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
   pages: write
   id-token: write
 
@@ -29,6 +34,15 @@ jobs:
       # The optional physics backend: one pinned package, used by the rigid-body example.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       - run: node src/cli.ts build examples/arena3d.kiln --out site --panel
+      # The progress page: scoreboard, roadmap, gallery and the numbers about people from outside.
+      # Static, no server. If the API cannot be read the page says so and still builds.
+      - name: Progress page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node scripts/community.ts --out community.json
+          node scripts/progress.ts --community community.json --out site/progress/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

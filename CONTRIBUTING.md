@@ -78,6 +78,19 @@ Tests live in `tests/` and use Node's built-in runner. A behaviour change needs 
 - This repository is public: no personal data, absolute paths, keys or tokens in commits, results or logs.
 - Changes made with an AI agent are welcome under the same rules. You are responsible for what you submit; say in the description if an agent wrote it. (`CLAUDE.md` is for agents working on the engine; `kiln new` writes an `AGENTS.md` into a game folder for agents making a game.)
 
+## What the bots do
+
+Two small workflows help; neither runs your code.
+
+- **triage** labels your pull request by the folders it touches (`area/...`), and leaves one note if the template is empty, the engine changed without a test, or files that run in CI or at install time changed (`needs-maintainer`: read line by line, so slower).
+- **gallery** merges a pull request on its own when it only adds your game to `gallery/entries/` and passes `node scripts/gallery.ts --check`. See [`gallery/README.md`](gallery/README.md).
+
+The first time you send a pull request from a fork, GitHub makes a maintainer approve CI's first run. That is a GitHub rule, not a judgement of your change. Where the project stands, and what outside people have done, is on the [progress page](https://seojunlee-code.github.io/kiln/progress/).
+
+### For the maintainer
+
+`node scripts/dashboard.ts` opens a page on your own computer (127.0.0.1 only, your `gh` login) that lists open pull requests, sorted by what needs you: approve a first-time fork's CI run, merge, or close. Merge asks for green CI unless you choose "merge anyway".
+
 ## How hard is an issue?
 
 | Label | Size | What you need to know |

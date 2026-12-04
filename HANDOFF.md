@@ -12,15 +12,15 @@
 
 (비어 있음)
 
-## 2026-12-04 클라우드 세션 요약(Opus): 열린 PR 병합, 남은 것 전부, BORROW 46~49, diamond3d (PR #51)
+## 2026-12-04 로컬 세션 요약(Sonnet): #50 병합, 갤러리 봇 빈틈, README 개수
 
-사용자 지시: 전부 병합, 할 일 전부, Fable 몫도 Opus가. 설명은 커밋 본문, 잰 값은 `docs/BORROW.ko.md` 46~49행과 `docs/EDITIONS.md` 끝.
+사용자 지시: #51 CI 확인, #50 병합·자동화 검증, README 수치, Lite 데모, 휴대폰, Godot 비교.
 
-- **한 것**: #33·#34·#37 병합 뒤 main(#38)과 합침. 색인은 스텝이 움직이는 것만 다시 본다·캐시 검사 모드(BORROW 47)·사원수 sqrt(49)(3401279). `quat`·다른 축으로 돈 이동체 대 공·다각형·돌린 solid 3D 스윕(be9efcf), 예제 `diamond3d`(141af8a). solve가 새 이름 버튼을 누름(9041bfc). `synctest`(48, 338ca8c)와 K164 캐시 검사(4da6a02). 3D 같은 그림 건너뛰기·WebGL2 인스턴스(46, f7688d5). 바이트 2D 79,998, 3D 120,454(예산 안). `statics` 할당이 가끔 6.5KB/틱이던 것(공중의 몸마다 `for...of`, main도 3,000틱에서): 인덱스 반복으로(0bd0e12).
-- **확인한 것**: `npm test` 통과(V 흔들림 todo 하나), `hashes.ts --check`, `images.ts` 실패 0, `probe.check`를 켠 전체 시험에서 낡은 캐시 0.
-- **확인하지 않은 것**: 실제 GPU·144Hz 화면(소프트웨어 렌더링의 호출 수만), `diamond3d`와 새 시험 값의 macOS·Windows 해시(이 PR의 CI가 처음).
-- **남은 것**: `ROADMAP.md` Now의 "Lite 데모 셋 읽기"는 이 세션에서 `godot-demo-projects`를 붙이는 것이 거부돼 못 했다(아무 모델이나, 저장소 접근만 있으면). 돌리지 않은 원·다각형 이동체 대 `quat` solid(감싸는 상자), V 흔들림 todo(`tests/shapes.test.ts`). Good first issue #39~#49는 외부 기여자 몫으로 둠.
-- 사용자 몫: H1~H3 화면 판정, 봉인 S1·S2·S4의 Godot 쪽.
+- **한 것**: #50을 main(#51)과 합침. 갤러리 봇이 바뀐 파일 목록을 병합할 SHA에 고정해 읽고(`compare`), 기본 브랜치가 대상인 PR만 병합(`scripts/gallery.ts`). 한글 README 예제 수 35.
+- **확인하지 않은 것**: 포크에서 온 PR(다른 계정 필요). `main()`의 새 두 조건에는 시험이 없다(`tests/`는 Opus 몫).
+- **남은 것(Opus)**: 위 시험, README 개수를 지키는 시험, Lite 데모 셋 다시 만들기.
+- 사용자 몫: 휴대폰 측정, Godot 비교 예산, H1~H3 화면 판정.
+
 
 ## 다음 일
 
