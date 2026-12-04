@@ -12,7 +12,7 @@
 
 (비어 있음)
 
-## 2026-12-04 클라우드 세션 요약(Opus): 열린 PR 병합, 남은 것 전부, BORROW 46~49, diamond3d (PR_THIS)
+## 2026-12-04 클라우드 세션 요약(Opus): 열린 PR 병합, 남은 것 전부, BORROW 46~49, diamond3d (PR #51)
 
 사용자 지시: 전부 병합, 할 일 전부, Fable 몫도 Opus가. 설명은 커밋 본문, 잰 값은 `docs/BORROW.ko.md` 46~49행과 `docs/EDITIONS.md` 끝.
 
