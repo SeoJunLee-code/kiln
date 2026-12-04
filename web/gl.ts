@@ -9,23 +9,28 @@ export { parseObj } from './mesh.ts';
 export type { Box3, Renderer3 } from './mesh.ts';
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
-//   `vec3 n = a_normal / u_size;`: Meshes live in a unit cube that is stretched to the box, so normals are un-stretched.
+//   `a_off`, `a_size`, `a_color`: each box's place, size and color, one set an instance.
+//   `vec3 n = a_normal / a_size;`: Meshes live in a unit cube that is stretched to the box, so normals are un-stretched.
+//   `flat`: the color is the box's own, not blended across a triangle.
 const VS = `#version 300 es
 in vec3 a_pos;
 in vec3 a_normal;
+in vec3 a_off;
+in vec3 a_size;
+in vec3 a_color;
 uniform mat4 u_vp;
 uniform mat4 u_light;
-uniform vec3 u_off;
-uniform vec3 u_size;
 out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_shadow;
+flat out vec3 v_color;
 void main() {
-  vec3 w = a_pos * u_size + u_off;
+  vec3 w = a_pos * a_size + a_off;
   v_world = vec3(w.x, -w.y, w.z);
-  vec3 n = a_normal / u_size;
+  vec3 n = a_normal / a_size;
   v_normal = vec3(n.x, -n.y, n.z);
   v_shadow = u_light * vec4(v_world, 1.0);
+  v_color = a_color;
   gl_Position = u_vp * vec4(v_world, 1.0);
 }`;
 
@@ -37,7 +42,7 @@ precision mediump sampler2DShadow;
 in vec3 v_normal;
 in vec3 v_world;
 in vec4 v_shadow;
-uniform vec3 u_color;
+flat in vec3 v_color;
 uniform vec4 u_eye;
 uniform vec3 u_sun;
 uniform vec4 u_sky;
@@ -57,7 +62,7 @@ void main() {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || s.z > 1.0) lit = 1.0;
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
-  vec3 c = u_color * (0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
+  vec3 c = v_color * (0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
   float fog = clamp(distance(v_world, u_eye.xyz) / u_eye.w, 0.0, 0.6);
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
@@ -80,8 +85,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.attachShader(prog, s);
     }
     // Both programs share one vertex layout.
-    gl.bindAttribLocation(prog, 0, 'a_pos');
-    gl.bindAttribLocation(prog, 1, 'a_normal');
+    ['a_pos', 'a_normal', 'a_off', 'a_size', 'a_color'].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`link: ${gl.getProgramInfoLog(prog)}`);
     return prog;
@@ -98,6 +102,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    // A box's place, size and color, one each an instance (where in the buffer: see `pass`).
+    for (let k = 2; k < 5; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); }
     return { vao, count: data.length / 6 };
   };
   const box = upload(cube());
@@ -121,42 +127,73 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
   const at = (prog: WebGLProgram, name: string): WebGLUniformLocation | null => gl.getUniformLocation(prog, name);
-  // The depth program has no u_color: its place is null there, and a value set at null is dropped.
-  const boxesPass = (prog: WebGLProgram, boxes: Box3[]): void => {
-    const uOff = at(prog, 'u_off'), uSize = at(prog, 'u_size'), uColor = at(prog, 'u_color');
-    for (const b of boxes) {
-      gl.uniform3fv(uOff, b.p);
-      gl.uniform3fv(uSize, b.s);
-      gl.uniform3fv(uColor, b.color);
-      const m = (b.mesh && meshes.get(b.mesh)) || box;
-      gl.bindVertexArray(m.vao);
-      gl.drawArrays(gl.TRIANGLES, 0, m.count);
-    }
-  };
-
   // A frame's boxes in view, and those the sun's box holds (out of view a box can still throw a
   // shadow into it); what is in neither is not drawn. Both lists are used again every frame.
   const shown: Box3[] = [], cast: Box3[] = [];
-  /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };/*/play*/
+  // Each box's place, size and color, nine numbers, go into one buffer: those the sun's box holds,
+  // then those in view. A run is boxes in a row that ask for the same mesh, drawn in one call
+  // (its mesh, its first box in the buffer, how many); the runs from `split` on are the view's.
+  // They stand as they are in the buffer while the boxes do and what the camera and the sun take
+  // in does (`fresh`; the two matrices they were made for are in `made`): then nothing is sent.
+  const instances = gl.createBuffer(), runs: [Mesh, number, number][] = [], made = new Float32Array(32);
+  let data = new Float32Array(256 * 9), n = 0, split = 0, fresh = false;
+  /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
+  let all: boolean | undefined;/*/play*/
+  const list = (boxes: Box3[]): void => {
+    const from = runs.length;
+    for (const b of boxes) {
+      const m = (b.mesh && meshes.get(b.mesh)) || box, last = runs[runs.length - 1];
+      if (runs.length > from && last[0] === m) last[2]++; else runs.push([m, n, 1]);
+      for (let k = 0; k < 3; k++) { data[n * 9 + k] = b.p[k]; data[n * 9 + 3 + k] = b.s[k]; data[n * 9 + 6 + k] = b.color[k]; }
+      n++;
+    }
+  };
+  // Boxes are drawn in the order they come, as one call per box would draw them.
+  const pass = (from: number, to: number): void => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    for (let i = from; i < to; i++) {
+      const [m, first, count] = runs[i];
+      gl.bindVertexArray(m.vao);
+      for (let k = 0; k < 3; k++) gl.vertexAttribPointer(2 + k, 3, gl.FLOAT, false, 36, first * 36 + k * 12);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, count);
+    }
+  };
 
   return {
     name: 'webgl2',
     /*play*/stats,/*/play*/
     addMesh(name, obj) {
-      const data = parseObj(obj);
-      if (data.length) meshes.set(name, upload(data));
+      const mesh = parseObj(obj);
+      if (mesh.length) meshes.set(name, upload(mesh));
+      fresh = false;
     },
-    draw(boxes, eye, target, fovDeg, _, sky) {
+    draw(boxes, eye, target, fovDeg, _, sky, same) {
       /*play*/const began = performance.now();
-      stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
+      stats.bytes = 0;/*/play*/
       const [w, h] = fit(canvas), [e, sun, lightVp, vp] = frameOf(eye, target, fovDeg, w / h);
-      const view = planes(vp), lit = planes(lightVp);
-      shown.length = cast.length = 0;
-      for (const b of boxes) {
-        const v = /*play*/stats.all || /*/play*/seen(view, b), s = /*play*/stats.all || /*/play*/seen(lit, b);
-        if (v) shown.push(b);
-        if (s) cast.push(b);
-        /*play*/if (v) stats.drawn++; else if (s) stats.shadow++; else stats.culled++;/*/play*/
+      if (!same || !fresh || /*play*/all !== stats.all || /*/play*/vp.some((x, i) => x !== made[i]) || lightVp.some((x, i) => x !== made[16 + i])) {
+        fresh = true;
+        made.set(vp);
+        made.set(lightVp, 16);
+        /*play*/all = stats.all;
+        stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
+        const view = planes(vp), lit = planes(lightVp);
+        shown.length = cast.length = 0;
+        for (const b of boxes) {
+          const v = /*play*/stats.all || /*/play*/seen(view, b), s = /*play*/stats.all || /*/play*/seen(lit, b);
+          if (v) shown.push(b);
+          if (s) cast.push(b);
+          /*play*/if (v) stats.drawn++; else if (s) stats.shadow++; else stats.culled++;/*/play*/
+        }
+        const total = shown.length + cast.length;
+        if (total * 9 > data.length) data = new Float32Array(Math.max(total, data.length / 9 * 2) * 9);
+        runs.length = n = 0;
+        list(cast);
+        split = runs.length;
+        list(shown);
+        gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+        if (n) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, n * 9);
+        /*play*/stats.bytes = n * 36;/*/play*/
       }
       gl.enable(gl.DEPTH_TEST);
 
@@ -165,7 +202,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(depth);
       gl.uniformMatrix4fv(at(depth, 'u_vp'), false, lightVp);
-      boxesPass(depth, cast);
+      pass(0, split);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
@@ -180,7 +217,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);
-      boxesPass(main, shown);
+      pass(split, runs.length);
       /*play*/stats.cpu = performance.now() - began;/*/play*/
     },
   };
