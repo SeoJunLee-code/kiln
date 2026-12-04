@@ -18,7 +18,7 @@ import type { Snapshot } from './net.ts';
 import { run } from './run.ts';
 import type { Mods } from './run.ts';
 import { parseScene, serialize } from './scene.ts';
-import { step } from './sim.ts';
+import { probe, step } from './sim.ts';
 import type { InputScript } from './sim.ts';
 import type { GameEvent, World } from './world.ts';
 
@@ -95,6 +95,9 @@ export async function synctest(o: SyncOptions): Promise<{ lines: string[]; code:
   };
   const HIDDEN = 'state outside the world: a variable in a script (keep what matters in components) or a part of the engine save/restore in src/net.ts leaves out';
   let again = 0, load: string | undefined, n = 0;
+  // The cache check (BORROW 47) is on all the while: what a tick keeps from the last is held against
+  // the same worked out afresh, and the first difference is an error with its tick.
+  probe.check = true;
   try {
     for (; n < o.ticks && load === undefined; n++) {
       const t = w.tick;
@@ -128,7 +131,11 @@ export async function synctest(o: SyncOptions): Promise<{ lines: string[]; code:
       states.delete(t + 1 - o.rewind);
       heard.delete(t + 1 - o.rewind);
     }
-  } finally { freeLink(w); }
+  } catch (e) {
+    const m = /^cache check failed at tick (\d+): (.*)$/s.exec((e as Error).message);
+    if (!m) throw e;
+    return { lines: [`synctest ${name}: tick ${m[1]} of a run from tick ${start}, ${from}`, `E K164 a cache the engine keeps from tick to tick is wrong at tick ${m[1]}: ${m[2]} (hint: in the engine: whoever changes a component map or moves a thing from outside a step raises world.version; see src/sim.ts probe.check)`, `fail synctest tick=${m[1]}`], code: 1 };
+  } finally { probe.check = false; freeLink(w); }
   const end = w.tick, last = states.get(end)!;
   // The same input once more, saving nothing: saving must not change the game.
   const plain = run(o.text, { input: o.input, inputFile: o.inputFile, file: o.file, ticks: n, mods: await o.mods() });

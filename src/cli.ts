@@ -36,7 +36,8 @@ const HELP = `kiln <command> [scene] [options]
                          tick, and after each go back --rewind N ticks (default 4, at most 30) and run
                          them again; each tick run again must give the same state and events, and a run
                          without saving the same end. Says the first tick that differs and what differs
-                         (state a save leaves out, as a script variable); --ticks N as for profile
+                         (state a save leaves out, as a script variable); --ticks N as for profile.
+                         The engine's caches are checked against the same worked out afresh (K164)
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
                          "edits":[{"path","old","new"}], "watch", "at", "events", "test", "solve"} (what an agent sends over MCP)
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through

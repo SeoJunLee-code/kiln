@@ -135,6 +135,24 @@ expect count hit >= 2 at 120
   assert.match((await command('test', { file: game({ 'g.kiln': scene }) })).text, /^ok /m);
 });
 
+test('synctest: a cache the engine keeps that is wrong is said with its tick (K164, the cache check)', async () => {
+  // A script that takes a component off by writing to its map, as only engine code should and then
+  // raising world.version: the answer `find` keeps for that question is left as it was.
+  const file = game({
+    'g.kiln': ROOM.replace('world hz=60 gravity=0,0\n', 'world hz=60 gravity=0,0\nuse ./sly.ts\n'),
+    'g.input': RIGHT,
+    'sly.ts': "export default (k) => {\n  k.system((w) => { if (w.tick === 12) w.comps.get('ctrl').delete(w.ids.get('hero')); });\n};\n",
+  });
+  const r = await command('synctest', { file, ticks: 30 });
+  assert.equal(r.code, 1, r.text);
+  const lines = r.text.trimEnd().split('\n');
+  assert.match(lines[1], /^E K164 a cache the engine keeps from tick to tick is wrong at tick 13: find\(ctrl vel\) keeps 1 entities, the world has 0/);
+  assert.equal(lines.at(-1), 'fail synctest tick=13');
+  // It is off again once synctest is done: a run that goes on is not checked.
+  const { probe } = await import('../src/sim.ts');
+  assert.equal(probe.check, false);
+});
+
 test('synctest: what it is given wrong is said', async () => {
   const file = game({ 'g.kiln': ROOM });
   for (const rewind of [0, 31, 1.5]) assert.match((await command('synctest', { file, rewind })).text, /^E K002 rewind must be a whole number from 1 to 30$/m);
