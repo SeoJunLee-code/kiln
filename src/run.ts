@@ -1,6 +1,7 @@
 import { ONE, fmtFx } from './fx.ts';
 import { evalTick, finish, lastTick, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
+import { freeLink } from './physics.ts';
 import { KilnFail, kept, parseScene, suggest, take } from './scene.ts';
 import type { Diag, RawExpect, Scene } from './scene.ts';
 import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
@@ -69,14 +70,26 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const script = own && parseInput(own.input, opts.inputFile);
   // A tap on something that is not a button would do nothing, silently. Where a script runs, one
-  // the scene begins with may be made a button later, so only a name that is nothing is wrong there.
+  // the scene begins with may be made a button later, and a script may make one under a new name
+  // (names are made the same way on every run): such a tap is checked at its tick, by whether a
+  // button of that name answered it. Without a script, before the run.
   const scripted = world.pre.length + world.post.length > 0;
-  for (const [action] of [...script?.values() ?? []].flat()) {
+  const tapLine = (tick: number, name: string): number => own!.input.split(/\r?\n/).findIndex((l) => {
+    const t = l.replace(/#.*$/, '').trim().split(/\s+/);
+    return +t[0] === tick && t[1] === name && t[2] === 'tap';
+  }) + 1;
+  const notButton = (tick: number, name: string, then?: number): KilnFail => {
+    if (world.physics) freeLink(world);
+    const buttons = world.query('button').map((id) => world.names[id]!), at = then === undefined ? '' : ` at tick ${then}`;
+    return new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: tapLine(tick, name), msg: `input taps '${name}'${at}, which is not an entity with 'button'${at && ' then'}`, hint: suggest(name, buttons) ?? (buttons.length ? `buttons: ${buttons.join(' ')}` : `the scene has no button${at}`) }]);
+  };
+  const later = new Map<number, string[]>();
+  for (const [tick, actions] of script ?? []) for (const [action] of actions) {
     const name = action[3] === ':' ? action.slice(4) : '', ids = name ? world.match(name) : [];
-    if (name && (scripted ? !ids.length : ids.every((id) => !world.has(id, 'button')))) {
-      const buttons = world.query('button').map((id) => world.names[id]!);
-      throw new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: 0, msg: `input taps '${name}', which is not an entity with 'button'`, hint: suggest(name, buttons) ?? (buttons.length ? `buttons: ${buttons.join(' ')}` : 'the scene has no button') }]);
-    }
+    if (!name || (scripted ? ids.length : ids.some((id) => world.has(id, 'button')))) continue;
+    if (!scripted) throw notButton(tick, name);
+    if (!later.has(tick)) later.set(tick, []);
+    later.get(tick)!.push(name);
   }
   const end = world.tick + (opts.ticks ?? Math.max(lastTick(expects) - world.tick, 0));
   evalTick(world, expects);
@@ -84,8 +97,14 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   opts.onTick?.(hash(world));
   let load: string | undefined;
   while (world.tick < end && load === undefined) {
-    const heard = world.events.length;
+    const heard = world.events.length, tick = world.tick;
     step(world, script);
+    // A button answers a tap with its event, named after it, at the tick the step ends on.
+    for (const name of later.get(tick) ?? []) {
+      let heardIt = false;
+      for (let i = heard; i < world.events.length && !heardIt; i++) heardIt = world.events[i].tick === world.tick && world.events[i].a === name;
+      if (!heardIt) throw notButton(tick, name, tick);
+    }
     evalTick(world, expects);
     opts.each?.(world);
     opts.onTick?.(hash(world));

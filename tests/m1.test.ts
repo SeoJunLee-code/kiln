@@ -673,7 +673,7 @@ test('ui: a tap or its key presses a button, as recorded input that replays', as
   assert.notEqual(at('5 once tap\n').hash, at('').hash);
 
   // A tap on what is not a button is an error, not silence.
-  assert.throws(() => at('5 og tap\n'), /E K201 input:0 input taps 'og', which is not an entity with 'button' \(hint: did you mean 'go'\?\)/);
+  assert.throws(() => at('5 og tap\n'), /E K201 input:1 input taps 'og', which is not an entity with 'button' \(hint: did you mean 'go'\?\)/);
   assert.throws(() => at('5 gate tap\n'), /K201 .*'gate'.*\(hint: buttons: go once\)/);
   assert.throws(() => at('5 go tapp\n'), /K200/);
 

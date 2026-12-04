@@ -254,13 +254,14 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   // A button no key presses is tapped (`TICK NAME tap`), when the scene has anything that could
   // answer: an action of its own, a line or a goal that waits for its event, or a script. One
   // that does nothing is left alone. Only a script makes a button later (a reset brings back what
-  // the scene began with), so with one the buttons are looked for in each world the search reaches.
+  // the scene began with), so with one the buttons are looked for in each world the search reaches,
+  // under whatever name the script gave them: a run makes the same names every time, and `test`
+  // checks such a tap at its tick. (Not a name an input line cannot hold: one with a space or `#`.)
   const waited = new Set([...parsed.filter((e) => e.kind === 'event' || e.kind === 'count').map((e) => e.a), ...world.query('when').map((id) => world.get(id, 'when')!.event as string), ...world.query('tally').map((id) => world.get(id, 'tally')!.event as string)]);
   const scripted = world.pre.length + world.post.length > 0;
   const tappable = (w: World, id: number): boolean => {
-    // (Made by a script under a name the scene did not begin with, it is not one an input can tap.)
     const b = w.get(id, 'button');
-    return !!b && world.ids.has(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted);
+    return !!b && /^[^\s#]+$/.test(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted);
   };
   const tapped = world.query('button').filter((id) => tappable(world, id)), taps = tapped.length > 0 || scripted;
   const isTap = (k: string): boolean => k[3] === ':';
