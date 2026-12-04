@@ -1,5 +1,5 @@
 // Small helpers over the `gh` CLI for the scripts that run in GitHub Actions (triage, gallery,
-// aireview, community). They read pull requests through the API only: nothing here checks out,
+// community). They read pull requests through the API only: nothing here checks out,
 // installs or runs code from a pull request. Text from a pull request is data: it is compared
 // and counted, never put in a command line or run.
 import { execFileSync } from 'node:child_process';

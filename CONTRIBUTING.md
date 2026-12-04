@@ -80,11 +80,10 @@ Tests live in `tests/` and use Node's built-in runner. A behaviour change needs 
 
 ## What the bots do
 
-Three small workflows help; none runs your code.
+Two small workflows help; neither runs your code.
 
 - **triage** labels your pull request by the folders it touches (`area/...`), and leaves one note if the template is empty, the engine changed without a test, or files that run in CI or at install time changed (`needs-maintainer`: read line by line, so slower).
 - **gallery** merges a pull request on its own when it only adds your game to `gallery/entries/` and passes `node scripts/gallery.ts --check`. See [`gallery/README.md`](gallery/README.md).
-- **ai-review** runs only when a maintainer adds the label `ai-review`: an advisory comment by a model. A person decides.
 
 The first time you send a pull request from a fork, GitHub makes a maintainer approve CI's first run. That is a GitHub rule, not a judgement of your change. Where the project stands, and what outside people have done, is on the [progress page](https://seojunlee-code.github.io/kiln/progress/).
 
