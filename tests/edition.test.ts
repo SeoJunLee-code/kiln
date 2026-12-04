@@ -179,6 +179,8 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // PR #37 (2026-12-03: the index across ticks, the trigger grid, turned movers and sweeps, culling and
 // drawing between ticks, the right stick): 79,325 (2D, gzip 27,771), 118,279 (3D, gzip 41,940), 82,830
 // (2D with particles, gzip 29,487). Raised to what was measured; docs/EDITIONS.md says where it went.
+// 2026-12-04 (the index looks only at what a step moves, BORROW 46 to 49): 79,998 (2D, gzip 27,976),
+// 120,454 (3D, gzip 42,737), 83,503 (2D with particles, gzip 29,692). The budgets stay.
 const BUDGET = { lite2d: 85_000, lite3d: 122_000, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
