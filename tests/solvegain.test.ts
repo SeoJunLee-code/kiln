@@ -41,6 +41,32 @@ test('solve: a button a script makes later is tapped once it is one, and the inp
   assert.equal((await command('test', { file: fixture('tap-late.kiln'), input })).code, 0, 'the answer passes test');
 });
 
+test('solve: a button a script makes under a name the scene does not begin with is tapped by that name, and test replays it', async () => {
+  // Before, a name the scene did not begin with was not one an input could tap: the search gave up after 24,685 states.
+  const made = await command('solve', { file: fixture('tap-new.kiln') });
+  assert.equal(made.code, 0, made.text);
+  assert.match(made.text, /^(3[0-9]|[4-9]\d|1\d\d) gong tap$/m, 'tapped at tick 30 or after, once the script has made it');
+  assert.match(made.text, /states=922\b/);
+  const input = made.text.trimEnd().split('\n').slice(0, -1).join('\n') + '\n';
+  const replay = await command('test', { file: fixture('tap-new.kiln'), input });
+  assert.equal(replay.code, 0, replay.text);
+  // The same answer in one thread and in three (the script is loaded again in each worker).
+  for (const threads of [1, 3]) {
+    const t = await command('solve', { file: fixture('tap-new.kiln'), threads });
+    assert.equal(t.text.trimEnd().split('\n').slice(0, -1).join('\n') + '\n', input, `${threads} threads`);
+  }
+});
+
+test('test: with a script, a tap of a name the scene does not begin with is checked at its tick (K201)', async () => {
+  const at = async (input: string) => (await command('test', { file: fixture('tap-new.kiln'), input })).text;
+  // Before tick 30 there is no gong yet; a name nothing ever has is never one.
+  assert.match(await at('\n10 gong tap\n'), /^E K201 input:2 input taps 'gong' at tick 10, which is not an entity with 'button' then \(hint: the scene has no button at tick 10\)$/m);
+  assert.match(await at('40 gongg tap\n'), /^E K201 input:1 input taps 'gongg' at tick 40, which is not an entity with 'button' then \(hint: did you mean 'gong'\?\)$/m);
+  assert.match(await at('40 gong tap\n'), /^ok /m);
+  // An expect of the input's own keeps its line: the tap's line is the line in the file.
+  assert.match(await at('expect event rung by 9\n5 bell tap\n'), /K201 input:2 .*'bell' at tick 5/);
+});
+
 test('solve: goals that come by themselves are not pulled towards, and steep slopes are walked up from their foot', () => {
   // turnstile: a bolt that flies and a puck that is swept in are goals no key brings nearer; ranked as if they were
   // the search ran out of 200,000 states.

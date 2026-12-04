@@ -208,7 +208,7 @@ A click or tap on a button's box emits its event and does its action; key=a lets
 key (Z, Space, a pad's A) press it too. A button with pos instead of pin is in the world.
 A press is input, so it is recorded and replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
-solve taps the buttons there at the start, not ones spawned later. Check the picture with look.
+solve taps buttons too, also ones a script spawns later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
 unpinned labels and buttons are not drawn there.`,
   },
