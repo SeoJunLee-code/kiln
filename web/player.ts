@@ -279,7 +279,8 @@ try {
 
   // `along`: for a frame between ticks, the share of a tick gone by since the last one (see
   // `place`). Left out, the picture is of the tick as it is: what seek, runTo and shot show.
-  const draw = (along?: number): void => {
+  // `keep` (the frame loop): a 3D picture that would come out as the one on the page is not drawn again.
+  const draw = (along?: number, keep?: boolean): void => {
     const eyeId = world.query('eye', 'pos')[0];
     if (eyeId !== undefined) wantView3();
     const use3 = eyeId !== undefined && !!view3;
@@ -288,7 +289,7 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    if (use3) view3!.draw(world, eyeId, along);
+    if (use3) view3!.draw(world, eyeId, along, keep);
     if (use3 && !hud) return;
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. After several ticks in one frame the way is taken in even steps.
@@ -523,7 +524,7 @@ try {
     /*play*/const t0 = performance.now();/*/play*/
     while (acc >= dt) { acc -= dt; if (!paused) tick(); }
     /*play*/const t1 = performance.now();/*/play*/
-    draw(paused ? 1 : acc / dt);
+    draw(paused ? 1 : acc / dt, true);
     /*play*/
     split.sim = t1 - t0;
     split.draw = performance.now() - t1;

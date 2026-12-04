@@ -129,8 +129,9 @@ export function seen(pl: number[], b: Box3): boolean {
  * drawn in view, drawn into the shadow map only, and left out; instance bytes sent; the
  * renderer's time on the page's thread and, once `time` is set and the GPU can say, the GPU's
  * time for the frame's passes (-1 until then), both in milliseconds. `all`: leave nothing out.
+ * `frames`: how many pictures the 3D view has had the renderer draw (one it kept is not counted).
  */
-export interface Stats { drawn: number; shadow: number; culled: number; bytes: number; cpu: number; gpu: number; time?: boolean; all?: boolean }
+export interface Stats { drawn: number; shadow: number; culled: number; bytes: number; cpu: number; gpu: number; time?: boolean; all?: boolean; frames?: number }
 
 /** A point light, in the simulation's axes; the color already carries its power. */
 export interface Lamp { p: number[]; color: number[]; range: number }
