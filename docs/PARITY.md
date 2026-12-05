@@ -27,20 +27,18 @@ gated in full (rule added 2026-11-27).
 
 Counted on 2026-12-04, 62 rows: **23 gated in full, 25 gated in part, 7 works,
 6 none**, and one row that is a number (platforms). By the edition column of
-the tables (two rows moved from `Lite?` to Lite on 2026-12-05):
+the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 3 | 6 | 0 | 0 | 25 |
 | Lite | 6 | 12 | 0 | 1 | 0 | 19 |
-| Lite? | 0 | 0 | 0 | 0 | 0 | 0 |
 | Standard | 1 | 10 | 1 | 3 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
-shared core. `Lite?` was a row the three Lite demos might need. They were read
-on 2026-12-05 ([`DEMOS.md`](DEMOS.md)): both such rows are used and are now Lite,
-so no `Lite?` row is left; its count line stays, at zero. `—`
+shared core. The two rows that were `Lite?` (a row the three Lite demos may need) are Lite since
+the demos were read on 2026-12-05 ([`DEMOS.md`](DEMOS.md)). `—`
 is what code cannot close. `tests/parity.test.ts` holds every row to an edition
 and these numbers to the tables, and fails when a row names a test file, an
 example, a reference image or a linked file that does not exist, or says

@@ -27,9 +27,12 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 
 ## 작업 규칙
 
+- **PR, 2026-12-05 사용자 지시**: 확인 예약을 걸지 않는다. 자기 PR은 CI 초록·충돌 없음이면 묻지 않고 병합한다. 예외(묻는다): 돈이 드는 실행, "사용자가 정할 것", 사람 판정, 저장소 밖 공개, 되돌리기 어려운 삭제. 자세한 것은 `CLAUDE.md` "PR".
+
 - 덩어리마다 `npm test`, `node scripts/hashes.ts --check`, `node scripts/images.ts`를 돌리고, 커밋·push한 뒤 CI 세 개(`ci`, `images`, `demo`)가 초록인지 본다.
 - 기준 이미지를 바꿔야 하면 `images` 워크플로의 아티팩트(`gh run download <id> -n images`)를 받아 `tests/images/`에 넣는다. 이 PC에서 만든 이미지를 기준으로 쓰지 않는다. 아티팩트 저장소 호스트는 실행마다 바뀌어서(`productionresultssaN.blob.core.windows.net`) 클라우드 세션의 네트워크 정책에 막힐 수 있다: 그때는 `compare` 작업 로그에서 가져온다. 기준이 없는 그림은 "Pictures with no reference, as text" 단계가 `-----BEGIN NAME-----`과 `-----END NAME-----` 사이에 base64로 찍는다(2026-12-03).
 - 사용자 지시(2026-11-26): 멈추지 말고 진행하고, 5시간 한도 98%에서만 멈춘다. 95% 근처에서는 새 덩어리를 시작하지 않는다. `mcp__ccd_session_mgmt__get_usage`로 확인한다.
+- **모델 분담, 2026-12-05 사용자 지시(지금 규칙)**: Fable/Opus 분류는 유지하되 작업은 전부 Opus. Fable 몫으로 분류된 일(코어·물리·렌더링)에서 Opus가 막히면 Fable을 어드바이저로만 부른다(조언만, 편집은 Opus). 진짜 중요한 일 외에는 Fable을 쓰지 않는다. 훅 경로(`model-routes.json`)는 2026-12-03 그대로(전부 Opus).
 - **모델 분담, 2026-12-03 사용자 지시(지금 규칙): 전부 Opus.** `.claude/model-routes.json`의 Fable 목록은 비었고 경로가 정해진 파일은 모두 Opus 몫이다. 세션과 서브에이전트는 Opus로 띄운다. 아래는 그 전 규칙의 기록이다. 모델 분담(사용자 지시 2026-11-29, 훅으로 강제): 코어 아키텍처·물리·렌더링 파이프라인은 Fable, 에디터 UI·파일 I/O·플랫폼 바인딩·테스트는 Opus만 고친다. 파일별 배정은 `.claude/model-routes.json`, 검사는 `.claude/hooks/model-route.cjs`(Edit/Write/Bash 쓰기 전에 트랜스크립트의 마지막 모델을 본다). 두 목록에 없는 파일(docs, examples, bench 등)은 아무 모델이나 고친다. 2026-12-02 사용자 지시(지금 규칙): 막힌 변경은 담당 모델의 Agent 서브에이전트(`model` 지정, `effort: high`)에 맡겨 직접 하게 한다. 서브에이전트는 자기 트랜스크립트로 훅을 통과하므로, Fable 세션의 오퍼스 몫이 그 예다(반대 방향도 같다고 봤다). 에이전트를 띄울 수 없을 때만 큐에 남긴다. 큐 방식(대기): 훅이 이 문서 맨 위 "모델 작업 대기열"에 담당 모델 이름으로 한 줄을 넣고 원래 도구 호출을 `.claude/handoff/<id>.json`에 저장한다. 막힌 모델은 그 줄의 "이유:"를 채우고, 담당 모델은 세션을 시작할 때 SessionStart 훅이 보여 주는 자기 줄을 먼저 처리한 뒤 줄과 제안 파일을 지운다. 새 파일을 `src/`·`web/`에 만들면 `node .claude/hooks/model-route.cjs --check`가 실패하니 목록에 넣는다. 잠시 끄려면 `.claude/model-route.off`를 만든다(커밋 안 됨).
 - 여러 줄 코드를 셸 heredoc 안의 파이썬으로 고치면 `\n` 이스케이프가 깨진다. 파일은 Write/Edit 도구로 쓴다.
 - 고친 뒤 첫 시험은 `npm run test:affected`(바뀐 파일이 닿는 시험 파일만, `scripts/repomap.ts`). push 전에는 위의 전체 실행. 코드를 찾을 때는 `node scripts/repomap.ts`(파일마다 한 줄)와 `--symbol NAME`. 루트 `CLAUDE.md`가 세션 시작용 요약이다(2026-12-01).
