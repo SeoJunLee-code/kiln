@@ -163,7 +163,7 @@ export const round: {
   /** Where the mover `id`, going `way` along `a` towards `to`, stops for `r`: by the outlines the two have. */
   stop?: (id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block) => number;
   /** After a stop along `a`. True when it has turned the speed of something round with `bounce` (`bn`) along what it met: `rest` as in step. */
-  turn?: (id: number, v: Vals, a: number, bn: Vals | undefined, rest: number) => boolean;
+  turn?: (id: number, v: Vals, a: number, bn: Vals | undefined, rest: number, cur: number[], size: number[], to: number) => boolean;
   /** After that: where a mover the keys walk ends up on `a`, having gone on along a slanted side (`cur` moves across). */
   slide?: (id: number, cur: number[], size: number[], a: number, to: number, free: number) => number;
   /** Makes `r`, the box of `id` in an index, the box its outline fills when it stands turned: a solid, or with `loose` anything. */
@@ -991,7 +991,7 @@ export function step(w: World, script?: InputScript): void {
         const rest = (2 * Math.abs(a ? (a === 1 ? w.gy : w.gz) : w.gx)) / w.hz;
         // What paces to and fro turns round where something solid lets it get no further at all.
         if (to === from && !crates && under < 0 && of[6][n]?.axis === P[a]) v[P[a]] = -was;
-        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest))) v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
+        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest, cur, size, to))) v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
         if (a === 1 && d[a] > 0) {
           grounded = 1;
           // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
