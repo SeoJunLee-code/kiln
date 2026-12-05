@@ -23,7 +23,7 @@ export function cloneWorld(w: World): World {
   c.ids = new Map(w.ids);
   for (const [name, m] of w.comps) {
     const n = new Map<number, Record<string, number | string>>();
-    for (const [id, d] of m) n.set(id, { ...d });
+    for (const [id, d] of m) n.set(id, Object.assign({}, d));
     c.comps.set(name, n);
   }
   c.pressed = new Set(w.pressed);
