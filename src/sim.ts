@@ -47,6 +47,8 @@ function edge(x: number, v: Vals, k: string): number {
   if (x <= -EDGE) { if (v[k] < 0) v[k] = 0; return -EDGE; }
   return x | 0;
 }
+/** `x` as an int32, held at the largest one either way instead of wrapping (and so never −2³¹, whose negation wraps). */
+const most = (x: number): number => (x > 2147483647 ? 2147483647 : x < -2147483647 ? -2147483647 : x | 0);
 
 // A tick should need no new memory: its lists and arrays are kept here and filled again.
 // step() never runs inside itself, so one set serves every world, none of it is state, and
@@ -859,10 +861,12 @@ export function step(w: World, script?: InputScript): void {
   for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
     // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
     if (w.physics && w.has(ids[n], 'rigid')) continue;
+    // A speed is an int32 too: under a strong gravity it goes no faster than that holds, rather than
+    // wrapping round to as fast the other way (gravity 32000 did so about a second into a fall).
     const v: Vals = BODY.cols[0][n]!;
-    v.x = (v.x + gx) | 0;
-    v.y = (v.y + gy) | 0;
-    v.z = (v.z + gz) | 0;
+    v.x = most(v.x + gx);
+    v.y = most(v.y + gy);
+    v.z = most(v.z + gz);
   }
 
   /*play*/probe.at?.('gravity');/*/play*/
