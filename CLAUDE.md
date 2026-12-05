@@ -16,6 +16,12 @@ Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이�
 - 고친 뒤 첫 실행은 `npm run test:affected`(바뀐 파일이 닿는 시험만). push 전에는 `npm test`, `node scripts/hashes.ts --check`, 그리는 것을 고쳤으면 `node scripts/images.ts`.
 - Node 24 이상이 필요하다. 클라우드 컨테이너에서는 `export PATH=/opt/node24/bin:$PATH`(없으면 `npm i --prefix /opt/node24 node@24`).
 
+## PR (2026-12-05 사용자 지시)
+
+- 확인 예약(`send_later`의 50분 뒤 확인 같은 것)을 걸지 않는다. CI 결과는 GitHub 알림으로 받는다.
+- 자기 PR은 CI가 초록이고 충돌이 없으면 사용자에게 묻지 않고 병합한다(초안이면 준비 상태로 바꾼 뒤 squash 병합).
+- 사용자 허가가 필요한 일만 예외다: 돈이 드는 에이전트 실행·측정 예산, `PLAN-NEXT.ko.md`의 "사용자가 정할 것", 사람 판정(H1~H3 등), 저장소 밖 공개·공유, 되돌리기 어려운 삭제. 이런 것이 PR에 들어 있으면 병합 전에 묻는다.
+
 ## 모델 분담 훅
 
 - **2026-12-05 사용자 지시(지금 규칙)**: Fable/Opus 분류는 그대로 둔다(예전 Fable 몫: 코어 아키텍처·물리·렌더링 파이프라인 — `src/sim.ts`·`world.ts`·`physics.ts`·`rigid.ts`·`scene.ts`·`web/gl.ts`·`gpu.ts`·`mesh.ts`·`view3.ts`·`particles.ts`·`backends/` 등). 그러나 **작업은 전부 Opus가 한다.** Fable 몫으로 분류된 일에서 Opus가 막히면 Fable을 **어드바이저**(Agent `model: fable`, 읽기·조언만, 파일은 Opus가 고친다)로 쓸 수 있다. 진짜 중요한 일이 아니면 Fable을 쓰지 않는다.
