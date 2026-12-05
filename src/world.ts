@@ -204,6 +204,9 @@ export class World {
     if (!first) return [];
     const out: number[] = [];
     for (const id of first.keys()) if (cs.every((c) => this.has(id, c))) out.push(id);
+    // The tools (a search asks on every tick of every run it tries) skip the sort when the ids came
+    // in order, as they mostly do. A built game sorts every time, and carries fewer bytes.
+    /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
     return out.sort((a, b) => a - b);
   }
 
