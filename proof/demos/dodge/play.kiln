@@ -1,0 +1,55 @@
+# Dodge the Creeps: the game. Survive 20 seconds of creeps to win; the first creep that
+# touches the player ends the game. Creeps, points and the screen edge: rules.ts.
+world hz=60 gravity=0,0 seed=7
+use ./rules.ts
+
+# The screen, 12 x 18 units (Godot's 480 x 720 pixels at 40 a unit), seen whole.
+entity screen
+  pos 0 0
+  box 12 18
+  camera 12 18
+  sprite color=#3d5a6c
+
+entity audio
+  sound on=hit:gameover.wav music=music.wav vol=0.8 mvol=0.4
+
+entity spawner
+  spawner
+
+# Gives the #creep tag an entity when the scene loads, so the trigger and the expect can name
+# it; it waits off the screen, and rules.ts frees it on the first tick as it frees any creep
+# that has left. The real creeps are spawned by rules.ts.
+entity creep0
+  pos -10 -10
+  box 1.4 1.4
+  round
+  tag creep
+  creep
+
+entity player
+  pos 5.4 8.4
+  vel
+  box 1.2 1.2
+  round
+  ctrl 10
+  trigger #creep hit load:over.kiln
+  sprite glyph=@ color=gold image=player.svg
+  anim 2 fps=8 idle=0
+  particles rate=30 life=0.3 speed=0.5 size=0.3 color=#f1c45380
+
+entity score
+  pin top
+  label %
+  tally point
+
+entity message
+  pin center
+  label Get_Ready
+  timer 2 ready despawn-self
+
+# The goal for solve (Godot's demo has none): 2 seconds of Get Ready, then 20 of creeps.
+entity goal
+  timer 22 survived load:win.kiln
+
+expect never player #creep
+expect event survived by 1321

@@ -1,0 +1,6 @@
+expect event hurt by 150
+expect count hurt == 1 at 150
+expect at 150 hero.pos.x == 2
+expect at 150 crawler.pos.x > 5
+0 right down
+108 right up

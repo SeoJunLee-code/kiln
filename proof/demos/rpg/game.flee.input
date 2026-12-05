@@ -1,0 +1,43 @@
+# Flee after one exchange, then fight again and win. Down two cells, right eleven, up two, then walk into the opponent: three lines, a fight.
+0 down down
+16 down up
+16 right down
+104 right up
+104 up down
+121 up up
+130 a down
+135 a up
+145 a down
+150 a up
+160 a down
+165 a up
+180 a down
+185 a up
+210 enter down
+215 enter up
+# the down key moves away and back: (13,5), then up into the opponent again
+230 down down
+238 down up
+250 up down
+266 up up
+270 a down
+275 a up
+280 a down
+285 a up
+290 a down
+295 a up
+310 a down
+315 a up
+340 a down
+345 a up
+370 a down
+375 a up
+400 a down
+405 a up
+expect event fled by 220
+expect at 220 view.pos.y == 0
+expect at 220 hero.pos.x == 13
+expect count fight == 2 at 300
+expect event won by 420
+expect count lost == 0 at 500
+expect at 500 champ.fighter.life == 4

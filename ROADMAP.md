@@ -16,7 +16,7 @@ Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.
 | **Every example is won by `solve`** | `tests/solveall.test.ts` | done 2026-12-04: 34 of 34, and 35 of 35 with `diamond3d` |
 | **KilnBench v0.1**: the same scenes under the same rules on any machine | [`bench/KILNBENCH.md`](bench/KILNBENCH.md) fixes the scenes and rules; `node bench/kilnbench.ts` runs them; `tests/kilnbench.test.ts` keeps the result's form | done 2026-12-04; outside results come in through the "Benchmark result" issue form |
 | **The held-out comparison judged** (H1, H2, H3) | each `proof/compare/RESULT-H*.md` carries a verdict by the rules in `docs/EDITIONS.md`, "Winning, not only matching" | runs done; the screen judging is the owner's and has not happened |
-| **The three Lite demos read** (2D Platformer, Dodge the Creeps, 2D Role Playing Game from `godot-demo-projects`) | a file lists each demo, where it is, the licence of its code and of its assets, and every scoreboard row it uses; the scoreboard has no `Lite?` row left | done 2026-12-05: [`docs/LITE-DEMOS.md`](docs/LITE-DEMOS.md) |
+| **The three Lite demos read** (2D Platformer, Dodge the Creeps, 2D Role Playing Game from `godot-demo-projects`) | a file lists each demo, where it is, the licence of its code and of its assets, and every scoreboard row it uses; the scoreboard has no `Lite?` row left | done 2026-12-05 (#55): read in [`docs/DEMOS.md`](docs/DEMOS.md); both `Lite?` rows (circles and polygons, particles) are used and are now Lite |
 
 ## Next: close the Lite gate
 
@@ -24,7 +24,7 @@ Lite: runs without WebGPU, no dependencies; the bar is Godot for 2D and Unity fo
 
 | Step | Done when |
 |---|---|
-| Rebuild the three Godot 2D demos, with new assets | each is a folder with its scenes and inputs, `solve` wins each level, its hashes are in CI on three OSes, and every scoreboard row it uses is gated in full |
+| Rebuild the three Godot 2D demos, with new assets | each is a folder with its scenes and inputs, `solve` wins each level, its hashes are in CI on three OSes, and every scoreboard row it uses is gated in full. The folders, `solve` and the hashes since 2026-12-05 (#55): [`proof/demos`](proof/demos), held by `tests/demos.test.ts` (Dodge the Creeps is solved with 20-tick holds); what each leaves out is in its README. Left: the rows gated in part, the next step |
 | Lite rows gated in part that the demos need | each such row's bracket is gone: the missing part is built and tested |
 | A phone | the Lite proof game measured on the reference phone by [`bench/PROTOCOL.md`](bench/PROTOCOL.md), with the row "Frame rate on a phone" no longer none |
 | Memory and time to the first frame | a limit for each, checked where it can be checked, from the measurement on the reference PC and the phone |
@@ -38,7 +38,7 @@ Standard: 60 fps on an integrated GPU with WebGPU; the bar is Godot for 3D and U
 |---|---|
 | The Standard proof game built by an isolated agent from [`proof/standard/SPEC.md`](proof/standard/SPEC.md), with a character made in another tool | the run is recorded like the Lite one, and the game passes its screen checks |
 | 60 fps on the reference PC | measured by the protocol and written down beside the Lite numbers |
-| No allocation per tick | `tests/alloc.test.ts` holds a rigid-body scene, a `nav` scene and a network session to zero (a rigid-body scene at rest allocates 1.3 to 3.7 KB a tick since 2026-12-05, down from 10 to 19 KB; `tests/alloc.test.ts` holds it under 7 KB) |
+| No allocation per tick | `tests/alloc.test.ts` holds a rigid-body scene, a `nav` scene and a network session to zero. Rigid bodies at rest: done 2026-12-05 (#55, `tumble3d` in the test, about 19,000 bytes a tick before and 17 after once V8 has optimized it); a body that keeps moving still costs about 200 bytes a tick inside the Rapier bindings |
 | glTF samples held to pictures | the Khronos sample models drawn and compared with reference images like the examples |
 | The Standard rows at none: post effects, rigid bodies in 2D, parallel simulation | each row gated, or taken off the scoreboard by the owner with the reason written down |
 | KilnBench v0.2 | browser scenes (frame time, first frame), with the rules for browser, GPU and flags; the same scenes ported to Godot by [`bench/PROTOCOL.md`](bench/PROTOCOL.md) |
@@ -55,7 +55,7 @@ Problems for someone who knows the field: physics, rendering, search. Each one i
 | Challenge | Field | Today | Solved when |
 |---|---|---|---|
 | A round or polygon mover that is not turned, against a solid a `quat` turns | physics (`src/round.ts`) | met as the box that holds the solid. A mover turned any way meets circles, polygons and turned solids as it stands since 2026-12-04 (PR #51: `stop3` in `src/round.ts`, seven stops worked by hand in `tests/turnedmeets.test.ts`, example `diamond3d` in `examples/HASHES`) | stops worked out by hand in a test like `tests/turnedmeets.test.ts`, in 3D, and an example in `examples/HASHES` on three OSes |
-| Rigid bodies without allocation per tick | physics, performance (`src/physics.ts`, `backends/rapier`) | 1.3 to 3.7 KB a tick at rest (2026-12-05, from 10 to 19 KB): what is left is Rapier's glue, the vectors of each read and the clock its step asks; a read is four WASM calls and four objects per body | `tests/alloc.test.ts` holds a rigid-body example to zero, and its hash does not move |
+| Rigid bodies without allocation per tick | physics, performance (`src/physics.ts`, `backends/rapier`) | bodies at rest and a mover against them allocate nothing (#55: `tumble3d` held in `tests/alloc.test.ts`, every hash unchanged). A body that moves is read back each tick, and Rapier hands each of its 13 values from WebAssembly to JavaScript as a new number: about 200 bytes a tick for each body awake (`quarry3d`, held under 1,000) | a moving body read without a new object per value (Rapier writing into memory Kiln can see, or a binding that returns them together), `quarry3d` held to zero, its hash unchanged |
 | Rigid bodies in 2D | physics | none: the backend is 3D and nothing keeps a 2D scene's bodies out of z | a 2D example with rigid bodies in `examples/HASHES` on three OSes, and the scoreboard row gated |
 | Environment lighting and tone mapping for PBR | rendering (`web/gpu.ts`) | one sun, a fixed sky and ground ambient; tone mapping is a clamp at 1, so metal reflects a made-up sky | a reference image of `gallery3d` lit by an environment map, and the row's bracket shorter by that |
 | Post effects | rendering | none | a WebGPU pass chain (tone mapping, bloom) with a reference image, inside the 3D byte budget for games that do not use it |

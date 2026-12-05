@@ -1,0 +1,32 @@
+# Down two cells, right eleven, up two, then walk into the opponent: three lines, a fight.
+0 down down
+16 down up
+16 right down
+104 right up
+104 up down
+121 up up
+130 a down
+135 a up
+145 a down
+150 a up
+160 a down
+165 a up
+# The fight: four attacks.
+180 a down
+185 a up
+210 a down
+215 a up
+240 a down
+245 a up
+270 a down
+275 a up
+expect event talk by 130
+expect event fight by 170
+expect at 200 champ.fighter.life == 8
+expect event won by 280
+expect count lost == 0 at 400
+expect at 280 foe.fighter.life == 0
+expect at 280 champ.fighter.life == 4
+expect at 400 hero.pos.x == 13
+expect at 400 hero.pos.y == 4
+expect at 400 view.pos.y == 0
