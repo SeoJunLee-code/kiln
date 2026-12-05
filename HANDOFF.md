@@ -12,13 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-04 로컬 세션 요약(Sonnet): #50 병합, 갤러리 봇 빈틈, README 개수
+## 2026-12-05 클라우드 세션 요약(Opus): 규칙, 갤러리 시험, 강체 할당, Lite 데모
 
-사용자 지시: #51 CI 확인, #50 병합·자동화 검증, README 수치, Lite 데모, 휴대폰, Godot 비교.
+사용자 지시: Fable/Opus 분류는 두되 작업은 전부 Opus, Opus가 막히면 Fable 몫 일에 한해 Fable을 어드바이저로(진짜 중요한 일만). 저장함(`CLAUDE.md`, `docs/STATE.md`).
 
-- **한 것**: #50을 main(#51)과 합침. 갤러리 봇이 바뀐 파일 목록을 병합할 SHA에 고정해 읽고(`compare`), 기본 브랜치가 대상인 PR만 병합(`scripts/gallery.ts`). 한글 README 예제 수 35.
-- **확인하지 않은 것**: 포크에서 온 PR(다른 계정 필요). `main()`의 새 두 조건에는 시험이 없다(`tests/`는 Opus 몫).
-- **남은 것(Opus)**: 위 시험, README 개수를 지키는 시험, Lite 데모 셋 다시 만들기.
+- **한 것**: `scripts/gallery.ts`의 `prGate`·`filesEndpoint`를 빼서 시험, README 예제 수 시험(`tests/solveall.test.ts`). 강체 장면 정지 시 틱당 10~19KB → 1.3~3.7KB, 해시 그대로(Rapier 파이프라인 직접 호출, `rigid.ts` Map 순회 제거), `tests/alloc.test.ts`가 7KB 아래로 지킴. Lite 데모 셋 읽음(`docs/LITE-DEMOS.md`), `Lite?` 두 행은 Lite로.
+- **확인하지 않은 것**: 다른 OS에서 강체 할당 수치.
+- **남은 것**: 강체 할당 0(남은 건 Rapier 글루: 읽을 때 만드는 벡터, 스텝 안의 `now()`), Lite 데모 셋 다시 만들기(새 에셋).
 - 사용자 몫: 휴대폰 측정, Godot 비교 예산, H1~H3 화면 판정.
 
 

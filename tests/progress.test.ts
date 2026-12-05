@@ -20,7 +20,7 @@ test('parityCounts: the summary sentence of docs/PARITY.md agrees with its editi
   assert.ok(c.rows > 0);
   assert.deepEqual(
     c.editions.map((e) => e.edition),
-    ['all', 'Lite', 'Lite?', 'Standard', '—'],
+    ['all', 'Lite', 'Standard', '—'],
   );
   const sum = (k: 'full' | 'part' | 'works' | 'none' | 'number' | 'rows') => c.editions.reduce((n, e) => n + e[k], 0);
   const numbers = sum('number');

@@ -143,6 +143,19 @@ export function loadEntries(root = fileURLToPath(new URL('../', import.meta.url)
   return { entries, problems };
 }
 
+/** Before reading any file: a reason to stop (`skip: ...` or `manual: ...`), or null to go on. */
+export function prGate(pr: { state: string; draft?: boolean; base: { ref: string; repo: { default_branch: string } } }): string | null {
+  if (pr.state !== 'open' || pr.draft) return 'skip: pull request is closed or a draft';
+  if (pr.base.ref !== pr.base.repo.default_branch) return 'manual: the pull request does not target the default branch';
+  return null;
+}
+
+/** The files of exactly the commit that gets merged. `pulls/N/files` follows the branch, so a
+ *  push and a push back between two calls could show one set of files and merge another. */
+export function filesEndpoint(repo: string, pr: { base: { sha: string }; head: { sha: string } }): string {
+  return `repos/${repo}/compare/${pr.base.sha}...${pr.head.sha}`;
+}
+
 function main(): number {
   const args = process.argv.slice(2);
   if (args.includes('--check')) {
@@ -155,17 +168,12 @@ function main(): number {
     const repo = repoFrom(args);
     const n = prFrom(args);
     const pr = ghJson<any>(['api', `repos/${repo}/pulls/${n}`]);
-    if (pr.state !== 'open' || pr.draft) {
-      console.log('skip: pull request is closed or a draft');
+    const stop = prGate(pr);
+    if (stop) {
+      console.log(stop);
       return 0;
     }
-    if (pr.base.ref !== pr.base.repo.default_branch) {
-      console.log('manual: the pull request does not target the default branch');
-      return 0;
-    }
-    // The files of exactly the commit that gets merged. `pulls/N/files` follows the branch, so a
-    // push and a push back between two calls could show one set of files and merge another.
-    const files: PrFile[] = ghJson<any>(['api', `repos/${repo}/compare/${pr.base.sha}...${pr.head.sha}`]).files ?? [];
+    const files: PrFile[] = ghJson<any>(['api', filesEndpoint(repo, pr)]).files ?? [];
     const headRepo: string = pr.head.repo?.full_name ?? repo;
     const raw = (r: string, path: string, ref: string): string | null => {
       try {

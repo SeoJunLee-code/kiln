@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decide, loadEntries, MAX_BYTES, validateEntry, type PrFile } from '../scripts/gallery.ts';
+import { decide, filesEndpoint, loadEntries, prGate, MAX_BYTES, validateEntry, type PrFile } from '../scripts/gallery.ts';
 
 const FILE = 'gallery/entries/dodge.json';
 const good = () => ({
@@ -207,4 +207,20 @@ test('loadEntries: valid entries newest first, bad files reported and left out',
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('prGate: only an open, non-draft pull request into the default branch goes on', () => {
+  const pr = (o: { state?: string; draft?: boolean; ref?: string } = {}) => ({
+    state: o.state ?? 'open', draft: o.draft ?? false, base: { ref: o.ref ?? 'main', repo: { default_branch: 'main' } },
+  });
+  assert.equal(prGate(pr()), null);
+  assert.match(prGate(pr({ state: 'closed' }))!, /^skip:/);
+  assert.match(prGate(pr({ draft: true }))!, /^skip:/);
+  assert.match(prGate(pr({ ref: 'release' }))!, /^manual: .*default branch/);
+});
+
+test('filesEndpoint: reads the files of the exact head commit, not the moving branch', () => {
+  const url = filesEndpoint('o/r', { base: { sha: 'b1' }, head: { sha: 'h2' } });
+  assert.equal(url, 'repos/o/r/compare/b1...h2');
+  assert.doesNotMatch(url, /pulls\/\d+\/files/);
 });

@@ -16,7 +16,7 @@ Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.
 | **Every example is won by `solve`** | `tests/solveall.test.ts` | done 2026-12-04: 34 of 34, and 35 of 35 with `diamond3d` |
 | **KilnBench v0.1**: the same scenes under the same rules on any machine | [`bench/KILNBENCH.md`](bench/KILNBENCH.md) fixes the scenes and rules; `node bench/kilnbench.ts` runs them; `tests/kilnbench.test.ts` keeps the result's form | done 2026-12-04; outside results come in through the "Benchmark result" issue form |
 | **The held-out comparison judged** (H1, H2, H3) | each `proof/compare/RESULT-H*.md` carries a verdict by the rules in `docs/EDITIONS.md`, "Winning, not only matching" | runs done; the screen judging is the owner's and has not happened |
-| **The three Lite demos read** (2D Platformer, Dodge the Creeps, 2D Role Playing Game from `godot-demo-projects`) | a file lists each demo, where it is, the licence of its code and of its assets, and every scoreboard row it uses; the scoreboard has no `Lite?` row left | named 2026-11-28; not read |
+| **The three Lite demos read** (2D Platformer, Dodge the Creeps, 2D Role Playing Game from `godot-demo-projects`) | a file lists each demo, where it is, the licence of its code and of its assets, and every scoreboard row it uses; the scoreboard has no `Lite?` row left | done 2026-12-05: [`docs/LITE-DEMOS.md`](docs/LITE-DEMOS.md) |
 
 ## Next: close the Lite gate
 
@@ -38,7 +38,7 @@ Standard: 60 fps on an integrated GPU with WebGPU; the bar is Godot for 3D and U
 |---|---|
 | The Standard proof game built by an isolated agent from [`proof/standard/SPEC.md`](proof/standard/SPEC.md), with a character made in another tool | the run is recorded like the Lite one, and the game passes its screen checks |
 | 60 fps on the reference PC | measured by the protocol and written down beside the Lite numbers |
-| No allocation per tick | `tests/alloc.test.ts` holds a rigid-body scene, a `nav` scene and a network session to zero (a rigid-body scene allocates about 24 KB a tick today) |
+| No allocation per tick | `tests/alloc.test.ts` holds a rigid-body scene, a `nav` scene and a network session to zero (a rigid-body scene at rest allocates 1.3 to 3.7 KB a tick since 2026-12-05, down from 10 to 19 KB; `tests/alloc.test.ts` holds it under 7 KB) |
 | glTF samples held to pictures | the Khronos sample models drawn and compared with reference images like the examples |
 | The Standard rows at none: post effects, rigid bodies in 2D, parallel simulation | each row gated, or taken off the scoreboard by the owner with the reason written down |
 | KilnBench v0.2 | browser scenes (frame time, first frame), with the rules for browser, GPU and flags; the same scenes ported to Godot by [`bench/PROTOCOL.md`](bench/PROTOCOL.md) |
@@ -55,7 +55,7 @@ Problems for someone who knows the field: physics, rendering, search. Each one i
 | Challenge | Field | Today | Solved when |
 |---|---|---|---|
 | A round or polygon mover that is not turned, against a solid a `quat` turns | physics (`src/round.ts`) | met as the box that holds the solid. A mover turned any way meets circles, polygons and turned solids as it stands since 2026-12-04 (PR #51: `stop3` in `src/round.ts`, seven stops worked by hand in `tests/turnedmeets.test.ts`, example `diamond3d` in `examples/HASHES`) | stops worked out by hand in a test like `tests/turnedmeets.test.ts`, in 3D, and an example in `examples/HASHES` on three OSes |
-| Rigid bodies without allocation per tick | physics, performance (`src/physics.ts`, `backends/rapier`) | about 24 KB a tick, much of it in the Rapier bindings; a read is four WASM calls and four objects per body | `tests/alloc.test.ts` holds a rigid-body example to zero, and its hash does not move |
+| Rigid bodies without allocation per tick | physics, performance (`src/physics.ts`, `backends/rapier`) | 1.3 to 3.7 KB a tick at rest (2026-12-05, from 10 to 19 KB): what is left is Rapier's glue, the vectors of each read and the clock its step asks; a read is four WASM calls and four objects per body | `tests/alloc.test.ts` holds a rigid-body example to zero, and its hash does not move |
 | Rigid bodies in 2D | physics | none: the backend is 3D and nothing keeps a 2D scene's bodies out of z | a 2D example with rigid bodies in `examples/HASHES` on three OSes, and the scoreboard row gated |
 | Environment lighting and tone mapping for PBR | rendering (`web/gpu.ts`) | one sun, a fixed sky and ground ambient; tone mapping is a clamp at 1, so metal reflects a made-up sky | a reference image of `gallery3d` lit by an environment map, and the row's bracket shorter by that |
 | Post effects | rendering | none | a WebGPU pass chain (tone mapping, bloom) with a reference image, inside the 3D byte budget for games that do not use it |

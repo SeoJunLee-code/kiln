@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -46,4 +47,18 @@ test('ten thousand moving entities allocate nearly nothing per tick', () => {
     console.log(JSON.stringify(out));`;
   const out = JSON.parse(execFileSync(process.execPath, [...FLAGS, '--input-type=module', '-e', program], { encoding: 'utf8' })) as Record<string, number>;
   for (const [kind, bytes] of Object.entries(out)) assert.ok(bytes >= 0 && bytes < 2000, `${kind}: ${bytes} bytes per tick`);
+});
+
+// Rigid bodies through the Rapier backend (2026-12-05). Before: 10,000 to 19,000 bytes a tick at rest in these
+// scenes: `world.step()` mapping every handle after each step and wrapping gravity anew (about 16 KB in a small
+// scene), and `for...of` over the bodies' Map making an entry array per body. After: 1,300 to 3,700. What is left
+// is mostly in Rapier's JavaScript glue (vectors it makes for each read, the clock it asks inside its step), so
+// this is a ceiling against those coming back, not the zero the roadmap asks for.
+const rapier = existsSync(here('../backends/rapier/node_modules'));
+test('a rigid-body scene at rest allocates a few KB a tick, not tens', { skip: !rapier && 'the Rapier backend is not installed' }, () => {
+  for (const scene of ['roll3d', 'tumble3d', 'quarry3d']) {
+    const out = execFileSync(process.execPath, [...FLAGS, here('../bench/alloc.ts'), here(`../examples/${scene}.kiln`)], { encoding: 'utf8' });
+    const [r] = JSON.parse(out) as { idleBytesPerTick: number }[];
+    assert.ok(r.idleBytesPerTick >= 0 && r.idleBytesPerTick < 7000, `${scene}: ${r.idleBytesPerTick} bytes per idle tick`);
+  }
 });

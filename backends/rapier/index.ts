@@ -53,6 +53,14 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
   for (const [key, handle] of handles) keys.set(handle, key);
   // Bodies have been put somewhere since their colliders were last brought to them.
   let moved = false;
+  // `world.step()` walks every body and collider handle after each step to map the ones added or
+  // taken away, and wraps gravity in a new object: about 16 KB a tick in a small scene, for
+  // nothing when nothing was added or removed. The pipeline is called the way `world.step()`
+  // calls it (rapier 0.21), with gravity wrapped once, and the maps are brought up to date only
+  // after bodies or joints came or went. The numbers are the same: the same call does the work.
+  let changed = true, rawGravity: any = null;
+  const pipeline = world.physicsPipeline?.raw;
+  const fast = !!(pipeline?.step && R.VectorOps?.intoRaw && world.softBodies?.raw && typeof world.mapNewSoftBodies === 'function');
   const settle = (): void => {
     if (moved) world.propagateModifiedBodyPositionsToColliders();
     moved = false;
@@ -91,10 +99,12 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       handles.set(key, made.handle);
       keys.set(made.handle, key);
       if (b.kind === 'dynamic') fresh.add(key);
+      changed = true;
     },
     removeBody(key: number): void {
       const b = body(key);
       if (b) world.removeRigidBody(b);
+      changed = true;
       keys.delete(handles.get(key)!);
       handles.delete(key);
       fresh.delete(key);
@@ -112,6 +122,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
         : j.kind === 'rope' ? R.JointData.rope(j.length, a, b)
         : R.JointData.spring(j.length, j.stiff, j.damp, a, b);
       const made = world.createImpulseJoint(data, body(j.b ?? GROUND), body(j.a), true);
+      changed = true;
       if (j.kind === 'hinge' || j.kind === 'slider') { made.setFrameX1(quat(j.frameB)); made.setFrameX2(quat(j.frameA)); }
       // Two bodies that are joined overlap as a rule; they do not push each other apart.
       made.setContactsEnabled(false);
@@ -121,6 +132,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       const j = joints.get(key);
       if (!j) return;
       world.removeImpulseJoint(world.getImpulseJoint(j.handle), true);
+      changed = true;
       joints.delete(key);
     },
     driveJoint(key: number, min: number, max: number, motor: number, power: number): void {
@@ -183,7 +195,17 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       else body(key).setNextKinematicTranslation({ x: at[0], y: at[1], z: at[2] });
       if (rot) body(key).setNextKinematicRotation(quat(rot));
     },
-    step(): void { world.step(); fresh.clear(); moved = false; },
+    step(): void {
+      if (!fast) world.step();
+      else {
+        rawGravity ??= R.VectorOps.intoRaw(world.gravity);
+        pipeline.step(rawGravity, world.integrationParameters.raw, world.islands.raw, world.broadPhase.raw, world.narrowPhase.raw,
+          world.bodies.raw, world.colliders.raw, world.softBodies.raw, world.impulseJoints.raw, world.multibodyJoints.raw, world.ccdSolver.raw);
+        if (changed) world.mapNewSoftBodies();
+        changed = false;
+      }
+      fresh.clear(); moved = false;
+    },
     touching(key: number): { key: number; j: number[] }[] {
       const b = body(key), found: { key: number; j: number[] }[] = [];
       // A body of several pieces: what touches any of them, one entry for each other collider.

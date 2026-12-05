@@ -156,6 +156,25 @@ function kindOf(w: World, id: number): BodyDesc['kind'] | null {
 
 const out = new Float64Array(13), scratch = new Float64Array(13);
 
+// The bodies of `kinds` by kind, in its order, kept beside it: iterating the Map every tick made
+// an entry array per body (about 10 KB a tick in a rigid-body scene). Only this file changes
+// `kinds` and it drops the lists when it does; a restored world brings a new Map.
+interface Lists { all: number[]; dyn: number[]; kin: number[] }
+const lists = new WeakMap<Map<number, string>, Lists>();
+function listsOf(kinds: Map<number, string>): Lists {
+  let l = lists.get(kinds);
+  if (!l) {
+    l = { all: [], dyn: [], kin: [] };
+    for (const [id, kind] of kinds) {
+      l.all.push(id);
+      if (kind === 'dynamic') l.dyn.push(id);
+      else if (kind === 'kinematic') l.kin.push(id);
+    }
+    lists.set(kinds, l);
+  }
+  return l;
+}
+
 /**
  * Bring the backend's bodies in line with the scene's entities: called by `step` before the
  * fixed-point movers move, so that they can ask where the rigid bodies are.
@@ -168,9 +187,10 @@ export function sync(w: World, backend: Backend | null): void {
   const { world, kinds, maps, joints, seen, still } = link;
 
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order.
-  for (const [id, kind] of kinds) {
+  for (let n = 0, all = listsOf(kinds).all; n < all.length; n++) {
+    const id = all[n], kind = kinds.get(id);
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); still.delete(id);
+      world.removeBody(id); kinds.delete(id); seen.delete(id); still.delete(id); lists.delete(kinds);
       // The backend let go of the joints that held it.
       for (const [owner, tie] of joints) if (owner === id || tie.to === id) joints.delete(owner);
     }
@@ -179,8 +199,8 @@ export function sync(w: World, backend: Backend | null): void {
   // says, something (a script, usually) wrote to it since the last step, and the body follows:
   // that is how a body is put somewhere or given a speed. Parts nobody wrote keep their exact value.
   /*play*/if (probe.check) checkSeen(w, link);/*/play*/
-  for (const [id, kind] of kinds) {
-    if (kind !== 'dynamic') continue;
+  for (let n = 0, dyn = listsOf(kinds).dyn; n < dyn.length; n++) {
+    const id = dyn[n];
     // Nothing has touched the backend since the last step wrote the mirror, so what it read then still holds.
     let out = seen.get(id);
     if (!out) world.read(id, out = scratch);
@@ -214,6 +234,7 @@ export function sync(w: World, backend: Backend | null): void {
     }
     world.addBody(id, describe(w, id, kind));
     kinds.set(id, kind);
+    lists.delete(kinds);
   }
   for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
     const m = ids[n];
@@ -279,8 +300,9 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
  */
 export function advance(w: World, nudge: (id: number, a: number, want: number) => number): void {
   const { world, kinds, seen, still } = w.link as Link;
-  for (const [id, kind] of kinds) {
-    if (kind !== 'kinematic') continue;
+  const { dyn, kin } = listsOf(kinds);
+  for (let n = 0; n < kin.length; n++) {
+    const id = kin[n];
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
     const half = [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2], at = [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]];
     // A mover goes one axis at a time, and every leg was swept. The backend takes it straight
@@ -330,8 +352,9 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // what the share amounts to in one tick; the body gets back what the mover did not take.
   // A mover that cannot give way (its back to a wall, its feet on the floor) takes nothing,
   // and the blow stays what the backend made of it.
-  for (const [id, kind] of kinds) {
-    if (kind !== 'kinematic' || w.has(id, 'solid') || !w.has(id, 'vel')) continue;
+  for (let n = 0; n < kin.length; n++) {
+    const id = kin[n];
+    if (w.has(id, 'solid') || !w.has(id, 'vel')) continue;
     const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
     for (const t of world.touching(id)) {
       const its = world.mass(t.key), back = [0, 0, 0];
@@ -351,8 +374,8 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // The backend's result, rounded to fixed-point, becomes what the rest of the engine sees.
   // A body asleep now and at the last read has not moved since (whatever moves it wakes it
   // first), so its mirror already holds this and one question replaces four reads and the writing back.
-  for (const [id, kind] of kinds) {
-    if (kind !== 'dynamic') continue;
+  for (let n = 0; n < dyn.length; n++) {
+    const id = dyn[n];
     if (world.asleep(id)) {
       if (still.has(id)) continue;
       still.add(id);
