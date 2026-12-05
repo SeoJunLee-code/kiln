@@ -210,8 +210,9 @@ export class World {
   /** Resolve an entity name or #tag to ids. */
   match(ref: string): number[] {
     if (ref.startsWith('#')) {
-      const t = ref.slice(1);
-      return this.query('tag').filter((id) => this.get(id, 'tag')!.name === t);
+      const t = ref.slice(1), out: number[] = [];
+      for (const [id, d] of this.comps.get('tag') ?? []) if (d.name === t) out.push(id);
+      return out.sort((a, b) => a - b);
     }
     const id = this.ids.get(ref);
     return id === undefined ? [] : [id];
