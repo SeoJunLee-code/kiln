@@ -933,17 +933,50 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
  * was slower than `rest`. What it had along the thing stays, so it slides off a corner and
  * down a slope. True when the speed was dealt with here.
  */
-function turn(id: number, v: Comp, a: number, bn: Comp | undefined, rest: number): boolean {
+function turn(id: number, v: Comp, a: number, bn: Comp | undefined, rest: number, cur: number[], size: number[], to: number): boolean {
   live = bent;
   if (bent) { KEPT[0] = N[0]; KEPT[1] = N[1]; KEPT[2] = N[2]; keptAcross = across; }
   if (!bn || !bent || !now.w.has(id, 'round')) return false;
-  const pa = P[a], pb = P[across], va = v[pa] as number, vb = v[pb] as number, len = N[2];
+  const b = across, pa = P[a], pb = P[b], va = v[pa] as number, vb = v[pb] as number, len = N[2];
   const into = (va * N[0] + vb * N[1]) / len;
   if (into >= 0) return true;
   const k = (-into > rest ? 1 + (bn.keep as number) / 65536 : 1) * into / len;
   v[pa] = Math.round(va - k * N[0]) | 0;
   v[pb] = Math.round(vb - k * N[1]) | 0;
+  if (-into <= rest && wedged(id, v[pa] as number, v[pb] as number, a, b, cur, size, to, rest)) { v[pa] = 0; v[pb] = 0; }
   return true;
+}
+
+const WP = [0, 0, 0], WN = [0, 0, 0];
+
+/**
+ * Whether a round mover, slow (both ways no faster than `rest`) and just turned along what stopped it (the way out N, along `a`
+ * and `b`), is wedged: a tick of its new speed (`ta`, `tb`) along either axis runs into
+ * something else whose way out it goes against. Then it has nowhere to roll and keeps none of
+ * that speed. Without this a ball in a V took gravity along one side into the other, and back,
+ * every tick for ever (2026-12-03). Nothing found leaves N, `bent` and `across` as they were.
+ */
+function wedged(id: number, ta: number, tb: number, a: number, b: number, cur: number[], size: number[], to: number, rest: number): boolean {
+  if ((!ta && !tb) || ta * ta + tb * tb > rest * rest) return false;
+  const hz = now.w.hz, n0 = N[0], n1 = N[1], n2 = N[2], bt = bent, ac = across;
+  let hit = false;
+  for (let i = 0; i < 2 && !hit; i++) {
+    const x = i ? b : a, t = i ? tb : ta;
+    if (!t) continue;
+    WP[0] = cur[0]; WP[1] = cur[1]; WP[2] = cur[2]; WP[a] = to;
+    const go = Math.sign(t) * Math.max(1, Math.ceil(Math.abs(t) / hz)), want = (WP[x] + go) | 0;
+    const y = i ? a : b;
+    bent = false;
+    if (reach(id, WP, size, x, want, go) === want) continue;
+    // The way out of what the probe met, on a and b: an outline's, if it lies across them, or a box's flat face.
+    if (!bent) { WN[x] = -go; WN[y] = 0; }
+    else if (across === y) { WN[x] = N[0]; WN[y] = N[1]; }
+    else continue;
+    // Not the same line as the first, and the new speed goes into it.
+    if (n0 * WN[b] - n1 * WN[a] !== 0 && ta * WN[a] + tb * WN[b] < 0) hit = true;
+  }
+  N[0] = n0; N[1] = n1; N[2] = n2; bent = bt; across = ac;
+  return hit;
 }
 
 /**
