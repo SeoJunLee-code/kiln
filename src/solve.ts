@@ -323,7 +323,9 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
         const d = keyMaps[j].get(id);
         if (!d) continue;
         const fx = keyFx[j];
-        for (const f in d) s += ',' + (fx !== undefined && fx.has(f) ? (d[f] as number) >> 10 : d[f]);
+        // One read of the field for both cases: two places that read it kept sending the
+        // optimized code back to the interpreter (thousands of times in a search).
+        for (const f in d) { const v = d[f]; s += ',' + (fx !== undefined && fx.has(f) ? (v as number) >> 10 : v); }
       }
     }
     return s;
