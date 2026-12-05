@@ -776,7 +776,7 @@ function edge(c: number[], oa: number, ob: number, a: number, q: number, top: bo
  * it can go is the least gap between the leading side of the one and the facing side of the
  * other, and that is at a corner of one of the two. Rounded towards the mover, as above.
  */
-function stoppedShapes(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mc: number[], oc: number[], lift?: boolean): number {
+function stoppedShapes(to: number, way: number, cur: number[], a: number, r: Block, mc: number[], oc: number[], lift?: boolean): number {
   const b = 1 - a, from = cur[a], ma = 2 * from, mb = 2 * cur[b], oa = 2 * r[a], ob = 2 * r[b], up = way > 0, s = a ? -1 : 1;
   let mlo = Infinity, mhi = -Infinity, olo = Infinity, ohi = -Infinity, m0 = Infinity, m1 = -Infinity;
   for (let i = 0; i < mc.length; i += 2) {
@@ -915,7 +915,7 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
         if (!oc) { BOX[2] = BOX[4] = 2 * r2[3]; BOX[5] = BOX[7] = 2 * r2[4]; }
         for (let m = 0; m < mps.length; m++) for (let n = 0; n < ops.length; n++) {
           mseam = cuts.get(mps[m]); seam = cuts.get(ops[n]);
-          t = stoppedShapes(t, way, c2, s2, ai, r2, mps[m], ops[n], lift);
+          t = stoppedShapes(t, way, c2, ai, r2, mps[m], ops[n], lift);
         }
       } else if (oc) for (let n = 0; n < ops.length; n++) {
         seam = cuts.get(ops[n]);

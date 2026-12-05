@@ -152,7 +152,7 @@ export class Session {
    * resending a few hundred characters costs less than the turn an agent would spend asking
    * for them. A long one is cut to its errors, failures and verdict; a picture is not sent again.
    */
-  recall(call: number, key: string | null): Answer | undefined {
+  recall(key: string | null): Answer | undefined {
     const k = key === null ? undefined : this.answers.get(key);
     if (!k) return undefined;
     const head = `same as call #${k.call} (same arguments, no file changed since)`;

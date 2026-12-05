@@ -36,6 +36,19 @@ export function parseInput(text: string, file = 'input'): InputScript {
 
 // Axis tables: position field and the matching size field. 2D scenes simply never move on z.
 const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];
+// The world's edge. A position is an int32 at 2^16 to a unit, so past 32768 units it would wrap to the far
+// side (a body that fell for 47 s came up at the top). A body goes no further than EDGE and stops there,
+// losing its speed outward on that axis. Asked before the sum is made an int32, so even a move longer than
+// the 2768 units left over (a box beyond the edge, a fast body at a low `hz`) does not wrap first.
+const EDGE = 30000 * ONE;
+/** Where a body on axis `k` ends up when it would go to `x`: no further out than the edge, and stopped there. */
+function edge(x: number, v: Vals, k: string): number {
+  if (x >= EDGE) { if (v[k] > 0) v[k] = 0; return EDGE; }
+  if (x <= -EDGE) { if (v[k] < 0) v[k] = 0; return -EDGE; }
+  return x | 0;
+}
+/** `x` as an int32, held at the largest one either way instead of wrapping (and so never −2³¹, whose negation wraps). */
+const most = (x: number): number => (x > 2147483647 ? 2147483647 : x < -2147483647 ? -2147483647 : x | 0);
 
 // A tick should need no new memory: its lists and arrays are kept here and filled again.
 // step() never runs inside itself, so one set serves every world, none of it is state, and
@@ -848,10 +861,12 @@ export function step(w: World, script?: InputScript): void {
   for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
     // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
     if (w.physics && w.has(ids[n], 'rigid')) continue;
+    // A speed is an int32 too: under a strong gravity it goes no faster than that holds, rather than
+    // wrapping round to as fast the other way (gravity 32000 did so about a second into a fall).
     const v: Vals = BODY.cols[0][n]!;
-    v.x = (v.x + gx) | 0;
-    v.y = (v.y + gy) | 0;
-    v.z = (v.z + gz) | 0;
+    v.x = most(v.x + gx);
+    v.y = most(v.y + gy);
+    v.z = most(v.z + gz);
   }
 
   /*play*/probe.at?.('gravity');/*/play*/
@@ -865,7 +880,7 @@ export function step(w: World, script?: InputScript): void {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
     const p: Vals = w.get(id, 'pos')!, v: Vals = w.get(id, 'vel')!, b: Vals | undefined = w.get(id, 'box');
-    for (let a = 0; a < 3; a++) p[P[a]] = (p[P[a]] + part(v[P[a]])) | 0;
+    for (let a = 0; a < 3; a++) p[P[a]] = edge(p[P[a]] + part(v[P[a]]), v, P[a]);
     if (b && !w.has(id, 'poly') && !w.has(id, 'round')) DRIFTS.push(p, b, v, w.get(id, 'pace')!);
     else if (b) SLID[slid++] = id;
   }
@@ -889,7 +904,7 @@ export function step(w: World, script?: InputScript): void {
     cur[0] = p.x; cur[1] = p.y; cur[2] = p.z;
     d[0] = part(v.x); d[1] = part(v.y); d[2] = part(v.z);
     if (!b) {
-      for (let a = 0; a < 3; a++) p[P[a]] = (cur[a] + d[a]) | 0;
+      for (let a = 0; a < 3; a++) p[P[a]] = edge(cur[a] + d[a], v, P[a]);
       continue;
     }
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
@@ -951,7 +966,8 @@ export function step(w: World, script?: InputScript): void {
     for (let a = 0; a < 3; a++) {
       if (d[a] === 0) continue;
       let under = -1;
-      const from = cur[a], free = (from + d[a]) | 0;
+      // Not past the world's edge (`edge`, which takes the speed below, once it is known where the body stops).
+      const from = cur[a], go = from + d[a], free = go >= EDGE ? EDGE : go <= -EDGE ? -EDGE : go | 0;
       let to = free;
       swept(cur, size, a, to, LO, HI);
       const hits = blockers(w, id, index, maps, LO, HI, MOVE_HITS);
@@ -1013,6 +1029,7 @@ export function step(w: World, script?: InputScript): void {
       const x = v.x, y = v.y, z = v.z, l = isqrt(x * x + y * y + z * z), m = Math.max(0, l - part(fr.k));
       if (l) for (let a = 0; a < 3; a++) v[P[a]] = ((v[P[a]] * m) / l) | 0;
     }
+    for (let a = 0; a < 3; a++) cur[a] = edge(cur[a], v, P[a]);
     p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
     if (held) { p.x -= held[0]; p.y -= held[1]; p.z -= held[2]; }
     if (body) {

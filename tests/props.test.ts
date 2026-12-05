@@ -330,10 +330,21 @@ test('property (B19 and fx): mul, div, fdiv, isqrt, fmtFx/parseFx and tickShare 
   }
 });
 
-// ---- Counterexamples to invariants the engine does not keep (yet) ----
+// ---- The world's edge (sim.ts `EDGE`) ----
 
-test('known: a body that falls for 47 seconds wraps from the bottom of the world to the top (fixed-point overflow)', { todo: 'positions and speeds are int32 fixed-point and wrap silently past 32768: clamp, despawn or report (a decision for the user)' }, () => {
+// Positions are int32 fixed-point: past 32768 units they would wrap. At tick 2804 this body went from
+// 32748.38 to -32764.25, to the top of the world. Now it stops at 30000 and loses its speed there.
+test('a body that falls for 47 seconds stops at the world\'s edge instead of wrapping', () => {
   const w = parseScene('world hz=60 gravity=0,30\n' + ent('a', ['pos 0 0', 'box 1 1', 'vel', 'body'])).world, id = w.ids.get('a')!;
+  const EDGE = 30000 * F;
   let prev = 0;
-  for (let t = 0; t < 3000; t++) { step(w); const y = w.get(id, 'pos')!.y as number; assert.ok(y >= prev, `tick ${w.tick}: y ${num(prev)} -> ${num(y)}`); prev = y; }
+  for (let t = 0; t < 3000; t++) {
+    step(w);
+    const y = w.get(id, 'pos')!.y as number, vy = w.get(id, 'vel')!.y as number;
+    assert.ok(y >= prev, `tick ${w.tick}: y ${num(prev)} -> ${num(y)}`);
+    assert.ok(y <= EDGE, `tick ${w.tick}: y ${num(y)} past the edge`);
+    assert.ok(Number.isFinite(vy) && (vy | 0) === vy, `tick ${w.tick}: speed ${vy} is not an int32`);
+    prev = y;
+  }
+  assert.equal(prev, EDGE, `ends at ${num(prev)}`);
 });

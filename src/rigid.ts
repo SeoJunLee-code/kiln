@@ -287,7 +287,7 @@ function addTiles(w: World, world: Link['world'], m: number): void {
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 /** Where an impulse or a force acts when it names a point off the centre (world axes); else undefined. */
-function spot(w: World, world: Link['world'], id: number, c: Comp): number[] | undefined {
+function spot(world: Link['world'], id: number, c: Comp): number[] | undefined {
   if (!c.ox && !c.oy && !c.oz) return undefined;
   world.read(id, out);
   SPOT[0] = out[0] + num(c, 'ox'); SPOT[1] = out[1] + num(c, 'oy'); SPOT[2] = out[2] + num(c, 'oz');
@@ -374,7 +374,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     const id = ids[n], f = w.get(id, 'force')!;
     if (kinds.get(id) !== 'dynamic') continue;
     VEC[0] = num(f, 'x') / w.hz; VEC[1] = num(f, 'y') / w.hz; VEC[2] = num(f, 'z') / w.hz;
-    world.push(id, VEC, spot(w, world, id, f));
+    world.push(id, VEC, spot(world, id, f));
   }
   // Keys that push: a force along what is held, unless the body already goes that fast that way.
   for (let n = 0, ids = find(w, DRIVES); n < ids.length; n++) {
@@ -395,7 +395,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     if (kinds.get(id) !== 'dynamic') continue;
     const j = w.get(id, 'impulse')!;
     VEC[0] = num(j, 'x'); VEC[1] = num(j, 'y'); VEC[2] = num(j, 'z');
-    world.push(id, VEC, spot(w, world, id, j));
+    world.push(id, VEC, spot(world, id, j));
     w.drop(id, 'impulse');
   }
   // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.

@@ -51,7 +51,7 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
   const old = before === undefined ? undefined : earlier(before, sceneFile);
   // A game asset is a file beside the scene, or one a model there names (see sidecars).
   const asset = (rel: string, read: (name: string) => Buffer | null): boolean => ASSETS.test(rel)
-    || readdirSync(gameDir).some((f) => /\.(gltf|glb)$/i.test(f) && ASSETS.test(f) && sidecars(f, read(f)).files.includes(rel));
+    || readdirSync(gameDir).some((f) => /\.(gltf|glb)$/i.test(f) && ASSETS.test(f) && sidecars(read(f)).files.includes(rel));
   const here = (name: string): Buffer | null => { try { return readFileSync(resolve(gameDir, name)); } catch { return null; } };
   const send = (res: import('node:http').ServerResponse, status: number, type: string, body: string | Buffer): void => {
     res.writeHead(status, { 'content-type': /^(image\/(png|jpeg|webp|gif)|audio\/\w+|model\/gltf-binary|application\/octet-stream)$/.test(type) ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store' });
