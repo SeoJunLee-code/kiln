@@ -215,6 +215,7 @@ export class World {
     if (ref.startsWith('#')) {
       const t = ref.slice(1), out: number[] = [];
       for (const [id, d] of this.comps.get('tag') ?? []) if (d.name === t) out.push(id);
+      /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
       return out.sort((a, b) => a - b);
     }
     const id = this.ids.get(ref);
