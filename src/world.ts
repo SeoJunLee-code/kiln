@@ -204,14 +204,19 @@ export class World {
     if (!first) return [];
     const out: number[] = [];
     for (const id of first.keys()) if (cs.every((c) => this.has(id, c))) out.push(id);
+    // The tools (a search asks on every tick of every run it tries) skip the sort when the ids came
+    // in order, as they mostly do. A built game sorts every time, and carries fewer bytes.
+    /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
     return out.sort((a, b) => a - b);
   }
 
   /** Resolve an entity name or #tag to ids. */
   match(ref: string): number[] {
     if (ref.startsWith('#')) {
-      const t = ref.slice(1);
-      return this.query('tag').filter((id) => this.get(id, 'tag')!.name === t);
+      const t = ref.slice(1), out: number[] = [];
+      for (const [id, d] of this.comps.get('tag') ?? []) if (d.name === t) out.push(id);
+      /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
+      return out.sort((a, b) => a - b);
     }
     const id = this.ids.get(ref);
     return id === undefined ? [] : [id];
