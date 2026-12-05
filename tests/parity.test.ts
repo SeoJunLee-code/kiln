@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const text = readFileSync(join(root, 'docs/PARITY.md'), 'utf8').replace(/\r\n/g, '\n')
 
 // Ultra was removed from the plan on 2026-12-02; its rows are in "Left with Ultra", outside the count.
-const EDITIONS = ['all', 'Lite', 'Lite?', 'Standard', '—']
+const EDITIONS = ['all', 'Lite', 'Standard', '—']
 const STATUSES = ['full', 'part', 'works', 'none', 'number'] as const
 type Status = (typeof STATUSES)[number]
 

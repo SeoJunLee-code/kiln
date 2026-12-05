@@ -16,7 +16,7 @@ Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.
 | **Every example is won by `solve`** | `tests/solveall.test.ts` | done 2026-12-04: 34 of 34, and 35 of 35 with `diamond3d` |
 | **KilnBench v0.1**: the same scenes under the same rules on any machine | [`bench/KILNBENCH.md`](bench/KILNBENCH.md) fixes the scenes and rules; `node bench/kilnbench.ts` runs them; `tests/kilnbench.test.ts` keeps the result's form | done 2026-12-04; outside results come in through the "Benchmark result" issue form |
 | **The held-out comparison judged** (H1, H2, H3) | each `proof/compare/RESULT-H*.md` carries a verdict by the rules in `docs/EDITIONS.md`, "Winning, not only matching" | runs done; the screen judging is the owner's and has not happened |
-| **The three Lite demos read** (2D Platformer, Dodge the Creeps, 2D Role Playing Game from `godot-demo-projects`) | a file lists each demo, where it is, the licence of its code and of its assets, and every scoreboard row it uses; the scoreboard has no `Lite?` row left | named 2026-11-28; not read |
+| **The three Lite demos read** (2D Platformer, Dodge the Creeps, 2D Role Playing Game from `godot-demo-projects`) | a file lists each demo, where it is, the licence of its code and of its assets, and every scoreboard row it uses; the scoreboard has no `Lite?` row left | done 2026-12-05: [`docs/LITE-DEMOS.md`](docs/LITE-DEMOS.md) |
 
 ## Next: close the Lite gate
 
