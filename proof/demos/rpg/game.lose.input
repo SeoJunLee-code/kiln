@@ -1,0 +1,41 @@
+# Lose: the same walk, then Defend ten times. Down two cells, right eleven, up two, then walk into the opponent: three lines, a fight.
+0 down down
+16 down up
+16 right down
+104 right up
+104 up down
+121 up up
+130 a down
+135 a up
+145 a down
+150 a up
+160 a down
+165 a up
+180 b down
+185 b up
+210 b down
+215 b up
+240 b down
+245 b up
+270 b down
+275 b up
+300 b down
+305 b up
+330 b down
+335 b up
+360 b down
+365 b up
+390 b down
+395 b up
+420 b down
+425 b up
+450 b down
+455 b up
+expect event fight by 170
+expect count won == 0 at 600
+expect event lost by 500
+expect at 600 champ.fighter.life == 0
+expect at 600 foe.fighter.life == 7
+expect at 600 view.pos.y == 0
+expect at 600 hero.pos.x == 13
+expect at 600 hero.pos.y == 4
