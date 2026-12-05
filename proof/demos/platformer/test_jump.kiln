@@ -1,0 +1,36 @@
+# The tuned jump: the star is higher than one jump; a second jump in the air reaches it.
+world hz=60 gravity=0,33
+use ./rules.ts
+
+entity map
+  pos 0 0
+  tiles
+    ##########
+    #........#
+    #........#
+    #........#
+    #........#
+    #........#
+    #........#
+    #........#
+    #........#
+    #........#
+    ##########
+
+entity hero
+  pos 4.6 9.1
+  box 0.75 0.9
+  vel
+  body
+  ctrl 4.7 11.3
+  robot
+  sprite glyph=@ color=lightsteelblue
+
+entity star
+  pos 4.75 6.5
+  box 0.5 0.5
+  trigger hero star despawn-self
+  sprite glyph=* color=gold
+
+expect gone star by 120
+expect count jump2 == 1 at 120

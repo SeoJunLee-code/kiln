@@ -1,0 +1,93 @@
+# Level 3, the slope: walk up the slanted platform, jump the spikes, and shoot the
+# crawler in the low tunnel (it is too low to jump over). 7 coins open the gate.
+world hz=60 gravity=0,33
+use ./rules.ts
+
+prefab coin
+  box 0.5 0.5
+  tag coin
+  trigger hero coin despawn-self
+  particles on=coin count=10 speed=2 color=gold
+  sprite glyph=o color=gold
+
+prefab spike
+  box 1 1
+  tag spike
+  trigger hero hurt
+  sprite glyph=^ color=crimson
+
+entity map
+  pos 0 0
+  tiles spawn=o:coin,^:spike paint=#:sienna
+    ##################################
+    #.........................#####..#
+    #.........................#####..#
+    #.........................#####..#
+    #............o............#####..#
+    #.........................#####..#
+    #..........o...........o..#####..#
+    #.........####..o.........#####..#
+    #.........####......o.....#####..#
+    #..o......####..............o....#
+    ###############^^^################
+    ##################################
+
+# the slanted platform: from the floor up to the top of the block
+entity ramp
+  pos 6 7
+  box 4 3
+  poly 0,3,4,0,4,3
+  solid
+  sprite color=peru
+
+entity hero
+  pos 1.2 9.1
+  box 0.75 0.9
+  vel
+  body step=0.25
+  ctrl 4.7 11.3
+  robot
+  camera 14 8
+  sprite glyph=@ color=lightsteelblue
+
+# in the tunnel: shoot it (a), it is too low to jump over
+entity crawler
+  pos 29 9.3
+  box 0.8 0.7
+  vel
+  pace x 26.1 29.1 1
+  tag enemy
+  trigger hero hurt
+  particles on=kill count=24 speed=4 color=orange
+  sprite glyph=E color=tomato
+
+entity hurt
+  when hurt reset:hero
+
+entity left
+  tally coin n=7 by=-1 then=open
+entity gate
+  pos 31 1
+  box 1 9
+  solid
+  sprite glyph=| color=sienna
+entity opener
+  when open despawn:gate
+
+entity flag
+  pos 32 9
+  box 1 1
+  trigger hero exit load:end.kiln
+  sprite glyph=F color=limegreen
+
+entity score
+  pin top-left 0.3 0.3
+  label Coins:_%/21
+  tally coin
+  keep tally
+
+expect gone #coin by 2400
+expect event open by 2400
+expect event exit by 2400
+expect never hero #enemy
+expect never hero #spike

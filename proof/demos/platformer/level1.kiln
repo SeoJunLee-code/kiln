@@ -1,0 +1,77 @@
+# Level 1, the meadow: run, jump, jump again in the air, take the 7 coins.
+# The gate before the flag opens when the last coin is taken.
+world hz=60 gravity=0,33
+use ./rules.ts
+
+prefab coin
+  box 0.5 0.5
+  tag coin
+  trigger hero coin despawn-self
+  particles on=coin count=10 speed=2 color=gold
+  sprite glyph=o color=gold
+
+entity map
+  pos 0 0
+  tiles spawn=o:coin paint=#:olivedrab
+    ################################
+    #..............................#
+    #..............................#
+    #..............................#
+    #.........o.o..........o.o.....#
+    #.........####.........####....#
+    #......o.........o.............#
+    #.................#............#
+    #...o...#......................#
+    ################################
+
+entity hero
+  pos 1.2 8.1
+  box 0.75 0.9
+  vel
+  body
+  ctrl 4.7 11.3
+  robot
+  camera 14 8
+  sprite glyph=@ color=lightsteelblue
+
+# crawls to and fro along the floor; touching it puts the hero back at the start
+entity crawler
+  pos 13 8.3
+  box 0.8 0.7
+  vel
+  pace x 13 16.2 1
+  tag enemy
+  trigger hero hurt
+  particles on=kill count=24 speed=4 color=orange
+  sprite glyph=E color=tomato
+
+entity hurt
+  when hurt reset:hero
+
+# coins left in this level; at 0 the gate opens
+entity left
+  tally coin n=7 by=-1 then=open
+entity gate
+  pos 29 1
+  box 1 8
+  solid
+  sprite glyph=| color=sienna
+entity opener
+  when open despawn:gate
+
+entity flag
+  pos 30 8
+  box 1 1
+  trigger hero exit load:level2.kiln
+  sprite glyph=F color=limegreen
+
+entity score
+  pin top-left 0.3 0.3
+  label Coins:_%/21
+  tally coin
+  keep tally
+
+expect gone #coin by 1500
+expect event open by 1500
+expect event exit by 1500
+expect never hero #enemy

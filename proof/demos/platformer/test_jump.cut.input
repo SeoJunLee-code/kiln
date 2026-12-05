@@ -1,0 +1,5 @@
+expect at 14 hero.pos.y > 8
+expect at 60 hero.body.grounded == 1
+expect never hero star
+0 up down
+4 up up

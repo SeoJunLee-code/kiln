@@ -24,7 +24,7 @@ Lite: runs without WebGPU, no dependencies; the bar is Godot for 2D and Unity fo
 
 | Step | Done when |
 |---|---|
-| Rebuild the three Godot 2D demos, with new assets | each is a folder with its scenes and inputs, `solve` wins each level, its hashes are in CI on three OSes, and every scoreboard row it uses is gated in full |
+| Rebuild the three Godot 2D demos, with new assets | each is a folder with its scenes and inputs, `solve` wins each level, its hashes are in CI on three OSes, and every scoreboard row it uses is gated in full. The folders, `solve` and the hashes since 2026-12-05 (#55): [`proof/demos`](proof/demos), held by `tests/demos.test.ts` (Dodge the Creeps is solved with 20-tick holds); what each leaves out is in its README. Left: the rows gated in part, the next step |
 | Lite rows gated in part that the demos need | each such row's bracket is gone: the missing part is built and tested |
 | A phone | the Lite proof game measured on the reference phone by [`bench/PROTOCOL.md`](bench/PROTOCOL.md), with the row "Frame rate on a phone" no longer none |
 | Memory and time to the first frame | a limit for each, checked where it can be checked, from the measurement on the reference PC and the phone |

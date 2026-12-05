@@ -112,7 +112,7 @@ expect gone #coin by 600
 
 두 게이트가 선 곳([docs/PARITY.md](docs/PARITY.md) "Gates"):
 
-- **Lite.** 증명 게임 Gem Vault를 에이전트가 사람 도움 없이 만들었고([proof/lite/RUN.md](proof/lite/RUN.md)), Windows 노트북 한 대에서 GPU가 있든 없든 60fps를 훨씬 넘습니다([proof/lite/FPS.md](proof/lite/FPS.md)). 남은 것: 게이트가 정한 Godot 2D 데모 셋을 다시 만들기(라이선스와 쓰는 행은 2026-12-05에 읽음, [docs/DEMOS.md](docs/DEMOS.md)), 휴대폰 측정, 메모리와 첫 화면 시간의 상한, Godot와의 보류 명세 비교의 판정(실행은 끝났고 화면 판정이 남음).
+- **Lite.** 증명 게임 Gem Vault를 에이전트가 사람 도움 없이 만들었고([proof/lite/RUN.md](proof/lite/RUN.md)), Windows 노트북 한 대에서 GPU가 있든 없든 60fps를 훨씬 넘습니다([proof/lite/FPS.md](proof/lite/FPS.md)). 남은 것: 게이트가 정한 Godot 2D 데모 셋을 다시 만들며 부품이 없어 뺀 것(2026-12-05에 새 에셋으로 다시 만들었고 각각 `solve`가 이김, [proof/demos](proof/demos); 읽은 것은 [docs/DEMOS.md](docs/DEMOS.md)), 휴대폰 측정, 메모리와 첫 화면 시간의 상한, Godot와의 보류 명세 비교의 판정(실행은 끝났고 화면 판정이 남음).
 - **Standard.** 증명 게임(3인칭 수집·점프, 세 레벨)의 참조 구현이 제목부터 끝까지 헤드리스로 돕니다([proof/standard](proof/standard/SPEC.md)). 남은 것: 에이전트가 명세로 만들기, 다른 도구에서 만든 캐릭터, 60fps 측정, 움직이는 강체·경로 찾기·네트워크의 틱당 할당 0(멈춘 강체는 0), 아직 없는 행(후처리, 2D 강체, 병렬 시뮬레이션).
 
 ## 기여

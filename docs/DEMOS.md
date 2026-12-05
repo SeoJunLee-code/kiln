@@ -12,8 +12,8 @@ Engine contributors"), and its `README.md` says the demos are distributed under 
 Where a demo says nothing about an asset, that MIT licence is the only licence the
 repository gives for it.
 
-The rebuild uses new assets in any case (the next step in
-[`ROADMAP.md`](../ROADMAP.md)), so nothing below is copied into Kiln.
+The rebuilds use new assets, so nothing below is copied into Kiln. They are in
+[`proof/demos`](../proof/demos) (2026-12-05), each with a README of what it leaves out.
 
 Rows are named as [`PARITY.md`](PARITY.md) names them, with their status there
 on 2026-12-05. "Gated in part" means the row is gated and names what it lacks in

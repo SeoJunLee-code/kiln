@@ -12,14 +12,15 @@
 
 (비어 있음)
 
-## 2026-12-05 클라우드 세션 요약(Opus): 강체 틱당 할당, 갤러리·README 시험(#55)
+## 2026-12-05 클라우드 세션 요약(Opus): 강체 할당, 갤러리·README 시험, Lite 데모 읽기·다시 만들기(#55)
 
 사용자 지시: 강체 틱당 할당 0 시도, 남은 일 전부.
 
-- **한 것**: 쉬는 강체의 틱당 할당 tumble3d 19,031 → 17바이트, quarry3d 18,821 → 400~490(깨어 있는 구슬 하나를 Rapier 바인딩이 읽는 값). `tests/alloc.test.ts`가 둘 다 지킨다. 해시는 그대로이고 synctest도 통과(d15158a). 갤러리 봇의 두 조건 시험은 `review()`로 빼서 넣었고, README 개수를 지키는 시험은 `tests/readme.test.ts`(806e341).
-- **확인하지 않은 것**: 브라우저 V8. Node 24만 쟀다.
-- **세 Lite 데모 읽기**: `docs/DEMOS.md`(라이선스, 쓰는 행, 다시 만들 때 모자란 것). `Lite?` 두 행(원·다각형, 파티클)이 Lite가 됨.
-- **남은 것(Opus)**: 세 데모 다시 만들기(새 에셋, `solve`가 이김, 해시). 모자란 것은 `docs/DEMOS.md` 각 절 끝. 움직이는 강체 하나당 약 200바이트/틱은 Rapier 바인딩 안에서 나온다(ROADMAP 58행).
+- **강체 할당**: 쉬는 강체 tumble3d 19,031 → 17바이트/틱, roll3d 7~40, quarry3d 18,821 → 400~490(깨어 있는 구슬 하나를 Rapier 바인딩이 읽는 값). `tests/alloc.test.ts`가 지키고, 할당 측정은 이제 `--no-concurrent-recompilation`로 돈다(부하가 있으면 tumble3d가 17~790으로 흔들렸음). 해시 그대로, synctest 통과.
+- **main(#54)과 합침**: #54가 같은 일을 얕게 했다. 코드·갤러리 `review()`·`docs/DEMOS.md`는 이 브랜치 것을 남겼고(LITE-DEMOS.md 지움), #54의 규칙·`Lite?` 줄 없는 표는 받았다.
+- **Lite 데모**: `docs/DEMOS.md`에서 읽었다. `proof/demos/{platformer,dodge,rpg}`는 새 에셋으로 다시 만들었고, `solve`가 각 레벨을 이긴다(Dodge는 20틱 단위). 해시는 `tests/demos.test.ts`가 지킨다. 빠진 것은 각 README에 있다.
+- **확인하지 않은 것**: 브라우저 V8 할당, 데모 화면(`look`을 돌리지 않음), 사람 플레이.
+- **남은 것(Opus)**: 데모가 쓰는 일부 게이트 행(ROADMAP "Lite rows gated in part")과 데모가 뺀 부품(한쪽 발판, 카메라 경계, 이름 붙은 클립, 음 높이·위치 소리, 줄바꿈, 버튼 포커스). Dodge를 기본 `solve`로 이기기(타이머 목표로 이끄는 길잡이). 움직이는 강체 하나당 약 200바이트/틱(Rapier 바인딩).
 - 사용자 몫: 휴대폰 측정, Godot 비교 예산, H1~H3 화면 판정.
 
 ## 다음 일
