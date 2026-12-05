@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { decide, loadEntries, MAX_BYTES, validateEntry, type PrFile } from '../scripts/gallery.ts';
+import { decide, loadEntries, MAX_BYTES, review, validateEntry, type GalleryIo, type PrFile } from '../scripts/gallery.ts';
 
 const FILE = 'gallery/entries/dodge.json';
 const good = () => ({
@@ -207,4 +207,55 @@ test('loadEntries: valid entries newest first, bad files reported and left out',
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// `review`: what the bot does with a pull request as GitHub describes it. The reads are fakes that
+// keep a log, so that the test sees which commit the files were taken from.
+const REPO = 'owner/kiln';
+const prOf = (patch: Record<string, unknown> = {}): any => ({
+  state: 'open', draft: false, user: { login: 'alice' },
+  base: { ref: 'main', sha: 'base1', repo: { default_branch: 'main' } },
+  head: { sha: 'head1', repo: { full_name: 'alice/kiln' } },
+  ...patch,
+});
+function ioOf(files: PrFile[], head: Record<string, string>): GalleryIo & { asked: string[] } {
+  const asked: string[] = [];
+  return {
+    asked,
+    json: (path) => {
+      asked.push(path);
+      // Anything but the comparison of the two commits would be the wrong list of files.
+      if (path !== `repos/${REPO}/compare/base1...head1`) return { files: [{ filename: 'scripts/gallery.ts', status: 'modified' }] };
+      return { files };
+    },
+    raw: (repo, path, ref) => {
+      asked.push(`${repo} ${path} @${ref}`);
+      return repo === 'alice/kiln' && ref === 'head1' ? head[path] ?? null : null;
+    },
+  };
+}
+
+test('review: the files are those of the comparison of the two commits, read at the head commit', () => {
+  const io = ioOf([{ filename: FILE, status: 'added' }], { [FILE]: JSON.stringify(good()) });
+  const v = review(REPO, prOf(), io);
+  assert.deepEqual([v.action, v.comment], ['eligible', false], v.reasons.join('; '));
+  assert.deepEqual(io.asked, [`repos/${REPO}/compare/base1...head1`, `alice/kiln ${FILE} @head1`]);
+});
+
+test('review: a pull request into another branch is left to a maintainer, without reading its files or commenting', () => {
+  const io = ioOf([{ filename: FILE, status: 'added' }], { [FILE]: JSON.stringify(good()) });
+  const v = review(REPO, prOf({ base: { ref: 'gh-pages', sha: 'base1', repo: { default_branch: 'main' } } }), io);
+  assert.deepEqual([v.action, v.comment], ['manual', false]);
+  assert.match(v.reasons.join('\n'), /does not target the default branch/);
+  assert.deepEqual(io.asked, []);
+});
+
+test('review: closed and draft pull requests are skipped; a bad entry is commented on', () => {
+  const io = ioOf([{ filename: FILE, status: 'added' }], { [FILE]: JSON.stringify(good()) });
+  assert.equal(review(REPO, prOf({ state: 'closed' }), io).action, 'skip');
+  assert.equal(review(REPO, prOf({ draft: true }), io).action, 'skip');
+  assert.deepEqual(io.asked, []);
+  const v = review(REPO, prOf({ user: { login: 'mallory' } }), io);
+  assert.deepEqual([v.action, v.comment], ['manual', true]);
+  assert.match(v.reasons.join('\n'), /pull request is from mallory/);
 });
