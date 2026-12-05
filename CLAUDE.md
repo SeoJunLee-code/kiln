@@ -18,6 +18,7 @@ Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이�
 
 ## 모델 분담 훅
 
+- **2026-12-05 사용자 지시(지금 규칙)**: Fable/Opus 분류는 그대로 둔다(예전 Fable 몫: 코어 아키텍처·물리·렌더링 파이프라인 — `src/sim.ts`·`world.ts`·`physics.ts`·`rigid.ts`·`scene.ts`·`web/gl.ts`·`gpu.ts`·`mesh.ts`·`view3.ts`·`particles.ts`·`backends/` 등). 그러나 **작업은 전부 Opus가 한다.** Fable 몫으로 분류된 일에서 Opus가 막히면 Fable을 **어드바이저**(Agent `model: fable`, 읽기·조언만, 파일은 Opus가 고친다)로 쓸 수 있다. 진짜 중요한 일이 아니면 Fable을 쓰지 않는다.
 - 파일마다 고칠 수 있는 모델이 정해져 있다(`.claude/model-routes.json`). **2026-12-03 사용자 지시: 전부 Opus다.** Fable 목록은 비었고, 경로가 정해진 파일은 모두 Opus 몫이다. 세션과 서브에이전트는 Opus로 띄운다(Agent 도구는 `model: opus`, `effort: high`). Fable 세션이 경로가 정해진 파일을 고쳐야 하면 Opus 서브에이전트에 맡기고, 에이전트를 띄울 수 없을 때만 `HANDOFF.md` 대기열에 이유를 적는다. (그 전, 2026-11-29~12-03에는 코어·물리·렌더링이 Fable 몫이었다.)
 - 훅은 셸 명령 글에 다른 모델의 경로와 `>`·`rm`·`cp` 같은 쓰기가 함께 있으면 읽기만 하는 명령도 막고 대기열에 줄을 넣는다. 셸 heredoc으로 스크립트를 만들지 말고 Write 도구로 파일을 쓴 뒤 실행한다. 잘못 들어간 줄과 `.claude/handoff/` 제안 파일은 지운다.
 
