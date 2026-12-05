@@ -331,7 +331,7 @@ The plan is two editions over one shared core, so a small game does not carry wh
 Where the two gates stand ([docs/PARITY.md](docs/PARITY.md), "Gates"):
 
 - **Lite.** The proof game, Gem Vault, was built by an agent with no person helping ([proof/lite/RUN.md](proof/lite/RUN.md)) and runs far above 60 fps on one Windows laptop, with the GPU and without ([proof/lite/FPS.md](proof/lite/FPS.md)). Left: the three Godot 2D demos the gate names, read for what they use and rebuilt; a phone; limits for memory and time to the first frame; and the verdict of the held-out comparison with Godot, whose runs are done and whose screen judging is not.
-- **Standard.** A reference build of the proof game, a third-person collect-and-jump game in three levels, plays headless from title to end ([proof/standard](proof/standard/SPEC.md)). Left: an agent building it from the spec, a character made in another tool, 60 fps measured, no allocation per tick for rigid bodies, navigation and network play, and the rows still at none (post effects, 2D rigid bodies, parallel simulation).
+- **Standard.** A reference build of the proof game, a third-person collect-and-jump game in three levels, plays headless from title to end ([proof/standard](proof/standard/SPEC.md)). Left: an agent building it from the spec, a character made in another tool, 60 fps measured, no allocation per tick for rigid bodies that keep moving (at rest they allocate nothing), navigation and network play, and the rows still at none (post effects, 2D rigid bodies, parallel simulation).
 
 ## Safety
 

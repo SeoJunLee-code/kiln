@@ -18,6 +18,21 @@ function fnv(bytes: Uint8Array): number {
 }
 
 const UNTURNED = { x: 0, y: 0, z: 0, w: 1 }, STILL = { x: 0, y: 0, z: 0 };
+// What a read is written into, so that it makes no objects.
+const F = new Float32Array(4), N = { x: 0, y: 0, z: 0 };
+// Rapier times the stages of a step whether or not its profiler is on: 32 calls to
+// `performance.now` a step, each answer a new number on the heap. Nobody reads those times
+// (Kiln's profiler keeps its own), so during a step `now` answers 0. The clock gets `now` as
+// a property of its own once, holding what it inherits, so that a step swaps a value and
+// does not add and remove a property (each time a new store for it). A `now` of someone
+// else's is left alone, and so is a clock that cannot take one.
+const clock: { now: () => number } | null = typeof performance === 'object' && Object.isExtensible(performance) && !Object.hasOwn(performance, 'now') ? performance : null;
+const TIME = clock?.now as () => number, NO_TIME = (): number => 0;
+if (clock) Object.defineProperty(clock, 'now', { value: TIME, writable: true, configurable: true, enumerable: false });
+// Nothing touching: a list of the same kind as one that holds entries (made with one, then emptied),
+// so that code reading either sees one kind of list.
+const SEND = new Float32Array(7), NONE: { key: number; j: number[] }[] = [{ key: 0, j: [0, 0, 0] }];
+NONE.length = 0;
 /** The key of the body that stands for the world in joints; below every entity and tile key. */
 const GROUND = Number.MIN_SAFE_INTEGER;
 const vec = (v: number[]): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] });
@@ -48,6 +63,50 @@ function colliderOf(b: BodyDesc): any {
  * see a body once a step has run, so a cast asks those few one by one.
  */
 function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, joints: Map<number, Held>): BackendWorld {
+  // Calls made every tick go to Rapier's own sets with these, made once, so that they make no
+  // objects: its friendlier calls make a vector for each value handed over and free it after.
+  const raw = world.bodies.raw, gravity = R.VectorOps.intoRaw(world.gravity), A = R.VectorOps.intoRaw(STILL), B = R.VectorOps.intoRaw(STILL);
+  const set = (v: any, to: number[]): any => { v.x = to[0]; v.y = to[1]; v.z = to[2]; return v; };
+  // For `touching`: the dynamic colliders that touch one of ours and their bodies, and the impulse summed over
+  // the contacts with one of them. Lists kept from call to call with a count beside each: a list cut to length 0
+  // lets go of its store.
+  const others: number[] = [], parents: number[] = [], sum = [0, 0, 0];
+  let nOthers = 0;
+  const gather = (other: number): void => {
+    const parent = world.colliders.get(other).parent();
+    if (parent && raw.rbIsDynamic(parent.handle)) { others[nOthers] = other; parents[nOthers++] = parent.handle; }
+  };
+  // The answer and its entries, written over by each call (the caller reads them before it asks again).
+  const touched: { key: number; j: number[] }[] = [], pool: { key: number; j: number[] }[] = [];
+  // The step after which each kinematic body was last told that nothing pressed on it while nothing could
+  // move. Asking Rapier makes objects however little it says (a number for each collider handle it hands
+  // back, the pair, each manifold). While a mover stays where it is and every dynamic body sleeps, as then,
+  // nothing has come to touch it and what touched it presses no more than it did: a sleeping body's island
+  // is not solved, nor a pair of still colliders looked at again. Only that answer is given again, so it
+  // cannot name a body that has gone since.
+  const untouched = new Map<number, number>();
+  // Where each kinematic body was last sent (x, y, z, then the turn), as Rapier holds it, and whether that left it where it was.
+  const sent = new Map<number, Float32Array>(), stayed = new Set<number>();
+  let steps = 0;
+  // The keys of the dynamic bodies (made again after one is added or removed), and whether all of them slept after a step.
+  // Keys, not handles: a handle is a fraction, and one taken out of a list of numbers is a new object each time.
+  let dynamic: number[] | null = null, slept = -1, sleeping = false;
+  const allAsleep = (): boolean => {
+    if (slept === steps) return sleeping;
+    if (!dynamic) { dynamic = []; for (const [key, h] of handles) if (key !== GROUND && raw.rbIsDynamic(h)) dynamic.push(key); }
+    sleeping = true;
+    for (let i = 0; sleeping && i < dynamic.length; i++) sleeping = raw.rbIsSleeping(handles.get(dynamic[i])!);
+    slept = steps;
+    return sleeping;
+  };
+  const add = (m: any, flipped: boolean): void => {
+    // The normal points from the pair's first collider to its second; `flipped` says ours is the second.
+    const n = m.normal(N), sign = flipped ? 1 : -1;
+    for (let i = 0; i < m.numContacts(); i++) {
+      const k = m.contactImpulse(i) * sign;
+      sum[0] += n.x * k; sum[1] += n.y * k; sum[2] += n.z * k;
+    }
+  };
   const body = (key: number): any => world.getRigidBody(handles.get(key)!);
   const keys = new Map<number, number>();
   for (const [key, handle] of handles) keys.set(handle, key);
@@ -90,7 +149,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       for (const shape of collidersOf(b)) world.createCollider(shape.setDensity(b.density).setRestitution(b.bounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setFriction(b.friction), made);
       handles.set(key, made.handle);
       keys.set(made.handle, key);
-      if (b.kind === 'dynamic') fresh.add(key);
+      if (b.kind === 'dynamic') { fresh.add(key); dynamic = null; }
     },
     removeBody(key: number): void {
       const b = body(key);
@@ -99,6 +158,8 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       handles.delete(key);
       fresh.delete(key);
       reach.delete(key);
+      sent.delete(key); stayed.delete(key); untouched.delete(key);
+      dynamic = null;
       for (const [id, j] of joints) if (j.a === key || j.b === key) joints.delete(id);
     },
     addJoint(key: number, j: JointDesc): void {
@@ -160,15 +221,17 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       return found;
     },
     push(key: number, impulse: number[], at?: number[]): void {
-      if (at) body(key).applyImpulseAtPoint({ x: impulse[0], y: impulse[1], z: impulse[2] }, { x: at[0], y: at[1], z: at[2] }, true);
-      else body(key).applyImpulse({ x: impulse[0], y: impulse[1], z: impulse[2] }, true);
+      const h = handles.get(key)!;
+      set(A, impulse);
+      if (at) raw.rbApplyImpulseAtPoint(h, A, set(B, at), true);
+      else raw.rbApplyImpulse(h, A, true);
     },
     place(key: number, at: number[] | null, rot: number[] | null, vel: number[] | null, spin: number[] | null): void {
-      const b = body(key);
-      if (at) b.setTranslation({ x: at[0], y: at[1], z: at[2] }, true);
-      if (rot) b.setRotation({ x: rot[0], y: rot[1], z: rot[2], w: rot[3] }, true);
-      if (vel) b.setLinvel({ x: vel[0], y: vel[1], z: vel[2] }, true);
-      if (spin) b.setAngvel({ x: spin[0], y: spin[1], z: spin[2] }, true);
+      const h = handles.get(key)!;
+      if (at) raw.rbSetTranslation(h, at[0], at[1], at[2], true);
+      if (rot) raw.rbSetRotation(h, rot[0], rot[1], rot[2], rot[3], true);
+      if (vel) raw.rbSetLinvel(h, set(A, vel), true);
+      if (spin) raw.rbSetAngvel(h, set(A, spin), true);
       if (at || rot) {
         // Until the next step the scene queries look for the body where it was. Moving its
         // collider (before the next cast, once for all that moved) and asking it directly,
@@ -177,42 +240,83 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
         fresh.add(key);
       }
     },
-    mass(key: number): number { return body(key).mass(); },
+    mass(key: number): number { return raw.rbMass(handles.get(key)!); },
+    hold(key: number): void { if (sent.has(key)) stayed.add(key); },
     moveKinematic(key: number, at: number[], put?: boolean, rot?: number[]): void {
-      if (put) body(key).setTranslation({ x: at[0], y: at[1], z: at[2] }, true);
-      else body(key).setNextKinematicTranslation({ x: at[0], y: at[1], z: at[2] });
-      if (rot) body(key).setNextKinematicRotation(quat(rot));
+      const h = handles.get(key)!;
+      // Written into 32-bit floats first, as Rapier keeps them, then compared.
+      SEND[0] = at[0]; SEND[1] = at[1]; SEND[2] = at[2];
+      SEND[3] = rot ? rot[0] : 0; SEND[4] = rot ? rot[1] : 0; SEND[5] = rot ? rot[2] : 0; SEND[6] = rot ? rot[3] : 1;
+      let had = sent.get(key), same = !put && !!had;
+      for (let i = 0; same && i < 7; i++) same = had![i] === SEND[i];
+      // Sent where it already is, it is not sent at all: Rapier keeps aiming a kinematic body at the last place it was sent.
+      if (same) { stayed.add(key); return; }
+      stayed.delete(key);
+      if (!had) sent.set(key, had = new Float32Array(7));
+      had.set(SEND);
+      if (put) raw.rbSetTranslation(h, at[0], at[1], at[2], true);
+      else raw.rbSetNextKinematicTranslation(h, at[0], at[1], at[2]);
+      if (rot) raw.rbSetNextKinematicRotation(h, rot[0], rot[1], rot[2], rot[3]);
     },
-    step(): void { world.step(); fresh.clear(); moved = false; },
+    step(): void {
+      // `world.step()` without what it does around the step: it would make a gravity vector
+      // for each step and walk every body, collider and joint for those the engine made or
+      // removed on its own (the pieces soft bodies tear off). Kiln makes no soft bodies.
+      if (clock) clock.now = NO_TIME;
+      try {
+        world.physicsPipeline.raw.step(gravity, world.integrationParameters.raw, world.islands.raw, world.broadPhase.raw, world.narrowPhase.raw,
+          world.bodies.raw, world.colliders.raw, world.softBodies.raw, world.impulseJoints.raw, world.multibodyJoints.raw, world.ccdSolver.raw);
+      } finally {
+        if (clock) clock.now = TIME;
+      }
+      // `clear` makes a new table even for an empty set.
+      if (fresh.size) fresh.clear();
+      steps++;
+      moved = false;
+    },
     touching(key: number): { key: number; j: number[] }[] {
-      const b = body(key), found: { key: number; j: number[] }[] = [];
+      const h = handles.get(key)!, quiet = stayed.has(key) && allAsleep();
+      if (quiet && untouched.get(key) === steps - 1) { untouched.set(key, steps); return NONE; }
+      const list = touched;
+      let count = 0;
       // A body of several pieces: what touches any of them, one entry for each other collider.
-      for (let n = 0; n < b.numColliders(); n++) {
-        const mine = b.collider(n), others: any[] = [];
-        world.contactPairsWith(mine, (other: any) => { if (other.parent()?.isDynamic()) others.push(other); });
-        for (const other of others) {
-          const j = [0, 0, 0];
-          world.contactPair(mine, other, (m: any, flipped: boolean) => {
-            // The normal points from the pair's first collider to its second; `flipped` says ours is the second.
-            const n = m.normal(), sign = flipped ? 1 : -1;
-            for (let i = 0; i < m.numContacts(); i++) {
-              const k = m.contactImpulse(i) * sign;
-              j[0] += n.x * k; j[1] += n.y * k; j[2] += n.z * k;
-            }
-          });
-          if (j[0] !== 0 || j[1] !== 0 || j[2] !== 0) found.push({ key: keys.get(other.parent().handle)!, j });
+      for (let n = 0, pieces = raw.rbNumColliders(h); n < pieces; n++) {
+        const mine = raw.rbCollider(h, n);
+        nOthers = 0;
+        world.narrowPhase.raw.contact_pairs_with(mine, gather);
+        for (let o = 0; o < nOthers; o++) {
+          sum[0] = sum[1] = sum[2] = 0;
+          world.narrowPhase.contactPair(mine, others[o], world.bodies, add);
+          if (sum[0] === 0 && sum[1] === 0 && sum[2] === 0) continue;
+          const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
+          t.key = keys.get(parents[o])!;
+          t.j[0] = sum[0]; t.j[1] = sum[1]; t.j[2] = sum[2];
+          list[count++] = t;
         }
       }
-      return found.sort((a, b) => a.key - b.key);
+      if (!count) {
+        if (quiet) untouched.set(key, steps);
+        return NONE;
+      }
+      if (list.length !== count) list.length = count;
+      // Lowest key first, sorted by hand: `sort` copies the list to sort it.
+      for (let i = 1; i < count; i++) {
+        const t = list[i];
+        let k = i;
+        for (; k > 0 && list[k - 1].key > t.key; k--) list[k] = list[k - 1];
+        list[k] = t;
+      }
+      return list;
     },
     read(key: number, out: Float64Array): void {
-      const b = body(key), p = b.translation(), r = b.rotation(), v = b.linvel(), w = b.angvel();
-      out[0] = p.x; out[1] = p.y; out[2] = p.z;
-      out[3] = r.x; out[4] = r.y; out[5] = r.z; out[6] = r.w;
-      out[7] = v.x; out[8] = v.y; out[9] = v.z;
-      out[10] = w.x; out[11] = w.y; out[12] = w.z;
+      // Straight from Rapier's set into a buffer of ours: its body calls copy each into a new object or one passed in.
+      const h = handles.get(key)!;
+      raw.rbTranslation(h, F); out[0] = F[0]; out[1] = F[1]; out[2] = F[2];
+      raw.rbRotation(h, F); out[3] = F[0]; out[4] = F[1]; out[5] = F[2]; out[6] = F[3];
+      raw.rbLinvel(h, F); out[7] = F[0]; out[8] = F[1]; out[9] = F[2];
+      raw.rbAngvel(h, F); out[10] = F[0]; out[11] = F[1]; out[12] = F[2];
     },
-    asleep(key: number): boolean { return body(key).isSleeping(); },
+    asleep(key: number): boolean { return raw.rbIsSleeping(handles.get(key)!); },
     hash(): number {
       // The 32-bit values the engine holds, for every dynamic body in the order they were added.
       const values: number[] = [];
@@ -229,7 +333,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       const snapshot: Uint8Array = world.takeSnapshot();
       return { bytes: snapshot.length, state: { snapshot, handles: new Map(handles), fresh: new Set(fresh), joints: new Map(joints) } };
     },
-    free(): void { world.free(); },
+    free(): void { gravity.free(); A.free(); B.free(); world.free(); },
   };
 }
 
