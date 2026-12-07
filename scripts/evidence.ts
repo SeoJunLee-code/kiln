@@ -2,10 +2,13 @@
 //   node scripts/evidence.ts --out evidence.json [--tests LOG] [--hashes LOG] [--images LOG] [--bench JSON]
 // A part not given is null in the record and its release check says "absent".
 // Compare two records with `kiln evidence A B`.
+//   node scripts/evidence.ts --same A.json B.json C.json
+// The records of one commit on several OSes: fails (E K903) when a build manifest hash or a
+// state hash differs between them (ROADMAP N4).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { platform } from 'node:os';
-import { make, problems } from '../src/evidence.ts';
+import { disagreements, make, problems, type Evidence } from '../src/evidence.ts';
 
 const args = process.argv.slice(2);
 const opt = (k: string) => {
@@ -16,6 +19,19 @@ const read = (k: string) => {
   const f = opt(k);
   return f ? readFileSync(f, 'utf8').replace(/\r\n/g, '\n') : undefined;
 };
+
+if (args[0] === '--same') {
+  const files = args.slice(1);
+  const records = files.map((f) => JSON.parse(readFileSync(f, 'utf8')) as Evidence);
+  const bad = records.flatMap((r, i) => problems(r).map((p) => `${files[i]}: ${p}`));
+  if (bad.length || records.length < 2) { console.log(`E K901 ${bad.join('; ') || 'needs two records or more'}`); process.exit(1); }
+  const diffs = disagreements(records);
+  for (const d of diffs) console.log(`E K903 ${d}`);
+  if (diffs.length) process.exit(1);
+  const m = records[0].build!.manifest!;
+  console.log(`ok same build on ${records.map((r) => r.os).join(' ')}: ${Object.entries(m).map(([k, v]) => `${k}=${v.slice(0, 12)}`).join(' ')}`);
+  process.exit(0);
+}
 
 let commit = process.env.GITHUB_SHA ?? '';
 if (!commit) {

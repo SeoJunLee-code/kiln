@@ -73,7 +73,7 @@ async function solveScene(): Promise<SceneResult> {
   return { scene: 'solve-examples', counts: { ...counts, solved, statesTotal: states }, times: { secondsAll: round(mid(seconds)), secondsAllRuns: seconds.map((t) => round(t)) } };
 }
 
-/** build-bytes: engine bytes of a built 2D Lite, 3D Lite and Standard game, and what each sends gzipped. Counts only. */
+/** build-bytes: engine bytes of a built 2D Lite, 3D Lite and Standard game, what each sends gzipped, and its manifest hash (the same on every OS). Counts only. */
 function bytesScene(): SceneResult {
   const game = (files: string[]): string => {
     const d = mkdtempSync(join(tmpdir(), 'kilnbench-game-'));
@@ -81,11 +81,11 @@ function bytesScene(): SceneResult {
     return d;
   };
   const made: string[] = [];
-  const size = (dir: string, scene: string): { engineBytes: number; engineGzip: number } => {
+  const size = (dir: string, scene: string): { engineBytes: number; engineGzip: number; manifest: string } => {
     const o = mkdtempSync(join(tmpdir(), 'kilnbench-out-'));
     made.push(o);
     const b = build(join(dir, scene), o);
-    return { engineBytes: b.engineBytes, engineGzip: b.engineGzip };
+    return { engineBytes: b.engineBytes, engineGzip: b.engineGzip, manifest: b.manifest };
   };
   const counts: Record<string, number | string> = {};
   const d2 = game(['maze.kiln', 'platformer.kiln', 'hero.svg']), d3 = game(['arena3d.kiln', 'gem.obj']);
@@ -93,11 +93,13 @@ function bytesScene(): SceneResult {
   for (const [name, s] of [['lite2d', size(d2, 'maze.kiln')], ['lite3d', size(d3, 'arena3d.kiln')]] as const) {
     counts[`${name}.bytes`] = s.engineBytes;
     counts[`${name}.gzip`] = s.engineGzip;
+    counts[`${name}.manifest`] = s.manifest;
   }
   if (existsSync(join(root, 'backends/rapier/node_modules'))) {
     const s = size(join(root, 'examples'), 'tumble3d.kiln');
     counts['standard.bytes'] = s.engineBytes;
     counts['standard.gzip'] = s.engineGzip;
+    counts['standard.manifest'] = s.manifest;
   }
   for (const d of made) rmSync(d, { recursive: true, force: true });
   return { scene: 'build-bytes', counts, times: {} };
