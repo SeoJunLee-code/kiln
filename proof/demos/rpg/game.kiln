@@ -1,0 +1,102 @@
+# A rebuild of Godot's "2D Role Playing Game" demo. Walk the map one cell at a time,
+# walk into the key and the opponent to talk, then win the fight in turns.
+# The map (y 0 to 9) and the arena (y 12 to 21) share this scene: the camera moves.
+world hz=60 gravity=0,0
+use ./rules.ts
+
+entity game
+  rpg arena=12
+
+entity view
+  pos 0 0
+  box 16 9
+  camera 16 9
+  sprite color=transparent
+
+# ---- the map ----
+entity map
+  pos 0 0
+  tiles solid=#rt spawn=@:hero,k:key,O:rival paint=.:#3f6b3a,#:#4b4358,r:#8d8a84,t:#1f4a2a,=:#b39b6e
+    ################
+    #......t.......#
+    #.rr...t===....#
+    #.r====t=.t..O.#
+    #.@=......t....#
+    #...=.k...ttt..#
+    #...===========#
+    #..rr..t.......#
+    ################
+
+prefab hero
+  box 1 1
+  vel
+  ctrl 0
+  walker
+  sprite glyph=@ color=#f2e6c9
+  particles on=bump count=6 speed=2 life=0.25 color=#f2e6c9
+
+prefab key
+  box 1 1
+  solid
+  talk lines=A_small_iron_key_lies_in_the_grass.|It_opens_nothing_here.
+  sprite glyph=k color=gold
+
+prefab rival
+  box 1 1
+  solid
+  talk lines=Stop_there,_traveller.|This_road_belongs_to_me.|Turn_back_or_fight! fight=1
+  sprite glyph=O color=#e0624f
+
+entity say
+  pin bottom 0 -0.4
+  label _
+
+# ---- the arena ----
+entity floor
+  pos 0 12
+  box 16 9
+  sprite color=#1c1a28
+
+entity news
+  pos 8 13.6
+  label Your_turn
+
+entity champ
+  pos 3 16
+  box 2 2
+  fighter side=0 life=10 max=10 damage=2 armor=1 defend=1
+  label Hero
+  sprite glyph=@ color=#f2e6c9
+  particles on=hit count=10 speed=3 life=0.3 color=#ff5a3c
+
+entity champbar
+  pos 2 15
+  box 4 0.4
+  lifebar of=champ full=4
+  label 10/10
+  sprite color=#5cc35c
+
+entity foe
+  pos 11 16
+  box 2 2
+  fighter side=1 life=7 max=7 damage=3 armor=0
+  label Opponent
+  sprite glyph=O color=#e0624f
+  particles on=hit count=10 speed=3 life=0.3 color=#ff5a3c
+
+entity foebar
+  pos 10 15
+  box 4 0.4
+  lifebar of=foe full=4
+  label 7/7
+  sprite color=#5cc35c
+
+entity menu
+  pos 8 20
+  label Z:_Attack___X:_Defend___Enter:_Flee
+
+# ---- goals: talk to the opponent, then win the fight without losing ----
+expect event talk by 1800
+expect event fight by 1800
+expect event won by 1800
+expect count lost == 0 at 1800

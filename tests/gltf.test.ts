@@ -243,7 +243,7 @@ test('gltf: what a model names beside itself is built and served; nothing else i
     assert.equal(await get('textures/_albedo.png'), 200);
     assert.equal(await get('textures/other.png'), 403);
   } finally { server.close(); }
-  assert.deepEqual(sidecars('a.gltf', new TextEncoder().encode(JSON.stringify({ buffers: [{ uri: '../out.bin' }, { uri: '.hidden/x.bin' }, { uri: 'file:x.bin' }], images: [{ uri: 'notes.txt' }, { uri: 'ok%20one.png' }] }))),
+  assert.deepEqual(sidecars(new TextEncoder().encode(JSON.stringify({ buffers: [{ uri: '../out.bin' }, { uri: '.hidden/x.bin' }, { uri: 'file:x.bin' }], images: [{ uri: 'notes.txt' }, { uri: 'ok%20one.png' }] }))),
     { files: ['ok one.png'], refused: ['../out.bin', '.hidden/x.bin', 'file:x.bin', 'notes.txt'] });
 });
 

@@ -143,6 +143,34 @@ export function loadEntries(root = fileURLToPath(new URL('../', import.meta.url)
   return { entries, problems };
 }
 
+/** What `review` reads from GitHub: JSON from an API path, and a file's text at a commit (null when it cannot). */
+export interface GalleryIo {
+  json: (path: string) => any;
+  raw: (repo: string, path: string, ref: string) => string | null;
+}
+
+/**
+ * What the bot does with pull request `pr` (as `repos/R/pulls/N` gives it) in repository `repo`:
+ * skip it (closed or a draft), leave it to a maintainer and say why, or merge it. `comment`: the
+ * reasons are the author's to fix, so the bot tells them on the pull request.
+ */
+export function review(repo: string, pr: any, io: GalleryIo): { action: 'skip' | 'manual' | 'eligible'; reasons: string[]; comment: boolean } {
+  if (pr.state !== 'open' || pr.draft) return { action: 'skip', reasons: ['pull request is closed or a draft'], comment: false };
+  // Only into the default branch: a branch the site is not built from is not the gallery.
+  if (pr.base.ref !== pr.base.repo.default_branch) return { action: 'manual', reasons: ['the pull request does not target the default branch'], comment: false };
+  // The files of exactly the commit that gets merged. `pulls/N/files` follows the branch, so a
+  // push and a push back between two calls could show one set of files and merge another.
+  const files: PrFile[] = io.json(`repos/${repo}/compare/${pr.base.sha}...${pr.head.sha}`).files ?? [];
+  const headRepo: string = pr.head.repo?.full_name ?? repo;
+  const verdict = decide({
+    author: pr.user.login,
+    files,
+    readHead: (p) => io.raw(headRepo, p, pr.head.sha),
+    readBase: (p) => io.raw(repo, p, pr.base.sha),
+  });
+  return verdict.ok ? { action: 'eligible', reasons: [], comment: false } : { action: 'manual', reasons: verdict.reasons, comment: true };
+}
+
 function main(): number {
   const args = process.argv.slice(2);
   if (args.includes('--check')) {
@@ -155,33 +183,19 @@ function main(): number {
     const repo = repoFrom(args);
     const n = prFrom(args);
     const pr = ghJson<any>(['api', `repos/${repo}/pulls/${n}`]);
-    if (pr.state !== 'open' || pr.draft) {
-      console.log('skip: pull request is closed or a draft');
-      return 0;
-    }
-    if (pr.base.ref !== pr.base.repo.default_branch) {
-      console.log('manual: the pull request does not target the default branch');
-      return 0;
-    }
-    // The files of exactly the commit that gets merged. `pulls/N/files` follows the branch, so a
-    // push and a push back between two calls could show one set of files and merge another.
-    const files: PrFile[] = ghJson<any>(['api', `repos/${repo}/compare/${pr.base.sha}...${pr.head.sha}`]).files ?? [];
-    const headRepo: string = pr.head.repo?.full_name ?? repo;
-    const raw = (r: string, path: string, ref: string): string | null => {
-      try {
-        return gh(['api', '-H', 'Accept: application/vnd.github.raw', `repos/${r}/contents/${encodeURI(path)}?ref=${encodeURIComponent(ref)}`]);
-      } catch {
-        return null;
-      }
-    };
-    const verdict = decide({
-      author: pr.user.login,
-      files,
-      readHead: (p) => raw(headRepo, p, pr.head.sha),
-      readBase: (p) => raw(repo, p, pr.base.sha),
+    const verdict = review(repo, pr, {
+      json: (path) => ghJson<any>(['api', path]),
+      raw: (r, path, ref) => {
+        try {
+          return gh(['api', '-H', 'Accept: application/vnd.github.raw', `repos/${r}/contents/${encodeURI(path)}?ref=${encodeURIComponent(ref)}`]);
+        } catch {
+          return null;
+        }
+      },
     });
-    if (!verdict.ok) {
-      console.log(`manual: ${verdict.reasons.join(' | ')}`);
+    if (verdict.action !== 'eligible') {
+      console.log(`${verdict.action}: ${verdict.reasons.join(' | ')}`);
+      if (!verdict.comment) return 0;
       stickyComment(
         repo,
         n,

@@ -62,6 +62,8 @@ export interface BackendWorld {
   removeJoint(key: number): void;
   /** Limits (none when min >= max) and a motor (none when power is 0) of a hinge or slider; hinges in radians. */
   driveJoint(key: number, min: number, max: number, motor: number, power: number): void;
+  /** A kinematic body stays where the last `moveKinematic` sent it, turned as it was. */
+  hold(key: number): void;
   /** Where a kinematic body's centre should be after the next step, and how it should stand turned (`rot`, a quaternion). `put`: it is set down there, not moved there (it carries no speed into the step). */
   moveKinematic(key: number, at: number[], put?: boolean, rot?: number[]): void;
   /**
@@ -82,7 +84,8 @@ export interface BackendWorld {
   step(): void;
   /**
    * What pressed on a kinematic body in the last step: for each dynamic body that touched it,
-   * the impulse that body gave it (the body itself lost as much), lowest key first.
+   * the impulse that body gave it (the body itself lost as much), lowest key first. The list
+   * and its entries may be the backend's own, written over by the next call: read them before then.
    */
   touching(key: number): { key: number; j: number[] }[];
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
@@ -137,9 +140,21 @@ export interface Link {
   seen: Map<number, Float64Array>;
   /** Rigid bodies that were asleep when the last step read them: `seen` still holds what they are. Not saved. */
   still: Set<number>;
+  /**
+   * The keys of `kinds` and of `joints` in their order, so that a tick walks them without an
+   * iterator or an entry for each; undefined after either changes, and made again when asked. Not saved.
+   */
+  order?: number[];
+  tied?: number[];
+  /** Where each mover was sent last tick, as the backend holds it, so that the next tick need not ask. Not saved. */
+  placed: Map<number, Float32Array>;
+  /** `seen` in fixed-point, as it was written into the components. Not saved. */
+  fixed: Map<number, Int32Array>;
+  /** Each kinematic body's corner and size when it was last sent, in fixed-point: unchanged, it is held where it is. Not saved. */
+  held: Map<number, Int32Array>;
 }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
-export interface Tie { made: string; drive: string; to: number | null }
+export interface Tie { made: unknown[]; drive: unknown[]; to: number | null }
 export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie> }
 
 function backendOf(w: World): Backend {
@@ -170,7 +185,7 @@ export function saveLink(w: World): SavedLink | null {
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), still: new Set() } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {

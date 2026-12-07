@@ -11,6 +11,25 @@ const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | und
 /** Float to fixed-point, kept inside what fixed-point can hold. */
 const toFx = (x: number): number => Math.max(-2147483647, Math.min(2147483647, Math.round(x * ONE))) | 0;
 const DEG = Math.PI / 180;
+// `toFx(a[k])` and `toFx(a[k] / DEG)`, and `num(c, f)` written into `a[k]`: no float is handed to a call or
+// returned from one. Code the engine has not optimized fully (a function called once a tick, for long) puts
+// every such float in an object of its own.
+// Kept inside what fixed-point holds as `toFx` keeps it (NaN comes out 0 both ways), by comparing: Math.max and Math.min are calls too.
+const fxAt = (a: Float64Array, k: number): number => {
+  const x = Math.round(a[k] * ONE);
+  return (x > 2147483647 ? 2147483647 : x < -2147483647 ? -2147483647 : x) | 0;
+};
+const fxDegAt = (a: Float64Array, k: number): number => {
+  const x = Math.round((a[k] / DEG) * ONE);
+  return (x > 2147483647 ? 2147483647 : x < -2147483647 ? -2147483647 : x) | 0;
+};
+const numTo = (a: number[], k: number, c: Comp | undefined, f: string): void => { a[k] = ((c?.[f] as number | undefined) ?? 0) / ONE; };
+/** A read of the backend in fixed-point, as the components hold it: centre, turn, velocity, then spin in degrees. */
+function fixedOf(out: Float64Array, to: Int32Array): Int32Array {
+  for (let k = 0; k < 10; k++) to[k] = fxAt(out, k);
+  for (let k = 10; k < 13; k++) to[k] = fxDegAt(out, k);
+  return to;
+}
 // Tile cells get keys below every entity id: map id and cell index packed into a negative number.
 const cellKey = (map: number, index: number): number => -(map * 1048576 + index) - 1;
 // Asked every tick, so each answer is kept until somebody gains or loses a component (`find`).
@@ -18,20 +37,23 @@ const cellKey = (map: number, index: number): number => -(map * 1048576 + index)
 // impulse once spent): the list in hand stays as it was until the same question is asked again.
 const JOINTS = ask('joint'), BOXES = ask('pos', 'box'), MAPS = ask('tiles', 'pos'), FORCES = ask('force'), DRIVES = ask('drive'), IMPULSES = ask('impulse');
 
-/** The turn of a wall that stands turned: its `quat`, or its `rot` about one axis (as the 3D view draws it). */
-function turnOf(w: World, id: number): number[] {
+const SC: [number, number] = [0, 0];
+const put4 = (to: number[], x: number, y: number, z: number, w: number): number[] => { to[0] = x; to[1] = y; to[2] = z; to[3] = w; return to; };
+
+/** The turn of a wall that stands turned: its `quat`, or its `rot` about one axis (as the 3D view draws it). Written into `to`, else a new list. */
+function turnOf(w: World, id: number, to: number[] = [0, 0, 0, 1]): number[] {
   const q = w.get(id, 'quat'), r = w.get(id, 'rot');
   if (q) {
     const x = num(q, 'x'), y = num(q, 'y'), z = num(q, 'z'), w4 = num(q, 'w');
     // x * x and Math.sqrt, not ** or hypot: they round the same way in every JS engine.
     const n = Math.sqrt(x * x + y * y + z * z + w4 * w4);
-    return n > 0 ? [x / n, y / n, z / n, w4 / n] : [0, 0, 0, 1];
+    return n > 0 ? put4(to, x / n, y / n, z / n, w4 / n) : put4(to, 0, 0, 0, 1);
   }
-  if (!r || !r.angle) return [0, 0, 0, 1];
+  if (!r || !r.angle) return put4(to, 0, 0, 0, 1);
   // Half the angle from the integer table, so every machine builds the same collider.
-  const [s, c] = sinCos24((r.angle as number) >> 1);
+  const [s, c] = sinCos24((r.angle as number) >> 1, SC);
   const sin = s / 16777216;
-  return [r.axis === 'x' ? sin : 0, r.axis === 'y' ? sin : 0, r.axis === 'z' ? sin : 0, c / 16777216];
+  return put4(to, r.axis === 'x' ? sin : 0, r.axis === 'y' ? sin : 0, r.axis === 'z' ? sin : 0, c / 16777216);
 }
 
 /** Whether the core itself meets the solid `id` as it stands turned (`poly turned`): a crate that is pushed too. */
@@ -116,30 +138,39 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
   };
 }
 
+// What a joint is made from (a change needs a new one) and how it is driven (a change does not), and whether a joint still says what a tie was made from.
+const MADE = ['kind', 'to', 'x', 'y', 'z', 'axis', 'length', 'stiff', 'damp'], DRIVE = ['min', 'max', 'motor', 'power'];
+function same(had: unknown[], j: Comp, fields: string[]): boolean {
+  for (let i = 0; i < fields.length; i++) if (had[i] !== j[fields[i]]) return false;
+  return true;
+}
+
 /** Make the backend's joints say what the components say. */
 function jointSync(w: World, link: Link): void {
   const { world, kinds, joints } = link;
-  for (const id of joints.keys()) {
+  for (let n = 0, ids = tiedOf(link); n < ids.length; n++) {
+    const id = ids[n];
     if (w.names[id] != null && w.has(id, 'joint')) continue;
     world.removeJoint(id);
     joints.delete(id);
+    link.tied = undefined;
   }
   for (let n = 0, ids = find(w, JOINTS); n < ids.length; n++) {
     const id = ids[n], j = w.get(id, 'joint')!;
     const to = j.to === 'world' ? null : w.ids.get(j.to as string);
-    const made = `${j.kind} ${j.to} ${j.x} ${j.y} ${j.z} ${j.axis} ${j.length} ${j.stiff} ${j.damp}`;
     let tie = joints.get(id);
-    if (tie && (tie.made !== made || tie.to !== to)) { world.removeJoint(id); joints.delete(id); tie = undefined; }
+    if (tie && (!same(tie.made, j, MADE) || tie.to !== to)) { world.removeJoint(id); joints.delete(id); tie = undefined; link.tied = undefined; }
     if (kinds.get(id) !== 'dynamic' || to === undefined || (to !== null && (to === id || !kinds.has(to)))) continue;
     if (!tie) {
       world.addJoint(id, jointDesc(w, id, to));
-      joints.set(id, tie = { made, drive: '0 0 0 0', to });
+      joints.set(id, tie = { made: MADE.map((k) => j[k]), drive: [0, 0, 0, 0], to });
+      link.tied = undefined;
     }
-    const drive = `${j.min} ${j.max} ${j.motor} ${j.power}`;
-    if (tie.drive !== drive && (j.kind === 'hinge' || j.kind === 'slider')) {
+    if (!same(tie.drive, j, DRIVE) && (j.kind === 'hinge' || j.kind === 'slider')) {
       const k = j.kind === 'hinge' ? DEG : 1;
       world.driveJoint(id, num(j, 'min') * k, num(j, 'max') * k, num(j, 'motor') * k, num(j, 'power'));
-      joints.set(id, { made, drive, to });
+      // A new tie, not this one changed: a saved link holds the ties it had.
+      joints.set(id, { made: tie.made, drive: DRIVE.map((k) => j[k]), to });
     }
   }
 }
@@ -154,7 +185,12 @@ function kindOf(w: World, id: number): BodyDesc['kind'] | null {
   return spins(w, id) ? 'kinematic' : 'fixed';
 }
 
-const out = new Float64Array(13), scratch = new Float64Array(13);
+const out = new Float64Array(13), scratch = new Float64Array(13), scratchFx = new Int32Array(13);
+/** The keys of `kinds` and of `joints`, made again only after one of them changed. */
+const orderOf = (link: Link): number[] => link.order ??= [...link.kinds.keys()];
+const tiedOf = (link: Link): number[] => link.tied ??= [...link.joints.keys()];
+// What is handed to the backend each tick is written into these: it reads them at once and keeps nothing.
+const HALF = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC = [0, 0, 0], SPOT = [0, 0, 0], TURN = [0, 0, 0, 1];
 
 /**
  * Bring the backend's bodies in line with the scene's entities: called by `step` before the
@@ -163,45 +199,49 @@ const out = new Float64Array(13), scratch = new Float64Array(13);
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), still: new Set() };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
   }
-  const { world, kinds, maps, joints, seen, still } = link;
+  const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order.
-  for (const [id, kind] of kinds) {
+  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+    const id = ids[n], kind = kinds.get(id);
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); still.delete(id);
+      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);
+      link.order = undefined;
       // The backend let go of the joints that held it.
-      for (const [owner, tie] of joints) if (owner === id || tie.to === id) joints.delete(owner);
+      for (const [owner, tie] of joints) if (owner === id || tie.to === id) { joints.delete(owner); link.tied = undefined; }
     }
   }
   // A rigid body's components mirror the backend. Where one no longer says what the backend
   // says, something (a script, usually) wrote to it since the last step, and the body follows:
   // that is how a body is put somewhere or given a speed. Parts nobody wrote keep their exact value.
   /*play*/if (probe.check) checkSeen(w, link);/*/play*/
-  for (const [id, kind] of kinds) {
-    if (kind !== 'dynamic') continue;
-    // Nothing has touched the backend since the last step wrote the mirror, so what it read then still holds.
-    let out = seen.get(id);
-    if (!out) world.read(id, out = scratch);
+  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+    const id = ids[n];
+    if (kinds.get(id) !== 'dynamic') continue;
+    // Nothing has touched the backend since the last step wrote the mirror, so what it read then still holds;
+    // compared in fixed-point, as it was written into the components then.
+    let fx = fixed.get(id);
+    if (!fx) { world.read(id, scratch); fx = fixedOf(scratch, scratchFx); }
     // Put back as the scene began (reset:), a body may have lost the mirrors it gained while running: it is at rest, unturned.
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
     if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat'), v = w.get(id, 'vel');
     const hw = (b.w as number) >> 1, hh = (b.h as number) >> 1, hd = (b.d as number) >> 1;
-    const at = p.x !== ((toFx(out[0]) - hw) | 0) || p.y !== ((toFx(out[1]) - hh) | 0) || p.z !== ((toFx(out[2]) - hd) | 0)
+    const at = p.x !== ((fx[0] - hw) | 0) || p.y !== ((fx[1] - hh) | 0) || p.z !== ((fx[2] - hd) | 0)
       ? [((p.x as number) + hw) / ONE, ((p.y as number) + hh) / ONE, ((p.z as number) + hd) / ONE] : null;
     let rot: number[] | null = null, spin: number[] | null = null;
     if (q) {
-      if (q.x !== toFx(out[3]) || q.y !== toFx(out[4]) || q.z !== toFx(out[5]) || q.w !== toFx(out[6])) {
+      if (q.x !== fx[3] || q.y !== fx[4] || q.z !== fx[5] || q.w !== fx[6]) {
         const qx = num(q, 'x'), qy = num(q, 'y'), qz = num(q, 'z'), qw = num(q, 'w');
         const n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
         // A quaternion of length 0 is no direction at all: the body keeps the turn it has.
         if (n > 0) rot = [qx / n, qy / n, qz / n, qw / n];
       }
-      if (q.sx !== toFx(out[10] / DEG) || q.sy !== toFx(out[11] / DEG) || q.sz !== toFx(out[12] / DEG)) spin = [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG];
+      if (q.sx !== fx[10] || q.sy !== fx[11] || q.sz !== fx[12]) spin = [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG];
     }
-    const vel = v && (v.x !== toFx(out[7]) || v.y !== toFx(out[8]) || v.z !== toFx(out[9])) ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : null;
+    const vel = v && (v.x !== fx[7] || v.y !== fx[8] || v.z !== fx[9]) ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : null;
     if (at || rot || vel || spin) world.place(id, at, rot, vel, spin);
   }
   for (let n = 0, ids = find(w, BOXES); n < ids.length; n++) {
@@ -214,34 +254,44 @@ export function sync(w: World, backend: Backend | null): void {
     }
     world.addBody(id, describe(w, id, kind));
     kinds.set(id, kind);
+    link.order = undefined;
   }
   for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
     const m = ids[n];
     if (maps.has(m)) continue;
     maps.add(m);
-    const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, size = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz';
-    (t.rows as string).split('\n').forEach((row, r) => {
-      for (let c = 0; c < row.length; c++) {
-        if (!(t.solid as string).includes(row[c])) continue;
-        const x = num(p, 'x') + (c + 0.5) * size;
-        world.addBody(cellKey(m, r * 4096 + c), {
-          kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
-          half: flat ? [size / 2, depth / 2, size / 2] : [size / 2, size / 2, depth / 2],
-          at: flat ? [x, num(p, 'y') + depth / 2, num(p, 'z') + (r + 0.5) * size] : [x, num(p, 'y') + (r + 0.5) * size, num(p, 'z') + depth / 2],
-        });
-      }
-    });
+    addTiles(w, world, m);
   }
   jointSync(w, link);
+}
+
+/**
+ * A wall in the backend for each solid cell of tile map `m`. Apart from `sync`: a function made
+ * inside it that used its names would make it keep them in an object of their own at every call.
+ */
+function addTiles(w: World, world: Link['world'], m: number): void {
+  const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, size = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz';
+  (t.rows as string).split('\n').forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) {
+      if (!(t.solid as string).includes(row[c])) continue;
+      const x = num(p, 'x') + (c + 0.5) * size;
+      world.addBody(cellKey(m, r * 4096 + c), {
+        kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
+        half: flat ? [size / 2, depth / 2, size / 2] : [size / 2, size / 2, depth / 2],
+        at: flat ? [x, num(p, 'y') + depth / 2, num(p, 'z') + (r + 0.5) * size] : [x, num(p, 'y') + (r + 0.5) * size, num(p, 'z') + depth / 2],
+      });
+    }
+  });
 }
 
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 /** Where an impulse or a force acts when it names a point off the centre (world axes); else undefined. */
-function spot(w: World, world: Link['world'], id: number, c: Comp): number[] | undefined {
+function spot(world: Link['world'], id: number, c: Comp): number[] | undefined {
   if (!c.ox && !c.oy && !c.oz) return undefined;
   world.read(id, out);
-  return [out[0] + num(c, 'ox'), out[1] + num(c, 'oy'), out[2] + num(c, 'oz')];
+  SPOT[0] = out[0] + num(c, 'ox'); SPOT[1] = out[1] + num(c, 'oy'); SPOT[2] = out[2] + num(c, 'oz');
+  return SPOT;
 }
 /** The gap a mover keeps to a rigid body, in fixed-point: 1/128 of a unit. */
 const SKIN = ONE >> 7;
@@ -278,27 +328,53 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
  * is in its way, and returns how far it went.
  */
 export function advance(w: World, nudge: (id: number, a: number, want: number) => number): void {
-  const { world, kinds, seen, still } = w.link as Link;
-  for (const [id, kind] of kinds) {
-    if (kind !== 'kinematic') continue;
-    const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
-    const half = [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2], at = [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]];
+  const link = w.link as Link, { world, kinds, seen, fixed, still, placed, held } = link;
+  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+    const id = ids[n];
+    if (kinds.get(id) !== 'kinematic') continue;
+    const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, half = HALF, at = AT, turned = turns(w, id);
+    // Where it was sent last tick, in fixed-point: one that has not moved stays, and nothing is worked out in floats.
+    let last = held.get(id);
+    if (!turned && last && last[0] === p.x && last[1] === p.y && last[2] === p.z && last[3] === b.w && last[4] === b.h && last[5] === b.d) {
+      world.hold(id);
+      continue;
+    }
+    if (!last) held.set(id, last = new Int32Array(6));
+    last[0] = p.x as number; last[1] = p.y as number; last[2] = p.z as number; last[3] = b.w as number; last[4] = b.h as number; last[5] = b.d as number;
+    numTo(half, 0, b, 'w'); numTo(half, 1, b, 'h'); numTo(half, 2, b, 'd');
+    half[0] /= 2; half[1] /= 2; half[2] /= 2;
+    numTo(at, 0, p, 'x'); numTo(at, 1, p, 'y'); numTo(at, 2, p, 'z');
+    at[0] += half[0]; at[1] += half[1]; at[2] += half[2];
     // A mover goes one axis at a time, and every leg was swept. The backend takes it straight
     // from where it was to where it is. Where that line cuts through a body the legs went
     // round (up past the edge of a crate, then over it), the mover is put there instead: it
     // touched nothing on its way, so it strikes nothing.
-    let put = false;
+    let put = false, was: Float32Array | undefined;
     if (!w.has(id, 'solid') && w.has(id, 'vel')) {
-      world.read(id, out);
-      const dx = at[0] - out[0], dy = at[1] - out[1], dz = at[2] - out[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) put = !!world.cast(half, [out[0], out[1], out[2]], [dx / len, dy / len, dz / len], len);
+      // Where the backend has it: where the last tick sent it, as the backend holds it (32-bit floats).
+      // The backend is asked only the first time; a read hands every value over as a new object.
+      was = placed.get(id);
+      if (!was) {
+        world.read(id, out);
+        placed.set(id, was = Float32Array.of(out[0], out[1], out[2]));
+      }
+      /*play*/if (probe.check) checkPlaced(w, link, id, was);/*/play*/
+      const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
+        VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
+        put = !!world.cast(half, VEC, DIR, len);
+      }
     }
-    world.moveKinematic(id, at, put, turns(w, id) ? turnOf(w, id) : undefined);
+    world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
+    // A 32-bit list rounds what it is given as the backend does.
+    if (was) { was[0] = at[0]; was[1] = at[1]; was[2] = at[2]; }
   }
   // Pushes that the scene or a script asked for: a force every tick, an impulse once.
   for (let n = 0, ids = find(w, FORCES); n < ids.length; n++) {
     const id = ids[n], f = w.get(id, 'force')!;
-    if (kinds.get(id) === 'dynamic') world.push(id, [num(f, 'x') / w.hz, num(f, 'y') / w.hz, num(f, 'z') / w.hz], spot(w, world, id, f));
+    if (kinds.get(id) !== 'dynamic') continue;
+    VEC[0] = num(f, 'x') / w.hz; VEC[1] = num(f, 'y') / w.hz; VEC[2] = num(f, 'z') / w.hz;
+    world.push(id, VEC, spot(world, id, f));
   }
   // Keys that push: a force along what is held, unless the body already goes that fast that way.
   for (let n = 0, ids = find(w, DRIVES); n < ids.length; n++) {
@@ -310,13 +386,16 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     const top = d.top as number, flat = d.plane !== 'xy', f = num(d, 'power') / w.hz;
     const vx = v.x as number, vo = (flat ? v.z : v.y) as number;
     const px = along && !(top && vx * along >= top) ? along * f : 0, po = across && !(top && vo * across >= top) ? across * f : 0;
-    if (px || po) world.push(id, flat ? [px, 0, po] : [px, po, 0]);
+    if (!px && !po) continue;
+    VEC[0] = px; VEC[1] = flat ? 0 : po; VEC[2] = flat ? po : 0;
+    world.push(id, VEC);
   }
   for (let n = 0, ids = find(w, IMPULSES); n < ids.length; n++) {
     const id = ids[n];
     if (kinds.get(id) !== 'dynamic') continue;
     const j = w.get(id, 'impulse')!;
-    world.push(id, [num(j, 'x'), num(j, 'y'), num(j, 'z')], spot(w, world, id, j));
+    VEC[0] = num(j, 'x'); VEC[1] = num(j, 'y'); VEC[2] = num(j, 'z');
+    world.push(id, VEC, spot(world, id, j));
     w.drop(id, 'impulse');
   }
   // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.
@@ -330,43 +409,58 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // what the share amounts to in one tick; the body gets back what the mover did not take.
   // A mover that cannot give way (its back to a wall, its feet on the floor) takes nothing,
   // and the blow stays what the backend made of it.
-  for (const [id, kind] of kinds) {
-    if (kind !== 'kinematic' || w.has(id, 'solid') || !w.has(id, 'vel')) continue;
-    const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
-    for (const t of world.touching(id)) {
-      const its = world.mass(t.key), back = [0, 0, 0];
-      let moved = false;
-      for (let a = 0; a < 3; a++) {
-        const want = toFx(t.j[a] / (mine + its) / w.hz);
-        if (want === 0) continue;
-        const went = nudge(id, a, want);
-        if (went === 0) continue;
-        back[a] = (t.j[a] * its * went) / ((mine + its) * want);
-        moved = true;
-      }
-      if (moved) world.push(t.key, back);
-    }
+  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+    const id = ids[n];
+    if (kinds.get(id) !== 'kinematic' || w.has(id, 'solid') || !w.has(id, 'vel')) continue;
+    const touched = world.touching(id);
+    if (touched.length) pressed(w, world, id, touched, nudge);
   }
 
   // The backend's result, rounded to fixed-point, becomes what the rest of the engine sees.
   // A body asleep now and at the last read has not moved since (whatever moves it wakes it
   // first), so its mirror already holds this and one question replaces four reads and the writing back.
-  for (const [id, kind] of kinds) {
-    if (kind !== 'dynamic') continue;
+  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+    const id = ids[n];
+    if (kinds.get(id) !== 'dynamic') continue;
     if (world.asleep(id)) {
       if (still.has(id)) continue;
       still.add(id);
     } else still.delete(id);
-    let out = seen.get(id);
+    let out = seen.get(id), fx = fixed.get(id);
     if (!out) seen.set(id, out = new Float64Array(13));
+    if (!fx) fixed.set(id, fx = new Int32Array(13));
     world.read(id, out);
+    fixedOf(out, fx);
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat')!, v = w.get(id, 'vel')!;
-    p.x = (toFx(out[0]) - ((b.w as number) >> 1)) | 0; p.y = (toFx(out[1]) - ((b.h as number) >> 1)) | 0; p.z = (toFx(out[2]) - ((b.d as number) >> 1)) | 0;
-    q.x = toFx(out[3]); q.y = toFx(out[4]); q.z = toFx(out[5]); q.w = toFx(out[6]);
-    v.x = toFx(out[7]); v.y = toFx(out[8]); v.z = toFx(out[9]);
-    q.sx = toFx(out[10] / DEG); q.sy = toFx(out[11] / DEG); q.sz = toFx(out[12] / DEG);
+    p.x = (fx[0] - ((b.w as number) >> 1)) | 0; p.y = (fx[1] - ((b.h as number) >> 1)) | 0; p.z = (fx[2] - ((b.d as number) >> 1)) | 0;
+    q.x = fx[3]; q.y = fx[4]; q.z = fx[5]; q.w = fx[6];
+    v.x = fx[7]; v.y = fx[8]; v.z = fx[9];
+    q.sx = fx[10]; q.sy = fx[11]; q.sz = fx[12];
   }
   /*play*/if (probe.check) checkMirror(w, w.link as Link);/*/play*/
+}
+
+/**
+ * The mover `id` takes its share of what the bodies in `touched` gave it (see `advance`). Apart from
+ * `advance`, which runs every tick: what is done only while something presses on a mover would, the
+ * first time the engine saw it differ, send all of `advance` back to slower code for a long while.
+ */
+function pressed(w: World, world: Link['world'], id: number, touched: { key: number; j: number[] }[], nudge: (id: number, a: number, want: number) => number): void {
+  const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
+  for (let i = 0; i < touched.length; i++) {
+    const t = touched[i], its = world.mass(t.key), back = VEC;
+    back[0] = back[1] = back[2] = 0;
+    let moved = false;
+    for (let a = 0; a < 3; a++) {
+      const want = toFx(t.j[a] / (mine + its) / w.hz);
+      if (want === 0) continue;
+      const went = nudge(id, a, want);
+      if (went === 0) continue;
+      back[a] = (t.j[a] * its * went) / ((mine + its) * want);
+      moved = true;
+    }
+    if (moved) world.push(t.key, back);
+  }
 }
 
 /*play*/
@@ -380,7 +474,15 @@ function checkSeen(w: World, link: Link): void {
     if (link.kinds.get(id) !== 'dynamic') continue;
     link.world.read(id, fresh);
     for (let k = 0; k < 13; k++) if (fresh[k] !== had[k]) throw mirrorError(w, `the backend's ${w.names[id]} is no longer what the last step read of it (value ${k})`);
+    const fx = link.fixed.get(id), want = fixedOf(had, new Int32Array(13));
+    for (let k = 0; k < 13; k++) if (fx?.[k] !== want[k]) throw mirrorError(w, `what is kept of ${w.names[id]} in fixed-point is not its last read (value ${k})`);
   }
+}
+
+/** Where advance believes the backend has a mover is where it has it. */
+function checkPlaced(w: World, link: Link, id: number, was: Float32Array): void {
+  link.world.read(id, fresh);
+  for (let k = 0; k < 3; k++) if (fresh[k] !== was[k]) throw mirrorError(w, `the backend has ${w.names[id]} at ${fresh[k]} on axis ${k}, not ${was[k]} where the last tick sent it`);
 }
 
 /** After a step, every dynamic body's components are the backend's values rounded, those asleep and so not read again too. */

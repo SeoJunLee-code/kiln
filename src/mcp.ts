@@ -153,7 +153,7 @@ async function handle(msg: Msg): Promise<unknown> {
       const cmd = a.cmd === 'look' && a.detail === 'text' ? 'run' : String(a.cmd);
       const args = cmd === 'run' && a.cmd === 'look' ? { ...a, cmd: 'run', view: true, observe: true, top: /^\s+eye\b/m.test(sceneText(a)), detail: undefined } : a;
       const key = session.key(String(a.cmd), a);
-      const again = session.recall(call, key);
+      const again = session.recall(key);
       if (again) return reply(again);
       // look answers with the picture itself, so the agent sees the frame without a second call.
       const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args);

@@ -470,7 +470,7 @@ const RIGID: [string, string, number][] = [
 ];
 // The hashes these give on main's engine, pinned so that every OS must agree (CI runs this on three). After a change to
 // the engine that moves them on purpose, read the new ones off the failure.
-const PINNED_CORE = 'cup=3e600629 vee=de001c3e ell=5c8825a9 slab=aba498a2 spin=32df43ee wall=70ae372d trigger=1b1339e5';
+const PINNED_CORE = 'cup=3e600629 vee=890135dc ell=5c8825a9 slab=aba498a2 spin=32df43ee wall=70ae372d trigger=1b1339e5';
 const PINNED_RIGID = 'vee=786f041c ell=38e37c2a slab=14a91bb1 spin=339a3783 stick=225d4399';
 
 /** Each scene run on its own, then all of them stepped in turn a tick at a time: the same hashes. */

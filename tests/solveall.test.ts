@@ -23,3 +23,13 @@ test('solve: every example is won from nothing', { timeout: 300000 }, async () =
   assert.ok(tried >= 30, `only ${tried} examples tried`);
   assert.deepEqual(lost, []);
 });
+
+test('the READMEs say how many examples there are', () => {
+  const n = readdirSync(dir).filter((x) => x.endsWith('.kiln')).length;
+  const en = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const ko = readFileSync(new URL('../README.ko.md', import.meta.url), 'utf8');
+  const enSaid = [...en.matchAll(/All (\d+) examples/g)].map((m) => Number(m[1]));
+  const koSaid = [...ko.matchAll(/예제 (\d+)개/g)].map((m) => Number(m[1]));
+  assert.ok(enSaid.length > 0 && koSaid.length > 0, 'the count sentence is gone from a README');
+  for (const said of [...enSaid, ...koSaid]) assert.equal(said, n, `a README says ${said} examples, examples/ has ${n}`);
+});

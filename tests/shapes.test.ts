@@ -255,12 +255,13 @@ test('poly that bends inwards: a body stands at the foot of an L and stops at it
   const ball = watch(GRAVITY + ent('ball', 0.5, 3, 0.6, 0.6, ['round', 'vel', 'body', 'bounce 0', 'friction 2']) + V, 'ball', 300);
   // It rolls down, up the other side and back, and ends over the corner, touching both sides: its centre
   // at x 3, above the corner by r / cos(atan(2/3)) = 0.3 * √13 / 3. Rounded towards the ball: never lower.
-  // (It does not lie quite still there: the todo test below.)
+  // It comes to rest where a tick of rolling would take it into the other side (`wedged` in round.ts):
+  // within a hair (0.002) of the corner, not on it.
   const rest = 7 - 0.1 * Math.sqrt(13) - 0.3;
   for (const x of ball.slice(200)) {
     assert.deepEqual([x.grounded, x.ride], [1, 'v'], `tick ${x.tick}`);
     near(x.x + 0.3, 3, `tick ${x.tick}: over the corner`, 0.002);
-    assert.ok(x.y <= rest && rest - x.y < 0.001, `tick ${x.tick}: y ${x.y}, exactly ${rest}`);
+    assert.ok(x.y <= rest && rest - x.y < 0.002, `tick ${x.tick}: y ${x.y}, exactly ${rest}`);
   }
   // A body with step lands on the right side, walks down it and up the left side, its feet on the V every tick.
   const ground = (x: number): number => {
@@ -278,12 +279,22 @@ test('poly that bends inwards: a body stands at the foot of an L and stops at it
   assert.equal(along[along.length - 1].y + 0.8, 5, 'up to the top of the left side');
 });
 
-// Found 2026-12-03: in the V the ball rocks between x 2.69913 and 2.70087 every tick for ever, its speed
-// +-0.1466 on x and 0.0978 on y, friction or not. Friction 2 is less than gravity along a side (30 * 2 / √13
-// = 16.6 a second), so it does not hold the ball on one side; but between two sides there is nowhere to roll.
-test('poly that bends inwards: a ball that has rolled into a V lies still in it', { todo: 'engine: it rocks a hair to and fro for ever (reported 2026-12-03)' }, () => {
+// Found 2026-12-03: in the V the ball rocked between x 2.69913 and 2.70087 every tick for ever, its speed
+// +-0.1466 on x and 0.0978 on y, friction or not. Each tick one side turned gravity along itself, into the
+// other side, and the next tick the other side did the same: only one side was ever met at a time. At the
+// foot of a ramp against a wall a ball lay still with a speed of 0.13 down the ramp for ever. Now a slow
+// ball whose next tick of rolling runs into something else it goes against has nowhere to roll (2026-12-05).
+test('poly that bends inwards: a ball that has rolled into a V lies still in it, and one at the foot of a ramp against a wall', () => {
   const ball = watch(GRAVITY + ent('ball', 0.5, 3, 0.6, 0.6, ['round', 'vel', 'body', 'bounce 0', 'friction 2']) + ent('v', 0, 5, 6, 3, ['poly 0,0,3,2,6,0,6,3,0,3', 'solid']), 'ball', 300);
   assert.ok(ball.slice(200).every((x) => x.x === ball[300].x && x.y === ball[300].y && x.vx === 0 && x.vy === 0), `x ${ball[299].x} then ${ball[300].x}, speed ${ball[300].vx},${ball[300].vy}`);
+  for (const fr of [0.5, 2]) {
+    const foot = watch(GRAVITY + ent('ball', 1, 2, 0.6, 0.6, ['round', 'vel', 'body', 'bounce 0', `friction ${fr}`]) + ent('ramp', 0, 4, 6, 2, ['poly 0,0,6,2,0,2', 'solid']) + ent('wall', 6, 0, 1, 6, ['solid']), 'ball', 200);
+    assert.ok(foot.slice(100).every((x) => x.x === 5.4 && x.y === foot[200].y && x.vx === 0 && x.vy === 0 && x.grounded === 1), `friction ${fr}: x ${foot[200].x}, speed ${foot[200].vx},${foot[200].vy}`);
+  }
+  // A ball that rolls fast along the floor into a wall still bounces off it (0.7 of 6 back), not stopped short.
+  const floor = watch(GRAVITY + ent('ball', 3, 1.4, 0.6, 0.6, ['round', 'vel -6 0', 'body', 'bounce 0.7']) + ent('floor', -2, 2, 8, 1, ['solid']) + ent('wall', -1, 0, 1, 2, ['solid']), 'ball', 60);
+  const back = floor.findIndex((x) => x.vx > 0);
+  assert.ok(back > 0 && floor[back - 1].x === 0 && Math.abs(floor[back].vx - 4.2) < 0.0001, `turned at tick ${back}: x ${floor[back - 1]?.x}, speed ${floor[back]?.vx}`);
 });
 
 test('poly that bends inwards: the same scene gives the same state, pinned so that every OS must agree', () => {
@@ -295,7 +306,7 @@ test('poly that bends inwards: the same scene gives the same state, pinned so th
   const crate = w.get(w.ids.get('crate')!, 'pos')!;
   assert.deepEqual([num(crate.x), num(crate.y), w.get(w.ids.get('crate')!, 'body')!.ride], [8, 1, 'u'], 'the crate walks the top of the U on its two feet');
   for (let t = 150; t < 300; t++) step(w);
-  assert.equal(hash(w), '4ad48ec4');
+  assert.equal(hash(w), 'c809ad77');
 });
 
 test('check: K338 for a poly that is not one, has no inside or is out of its box; K339 for rigid with bounce; K340 for a body that cannot walk a slope', async () => {

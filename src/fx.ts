@@ -45,6 +45,19 @@ export function parseFx(s: string): number | null {
 
 /** Shortest decimal that parses back to the same fixed-point value. */
 export function fmtFx(a: number): string {
+  /*play*/
+  // The tools ask for the same values again and again (a search writes where things are on every
+  // tick, for its notes): each is worked out once. A built game does without (the marks go round
+  // the lines from here to the loop below, so there fmtFx is the loop itself).
+  let s = FMT.get(a);
+  if (s !== undefined) return s;
+  if (FMT.size >= 1 << 16) FMT.clear();
+  FMT.set(a, (s = shortest(a)));
+  return s;
+}
+const FMT = new Map<number, string>();
+function shortest(a: number): string {
+  /*/play*/
   for (let d = 0; d <= 5; d++) {
     const s = String(+toNum(a).toFixed(d));
     if (fx(Number(s)) === a) return s;

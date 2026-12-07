@@ -566,7 +566,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         const said = (msg: string): void => {
           if (!warnings.some((w) => w.msg === msg)) warnings.push({ code: 'K315', file, line: 0, msg });
         };
-        for (const uri of sidecars(basename(at), new Uint8Array(readFileSync(at))).refused) said(`mesh '${mesh}': names the file '${uri}', which play and build do not serve`);
+        for (const uri of sidecars(new Uint8Array(readFileSync(at))).refused) said(`mesh '${mesh}': names the file '${uri}', which play and build do not serve`);
         try {
           const model = await loadGltf(new Uint8Array(readFileSync(at)), async (uri) => new Uint8Array(readFileSync(join(dirname(at), uri))));
           for (const w of model.warnings) said(`mesh '${mesh}': ${w}`);

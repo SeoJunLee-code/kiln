@@ -1,0 +1,103 @@
+# Level 2, the lifts: ride the ferry over the spikes, get past the crawler,
+# take the lift up the shaft to the high hall. 7 coins open the gate.
+world hz=60 gravity=0,33
+use ./rules.ts
+
+prefab coin
+  box 0.5 0.5
+  tag coin
+  trigger hero coin despawn-self
+  particles on=coin count=10 speed=2 color=gold
+  sprite glyph=o color=gold
+
+prefab spike
+  box 1 1
+  tag spike
+  trigger hero hurt
+  sprite glyph=^ color=crimson
+
+entity map
+  pos 0 0
+  tiles spawn=o:coin,^:spike paint=#:slategray
+    ####################################
+    ##################.................#
+    ##################.................#
+    ##################.................#
+    ##################...o.o.^^.o.o....#
+    ##################..################
+    #...................################
+    #...................################
+    #......o......o.....################
+    #..o................################
+    ####........######..################
+    ####^^^^^^^^######..################
+    ####################################
+
+entity hero
+  pos 1.2 9.1
+  box 0.75 0.9
+  vel
+  body
+  ctrl 4.7 11.3
+  robot
+  camera 14 8
+  sprite glyph=@ color=lightsteelblue
+
+# a platform that goes to and fro over the spikes
+entity ferry
+  pos 4 10
+  box 2 0.5
+  solid
+  vel
+  pace x 4 10 2
+  sprite glyph== color=sienna
+
+# a lift that goes up and down the shaft, between the floor and the high hall
+entity lift
+  pos 18 10
+  box 2 0.5
+  solid
+  vel
+  pace y 5 10 3
+  sprite glyph== color=sienna
+
+entity crawler
+  pos 12 9.3
+  box 0.8 0.7
+  vel
+  pace x 12 16.2 1
+  tag enemy
+  trigger hero hurt
+  particles on=kill count=24 speed=4 color=orange
+  sprite glyph=E color=tomato
+
+entity hurt
+  when hurt reset:hero
+
+entity left
+  tally coin n=7 by=-1 then=open
+entity gate
+  pos 33 1
+  box 1 4
+  solid
+  sprite glyph=| color=sienna
+entity opener
+  when open despawn:gate
+
+entity flag
+  pos 34 4
+  box 1 1
+  trigger hero exit load:level3.kiln
+  sprite glyph=F color=limegreen
+
+entity score
+  pin top-left 0.3 0.3
+  label Coins:_%/21
+  tally coin
+  keep tally
+
+expect gone #coin by 2400
+expect event open by 2400
+expect event exit by 2400
+expect never hero #enemy
+expect never hero #spike

@@ -166,9 +166,10 @@ function turnedBox(w: World, id: number, loose?: boolean, c = TURNED): boolean {
 // sides run (65536 long; OU[3 * j + i] is how far side j goes along axis i).
 const OC = new Float64Array(3), OH = new Float64Array(3), OU = new Float64Array(9);
 
-/** Fills the above for an entity whose `poly` says `turned` and that has a `quat` that turns it (`q`: as that one turns it). False as for `turnedBox`. */
-function quatBox(w: World, id: number, loose?: boolean, q = w.comps.get('quat')?.get(id)): boolean {
-  if (!q || !(q.x || q.y || q.z) || !(loose || w.has(id, 'solid'))) return false;
+/** Fills the above for an entity whose `poly` says `turned` and that has a `quat` that turns it (`q`: as that one turns it). False as for `turnedBox`;
+ *  `spun`: for the turn of one that spins, whose pose is wanted even where it stands unturned (else a turn that ends there is not swept). */
+function quatBox(w: World, id: number, loose?: boolean, q = w.comps.get('quat')?.get(id), spun = false): boolean {
+  if (!q || !(spun || q.x || q.y || q.z) || !(loose || w.has(id, 'solid'))) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, x = q.x as number, y = q.y as number, z = q.z as number, v = q.w as number;
   for (let i = 0; i < 3; i++) { OH[i] = side(b, i); OC[i] = 2 * at(p, i) + OH[i]; }
   // Whatever its length, a quaternion says one turn.
@@ -179,10 +180,11 @@ function quatBox(w: World, id: number, loose?: boolean, q = w.comps.get('quat')?
   return true;
 }
 
-/** The same for one that a `rot` turns, about its one axis: for what is asked of a box turned any way. `less`: as it stood so much of its angle back. */
-function rotBox(w: World, id: number, loose?: boolean, less = 0): boolean {
+/** The same for one that a `rot` turns, about its one axis: for what is asked of a box turned any way. `less`: as it stood so much of its angle back.
+ *  `spun` as for `quatBox`: a spinning solid at angle 0, or one that stood at 0 `less` back, is still posed. */
+function rotBox(w: World, id: number, loose?: boolean, less = 0, spun = false): boolean {
   const rot = w.get(id, 'rot');
-  if (!rot || !rot.angle || !(loose || w.has(id, 'solid'))) return false;
+  if (!rot || !(spun || rot.angle) || !(loose || w.has(id, 'solid'))) return false;
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, k = rot.axis === 'x' ? 0 : rot.axis === 'y' ? 1 : 2, u = (k + 1) % 3, v = (k + 2) % 3;
   sinCos24((rot.angle as number) - less, SC);
   const sn = Math.round(SC[0] / 256), cs = Math.round(SC[1] / 256);
@@ -774,7 +776,7 @@ function edge(c: number[], oa: number, ob: number, a: number, q: number, top: bo
  * it can go is the least gap between the leading side of the one and the facing side of the
  * other, and that is at a corner of one of the two. Rounded towards the mover, as above.
  */
-function stoppedShapes(to: number, way: number, cur: number[], size: number[], a: number, r: Block, mc: number[], oc: number[], lift?: boolean): number {
+function stoppedShapes(to: number, way: number, cur: number[], a: number, r: Block, mc: number[], oc: number[], lift?: boolean): number {
   const b = 1 - a, from = cur[a], ma = 2 * from, mb = 2 * cur[b], oa = 2 * r[a], ob = 2 * r[b], up = way > 0, s = a ? -1 : 1;
   let mlo = Infinity, mhi = -Infinity, olo = Infinity, ohi = -Infinity, m0 = Infinity, m1 = -Infinity;
   for (let i = 0; i < mc.length; i += 2) {
@@ -913,7 +915,7 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
         if (!oc) { BOX[2] = BOX[4] = 2 * r2[3]; BOX[5] = BOX[7] = 2 * r2[4]; }
         for (let m = 0; m < mps.length; m++) for (let n = 0; n < ops.length; n++) {
           mseam = cuts.get(mps[m]); seam = cuts.get(ops[n]);
-          t = stoppedShapes(t, way, c2, s2, ai, r2, mps[m], ops[n], lift);
+          t = stoppedShapes(t, way, c2, ai, r2, mps[m], ops[n], lift);
         }
       } else if (oc) for (let n = 0; n < ops.length; n++) {
         seam = cuts.get(ops[n]);
@@ -933,17 +935,53 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
  * was slower than `rest`. What it had along the thing stays, so it slides off a corner and
  * down a slope. True when the speed was dealt with here.
  */
-function turn(id: number, v: Comp, a: number, bn: Comp | undefined, rest: number): boolean {
+function turn(id: number, v: Comp, a: number, bn: Comp | undefined, rest: number, cur: number[], size: number[], to: number): boolean {
   live = bent;
   if (bent) { KEPT[0] = N[0]; KEPT[1] = N[1]; KEPT[2] = N[2]; keptAcross = across; }
   if (!bn || !bent || !now.w.has(id, 'round')) return false;
-  const pa = P[a], pb = P[across], va = v[pa] as number, vb = v[pb] as number, len = N[2];
+  const b = across, pa = P[a], pb = P[b], va = v[pa] as number, vb = v[pb] as number, len = N[2];
   const into = (va * N[0] + vb * N[1]) / len;
   if (into >= 0) return true;
   const k = (-into > rest ? 1 + (bn.keep as number) / 65536 : 1) * into / len;
   v[pa] = Math.round(va - k * N[0]) | 0;
   v[pb] = Math.round(vb - k * N[1]) | 0;
+  // Wedged is asked of a slow one by how strong gravity is, not by how much of it is along `a`: in a V the
+  // stop that sends it back can be across gravity (along x), where `rest` is 0 (2026-12-05).
+  const w = now.w, still = Math.max(rest, (2 * Math.max(Math.abs(w.gx), Math.abs(w.gy), Math.abs(w.gz))) / w.hz);
+  if (-into <= still && wedged(id, v[pa] as number, v[pb] as number, a, b, cur, size, to, still)) { v[pa] = 0; v[pb] = 0; }
   return true;
+}
+
+const WP = [0, 0, 0], WN = [0, 0, 0];
+
+/**
+ * Whether a round mover, slow (both ways no faster than `rest`) and just turned along what stopped it (the way out N, along `a`
+ * and `b`), is wedged: a tick of its new speed (`ta`, `tb`) along either axis runs into
+ * something else whose way out it goes against. Then it has nowhere to roll and keeps none of
+ * that speed. Without this a ball in a V took gravity along one side into the other, and back,
+ * every tick for ever (2026-12-03). Nothing found leaves N, `bent` and `across` as they were.
+ */
+function wedged(id: number, ta: number, tb: number, a: number, b: number, cur: number[], size: number[], to: number, rest: number): boolean {
+  if ((!ta && !tb) || ta * ta + tb * tb > rest * rest) return false;
+  const hz = now.w.hz, n0 = N[0], n1 = N[1], n2 = N[2], bt = bent, ac = across;
+  let hit = false;
+  for (let i = 0; i < 2 && !hit; i++) {
+    const x = i ? b : a, t = i ? tb : ta;
+    if (!t) continue;
+    WP[0] = cur[0]; WP[1] = cur[1]; WP[2] = cur[2]; WP[a] = to;
+    const go = Math.sign(t) * Math.max(1, Math.ceil(Math.abs(t) / hz)), want = (WP[x] + go) | 0;
+    const y = i ? a : b;
+    bent = false;
+    if (reach(id, WP, size, x, want, go) === want) continue;
+    // The way out of what the probe met, on a and b: an outline's, if it lies across them, or a box's flat face.
+    if (!bent) { WN[x] = -go; WN[y] = 0; }
+    else if (across === y) { WN[x] = N[0]; WN[y] = N[1]; }
+    else continue;
+    // Not the same line as the first, and the new speed goes into it.
+    if (n0 * WN[b] - n1 * WN[a] !== 0 && ta * WN[a] + tb * WN[b] < 0) hit = true;
+  }
+  N[0] = n0; N[1] = n1; N[2] = n2; bent = bt; across = ac;
+  return hit;
 }
 
 /**
@@ -1041,7 +1079,7 @@ function pushed(id: number, cur: number[], size: number[], ids: number[], n: num
     if (!spins(w, s) || w.get(s, 'poly')!.pts !== 'turned') continue;
     for (let i = (parts = swept(w, s, cur, size)) - 1; i >= 0; i--) {
       skip = i ? s : -2;
-      if (!(i ? posed(w, s, i) : quatBox(w, s) || rotBox(w, s)) || !comes(cur, size, 0, -1, 0)) continue;
+      if (!(i ? posed(w, s, i) : w.has(s, 'quat') ? quatBox(w, s, false, undefined, true) : rotBox(w, s, false, 0, true)) || !comes(cur, size, 0, -1, 0)) continue;
       const gx = SW[GX], gy = SW[GX + 1], gz = SW[GX + 2], far = (Math.ceil(Math.sqrt(SW[LEAST])) + 2) / (2 * Math.sqrt(gx * gx + gy * gy + gz * gz));
       for (let a = 0; a < 3; a++) {
         const g = SW[GX + a], by = g > 0 ? Math.ceil(far * g) : -Math.ceil(-far * g);
@@ -1078,11 +1116,11 @@ function swept(w: World, s: number, cur: number[], size: number[]): number {
 /** `quatBox` or `rotBox` for the solid `s` as it stood `i` of those parts of its last turn back. */
 function posed(w: World, s: number, i: number): boolean {
   const q = w.get(s, 'quat'), f = -i / parts;
-  if (!q) return rotBox(w, s, false, -Math.round((SPUN[0] + SPUN[1] + SPUN[2]) * f));
+  if (!q) return rotBox(w, s, false, -Math.round((SPUN[0] + SPUN[1] + SPUN[2]) * f), true);
   QK.x = q.x; QK.y = q.y; QK.z = q.z; QK.w = q.w;
   // (`| 0`: an axis it does not turn about would give -0, which is made anew each time it is handed over.)
   spinQuat(QK, Math.round(SPUN[0] * f) | 0, Math.round(SPUN[1] * f) | 0, Math.round(SPUN[2] * f) | 0);
-  return quatBox(w, s, false, QK);
+  return quatBox(w, s, false, QK, true);
 }
 
 const TURNS = ask('poly', 'solid', 'pos', 'box');

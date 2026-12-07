@@ -21,7 +21,7 @@ const BACKEND_FILES: Record<string, string[]> = {
  * reach, so `build` and `play` take these from the model. A name that leaves the folder,
  * is hidden or is not buffer or image data is in `refused` and is never published.
  */
-export function sidecars(name: string, bytes: Uint8Array | null): { files: string[]; refused: string[] } {
+export function sidecars(bytes: Uint8Array | null): { files: string[]; refused: string[] } {
   const files: string[] = [], refused: string[] = [];
   let json: any;
   try {
@@ -132,7 +132,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     if (f.endsWith('.kiln') && /^world\b.*\splayers=([2-9]|[1-9]\d)\b/m.test(readFileSync(path, 'utf8'))) parts.add('net');
     if (f.endsWith('.ts')) put(`game/${f.replace(/\.ts$/, '.js')}`, toJs(readFileSync(path, 'utf8')));
     else copy(f);
-    if (/\.(gltf|glb)$/i.test(f)) for (const rel of sidecars(f, readFileSync(path)).files) if (rel.includes('/') && existsSync(join(gameDir, rel))) copy(rel);
+    if (/\.(gltf|glb)$/i.test(f)) for (const rel of sidecars(readFileSync(path)).files) if (rel.includes('/') && existsSync(join(gameDir, rel))) copy(rel);
   }
 
   // A scene that names a physics backend ships it, and the engine's side of it.

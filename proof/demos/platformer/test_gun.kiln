@@ -1,0 +1,41 @@
+# The gun: a (Space, Z) fires the way the robot faces; a bullet destroys a crawler.
+# Touching a crawler puts the robot back where it started (test_gun.hurt.input).
+world hz=60 gravity=0,33
+use ./rules.ts
+
+entity map
+  pos 0 0
+  tiles
+    ##############
+    #............#
+    #............#
+    #............#
+    ##############
+
+entity hero
+  pos 2 3.1
+  box 0.75 0.9
+  vel
+  body
+  ctrl 4.7 11.3
+  robot
+  sprite glyph=@ color=lightsteelblue
+
+entity crawler
+  pos 9 3.3
+  box 0.8 0.7
+  vel
+  pace x 6 11 1
+  tag enemy
+  trigger hero hurt
+  particles on=kill count=24 speed=4 color=orange
+  sprite glyph=E color=tomato
+
+entity hurt
+  when hurt reset:hero
+
+expect event kill by 90
+expect gone crawler by 90
+expect never hero #enemy
+# one shot, then the cooldown: the second press at tick 10 fires nothing
+expect count shoot == 1 at 90

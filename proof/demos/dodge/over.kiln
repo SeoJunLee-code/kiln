@@ -1,0 +1,27 @@
+# Dodge the Creeps: hit. "Game Over" and the score, and Start to play again.
+world hz=60 gravity=0,0
+
+entity screen
+  pos 0 0
+  box 12 18
+  camera 12 18
+  sprite color=#3d5a6c
+
+entity score
+  pin top
+  label %
+  tally point
+  keep tally
+
+entity message
+  pin center 0 -2
+  label Game_Over
+
+entity start
+  pin bottom 0 -2
+  box 4 1.4
+  sprite color=#2a2a2a
+  label Start
+  button start load:play.kiln key=enter
+
+expect event start by 10

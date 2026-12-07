@@ -23,7 +23,7 @@ export function cloneWorld(w: World): World {
   c.ids = new Map(w.ids);
   for (const [name, m] of w.comps) {
     const n = new Map<number, Record<string, number | string>>();
-    for (const [id, d] of m) n.set(id, { ...d });
+    for (const [id, d] of m) n.set(id, Object.assign({}, d));
     c.comps.set(name, n);
   }
   c.pressed = new Set(w.pressed);
@@ -300,6 +300,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   const told = expects.map((e) => !forbidden.includes(e));
   // Lines that read a tick before the goals run out: a run has to be at the right place at that tick.
   const early = expects.map((e, i) => told[i] && reads(e) && e.by < limit);
+  const keyMaps: Map<number, Record<string, number | string>>[] = [], keyFx: (Set<string> | undefined)[] = [];
   const key = (n: Node): string => {
     let s = '';
     for (let i = 0; i < n.ex.length; i++) if (told[i]) s += n.ex[i].ok === undefined ? '?' : +n.ex[i].ok!;
@@ -309,17 +310,24 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     for (const id of walls0) if (n.w.names[id] == null) s += `-${id}`;
     // Held or not is the same world, but only one of the two can press a button's key next.
     for (const k of keyed) if (n.w.pressed.has(k as string)) s += `^${k}`;
-    n.w.names.forEach((name, id) => {
+    // The component maps and their fixed-point fields once per state, not once per entity.
+    const w = n.w, names = w.names, tiles = w.comps.get('tiles');
+    let c = 0;
+    for (const [comp, m] of w.comps) { keyMaps[c] = m; keyFx[c++] = fxFields.get(comp); }
+    for (let id = 0; id < names.length; id++) {
+      const name = names[id];
       // Maps never change.
-      if (name == null || n.w.has(id, 'tiles') || (still.has(id) && asWritten(n.w, id))) return;
-      s += `|${name}`;
-      for (const [comp, m] of n.w.comps) {
-        const d = m.get(id);
+      if (name == null || tiles?.has(id) || (still.has(id) && asWritten(w, id))) continue;
+      s += '|' + name;
+      for (let j = 0; j < c; j++) {
+        const d = keyMaps[j].get(id);
         if (!d) continue;
-        const fx = fxFields.get(comp);
-        for (const f in d) s += `,${fx?.has(f) ? (d[f] as number) >> 10 : d[f]}`;
+        const fx = keyFx[j];
+        // One read of the field for both cases: two places that read it kept sending the
+        // optimized code back to the interpreter (thousands of times in a search).
+        for (const f in d) { const v = d[f]; s += ',' + (fx !== undefined && fx.has(f) ? (v as number) >> 10 : v); }
       }
-    });
+    }
     return s;
   };
 

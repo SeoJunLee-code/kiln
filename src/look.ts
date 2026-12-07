@@ -62,7 +62,7 @@ export async function modelScene(modelFile: string): Promise<{ scene: string; no
   const model = await loadGltf(new Uint8Array(data), async (uri) => new Uint8Array(readFileSync(join(from, uri))));
   const dir = mkdtempSync(join(tmpdir(), 'kiln-model-'));
   writeFileSync(join(dir, name), data);
-  for (const f of sidecars(name, data).files) {
+  for (const f of sidecars(data).files) {
     mkdirSync(dirname(join(dir, f)), { recursive: true });
     copyFileSync(join(from, f), join(dir, f));
   }

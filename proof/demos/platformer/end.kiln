@@ -1,0 +1,29 @@
+# The end: every level is won.
+world hz=60 gravity=0,33
+
+entity frame
+  pos 0 0
+  tiles paint=#:olivedrab
+    ############
+    #..........#
+    #..........#
+    #..........#
+    #..........#
+    ############
+
+entity message
+  pos 6 2
+  label You_win! color=gold
+
+entity score
+  pos 6 3.5
+  label Coins:_%/21 color=gold
+  tally coin
+  keep tally
+
+entity robot
+  pos 5.6 4.1
+  box 0.75 0.9
+  sprite glyph=@ color=lightsteelblue
+
+expect at 1 message.pos.x == 6

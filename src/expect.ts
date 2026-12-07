@@ -93,11 +93,10 @@ export function gap(w: World, a: number, b: number): number | null {
   if ((w.get(a, 'poly')?.pts === 'turned' || w.get(b, 'poly')?.pts === 'turned') && meets(w, a, b)) return -1;
   // Boxes that overlap around circles that do not are as near as can be without touching.
   if (overlap(ap, ab, bp, bb)) return meets(w, a, b) ? -1 : 1;
-  let g = 0;
-  for (const [p, s] of [['x', 'w'], ['y', 'h'], ['z', 'd']]) {
-    g += Math.max(0, (ap[p] as number) - (bp[p] as number) - (bb[s] as number), (bp[p] as number) - (ap[p] as number) - (ab[s] as number));
-  }
-  return g;
+  // Summed over x, y and z. Written out: a field named by a variable was most of the time a search spent here.
+  const ax = ap.x as number, ay = ap.y as number, az = ap.z as number, bx = bp.x as number, by = bp.y as number, bz = bp.z as number;
+  return Math.max(0, ax - bx - (bb.w as number), bx - ax - (ab.w as number)) + Math.max(0, ay - by - (bb.h as number), by - ay - (ab.h as number)) +
+    Math.max(0, az - bz - (bb.d as number), bz - az - (ab.d as number));
 }
 
 const where = (w: World, ref: string): string => {

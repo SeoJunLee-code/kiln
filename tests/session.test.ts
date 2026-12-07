@@ -69,17 +69,17 @@ test('session: a warning said before is said again beside an error in the same f
 test('session: the same question on unchanged files gets the earlier answer, short ones whole, long ones cut to what failed', () => {
   const s = new Session();
   s.answer(1, 'k1', { text: '0 right down\nok solved tick=9 states=3\n', code: 0 });
-  const short = s.recall(2, 'k1')!;
+  const short = s.recall('k1')!;
   assert.match(short.text, /^same as call #1 \(same arguments, no file changed since\)\n0 right down\nok solved/);
   const long = ['FAIL a.kiln:3 reach a b by 9 -- never', ...Array.from({ length: 100 }, (_, i) => `watch ${i} a.pos=${i},0,0`), 'fail tick=9 hash=2 passed=0 failed=1'].join('\n');
   s.answer(3, 'k2', { text: long, code: 1 });
-  const cut = s.recall(4, 'k2')!;
+  const cut = s.recall('k2')!;
   assert.equal(cut.code, 1);
   assert.deepEqual(cut.text.trimEnd().split('\n'), ['same as call #3 (same arguments, no file changed since)', 'FAIL a.kiln:3 reach a b by 9 -- never', '(cmd=more id=3 prints all 102 lines)', 'fail tick=9 hash=2 passed=0 failed=1']);
-  assert.equal(s.recall(5, 'nope'), undefined);
+  assert.equal(s.recall('nope'), undefined);
   // A command stopped by the clock says nothing about the game, so it is asked again.
   s.answer(6, 'k3', { text: 'E K005 solve stopped after 240 s\nfail\n', code: 2 });
-  assert.equal(s.recall(7, 'k3'), undefined);
+  assert.equal(s.recall('k3'), undefined);
   assert.match(s.more(99).text, /^E K003 nothing kept for call 99/);
 });
 
