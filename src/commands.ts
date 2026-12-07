@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GCProfiler } from 'node:v8';
@@ -121,6 +122,14 @@ export interface CmdArgs {
   test?: boolean;
   /** apply: solve each scene that has goals and no NAME.input, and write that file */
   solve?: boolean;
+  /** apply: work it out on a copy of the folder and say the diff and the verdict; write nothing */
+  preview?: boolean;
+  /** apply: 'pass' = when check or test fails, put every file back as it was */
+  keep?: string;
+  /** apply: put back what the last apply in this folder replaced */
+  undo?: boolean;
+  /** apply (inside preview): the folder that stands for the working directory */
+  root?: string;
   /** map: only the lines that define or use this name */
   focus?: string;
   /** run, test: changes made as the run goes, "TICK ENTITY COMPONENT values" lines (src/set.ts) */
@@ -437,12 +446,44 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
 
   // `apply`: write, check and test in one call, so that a change and its verdict are one turn.
   if (cmd === 'apply') {
-    let target = a.file ?? '.';
+    let target = a.file ?? a.root ?? '.';
     const base = resolve(existsSync(target) && statSync(target).isDirectory() ? target : dirname(target));
     const inside = (p: string): string | null => {
       const full = gamePath(base, p);
       return full === base || !full.startsWith(base + sep) ? null : full;
     };
+    if (a.keep !== undefined && a.keep !== 'pass') return out.push(`E K002 apply: keep is 'pass' (put the files back when check or test fails), not '${a.keep}'`, 'fail errors=1'), done(2);
+    // What the last apply replaced, so undo can put it back: one record per folder, the newest apply's.
+    const undoFile = join(base, '.kiln-undo.json');
+    if (a.undo) {
+      if (a.files?.length || a.edits?.length || a.preview) return out.push('E K002 apply: undo takes no files, edits or preview', 'fail errors=1'), done(2);
+      if (!existsSync(undoFile)) return out.push(`E K009 apply undo: nothing to undo in ${relative(process.cwd(), base) || '.'} (no apply has written here since the last undo)`, 'fail errors=1'), done(2);
+      const rec = JSON.parse(readFileSync(undoFile, 'utf8')) as { files: { path: string; content: string | null }[] };
+      for (const f of rec.files) {
+        const full = inside(f.path);
+        if (!full) continue;
+        if (f.content === null) rmSync(full, { force: true });
+        else { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, f.content); }
+      }
+      rmSync(undoFile);
+      return out.push(`ok undone: ${rec.files.map((f) => `${f.path} ${f.content === null ? 'removed' : 'restored'}`).join(', ')}`), done(0);
+    }
+    // preview: the same apply on a copy of the folder; the answer is the diff and the verdict, and nothing here changes.
+    if (a.preview) {
+      const tmp = mkdtempSync(join(tmpdir(), 'kiln-preview-'));
+      try {
+        cpSync(base, tmp, { recursive: true, filter: (f) => !/[\\/](node_modules|\.git)$/.test(f) });
+        const r = await command('apply', { ...a, preview: false, keep: undefined, file: a.file === undefined ? undefined : join(tmp, relative(base, resolve(a.file))), root: tmp });
+        const shown = relative(process.cwd(), base) || '.';
+        const lines = previewDiff(base, tmp);
+        out.push(...(lines.length ? lines : ['diff: no file would change']));
+        out.push(...r.text.trimEnd().split('\n').map((l) => l.split(tmp).join(shown)));
+        out.push(`preview: nothing written (${r.code === 0 ? 'the apply would pass' : 'the apply would fail'})`);
+        return done(r.code);
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    }
     let wrote = 0, edited = 0, bad = 0;
     // All or nothing: every file and edit is worked out first, and written only when none
     // failed, so the same call sent again after a fix meets the files as they were.
@@ -467,10 +508,26 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       edited++;
     }
     if (bad) return out.push(`nothing written: ${bad} of the ${(a.files?.length ?? 0) + (a.edits?.length ?? 0)} changes failed`, `fail apply errors=${bad}`), done(2);
+    // Each file as it was (null: it did not exist), the undo record included, for undo and keep=pass.
+    const before = new Map<string, string | null>();
+    const was = (full: string) => { if (!before.has(full)) before.set(full, existsSync(full) ? readFileSync(full, 'utf8') : null); };
+    was(undoFile);
+    const record = () => writeFileSync(undoFile, JSON.stringify({ files: [...before].filter(([f]) => f !== undoFile).map(([f, content]) => ({ path: relative(base, f).split(sep).join('/'), content })).sort((x, y) => (x.path < y.path ? -1 : 1)) }) + '\n');
     for (const [full, content] of next) {
+      was(full);
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, content);
     }
+    record();
+    const finish = (code: number) => {
+      if (a.keep !== 'pass' || code === 0) return done(code);
+      for (const [full, content] of before) {
+        if (content === null) rmSync(full, { force: true });
+        else writeFileSync(full, content);
+      }
+      out.push(`kept nothing: it failed, so every file is as it was before this apply (keep=pass)`);
+      return done(code);
+    };
     out.push(`wrote ${wrote} file${wrote === 1 ? '' : 's'}${edited ? `, edited ${edited}` : ''}`);
     // file left out, no scenes here, and everything written went into one folder that has scenes:
     // that folder is the game (H1 2026-12-02: two applies to game/ checked '.' and failed).
@@ -478,15 +535,15 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const tops = [...new Set(touched.map((f) => relative(base, f).split(sep)[0]))];
     if (a.file === undefined && tops.length === 1 && touched.every((f) => f !== join(base, tops[0])) && !readdirSync(base).some((f) => f.endsWith('.kiln'))
       && readdirSync(join(base, tops[0])).some((f) => f.endsWith('.kiln'))) {
-      target = relative(process.cwd(), join(base, tops[0])) || tops[0];
+      target = a.root ? join(base, tops[0]) : relative(process.cwd(), join(base, tops[0])) || tops[0];
       out.push(`apply: file left out; checked ${target}, the folder the files went to (give file=${target} next time)`);
     }
-    if (!existsSync(target)) return out.push(`E K001 apply: nothing at '${target}' to check (hint: file is the game folder or one of its scenes)`, 'fail errors=1'), done(2);
+    if (!existsSync(target)) return out.push(`E K001 apply: nothing at '${target}' to check (hint: file is the game folder or one of its scenes)`, 'fail errors=1'), finish(2);
     const checked = await command('check', { file: target, edition: a.edition });
     const lines = checked.text.trimEnd().split('\n');
     // Of a check that passes, only what it warns about and its verdict are worth reading again.
     out.push(...lines.slice(0, -1).filter((l) => checked.code !== 0 || /(^| )[WE] K\d/.test(l)), `check ${lines.at(-1)}`);
-    if (checked.code === 2 || bad) return out.push(`fail ${bad ? `apply errors=${bad}` : 'check'}`), done(2);
+    if (checked.code === 2 || bad) return out.push(`fail ${bad ? `apply errors=${bad}` : 'check'}`), finish(2);
     // solve=true: a scene with goals and no input of its own gets one from solve, written beside it.
     // The scenes share one budget (default 40 s, at most 60), so the call ends in about that time
     // however many scenes need an input: an agent's tool call has a clock too (H3 2026-12-02: a
@@ -500,16 +557,18 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         if (existsSync(input) || !/^expect (reach|gone|event) /m.test(readFileSync(join(dir, f), 'utf8'))) continue;
         const left = Math.floor((until - Date.now()) / 1000);
         if (left < 2) { out.push(`solve ${f} skipped: the ${total} s apply gives solve are used up (solve it alone with cmd=solve)`); continue; }
+        was(resolve(input));
         const r = await command('solve', { file: join(dir, f), out: input, budget: left, stepTicks: a.stepTicks });
         const last = r.text.trimEnd().split('\n').at(-1) ?? '';
         out.push(r.code === 0 ? `solve ${f} ${last.replace(/ wrote=.*$/, '')} wrote=${basename(input)}` : `solve ${f} ${r.text.split('\n')[0]}`);
         if (r.code !== 0 && existsSync(input)) rmSync(input);
       }
     }
+    if (a.solve) record();
     if (a.test === false) return out.push('ok applied, not tested'), done(0);
     const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks });
     out.push(...tested.text.trimEnd().split('\n').map((l) => `test ${l}`));
-    return done(tested.code);
+    return finish(tested.code);
   }
 
   const file = a.file ?? 'scene';
@@ -839,4 +898,25 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     out.push(runtimeError(e as Error, dirname(file)), 'fail errors=1');
     return done(2);
   }
+}
+
+// preview: what an apply on a copy changed, file by file: the lines taken out (-) and put in (+)
+// between the first and last line that differ. The undo record is the apply's own, not the game's.
+function previewDiff(base: string, copy: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string): string[] => readdirSync(join(copy, dir), { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() ? walk(join(dir, d.name)) : d.name === '.kiln-undo.json' && !dir ? [] : [join(dir, d.name)]);
+  for (const rel of walk('').sort()) {
+    const now = readFileSync(join(copy, rel), 'utf8');
+    const old = existsSync(join(base, rel)) ? readFileSync(join(base, rel), 'utf8') : null;
+    if (old === now) continue;
+    const name = rel.split(sep).join('/');
+    if (old === null) { out.push(`diff ${name} (new, ${now.split('\n').length} lines)`, ...now.split('\n').slice(0, 20).map((l) => `+ ${l}`)); continue; }
+    const a = old.split('\n'), b = now.split('\n');
+    let i = 0, j = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    out.push(`diff ${name} line ${i + 1}`, ...a.slice(i, a.length - j).slice(0, 20).map((l) => `- ${l}`), ...b.slice(i, b.length - j).slice(0, 20).map((l) => `+ ${l}`));
+  }
+  return out;
 }

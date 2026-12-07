@@ -40,6 +40,8 @@ const HELP = `kiln <command> [scene] [options]
                          The engine's caches are checked against the same worked out afresh (K164)
   apply DIR --json FILE  write, check and test in one go: FILE holds {"files":[{"path","content"}],
                          "edits":[{"path","old","new"}], "watch", "at", "events", "test", "solve"} (what an agent sends over MCP)
+                         --preview: the diff and verdict worked out on a copy, nothing written; --keep pass: put
+                         the files back when check or test fails; --undo: put back what the last apply replaced
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
                          from the first scene, in one verdict
   map DIR                the folder in a few lines: scenes, scripts, inputs, what loads and uses what
@@ -199,6 +201,9 @@ if (cmd === 'mcp') {
     else if (k === '--against') a.against = rest[++i];
     else if (k === '--focus') a.focus = rest[++i];
     else if (k === '--solve') a.solve = true;
+    else if (k === '--preview') a.preview = true;
+    else if (k === '--undo') a.undo = true;
+    else if (k === '--keep') a.keep = rest[++i] ?? '';
     else if (k === '--set') a.set = rest[++i] ?? '';
     else if (k === '--save') a.save = true;
     else if (k === '--json') {

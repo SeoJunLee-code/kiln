@@ -72,6 +72,7 @@ const TOOL = {
       files: { type: 'array', description: 'apply: files to write whole, paths inside the game folder', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
       edits: { type: 'array', description: 'apply: exact replacements in existing files; old must match once', items: { type: 'object', properties: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'] } },
       test: { type: 'boolean', description: 'apply: false = write and check only' },
+      mode: { enum: ['preview', 'keep', 'undo'], description: 'apply: preview (diff+verdict, no write), keep (undone if it fails), undo (last apply)' },
       watch: { type: 'string', description: 'run, test, apply: values to print, e.g. "ball.pos,lives.tally.n"; a name alone: all of it' },
       at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second)' },
       against: { type: 'string', description: 'diff: other input file, scene file or git revision' },
@@ -124,6 +125,8 @@ function engine(cmd: string, a: Record<string, unknown>): Promise<Reply> {
     what: a.what as string | undefined, min: a.min as number | undefined, max: a.max as number | undefined, cuts: a.cuts as number | undefined,
     write: a.cmd === 'tune' ? !!(a.write ?? a.save) : undefined,
     files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
+    // apply mode: one property, not three, for the bytes of the tool definition sent every turn.
+    preview: a.mode === 'preview' || undefined, keep: a.mode === 'keep' ? 'pass' : undefined, undo: a.mode === 'undo' || undefined,
     watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined,
     // A search must end, with its furthest attempt, before the server stops waiting for it.
     budget: typeof a.budget === 'number' ? Math.min(a.budget, Math.max(1, Math.floor(LIMIT_MS / 1000) - 20)) : undefined,

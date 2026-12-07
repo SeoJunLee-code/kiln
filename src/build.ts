@@ -125,6 +125,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   for (const f of readdirSync(gameDir).sort()) {
     const path = join(gameDir, f);
     if (!statSync(path).isFile()) continue;
+    if (f === '.kiln-undo.json') continue; // apply's undo record: the folder's, not the game's
     if (!ASSETS.test(f)) { skipped.push(f); continue; }
     if (/\.(gltf|glb)$/i.test(f)) parts.add('gltf');
     if (/\.(kiln|ts)$/.test(f)) for (const p of usedParts(f, readFileSync(path, 'utf8'))) parts.add(p);

@@ -85,7 +85,7 @@ export function gatesOf(e: Omit<Evidence, 'gates'>): Record<GateName, Gate> {
   const absent = (why: string): Gate => ({ verdict: 'absent', why });
   return {
     tests: e.tests
-      ? { verdict: e.tests.fail ? 'fail' : 'pass', why: `${e.tests.pass}/${e.tests.tests} passed` }
+      ? { verdict: e.tests.fail ? 'fail' : 'pass', why: `${e.tests.pass}/${e.tests.tests} passed${e.tests.skipped ? `, ${e.tests.skipped} skipped` : ''}` }
       : absent('no test summary in this run'),
     determinism: e.hashes
       ? { verdict: e.hashes.match ? 'pass' : 'fail', why: `${Object.keys(e.hashes.scenes).length} example hashes ${e.hashes.match ? 'match' : 'differ from'} examples/HASHES` }
