@@ -24,7 +24,7 @@ Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이�
 
 ## 긴 세션 (2026-12-07 사용자 지시)
 
-- PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`으로 이어 갈 새 세션을 연다. 절차·멈출 조건은 `docs/STATE.md` "작업 규칙".
+- PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`으로 이어 갈 새 세션을 연다. PR을 하나도 병합하지 못한 채 다시 넘기려 하면 멈추고 묻는다. 절차·멈출 조건은 `docs/STATE.md` "작업 규칙".
 
 ## 모델 분담 훅
 
