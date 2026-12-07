@@ -1,10 +1,21 @@
 # Kiln 인수인계: 지난 기록 (2026-12-01 ~)
 
+2026-12-07, N4·N5 세션이: 요약 절 "긴 세션 넘김, N1~N3"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
 2026-12-07, 긴 세션 넘김·N1~N3 세션이: 요약 절 "차세대 명세 두 개를 로드맵에"를 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-07, 차세대 명세 세션이: 요약 절 "성질 시험과 불변식"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-05, 성질 시험 세션이: 요약 절 "V에 든 공이 멈춘다"를 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
+## 2026-12-07 클라우드 세션 요약(Opus): 긴 세션 넘김, N1~N3
+
+- **긴 세션 넘김**(#62): `node scripts/sessioncost.ts --handoff`(문맥 250k 초과·압축이면 종료 코드 2), 절차는 `CLAUDE.md` "긴 세션"·`docs/STATE.md` "작업 규칙". 멈춤은 횟수가 아니라 "넘겨받은 세션이 PR을 하나도 병합 못 함"(사용자 승인). 이 세션은 230k에서 N4가 남은 여유에 안 들어가 미리 넘겼다.
+- **N1 증거 기록**(#65): `src/evidence.ts`, `scripts/evidence.ts`, `kiln evidence A B`, CI 아티팩트 `evidence-<os>`·그림 기록. 매니페스트 해시는 null(N4 뒤).
+- **N2 apply preview/keep/undo**(#66): `tests/applyundo.test.ts`, MCP `mode=`, `.kiln-undo.json`. 도구 정의 상한 3,850자.
+- **N3 영향 시험 누락**(#67): `repomap.ts --missed`, CI 경고 `W K902`. 첫 CI: `ok affected missed none`.
+- **확인하지 않은 것**: 압축 감지(`isCompactSummary`·`compact_boundary`)가 실제 압축에서 걸리는지. 출시 게이트 8종의 이름은 문서 G 원문 없이 NEXTGEN 6.10에 맞춰 붙임.
+- **남은 것(Opus)**: N4(같은 바이트 빌드 + SHA-256 매니페스트, 3 OS CI에서 같은 해시; 끝나면 `src/evidence.ts`의 `manifest`를 채운다) → N5~N10(`ROADMAP.md` Evolution). 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md` 맨 앞.
 
 ## 2026-12-07 클라우드 세션 요약(Opus): 차세대 명세 두 개를 로드맵에
 
