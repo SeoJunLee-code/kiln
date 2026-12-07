@@ -7,6 +7,8 @@
 //   node scripts/repomap.ts --affected [FILES] the test files a change to FILES reaches (default:
 //                                              what differs from origin/main, committed or not)
 //   node scripts/repomap.ts --affected --run   and run them (npm run test:affected)
+//   node scripts/repomap.ts --missed LOG [FILES]  the test files that failed in the full run LOG
+//                                              (node --test output) but --affected would not have chosen
 //
 // The index is kept in .cache/repomap.json and only files whose content changed are read again.
 // It reads text, not a syntax tree: imports are `from './x.ts'`, `import('./x.ts')` and
@@ -122,6 +124,18 @@ export function affected(changed: string[], idx: Index, readTest: (f: string) =>
   return [...out].sort();
 }
 
+/** The test files a node --test run names under "failing tests" (spec reporter; tap's "# Subtest" too). */
+export function failedFiles(log: string): string[] {
+  const at = log.lastIndexOf('failing tests:');
+  const part = at >= 0 ? log.slice(at) : '';
+  return [...new Set([...part.matchAll(/^test at (tests\/[^:\s]+\.test\.ts):\d+/gm)].map((m) => m[1].replace(/\\/g, '/')))].sort();
+}
+
+/** Of the failed test files, those the affected selection left out (none when it chose them all). */
+export function missed(failed: string[], chosen: string[] | null): string[] {
+  return chosen === null ? [] : failed.filter((f) => !chosen.includes(f));
+}
+
 /** Files that differ from origin/main: committed on this branch, staged, changed or new. */
 export function changedFiles(root = ROOT): string[] {
   const git = (...a: string[]): string => spawnSync('git', a, { cwd: root, encoding: 'utf8' }).stdout ?? '';
@@ -140,6 +154,18 @@ function main(argv: string[]): number {
     for (const f of Object.keys(idx.files)) readFileSync(join(ROOT, f), 'utf8').split('\n').forEach((l, i) => { if (word.test(l) && !defs.includes(`def ${f}:${i + 1}`)) uses.push(`use ${f}:${i + 1} ${l.trim().slice(0, 100)}`); });
     console.log([...defs, ...uses.slice(0, 60), ...(uses.length > 60 ? [`(${uses.length - 60} more)`] : []), `${defs.length ? 'ok' : 'fail'} symbol ${name} defined=${defs.length} used=${uses.length}`].join('\n'));
     return defs.length ? 0 : 1;
+  }
+  if (argv.includes('--missed')) {
+    const log = argv[argv.indexOf('--missed') + 1] ?? '';
+    const given = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--missed').map((f) => relative(ROOT, resolve(f)).replace(/\\/g, '/'));
+    const changed = given.length ? given : changedFiles();
+    const chosen = affected(changed, idx, (f) => readFileSync(join(ROOT, f), 'utf8'));
+    const failed = failedFiles(readFileSync(log, 'utf8').replace(/\r\n/g, '\n'));
+    const left = missed(failed, chosen);
+    console.log(`changed ${changed.length}; affected chose ${chosen === null ? 'all' : chosen.length} test files; ${failed.length} failed in the full run`);
+    // A report, not a gate: the full run already fails the build. This says the selection has a hole.
+    console.log(left.length ? `W K902 affected missed ${left.length}: ${left.join(' ')} failed but was not chosen for ${changed.join(' ')}` : 'ok affected missed none');
+    return 0;
   }
   if (argv.includes('--affected')) {
     const given = argv.filter((a) => !a.startsWith('--')).map((f) => relative(ROOT, resolve(f)).replace(/\\/g, '/'));

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { affected, index, ownerOf, scan } from '../scripts/repomap.ts';
+import { affected, failedFiles, index, missed, ownerOf, scan } from '../scripts/repomap.ts';
 import type { Index } from '../scripts/repomap.ts';
 
 test('repomap: top-level declarations and local imports are read from the text', () => {
@@ -50,6 +50,14 @@ test('repomap: a change reaches the tests that import it, start the CLI on it, o
   assert.deepEqual(affected(['src/png.ts'], idx, read), ['tests/c.test.ts', 'tests/d.test.ts']);
   assert.equal(affected(['package.json'], idx, read), null, 'a change no rule narrows runs everything');
   assert.equal(affected(['src/lonely.ts'], { ...idx, files: { ...idx.files, 'tests/d.test.ts': entry([]) } }, (f) => (f === 'tests/d.test.ts' ? '' : read(f))), null, 'engine code no test reaches runs everything');
+  // ROADMAP N3: a test that reads a file the selection cannot see (here through a path it builds) is
+  // left out on purpose; when it fails in the full run, missed names it.
+  const log = 'ℹ tests 9\nℹ fail 2\n\n✖ failing tests:\n\ntest at tests/a.test.ts:12:1\n✖ reads the scoreboard (3ms)\n  AssertionError\n\ntest at tests/c.test.ts:4:1\n✖ parity (1ms)\n';
+  assert.deepEqual(failedFiles(log), ['tests/a.test.ts', 'tests/c.test.ts']);
+  assert.deepEqual(failedFiles(log.replace(/\n/g, '\r\n').replace(/\r\n/g, '\n')), ['tests/a.test.ts', 'tests/c.test.ts']);
+  assert.deepEqual(failedFiles('ℹ tests 9\nℹ fail 0\n'), []);
+  assert.deepEqual(missed(failedFiles(log), affected(['docs/PARITY.md'], idx, read)), ['tests/a.test.ts']);
+  assert.deepEqual(missed(failedFiles(log), affected(['package.json'], idx, read)), [], 'everything was chosen: nothing missed');
   assert.equal(ownerOf('src/sim.ts'), 'opus', 'every routed file is Opus\'s since 2026-12-03');
   assert.equal(ownerOf('src/session.ts'), 'opus');
   assert.equal(ownerOf('docs/x.md'), 'any');
