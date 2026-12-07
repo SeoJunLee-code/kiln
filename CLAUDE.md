@@ -32,6 +32,10 @@ Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이�
 
 - PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`으로 이어 갈 새 세션을 연다. PR을 하나도 병합하지 못한 채 다시 넘기려 하면 멈추고 묻는다. 절차·멈출 조건은 `docs/STATE.md` "작업 규칙".
 
+## 긴 세션 (2026-12-07 사용자 지시)
+
+- PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`으로 이어 갈 새 세션을 연다. PR을 하나도 병합하지 못한 채 다시 넘기려 하면 멈추고 묻는다. 절차·멈출 조건은 `docs/STATE.md` "작업 규칙".
+
 ## 모델 분담 훅
 
 - **2026-12-05 사용자 지시(지금 규칙)**: Fable/Opus 분류는 그대로 둔다(예전 Fable 몫: 코어 아키텍처·물리·렌더링 파이프라인 — `src/sim.ts`·`world.ts`·`physics.ts`·`rigid.ts`·`scene.ts`·`web/gl.ts`·`gpu.ts`·`mesh.ts`·`view3.ts`·`particles.ts`·`backends/` 등). 그러나 **작업은 전부 Opus가 한다.** Fable 몫으로 분류된 일에서 Opus가 막히면 Fable을 **어드바이저**(Agent `model: fable`, 읽기·조언만, 파일은 Opus가 고친다)로 쓸 수 있다. 진짜 중요한 일이 아니면 Fable을 쓰지 않는다.
