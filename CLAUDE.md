@@ -9,7 +9,7 @@ Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이�
    - 이 저장소 밖에서 깔리는 시작 문맥(시스템·도구·스킬 목록)이 대화형에서 약 90k토큰이다(계정 플러그인은 `.claude/settings.json`에서 꺼 둠: 헤드리스 −10.7k). 킬른 문서는 그중 약 3~6k. `node scripts/sessioncost.ts`로 이 세션의 실제 값을 본다.
    - `docs/COST-2026-12-01.ko.md`, `PLAN-NEXT.ko.md`는 통째로 읽지 않는다(각 약 10k·20k토큰). 필요한 절만 `grep`.
 2. 지난 기록 `docs/history/`는 처음부터 읽지 않는다. `grep`으로 찾는다.
-3. 코드는 파일을 통째로 열기 전에 `node scripts/repomap.ts`(파일마다 한 줄: 줄 수, 담당 모델, 내보내는 것, import)와 `node scripts/repomap.ts --symbol NAME`(정의와 쓰는 줄)으로 찾는다.
+3. 코드는 파일을 통째로 열기 전에 `node scripts/repomap.ts`(파일마다 한 줄: 줄 수, 담당 모델, 내보내는 것, import)와 `node scripts/repomap.ts --symbol NAME`(정의와 쓰는 줄)으로 찾는다. 고칠 이름이 정해졌으면 `--task NAME`(정의 본문, 쓰는 줄, 그 이름을 부르는 시험과 파일에 닿는 시험, 마지막 커밋)이 한 번에 답한다.
 
 ## 검증
 

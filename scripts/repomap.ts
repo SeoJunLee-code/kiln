@@ -7,6 +7,10 @@
 //   node scripts/repomap.ts --affected [FILES] the test files a change to FILES reaches (default:
 //                                              what differs from origin/main, committed or not)
 //   node scripts/repomap.ts --affected --run   and run them (npm run test:affected)
+//   node scripts/repomap.ts --task NAME        one answer for working on NAME: its definition (with
+//                                              the comment above it), the lines that use it, the tests
+//                                              that name it or reach its file, the last commit that
+//                                              touched the definition
 //   node scripts/repomap.ts --missed LOG [FILES]  the test files that failed in the full run LOG
 //                                              (node --test output) but --affected would not have chosen
 //
@@ -144,6 +148,67 @@ export function changedFiles(root = ROOT): string[] {
   return [...new Set(names.split('\n').map((s) => s.trim()).filter(Boolean))].sort();
 }
 
+export type Task = {
+  // from: the first line shown (the comment above the definition); text: the lines shown.
+  defs: { file: string; line: number; from: number; kind: string; exported: boolean; text: string[]; more: number }[];
+  uses: string[];
+  usesMore: number;
+  tests: { naming: string[]; reaching: string[] | null };
+};
+
+const wordOf = (name: string) => new RegExp(`(^|[^\\w$])${name.replace(/[$]/g, '\\$')}([^\\w$]|$)`);
+
+/**
+ * Everything a session needs before changing NAME, in one answer (ROADMAP N5): each definition
+ * with the comment above it (at most `body` lines), the lines outside tests that use it (at most
+ * `cap`), and the tests: those that name it, and those that reach its file without naming it
+ * (null: a change there runs them all).
+ */
+export function task(name: string, idx: Index, read: (f: string) => string, cap = 25, body = 30): Task {
+  const word = wordOf(name);
+  const defs: Task['defs'] = [];
+  for (const [file, e] of Object.entries(idx.files)) {
+    const syms = [...e.symbols].sort((a, b) => a.line - b.line);
+    syms.forEach((s, k) => {
+      if (s.name !== name) return;
+      const lines = read(file).split('\n');
+      let top = s.line - 1;
+      while (top > 0 && /^\s*(\/\/|\/\*\*?|\*)/.test(lines[top - 1])) top--;
+      let end = (syms[k + 1]?.line ?? lines.length + 1) - 1;
+      // Blank lines and the next definition's comment are not this one's.
+      while (end > s.line && (!lines[end - 1].trim() || /^\s*(\/\/|\/\*\*?|\*)/.test(lines[end - 1]))) end--;
+      const all = lines.slice(top, end);
+      defs.push({ file, line: s.line, from: top + 1, kind: s.kind, exported: s.exported, text: all.slice(0, body), more: Math.max(0, all.length - body) });
+    });
+  }
+  const uses: string[] = [];
+  const tests = Object.keys(idx.files).filter((f) => /^tests\/.*\.test\.ts$/.test(f));
+  for (const f of Object.keys(idx.files)) {
+    if (tests.includes(f)) continue;
+    const shown = defs.filter((x) => x.file === f);
+    read(f).split('\n').forEach((l, i) => {
+      if (shown.some((d) => i + 1 >= d.from && i + 1 < d.from + d.text.length)) return; // already in a definition shown
+      if (word.test(l)) uses.push(`${f}:${i + 1} ${l.trim().slice(0, 100)}`);
+    });
+  }
+  const naming = defs.length ? tests.filter((t) => word.test(read(t))) : [];
+  const reach = defs.length ? affected([...new Set(defs.map((d) => d.file))], idx, read) : [];
+  return {
+    defs,
+    uses: uses.slice(0, cap),
+    usesMore: Math.max(0, uses.length - cap),
+    tests: { naming, reaching: reach === null ? null : reach.filter((t) => !naming.includes(t)) },
+  };
+}
+
+/** The last commit that changed lines a..b of a file (git log -L), or that touched the file. */
+function lastCommit(file: string, a: number, b: number): string {
+  const git = (...x: string[]) => spawnSync('git', x, { cwd: ROOT, encoding: 'utf8' }).stdout?.trim() ?? '';
+  const last = git('log', '-1', '--format=%h %ad %s', '--date=short', '-s', `-L${a},${b}:${file}`).split('\n')[0]
+    || git('log', '-1', '--format=%h %ad %s', '--date=short', '--', file) || 'unknown (no history here)';
+  return git('status', '--porcelain', '--', file) ? `${last}; the file has uncommitted changes` : last;
+}
+
 function main(argv: string[]): number {
   const { idx, read, reused } = index();
   if (argv.includes('--symbol')) {
@@ -154,6 +219,24 @@ function main(argv: string[]): number {
     for (const f of Object.keys(idx.files)) readFileSync(join(ROOT, f), 'utf8').split('\n').forEach((l, i) => { if (word.test(l) && !defs.includes(`def ${f}:${i + 1}`)) uses.push(`use ${f}:${i + 1} ${l.trim().slice(0, 100)}`); });
     console.log([...defs, ...uses.slice(0, 60), ...(uses.length > 60 ? [`(${uses.length - 60} more)`] : []), `${defs.length ? 'ok' : 'fail'} symbol ${name} defined=${defs.length} used=${uses.length}`].join('\n'));
     return defs.length ? 0 : 1;
+  }
+  if (argv.includes('--task')) {
+    const name = argv[argv.indexOf('--task') + 1] ?? '';
+    const t = task(name, idx, (f) => readFileSync(join(ROOT, f), 'utf8'));
+    const out: string[] = [];
+    for (const d of t.defs) {
+      out.push(`def ${d.file}:${d.line} ${d.exported ? 'export ' : ''}${d.kind} ${name} (owner ${ownerOf(d.file)}; last commit ${lastCommit(d.file, d.line, d.from + d.text.length + d.more - 1)})`);
+      out.push(...d.text.map((l) => `  ${l}`), ...(d.more ? [`  ... ${d.more} more lines`] : []));
+    }
+    out.push(...t.uses.map((u) => `use ${u}`), ...(t.usesMore ? [`(${t.usesMore} more uses)`] : []));
+    out.push(`tests naming it: ${t.tests.naming.join(' ') || 'none'}`);
+    // The tests that reach a file without naming it are often most of them: a count, and names only when few.
+    const r = t.tests.reaching;
+    out.push(r === null ? 'tests reaching its file: all (a change there runs them all)' : `tests reaching its file: ${r.length > 8 ? `${r.length} (npm run test:affected runs them)` : r.join(' ') || 'none'}`);
+    out.push(`${t.defs.length ? 'ok' : 'fail'} task ${name} defined=${t.defs.length} uses=${t.uses.length + t.usesMore} tests=${t.tests.naming.length}+${t.tests.reaching?.length ?? 'all'}`);
+    if (!t.defs.length) out.splice(0, out.length, `fail task ${name}: no top-level definition (node scripts/repomap.ts --symbol ${name} finds other uses)`);
+    console.log(out.join('\n'));
+    return t.defs.length ? 0 : 1;
   }
   if (argv.includes('--missed')) {
     const log = argv[argv.indexOf('--missed') + 1] ?? '';
