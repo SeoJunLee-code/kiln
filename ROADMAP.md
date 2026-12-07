@@ -43,9 +43,44 @@ Standard: 60 fps on an integrated GPU with WebGPU; the bar is Godot for 3D and U
 | The Standard rows at none: post effects, rigid bodies in 2D, parallel simulation | each row gated, or taken off the scoreboard by the owner with the reason written down |
 | KilnBench v0.2 | browser scenes (frame time, first frame), with the rules for browser, GPU and flags; the same scenes ported to Godot by [`bench/PROTOCOL.md`](bench/PROTOCOL.md) |
 
+## Evolution (added 2026-12-07)
+
+Two next-generation engine specifications were held against the code on 2026-12-07; every item in them is classified, with the file or test behind each verdict, in [`docs/NEXTGEN-2026-12-07.ko.md`](docs/NEXTGEN-2026-12-07.ko.md). Most of what they ask for first (a symbol index, tests chosen by what a change reaches, structured errors, state hashes on three OSes, KilnBench, a headless deterministic runtime, rollback netcode, a profiler) Kiln already has. What it lacks is below. These steps can run beside the gates above; each one is done only when its condition holds in CI or in a file here.
+
+**Proof first.** Nothing here costs an agent run.
+
+| Step | Done when |
+|---|---|
+| N1. One evidence record per run | a CI run leaves one `evidence.json` (commit, hash comparison, image differences, test counts, KilnBench counts, build bytes and manifest hash, and a cell for each of the eight release checks); `kiln evidence A B` says in a few lines what changed between two records; a test holds the format |
+| N2. `apply` with preview, keep-if-passing and undo | `preview=true` writes nothing and returns the diff with the check and test verdict worked out on a copy; `keep=pass` leaves the files as they were when the test fails; `undo` restores what the last `apply` replaced; a test for each, byte for byte |
+| N3. Count what the affected-test selection misses | on every pull request CI compares the tests `test:affected` chose with the failures of the full run and reports any failing test it did not choose; a fixed case that leaves one out on purpose is caught by a test |
+| N4. Byte-identical builds with a manifest | `build` writes a SHA-256 of every file (and the source and licence of each asset where known) to a manifest; building the same input twice gives the same bytes, and the manifest hash is the same on three OSes in CI |
+| N5. One answer for a task's context | `repomap --task NAME` gives the definition, the lines that use it, the tests that reach it and the last commit that touched it; its effect on tokens is measured with `scripts/sessioncost.ts` before anything is claimed |
+| N6. Replay reload (borrow 41) | `play` notices a changed file, runs the recorded input again on the new code, carries on at the same tick and names the first tick that differs; a browser test holds both |
+| N7. KilnBench statistics | each scene reports median, P95 and spread over N runs, cold and warm apart, labelled B1 to B6, with a size curve (10,000 / 30,000 / 100,000 entities) and one ablation pair (the solid index off and on); `tests/kilnbench.test.ts` holds the form |
+| N8. Versioned scene grammar and scripts | a scene may begin with `kiln N` and a script with `api N`; an older version is read by a migration step, and a frozen old scene reaches the same hash as its new form |
+
+**What only a deterministic, text-first engine can do**
+
+| Step | Done when |
+|---|---|
+| N9. Generated levels that are proven winnable | an example makes levels from a seed and rules, keeps only those `solve` wins, and the count won and each winning input are the same on three OSes |
+| N10. Graphics settings chosen from measured pass times | resolution and shadow size follow the GPU clock by a written rule (checked in a browser test with a fake clock), fixed on the reference-image path, and measured on the reference PC |
+
+**Standard GPU, in this order.** Each step is held by a reference image and a frame time on the reference PC by [`bench/PROTOCOL.md`](bench/PROTOCOL.md): a render graph (borrow 40), environment lighting and tone mapping (8), a post-effect chain, cascaded sun shadows, clustered lighting (10), GPU culling with `drawIndirect` (38), offline LOD and compressed textures (17, 43), column storage for entities (12).
+
+**Research track: not shipped, not on the scoreboard.** WebGPU has no mesh shaders, no hardware ray tracing and no bindless resources, but compute shaders, 32-bit atomics and indirect draws are enough to try the high-end techniques. Each experiment lives in `spikes/`, which the engine never imports, and is done when `spikes/RESULTS.md` holds its pass times and memory on the reference PC beside the same scene with it switched off.
+
+| Step | Done when |
+|---|---|
+| N11. High-end rendering on WebGPU compute: probe GI (DDGI-like, software rays) first, then meshlets with compute culling and a 32-bit visibility buffer, ReSTIR for hundreds of lights, virtual texture pages, temporal accumulation that redraws past frames from the tick record so `look` stays exact | each has its measured result and ablation in `spikes/RESULTS.md`; one that pays is offered to the owner as a Standard row |
+| N12. Coordinates past ±30,000 units | a design of cell number plus fixed point inside the cell, and an experiment on one axis that leaves every hash in `examples/HASHES` unchanged |
+
+Whether the research track grows back into an Ultra edition is the owner's decision (the document's "사용자가 정할 것"). Until then the line below stands.
+
 ## Not planned
 
-- Ultra and what only Unreal has: GPU-driven LOD, dynamic global illumination, world streaming ("Left with Ultra" in the scoreboard).
+- Ultra and what only Unreal has: GPU-driven LOD, dynamic global illumination, world streaming ("Left with Ultra" in the scoreboard). The research track above measures some of these techniques without shipping them.
 - Consoles and an asset store: they need contracts and other people's work, not code.
 
 ## Engineering Challenges
