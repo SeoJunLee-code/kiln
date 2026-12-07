@@ -149,9 +149,13 @@ test('mcp: the tool definition is the same bytes every time and stays small: it 
   for (const id of [1, 2]) child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list', params: {} }) + '\n');
   await both;
   assert.equal(got[0], got[1], 'nothing in it changes between calls, so it stays in the prompt cache');
+  // Directories refuse a tool whose four hints are not all booleans.
+  const a = JSON.parse(got[0])[0].annotations;
+  for (const h of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) assert.equal(typeof a[h], 'boolean', h);
   // 3,036 characters before 2026-12-01; 3,450 with done, map, more, solve, detail and focus.
+  // 3,696 with the four MCP annotations (2026-12-07), which directories require.
   // Raise it only for something an agent needs on every turn.
-  assert.ok(got[0].length < 3600, `tool definition is ${got[0].length} characters`);
+  assert.ok(got[0].length < 3750, `tool definition is ${got[0].length} characters`);
 });
 
 test('mcp: an unchanged test is answered from memory; a changed file is run again; more gives back what was folded', async (t) => {
