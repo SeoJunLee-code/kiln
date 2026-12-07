@@ -27,7 +27,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 
 ## 작업 규칙
 
-- **PR, 2026-12-05 사용자 지시**: 확인 예약을 걸지 않는다. 자기 PR은 CI 초록·충돌 없음이면 묻지 않고 병합한다. 예외(묻는다): 돈이 드는 실행, "사용자가 정할 것", 사람 판정, 저장소 밖 공개, 되돌리기 어려운 삭제. 자세한 것은 `CLAUDE.md` "PR".
+- **PR, 2026-12-07 사용자 지시**: 자동 병합을 중단한다. CI가 초록이어도 병합하지 않고 auto-merge를 켜지 않는다. 병합은 사용자가 지시할 때만 한다. 확인 예약은 걸지 않는다. 자세한 것은 `CLAUDE.md` "PR".
 
 - 덩어리마다 `npm test`, `node scripts/hashes.ts --check`, `node scripts/images.ts`를 돌리고, 커밋·push한 뒤 CI 세 개(`ci`, `images`, `demo`)가 초록인지 본다.
 - 기준 이미지를 바꿔야 하면 `images` 워크플로의 아티팩트(`gh run download <id> -n images`)를 받아 `tests/images/`에 넣는다. 이 PC에서 만든 이미지를 기준으로 쓰지 않는다. 아티팩트 저장소 호스트는 실행마다 바뀌어서(`productionresultssaN.blob.core.windows.net`) 클라우드 세션의 네트워크 정책에 막힐 수 있다: 그때는 `compare` 작업 로그에서 가져온다. 기준이 없는 그림은 "Pictures with no reference, as text" 단계가 `-----BEGIN NAME-----`과 `-----END NAME-----` 사이에 base64로 찍는다(2026-12-03).
