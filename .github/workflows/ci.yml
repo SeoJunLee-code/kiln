@@ -57,6 +57,23 @@ jobs:
           name: evidence-${{ matrix.os }}
           path: evidence.json
 
+  # The three records of this commit must agree on what no OS may change: each build's manifest
+  # hash (ROADMAP N4) and each example's state hash.
+  same-build:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: evidence-*
+          path: records
+      - run: node scripts/evidence.ts --same records/*/evidence.json
+
   # `kiln desktop` needs a Node that can build single executables (25.5 or newer).
   desktop:
     strategy:

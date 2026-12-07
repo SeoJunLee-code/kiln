@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, join, posix, resolve } from 'node:path';
@@ -39,6 +40,30 @@ export function sidecars(bytes: Uint8Array | null): { files: string[]; refused: 
   }
   return { files, refused };
 }
+
+/** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
+ * per group of files, `| \`name\`, \`name\` | origin | licence |`, the licence cell optional. A
+ * row without a licence takes the file's own `License: X` line. Names are paths from the game
+ * folder; a name the build does not publish is not in the manifest. */
+export function credits(text: string): Map<string, { source: string; license?: string }> {
+  const out = new Map<string, { source: string; license?: string }>();
+  const whole = text.match(/^Licen[cs]e:\s*(.+?)\s*$/im)?.[1];
+  const plain = (cell: string) => cell.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`/g, '').replace(/\s+/g, ' ').trim();
+  for (const line of text.split('\n')) {
+    const cells = line.match(/^\|(.*)\|\s*$/)?.[1].split('|');
+    if (!cells || cells.length < 2) continue;
+    const names = [...cells[0].matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    const source = plain(cells[1]);
+    if (!names.length || !source) continue;
+    const license = (cells[2] && plain(cells[2])) || whole;
+    for (const n of names) out.set(posix.normalize(n), license ? { source, license } : { source });
+  }
+  return out;
+}
+
+export type ManifestFile = { path: string; bytes: number; sha256: string; source?: string; license?: string };
+export const MANIFEST = 'manifest.json';
+const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 
 // A static host serves `.ts` with a non-script type, so built files are `.js` and say so in their imports.
 const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
@@ -100,7 +125,7 @@ export function usedParts(file: string, text: string): string[] {
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -168,5 +193,31 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   put('index.html', readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js'));
   put('config.json', JSON.stringify({ scene: basename(sceneFile), input: false, built: true, scenes, nav: parts.has('nav'), rules: parts.has('rules'), round: parts.has('round'), particles: parts.has('particles'), panel: !!opts.panel }));
   parts.delete('rigid'); // it is the backend's other half, not a part of its own
-  return { written, skipped, parts: [...parts].sort(), engineBytes, engineGzip };
+
+  // The manifest (ROADMAP N4): every published file with its SHA-256, and where it came from
+  // when that is known. Its own hash names the build: the same input gives the same bytes, on
+  // every OS, so two builds are the same game exactly when their manifest hashes are equal.
+  const kiln = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).license as string;
+  const given = existsSync(join(gameDir, 'ASSETS.md')) ? credits(readFileSync(join(gameDir, 'ASSETS.md'), 'utf8')) : new Map();
+  const PKG = /^engine\/backends\/([^/]+)\/(node_modules\/((?:@[^/]+\/)?[^/]+))\//;
+  const files: ManifestFile[] = [...new Set(written)].sort().map((rel) => {
+    const data = readFileSync(join(outDir, rel));
+    const f: ManifestFile = { path: rel, bytes: data.length, sha256: sha256(data) };
+    const pkg = rel.match(PKG);
+    if (pkg) {
+      const meta = JSON.parse(readFileSync(join(ROOT, 'backends', pkg[1], pkg[2], 'package.json'), 'utf8'));
+      f.source = `${pkg[3]}@${meta.version}`;
+      if (meta.license) f.license = meta.license;
+    } else if (rel.startsWith('engine/') || rel === 'index.html' || rel === 'config.json') {
+      f.source = 'kiln';
+      f.license = kiln;
+    } else if (rel.startsWith('game/') && given.has(rel.slice(5))) {
+      Object.assign(f, given.get(rel.slice(5)));
+    }
+    return f;
+  });
+  const text = '{"kilnManifest":1,"files":[\n' + files.map((f) => JSON.stringify(f)).join(',\n') + '\n]}\n';
+  writeFileSync(join(outDir, MANIFEST), text);
+  written.push(MANIFEST);
+  return { written, skipped, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
 }

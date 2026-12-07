@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GATES, diff, make, problems } from '../src/evidence.ts';
+import { GATES, diff, disagreements, make, problems } from '../src/evidence.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const node = (args: string[]) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
@@ -65,6 +65,21 @@ test('diff: same records say same; a changed hash, picture, count, byte size and
   assert.ok(diff(a, b).length <= 8, 'a few lines');
 });
 
+test('build manifest hashes (N4): recorded per build, named by diff, and compared across OSes', () => {
+  const m = (h: string) => BENCH.replace('"lite2d.gzip":28193', `"lite2d.gzip":28193,"lite2d.manifest":"${h}"`);
+  const lin = make({ commit: 'a'.repeat(40), os: 'linux', hashes: HASHES, bench: m('ab'.repeat(32)) });
+  assert.deepEqual(lin.build?.manifest, { lite2d: 'ab'.repeat(32) });
+  assert.equal(lin.bench?.counts['build-bytes.lite2d.manifest'], undefined, 'a manifest hash is a build fact, not a bench count');
+  assert.match(lin.gates.build.why, /manifest hashes of lite2d/);
+  const win = make({ commit: 'a'.repeat(40), os: 'win32', hashes: HASHES, bench: m('cd'.repeat(32)) });
+  assert.match(diff(lin, win).join('\n'), /build manifest: lite2d abababababab -> cdcdcdcdcdcd/);
+  assert.deepEqual(disagreements([lin, { ...lin, os: 'darwin' }]), []);
+  assert.deepEqual(disagreements([lin, win]), ['build manifest lite2d: linux=abababababab win32=cdcdcdcdcdcd']);
+  const old = make({ commit: 'a'.repeat(40), os: 'darwin', hashes: HASHES.replace('f0ece14b', '00000000'), bench: BENCH });
+  assert.deepEqual(disagreements([lin, old]), ['build manifest: missing on darwin', 'state hash bounce.kiln: linux=f0ece14b darwin=00000000']);
+  assert.match(disagreements([lin, { ...lin, commit: 'b'.repeat(40) }])[0], /^not one commit/);
+});
+
 test('scripts/evidence.ts writes a record from real check output, and kiln evidence compares two', { timeout: 120000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-evidence-'));
   try {
@@ -80,11 +95,15 @@ test('scripts/evidence.ts writes a record from real check output, and kiln evide
     assert.deepEqual(problems(rec), []);
     assert.ok(Object.keys(rec.hashes.scenes).length >= 3);
     assert.ok(rec.build.bytes['lite2d.bytes'] > 0);
+    assert.match(rec.build.manifest.lite2d, /^[0-9a-f]{64}$/);
+    const same = node(['scripts/evidence.ts', '--same', a, a]);
+    assert.equal(same.status, 0, same.stdout);
+    assert.match(same.stdout, /^ok same build on /);
     assert.equal(rec.images, null);
     assert.ok(!readFileSync(a, 'utf8').includes(root.replace(/[\\/]$/, '')), 'a path of this machine is in the record');
-    const same = node(['src/cli.ts', 'evidence', a, a]);
-    assert.equal(same.status, 0, same.stdout);
-    assert.match(same.stdout, /same: counts, hashes, pictures and release checks/);
+    const same2 = node(['src/cli.ts', 'evidence', a, a]);
+    assert.equal(same2.status, 0, same2.stdout);
+    assert.match(same2.stdout, /same: counts, hashes, pictures and release checks/);
     writeFileSync(join(dir, 'bad.json'), '{"evidence":1}');
     const bad = node(['src/cli.ts', 'evidence', a, join(dir, 'bad.json')]);
     assert.equal(bad.status, 2);

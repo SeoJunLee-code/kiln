@@ -1,7 +1,10 @@
 # Where the example assets come from
 
 Everything in this folder was made for this project and is under the repository's
-license (see `LICENSE`). Nothing was downloaded.
+license (see `LICENSE`). Nothing was downloaded. `kiln build` copies the origin of each file
+below, and this licence, into the manifest of the game it builds.
+
+License: MIT OR Apache-2.0
 
 | File | Origin |
 |---|---|

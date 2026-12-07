@@ -24,7 +24,8 @@ export type Evidence = {
   hashes: { match: boolean; scenes: Record<string, { tick: number; hash: string; expects: string }> } | null;
   images: { reference: boolean; failed: number; scenes: Record<string, string> } | null;
   bench: { version: string; quick: boolean; counts: Record<string, number | string> } | null;
-  build: { bytes: Record<string, number>; manifest: string | null } | null;
+  // manifest: the manifest hash of each benchmark build (ROADMAP N4), the same on every OS.
+  build: { bytes: Record<string, number>; manifest: Record<string, string> | null } | null;
   gates: Record<GateName, Gate>;
 };
 
@@ -68,16 +69,18 @@ export function parseBench(text: string): { bench: Evidence['bench']; build: Evi
   if (!r || !Array.isArray(r.scenes)) return { bench: null, build: null };
   const counts: Record<string, number | string> = {};
   const bytes: Record<string, number> = {};
+  const manifest: Record<string, string> = {};
   for (const s of r.scenes) {
     for (const [k, v] of Object.entries(s.counts ?? {})) {
       if (s.scene === 'build-bytes' && typeof v === 'number') bytes[k] = v;
+      else if (s.scene === 'build-bytes' && k.endsWith('.manifest') && typeof v === 'string') manifest[k.slice(0, -9)] = v;
       else counts[`${s.scene}.${k}`] = v;
     }
   }
   return {
     bench: { version: r.kilnbench, quick: !!r.quick, counts },
-    // The manifest hash comes with byte-identical builds (ROADMAP N4); until then it is null.
-    build: Object.keys(bytes).length ? { bytes, manifest: null } : null,
+    // A record from before ROADMAP N4 has no manifest hashes: null.
+    build: Object.keys(bytes).length ? { bytes, manifest: Object.keys(manifest).length ? manifest : null } : null,
   };
 }
 
@@ -100,7 +103,9 @@ export function gatesOf(e: Omit<Evidence, 'gates'>): Record<GateName, Gate> {
         : { verdict: 'recorded', why: 'not the reference environment (Linux CI): differences are not enforced' }
       : absent('reference images are compared by the images workflow, not this job'),
     build: e.build
-      ? { verdict: 'recorded', why: `build bytes recorded; manifest hash waits for ROADMAP N4` }
+      ? e.build.manifest
+        ? { verdict: 'recorded', why: `build bytes and manifest hashes of ${Object.keys(e.build.manifest).join(', ')}; CI compares them across OSes` }
+        : { verdict: 'recorded', why: 'build bytes recorded; no manifest hash in this run' }
       : absent('nothing built in this run'),
     rollback: { verdict: 'n/a', why: 'a release is undone with git; the engine has no step of its own' },
     platforms: { verdict: 'recorded', why: `this record is ${e.os}; CI writes one per OS` },
@@ -168,10 +173,36 @@ export function diff(a: Evidence, b: Evidence): string[] {
     const keys = [...new Set([...Object.keys(a.build.bytes), ...Object.keys(b.build.bytes)])].sort();
     const changed = keys.filter((k) => a.build!.bytes[k] !== b.build!.bytes[k]);
     if (changed.length) out.push(`build: ${changed.map((k) => `${k} ${a.build!.bytes[k] ?? '-'} -> ${b.build!.bytes[k] ?? '-'} (${sign((b.build!.bytes[k] ?? 0) - (a.build!.bytes[k] ?? 0))})`).join(', ')}`);
+    const ma = a.build.manifest ?? {}, mb = b.build.manifest ?? {};
+    const moved = [...new Set([...Object.keys(ma), ...Object.keys(mb)])].sort().filter((k) => ma[k] !== mb[k]);
+    if (moved.length) out.push(`build manifest: ${moved.map((k) => `${k} ${ma[k]?.slice(0, 12) ?? '-'} -> ${mb[k]?.slice(0, 12) ?? '-'}`).join(', ')}`);
   }
   const gates = GATES.filter((g) => a.gates[g].verdict !== b.gates[g].verdict);
   if (gates.length) out.push(`release checks: ${gates.map((g) => `${g} ${a.gates[g].verdict} -> ${b.gates[g].verdict}`).join(', ')}`);
   if (out.length === 1) out.push('same: counts, hashes, pictures and release checks');
+  return out;
+}
+
+/**
+ * Do the records of one commit (one per OS) agree on what must not depend on the OS: the
+ * manifest hash of each build (ROADMAP N4) and the state hash of each example? Empty when
+ * they do; otherwise one line per thing that differs, naming each OS's value.
+ */
+export function disagreements(records: Evidence[]): string[] {
+  const out: string[] = [];
+  const commits = [...new Set(records.map((r) => r.commit.replace(/\+changes$/, '')))];
+  if (commits.length > 1) out.push(`not one commit: ${commits.map(short).join(', ')}`);
+  const compare = (what: string, get: (r: Evidence) => Record<string, string> | null | undefined) => {
+    const have = records.filter((r) => get(r));
+    if (have.length < records.length) out.push(`${what}: missing on ${records.filter((r) => !get(r)).map((r) => r.os).join(', ')}`);
+    const names = [...new Set(have.flatMap((r) => Object.keys(get(r)!)))].sort();
+    for (const n of names) {
+      const vals = have.map((r) => get(r)![n]);
+      if (new Set(vals).size > 1) out.push(`${what} ${n}: ${have.map((r, i) => `${r.os}=${vals[i]?.slice(0, 12) ?? '-'}`).join(' ')}`);
+    }
+  };
+  compare('build manifest', (r) => r.build?.manifest);
+  compare('state hash', (r) => r.hashes && Object.fromEntries(Object.entries(r.hashes.scenes).map(([k, v]) => [k, v.hash])));
   return out;
 }
 
