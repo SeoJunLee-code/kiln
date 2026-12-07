@@ -29,6 +29,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 
 - **PR, 2026-12-05 사용자 지시**: 확인 예약을 걸지 않는다. 자기 PR은 CI 초록·충돌 없음이면 묻지 않고 병합한다. 예외(묻는다): 돈이 드는 실행, "사용자가 정할 것", 사람 판정, 저장소 밖 공개, 되돌리기 어려운 삭제. 자세한 것은 `CLAUDE.md` "PR".
 
+- **긴 세션은 새 세션으로 넘긴다(2026-12-07 사용자 지시)**: PR 하나를 병합할 때마다(덩어리 끝마다) `node scripts/sessioncost.ts --handoff`를 돌린다. 종료 코드 2(마지막 호출 문맥 250k토큰 초과, 또는 문맥 압축이 일어남)면 새 덩어리를 시작하지 않고: ① 하던 일을 커밋·PR·병합까지 끝내거나 끝낼 수 없으면 커밋·push하고 상태를 적는다, ② `HANDOFF.md` 세션 요약 절에 "남은 것"을 적어 병합한다, ③ `create_session`(같은 환경, `model: opus`, `effort: high`, `source_url` 이 저장소, 기본 브랜치)으로 새 세션을 열고 prompt에 "CLAUDE.md대로 HANDOFF.md를 읽고 '남은 것'을 이어서 하라. 연속 세션 N번째"를 넣는다, ④ 사용자에게 새 세션 ID를 알리고 이 세션은 끝낸다. 남은 일이 사용자 몫("사용자가 정할 것", 돈 드는 실행, 사람 판정)뿐이면 새 세션을 열지 않는다. 사용자 메시지 없이 이어진 세션이 5번째면 새로 열지 않고 사용자에게 묻는다(무한 연쇄 방지).
 - 덩어리마다 `npm test`, `node scripts/hashes.ts --check`, `node scripts/images.ts`를 돌리고, 커밋·push한 뒤 CI 세 개(`ci`, `images`, `demo`)가 초록인지 본다.
 - 기준 이미지를 바꿔야 하면 `images` 워크플로의 아티팩트(`gh run download <id> -n images`)를 받아 `tests/images/`에 넣는다. 이 PC에서 만든 이미지를 기준으로 쓰지 않는다. 아티팩트 저장소 호스트는 실행마다 바뀌어서(`productionresultssaN.blob.core.windows.net`) 클라우드 세션의 네트워크 정책에 막힐 수 있다: 그때는 `compare` 작업 로그에서 가져온다. 기준이 없는 그림은 "Pictures with no reference, as text" 단계가 `-----BEGIN NAME-----`과 `-----END NAME-----` 사이에 base64로 찍는다(2026-12-03).
 - 사용자 지시(2026-11-26): 멈추지 말고 진행하고, 5시간 한도 98%에서만 멈춘다. 95% 근처에서는 새 덩어리를 시작하지 않는다. `mcp__ccd_session_mgmt__get_usage`로 확인한다.

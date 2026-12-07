@@ -1,6 +1,7 @@
 // Where an engine session's context comes from, read from a Claude Code transcript.
 //   node scripts/sessioncost.ts [transcript.jsonl]   default: newest transcript of this folder
 //   --top N   how many biggest tool results to list (default 8)
+//   --handoff [N]  exit 2 when the session should hand over to a new one (see below)
 // Exact: the context size of every model call (usage). Estimate: tool-result sizes in tokens
 // (characters x 0.7, see scripts/ctxbudget.ts). No model reads anything here.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { join, resolve } from 'node:path';
 const TOK = 0.7;
 const args = process.argv.slice(2);
 const topN = Number(args[args.indexOf('--top') + 1]) || 8;
-const given = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--top');
+const given = args.find((a, i) => !a.startsWith('--') && !['--top', '--handoff'].includes(args[i - 1]));
 
 function newest(): string {
   const dir = join(homedir(), '.claude', 'projects', resolve(process.cwd()).replace(/[/.]/g, '-'));
@@ -25,10 +26,12 @@ const calls = new Map<string, { name: string; label: string }>();
 const uses: Use[] = [];
 const ctx: number[] = [];
 const seen = new Set<string>();
+let compacted = false;
 
 for (const line of readFileSync(given ?? newest(), 'utf8').split('\n')) {
   let d: any;
   try { d = JSON.parse(line); } catch { continue; }
+  if (d.isCompactSummary || d.subtype === 'compact_boundary') compacted = true;
   const m = d.message;
   if (!m || typeof m !== 'object') continue;
   if (d.type === 'assistant' && m.usage && !seen.has(m.id)) {
@@ -50,6 +53,17 @@ for (const line of readFileSync(given ?? newest(), 'utf8').split('\n')) {
 }
 
 const k = (n: number) => `${(n / 1000).toFixed(1)}k`;
+
+// --handoff [N]: is this session long enough to hand over to a fresh one? (CLAUDE.md "긴 세션")
+// Exit 2 = hand off: last call context over N tokens (default 250k), or the context was compacted.
+if (args.includes('--handoff')) {
+  const n = Number(args[args.indexOf('--handoff') + 1]) || 250_000;
+  const last = ctx.at(-1) ?? 0;
+  const why = [last > n && `context ${k(last)} > ${k(n)}`, compacted && 'context was compacted'].filter(Boolean);
+  console.log(why.length ? `HANDOFF: ${why.join(', ')}` : `ok: context ${k(last)} <= ${k(n)}, no compaction`);
+  process.exit(why.length ? 2 : 0);
+}
+
 console.log(`model calls: ${ctx.length}`);
 console.log(`first call context (system, tools, skills, CLAUDE.md, your first message): ${k(ctx[0] ?? 0)} tokens`);
 console.log(`last call context: ${k(ctx.at(-1) ?? 0)} tokens (+${k((ctx.at(-1) ?? 0) - (ctx[0] ?? 0))} since the first call)`);
