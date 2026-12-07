@@ -24,12 +24,27 @@ jobs:
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       # One test file at a time on Windows: its runners starve when headless Chrome and the
       # engine's own threads run beside each other, and time limits in the tests then expire.
-      - run: node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/*.test.ts
+      - run: node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/*.test.ts | tee tests.log
         shell: bash
       # The same scene and input must give the same state hash on every OS.
       - name: Check example hashes
+        if: always()
         shell: bash
-        run: node scripts/hashes.ts --check
+        run: node scripts/hashes.ts --check | tee hashes.log
+      # One evidence record for this run and OS (ROADMAP N1): compare two with `kiln evidence A B`.
+      - name: Evidence record
+        if: always()
+        shell: bash
+        run: |
+          node bench/kilnbench.ts --quick > bench.json || true
+          args=(); for f in tests.log hashes.log; do [ -s "$f" ] && args+=(--${f%.log} "$f"); done
+          [ -s bench.json ] && args+=(--bench bench.json)
+          node scripts/evidence.ts --out evidence.json "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ matrix.os }}
+          path: evidence.json
 
   # `kiln desktop` needs a Node that can build single executables (25.5 or newer).
   desktop:

@@ -55,6 +55,7 @@ const HELP = `kiln <command> [scene] [options]
   play SCENE             open the scene in a browser (--port N, default 5207; --input FILE replays it);
                          step through it tick by tick and look into its entities
                          (--before OLD.kiln|GITREV: the game as it was beside the game as it is)
+  evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
@@ -138,6 +139,16 @@ if (cmd === 'mcp') {
     console.log(`E K001 desktop failed: ${(e as Error).message}`);
     process.exitCode = 2;
   }
+} else if (cmd === 'evidence' && rest[0] && rest[1]) {
+  // Two evidence records (scripts/evidence.ts, one per CI run): what changed, in a few lines.
+  const { readFileSync } = await import('node:fs');
+  const { diff, problems } = await import('./evidence.ts');
+  const recs = rest.slice(0, 2).map((f) => {
+    try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { return { error: `${f}: ${(e as Error).message}` }; }
+  });
+  const bad = recs.flatMap((r, i) => (r.error ? [r.error] : problems(r).map((p) => `${rest[i]}: ${p}`)));
+  if (bad.length) { console.log(`E K901 ${bad.join('; ')}`); process.exit(2); }
+  console.log(diff(recs[0], recs[1]).join('\n'));
 } else if (cmd === 'look' && rest[0] && !rest[0].startsWith('--')) {
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
   const size = /^(\d+)x(\d+)$/.exec(flag('--size') ?? '960x600');

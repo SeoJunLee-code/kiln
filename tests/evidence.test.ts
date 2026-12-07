@@ -1,0 +1,95 @@
+// The evidence record (ROADMAP N1) keeps its form, reads what the checks really print, and
+// `kiln evidence A B` says what changed in a few lines.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { GATES, diff, make, problems } from '../src/evidence.ts';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const node = (args: string[]) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
+
+const TESTS = 'ok 1 - a\nℹ tests 12\nℹ suites 0\nℹ pass 11\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 5\n';
+const HASHES = 'alley.kiln tick=600 hash=09f25e21 expects=pass\nbounce.kiln tick=900 hash=f0ece14b expects=pass\nok hashes match\n';
+const IMAGES = 'ok   alley.png renderer=canvas 0.0012\nFAIL bounce.png renderer=canvas 0.2 -- drifted\nreference environment: 1 failed\n';
+const BENCH = JSON.stringify({ kilnbench: '0.1', quick: true, scenes: [
+  { scene: 'crowd-drift', counts: { entities: 2000, hash: 'a3dfc108' }, times: { msPerTick: 0.1 } },
+  { scene: 'build-bytes', counts: { 'lite2d.bytes': 80667, 'lite2d.gzip': 28193 }, times: {} },
+] });
+
+test('a record from every part: counts, hashes, pictures, bench counts without times, build bytes, eight release checks', () => {
+  const e = make({ commit: 'a'.repeat(40), os: 'linux', tests: TESTS, hashes: HASHES, images: IMAGES, bench: BENCH });
+  assert.deepEqual(problems(e), []);
+  assert.deepEqual(e.tests, { tests: 12, pass: 11, fail: 1, skipped: 0 });
+  assert.equal(e.hashes?.match, true);
+  assert.equal(e.hashes?.scenes['bounce.kiln'].hash, 'f0ece14b');
+  assert.deepEqual(e.images, { reference: true, failed: 1, scenes: { 'alley.png@canvas': 'ok', 'bounce.png@canvas': 'FAIL' } });
+  assert.deepEqual(e.bench?.counts, { 'crowd-drift.entities': 2000, 'crowd-drift.hash': 'a3dfc108' });
+  assert.deepEqual(e.build, { bytes: { 'lite2d.bytes': 80667, 'lite2d.gzip': 28193 }, manifest: null });
+  assert.deepEqual(Object.keys(e.gates), [...GATES]);
+  assert.equal(e.gates.tests.verdict, 'fail');
+  assert.equal(e.gates.determinism.verdict, 'pass');
+  assert.equal(e.gates.images.verdict, 'fail');
+  assert.equal(e.gates.rollback.verdict, 'n/a');
+});
+
+test('a part the run did not do is null and its check says absent, never pass', () => {
+  const e = make({ commit: 'x', os: 'darwin' });
+  assert.deepEqual(problems(e), []);
+  for (const k of ['tests', 'hashes', 'images', 'bench', 'build'] as const) assert.equal(e[k], null);
+  for (const g of ['tests', 'determinism', 'performance', 'leaks', 'images', 'build'] as const) assert.equal(e.gates[g].verdict, 'absent', g);
+  assert.equal(make({ commit: 'x', os: 'linux', hashes: HASHES.replace('ok hashes match', 'E K900 hashes differ') }).gates.determinism.verdict, 'fail');
+  assert.ok(problems({ evidence: 1, commit: 'x' }).length >= 3);
+});
+
+test('diff: same records say same; a changed hash, picture, count, byte size and verdict each get named', () => {
+  const a = make({ commit: 'a'.repeat(40), os: 'linux', tests: TESTS, hashes: HASHES, images: IMAGES, bench: BENCH });
+  assert.deepEqual(diff(a, a).slice(1), ['same: counts, hashes, pictures and release checks']);
+  const b = make({
+    commit: 'b'.repeat(40), os: 'linux',
+    tests: TESTS.replace('pass 11', 'pass 12').replace('fail 1', 'fail 0'),
+    hashes: HASHES.replace('f0ece14b', '12345678'),
+    images: IMAGES.replace('FAIL bounce', 'ok   bounce').replace('1 failed', '0 failed'),
+    bench: BENCH.replace('80667', '80700'),
+  });
+  const d = diff(a, b).join('\n');
+  assert.match(d, /^aaaaaaa \(linux\) -> bbbbbbb \(linux\)/);
+  assert.match(d, /tests 11\/12 -> 12\/12/);
+  assert.match(d, /state hash changed: bounce\.kiln f0ece14b -> 12345678/);
+  assert.match(d, /pictures: bounce\.png@canvas FAIL -> ok/);
+  assert.match(d, /build: lite2d\.bytes 80667 -> 80700 \(\+33\)/);
+  assert.match(d, /release checks: tests fail -> pass, images fail -> pass/);
+  assert.ok(diff(a, b).length <= 8, 'a few lines');
+});
+
+test('scripts/evidence.ts writes a record from real check output, and kiln evidence compares two', { timeout: 120000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-evidence-'));
+  try {
+    const hashes = node(['scripts/hashes.ts', '--check']);
+    writeFileSync(join(dir, 'hashes.log'), hashes.stdout);
+    writeFileSync(join(dir, 'bench.json'), execFileSync(process.execPath, ['bench/kilnbench.ts', '--quick'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    writeFileSync(join(dir, 'tests.log'), TESTS.replace('fail 1', 'fail 0').replace('pass 11', 'pass 12'));
+    const a = join(dir, 'a.json');
+    const w = node(['scripts/evidence.ts', '--out', a, '--tests', join(dir, 'tests.log'), '--hashes', join(dir, 'hashes.log'), '--bench', join(dir, 'bench.json')]);
+    assert.equal(w.status, 0, w.stdout + w.stderr);
+    assert.match(w.stdout, /^pass +determinism /m);
+    const rec = JSON.parse(readFileSync(a, 'utf8'));
+    assert.deepEqual(problems(rec), []);
+    assert.ok(Object.keys(rec.hashes.scenes).length >= 3);
+    assert.ok(rec.build.bytes['lite2d.bytes'] > 0);
+    assert.equal(rec.images, null);
+    assert.ok(!readFileSync(a, 'utf8').includes(root.replace(/[\\/]$/, '')), 'a path of this machine is in the record');
+    const same = node(['src/cli.ts', 'evidence', a, a]);
+    assert.equal(same.status, 0, same.stdout);
+    assert.match(same.stdout, /same: counts, hashes, pictures and release checks/);
+    writeFileSync(join(dir, 'bad.json'), '{"evidence":1}');
+    const bad = node(['src/cli.ts', 'evidence', a, join(dir, 'bad.json')]);
+    assert.equal(bad.status, 2);
+    assert.match(bad.stdout, /^E K901 /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
