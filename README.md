@@ -1,6 +1,7 @@
 # Kiln
 
 [![ci](https://github.com/SeoJunLee-code/kiln/actions/workflows/ci.yml/badge.svg)](https://github.com/SeoJunLee-code/kiln/actions/workflows/ci.yml)
+[![M8ven Score](https://m8ven.ai/badge/mcp/seojunlee-code-kiln-h7aptf?v=58e7bcd9f265c13271abb980b1803d21)](https://m8ven.ai/mcp/seojunlee-code-kiln-h7aptf?s=readme)
 
 English | [한국어](README.ko.md)
 
