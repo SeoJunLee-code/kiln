@@ -1,6 +1,7 @@
 # Kiln
 
 [![ci](https://github.com/SeoJunLee-code/kiln/actions/workflows/ci.yml/badge.svg)](https://github.com/SeoJunLee-code/kiln/actions/workflows/ci.yml)
+[![M8ven Score](https://m8ven.ai/badge/mcp/seojunlee-code-kiln-h7aptf?v=58e7bcd9f265c13271abb980b1803d21)](https://m8ven.ai/mcp/seojunlee-code-kiln-h7aptf?s=readme)
 
 English | [한국어](README.ko.md)
 
@@ -306,7 +307,7 @@ Scripts must stay deterministic. `Math.random`, `Date`, timers and similar are r
 { "mcpServers": { "kiln": { "command": "node", "args": ["/path/to/kiln/src/cli.ts", "mcp"] } } }
 ```
 
-The server exposes one tool, `kiln`, with a `cmd` argument (`check`, `run`, `test`, `solve`, `apply`, `done`, `map`, `look`, `schema`, `guide`, `fuzz`, ...). `guide` returns the core manual in one call (about 5,900 characters; a test keeps it under 6,000). Parts only some games need (`guide physics`, `guide view`, `guide script`; over MCP `topic=physics`) are named there in one line each and read on demand, so a new component does not make every agent's first call longer. With that an agent does not have to read this README or the source. One tool instead of many keeps the definition an agent carries in context small.
+The server exposes one tool, `kiln`, with a `cmd` argument (`check`, `run`, `test`, `solve`, `apply`, `done`, `map`, `look`, `schema`, `guide`, `fuzz`, ...). `guide` returns the core manual in one call (about 5,900 characters; a test keeps it under 6,000). Parts only some games need (`guide physics`, `guide view`, `guide script`; over MCP `topic=physics`) are named there in one line each and read on demand, so a new component does not make every agent's first call longer. With that an agent does not have to read this README or the source. One tool instead of many keeps the definition an agent carries in context small. The tool declares all four MCP hints as booleans: `readOnlyHint: false`, `destructiveHint: true` (`apply`, `tune save=true` and `out=` write files in the game folder), `idempotentHint: false`, `openWorldHint: false` (it reaches nothing outside the machine).
 
 The server also keeps an agent from paying twice for the same thing. A run is determined by its files, so the same call on unchanged files is answered from memory (a failing `solve` is not waited for again). Passing expect lines are counted rather than listed, the same error in several scenes is one line, and anything folded comes back whole with `cmd=more id=N`. `look` sends the frame at half size, then only the part that changed, and nothing when the picture is the same (`detail=full`, `detail=x,y,w,h` or `detail=text` for more or less). `done` says in one call whether a game is finished (checks, expects, tests, loads and a play-through from the first scene), `map` describes the game folder, `apply solve=true` writes the inputs `solve` finds, and `guide recipes` lists the examples as tested games to start from. What this saves, and what has not been measured yet, is in [docs/COST-2026-12-01.ko.md](docs/COST-2026-12-01.ko.md) (Korean).
 

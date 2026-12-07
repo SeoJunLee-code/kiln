@@ -85,6 +85,10 @@ const TOOL = {
     },
     required: ['cmd'],
   },
+  // MCP tool hints; some directories refuse a tool unless all four are booleans. One tool serves every cmd,
+  // so it carries the widest: apply, tune save=true and out= write or overwrite files in the game folder.
+  // Nothing reaches outside the machine (look opens a local browser), so the world is closed.
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 };
 
 type Msg = { id?: unknown; method?: string; params?: Record<string, unknown> };
