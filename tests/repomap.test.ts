@@ -5,7 +5,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { affected, failedFiles, index, missed, ownerOf, scan } from '../scripts/repomap.ts';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { affected, failedFiles, index, missed, ownerOf, scan, task } from '../scripts/repomap.ts';
 import type { Index } from '../scripts/repomap.ts';
 
 test('repomap: top-level declarations and local imports are read from the text', () => {
@@ -61,4 +63,40 @@ test('repomap: a change reaches the tests that import it, start the CLI on it, o
   assert.equal(ownerOf('src/sim.ts'), 'opus', 'every routed file is Opus\'s since 2026-12-03');
   assert.equal(ownerOf('src/session.ts'), 'opus');
   assert.equal(ownerOf('docs/x.md'), 'any');
+});
+
+test('repomap --task (N5): the definition with its comment, the uses outside it and outside tests, and the tests in two groups', () => {
+  const text: Record<string, string> = {
+    'src/a.ts': ['// the speed cap', '', '/** in tiles a tick */', 'export function limit(x: number): number {', '  return limit0(x);', '}', '', '// what comes next', 'export const OTHER = 1;'].join('\n'),
+    'src/b.ts': "import { limit } from './a.ts';\nconst y = limit(3); // limiting\nconst limited = 1;",
+    'tests/a.test.ts': "import { limit } from '../src/a.ts';\nlimit(1);",
+    'tests/b.test.ts': "import { y } from '../src/b.ts';",
+    'tests/c.test.ts': 'nothing',
+  };
+  const idx: Index = { version: 1, files: {} };
+  for (const [f, t] of Object.entries(text)) idx.files[f] = { hash: '', ...scan(f, t) };
+  const read = (f: string) => text[f] ?? '';
+  const t = task('limit', idx, read);
+  assert.equal(t.defs.length, 1);
+  assert.deepEqual({ ...t.defs[0], text: undefined }, { file: 'src/a.ts', line: 4, from: 3, kind: 'function', exported: true, text: undefined, more: 0 });
+  assert.deepEqual(t.defs[0].text, ['/** in tiles a tick */', 'export function limit(x: number): number {', '  return limit0(x);', '}'], 'its own comment, not the one above it that is a blank line away, nor the next one');
+  assert.deepEqual(t.uses, ["src/b.ts:1 import { limit } from './a.ts';", 'src/b.ts:2 const y = limit(3); // limiting'], 'whole words; not in tests; not inside the definition');
+  assert.deepEqual(t.tests, { naming: ['tests/a.test.ts'], reaching: ['tests/b.test.ts'] });
+  assert.deepEqual(task('limit', idx, read, 1, 2).defs[0].more, 2);
+  assert.equal(task('limit', idx, read, 1).usesMore, 1);
+  assert.deepEqual(task('nothing', idx, read).tests.naming, [], 'no definition: no tests listed');
+});
+
+test('repomap --task on this repository: one answer, and a name it does not know fails', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const run = (name: string) => spawnSync(process.execPath, ['scripts/repomap.ts', '--task', name], { cwd: root, encoding: 'utf8' });
+  const ok = run('disagreements');
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /^def src\/evidence\.ts:\d+ export function disagreements \(owner \w+; last commit /m);
+  assert.match(ok.stdout, /^use scripts\/evidence\.ts:\d+ /m);
+  assert.match(ok.stdout, /^tests naming it: .*tests\/evidence\.test\.ts/m);
+  assert.match(ok.stdout, /^ok task disagreements defined=1 /m);
+  const no = run('noSuchNameAnywhere');
+  assert.equal(no.status, 1);
+  assert.match(no.stdout, /^fail task noSuchNameAnywhere: no top-level definition/);
 });
