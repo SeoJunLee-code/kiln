@@ -36,6 +36,11 @@ jobs:
             base64 -w 76 "out/images/$name"
             echo "-----END $name-----"
           done || true
+      # The evidence record of the picture check (ROADMAP N1); the ci workflow writes the rest.
+      - name: Evidence record
+        if: always()
+        shell: bash
+        run: node scripts/evidence.ts --out out/images/evidence.json --images images.log
       # The pictures as drawn, to look at when a comparison fails or to adopt as new references.
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,0 +1,179 @@
+// One evidence record per CI run (ROADMAP N1): what a commit was checked against, in one JSON file.
+// The record is made from what the checks already print (test summary, examples/HASHES lines,
+// the reference-image verdict, KilnBench JSON); nothing here runs a check. `kiln evidence A B`
+// says what changed between two records.
+//
+// A part the run did not do is null, and its release check says "absent" with the reason, so a
+// missing check is never read as a passing one.
+
+export const EVIDENCE_VERSION = 1;
+
+export type Verdict = 'pass' | 'fail' | 'recorded' | 'partial' | 'absent' | 'n/a';
+export type Gate = { verdict: Verdict; why: string };
+
+// The eight release checks of the next-generation spec (docs/NEXTGEN-2026-12-07.ko.md 6.10),
+// in its order, by what each one is in this repository.
+export const GATES = ['tests', 'determinism', 'performance', 'leaks', 'images', 'build', 'rollback', 'platforms'] as const;
+export type GateName = (typeof GATES)[number];
+
+export type Evidence = {
+  evidence: number;
+  commit: string;
+  os: string;
+  tests: { tests: number; pass: number; fail: number; skipped: number } | null;
+  hashes: { match: boolean; scenes: Record<string, { tick: number; hash: string; expects: string }> } | null;
+  images: { reference: boolean; failed: number; scenes: Record<string, string> } | null;
+  bench: { version: string; quick: boolean; counts: Record<string, number | string> } | null;
+  build: { bytes: Record<string, number>; manifest: string | null } | null;
+  gates: Record<GateName, Gate>;
+};
+
+export type Inputs = { commit: string; os: string; tests?: string; hashes?: string; images?: string; bench?: string };
+
+// node --test summary lines: "ℹ tests 653", "ℹ pass 653", ... (spec and tap reporters both end so).
+export function parseTests(text: string): Evidence['tests'] {
+  const n = (k: string) => {
+    const m = text.match(new RegExp(`^(?:ℹ|#) ${k} (\\d+)\\s*$`, 'm'));
+    return m ? +m[1] : undefined;
+  };
+  const tests = n('tests'), pass = n('pass'), fail = n('fail');
+  if (tests === undefined || pass === undefined || fail === undefined) return null;
+  return { tests, pass, fail, skipped: n('skipped') ?? 0 };
+}
+
+// scripts/hashes.ts --check output.
+export function parseHashes(text: string): Evidence['hashes'] {
+  const scenes: NonNullable<Evidence['hashes']>['scenes'] = {};
+  for (const m of text.matchAll(/^(\S+\.kiln) tick=(\d+) hash=([0-9a-f]+) expects=(\w+)$/gm)) {
+    scenes[m[1]] = { tick: +m[2], hash: m[3], expects: m[4] };
+  }
+  if (!Object.keys(scenes).length) return null;
+  return { match: /^ok hashes match$/m.test(text) && !/K900/.test(text), scenes };
+}
+
+// scripts/images.ts output: one line per picture ("ok   NAME ..." or "FAIL NAME ..."), then the verdict.
+export function parseImages(text: string): Evidence['images'] {
+  const end = text.match(/^(reference environment|not the reference environment).*?(\d+) failed\s*$/m);
+  if (!end) return null;
+  const scenes: Record<string, string> = {};
+  // A 3D picture is drawn by two renderers under one name: the key carries the renderer.
+  for (const m of text.matchAll(/^(ok  |FAIL) (\S+)(?: renderer=(\S+))?/gm)) scenes[m[3] ? `${m[2]}@${m[3]}` : m[2]] = m[1].trim();
+  return { reference: end[1] === 'reference environment', failed: +end[2], scenes };
+}
+
+// KilnBench JSON (bench/kilnbench.ts): its counts only. Times belong to one machine and are not evidence.
+export function parseBench(text: string): { bench: Evidence['bench']; build: Evidence['build'] } {
+  let r: { kilnbench: string; quick: boolean; scenes: { scene: string; counts: Record<string, number | string> }[] };
+  try { r = JSON.parse(text); } catch { return { bench: null, build: null }; }
+  if (!r || !Array.isArray(r.scenes)) return { bench: null, build: null };
+  const counts: Record<string, number | string> = {};
+  const bytes: Record<string, number> = {};
+  for (const s of r.scenes) {
+    for (const [k, v] of Object.entries(s.counts ?? {})) {
+      if (s.scene === 'build-bytes' && typeof v === 'number') bytes[k] = v;
+      else counts[`${s.scene}.${k}`] = v;
+    }
+  }
+  return {
+    bench: { version: r.kilnbench, quick: !!r.quick, counts },
+    // The manifest hash comes with byte-identical builds (ROADMAP N4); until then it is null.
+    build: Object.keys(bytes).length ? { bytes, manifest: null } : null,
+  };
+}
+
+export function gatesOf(e: Omit<Evidence, 'gates'>): Record<GateName, Gate> {
+  const absent = (why: string): Gate => ({ verdict: 'absent', why });
+  return {
+    tests: e.tests
+      ? { verdict: e.tests.fail ? 'fail' : 'pass', why: `${e.tests.pass}/${e.tests.tests} passed` }
+      : absent('no test summary in this run'),
+    determinism: e.hashes
+      ? { verdict: e.hashes.match ? 'pass' : 'fail', why: `${Object.keys(e.hashes.scenes).length} example hashes ${e.hashes.match ? 'match' : 'differ from'} examples/HASHES` }
+      : absent('hashes not checked in this run'),
+    performance: e.bench
+      ? { verdict: 'recorded', why: `KilnBench ${e.bench.version}${e.bench.quick ? ' quick' : ''} counts; times are not compared across machines` }
+      : absent('KilnBench not run'),
+    leaks: absent('no leak check yet: only bytes allocated per tick are measured (bench/alloc.ts), outside this record'),
+    images: e.images
+      ? e.images.reference
+        ? { verdict: e.images.failed ? 'fail' : 'pass', why: `${e.images.failed} of ${Object.keys(e.images.scenes).length} pictures differ from their references` }
+        : { verdict: 'recorded', why: 'not the reference environment (Linux CI): differences are not enforced' }
+      : absent('reference images are compared by the images workflow, not this job'),
+    build: e.build
+      ? { verdict: 'recorded', why: `build bytes recorded; manifest hash waits for ROADMAP N4` }
+      : absent('nothing built in this run'),
+    rollback: { verdict: 'n/a', why: 'a release is undone with git; the engine has no step of its own' },
+    platforms: { verdict: 'recorded', why: `this record is ${e.os}; CI writes one per OS` },
+  };
+}
+
+export function make(i: Inputs): Evidence {
+  const { bench, build } = i.bench ? parseBench(i.bench) : { bench: null, build: null };
+  const base = {
+    evidence: EVIDENCE_VERSION,
+    commit: i.commit,
+    os: i.os,
+    tests: i.tests ? parseTests(i.tests) : null,
+    hashes: i.hashes ? parseHashes(i.hashes) : null,
+    images: i.images ? parseImages(i.images) : null,
+    bench,
+    build,
+  };
+  return { ...base, gates: gatesOf(base) };
+}
+
+// The record's form: what a test holds and what `kiln evidence` refuses to compare without.
+export function problems(e: unknown): string[] {
+  const p: string[] = [];
+  const r = e as Partial<Evidence> | null;
+  if (!r || typeof r !== 'object') return ['not an object'];
+  if (r.evidence !== EVIDENCE_VERSION) p.push(`evidence version ${String(r.evidence)}, expected ${EVIDENCE_VERSION}`);
+  if (typeof r.commit !== 'string' || !r.commit) p.push('no commit');
+  if (typeof r.os !== 'string' || !r.os) p.push('no os');
+  for (const k of ['tests', 'hashes', 'images', 'bench', 'build'] as const) if (!(k in r)) p.push(`no ${k} (null when not run)`);
+  for (const g of GATES) {
+    const c = r.gates?.[g];
+    if (!c || typeof c.verdict !== 'string' || typeof c.why !== 'string') p.push(`no release check ${g}`);
+  }
+  return p;
+}
+
+// A few lines: what changed from record a to record b. Same counts and verdicts say "same".
+export function diff(a: Evidence, b: Evidence): string[] {
+  const out: string[] = [`${short(a.commit)} (${a.os}) -> ${short(b.commit)} (${b.os})`];
+  if (a.tests && b.tests) {
+    if (a.tests.tests !== b.tests.tests || a.tests.fail !== b.tests.fail) {
+      out.push(`tests ${a.tests.pass}/${a.tests.tests} -> ${b.tests.pass}/${b.tests.tests}${b.tests.fail ? ` (${b.tests.fail} failed)` : ''}`);
+    }
+  } else if (!!a.tests !== !!b.tests) out.push(`tests ${a.tests ? 'recorded' : 'absent'} -> ${b.tests ? 'recorded' : 'absent'}`);
+  if (a.hashes && b.hashes) {
+    const names = [...new Set([...Object.keys(a.hashes.scenes), ...Object.keys(b.hashes.scenes)])].sort();
+    const changed = names.filter((n) => a.hashes!.scenes[n]?.hash !== b.hashes!.scenes[n]?.hash);
+    if (changed.length) out.push(`state hash changed: ${changed.map((n) => `${n} ${a.hashes!.scenes[n]?.hash ?? '-'} -> ${b.hashes!.scenes[n]?.hash ?? '-'}`).join(', ')}`);
+  }
+  if (a.images && b.images) {
+    const names = [...new Set([...Object.keys(a.images.scenes), ...Object.keys(b.images.scenes)])].sort();
+    const changed = names.filter((n) => a.images!.scenes[n] !== b.images!.scenes[n]);
+    if (changed.length) out.push(`pictures: ${changed.map((n) => `${n} ${a.images!.scenes[n] ?? '-'} -> ${b.images!.scenes[n] ?? '-'}`).join(', ')}`);
+  }
+  if (a.bench && b.bench) {
+    if (a.bench.quick !== b.bench.quick) out.push(`KilnBench counts not compared: one run is quick and the other full`);
+    else {
+      const keys = [...new Set([...Object.keys(a.bench.counts), ...Object.keys(b.bench.counts)])].sort();
+      const changed = keys.filter((k) => a.bench!.counts[k] !== b.bench!.counts[k]);
+      if (changed.length) out.push(`KilnBench counts: ${changed.map((k) => `${k} ${a.bench!.counts[k] ?? '-'} -> ${b.bench!.counts[k] ?? '-'}`).join(', ')}`);
+    }
+  }
+  if (a.build && b.build) {
+    const keys = [...new Set([...Object.keys(a.build.bytes), ...Object.keys(b.build.bytes)])].sort();
+    const changed = keys.filter((k) => a.build!.bytes[k] !== b.build!.bytes[k]);
+    if (changed.length) out.push(`build: ${changed.map((k) => `${k} ${a.build!.bytes[k] ?? '-'} -> ${b.build!.bytes[k] ?? '-'} (${sign((b.build!.bytes[k] ?? 0) - (a.build!.bytes[k] ?? 0))})`).join(', ')}`);
+  }
+  const gates = GATES.filter((g) => a.gates[g].verdict !== b.gates[g].verdict);
+  if (gates.length) out.push(`release checks: ${gates.map((g) => `${g} ${a.gates[g].verdict} -> ${b.gates[g].verdict}`).join(', ')}`);
+  if (out.length === 1) out.push('same: counts, hashes, pictures and release checks');
+  return out;
+}
+
+const short = (c: string) => (/^[0-9a-f]{40}/.test(c) ? c.slice(0, 7) + c.slice(40) : c);
+const sign = (n: number) => (n > 0 ? `+${n}` : String(n));
