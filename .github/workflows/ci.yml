@@ -17,6 +17,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The pull request's merge commit and its base, for what the change touched (ROADMAP N3).
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -31,6 +34,14 @@ jobs:
         if: always()
         shell: bash
         run: node scripts/hashes.ts --check | tee hashes.log
+      # Did the affected-test selection leave out a test that failed in this full run? (ROADMAP N3)
+      - name: Tests the affected selection missed
+        if: always() && github.event_name == 'pull_request' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          out=$(node scripts/repomap.ts --missed tests.log $(git diff --name-only HEAD^1 HEAD))
+          echo "$out"
+          if grep -q '^W K902' <<<"$out"; then echo "::warning::$(grep '^W K902' <<<"$out")"; fi
       # One evidence record for this run and OS (ROADMAP N1): compare two with `kiln evidence A B`.
       - name: Evidence record
         if: always()
