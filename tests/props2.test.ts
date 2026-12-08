@@ -6,12 +6,14 @@ import { existsSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ONE } from '../src/fx.ts';
-import { loadBackend } from '../src/physics.ts';
+import { freeLink, loadBackend } from '../src/physics.ts';
+import '../src/nav.ts';
 import '../src/round.ts';
-import { parseScene } from '../src/scene.ts';
-import { parseInput, step } from '../src/sim.ts';
+import { parseScene, serialize } from '../src/scene.ts';
+import { applySets, parseSets } from '../src/set.ts';
+import { hash, parseInput, probe, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
-import { Rng } from './propgen.ts';
+import { Rng, gen, inputText, text as genText, world as genWorld } from './propgen.ts';
 
 const SCALE = Number(process.env.PROPS_N ?? 1);
 const num = (v: unknown): number => ((v as number) ?? 0) / ONE;
@@ -258,5 +260,230 @@ test('property (U6): a body on a slope that paces sideways rides it where it sto
       const foot = rising ? Math.min(x + bw - rx, rw) : Math.max(x - rx, 0), deck = 10 - (rising ? foot : rw - foot) * (rh / rw);
       return Math.abs(y + bh - deck) > 0.002 ? `tick ${w.tick}: its foot at ${(y + bh).toFixed(4)}, the deck at ${deck.toFixed(4)}` : null;
     });
+  });
+});
+
+/**
+ * U1 (9d78d66, 2026-11-26): a trigger that removes what it touches does so in the step of the
+ * contact, and `reach`·`never` measured boxes after it, so `reach hero guard` failed at a gap of 0
+ * and `never hero #guard` passed for a hero a guard had just removed. Over sizes, places, speeds,
+ * step rates and which side the trigger takes away: `reach` passes at the same tick as with a trigger
+ * that removes nothing, and `never` fails exactly when `reach` passes, by name or by tag.
+ */
+test('property (U1): reach and never see a contact whether or not the trigger removed a side', async () => {
+  const { command } = await import('../src/commands.ts');
+  const failed: string[] = [];
+  for (let seed = 1; seed <= 60 * SCALE && failed.length < 3; seed++) {
+    const r = new Rng(seed), hz = r.pick([30, 60, 144]), by = 20 + r.int(100);
+    const hw = r.step(0.25, 2, 0.25), hh = r.step(0.25, 2, 0.25), gx = r.step(-6, 6, 0.25), gy = r.step(-6, 6, 0.25), gw = r.step(0.25, 2, 0.25), gh = r.step(0.25, 2, 0.25);
+    // Aimed at the guard (give or take), to arrive about some tick near `by`: some reach it in time, some late, some pass by.
+    const k = Math.max(1, r.int(by + 40)) / hz, aim = (d: number): number => Math.round((d + r.step(-1.5, 1.5, 0.25)) / k * 8) / 8;
+    const hero = ['pos 0 0', `vel ${aim(gx + gw / 2 - hw / 2)} ${aim(gy + gh / 2 - hh / 2)}`, `box ${hw} ${hh}`];
+    const target = r.pick(['hero', '#runner']);
+    const scene = (action: string): string => `world hz=${hz}\n` + ent('hero', [...hero, 'tag runner'])
+      + ent('guard', [`pos ${gx} ${gy}`, `box ${gw} ${gh}`, 'tag guard', `trigger ${target} caught ${action}`])
+      + `expect reach hero guard by ${by}\nexpect reach #guard #runner by ${by}\nexpect never hero #guard\nexpect never #runner guard\n`;
+    const verdicts = (text: string): string[] => text.split('\n').filter((l) => /(reach|never) /.test(l));
+    const base = verdicts((await command('test', { scene: scene('none') })).text);
+    if (base.length !== 4) { failed.push(`seed ${seed}: four verdicts expected\n${base.join('\n')}`); continue; }
+    const reached = base[0]!.startsWith('pass');
+    for (const action of ['despawn:hero', 'despawn-other', 'despawn-self', 'despawn:#runner', 'despawn-self+despawn-other']) {
+      const got = verdicts((await command('test', { scene: scene(action) })).text);
+      if (got.join('\n') !== base.join('\n')) { failed.push(`seed ${seed}, ${action}: (reached with none: ${reached})\n${got.join('\n')}\n--- with none\n${base.join('\n')}\n${scene(action)}`); break; }
+    }
+  }
+  if (failed.length) assert.fail(failed.join('\n\n'));
+});
+
+const FLOOR = ent('floor', ['pos -20 0 -10', 'box 40 1 20', 'solid']);
+/** How far into each other two entities' boxes are along x, from `a`'s right side to `b`'s left (negative: inside). */
+const gapX = (w: World, a: string, b: string): number => {
+  const p = w.get(w.ids.get(a)!, 'pos')!, s = w.get(w.ids.get(a)!, 'box')!, q = w.get(w.ids.get(b)!, 'pos')!;
+  return num(q.x) - (num(p.x) + num(s.w));
+};
+
+/**
+ * U2, U3 (01d87ab, 2026-11-2x): a mover went through rigid bodies and pushed them with unlimited
+ * force, and a ball rolled into a wall sank into it (the walker followed and wedged it). Over the
+ * walker's speed, the body's shape, size, weight and place, and where the wall is: the walker never
+ * ends a tick inside the body, the body never inside the wall, and the body is never sent faster
+ * than the walker walks (it may be pushed along, never thrown).
+ */
+test('property (U2, U3): a walker that pushes a rigid body to a wall never goes into it, nor it into the wall', { skip }, () => {
+  forSeeds(30, (seed) => {
+    const r = new Rng(seed), sp = r.pick([2, 4, 6, 8]), s = r.step(0.5, 1.4, 0.1), ball = r.chance(0.5), den = r.pick([0.2, 1, 4, 64, 256]);
+    const bx = r.step(1.5, 4, 0.25), wall = bx + s + r.step(0.5, 4, 0.25), z = Math.round((0.4 - s / 2 + r.step(-0.3, 0.3, 0.1)) * 100) / 100;
+    const scene = 'world hz=60 gravity=0,30 physics=rapier\n' + FLOOR
+      + ent('wall', [`pos ${wall} -3 -3`, 'box 1 3 6', 'solid'])
+      + ent('walker', ['pos 0 -1 0', 'box 0.8 1 0.8', 'vel', 'body', `ctrl ${sp} 9 xz`])
+      + ent('crate', [`pos ${bx} ${-s} ${z}`, `box ${s} ${s} ${s}`, `rigid ${ball ? 'ball ' : ''}density=${den}`]);
+    const w = parseScene(scene).world, hold = new Map([[0, [['right', true]] as [string, boolean][]]]);
+    let out: string | null = null;
+    for (let t = 0; t < 240 && !out; t++) {
+      step(w, hold);
+      const v = w.get(w.ids.get('crate')!, 'vel')!, speed = Math.hypot(num(v.x), num(v.y), num(v.z));
+      if (gapX(w, 'walker', 'crate') < -0.01) out = `tick ${w.tick}: the walker is ${-gapX(w, 'walker', 'crate')} inside the body`;
+      else if (gapX(w, 'crate', 'wall') < -0.02) out = `tick ${w.tick}: the body is ${-gapX(w, 'crate', 'wall')} inside the wall`;
+      else if (speed > sp + 1) out = `tick ${w.tick}: the body goes ${speed.toFixed(2)} units/s (the walker walks at ${sp})`;
+    }
+    freeLink(w);
+    return out && `${out}\n${scene}`;
+  });
+});
+
+/**
+ * U4 (653801a): a rigid body that ran into the character stopped dead, and the character stood.
+ * Over the ball's speed, weight and start, the hero's size, and a wall behind the hero or not: once
+ * the ball has met the hero, the hero has given way (unless the wall holds it), never toward the ball
+ * and never into the wall, and the ball never ends a tick inside the hero.
+ */
+test('property (U4): a rigid ball that runs into the character moves it, by weight, never through a wall', { skip }, () => {
+  forSeeds(30, (seed) => {
+    const r = new Rng(seed), speed = r.pick([3, 4, 6, 8]), den = r.pick([1, 2, 5, 10]), start = -r.step(2, 5, 0.5), hw = r.step(0.6, 1.2, 0.2);
+    const walled = r.chance(0.4), wallX = hw + (walled ? 0 : r.step(0.5, 3, 0.5));
+    const scene = 'world hz=60 gravity=0,30 physics=rapier\n' + FLOOR
+      + ent('hero', ['pos 0 -2 0', `box ${hw} 2 1`, 'vel 0 0 0', 'body'])
+      + ent('wall', [`pos ${wallX} -3 -2`, 'box 1 3 4', 'solid'])
+      + ent('ball', [`pos ${start} -1 0`, 'box 1 1 1', `vel ${speed} 0 0`, `rigid ball ${den}`]);
+    const w = parseScene(scene).world;
+    let out: string | null = null, met = false;
+    for (let t = 0; t < 240 && !out; t++) {
+      step(w);
+      const hx = num(w.get(w.ids.get('hero')!, 'pos')!.x), g = gapX(w, 'ball', 'hero');
+      met ||= g < 0.01;
+      if (g < -0.02) out = `tick ${w.tick}: the ball is ${-g} inside the hero`;
+      else if (hx < 0) out = `tick ${w.tick}: the hero went toward the ball, to x=${hx}`;
+      else if (gapX(w, 'hero', 'wall') < 0) out = `tick ${w.tick}: the hero is ${-gapX(w, 'hero', 'wall')} inside the wall`;
+    }
+    const hx = num(w.get(w.ids.get('hero')!, 'pos')!.x);
+    if (!out && met && !walled && hx <= 0) out = `the ball met the hero and the hero did not give way`;
+    if (!out && walled && hx !== 0) out = `the hero with its back to the wall moved to x=${hx}`;
+    freeLink(w);
+    return out && `${out}\n${scene}`;
+  });
+});
+
+/**
+ * U5 (1f486cc): what a script wrote to a rigid body's pos or vel was overwritten from the backend on
+ * the next tick. Over the tick, the place and the speed written: the body is where it was put (less
+ * a tick of fall) and, once it has come to rest, goes at the speed it was given (less a tick of friction) after that
+ * tick; a script that writes back what it read changes nothing, to the hash.
+ */
+test('property (U5): a script that writes a rigid body\'s place or speed moves it there, one that writes back changes nothing', { skip }, () => {
+  forSeeds(30, (seed) => {
+    const r = new Rng(seed), ball = r.chance(0.5), at = 5 + r.int(60), px = r.step(-8, 8, 0.25), py = -r.step(2, 8, 0.5), vx = r.step(-6, 6, 0.5), vz = r.step(-6, 6, 0.5);
+    const scene = 'world hz=60 gravity=0,30 physics=rapier\n' + FLOOR
+      + ent('crate', [`pos ${r.step(-4, 4, 0.5)} -1 0`, 'box 1 1 1', `rigid ${ball ? 'ball' : ''}`])
+      + ent('other', [`pos ${r.step(-4, 4, 0.5)} -6 3`, 'box 1 1 1', 'rigid']);
+    const put = (x: World): void => {
+      const id = x.ids.get('crate')!;
+      if (x.tick === at) Object.assign(x.get(id, 'pos')!, { x: Math.round(px * ONE), y: Math.round(py * ONE) });
+      if (x.tick === at + 120) Object.assign(x.get(id, 'vel')!, { x: Math.round(vx * ONE), z: Math.round(vz * ONE) });
+    };
+    const w = parseScene(scene).world;
+    w.pre.push(put);
+    let out: string | null = null;
+    for (let t = 0; t <= at + 121 && !out; t++) {
+      step(w);
+      const p = w.get(w.ids.get('crate')!, 'pos')!, v = w.get(w.ids.get('crate')!, 'vel')!;
+      if (w.tick === at + 1 && (Math.abs(num(p.x) - px) > 0.001 || Math.abs(num(p.y) - py) > 0.02)) out = `put at ${px}, ${py} on tick ${at}, found at ${num(p.x)}, ${num(p.y)}`;
+      if (w.tick === at + 121 && (Math.abs(num(v.x) - vx) > 0.6 || Math.abs(num(v.z) - vz) > 0.6)) out = `given speed ${vx}, ${vz} on tick ${at + 120}, found ${num(v.x)}, ${num(v.z)}`;
+    }
+    freeLink(w);
+    if (out) return `${out}\n${scene}`;
+    // Writing back what is there, each tick, every rigid body, changes nothing.
+    const plain = parseScene(scene).world, echo = parseScene(scene).world;
+    echo.pre.push((x) => { for (const id of x.query('rigid')) for (const c of ['pos', 'vel', 'quat']) if (x.has(id, c)) Object.assign(x.get(id, c)!, { ...x.get(id, c)! }); });
+    for (let t = 0; t < 90; t++) { step(plain); step(echo); }
+    const same = hash(plain) === hash(echo);
+    freeLink(plain); freeLink(echo);
+    return same ? null : `writing back what was read changed the run\n${scene}`;
+  });
+});
+
+/**
+ * U8, U9 (9170cb8, audit 2026-12-01 #5, #6): a walker that navigated under gravity planned over a gap
+ * with no floor and walked off, and one under a shelf "reached" the hero standing on it overhead.
+ * Over floors cut by gaps (with a bridge round the far end or not), a shelf the hero may stand on,
+ * sizes, speeds and reach: the walker never falls off the floor, and it never says it has reached
+ * the hero while their boxes are further apart than its reach (above or below counting).
+ */
+test('property (U8, U9): a walker that navigates under gravity does not walk off the floor or reach through a shelf', () => {
+  forSeeds(40, (seed) => {
+    const r = new Rng(seed), near = r.step(3, 6, 1), gap = r.step(1, 3, 0.5), far = r.step(3, 6, 1), deep = r.step(6, 12, 1);
+    const bridge = r.chance(0.6), shelf = r.chance(0.5), high = r.step(1.5, 4, 0.5), sp = r.pick([2, 3, 4]), reach = r.pick([0.5, 1, 1.5]);
+    const hx = near + gap + r.step(0.5, far - 1.5, 0.5), hz = r.step(0.5, deep - 1.5, 0.5);
+    const scene = 'world hz=60 gravity=0,30\n'
+      + ent('near', ['pos 0 0 0', `box ${near} 1 ${deep}`, 'solid']) + ent('far', [`pos ${near + gap} 0 0`, `box ${far} 1 ${deep}`, 'solid'])
+      + (bridge ? ent('bridge', [`pos ${near} 0 ${deep}`, `box ${gap} 1 2`, 'solid']) + ent('ell', [`pos 0 0 ${deep}`, `box ${near + gap + far} 1 2`, 'solid']) : '')
+      + (shelf ? ent('shelf', [`pos ${hx - 1} ${-high} ${hz - 1}`, 'box 2.8 0.5 2.8', 'solid']) : '')
+      + ent('hero', [`pos ${hx} ${shelf ? -high - 1 : -1} ${hz}`, 'box 0.8 1 0.8', 'vel', 'body'])
+      + ent('wolf', [`pos ${r.step(0.5, near - 1.5, 0.5)} -0.8 ${r.step(0.5, deep - 1.5, 0.5)}`, 'box 0.8 0.8 0.8', 'vel', 'body', `nav hero ${sp} ${reach} plane=xz event=bitten`]);
+    const id = (w: World, n: string): number => w.ids.get(n)!;
+    let seen = 0;
+    return run(scene, '', 900, (w) => {
+      const p = w.get(id(w, 'wolf'), 'pos')!, q = w.get(id(w, 'hero'), 'pos')!;
+      if (num(p.y) > -0.79) return `tick ${w.tick}: the wolf fell to y=${num(p.y)}`;
+      for (; seen < w.events.length; seen++) {
+        if (w.events[seen]!.name !== 'bitten') continue;
+        // The middles across the floor; above or below, the gap between the boxes.
+        const du = num(q.x) - num(p.x), dz = num(q.z) - num(p.z), dy = Math.max(0, num(p.y) - (num(q.y) + 1), num(q.y) - (num(p.y) + 0.8));
+        if (Math.hypot(du, dy, dz) > reach + 0.01) return `tick ${w.tick}: bitten from ${Math.hypot(du, dy, dz).toFixed(3)} away (reach ${reach})`;
+      }
+      return null;
+    });
+  });
+});
+
+/**
+ * U7 (9170cb8, audit 2026-12-01 #4): a walker stopped short by something that can move (a heavy
+ * rigid crate) stood against it for ever. Over the crate's size and place on the straight way, and
+ * the walker's speed: the walker gets round it and reaches the hero in good time.
+ */
+test('property (U7): a walker stopped by a heavy crate goes round it and reaches its target', { skip }, () => {
+  forSeeds(40, (seed) => {
+    const r = new Rng(seed), s = r.step(1, 2.5, 0.5), cx = r.step(3, 5, 0.5), cz = 4 - r.step(0.5, s - 0.5, 0.25), sp = r.pick([2, 3, 4]);
+    const scene = 'world hz=60 gravity=0,30 physics=rapier\n' + ent('floor', ['pos 0 0 0', 'box 12 1 9', 'solid'])
+      + ent('crate', [`pos ${cx} ${-s} ${cz}`, `box ${s} ${s} ${s}`, 'rigid density=256'])
+      + ent('hero', ['pos 10 -1 3.6', 'box 0.8 1 0.8', 'vel', 'body'])
+      + ent('wolf', ['pos 1 -0.8 3.6', 'box 0.8 0.8 0.8', 'vel', 'body', `nav hero ${sp} 1 plane=xz event=bitten`]);
+    const w = parseScene(scene).world, by = Math.ceil((12 / sp + 6) * 60);
+    let bit = false;
+    for (let t = 0; t < by && !bit; t++) { step(w); bit = w.events.some((e) => e.name === 'bitten'); }
+    freeLink(w);
+    return bit ? null : `the wolf did not reach the hero by tick ${by}\n${scene}`;
+  });
+});
+
+/**
+ * U15 (3401279, weak): `set` changed a component in place without raising world.version, so the
+ * solid and trigger indexes, which look again only at what a step can move, could keep a wall or a
+ * coin where it was. Over random rooms and a few `set` lines that move or resize anything, with the
+ * cache check on: no cache is found stale, and the world plays on exactly as one read afresh from its
+ * text right after each set (which has no caches to keep).
+ */
+test('property (U15): what set changes is seen at once, as by a world read afresh from its text', () => {
+  forSeeds(60, (seed) => {
+    const g = gen(seed, { trigger: true, push: true }), r = new Rng(seed * 7 + 1), s = g.input.length ? parseInput(inputText(g)) : undefined;
+    const names = g.ents.map((e) => e.name).filter((n) => !['floor', 'left', 'right', 'top'].includes(n) || r.chance(0.2));
+    if (!names.length) return null;
+    // Three set lines at ticks of the run: a new place, or a new size.
+    const sets = [0, 1, 2].map(() => {
+      const t = r.int(g.ticks), who = r.pick(names);
+      return { t, line: r.chance(0.7) ? `${t} ${who} pos ${r.step(0, 20, 0.5)} ${r.step(0, 14, 0.5)}` : `${t} ${who} box ${r.step(0.5, 4, 0.5)} ${r.step(0.5, 3, 0.5)}` };
+    }).sort((a, b) => a.t - b.t);
+    /** Play to the end with the sets; `afresh`: read the world back from its text after each. */
+    const play = (afresh: boolean): string => {
+      let w = genWorld(g);
+      for (let t = 0; t < g.ticks; t++) {
+        for (const x of sets) if (x.t === t && !applySets(w, parseSets(x.line).sets).length && afresh) w = parseScene(serialize(w)).world;
+        step(w, s);
+      }
+      return serialize(w);
+    };
+    let kept: string;
+    probe.check = true;
+    try { kept = play(false); } catch (e) { return `${(e as Error).message}\n${sets.map((x) => x.line).join('\n')}\n${genText(g)}`; } finally { probe.check = false; }
+    return kept === play(true) ? null : `the world that kept its caches parts from one read afresh after each set\n${sets.map((x) => x.line).join('\n')}\n${genText(g)}--- input\n${inputText(g)}`;
   });
 });

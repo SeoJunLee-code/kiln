@@ -187,7 +187,14 @@ function steer(w: World, ids: number[]): void {
         wu = centreOf(next[0], cell); wv = centreOf(next[1], cell);
         // Off the middle of its own cell, the straight way to the next could clip a corner.
         const home = [centreOf(from[0], cell), centreOf(from[1], cell)];
-        if ((cu !== home[0] || cv !== home[1]) && blocked(g, cu, cv, wu, wv)) { wu = home[0]; wv = home[1]; }
+        // It goes back to the middle first, unless that is in the way as well (something that moves
+        // has come to fill part of its own cell): then along one axis, where that way is clear.
+        if ((cu !== home[0] || cv !== home[1]) && blocked(g, cu, cv, wu, wv)) {
+          if (!blocked(g, cu, cv, home[0], home[1])) { wu = home[0]; wv = home[1]; }
+          else if (!blocked(g, cu, cv, cu, wv)) wu = cu;
+          else if (!blocked(g, cu, cv, wu, cv)) wv = cv;
+          else { wu = home[0]; wv = home[1]; }
+        }
         n.on = 1; n.nx = wu; n.ny = wv;
       }
     }

@@ -295,6 +295,8 @@ function spot(world: Link['world'], id: number, c: Comp): number[] | undefined {
 }
 /** The gap a mover keeps to a rigid body, in fixed-point: 1/128 of a unit. */
 const SKIN = ONE >> 7;
+/** How much thinner, in units, a mover's box is cast across its way: half the gap. */
+const LEEWAY = 1 / 256;
 
 /**
  * A mover's box (corner `cur`, `size`) wants to go `want` along axis `a`, all in fixed-point;
@@ -306,7 +308,16 @@ const SKIN = ONE >> 7;
 export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null {
   const { world } = w.link as Link;
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
-  const hit = world.cast(half, [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], AXES[a].map((x) => x * sign), (want * sign) / ONE);
+  const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
+  let hit = world.cast(half, from, dir, (want * sign) / ONE);
+  // Touching at once, within the gap: the body may be beside the box rather than ahead (the mover
+  // stood pressed to it, then went along it). Asked again a hair thinner across its way, a body
+  // beside it is not met, and the mover slides along it.
+  if (hit && hit.dist < SKIN / 2 / ONE) {
+    const thin = [half[0], half[1], half[2]];
+    for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE);
+  }
   if (!hit) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
   // (into a wall, say) and spring back; a mover that followed it all the way would end up inside it.
