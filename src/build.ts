@@ -95,10 +95,11 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   round  outlines that are not boxes: some scene or script has `round` or `poly`
  *   rules  `timer`, `when` and the action `reset:`: some scene or script names one
  *   post  glow in the WebGPU renderer (web/post.ts): some scene's sky has bloom=, or a script names 'bloom'
+ *   env   the environment map drawn as the backdrop (web/sky.ts): some scene's sky has env=, or a script names 'env'
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/post.ts': 'post', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/rules.ts': 'rules', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/rules.ts': 'rules', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['particles', 'particles'], ['rules', 'timer|when'], ['round', 'round|poly']];
@@ -117,6 +118,7 @@ export function usedParts(file: string, text: string): string[] {
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
   if (script ? /['"`]bloom['"`]/.test(code) : /^\s+sky\b.*\sbloom=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
+  if (script ? /['"`]env['"`]/.test(code) : /^\s+sky\b.*\senv=\S/m.test(code)) found.push('env');
   return found;
 }
 

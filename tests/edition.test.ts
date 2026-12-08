@@ -188,11 +188,13 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-08 (post effects): the glow chain is the part `post`; what every 3D build carries is the
 // WebGPU renderer's hook for it and its main pipeline's explicit layout: 130,706 (gzip 46,592).
 // The field `sky bloom` is in every build: 2D with particles 86,120.
-const BUDGET = { lite2d: 86_200, lite3d: 130_800, standard: 4_630_000 };
+// 2026-12-08 (the environment map as the backdrop, the part `env`): the hook that loads it, 145
+// bytes in every 3D build: 130,851 (gzip 46,645).
+const BUDGET = { lite2d: 86_200, lite3d: 130_900, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 29_050, lite3d: 46_600 };
+const GZIP = { lite2d: 29_050, lite3d: 46_700 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
@@ -327,10 +329,13 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const glow = built(game(['glow3d.kiln', 'orbs.glb']), 'glow3d.kiln');
   assert.deepEqual([glow.parts, glow.web], [['3d', 'gltf', 'post'], ['gl.js', 'gltf.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'post.js', 'view3.js']]);
   assert.ok(!solid.web.includes('post.js'));
+  // The environment map's backdrop (`sky env=`) is the part `env`.
+  const studio = built(game(['gallery3d.kiln', 'studio.env.png', 'crate.glb']), 'gallery3d.kiln');
+  assert.ok(studio.parts.includes('env') && studio.web.includes('sky.js') && !solid.web.includes('sky.js') && !glow.web.includes('sky.js'));
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'gltf', 'post', 'rapier', 'round', 'rules']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'env', 'gltf', 'post', 'rapier', 'round', 'rules']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
@@ -343,5 +348,6 @@ test('build: a part named only in a script comment is not shipped; one named in 
   assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  trigger door reset:here\n`), ['rules']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 bloom=1.5\n`), ['post']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 bloom=0\n`), []);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  sky env=studio.env.png\n`), ['env']);
   assert.deepEqual(usedParts('glow.ts', `export default (k) => k.system('post', (w) => w.set(0, 'sky', 'bloom', 1));\n`), ['post']);
 });
