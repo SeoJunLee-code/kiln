@@ -12,13 +12,12 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): N8 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): N9 (넘겨받은 세션)
 
-- **N8 장면 문법·스크립트 API 버전**(#76, 틀만): 장면 첫 줄 `kiln N`(K112), 스크립트 `export const api = N`(K134), 옛 판을 올리는 단계 `SCENE_STEPS`(`src/scene.ts`, 줄 수 유지)·`API_STEPS`(`src/api.ts`), 브라우저도 같다, `kiln migrate FILE [--write]`(빌드엔 없음). `tests/version.test.ts`는 꾸며 낸 단계로 사슬과 얼린 장면의 같은 해시를 본다.
-- **사용자 결정(2026-12-08)**: 옛 판을 지어내지 않는다. 판은 `kiln 1`·`api 1` 하나씩이고, 진짜 옛 장면 시험은 문법을 처음 바꿀 때 넣는다(`docs/STATE.md` 알려진 한계, ROADMAP N8 줄).
-- **엔진 바이트**: 모든 빌드 +약 1,780(gzip 762). 3D Lite 전송 예산이 2바이트 남아 있어 2D·3D·3D 전송 예산을 잰 값으로 올렸다(`docs/EDITIONS.md`). 2D 전송은 29,000에 1바이트 남음: 다음 엔진 추가는 예산을 올리거나 바이트를 돌려줘야 한다.
-- **넘긴 이유**: #76 병합 뒤 216k(종료 코드 0). N9가 남은 여유에 안 들어가 미리 넘겼다.
-- **남은 것(Opus)**: N9(시드와 규칙으로 레벨을 만들고 `solve`가 이긴 것만, 세 OS에서 같은 수·입력) → N10(`ROADMAP.md` Evolution). 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
+- **N9 풀 수 있음이 증명된 생성 레벨**(#78): `kiln gen RULES.ts`(`src/gen.ts`, CLI 전용이라 엔진 바이트 0). 규칙 모듈이 `level(seed)`로 장면 글을 내고, 시드마다 `solve`해서 won(틱·상태 수·입력 SHA-256 앞 8자리) 또는 lost(이유) 한 줄. 시간이 다 되어 끝난 탐색은 기계마다 다를 수 있어 K135 오류. `--out DIR`은 이긴 레벨과 입력을 쓴다. 예제 `examples/gen/rooms.ts`는 시드 1~12 중 7개, 기록 `examples/gen/rooms.won`을 `scripts/hashes.ts --check`(CI 세 OS)가 비교. `tests/gen.test.ts`.
+- **확인하지 않은 것**: macOS·Windows는 CI의 해시 단계로만 본다.
+- **2D Lite 전송 예산**은 그대로 1바이트 남음(이번 변경은 빌드에 안 들어간다).
+- **남은 것(Opus)**: N10(그래픽 설정을 잰 패스 시간으로: 가짜 시계 브라우저 시험, 기준 그림 경로 고정, 기준 PC 측정은 사용자 몫) → `ROADMAP.md` Standard GPU 순서. 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
 
 ## 다음 일
 
