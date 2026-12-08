@@ -131,8 +131,8 @@ and with poly turned of solids, triggers and movers (guide shapes).
 The day lights everything. Dusk or night lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   the colour behind everything and how bright the day is
 and a light on what glows (a torch, a gem): light color=orange range=6. Lamps are drawn
-with WebGPU (the standard edition); WebGL draws the sky and the day, not them.
-A third-person character, with a glTF that has clips idle, run and jump:
+with WebGPU (standard edition); WebGL draws the sky and day, not them.
+A third-person character, a glTF with clips idle, run and jump:
 entity hero
   pos 0 -1.6 0
   box 0.8 1.6 0.8
@@ -146,8 +146,8 @@ entity hero
   clip idle
 face turns rot to one of eight ways after vel (0: towards +z, 90: +x) and sets the clip:
 idle standing, run moving, jump off the ground (face idle=stand run=walk: other names).
-A clip plays from the tick it was set, so a replay draws the same pictures. check warns of a
-clip the model does not have (K315), and of face or sky that does nothing (K341).`,
+A clip plays from the tick it was set, so replays draw the same. check warns of a
+clip the model lacks (K315), and of face or sky that does nothing (K341).`,
   },
   levels: {
     about: 'a score or lives, kept across scenes',
