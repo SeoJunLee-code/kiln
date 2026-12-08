@@ -612,12 +612,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     },
     // The canvas cannot be read back reliably: with software rendering on Linux it comes
     // back blank. So the last frame is drawn again into a texture and copied out of that.
-    async read() {
+    // `live`: drawn once, after the frames before, as the next frame on a screen would be (for
+    // temporal upscaling, the history kept); otherwise as a picture, the same however it got there.
+    async read(live = false) {
       if (!last) return null;
       const w = canvas.width, h = canvas.height, rowBytes = Math.ceil((w * 4) / 256) * 256;
       const texture = device.createTexture({ size: [w, h], format, usage: TEX.RENDER_ATTACHMENT | TEX.COPY_SRC });
       const buffer = device.createBuffer({ size: rowBytes * h, usage: USAGE.COPY_DST | USAGE.MAP_READ });
-      for (let i = post?.still() ?? 1; i--;) render(...last, texture);
+      for (let i = live ? 1 : post?.still() ?? 1; i--;) render(...last, texture);
       const encoder = device.createCommandEncoder();
       encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: rowBytes }, [w, h]);
       device.queue.submit([encoder.finish()]);

@@ -179,8 +179,8 @@ export interface Renderer3 {
   bloom?(part: typeof import('./post.ts')): void;
   /** True while a picture that stands would still change if drawn again (temporal upscaling settling after the camera stops). */
   more?(): boolean | undefined;
-  /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. */
-  read?(): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
+  /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. `live`: drawn as the next frame, not as a picture that settles (see makeRendererGpu). */
+  read?(live?: boolean): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
   stats?: Stats;
 }
 
