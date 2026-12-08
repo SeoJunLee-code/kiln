@@ -173,6 +173,8 @@ export interface Renderer3 {
   addMesh(name: string, obj: string): void;
   /** Register a glTF model under a name, like addMesh. Resolves when its textures are ready. Only WebGPU has it. */
   addModel?(name: string, model: import('./gltf.ts').Model): Promise<void>;
+  /** Light all around from an environment map (`sky env`, a PNG made by scripts/envmap.ts), for metallic-roughness materials. Only WebGPU has it. */
+  environment?(png: Uint8Array): Promise<void>;
   /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. */
   read?(): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
   stats?: Stats;

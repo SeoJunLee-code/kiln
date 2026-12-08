@@ -12,14 +12,15 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): 렌더 그래프를 WebGPU에, 톤 매핑 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): 렌더 그래프, 톤 매핑, IBL (넘겨받은 세션)
 
 - **렌더 그래프 적용**(#81): `web/gpu.ts`의 그림자·주 패스가 `web/graph.ts` `plan`의 순서로 돈다. 슬롯마다 텍스처 하나를 풀에 두고, N10 단계(그림자 크기·해상도)나 캔버스 크기가 종류를 바꿀 때만 새로 만든다. 그림자 슬롯 텍스처가 바뀌면 주 패스 바인드 그룹을 다시 만든다. GPU 시계는 첫 패스 시작~마지막 패스 끝 그대로. `scripts/images.ts`: WebGPU 그림 전부 통과(2D level1·title 두 장은 이 컨테이너에서 main도 똑같이 실패, 이 변경과 무관).
-- **톤 매핑**(borrow 8 앞 절반, 이 PR): PBR 재질 끝을 1에서 자르기 대신 Khronos PBR Neutral(`gpu.ts` `neutral`). PBR 그림 넷(gallery3d·tumble3d·rig3d·lamps3d)의 WebGPU 기준을 새로 씀. 3D 127,706(gzip 45,670), 예산 127,800 / 45,700.
+- **IBL**(borrow 8 뒤 절반, 이 PR): `scripts/envmap.ts`(스튜디오 또는 .hdr → GGX 거칠기 줄 5개 + 난반사 줄, RGBM PNG), `sky env=FILE`, `gpu.ts` `env`(Karis 근사, LUT 없음). gallery3d에 `examples/studio.env.png`(해시·WebGPU 기준 그림 바뀜). 예산 3D 129,800 / 46,300, 2D 전송 29,050(`env` 필드 21바이트). `tests/envmap.test.ts`.
+- **톤 매핑**(#82): PBR 재질 끝을 1에서 자르기 대신 Khronos PBR Neutral(`gpu.ts` `neutral`). PBR 그림 넷(gallery3d·tumble3d·rig3d·lamps3d)의 WebGPU 기준을 새로 씀. 3D 127,706(gzip 45,670), 예산 127,800 / 45,700.
 - **3D Lite 예산**(#81): graph.js 1,796바이트 + gpu.js +443 → 127,379(gzip 45,538), 예산 127,400 / 45,600. `docs/EDITIONS.md`에 기록. `tests/edition.test.ts` 3D 파일 목록에 graph.js.
 - **확인하지 않은 것**: 실제 GPU에서 단계가 바뀔 때 풀이 텍스처를 바꾸는 모습(소프트웨어 WebGPU, 가짜 시계만). 지금은 텍스처 종류가 셋 다 달라 슬롯 공유가 일어나지 않는다(패스가 늘면 생김).
 - **남은 것(사용자)**: 기준 PC에서 단계 0~4의 패스 시간 측정(`bench/PROTOCOL.md`, `?quality=N`).
-- **남은 것(Opus)**: IBL(borrow 8 뒤 절반: 환경 맵 사전 필터 스크립트 + 셰이더, gallery3d 기준 그림). 그다음 ROADMAP의 후처리 체인. 새 패스는 `gpu.ts`의 `PASSES`에 넣는다. 그 전 세션들의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
+- **남은 것(Opus)**: ROADMAP의 후처리 체인(블룸; 렌더 그래프 패스로). IBL의 남은 한계: 환경 맵을 배경으로 그리지 않음, 없는 `sky env` 파일을 lint가 잡지 않음, 실제 .hdr로는 시험하지 않음(읽기만 구현). 새 패스는 `gpu.ts`의 `PASSES`에 넣는다. 그 전 세션들의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
 
 ## 다음 일
 

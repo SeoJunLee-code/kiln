@@ -235,6 +235,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range) };
     });
     const [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
+    // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
+    if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
+      meshAsked.add(sky.env as string);
+      loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
+    }
     // The eye's turn and offset go from tick to tick as things do. More than a quarter turn in
     // a tick, or the eye on another entity, is a cut. (A script may have added the eye without the newer fields.)
     NOW[0] = u(e.turn) || 0; NOW[1] = u(e.x); NOW[2] = u(e.y); NOW[3] = u(e.z); NOW[4] = eyeId;

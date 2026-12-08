@@ -185,11 +185,11 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // build): 82,573 (2D, gzip 28,999), 123,029 (3D, gzip 43,760), 86,078 (2D with particles, gzip
 // 30,715), against 80,793 / 121,249 / 84,298 (gzip 28,237 / 42,998 / 29,953) before. Raised to
 // what was measured; docs/EDITIONS.md says where it went.
-const BUDGET = { lite2d: 86_100, lite3d: 127_800, standard: 4_630_000 };
+const BUDGET = { lite2d: 86_100, lite3d: 129_800, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 29_000, lite3d: 45_700 };
+const GZIP = { lite2d: 29_050, lite3d: 46_300 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
