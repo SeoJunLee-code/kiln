@@ -712,6 +712,11 @@ test('sound: check says what will not be heard, and a run does not depend on it'
   const dir = mkdtempSync(join(tmpdir(), 'kiln-sound-'));
   writeFileSync(join(dir, 's.kiln'), scene('entity audio\n  sound coin:nope.wav\n'));
   assert.match((await command('check', { file: join(dir, 's.kiln') })).text, /^W K312 \S+ sound on 'audio' uses 'nope.wav', which is not next to the scene$/m);
+  // So does an environment map (`sky env`) that is not there; one that is passes.
+  writeFileSync(join(dir, 'e.kiln'), `entity hero\n  pos 0 0 0\n  box 1 1 1\n  ctrl 3 0 xz\n  eye 0 -8 9\nentity room\n  sky env=studio.env.png\n`);
+  assert.match((await command('check', { file: join(dir, 'e.kiln') })).text, /^W K312 \S+ sky on 'room' uses env 'studio.env.png', which is not next to the scene/m);
+  writeFileSync(join(dir, 'studio.env.png'), '');
+  assert.doesNotMatch((await command('check', { file: join(dir, 'e.kiln') })).text, /K312/);
   // Headless, the same things happen with the sound line and without it.
   const { run } = await import('../src/run.ts');
   const quiet = run(scene('')), loud = run(scene('entity audio\n  sound coin:coin.wav\n'));

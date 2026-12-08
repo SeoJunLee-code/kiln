@@ -101,6 +101,8 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       const f = sp?.[field] as string | undefined;
       if (f && exists && !exists(f)) warn('K312', `sprite on '${name}' uses ${field} '${f}', which is not next to the scene`);
     }
+    const env = w.get(id, 'sky')?.env as string | undefined;
+    if (env && exists && !exists(env)) warn('K312', `sky on '${name}' uses env '${env}', which is not next to the scene`, 'make one with node scripts/envmap.ts');
     const pt = w.get(id, 'particles');
     if (pt) {
       const on = pt.on as string;
