@@ -28,13 +28,8 @@ const BACKEND_FILES: Record<string, string[]> = {
  */
 export function sidecars(bytes: Uint8Array | null): { files: string[]; refused: string[] } {
   const files: string[] = [], refused: string[] = [];
-  let json: any;
-  try {
-    // A .glb starts with a 12-byte header, and its first chunk is the JSON.
-    const view = new DataView(bytes!.buffer, bytes!.byteOffset, bytes!.byteLength);
-    const glb = bytes!.length >= 20 && view.getUint32(0, true) === 0x46546c67;
-    json = JSON.parse(new TextDecoder().decode(glb ? bytes!.subarray(20, 20 + view.getUint32(12, true)) : bytes!));
-  } catch { return { files, refused }; } // `check` says what is wrong with the model
+  const json = modelJson(bytes);
+  if (!json) return { files, refused }; // `check` says what is wrong with the model
   for (const { uri } of [...(json?.buffers ?? []), ...(json?.images ?? [])]) {
     if (typeof uri !== 'string' || uri.startsWith('data:')) continue;
     let rel: string;
@@ -43,6 +38,21 @@ export function sidecars(bytes: Uint8Array | null): { files: string[]; refused: 
     (ok ? files : refused).push(ok ? rel : uri);
   }
   return { files, refused };
+}
+
+/** A model file's JSON, or null when it will not parse. A .glb starts with a 12-byte header, and its first chunk is the JSON. */
+function modelJson(bytes: Uint8Array | null): any {
+  try {
+    const view = new DataView(bytes!.buffer, bytes!.byteOffset, bytes!.byteLength);
+    const glb = bytes!.length >= 20 && view.getUint32(0, true) === 0x46546c67;
+    return JSON.parse(new TextDecoder().decode(glb ? bytes!.subarray(20, 20 + view.getUint32(12, true)) : bytes!));
+  } catch { return null; }
+}
+
+/** The parts a model file brings: the glTF reader, and its decoder of compressed views when the model says it uses them (`extensionsUsed`). */
+export function modelParts(bytes: Uint8Array | null): string[] {
+  const used = modelJson(bytes)?.extensionsUsed;
+  return ['gltf', ...(Array.isArray(used) && used.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression') ? ['meshopt'] : [])];
 }
 
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
@@ -80,13 +90,14 @@ const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
 // lint. A built game never runs these, so it does not carry them.
 const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
-// module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view. A game
-// without the part does not carry it.
-const MARKED = /\/\*(vram)\*\/([^]*?)\/\*\/\1\*\//g;
+// module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
+// buffer views (`meshopt`) in the glTF reader. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  if (/\/\*\/?vram\*\//.test(out)) throw new Error(`${rel}: a /*vram*/ mark without its /*/vram*/`);
+  const lone = /\/\*\/?(vram|meshopt)\*\//.exec(out)?.[1];
+  if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
 const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'");
@@ -96,6 +107,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * part only if it uses it (docs/EDITIONS.md, rule 4):
  *   3d    the 3D view and the two renderers: some scene or script has `eye`
  *   gltf  the glTF reader: a model file is in the game folder
+ *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
  *   nav   path finding: some scene or script has `nav`
@@ -113,7 +125,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/rules.ts': 'rules', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/rules.ts': 'rules', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['particles', 'particles'], ['rules', 'timer|when'], ['round', 'round|poly']];
@@ -175,7 +187,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     if (!statSync(path).isFile()) continue;
     if (f === '.kiln-undo.json') continue; // apply's undo record: the folder's, not the game's
     if (!ASSETS.test(f)) { skipped.push(f); continue; }
-    if (/\.(gltf|glb)$/i.test(f)) parts.add('gltf');
+    if (/\.(gltf|glb)$/i.test(f)) for (const p of modelParts(readFileSync(path))) parts.add(p);
     if (/\.(kiln|ts)$/.test(f)) for (const p of usedParts(f, readFileSync(path, 'utf8'))) parts.add(p);
     if (f.endsWith('.kiln')) scenes.push(f);
     if (f.endsWith('.kiln') && /^world\b.*\splayers=([2-9]|[1-9]\d)\b/m.test(readFileSync(path, 'utf8'))) parts.add('net');

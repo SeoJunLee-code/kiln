@@ -95,7 +95,7 @@
 | 40 | 렌더 그래프: 패스와 임시 텍스처를 그래프로 (2026-12-08: `web/graph.ts` `plan`, `web/gpu.ts`가 씀) | **fable** (`web/gpu.ts`) | IBL(8)·캐스케이드(10)·후처리로 패스가 넷을 넘을 때. Frostbite FrameGraph 참고 |
 | 41 | **했다(2026-12-08, N6)**. 재생 리로드: `play`가 게임 폴더를 지켜보다 파일이 바뀌면 처음부터 기록한 입력을 새 코드로 다시 돌려 같은 틱에서 잇고, 앞 판과 처음 달라진 틱을 말한다(`before`가 이미 하는 일) | **opus** (`src/serve.ts`, `web/player.ts`) | 21과 같이: 사람이 `play`를 쓰기 시작할 때. Bevy 핫 리로드를 결정론으로 바꾼 것 |
 | 42 | 패키지: `use` 스크립트·구성요소·안내문 주제·예제를 한 폴더에 버전과 함께 | **opus** (`src/commands.ts`, `src/new.ts`, `src/guide.ts`) + **fable**(스크립트 구성요소의 주제) | 외부 사용자가 생길 때. 점수판 "Assets and plug-ins made by others". Bevy Plugin, Unity 패키지, O3DE Gem 참고 |
-| 43 | 압축 에셋 읽기: KTX2/Basis 텍스처, glTF `EXT_meshopt_compression` | **opus** (`web/gltf.ts`) + 선택형 디코더(`backends/`식, 코어 의존성 0을 지킨다) | 17과 같이 |
+| 43 | 압축 에셋 읽기: KTX2/Basis 텍스처, glTF `EXT_meshopt_compression` | **opus** (`web/gltf.ts`) + 선택형 디코더(`backends/`식, 코어 의존성 0을 지킨다) | 17과 같이 **2026-12-08 meshopt 읽기 넣음**: `web/meshopt.ts`(의존성 없음, 명세의 비트스트림에서 직접 씀)가 ATTRIBUTES(0xA0 v0, KHR이면 0xA1 v1)·TRIANGLES(0xE1)·INDICES(0xD1)와 필터 NONE·OCTAHEDRAL·QUATERNION·EXPONENTIAL(KHR이면 COLOR)을 푼다. 모르는 머리·판·필터는 오류. `KHR_meshopt_compression` 이름도 읽는다. fallback 버퍼는 가져오지 않는다. `gltf.ts`가 그런 모델에서만 `import('./meshopt.ts')`하고, `build`는 모델의 `extensionsUsed`에 있을 때만 부분 `meshopt`(meshopt.js 7,883바이트, gzip 3,250)를 싣는다. 리더 안의 코드는 `/*meshopt*/` 표시라 다른 게임은 0바이트 늘었다. 시험용 `examples/rock.meshopt.glb`(52KB)와 `tests/meshopt.json`은 공식 인코더(npm meshoptimizer 1.2.0, 저장소 밖 설치)로 `scripts/meshopt.ts`가 만든다. KTX2/Basis는 아직 |
 
 동적 GI(Lumen급), GPU 구동 컬링(Nanite급)은 외장 GPU 기계가 생길 때까지 손대지 않는다. Bevy의 미트렛 렌더러는 64비트 아토믹을 써서 WebGPU에서 돌지 않는다.
 

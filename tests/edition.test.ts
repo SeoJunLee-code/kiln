@@ -398,10 +398,20 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(!has(studio, 'gltf.js', 'addVram') && !studio.written.some((f) => /\.(bc|etc2)$/.test(f)));
   const { execFileSync: run } = await import('node:child_process');
   for (const b of [depot, studio]) for (const f of ['gpu.js', 'view3.js', 'gltf.js']) run(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(b.out, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
+  // Compressed buffer views (EXT_/KHR_meshopt_compression) are the part `meshopt`, brought by a model that says it uses them:
+  // its decoder (web/meshopt.ts) and what fetches it in the glTF reader (marked /*meshopt*/) go only to such a game.
+  const { modelParts } = await import('../src/build.ts');
+  const khr = new TextEncoder().encode('{"asset":{"version":"2.0"},"extensionsUsed":["KHR_meshopt_compression"]}');
+  assert.deepEqual([...['rock.meshopt.glb', 'rock.glb', 'totem.gltf'].map((f) => modelParts(readFileSync(root(`examples/${f}`)))), modelParts(khr), modelParts(new Uint8Array(3))],
+    [['gltf', 'meshopt'], ['gltf'], ['gltf'], ['gltf', 'meshopt'], ['gltf']]);
+  const packed = built(game(['gallery3d.kiln', 'studio.env.png', 'crate.glb', 'rock.meshopt.glb']), 'gallery3d.kiln');
+  assert.deepEqual([packed.parts.includes('meshopt'), packed.web.includes('meshopt.js'), has(packed, 'gltf.js', "import('./meshopt.js')")], [true, true, true]);
+  for (const b of [solid, studio, field, depot]) assert.deepEqual([b.parts.includes('meshopt'), b.web.includes('meshopt.js'), b.web.includes('gltf.js') && has(b, 'gltf.js', 'meshopt')], [false, false, false], 'no model with compressed views');
+  for (const f of ['gltf.js', 'meshopt.js']) run(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(packed.out, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'lod', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'post', 'rapier', 'round', 'rules', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 

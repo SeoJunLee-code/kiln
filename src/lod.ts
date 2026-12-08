@@ -20,6 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildModel, isGlb, splitGlb } from '../web/gltf.ts';
+import { unpack } from '../web/meshopt.ts';
 
 /** Floats per corner in a model's parts: position, normal, texture coordinates (web/gltf.ts). */
 const FLOATS = 8;
@@ -257,11 +258,13 @@ export function lodOf(file: string): Uint8Array {
   const bytes = new Uint8Array(readFileSync(file));
   const { json, bin } = isGlb(bytes) ? splitGlb(bytes) : { json: JSON.parse(new TextDecoder().decode(bytes)), bin: undefined };
   const buffers = (json.buffers ?? []).map((b: any): Uint8Array | undefined => {
+    if (b.extensions?.EXT_meshopt_compression?.fallback || b.extensions?.KHR_meshopt_compression?.fallback) return new Uint8Array(0); // stands in for compressed views
     if (b.uri === undefined) return bin;
     const m = /^data:[^,]*?(;base64)?,/.exec(b.uri);
     if (m) return new Uint8Array(Buffer.from(m[1] ? b.uri.slice(m[0].length) : decodeURIComponent(b.uri.slice(m[0].length)), m[1] ? 'base64' : 'latin1'));
     return new Uint8Array(readFileSync(resolve(dirname(file), decodeURIComponent(b.uri))));
   });
+  unpack(json, buffers as Uint8Array[]);
   const model = buildModel(json, buffers as Uint8Array[], (json.images ?? []).map(() => ({ mime: '', bytes: new Uint8Array(0) })));
   return encodeLod(model.clips.length ? [] : levels(model.parts.filter((p) => p.data.length).map((p) => p.data), model.size));
 }
