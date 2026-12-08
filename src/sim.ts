@@ -96,7 +96,7 @@ export const STAGES = ['input', 'ctrl', 'nav', 'pre', 'gravity', 'sync', 'index'
  * it, triggers, pairs of trigger and target looked at); the tool sets it back to nothing.
  * None of it is state, and a built game carries none of it (`build` leaves out what is marked play).
  */
-export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number>; check?: boolean } =
+export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number>; check?: boolean; flat?: boolean } =
   { n: { solids: 0, rebuilt: 0, moved: 0, queries: 0, triggers: 0, pairs: 0 } };
 /*/play*/
 
@@ -281,6 +281,8 @@ function place(index: SolidIndex, i: number): void {
   // Something that covers many cells (a floor, a wall) is cheaper to test every time.
   // Crates are kept there too: they move during the tick, and a cell entry would go stale.
   if ((index.wide[i] = index.crate[i] || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
+  // `probe.flat`: the grid off, every box in `big` (KilnBench B2's ablation pair). Set it before the world is made.
+  /*play*/if (probe.flat) { index.wide[i] = true; index.big.push(i); return; }/*/play*/
   for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
     const k = cellKey(cx, cy), list = index.cells.get(k);
     if (list) list.push(i);

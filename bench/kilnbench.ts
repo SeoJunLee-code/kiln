@@ -1,108 +1,70 @@
-// KilnBench v0.1, the headless part: four scenes anyone can run with Node alone, by the rules
-// of bench/KILNBENCH.md. Each scene gives counts, which must be the same on every machine at
-// the same commit, and times, which are compared only between runs on one machine.
+// KilnBench v0.2, the headless part: scenes anyone can run with Node alone, by the rules of
+// bench/KILNBENCH.md, labelled B1 to B6 as in docs/NEXTGEN-2026-12-07.ko.md (B3 and B4 need a
+// browser and a GPU, or streaming, and are listed as not run). Each case runs N times, each run in
+// a new process (bench/kilnrun.ts), so that its cold part is truly cold; the runs of all cases
+// take turns, so that a machine that changes speed touches every case alike. Counts must be the
+// same in every run and on every machine at the same commit; times are compared only between
+// results whose conditions match.
 //
 //   node --min-semi-space-size=128 --max-semi-space-size=128 bench/kilnbench.ts            full run, JSON on stdout
 //   node --min-semi-space-size=128 --max-semi-space-size=128 bench/kilnbench.ts --out FILE  and written to FILE
+//   ... --runs N                                                                           N runs of each case (default 5)
 //   node bench/kilnbench.ts --quick                                                        small sizes, a check that it runs (not a result)
 //
 // The machine is described by what Node can see (CPU model and cores, memory, OS); no host
 // name, user name or path is written. Add what Node cannot see (power mode, other load) by hand.
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, platform, release, tmpdir, totalmem } from 'node:os';
-import { join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { cpus, platform, release, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { build } from '../src/build.ts';
-import { command } from '../src/commands.ts';
-import { hash, step } from '../src/sim.ts';
-import { median } from './alloc.ts';
-import { crowd } from './crowd.ts';
-import type { Kind } from './crowd.ts';
+import type { Case, Run } from './kilnrun.ts';
 import { settle, pace } from './settle.ts';
 
-export const VERSION = '0.1';
+export const VERSION = '0.2';
 const root = fileURLToPath(new URL('..', import.meta.url));
+const runner = fileURLToPath(new URL('kilnrun.ts', import.meta.url));
+const arg = (name: string): string | undefined => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const quick = process.argv.includes('--quick');
-const at = process.argv.indexOf('--out');
-const out = at >= 0 ? process.argv[at + 1] : undefined;
-const RUNS = quick ? 1 : 3;
+const out = arg('--out');
+const RUNS = Math.max(2, Number(arg('--runs')) || (quick ? 2 : 5));
 
-export interface SceneResult { scene: string; counts: Record<string, number | string>; times: Record<string, number | number[]> }
-const mid = (xs: number[]): number => [...xs].sort((a, b) => a - b)[xs.length >> 1];
-const round = (x: number, places = 2): number => Number(x.toFixed(places));
+/** The six kinds of benchmark of document G. */
+export const LABELS = { B1: 'tiny scene', B2: 'CPU-heavy', B3: 'GPU-heavy', B4: 'streaming world', B5: 'asset-heavy', B6: 'agent task' } as const;
+type Id = keyof typeof LABELS;
+const NOT_RUN: { id: Id; why: string }[] = [
+  { id: 'B3', why: 'needs a browser and a GPU (bench/draw3d.ts); the rules for those are not written yet' },
+  { id: 'B4', why: 'Kiln does not stream a world' },
+];
 
-/** crowd-drift and crowd-fall: ms per tick (median of the runs) and bytes allocated per tick; the hash after 420 ticks. */
-function crowdScene(kind: Kind, count: number): SceneResult {
-  const times: number[] = [];
-  let h = '', bytes = 0;
-  for (let r = 0; r < RUNS; r++) {
-    const w = crowd(count, kind);
-    for (let i = 0; i < 120; i++) step(w);
-    const t0 = performance.now();
-    for (let i = 0; i < 300; i++) step(w);
-    times.push((performance.now() - t0) / 300);
-    if (r > 0) continue;
-    h = hash(w);
-    bytes = median(() => { for (let i = 0; i < 20; i++) step(w); }, 20, quick ? 3 : 11);
-  }
-  return { scene: `crowd-${kind}`, counts: { entities: count, ticks: 420, hash: h }, times: { msPerTick: round(mid(times)), msPerTickRuns: times.map((t) => round(t)), bytesPerTick: bytes } };
+/** The median, the 95th percentile (between ranks, as most tools do; with few runs it lies near the slowest), max - min, and every run in the order run. */
+export interface Stat { median: number; p95: number; spread: number; runs: number[] }
+const round = (x: number): number => Number(x.toFixed(3));
+export function stat(xs: number[]): Stat {
+  const s = [...xs].sort((a, b) => a - b), n = s.length;
+  const rank = (p: number): number => { const r = p * (n - 1), lo = Math.floor(r); return s[lo] + (s[Math.min(n - 1, lo + 1)] - s[lo]) * (r - lo); };
+  return { median: round(rank(0.5)), p95: round(rank(0.95)), spread: round(s[n - 1] - s[0]), runs: xs.map(round) };
 }
 
-/** solve-examples: states searched for every example (exact), and seconds for all of them, in one thread (the answer is the same in any number). */
-async function solveScene(): Promise<SceneResult> {
-  const dir = join(root, 'examples');
-  let names = readdirSync(dir).filter((f) => f.endsWith('.kiln')).sort();
-  const rapier = existsSync(join(root, 'backends/rapier/node_modules'));
-  if (!rapier) names = names.filter((f) => !/physics=rapier/.test(readFileSync(join(dir, f), 'utf8')));
-  if (quick) names = names.slice(0, 3);
-  const counts: Record<string, number | string> = { examples: names.length, rapier: rapier ? 'yes' : 'no' };
-  const seconds: number[] = [];
-  let solved = 0, states = 0;
-  for (let r = 0; r < RUNS; r++) {
-    const t0 = performance.now();
-    for (const f of names) {
-      const res = await command('solve', { file: join(dir, f), threads: 1 });
-      const won = /ok solved tick=(\d+) states=(\d+)/.exec(res.text);
-      if (r > 0) continue;
-      if (won) { solved++; states += Number(won[2]); counts[`states.${f.slice(0, -5)}`] = Number(won[2]); }
-      else counts[`states.${f.slice(0, -5)}`] = 'unsolved';
-    }
-    seconds.push((performance.now() - t0) / 1000);
+interface Plan { id: Id; scene: string; case?: string; unit: string; cold: string; warm: string; run: Case }
+function plans(): Plan[] {
+  const sizes = quick ? [500, 1500, 5000] : [10000, 30000, 100000];
+  const solids = quick ? 1000 : 10000;
+  const tick = { unit: 'ms per tick', cold: 'the first 120 ticks of a world just made, in a new process', warm: 'the 300 ticks after' };
+  const p: Plan[] = [{ id: 'B1', scene: 'tiny', unit: 'ms', cold: 'from asking for the engine to the end of the first tick of examples/bounce.kiln, in a new process', warm: 'reading the scene again and its first tick (median of 11)', run: { scene: 'tiny' } }];
+  for (const scene of ['crowd-drift', 'crowd-fall']) {
+    for (const n of sizes) p.push({ id: 'B2', scene, case: String(n), ...tick, run: { scene, entities: n } });
   }
-  return { scene: 'solve-examples', counts: { ...counts, solved, statesTotal: states }, times: { secondsAll: round(mid(seconds)), secondsAllRuns: seconds.map((t) => round(t)) } };
+  for (const flat of [false, true]) p.push({ id: 'B2', scene: 'solids', case: flat ? 'grid off' : 'grid on', ...tick, run: { scene: 'solids', entities: solids, flat } });
+  p.push({ id: 'B5', scene: 'build-bytes', unit: 'ms', cold: 'building the 2D Lite, 3D Lite and Standard games, the first time in a new process', warm: 'building them again', run: { scene: 'build-bytes' } });
+  p.push({ id: 'B6', scene: 'solve-examples', unit: 's', cold: '`solve` on every example in one thread, the first time in a new process', warm: 'all of them again', run: { scene: 'solve-examples' } });
+  for (const x of p) x.run.quick = quick;
+  return p;
 }
 
-/** build-bytes: engine bytes of a built 2D Lite, 3D Lite and Standard game, what each sends gzipped, and its manifest hash (the same on every OS). Counts only. */
-function bytesScene(): SceneResult {
-  const game = (files: string[]): string => {
-    const d = mkdtempSync(join(tmpdir(), 'kilnbench-game-'));
-    for (const f of files) copyFileSync(join(root, 'examples', f), join(d, f));
-    return d;
-  };
-  const made: string[] = [];
-  const size = (dir: string, scene: string): { engineBytes: number; engineGzip: number; manifest: string } => {
-    const o = mkdtempSync(join(tmpdir(), 'kilnbench-out-'));
-    made.push(o);
-    const b = build(join(dir, scene), o);
-    return { engineBytes: b.engineBytes, engineGzip: b.engineGzip, manifest: b.manifest };
-  };
-  const counts: Record<string, number | string> = {};
-  const d2 = game(['maze.kiln', 'platformer.kiln', 'hero.svg']), d3 = game(['arena3d.kiln', 'gem.obj']);
-  made.push(d2, d3);
-  for (const [name, s] of [['lite2d', size(d2, 'maze.kiln')], ['lite3d', size(d3, 'arena3d.kiln')]] as const) {
-    counts[`${name}.bytes`] = s.engineBytes;
-    counts[`${name}.gzip`] = s.engineGzip;
-    counts[`${name}.manifest`] = s.manifest;
-  }
-  if (existsSync(join(root, 'backends/rapier/node_modules'))) {
-    const s = size(join(root, 'examples'), 'tumble3d.kiln');
-    counts['standard.bytes'] = s.engineBytes;
-    counts['standard.gzip'] = s.engineGzip;
-    counts['standard.manifest'] = s.manifest;
-  }
-  for (const d of made) rmSync(d, { recursive: true, force: true });
-  return { scene: 'build-bytes', counts, times: {} };
+function once(c: Case): Run {
+  const r = spawnSync(process.execPath, [...process.execArgv, runner, JSON.stringify(c)], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`kilnbench: ${JSON.stringify(c)} failed\n${r.stderr}`);
+  return JSON.parse(r.stdout) as Run;
 }
 
 function commit(): string {
@@ -114,14 +76,34 @@ function commit(): string {
 }
 
 export async function kilnbench(): Promise<object> {
-  const warm = quick ? { burst: pace(), before: pace() } : settle();
-  const scenes: SceneResult[] = [];
-  const n = quick ? 2000 : 100000;
-  scenes.push(crowdScene('drift', n));
-  scenes.push(crowdScene('fall', n));
-  scenes.push(await solveScene());
-  scenes.push(bytesScene());
+  const warmUp = quick ? { burst: pace(), before: pace() } : settle();
+  const ps = plans();
+  const runs: Run[][] = ps.map(() => []);
+  // Run r of every case, then run r + 1: the cases take turns.
+  for (let r = 0; r < RUNS; r++) {
+    ps.forEach((p, i) => runs[i].push(once({ ...p.run, alloc: r === 0 && p.run.entities !== undefined })));
+  }
   const after = pace();
+  const problems: string[] = [];
+  const scenes = ps.map((p, i) => {
+    const rs = runs[i], first = JSON.stringify(rs[0].counts);
+    rs.forEach((r, k) => { if (JSON.stringify(r.counts) !== first) problems.push(`${p.id} ${p.scene}${p.case ? ` ${p.case}` : ''}: run ${k + 1} counted ${JSON.stringify(r.counts)}, run 1 ${first}`); });
+    const times: Record<string, unknown> = { unit: p.unit, cold: stat(rs.map((r) => r.cold)), warm: stat(rs.map((r) => r.warm)) };
+    if (rs[0].bytesPerTick !== undefined) times.bytesPerTick = rs[0].bytesPerTick;
+    return { id: p.id, scene: p.scene, ...(p.case ? { case: p.case } : {}), counts: rs[0].counts, times };
+  });
+  const rows = (scene: string) => scenes.filter((s) => s.scene === scene);
+  const warmMedian = (s: (typeof scenes)[number]): number => (s.times.warm as Stat).median;
+  const curves = ['crowd-drift', 'crowd-fall'].map((scene) => ({
+    id: 'B2', scene, unit: 'ms per tick', entities: rows(scene).map((s) => Number(s.case)), warmMedian: rows(scene).map(warmMedian),
+  }));
+  const [on, off] = rows('solids');
+  const ablations = [{
+    id: 'B2', scene: 'solids', what: 'the grid of the solid index (src/sim.ts probe.flat): off, every query tests every solid',
+    on: on.case, off: off.case, sameCounts: JSON.stringify(on.counts) === JSON.stringify(off.counts),
+    warmMedianOffOverOn: round(warmMedian(off) / warmMedian(on)),
+  }];
+  if (!ablations[0].sameCounts) problems.push('B2 solids: the grid off and on end in different states');
   return {
     kilnbench: VERSION,
     quick,
@@ -130,14 +112,22 @@ export async function kilnbench(): Promise<object> {
     node: process.version,
     machine: { cpu: cpus()[0]?.model.trim() ?? 'unknown', cores: cpus().length, memoryGB: Math.round(totalmem() / 2 ** 30), os: `${platform()} ${release()}` },
     flags: process.execArgv.join(' '),
-    pace: { burstMs: Math.round(warm.burst), beforeMs: Math.round(warm.before), afterMs: Math.round(after) },
+    pace: { burstMs: Math.round(warmUp.burst), beforeMs: Math.round(warmUp.before), afterMs: Math.round(after) },
     runs: RUNS,
+    labels: LABELS,
+    what: Object.fromEntries(ps.map((p) => [p.scene, { unit: p.unit, cold: p.cold, warm: p.warm }])),
     scenes,
+    curves,
+    ablations,
+    notRun: NOT_RUN.map((n) => ({ ...n, name: LABELS[n.id] })),
+    problems,
   };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = JSON.stringify(await kilnbench(), null, 2) + '\n';
+  const r = await kilnbench() as { problems: string[] };
+  const result = JSON.stringify(r, null, 2) + '\n';
   process.stdout.write(result);
   if (out) writeFileSync(out, result);
+  if (r.problems.length) { process.stderr.write(r.problems.map((p) => `kilnbench: ${p}\n`).join('')); process.exitCode = 1; }
 }
