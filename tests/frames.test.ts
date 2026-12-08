@@ -746,8 +746,8 @@ test('a built game carries no frame split and no renderer stats; WebGPU keeps th
 });
 
 // Compressed textures: the GPU reads each block format as tests/blocks.ts does (the specifications),
-// texel for texel, BC1 and BC3 within 1 of 255 (a GPU may round the steps between the ends its own
-// way), ETC2 RGB8 and RGBA8 exactly.
+// texel for texel, BC1 and BC3 within 2 of 255 (a GPU may round the steps between the ends its own
+// way: software Vulkan within 1, Apple's within 2), ETC2 RGB8 and RGBA8 exactly.
 test('browser 3D (webgpu): the GPU unpacks the blocks src/vram.ts writes as the specifications say', { skip }, async () => {
   const w = 16, h = 16, image = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -799,7 +799,7 @@ test('browser 3D (webgpu): the GPU unpacks the blocks src/vram.ts writes as the 
       const want = decode(Uint8Array.from(c.data), w, h, c.family, c.alpha);
       let worst = 0, at = -1;
       for (let i = 0; i < want.length; i++) { const d = Math.abs(want[i] - g[i]); if (d > worst) { worst = d; at = i; } }
-      out[`${c.format}: as the specification reads it`] = worst <= (c.family === 'bc' ? 1 : 0) ? 0 : `off by ${worst} at texel ${at >> 2} channel ${at & 3}`;
+      out[`${c.format}: as the specification reads it`] = worst <= (c.family === 'bc' ? 2 : 0) ? 0 : `off by ${worst} at texel ${at >> 2} channel ${at & 3}`;
     }
     zeros(out, 'block formats');
   } finally { await player.close(); }
