@@ -83,11 +83,16 @@ test('graph: ambient occlusion (sky ao) reads the main pass\'s depth; alone it l
   assert.ok(!p.slot.has('u1'));
   // The depth is alive until the blur, which reads it to keep edges; the blur's output cannot take the occlusion's slot.
   assert.notEqual(p.slot.get('o1'), p.slot.get('o2'));
+  // The main pass also writes the share of its light that is ambient, multisampled as its color and resolved, for tone to occlude.
+  assert.deepEqual(postPasses(own, false, true).find((x) => x.name === 'main')!.writes, ['color', 'depth', 'hdr', 'ambient', 'share']);
+  assert.deepEqual([kinds.get('ambient'), kinds.get('share')], [K(640, 'r8unorm', 4), K(640, 'r8unorm')]);
+  assert.ok(p.slot.has('share') && p.slot.get('share') !== p.slot.get('o2'));
   // Both effects: the glow chain, then the occlusion, then tone.
   const both = plan(postPasses(own, true, true), ['frame'], postKinds(base, 640, 640, true, true));
   assert.deepEqual(both.order, ['shadow', 'main', 'bright', 'down2', 'down3', 'down4', 'up3', 'up2', 'up1', 'ao', 'blur', 'tone']);
-  // Glow alone, as before: tone reads `o2`, which has no kind (a white stand-in).
-  assert.ok(!plan(postPasses(own), ['frame'], postKinds(base, 640, 640)).slot.has('o2'));
+  // Glow alone, as before: tone reads `o2` and `share`, which have no kind (white and black stand-ins), and the main pass writes one target.
+  const glow = plan(postPasses(own), ['frame'], postKinds(base, 640, 640));
+  assert.ok(!glow.slot.has('o2') && !glow.slot.has('share') && !glow.slot.has('ambient'));
 });
 
 test('graph: temporal upscaling (sky taa) draws the main pass at its share and rebuilds the frame before glow and tone', async () => {
@@ -105,7 +110,7 @@ test('graph: temporal upscaling (sky taa) draws the main pass at its share and r
   assert.ok(!p.slot.has('t'));
   const passes = postPasses(own, true, false, true);
   assert.deepEqual(passes.find((x) => x.name === 'bright')!.reads, ['t']);
-  assert.deepEqual(passes.find((x) => x.name === 'tone')!.reads, ['t', 'u1', 'o2']);
+  assert.deepEqual(passes.find((x) => x.name === 'tone')!.reads, ['t', 'u1', 'o2', 'share']);
   // Alone: upscaling then tone.
   assert.deepEqual(plan(postPasses(own, false, false, true), ['frame'], postKinds(base, 640, 640, false, false, 1)).order, ['shadow', 'main', 'taa', 'tone']);
 });
@@ -135,4 +140,14 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
   // Temporal upscaling moves the samples by frame.count.zw (0 without it).
   assert.match(out, /o\.clip = vec4f\(o\.clip\.xy \+ frame\.count\.zw \* o\.clip\.w, o\.clip\.zw\);/);
   assert.throws(() => linearMain(main.replace('neutral(linear)', 'linear')), /no longer has/);
+  assert.doesNotMatch(out, /Lit/);
+  // With occlusion both ends also return the share of their light that is ambient (after fog), at location 1;
+  // the plain material's is of its constant term, before the gamma.
+  const ao = linearMain(main, true);
+  assert.match(ao, /front: bool\) -> Lit \{/);
+  assert.match(ao, /struct Lit \{ @location\(0\) light: vec4f, @location\(1\) ambient: vec4f \}/);
+  assert.match(ao, /let l = mix\(linear, pow\(frame\.sky\.rgb, vec3f\(2\.2\)\), fog\);\n  return Lit\(vec4f\(l, 1\.0\), vec4f\(dot\(ambient \* frame\.sky\.a \* \(1\.0 - fog\), Y\)/);
+  assert.match(ao, /let l = mix\(c, frame\.sky\.rgb, fog\);\n  return Lit\(vec4f\(pow\(l, vec3f\(2\.2\)\), 0\.0\), vec4f\(dot\(f\.color \* 0\.30 \* frame\.sky\.a/);
+  assert.doesNotMatch(ao, /-> @location\(0\) vec4f \{\n  let base/);
+  assert.throws(() => linearMain(main.replace('vec3f(0.30 + ', 'vec3f(0.25 + '), true), /no longer has/);
 });
