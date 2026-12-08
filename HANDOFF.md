@@ -12,13 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): 압축 텍스처, meshopt 읽기 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): 엔티티 열 저장을 재 봄 (넘겨받은 세션)
 
-- **PR #110(병합, 3b46163)**: `sky vram=1`. `src/vram.ts`(Node 전용)가 BC1/BC3·ETC2 RGB8/RGBA8과 밉맵(색은 선형 빛)을 만들어 `.bc`·`.etc2`로(노멀맵·4배수 아님·8비트 PNG 아님은 그대로). 렌더러·3D 보기·gltf의 해당 코드는 `/*vram*/ ... /*/vram*/` 표시(build `MARKED`)로 이 부분을 쓰는 게임에만 실린다: 3D Lite 118,108 → 118,157(쓰면 118,969). 예제·참조 그림 `depot3d@20`, `tests/vram.test.ts`. boulders3d 참조는 CI가 다시 그려도 바이트까지 같았다. macOS GPU는 BC 단계를 2까지 다르게 반올림(frames 허용 2).
-- **PR #112(병합, b498c8f)**: `EXT_/KHR_meshopt_compression` 읽기. `web/meshopt.ts`(의존성 0, 명세에서: 정점 v0·v1, 삼각형·인덱스, 필터 넷+COLOR)는 부분 `meshopt`로 그런 모델이 있는 게임에만(7,883바이트). 픽스처 `examples/rock.meshopt.glb`(npm `meshoptimizer@1.2.0`으로 `scripts/meshopt.ts`가 만듦, 의존성 아님). `src/lod.ts`도 읽는다.
-- **확인하지 않은 것**: 실제 GPU의 메모리·프레임 시간, 폰의 ETC2, meshopt 모델의 브라우저 실행, gltfpack 파일, 큰 모델 디코드 속도.
-- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps·cull·lod·vram), 움직이는 장면의 `taa` 잔상. **정할 것**: KTX2/Basis 읽기(borrow 43 나머지)의 트랜스코더. 공식 Basis 트랜스코더는 npm에 없다(`basis_universal` 패키지는 제3자의 CLI 포장). 후보: three.js가 싣는 공식 빌드를 `backends/`식으로 고정, 직접 TS로(ETC1S→ETC1/BC1부터), 또는 미룸.
-- **남은 것(Opus)**: ③ 엔티티 열 저장(borrow 12, `src/world.ts`: `pos`·`vel`·`box`를 Int32Array 열로, 스크립트가 받는 객체 모양은 지킴, `bench/CROWD.md` 기준으로 먼저 잰다). 코어라 Fable 몫으로 분류된 파일: 막히면 Fable 어드바이저.
+- **PR(이 세션)**: borrow 12를 먼저 쟀다. `kiln profile`로 보니 crowd 두 장면 모두 틱의 92~99%가 `move`였다. drift는 `src/sim.ts`의 두 고리가 `p[P[a]]`(목록에서 읽은 이름)로 값을 읽고 쓰는 것이 느렸다. 이름으로 풀어 쓰니 drift 4.7~5.1 → 2.4~3.4ms/틱(세 번씩), fall은 그대로(15.4~18.4, 잡음 안), 모든 해시 같음. `bench/CROWD.md` 다시 씀.
+- **열 저장(Int32Array)은 하지 않았다(보류)**: drift 고리를 열로 바꾸면 2.0ms로, 이름으로 풀어 쓴 객체 1.5ms보다 느렸다. fall에서 열이 줄일 수 있는 것(pos·vel·box·body 읽고 쓰기)의 상한은 13ms 중 0.6~1.2ms였다. 그것도 뜨거운 고리를 배열을 직접 읽게 고쳐야 얻는다. 객체 대신 배열을 보는 객체를 주면 `net.ts`·`solve.ts`의 복사(`{...d}`, `Object.assign`)가 빈 객체가 되고, 스크립트가 쓴 소수는 잘려 해시가 바뀐다. 근거와 수치는 `docs/BORROW.ko.md` 12. 잰 스크립트는 남기지 않았다(scratchpad).
+- **확인하지 않은 것**: 한가한 기계의 수치(4코어 클라우드, 부하 1~2), 브라우저에서의 효과.
+- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps·cull·lod·vram), 움직이는 장면의 `taa` 잔상. **정할 것**: KTX2/Basis 트랜스코더(borrow 43 나머지; 후보는 `docs/history/HANDOFF-2026-12.md` 맨 앞 절), borrow 12를 측정과 달리 그래도 열로 할지.
+- **남은 것(Opus)**: fall의 나머지인 충돌 질의(`blockers`·`gather`: 축마다 영역을 만들고 격자 칸을 Map으로 찾음). 그다음 `docs/BORROW.ko.md`의 다음 열린 행.
 
 ## 다음 일
 

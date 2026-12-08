@@ -882,7 +882,8 @@ export function step(w: World, script?: InputScript): void {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
     const p: Vals = w.get(id, 'pos')!, v: Vals = w.get(id, 'vel')!, b: Vals | undefined = w.get(id, 'box');
-    for (let a = 0; a < 3; a++) p[P[a]] = edge(p[P[a]] + part(v[P[a]]), v, P[a]);
+    // By name, not p[P[a]]: a key read from a list made this loop five times slower (bench/CROWD.md).
+    p.x = edge(p.x + part(v.x), v, 'x'); p.y = edge(p.y + part(v.y), v, 'y'); p.z = edge(p.z + part(v.z), v, 'z');
     if (b && !w.has(id, 'poly') && !w.has(id, 'round')) DRIFTS.push(p, b, v, w.get(id, 'pace')!);
     else if (b) SLID[slid++] = id;
   }
@@ -906,7 +907,7 @@ export function step(w: World, script?: InputScript): void {
     cur[0] = p.x; cur[1] = p.y; cur[2] = p.z;
     d[0] = part(v.x); d[1] = part(v.y); d[2] = part(v.z);
     if (!b) {
-      for (let a = 0; a < 3; a++) p[P[a]] = edge(cur[a] + d[a], v, P[a]);
+      p.x = edge(cur[0] + d[0], v, 'x'); p.y = edge(cur[1] + d[1], v, 'y'); p.z = edge(cur[2] + d[2], v, 'z');
       continue;
     }
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
