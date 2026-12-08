@@ -60,7 +60,8 @@ export async function measure(sceneFile: string): Promise<Alloc> {
   let world = open();
   for (let i = 0; i < WARMUP; i++) step(world, script);
   const idleBytesPerTick = median(() => { for (let i = 0; i < STRETCH; i++) step(world, script); });
-  const worlds = Array.from({ length: STRETCHES }, open);
+  // As many worlds as median may take tries: a stretch in which the collector ran reads below zero and is tried again.
+  const worlds = Array.from({ length: STRETCHES * 4 }, open);
   const bytesPerTick = median(() => { world = worlds.pop()!; for (let i = 0; i < STRETCH; i++) step(world, script); });
   return { scene: sceneFile.replace(/^.*[\\/]/, ''), bytesPerTick, idleBytesPerTick };
 }
