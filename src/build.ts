@@ -5,10 +5,13 @@ import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { lodOf } from './lod.ts';
+import { vramOf } from './vram.ts';
 import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** The files made from a model file (`sky lod`, `sky vram`), by their extension after the model's name: `play` serves them, `build` writes them. */
+export const SIDE: Record<string, (file: string) => Uint8Array> = { lod: lodOf, bc: (f) => vramOf(f, 'bc'), etc2: (f) => vramOf(f, 'etc2') };
 /** What a game folder may contribute to a build. Anything else (dotfiles, notes, keys) stays out of the published folder. */
 export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|txt)$/i;
 
@@ -101,6 +104,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   cluster  clustered lighting (web/cluster.ts): some scene's sky has lamps= above 0, or a script names 'lamps'
  *   cull  GPU culling (web/cull.ts): some scene's sky has cull= above 0, or a script names 'cull'
  *   lod   not a module: each model's levels of detail go with it as a `.lod` file (src/lod.ts): some scene's sky has lod= above 0, or a script names 'lod'
+ *   vram  not a module: each model's images go with it compressed, a `.bc` and an `.etc2` file (src/vram.ts): some scene's sky has vram= above 0, or a script names 'vram'
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
@@ -128,6 +132,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]lamps['"`]/.test(code) : /^\s+sky\b.*\slamps=0*[1-9]/m.test(code)) found.push('cluster');
   if (script ? /['"`]cull['"`]/.test(code) : /^\s+sky\b.*\scull=0*[1-9]/m.test(code)) found.push('cull');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
+  if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   return found;
 }
 
@@ -174,8 +179,9 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     if (/\.(gltf|glb)$/i.test(f)) for (const rel of sidecars(readFileSync(path)).files) if (rel.includes('/') && existsSync(join(gameDir, rel))) copy(rel);
   }
 
-  // With levels of detail (`sky lod`) every model goes with its `.lod` (src/lod.ts), made here: the player never simplifies.
-  if (parts.has('lod')) for (const f of written.filter((w) => /^game\/[^/]+\.(gltf|glb)$/i.test(w))) put(`${f}.lod`, Buffer.from(lodOf(join(gameDir, f.slice(5)))));
+  // With levels of detail (`sky lod`) every model goes with its `.lod` (src/lod.ts), and with compressed images (`sky vram`)
+  // with a `.bc` and an `.etc2` (src/vram.ts), made here: the player never simplifies or compresses.
+  for (const f of written.filter((w) => /^game\/[^/]+\.(gltf|glb)$/i.test(w))) for (const [ext, make] of Object.entries(SIDE)) if (parts.has(ext === 'lod' ? 'lod' : 'vram')) put(`${f}.${ext}`, Buffer.from(make(join(gameDir, f.slice(5)))));
 
   // A scene that names a physics backend ships it, and the engine's side of it.
   const backends = new Set(scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8'))).filter((n) => n in BACKEND_FILES));

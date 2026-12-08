@@ -24,7 +24,8 @@ export interface Material {
   cutoff: number;
   doubleSided: boolean;
 }
-export interface Image { mime: string; bytes: Uint8Array }
+/** `packed`: the image compressed for the GPU (`sky vram`, `addVram`), each mip level in its family's block format. */
+export interface Image { mime: string; bytes: Uint8Array; packed?: { family: string; alpha: boolean; w: number; h: number; levels: Uint8Array[] } }
 export type Wrap = 'repeat' | 'clamp-to-edge' | 'mirror-repeat';
 export interface Texture { image: number; wrapS: Wrap; wrapT: Wrap; smooth: boolean }
 /**
@@ -250,6 +251,19 @@ export function readLod(bytes: Uint8Array, model: Model): { error: number; parts
 export function addLevels(model: Model, bytes: Uint8Array): void {
   const list = readLod(bytes, model), full = model.parts.filter((p) => p.data.length), ends = [0, ...list.map((l) => Math.fround(l.error ** 2)), 1e30];
   if (list.length) model.parts = [full.map((p) => p.data), ...list.map((l) => l.parts)].flatMap((ds, k) => ds.map((data, i) => ({ data, material: full[i].material, band: [ends[k], ends[k + 1]] })));
+}
+
+/** A model's compressed images (`sky vram`), its `.bc` or `.etc2` file (written by src/vram.ts), put on its images; one left as it was stays. */
+export function addVram(model: Model, bytes: Uint8Array, family: string): void {
+  const b = bytes.slice().buffer, h = new Uint32Array(b, 0, b.byteLength >> 2);
+  if (h[0] !== 0x5845544b || h[1] !== model.images.length) return;
+  let at = 2, o = 0;
+  const heads = model.images.map(() => { const kind = h[at], n = h[at + 3], head = [kind, h[at + 1], h[at + 2], ...h.subarray(at + 4, at + 4 + n)]; at += 4 + n; return head; });
+  o = at * 4;
+  model.images.forEach((image, i) => {
+    const [kind, w, hh, ...sizes] = heads[i];
+    if (kind) image.packed = { family, alpha: kind === 2, w, h: hh, levels: sizes.map((n) => { const level = new Uint8Array(b, o, n); o += Math.ceil(n / 4) * 4; return level; }) };
+  });
 }
 
 /** Build the model from parsed JSON and the buffers and images it refers to, already loaded. */
