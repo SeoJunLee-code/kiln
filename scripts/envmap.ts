@@ -11,6 +11,8 @@
 // Values above 1 are kept as RGBM: the color divided by RANGE * alpha. `web/gpu.ts` reads the
 // rows by the same layout (`ROWS`).
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decodePng, encodePng } from '../src/png.ts';
 
 export const WIDTH = 128, RANGE = 8;
@@ -128,7 +130,7 @@ export const decode = (rgba: Uint8Array, x: number, y: number): number[] => {
   return [0, 1, 2].map((c) => (rgba[i + c] / 255) * m);
 };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [from, to] = process.argv.slice(2);
   if (!from || !to) { console.error('usage: node scripts/envmap.ts studio|IN.hdr OUT.png'); process.exit(1); }
   const src = from === 'studio' ? sample(studio, 512, 256) : readHdr(readFileSync(from));
