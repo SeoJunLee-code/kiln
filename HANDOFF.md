@@ -12,14 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): TAA 움직임 시험, macOS 프레임 수, 성질 U6·U12·U14 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): 성질 U1~U15 마침, nav·강체 반례 2개, frames 가끔 실패 (넘겨받은 세션)
 
-- **PR #100**(`claude/taa-live-frames`): `web/gpu.ts` `read(live)`(이력을 버리지 않고 다음 프레임 하나). `tests/taamotion.test.ts`: 상자가 지나가는 고정 시점, 움직이는 카메라에서 살아 있는 프레임을 같은 틱의 정착된 그림과 비교. 여기서 최대 15·44픽셀, 상자 움직임을 빼면 125, 카메라를 빼면 295.
-- **macOS `frames.test.ts` 4/5**: 원인 찾음. orrery는 틱 0에서 멈춰 있어 틱이 안 지난 16ms 프레임(쌓인 몫 2/3ms 미만, 실제 시간이 정함)은 바뀐 것이 없어 그리지 않는 게 맞다. 0.3ms로 맞춰 재현. 달리는 프레임을 17ms로.
-- **성질** `tests/props2.test.ts`: U12(쐐기·공이 밀기), U14(돌아 선 이동체가 닿아 멈춤, 2D `rot`), U6(옆으로 가는 경사 위의 몸). 셋 다 고치기 전 엔진에서 실패 확인. 표는 `docs/PROPS-2026-12-05.ko.md`.
-- **확인하지 않은 것**: TAA 수치는 실제 GPU에서 안 봄(CI macOS가 돌림). `frames.test.ts` "graphics settings follow a fake GPU clock"이 이 컨테이너에서 가끔 실패(단독 약 13번에 1번, 픽셀 표본 하나 밀림). 원인 안 봄.
+- **PR #101**(`claude/props-u1-u15`): 성질 U1, U2·U3, U4, U5, U7, U8·U9, U15(`tests/props2.test.ts`). U7이 반례 둘을 찾아 고침(해시 그대로): `src/nav.ts` 자기 칸 가운데가 상자에 막히면 한 축씩, `src/rigid.ts` `sweep` 강체 옆면에 틈보다 가깝게 붙으면 얇은 상자로 다시 투사. 표는 `docs/PROPS-2026-12-05.ko.md`(고친 것 5, 6).
+- **PR #102**(`claude/u14-quat-flake`): U14 3D `quat`(분리축 시험). `frames.test.ts` "graphics settings…" 가끔 실패의 원인: 첫 그림이 `spire.obj`·`gem.obj` 도착 전에 찍힘. `kiln.shot()`으로 기다림.
+- **확인하지 않은 것**: U14 3D에서 z로 가는 이동(원을 32각형으로 만남). `kilnbench --quick`의 `crowd-drift 500` `bytesPerTick`이 CI ubuntu에서 한 번 음수(GC, 표본 3개). 이번 변경과 무관해 다시 돌림, 고치지 않음.
 - **남은 것(사용자)**: 기준 PC에서 패스 시간(`bench/PROTOCOL.md`, `?quality=N`), 움직이는 것이 있는 장면에서 `taa` 잔상 눈으로 보기.
-- **남은 것(Opus)**: 성질 U1·U2~U5·U7~U9·U15(표의 "아직"), U14의 3D `quat`(be9efcf). "graphics settings" 가끔 실패의 원인.
+- **남은 것(Opus)**: `kilnbench` `bytesPerTick` 음수(측정을 0 아래로 자르거나 표본을 늘림). `props2.test.ts` B7의 `r.int(100, 160)`(인수 하나만 쓰임). 그다음은 "다음 일" 3.
 
 ## 다음 일
 

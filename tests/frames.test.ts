@@ -590,6 +590,9 @@ test('browser 3D (webgpu): graphics settings follow a fake GPU clock, and stay p
         if (view?.name !== 'webgpu') return { renderer: view?.name ?? '' };
         const canvas = document.getElementById('view3d'), steps = [], widths = [];
         const pic = async () => { kiln.draw(); return Array.from((await view.read()).rgba.filter((_, i) => i % 4 === 1 && i % 64 === 1)); };
+        // The meshes (spire.obj, gem.obj) arrive after the page opens: a first picture taken before
+        // them has their boxes where later ones have the meshes. shot() waits for every asset.
+        await kiln.shot();
         const first = await pic();
         view.stats.fake = ${fake};
         let last = first;
