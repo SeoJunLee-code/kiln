@@ -1,7 +1,8 @@
 /**
  * Take out of a JavaScript module what only a reader needs: comments, indentation,
- * blank lines, the runs of spaces that stripped types leave behind, and a space before
- * `,`, `)` or `;`. Line breaks
+ * blank lines, the runs of spaces that stripped types leave behind, and a space that
+ * has punctuation on one side (`x = f(a, b) => {`: `x=f(a,b)=>{`), except where taking it out
+ * would join two tokens into another (`a - -b`, `a + ++b`, a `/`, a `.` after a number). Line breaks
  * between statements stay (so semicolon insertion sees the same lines), and nothing
  * inside a string, a template literal or a regular expression is touched.
  *
@@ -15,6 +16,13 @@
 // After one of these words a `/` starts a regular expression, not a division.
 const BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'else', 'void', 'delete', 'throw', 'new', 'do', 'yield', 'await', 'instanceof']);
 const WORD = /[A-Za-z0-9_$]/;
+/**
+ * Whether the space between `a` (the last character written) and `b` (the next) can go: not
+ * between two word characters, never next to `/` (a comment, a regular expression) or `.` (a
+ * number, `...`), and not between two of `+` and `-`, `<` and `!`, `-` and `>`.
+ */
+const joins = (a: string, b: string): boolean =>
+  !(WORD.test(a) && WORD.test(b)) && !'/.'.includes(a) && !'/.'.includes(b) && !(a === b && '+-'.includes(a)) && a + b !== '<!' && a + b !== '->' && !/[\s\\#@]/.test(a + b);
 
 export function squeeze(code: string): string {
   const out: string[] = [];
@@ -44,6 +52,13 @@ export function squeeze(code: string): string {
       return BEFORE_REGEX.has(out.slice(k + 1, j + 1).join(''));
     }
     return c !== ')' && c !== ']';
+  };
+  /** Whether the space written last, before a `.`, can go. */
+  const dotJoins = (): boolean => {
+    let j = out.length - 2;
+    if (',([{:;=)]'.includes(out[j])) return true;
+    while (j >= 0 && WORD.test(out[j])) j--;
+    return j < out.length - 2 && !/[0-9]/.test(out[j + 1]);
   };
   /** Copy a quoted string starting at `i` as it is. */
   const quoted = (q: string): void => {
@@ -81,6 +96,9 @@ export function squeeze(code: string): string {
       continue;
     }
     if (c !== '`') marked = false;
+    // A space before this character that no token needs. Before a `.`: after a name (not a
+    // number: `1 .x`), a bracket, or what starts an expression (`[a, ...b]`), as a stripped `!` leaves it (`a! .b`).
+    if (last() === ' ' && out.length > 1 && (joins(out[out.length - 2], c) || c === '.' && dotJoins())) out.pop();
     if (c === "'" || c === '"') { quoted(c); continue; }
     if (c === '`') { out.push(c); i++; template(marked); marked = false; continue; }
     if (c === '/' && regexHere()) {
@@ -102,7 +120,7 @@ export function squeeze(code: string): string {
         braces[braces.length - 1]--;
       }
     }
-    // A stripped type leaves a space before what followed it (`a , b`, `f(x )`, `let n ;`): no token needs it.
+    // A stripped type leaves a space before what followed it (`a , b`, `f(x )`, `let n ;`): no token needs it, even after a `.` or `/`.
     if ((c === ',' || c === ')' || c === ';') && last() === ' ') out.pop();
     out.push(c);
     i++;

@@ -1,5 +1,7 @@
 # Kiln 인수인계: 지난 기록 (2026-12-01 ~)
 
+2026-12-08, GPU culling 세션이: 요약 절 "clustered lighting (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
 2026-12-08, clustered lighting 세션이: 요약 절 "cascaded sun shadows (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-08, cascades 세션이: 요약 절 "B7 범위를 바로잡자 강체 반례 24개 (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
@@ -41,6 +43,13 @@
 2026-12-07, 차세대 명세 세션이: 요약 절 "성질 시험과 불변식"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-05, 성질 시험 세션이: 요약 절 "V에 든 공이 멈춘다"를 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
+## 2026-12-08 클라우드 세션 요약(Opus): clustered lighting (넘겨받은 세션)
+
+- **PR #107**: `sky lamps=N`(1~1,024). 시야를 16×9×24 칸(눈에서 거리 조각, 안개 거리까지)으로 나누고 CPU가 램프마다 닿는 칸에 넣고, 주 셰이더는 픽셀 칸의 램프만 더한다(WebGPU만). 칸 채우기와 셰이더 패치는 새 부분 `cluster`(`web/cluster.ts`, 4,886바이트, 하늘이 요청할 때만). post와 함께 켜면 post가 `desc.code`로 파이프라인을 다시 만든다. 참조 그림 `lanterns3d`(램프 119개, 없으면 가까운 32개만). 28개 램프에서 기존 균일 버퍼 경로와 픽셀까지 같음을 확인. 같은 PR에서 `build`가 셰이더 들여쓰기를 뺀다(`src/squeeze.ts`, 템플릿 앞 주석 `shader`): 3D Lite 132,502 → 132,388(gzip 47,247/47,300). `sky lamps` 필드 때문에 2D(입자) 86,204 → 예산 86,300, Standard 예산 4,640,000. post의 jitter가 sky[6..7]을 덮으므로 lamps는 sky[9].
+- **확인하지 않은 것**: 실제 GPU, 램프 수백 개에서 CPU 칸 채우기 시간(프레임마다), 균일 경로를 MAX_LAMPS=128로 올린 실험에서 앞쪽 램프 7개가 빠지던 현상(배포 코드 아님, 소프트웨어 렌더러 한계로 추정, 원인 미확인).
+- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps 포함), 움직이는 장면의 `taa` 잔상 눈으로 보기.
+- **남은 것(Opus)**: `ROADMAP.md` "Standard GPU" 다음 단계 GPU culling with `drawIndirect`(borrow 38).
 
 ## 2026-12-08 클라우드 세션 요약(Opus): cascaded sun shadows (넘겨받은 세션)
 

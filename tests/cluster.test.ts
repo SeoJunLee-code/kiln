@@ -70,7 +70,7 @@ async function shaders(): Promise<{ main: string; depth: string }[]> {
   const { squeeze } = await import('../src/squeeze.ts');
   const gpu = readFileSync(new URL('../web/gpu.ts', import.meta.url), 'utf8');
   return [gpu, squeeze(gpu)].map((text) => {
-    const get = (name: string): string => new RegExp(`const ${name} = (?:/\\*shader\\*/ )?\`([^\`]*)\`;`).exec(text)![1];
+    const get = (name: string): string => new RegExp(`const ${name} ?= ?(?:/\\*shader\\*/ )?\`([^\`]*)\`;`).exec(text)![1];
     const frame = get('FRAME').replace('${MAX_LAMPS}', '32');
     return { main: get('MAIN').replace('${FRAME}', frame), depth: get('DEPTH').replace('${FRAME}', frame) };
   });

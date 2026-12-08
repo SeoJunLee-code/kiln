@@ -181,6 +181,8 @@ export interface Renderer3 {
   cascades?(part: typeof import('./cascade.ts')): void;
   /** Clustered lighting (`sky lamps`, the part web/cluster.ts): from then on the lamps are put in cells of the view and a pixel adds those of its cell; a frame whose sky[9] is above 0 lights with that many (at most 1024), nearest what the camera looks at, otherwise with as many as before. Only WebGPU has it. */
   clusters?(part: typeof import('./cluster.ts')): void;
+  /** GPU culling (`sky cull`, the part web/cull.ts): from then on every box's instance is sent when the boxes change, and a compute pass picks those the camera and the sun's maps take each frame, drawn by indirect draws. Not while temporal upscaling is on. Only WebGPU has it. */
+  cull?(part: typeof import('./cull.ts')): void;
   /** True while a picture that stands would still change if drawn again (temporal upscaling settling after the camera stops). */
   more?(): boolean | undefined;
   /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. `live`: drawn as the next frame, not as a picture that settles (see makeRendererGpu). */

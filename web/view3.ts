@@ -53,7 +53,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const meshAsked = new Set<string>();
   // The parts the sky has asked for (`use`), by the renderer's method that takes each.
   const asked = new Set<string>();
-  const use = (on: unknown, k: 'bloom' | 'cascades' | 'clusters', get: () => Promise<any>): void => {
+  const use = (on: unknown, k: 'bloom' | 'cascades' | 'clusters' | 'cull', get: () => Promise<any>): void => {
     if (on && renderer[k] && !asked.has(k)) {
       asked.add(k);
       loading.push(part(get()).then((m) => { if (m) renderer[k]!(m); drawn = []; }));
@@ -249,10 +249,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
     }
     // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
-    // upscaling), the sun's cascades, clustered lamps.
+    // upscaling), the sun's cascades, clustered lamps, culling on the GPU.
     use(sky?.bloom || sky?.ao || sky?.taa, 'bloom', () => import('./post.ts'));
     use((sky?.cascades as number) > 1, 'cascades', () => import('./cascade.ts'));
     use(sky?.lamps, 'clusters', () => import('./cluster.ts'));
+    use(sky?.cull, 'cull', () => import('./cull.ts'));
     // The eye's turn and offset go from tick to tick as things do. More than a quarter turn in
     // a tick, or the eye on another entity, is a cut. (A script may have added the eye without the newer fields.)
     NOW[0] = u(e.turn) || 0; NOW[1] = u(e.x); NOW[2] = u(e.y); NOW[3] = u(e.z); NOW[4] = eyeId;

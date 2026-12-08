@@ -420,6 +420,8 @@ export function makePost(device: any, desc: any, code: string, format: string, f
       stirred = stir;
       stir = false;
     },
+    /** Temporal upscaling is on: the instances are numbered as the CPU built them (the priors follow them), so GPU culling (web/cull.ts) waits. */
+    get taa(): boolean { return !!taa; },
     /** Some box moved at the last build of the instances (or they were never built for this): build them again. */
     get stirred(): boolean { return !!taa && stirred; },
     /** Into the main pass: the priors. */
