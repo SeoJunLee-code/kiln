@@ -91,12 +91,13 @@ const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
 const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
-// buffer views (`meshopt`) in the glTF reader. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt)\*\/([^]*?)\/\*\/\1\*\//g;
+// buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
+// the step. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -122,6 +123,9 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   cull  GPU culling (web/cull.ts): some scene's sky has cull= above 0, or a script names 'cull'
  *   lod   not a module: each model's levels of detail go with it as a `.lod` file (src/lod.ts): some scene's sky has lod= above 0, or a script names 'lod'
  *   vram  not a module: each model's images go with it compressed, a `.bc` and an `.etc2` file (src/vram.ts): some scene's sky has vram= above 0, or a script names 'vram'
+ *   crowd  not a module: the step's faster ways through many moving solids and many events (src/sim.ts, marked; without
+ *         them a tick ends the same, only slower): some scene has more than 16 entities that are solid and have vel,
+ *         or more than 16 timers, whens and tallies together, or a script names 'crowd'
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
@@ -131,6 +135,13 @@ const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d'
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['particles', 'particles'], ['rules', 'timer|when'], ['round', 'round|poly']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
+
+/** More than 16 entities in a scene that are solid and move, or more than 16 timers, whens and tallies: see `crowd` above. */
+function crowded(scene: string): boolean {
+  let moving = 0;
+  for (const block of scene.split(/^(?=\S)/m)) if (/^\s+solid(\s|$)/m.test(block) && /^\s+vel(\s|$)/m.test(block)) moving++;
+  return moving > 16 || (scene.match(/^\s+(timer|when|tally)(\s|$)/gm)?.length ?? 0) > 16;
+}
 
 /**
  * The parts a scene or script names. A script is read without its comments (a name in a
@@ -150,6 +161,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]cull['"`]/.test(code) : /^\s+sky\b.*\scull=0*[1-9]/m.test(code)) found.push('cull');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
+  if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   return found;
 }
 
