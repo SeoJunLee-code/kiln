@@ -64,7 +64,7 @@ export function parseImages(text: string): Evidence['images'] {
 
 // KilnBench JSON (bench/kilnbench.ts): its counts only. Times belong to one machine and are not evidence.
 export function parseBench(text: string): { bench: Evidence['bench']; build: Evidence['build'] } {
-  let r: { kilnbench: string; quick: boolean; scenes: { scene: string; counts: Record<string, number | string> }[] };
+  let r: { kilnbench: string; quick: boolean; scenes: { scene: string; case?: string; counts: Record<string, number | string> }[] };
   try { r = JSON.parse(text); } catch { return { bench: null, build: null }; }
   if (!r || !Array.isArray(r.scenes)) return { bench: null, build: null };
   const counts: Record<string, number | string> = {};
@@ -74,7 +74,8 @@ export function parseBench(text: string): { bench: Evidence['bench']; build: Evi
     for (const [k, v] of Object.entries(s.counts ?? {})) {
       if (s.scene === 'build-bytes' && typeof v === 'number') bytes[k] = v;
       else if (s.scene === 'build-bytes' && k.endsWith('.manifest') && typeof v === 'string') manifest[k.slice(0, -9)] = v;
-      else counts[`${s.scene}.${k}`] = v;
+      // v0.2 runs one scene at several sizes or settings: each is its own case.
+      else counts[`${s.scene}${s.case ? `@${s.case}` : ''}.${k}`] = v;
     }
   }
   return {

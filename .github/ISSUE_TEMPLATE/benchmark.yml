@@ -1,6 +1,6 @@
 name: Benchmark result
 description: A KilnBench result from your machine, so it can be reproduced and compared.
-title: "KilnBench v0.1: "
+title: "KilnBench v0.2: "
 labels: [kilnbench]
 body:
   - type: markdown
@@ -55,4 +55,6 @@ body:
         - label: "`pace.afterMs` is within 10% of `pace.beforeMs`"
           required: true
         - label: "`quick` is false"
+          required: true
+        - label: "`problems` is empty"
           required: true

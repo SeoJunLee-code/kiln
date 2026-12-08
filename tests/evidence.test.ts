@@ -95,6 +95,9 @@ test('scripts/evidence.ts writes a record from real check output, and kiln evide
     assert.deepEqual(problems(rec), []);
     assert.ok(Object.keys(rec.hashes.scenes).length >= 3);
     assert.ok(rec.build.bytes['lite2d.bytes'] > 0);
+    // KilnBench v0.2 cases keep apart: one scene at three sizes, the grid off and on.
+    assert.equal(rec.bench.counts['solids@grid off.hash'], rec.bench.counts['solids@grid on.hash']);
+    assert.equal(Object.keys(rec.bench.counts).filter((k) => /^crowd-fall@\d+\.hash$/.test(k)).length, 3);
     assert.match(rec.build.manifest.lite2d, /^[0-9a-f]{64}$/);
     const same = node(['scripts/evidence.ts', '--same', a, a]);
     assert.equal(same.status, 0, same.stdout);
