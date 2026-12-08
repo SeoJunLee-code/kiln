@@ -190,7 +190,7 @@ const out = new Float64Array(13), scratch = new Float64Array(13), scratchFx = ne
 const orderOf = (link: Link): number[] => link.order ??= [...link.kinds.keys()];
 const tiedOf = (link: Link): number[] => link.tied ??= [...link.joints.keys()];
 // What is handed to the backend each tick is written into these: it reads them at once and keeps nothing.
-const HALF = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC = [0, 0, 0], SPOT = [0, 0, 0], TURN = [0, 0, 0, 1];
+const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC = [0, 0, 0], SPOT = [0, 0, 0], TURN = [0, 0, 0, 1];
 
 /**
  * Bring the backend's bodies in line with the scene's entities: called by `step` before the
@@ -297,6 +297,26 @@ function spot(world: Link['world'], id: number, c: Comp): number[] | undefined {
 const SKIN = ONE >> 7;
 /** How much thinner, in units, a mover's box is cast across its way: half the gap. */
 const LEEWAY = 1 / 256;
+/** How near, in units, a mover's straight path may pass a rigid body before the backend has them touch. */
+const REACH = 1 / 64;
+
+/**
+ * Whether body `key` is beside the mover (centre `at`, half sizes `half`) rather than ahead of it
+ * along axis `a`: level with it along `a` (sharing more than `LEEWAY`) and against one of its sides
+ * (sharing less than the gap across some other axis). Boxes as the scene gives them, unturned.
+ */
+function beside(w: World, key: number, a: number, at: number[], half: number[]): boolean {
+  const b = w.get(key, 'box');
+  if (!b) return false;
+  (w.link as Link).world.read(key, out);
+  let side = false;
+  for (let k = 0; k < 3; k++) {
+    const its = num(b, k === 0 ? 'w' : k === 1 ? 'h' : 'd') / 2;
+    const shared = Math.min(at[k] + half[k], out[k] + its) - Math.max(at[k] - half[k], out[k] - its);
+    if (k === a) { if (shared <= LEEWAY) return false; } else if (shared < SKIN / ONE) side = true;
+  }
+  return side;
+}
 
 /**
  * A mover's box (corner `cur`, `size`) wants to go `want` along axis `a`, all in fixed-point;
@@ -310,10 +330,12 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
   let hit = world.cast(half, from, dir, (want * sign) / ONE);
-  // Touching at once, within the gap: the body may be beside the box rather than ahead (the mover
-  // stood pressed to it, then went along it). Asked again a hair thinner across its way, a body
-  // beside it is not met, and the mover slides along it.
-  if (hit && hit.dist < SKIN / 2 / ONE) {
+  // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
+  // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
+  // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
+  // it some way along. Asked again a hair thinner across its way, a body beside it is not met, and
+  // the mover slides along it.
+  if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
     const thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
     hit = world.cast(thin, from, dir, (want * sign) / ONE);
@@ -373,7 +395,10 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
-        put = !!world.cast(half, VEC, DIR, len);
+        // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
+        // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
+        WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
+        put = !!world.cast(WIDE, VEC, DIR, len);
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);

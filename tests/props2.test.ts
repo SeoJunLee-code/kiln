@@ -60,7 +60,7 @@ test('property (B7): a hero that walks and jumps at a rigid crate against a wall
       + ent('floor', ['pos -3 0 -8', 'box 6 1 10', 'solid']) + ent('wall', ['pos -3 -3 -9', 'box 6 4 1', 'solid'])
       + ent('crate', [`pos ${x} ${-s} ${crateZ}`, `box ${s} ${s} ${s}`, `rigid density=${den}`]);
     // Walk it to the wall, let go, then forward and jump in the same tick (as the audit did), or a few ticks apart.
-    const go = r.int(100, 160), back = go + r.int(10, 30), j = back + r.pick([0, 0, 2, 6]);
+    const go = 100 + r.int(61), back = go + 10 + r.int(21), j = back + r.pick([0, 0, 2, 6]);
     const input = `0 up down\n${go} up up\n${back} up down\n${j} a down\n${j + 5} a up\n`;
     const crate = (w: World): number => w.ids.get('crate')!;
     return run(scene, input, j + 60, (w) => {
