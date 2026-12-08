@@ -2,7 +2,7 @@
 // adds drawing and keyboard input. Floats appear here for drawing, never in the simulation.
 import type { Sounds } from './audio.ts';
 import type { View3 } from './view3.ts';
-import { makeApi } from '../src/api.ts';
+import { useScript } from '../src/api.ts';
 import { evalTick, parseExpects } from '../src/expect.ts';
 import type { Expect } from '../src/expect.ts';
 import { ONE } from '../src/fx.ts';
@@ -112,10 +112,11 @@ try {
   const replay: string | null = cfg.input ? await (await fetch('input')).text() : null;
   // A reload (`play`) imports them again from another base.
   const scripts = async (text: string, base: URL): Promise<Mods> => {
-    const mods: Mods = { pre: [], post: [] }, api = makeApi(mods);
+    const mods: Mods = { pre: [], post: [] };
     for (const m of text.matchAll(/^use\s+(\S+)\s*$/gm)) {
       // A built folder holds scripts as .js.
-      (await import(new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href)).default(api);
+      const why = useScript(await import(new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href), mods);
+      if (why) throw new Error(`E K134 script '${m[1]}': ${why}`);
     }
     return mods;
   };

@@ -59,6 +59,8 @@ const HELP = `kiln <command> [scene] [options]
                          to the game's files runs the input so far again on the new code, goes on
                          at the same tick and says the first tick that differs
                          (--before OLD.kiln|GITREV: the game as it was beside the game as it is)
+  migrate FILE           a scene written in an older grammar (kiln N) in the current one
+                         (printed; --write replaces the file)
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
@@ -154,6 +156,20 @@ if (cmd === 'mcp') {
   const bad = recs.flatMap((r, i) => (r.error ? [r.error] : problems(r).map((p) => `${rest[i]}: ${p}`)));
   if (bad.length) { console.log(`E K901 ${bad.join('; ')}`); process.exit(2); }
   console.log(diff(recs[0], recs[1]).join('\n'));
+} else if (cmd === 'migrate' && rest[0] && !rest[0].startsWith('--')) {
+  // A scene in an older grammar, rewritten in the current one (SCENE_STEPS in src/scene.ts). Prints it; --write replaces the file.
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const { KILN, migrate } = await import('./scene.ts');
+  let text: string;
+  try { text = readFileSync(rest[0], 'utf8'); } catch { console.log(`E K001 cannot read '${rest[0]}'`); process.exit(2); }
+  const m = migrate(text);
+  if (m.bad) { console.log(`E K112 ${rest[0]}:${m.bad.line} ${m.bad.msg}`); process.exit(2); }
+  // Without --write the output is the scene itself (the steps as comments), to redirect to a file.
+  if (!rest.includes('--write')) process.stdout.write(m.text + m.steps.map((s) => `# ${s}\n`).join(''));
+  else {
+    writeFileSync(rest[0], m.text);
+    console.log(`ok migrate from=kiln ${m.from} to=kiln ${KILN} steps=${m.steps.length} wrote=${rest[0]}`);
+  }
 } else if (cmd === 'look' && rest[0] && !rest[0].startsWith('--')) {
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
   const size = /^(\d+)x(\d+)$/.exec(flag('--size') ?? '960x600');

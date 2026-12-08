@@ -28,6 +28,83 @@ export interface Scene {
   prefabs?: Map<string, { tok: string[]; line: number }[]>; took?: [id: number, prefab: string, line: number][];
 }
 
+// Versions of the scene grammar: `kiln N` on a scene's first line (the script API's is in
+// api.ts). Without one a scene is read as the current version. An older one is brought up to
+// the current form by SCENE_STEPS, one version at a time, so a game written against an old
+// engine still runs, and reaches the same state hash as the same game written today. The
+// player reads scenes with this too, so it is kept small (tests/edition.test.ts holds the
+// bytes a built game sends).
+
+/** The scene grammar this engine writes and reads without a step. */
+export const KILN = 1;
+
+/**
+ * A step from scene grammar `from` to `from + 1`. It rewrites the text and must keep every
+ * line where it was (no lines added or removed), so a diagnostic about the upgraded text
+ * names the line the author wrote. It must not touch `use` lines: scripts are found by them.
+ */
+export interface SceneStep { from: number; what: string; up: (text: string) => string }
+/** In order, oldest first; the oldest version the engine reads is the first step's `from`, or KILN. */
+export const SCENE_STEPS: SceneStep[] = [];
+
+/**
+ * Where a scene's `kiln` line is in its lines split with their ends (`text.split(/(\r?\n)/)`:
+ * line N at 2(N-1)), or -1. Only the first line that is not blank or a comment may be one.
+ */
+export const headOf = (lines: string[]): number => {
+  const i = lines.findIndex((l, i) => !(i & 1) && !/^\s*(#.*)?$/.test(l));
+  return /^\s*kiln\b/.test(lines[i] ?? '') ? i : -1;
+};
+
+export interface Upgraded {
+  text: string;
+  /** the version the text was written in */
+  from: number;
+  /** why the text cannot be read, and the line that says so */
+  bad?: { line: number; msg: string };
+}
+
+/** Why a version cannot be had, or ''. `what` is kiln or api. */
+export const range = (what: string, v: number, oldest: number, now: number): string =>
+  !Number.isInteger(v) ? `expected '${what} N', N a whole number` : v > now || v < oldest ? `${what} ${v}: this engine reads ${what} ${oldest} to ${now}${v > now ? '; update kiln' : ''}` : '';
+
+/**
+ * A scene's text in the current grammar. The `kiln` line is blanked (an empty line stays) so
+ * the parser never sees it and line numbers stay true. The steps run from the one for the
+ * scene's version on: tests/version.test.ts holds that they follow on, one version each.
+ */
+export function upgrade(text: string, steps: SceneStep[] = SCENE_STEPS, now = KILN): Upgraded {
+  const lines = text.split(/(\r?\n)/), i = headOf(lines);
+  if (i < 0) return { text, from: now };
+  const raw = /^\s*kiln\s+(\d+)\s*$/.exec(lines[i])?.[1];
+  lines[i] = '';
+  let out = lines.join('');
+  const from = raw ? +raw : NaN, far = range('kiln', from, steps[0]?.from ?? now, now);
+  if (far) return { text: out, from, bad: { line: i / 2 + 1, msg: far } };
+  for (const s of steps) {
+    if (s.from < from) continue;
+    const next = s.up(out);
+    /*play*/ if (next.split('\n').length !== out.split('\n').length) throw new Error(`kiln ${s.from} -> ${s.from + 1}: a step must keep every line where it was`); /*/play*/
+    out = next;
+  }
+  return { text: out, from };
+}
+
+/*play*/
+/**
+ * What `kiln migrate` writes: the current grammar, with its `kiln` line, and what each step
+ * changed. Not in a built game.
+ */
+export function migrate(text: string, steps: SceneStep[] = SCENE_STEPS, now = KILN): Upgraded & { steps: string[] } {
+  const u = upgrade(text, steps, now), i = headOf(text.split(/(\r?\n)/));
+  const did = u.bad ? [] : steps.filter((s) => s.from >= u.from).map((s) => `kiln ${s.from} -> ${s.from + 1}: ${s.what}`);
+  if (u.bad || i < 0) return { ...u, text: u.bad ? u.text : `kiln ${now}\n${text}`, steps: did };
+  const lines = u.text.split(/(\r?\n)/);
+  lines[i] = `kiln ${now}`;
+  return { ...u, text: lines.join(''), steps: did };
+}
+/*/play*/
+
 const painted = new Map<string, Map<string, [color: string, image: string]>>();
 /** A tiles paint table, read once per text: character -> its color or its image file. */
 export function paintOf(paint: string): Map<string, [color: string, image: string]> {
@@ -78,6 +155,10 @@ export function parseScene(text: string, file = 'scene'): Scene {
     const k = `${code}:${line}:${msg}`;
     if (!told.has(k)) { told.add(k); diags.push({ code, file, line, msg, hint }); }
   };
+  // An older grammar is read through the steps that bring it to the current one (SCENE_STEPS above).
+  const up = upgrade(text);
+  if (up.bad) err('K112', up.bad.line, up.bad.msg);
+  text = up.text;
   let cur = -1;
   // Prefabs: named component lists, instantiated by a tile map's `spawn` table or an entity's `like`.
   const prefabs = new Map<string, { tok: string[]; line: number }[]>();
@@ -154,7 +235,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
         expects.push({ line, text: tok.slice(1).join(' ') });
       } else {
         err('K108', line, `unknown directive '${tok[0]}'`,
-          registry.has(tok[0]) ? 'components must be indented under an entity' : suggest(tok[0], ['entity', 'prefab', 'world', 'expect', 'use', 'state']));
+          registry.has(tok[0]) ? 'components must be indented under an entity' : tok[0] === 'kiln' ? `'kiln N' must be the first line that is not blank or a comment` : suggest(tok[0], ['entity', 'prefab', 'world', 'expect', 'use', 'state', 'kiln']));
       }
       return;
     }

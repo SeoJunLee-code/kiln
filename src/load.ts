@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { makeApi } from './api.ts';
+import { useScript } from './api.ts';
 import type { Mods } from './run.ts';
 import { KilnFail } from './scene.ts';
 import type { Diag } from './scene.ts';
@@ -11,11 +11,13 @@ export type { Kiln } from './api.ts';
 // Anything that would make two runs of the same scene differ.
 const NONDET = /\bMath\.random\b|\bDate\b|\bperformance\b|\bsetTimeout\b|\bsetInterval\b|\bprocess\b|\bfetch\b/;
 
+/** The line of a script's `export const api`, for a diagnostic about it (1 when there is none). */
+const apiLine = (src: string): number => src.split(/\r?\n/).findIndex((l) => /\bexport\s+const\s+api\b/.test(l)) + 1 || 1;
+
 /** Import every script named by a scene's `use` lines and collect what they register. */
 export async function loadMods(sceneText: string, sceneFile: string): Promise<Mods> {
   const mods: Mods = { pre: [], post: [] };
   const diags: Diag[] = [];
-  const api = makeApi(mods);
   const lines = sceneText.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const m = /^use\s+(\S+)\s*$/.exec(lines[i]);
@@ -35,7 +37,10 @@ export async function loadMods(sceneText: string, sceneFile: string): Promise<Mo
     try {
       const mod = await import(pathToFileURL(path).href);
       if (typeof mod.default !== 'function') err('K123', `script '${m[1]}' has no default export function`, 'export default (k) => { k.system((w) => { ... }) }');
-      else mod.default(api);
+      else {
+        const why = useScript(mod, mods);
+        if (why) err('K134', `script '${m[1]}': ${why}`, undefined, m[1], apiLine(src));
+      }
     } catch (e) {
       err('K122', `script '${m[1]}' failed to load: ${(e as Error).message.split('\n')[0]}`);
     }
