@@ -79,13 +79,22 @@ Open an issue with the **Benchmark result** form and paste the JSON. Say what No
 
 ## First result
 
-The first full run, on 2026-12-04, in a cloud container (Intel Xeon at 2.10 GHz, 4 cores, 16 GB, Linux, Node 24.22.3) at this version's commit with its changes not yet committed, so by rule 1 it is a trial and not a published result. It is here to show what a result looks like and roughly how long each scene takes.
+The first full v0.2 run, on 2026-12-08, in a cloud container (Intel Xeon at 2.30 GHz, 4 cores, 16 GB, Linux, Node 24.22.3), five runs, with the Rapier backend. The branch was committed while it ran, so its `commit` names the code it measured, but the commit was not yet on `main`: by rule 1 it is a trial, here to show what a result looks like. Times are medians, with P95 and spread after them.
 
-| Scene | Counts | Times (median; the three runs) |
-|---|---|---|
-| `crowd-drift` | hash `d477a445` after 420 ticks | 6.59 ms per tick (8.43, 4.44, 6.59); 13 bytes allocated per tick |
-| `crowd-fall` | hash `ea73b5de` after 420 ticks | 17.83 ms per tick (14.88, 20.57, 17.83); 13 bytes allocated per tick |
-| `solve-examples` | 34 of 34 won, 20,859 states in all | 3.96 s for all (4.36, 3.92, 3.96) |
-| `build-bytes` | 2D Lite 79,325 (gzip 27,771); 3D Lite 118,279 (gzip 41,940); Standard 4,573,530 (gzip 1,721,142) | |
+| Label | Case | Counts | Cold | Warm |
+|---|---|---|---|---|
+| B1 | `tiny` | hash `a367bde3` after 900 ticks | 44.1 ms (P95 52.6, spread 20.4) | 0.25 ms (0.30, 0.13) |
+| B2 | `crowd-drift` 10,000 | hash `a25be730` | 0.91 ms per tick (1.13, 0.58) | 0.53 (1.00, 0.53) |
+| B2 | `crowd-drift` 30,000 | hash `c3b5342a` | 1.77 (2.94, 1.27) | 2.20 (2.80, 1.39) |
+| B2 | `crowd-drift` 100,000 | hash `d477a445` | 5.16 (7.57, 3.26) | 4.96 (5.23, 0.97) |
+| B2 | `crowd-fall` 10,000 | hash `85e43b22` | 2.20 (2.49, 0.62) | 2.00 (2.15, 0.80) |
+| B2 | `crowd-fall` 30,000 | hash `6ddc636b` | 3.88 (4.37, 0.69) | 3.67 (4.17, 0.64) |
+| B2 | `crowd-fall` 100,000 | hash `ea73b5de` | 12.2 (15.5, 4.7) | 14.6 (16.2, 4.7) |
+| B2 | `solids` grid on | hash `7b03bc97` | 0.30 (0.38, 0.10) | 0.11 (0.16, 0.07) |
+| B2 | `solids` grid off | hash `7b03bc97` | 28.4 (30.3, 2.7) | 27.5 (27.7, 0.4) |
+| B5 | `build-bytes` | 2D Lite 80,793 (gzip 28,237); 3D Lite 121,249 (gzip 42,998); Standard 4,591,800 (gzip 1,726,793) | 271 ms (306, 67) | 227 ms (280, 63) |
+| B6 | `solve-examples` | 35 of 35 won, 20,904 states in all | 3.07 s (3.14, 0.25) | 2.35 s (2.43, 0.24) |
 
-The pace loop took 100 ms before the scenes and 100 ms after, so rule 5 holds. The crowd runs spread by a factor of almost two on this shared machine: two results from it differ meaningfully only beyond that.
+The 100,000-entity hashes are those of v0.1's first result: the scenes did not change, only how they are run. Every tick allocated 13 bytes. The pace loop took 91 ms before and 92 ms after, so rule 5 holds.
+
+What it shows: the grid of the solid index makes the `solids` tick about 250 times faster (27.5 ms against 0.11) and ends in the same state. Cold differs from warm most where the work is small (B1: loading and compiling the engine is nearly all of it) and least in the large crowds. On this shared machine the spread of a crowd case is often a third of its median or more: two results from it differ meaningfully only beyond that, which is why rule 7 asks for several runs and the reading rule compares medians against spreads.
