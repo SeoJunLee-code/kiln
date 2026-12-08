@@ -13,7 +13,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['diamond3d', 'gallery3d', 'glow3d', 'lamps3d', 'mill3d', 'nook3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'mill3d', 'nook3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -191,11 +191,13 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-08 (the environment map as the backdrop, the part `env`): the hook that loads it, 145
 // bytes in every 3D build: 130,851 (gzip 46,645).
 // 2026-12-08 (ambient occlusion, `sky ao`, in the part `post`): 130,875 (gzip 46,651); 2D with particles 86,138.
-const BUDGET = { lite2d: 86_200, lite3d: 130_900, standard: 4_630_000 };
+// 2026-12-08 (temporal upscaling, `sky taa`, in the part `post`): the hook (canvas share, the jitter's frame, the
+// frames a picture takes, settling after the camera stops) and the field: 131,034 (gzip 46,707).
+const BUDGET = { lite2d: 86_200, lite3d: 131_100, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 29_050, lite3d: 46_700 };
+const GZIP = { lite2d: 29_050, lite3d: 46_800 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
@@ -333,6 +335,9 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // So is the occlusion (`sky ao=`), in the same part.
   const shade = built(game(['nook3d.kiln']), 'nook3d.kiln');
   assert.deepEqual([shade.parts, shade.web], [['3d', 'post'], ['gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'post.js', 'view3.js']]);
+  // And temporal upscaling (`sky taa=`).
+  const fence = built(game(['fence3d.kiln']), 'fence3d.kiln');
+  assert.deepEqual([fence.parts, fence.web], [['3d', 'post'], ['gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'post.js', 'view3.js']]);
   // The environment map's backdrop (`sky env=`) is the part `env`.
   const studio = built(game(['gallery3d.kiln', 'studio.env.png', 'crate.glb']), 'gallery3d.kiln');
   assert.ok(studio.parts.includes('env') && studio.web.includes('sky.js') && !solid.web.includes('sky.js') && !glow.web.includes('sky.js'));
