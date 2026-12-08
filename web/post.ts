@@ -19,8 +19,9 @@
 //   `taa`, times the graphics step's own share), its samples moved a different part of a texel
 //   each frame (a Halton sequence of 8); `taa` rebuilds the whole frame in a texture the part
 //   keeps from frame to frame: it takes the frame before from where the nearest surface round
-//   each pixel was (the camera's motion, from depth: things that move themselves are not
-//   followed), keeps it inside the spread of this frame's samples round the pixel (so what moved
+//   each pixel was (the main pass writes, beside the light, how far each surface moved on screen,
+//   from its instance's matrix of the frame before and the camera's; where nothing was drawn, the
+//   camera's motion from depth; a model's own animation is not followed), keeps it inside the spread of this frame's samples round the pixel (so what moved
 //   leaves little trail) and blends in this frame's samples by how near they fall (after Karis,
 //   "High Quality Temporal Supersampling", SIGGRAPH 2014, in light squashed by 1 / (1 + brightest
 //   channel) so a lone bright sample does not flicker). Glow and `tone` then read that frame.
@@ -34,7 +35,7 @@
 // WebGPU's types are not declared here, so its objects are `any`.
 import type { Kind, Pass } from './graph.ts';
 
-const HDR = 'rgba16float', AO = 'r8unorm';
+const HDR = 'rgba16float', AO = 'r8unorm', MOTION = 'rg16float';
 const LEVELS = 4;
 
 // What the shader text below does, said here: a build ships that text as written.
@@ -133,11 +134,11 @@ fn at(q: vec2i) -> vec3f {
 }`;
 
 // Temporal upscaling's shader. `a`: this frame's light, at the share drawn; `d`: its depth; `h`: the frame before, whole.
-//   `u.back`: from this frame's clip space (unmoved) to the frame before's. `u.jitter.xy`: where this frame's
+//   `u.back`: from this frame's clip space (unmoved) to the frame before's, for where nothing was drawn; `v`: how far the surface moved (uv). `u.jitter.xy`: where this frame's
 //   samples lie in their texels (texels, y down); `z`: frames since the history was last thrown away.
 //   `fn taa(`: this pixel's place among the samples; the 3x3 samples round it, each weighed by how near it
 //     falls in output pixels, their spread (mean and deviation) and the nearest depth among them; from
-//     that depth, where the pixel was; the frame before from there, kept in the spread, blended with this
+//     that sample's move (from that depth where nothing was drawn), where the pixel was; the frame before from there, kept in the spread, blended with this
 //     frame by how near its nearest sample fell, at least a tenth (an even average of the frames since a reset until then).
 const TEMPORAL = `
 @group(0) @binding(0) var a: texture_2d<f32>;
@@ -146,6 +147,7 @@ const TEMPORAL = `
 @group(0) @binding(3) var s: sampler;
 struct Taa { back: mat4x4f, jitter: vec4f };
 @group(0) @binding(4) var<uniform> u: Taa;
+@group(0) @binding(5) var v: texture_2d<f32>;
 fn squash(c: vec4f) -> vec4f { return vec4f(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
@@ -169,7 +171,8 @@ fn squash(c: vec4f) -> vec4f { return vec4f(c.rgb / (1.0 + max(c.r, max(c.g, c.b
   var c = sum / max(weight, 0.0001);
   let sp = (vec2f(at) + 0.5 + u.jitter.xy) / size;
   let b = u.back * vec4f(sp.x * 2.0 - 1.0, 1.0 - sp.y * 2.0, near, 1.0);
-  let was = vec2f(b.x / b.w, -b.y / b.w) * 0.5 + 0.5 + uv - sp;
+  var was = vec2f(b.x / b.w, -b.y / b.w) * 0.5 + 0.5 + uv - sp;
+  if (near < 1.0) { was = uv - textureLoad(v, at, 0).xy; }
   if (u.jitter.z > 0.5 && all(was == clamp(was, vec2f(0.0), vec2f(1.0)))) {
     let mean = m1 / 9.0;
     let spread = sqrt(max(m2 / 9.0 - mean * mean, vec4f(0.0))) * 1.25;
@@ -207,44 +210,55 @@ const PHASES = 8;
 /**
  * The main shader as `post` draws with it: linear light out, tone mapping left to the pass `tone`.
  * `ao`: also the share of the light that is ambient, at location 1, for `tone` to occlude.
+ * `motion`: also how far the surface moved on screen since the frame before (uv, y down), at the
+ * next location, for `taa`: from each instance's matrix of the frame before (locations 8 to 11, a
+ * third vertex buffer) and the camera's (`frame.was`, after the lamps).
  */
-export function linearMain(main: string, ao = false): string {
-  const swap = (from: string, to: string): void => {
-    if (!main.includes(from)) throw new Error(`post: the main shader no longer has ${from}`);
+export function linearMain(main: string, ao = false, motion = false): string {
+  const swap = (from: string | RegExp, to: string): void => {
+    if (typeof from === 'string' ? !main.includes(from) : !from.test(main)) throw new Error(`post: the main shader no longer has ${from}`);
     main = main.replace(from, to);
   };
   // The metallic-roughness end first: its last line is the same as the plain material's.
-  // With `ao` each end returns the light `out` (of `l`, the light after fog) and its ambient share, by luminance.
+  // With `ao` or `motion` each end returns the light `out` (of `l`, the light after fog), with `ao`
+  // its ambient share, by luminance, and with `motion` the surface's move.
   const lit = (light: string, out: string, alpha: number, ambient: string): string =>
-    `let l = ${light};\n  return Lit(vec4f(${out}, ${alpha}.0), vec4f(dot(${ambient} * (1.0 - fog), Y) / max(dot(l, Y), 0.0001)));`;
-  swap('let c = pow(neutral(linear), vec3f(1.0 / 2.2));\n  return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', ao
+    `let l = ${light};\n  return Lit(vec4f(${out}, ${alpha}.0)${ao ? `, vec4f(dot(${ambient} * (1.0 - fog), Y) / max(dot(l, Y), 0.0001))` : ''}${motion ? ', vec4f((f.now.xy / f.now.w - f.was.xy / f.was.w) * vec2f(0.5, -0.5), 0.0, 1.0)' : ''});`;
+  const both = ao || motion;
+  swap('let c = pow(neutral(linear), vec3f(1.0 / 2.2));\n  return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', both
     ? lit('mix(linear, pow(frame.sky.rgb, vec3f(2.2)), fog)', 'l', 1, 'ambient * frame.sky.a')
     : 'return vec4f(mix(linear, pow(frame.sky.rgb, vec3f(2.2)), fog), 1.0);');
   // The plain material's light is not linear: its share (of its constant term) is taken before the gamma.
-  swap('return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', ao
+  swap('return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', both
     ? lit('mix(c, frame.sky.rgb, fog)', 'pow(l, vec3f(2.2))', 0, 'f.color * 0.30 * frame.sky.a')
     : 'return vec4f(pow(mix(c, frame.sky.rgb, fog), vec3f(2.2)), 0.0);');
-  if (ao) {
-    // The plain material's constant term, said above.
-    swap('vec3f(0.30 + 0.66 * sun', 'vec3f(0.30 + 0.66 * sun');
+  // The plain material's constant term, said above.
+  if (ao) swap('vec3f(0.30 + 0.66 * sun', 'vec3f(0.30 + 0.66 * sun');
+  if (both) {
     swap('front: bool) -> @location(0) vec4f {', 'front: bool) -> Lit {');
-    main += '\nstruct Lit { @location(0) light: vec4f, @location(1) ambient: vec4f };\nconst Y = vec3f(0.2126, 0.7152, 0.0722);\n';
+    main += `\nstruct Lit { @location(0) light: vec4f${ao ? ', @location(1) ambient: vec4f' : ''}${motion ? `, @location(${+ao + 1}) motion: vec4f` : ''} };\nconst Y = vec3f(0.2126, 0.7152, 0.0722);\n`;
   }
   // Temporal upscaling moves the samples by a part of a texel (frame.count.zw, in clip space; 0 without it).
-  swap('o.clip = frame.vp * world;', 'o.clip = frame.vp * world;\n  o.clip = vec4f(o.clip.xy + frame.count.zw * o.clip.w, o.clip.zw);');
+  // With `motion` the vertex also gives where it is now and was, in clip space, before that move.
+  swap('o.clip = frame.vp * world;', `o.clip = frame.vp * world;${motion ? '\n  o.now = o.clip;\n  o.was = frame.was * (mat4x4f(v.p0, v.p1, v.p2, v.p3) * vec4f(v.pos, 1.0));' : ''}\n  o.clip = vec4f(o.clip.xy + frame.count.zw * o.clip.w, o.clip.zw);`);
+  if (motion) {
+    swap(/lamps: array<Lamp, \d+>/, '$&, was: mat4x4f');
+    swap('@location(7) uv: vec2f,', '@location(7) uv: vec2f, @location(8) p0: vec4f, @location(9) p1: vec4f, @location(10) p2: vec4f, @location(11) p3: vec4f,');
+    swap('@location(4) uv: vec2f,', '@location(4) uv: vec2f, @location(5) now: vec4f, @location(6) was: vec4f,');
+  }
   return main;
 }
 
 /**
  * The frame's passes with post effects: the renderer's own, the main pass resolving into `hdr`,
  * the chain of each effect asked for (`glow`, `ao`, `taa`) and `tone`; with `ao` the main pass also
- * resolves the ambient share into `share`. `tone` reads `u1`, `o2` and `share` either way: without
+ * resolves the ambient share into `share`, with `taa` how far each pixel's surface moved into `motion`. `tone` reads `u1`, `o2` and `share` either way: without
  * that effect the texture has no kind and nothing writes it, and `run` binds a stand-in. `taa` writes `t`, which has no kind either: the part keeps it from frame to frame.
  */
 export function postPasses(passes: Pass[], glow = true, ao = false, taa = false): Pass[] {
-  const out = passes.map((p) => ({ ...p, writes: p.writes.flatMap((t) => (t !== 'frame' ? [t] : ao ? ['hdr', 'ambient', 'share'] : ['hdr'])) }));
+  const out = passes.map((p) => ({ ...p, writes: p.writes.flatMap((t) => (t !== 'frame' ? [t] : ['hdr', ...(ao ? ['ambient', 'share'] : []), ...(taa ? ['moved', 'motion'] : [])])) }));
   const light = taa ? 't' : 'hdr';
-  if (taa) out.push({ name: 'taa', reads: ['hdr', 'depth'], writes: ['t'] });
+  if (taa) out.push({ name: 'taa', reads: ['hdr', 'depth', 'motion'], writes: ['t'] });
   if (glow) {
     out.push({ name: 'bright', reads: [light], writes: ['d1'] });
     for (let k = 2; k <= LEVELS; k++) out.push({ name: `down${k}`, reads: [`d${k - 1}`], writes: [`d${k}`] });
@@ -259,9 +273,9 @@ export function postPasses(passes: Pass[], glow = true, ao = false, taa = false)
  * The textures' kinds with post effects, from the renderer's own for a w x h frame. `share`: the
  * share of the frame's pixels (each way) the main pass draws, below 1 only with temporal upscaling;
  * the occlusion is at half of that (the ambient share, multisampled as the main pass and resolved,
- * at all of it), the glow at half of the whole frame and less.
+ * at all of it; with `taa` the motion too), the glow at half of the whole frame and less.
  */
-export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow = true, ao = false, share = 1): Map<string, Kind> {
+export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow = true, ao = false, share = 1, taa = false): Map<string, Kind> {
   const out = new Map(kinds);
   const sw = Math.max(1, Math.round(w * share)), sh = Math.max(1, Math.round(h * share));
   out.set('color', { ...out.get('color')!, w: sw, h: sh, format: HDR });
@@ -276,6 +290,7 @@ export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow =
     out.set('o1', half(1, AO, sw, sh)); out.set('o2', half(1, AO, sw, sh));
     out.set('ambient', { ...out.get('color')!, format: AO }); out.set('share', half(0, AO, sw, sh));
   }
+  if (taa) { out.set('moved', { ...out.get('color')!, format: MOTION }); out.set('motion', half(0, MOTION, sw, sh)); }
   return out;
 }
 
@@ -307,17 +322,25 @@ export function makePost(device: any, desc: any, code: string, format: string, f
     return texture;
   };
   const stand = new Map([['u1', pixel(0)], ['o2', pixel(255)], ['share', pixel(0)]]);
-  // The main pipeline, without and with the ambient share as a second target, made when first drawn with.
+  // The main pipeline, with or without the ambient share (k & 1) and the motion (k & 2) as more targets, made when first drawn with.
+  // With the motion it reads a third vertex buffer: each instance's matrix of the frame before.
   const mains: any[] = [];
+  const more = (k: number): string[] => [...(k & 1 ? [AO] : []), ...(k & 2 ? [MOTION] : [])];
   const main = (k: number): any => mains[k] ??= ((module: any) => device.createRenderPipeline({
     ...desc,
-    vertex: { ...desc.vertex, module },
-    fragment: { module, entryPoint: 'fs', targets: [{ format: HDR }, ...(k ? [{ format: AO }] : [])] },
-  }))(device.createShaderModule({ code: linearMain(code, !!k) }));
+    vertex: { ...desc.vertex, module, buffers: [...desc.vertex.buffers, ...(k & 2 ? [{ arrayStride: 64, stepMode: 'instance', attributes: [0, 1, 2, 3].map((i) => ({ shaderLocation: 8 + i, offset: i * 16, format: 'float32x4' })) }] : [])] },
+    fragment: { module, entryPoint: 'fs', targets: [HDR, ...more(k)].map((f) => ({ format: f })) },
+  }))(device.createShaderModule({ code: linearMain(code, !!(k & 1), k > 1) }));
+  // Each instance's matrix of the frame before (`priors`, on the GPU `priorBuffer`), from what each box
+  // (by itself: a renderer keeps a box's object while the thing is there) was put as, at the build of
+  // the instances before (`built` counts them). `stir`: some box moved in this build; `stirred`: in the last,
+  // so the next frame builds again, for the motion to come back to nothing.
+  const boxes = new WeakMap<object, { n: number; was: Float32Array; now: Float32Array }>();
+  let priors = new Float32Array(256 * 16), priorBuffer: any, built = 0, stir = false, stirred = true;
   let glow = false, ao = false, taa = 0, all = new Map<string, Pass>();
   // Temporal upscaling: the share drawn (each way), the size drawn at, the two frames it keeps
   // (`t` is the one written last), frames since they were last thrown away, the camera before.
-  // `calm`: frames since the camera last moved.
+  // `calm`: frames since the camera or a box last moved.
   let share = 1, drawn = [1, 1], kept: any[] = [], frames = 0, before: number[] = [], calm = 0;
   const mine = new Map<string, any>();
   // Where the samples go in the frame `frames` is about to count: into the last sky the renderer
@@ -350,11 +373,12 @@ export function makePost(device: any, desc: any, code: string, format: string, f
     get keep(): string { return ao || taa ? 'store' : 'discard'; },
     passes: (passes: Pass[]): Pass[] => postPasses(passes, glow, ao, !!taa),
     kinds(kinds: Map<string, Kind>, w: number, h: number): Map<string, Kind> {
-      const out = postKinds(kinds, w, h, glow, ao, share);
+      const out = postKinds(kinds, w, h, glow, ao, share, !!taa);
       drawn = [out.get('hdr')!.w, out.get('hdr')!.h];
       kept.forEach((t) => t.destroy());
       kept = taa ? [0, 1].map(() => device.createTexture({ size: [w, h], format: HDR, usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING })) : [];
       frames = 0;
+      stirred = true;
       move();
       return out;
     },
@@ -364,13 +388,46 @@ export function makePost(device: any, desc: any, code: string, format: string, f
       move();
       return taa ? PHASES : 1;
     },
-    /** The picture still settles: fewer frames than a round of sample places since the camera stopped. */
+    /** With temporal upscaling: the instance at `at` of `m` (the `i`-th) is of box `b`; its matrix of the frame before goes to the `i`-th prior. */
+    put(b: object, m: Float32Array, at: number, i: number): void {
+      if (!taa) return;
+      if (priors.length < i * 16 + 16) { const old = priors; priors = new Float32Array(old.length * 2); priors.set(old); }
+      let k = boxes.get(b);
+      if (!k) boxes.set(b, (k = { n: built, was: m.slice(at, at + 16), now: m.slice(at, at + 16) }));
+      if (k.n !== built) {
+        // Seen at the build before: what it was then is what it was. Not seen then: it was where it is.
+        const seen = k.n === built - 1;
+        [k.was, k.now] = [k.now, k.was];
+        k.n = built;
+        for (let j = 0; j < 16; j++) k.now[j] = m[at + j];
+        if (!seen) k.was.set(k.now);
+      }
+      priors.set(k.was, i * 16);
+      for (let j = 0; j < 16 && !stir; j++) stir = k.was[j] !== k.now[j];
+    },
+    /** The `n` instances are built: their priors go to the GPU. */
+    flush(n: number): void {
+      if (!taa) return;
+      if (!priorBuffer || priorBuffer.size < priors.byteLength) {
+        priorBuffer?.destroy();
+        priorBuffer = device.createBuffer({ size: priors.byteLength, usage: (globalThis as any).GPUBufferUsage.VERTEX | (globalThis as any).GPUBufferUsage.COPY_DST });
+      }
+      device.queue.writeBuffer(priorBuffer, 0, priors, 0, n * 16);
+      built++;
+      stirred = stir;
+      stir = false;
+    },
+    /** Some box moved at the last build of the instances (or they were never built for this): build them again. */
+    get stirred(): boolean { return !!taa && stirred; },
+    /** Into the main pass: the priors. */
+    bind(pass: any): void { if (taa) pass.setVertexBuffer(2, priorBuffer); },
+    /** The picture still settles: fewer frames than a round of sample places since the camera and the boxes stopped. */
     more: (): boolean => !!taa && calm < PHASES,
-    get main(): any { return main(+ao); },
-    /** Whether the main pass writes the ambient share: a pipeline drawn in it (the backdrop) then has a second target. */
-    get ao(): boolean { return ao; },
-    /** The main pass's color targets: the light, cleared to the sky in linear light with alpha 0 (not tone mapped), and with `ao` the ambient share. */
-    targets: (tex: Map<string, any>, sky: number[]): any[] => [['color', 'hdr', [sky[0] ** 2.2, sky[1] ** 2.2, sky[2] ** 2.2, 0]], ...(ao ? [['ambient', 'share', [0, 0, 0, 0]]] : [])]
+    get main(): any { return main(+ao + 2 * +!!taa); },
+    /** The formats of the main pass's targets after the light (the ambient share, the motion): a pipeline drawn in it (the backdrop) has them too. */
+    get extra(): string[] { return more(+ao + 2 * +!!taa); },
+    /** The main pass's color targets: the light, cleared to the sky in linear light with alpha 0 (not tone mapped), with `ao` the ambient share, with `taa` the motion. */
+    targets: (tex: Map<string, any>, sky: number[]): any[] => [['color', 'hdr', [sky[0] ** 2.2, sky[1] ** 2.2, sky[2] ** 2.2, 0]], ...(ao ? [['ambient', 'share', [0, 0, 0, 0]]] : []), ...(taa ? [['moved', 'motion', [0, 0, 0, 0]]] : [])]
       .map(([from, to, clearValue]) => ({ view: tex.get(from).createView(), resolveTarget: tex.get(to).createView(), clearValue, loadOp: 'clear', storeOp: 'discard' })),
     /** Runs the pass `name` if it is one of this part's; `into` is the frame's target, `sky` the frame's sky, `fovDeg` its field of view. */
     run(name: string, encoder: any, tex: Map<string, any>, into: any, timestampWrites: any, sky: number[], fovDeg: number): boolean {
@@ -385,8 +442,8 @@ export function makePost(device: any, desc: any, code: string, format: string, f
         mine.set('t', kept[0]);
         const vp = Array.from(frame.subarray(0, 16)), x = (-held[6] * drawn[0]) / 2, y = (held[7] * drawn[1]) / 2;
         device.queue.writeBuffer(taaBuffer, 0, new Float32Array([...(frames ? mul(before, invert(vp)) : vp), x, y, frames, 0]));
-        bound = [view('hdr'), view('depth'), kept[1].createView(), sampler, { buffer: taaBuffer }];
-        calm = vp.every((v, i) => v === before[i]) ? calm + 1 : 0;
+        bound = [view('hdr'), view('depth'), kept[1].createView(), sampler, { buffer: taaBuffer }, view('motion')];
+        calm = !stirred && vp.every((v, i) => v === before[i]) ? calm + 1 : 0;
         before = vp;
         frames++;
         move();

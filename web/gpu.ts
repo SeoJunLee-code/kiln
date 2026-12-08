@@ -348,7 +348,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const PLAIN = makeMaterial([1, 1, 1, 1], [WHITE, WHITE, FLAT, WHITE, WHITE], sampler('repeat', 'repeat', true));
   const box = [upload(withUv(cube()), PLAIN)];
 
-  const frame = new Float32Array(16 + 16 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8);
+  // After the lamps, the camera's matrix of the frame before, which only post effects read (`frame.was`).
+  const frame = new Float32Array(16 + 16 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8 + 16);
   const frameBuffer = device.createBuffer({ size: frame.byteLength, usage: USAGE.UNIFORM | USAGE.COPY_DST });
   const shadowBind = device.createBindGroup({ layout: shadowPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: frameBuffer } }] });
   const compare = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
@@ -421,6 +422,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       instances[at + 16] = b.color[0]; instances[at + 17] = b.color[1]; instances[at + 18] = b.color[2]; instances[at + 19] = 1;
       if (b.fixed) b.m = instances.slice(at, at + INSTANCE_FLOATS);
     }
+    post?.put(b, instances, at, at / INSTANCE_FLOATS);
     at += INSTANCE_FLOATS;
   };
 
@@ -437,7 +439,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     // them, whatever is left out, so the picture is the one all of them would give.
     // They stand as they are in the buffer while the boxes do and what the camera and the sun
     // take in does (the two matrices of the frame before are still in `frame`).
-    if (!fresh || /*play*/all !== stats.all || /*/play*/vp.some((x, i) => x !== frame[i]) || light.some((x, i) => x !== frame[16 + i])) {
+    if (!fresh || post?.stirred || /*play*/all !== stats.all || /*/play*/vp.some((x, i) => x !== frame[i]) || light.some((x, i) => x !== frame[16 + i])) {
       fresh = true;
       /*play*/all = stats.all;
       stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
@@ -467,9 +469,11 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         stats.shadow += mesh.dark.length;/*/play*/
       }
       device.queue.writeBuffer(instanceBuffer, 0, instances, 0, at);
+      post?.flush(at / INSTANCE_FLOATS);
       /*play*/stats.bytes = at * 4;/*/play*/
     }
 
+    frame.copyWithin(frame.length - 16, 0, 16);
     frame.set(vp, 0);
     frame.set(light, 16);
     frame.set(e, 32);
@@ -515,6 +519,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       });
       pass.setPipeline(shaded ? post?.main ?? mainPipeline : shadowPipeline);
       pass.setBindGroup(0, shaded ? mainBind : shadowBind);
+      if (shaded) post?.bind(pass);
       drawAll(pass, shaded);
       if (shaded) backdrop?.(pass, post);
       pass.end();

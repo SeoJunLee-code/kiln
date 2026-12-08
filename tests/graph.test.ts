@@ -112,7 +112,13 @@ test('graph: temporal upscaling (sky taa) draws the main pass at its share and r
   assert.deepEqual(passes.find((x) => x.name === 'bright')!.reads, ['t']);
   assert.deepEqual(passes.find((x) => x.name === 'tone')!.reads, ['t', 'u1', 'o2', 'share']);
   // Alone: upscaling then tone.
-  assert.deepEqual(plan(postPasses(own, false, false, true), ['frame'], postKinds(base, 640, 640, false, false, 1)).order, ['shadow', 'main', 'taa', 'tone']);
+  assert.deepEqual(plan(postPasses(own, false, false, true), ['frame'], postKinds(base, 640, 640, false, false, 1, true)).order, ['shadow', 'main', 'taa', 'tone']);
+  // The main pass also writes how far each surface moved (multisampled, resolved into `motion`), which `taa` reads.
+  assert.deepEqual(passes.find((x) => x.name === 'main')!.writes, ['color', 'depth', 'hdr', 'moved', 'motion']);
+  assert.deepEqual(passes.find((x) => x.name === 'taa')!.reads, ['hdr', 'depth', 'motion']);
+  const moving = postKinds(base, 640, 640, false, false, 0.5, true);
+  assert.deepEqual([moving.get('moved'), moving.get('motion')], [K(320, 'rg16float', 4), K(320, 'rg16float')]);
+  assert.ok(!kinds.has('motion'));
 });
 
 test('graph: temporal upscaling\'s matrices and sample places', async () => {
@@ -131,7 +137,8 @@ test('graph: temporal upscaling\'s matrices and sample places', async () => {
 test('graph: post effects change the renderer\'s own main shader, and say so if it no longer has the lines', async () => {
   const { readFileSync } = await import('node:fs');
   const { linearMain } = await import('../web/post.ts');
-  const main = /const MAIN = `([^`]*)`;/.exec(readFileSync(new URL('../web/gpu.ts', import.meta.url), 'utf8'))![1];
+  const gpu = readFileSync(new URL('../web/gpu.ts', import.meta.url), 'utf8');
+  const main = /const MAIN = `([^`]*)`;/.exec(gpu)![1].replace('${FRAME}', /const FRAME = `([^`]*)`;/.exec(gpu)![1].replace('${MAX_LAMPS}', '8'));
   const out = linearMain(main);
   // Metallic-roughness materials leave tone mapping to the pass `tone`; the plain material is written in linear light with alpha 0.
   assert.doesNotMatch(out, /pow\(neutral\(linear\)/);
@@ -150,4 +157,15 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
   assert.match(ao, /let l = mix\(c, frame\.sky\.rgb, fog\);\n  return Lit\(vec4f\(pow\(l, vec3f\(2\.2\)\), 0\.0\), vec4f\(dot\(f\.color \* 0\.30 \* frame\.sky\.a/);
   assert.doesNotMatch(ao, /-> @location\(0\) vec4f \{\n  let base/);
   assert.throws(() => linearMain(main.replace('vec3f(0.30 + ', 'vec3f(0.25 + '), true), /no longer has/);
+  // With the motion (temporal upscaling) each end also returns how far the surface moved on screen, after the ambient share
+  // if there is one, from the instance's matrix of the frame before (a third vertex buffer) and the camera's (`frame.was`).
+  for (const [withAo, at] of [[false, 1], [true, 2]] as const) {
+    const moved = linearMain(main, withAo, true);
+    assert.match(moved, new RegExp(`@location\\(${at}\\) motion: vec4f \\}`));
+    assert.equal(moved.match(/f\.now\.xy \/ f\.now\.w - f\.was\.xy \/ f\.was\.w/g)!.length, 2);
+    assert.match(moved, /lamps: array<Lamp, \d+>, was: mat4x4f/);
+    assert.match(moved, /@location\(11\) p3: vec4f/);
+    assert.match(moved, /o\.now = o\.clip;\n  o\.was = frame\.was \* \(mat4x4f\(v\.p0, v\.p1, v\.p2, v\.p3\) \* vec4f\(v\.pos, 1\.0\)\);\n  o\.clip = vec4f\(o\.clip\.xy \+ frame\.count\.zw/);
+  }
+  assert.doesNotMatch(linearMain(main, true), /motion|frame\.was/);
 });
