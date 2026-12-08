@@ -1,6 +1,7 @@
 # Ambient occlusion: a walled corner with steps and crates, in daylight. Where surfaces meet (the
 # foot of a wall, under a crate, the inside of a step) less light gets in, so the corner shades
-# itself. Occlusion is a pass of the WebGPU renderer (web/post.ts); the WebGL2 fallback draws the
+# itself. It takes away only the ambient light: in the sun a crease darkens a little, in shade much
+# more. Occlusion is a pass of the WebGPU renderer (web/post.ts); the WebGL2 fallback draws the
 # scene without it.
 world hz=60 gravity=0,30
 

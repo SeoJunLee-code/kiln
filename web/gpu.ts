@@ -508,7 +508,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (post?.run(name, encoder, tex, into, timestampWrites, sky, fovDeg)) return;
       const pass = encoder.beginRenderPass({
         ...(shaded ? {
-          colorAttachments: [{ view: tex.get('color').createView(), resolveTarget: (tex.get('hdr') ?? into).createView(), clearValue: post?.clear(sky) ?? [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
+          colorAttachments: post?.targets(tex, sky) ?? [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
           depthStencilAttachment: { view: tex.get('depth').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: post?.keep ?? 'discard' },
         } : { colorAttachments: [], depthStencilAttachment: { view: tex.get('shadow').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }),
         timestampWrites,
