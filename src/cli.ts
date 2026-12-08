@@ -61,6 +61,10 @@ const HELP = `kiln <command> [scene] [options]
                          (--before OLD.kiln|GITREV: the game as it was beside the game as it is)
   migrate FILE           a scene written in an older grammar (kiln N) in the current one
                          (printed; --write replaces the file)
+  gen RULES.ts           levels from seeds and rules (a module exporting level(seed), the text of a scene),
+                         each solved and kept only if won: one line a seed (won with its tick and the
+                         input's hash, or lost and why), the same on every machine (--seeds N, default 12;
+                         --seed S, the first, default 1; --out DIR writes each won level and its input)
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
@@ -170,6 +174,20 @@ if (cmd === 'mcp') {
     writeFileSync(rest[0], m.text);
     console.log(`ok migrate from=kiln ${m.from} to=kiln ${KILN} steps=${m.steps.length} wrote=${rest[0]}`);
   }
+} else if (cmd === 'gen' && rest[0] && !rest[0].startsWith('--')) {
+  // Levels from a seed and rules, kept only when solve wins them (src/gen.ts, ROADMAP N9).
+  const o: { seeds?: number; from?: number; out?: string; budget?: number } = {};
+  for (let i = 1; i < rest.length; i++) {
+    const k = rest[i], v = rest[++i] ?? '';
+    if (k === '--out') o.out = v;
+    else if (k === '--seed' && /^\d+$/.test(v)) o.from = +v;
+    else if ((k === '--seeds' || k === '--budget') && /^[1-9]\d*$/.test(v)) o[k === '--seeds' ? 'seeds' : 'budget'] = +v;
+    else { console.log(`E K002 gen takes --seeds N, --seed S, --out DIR and --budget SECONDS ('${k}' ${v})`); process.exit(2); }
+  }
+  const { gen } = await import('./gen.ts');
+  const r = await gen(rest[0], o);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
 } else if (cmd === 'look' && rest[0] && !rest[0].startsWith('--')) {
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
   const size = /^(\d+)x(\d+)$/.exec(flag('--size') ?? '960x600');
