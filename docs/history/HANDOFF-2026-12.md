@@ -1,5 +1,7 @@
 # Kiln 인수인계: 지난 기록 (2026-12-01 ~)
 
+2026-12-08, 야망 세션이: 요약 절 "압축 텍스처, meshopt 읽기 (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
 2026-12-08, 압축 텍스처 세션이: 요약 절 "오프라인 LOD (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-08, 오프라인 LOD 세션이: 요약 절 "GPU culling (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
@@ -47,6 +49,14 @@
 2026-12-07, 차세대 명세 세션이: 요약 절 "성질 시험과 불변식"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-05, 성질 시험 세션이: 요약 절 "V에 든 공이 멈춘다"를 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
+## 2026-12-08 클라우드 세션 요약(Opus): 압축 텍스처, meshopt 읽기 (넘겨받은 세션)
+
+- **PR #110(병합, 3b46163)**: `sky vram=1`. `src/vram.ts`(Node 전용)가 BC1/BC3·ETC2 RGB8/RGBA8과 밉맵(색은 선형 빛)을 만들어 `.bc`·`.etc2`로(노멀맵·4배수 아님·8비트 PNG 아님은 그대로). 렌더러·3D 보기·gltf의 해당 코드는 `/*vram*/ ... /*/vram*/` 표시(build `MARKED`)로 이 부분을 쓰는 게임에만 실린다: 3D Lite 118,108 → 118,157(쓰면 118,969). 예제·참조 그림 `depot3d@20`, `tests/vram.test.ts`. boulders3d 참조는 CI가 다시 그려도 바이트까지 같았다. macOS GPU는 BC 단계를 2까지 다르게 반올림(frames 허용 2).
+- **PR #112(병합, b498c8f)**: `EXT_/KHR_meshopt_compression` 읽기. `web/meshopt.ts`(의존성 0, 명세에서: 정점 v0·v1, 삼각형·인덱스, 필터 넷+COLOR)는 부분 `meshopt`로 그런 모델이 있는 게임에만(7,883바이트). 픽스처 `examples/rock.meshopt.glb`(npm `meshoptimizer@1.2.0`으로 `scripts/meshopt.ts`가 만듦, 의존성 아님). `src/lod.ts`도 읽는다.
+- **확인하지 않은 것**: 실제 GPU의 메모리·프레임 시간, 폰의 ETC2, meshopt 모델의 브라우저 실행, gltfpack 파일, 큰 모델 디코드 속도.
+- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps·cull·lod·vram), 움직이는 장면의 `taa` 잔상. **정할 것**: KTX2/Basis 읽기(borrow 43 나머지)의 트랜스코더. 공식 Basis 트랜스코더는 npm에 없다(`basis_universal` 패키지는 제3자의 CLI 포장). 후보: three.js가 싣는 공식 빌드를 `backends/`식으로 고정, 직접 TS로(ETC1S→ETC1/BC1부터), 또는 미룸.
+- **남은 것(Opus)**: ③ 엔티티 열 저장(borrow 12, `src/world.ts`: `pos`·`vel`·`box`를 Int32Array 열로, 스크립트가 받는 객체 모양은 지킴, `bench/CROWD.md` 기준으로 먼저 잰다). 코어라 Fable 몫으로 분류된 파일: 막히면 Fable 어드바이저.
 
 ## 2026-12-08 클라우드 세션 요약(Opus): 오프라인 LOD (넘겨받은 세션)
 

@@ -43,6 +43,15 @@ Standard: 60 fps on an integrated GPU with WebGPU; the bar is Godot for 3D and U
 | The Standard rows at none: rigid bodies in 2D, parallel simulation (post effects gated in part 2026-12-08) | each row gated, or taken off the scoreboard by the owner with the reason written down |
 | KilnBench v0.3 | browser scenes (B3 GPU-heavy: frame time; B1 in a browser: first frame), with the rules for browser, GPU and flags; the same scenes ported to Godot by [`bench/PROTOCOL.md`](bench/PROTOCOL.md) |
 
+## Ambition (added 2026-12-08)
+
+The owner asked for goals a hundred times larger (after Addy Osmani, "Your Ambition is your Agent's Bottleneck"). Each large step now carries a hundredfold version, what the present method stops at, what has to change, and the check that judges it: [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md). What was tried and failed, or put down without a try, is kept in [`IMPOSSIBLE.md`](IMPOSSIBLE.md) and tried again when a model or a decision changes. These are targets, not measured gains.
+
+| Step | Done when |
+|---|---|
+| A. Ten million entities at 60 Hz, headless | `bench/crowd.ts 10000000` fits 60 Hz with the hashes unchanged and the same on three OSes. Baseline 2026-12-08 (cloud container, one run): one million `drift` 46.8 ms a tick, `fall` 140.6 ms |
+| The hundredfold rows that are the owner's to open (B rigid bodies, C a corpus of agent-made games, E Unreal-class rows) | each one decided by the owner, with the reason written in the ambition file |
+
 ## Evolution (added 2026-12-07)
 
 Two next-generation engine specifications were held against the code on 2026-12-07; every item in them is classified, with the file or test behind each verdict, in [`docs/NEXTGEN-2026-12-07.ko.md`](docs/NEXTGEN-2026-12-07.ko.md). Most of what they ask for first (a symbol index, tests chosen by what a change reaches, structured errors, state hashes on three OSes, KilnBench, a headless deterministic runtime, rollback netcode, a profiler) Kiln already has. What it lacks is below. These steps can run beside the gates above; each one is done only when its condition holds in CI or in a file here.
