@@ -72,10 +72,16 @@ export function readHdr(file: Uint8Array): Sphere {
   return { w, h, data };
 }
 
-/** The picture shrunk by averaging to w by h (w and h divide its size). */
+/**
+ * The picture shrunk by averaging to w by h (at least that size). Each source texel goes to the
+ * texel its corner falls in, so a size that is not a multiple gives boxes one texel apart in size.
+ */
 export function shrinkTo(s: Sphere, w: number, h: number): Sphere {
-  const fx = s.w / w, fy = s.h / h, data = new Float32Array(w * h * 3);
-  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) for (let c = 0; c < 3; c++) data[(Math.floor(y / fy) * w + Math.floor(x / fx)) * 3 + c] += s.data[(y * s.w + x) * 3 + c] / (fx * fy);
+  const data = new Float32Array(w * h * 3), cols = new Float64Array(w), rows = new Float64Array(h);
+  const col = (x: number): number => Math.floor((x * w) / s.w), row = (y: number): number => Math.floor((y * h) / s.h);
+  for (let x = 0; x < s.w; x++) cols[col(x)]++;
+  for (let y = 0; y < s.h; y++) rows[row(y)]++;
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) for (let c = 0; c < 3; c++) data[(row(y) * w + col(x)) * 3 + c] += s.data[(y * s.w + x) * 3 + c] / (cols[col(x)] * rows[row(y)]);
   return { w, h, data };
 }
 
@@ -134,7 +140,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [from, to] = process.argv.slice(2);
   if (!from || !to) { console.error('usage: node scripts/envmap.ts studio|IN.hdr OUT.png'); process.exit(1); }
   const src = from === 'studio' ? sample(studio, 512, 256) : readHdr(readFileSync(from));
-  if (src.w % WIDTH || src.h % (WIDTH / 2)) throw new Error(`${from} is ${src.w}x${src.h}; it needs a multiple of ${WIDTH}x${WIDTH / 2}`);
+  if (src.w < WIDTH || src.h < WIDTH / 2) throw new Error(`${from} is ${src.w}x${src.h}; it needs at least ${WIDTH}x${WIDTH / 2}`);
   writeFileSync(to, encodePng({ width: WIDTH, height: HEIGHT, rgba: prefilter(src) }));
   if (decodePng(readFileSync(to)).width !== WIDTH) throw new Error('the PNG did not read back');
   console.log(`${to}: ${WIDTH}x${HEIGHT}`);

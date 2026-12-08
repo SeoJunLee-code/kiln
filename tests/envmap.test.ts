@@ -90,3 +90,38 @@ test('envmap: a Radiance .hdr reads back as the light written, flat or run-lengt
   assert.throws(() => readHdr(new TextEncoder().encode('P6\n1 1\n255\n')), /not a Radiance/);
   assert.throws(() => readHdr(new TextEncoder().encode('#?RADIANCE\n\n+Y 1 +X 1\n')), /only -Y h \+X w/);
 });
+
+test('envmap: .hdr files written by other tools (OpenCV, ImageMagick) read as the pictures they were made from', async () => {
+  const { readHdr, shrinkTo } = await import('../scripts/envmap.ts');
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  // The formulas of tests/fixtures/hdr/make.py.
+  const opencv = (x: number, y: number): number[] => {
+    if (x >= 40 && x < 56 && y >= 8 && y < 20) return [40, 36, 30];
+    const bx = x >> 2, by = y >> 2;
+    return [0.05 + (bx / 32) * 3, 0.02 + (by / 16) * 0.8, 0.5 + 0.25 * Math.sin(bx * 0.4)];
+  };
+  const magick = (x: number, y: number): number[] => [((x >> 3) * 10) % 256, ((y >> 2) * 10) % 256, ((x >> 4) * (y >> 4) * 17) % 256].map((v) => v / 255);
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-hdr-'));
+  for (const [name, w, h, want] of [['opencv', 128, 64, opencv], ['magick', 200, 100, magick]] as const) {
+    const file = new URL(`fixtures/hdr/${name}.hdr`, import.meta.url), pic = readHdr(readFileSync(file));
+    assert.deepEqual([pic.w, pic.h], [w, h], name);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const c = want(x, y), top = Math.max(...c);
+      c.forEach((v, i) => assert.ok(Math.abs(pic.data[(y * w + x) * 3 + i] - v) <= top / 128 + 1e-6, `${name} (${x}, ${y}) channel ${i}: ${pic.data[(y * w + x) * 3 + i]} for ${v}`));
+    }
+    // The script takes either size (200x100 is not a multiple of 128x64) and makes the map prefilter makes.
+    const out = join(dir, `${name}.png`);
+    execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/envmap.ts', import.meta.url)), fileURLToPath(file), out], { stdio: 'pipe' });
+    assert.deepEqual(Buffer.from(decodePng(readFileSync(out)).rgba), Buffer.from(prefilter(pic)), name);
+  }
+  // Shrinking by a size that does not divide still averages: a flat picture stays flat, and the brightness is kept.
+  const flat = shrinkTo({ w: 200, h: 100, data: new Float32Array(200 * 100 * 3).fill(3) }, 128, 64);
+  assert.ok(flat.data.every((v) => Math.abs(v - 3) < 1e-5));
+  const pic = readHdr(readFileSync(new URL('fixtures/hdr/magick.hdr', import.meta.url))), small = shrinkTo(pic, 128, 64);
+  const mean = (s: { data: Float32Array }): number => s.data.reduce((a, v) => a + v, 0) / s.data.length;
+  assert.ok(Math.abs(mean(small) - mean(pic)) < 0.02, `${mean(small)} vs ${mean(pic)}`);
+});
