@@ -5,6 +5,7 @@ boulders3d.kiln tick=300 hash=0f4960bd expects=pass
 bounce.kiln tick=900 hash=f0ece14b expects=pass
 cave.kiln tick=300 hash=bc9572e8 expects=pass
 crypt3d.kiln tick=1200 hash=d24631ac expects=pass
+depot3d.kiln tick=600 hash=e1850e0d expects=pass
 diamond3d.kiln tick=600 hash=d15a4002 expects=pass
 dungeon.kiln tick=600 hash=a5dec40f expects=pass
 fence3d.kiln tick=300 hash=9ad74f9a expects=pass

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { command } from '../src/commands.ts';
 import { axes, lowest, needs, why } from '../src/edition.ts';
 import { lodOf } from '../src/lod.ts';
+import { vramOf } from '../src/vram.ts';
 import { parseScene, schemaText } from '../src/scene.ts';
 
 const root = (p: string): string => new URL(`../${p}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
@@ -14,7 +15,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['avenue3d', 'boulders3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['avenue3d', 'boulders3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -210,6 +211,9 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2D 72,517 (gzip 27,731), 2D with particles 75,584, 3D 117,609 (gzip 45,425), Standard 4,605,452. The budgets stay.
 // 2026-12-08 (offline levels of detail, `sky lod`): the bands on the renderer's meshes, the choice in the CPU loop and the
 // model's re-load when the sky first asks are in every 3D build: 3D 118,130 (gzip 45,679), 2D 72,534. The budgets stay.
+// 2026-12-08 (compressed textures, `sky vram`): the renderer's upload of a packed image, the features it asks for, and
+// the 3D view's fetch of a model's `.bc` / `.etc2` are marked /*vram*/ and go only to a game with the part `vram` (3D
+// with it 118,969, without 118,157, gzip 45,689); the field is in every build: 2D 72,552. The budgets stay.
 const BUDGET = { lite2d: 86_300, lite3d: 132_600, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -382,10 +386,22 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual(field.written.filter((f) => f.endsWith('.lod')).sort(), ['game/crate.glb.lod', 'game/rock.glb.lod']);
   assert.deepEqual(new Uint8Array(readFileSync(join(field.out, 'game/rock.glb.lod'))), lodOf(root('examples/rock.glb')));
   assert.ok(!studio.written.some((f) => f.endsWith('.lod')), 'without sky lod no model has levels');
+  // Compressed textures (`sky vram=`) are no module either: each model goes with a `.bc` and an `.etc2` (src/vram.ts), and
+  // what the renderer and the 3D view do with them (marked /*vram*/) goes only to a game that has them.
+  const depot = built(game(['depot3d.kiln', 'crate.glb', 'totem.gltf', 'totem.bin', 'totem.png', 'totem_n.png', 'ball.glb']), 'depot3d.kiln');
+  assert.deepEqual([depot.parts, depot.web], [['3d', 'gltf', 'vram'], ['gl.js', 'gltf.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
+  assert.deepEqual(depot.written.filter((f) => /\.(bc|etc2)$/.test(f)).sort(), ['bc', 'etc2'].flatMap((e) => ['ball.glb', 'crate.glb', 'totem.gltf'].map((m) => `game/${m}.${e}`)).sort());
+  for (const e of ['bc', 'etc2'] as const) assert.deepEqual(new Uint8Array(readFileSync(join(depot.out, `game/totem.gltf.${e}`))), vramOf(root('examples/totem.gltf'), e));
+  const has = (b: typeof depot, f: string, s: string): boolean => readFileSync(join(b.out, `engine/web/${f}`), 'utf8').includes(s);
+  assert.deepEqual([has(depot, 'gpu.js', 'texture-compression-bc'), has(depot, 'gpu.js', 'image.packed'), has(depot, 'view3.js', 'addVram'), has(depot, 'gltf.js', 'addVram')], [true, true, true, true]);
+  for (const b of [solid, studio]) assert.deepEqual([has(b, 'gpu.js', 'texture-compression'), has(b, 'gpu.js', '.packed'), has(b, 'view3.js', 'addVram'), has(b, 'view3.js', 'vram*')], [false, false, false, false], 'without sky vram');
+  assert.ok(!has(studio, 'gltf.js', 'addVram') && !studio.written.some((f) => /\.(bc|etc2)$/.test(f)));
+  const { execFileSync: run } = await import('node:child_process');
+  for (const b of [depot, studio]) for (const f of ['gpu.js', 'view3.js', 'gltf.js']) run(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(b.out, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'lod', 'post', 'rapier', 'round', 'rules']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'lod', 'post', 'rapier', 'round', 'rules', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
@@ -394,6 +410,7 @@ test('build: a part named only in a script comment is not shipped; one named in 
   assert.deepEqual(['cascades=1', 'cascades=0', 'cascades=4', 'cascades=02', 'cascades=10'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], [], ['cascade'], ['cascade'], ['cascade']]);
   assert.deepEqual(['lamps=0', 'lamps=1', 'lamps=0256'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['cluster'], ['cluster']]);
   assert.deepEqual(['lod=0', 'lod=1', 'lod=02'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['lod'], ['lod']]);
+  assert.deepEqual(['vram=0', 'vram=1', 'vram=01'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['vram'], ['vram']]);
   assert.deepEqual(usedParts('cam.ts', `// one day: w.add(0, 'eye', {})\n/* 'sound' too */\nexport default (k) => {};\n`), []);
   assert.deepEqual(usedParts('cam.ts', `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0 }));\n`), ['3d']);
   assert.deepEqual(usedParts('cam.ts', `const s = "// 'nav' in a string is code";\nexport default (k) => {};\n`), ['nav']);

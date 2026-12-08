@@ -13,6 +13,8 @@ import { build } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser } from '../src/chrome.ts';
 import { GPU_SWITCHES, openPlayer } from '../src/look.ts';
+import { compress } from '../src/vram.ts';
+import { decode } from './blocks.ts';
 
 const ex = (name: string): string => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
 const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
@@ -741,4 +743,101 @@ test('a built game carries no frame split and no renderer stats; WebGPU keeps th
   assert.ok(!js('web/view3.js').includes('stats'), 'view3.js has stats');
   // What a built game does keep: frames between ticks and the stick.
   assert.ok(js('web/player.js').includes('acc / dt') && js('web/player.js').includes('.stick('));
+});
+
+// Compressed textures: the GPU reads each block format as tests/blocks.ts does (the specifications),
+// texel for texel, BC1 and BC3 within 2 of 255 (a GPU may round the steps between the ends its own
+// way: software Vulkan within 1, Apple's within 2), ETC2 RGB8 and RGBA8 exactly.
+test('browser 3D (webgpu): the GPU unpacks the blocks src/vram.ts writes as the specifications say', { skip }, async () => {
+  const w = 16, h = 16, image = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // Flat blocks, gradients, edges and noise, and an alpha that ramps, steps and stays.
+    const n = (Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 24);
+    const by = y >> 2, bx = x >> 2;
+    image.set(by === 0 ? [200, 40, 30, bx === 0 ? 255 : x * 16] : by === 1 ? [x * 16, y * 12, 255 - x * 8, x < 8 ? 0 : 255] : by === 2 ? [n, (n * 3) & 255, (n * 7) & 255, n] : [x * 9 + n / 8, 128, y * 9, 255 - y * 4], (y * w + x) * 4);
+  }
+  const cases = (['bc', 'etc2'] as const).flatMap((family) => [false, true].map((alpha) => ({
+    family, alpha, feature: `texture-compression-${family}`, format: family === 'bc' ? `bc${alpha ? 3 : 1}-rgba-unorm` : `etc2-rgb${alpha ? 'a' : ''}8unorm`,
+    data: [...compress(image, w, h, family, alpha)], bpr: (w / 4) * (alpha ? 16 : 8),
+  })));
+  const player = await openPlayer(ex('depot3d.kiln'), { browser, query: 'renderer=webgpu', width: 64, height: 64 });
+  try {
+    const got = await player.page.eval<Record<string, number[] | string>>(`(async () => {
+      const cases = ${JSON.stringify(cases)}, out = {}, adapter = await navigator.gpu?.requestAdapter();
+      if (!adapter) return out;
+      const device = await adapter.requestDevice({ requiredFeatures: ['texture-compression-bc', 'texture-compression-etc2'].filter((f) => adapter.features.has(f)) });
+      const module = device.createShaderModule({ code: \`@group(0) @binding(0) var t: texture_2d<f32>;
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0)); return vec4f(p[i], 0.0, 1.0); }
+        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f { return textureLoad(t, vec2i(p.xy), 0); }\` });
+      const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] } });
+      for (const c of cases) {
+        if (!device.features.has(c.feature)) { out[c.format] = 'not here'; continue; }
+        const tex = device.createTexture({ size: [${w}, ${h}], format: c.format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+        device.queue.writeTexture({ texture: tex }, new Uint8Array(c.data), { bytesPerRow: c.bpr }, [${w}, ${h}]);
+        const target = device.createTexture({ size: [${w}, ${h}], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+        const buffer = device.createBuffer({ size: 256 * ${h}, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView() }] }));
+        pass.draw(3);
+        pass.end();
+        encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: 256 }, [${w}, ${h}]);
+        device.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const rows = new Uint8Array(buffer.getMappedRange()), px = [];
+        for (let y = 0; y < ${h}; y++) px.push(...rows.subarray(y * 256, y * 256 + ${w * 4}));
+        out[c.format] = px;
+      }
+      return out;
+    })()`);
+    if (!Object.keys(got).length) return; // no WebGPU here
+    const out: Record<string, unknown> = {};
+    for (const c of cases) {
+      const g = got[c.format];
+      if (typeof g === 'string') { out[`(${c.format})`] = g; continue; }
+      const want = decode(Uint8Array.from(c.data), w, h, c.family, c.alpha);
+      let worst = 0, at = -1;
+      for (let i = 0; i < want.length; i++) { const d = Math.abs(want[i] - g[i]); if (d > worst) { worst = d; at = i; } }
+      out[`${c.format}: as the specification reads it`] = worst <= (c.family === 'bc' ? 2 : 0) ? 0 : `off by ${worst} at texel ${at >> 2} channel ${at & 3}`;
+    }
+    zeros(out, 'block formats');
+  } finally { await player.close(); }
+});
+
+// Compressed textures (`sky vram`, src/vram.ts): the GPU unpacks the blocks src/vram.ts writes into
+// the picture the plain images give, give or take what the block formats lose; in BC (what this
+// browser's GPU picks) and in ETC2 (asked for with ?vram=). A table written wrong would show here.
+test('browser 3D (webgpu): compressed textures are drawn close to the plain images, in BC and in ETC2', { skip }, async () => {
+  const depot = readFileSync(ex('depot3d.kiln'), 'utf8'), out: Record<string, unknown> = {}, sums: number[] = [];
+  for (const family of ['', 'etc2']) {
+    const player = await openPlayer(ex('depot3d.kiln'), { browser, query: `renderer=webgpu${family ? `&vram=${family}` : ''}`, width: 480, height: 360 });
+    try {
+      const got = await player.page.eval<{ name: string; share: number; changed: number; sum: number }>(`(async () => {${PAGE3}
+        const view = await T.view('v');
+        if (view.name !== 'webgpu') return { name: view.name };
+        const plain = await T.world(${JSON.stringify(depot.replace(' vram=1', ''))}), packed = await T.world(${JSON.stringify(depot)});
+        await T.run(plain, 20);
+        await T.run(packed, 20);
+        const a = await T.pic(view, plain), b = await T.pic(view, packed);
+        let far = 0, changed = 0, sum = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+          if (d > 8) far++;
+          if (d) changed++;
+          sum = (sum * 31 + b[i] + b[i + 1] * 7 + b[i + 2] * 13) % 1000000007;
+        }
+        return { name: view.name, share: far / (a.length / 4), changed, sum };
+      })()`);
+      if (got.name !== 'webgpu') return; // no WebGPU here
+      const name = family || 'bc (the GPU\'s pick)';
+      out[`${name}: packed images drawn (the picture moved)`] = got.changed > 0 ? 0 : 'the same as plain';
+      // (ETC1's blocks have one hue per half: about 3.7% here, BC 1.2%; the exact check is the test above.)
+      out[`${name}: under ${family ? 5 : 2}% of pixels off by more than 8 of 255`] = got.share < (family ? 0.05 : 0.02) ? 0 : got.share;
+      out[`(${name} share off)`] = got.share;
+      sums.push(got.sum);
+    } finally { await player.close(); }
+  }
+  out['BC and ETC2 are different pictures'] = sums[0] !== sums[1] ? 0 : 'the same';
+  zeros(out, 'compressed textures');
 });
