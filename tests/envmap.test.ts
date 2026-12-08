@@ -31,3 +31,62 @@ test('envmap: the layout is the one web/gpu.ts reads, and the example map is mad
   const png = decodePng(readFileSync(new URL('../examples/studio.env.png', import.meta.url)));
   assert.deepEqual(Buffer.from(png.rgba), Buffer.from(prefilter(sample(studio, 512, 256))));
 });
+
+/** A Radiance .hdr of a picture: RGBE texels, each row flat or run-length coded (the two kinds readers meet). */
+function writeHdr(s: { w: number; h: number; data: Float32Array }, rle: boolean): Uint8Array {
+  const out: number[] = [...Buffer.from(`#?RADIANCE\n# made by a test\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=1.0\n\n-Y ${s.h} +X ${s.w}\n`)];
+  for (let y = 0; y < s.h; y++) {
+    const row: number[][] = [];
+    for (let x = 0; x < s.w; x++) {
+      const c = [...s.data.subarray((y * s.w + x) * 3, (y * s.w + x) * 3 + 3)], top = Math.max(...c);
+      if (top < 1e-32) { row.push([0, 0, 0, 0]); continue; }
+      const e = Math.ceil(Math.log2(top + 1e-9)) + (top === 2 ** Math.ceil(Math.log2(top)) ? 1 : 0), f = 2 ** (e - 8);
+      row.push([...c.map((v) => Math.min(255, Math.floor(v / f))), e + 128]);
+    }
+    if (!rle) { row.forEach((t) => out.push(...t)); continue; }
+    out.push(2, 2, s.w >> 8, s.w & 255);
+    for (let c = 0; c < 4; c++) {
+      // Runs of one value as runs; the rest as literal stretches of up to 128.
+      for (let x = 0; x < s.w;) {
+        let n = 1;
+        while (x + n < s.w && n < 127 && row[x + n][c] === row[x][c]) n++;
+        if (n > 2) { out.push(128 + n, row[x][c]); x += n; continue; }
+        const lit: number[] = [];
+        while (x < s.w && lit.length < 128 && !(x + 2 < s.w && row[x][c] === row[x + 1][c] && row[x][c] === row[x + 2][c])) lit.push(row[x++][c]);
+        out.push(lit.length, ...lit);
+      }
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+test('envmap: a Radiance .hdr reads back as the light written, flat or run-length coded, and the script makes the same map from it', async () => {
+  const { readHdr } = await import('../scripts/envmap.ts');
+  const src = sample(studio, 256, 128);
+  // Noise too, so that rows have literal stretches of the full 128 next to runs.
+  let seed = 7;
+  const noise = { w: 256, h: 4, data: Float32Array.from({ length: 256 * 4 * 3 }, (_, i) => ((i >> 9) & 1 ? 0.5 : ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32) * 20)) };
+  for (const [pic, rle] of [[src, false], [src, true], [noise, true]] as const) {
+    const back = readHdr(writeHdr(pic, rle));
+    assert.deepEqual([back.w, back.h], [pic.w, pic.h]);
+    // RGBE keeps 8 bits of the brightest channel: within 1/128 of it.
+    for (let i = 0; i < pic.data.length; i += 3) for (let c = 0; c < 3; c++) {
+      const top = Math.max(pic.data[i], pic.data[i + 1], pic.data[i + 2]);
+      assert.ok(Math.abs(back.data[i + c] - pic.data[i + c]) <= top / 128 + 1e-6, `texel ${i / 3} ${rle ? 'rle' : 'flat'}: ${back.data[i + c]} for ${pic.data[i + c]}`);
+    }
+  }
+  // The script, end to end: the PNG is the one prefilter makes from what it read.
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-hdr-')), hdr = writeHdr(src, true);
+  writeFileSync(join(dir, 'in.hdr'), hdr);
+  execFileSync(process.execPath, [(await import('node:url')).fileURLToPath(new URL('../scripts/envmap.ts', import.meta.url)), join(dir, 'in.hdr'), join(dir, 'out.png')], { stdio: 'pipe' });
+  const png = decodePng(readFileSync(join(dir, 'out.png')));
+  assert.deepEqual([png.width, png.height], [WIDTH, HEIGHT]);
+  assert.deepEqual(Buffer.from(png.rgba), Buffer.from(prefilter(readHdr(hdr))));
+  // A picture of the wrong shape, or not a .hdr, is refused with a reason.
+  assert.throws(() => readHdr(new TextEncoder().encode('P6\n1 1\n255\n')), /not a Radiance/);
+  assert.throws(() => readHdr(new TextEncoder().encode('#?RADIANCE\n\n+Y 1 +X 1\n')), /only -Y h \+X w/);
+});
