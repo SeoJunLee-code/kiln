@@ -9,6 +9,7 @@ ferry.kiln tick=900 hash=6cad3583 expects=pass
 gallery3d.kiln tick=600 hash=b6de2896 expects=pass
 garden.kiln tick=600 hash=9aaa8ebf expects=pass
 gauntlet.kiln tick=900 hash=b6a4fd98 expects=pass
+glow3d.kiln tick=300 hash=67c7e9f4 expects=pass
 lamps3d.kiln tick=300 hash=d78e4303 expects=pass
 level1.kiln tick=187 hash=3104e5da expects=pass
 level2.kiln tick=600 hash=af2c6fcc expects=pass

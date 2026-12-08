@@ -213,7 +213,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.uniformMatrix4fv(at(main, 'u_light'), false, lightVp);
       gl.uniform4fv(at(main, 'u_eye'), e);
       gl.uniform3fv(at(main, 'u_sun'), sun);
-      gl.uniform4fv(at(main, 'u_sky'), sky);
+      gl.uniform4fv(at(main, 'u_sky'), sky, 0, 4);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);

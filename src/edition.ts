@@ -22,6 +22,7 @@ export interface Need { axis: Axis; edition: Edition; what: string; line: number
  *   - more than one player (network sessions),
  *   - a glTF model (drawn only by the WebGPU renderer),
  *   - `rot` in a scene drawn in 3D (the WebGL2 renderer, which is Lite's, does not turn boxes).
+ *   - `sky bloom` (glow is a pass chain of the WebGPU renderer only).
  */
 export function needs(scene: Scene): Need[] {
   const w = scene.world, out: Need[] = [];
@@ -35,6 +36,7 @@ export function needs(scene: Scene): Need[] {
     if (/\.(gltf|glb)$/i.test(w.get(id, 'sprite')!.mesh as string)) add('drawing', 'standard', 'a glTF mesh', `${id} sprite`);
   }
   if (w.query('eye').length) for (const id of w.query('rot')) add('drawing', 'standard', `'rot' in a 3D scene`, `${id} rot`);
+  for (const id of w.query('sky')) if (w.get(id, 'sky')!.bloom) add('drawing', 'standard', 'sky bloom', `${id} sky`);
   return out.sort((a, b) => a.line - b.line || (a.what < b.what ? -1 : a.what > b.what ? 1 : 0));
 }
 

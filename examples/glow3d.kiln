@@ -1,0 +1,75 @@
+# Glow: the lamps of lamps3d at night, with bloom. Light brighter than 1 (near a lamp, and the
+# lamps' own boxes, lit by their neighbours) spills round its edges. Glow is a chain of passes of
+# the WebGPU renderer (web/post.ts); the WebGL2 fallback draws the scene without it.
+world hz=60 gravity=0,30
+
+entity walker
+  pos -4 -0.8 3
+  box 0.6 0.8 0.6
+  vel
+  body
+  ctrl 4 0 xz
+  eye 0 -7 7
+  sprite @ white
+
+entity night
+  sky #0b0d14 light=0.35 bloom=1.5
+
+entity floor
+  pos -9 0 -3
+  box 18 1 10
+  solid
+  sprite color=dimgray
+
+entity pillar_a
+  pos -5 -2.5 0
+  box 0.8 2.5 0.8
+  solid
+  sprite color=silver
+entity pillar_b
+  pos -0.4 -2.5 0
+  box 0.8 2.5 0.8
+  solid
+  sprite color=silver
+entity pillar_c
+  pos 4.2 -2.5 0
+  box 0.8 2.5 0.8
+  solid
+  sprite color=silver
+
+entity red
+  pos -3.8 -1.5 1
+  box 0.2 0.2 0.2
+  light red range=4 power=4
+  sprite color=red
+entity green
+  pos 0.8 -1.5 1
+  box 0.2 0.2 0.2
+  light lime range=4 power=3
+  sprite color=lime
+entity blue
+  pos 5.4 -1.5 1
+  box 0.2 0.2 0.2
+  light dodgerblue range=4 power=4.5
+  sprite color=dodgerblue
+
+entity firefly
+  pos -2 -1 4
+  box 0.2 0.2 0.2
+  vel
+  pace x -3 3 2
+  light orange range=3.5 power=3
+  sprite color=orange
+
+entity far
+  pos 3 -1 3
+  box 0.5 1 0.5
+  trigger walker arrived
+
+expect event arrived by 300
+
+# A model, so that the lamps are seen on a metallic-roughness material too.
+entity beads
+  pos -2.5 -0.7 -1.2
+  box 4.2 0.7 0.7
+  sprite mesh=orbs.glb
