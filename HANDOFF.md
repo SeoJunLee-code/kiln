@@ -12,13 +12,12 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): 성질 U1~U15 마침, nav·강체 반례 2개, frames 가끔 실패 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): B7 범위를 바로잡자 강체 반례 24개 (넘겨받은 세션)
 
-- **PR #101**(`claude/props-u1-u15`): 성질 U1, U2·U3, U4, U5, U7, U8·U9, U15(`tests/props2.test.ts`). U7이 반례 둘을 찾아 고침(해시 그대로): `src/nav.ts` 자기 칸 가운데가 상자에 막히면 한 축씩, `src/rigid.ts` `sweep` 강체 옆면에 틈보다 가깝게 붙으면 얇은 상자로 다시 투사. 표는 `docs/PROPS-2026-12-05.ko.md`(고친 것 5, 6).
-- **PR #102**(`claude/u14-quat-flake`): U14 3D `quat`(분리축 시험). `frames.test.ts` "graphics settings…" 가끔 실패의 원인: 첫 그림이 `spire.obj`·`gem.obj` 도착 전에 찍힘. `kiln.shot()`으로 기다림.
-- **확인하지 않은 것**: U14 3D에서 z로 가는 이동(원을 32각형으로 만남). `kilnbench --quick` `bytesPerTick` 음수(CI ubuntu): GC가 낀 구간을 버리고 다시 잼(#101, `bench/alloc.ts` `median`).
+- **PR(`claude/b7-int`)**: `props2.test.ts` B7의 `r.int(100, 160)`(0~99였음)을 `100 + r.int(61)`로. 영웅이 벽까지 가자 400씨앗 중 24개에서 상자가 초당 5~24로 날았다. `src/rigid.ts` 두 곳(해시 그대로): `advance`의 곧은 선 투사를 1/64 넓게(`REACH`, 모서리를 0.003쯤 비껴가는 선도 레피어는 접촉으로 봄), `sweep`은 맞은 몸이 진행 축에서 겹치고 옆면에 닿아 있으면 얇은 상자로 다시 묻는다(`beside`). 1,000씨앗 반례 없음. 표는 `docs/PROPS-2026-12-05.ko.md` 고친 것 7.
+- **확인하지 않은 것**: 돌아간 상자(`beside`는 장면의 상자 크기를 돌리지 않고 씀). U14 3D z 이동(지난 세션에서 넘어옴).
 - **남은 것(사용자)**: 기준 PC에서 패스 시간(`bench/PROTOCOL.md`, `?quality=N`), 움직이는 것이 있는 장면에서 `taa` 잔상 눈으로 보기.
-- **남은 것(Opus)**: `props2.test.ts` B7의 `r.int(100, 160)`(인수 하나만 쓰임). 그다음은 "다음 일" 3.
+- **남은 것(Opus)**: "다음 일" 3(`solve` 남은 한계, `docs/PARITY.md` 남은 행).
 
 ## 다음 일
 
