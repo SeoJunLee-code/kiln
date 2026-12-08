@@ -13,7 +13,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['diamond3d', 'gallery3d', 'glow3d', 'lamps3d', 'mill3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['diamond3d', 'gallery3d', 'glow3d', 'lamps3d', 'mill3d', 'nook3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -190,6 +190,7 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // The field `sky bloom` is in every build: 2D with particles 86,120.
 // 2026-12-08 (the environment map as the backdrop, the part `env`): the hook that loads it, 145
 // bytes in every 3D build: 130,851 (gzip 46,645).
+// 2026-12-08 (ambient occlusion, `sky ao`, in the part `post`): 130,875 (gzip 46,651); 2D with particles 86,138.
 const BUDGET = { lite2d: 86_200, lite3d: 130_900, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -329,6 +330,9 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const glow = built(game(['glow3d.kiln', 'orbs.glb']), 'glow3d.kiln');
   assert.deepEqual([glow.parts, glow.web], [['3d', 'gltf', 'post'], ['gl.js', 'gltf.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'post.js', 'view3.js']]);
   assert.ok(!solid.web.includes('post.js'));
+  // So is the occlusion (`sky ao=`), in the same part.
+  const shade = built(game(['nook3d.kiln']), 'nook3d.kiln');
+  assert.deepEqual([shade.parts, shade.web], [['3d', 'post'], ['gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'post.js', 'view3.js']]);
   // The environment map's backdrop (`sky env=`) is the part `env`.
   const studio = built(game(['gallery3d.kiln', 'studio.env.png', 'crate.glb']), 'gallery3d.kiln');
   assert.ok(studio.parts.includes('env') && studio.web.includes('sky.js') && !solid.web.includes('sky.js') && !glow.web.includes('sky.js'));
@@ -348,6 +352,9 @@ test('build: a part named only in a script comment is not shipped; one named in 
   assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  trigger door reset:here\n`), ['rules']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 bloom=1.5\n`), ['post']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 bloom=0\n`), []);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 ao=1\n`), ['post']);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 ao=0 bloom=0\n`), []);
+  assert.deepEqual(usedParts('shade.ts', `export default (k) => k.system('post', (w) => w.set(0, 'sky', 'ao', 1));\n`), ['post']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky env=studio.env.png\n`), ['env']);
   assert.deepEqual(usedParts('glow.ts', `export default (k) => k.system('post', (w) => w.set(0, 'sky', 'bloom', 1));\n`), ['post']);
 });

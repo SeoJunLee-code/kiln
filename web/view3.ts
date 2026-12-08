@@ -241,8 +241,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       meshAsked.add(sky.env as string);
       loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
     }
-    // So is the part for glow, the first time the sky asks for it.
-    if (sky?.bloom && renderer.bloom && !glows) {
+    // So is the part for post effects (glow, occlusion), the first time the sky asks for one.
+    if ((sky?.bloom || sky?.ao) && renderer.bloom && !glows) {
       glows = true;
       loading.push(part(import('./post.ts')).then((m) => { if (m) renderer.bloom!(m); drawn = []; }));
     }
@@ -276,7 +276,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const now = performance.now();
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
-    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom)] : [0.078, 0.086, 0.102, 1];
+    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao)] : [0.078, 0.086, 0.102, 1];
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture.
     const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range])];

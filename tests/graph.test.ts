@@ -70,6 +70,26 @@ test('graph: post effects (web/post.ts) put the glow chain between the main pass
   assert.deepEqual(own[1].writes, ['color', 'depth', 'frame']);
 });
 
+test('graph: ambient occlusion (sky ao) reads the main pass\'s depth; alone it leaves the glow chain out', async () => {
+  const { postPasses, postKinds } = await import('../web/post.ts');
+  const own = [{ name: 'shadow', reads: [], writes: ['shadow'] }, { name: 'main', reads: ['shadow'], writes: ['color', 'depth', 'frame'] }];
+  const base = new Map([['shadow', K(2048, 'depth32float')], ['color', K(640, 'bgra8unorm', 4)], ['depth', K(640, 'depth24plus', 4)]]);
+  const kinds = postKinds(base, 640, 640, false, true);
+  const p = plan(postPasses(own, false, true), ['frame'], kinds);
+  assert.deepEqual(p.order, ['shadow', 'main', 'ao', 'blur', 'tone']);
+  assert.deepEqual([kinds.get('o1'), kinds.get('o2')], [K(320, 'r8unorm'), K(320, 'r8unorm')]);
+  assert.ok(!kinds.has('d1') && !kinds.has('u1'), 'no glow textures');
+  // `u1` has no kind, so tone's read of it is of an imported texture (the part binds a black stand-in).
+  assert.ok(!p.slot.has('u1'));
+  // The depth is alive until the blur, which reads it to keep edges; the blur's output cannot take the occlusion's slot.
+  assert.notEqual(p.slot.get('o1'), p.slot.get('o2'));
+  // Both effects: the glow chain, then the occlusion, then tone.
+  const both = plan(postPasses(own, true, true), ['frame'], postKinds(base, 640, 640, true, true));
+  assert.deepEqual(both.order, ['shadow', 'main', 'bright', 'down2', 'down3', 'down4', 'up3', 'up2', 'up1', 'ao', 'blur', 'tone']);
+  // Glow alone, as before: tone reads `o2`, which has no kind (a white stand-in).
+  assert.ok(!plan(postPasses(own), ['frame'], postKinds(base, 640, 640)).slot.has('o2'));
+});
+
 test('graph: post effects change the renderer\'s own main shader, and say so if it no longer has the lines', async () => {
   const { readFileSync } = await import('node:fs');
   const { linearMain } = await import('../web/post.ts');
