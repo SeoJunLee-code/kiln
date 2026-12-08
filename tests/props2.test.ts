@@ -155,3 +155,74 @@ test('property (U12): a moving wedge or ball pushes a body on the floor, it neve
     });
   });
 });
+
+type Pt = [number, number];
+/** The corners (units, going round) of a box at x, y, w by h turned by `deg` about its middle, as round.ts `turnedBox` turns it. */
+function turnedCorners(x: number, y: number, w: number, h: number, deg: number): Pt[] {
+  const s = Math.sin((deg * Math.PI) / 180), c = Math.cos((deg * Math.PI) / 180), cx = x + w / 2, cy = y + h / 2;
+  return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as Pt[]).map(([i, j]) => [cx + (i * w / 2) * c - (j * h / 2) * s, cy + (i * w / 2) * s + (j * h / 2) * c]);
+}
+function toSegment([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt): number {
+  const ex = bx - ax, ey = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey)));
+  return Math.hypot(px - ax - t * ex, py - ay - t * ey);
+}
+/** How deep two convex polygons overlap (their least overlap along the sides' normals; 0 or less: apart). */
+function depth(a: Pt[], b: Pt[]): number {
+  let least = Infinity;
+  for (const poly of [a, b]) for (let i = 0; i < poly.length; i++) {
+    const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length], len = Math.hypot(x1 - x0, y1 - y0), nx = (y0 - y1) / len, ny = (x1 - x0) / len;
+    const span = (p: Pt[]): [number, number] => { const d = p.map(([x, y]) => x * nx + y * ny); return [Math.min(...d), Math.max(...d)]; };
+    const [a0, a1] = span(a), [b0, b1] = span(b);
+    least = Math.min(least, Math.min(a1, b1) - Math.max(a0, b0));
+  }
+  return least;
+}
+/** The gap between two convex polygons that do not overlap. */
+function gap(a: Pt[], b: Pt[]): number {
+  let least = Infinity;
+  for (const [p, q] of [[a, b], [b, a]]) for (const pt of p) for (let i = 0; i < q.length; i++) least = Math.min(least, toSegment(pt, q[i], q[(i + 1) % q.length]));
+  return least;
+}
+
+/**
+ * U14 (bc2cf5c, be9efcf; 2026-12-03/04): a mover that stands turned met a ball, a polygon or another
+ * turned solid as the box that holds it, and so stopped up to 0.77 before it. Over its size and turn,
+ * its speed and what is in its way (a ball, a wedge, a turned solid) and where across its way that
+ * stands: the mover never ends a tick inside it, and where it stops it stops touching it (within 0.002).
+ */
+test('property (U14): a mover that stands turned stops touching a ball, a wedge or a turned solid, not before', () => {
+  forSeeds(200, (seed) => {
+    const r = new Rng(seed), mw = r.step(0.5, 2, 0.25), mh = r.step(0.5, 2, 0.25), deg = r.pick([15, 30, 45, 60, 75, 110, 135, -20, -45, 37.5]);
+    const sp = r.pick([1, 2, 3, 5]), kind = r.pick(['ball', 'wedge', 'block']), size = r.step(1, 3, 0.5), dy = r.step(-1.5, 1.5, 0.25), bdeg = r.pick([20, 45, -30, 60]);
+    // The mover's middle at y 5; what is in its way at x 6, its middle `dy` off that.
+    const tx = 6, ty = 5 + dy - size / 2;
+    const wedge: Pt[] = [[size, 0], [size, size], [0, size]];
+    const target = kind === 'ball' ? ent('it', [`pos ${tx} ${ty}`, `box ${size} ${size}`, 'solid', 'round'])
+      : kind === 'wedge' ? ent('it', [`pos ${tx} ${ty}`, `box ${size} ${size}`, 'solid', `poly ${wedge.flat().join(',')}`])
+      : ent('it', [`pos ${tx} ${ty}`, `box ${size} ${size}`, 'solid', `rot ${bdeg}`, 'poly turned']);
+    const scene = 'world hz=60\n' + ent('mover', [`pos 0 ${5 - mh / 2}`, `box ${mw} ${mh}`, `vel ${sp} 0`, `rot ${deg}`, 'poly turned']) + target;
+    const ticks = 600, full = (sp * ticks) / 60;
+    let last = 0;
+    // How deep the mover is in it (above 0) or how far from it (below 0).
+    const into = (w: World): number => {
+      const p = w.get(w.ids.get('mover')!, 'pos')!, m = turnedCorners(num(p.x), num(p.y), mw, mh, deg);
+      if (kind === 'ball') {
+        // The ball's middle against the turned box: inside it (on the inner side of every side), or how far from it.
+        const cx = tx + size / 2, cy = ty + size / 2, side = m.map((a, i) => { const b = m[(i + 1) % 4]; return (b[0] - a[0]) * (cy - a[1]) - (b[1] - a[1]) * (cx - a[0]); });
+        const d = side.every((x) => x >= 0) || side.every((x) => x <= 0) ? -Infinity : Math.min(...m.map((a, i) => toSegment([cx, cy], a, m[(i + 1) % 4])));
+        return size / 2 - d;
+      }
+      const b = kind === 'wedge' ? wedge.map(([x, y]) => [tx + x, ty + y] as Pt) : turnedCorners(tx, ty, size, size, bdeg);
+      const d = depth(m, b);
+      return d > 0 ? d : -gap(m, b);
+    };
+    return run(scene, '', ticks, (w) => {
+      const d = into(w);
+      last = d;
+      if (d > 0.002) return `tick ${w.tick}: the mover is ${d.toFixed(4)} inside the ${kind}`;
+      if (w.tick < ticks) return null;
+      const moved = num(w.get(w.ids.get('mover')!, 'pos')!.x);
+      return moved < full - 0.01 && last < -0.002 ? `the mover stopped at x ${moved.toFixed(4)}, ${(-last).toFixed(4)} before the ${kind}` : null;
+    });
+  });
+});
