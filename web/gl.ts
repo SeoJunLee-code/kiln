@@ -12,7 +12,7 @@ export type { Box3, Renderer3 } from './mesh.ts';
 //   `a_off`, `a_size`, `a_color`: each box's place, size and color, one set an instance.
 //   `vec3 n = a_normal / a_size;`: Meshes live in a unit cube that is stretched to the box, so normals are un-stretched.
 //   `flat`: the color is the box's own, not blended across a triangle.
-const VS = `#version 300 es
+const VS = /*shader*/ `#version 300 es
 in vec3 a_pos;
 in vec3 a_normal;
 in vec3 a_off;
@@ -36,7 +36,7 @@ void main() {
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
 //   `vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;`: Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
-const FS = `#version 300 es
+const FS = /*shader*/ `#version 300 es
 precision mediump float;
 precision mediump sampler2DShadow;
 in vec3 v_normal;
@@ -67,7 +67,7 @@ void main() {
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
 
-const FS_DEPTH = `#version 300 es
+const FS_DEPTH = /*shader*/ `#version 300 es
 precision mediump float;
 void main() {}`;
 

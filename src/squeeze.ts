@@ -5,6 +5,9 @@
  * between statements stay (so semicolon insertion sees the same lines), and nothing
  * inside a string, a template literal or a regular expression is touched.
  *
+ * A template literal just after the block comment `shader` (WGSL or GLSL, where indentation means nothing) also
+ * loses the spaces and tabs that start each of its lines.
+ *
  * This is not a minifier: names are not shortened and no token is moved, so a built
  * file still reads like its source and a stack trace still names the same functions.
  */
@@ -17,6 +20,9 @@ export function squeeze(code: string): string {
   const out: string[] = [];
   // One entry per template literal we are inside the `${ }` of: the depth of `{` opened there.
   const braces: number[] = [];
+  // For each of those, whether that template is a marked shader; `marked`: the next template is.
+  const shaders: boolean[] = [];
+  let marked = false;
   const n = code.length;
   let i = 0;
 
@@ -48,15 +54,16 @@ export function squeeze(code: string): string {
     }
     out.push(code[i++]);
   };
-  /** Copy template text from `i` up to its closing backtick, or to a `${` (then code follows). */
-  const template = (): void => {
+  /** Copy template text from `i` up to its closing backtick, or to a `${` (then code follows). `shader`: without the indentation of its lines. */
+  const template = (shader: boolean): void => {
     while (i < n) {
       const c = code[i];
       if (c === '\\') { out.push(c, code[i + 1]); i += 2; continue; }
       if (c === '`') { out.push(c); i++; return; }
-      if (c === '$' && code[i + 1] === '{') { out.push('$', '{'); i += 2; braces.push(0); return; }
+      if (c === '$' && code[i + 1] === '{') { out.push('$', '{'); i += 2; braces.push(0); shaders.push(shader); return; }
       out.push(c);
       i++;
+      if (shader && c === '\n') while (code[i] === ' ' || code[i] === '\t') i++;
     }
   };
 
@@ -69,11 +76,13 @@ export function squeeze(code: string): string {
       const end = code.indexOf('*/', i + 2);
       const stop = end < 0 ? n : end + 2;
       if (code.slice(i, stop).includes('\n')) line(); else space();
+      marked = code.slice(i, stop) === '/*shader*/';
       i = stop;
       continue;
     }
+    if (c !== '`') marked = false;
     if (c === "'" || c === '"') { quoted(c); continue; }
-    if (c === '`') { out.push(c); i++; template(); continue; }
+    if (c === '`') { out.push(c); i++; template(marked); marked = false; continue; }
     if (c === '/' && regexHere()) {
       out.push(code[i++]);
       let cls = false;
@@ -89,7 +98,7 @@ export function squeeze(code: string): string {
     if (braces.length) {
       if (c === '{') braces[braces.length - 1]++;
       else if (c === '}') {
-        if (braces[braces.length - 1] === 0) { braces.pop(); out.push(c); i++; template(); continue; }
+        if (braces[braces.length - 1] === 0) { braces.pop(); out.push(c); i++; template(shaders.pop()!); continue; }
         braces[braces.length - 1]--;
       }
     }

@@ -138,7 +138,7 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
   const { readFileSync } = await import('node:fs');
   const { linearMain } = await import('../web/post.ts');
   const gpu = readFileSync(new URL('../web/gpu.ts', import.meta.url), 'utf8');
-  const main = /const MAIN = `([^`]*)`;/.exec(gpu)![1].replace('${FRAME}', /const FRAME = `([^`]*)`;/.exec(gpu)![1].replace('${MAX_LAMPS}', '8'));
+  const main = /const MAIN = (?:\/\*shader\*\/ )?`([^`]*)`;/.exec(gpu)![1].replace('${FRAME}', /const FRAME = (?:\/\*shader\*\/ )?`([^`]*)`;/.exec(gpu)![1].replace('${MAX_LAMPS}', '8'));
   const out = linearMain(main);
   // Metallic-roughness materials leave tone mapping to the pass `tone`; the plain material is written in linear light with alpha 0.
   assert.doesNotMatch(out, /pow\(neutral\(linear\)/);

@@ -51,7 +51,14 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // arrives; until then (or if it fails) the entity is drawn as its box. One that arrives
   // changes the picture: what the last was drawn from (`drawn`, see `draw`) is forgotten.
   const meshAsked = new Set<string>();
-  let glows = false, split = false;
+  // The parts the sky has asked for (`use`), by the renderer's method that takes each.
+  const asked = new Set<string>();
+  const use = (on: unknown, k: 'bloom' | 'cascades' | 'clusters', get: () => Promise<any>): void => {
+    if (on && renderer[k] && !asked.has(k)) {
+      asked.add(k);
+      loading.push(part(get()).then((m) => { if (m) renderer[k]!(m); drawn = []; }));
+    }
+  };
   let drawn: unknown[] = [];
   const isModel = (path: string): boolean => /\.(gltf|glb)$/i.test(path);
   const bytesOf = async (url: URL): Promise<Uint8Array> => {
@@ -241,16 +248,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       meshAsked.add(sky.env as string);
       loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
     }
-    // So is the part for post effects (glow, occlusion), the first time the sky asks for one.
-    if ((sky?.bloom || sky?.ao || sky?.taa) && renderer.bloom && !glows) {
-      glows = true;
-      loading.push(part(import('./post.ts')).then((m) => { if (m) renderer.bloom!(m); drawn = []; }));
-    }
-    // And the part that fits the sun's cascades.
-    if ((sky?.cascades as number) > 1 && renderer.cascades && !split) {
-      split = true;
-      loading.push(part(import('./cascade.ts')).then((m) => { if (m) renderer.cascades!(m); drawn = []; }));
-    }
+    // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
+    // upscaling), the sun's cascades, clustered lamps.
+    use(sky?.bloom || sky?.ao || sky?.taa, 'bloom', () => import('./post.ts'));
+    use((sky?.cascades as number) > 1, 'cascades', () => import('./cascade.ts'));
+    use(sky?.lamps, 'clusters', () => import('./cluster.ts'));
     // The eye's turn and offset go from tick to tick as things do. More than a quarter turn in
     // a tick, or the eye on another entity, is a cut. (A script may have added the eye without the newer fields.)
     NOW[0] = u(e.turn) || 0; NOW[1] = u(e.x); NOW[2] = u(e.y); NOW[3] = u(e.z); NOW[4] = eyeId;
@@ -281,7 +283,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const now = performance.now();
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
-    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number] : [0.078, 0.086, 0.102, 1];
+    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number] : [0.078, 0.086, 0.102, 1];
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).

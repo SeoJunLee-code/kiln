@@ -73,10 +73,10 @@ defineComponent('drive', 'on a rigid: the keys push it (a ball that is rolled, n
   [f('power', 'fx'), f('plane', 'str', 'xz'), f('top', 'fx', 0), f('player', 'int', 1)], 'physics', ['physics', 'standard']);
 defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset turns (90: +z to +x); arrow keys go by it (up: away from the camera). drag=1: a drag or right stick turns it. wall=1: comes closer rather than behind a solid',
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
-defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view',
+defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view (sky lamps: more)',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
-defineComponent('sky', '3D: backdrop. light: day (0.2: night). fog: reach (12: mist). env: envmap PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps',
-  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0)], '3d');
+defineComponent('sky', '3D: backdrop. light: day (0.2: night). fog: reach (12: mist). env: envmap PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps, lamps N clustered',
+  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0)], '3d');
 defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',

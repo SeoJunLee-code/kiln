@@ -13,7 +13,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['avenue3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'mill3d', 'nook3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['avenue3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -199,7 +199,12 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-08 (cascaded sun shadows, `sky cascades`, in the part `cascade`): what every 3D build carries is the main
 // shader's choice of cascade by distance, the frame's four sun matrices and their ends, the shadow map as layers, and
 // the hook that loads the part: 132,502 (gzip 47,216). The fitting and the layered shadow pass are the part's (web/cascade.js).
-const BUDGET = { lite2d: 86_200, lite3d: 132_600, standard: 4_630_000 };
+// 2026-12-08 (clustered lighting, `sky lamps`, in the part `cluster`): what every 3D build carries is the hook that
+// loads the part and the main pass's call to it; the binning and the clustered shader are the part's (web/cluster.js).
+// The same change takes the indentation out of the renderers' shaders in a build (src/squeeze.ts, `shader`), so the
+// 3D build is smaller than before: 132,388 (gzip 47,247). The field `sky lamps` is in every build: 2D with particles
+// 86,204, over by 4: the 2D budget is 86,300. Standard, with every part and the part `cluster` too: 4,630,383, budget 4,640,000.
+const BUDGET = { lite2d: 86_300, lite3d: 132_600, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
@@ -230,6 +235,8 @@ test('squeeze: comments, indentation and blank lines go; strings, templates and 
     'if (a) { b() }',
     '',
   ].join('\n'));
+  // A template after the comment `shader` (WGSL, GLSL) also loses each line's indentation, in its text and after a `${}`; the next template keeps its own.
+  assert.equal(squeeze('const S = /*shader*/ `\n  fn f() {\n    ${x}\n    return;\n  }`, T = `\n  kept`;\n'), 'const S = `\nfn f() {\n${x}\nreturn;\n}`, T = `\n  kept`;\n');
   assert.equal(squeeze(squeeze(src)), squeeze(src));
 
   // Every module of the engine still parses after squeezing. That it still behaves the
@@ -351,16 +358,21 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const avenue = built(game(['avenue3d.kiln']), 'avenue3d.kiln');
   assert.deepEqual([avenue.parts, avenue.web], [['3d', 'cascade'], ['cascade.js', 'gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(!solid.web.includes('cascade.js') && !glow.web.includes('cascade.js'));
+  // Clustered lighting (`sky lamps=`, 1 or more) is the part `cluster`.
+  const square = built(game(['lanterns3d.kiln']), 'lanterns3d.kiln');
+  assert.deepEqual([square.parts, square.web], [['3d', 'cluster'], ['cluster.js', 'gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
+  assert.ok(!solid.web.includes('cluster.js') && !avenue.web.includes('cluster.js'));
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'env', 'gltf', 'post', 'rapier', 'round', 'rules']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'env', 'gltf', 'post', 'rapier', 'round', 'rules']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
 test('build: a part named only in a script comment is not shipped; one named in code or a scene is', async () => {
   const { usedParts } = await import('../src/build.ts');
   assert.deepEqual(['cascades=1', 'cascades=0', 'cascades=4', 'cascades=02', 'cascades=10'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], [], ['cascade'], ['cascade'], ['cascade']]);
+  assert.deepEqual(['lamps=0', 'lamps=1', 'lamps=0256'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['cluster'], ['cluster']]);
   assert.deepEqual(usedParts('cam.ts', `// one day: w.add(0, 'eye', {})\n/* 'sound' too */\nexport default (k) => {};\n`), []);
   assert.deepEqual(usedParts('cam.ts', `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0 }));\n`), ['3d']);
   assert.deepEqual(usedParts('cam.ts', `const s = "// 'nav' in a string is code";\nexport default (k) => {};\n`), ['nav']);

@@ -12,12 +12,12 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): cascaded sun shadows (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): clustered lighting (넘겨받은 세션)
 
-- **PR #105**(병합): `sky cascades=2..4`. 시야를 눈에서의 거리로 N조각으로 나눠 그림자 맵 층마다 하나씩(WebGPU만). 맞추기와 층별 그림자 패스는 새 부분 `cascade`(`web/cascade.ts`, 하늘이 요청할 때만 실림). 참조 그림 `avenue3d`(한 장일 때 먼 그림자는 약 15단위에서 끊김). 기존 그림은 그대로. 3D Lite 131,203 → 132,502바이트(예산 132,600, gzip 47,300으로 올림). 시계가 가운데 패스에 양끝 없는 `timestampWrites`를 주던 것도 고침(실제 GPU에서 확인 안 함).
-- **확인하지 않은 것**: 실제 GPU, 카메라가 움직일 때 가장자리 떨림(텍셀 맞춤은 수식·시험으로만).
-- **남은 것(사용자)**: 기준 PC에서 패스 시간(`bench/PROTOCOL.md`, `?quality=N`; 이번에 cascades 포함), 움직이는 장면의 `taa` 잔상 눈으로 보기.
-- **남은 것(Opus)**: `ROADMAP.md` "Standard GPU" 다음 단계 clustered lighting(borrow 10). 문맥 262k라 새 세션에 넘김.
+- **PR #107**: `sky lamps=N`(1~1,024). 시야를 16×9×24 칸(눈에서 거리 조각, 안개 거리까지)으로 나누고 CPU가 램프마다 닿는 칸에 넣고, 주 셰이더는 픽셀 칸의 램프만 더한다(WebGPU만). 칸 채우기와 셰이더 패치는 새 부분 `cluster`(`web/cluster.ts`, 4,886바이트, 하늘이 요청할 때만). post와 함께 켜면 post가 `desc.code`로 파이프라인을 다시 만든다. 참조 그림 `lanterns3d`(램프 119개, 없으면 가까운 32개만). 28개 램프에서 기존 균일 버퍼 경로와 픽셀까지 같음을 확인. 같은 PR에서 `build`가 셰이더 들여쓰기를 뺀다(`src/squeeze.ts`, 템플릿 앞 주석 `shader`): 3D Lite 132,502 → 132,388(gzip 47,247/47,300). `sky lamps` 필드 때문에 2D(입자) 86,204 → 예산 86,300, Standard 예산 4,640,000. post의 jitter가 sky[6..7]을 덮으므로 lamps는 sky[9].
+- **확인하지 않은 것**: 실제 GPU, 램프 수백 개에서 CPU 칸 채우기 시간(프레임마다), 균일 경로를 MAX_LAMPS=128로 올린 실험에서 앞쪽 램프 7개가 빠지던 현상(배포 코드 아님, 소프트웨어 렌더러 한계로 추정, 원인 미확인).
+- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps 포함), 움직이는 장면의 `taa` 잔상 눈으로 보기.
+- **남은 것(Opus)**: `ROADMAP.md` "Standard GPU" 다음 단계 GPU culling with `drawIndirect`(borrow 38).
 
 ## 다음 일
 

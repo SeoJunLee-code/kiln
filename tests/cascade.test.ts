@@ -40,7 +40,7 @@ test('cascade: each map holds its piece of the view, the pieces run out to the f
 
 test('cascade: the layered shadow shader is the renderer\'s, with the layer\'s matrix, and says so if the line is gone', () => {
   const gpu = readFileSync(new URL('../web/gpu.ts', import.meta.url), 'utf8');
-  const depth = /const DEPTH = `([^`]*)`;/.exec(gpu)![1];
+  const depth = /const DEPTH = (?:\/\*shader\*\/ )?`([^`]*)`;/.exec(gpu)![1];
   const out = layeredDepth(depth);
   assert.match(out, /@group\(1\) @binding\(0\) var<uniform> layer: u32;\n@vertex/);
   assert.match(out, /return frame\.light\[layer\] \* \(mat4x4f/);

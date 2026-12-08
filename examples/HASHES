@@ -13,6 +13,7 @@ garden.kiln tick=600 hash=9aaa8ebf expects=pass
 gauntlet.kiln tick=900 hash=b6a4fd98 expects=pass
 glow3d.kiln tick=300 hash=67c7e9f4 expects=pass
 lamps3d.kiln tick=300 hash=d78e4303 expects=pass
+lanterns3d.kiln tick=300 hash=2377263c expects=pass
 level1.kiln tick=187 hash=3104e5da expects=pass
 level2.kiln tick=600 hash=af2c6fcc expects=pass
 lift.kiln tick=900 hash=16e5e055 expects=pass
