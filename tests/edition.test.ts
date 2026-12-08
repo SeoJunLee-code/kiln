@@ -185,11 +185,11 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // build): 82,573 (2D, gzip 28,999), 123,029 (3D, gzip 43,760), 86,078 (2D with particles, gzip
 // 30,715), against 80,793 / 121,249 / 84,298 (gzip 28,237 / 42,998 / 29,953) before. Raised to
 // what was measured; docs/EDITIONS.md says where it went.
-const BUDGET = { lite2d: 86_100, lite3d: 125_200, standard: 4_630_000 };
+const BUDGET = { lite2d: 86_100, lite3d: 127_400, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 29_000, lite3d: 44_600 };
+const GZIP = { lite2d: 29_000, lite3d: 45_600 };
 
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
@@ -297,7 +297,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.doesNotMatch(readFileSync(join(flat.out, 'engine/src/scene.js'), 'utf8'), /\btook\b|\.prefabs\b|play\*\//);
 
   const solid = built(game(['arena3d.kiln', 'gem.obj']), 'arena3d.kiln');
-  assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);
+  assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(solid.engineBytes <= BUDGET.lite3d, `3D Lite engine is ${solid.engineBytes} bytes, budget ${BUDGET.lite3d}`);
   assert.ok(solid.engineGzip <= GZIP.lite3d, `3D Lite engine sends ${solid.engineGzip} bytes gzipped, budget ${GZIP.lite3d}`);
 
@@ -317,7 +317,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   // A script can add `eye` while the game runs, so naming it in a script is enough; a model file is enough for the reader.
   const scripted = built(game(['maze.kiln', 'crate.glb'], { 'cam.ts': `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0, y: 0, z: 0, fov: 55 }));\n` }), 'maze.kiln');
-  assert.deepEqual([scripted.parts, scripted.web], [['3d', 'gltf'], ['gl.js', 'gltf.js', 'gpu.js', 'mesh.js', 'player.js', 'view3.js']]);
+  assert.deepEqual([scripted.parts, scripted.web], [['3d', 'gltf'], ['gl.js', 'gltf.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(!scripted.written.some((f) => f.startsWith('engine/backends/')));
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
