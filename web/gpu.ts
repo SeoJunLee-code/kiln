@@ -11,6 +11,7 @@ import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import type { Model, Poses, Wrap } from './gltf.ts';
 import { plan, same } from './graph.ts';
 import type { Kind } from './graph.ts';
+import type { Post } from './post.ts';
 
 const SAMPLES = 4;
 // One instance: a 4x4 transform (object's unit cube -> world) and a color.
@@ -272,18 +273,24 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
     primitive: { topology: 'triangle-list', cullMode: 'none' },
   });
-  const mainPipeline = device.createRenderPipeline({
-    layout: 'auto',
+  // The main pipeline's bind groups are laid out here, not by 'auto', so that the pipeline of
+  // post effects (web/post.ts) can share them: the frame's, then a material's.
+  const layout = (kinds: object[]): any => device.createBindGroupLayout({ entries: kinds.map((k, binding) => ({ binding, visibility: 3, ...k })) });
+  const B = { buffer: {} }, T = { texture: {} }, S = { sampler: {} };
+  const groups = [layout([B, { texture: { sampleType: 'depth' } }, { sampler: { type: 'comparison' } }, T, S]), layout([B, S, T, T, T, T, T])];
+  const mainDesc = {
+    layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
     vertex: { module: mainModule, entryPoint: 'vs', buffers },
     fragment: { module: mainModule, entryPoint: 'fs', targets: [{ format }] },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
     // The instance matrix mirrors y, which turns counter-clockwise triangles clockwise on screen.
     primitive: { topology: 'triangle-list', cullMode: 'none', frontFace: 'cw' },
     multisample: { count: SAMPLES },
-  });
+  };
+  const mainPipeline = device.createRenderPipeline(mainDesc);
 
   // --- materials and textures ---
-  const materialLayout = mainPipeline.getBindGroupLayout(1);
+  const materialLayout = groups[1];
   const shrinkModule = device.createShaderModule({ code: SHRINK });
   const shrinkers = new Map<string, any>();
   const smooth = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
@@ -350,12 +357,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // it is made again when that texture is.
   let pool: { kind: Kind; texture: any }[] = [], tex = new Map<string, any>(), passes: string[] = [];
   let plannedFor = '', mainBind: any, boundTo: any;
+  // Post effects (web/post.ts, `sky bloom`): `made` once the part is loaded, `post` while the sky asks for glow.
+  let made: Post | undefined, post: Post | undefined;
   // The environment map (`sky env`): a black pixel until one is loaded, which the shader then ignores.
   let envView = pixel([0, 0, 0, 0]), hasEnv = 0;
   const envSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const bindMain = (): void => {
     mainBind = device.createBindGroup({
-      layout: mainPipeline.getBindGroupLayout(0),
+      layout: groups[0],
       entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView() }, { binding: 2, resource: compare }, { binding: 3, resource: envView }, { binding: 4, resource: envSampler }],
     });
   };
@@ -379,13 +388,15 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const [scale, size] = STEPS[q.step];
     /*play*/stats.step = q.step;/*/play*/
     const [w, h] = fit(canvas, scale);
-    if (plannedFor === `${w}x${h}x${size}`) return;
-    plannedFor = `${w}x${h}x${size}`;
-    const p = plan(PASSES, ['frame'], new Map<string, Kind>([
+    const key = `${w}x${h}x${size}${!post}`;
+    if (plannedFor === key) return;
+    plannedFor = key;
+    const kinds = new Map<string, Kind>([
       ['shadow', { w: size, h: size, format: 'depth32float', samples: 1 }],
       ['color', { w, h, format, samples: SAMPLES }],
       ['depth', { w, h, format: 'depth24plus', samples: SAMPLES }],
-    ]));
+    ]);
+    const p = plan(post?.passes(PASSES) ?? PASSES, ['frame'], post?.kinds(kinds, w, h) ?? kinds);
     const old = pool;
     pool = p.slots.map((kind) => {
       const i = old.findIndex((o) => same(o.kind, kind));
@@ -490,15 +501,17 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const encoder = device.createCommandEncoder();
     passes.forEach((name, i) => {
       const shaded = name === 'main';
+      // The clock reads from the start of the first pass to the end of the last.
+      const timestampWrites = clock && { querySet: clock.set, beginningOfPassWriteIndex: i ? undefined : 0, endOfPassWriteIndex: i < passes.length - 1 ? undefined : 1 };
+      if (post?.run(name, encoder, tex, into, timestampWrites, sky[4])) return;
       const pass = encoder.beginRenderPass({
         ...(shaded ? {
-          colorAttachments: [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
+          colorAttachments: [{ view: tex.get('color').createView(), resolveTarget: (tex.get('hdr') ?? into).createView(), clearValue: post?.clear(sky) ?? [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
           depthStencilAttachment: { view: tex.get('depth').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
         } : { colorAttachments: [], depthStencilAttachment: { view: tex.get('shadow').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }),
-        // The clock reads from the start of the first pass to the end of the last.
-        timestampWrites: clock && { querySet: clock.set, beginningOfPassWriteIndex: i ? undefined : 0, endOfPassWriteIndex: i < passes.length - 1 ? undefined : 1 },
+        timestampWrites,
       });
-      pass.setPipeline(shaded ? mainPipeline : shadowPipeline);
+      pass.setPipeline(shaded ? post?.main ?? mainPipeline : shadowPipeline);
       pass.setBindGroup(0, shaded ? mainBind : shadowBind);
       drawAll(pass, shaded);
       pass.end();
@@ -538,6 +551,9 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       envView = texture.createView();
       hasEnv = 1;
       if (boundTo) bindMain();
+    },
+    bloom(part) {
+      made = part.makePost(device, mainDesc, MAIN, format);
     },
     async addModel(name: string, model: Model) {
       // Each image becomes a texture per color space it is used in: color and glow are sRGB, the rest are plain numbers.
@@ -580,6 +596,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       last = [boxes, eye, target, fovDeg, lamps, sky];
       // Boxes that are no longer as they were need their instances made again, by whichever frame is drawn next.
       if (!same) fresh = false;
+      post = sky[4] > 0 ? made : undefined;
       sized();
       if (context) render(...last, context.getCurrentTexture());
     },

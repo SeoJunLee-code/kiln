@@ -25,7 +25,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
-Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-04 it has 62 rows: **23 gated in full, 25 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **6 that are not there**. All 35 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
+Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-08 it has 62 rows: **23 gated in full, 26 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 36 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
 | Works today | Not yet |
 |---|---|
@@ -206,24 +206,24 @@ Every example is won by `solve` from nothing; `tests/solveall.test.ts` keeps it 
 
 | Example | Tick | States | s | | Example | Tick | States | s |
 |---|---|---|---|---|---|---|---|---|
-| alley | 370 | 359 | 0.1 | | mist3d | 220 | 49 | 0.0 |
-| arena3d | 320 | 130 | 0.1 | | orrery3d | 180 | 43 | 0.0 |
-| bounce | 130 | 1,562 | 0.2 | | patrol | 180 | 195 | 0.0 |
-| cave | 280 | 804 | 0.1 | | platformer | 250 | 256 | 0.0 |
-| crypt3d | 180 | 1,075 | 0.2 | | quarry3d | 260 | 63 | 0.9 |
-| diamond3d | 200 | 45 | 0.2 | | quest | 375 | 703 | 0.1 |
-| dungeon | 210 | 192 | 0.0 | | ramp3d | 200 | 48 | 0.1 |
-| ferry | 585 | 7,056 | 1.9 | | rig3d | 40 | 11 | 0.0 |
-| gallery3d | 80 | 18 | 0.0 | | roll3d | 140 | 60 | 0.2 |
-| garden | 255 | 256 | 0.0 | | slope | 230 | 236 | 0.0 |
-| gauntlet | 240 | 549 | 0.1 | | sokoban | 175 | 3,000 | 0.2 |
+| alley | 370 | 359 | 0.1 | | mill3d | 300 | 73 | 0.1 |
+| arena3d | 320 | 130 | 0.1 | | mist3d | 220 | 49 | 0.0 |
+| bounce | 130 | 1,562 | 0.2 | | orrery3d | 180 | 43 | 0.0 |
+| cave | 280 | 804 | 0.1 | | patrol | 180 | 195 | 0.0 |
+| crypt3d | 180 | 1,075 | 0.2 | | platformer | 250 | 256 | 0.0 |
+| diamond3d | 200 | 45 | 0.2 | | quarry3d | 260 | 63 | 0.9 |
+| dungeon | 210 | 192 | 0.0 | | quest | 375 | 703 | 0.1 |
+| ferry | 585 | 7,056 | 1.9 | | ramp3d | 200 | 48 | 0.1 |
+| gallery3d | 80 | 18 | 0.0 | | rig3d | 40 | 11 | 0.0 |
+| garden | 255 | 256 | 0.0 | | roll3d | 140 | 60 | 0.2 |
+| gauntlet | 240 | 549 | 0.1 | | slope | 230 | 236 | 0.0 |
+| glow3d | 100 | 23 | 0.0 | | sokoban | 175 | 3,000 | 0.2 |
 | lamps3d | 100 | 23 | 0.0 | | stroll | 110 | 87 | 0.0 |
 | level1 | 187 | 586 | 0.1 | | title | 1 | 2 | 0.0 |
 | level2 | 105 | 152 | 0.0 | | tumble3d | 120 | 32 | 0.1 |
 | lift | 185 | 232 | 0.0 | | turnstile | 355 | 356 | 0.1 |
 | marbles | 185 | 149 | 0.0 | | vault | 280 | 251 | 0.0 |
 | maze | 185 | 1,928 | 0.3 | | windmill | 170 | 323 | 0.0 |
-| mill3d | 300 | 73 | 0.1 | | | | | |
 
 "Tick" is when the winning input meets every goal, "States" how many distinct states the search kept. They include a title screen won by a tap ([examples/title.kiln](examples/title.kiln)), a goal set off by a shoved crate ([examples/alley.kiln](examples/alley.kiln)), a crate-pushing puzzle ([examples/sokoban.kiln](examples/sokoban.kiln)), a gap crossed only by riding a lift ([examples/lift.kiln](examples/lift.kiln)), a key and a door ([examples/vault.kiln](examples/vault.kiln)), a corridor of pacing guards where the crossing has to be timed ([examples/gauntlet.kiln](examples/gauntlet.kiln)) and a push that wins through rigid-body physics ([examples/tumble3d.kiln](examples/tumble3d.kiln)). The search tries inputs that get nearer to a goal first; it has been tried with one controllable character in small levels, and it gives up (and says so) when it runs out of states. `at` expectations are not searched for.
 
@@ -271,7 +271,7 @@ entity map
 
 `y` grows downward, so things above the floor have negative `y`. A sprite can name an OBJ file (`sprite color=gold mesh=gem.obj`); OBJ is text, so an agent can write one. The mesh is drawn fitted to the entity's box, while collision stays the box. One sun with shadows.
 
-A sprite can also name a glTF model (`mesh=crate.glb`, or a `.gltf` with its `.bin` and images beside it). WebGPU draws it with its metallic-roughness materials and textures ([examples/gallery3d.kiln](examples/gallery3d.kiln)); `clip NAME` plays one of its animations, skinned or not, as a function of the tick ([examples/rig3d.kiln](examples/rig3d.kiln)). `check` reports anything in the file that would not be drawn. `light orange range=4` puts a point light at an entity ([examples/lamps3d.kiln](examples/lamps3d.kiln); WebGPU, shadows from the sun only). `rot 25 axis=y` turns an entity about one axis and `quat` holds a full orientation; both are simulation state, in fixed-point, and both can spin ([examples/orrery3d.kiln](examples/orrery3d.kiln)).
+A sprite can also name a glTF model (`mesh=crate.glb`, or a `.gltf` with its `.bin` and images beside it). WebGPU draws it with its metallic-roughness materials and textures ([examples/gallery3d.kiln](examples/gallery3d.kiln)); `clip NAME` plays one of its animations, skinned or not, as a function of the tick ([examples/rig3d.kiln](examples/rig3d.kiln)). `check` reports anything in the file that would not be drawn. `light orange range=4` puts a point light at an entity ([examples/lamps3d.kiln](examples/lamps3d.kiln); WebGPU, shadows from the sun only). `sky bloom=1.5` makes light brighter than 1 glow round its edges, a chain of WebGPU passes shipped only to a game that asks for it ([examples/glow3d.kiln](examples/glow3d.kiln)). `rot 25 axis=y` turns an entity about one axis and `quat` holds a full orientation; both are simulation state, in fixed-point, and both can spin ([examples/orrery3d.kiln](examples/orrery3d.kiln)).
 
 Rigid bodies come from a physics backend. `world ... physics=rapier` turns it on and `rigid` marks a body; bodies stop the character, who shoves them along and can stand on them; `impulse x y z` gives a body one shove and `force x y z` a steady push (a script kicks a body by adding `impulse`); and `solve` finds the push that wins ([examples/tumble3d.kiln](examples/tumble3d.kiln)):
 
@@ -332,7 +332,7 @@ The plan is two editions over one shared core, so a small game does not carry wh
 Where the two gates stand ([docs/PARITY.md](docs/PARITY.md), "Gates"):
 
 - **Lite.** The proof game, Gem Vault, was built by an agent with no person helping ([proof/lite/RUN.md](proof/lite/RUN.md)) and runs far above 60 fps on one Windows laptop, with the GPU and without ([proof/lite/FPS.md](proof/lite/FPS.md)). Left: what the rebuilds of the three Godot 2D demos the gate names leave out for want of a part (rebuilt with new assets on 2026-12-05 in [proof/demos](proof/demos), each won by `solve`; read in [docs/DEMOS.md](docs/DEMOS.md)); a phone; limits for memory and time to the first frame; and the verdict of the held-out comparison with Godot, whose runs are done and whose screen judging is not.
-- **Standard.** A reference build of the proof game, a third-person collect-and-jump game in three levels, plays headless from title to end ([proof/standard](proof/standard/SPEC.md)). Left: an agent building it from the spec, a character made in another tool, 60 fps measured, no allocation per tick for rigid bodies that keep moving (at rest they allocate nothing), navigation and network play, and the rows still at none (post effects, 2D rigid bodies, parallel simulation).
+- **Standard.** A reference build of the proof game, a third-person collect-and-jump game in three levels, plays headless from title to end ([proof/standard](proof/standard/SPEC.md)). Left: an agent building it from the spec, a character made in another tool, 60 fps measured, no allocation per tick for rigid bodies that keep moving (at rest they allocate nothing), navigation and network play, and the rows still at none (2D rigid bodies, parallel simulation).
 
 ## Safety
 

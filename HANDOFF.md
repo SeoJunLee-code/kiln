@@ -12,15 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): 렌더 그래프, 톤 매핑, IBL (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): 후처리 체인(블룸) (넘겨받은 세션)
 
-- **렌더 그래프 적용**(#81): `web/gpu.ts`의 그림자·주 패스가 `web/graph.ts` `plan`의 순서로 돈다. 슬롯마다 텍스처 하나를 풀에 두고, N10 단계(그림자 크기·해상도)나 캔버스 크기가 종류를 바꿀 때만 새로 만든다. 그림자 슬롯 텍스처가 바뀌면 주 패스 바인드 그룹을 다시 만든다. GPU 시계는 첫 패스 시작~마지막 패스 끝 그대로. `scripts/images.ts`: WebGPU 그림 전부 통과(2D level1·title 두 장은 이 컨테이너에서 main도 똑같이 실패, 이 변경과 무관).
-- **IBL**(borrow 8 뒤 절반, 이 PR): `scripts/envmap.ts`(스튜디오 또는 .hdr → GGX 거칠기 줄 5개 + 난반사 줄, RGBM PNG), `sky env=FILE`, `gpu.ts` `env`(Karis 근사, LUT 없음). gallery3d에 `examples/studio.env.png`(해시·WebGPU 기준 그림 바뀜). 예산 3D 129,800 / 46,300, 2D 전송 29,050(`env` 필드 21바이트). `tests/envmap.test.ts`.
-- **톤 매핑**(#82): PBR 재질 끝을 1에서 자르기 대신 Khronos PBR Neutral(`gpu.ts` `neutral`). PBR 그림 넷(gallery3d·tumble3d·rig3d·lamps3d)의 WebGPU 기준을 새로 씀. 3D 127,706(gzip 45,670), 예산 127,800 / 45,700.
-- **3D Lite 예산**(#81): graph.js 1,796바이트 + gpu.js +443 → 127,379(gzip 45,538), 예산 127,400 / 45,600. `docs/EDITIONS.md`에 기록. `tests/edition.test.ts` 3D 파일 목록에 graph.js.
-- **확인하지 않은 것**: 실제 GPU에서 단계가 바뀔 때 풀이 텍스처를 바꾸는 모습(소프트웨어 WebGPU, 가짜 시계만). 지금은 텍스처 종류가 셋 다 달라 슬롯 공유가 일어나지 않는다(패스가 늘면 생김).
-- **남은 것(사용자)**: 기준 PC에서 단계 0~4의 패스 시간 측정(`bench/PROTOCOL.md`, `?quality=N`).
-- **남은 것(Opus)**: ROADMAP의 후처리 체인(블룸; 렌더 그래프 패스로). IBL의 남은 한계: 환경 맵을 배경으로 그리지 않음, 없는 `sky env` 파일을 lint가 잡지 않음, 실제 .hdr로는 시험하지 않음(읽기만 구현). 새 패스는 `gpu.ts`의 `PASSES`에 넣는다. 그 전 세션들의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
+- **후처리 체인**(이 PR): `sky bloom=N`. 새 파트 `web/post.ts`(블룸을 쓰는 게임에만 실림, `src/build.ts` `post`)가 렌더 그래프에 패스를 더한다: main이 톤 매핑 전 선형 빛을 `hdr`(rgba16float)에 쓰고 → `bright`(1 넘는 빛, 절반 크기) → `down2..4` → `up3..1` → `tone`(Khronos PBR Neutral + 감마). main 셰이더는 `gpu.ts` `MAIN`의 마지막 두 줄만 바꿔 쓴다(`linearMain`, 줄이 없어지면 던짐). 일반 재질·하늘은 알파 0으로 써서 `tone`이 톤 매핑하지 않음. Dawn이 `'auto'` 레이아웃 공유를 거부해서 main 파이프라인에 명시적 바인드 그룹 레이아웃을 줌. 예제 `glow3d`(lamps3d의 밤 + bloom=1.5)와 WebGPU 기준 그림, `tests/graph.test.ts`·`tests/edition.test.ts` 시험. PARITY 'Post effects' 행 none → gated in part, ROADMAP 행 갱신.
+- **예산**: 3D 130,706(gzip 46,592), 예산 129,800/46,300 → 130,800/46,600(훅 948바이트: 명시적 레이아웃, 계획·패스 루프, view3 로더). 2D+파티클 86,120 → 예산 86,200(`sky bloom` 필드 21바이트). `docs/EDITIONS.md`에 기록. ROADMAP 조건 "쓰지 않는 게임은 3D 예산 안"은 체인 자체는 파트지만 훅 때문에 예산을 올렸으므로 부분 충족으로 적음.
+- **확인하지 않은 것**: 실제 GPU(소프트웨어 WebGPU만). 스크립트가 블룸을 껐다 켤 때(계획은 바뀌게 했으나 시험 없음). 블룸 패스의 GPU 시간.
+- **남은 것(사용자)**: 기준 PC에서 단계 0~4 패스 시간 측정(`bench/PROTOCOL.md`, `?quality=N`).
+- **남은 것(Opus)**: 블룸 외 효과(SSAO 등)·temporal upscaling(PARITY 행의 나머지). 훅 948바이트를 되찾을 방법. IBL의 남은 한계(환경 맵을 배경으로 그리지 않음, 없는 `sky env` 파일을 lint가 못 잡음, 실제 .hdr 미시험). 그 전 세션들의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
 
 ## 다음 일
 

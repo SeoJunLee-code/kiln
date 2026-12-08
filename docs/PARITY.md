@@ -25,15 +25,15 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-04, 62 rows: **23 gated in full, 25 gated in part, 7 works,
-6 none**, and one row that is a number (platforms). By the edition column of
+Counted on 2026-12-08, 62 rows: **23 gated in full, 26 gated in part, 7 works,
+5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 3 | 6 | 0 | 0 | 25 |
 | Lite | 6 | 12 | 0 | 1 | 0 | 19 |
-| Standard | 1 | 10 | 1 | 3 | 1 | 16 |
+| Standard | 1 | 11 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
@@ -145,7 +145,7 @@ Neither engine was built for this; these rows are why Kiln exists.
 | PBR materials, textures | Standard | yes | yes | yes | **gated** (WebGPU) | reference image (`gallery3d`): metallic-roughness, base color, normal, occlusion and emissive maps, mipmaps. One sun and a fixed sky/ground ambient; no environment map |
 | Many lights, cascaded shadows | Standard | yes | yes | yes | **gated** (32 point lights without shadows; no cascades; WebGPU) | `light [color] [range] [power]` on an entity: browser test (the frame changes, and the walking light moves it) and reference image (`lamps3d`, plain and metallic-roughness materials). Only the sun casts a shadow, one map. Frame time with many lights is not measured |
 | Skeletal animation, blending, IK | Standard | yes | yes | yes | **gated** (clips only: no blending or IK; WebGPU) | `clip NAME [speed] [from] [loop]` plays a glTF animation, skinned or not, as a function of the tick: tests on what Godot exported (`examples/bend.glb`), the pose against hand-worked places, a browser test that the same moment looks the same, reference image (`rig3d`). Vertices are posed on the CPU, once per distinct moment on screen; how many characters that holds is not measured |
-| Post effects, temporal upscaling | Standard | yes | yes | yes | none | |
+| Post effects, temporal upscaling | Standard | yes | yes | yes | **gated** (tone mapping and bloom as WebGPU render graph passes; no other effect, no temporal upscaling) | `sky bloom=` (the part `web/post.ts`, shipped only to a game that names it): reference image (`glow3d`), the pass chain and its textures in `tests/graph.test.ts`, the part left out of a 3D build without it in `tests/edition.test.ts`. The WebGL2 fallback draws without glow |
 
 ## Simulation and world
 
@@ -195,7 +195,7 @@ Runs at 60 fps on an integrated GPU with WebGPU. Bars: Godot for 3D features, Un
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | 1 in full, 10 in part, 1 works, 3 none (parallel simulation, rigid bodies in 2D, post effects), and platforms | the parts each row names in brackets, and the three rows at none |
+| Rows | 1 in full, 11 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
 | glTF sample scenes within image tolerance of their references | 18 Khronos sample models load with what each holds (`tests/gltfsamples.test.ts`) | reference images for them, compared like the examples |
 | A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | its character made in another tool; the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) |
 | Budgets | bytes gated (4,630,000 with everything) | allocation per tick: none is the Standard budget; rigid bodies at rest allocate nothing, one that keeps moving about 200 bytes a tick inside the Rapier bindings, and `nav` and network snapshots allocate; memory and first frame not measured |

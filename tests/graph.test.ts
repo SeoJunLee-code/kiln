@@ -53,3 +53,31 @@ test('graph: the same graph gives the same plan; mistakes are said', () => {
   assert.throws(() => plan([{ name: 'a', reads: ['x'], writes: ['out'] }], ['out'], kinds), /reads x, which nothing writes/);
   assert.throws(() => plan([], ['out'], kinds), /nothing writes out/);
 });
+
+test('graph: post effects (web/post.ts) put the glow chain between the main pass and the frame', async () => {
+  const { postPasses, postKinds } = await import('../web/post.ts');
+  const own = [{ name: 'shadow', reads: [], writes: ['shadow'] }, { name: 'main', reads: ['shadow'], writes: ['color', 'depth', 'frame'] }];
+  const kinds = postKinds(new Map([['shadow', K(2048, 'depth32float')], ['color', K(640, 'bgra8unorm', 4)], ['depth', K(640, 'depth24plus', 4)]]), 640, 640);
+  const p = plan(postPasses(own), ['frame'], kinds);
+  assert.deepEqual(p.order, ['shadow', 'main', 'bright', 'down2', 'down3', 'down4', 'up3', 'up2', 'up1', 'tone']);
+  // The main pass draws into a multisampled linear-light target, resolved into `hdr`.
+  assert.deepEqual(kinds.get('color'), K(640, 'rgba16float', 4));
+  assert.deepEqual(kinds.get('hdr'), K(640));
+  assert.deepEqual([1, 2, 3, 4].map((k) => kinds.get(`d${k}`)!.w), [320, 160, 80, 40]);
+  // A level and the one coming back up at its size are both alive in the pass between them.
+  assert.notEqual(p.slot.get('d1'), p.slot.get('u1'));
+  // The renderer's own list is left as it was.
+  assert.deepEqual(own[1].writes, ['color', 'depth', 'frame']);
+});
+
+test('graph: post effects change the renderer\'s own main shader, and say so if it no longer has the lines', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { linearMain } = await import('../web/post.ts');
+  const main = /const MAIN = `([^`]*)`;/.exec(readFileSync(new URL('../web/gpu.ts', import.meta.url), 'utf8'))![1];
+  const out = linearMain(main);
+  // Metallic-roughness materials leave tone mapping to the pass `tone`; the plain material is written in linear light with alpha 0.
+  assert.doesNotMatch(out, /pow\(neutral\(linear\)/);
+  assert.match(out, /return vec4f\(mix\(linear, pow\(frame\.sky\.rgb, vec3f\(2\.2\)\), fog\), 1\.0\);/);
+  assert.match(out, /return vec4f\(pow\(mix\(c, frame\.sky\.rgb, fog\), vec3f\(2\.2\)\), 0\.0\);/);
+  assert.throws(() => linearMain(main.replace('neutral(linear)', 'linear')), /no longer has/);
+});
