@@ -309,4 +309,27 @@ const stoneNormal = picture((x, y) => {
   g.node({ name: 'ball', mesh: g.mesh(g.attributes(shape), g.indices(shape.index, 2), material) });
   writeFileSync(OUT + 'ball.glb', g.glb());
 }
-console.log('ok wrote crate.glb totem.gltf totem.bin totem.png totem_n.png orbs.glb ball.glb');
+// --- rock.glb: a lumpy boulder of about 5,000 triangles, for levels of detail (`sky lod`, src/lod.ts) ---
+{
+  const g = new Gltf(), shape = sphere(0.5, 64, 40), pos = shape.pos;
+  // Pushed in and out by a few waves; the seam where the texture wraps keeps both copies of a point together.
+  for (let i = 0; i < pos.length; i += 3) {
+    const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]];
+    const f = 1 + 0.12 * Math.sin(x * 9 + z * 4) * Math.cos(y * 7) + 0.07 * Math.sin(z * 15 - y * 6) + 0.04 * Math.sin(x * 23 + y * 19) - 0.15 * Math.max(0, -y * 2 - 0.6);
+    pos[i] = Math.fround(x * f); pos[i + 1] = Math.fround(y * f * 0.8); pos[i + 2] = Math.fround(z * f);
+  }
+  // Smooth normals, by position, so a seam does not show.
+  const sum = new Map<string, number[]>(), key = (v: number): string => pos.slice(v * 3, v * 3 + 3).join();
+  for (let t = 0; t < shape.index.length; t += 3) {
+    const [a, b, c] = shape.index.slice(t, t + 3).map((v) => pos.slice(v * 3, v * 3 + 3));
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    for (const v of shape.index.slice(t, t + 3)) { const s = sum.get(key(v)) ?? [0, 0, 0]; sum.set(key(v), s.map((x, k) => x - n[k])); }
+  }
+  shape.normal = Array.from({ length: pos.length / 3 }, (_, v) => { const s = sum.get(key(v)) ?? [0, 1, 0], l = Math.hypot(...s) || 1; return s.map((x) => x / l); }).flat();
+  const grain = g.texture(picture((x, y) => { const k = 150 + (speck(x, y) >> 3) - ((x * 5 + y * 3) % 23 < 2 ? 40 : 0); return [k, k - 6, k - 16]; }), null);
+  const material = g.material({ name: 'rock', pbrMetallicRoughness: { baseColorTexture: { index: grain }, metallicFactor: 0, roughnessFactor: 0.9 } });
+  g.node({ name: 'rock', mesh: g.mesh(g.attributes(shape), g.indices(shape.index, 2), material) });
+  writeFileSync(OUT + 'rock.glb', g.glb());
+}
+console.log('ok wrote crate.glb totem.gltf totem.bin totem.png totem_n.png orbs.glb ball.glb rock.glb');

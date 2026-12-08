@@ -27,8 +27,11 @@ export interface Material {
 export interface Image { mime: string; bytes: Uint8Array }
 export type Wrap = 'repeat' | 'clamp-to-edge' | 'mirror-repeat';
 export interface Texture { image: number; wrapS: Wrap; wrapT: Wrap; smooth: boolean }
-/** Triangles of one material: per vertex position (3), normal (3), uv (2). */
-export interface Part { data: Float32Array; material: number }
+/**
+ * Triangles of one material: per vertex position (3), normal (3), uv (2). `band`: a level of
+ * detail's (`sky lod`, `addLevels`), the squared distances it is drawn at, as shares of the box's squared size.
+ */
+export interface Part { data: Float32Array; material: number; band?: number[] }
 /** One primitive of one node: its vertices as the file has them, and where they go. */
 interface Piece {
   node: number;
@@ -219,6 +222,35 @@ function normalMatrix(m: Mat): { n: number[]; det: number } {
 
 const COMPONENTS: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const BYTES: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+
+/**
+ * A model's levels of detail, its `.lod` file (written by src/lod.ts): each level's error and its
+ * parts, made from the model's own parts (those with triangles, in order) by the corners each keeps.
+ */
+export function readLod(bytes: Uint8Array, model: Model): { error: number; parts: Float32Array[] }[] {
+  const b = bytes.slice().buffer, h = new Uint32Array(b, 0, b.byteLength >> 2), k = h[2] + 1, full = model.parts.filter((p) => p.data.length);
+  let o = 3 + h[1] * k;
+  // (A file of another version of the model, with other parts, reads as none.)
+  return h[0] === 0x444f4c4b && h[2] === full.length ? Array.from({ length: h[1] }, (_, i) => ({
+    error: new Float32Array(b, (3 + i * k) * 4, 1)[0],
+    parts: full.map((p, j) => {
+      const out = new Float32Array(h[4 + i * k + j] * 8);
+      for (let c = 0; c < out.length; c += 8) out.set(p.data.subarray(h[o] * 8, h[o++] * 8 + 8), c);
+      return out;
+    }),
+  })) : [];
+}
+
+/**
+ * Make a model's levels of detail, its `.lod` file, parts of it (`sky lod`): each with the full
+ * parts' materials and a band, and the bands meet. A box whose squared distance, times what a
+ * pixel of error comes to, is under the first level's error squared times its squared size takes
+ * the full model; the last level is drawn from its own error on (web/gpu.ts, web/cull.ts).
+ */
+export function addLevels(model: Model, bytes: Uint8Array): void {
+  const list = readLod(bytes, model), full = model.parts.filter((p) => p.data.length), ends = [0, ...list.map((l) => Math.fround(l.error ** 2)), 1e30];
+  if (list.length) model.parts = [full.map((p) => p.data), ...list.map((l) => l.parts)].flatMap((ds, k) => ds.map((data, i) => ({ data, material: full[i].material, band: [ends[k], ends[k + 1]] })));
+}
 
 /** Build the model from parsed JSON and the buffers and images it refers to, already loaded. */
 export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): Model {

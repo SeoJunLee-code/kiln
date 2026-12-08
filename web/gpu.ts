@@ -245,11 +245,12 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // Vertices are position (3), normal (3), uv (2). `material` is a bind group. While a frame is
   // drawn (`frame` says which one last used the mesh): the boxes that use it, those in view
   // first (`seen`) and then those only the shadow map takes (`dark`), and where its first instance is.
-  interface Mesh { buffer: any; count: number; material: any; frame: number; seen: Box3[]; dark: Box3[]; first: number }
-  const upload = (data: Float32Array, material: any): Mesh => {
+  // `band`: a level of detail's (`sky lod`), the squared distances it is drawn at, as shares of the box's squared size (web/gltf.ts `addLevels`).
+  interface Mesh { buffer: any; count: number; material: any; frame: number; seen: Box3[]; dark: Box3[]; first: number; band?: number[] }
+  const upload = (data: Float32Array, material: any, band?: number[]): Mesh => {
     const buffer = device.createBuffer({ size: data.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
     device.queue.writeBuffer(buffer, 0, data);
-    return { buffer, count: data.length / 8, material, frame: 0, seen: [], dark: [], first: 0 };
+    return { buffer, count: data.length / 8, material, frame: 0, seen: [], dark: [], first: 0, band };
   };
   /** Position + normal triangles (the cube, OBJ meshes) with a zero uv added. */
   const withUv = (data: Float32Array): Float32Array => {
@@ -390,7 +391,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // mesh's own lists are used again every frame.
   const order: Mesh[] = [];
   // `fresh`: the instances in the buffer are of the boxes as they are now (1; 2 built for GPU culling).
-  let frameNo = 0, at = 0, fresh = 0;
+  let frameNo = 0, at = 0, fresh = 0, was = 0;
   /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
   let all: boolean | undefined;/*/play*/
   // The GPU's clock, made when it is first needed (`tune`, or `stats.time`): a query at each end
@@ -455,9 +456,12 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     // take in does (the two matrices of the frame before are still in `frame`). With GPU culling
     // (not with temporal upscaling, which numbers the instances itself) every box is sent, and
     // the camera and the sun move without the CPU going through them.
-    const g = +(!!sift && !post?.taa/*play*/ && !stats.all/*/play*/), view = planes(vp), suns = lights.map(planes);
-    if (fresh !== g + 1 || post?.stirred || /*play*/all !== stats.all || /*/play*/!g && (vp.some((x, i) => x !== frame[i]) || lights.some((m, n) => m.some((x, i) => x !== frame[16 + n * 16 + i])))) {
+    // A model's levels of detail (`sky lod`, sky[10] the pixels its surface may be off by): a box
+    // takes the level whose band its squared distance times `lod` is in, a share of its squared size.
+    const g = +(!!sift && !post?.taa/*play*/ && !stats.all/*/play*/), view = planes(vp), suns = lights.map(planes), lod = (Math.tan((fovDeg * Math.PI) / 360) * 2 * (sky[10] || 0) / h) ** 2;
+    if (fresh !== g + 1 || post?.stirred || /*play*/all !== stats.all || /*/play*/!g && (lod !== was || vp.some((x, i) => x !== frame[i]) || lights.some((m, n) => m.some((x, i) => x !== frame[16 + n * 16 + i])))) {
       fresh = g + 1;
+      was = lod;
       /*play*/all = stats.all;
       stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
       order.length = 0;
@@ -465,8 +469,11 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       let total = 0;
       for (const b of boxes) {
         const v = /*play*/stats.all || /*/play*/g || seen(view, b), s = v || suns.some((l) => seen(l, b));
+        const t = lod * b.s.reduce((n, x, i) => n + (b.p[i] + x / 2 - eye[i]) ** 2, 0), r = b.s[0] ** 2 + b.s[1] ** 2 + b.s[2] ** 2;
         for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!)) || (b.mesh && meshes.get(b.mesh)) || box) {
           if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
+          // On the GPU every level has every box, and the compute pass picks.
+          if (mesh.band && !g && (t < r * mesh.band[0] || t >= r * mesh.band[1])) continue;
           if (s) { (v ? mesh.seen : mesh.dark).push(b); total++; }/*play*/ else stats.culled++;/*/play*/
         }
       }
@@ -525,7 +532,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     };
     const encoder = device.createCommandEncoder();
     // Culling on the GPU is the frame's first pass, and the clock starts with it.
-    if (g) sift!.run(encoder, [view, ...suns], clock?.set);
+    if (g) sift!.run(encoder, [view, ...suns], [e[0], e[1], e[2], lod], clock?.set);
     passes.forEach((name, i) => {
       const shaded = name === 'main';
       // The clock reads from the start of the first pass to the end of the last (a pass between writes nothing: WebGPU refuses one that names neither end).
@@ -626,7 +633,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
           sampler(first?.wrapS ?? 'repeat', first?.wrapT ?? 'repeat', first?.smooth ?? true),
         );
       }));
-      const parts = model.parts.filter((p) => p.data.length).map((p) => upload(p.data, materials[p.material]));
+      const parts = model.parts.filter((p) => p.data.length).map((p) => upload(p.data, materials[p.material], p.band));
       if (!parts.length) return;
       meshes.set(name, parts);
       fresh = 0;
