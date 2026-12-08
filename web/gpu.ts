@@ -230,7 +230,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const adapter = await gpu.requestAdapter();
   if (!adapter) return null;
   // The GPU's clock, where there is one: for `tune` and for `stats`. The block formats it samples (`sky vram`): BC on desktops, ETC2 on phones.
-  const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query', 'texture-compression-bc', 'texture-compression-etc2'].filter((f) => adapter.features.has(f)) });
+  const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query', /*vram*/'texture-compression-bc', 'texture-compression-etc2'/*/vram*/].filter((f) => adapter.features.has(f)) });
   const q = quality(Math.min(+asked! || 0, STEPS.length - 1), asked ? asked !== 'auto' : offscreen);
   // A canvas keeps the first kind of context it gives out, so this is asked for last.
   const context = offscreen ? null : canvas.getContext('webgpu') as any;
@@ -575,7 +575,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   let last: [Box3[], number[], number[], number, Lamp[], number[]] | undefined;
   return {
     name: 'webgpu',
-    vram: device.features.has('texture-compression-bc') ? 'bc' : device.features.has('texture-compression-etc2') ? 'etc2' : '',
+    /*vram*/vram: device.features.has('texture-compression-bc') ? 'bc' : device.features.has('texture-compression-etc2') ? 'etc2' : '',/*/vram*/
     /*play*/stats,/*/play*/
     addMesh(name, obj) {
       const data = parseObj(obj);
@@ -617,7 +617,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         if (!texture) {
           made.set(key, (texture = (async () => {
             // Compressed (`sky vram`, src/vram.ts): its levels as they are, in the format of its family and color space.
-            const p = image.packed;
+            /*vram*/const p = image.packed;
             if (p) {
               const t = device.createTexture({ size: [p.w, p.h], format: (p.family === 'bc' ? `bc${p.alpha ? 3 : 1}-rgba-unorm` : `etc2-rgb${p.alpha ? 'a' : ''}8unorm`) + (srgb ? '-srgb' : ''), mipLevelCount: p.levels.length, usage: TEX.TEXTURE_BINDING | TEX.COPY_DST });
               p.levels.forEach((data, mipLevel) => {
@@ -625,7 +625,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
                 device.queue.writeTexture({ texture: t, mipLevel }, data, { bytesPerRow: w * (p.alpha ? 16 : 8) }, [w * 4, h * 4]);
               });
               return t.createView();
-            }
+            }/*/vram*/
             const bitmap = await createImageBitmap(new Blob([image.bytes as BlobPart], { type: image.mime }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
             const textureFormat = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', levels = Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height))) + 1;
             const t = device.createTexture({ size: [bitmap.width, bitmap.height], format: textureFormat, mipLevelCount: levels, usage: TEX.TEXTURE_BINDING | TEX.COPY_DST | TEX.RENDER_ATTACHMENT });

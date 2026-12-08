@@ -124,14 +124,14 @@ that event still bursts.`,
   '3d': {
     about: 'lamps, sky, animated characters',
     text: `A scene is drawn in 3D when an entity has eye: the camera keeps that offset from it and
-looks at it. None of this changes collision, triggers or solve. Check the picture with look.
+looks at it. None of it changes collision, triggers or solve. Check the picture with look.
 sprite mesh=NAME.obj (or .gltf, .glb) draws the box as that model, fitted to it.
 rot 20 axis=x|y|z turns what is drawn; quat is the turn of a rigid body (guide physics),
 and with poly turned of solids, triggers and movers (guide shapes).
 Dusk lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   the colour behind all, how bright the day is
 and a light on what glows: light color=orange range=6 (32 nearest count; sky
-lamps=300: up to 300). Lamps are WebGPU's (standard); WebGL: sky and day.
+lamps=300: up to 300). Lamps are WebGPU's (standard); WebGL: sky, day.
 A third-person character, a glTF with clips idle, run and jump:
 entity hero
   pos 0 -1.6 0
@@ -144,9 +144,9 @@ entity hero
   face
   sprite mesh=hero.glb
   clip idle
-face turns rot towards vel (8 ways; 0: +z, 90: +x) and sets the clip:
+face turns rot to vel (8 ways; 0: +z, 90: +x) and sets the clip:
 idle standing, run moving, jump off the ground (face idle=stand run=walk: other names).
-A clip plays from the tick it was set: replays draw the same. check warns of a
+A clip plays from the tick it was set (replays match). check warns of a
 clip the model lacks (K315), and of face or sky that does nothing (K341).`,
   },
   levels: {

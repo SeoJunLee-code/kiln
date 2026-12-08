@@ -253,7 +253,7 @@ export function addLevels(model: Model, bytes: Uint8Array): void {
   if (list.length) model.parts = [full.map((p) => p.data), ...list.map((l) => l.parts)].flatMap((ds, k) => ds.map((data, i) => ({ data, material: full[i].material, band: [ends[k], ends[k + 1]] })));
 }
 
-/** A model's compressed images (`sky vram`), its `.bc` or `.etc2` file (written by src/vram.ts), put on its images; one left as it was stays. */
+/*vram*//** A model's compressed images (`sky vram`), its `.bc` or `.etc2` file (written by src/vram.ts), put on its images; one left as it was stays. */
 export function addVram(model: Model, bytes: Uint8Array, family: string): void {
   const b = bytes.slice().buffer, h = new Uint32Array(b, 0, b.byteLength >> 2);
   if (h[0] !== 0x5845544b || h[1] !== model.images.length) return;
@@ -264,7 +264,7 @@ export function addVram(model: Model, bytes: Uint8Array, family: string): void {
     const [kind, w, hh, ...sizes] = heads[i];
     if (kind) image.packed = { family, alpha: kind === 2, w, h: hh, levels: sizes.map((n) => { const level = new Uint8Array(b, o, n); o += Math.ceil(n / 4) * 4; return level; }) };
   });
-}
+}/*/vram*/
 
 /** Build the model from parsed JSON and the buffers and images it refers to, already loaded. */
 export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): Model {

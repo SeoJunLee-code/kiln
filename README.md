@@ -25,7 +25,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
-Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-08 it has 62 rows: **23 gated in full, 26 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 42 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
+Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-08 it has 62 rows: **23 gated in full, 26 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 43 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
 | Works today | Not yet |
 |---|---|
@@ -202,7 +202,7 @@ origin 0,0
 fail tick=20 states=94
 ```
 
-Every example is won by `solve` from nothing; `tests/solveall.test.ts` keeps it so. Measured on 2026-12-04 in a cloud container (4 cores, Node 24, one run, default options; orchard3d and boulders3d added on 2026-12-08 the same way; `node scripts/solveall.ts` prints this table on your machine):
+Every example is won by `solve` from nothing; `tests/solveall.test.ts` keeps it so. Measured on 2026-12-04 in a cloud container (4 cores, Node 24, one run, default options; orchard3d, boulders3d and depot3d added on 2026-12-08 the same way; `node scripts/solveall.ts` prints this table on your machine):
 
 | Example | Tick | States | s | | Example | Tick | States | s |
 |---|---|---|---|---|---|---|---|---|
@@ -213,20 +213,21 @@ Every example is won by `solve` from nothing; `tests/solveall.test.ts` keeps it 
 | bounce | 130 | 1,562 | 0.2 | | orchard3d | 100 | 26 | 0.0 |
 | cave | 280 | 804 | 0.1 | | orrery3d | 180 | 43 | 0.0 |
 | crypt3d | 180 | 1,075 | 0.2 | | patrol | 180 | 195 | 0.0 |
-| diamond3d | 200 | 45 | 0.2 | | platformer | 250 | 256 | 0.0 |
-| dungeon | 210 | 192 | 0.0 | | quarry3d | 260 | 63 | 0.9 |
-| fence3d | 200 | 51 | 0.0 | | quest | 375 | 703 | 0.1 |
-| ferry | 585 | 7,056 | 1.9 | | ramp3d | 200 | 48 | 0.1 |
-| gallery3d | 80 | 18 | 0.0 | | rig3d | 40 | 11 | 0.0 |
-| garden | 255 | 256 | 0.0 | | roll3d | 140 | 60 | 0.2 |
-| gauntlet | 240 | 549 | 0.1 | | slope | 230 | 236 | 0.0 |
-| glow3d | 100 | 23 | 0.0 | | sokoban | 175 | 3,000 | 0.2 |
-| lamps3d | 100 | 23 | 0.0 | | stroll | 110 | 87 | 0.0 |
-| lanterns3d | 100 | 26 | 0.0 | | title | 1 | 2 | 0.0 |
-| level1 | 187 | 586 | 0.1 | | tumble3d | 120 | 32 | 0.1 |
-| level2 | 105 | 152 | 0.0 | | turnstile | 355 | 356 | 0.1 |
-| lift | 185 | 232 | 0.0 | | vault | 280 | 251 | 0.0 |
-| marbles | 185 | 149 | 0.0 | | windmill | 170 | 323 | 0.0 |
+| depot3d | 80 | 18 | 0.0 | | platformer | 250 | 256 | 0.0 |
+| diamond3d | 200 | 45 | 0.2 | | quarry3d | 260 | 63 | 0.9 |
+| dungeon | 210 | 192 | 0.0 | | quest | 375 | 703 | 0.1 |
+| fence3d | 200 | 51 | 0.0 | | ramp3d | 200 | 48 | 0.1 |
+| ferry | 585 | 7,056 | 1.9 | | rig3d | 40 | 11 | 0.0 |
+| gallery3d | 80 | 18 | 0.0 | | roll3d | 140 | 60 | 0.2 |
+| garden | 255 | 256 | 0.0 | | slope | 230 | 236 | 0.0 |
+| gauntlet | 240 | 549 | 0.1 | | sokoban | 175 | 3,000 | 0.2 |
+| glow3d | 100 | 23 | 0.0 | | stroll | 110 | 87 | 0.0 |
+| lamps3d | 100 | 23 | 0.0 | | title | 1 | 2 | 0.0 |
+| lanterns3d | 100 | 26 | 0.0 | | tumble3d | 120 | 32 | 0.1 |
+| level1 | 187 | 586 | 0.1 | | turnstile | 355 | 356 | 0.1 |
+| level2 | 105 | 152 | 0.0 | | vault | 280 | 251 | 0.0 |
+| lift | 185 | 232 | 0.0 | | windmill | 170 | 323 | 0.0 |
+| marbles | 185 | 149 | 0.0 | | | | | |
 
 "Tick" is when the winning input meets every goal, "States" how many distinct states the search kept. They include a title screen won by a tap ([examples/title.kiln](examples/title.kiln)), a goal set off by a shoved crate ([examples/alley.kiln](examples/alley.kiln)), a crate-pushing puzzle ([examples/sokoban.kiln](examples/sokoban.kiln)), a gap crossed only by riding a lift ([examples/lift.kiln](examples/lift.kiln)), a key and a door ([examples/vault.kiln](examples/vault.kiln)), a corridor of pacing guards where the crossing has to be timed ([examples/gauntlet.kiln](examples/gauntlet.kiln)) and a push that wins through rigid-body physics ([examples/tumble3d.kiln](examples/tumble3d.kiln)). The search tries inputs that get nearer to a goal first; it has been tried with one controllable character in small levels, and it gives up (and says so) when it runs out of states. `at` expectations are not searched for.
 
@@ -274,7 +275,7 @@ entity map
 
 `y` grows downward, so things above the floor have negative `y`. A sprite can name an OBJ file (`sprite color=gold mesh=gem.obj`); OBJ is text, so an agent can write one. The mesh is drawn fitted to the entity's box, while collision stays the box. One sun with shadows.
 
-A sprite can also name a glTF model (`mesh=crate.glb`, or a `.gltf` with its `.bin` and images beside it). WebGPU draws it with its metallic-roughness materials and textures ([examples/gallery3d.kiln](examples/gallery3d.kiln)); `clip NAME` plays one of its animations, skinned or not, as a function of the tick ([examples/rig3d.kiln](examples/rig3d.kiln)). `check` reports anything in the file that would not be drawn. `light orange range=4` puts a point light at an entity ([examples/lamps3d.kiln](examples/lamps3d.kiln); WebGPU, shadows from the sun only). `sky bloom=1.5` makes light brighter than 1 glow round its edges, a chain of WebGPU passes shipped only to a game that asks for it ([examples/glow3d.kiln](examples/glow3d.kiln)). `sky ao=1` shades corners and contacts where surfaces close a point in (screen-space ambient occlusion, in the same part; [examples/nook3d.kiln](examples/nook3d.kiln)), and `sky taa=0.5` draws half the pixels each way and rebuilds the whole frame from the frames before, moved with the camera (temporal upscaling, in the same part; [examples/fence3d.kiln](examples/fence3d.kiln)). `sky cascades=3` splits the sun's shadow into three maps by distance from the camera, sharp near it and reaching out to the fog (WebGPU, a part of its own; [examples/avenue3d.kiln](examples/avenue3d.kiln)). `sky lamps=300` lights with up to 300 lamps instead of the 32 nearest the view: the view is cut into cells and each pixel adds only the lamps that reach its cell (clustered lighting, WebGPU, a part of its own; [examples/lanterns3d.kiln](examples/lanterns3d.kiln)). `sky cull=1` sends every box once and lets a compute pass pick, each frame, the ones the camera and the sun's map take, drawn by indirect draws: moving the camera through thousands of boxes costs the CPU nothing per box, and the picture is the same to the pixel (GPU culling, WebGPU, a part of its own; [examples/orchard3d.kiln](examples/orchard3d.kiln)). `sky lod=1` draws a model far from the camera from a simplified copy, a half, a quarter or an eighth of its triangles, whose surface stays within about one pixel of the full one; the copies are made offline from the model's own corners (`play` makes them when the page asks, `build` writes them beside the model as `NAME.glb.lod`), and the compute pass picks the level when culling is on the GPU (levels of detail, WebGPU; [examples/boulders3d.kiln](examples/boulders3d.kiln)). `rot 25 axis=y` turns an entity about one axis and `quat` holds a full orientation; both are simulation state, in fixed-point, and both can spin ([examples/orrery3d.kiln](examples/orrery3d.kiln)).
+A sprite can also name a glTF model (`mesh=crate.glb`, or a `.gltf` with its `.bin` and images beside it). WebGPU draws it with its metallic-roughness materials and textures ([examples/gallery3d.kiln](examples/gallery3d.kiln)); `clip NAME` plays one of its animations, skinned or not, as a function of the tick ([examples/rig3d.kiln](examples/rig3d.kiln)). `check` reports anything in the file that would not be drawn. `light orange range=4` puts a point light at an entity ([examples/lamps3d.kiln](examples/lamps3d.kiln); WebGPU, shadows from the sun only). `sky bloom=1.5` makes light brighter than 1 glow round its edges, a chain of WebGPU passes shipped only to a game that asks for it ([examples/glow3d.kiln](examples/glow3d.kiln)). `sky ao=1` shades corners and contacts where surfaces close a point in (screen-space ambient occlusion, in the same part; [examples/nook3d.kiln](examples/nook3d.kiln)), and `sky taa=0.5` draws half the pixels each way and rebuilds the whole frame from the frames before, moved with the camera (temporal upscaling, in the same part; [examples/fence3d.kiln](examples/fence3d.kiln)). `sky cascades=3` splits the sun's shadow into three maps by distance from the camera, sharp near it and reaching out to the fog (WebGPU, a part of its own; [examples/avenue3d.kiln](examples/avenue3d.kiln)). `sky lamps=300` lights with up to 300 lamps instead of the 32 nearest the view: the view is cut into cells and each pixel adds only the lamps that reach its cell (clustered lighting, WebGPU, a part of its own; [examples/lanterns3d.kiln](examples/lanterns3d.kiln)). `sky cull=1` sends every box once and lets a compute pass pick, each frame, the ones the camera and the sun's map take, drawn by indirect draws: moving the camera through thousands of boxes costs the CPU nothing per box, and the picture is the same to the pixel (GPU culling, WebGPU, a part of its own; [examples/orchard3d.kiln](examples/orchard3d.kiln)). `sky lod=1` draws a model far from the camera from a simplified copy, a half, a quarter or an eighth of its triangles, whose surface stays within about one pixel of the full one; the copies are made offline from the model's own corners (`play` makes them when the page asks, `build` writes them beside the model as `NAME.glb.lod`), and the compute pass picks the level when culling is on the GPU (levels of detail, WebGPU; [examples/boulders3d.kiln](examples/boulders3d.kiln)). `sky vram=1` gives the GPU each model's images in the block formats it samples without unpacking them, a quarter of the memory of plain RGBA or less (BC1 or BC3 on a desktop, ETC2 on a phone), with their mipmaps; they are made offline like the levels (`build` writes both families beside the model as `NAME.glb.bc` and `NAME.glb.etc2`, and the renderer takes the one its GPU has), and a normal map stays as it was (compressed textures, WebGPU; [examples/depot3d.kiln](examples/depot3d.kiln)). `rot 25 axis=y` turns an entity about one axis and `quat` holds a full orientation; both are simulation state, in fixed-point, and both can spin ([examples/orrery3d.kiln](examples/orrery3d.kiln)).
 
 Rigid bodies come from a physics backend. `world ... physics=rapier` turns it on and `rigid` marks a body; bodies stop the character, who shoves them along and can stand on them; `impulse x y z` gives a body one shove and `force x y z` a steady push (a script kicks a body by adding `impulse`); and `solve` finds the push that wins ([examples/tumble3d.kiln](examples/tumble3d.kiln)):
 

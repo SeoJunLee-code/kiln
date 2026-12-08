@@ -74,9 +74,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       if (!reader) return;
       const model: Model = await reader.loadGltf(await bytesOf(at), (uri) => bytesOf(new URL(uri, at)));
       // Its levels of detail, its `.lod` (src/lod.ts); its images in the GPU's block format, its `.bc` or `.etc2` (src/vram.ts; ?vram= picks one in play).
-      const family = /*play*/query.get('vram') ?? /*/play*/renderer.vram;
       if (extra & 1) await bytesOf(new URL(`${path}.lod`, game)).then((b) => reader.addLevels(model, b), () => {});
-      if (extra & 2 && family) await bytesOf(new URL(`${path}.${family}`, game)).then((b) => reader.addVram(model, b, family), () => {});
+      /*vram*/const family = /*play*/query.get('vram') ?? /*/play*/renderer.vram;
+      if (extra & 2 && family) await bytesOf(new URL(`${path}.${family}`, game)).then((b) => reader.addVram(model, b, family), () => {});/*/vram*/
       for (const w of model.warnings) console.warn(`${path}: ${w}`);
       await renderer.addModel?.(path, model);
       drawn = [];
@@ -169,7 +169,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const draw = (world: World, eyeId: number, along = 1, keep?: boolean): void => {
     const u = (n: number): number => n / ONE, [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // Models load with those once the sky asks for them; one loaded before is loaded again.
-    const want = (sky?.lod ? 1 : 0) | (sky?.vram ? 2 : 0);
+    const want = (sky?.lod ? 1 : 0)/*vram*/ | (sky?.vram ? 2 : 0)/*/vram*/;
     if (want & ~extra) { extra |= want; for (const p of meshAsked) if (isModel(p)) loading.push(loadModel(p)); }
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. In another world, or with time gone back, nothing is on its way from anywhere.

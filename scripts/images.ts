@@ -33,7 +33,7 @@ const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
   ['mist3d', 130, 'webgl2'], ['mist3d', 130, 'webgpu'],
   ['orrery3d', 100, 'webgpu', 'own'], ['gallery3d', 10, 'webgpu', 'own'], ['tumble3d', 70, 'webgpu', 'own'], ['rig3d', 15, 'webgpu', 'own'], ['lamps3d', 90, 'webgpu', 'own'],
   ['mill3d', 70, 'webgpu', 'own'], ['glow3d', 90, 'webgpu', 'own'], ['nook3d', 40, 'webgpu', 'own'], ['fence3d', 40, 'webgpu', 'own'],
-  ['avenue3d', 40, 'webgpu', 'own'], ['lanterns3d', 90, 'webgpu', 'own'], ['orchard3d', 90, 'webgpu', 'own'], ['boulders3d', 60, 'webgpu', 'own'],
+  ['avenue3d', 40, 'webgpu', 'own'], ['lanterns3d', 90, 'webgpu', 'own'], ['orchard3d', 90, 'webgpu', 'own'], ['boulders3d', 60, 'webgpu', 'own'], ['depot3d', 20, 'webgpu', 'own'],
 ];
 // A pixel counts as changed when a channel moves by more than 8 of 255. A picture fails
 // when more than 0.2% of its pixels changed; across renderers, where edges are

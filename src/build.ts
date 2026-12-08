@@ -79,9 +79,14 @@ const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
 // panel of `play` and the changes made from it (web/player.ts), and what src/scene.ts keeps for
 // lint. A built game never runs these, so it does not carry them.
 const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
-const unplay = (rel: string, js: string): string => {
-  const out = js.replace(PLAY, '');
+// What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
+// module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view. A game
+// without the part does not carry it.
+const MARKED = /\/\*(vram)\*\/([^]*?)\/\*\/\1\*\//g;
+const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
+  const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
+  if (/\/\*\/?vram\*\//.test(out)) throw new Error(`${rel}: a /*vram*/ mark without its /*/vram*/`);
   return out;
 };
 const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'");
@@ -193,7 +198,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const todo = ['web/player.ts'], seen = new Set(todo);
   while (todo.length) {
     const rel = todo.pop()!;
-    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')));
+    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')), parts);
     for (const m of [...js.matchAll(IMPORT), ...js.matchAll(LAZY)]) {
       const dep = posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
       if (seen.has(dep) || (dep in PARTS && !parts.has(PARTS[dep]))) continue;
