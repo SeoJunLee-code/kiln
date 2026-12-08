@@ -39,8 +39,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const query = new URLSearchParams(location.search), only = query.get('renderer');
   let made: Renderer3 | null = null;
   // ?offscreen: WebGPU frames are made for pictures only and never shown (see look).
+  // ?quality: the step of the graphics settings to stay at, or `auto` (see makeRendererGpu).
   const gpu = only !== 'webgl2' ? await part(import('./gpu.ts')) : null;
-  if (gpu) made = await gpu.makeRendererGpu(canvas3, query.has('offscreen')).catch(() => null);
+  if (gpu) made = await gpu.makeRendererGpu(canvas3, query.has('offscreen'), query.get('quality')).catch(() => null);
   const gl = !made && only !== 'webgpu' ? await part(import('./gl.ts')) : null;
   if (gl) made = gl.makeRenderer3(canvas3);
   if (!made) return null;

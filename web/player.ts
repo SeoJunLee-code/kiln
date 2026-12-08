@@ -655,13 +655,13 @@ try {
       /**
        * What the last frame of the page's own loop took (ms in ticks, in drawing, on the GPU: -1
        * when unknown), the share of a tick piled up after its ticks (`along`: it is drawn there
-       * unless paused), means of the last 60 frames, and the 3D renderer's counts. `gpu: true`
+       * unless paused), means of the last 60 frames, and the 3D renderer's counts and step (WebGPU). `gpu: true`
        * starts the GPU's clock where the browser has one.
        */
       stats: (o: { gpu?: boolean } = {}) => {
         const s = view3?.stats;
         if (s && o.gpu) s.time = true;
-        return { sim: split.sim, draw: split.draw, gpu: s?.gpu ?? -1, along: split.along, frames: split.frames, mean: { sim: mean(0), draw: mean(1) }, drawn: s?.drawn, shadow: s?.shadow, culled: s?.culled };
+        return { sim: split.sim, draw: split.draw, gpu: s?.gpu ?? -1, along: split.along, frames: split.frames, mean: { sim: mean(0), draw: mean(1) }, drawn: s?.drawn, shadow: s?.shadow, culled: s?.culled, step: s?.step };
       },
       /** What each reload found: the files, the tick it ran to, the first that differs (null: none), the tick reached. */
       reloads: () => reloads.slice(),

@@ -6,7 +6,7 @@
 //
 // WebGPU's types are not declared here, so its objects are `any`; the engine has no
 // dependency to take them from.
-import { boxMatrix, cube, fit, frameOf, MAX_LAMPS, parseObj, planes, seen, sub, SHADOW_SIZE } from './mesh.ts';
+import { boxMatrix, cube, fit, frameOf, MAX_LAMPS, parseObj, planes, quality, seen, STEPS, sub, tune } from './mesh.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import type { Model, Poses, Wrap } from './gltf.ts';
 
@@ -106,7 +106,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let s = f.shadow.xyz / f.shadow.w;
   let uv = s.xy * vec2f(0.5, -0.5) + 0.5;
   let bias = mix(0.004, 0.0012, clamp(facing, 0.0, 1.0));
-  let texel = 1.0 / ${SHADOW_SIZE}.0;
+  let texel = 1.0 / f32(textureDimensions(shadowMap).x);
   var lit = 0.0;
   for (var x = 0; x < 2; x++) { for (var y = 0; y < 2; y++) {
     lit += textureSampleCompareLevel(shadowMap, shadowSampler, uv + (vec2f(f32(x), f32(y)) - 0.5) * texel, s.z - bias);
@@ -173,14 +173,18 @@ struct Out { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
  * Resolves to null when WebGPU is not available; the caller then falls back to WebGL2.
  * With `offscreen` nothing is shown: frames exist only for `read`. That is for taking
  * pictures on machines where presenting to a canvas is the part that does not work.
+ * The settings frames are drawn at (STEPS) are chosen by the GPU's clock (`tune`) where the
+ * browser has one, but stay at the best with `offscreen`: pictures that are checked are taken
+ * that way. `asked` (?quality): a step to stay at, or `auto` to choose even offscreen.
  */
-export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = false): Promise<Renderer3 | null> {
+export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = false, asked?: string | null): Promise<Renderer3 | null> {
   const gpu = (navigator as any).gpu;
   if (!gpu) return null;
   const adapter = await gpu.requestAdapter();
   if (!adapter) return null;
-  // (`play` asks for the GPU's clock where there is one: see `stats`.)
-  const device = await adapter.requestDevice(/*play*/adapter.features.has('timestamp-query') ? { requiredFeatures: ['timestamp-query'] } : {}/*/play*/);
+  // The GPU's clock, where there is one: for `tune` and for `stats`.
+  const device = await adapter.requestDevice(adapter.features.has('timestamp-query') ? { requiredFeatures: ['timestamp-query'] } : {});
+  const q = quality(Math.min(+asked! || 0, STEPS.length - 1), asked ? asked !== 'auto' : offscreen);
   // A canvas keeps the first kind of context it gives out, so this is asked for last.
   const context = offscreen ? null : canvas.getContext('webgpu') as any;
   if (!offscreen && !context) return null;
@@ -297,20 +301,22 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const PLAIN = makeMaterial([1, 1, 1, 1], [WHITE, WHITE, FLAT, WHITE, WHITE], sampler('repeat', 'repeat', true));
   const box = [upload(withUv(cube()), PLAIN)];
 
-  // Depth-only target the sun renders into.
-  const shadowMap = device.createTexture({ size: [SHADOW_SIZE, SHADOW_SIZE], format: 'depth32float', usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING });
-  const shadowView = shadowMap.createView();
   const frame = new Float32Array(16 + 16 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8);
   const frameBuffer = device.createBuffer({ size: frame.byteLength, usage: USAGE.UNIFORM | USAGE.COPY_DST });
   const shadowBind = device.createBindGroup({ layout: shadowPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: frameBuffer } }] });
-  const mainBind = device.createBindGroup({
-    layout: mainPipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: frameBuffer } },
-      { binding: 1, resource: shadowView },
-      { binding: 2, resource: device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' }) },
-    ],
-  });
+  // Depth-only target the sun renders into, made again when the step's size for it changes.
+  const compare = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
+  let shadowMap: any, shadowView: any, mainBind: any;
+  const shade = (size: number): void => {
+    if (shadowMap?.width === size) return;
+    shadowMap?.destroy();
+    shadowMap = device.createTexture({ size: [size, size], format: 'depth32float', usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING });
+    shadowView = shadowMap.createView();
+    mainBind = device.createBindGroup({
+      layout: mainPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: shadowView }, { binding: 2, resource: compare }],
+    });
+  };
 
   let instances = new Float32Array(256 * INSTANCE_FLOATS);
   let instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
@@ -322,14 +328,19 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // `fresh`: the instances in the buffer are of the boxes as they are now.
   let frameNo = 0, at = 0, fresh = false;
   /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
-  // The GPU's clock, made when it is first asked for (`stats.time`): a query at each end of the
-  // frame's passes and the buffer they are read back through, one reading at a time.
-  let clock: any, reading = false, all: boolean | undefined;/*/play*/
+  let all: boolean | undefined;/*/play*/
+  // The GPU's clock, made when it is first needed (`tune`, or `stats.time`): a query at each end
+  // of the frame's passes and the buffer they are read back through, one reading at a time.
+  let clock: any, reading = false;
 
-  // Match the canvas and the multisampled targets to the size the page shows the canvas at.
+  // Match the canvas and the multisampled targets to the size the page shows the canvas at (and
+  // the share of it the step draws), and the shadow map to the step.
   // This has to happen before the canvas is asked for its texture, which takes the canvas's size.
   const sized = (): void => {
-    const [w, h] = fit(canvas);
+    const [scale, size] = STEPS[q.step];
+    /*play*/stats.step = q.step;/*/play*/
+    shade(size);
+    const [w, h] = fit(canvas, scale);
     if (sizedFor !== `${w}x${h}`) {
       color?.destroy();
       depth?.destroy();
@@ -419,13 +430,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         pass.draw(mesh.count, n, 0, mesh.first);
       }
     };
-    /*play*/if (stats.time && !clock && device.features.has('timestamp-query')) clock = {
+    /*play*/if (stats.fake !== undefined) tune(q, stats.fake);/*/play*/
+    if ((!q.fixed/*play*/ || stats.time/*/play*/) && !clock && device.features.has('timestamp-query')) clock = {
       set: device.createQuerySet({ type: 'timestamp', count: 2 }),
       held: device.createBuffer({ size: 16, usage: USAGE.QUERY_RESOLVE | USAGE.COPY_SRC }),
       read: device.createBuffer({ size: 16, usage: USAGE.COPY_DST | USAGE.MAP_READ }),
-    };/*/play*/
+    };
     const encoder = device.createCommandEncoder();
-    const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }/*play*/, timestampWrites: clock && { querySet: clock.set, beginningOfPassWriteIndex: 0 }/*/play*/ });
+    const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: clock && { querySet: clock.set, beginningOfPassWriteIndex: 0 } });
     shadowPass.setPipeline(shadowPipeline);
     shadowPass.setBindGroup(0, shadowBind);
     drawAll(shadowPass, false);
@@ -433,27 +445,29 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const mainPass = encoder.beginRenderPass({
       colorAttachments: [{ view: color.createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
       depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
-      /*play*/timestampWrites: clock && { querySet: clock.set, endOfPassWriteIndex: 1 },/*/play*/
+      timestampWrites: clock && { querySet: clock.set, endOfPassWriteIndex: 1 },
     });
     mainPass.setPipeline(mainPipeline);
     mainPass.setBindGroup(0, mainBind);
     drawAll(mainPass, true);
     mainPass.end();
-    /*play*/if (clock) {
+    if (clock) {
       encoder.resolveQuerySet(clock.set, 0, 2, clock.held, 0);
       if (!reading) encoder.copyBufferToBuffer(clock.held, 0, clock.read, 0, 16);
-    }/*/play*/
+    }
     device.queue.submit([encoder.finish()]);
-    /*play*/if (clock && !reading) {
+    if (clock && !reading) {
       reading = true;
       clock.read.mapAsync((globalThis as any).GPUMapMode.READ).then(() => {
         const t = new BigInt64Array(clock.read.getMappedRange());
-        stats.gpu = Number(t[1] - t[0]) / 1e6;
+        const ms = Number(t[1] - t[0]) / 1e6;
+        /*play*/stats.gpu = ms;
+        if (stats.fake === undefined) /*/play*/tune(q, ms);
         clock.read.unmap();
         reading = false;
       });
     }
-    stats.cpu = performance.now() - began;/*/play*/
+    /*play*/stats.cpu = performance.now() - began;/*/play*/
   };
 
   let last: [Box3[], number[], number[], number, Lamp[], number[]] | undefined;

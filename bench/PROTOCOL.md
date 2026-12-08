@@ -37,7 +37,11 @@ Per run, over a fixed camera path of at least 60 seconds after warm-up:
 | CPU frame time | same, for the main thread |
 
 Kiln records GPU time with WebGPU timestamp queries; Unreal with its own
-profiler exported to CSV. Frame times are kept per frame, so every summary
+profiler exported to CSV. A page a person looks at chooses its resolution and
+shadow map size from that clock (N10, `tune` in `web/mesh.ts`), so a recorded
+run fixes the step with `?quality=N` (0 is the best) and names it; the pass
+times of each step, 0 to 4, on the reference PC are what the N10 rule's 8 ms
+budget is checked against. Frame times are kept per frame, so every summary
 number can be recomputed from the raw file.
 
 Each configuration is run three times; all three are reported, not the best one.
