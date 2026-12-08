@@ -13,6 +13,7 @@ import { plan, same } from './graph.ts';
 import type { Kind } from './graph.ts';
 import type { Post } from './post.ts';
 import type { cascades, makeLayers } from './cascade.ts';
+import type { makeClusters } from './cluster.ts';
 
 const SAMPLES = 4;
 // One instance: a 4x4 transform (object's unit cube -> world) and a color.
@@ -24,7 +25,7 @@ const PASSES = [
   { name: 'main', reads: ['shadow'], writes: ['color', 'depth', 'frame'] },
 ];
 
-const FRAME = `
+const FRAME = /*shader*/ `
 struct Lamp { at: vec4f, color: vec4f };
 struct Frame { vp: mat4x4f, light: array<mat4x4f, 4>, eye: vec4f, sun: vec4f, sky: vec4f, count: vec4f, far: vec4f, lamps: array<Lamp, ${MAX_LAMPS}> };
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -34,7 +35,7 @@ struct Vertex {
   @location(6) color: vec4f, @location(7) uv: vec2f,
 };`;
 
-const DEPTH = `${FRAME}
+const DEPTH = /*shader*/ `${FRAME}
 @vertex fn vs(v: Vertex) -> @builtin(position) vec4f {
   return frame.light[0] * (mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0));
 }`;
@@ -60,7 +61,7 @@ const DEPTH = `${FRAME}
 //   `if (base.a < material.surface.z) { discard; }`: Metallic-roughness shading, computed in linear light and encoded at the end.
 //   `let p2 = cross(dp2, m); let p1 = cross(m, dp1);`: A tangent frame from how position and uv change across the screen, so models need not carry tangents.
 //   `var direct = shine(m, v, frame.sun.xyz, f0, diff`: The sun's strength is pi, so a white diffuse surface facing it comes out white.
-const MAIN = `${FRAME}
+const MAIN = /*shader*/ `${FRAME}
 @group(0) @binding(1) var shadowMap: texture_depth_2d_array;
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
 @group(0) @binding(3) var envMap: texture_2d<f32>;
@@ -201,7 +202,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
 }`;
 
 // Draws a texture's level into the next smaller one; run down the chain it makes the mipmaps.
-const SHRINK = `
+const SHRINK = /*shader*/ `
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var blur: sampler;
 struct Out { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
@@ -292,7 +293,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     primitive: { topology: 'triangle-list', cullMode: 'none', frontFace: 'cw' },
     multisample: { count: SAMPLES },
   };
-  const mainPipeline = device.createRenderPipeline(mainDesc);
+  let mainPipeline = device.createRenderPipeline(mainDesc);
 
   // --- materials and textures ---
   const materialLayout = groups[1];
@@ -368,7 +369,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   let pool: { kind: Kind; texture: any }[] = [], tex = new Map<string, any>(), passes: string[] = [];
   let plannedFor = '', mainBind: any, boundTo: any;
   // Post effects (web/post.ts, `sky bloom`, `sky ao`, `sky taa`): `made` once the part is loaded, `post` while the sky asks for one.
-  let made: Post | undefined, post: Post | undefined;
+  // Clustered lighting (web/cluster.ts, `sky lamps`), once the part is loaded: the main pass's lamps go by cell.
+  let made: Post | undefined, post: Post | undefined, lit: ReturnType<typeof makeClusters> | undefined;
   // The environment map (`sky env`): a black pixel until one is loaded, which the shader then ignores.
   let envView = pixel([0, 0, 0, 0]), hasEnv = 0;
   // The map as the backdrop (web/sky.ts, loaded with the map): draws into the main pass.
@@ -531,7 +533,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       });
       pass.setPipeline(shaded ? post?.main ?? mainPipeline : shadowPipeline);
       pass.setBindGroup(0, shaded ? mainBind : shadowBind);
-      if (shaded) post?.bind(pass);
+      if (shaded) post?.bind(pass), lit?.(pass, vp, e, target, lamps, sky);
       drawAll(pass, shaded);
       if (shaded) backdrop?.(pass, post);
       pass.end();
@@ -576,6 +578,10 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     more: () => post?.more(),
     bloom(part) {
       made = part.makePost(device, mainDesc, MAIN, format, frame);
+    },
+    clusters(part) {
+      lit = part.makeClusters(device, mainDesc, MAIN, groups);
+      mainPipeline = device.createRenderPipeline(mainDesc);
     },
     cascades(part) {
       fits = part.cascades;

@@ -225,7 +225,8 @@ export function linearMain(main: string, ao = false, motion = false): string {
   const lit = (light: string, out: string, alpha: number, ambient: string): string =>
     `let l = ${light};\n  return Lit(vec4f(${out}, ${alpha}.0)${ao ? `, vec4f(dot(${ambient} * (1.0 - fog), Y) / max(dot(l, Y), 0.0001))` : ''}${motion ? ', vec4f((f.now.xy / f.now.w - f.was.xy / f.was.w) * vec2f(0.5, -0.5), 0.0, 1.0)' : ''});`;
   const both = ao || motion;
-  swap('let c = pow(neutral(linear), vec3f(1.0 / 2.2));\n  return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', both
+  // (A built game's shaders have no indentation: src/squeeze.ts, `/*shader*/`.)
+  swap(/let c = pow\(neutral\(linear\), vec3f\(1\.0 \/ 2\.2\)\);\n\s*return vec4f\(mix\(c, frame\.sky\.rgb, fog\), 1\.0\);/, both
     ? lit('mix(linear, pow(frame.sky.rgb, vec3f(2.2)), fog)', 'l', 1, 'ambient * frame.sky.a')
     : 'return vec4f(mix(linear, pow(frame.sky.rgb, vec3f(2.2)), fog), 1.0);');
   // The plain material's light is not linear: its share (of its constant term) is taken before the gamma.
@@ -324,13 +325,15 @@ export function makePost(device: any, desc: any, code: string, format: string, f
   const stand = new Map([['u1', pixel(0)], ['o2', pixel(255)], ['share', pixel(0)]]);
   // The main pipeline, with or without the ambient share (k & 1) and the motion (k & 2) as more targets, made when first drawn with.
   // With the motion it reads a third vertex buffer: each instance's matrix of the frame before.
-  const mains: any[] = [];
+  // Another part may change the renderer's main pipeline after this one is made (clustered lighting,
+  // web/cluster.ts, puts its shader in `desc.code`): then the pipelines are made again, from that.
+  let mains: any[] = [], from = desc.vertex.module;
   const more = (k: number): string[] => [...(k & 1 ? [AO] : []), ...(k & 2 ? [MOTION] : [])];
-  const main = (k: number): any => mains[k] ??= ((module: any) => device.createRenderPipeline({
+  const main = (k: number): any => (from === desc.vertex.module ? mains : (from = desc.vertex.module, mains = []))[k] ??= ((module: any) => device.createRenderPipeline({
     ...desc,
     vertex: { ...desc.vertex, module, buffers: [...desc.vertex.buffers, ...(k & 2 ? [{ arrayStride: 64, stepMode: 'instance', attributes: [0, 1, 2, 3].map((i) => ({ shaderLocation: 8 + i, offset: i * 16, format: 'float32x4' })) }] : [])] },
     fragment: { module, entryPoint: 'fs', targets: [HDR, ...more(k)].map((f) => ({ format: f })) },
-  }))(device.createShaderModule({ code: linearMain(code, !!(k & 1), k > 1) }));
+  }))(device.createShaderModule({ code: linearMain(desc.code ?? code, !!(k & 1), k > 1) }));
   // Each instance's matrix of the frame before (`priors`, on the GPU `priorBuffer`), from what each box
   // (by itself: a renderer keeps a box's object while the thing is there) was put as, at the build of
   // the instances before (`built` counts them). `stir`: some box moved in this build; `stirred`: in the last,
