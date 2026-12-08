@@ -33,7 +33,7 @@ test('gen: each won level, written out, passes test with its input', async () =>
 });
 
 test('gen: the same seed makes the same scene, and another seed another', async () => {
-  const { level } = await import(rules);
+  const { level } = await import(new URL('../examples/gen/rooms.ts', import.meta.url).href);
   assert.equal(level(5), level(5));
   assert.notEqual(level(5), level(6));
 });
