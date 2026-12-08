@@ -1,5 +1,7 @@
 # Kiln 인수인계: 지난 기록 (2026-12-01 ~)
 
+2026-12-08, 압축 텍스처 세션이: 요약 절 "오프라인 LOD (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
 2026-12-08, 오프라인 LOD 세션이: 요약 절 "GPU culling (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-08, GPU culling 세션이: 요약 절 "clustered lighting (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
@@ -45,6 +47,14 @@
 2026-12-07, 차세대 명세 세션이: 요약 절 "성질 시험과 불변식"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 2026-12-05, 성질 시험 세션이: 요약 절 "V에 든 공이 멈춘다"를 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+
+## 2026-12-08 클라우드 세션 요약(Opus): 오프라인 LOD (넘겨받은 세션)
+
+- **PR #109(병합, b86b5b9)**: `sky lod=N`(N픽셀 오차). `src/lod.ts`(Node 전용, 게임에 안 실림)가 QEM 반쪽 모서리 접기로 glTF 모델 부분을 1/2·1/4·1/8로 줄이고(경계 고정, 이음매는 이음매를 따라서만, 뒤집힘·75도 넘는 기울기·두 면 붙임 금지), `.lod`에는 원본 꼭짓점 번호만(rock.glb 121KB → 52KB). `play`·`look`은 요청 때 만들어 메모리에 두고 `build`가 써 넣는다(부분 이름 `lod`, 모듈 아님). 상자마다 거리²·화면 계수 vs 오차²·크기²로 단계 고름: CPU 루프와 `cull=1` 계산 패스가 같은 식(그림 픽셀까지 같음, frames.test). 새 예제·참조 그림 `boulders3d`(바위 345개, 틱 60에 172만 → 28만 삼각형: 선택식으로 센 값). 3D Lite 117,609 → 118,130(gzip 45,679), cull.js 6,812.
+- **확인하지 않은 것**: 실제 GPU 시간, 오차 1px의 눈 판정(켬/끔 차이는 픽셀 약 1%, 대부분 음영), 큰 모델(10만 삼각형 이상)의 단순화 시간과 내용 기준 디스크 캐시(지금은 서버 메모리만).
+- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps·cull·lod), 움직이는 장면의 `taa` 잔상.
+- **넘김(2026-12-08)**: #109 병합 뒤 `sessioncost --handoff`가 2(문맥 371.7k). 압축 텍스처는 **초안 PR #110(`claude/vram`)에 반쯤**: `src/vram.ts`(BC1/BC3, ETC2 RGB8/RGBA8, 오프라인 밉맵, `.bc`·`.etc2`), gpu.ts 기능 요청·그대로 올리기, view3·serve·build(`SIDE`), 예제 `depot3d`, `tests/blocks.ts`(명세 복호), frames 시험 둘(GPU 복호 = 명세: BC ±1, ETC2·EAC 정확; depot3d 압축/원본 차이 BC 1.2%, ETC2 3.7%).
+- **남은 것(Opus)**: ① #110 마무리: `tests/vram.test.ts`(인코더·파일 형식·노멀맵·크기 4배수 아님은 그대로), edition 시험(STANDARD에 depot3d, 부분 `vram`, `.bc`·`.etc2` 씀), HASHES, 참조 그림 `depot3d`(CI 아티팩트로; boulders3d 참조도 이 PC에서 만든 것이라 아티팩트로 바꿀 것, CI는 통과), README 수 43·solve 표, ROADMAP·PARITY·EDITIONS·BORROW 17, 바이트 측정, guide 3d 2,500자. ② borrow 43(KTX2/Basis·meshopt 읽기)은 선택형 디코더라 따로. ③ 엔티티 열 저장(12).
 
 ## 2026-12-08 클라우드 세션 요약(Opus): GPU culling (넘겨받은 세션)
 

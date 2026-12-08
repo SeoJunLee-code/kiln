@@ -12,13 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): 오프라인 LOD (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): 압축 텍스처, meshopt 읽기 (넘겨받은 세션)
 
-- **PR #109(병합, b86b5b9)**: `sky lod=N`(N픽셀 오차). `src/lod.ts`(Node 전용, 게임에 안 실림)가 QEM 반쪽 모서리 접기로 glTF 모델 부분을 1/2·1/4·1/8로 줄이고(경계 고정, 이음매는 이음매를 따라서만, 뒤집힘·75도 넘는 기울기·두 면 붙임 금지), `.lod`에는 원본 꼭짓점 번호만(rock.glb 121KB → 52KB). `play`·`look`은 요청 때 만들어 메모리에 두고 `build`가 써 넣는다(부분 이름 `lod`, 모듈 아님). 상자마다 거리²·화면 계수 vs 오차²·크기²로 단계 고름: CPU 루프와 `cull=1` 계산 패스가 같은 식(그림 픽셀까지 같음, frames.test). 새 예제·참조 그림 `boulders3d`(바위 345개, 틱 60에 172만 → 28만 삼각형: 선택식으로 센 값). 3D Lite 117,609 → 118,130(gzip 45,679), cull.js 6,812.
-- **확인하지 않은 것**: 실제 GPU 시간, 오차 1px의 눈 판정(켬/끔 차이는 픽셀 약 1%, 대부분 음영), 큰 모델(10만 삼각형 이상)의 단순화 시간과 내용 기준 디스크 캐시(지금은 서버 메모리만).
-- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps·cull·lod), 움직이는 장면의 `taa` 잔상.
-- **넘김(2026-12-08)**: #109 병합 뒤 `sessioncost --handoff`가 2(문맥 371.7k). 압축 텍스처는 **초안 PR #110(`claude/vram`)에 반쯤**: `src/vram.ts`(BC1/BC3, ETC2 RGB8/RGBA8, 오프라인 밉맵, `.bc`·`.etc2`), gpu.ts 기능 요청·그대로 올리기, view3·serve·build(`SIDE`), 예제 `depot3d`, `tests/blocks.ts`(명세 복호), frames 시험 둘(GPU 복호 = 명세: BC ±1, ETC2·EAC 정확; depot3d 압축/원본 차이 BC 1.2%, ETC2 3.7%).
-- **남은 것(Opus)**: ① #110 마무리: `tests/vram.test.ts`(인코더·파일 형식·노멀맵·크기 4배수 아님은 그대로), edition 시험(STANDARD에 depot3d, 부분 `vram`, `.bc`·`.etc2` 씀), HASHES, 참조 그림 `depot3d`(CI 아티팩트로; boulders3d 참조도 이 PC에서 만든 것이라 아티팩트로 바꿀 것, CI는 통과), README 수 43·solve 표, ROADMAP·PARITY·EDITIONS·BORROW 17, 바이트 측정, guide 3d 2,500자. ② borrow 43(KTX2/Basis·meshopt 읽기)은 선택형 디코더라 따로. ③ 엔티티 열 저장(12).
+- **PR #110(병합, 3b46163)**: `sky vram=1`. `src/vram.ts`(Node 전용)가 BC1/BC3·ETC2 RGB8/RGBA8과 밉맵(색은 선형 빛)을 만들어 `.bc`·`.etc2`로(노멀맵·4배수 아님·8비트 PNG 아님은 그대로). 렌더러·3D 보기·gltf의 해당 코드는 `/*vram*/ ... /*/vram*/` 표시(build `MARKED`)로 이 부분을 쓰는 게임에만 실린다: 3D Lite 118,108 → 118,157(쓰면 118,969). 예제·참조 그림 `depot3d@20`, `tests/vram.test.ts`. boulders3d 참조는 CI가 다시 그려도 바이트까지 같았다. macOS GPU는 BC 단계를 2까지 다르게 반올림(frames 허용 2).
+- **PR #112(병합, b498c8f)**: `EXT_/KHR_meshopt_compression` 읽기. `web/meshopt.ts`(의존성 0, 명세에서: 정점 v0·v1, 삼각형·인덱스, 필터 넷+COLOR)는 부분 `meshopt`로 그런 모델이 있는 게임에만(7,883바이트). 픽스처 `examples/rock.meshopt.glb`(npm `meshoptimizer@1.2.0`으로 `scripts/meshopt.ts`가 만듦, 의존성 아님). `src/lod.ts`도 읽는다.
+- **확인하지 않은 것**: 실제 GPU의 메모리·프레임 시간, 폰의 ETC2, meshopt 모델의 브라우저 실행, gltfpack 파일, 큰 모델 디코드 속도.
+- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps·cull·lod·vram), 움직이는 장면의 `taa` 잔상. **정할 것**: KTX2/Basis 읽기(borrow 43 나머지)의 트랜스코더. 공식 Basis 트랜스코더는 npm에 없다(`basis_universal` 패키지는 제3자의 CLI 포장). 후보: three.js가 싣는 공식 빌드를 `backends/`식으로 고정, 직접 TS로(ETC1S→ETC1/BC1부터), 또는 미룸.
+- **남은 것(Opus)**: ③ 엔티티 열 저장(borrow 12, `src/world.ts`: `pos`·`vel`·`box`를 Int32Array 열로, 스크립트가 받는 객체 모양은 지킴, `bench/CROWD.md` 기준으로 먼저 잰다). 코어라 Fable 몫으로 분류된 파일: 막히면 Fable 어드바이저.
 
 ## 다음 일
 
