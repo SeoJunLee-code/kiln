@@ -104,3 +104,54 @@ test('property (U10, U13): a moving solid that pins a body against a wall stops,
     });
   });
 });
+
+/** Whether the point (px, py) lies inside the outline of `id` (its box, its polygon, or the circle in its box) by more than `by`, in units. */
+function inside(w: World, id: number, px: number, py: number, by: number): boolean {
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, x = num(p.x), y = num(p.y), bw = num(b.w), bh = num(b.h);
+  if (w.get(id, 'round')) {
+    const r = Math.min(bw, bh) / 2;
+    return Math.hypot(px - x - bw / 2, py - y - bh / 2) < r - by;
+  }
+  const poly = w.get(id, 'poly');
+  if (!poly) return px > x + by && px < x + bw - by && py > y + by && py < y + bh - by;
+  const pts = String(poly.pts).split(',').map(Number), n = pts.length / 2, lx = px - x, ly = py - y;
+  let odd = false, near = Infinity;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const [ax, ay, bx, by2] = [pts[2 * i], pts[2 * i + 1], pts[2 * j], pts[2 * j + 1]];
+    if ((ay > ly) !== (by2 > ly) && lx < ((bx - ax) * (ly - ay)) / (by2 - ay) + ax) odd = !odd;
+    // How far the point is from this edge.
+    const ex = bx - ax, ey = by2 - ay, t = Math.max(0, Math.min(1, ((lx - ax) * ex + (ly - ay) * ey) / (ex * ex + ey * ey)));
+    near = Math.min(near, Math.hypot(lx - ax - t * ex, ly - ay - t * ey));
+  }
+  return odd && near > by;
+}
+
+/**
+ * U12 (9040ffc, 2026-12-03): only a plain box that moved pushed what stood beside it; a wedge or a
+ * ball that came at a body on the floor went through it. Over outlines (box, wedges with the slope
+ * or the upright side toward the body, ball), sizes, speeds, how far the body stands and step rates:
+ * the body never ends a tick inside the mover's outline, and never ends up behind it.
+ */
+test('property (U12): a moving wedge or ball pushes a body on the floor, it never goes through it', () => {
+  forSeeds(150, (seed) => {
+    const r = new Rng(seed), hz = r.pick([60, 30, 50, 144]), sp = r.pick([1, 2, 4, 8, 15]), pace = r.chance(0.5);
+    const shape = r.pick(['box', 'toe', 'upright', 'ball']), bw = r.step(0.5, 1.5, 0.25), bh = r.step(0.5, 1.5, 0.25);
+    const mw = r.step(1, 3, 0.5), mh = shape === 'ball' ? mw : r.step(1, 3, 0.5), d = r.step(0, 2, 0.25);
+    // Points in the mover's box: `toe`, the slope faces the body and meets the floor at its right
+    // corner; `upright`, the slope rises toward the body and ends in a side upright on its right.
+    const outline = { box: [], ball: ['round'], toe: [`poly 0,0,${mw},${mh},0,${mh}`], upright: [`poly 0,${mh},${mw},0,${mw},${mh}`] }[shape]!;
+    const scene = `world hz=${hz} gravity=0,30\n`
+      + ent('floor', ['pos -10 10', 'box 100 1', 'solid'])
+      + ent('mover', [`pos 0 ${10 - mh}`, `box ${mw} ${mh}`, 'solid', ...outline, ...(pace ? ['vel', `pace x 0 12 ${sp}`] : [`vel ${sp} 0`])])
+      + ent('hero', [`pos ${mw + d} ${10 - bh}`, `box ${bw} ${bh}`, 'vel', 'body']);
+    return run(scene, '', hz * 4, (w) => {
+      const m = w.ids.get('mover')!, h = w.ids.get('hero')!, p = w.get(h, 'pos')!, x = num(p.x), y = num(p.y);
+      for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+        const px = x + (bw * i) / 4, py = y + (bh * j) / 4;
+        if (inside(w, m, px, py, 0.01)) return `tick ${w.tick}: the hero's point ${px.toFixed(3)},${py.toFixed(3)} is inside the ${shape} at ${num(w.get(m, 'pos')!.x).toFixed(3)}`;
+      }
+      const mx = num(w.get(m, 'pos')!.x);
+      return x + bw / 2 < mx + mw / 2 ? `tick ${w.tick}: the hero (x ${x.toFixed(3)}) is behind the ${shape} (x ${mx.toFixed(3)})` : null;
+    });
+  });
+});

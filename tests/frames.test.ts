@@ -550,7 +550,7 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       // The loop has nothing drawn again that would come out as the picture on the page: paused
       // with the stick at rest, no frame draws; the stick drawn back draws; running, the orrery's
       // planets move and every frame draws.
-      const s3 = kiln.view3.stats, pictures = (n) => { const was = s3.frames; for (let i = 0; i < n; i++) frame((T0 += 16)); return s3.frames - was; };
+      const s3 = kiln.view3.stats, pictures = (n, ms = 16) => { const was = s3.frames; for (let i = 0; i < n; i++) frame((T0 += ms)); return s3.frames - was; };
       pad.axes[2] = 0;
       pictures(1);
       const still = pictures(10);
@@ -558,7 +558,11 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       const swung = pictures(3);
       pad.axes[2] = 0;
       dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
-      const going = pictures(5);
+      // Running frames longer than a tick: each runs one. Paused, the orrery has not ticked since
+      // it began, so a 16 ms frame that ran no tick (the share piled up before was under 2/3 ms,
+      // as real time left it: macOS CI, 1 run in about 25) has nothing that moved, and rightly
+      // draws nothing again.
+      const going = pictures(5, 17);
       dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
       out['(pictures drawn: 10 paused frames, 3 with the stick, 5 running)'] = [still, swung, going].join(' ');
       out['paused, the loop draws no picture again'] = still;
