@@ -12,10 +12,12 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): 후처리 체인(블룸) (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): 후처리 체인(블룸), IBL 마무리 (넘겨받은 세션)
 
-- **후처리 체인**(이 PR): `sky bloom=N`. 새 파트 `web/post.ts`(블룸을 쓰는 게임에만 실림, `src/build.ts` `post`)가 렌더 그래프에 패스를 더한다: main이 톤 매핑 전 선형 빛을 `hdr`(rgba16float)에 쓰고 → `bright`(1 넘는 빛, 절반 크기) → `down2..4` → `up3..1` → `tone`(Khronos PBR Neutral + 감마). main 셰이더는 `gpu.ts` `MAIN`의 마지막 두 줄만 바꿔 쓴다(`linearMain`, 줄이 없어지면 던짐). 일반 재질·하늘은 알파 0으로 써서 `tone`이 톤 매핑하지 않음. Dawn이 `'auto'` 레이아웃 공유를 거부해서 main 파이프라인에 명시적 바인드 그룹 레이아웃을 줌. 예제 `glow3d`(lamps3d의 밤 + bloom=1.5)와 WebGPU 기준 그림, `tests/graph.test.ts`·`tests/edition.test.ts` 시험. PARITY 'Post effects' 행 none → gated in part, ROADMAP 행 갱신.
+- **후처리 체인**(#84): `sky bloom=N`. 새 파트 `web/post.ts`(블룸을 쓰는 게임에만 실림, `src/build.ts` `post`)가 렌더 그래프에 패스를 더한다: main이 톤 매핑 전 선형 빛을 `hdr`(rgba16float)에 쓰고 → `bright`(1 넘는 빛, 절반 크기) → `down2..4` → `up3..1` → `tone`(Khronos PBR Neutral + 감마). main 셰이더는 `gpu.ts` `MAIN`의 마지막 두 줄만 바꿔 쓴다(`linearMain`, 줄이 없어지면 던짐). 일반 재질·하늘은 알파 0으로 써서 `tone`이 톤 매핑하지 않음. Dawn이 `'auto'` 레이아웃 공유를 거부해서 main 파이프라인에 명시적 바인드 그룹 레이아웃을 줌. 예제 `glow3d`(lamps3d의 밤 + bloom=1.5)와 WebGPU 기준 그림, `tests/graph.test.ts`·`tests/edition.test.ts` 시험. PARITY 'Post effects' 행 none → gated in part, ROADMAP 행 갱신.
 - **예산**: 3D 130,706(gzip 46,592), 예산 129,800/46,300 → 130,800/46,600(훅 948바이트: 명시적 레이아웃, 계획·패스 루프, view3 로더). 2D+파티클 86,120 → 예산 86,200(`sky bloom` 필드 21바이트). `docs/EDITIONS.md`에 기록. ROADMAP 조건 "쓰지 않는 게임은 3D 예산 안"은 체인 자체는 파트지만 훅 때문에 예산을 올렸으므로 부분 충족으로 적음.
+- **IBL 마무리**: 없는 `sky env` 파일을 `check`가 K312로 경고(#85). 환경 맵을 배경으로(#86, 파트 `web/sky.ts`; 3D 130,851 / 예산 130,900·46,700; gallery3d 기준 그림 새로). `.hdr` 읽기를 RGBE 파일(평문·RLE)로 시험(#87). #86·#87은 이 절을 쓸 때 CI 중이었다: 다음 세션은 `gh api repos/seojunlee-code/kiln/pulls/86`·`87`로 병합 여부부터 보고, 열려 있고 CI가 초록이면 CLAUDE.md 조건대로 병합한다.
+- **세션을 못 연 이유**: `create_session`이 계보 깊이 한도(8)로 거부됐다. 사용자가 새 세션을 직접 열어야 한다.
 - **확인하지 않은 것**: 실제 GPU(소프트웨어 WebGPU만). 스크립트가 블룸을 껐다 켤 때(계획은 바뀌게 했으나 시험 없음). 블룸 패스의 GPU 시간.
 - **남은 것(사용자)**: 기준 PC에서 단계 0~4 패스 시간 측정(`bench/PROTOCOL.md`, `?quality=N`).
 - **남은 것(Opus)**: 블룸 외 효과(SSAO 등)·temporal upscaling(PARITY 행의 나머지). 훅 948바이트를 되찾을 방법. IBL의 남은 한계(환경 맵을 배경으로 그리지 않음, 실제 .hdr 미시험; 없는 `sky env` 파일은 이어진 PR에서 `check`가 K312로 경고). 그 전 세션들의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
