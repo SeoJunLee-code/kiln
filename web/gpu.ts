@@ -12,6 +12,7 @@ import type { Model, Poses, Wrap } from './gltf.ts';
 import { plan, same } from './graph.ts';
 import type { Kind } from './graph.ts';
 import type { Post } from './post.ts';
+import type { cascades, makeLayers } from './cascade.ts';
 
 const SAMPLES = 4;
 // One instance: a 4x4 transform (object's unit cube -> world) and a color.
@@ -25,7 +26,7 @@ const PASSES = [
 
 const FRAME = `
 struct Lamp { at: vec4f, color: vec4f };
-struct Frame { vp: mat4x4f, light: mat4x4f, eye: vec4f, sun: vec4f, sky: vec4f, count: vec4f, lamps: array<Lamp, ${MAX_LAMPS}> };
+struct Frame { vp: mat4x4f, light: array<mat4x4f, 4>, eye: vec4f, sun: vec4f, sky: vec4f, count: vec4f, far: vec4f, lamps: array<Lamp, ${MAX_LAMPS}> };
 @group(0) @binding(0) var<uniform> frame: Frame;
 struct Vertex {
   @location(0) pos: vec3f, @location(1) normal: vec3f,
@@ -35,7 +36,7 @@ struct Vertex {
 
 const DEPTH = `${FRAME}
 @vertex fn vs(v: Vertex) -> @builtin(position) vec4f {
-  return frame.light * (mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0));
+  return frame.light[0] * (mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0));
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
@@ -60,7 +61,7 @@ const DEPTH = `${FRAME}
 //   `let p2 = cross(dp2, m); let p1 = cross(m, dp1);`: A tangent frame from how position and uv change across the screen, so models need not carry tangents.
 //   `var direct = shine(m, v, frame.sun.xyz, f0, diff`: The sun's strength is pi, so a white diffuse surface facing it comes out white.
 const MAIN = `${FRAME}
-@group(0) @binding(1) var shadowMap: texture_depth_2d;
+@group(0) @binding(1) var shadowMap: texture_depth_2d_array;
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
 @group(0) @binding(3) var envMap: texture_2d<f32>;
 @group(0) @binding(4) var envSampler: sampler;
@@ -121,7 +122,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   var o: Varying;
   o.normal = mat3x3f(v.m0.xyz, v.m1.xyz, v.m2.xyz) * (v.normal / stretch);
   o.world = world.xyz;
-  o.shadow = frame.light * world;
+  o.shadow = frame.light[0] * world;
   o.clip = frame.vp * world;
   o.color = v.color.rgb;
   o.uv = v.uv;
@@ -136,13 +137,16 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let dp1 = dpdx(f.world); let dp2 = dpdy(f.world); let duv1 = dpdx(f.uv); let duv2 = dpdy(f.uv);
   let n = normalize(f.normal);
   let facing = dot(n, frame.sun.xyz);
-  let s = f.shadow.xyz / f.shadow.w;
+  var k = 0;
+  for (; k < 3 && distance(f.world, frame.eye.xyz) > frame.far[k]; k++) {}
+  var s = f.shadow.xyz / f.shadow.w;
+  if (k > 0) { s = (frame.light[k] * vec4f(f.world, 1.0)).xyz; }
   let uv = s.xy * vec2f(0.5, -0.5) + 0.5;
   let bias = mix(0.004, 0.0012, clamp(facing, 0.0, 1.0));
   let texel = 1.0 / f32(textureDimensions(shadowMap).x);
   var lit = 0.0;
   for (var x = 0; x < 2; x++) { for (var y = 0; y < 2; y++) {
-    lit += textureSampleCompareLevel(shadowMap, shadowSampler, uv + (vec2f(f32(x), f32(y)) - 0.5) * texel, s.z - bias);
+    lit += textureSampleCompareLevel(shadowMap, shadowSampler, uv + (vec2f(f32(x), f32(y)) - 0.5) * texel, k, s.z - bias);
   } }
   lit *= 0.25;
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || s.z > 1.0) { lit = 1.0; }
@@ -267,17 +271,18 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     },
   ];
   const depthModule = device.createShaderModule({ code: DEPTH }), mainModule = device.createShaderModule({ code: MAIN });
-  const shadowPipeline = device.createRenderPipeline({
+  const shadowDesc = {
     layout: 'auto',
     vertex: { module: depthModule, entryPoint: 'vs', buffers },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
     primitive: { topology: 'triangle-list', cullMode: 'none' },
-  });
+  };
+  const shadowPipeline = device.createRenderPipeline(shadowDesc);
   // The main pipeline's bind groups are laid out here, not by 'auto', so that the pipeline of
   // post effects (web/post.ts) can share them: the frame's, then a material's.
   const layout = (kinds: object[]): any => device.createBindGroupLayout({ entries: kinds.map((k, binding) => ({ binding, visibility: 3, ...k })) });
   const B = { buffer: {} }, T = { texture: {} }, S = { sampler: {} };
-  const groups = [layout([B, { texture: { sampleType: 'depth' } }, { sampler: { type: 'comparison' } }, T, S]), layout([B, S, T, T, T, T, T])];
+  const groups = [layout([B, { texture: { sampleType: 'depth', viewDimension: '2d-array' } }, { sampler: { type: 'comparison' } }, T, S]), layout([B, S, T, T, T, T, T])];
   const mainDesc = {
     layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
     vertex: { module: mainModule, entryPoint: 'vs', buffers },
@@ -349,9 +354,13 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const box = [upload(withUv(cube()), PLAIN)];
 
   // After the lamps, the camera's matrix of the frame before, which only post effects read (`frame.was`).
-  const frame = new Float32Array(16 + 16 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8 + 16);
+  // The sun's matrices are four, one for each cascade (`sky cascades`; without it only the first is used), and `far` says where each ends.
+  const frame = new Float32Array(16 + 64 + 4 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8 + 16);
   const frameBuffer = device.createBuffer({ size: frame.byteLength, usage: USAGE.UNIFORM | USAGE.COPY_DST });
   const shadowBind = device.createBindGroup({ layout: shadowPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: frameBuffer } }] });
+  // How many cascades the frame draws (`sky cascades`, 1 without), once the part is loaded: `fits` works out
+  // their matrices and `layered` draws the shadow pass, each into its layer of the map.
+  let split = 1, fits: typeof cascades | undefined, layered: ReturnType<typeof makeLayers> | undefined;
   const compare = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
   // The plan's slots' textures, kept while a step or the canvas size leaves their kind as it was;
   // `tex`: each graph texture's. The main pass's bind group holds the shadow slot's texture, so
@@ -368,7 +377,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const bindMain = (): void => {
     mainBind = device.createBindGroup({
       layout: groups[0],
-      entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView() }, { binding: 2, resource: compare }, { binding: 3, resource: envView }, { binding: 4, resource: envSampler }],
+      entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView({ dimension: '2d-array' }) }, { binding: 2, resource: compare }, { binding: 3, resource: envView }, { binding: 4, resource: envSampler }],
     });
   };
   let instances = new Float32Array(256 * INSTANCE_FLOATS);
@@ -391,11 +400,11 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const [scale, size] = STEPS[q.step];
     /*play*/stats.step = q.step;/*/play*/
     const [w, h] = fit(canvas, post?.scale(scale) ?? scale);
-    const key = `${w}x${h}x${size}${post?.key}`;
+    const key = `${w}x${h}x${size}x${split}${post?.key}`;
     if (plannedFor === key) return;
     plannedFor = key;
     const kinds = new Map<string, Kind>([
-      ['shadow', { w: size, h: size, format: 'depth32float', samples: 1 }],
+      ['shadow', { w: size, h: size, format: 'depth32float', samples: 1, layers: split }],
       ['color', { w, h, format, samples: SAMPLES }],
       ['depth', { w, h, format: 'depth24plus', samples: SAMPLES }],
     ]);
@@ -403,7 +412,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const old = pool;
     pool = p.slots.map((kind) => {
       const i = old.findIndex((o) => same(o.kind, kind));
-      return i >= 0 ? old.splice(i, 1)[0] : { kind, texture: device.createTexture({ size: [kind.w, kind.h], format: kind.format, sampleCount: kind.samples, usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING }) };
+      return i >= 0 ? old.splice(i, 1)[0] : { kind, texture: device.createTexture({ size: [kind.w, kind.h, kind.layers ?? 1], format: kind.format, sampleCount: kind.samples, usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING }) };
     });
     old.forEach((o) => o.texture.destroy());
     tex = new Map([...p.slot].map(([t, n]) => [t, pool[n].texture]));
@@ -432,6 +441,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     stats.bytes = 0;/*/play*/
     const w = canvas.width, h = canvas.height;
     const [e, sun, light, vp] = frameOf(eye, target, fovDeg, w / h, true);
+    const [far, lights] = split > 1 ? fits!(e, [target[0], -target[1], target[2]], fovDeg, w / h, split, STEPS[q.step][1]) : [[], [light]];
 
     // Instances, grouped so that each mesh is one draw call. A box out of view is left out of
     // the picture, and one outside the sun's box as well out of the shadow map too (out of view
@@ -439,16 +449,16 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     // them, whatever is left out, so the picture is the one all of them would give.
     // They stand as they are in the buffer while the boxes do and what the camera and the sun
     // take in does (the two matrices of the frame before are still in `frame`).
-    if (!fresh || post?.stirred || /*play*/all !== stats.all || /*/play*/vp.some((x, i) => x !== frame[i]) || light.some((x, i) => x !== frame[16 + i])) {
+    if (!fresh || post?.stirred || /*play*/all !== stats.all || /*/play*/vp.some((x, i) => x !== frame[i]) || lights.some((m, n) => m.some((x, i) => x !== frame[16 + n * 16 + i]))) {
       fresh = true;
       /*play*/all = stats.all;
       stats.culled = stats.drawn = stats.shadow = 0;/*/play*/
-      const view = planes(vp), lit = planes(light);
+      const view = planes(vp), lit = lights.map(planes);
       order.length = 0;
       frameNo++;
       let total = 0;
       for (const b of boxes) {
-        const v = /*play*/stats.all || /*/play*/seen(view, b), s = v || seen(lit, b);
+        const v = /*play*/stats.all || /*/play*/seen(view, b), s = v || lit.some((l) => seen(l, b));
         for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!)) || (b.mesh && meshes.get(b.mesh)) || box) {
           if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
           if (s) { (v ? mesh.seen : mesh.dark).push(b); total++; }/*play*/ else stats.culled++;/*/play*/
@@ -475,16 +485,17 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
 
     frame.copyWithin(frame.length - 16, 0, 16);
     frame.set(vp, 0);
-    frame.set(light, 16);
-    frame.set(e, 32);
-    frame.set(sun, 36);
-    frame.set(sky, 40);
+    lights.forEach((m, n) => frame.set(m, 16 + n * 16));
+    frame.set(e, 80);
+    frame.set(sun, 84);
+    frame.set(sky, 88);
+    for (let n = 0; n < 4; n++) frame[96 + n] = n < split - 1 ? far[n] : 1e9;
     // With more lights than there is room for, the ones nearest what the camera looks at count.
     const off = (l: Lamp): number => Math.hypot(...sub(l.p, target));
     const near = lamps.length > MAX_LAMPS ? [...lamps].sort((x, y) => off(x) - off(y)).slice(0, MAX_LAMPS) : lamps;
-    frame[44] = near.length;
-    frame[45] = hasEnv;
-    near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, 0], 48 + i * 8));
+    frame[92] = near.length;
+    frame[93] = hasEnv;
+    near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, 0], 100 + i * 8));
     device.queue.writeBuffer(frameBuffer, 0, frame);
 
     // The shadow map takes what is in view too: what of that lies outside the sun's box the GPU drops.
@@ -507,9 +518,10 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const encoder = device.createCommandEncoder();
     passes.forEach((name, i) => {
       const shaded = name === 'main';
-      // The clock reads from the start of the first pass to the end of the last.
-      const timestampWrites = clock && { querySet: clock.set, beginningOfPassWriteIndex: i ? undefined : 0, endOfPassWriteIndex: i < passes.length - 1 ? undefined : 1 };
+      // The clock reads from the start of the first pass to the end of the last (a pass between writes nothing: WebGPU refuses one that names neither end).
+      const last = i === passes.length - 1, timestampWrites = clock && (!i || last) ? { querySet: clock.set, beginningOfPassWriteIndex: i ? undefined : 0, endOfPassWriteIndex: last ? 1 : undefined } : undefined;
       if (post?.run(name, encoder, tex, into, timestampWrites, sky, fovDeg)) return;
+      if (!shaded && split > 1) return layered!(encoder, tex.get('shadow'), split, timestampWrites, (pass: any) => drawAll(pass, false));
       const pass = encoder.beginRenderPass({
         ...(shaded ? {
           colorAttachments: post?.targets(tex, sky) ?? [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
@@ -565,6 +577,10 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     bloom(part) {
       made = part.makePost(device, mainDesc, MAIN, format, frame);
     },
+    cascades(part) {
+      fits = part.cascades;
+      layered = part.makeLayers(device, shadowDesc, DEPTH, frameBuffer);
+    },
     async addModel(name: string, model: Model) {
       // Each image becomes a texture per color space it is used in: color and glow are sRGB, the rest are plain numbers.
       const made = new Map<string, Promise<any>>();
@@ -605,7 +621,9 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     draw(boxes, eye, target, fovDeg, lamps, sky, same) {
       last = [boxes, eye, target, fovDeg, lamps, sky];
       // Boxes that are no longer as they were need their instances made again, by whichever frame is drawn next.
-      if (!same) fresh = false;
+      const n = fits ? Math.min(Math.max(sky[8] | 0, 1), 4) : 1;
+      if (!same || n !== split) fresh = false;
+      split = n;
       post = made?.on(sky);
       sized();
       if (context) render(...last, context.getCurrentTexture());

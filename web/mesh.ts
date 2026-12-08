@@ -167,7 +167,7 @@ const C: number[] = [];
 export interface Renderer3 {
   /** Which backend draws: 'webgl2' or 'webgpu'. */
   name: string;
-  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule). `same`: the boxes are, one for one, as they were at the draw before. */
+  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule); sky[8]: the sun's shadow maps (`sky cascades`, WebGPU only). `same`: the boxes are, one for one, as they were at the draw before. */
   draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], same?: boolean): void;
   /** Register OBJ text under a name; boxes that ask for it are drawn as that mesh, fitted to their box. */
   addMesh(name: string, obj: string): void;
@@ -177,6 +177,8 @@ export interface Renderer3 {
   environment?(png: Uint8Array): Promise<void>;
   /** Post effects (`sky bloom`, `sky ao`, `sky taa`, the part web/post.ts): from then on, a frame whose sky[4] is above 0 glows where its light is above 1, one whose sky[5] is darkens where surfaces close in, and one whose sky[6] is draws that share of the pixels and rebuilds the rest over frames. Only WebGPU has them. */
   bloom?(part: typeof import('./post.ts')): void;
+  /** Cascaded sun shadows (`sky cascades`, the part web/cascade.ts): from then on, a frame whose sky[8] is 2 to 4 draws the sun's shadow in that many maps. Only WebGPU has them. */
+  cascades?(part: typeof import('./cascade.ts')): void;
   /** True while a picture that stands would still change if drawn again (temporal upscaling settling after the camera stops). */
   more?(): boolean | undefined;
   /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. `live`: drawn as the next frame, not as a picture that settles (see makeRendererGpu). */

@@ -5,7 +5,7 @@
 // data, made without a GPU, so that a test can hold it; `web/gpu.ts` makes the slots' textures.
 
 /** What a transient texture is: two textures of the same kind can share a slot. */
-export interface Kind { w: number; h: number; format: string; samples: number }
+export interface Kind { w: number; h: number; format: string; samples: number; layers?: number }
 export interface Pass { name: string; reads: string[]; writes: string[] }
 export interface Plan {
   /** The passes to run, in order. */
@@ -16,7 +16,7 @@ export interface Plan {
   slots: Kind[];
 }
 
-export const same = (a: Kind, b: Kind): boolean => a.w === b.w && a.h === b.h && a.format === b.format && a.samples === b.samples;
+export const same = (a: Kind, b: Kind): boolean => a.w === b.w && a.h === b.h && a.format === b.format && a.samples === b.samples && (a.layers ?? 1) === (b.layers ?? 1);
 
 /**
  * `keep`: the textures the frame is for. A texture is written by one pass. Passes are run in the

@@ -1,5 +1,6 @@
 alley.kiln tick=600 hash=09f25e21 expects=pass
 arena3d.kiln tick=600 hash=306c30e4 expects=pass
+avenue3d.kiln tick=300 hash=917cc75f expects=pass
 bounce.kiln tick=900 hash=f0ece14b expects=pass
 cave.kiln tick=300 hash=bc9572e8 expects=pass
 crypt3d.kiln tick=1200 hash=d24631ac expects=pass
