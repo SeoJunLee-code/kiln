@@ -194,7 +194,9 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-08 (temporal upscaling, `sky taa`, in the part `post`): the hook (canvas share, the jitter's frame, the
 // frames a picture takes, settling after the camera stops) and the field: 131,034 (gzip 46,707).
 // 2026-12-08 (occlusion of the ambient light only): the main pass's targets come from the part: 131,021 (gzip 46,704).
-const BUDGET = { lite2d: 86_200, lite3d: 131_100, standard: 4_630_000 };
+// 2026-12-08 (temporal upscaling follows things that move: each instance's matrix of the frame before): the
+// hooks that hand the part each box's instance and the main pass, and the camera's matrix of the frame before: 131,203 (gzip 46,754).
+const BUDGET = { lite2d: 86_200, lite3d: 131_300, standard: 4_630_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.

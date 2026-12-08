@@ -39,19 +39,19 @@ fn row(i: u32) -> vec3f { return vec3f(frame.vp[0][i], frame.vp[1][i], frame.vp[
  * Draws the backdrop into a main pass, the frame's bind group set, whose target is the frame's
  * `format`, or linear light with `hdr` (post effects): then the light goes as it is, with alpha 0
  * as the sky's, which the tone pass does not tone map; when the main pass also writes the ambient
- * share (`hdr.ao`), the backdrop leaves that second target as cleared. `frame`: the frame's bind group layout,
+ * share or the motion (`hdr.extra`, their formats), the backdrop leaves those targets as cleared. `frame`: the frame's bind group layout,
  * so the main pass's bind group serves the backdrop too; `desc`: the main pipeline's description,
  * for its multisampling and depth format. Each target's pipeline is made when first drawn into.
  */
 export function makeBackdrop(device: any, desc: any, frame: any, main: string, format: string) {
   const module = device.createShaderModule({ code: backdrop(main) }), made: Record<string, any> = {};
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frame] });
-  return (pass: any, hdr?: { ao: boolean }): void => {
-    const target = hdr ? 'rgba16float' : format, ao = !!hdr?.ao;
-    pass.setPipeline(made[target + ao] ??= device.createRenderPipeline({
+  return (pass: any, hdr?: { extra: string[] }): void => {
+    const target = hdr ? 'rgba16float' : format, more = hdr?.extra ?? [];
+    pass.setPipeline(made[target + more] ??= device.createRenderPipeline({
       layout,
       vertex: { module, entryPoint: 'vs' },
-      fragment: { module, entryPoint: 'fs', targets: [{ format: target }, ...(ao ? [{ format: 'r8unorm', writeMask: 0 }] : [])], constants: { hdr: +!!hdr } },
+      fragment: { module, entryPoint: 'fs', targets: [{ format: target }, ...more.map((f) => ({ format: f, writeMask: 0 }))], constants: { hdr: +!!hdr } },
       depthStencil: { format: desc.depthStencil.format, depthWriteEnabled: false, depthCompare: 'less-equal' },
       multisample: desc.multisample,
     }));
