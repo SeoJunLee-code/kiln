@@ -21,6 +21,11 @@
 // box's is kept, so that is a copy), but only the run of it that differs from what was sent goes
 // to the GPU, and the tables only when the meshes' runs changed: a walker among thousands of tiles
 // sends its own instance.
+//
+// A model's levels of detail (`sky lod`, src/lod.ts) are meshes of their own, each with the band of
+// distances it is drawn at (its `band`, as a share of the box's size, see web/gpu.ts): every box
+// is in each level's list, and the shader leaves it out of those whose band it is not in, by the
+// same sum as the CPU.
 
 /** Instances per chunk: one workgroup each. */
 export const CHUNK = 256;
@@ -29,13 +34,13 @@ const FLOATS = 20;
 /** Frustums: the view, then the sun's (one, or up to four cascades). */
 const FRUSTUMS = 5;
 
-/** What the part reads of one of the renderer's meshes: vertices, where its instances start, and its boxes (those in view, then those only the shadow takes). */
-export interface Run { count: number; first: number; seen: { clip?: unknown }[]; dark: { clip?: unknown }[] }
+/** What the part reads of one of the renderer's meshes: vertices, where its instances start, its boxes (those in view, then those only the shadow takes), and for a level of detail its band. */
+export interface Run { count: number; first: number; seen: { clip?: unknown }[]; dark: { clip?: unknown }[]; band?: number[] }
 
 /**
  * The tables the shader works from, for meshes `order` whose instances run from each `first`.
  * `table`: four numbers per chunk (first instance, end, mesh, the mesh's first instance), then
- * per mesh its first chunk and how many; `keep`: a bit per instance that is always drawn (a model
+ * per mesh its first chunk, how many, and its band's two ends as floats (0 0 without); `keep`: a bit per instance that is always drawn (a model
  * in a pose may reach out of its box); `args`: per mesh the indirect draws of the picture and of
  * the shadow, the counts left for the shader.
  */
@@ -44,7 +49,7 @@ export function tables(order: Run[]): { table: Uint32Array; keep: Uint32Array; a
   let total = 0;
   order.forEach((mesh, k) => {
     const boxes = [...mesh.seen, ...mesh.dark];
-    heads.push(spans.length / 4, Math.ceil(boxes.length / CHUNK), 0, 0);
+    heads.push(spans.length / 4, Math.ceil(boxes.length / CHUNK), ...new Uint32Array(new Float32Array(mesh.band ?? [0, 0]).buffer));
     for (let at = 0; at < boxes.length; at += CHUNK) spans.push(mesh.first + at, mesh.first + Math.min(at + CHUNK, boxes.length), k, mesh.first);
     total = Math.max(total, mesh.first + boxes.length);
   });
@@ -59,7 +64,7 @@ export function tables(order: Run[]): { table: Uint32Array; keep: Uint32Array; a
 // The three steps. Planes are in the simulation's axes (y down, see `planes` in web/mesh.ts), the
 // instances in the GPU's (y up); a box is the cube its matrix turns, tested by the box around that.
 export const SIFT = /*shader*/ `
-struct View { planes: array<vec4f, ${FRUSTUMS * 6}>, n: vec4u };
+struct View { planes: array<vec4f, ${FRUSTUMS * 6}>, n: vec4u, eye: vec4f };
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage> inst: array<f32>;
 @group(0) @binding(2) var<storage> table: array<vec4u>;
@@ -70,16 +75,12 @@ struct View { planes: array<vec4f, ${FRUSTUMS * 6}>, n: vec4u };
 @group(0) @binding(7) var<storage, read_write> dark: array<f32>;
 var<workgroup> part: array<vec2u, ${CHUNK}>;
 
-fn inside(i: u32, k: u32) -> bool {
-  let b = i * ${FLOATS}u;
-  let x = vec3f(inst[b], inst[b + 1u], inst[b + 2u]);
-  let y = vec3f(inst[b + 4u], inst[b + 5u], inst[b + 6u]);
-  let z = vec3f(inst[b + 8u], inst[b + 9u], inst[b + 10u]);
-  let mid = vec3f(inst[b + 12u], inst[b + 13u], inst[b + 14u]) + (x + y + z) * 0.5;
-  let half = (abs(x) + abs(y) + abs(z)) * 0.5;
+struct Box { mid: vec3f, half: vec3f, r: f32 };
+
+fn inside(o: Box, k: u32) -> bool {
   for (var j = 0u; j < 6u; j++) {
     let p = view.planes[k * 6u + j] * vec4f(1.0, -1.0, 1.0, 1.0);
-    if (dot(p.xyz, mid) + p.w + dot(abs(p.xyz), half) < 0.0) { return false; }
+    if (dot(p.xyz, o.mid) + p.w + dot(abs(p.xyz), o.half) < 0.0) { return false; }
   }
   return true;
 }
@@ -87,9 +88,18 @@ fn inside(i: u32, k: u32) -> bool {
 fn flags(c: vec4u, l: u32) -> vec2u {
   let i = c.x + l;
   if (i >= c.y) { return vec2u(0u); }
-  let v = ((keep[i >> 5u] >> (i & 31u)) & 1u) != 0u || inside(i, 0u);
+  let b = i * ${FLOATS}u;
+  let x = vec3f(inst[b], inst[b + 1u], inst[b + 2u]);
+  let y = vec3f(inst[b + 4u], inst[b + 5u], inst[b + 6u]);
+  let z = vec3f(inst[b + 8u], inst[b + 9u], inst[b + 10u]);
+  let o = Box(vec3f(inst[b + 12u], inst[b + 13u], inst[b + 14u]) + (x + y + z) * 0.5, (abs(x) + abs(y) + abs(z)) * 0.5, dot(x, x) + dot(y, y) + dot(z, z));
+  let band = bitcast<vec2f>(table[view.n.z + c.z].zw);
+  let d = o.mid - view.eye.xyz;
+  let t = dot(d, d) * view.eye.w;
+  if (band.y > 0.0 && (t < o.r * band.x || t >= o.r * band.y)) { return vec2u(0u); }
+  let v = ((keep[i >> 5u] >> (i & 31u)) & 1u) != 0u || inside(o, 0u);
   var s = v;
-  for (var k = 1u; k < view.n.x && !s; k++) { s = inside(i, k); }
+  for (var k = 1u; k < view.n.x && !s; k++) { s = inside(o, k); }
   return vec2u(u32(v), u32(s));
 }
 
@@ -149,7 +159,8 @@ const same = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
  * the meshes' `order`), the first `floats` numbers of `data`, for `instances`, a buffer the shader may
  * read, at the renderer's `build`-th build of them: the part sends what changed. `run`: before the frame's
  * passes, pick with the planes of each frustum (the view's first, then the sun's), the GPU's clock
- * started by the compute pass when `clock` is given. `draw`: in a pass, a mesh's instances of the
+ * started by the compute pass when `clock` is given, and the levels of detail by `eye`: where the
+ * camera is (the GPU's axes) and what a squared distance is multiplied by (web/gpu.ts). `draw`: in a pass, a mesh's instances of the
  * picture (`shaded`) or of the shadow, its vertex buffer already bound.
  */
 export function makeCull(device: any) {
@@ -162,7 +173,7 @@ export function makeCull(device: any) {
   });
   const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
   const [count, scan, put] = ['count', 'scan', 'place'].map((entryPoint) => device.createComputePipeline({ layout: pipelineLayout, compute: { module, entryPoint } }));
-  const view = new Float32Array(FRUSTUMS * 24 + 4), n = new Uint32Array(view.buffer, FRUSTUMS * 96);
+  const view = new Float32Array(FRUSTUMS * 24 + 8), n = new Uint32Array(view.buffer, FRUSTUMS * 96, 4);
   const S = USAGE.STORAGE | USAGE.COPY_DST;
   // table, keep, sums, args, the picture's list, the shadow's: they grow (to a power of two) when the boxes need more.
   const uses = [S, S, S, S | USAGE.INDIRECT, S | USAGE.VERTEX, S | USAGE.VERTEX];
@@ -200,8 +211,9 @@ export function makeCull(device: any) {
       n[1] = order.length;
       n[2] = t.chunks;
     },
-    run(encoder: any, frusta: number[][], clock?: any): void {
+    run(encoder: any, frusta: number[][], eye: number[], clock?: any): void {
       frusta.slice(0, FRUSTUMS).forEach((p, k) => view.set(p, k * 24));
+      view.set(eye, FRUSTUMS * 24 + 4);
       n[0] = Math.min(frusta.length, FRUSTUMS);
       device.queue.writeBuffer(buffers[0], 0, view);
       bound ??= device.createBindGroup({ layout, entries: [buffers[0], input, ...buffers.slice(1)].map((buffer, binding) => ({ binding, resource: { buffer } })) });

@@ -167,11 +167,11 @@ const C: number[] = [];
 export interface Renderer3 {
   /** Which backend draws: 'webgl2' or 'webgpu'. */
   name: string;
-  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule); sky[8]: the sun's shadow maps (`sky cascades`), sky[9]: the most lamps (`sky lamps`), both WebGPU only. `same`: the boxes are, one for one, as they were at the draw before. */
+  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule); sky[8]: the sun's shadow maps (`sky cascades`), sky[9]: the most lamps (`sky lamps`), sky[10]: the pixels a level of detail may be off by (`sky lod`), all WebGPU only. `same`: the boxes are, one for one, as they were at the draw before. */
   draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], same?: boolean): void;
   /** Register OBJ text under a name; boxes that ask for it are drawn as that mesh, fitted to their box. */
   addMesh(name: string, obj: string): void;
-  /** Register a glTF model under a name, like addMesh. Resolves when its textures are ready. Only WebGPU has it. */
+  /** Register a glTF model under a name, like addMesh. Resolves when its textures are ready. A part with a band is a level of detail (`sky lod`, web/gltf.ts `addLevels`): a box takes the level whose error comes to fewer pixels than a frame's sky[10]. Only WebGPU has it. */
   addModel?(name: string, model: import('./gltf.ts').Model): Promise<void>;
   /** Light all around from an environment map (`sky env`, a PNG made by scripts/envmap.ts), for metallic-roughness materials. Only WebGPU has it. */
   environment?(png: Uint8Array): Promise<void>;

@@ -31,7 +31,12 @@ test('cull: a chunk never runs across two meshes, and each mesh knows its chunks
     for (let c = from; c < from + n; c++) { assert.deepEqual([t.table[c * 4], t.table[c * 4 + 2]], [at, k]); at = t.table[c * 4 + 1]; }
     assert.equal(at, mesh.first + sizes[k]);
     assert.deepEqual([t.args[k * 8], t.args[k * 8 + 4]], [mesh.count, mesh.count]);
+    // Without a band (a level of detail's, `sky lod`) its two ends are 0 0: the shader then takes every box.
+    assert.deepEqual([...t.table.subarray((t.chunks + k) * 4 + 2, (t.chunks + k) * 4 + 4)], [0, 0]);
   });
+  // With one, the ends as the floats the shader reads.
+  const banded = tables([{ count: 3, first: 0, seen: boxes(2), dark: [], band: [Math.fround(0.0004), 1e30] }]);
+  assert.deepEqual([...new Float32Array(banded.table.buffer, (banded.chunks * 4 + 2) * 4, 2)], [Math.fround(0.0004), Math.fround(1e30)]);
 });
 
 test('cull: the three steps over the tables give each frustum the instances it takes, in order', () => {

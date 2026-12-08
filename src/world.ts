@@ -75,8 +75,8 @@ defineComponent('eye', '3D view: a camera at this entity plus the offset, lookin
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
 defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view (sky lamps: more)',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
-defineComponent('sky', '3D: backdrop. light: day (0.2: night). fog: reach (12: mist). env: envmap PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps, lamps N clustered, cull=1 GPU culling',
-  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0)], '3d');
+defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps, lamps N clustered, cull=1 on GPU, lod=N px: far models simpler',
+  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0)], '3d');
 defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',

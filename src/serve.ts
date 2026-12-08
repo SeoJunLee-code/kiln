@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, watch, writeFileSync } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
@@ -5,6 +6,7 @@ import { createServer } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, resolve, sep } from 'node:path';
 import { ASSETS, sidecars } from './build.ts';
+import { lodOf } from './lod.ts';
 import { attachRelay } from './relay.ts';
 import { fileURLToPath } from 'node:url';
 
@@ -59,6 +61,7 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
   const asset = (rel: string, read: (name: string) => Buffer | null): boolean => ASSETS.test(rel)
     || readdirSync(gameDir).some((f) => /\.(gltf|glb)$/i.test(f) && ASSETS.test(f) && sidecars(read(f)).files.includes(rel));
   const here = (name: string): Buffer | null => { try { return readFileSync(resolve(gameDir, name)); } catch { return null; } };
+  const lods = new Map<string, Buffer>();
   const send = (res: import('node:http').ServerResponse, status: number, type: string, body: string | Buffer): void => {
     res.writeHead(status, { 'content-type': /^(image\/(png|jpeg|webp|gif)|audio\/\w+|model\/gltf-binary|application\/octet-stream)$/.test(type) ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store' });
     res.end(body);
@@ -152,6 +155,15 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
     if (path === '/input' && inputFile) return file(res, dirname(resolve(inputFile)), basename(inputFile));
     if (path.startsWith('/engine/')) return file(res, ROOT, path.slice(8));
     if (path.startsWith('/game/')) {
+      // A model's levels of detail (`sky lod`) are made from it when asked for, as `build` writes them, and kept while it stays the same.
+      const model = /^(.+\.(gltf|glb))\.lod$/i.exec(path.slice(6));
+      if (model && asset(model[1], here) && !model[1].split(/[\\/]/).includes('..')) {
+        const bytes = here(model[1]);
+        if (!bytes) return send(res, 404, 'text/plain', `not found: ${model[1]}`);
+        const key = createHash('sha256').update(bytes).digest('hex');
+        if (!lods.has(key)) try { lods.set(key, Buffer.from(lodOf(resolve(gameDir, model[1])))); } catch (e) { return send(res, 500, 'text/plain', `levels of ${model[1]}: ${(e as Error).message}`); }
+        return send(res, 200, 'application/octet-stream', lods.get(key)!);
+      }
       // Same rule as `build`: only game assets, never dotfiles or stray files next to the scene.
       if (!asset(path.slice(6), here)) return send(res, 403, 'text/plain', 'not a game asset');
       return file(res, gameDir, path.slice(6));

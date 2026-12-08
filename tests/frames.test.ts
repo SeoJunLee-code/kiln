@@ -355,6 +355,23 @@ entity row
     ${'#g.'.repeat(20)}#
 `;
 
+// Rows of boulders of about 5,000 triangles (rock.glb) going off into the distance, with levels of detail (`sky lod`, src/lod.ts).
+const ROCKS = `world hz=60 gravity=0,0
+prefab rock
+  box 1.8 1.3 1.6
+  sprite mesh=rock.glb
+entity hero
+  pos 0 -1 0
+  box 0.8 1 0.8
+  eye 0 -2 4
+  sprite @ dodgerblue
+entity heavens
+  sky #9aa8b4 fog=70 cull=1 lod=1
+entity rocks
+  pos -13 -1 -44
+  tiles plane=xz spawn=r:rock
+${'    r..r..r..r..r..r..r..r..r\n    .\n    .\n    .\n'.repeat(11)}`;
+
 for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): culling, frames between ticks, the camera, the stick and the GPU clock`, { skip }, async () => {
   // The page plays the orrery (so the examples' meshes and models are there); the other scenes are worlds made in the page.
   const player = await openPlayer(ex('orrery3d.kiln'), { browser, query: `renderer=${renderer}`, width: 640, height: 400 });
@@ -431,6 +448,34 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       }
       return out;
     })()`), 'webgpu culling on the GPU');
+
+    // Levels of detail (`sky lod`): picked by the compute pass, the same pictures as picked on the
+    // CPU, with the camera moved and nothing sent; the levels are drawn (not the full model) away
+    // from the camera, and with lod=0 every box takes the full model again.
+    if (renderer === 'webgpu') zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, view = await T.view('l'), w = await T.world(${JSON.stringify(ROCKS)});
+      await T.run(w, 0);
+      const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = { ...e }, heavens = w.get(w.query('sky')[0], 'sky');
+      const at = ([zoom, turn, fov]) => { e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom); e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov; };
+      const full = [];
+      heavens.lod = 0;
+      for (const c of [[1, 0, 0], [3, 30, 0]]) { at(c); full.push(await T.pic(view, w)); }
+      heavens.lod = 1;
+      for (const [k, c] of [[1, 0, 0], [3, 30, 0], [0.5, 200, 0], [0.3, 135, 80]].entries()) {
+        at(c);
+        const picked = await T.pic(view, w), sent = view.stats.bytes;
+        view.stats.all = true;
+        out[c + ': levels picked on the GPU = picked on the CPU'] = T.diff(picked, await T.pic(view, w));
+        view.stats.all = false;
+        if (k) out[c + ': the camera moved, no instances sent'] = sent;
+        if (k < 2) out[c + ': levels drawn, not the full model'] = T.diff(picked, full[k]) > 0 ? 0 : 'the same';
+        if (k < 2) out['(' + c + ' levels and the full model differ by)'] = T.diff(picked, full[k]);
+      }
+      heavens.lod = 0;
+      at([3, 30, 0]);
+      out['lod=0: the full model again'] = T.diff(await T.pic(view, w), full[1]);
+      return out;
+    })()`), 'webgpu levels of detail');
 
     // A frame where nothing changed sends no instances: not with every box drawn either (the
     // plan's 1,000-odd boxes), and again after the camera or a thing moved.

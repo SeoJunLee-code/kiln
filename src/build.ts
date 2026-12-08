@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { lodOf } from './lod.ts';
 import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
 
@@ -99,6 +100,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   cascade  cascaded sun shadows (web/cascade.ts): some scene's sky has cascades= above 1, or a script names 'cascades'
  *   cluster  clustered lighting (web/cluster.ts): some scene's sky has lamps= above 0, or a script names 'lamps'
  *   cull  GPU culling (web/cull.ts): some scene's sky has cull= above 0, or a script names 'cull'
+ *   lod   not a module: each model's levels of detail go with it as a `.lod` file (src/lod.ts): some scene's sky has lod= above 0, or a script names 'lod'
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
@@ -125,6 +127,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]cascades['"`]/.test(code) : /^\s+sky\b.*\scascades=0*([2-9]|[1-9]\d)/m.test(code)) found.push('cascade');
   if (script ? /['"`]lamps['"`]/.test(code) : /^\s+sky\b.*\slamps=0*[1-9]/m.test(code)) found.push('cluster');
   if (script ? /['"`]cull['"`]/.test(code) : /^\s+sky\b.*\scull=0*[1-9]/m.test(code)) found.push('cull');
+  if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   return found;
 }
 
@@ -170,6 +173,9 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     else copy(f);
     if (/\.(gltf|glb)$/i.test(f)) for (const rel of sidecars(readFileSync(path)).files) if (rel.includes('/') && existsSync(join(gameDir, rel))) copy(rel);
   }
+
+  // With levels of detail (`sky lod`) every model goes with its `.lod` (src/lod.ts), made here: the player never simplifies.
+  if (parts.has('lod')) for (const f of written.filter((w) => /^game\/[^/]+\.(gltf|glb)$/i.test(w))) put(`${f}.lod`, Buffer.from(lodOf(join(gameDir, f.slice(5)))));
 
   // A scene that names a physics backend ships it, and the engine's side of it.
   const backends = new Set(scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8'))).filter((n) => n in BACKEND_FILES));

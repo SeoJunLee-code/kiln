@@ -59,7 +59,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       loading.push(part(get()).then((m) => { if (m) renderer[k]!(m); drawn = []; }));
     }
   };
-  let drawn: unknown[] = [];
+  let drawn: unknown[] = [], lod = 0;
   const isModel = (path: string): boolean => /\.(gltf|glb)$/i.test(path);
   const bytesOf = async (url: URL): Promise<Uint8Array> => {
     const r = await fetch(url);
@@ -72,6 +72,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const at = new URL(path, game), reader = await part(import('./gltf.ts'));
       if (!reader) return;
       const model: Model = await reader.loadGltf(await bytesOf(at), (uri) => bytesOf(new URL(uri, at)));
+      // With `sky lod` it comes with its levels of detail, its `.lod` (src/lod.ts).
+      if (lod) await bytesOf(new URL(`${path}.lod`, game)).then((b) => reader.addLevels(model, b), () => {});
       for (const w of model.warnings) console.warn(`${path}: ${w}`);
       await renderer.addModel?.(path, model);
       drawn = [];
@@ -162,7 +164,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   let pull = 1, then = 0;
 
   const draw = (world: World, eyeId: number, along = 1, keep?: boolean): void => {
-    const u = (n: number): number => n / ONE;
+    const u = (n: number): number => n / ONE, [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
+    // Models load with their levels of detail once the sky asks for them (`sky lod`); one loaded before is loaded again.
+    if (sky?.lod && !lod) { lod = 1; for (const p of meshAsked) if (isModel(p)) loading.push(loadModel(p)); }
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. In another world, or with time gone back, nothing is on its way from anywhere.
     const gone = world === seenWorld ? world.tick - seenTick : -1;
@@ -242,7 +246,6 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const l: Vals = world.get(id, 'light')!;
       return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range) };
     });
-    const [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
       meshAsked.add(sky.env as string);
@@ -284,7 +287,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const now = performance.now();
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
-    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number] : [0.078, 0.086, 0.102, 1];
+    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).
