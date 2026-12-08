@@ -12,6 +12,7 @@ import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, parseInput, step, tileRows } from '../src/sim.ts';
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
+/*play*/import { registry } from '../src/world.ts';/*/play*/
 
 const KEYS: Record<string, string> = {
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
@@ -107,14 +108,18 @@ try {
   if (other) Object.assign(cfg, { scene: other, input: false });
   const sceneRes = await fetch(new URL(cfg.scene, GAME));
   if (!sceneRes.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
-  const sceneText = await sceneRes.text();
+  let sceneText = await sceneRes.text();
   const replay: string | null = cfg.input ? await (await fetch('input')).text() : null;
-  const mods: Mods = { pre: [], post: [] };
-  const api = makeApi(mods);
-  for (const m of sceneText.matchAll(/^use\s+(\S+)\s*$/gm)) {
-    // A built folder holds scripts as .js.
-    (await import(new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], GAME).href)).default(api);
-  }
+  // A reload (`play`) imports them again from another base.
+  const scripts = async (text: string, base: URL): Promise<Mods> => {
+    const mods: Mods = { pre: [], post: [] }, api = makeApi(mods);
+    for (const m of text.matchAll(/^use\s+(\S+)\s*$/gm)) {
+      // A built folder holds scripts as .js.
+      (await import(new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href)).default(api);
+    }
+    return mods;
+  };
+  let mods = await scripts(sceneText, GAME);
 
   await loadBackend(physicsOf(sceneText), cfg.scene);
   // A built game that does not use navigation was built without it.
@@ -411,20 +416,26 @@ try {
     }
   };
 
-  // To any tick, back or forward, silently and paused. Going back runs again from the start
-  // with the same input, which gives the same states. It stops where a scene is loaded.
-  const seek = (t: number): void => {
-    paused = true;
-    if (t < world.tick) {
+  // To any tick, silently. Going back runs again from the start with the same input, which
+  // gives the same states. It stops where a scene is loaded. A reload (`play`) runs again from
+  // the start (`from0`) and is given each world on the way (`each`).
+  const forward = (t: number/*play*/, from0 = false, each?: (w: World) => void/*/play*/): void => {
+    if (t < world.tick/*play*/ || from0/*/play*/) {
       const was = log, last = ahead;
       reset();
       log = was;
       ahead = last;
       if (replay === null) script = parseInput(was.join('\n'), 'input');
+      /*play*/each?.(world);/*/play*/
     }
     const over = (): boolean => world.events.some((e) => e.name === 'load' && !!e.a);
-    while (world.tick < t && !over()) { step(world, script); evalTick(world, expects); /*play*/changes?.(world);/*/play*/ dots?.update(world); }
+    while (world.tick < t && !over()) { step(world, script); evalTick(world, expects); /*play*/changes?.(world); each?.(world);/*/play*/ dots?.update(world); }
     heard = world.events.length;
+  };
+  // To any tick, back or forward, paused.
+  const seek = (t: number): void => {
+    paused = true;
+    forward(t);
     draw();
     hud();
   };
@@ -443,6 +454,64 @@ try {
   // Only a page a person looks at keeps the GPU's clock running (?offscreen is for pictures).
   const clock = !asked.has('offscreen');
   const fixed = (n: number): string => n.toFixed(2);
+
+  // A game file saved while the game plays (borrow 41). The input so far runs again on the new
+  // scene and scripts up to the tick the game is at, and the game goes on from there, paused or
+  // not as it was. Each tick of that run is held against the same tick run again on the code
+  // before, and the first that differs is told (`at`: 0 when they differ before any step; null
+  // when none does). A scene or script that does not load leaves the game on the code it had.
+  interface Reload { files: string[]; tick: number; at: number | null; reached: number; error?: string }
+  const reloads: Reload[] = [];
+  const said = (r: Reload): string => r.error ? `failed, the code before goes on: ${r.error}`
+    : `${r.at === null ? `same through tick ${r.reached}` : `differs first at tick ${r.at}`}${r.reached < r.tick ? `, ends at tick ${r.reached}` : ''}`;
+  // The panel's base for a save is the scene as now read.
+  let reread: ((text: string) => void) | undefined;
+  let version = 0, queue = Promise.resolve();
+  const reload = async (files: string[]): Promise<void> => {
+    const r: Reload = { files, tick: 0, at: null, reached: 0 };
+    const text0 = sceneText, mods0 = mods, defs0 = new Map(registry);
+    // A new path each time, so a script and what it imports are fetched again, not taken from the cache.
+    const base = new URL(`v/${++version}/game/`, location.href);
+    let defs1: typeof defs0 | undefined;
+    const define = (defs: typeof defs0): void => { registry.clear(); for (const [k, v] of defs) registry.set(k, v); };
+    try {
+      const res = await fetch(new URL(cfg.scene, base));
+      if (!res.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
+      const text = await res.text(), next = await scripts(text, base);
+      await loadBackend(physicsOf(text), cfg.scene);
+      // From here nothing waits, so no frame ticks on between the two runs. A script defines its
+      // components when imported: the old run has the old ones.
+      defs1 = new Map(registry);
+      define(defs0);
+      const t = (r.tick = world.tick), was: string[] = [];
+      forward(t, true, (w) => void was.push(hash(w)));
+      define(defs1);
+      sceneText = text;
+      mods = next;
+      images.clear();
+      reread?.(text);
+      let n = 0;
+      forward(t, true, (w) => { if (r.at === null && hash(w) !== was[n]) r.at = n; n++; });
+      r.reached = world.tick;
+      $('error').textContent = '';
+    } catch (e) {
+      r.error = (e as Error).message.split('\n')[0];
+      // A script may have defined components before it failed.
+      define(defs0);
+      sceneText = text0;
+      mods = mods0;
+      // The new code failed while it ran: back to the old, at the same tick.
+      if (defs1) forward(r.tick, true);
+      $('error').textContent = `reload: ${r.error}`;
+    }
+    reloads.push(r);
+    console.info(`reload ${files.join(' ')}: ${said(r)}`);
+    draw();
+    hud();
+  };
+  const changed = cfg.watch ? new EventSource('changes') : null;
+  // A network game is the same on both sides: one side does not change its code alone.
+  if (changed) changed.onmessage = (e) => { if (!net) queue = queue.catch(() => {}).then(() => reload(JSON.parse(e.data))); };
   /*/play*/
 
   const hud = (): void => {
@@ -453,7 +522,7 @@ try {
       $('note').textContent = net && (!s || s.desync != null) ? net.status() : '';
       return;
     }
-    $('state').textContent = `scene ${cfg.scene}\nmode  ${replay === null ? 'live input' : 'replaying input script'}${paused ? ' (paused)' : ''}\ntick  ${world.tick}\nhash  ${hash(world)}${net ? `\nnet   ${net.status()}` : ''}`/*play*/ + `\nframe ${fixed(mean(0))} sim ${fixed(mean(1))} draw${(view3?.stats?.gpu ?? -1) < 0 ? '' : ` ${fixed(view3!.stats!.gpu)} gpu`} ms`/*/play*/;
+    $('state').textContent = `scene ${cfg.scene}\nmode  ${replay === null ? 'live input' : 'replaying input script'}${paused ? ' (paused)' : ''}\ntick  ${world.tick}\nhash  ${hash(world)}${net ? `\nnet   ${net.status()}` : ''}`/*play*/ + `\nframe ${fixed(mean(0))} sim ${fixed(mean(1))} draw${(view3?.stats?.gpu ?? -1) < 0 ? '' : ` ${fixed(view3!.stats!.gpu)} gpu`} ms${reloads.length ? `\nreload ${said(reloads[reloads.length - 1])}` : ''}`/*/play*/;
     const ex = $('expects');
     ex.replaceChildren(...expects.map((e) => {
       const d = document.createElement('div');
@@ -539,7 +608,7 @@ try {
   };
   requestAnimationFrame(frame);
 
-  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; } });/*/play*/
+  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
 
   // For inspection and automated checks from the console.
   Object.assign(window, {
@@ -593,6 +662,10 @@ try {
         if (s && o.gpu) s.time = true;
         return { sim: split.sim, draw: split.draw, gpu: s?.gpu ?? -1, along: split.along, frames: split.frames, mean: { sim: mean(0), draw: mean(1) }, drawn: s?.drawn, shadow: s?.shadow, culled: s?.culled };
       },
+      /** What each reload found: the files, the tick it ran to, the first that differs (null: none), the tick reached. */
+      reloads: () => reloads.slice(),
+      /** Whether the server is telling this page of changed files (`play`). */
+      watching: () => changed?.readyState === EventSource.OPEN,
       /** Each file of the game the page fetched: its bytes over the wire and in all, and the milliseconds it took. */
       assets: () => (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((r) => r.name.startsWith(GAME.href)).map((r) => ({ name: r.name.slice(GAME.href.length), sent: r.transferSize, bytes: r.decodedBodySize, ms: r.duration })),
       /*/play*/

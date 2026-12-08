@@ -20,6 +20,8 @@ export interface Inspected {
   text: string;
   /** the player calls this after each tick it steps, with the world at that tick */
   onStep: (f: (w: World) => void) => void;
+  /** given what to call with the scene's text when the page reads it again after a change (web/player.ts) */
+  onReload?: (f: (text: string) => void) => void;
 }
 
 /** An entity as scene text: the same lines a scene file would hold. */
@@ -69,7 +71,14 @@ export function inspect(of: Inspected): () => void {
   // The changes made so far, with their ticks. A rewind runs again from the start and makes each
   // one again at its tick, so what is shown is always a run of the scene plus these lines.
   const edits: SetLine[] = [], lines: string[] = [];
-  let base = of.text;
+  let base = of.text, wrote: string | undefined;
+  // The scene read again: a save goes over that from now on. Read back after this panel's own
+  // save, it holds the changes from the start, so they are no longer made at their ticks.
+  of.onReload?.((text) => {
+    if (text === wrote) { edits.length = 0; lines.length = 0; show(); }
+    base = text;
+    wrote = undefined;
+  });
   of.onStep((w) => {
     const errs = applySets(w, edits, 'change');
     if (errs.length) note.textContent = errs.join('\n');
@@ -120,8 +129,8 @@ export function inspect(of: Inspected): () => void {
     if (w.diags.length) return void (note.textContent = w.diags.map(fmt).join('\n'));
     const r = await fetch('save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scene: of.scene, base, text: w.text }) });
     const said = await r.text();
-    if (r.ok) base = w.text;
-    note.textContent = r.ok ? `${said} lines=${w.lines} (the game here goes on as it is)` : said;
+    if (r.ok) base = wrote = w.text;
+    note.textContent = r.ok ? `${said} lines=${w.lines} (the game runs again on the saved scene)` : said;
   };
 
   addEventListener('keydown', (e) => {

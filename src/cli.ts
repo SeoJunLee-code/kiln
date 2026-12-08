@@ -55,7 +55,9 @@ const HELP = `kiln <command> [scene] [options]
                          with TOPIC: a part only some games need (the guide lists them)
   mcp                    serve these commands as one MCP tool over stdio
   play SCENE             open the scene in a browser (--port N, default 5207; --input FILE replays it);
-                         step through it tick by tick and look into its entities
+                         step through it tick by tick and look into its entities. A saved change
+                         to the game's files runs the input so far again on the new code, goes on
+                         at the same tick and says the first tick that differs
                          (--before OLD.kiln|GITREV: the game as it was beside the game as it is)
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
@@ -172,7 +174,7 @@ if (cmd === 'mcp') {
   const own = rest[0].replace(/\.kiln$/, '.input');
   const input = flag('--input') ?? (before !== undefined && existsSync(own) ? own : undefined);
   try {
-    const { port } = await serve(rest[0], input, Number(flag('--port') ?? 5207), before);
+    const { port } = await serve(rest[0], input, Number(flag('--port') ?? 5207), before, { watch: true });
     console.log(`ok play http://localhost:${port}/${before === undefined ? '' : 'compare'}`);
   } catch (e) {
     console.log((e as Error).message.startsWith('E ') ? (e as Error).message : `E K004 ${(e as Error).message}`);
