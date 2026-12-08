@@ -357,7 +357,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // it is made again when that texture is.
   let pool: { kind: Kind; texture: any }[] = [], tex = new Map<string, any>(), passes: string[] = [];
   let plannedFor = '', mainBind: any, boundTo: any;
-  // Post effects (web/post.ts, `sky bloom`, `sky ao`): `made` once the part is loaded, `post` while the sky asks for one.
+  // Post effects (web/post.ts, `sky bloom`, `sky ao`, `sky taa`): `made` once the part is loaded, `post` while the sky asks for one.
   let made: Post | undefined, post: Post | undefined;
   // The environment map (`sky env`): a black pixel until one is loaded, which the shader then ignores.
   let envView = pixel([0, 0, 0, 0]), hasEnv = 0;
@@ -389,7 +389,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const sized = (): void => {
     const [scale, size] = STEPS[q.step];
     /*play*/stats.step = q.step;/*/play*/
-    const [w, h] = fit(canvas, scale);
+    const [w, h] = fit(canvas, post?.scale(scale) ?? scale);
     const key = `${w}x${h}x${size}${post?.key}`;
     if (plannedFor === key) return;
     plannedFor = key;
@@ -556,8 +556,9 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       backdrop = (await import('./sky.ts')).makeBackdrop(device, mainDesc, groups[0], MAIN, format);
       if (boundTo) bindMain();
     },
+    more: () => post?.more(),
     bloom(part) {
-      made = part.makePost(device, mainDesc, MAIN, format);
+      made = part.makePost(device, mainDesc, MAIN, format, frame);
     },
     async addModel(name: string, model: Model) {
       // Each image becomes a texture per color space it is used in: color and glow are sRGB, the rest are plain numbers.
@@ -611,7 +612,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       const w = canvas.width, h = canvas.height, rowBytes = Math.ceil((w * 4) / 256) * 256;
       const texture = device.createTexture({ size: [w, h], format, usage: TEX.RENDER_ATTACHMENT | TEX.COPY_SRC });
       const buffer = device.createBuffer({ size: rowBytes * h, usage: USAGE.COPY_DST | USAGE.MAP_READ });
-      render(...last, texture);
+      for (let i = post?.still() ?? 1; i--;) render(...last, texture);
       const encoder = device.createCommandEncoder();
       encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: rowBytes }, [w, h]);
       device.queue.submit([encoder.finish()]);

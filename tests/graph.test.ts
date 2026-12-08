@@ -90,6 +90,39 @@ test('graph: ambient occlusion (sky ao) reads the main pass\'s depth; alone it l
   assert.ok(!plan(postPasses(own), ['frame'], postKinds(base, 640, 640)).slot.has('o2'));
 });
 
+test('graph: temporal upscaling (sky taa) draws the main pass at its share and rebuilds the frame before glow and tone', async () => {
+  const { postPasses, postKinds } = await import('../web/post.ts');
+  const own = [{ name: 'shadow', reads: [], writes: ['shadow'] }, { name: 'main', reads: ['shadow'], writes: ['color', 'depth', 'frame'] }];
+  const base = new Map([['shadow', K(2048, 'depth32float')], ['color', K(640, 'bgra8unorm', 4)], ['depth', K(640, 'depth24plus', 4)]]);
+  const kinds = postKinds(base, 640, 640, true, true, 0.5);
+  const p = plan(postPasses(own, true, true, true), ['frame'], kinds);
+  assert.deepEqual(p.order, ['shadow', 'main', 'taa', 'bright', 'down2', 'down3', 'down4', 'up3', 'up2', 'up1', 'ao', 'blur', 'tone']);
+  // The main pass, its depth and the occlusion at the share drawn; the glow from the rebuilt frame, at half the whole.
+  assert.deepEqual([kinds.get('color'), kinds.get('depth'), kinds.get('hdr')], [K(320, 'rgba16float', 4), K(320, 'depth24plus', 4), K(320)]);
+  assert.equal(kinds.get('o1')!.w, 160);
+  assert.equal(kinds.get('d1')!.w, 320);
+  // `t`, the rebuilt frame, is the part's own (kept from frame to frame): no slot, and glow and tone read it.
+  assert.ok(!p.slot.has('t'));
+  const passes = postPasses(own, true, false, true);
+  assert.deepEqual(passes.find((x) => x.name === 'bright')!.reads, ['t']);
+  assert.deepEqual(passes.find((x) => x.name === 'tone')!.reads, ['t', 'u1', 'o2']);
+  // Alone: upscaling then tone.
+  assert.deepEqual(plan(postPasses(own, false, false, true), ['frame'], postKinds(base, 640, 640, false, false, 1)).order, ['shadow', 'main', 'taa', 'tone']);
+});
+
+test('graph: temporal upscaling\'s matrices and sample places', async () => {
+  const { invert, halton } = await import('../web/post.ts');
+  const m = [2, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, -1.001, -1, 0.3, -0.2, -0.2, 1];
+  const i = invert(m);
+  // m times its inverse is the identity (by columns).
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    const v = [0, 1, 2, 3].reduce((s, k) => s + m[k * 4 + r] * i[c * 4 + k], 0);
+    assert.ok(Math.abs(v - +(r === c)) < 1e-9, `(${r}, ${c}) = ${v}`);
+  }
+  assert.deepEqual([1, 2, 3, 4].map((n) => halton(n, 2)), [0.5, 0.25, 0.75, 0.125]);
+  assert.deepEqual([1, 2, 3].map((n) => +halton(n, 3).toFixed(4)), [0.3333, 0.6667, 0.1111]);
+});
+
 test('graph: post effects change the renderer\'s own main shader, and say so if it no longer has the lines', async () => {
   const { readFileSync } = await import('node:fs');
   const { linearMain } = await import('../web/post.ts');
@@ -99,5 +132,7 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
   assert.doesNotMatch(out, /pow\(neutral\(linear\)/);
   assert.match(out, /return vec4f\(mix\(linear, pow\(frame\.sky\.rgb, vec3f\(2\.2\)\), fog\), 1\.0\);/);
   assert.match(out, /return vec4f\(pow\(mix\(c, frame\.sky\.rgb, fog\), vec3f\(2\.2\)\), 0\.0\);/);
+  // Temporal upscaling moves the samples by frame.count.zw (0 without it).
+  assert.match(out, /o\.clip = vec4f\(o\.clip\.xy \+ frame\.count\.zw \* o\.clip\.w, o\.clip\.zw\);/);
   assert.throws(() => linearMain(main.replace('neutral(linear)', 'linear')), /no longer has/);
 });

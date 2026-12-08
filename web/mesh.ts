@@ -175,8 +175,10 @@ export interface Renderer3 {
   addModel?(name: string, model: import('./gltf.ts').Model): Promise<void>;
   /** Light all around from an environment map (`sky env`, a PNG made by scripts/envmap.ts), for metallic-roughness materials. Only WebGPU has it. */
   environment?(png: Uint8Array): Promise<void>;
-  /** Post effects (`sky bloom`, `sky ao`, the part web/post.ts): from then on, a frame whose sky[4] is above 0 glows where its light is above 1, and one whose sky[5] is darkens where surfaces close in. Only WebGPU has them. */
+  /** Post effects (`sky bloom`, `sky ao`, `sky taa`, the part web/post.ts): from then on, a frame whose sky[4] is above 0 glows where its light is above 1, one whose sky[5] is darkens where surfaces close in, and one whose sky[6] is draws that share of the pixels and rebuilds the rest over frames. Only WebGPU has them. */
   bloom?(part: typeof import('./post.ts')): void;
+  /** True while a picture that stands would still change if drawn again (temporal upscaling settling after the camera stops). */
+  more?(): boolean | undefined;
   /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. */
   read?(): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
   stats?: Stats;

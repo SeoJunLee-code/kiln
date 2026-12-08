@@ -12,6 +12,15 @@
 //   with its samples on a spiral as in their Scalable Ambient Obscurance, HPG 2012); `blur`
 //   smooths that without blurring across edges in depth; `tone` multiplies the light by it.
 //   It darkens all the light, not only the ambient part, which the main pass does not keep apart.
+// - Temporal upscaling (`taa`): the main pass draws at a share of the frame's pixels (the sky's
+//   `taa`, times the graphics step's own share), its samples moved a different part of a texel
+//   each frame (a Halton sequence of 8); `taa` rebuilds the whole frame in a texture the part
+//   keeps from frame to frame: it takes the frame before from where the nearest surface round
+//   each pixel was (the camera's motion, from depth: things that move themselves are not
+//   followed), keeps it inside the spread of this frame's samples round the pixel (so what moved
+//   leaves little trail) and blends in this frame's samples by how near they fall (after Karis,
+//   "High Quality Temporal Supersampling", SIGGRAPH 2014, in light squashed by 1 / (1 + brightest
+//   channel) so a lone bright sample does not flicker). Glow and `tone` then read that frame.
 //
 // The main shader is the renderer's own (`MAIN` in web/gpu.ts) with its two last lines changed,
 // so the two cannot drift: metallic-roughness materials leave the tone mapping to `tone`, and
@@ -119,6 +128,78 @@ fn at(q: vec2i) -> vec3f {
   return vec4f(sum / weight);
 }`;
 
+// Temporal upscaling's shader. `a`: this frame's light, at the share drawn; `d`: its depth; `h`: the frame before, whole.
+//   `u.back`: from this frame's clip space (unmoved) to the frame before's. `u.jitter.xy`: where this frame's
+//   samples lie in their texels (texels, y down); `z`: frames since the history was last thrown away.
+//   `fn taa(`: this pixel's place among the samples; the 3x3 samples round it, each weighed by how near it
+//     falls in output pixels, their spread (mean and deviation) and the nearest depth among them; from
+//     that depth, where the pixel was; the frame before from there, kept in the spread, blended with this
+//     frame by how near its nearest sample fell, at least a tenth (an even average of the frames since a reset until then).
+const TEMPORAL = `
+@group(0) @binding(0) var a: texture_2d<f32>;
+@group(0) @binding(1) var d: texture_depth_multisampled_2d;
+@group(0) @binding(2) var h: texture_2d<f32>;
+@group(0) @binding(3) var s: sampler;
+struct Taa { back: mat4x4f, jitter: vec4f };
+@group(0) @binding(4) var<uniform> u: Taa;
+fn squash(c: vec4f) -> vec4f { return vec4f(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn taa(@builtin(position) f: vec4f) -> @location(0) vec4f {
+  let out = vec2f(textureDimensions(h));
+  let size = vec2f(textureDimensions(a));
+  let uv = f.xy / out;
+  let p = uv * size - 0.5 - u.jitter.xy;
+  let base = vec2i(round(p));
+  var sum = vec4f(0.0); var weight = 0.0; var m1 = vec4f(0.0); var m2 = vec4f(0.0); var near = 1.0; var at = base; var most = 0.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+    let q = clamp(base + vec2i(x, y), vec2i(0), vec2i(size) - 1);
+    let c = squash(textureLoad(a, q, 0));
+    let e = (vec2f(q) - p) * out / size;
+    let w = exp(-2.0 * dot(e, e));
+    sum += c * w; weight += w; m1 += c; m2 += c * c; most = max(most, w);
+    let z = textureLoad(d, q, 0);
+    if (z < near) { near = z; at = q; }
+  } }
+  var c = sum / max(weight, 0.0001);
+  let sp = (vec2f(at) + 0.5 + u.jitter.xy) / size;
+  let b = u.back * vec4f(sp.x * 2.0 - 1.0, 1.0 - sp.y * 2.0, near, 1.0);
+  let was = vec2f(b.x / b.w, -b.y / b.w) * 0.5 + 0.5 + uv - sp;
+  if (u.jitter.z > 0.5 && all(was == clamp(was, vec2f(0.0), vec2f(1.0)))) {
+    let mean = m1 / 9.0;
+    let spread = sqrt(max(m2 / 9.0 - mean * mean, vec4f(0.0))) * 1.25;
+    let past = clamp(squash(textureSampleLevel(h, s, was, 0.0)), mean - spread, mean + spread);
+    c = mix(past, c, most * max(1.0 / (u.jitter.z + 1.0), 0.1));
+  }
+  return vec4f(c.rgb / max(1.0 - max(c.r, max(c.g, c.b)), 0.001), c.a);
+}`;
+
+/** a * b, 4x4 matrices by columns. */
+const mul = (a: ArrayLike<number>, b: ArrayLike<number>): number[] => Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[k * 4 + (i & 3)] * b[(i & ~3) + k], 0));
+
+/** The inverse of a 4x4 matrix, by Gauss-Jordan elimination with the largest pivot. */
+export function invert(m: ArrayLike<number>): number[] {
+  // Rows of [m | I], m read by columns.
+  const r = [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => m[j * 4 + i]).concat([0, 1, 2, 3].map((j) => +(i === j))));
+  for (let c = 0; c < 4; c++) {
+    const p = r.slice(c).reduce((best, row, k) => (Math.abs(row[c]) > Math.abs(r[best][c]) ? c + k : best), c);
+    [r[c], r[p]] = [r[p], r[c]];
+    const k = r[c][c] || 1e-30;
+    r[c] = r[c].map((x) => x / k);
+    for (let i = 0; i < 4; i++) if (i !== c) { const f = r[i][c]; r[i] = r[i].map((x, j) => x - f * r[c][j]); }
+  }
+  return Array.from({ length: 16 }, (_, i) => r[i & 3][4 + (i >> 2)]);
+}
+
+/** The n-th point (from 1) of the Halton sequence in base `b`, in [0, 1). */
+export const halton = (n: number, b: number): number => {
+  let x = 0;
+  for (let f = 1 / b; n; f /= b, n = Math.floor(n / b)) x += f * (n % b);
+  return x;
+};
+const PHASES = 8;
+
 /** The main shader as `post` draws with it: linear light out, tone mapping left to the pass `tone`. */
 export function linearMain(main: string): string {
   const swap = (from: string, to: string): void => {
@@ -128,82 +209,132 @@ export function linearMain(main: string): string {
   // The metallic-roughness end first: its last line is the same as the plain material's.
   swap('let c = pow(neutral(linear), vec3f(1.0 / 2.2));\n  return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', 'return vec4f(mix(linear, pow(frame.sky.rgb, vec3f(2.2)), fog), 1.0);');
   swap('return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', 'return vec4f(pow(mix(c, frame.sky.rgb, fog), vec3f(2.2)), 0.0);');
+  // Temporal upscaling moves the samples by a part of a texel (frame.count.zw, in clip space; 0 without it).
+  swap('o.clip = frame.vp * world;', 'o.clip = frame.vp * world;\n  o.clip = vec4f(o.clip.xy + frame.count.zw * o.clip.w, o.clip.zw);');
   return main;
 }
 
 /**
  * The frame's passes with post effects: the renderer's own, the main pass resolving into `hdr`,
- * the chain of each effect asked for (`glow`, `ao`) and `tone`. `tone` reads `u1` and `o2` either
- * way: without that effect the texture has no kind and nothing writes it, and `run` binds a stand-in.
+ * the chain of each effect asked for (`glow`, `ao`, `taa`) and `tone`. `tone` reads `u1` and `o2`
+ * either way: without that effect the texture has no kind and nothing writes it, and `run` binds a
+ * stand-in. `taa` writes `t`, which has no kind either: the part keeps it from frame to frame.
  */
-export function postPasses(passes: Pass[], glow = true, ao = false): Pass[] {
+export function postPasses(passes: Pass[], glow = true, ao = false, taa = false): Pass[] {
   const out = passes.map((p) => ({ ...p, writes: p.writes.map((t) => (t === 'frame' ? 'hdr' : t)) }));
+  const light = taa ? 't' : 'hdr';
+  if (taa) out.push({ name: 'taa', reads: ['hdr', 'depth'], writes: ['t'] });
   if (glow) {
-    out.push({ name: 'bright', reads: ['hdr'], writes: ['d1'] });
+    out.push({ name: 'bright', reads: [light], writes: ['d1'] });
     for (let k = 2; k <= LEVELS; k++) out.push({ name: `down${k}`, reads: [`d${k - 1}`], writes: [`d${k}`] });
     for (let k = LEVELS - 1; k >= 1; k--) out.push({ name: `up${k}`, reads: [k === LEVELS - 1 ? `d${LEVELS}` : `u${k + 1}`, `d${k}`], writes: [`u${k}`] });
   }
   if (ao) out.push({ name: 'ao', reads: ['depth'], writes: ['o1'] }, { name: 'blur', reads: ['o1', 'depth'], writes: ['o2'] });
-  out.push({ name: 'tone', reads: ['hdr', 'u1', 'o2'], writes: ['frame'] });
+  out.push({ name: 'tone', reads: [light, 'u1', 'o2'], writes: ['frame'] });
   return out;
 }
 
-/** The textures' kinds with post effects, from the renderer's own for a w x h frame. */
-export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow = true, ao = false): Map<string, Kind> {
+/**
+ * The textures' kinds with post effects, from the renderer's own for a w x h frame. `share`: the
+ * share of the frame's pixels (each way) the main pass draws, below 1 only with temporal upscaling;
+ * the occlusion is at half of that, the glow at half of the whole frame and less.
+ */
+export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow = true, ao = false, share = 1): Map<string, Kind> {
   const out = new Map(kinds);
-  const color = out.get('color')!;
-  out.set('color', { ...color, format: HDR });
-  out.set('hdr', { w, h, format: HDR, samples: 1 });
-  const half = (k: number, format: string): Kind => ({ w: Math.max(1, w >> k), h: Math.max(1, h >> k), format, samples: 1 });
+  const sw = Math.max(1, Math.round(w * share)), sh = Math.max(1, Math.round(h * share));
+  out.set('color', { ...out.get('color')!, w: sw, h: sh, format: HDR });
+  out.set('depth', { ...out.get('depth')!, w: sw, h: sh });
+  out.set('hdr', { w: sw, h: sh, format: HDR, samples: 1 });
+  const half = (k: number, format: string, x = w, y = h): Kind => ({ w: Math.max(1, x >> k), h: Math.max(1, y >> k), format, samples: 1 });
   if (glow) for (let k = 1; k <= LEVELS; k++) {
     out.set(`d${k}`, half(k, HDR));
     if (k < LEVELS) out.set(`u${k}`, half(k, HDR));
   }
-  if (ao) { out.set('o1', half(1, AO)); out.set('o2', half(1, AO)); }
+  if (ao) { out.set('o1', half(1, AO, sw, sh)); out.set('o2', half(1, AO, sw, sh)); }
   return out;
 }
 
 /**
  * What the renderer asks of the part. `desc`: its main pipeline's description, whose layout the
  * linear-light pipeline shares, so the frame's and the materials' bind groups serve both.
- * `code`: its main shader. `format`: the frame's.
+ * `code`: its main shader. `format`: the frame's. `frame`: its frame's numbers as they go to the
+ * GPU, where the part reads the camera's matrix.
  */
-export function makePost(device: any, desc: any, code: string, format: string) {
+export function makePost(device: any, desc: any, code: string, format: string, frame: Float32Array) {
   const module = device.createShaderModule({ code: linearMain(code) });
   const shaders = device.createShaderModule({ code: POST(code.match(/fn neutral[^]*?\n}/)![0]) });
   const occlusion = device.createShaderModule({ code: OCCLUSION });
+  const temporal = device.createShaderModule({ code: TEMPORAL });
   const pipe = (from: any, entryPoint: string, target: string): any => device.createRenderPipeline({
     layout: 'auto', vertex: { module: from, entryPoint: 'vs' }, fragment: { module: from, entryPoint, targets: [{ format: target }] },
   });
   const pipes: Record<string, any> = {
     bright: pipe(shaders, 'bright', HDR), down: pipe(shaders, 'down', HDR), up: pipe(shaders, 'up', HDR), tone: pipe(shaders, 'tone', format),
-    ao: pipe(occlusion, 'ao', AO), blur: pipe(occlusion, 'blur', AO),
+    ao: pipe(occlusion, 'ao', AO), blur: pipe(occlusion, 'blur', AO), taa: pipe(temporal, 'taa', HDR),
   };
   const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const usage = (globalThis as any).GPUBufferUsage.UNIFORM | (globalThis as any).GPUBufferUsage.COPY_DST;
-  const glowBuffer = device.createBuffer({ size: 16, usage }), aoBuffer = device.createBuffer({ size: 16, usage });
+  const TEX = (globalThis as any).GPUTextureUsage;
+  const glowBuffer = device.createBuffer({ size: 16, usage }), aoBuffer = device.createBuffer({ size: 16, usage }), taaBuffer = device.createBuffer({ size: 80, usage });
   // Stand-ins for an effect that is off: no glow (black), no occlusion (white).
   const pixel = (v: number): any => {
-    const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: (globalThis as any).GPUTextureUsage.TEXTURE_BINDING | (globalThis as any).GPUTextureUsage.COPY_DST });
+    const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST });
     device.queue.writeTexture({ texture }, new Uint8Array([v, v, v, 255]), {}, [1, 1]);
     return texture;
   };
   const stand = new Map([['u1', pixel(0)], ['o2', pixel(255)]]);
-  const all = new Map(postPasses([], true, true).map((p) => [p.name, p]));
-  let glow = false, ao = false;
+  let glow = false, ao = false, taa = 0, all = new Map<string, Pass>();
+  // Temporal upscaling: the share drawn (each way), the size drawn at, the two frames it keeps
+  // (`t` is the one written last), frames since they were last thrown away, the camera before.
+  // `calm`: frames since the camera last moved.
+  let share = 1, drawn = [1, 1], kept: any[] = [], frames = 0, before: number[] = [], calm = 0;
+  const mine = new Map<string, any>();
+  // Where the samples go in the frame `frames` is about to count: into the last sky the renderer
+  // was given, whose numbers from the seventh on go to the GPU as frame.count.zw.
+  let held: number[] = [];
+  const move = (): void => {
+    const n = (frames % PHASES) + 1;
+    held[6] = taa ? (1 - 2 * halton(n, 2)) / drawn[0] : 0;
+    held[7] = taa ? (2 * halton(n, 3) - 1) / drawn[1] : 0;
+  };
   const self = {
-    /** The effects the sky asks for (sky[4] glow, sky[5] occlusion); none: undefined, and the renderer draws as it does without the part. */
+    /** The effects the sky asks for (sky[4] glow, sky[5] occlusion, sky[6] temporal upscaling); none: undefined, and the renderer draws as it does without the part. sky[6] and sky[7] are then where the samples move this frame. */
     on(sky: number[]): typeof self | undefined {
       glow = sky[4] > 0;
       ao = sky[5] > 0;
-      return glow || ao ? self : undefined;
+      taa = sky[6] > 0 ? Math.min(Math.max(sky[6], 0.25), 1) : 0;
+      held = sky;
+      all = new Map(postPasses([], true, true, !!taa).map((p) => [p.name, p]));
+      move();
+      return glow || ao || taa ? self : undefined;
+    },
+    /** The share of the page's pixels the canvas takes for a graphics step's `scale`: with temporal upscaling all of them, the main pass drawing the share. */
+    scale(scale: number): number {
+      share = taa ? scale * taa : 1;
+      return taa ? 1 : scale;
     },
     /** Which effects the textures were planned for. */
-    get key(): string { return `${glow}${ao}`; },
-    /** The main pass keeps its depth only for the occlusion to read. */
-    get keep(): string { return ao ? 'store' : 'discard'; },
-    passes: (passes: Pass[]): Pass[] => postPasses(passes, glow, ao),
-    kinds: (kinds: Map<string, Kind>, w: number, h: number): Map<string, Kind> => postKinds(kinds, w, h, glow, ao),
+    get key(): string { return `${glow}${ao}${taa}${share}`; },
+    /** The main pass keeps its depth only for the occlusion and the upscaling to read. */
+    get keep(): string { return ao || taa ? 'store' : 'discard'; },
+    passes: (passes: Pass[]): Pass[] => postPasses(passes, glow, ao, !!taa),
+    kinds(kinds: Map<string, Kind>, w: number, h: number): Map<string, Kind> {
+      const out = postKinds(kinds, w, h, glow, ao, share);
+      drawn = [out.get('hdr')!.w, out.get('hdr')!.h];
+      kept.forEach((t) => t.destroy());
+      kept = taa ? [0, 1].map(() => device.createTexture({ size: [w, h], format: HDR, usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING })) : [];
+      frames = 0;
+      move();
+      return out;
+    },
+    /** For a picture: the frames to draw so that it is the same however many were drawn before (the history is thrown away). */
+    still(): number {
+      frames = 0;
+      move();
+      return taa ? PHASES : 1;
+    },
+    /** The picture still settles: fewer frames than a round of sample places since the camera stopped. */
+    more: (): boolean => !!taa && calm < PHASES,
     main: device.createRenderPipeline({
       ...desc,
       vertex: { ...desc.vertex, module },
@@ -216,10 +347,20 @@ export function makePost(device: any, desc: any, code: string, format: string) {
       const p = all.get(name);
       if (!p) return false;
       const kind = name.replace(/\d/, ''), pipeline = pipes[kind];
-      const view = (t: string): any => (tex.get(t) ?? stand.get(t)).createView();
+      const view = (t: string): any => (tex.get(t) ?? mine.get(t) ?? stand.get(t)).createView();
       // Each binding's resource, by its number; the glow's passes read one or two levels, then the sampler.
       let bound: any[] = p.reads.map(view);
-      if (kind === 'ao') {
+      if (kind === 'taa') {
+        kept.reverse();
+        mine.set('t', kept[0]);
+        const vp = Array.from(frame.subarray(0, 16)), x = (-held[6] * drawn[0]) / 2, y = (held[7] * drawn[1]) / 2;
+        device.queue.writeBuffer(taaBuffer, 0, new Float32Array([...(frames ? mul(before, invert(vp)) : vp), x, y, frames, 0]));
+        bound = [view('hdr'), view('depth'), kept[1].createView(), sampler, { buffer: taaBuffer }];
+        calm = vp.every((v, i) => v === before[i]) ? calm + 1 : 0;
+        before = vp;
+        frames++;
+        move();
+      } else if (kind === 'ao') {
         device.queue.writeBuffer(aoBuffer, 0, new Float32Array([sky[5], 1 / Math.tan((fovDeg * Math.PI) / 360), 0, 0]));
         bound = [view('depth'), { buffer: aoBuffer }];
       } else if (kind === 'blur') bound = [view('depth'), , view('o1')];
@@ -232,7 +373,7 @@ export function makePost(device: any, desc: any, code: string, format: string) {
       }
       const out = p.writes[0];
       const pass = encoder.beginRenderPass({
-        colorAttachments: [{ view: (out === 'frame' ? into : tex.get(out)).createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }],
+        colorAttachments: [{ view: (out === 'frame' ? into : tex.get(out) ?? mine.get(out)).createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }],
         timestampWrites,
       });
       pass.setPipeline(pipeline);
