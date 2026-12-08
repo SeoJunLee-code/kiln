@@ -226,3 +226,37 @@ test('property (U14): a mover that stands turned stops touching a ball, a wedge 
     });
   });
 });
+
+/**
+ * U6 (cd52cfe, 2026-12-02): a body standing on a slope that moved sideways was pushed off it, and
+ * `body.ride` was empty while it stood on a slope. Over the slope's way and steepness (up to 1 in
+ * 2), its size, its run and speed, the body's size and where on the deck it is put down, and step rates:
+ * once down, the body stays on the deck where it landed, its foot on the slope, riding the ramp.
+ */
+test('property (U6): a body on a slope that paces sideways rides it where it stood', () => {
+  forSeeds(150, (seed) => {
+    const r = new Rng(seed), hz = r.pick([60, 30, 50, 144]), rw = r.step(3, 6, 1), rh = r.step(0.5, rw / 2, 0.5), rising = r.chance(0.5);
+    const sp = r.pick([1, 2, 4, 6]), len = r.step(2, 6, 1), bw = r.step(0.5, 1, 0.25), bh = r.step(0.5, 1.5, 0.25), at = r.step(0.5, rw - bw - 0.5, 0.25);
+    // `rising`: the deck climbs to the right (its top at the right end); otherwise to the left.
+    const pts = rising ? `0,${rh},${rw},0,${rw},${rh}` : `0,0,${rw},${rh},0,${rh}`;
+    const scene = `world hz=${hz} gravity=0,30\n`
+      + ent('floor', ['pos -10 10', 'box 40 1', 'solid'])
+      + ent('ramp', [`pos 2 ${10 - rh}`, `box ${rw} ${rh}`, `poly ${pts}`, 'solid', 'vel', `pace x 2 ${2 + len} ${sp}`])
+      // Put down just over the deck where its foot will be (dropped from higher, the ramp could go from under it first).
+      + ent('hero', [`pos ${2 + at} ${10 - (rising ? at + bw : rw - at) * (rh / rw) - bh - 0.01}`, `box ${bw} ${bh}`, 'vel', 'body']);
+    let landed = -1, place = 0;
+    return run(scene, '', hz * 6, (w) => {
+      const h = w.ids.get('hero')!, p = w.get(h, 'pos')!, b = w.get(h, 'body')!, rx = num(w.get(w.ids.get('ramp')!, 'pos')!.x), x = num(p.x), y = num(p.y);
+      if (landed < 0) {
+        if (!b.grounded) return w.tick > hz ? 'it never came down' : null;
+        landed = w.tick; place = x - rx;
+      }
+      if (!b.grounded) return `tick ${w.tick}: it left the deck`;
+      if (b.ride !== 'ramp') return `tick ${w.tick}: it rides '${b.ride}'`;
+      if (Math.abs(x - rx - place) > 0.002) return `tick ${w.tick}: its place on the deck went from ${place.toFixed(4)} to ${(x - rx).toFixed(4)}`;
+      // The deck's top under the body's foot: its right corner on a deck that climbs right, its left on one that climbs left.
+      const foot = rising ? Math.min(x + bw - rx, rw) : Math.max(x - rx, 0), deck = 10 - (rising ? foot : rw - foot) * (rh / rw);
+      return Math.abs(y + bh - deck) > 0.002 ? `tick ${w.tick}: its foot at ${(y + bh).toFixed(4)}, the deck at ${deck.toFixed(4)}` : null;
+    });
+  });
+});
