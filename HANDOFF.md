@@ -16,6 +16,7 @@
 
 - **N7 KilnBench v0.2**(#74): B1~B6 이름표(B3 GPU·B4 스트리밍은 `notRun`에 이유), 경우마다 새 프로세스(`bench/kilnrun.ts`)로 N번(기본 5, 차례로 돌려 기계 속도 변화가 모든 경우에 고르게), 차가운/따뜻한 시간 각각 중앙값·P95(순위 사이 보간)·퍼짐·모든 값. 크기 곡선 `crowd-drift`·`crowd-fall` 1만·3만·10만, 제거 쌍 `solids` 격자 켜고 끄기(`probe.flat`, play 표시 안이라 빌드엔 없음; 해시가 같아야 하고 다르면 `problems`·종료 코드 1). 셈이 실행마다 다르면 역시 `problems`. `src/evidence.ts`는 경우 열쇠(`crowd-fall@10000.hash`)를 쓴다. 첫 결과는 `bench/KILNBENCH.md` 끝.
 - **확인하지 않은 것**: Windows·macOS에서 `--quick` 시간(경우마다 프로세스라 CI evidence 단계가 길어질 수 있다). P95는 5번이면 가장 느린 값 근처라 뜻이 약하다(`--runs 20`이면 낫다, 시간은 4배).
+- **넘긴 이유**: #74 병합 뒤 185k(종료 코드 0). N8(파서·이전 단계·옛 장면 해시 시험)이 남은 여유에 안 들어가 미리 넘겼다.
 - **남은 것(Opus)**: N8(장면 문법·스크립트 버전과 이전 단계) → N9 → N10(`ROADMAP.md` Evolution). 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
 
 ## 다음 일
