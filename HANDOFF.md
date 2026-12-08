@@ -12,12 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): N7 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): N8 (넘겨받은 세션)
 
-- **N7 KilnBench v0.2**(#74): B1~B6 이름표(B3 GPU·B4 스트리밍은 `notRun`에 이유), 경우마다 새 프로세스(`bench/kilnrun.ts`)로 N번(기본 5, 차례로 돌려 기계 속도 변화가 모든 경우에 고르게), 차가운/따뜻한 시간 각각 중앙값·P95(순위 사이 보간)·퍼짐·모든 값. 크기 곡선 `crowd-drift`·`crowd-fall` 1만·3만·10만, 제거 쌍 `solids` 격자 켜고 끄기(`probe.flat`, play 표시 안이라 빌드엔 없음; 해시가 같아야 하고 다르면 `problems`·종료 코드 1). 셈이 실행마다 다르면 역시 `problems`. `src/evidence.ts`는 경우 열쇠(`crowd-fall@10000.hash`)를 쓴다. 첫 결과는 `bench/KILNBENCH.md` 끝.
-- **확인하지 않은 것**: Windows·macOS에서 `--quick` 시간(경우마다 프로세스라 CI evidence 단계가 길어질 수 있다). P95는 5번이면 가장 느린 값 근처라 뜻이 약하다(`--runs 20`이면 낫다, 시간은 4배).
-- **넘긴 이유**: #74 병합 뒤 185k(종료 코드 0). N8(파서·이전 단계·옛 장면 해시 시험)이 남은 여유에 안 들어가 미리 넘겼다.
-- **남은 것(Opus)**: N8(장면 문법·스크립트 버전과 이전 단계) → N9 → N10(`ROADMAP.md` Evolution). 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
+- **N8 장면 문법·스크립트 API 버전**(#76, 틀만): 장면 첫 줄 `kiln N`(K112), 스크립트 `export const api = N`(K134), 옛 판을 올리는 단계 `SCENE_STEPS`(`src/scene.ts`, 줄 수 유지)·`API_STEPS`(`src/api.ts`), 브라우저도 같다, `kiln migrate FILE [--write]`(빌드엔 없음). `tests/version.test.ts`는 꾸며 낸 단계로 사슬과 얼린 장면의 같은 해시를 본다.
+- **사용자 결정(2026-12-08)**: 옛 판을 지어내지 않는다. 판은 `kiln 1`·`api 1` 하나씩이고, 진짜 옛 장면 시험은 문법을 처음 바꿀 때 넣는다(`docs/STATE.md` 알려진 한계, ROADMAP N8 줄).
+- **엔진 바이트**: 모든 빌드 +약 1,780(gzip 762). 3D Lite 전송 예산이 2바이트 남아 있어 2D·3D·3D 전송 예산을 잰 값으로 올렸다(`docs/EDITIONS.md`). 2D 전송은 29,000에 1바이트 남음: 다음 엔진 추가는 예산을 올리거나 바이트를 돌려줘야 한다.
+- **넘긴 이유**: #76 병합 뒤 216k(종료 코드 0). N9가 남은 여유에 안 들어가 미리 넘겼다.
+- **남은 것(Opus)**: N9(시드와 규칙으로 레벨을 만들고 `solve`가 이긴 것만, 세 OS에서 같은 수·입력) → N10(`ROADMAP.md` Evolution). 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
 
 ## 다음 일
 
