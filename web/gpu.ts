@@ -357,7 +357,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // it is made again when that texture is.
   let pool: { kind: Kind; texture: any }[] = [], tex = new Map<string, any>(), passes: string[] = [];
   let plannedFor = '', mainBind: any, boundTo: any;
-  // Post effects (web/post.ts, `sky bloom`): `made` once the part is loaded, `post` while the sky asks for glow.
+  // Post effects (web/post.ts, `sky bloom`, `sky ao`): `made` once the part is loaded, `post` while the sky asks for one.
   let made: Post | undefined, post: Post | undefined;
   // The environment map (`sky env`): a black pixel until one is loaded, which the shader then ignores.
   let envView = pixel([0, 0, 0, 0]), hasEnv = 0;
@@ -390,7 +390,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const [scale, size] = STEPS[q.step];
     /*play*/stats.step = q.step;/*/play*/
     const [w, h] = fit(canvas, scale);
-    const key = `${w}x${h}x${size}${!post}`;
+    const key = `${w}x${h}x${size}${post?.key}`;
     if (plannedFor === key) return;
     plannedFor = key;
     const kinds = new Map<string, Kind>([
@@ -402,7 +402,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const old = pool;
     pool = p.slots.map((kind) => {
       const i = old.findIndex((o) => same(o.kind, kind));
-      return i >= 0 ? old.splice(i, 1)[0] : { kind, texture: device.createTexture({ size: [kind.w, kind.h], format: kind.format, sampleCount: kind.samples, usage: TEX.RENDER_ATTACHMENT | (kind.samples > 1 ? 0 : TEX.TEXTURE_BINDING) }) };
+      return i >= 0 ? old.splice(i, 1)[0] : { kind, texture: device.createTexture({ size: [kind.w, kind.h], format: kind.format, sampleCount: kind.samples, usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING }) };
     });
     old.forEach((o) => o.texture.destroy());
     tex = new Map([...p.slot].map(([t, n]) => [t, pool[n].texture]));
@@ -505,11 +505,11 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       const shaded = name === 'main';
       // The clock reads from the start of the first pass to the end of the last.
       const timestampWrites = clock && { querySet: clock.set, beginningOfPassWriteIndex: i ? undefined : 0, endOfPassWriteIndex: i < passes.length - 1 ? undefined : 1 };
-      if (post?.run(name, encoder, tex, into, timestampWrites, sky[4])) return;
+      if (post?.run(name, encoder, tex, into, timestampWrites, sky, fovDeg)) return;
       const pass = encoder.beginRenderPass({
         ...(shaded ? {
           colorAttachments: [{ view: tex.get('color').createView(), resolveTarget: (tex.get('hdr') ?? into).createView(), clearValue: post?.clear(sky) ?? [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
-          depthStencilAttachment: { view: tex.get('depth').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+          depthStencilAttachment: { view: tex.get('depth').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: post?.keep ?? 'discard' },
         } : { colorAttachments: [], depthStencilAttachment: { view: tex.get('shadow').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }),
         timestampWrites,
       });
@@ -600,7 +600,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       last = [boxes, eye, target, fovDeg, lamps, sky];
       // Boxes that are no longer as they were need their instances made again, by whichever frame is drawn next.
       if (!same) fresh = false;
-      post = sky[4] > 0 ? made : undefined;
+      post = made?.on(sky);
       sized();
       if (context) render(...last, context.getCurrentTexture());
     },

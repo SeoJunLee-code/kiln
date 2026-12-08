@@ -94,7 +94,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   particles  some scene or script has `particles`
  *   round  outlines that are not boxes: some scene or script has `round` or `poly`
  *   rules  `timer`, `when` and the action `reset:`: some scene or script names one
- *   post  glow in the WebGPU renderer (web/post.ts): some scene's sky has bloom=, or a script names 'bloom'
+ *   post  glow or occlusion in the WebGPU renderer (web/post.ts): some scene's sky has bloom= or ao=, or a script names 'bloom' or 'ao'
  *   env   the environment map drawn as the backdrop (web/sky.ts): some scene's sky has env=, or a script names 'env'
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
@@ -117,7 +117,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script) try { code = squeeze(stripTypeScriptTypes(text)); } catch { /* `check` says what is wrong */ }
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
-  if (script ? /['"`]bloom['"`]/.test(code) : /^\s+sky\b.*\sbloom=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
+  if (script ? /['"`](bloom|ao)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
   if (script ? /['"`]env['"`]/.test(code) : /^\s+sky\b.*\senv=\S/m.test(code)) found.push('env');
   return found;
 }
