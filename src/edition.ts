@@ -23,7 +23,8 @@ export interface Need { axis: Axis; edition: Edition; what: string; line: number
  *   - a glTF model (drawn only by the WebGPU renderer),
  *   - `rot` in a scene drawn in 3D (the WebGL2 renderer, which is Lite's, does not turn boxes).
  *   - `sky bloom`, `sky ao`, `sky taa` (glow, occlusion and temporal upscaling are pass chains of the WebGPU renderer only),
- *     `sky cascades` (the WebGPU renderer's sun shadow in several maps), `sky lamps` (its clustered lighting).
+ *     `sky cascades` (the WebGPU renderer's sun shadow in several maps), `sky lamps` (its clustered lighting),
+ *     `sky cull` (its culling on the GPU).
  */
 export function needs(scene: Scene): Need[] {
   const w = scene.world, out: Need[] = [];
@@ -37,7 +38,7 @@ export function needs(scene: Scene): Need[] {
     if (/\.(gltf|glb)$/i.test(w.get(id, 'sprite')!.mesh as string)) add('drawing', 'standard', 'a glTF mesh', `${id} sprite`);
   }
   if (w.query('eye').length) for (const id of w.query('rot')) add('drawing', 'standard', `'rot' in a 3D scene`, `${id} rot`);
-  for (const id of w.query('sky')) for (const f of ['bloom', 'ao', 'taa', 'cascades', 'lamps']) if (w.get(id, 'sky')![f]) add('drawing', 'standard', `sky ${f}`, `${id} sky`);
+  for (const id of w.query('sky')) for (const f of ['bloom', 'ao', 'taa', 'cascades', 'lamps', 'cull']) if (w.get(id, 'sky')![f]) add('drawing', 'standard', `sky ${f}`, `${id} sky`);
   return out.sort((a, b) => a.line - b.line || (a.what < b.what ? -1 : a.what > b.what ? 1 : 0));
 }
 

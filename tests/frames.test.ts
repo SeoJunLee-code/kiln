@@ -339,6 +339,22 @@ entity post
   sprite color=gold
 `;
 
+// Two meshes (boxes and gems) in a row much wider than the view: culled on the CPU, the gems' instances start further forward than with all of them.
+const ROW = `world hz=60 gravity=0,0
+prefab gem
+  box 0.8 0.8 0.8
+  sprite mesh=gem.obj color=gold
+entity hero
+  pos 0 -1 0
+  box 0.8 1 0.8
+  eye 0 -2 4
+  sprite @ dodgerblue
+entity row
+  pos -30 -1 -1
+  tiles plane=xz spawn=g:gem
+    ${'#g.'.repeat(20)}#
+`;
+
 for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): culling, frames between ticks, the camera, the stick and the GPU clock`, { skip }, async () => {
   // The page plays the orrery (so the examples' meshes and models are there); the other scenes are worlds made in the page.
   const player = await openPlayer(ex('orrery3d.kiln'), { browser, query: `renderer=${renderer}`, width: 640, height: 400 });
@@ -374,6 +390,47 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       return out;
     })()`);
     zeros(cull, `${renderer} culling`);
+
+    // Culling on the GPU (`sky cull`, web/cull.ts): the same pictures as with every box drawn, with
+    // the camera moved between them and the boxes not (so the instances are not built again), after
+    // drawing on the CPU in between, and after things moved; a turn of the camera sends no instances.
+    if (renderer === 'webgpu') zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, scenes = ${JSON.stringify(scenes)}, view = await T.view('g'), sky = '\\nentity heavens\\n  sky cull=1\\n';
+      for (const [name, text, tick] of [['plan', scenes.plan, 0], ['rig3d', scenes.rig, 15], ['movers', scenes.movers, 20], ['row', ${JSON.stringify(ROW)}, 0], ['orrery3d', ${JSON.stringify(readFileSync(ex('orrery3d.kiln'), 'utf8'))}, 100]]) {
+        const w = await T.world(text + sky);
+        await T.run(w, tick);
+        const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = { ...e }, cameras = [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]];
+        const at = ([zoom, turn, fov]) => { e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom); e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov; };
+        const picked = [], sent = [];
+        for (const c of cameras) { at(c); picked.push(await T.pic(view, w)); sent.push(view.stats.bytes); }
+        view.stats.all = true;
+        for (const [k, c] of cameras.entries()) { at(c); out[name + ' ' + c + ': picked on the GPU = all boxes drawn'] = T.diff(picked[k], await T.pic(view, w)); }
+        view.stats.all = false;
+        // Picked on the GPU again after the renderer wrote the instances itself, and after things moved.
+        at(cameras[1]);
+        out[name + ': picked again after every box was drawn = picked before'] = T.diff(picked[1], await T.pic(view, w));
+        await T.run(w, tick + 7);
+        const moved = await T.pic(view, w);
+        view.stats.all = true;
+        const all = await T.pic(view, w);
+        out[name + ': things moved, picked on the GPU = all boxes drawn'] = T.diff(moved, all);
+        view.stats.all = false;
+        // A frame with temporal upscaling culls on the CPU into the same buffer; the next without it picks on the GPU from all of them again.
+        const heavens = w.get(w.query('sky')[0], 'sky');
+        at(cameras[0]);
+        view.stats.all = true;
+        const near = await T.pic(view, w);
+        view.stats.all = false;
+        heavens.taa = 32768;
+        await T.pic(view, w);
+        out['(' + name + ' culled on the CPU with temporal upscaling)'] = view.stats.culled;
+        heavens.taa = 0;
+        out[name + ': picked on the GPU after a frame culled on the CPU = all boxes drawn'] = T.diff(await T.pic(view, w), near);
+        out[name + ': the camera moved, no instances sent'] = sent.slice(1).filter((b) => b !== 0).length;
+        out['(' + name + ' bytes sent per camera)'] = sent.join(' ');
+      }
+      return out;
+    })()`), 'webgpu culling on the GPU');
 
     // A frame where nothing changed sends no instances: not with every box drawn either (the
     // plan's 1,000-odd boxes), and again after the camera or a thing moved.

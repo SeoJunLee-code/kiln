@@ -208,6 +208,6 @@ Ultra (a discrete GPU; bar: Unreal) was removed from the plan on 2026-12-02: the
 
 | Left out | Godot | Unity | Unreal | Why it is not planned | What Kiln has nearby |
 |---|---|---|---|---|---|
-| GPU-driven culling, automatic LOD (Nanite class) | no | partial | yes | no scene of that size is a goal without Ultra | culling against the view and the sun's box on the CPU, in both 3D renderers (`tests/frames.test.ts`); no LOD |
+| GPU-driven culling, automatic LOD (Nanite class) | no | partial | yes | no scene of that size is a goal without Ultra | culling against the view and the sun's box on the CPU, in both 3D renderers, and with `sky cull=1` on the GPU in WebGPU (a compute pass picks the instances in order, indirect draws; the same pictures as on the CPU, `tests/frames.test.ts`, reference image `orchard3d`); no LOD, no meshlets |
 | Dynamic global illumination (Lumen class) | partial | partial | yes | needs a discrete GPU, the machine Ultra was for | one sun with one shadow map, 32 point lights without shadows, a fixed sky and ground ambient |
 | World streaming | no | partial | yes | no wide-world goal | scenes loaded one after another (`load:`), components carried with `keep` |

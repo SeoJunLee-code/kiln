@@ -12,12 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): clustered lighting (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): GPU culling (넘겨받은 세션)
 
-- **PR #107**: `sky lamps=N`(1~1,024). 시야를 16×9×24 칸(눈에서 거리 조각, 안개 거리까지)으로 나누고 CPU가 램프마다 닿는 칸에 넣고, 주 셰이더는 픽셀 칸의 램프만 더한다(WebGPU만). 칸 채우기와 셰이더 패치는 새 부분 `cluster`(`web/cluster.ts`, 4,886바이트, 하늘이 요청할 때만). post와 함께 켜면 post가 `desc.code`로 파이프라인을 다시 만든다. 참조 그림 `lanterns3d`(램프 119개, 없으면 가까운 32개만). 28개 램프에서 기존 균일 버퍼 경로와 픽셀까지 같음을 확인. 같은 PR에서 `build`가 셰이더 들여쓰기를 뺀다(`src/squeeze.ts`, 템플릿 앞 주석 `shader`): 3D Lite 132,502 → 132,388(gzip 47,247/47,300). `sky lamps` 필드 때문에 2D(입자) 86,204 → 예산 86,300, Standard 예산 4,640,000. post의 jitter가 sky[6..7]을 덮으므로 lamps는 sky[9].
-- **확인하지 않은 것**: 실제 GPU, 램프 수백 개에서 CPU 칸 채우기 시간(프레임마다), 균일 경로를 MAX_LAMPS=128로 올린 실험에서 앞쪽 램프 7개가 빠지던 현상(배포 코드 아님, 소프트웨어 렌더러 한계로 추정, 원인 미확인).
-- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps 포함), 움직이는 장면의 `taa` 잔상 눈으로 보기.
-- **남은 것(Opus)**: `ROADMAP.md` "Standard GPU" 다음 단계 GPU culling with `drawIndirect`(borrow 38).
+- **PR #108**: `sky cull=1`. 상자 인스턴스를 상자가 바뀔 때만 보내고, 계산 패스가 매 프레임 카메라와 해의 맵이 담는 것을 골라 간접 그리기(`drawIndirect`)로 그린다(WebGPU만). 순서를 지키는 세 단계(덩어리 세기·메시별 합·놓기)라 그림이 CPU 컬링과 픽셀까지 같다. 메시 목록 시작은 정점 버퍼 오프셋이라 `indirect-first-instance` 불필요. TAA가 켜지면 CPU 컬링. 새 부분 `cull`(`web/cull.ts`, 6,429바이트), 참조 그림 `orchard3d`(상자 5,425개). 상자가 바뀐 프레임은 보낸 것과 다른 구간만 보낸다.
+- 같은 PR에서 `build`가 구두점 옆 공백을 뺀다(`src/squeeze.ts`; `+ +`·`- -`·`/`·숫자 뒤 `.` 등은 남김): 3D Lite 132,388 → 117,609(gzip 47,247 → 45,425), 2D 82,699 → 72,517. 훅 자체는 243바이트(gzip 149). 예산은 그대로.
+- **확인하지 않은 것**: 실제 GPU, 상자 수만 개에서 계산 패스 시간과 CPU 절감(재지 않음), 걷는 장면에서 실제로 보내는 바이트.
+- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`; cascades·lamps·cull 포함), 움직이는 장면의 `taa` 잔상 눈으로 보기.
+- **남은 것(Opus)**: `ROADMAP.md` "Standard GPU" 다음 단계 offline LOD와 압축 텍스처(borrow 17, 43).
 
 ## 다음 일
 

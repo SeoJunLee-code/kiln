@@ -13,7 +13,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['avenue3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['avenue3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -204,12 +204,17 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // The same change takes the indentation out of the renderers' shaders in a build (src/squeeze.ts, `shader`), so the
 // 3D build is smaller than before: 132,388 (gzip 47,247). The field `sky lamps` is in every build: 2D with particles
 // 86,204, over by 4: the 2D budget is 86,300. Standard, with every part and the part `cluster` too: 4,630,383, budget 4,640,000.
+// 2026-12-08 (GPU culling, `sky cull`, in the part `cull`): the hook in gpu.js and view3.js is 243 bytes (gzip 149); the
+// same change has a build take out a space that has punctuation on one side where no token needs it (src/squeeze.ts):
+// 2D 72,517 (gzip 27,731), 2D with particles 75,584, 3D 117,609 (gzip 45,425), Standard 4,605,452. The budgets stay.
 const BUDGET = { lite2d: 86_300, lite3d: 132_600, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
 const GZIP = { lite2d: 29_050, lite3d: 47_300 };
 
+// Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
+const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';
 test('squeeze: comments, indentation and blank lines go; strings, templates and regular expressions stay', async () => {
   const { squeeze } = await import('../src/squeeze.ts');
   const { stripTypeScriptTypes } = await import('node:module');
@@ -226,17 +231,19 @@ test('squeeze: comments, indentation and blank lines go; strings, templates and 
     '  if (a) { /* x */ b() }',
   ].join('\n');
   assert.equal(squeeze(src), [
-    'const a = 1;',
-    'const s = "  // not a comment  ", t = \'/* nor   this */\';',
-    'const re = /[/"]  \\/ `/g, q = a / 2 / 1;',
-    'const w = `line',
-    '    // kept   ${ a + `in ${ { b: 1 }.b }  ner` }',
+    'const a=1;',
+    'const s="  // not a comment  ",t=\'/* nor   this */\';',
+    'const re= /[/"]  \\/ `/g,q=a / 2 / 1;',
+    'const w=`line',
+    '    // kept   ${a+`in ${{b:1}.b}  ner`}',
     '  end`;',
-    'if (a) { b() }',
+    'if(a){b()}',
     '',
   ].join('\n'));
+  // A space next to punctuation goes, but not where two tokens would become another, nor next to a `/` or a `.`.
+  assert.equal(squeeze(close), 'const x=a- -b+ +c- --d+ ++e,y=a< !b,z=a-- >b,u=1 .toString(),v=[... k,...k],q=x / /re/.source.length,w=typeof x==="s"? .5:`t`,o=k[0].toFixed(1)+k.length+x1.toString();\n');
   // A template after the comment `shader` (WGSL, GLSL) also loses each line's indentation, in its text and after a `${}`; the next template keeps its own.
-  assert.equal(squeeze('const S = /*shader*/ `\n  fn f() {\n    ${x}\n    return;\n  }`, T = `\n  kept`;\n'), 'const S = `\nfn f() {\n${x}\nreturn;\n}`, T = `\n  kept`;\n');
+  assert.equal(squeeze('const S = /*shader*/ `\n  fn f() {\n    ${x}\n    return;\n  }`, T = `\n  kept`;\n'), 'const S=`\nfn f() {\n${x}\nreturn;\n}`,T=`\n  kept`;\n');
   assert.equal(squeeze(squeeze(src)), squeeze(src));
 
   // Every module of the engine still parses after squeezing. That it still behaves the
@@ -265,15 +272,15 @@ test('squeeze: the space a stripped type leaves before , ) and ; goes, but not i
   const js = stripTypeScriptTypes(ts);
   assert.match(js, / [,);]/, 'the stripped types leave such spaces');
   assert.equal(squeeze(js), [
-    'function f(a, b) { let n; g(a, b); }',
-    'const s = "a , b ) c ;", r = /x ,y [ )]z ;/g, t = `p , q ${ f(1, 2) } r ;`;',
-    'for (let i = 0; i < 2; i++) h(i, /a [ )]/);',
+    'function f(a,b){let n;g(a,b);}',
+    'const s="a , b ) c ;",r= /x ,y [ )]z ;/g,t=`p , q ${f(1,2)} r ;`;',
+    'for(let i=0;i<2;i++)h(i, /a [ )]/);',
     '',
   ].join('\n'));
   assert.equal(squeeze(squeeze(js)), squeeze(js));
   // What squeeze leaves runs as what it was given.
   const run = (code: string): string => execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
-  const probe = `const seen = [], h = (...x) => seen.push(x.map(String));\n${js}\nfunction g(...x) { return x; }\nconsole.log(JSON.stringify([s, r.source, t, seen]));`;
+  const probe = `const seen = [], h = (...x) => seen.push(x.map(String));\n${js}\nfunction g(...x) { return x; }\nlet a = 3, b = 4, c = 5, d = 6, e = 7, k = [8], x1 = 9;\n${close}console.log(JSON.stringify([s, r.source, t, seen, x, y, z, u, v, q, w, o]));`;
   assert.equal(run(squeeze(probe)), run(probe));
 });
 
@@ -362,10 +369,14 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const square = built(game(['lanterns3d.kiln']), 'lanterns3d.kiln');
   assert.deepEqual([square.parts, square.web], [['3d', 'cluster'], ['cluster.js', 'gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(!solid.web.includes('cluster.js') && !avenue.web.includes('cluster.js'));
+  // Culling on the GPU (`sky cull=1`) is the part `cull`.
+  const orchard = built(game(['orchard3d.kiln']), 'orchard3d.kiln');
+  assert.deepEqual([orchard.parts, orchard.web], [['3d', 'cull'], ['cull.js', 'gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
+  assert.ok(!solid.web.includes('cull.js') && !square.web.includes('cull.js'));
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'env', 'gltf', 'post', 'rapier', 'round', 'rules']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'post', 'rapier', 'round', 'rules']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
