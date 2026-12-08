@@ -82,7 +82,7 @@ test('envmap: a Radiance .hdr reads back as the light written, flat or run-lengt
   const { execFileSync } = await import('node:child_process');
   const dir = mkdtempSync(join(tmpdir(), 'kiln-hdr-')), hdr = writeHdr(src, true);
   writeFileSync(join(dir, 'in.hdr'), hdr);
-  execFileSync(process.execPath, [new URL('../scripts/envmap.ts', import.meta.url).pathname, join(dir, 'in.hdr'), join(dir, 'out.png')], { stdio: 'pipe' });
+  execFileSync(process.execPath, [(await import('node:url')).fileURLToPath(new URL('../scripts/envmap.ts', import.meta.url)), join(dir, 'in.hdr'), join(dir, 'out.png')], { stdio: 'pipe' });
   const png = decodePng(readFileSync(join(dir, 'out.png')));
   assert.deepEqual([png.width, png.height], [WIDTH, HEIGHT]);
   assert.deepEqual(Buffer.from(png.rgba), Buffer.from(prefilter(readHdr(hdr))));
