@@ -43,6 +43,8 @@ const DEPTH = `${FRAME}
 //   `const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);`: Light from all around, for metallic-roughness materials: a pale sky above, dark ground
 //     below. It stands in for an environment map, which there is not yet.
 //   `fn reach(lamp: Lamp, to: vec3f) -> vec3f {`: What a point light adds from direction l: its color, fading to nothing at its range.
+//   `fn neutral(c: vec3f) -> vec3f {`: Khronos PBR Neutral tone mapping: light above 1 rolls off towards white instead of being
+//     cut, so a bright highlight keeps its hue; below about 0.76 colors pass as they are, less a small toe.
 //   `fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f`: Cook-Torrance: GGX distribution, Smith-Schlick visibility, Schlick Fresnel. What a
 //     surface sends towards v of the light from l, for a light of strength 1/pi.
 //   `let stretch = vec3f(dot(v.m0.xyz, v.m0.xyz), dot`: The transform may stretch each axis differently, so normals are divided by the
@@ -77,6 +79,14 @@ fn around(dir: vec3f, blur: f32) -> vec3f {
 fn reach(lamp: Lamp, to: vec3f) -> vec3f {
   let near = clamp(1.0 - dot(to, to) / (lamp.at.w * lamp.at.w), 0.0, 1.0);
   return lamp.color.rgb * near * near;
+}
+fn neutral(c: vec3f) -> vec3f {
+  let x = min(c.r, min(c.g, c.b));
+  let col = c - select(0.04, x - 6.25 * x * x, x < 0.08);
+  let peak = max(col.r, max(col.g, col.b));
+  if (peak < 0.76) { return col; }
+  let top = 1.0 - 0.0576 / (peak - 0.52);
+  return mix(col * (top / peak), vec3f(top), 1.0 - 1.0 / (0.15 * (peak - top) + 1.0));
 }
 fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) -> vec3f {
   let h = normalize(v + l);
@@ -159,7 +169,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let shade = mix(1.0, occlusion, material.extra.x);
   let ambient = (diffuse * around(m, 0.6) * 0.45 + grazing * around(reflect(-v, m), rough)) * shade;
   let linear = direct + ambient * frame.sky.a + glow;
-  let c = pow(min(linear, vec3f(1.0)), vec3f(1.0 / 2.2));
+  let c = pow(neutral(linear), vec3f(1.0 / 2.2));
   return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
 }`;
 
