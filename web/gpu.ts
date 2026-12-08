@@ -362,7 +362,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // The environment map (`sky env`): a black pixel until one is loaded, which the shader then ignores.
   let envView = pixel([0, 0, 0, 0]), hasEnv = 0;
   // The map as the backdrop (web/sky.ts, loaded with the map): draws into the main pass.
-  let backdrop: ((pass: any, hdr: unknown) => void) | undefined;
+  let backdrop: ((pass: any, hdr?: Post) => void) | undefined;
   const envSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const bindMain = (): void => {
     mainBind = device.createBindGroup({
