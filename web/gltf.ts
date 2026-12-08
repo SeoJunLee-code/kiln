@@ -165,12 +165,16 @@ export async function loadGltf(bytes: Uint8Array, fetchFile: (uri: string) => Pr
     try { return await fetchFile(decodeURIComponent(uri)); } catch { throw new Error(`${what} '${uri}' is missing`); }
   };
   const buffers = await Promise.all((json.buffers ?? []).map(async (b: any, i: number): Promise<Uint8Array> => {
+    // A buffer that only stands in for compressed views (EXT_/KHR_meshopt_compression) is not fetched: it may have no data.
+    /*meshopt*/if (b.extensions?.EXT_meshopt_compression?.fallback || b.extensions?.KHR_meshopt_compression?.fallback || (b.uri === undefined && !(i === 0 && bin) && /"(EXT|KHR)_meshopt_compression"/.test(JSON.stringify(json.extensionsUsed)))) return new Uint8Array(0);/*/meshopt*/
     if (b.uri === undefined) {
       if (i === 0 && bin) return bin;
       throw new Error(`buffer ${i} has no data`);
     }
     return dataUri(b.uri)?.bytes ?? need(b.uri, 'buffer');
   }));
+  // Compressed views decoded into buffers of their own (web/meshopt.ts, fetched only for a model that has them).
+  /*meshopt*/if ((json.bufferViews ?? []).some((v: any) => v.extensions?.EXT_meshopt_compression || v.extensions?.KHR_meshopt_compression)) (await import('./meshopt.ts')).unpack(json, buffers);/*/meshopt*/
   const images = await Promise.all((json.images ?? []).map(async (im: any, i: number): Promise<Image> => {
     if (im.bufferView !== undefined) {
       const v = json.bufferViews?.[im.bufferView], buf = buffers[v?.buffer];
@@ -270,9 +274,10 @@ export function addVram(model: Model, bytes: Uint8Array, family: string): void {
 export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): Model {
   const warnings: string[] = [];
   const warn = (w: string): void => { if (!warnings.includes(w)) warnings.push(w); };
-  for (const e of json.extensionsRequired ?? []) warn(`requires extension ${e}, which is not supported: the model may be wrong or empty`);
+  // Compressed views (EXT_/KHR_meshopt_compression) are read, by loadGltf before this.
+  for (const e of json.extensionsRequired ?? []) /*meshopt*/if (!/^(EXT|KHR)_meshopt_compression$/.test(e))/*/meshopt*/ warn(`requires extension ${e}, which is not supported: the model may be wrong or empty`);
   // Extensions that say something about the file and change nothing in the picture.
-  for (const e of json.extensionsUsed ?? []) if (e !== 'GODOT_single_root' && !(json.extensionsRequired ?? []).includes(e)) warn(`uses extension ${e}, which is ignored`);
+  for (const e of json.extensionsUsed ?? []) if (e !== 'GODOT_single_root' /*meshopt*/&& !/^(EXT|KHR)_meshopt_compression$/.test(e)/*/meshopt*/ && !(json.extensionsRequired ?? []).includes(e)) warn(`uses extension ${e}, which is ignored`);
 
   /** An accessor's values as plain numbers, `size` per element. */
   const accessor = (index: number): { data: Float64Array; size: number; count: number } => {
