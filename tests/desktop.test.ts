@@ -74,7 +74,8 @@ test('desktop: one executable file that carries the whole game', { skip: canBuil
     assert.ok(built.bytes > 1_000_000);
     assert.match(execFileSync(built.out, ['--selftest'], { encoding: 'utf8', cwd: dir }), new RegExp(`^ok selftest title=maze files=${built.files + 1} `));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // Windows can hold the executable that just ran for a moment after it exits (EPERM, EBUSY): try again.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
