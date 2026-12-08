@@ -487,3 +487,91 @@ test('property (U15): what set changes is seen at once, as by a world read afres
     return kept === play(true) ? null : `the world that kept its caches parts from one read afresh after each set\n${sets.map((x) => x.line).join('\n')}\n${genText(g)}--- input\n${inputText(g)}`;
   });
 });
+
+type V3 = [number, number, number];
+/** A convex solid for the separating-axis test: its corners, the normals of its faces, and the ways its edges go. */
+interface Hull { pts: V3[]; normals: V3[]; edges: V3[] }
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** `v` turned by the unit quaternion q = (x, y, z, w). */
+function turn3([x, y, z, w]: number[], v: V3): V3 {
+  const t = cross([x, y, z], v).map((c) => 2 * c) as V3, u = cross([x, y, z], t);
+  return [v[0] + w * t[0] + u[0], v[1] + w * t[1] + u[1], v[2] + w * t[2] + u[2]];
+}
+/** A box with its corner at `at`, of `size`, turned by `q` about its middle. */
+function box3(at: V3, size: V3, q: number[]): Hull {
+  const mid = at.map((a, i) => a + size[i] / 2) as V3, axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((a) => turn3(q, a as V3));
+  const pts: V3[] = [];
+  for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) {
+    pts.push([0, 1, 2].map((c) => mid[c] + (i * size[0] / 2) * axes[0][c] + (j * size[1] / 2) * axes[1][c] + (k * size[2] / 2) * axes[2][c]) as V3);
+  }
+  return { pts, normals: axes, edges: axes };
+}
+/** A polygon in x, y (counter-clockwise or not) standing from z0 to z1. */
+function prism(poly: Pt[], z0: number, z1: number): Hull {
+  const pts: V3[] = poly.flatMap(([x, y]) => [[x, y, z0], [x, y, z1]] as V3[]), edges: V3[] = [[0, 0, 1]], normals: V3[] = [[0, 0, 1]];
+  poly.forEach(([x0, y0], i) => { const [x1, y1] = poly[(i + 1) % poly.length]; edges.push([x1 - x0, y1 - y0, 0]); normals.push([y1 - y0, x0 - x1, 0]); });
+  return { pts, normals, edges };
+}
+/** How deep two convex solids overlap (their least overlap along every separating axis; 0 or less: apart). */
+function depth3(a: Hull, b: Hull): number {
+  let least = Infinity;
+  const along = (n: V3): void => {
+    const len = Math.hypot(...n);
+    if (len < 1e-9) return;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const p of a.pts) { const d = dot(p, n) / len; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }
+    for (const p of b.pts) { const d = dot(p, n) / len; b0 = Math.min(b0, d); b1 = Math.max(b1, d); }
+    least = Math.min(least, Math.min(a1, b1) - Math.max(a0, b0));
+  };
+  for (const n of [...a.normals, ...b.normals]) along(n);
+  for (const e of a.edges) for (const f of b.edges) along(cross(e, f));
+  return least;
+}
+/** A circle about (cx, cy) of radius r as a polygon of n sides inside it (out = false) or around it. */
+const circle = (cx: number, cy: number, r: number, n: number, out: boolean): Pt[] =>
+  Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * i) / n, k = out ? r / Math.cos(Math.PI / n) : r; return [cx + k * Math.cos(a), cy + k * Math.sin(a)] as Pt; });
+
+/**
+ * U14 in 3D (be9efcf, 2026-12-04): a mover turned by `quat` met balls, polygons and turned solids as
+ * the box that holds it. Over its size and its turn about any axis, its speed along x or y, and what
+ * is in its way (a ball standing along z, a wedge, a block turned by a quat) and where that stands
+ * across its way, in z too: the mover never ends a tick inside it, and where it stops short of its
+ * whole run it stops touching it (moved on 0.004, it would be in it).
+ */
+test('property (U14, 3D): a mover turned by a quat stops touching a ball, a wedge or a turned block, not before', () => {
+  forSeeds(60, (seed) => {
+    const r = new Rng(seed), size: V3 = [r.step(0.5, 1.5, 0.25), r.step(0.5, 1.5, 0.25), r.step(0.5, 1.5, 0.25)];
+    const unit = (v: number[]): number[] => { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
+    const quat = (): number[] => {
+      const ax = unit([r.int(5) - 2, r.int(5) - 2, r.int(5) - 2 || 1]), a = (r.pick([20, 35, 45, 60, 80, 120, 150]) * Math.PI) / 180;
+      return [...ax.map((x) => +(x * Math.sin(a / 2)).toFixed(7)), +Math.cos(a / 2).toFixed(7)];
+    };
+    const q = quat(), bq = quat(), alongY = r.chance(0.3), sp = r.pick([1, 2, 3, 5]), kind = r.pick(['ball', 'wedge', 'block']);
+    const s = r.step(1, 2.5, 0.5), sd = r.step(1, 3, 0.5), off = r.step(-1, 1, 0.25), offZ = r.step(-1.5, 1.5, 0.25);
+    // The mover's middle at (2, 2, 2); what is in its way 4 further on, `off` across its way, `offZ` along z.
+    const mid: V3 = [2, 2, 2], go = alongY ? 1 : 0, across = 1 - go;
+    const t: V3 = [0, 0, 0];
+    t[go] = mid[go] + 4 - s / 2; t[across] = mid[across] + off - s / 2; t[2] = mid[2] + offZ - sd / 2;
+    const wedge: Pt[] = [[s, 0], [s, s], [0, s]];
+    const fx = (x: number): string => x.toFixed(4).replace(/\.?0+$/, '');
+    const target = ent('it', [`pos ${t.map(fx).join(' ')}`, `box ${s} ${s} ${sd}`, 'solid',
+      ...(kind === 'ball' ? ['round'] : kind === 'wedge' ? [`poly ${wedge.flat().join(',')}`] : [`quat ${bq.join(' ')}`, 'poly turned'])]);
+    const at: V3 = [mid[0] - size[0] / 2, mid[1] - size[1] / 2, mid[2] - size[2] / 2];
+    const scene = 'world hz=60\n' + ent('mover', [`pos ${at.map(fx).join(' ')}`, `box ${size.join(' ')}`, `vel ${go === 0 ? sp : 0} ${go === 1 ? sp : 0} 0`, `quat ${q.join(' ')}`, 'poly turned']) + target;
+    const ticks = Math.ceil((7 / sp) * 60), full = (sp * ticks) / 60;
+    const them = (out: boolean): Hull => kind === 'ball' ? prism(circle(t[0] + s / 2, t[1] + s / 2, s / 2, 64, out), t[2], t[2] + sd)
+      : kind === 'wedge' ? prism(wedge.map(([x, y]) => [t[0] + x, t[1] + y] as Pt), t[2], t[2] + sd) : box3(t, [s, s, sd], bq);
+    const inner = them(false), outer = them(true);
+    const nq = unit(q);
+    return run(scene, '', ticks, (w) => {
+      const p = w.get(w.ids.get('mover')!, 'pos')!, here: V3 = [num(p.x), num(p.y), num(p.z)], d = depth3(box3(here, size, nq), inner);
+      if (d > 0.002) return `tick ${w.tick}: the mover is ${d.toFixed(4)} inside the ${kind}`;
+      if (w.tick < ticks) return null;
+      const moved = here[go] - at[go];
+      if (moved >= full - 0.01) return null;
+      const on: V3 = [...here]; on[go] += 0.004;
+      return depth3(box3(on, size, nq), outer) > 0 ? null : `the mover stopped ${moved.toFixed(4)} along, short of the ${kind} (0.004 further it would not touch it)`;
+    });
+  });
+});
