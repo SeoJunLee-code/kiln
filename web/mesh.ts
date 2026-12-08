@@ -130,8 +130,10 @@ export function seen(pl: number[], b: Box3): boolean {
  * renderer's time on the page's thread and, once `time` is set and the GPU can say, the GPU's
  * time for the frame's passes (-1 until then), both in milliseconds. `all`: leave nothing out.
  * `frames`: how many pictures the 3D view has had the renderer draw (one it kept is not counted).
+ * `step`: the step of STEPS frames are drawn at. `fake`: a clock for tests, each frame drawn
+ * reads this many milliseconds instead of the GPU's own.
  */
-export interface Stats { drawn: number; shadow: number; culled: number; bytes: number; cpu: number; gpu: number; time?: boolean; all?: boolean; frames?: number }
+export interface Stats { drawn: number; shadow: number; culled: number; bytes: number; cpu: number; gpu: number; time?: boolean; all?: boolean; frames?: number; step?: number; fake?: number }
 
 /** A point light, in the simulation's axes; the color already carries its power. */
 export interface Lamp { p: number[]; color: number[]; range: number }
@@ -180,6 +182,37 @@ export const SUN = [0.45, 0.8, 0.4];
 export const SHADOW_SIZE = 2048;
 
 /**
+ * The graphics settings a WebGPU frame is drawn at (N10), best first: the share of the canvas's
+ * device pixels drawn (the page scales the picture up to fill the canvas) and the sun's shadow map size.
+ */
+export const STEPS = [[1, SHADOW_SIZE], [1, 1024], [0.75, 1024], [0.75, 512], [0.5, 512]];
+/**
+ * Which step is drawn follows what the GPU's clock says the frame's passes took, by this rule
+ * and nothing else (not the CPU's time, not the frame rate):
+ * - readings are taken WINDOW at a time, and the SETTLE after a change are dropped (they can be of frames drawn before it);
+ * - the middle reading of a window over BUDGET ms: one step down, and the step left is held for RETRY windows;
+ * - under BUDGET / 2: one step up, to a step not held.
+ * `fixed`: the step never changes (the pictures checks take, and `?quality=N`).
+ */
+export const TUNE = { BUDGET: 8, WINDOW: 30, SETTLE: 5, RETRY: 8 };
+export interface Quality { step: number; fixed: boolean; seen: number[]; skip: number; windows: number; held: number[] }
+export const quality = (step = 0, fixed = false): Quality => ({ step, fixed, seen: [], skip: 0, windows: 0, held: STEPS.map(() => 0) });
+/** One reading in milliseconds; true when the step changes with it. */
+export function tune(q: Quality, ms: number): boolean {
+  if (q.fixed || q.skip-- > 0) return false;
+  q.seen.push(ms);
+  if (q.seen.length < TUNE.WINDOW) return false;
+  const mid = q.seen.sort((a, b) => a - b)[TUNE.WINDOW >> 1], was = q.step;
+  q.seen.length = 0;
+  q.windows++;
+  if (mid > TUNE.BUDGET && was < STEPS.length - 1) q.held[q.step++] = q.windows + TUNE.RETRY;
+  else if (mid < TUNE.BUDGET / 2 && was > 0 && q.windows >= q.held[was - 1]) q.step--;
+  if (q.step === was) return false;
+  q.skip = TUNE.SETTLE;
+  return true;
+}
+
+/**
  * A frame's camera, worked out in one place so that both renderers draw the same picture.
  * With y flipped so that "up" looks up: the eye (then its fog distance), the way to the sun,
  * the sun's matrix and the view's. The sun's box is centred on what the camera looks at, wide
@@ -191,9 +224,12 @@ export function frameOf(eye: number[], target: number[], fovDeg: number, aspect:
   return [e, sun, mul((zero ? ortho01 : ortho)(reach, 0.1, reach * 4), lookAt([t[0] + sun[0] * reach * 2, t[1] + sun[1] * reach * 2, t[2] + sun[2] * reach * 2], t)), mul((zero ? perspective01 : perspective)(fovDeg, aspect, 0.1, 200), lookAt(e, t))];
 }
 
-/** Match a canvas to the size the page shows it at, in device pixels (never none), and return that size. */
-export function fit(canvas: HTMLCanvasElement): number[] {
-  const [w, h] = [canvas.clientWidth, canvas.clientHeight].map((n) => Math.max(1, Math.round(n * (window.devicePixelRatio || 1))));
+/**
+ * Match a canvas to the size the page shows it at, in device pixels (never none), and return that size.
+ * `scale`: that share of them (a step of STEPS).
+ */
+export function fit(canvas: HTMLCanvasElement, scale = 1): number[] {
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight].map((n) => Math.max(1, Math.round(n * (window.devicePixelRatio || 1) * scale)));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   return [w, h];
 }

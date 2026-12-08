@@ -573,12 +573,55 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
   } finally { await player.close(); }
 });
 
-test('a built game carries no frame split, no renderer stats and no GPU clock', () => {
+// N10: the WebGPU renderer draws at the step of STEPS the GPU's clock asks for (web/mesh.ts
+// `tune`). A fake clock (stats.fake) stands in for the GPU's, each picture read being one reading.
+// A page pictures are checked on (?offscreen) stays at the best whatever the clock says.
+test('browser 3D (webgpu): graphics settings follow a fake GPU clock, and stay put on the checked path', { skip }, async () => {
+  const { STEPS, TUNE } = await import('../web/mesh.ts');
+  const run = async (query: string, fake: number, n: number) => {
+    const player = await openPlayer(ex('orrery3d.kiln'), { browser, query: `renderer=webgpu${query}`, width: 640, height: 400 });
+    try {
+      return await player.page.eval<{ renderer: string; steps: number[]; widths: number[]; first: number[]; last: number[]; errors: number }>(`(async () => {
+        const view = kiln.view3;
+        if (view?.name !== 'webgpu') return { renderer: view?.name ?? '' };
+        const canvas = document.getElementById('view3d'), steps = [], widths = [];
+        const pic = async () => { kiln.draw(); return Array.from((await view.read()).rgba.filter((_, i) => i % 4 === 1 && i % 64 === 1)); };
+        const first = await pic();
+        view.stats.fake = ${fake};
+        let last = first;
+        for (let i = 0; i < ${n}; i++) {
+          last = await pic();
+          if (steps[steps.length - 1] !== view.stats.step) { steps.push(view.stats.step); widths.push(canvas.width); }
+        }
+        return { renderer: 'webgpu', steps, widths, first, last, step: kiln.stats().step };
+      })()`);
+    } finally { assert.deepEqual(player.page.errors(), []); await player.close(); }
+  };
+  const { WINDOW, SETTLE, BUDGET } = TUNE, full = 640;
+  // Slow: down a step per window (and the SETTLE readings after a change).
+  const slow = await run('&quality=auto', BUDGET * 3, 3 * (WINDOW + SETTLE));
+  if (process.env.SHOW) console.log(slow);
+  if (slow.renderer !== 'webgpu') return; // no WebGPU here (Windows CI)
+  assert.deepEqual(slow.steps, [0, 1, 2, 3]);
+  assert.deepEqual(slow.widths, [0, 1, 2, 3].map((k) => Math.round(full * STEPS[k][0])));
+  assert.ok(slow.last.some((g) => g > 0), 'a cheaper step still draws');
+  // Under half the budget at the best step: nothing to go up to.
+  assert.deepEqual((await run('&quality=auto', BUDGET / 4, WINDOW + SETTLE)).steps, [0]);
+  // The checked path: offscreen and no ?quality, the clock is not followed and the picture does not change.
+  const checked = await run('', BUDGET * 3, 2 * (WINDOW + SETTLE));
+  assert.deepEqual([checked.steps, checked.widths], [[0], [full]]);
+  assert.deepEqual(checked.last, checked.first);
+  // ?quality=N: that step, whatever the clock says.
+  assert.deepEqual((await run('&quality=3', BUDGET / 4, WINDOW + SETTLE)).widths, [Math.round(full * STEPS[3][0])]);
+});
+
+test('a built game carries no frame split and no renderer stats; WebGPU keeps the GPU clock for its settings', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-out-'));
   for (const f of ['arena3d.kiln', 'gem.obj', 'spire.obj']) copyFileSync(ex(f), join(dir, f));
   build(join(dir, 'arena3d.kiln'), out);
   const js = (f: string): string => readFileSync(join(out, 'engine', f), 'utf8');
-  for (const word of ['stats', 'timestamp']) assert.ok(!js('web/gpu.js').includes(word), `gpu.js has '${word}'`);
+  assert.ok(!js('web/gpu.js').includes('stats'), 'gpu.js has stats');
+  assert.ok(js('web/gpu.js').includes('timestamp') && js('web/mesh.js').includes('function tune('), 'gpu.js chooses its settings by the GPU clock');
   for (const word of ['stats', 'split.sim', 'getEntriesByType']) assert.ok(!js('web/player.js').includes(word), `player.js has '${word}'`);
   assert.ok(!js('web/view3.js').includes('stats'), 'view3.js has stats');
   // What a built game does keep: frames between ticks and the stick.

@@ -12,12 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): N9 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): N10 (넘겨받은 세션)
 
-- **N9 풀 수 있음이 증명된 생성 레벨**(#78): `kiln gen RULES.ts`(`src/gen.ts`, CLI 전용이라 엔진 바이트 0). 규칙 모듈이 `level(seed)`로 장면 글을 내고, 시드마다 `solve`해서 won(틱·상태 수·입력 SHA-256 앞 8자리) 또는 lost(이유) 한 줄. 시간이 다 되어 끝난 탐색은 기계마다 다를 수 있어 K135 오류. `--out DIR`은 이긴 레벨과 입력을 쓴다. 예제 `examples/gen/rooms.ts`는 시드 1~12 중 7개, 기록 `examples/gen/rooms.won`을 `scripts/hashes.ts --check`(CI 세 OS)가 비교. `tests/gen.test.ts`.
-- **확인하지 않은 것**: macOS·Windows는 CI의 해시 단계로만 본다.
-- **2D Lite 전송 예산**은 그대로 1바이트 남음(이번 변경은 빌드에 안 들어간다).
-- **남은 것(Opus)**: N10(그래픽 설정을 잰 패스 시간으로: 가짜 시계 브라우저 시험, 기준 그림 경로 고정, 기준 PC 측정은 사용자 몫) → `ROADMAP.md` Standard GPU 순서. 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
+- **N10 그래픽 설정을 GPU 시계로**(이 PR): WebGPU 렌더러가 다섯 단계(`web/mesh.ts` `STEPS`: 장치 픽셀 비율 1~0.5, 그림자 맵 2048~512) 중 하나로 그린다. `tune`이 프레임 패스의 GPU 시간을 30개씩 모아 중앙값이 8 ms를 넘으면 한 단계 내리고(떠난 단계는 8창 동안 잡아 둠), 4 ms 밑이면 올린다. `?offscreen`(look·images·검사)은 최상 단계 고정, `?quality=N` 고정, `?quality=auto`는 offscreen에서도 따름. 시험: `tests/quality.test.ts`(규칙), `tests/frames.test.ts`(가짜 시계 `stats.fake`로 렌더러가 따르고 검사 경로는 안 움직임). 빌드된 3D 게임도 이제 GPU 시계를 쓴다.
+- **3D Lite 예산**을 잰 값으로 올림: 125,140바이트(gzip 44,547) → 예산 125,200 / 44,600, `docs/EDITIONS.md`에 기록. 2D Lite는 그대로(1바이트 남음).
+- **확인하지 않은 것**: 실제 GPU에서 단계가 바뀌는 모습(이 컨테이너는 소프트웨어 WebGPU, 시계는 가짜로만 시험). WebGL2는 시계가 없어 최상 고정. macOS·Windows는 CI로만.
+- **남은 것(사용자)**: 기준 PC에서 단계 0~4의 패스 시간 측정(`bench/PROTOCOL.md`, `?quality=N`).
+- **남은 것(Opus)**: `ROADMAP.md` Standard GPU 순서의 첫 단계(렌더 그래프, borrow 40). 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
 
 ## 다음 일
 
