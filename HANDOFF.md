@@ -16,9 +16,9 @@
 
 - **PR #101**(`claude/props-u1-u15`): 성질 U1, U2·U3, U4, U5, U7, U8·U9, U15(`tests/props2.test.ts`). U7이 반례 둘을 찾아 고침(해시 그대로): `src/nav.ts` 자기 칸 가운데가 상자에 막히면 한 축씩, `src/rigid.ts` `sweep` 강체 옆면에 틈보다 가깝게 붙으면 얇은 상자로 다시 투사. 표는 `docs/PROPS-2026-12-05.ko.md`(고친 것 5, 6).
 - **PR #102**(`claude/u14-quat-flake`): U14 3D `quat`(분리축 시험). `frames.test.ts` "graphics settings…" 가끔 실패의 원인: 첫 그림이 `spire.obj`·`gem.obj` 도착 전에 찍힘. `kiln.shot()`으로 기다림.
-- **확인하지 않은 것**: U14 3D에서 z로 가는 이동(원을 32각형으로 만남). `kilnbench --quick`의 `crowd-drift 500` `bytesPerTick`이 CI ubuntu에서 한 번 음수(GC, 표본 3개). 이번 변경과 무관해 다시 돌림, 고치지 않음.
+- **확인하지 않은 것**: U14 3D에서 z로 가는 이동(원을 32각형으로 만남). `kilnbench --quick` `bytesPerTick` 음수(CI ubuntu): GC가 낀 구간을 버리고 다시 잼(#101, `bench/alloc.ts` `median`).
 - **남은 것(사용자)**: 기준 PC에서 패스 시간(`bench/PROTOCOL.md`, `?quality=N`), 움직이는 것이 있는 장면에서 `taa` 잔상 눈으로 보기.
-- **남은 것(Opus)**: `kilnbench` `bytesPerTick` 음수(측정을 0 아래로 자르거나 표본을 늘림). `props2.test.ts` B7의 `r.int(100, 160)`(인수 하나만 쓰임). 그다음은 "다음 일" 3.
+- **남은 것(Opus)**: `props2.test.ts` B7의 `r.int(100, 160)`(인수 하나만 쓰임). 그다음은 "다음 일" 3.
 
 ## 다음 일
 
