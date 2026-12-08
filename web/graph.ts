@@ -16,7 +16,7 @@ export interface Plan {
   slots: Kind[];
 }
 
-const same = (a: Kind, b: Kind): boolean => a.w === b.w && a.h === b.h && a.format === b.format && a.samples === b.samples;
+export const same = (a: Kind, b: Kind): boolean => a.w === b.w && a.h === b.h && a.format === b.format && a.samples === b.samples;
 
 /**
  * `keep`: the textures the frame is for. A texture is written by one pass. Passes are run in the

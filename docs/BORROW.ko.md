@@ -92,7 +92,7 @@
 | 23 | **끝(2026-11-30).** 모델 하나 미리보기(`look model.glb`) | **opus** (`src/look.ts`) | 여유가 있을 때 |
 | 38 | GPU 컬링: 계산 셰이더가 인스턴스를 거르고 `drawIndirect`로 그린다 | **fable** (`web/gpu.ts`) | 인스턴스가 수만이고 27의 CPU 컬링이 프레임의 큰 몫일 때. `indirect-first-instance`는 선택 기능이라 없을 때의 길도 둔다 |
 | 39 | 틱 안 병렬 시뮬레이션: 읽기만 하는 단계(겹침 찾기 등)를 나눠 돌리고 id 순으로 합친다 | **fable** (`src/sim.ts`) | 12 뒤, 24에서 그 단계가 크다고 나올 때. 웹에서 `SharedArrayBuffer`는 교차 출처 격리(COOP/COEP 머리글)가 있어야 하는데 GitHub Pages는 머리글을 정할 수 없다 |
-| 40 | 렌더 그래프: 패스와 임시 텍스처를 그래프로 | **fable** (`web/gpu.ts`) | IBL(8)·캐스케이드(10)·후처리로 패스가 넷을 넘을 때. Frostbite FrameGraph 참고 |
+| 40 | 렌더 그래프: 패스와 임시 텍스처를 그래프로 (2026-12-08: `web/graph.ts` `plan`, `web/gpu.ts`가 씀) | **fable** (`web/gpu.ts`) | IBL(8)·캐스케이드(10)·후처리로 패스가 넷을 넘을 때. Frostbite FrameGraph 참고 |
 | 41 | **했다(2026-12-08, N6)**. 재생 리로드: `play`가 게임 폴더를 지켜보다 파일이 바뀌면 처음부터 기록한 입력을 새 코드로 다시 돌려 같은 틱에서 잇고, 앞 판과 처음 달라진 틱을 말한다(`before`가 이미 하는 일) | **opus** (`src/serve.ts`, `web/player.ts`) | 21과 같이: 사람이 `play`를 쓰기 시작할 때. Bevy 핫 리로드를 결정론으로 바꾼 것 |
 | 42 | 패키지: `use` 스크립트·구성요소·안내문 주제·예제를 한 폴더에 버전과 함께 | **opus** (`src/commands.ts`, `src/new.ts`, `src/guide.ts`) + **fable**(스크립트 구성요소의 주제) | 외부 사용자가 생길 때. 점수판 "Assets and plug-ins made by others". Bevy Plugin, Unity 패키지, O3DE Gem 참고 |
 | 43 | 압축 에셋 읽기: KTX2/Basis 텍스처, glTF `EXT_meshopt_compression` | **opus** (`web/gltf.ts`) + 선택형 디코더(`backends/`식, 코어 의존성 0을 지킨다) | 17과 같이 |

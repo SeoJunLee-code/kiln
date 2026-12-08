@@ -9,10 +9,18 @@
 import { boxMatrix, cube, fit, frameOf, MAX_LAMPS, parseObj, planes, quality, seen, STEPS, sub, tune } from './mesh.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import type { Model, Poses, Wrap } from './gltf.ts';
+import { plan, same } from './graph.ts';
+import type { Kind } from './graph.ts';
 
 const SAMPLES = 4;
 // One instance: a 4x4 transform (object's unit cube -> world) and a color.
 const INSTANCE_FLOATS = 20;
+// The frame's passes as a render graph (`web/graph.ts`): the sun's depth into `shadow`, then
+// the picture, multisampled into `color` and `depth` and resolved into the frame's target.
+const PASSES = [
+  { name: 'shadow', reads: [], writes: ['shadow'] },
+  { name: 'main', reads: ['shadow'], writes: ['color', 'depth', 'frame'] },
+];
 
 const FRAME = `
 struct Lamp { at: vec4f, color: vec4f };
@@ -304,24 +312,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const frame = new Float32Array(16 + 16 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8);
   const frameBuffer = device.createBuffer({ size: frame.byteLength, usage: USAGE.UNIFORM | USAGE.COPY_DST });
   const shadowBind = device.createBindGroup({ layout: shadowPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: frameBuffer } }] });
-  // Depth-only target the sun renders into, made again when the step's size for it changes.
   const compare = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
-  let shadowMap: any, shadowView: any, mainBind: any;
-  const shade = (size: number): void => {
-    if (shadowMap?.width === size) return;
-    shadowMap?.destroy();
-    shadowMap = device.createTexture({ size: [size, size], format: 'depth32float', usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING });
-    shadowView = shadowMap.createView();
-    mainBind = device.createBindGroup({
-      layout: mainPipeline.getBindGroupLayout(0),
-      entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: shadowView }, { binding: 2, resource: compare }],
-    });
-  };
-
+  // The plan's slots' textures, kept while a step or the canvas size leaves their kind as it was;
+  // `tex`: each graph texture's. The main pass's bind group holds the shadow slot's texture, so
+  // it is made again when that texture is.
+  let pool: { kind: Kind; texture: any }[] = [], tex = new Map<string, any>(), passes: string[] = [];
+  let plannedFor = '', mainBind: any, boundTo: any;
   let instances = new Float32Array(256 * INSTANCE_FLOATS);
   let instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
-  // Multisampled color and depth, remade when the canvas changes size.
-  let color: any, depth: any, sizedFor = '';
   // The meshes a frame draws, in the order its boxes first ask for them. The list and each
   // mesh's own lists are used again every frame.
   const order: Mesh[] = [];
@@ -339,14 +337,28 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const sized = (): void => {
     const [scale, size] = STEPS[q.step];
     /*play*/stats.step = q.step;/*/play*/
-    shade(size);
     const [w, h] = fit(canvas, scale);
-    if (sizedFor !== `${w}x${h}`) {
-      color?.destroy();
-      depth?.destroy();
-      color = device.createTexture({ size: [w, h], format, sampleCount: SAMPLES, usage: TEX.RENDER_ATTACHMENT });
-      depth = device.createTexture({ size: [w, h], format: 'depth24plus', sampleCount: SAMPLES, usage: TEX.RENDER_ATTACHMENT });
-      sizedFor = `${w}x${h}`;
+    if (plannedFor === `${w}x${h}x${size}`) return;
+    plannedFor = `${w}x${h}x${size}`;
+    const p = plan(PASSES, ['frame'], new Map<string, Kind>([
+      ['shadow', { w: size, h: size, format: 'depth32float', samples: 1 }],
+      ['color', { w, h, format, samples: SAMPLES }],
+      ['depth', { w, h, format: 'depth24plus', samples: SAMPLES }],
+    ]));
+    const old = pool;
+    pool = p.slots.map((kind) => {
+      const i = old.findIndex((o) => same(o.kind, kind));
+      return i >= 0 ? old.splice(i, 1)[0] : { kind, texture: device.createTexture({ size: [kind.w, kind.h], format: kind.format, sampleCount: kind.samples, usage: TEX.RENDER_ATTACHMENT | (kind.samples > 1 ? 0 : TEX.TEXTURE_BINDING) }) };
+    });
+    old.forEach((o) => o.texture.destroy());
+    tex = new Map([...p.slot].map(([t, n]) => [t, pool[n].texture]));
+    passes = p.order;
+    if (boundTo !== tex.get('shadow')) {
+      boundTo = tex.get('shadow');
+      mainBind = device.createBindGroup({
+        layout: mainPipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView() }, { binding: 2, resource: compare }],
+      });
     }
   };
 
@@ -437,20 +449,21 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       read: device.createBuffer({ size: 16, usage: USAGE.COPY_DST | USAGE.MAP_READ }),
     };
     const encoder = device.createCommandEncoder();
-    const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: clock && { querySet: clock.set, beginningOfPassWriteIndex: 0 } });
-    shadowPass.setPipeline(shadowPipeline);
-    shadowPass.setBindGroup(0, shadowBind);
-    drawAll(shadowPass, false);
-    shadowPass.end();
-    const mainPass = encoder.beginRenderPass({
-      colorAttachments: [{ view: color.createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
-      depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
-      timestampWrites: clock && { querySet: clock.set, endOfPassWriteIndex: 1 },
+    passes.forEach((name, i) => {
+      const shaded = name === 'main';
+      const pass = encoder.beginRenderPass({
+        ...(shaded ? {
+          colorAttachments: [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
+          depthStencilAttachment: { view: tex.get('depth').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+        } : { colorAttachments: [], depthStencilAttachment: { view: tex.get('shadow').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }),
+        // The clock reads from the start of the first pass to the end of the last.
+        timestampWrites: clock && { querySet: clock.set, beginningOfPassWriteIndex: i ? undefined : 0, endOfPassWriteIndex: i < passes.length - 1 ? undefined : 1 },
+      });
+      pass.setPipeline(shaded ? mainPipeline : shadowPipeline);
+      pass.setBindGroup(0, shaded ? mainBind : shadowBind);
+      drawAll(pass, shaded);
+      pass.end();
     });
-    mainPass.setPipeline(mainPipeline);
-    mainPass.setBindGroup(0, mainBind);
-    drawAll(mainPass, true);
-    mainPass.end();
     if (clock) {
       encoder.resolveQuerySet(clock.set, 0, 2, clock.held, 0);
       if (!reading) encoder.copyBufferToBuffer(clock.held, 0, clock.read, 0, 16);

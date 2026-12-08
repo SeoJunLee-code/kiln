@@ -12,14 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08 클라우드 세션 요약(Opus): N10, 렌더 그래프 계획 (넘겨받은 세션)
+## 2026-12-08 클라우드 세션 요약(Opus): 렌더 그래프를 WebGPU에 (넘겨받은 세션)
 
-- **N10 그래픽 설정을 GPU 시계로**(이 PR): WebGPU 렌더러가 다섯 단계(`web/mesh.ts` `STEPS`: 장치 픽셀 비율 1~0.5, 그림자 맵 2048~512) 중 하나로 그린다. `tune`이 프레임 패스의 GPU 시간을 30개씩 모아 중앙값이 8 ms를 넘으면 한 단계 내리고(떠난 단계는 8창 동안 잡아 둠), 4 ms 밑이면 올린다. `?offscreen`(look·images·검사)은 최상 단계 고정, `?quality=N` 고정, `?quality=auto`는 offscreen에서도 따름. 시험: `tests/quality.test.ts`(규칙), `tests/frames.test.ts`(가짜 시계 `stats.fake`로 렌더러가 따르고 검사 경로는 안 움직임). 빌드된 3D 게임도 이제 GPU 시계를 쓴다.
-- **3D Lite 예산**을 잰 값으로 올림: 125,140바이트(gzip 44,547) → 예산 125,200 / 44,600, `docs/EDITIONS.md`에 기록. 2D Lite는 그대로(1바이트 남음).
-- **확인하지 않은 것**: 실제 GPU에서 단계가 바뀌는 모습(이 컨테이너는 소프트웨어 WebGPU, 시계는 가짜로만 시험). WebGL2는 시계가 없어 최상 고정. macOS·Windows는 CI로만.
+- **렌더 그래프 적용**(이 PR): `web/gpu.ts`의 그림자·주 패스가 `web/graph.ts` `plan`의 순서로 돈다. 슬롯마다 텍스처 하나를 풀에 두고, N10 단계(그림자 크기·해상도)나 캔버스 크기가 종류를 바꿀 때만 새로 만든다. 그림자 슬롯 텍스처가 바뀌면 주 패스 바인드 그룹을 다시 만든다. GPU 시계는 첫 패스 시작~마지막 패스 끝 그대로. `scripts/images.ts`: WebGPU 그림 전부 통과(2D level1·title 두 장은 이 컨테이너에서 main도 똑같이 실패, 이 변경과 무관).
+- **3D Lite 예산**: graph.js 1,796바이트 + gpu.js +443 → 127,379(gzip 45,538), 예산 127,400 / 45,600. `docs/EDITIONS.md`에 기록. `tests/edition.test.ts` 3D 파일 목록에 graph.js.
+- **확인하지 않은 것**: 실제 GPU에서 단계가 바뀔 때 풀이 텍스처를 바꾸는 모습(소프트웨어 WebGPU, 가짜 시계만). 지금은 텍스처 종류가 셋 다 달라 슬롯 공유가 일어나지 않는다(패스가 늘면 생김).
 - **남은 것(사용자)**: 기준 PC에서 단계 0~4의 패스 시간 측정(`bench/PROTOCOL.md`, `?quality=N`).
-- **렌더 그래프(borrow 40) 첫 조각**(#80): `web/graph.ts` `plan(passes, keep, kinds)`: 패스 순서, 안 쓰는 패스 빼기, 같은 종류 임시 텍스처의 슬롯 공유. GPU 없이 `tests/graph.test.ts`. 아직 아무도 import하지 않아 빌드 바이트 0. 같은 PR에서 N10 브라우저 시험이 부하 중 WebGPU 없는 페이지에서 실패하던 것을 고침.
-- **남은 것(Opus)**: `web/gpu.ts`의 그림자·주 패스를 `plan` 위로 옮기기(슬롯 텍스처 풀, 슬롯이 바뀌면 바인드 그룹 다시 만들기, 그림이 같은지 `scripts/images.ts`; 3D 빌드에 graph.js가 들어가 `tests/edition.test.ts`의 파일 목록과 예산이 바뀐다) → IBL·톤 매핑(8). 그 전 세션의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
+- **남은 것(Opus)**: IBL·톤 매핑(borrow 8, ROADMAP Standard GPU 다음 단계). 새 패스는 `gpu.ts`의 `PASSES`에 넣는다. 그 전 세션들의 남은 것(성질 시험 B7·B13~B16·B18·B20~B25)은 `docs/history/HANDOFF-2026-12.md`.
 
 ## 다음 일
 
