@@ -1,0 +1,13 @@
+seed=1 lost no input reaches the goals by tick 1200
+seed=2 lost no input reaches the goals by tick 1200
+seed=3 won tick=160 states=166 input=d6071451
+seed=4 won tick=185 states=173 input=a4a300cc
+seed=5 won tick=210 states=197 input=27d88741
+seed=6 won tick=180 states=175 input=424d8365
+seed=7 won tick=310 states=365 input=62997865
+seed=8 lost no input reaches the goals by tick 1200
+seed=9 lost no input reaches the goals by tick 1200
+seed=10 won tick=175 states=161 input=af21d384
+seed=11 won tick=210 states=196 input=3f46efcd
+seed=12 lost no input reaches the goals by tick 1200
+ok gen won=7 of 12 rules=rooms.ts
