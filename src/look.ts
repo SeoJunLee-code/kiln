@@ -32,6 +32,8 @@ export interface LookOptions {
    * limit, in a different test each run (PR #9). With pages left open it passed.
    */
   closePage?: boolean;
+  /** Watch the game folder as `play` does: a changed file runs the recorded input again on it. */
+  watch?: boolean;
 }
 
 export interface Look {
@@ -83,7 +85,7 @@ export interface Player {
  * `window.kiln` is ready when this returns.
  */
 export async function openPlayer(sceneFile: string, options: LookOptions = {}): Promise<Player> {
-  const server = await serve(sceneFile, options.inputFile, 0);
+  const server = await serve(sceneFile, options.inputFile, 0, undefined, { watch: options.watch });
   const browser = options.browser ?? await launch({ args: GPU_SWITCHES });
   let opened: { close(): Promise<void> } | undefined;
   // A borrowed browser stays open; its page goes only when the caller asks (closePage).

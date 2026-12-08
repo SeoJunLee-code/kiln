@@ -438,6 +438,71 @@ test('browser: the next level starts with what the last one kept, at the same ha
   } finally { await player.close(); }
 });
 
+// Replay reload (borrow 41): a file saved while `play` runs plays the input so far again on the
+// new code, goes on at the same tick, and says the first tick that differs, as `kiln diff` does.
+test('browser: a saved change runs the input again on the new code at the same tick and names the first tick that differs', { skip }, async () => {
+  const { parting } = await import('../src/before.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadMods } = await import('../src/load.ts');
+  // The game played, and a copy of it as it was: Node keeps a script it imported, so each side has its own file.
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), was = mkdtempSync(join(tmpdir(), 'kiln-was-'));
+  for (const f of ['patrol.kiln', 'patrol.ts', 'patrol.input']) for (const d of [game, was]) writeFileSync(join(d, f), readFileSync(ex(f)));
+  const scene = join(game, 'patrol.kiln'), input = join(game, 'patrol.input'), script = readFileSync(ex('patrol.ts'), 'utf8');
+  const player = await openPlayer(scene, { inputFile: input, browser, watch: true });
+  const p = player.page;
+  try {
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    const at200 = await p.eval<string>('kiln.runTo(200)');
+    let seen = 0;
+    // Save a file of the game and wait for the reload it brings.
+    const save = async (name: string, text: string): Promise<{ files: string[]; tick: number; at: number | null; reached: number; error?: string }> => {
+      writeFileSync(join(game, name), text);
+      for (let i = 0; i < 250 && (await p.eval<unknown[]>('kiln.reloads()')).length <= seen; i++) await new Promise((r) => setTimeout(r, 20));
+      // An editor may write twice; let a second event come, and look at the first.
+      await new Promise((r) => setTimeout(r, 200));
+      const all = await p.eval<{ files: string[]; tick: number; at: number | null; reached: number; error?: string }[]>('kiln.reloads()');
+      assert.ok(all.length > seen, `no reload after saving ${name}`);
+      const r = all[seen];
+      seen = all.length;
+      return r;
+    };
+
+    // A comment changes nothing: the same through the tick the game is at, and it stays there.
+    assert.deepEqual(await save('patrol.ts', `// walks\n${script}`), { files: ['patrol.ts'], tick: 200, at: null, reached: 200 });
+    assert.equal(await p.eval<string>('kiln.hash()'), at200);
+
+    // The guard turns back faster. It reaches x=6 at tick 120, so the runs part there; where
+    // exactly is what the headless comparison says.
+    const faster = script.replace('v.x = -(p.speed as number);', 'v.x = -(p.speed as number) * 2;');
+    assert.notEqual(faster, script);
+    writeFileSync(join(was, 'patrol.ts'), `// walks\n${script}`);
+    const r = await save('patrol.ts', faster);
+    const text = readFileSync(scene, 'utf8'), keys = readFileSync(input, 'utf8');
+    const headless = await parting({ file: join(was, 'patrol.kiln'), text, input: keys }, { file: scene, text, input: keys }, 200);
+    assert.ok(headless.at > 100 && headless.at <= 121, `headless parts at ${headless.at}`);
+    assert.deepEqual(r, { files: ['patrol.ts'], tick: 200, at: headless.at, reached: 200 });
+    assert.equal(await p.eval<number>('kiln.world.tick'), 200);
+    const now = run(text, { input: keys, ticks: 200, file: scene, mods: await loadMods(text, scene) });
+    assert.equal(await p.eval<string>('kiln.hash()'), now.hash);
+    assert.match(await p.eval<string>('document.getElementById("state").textContent'), new RegExp(`reload differs first at tick ${headless.at}`));
+
+    // A change to the scene itself: the guard starts elsewhere, so they differ before any step.
+    assert.equal((await save('patrol.kiln', text.replace('  pos 2 1\n', '  pos 3 1\n'))).at, 0);
+
+    // A script that does not load leaves the game where it was, on the code it had.
+    const before = await p.eval<string>('kiln.hash()');
+    const broken = await save('patrol.ts', 'export default (k) => { k.system(( => {}); };\n');
+    assert.ok(broken.error, 'a broken script is reported');
+    assert.equal(await p.eval<string>('kiln.hash()'), before);
+    assert.equal(await p.eval<number>('kiln.world.tick'), 200);
+    assert.match(await p.eval<string>('document.getElementById("error").textContent'), /^reload: /);
+    // And the next good save takes over again.
+    assert.equal((await save('patrol.ts', faster)).error, undefined);
+    assert.equal(await p.eval<string>('document.getElementById("error").textContent'), '');
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
 test('browser: rotation changes what is drawn, in 2D and by WebGPU', { skip }, async () => {
   for (const [scene, query, renderer] of [['windmill', '', '2d'], ['orrery3d', 'renderer=webgpu', 'webgpu']]) {
     const player = await openPlayer(ex(`${scene}.kiln`), { inputFile: ex(`${scene}.input`), browser, query });

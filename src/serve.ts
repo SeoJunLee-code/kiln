@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, watch, writeFileSync } from 'node:fs';
+import type { FSWatcher } from 'node:fs';
 import { createServer } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, resolve, sep } from 'node:path';
@@ -39,14 +40,19 @@ export function earlier(before: string, sceneFile: string): { scene: string; rea
  *   /input       the input script given with --input, if any
  *   POST /save   {scene, base, text}: the panel's changes written into a scene of the game
  *                (web/inspect.ts), if the file still holds `base`
+ * With `watch` (`play`):
+ *   /changes     an event stream: each event is the JSON list of game files changed since the
+ *                last, and the page runs its recorded input again on them (web/player.ts)
+ *   /v/N/game/.. the files of /game/, under a new path for each reload, so the browser imports
+ *                a changed script and the scripts it imports afresh
  * With `before` (a scene file, or a git revision of this one):
  *   /compare     the two side by side (web/compare.html)
  *   /before/...  the same pages and files as above, for the game as it was
  */
-export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string): Promise<{ port: number; close: () => void }> {
+export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean } = {}): Promise<{ port: number; close: () => void }> {
   const gameDir = resolve(dirname(sceneFile));
   const scenes = readdirSync(gameDir).filter((f) => f.endsWith('.kiln')).sort();
-  const config = JSON.stringify({ scene: basename(sceneFile), input: !!inputFile, scenes });
+  const config = JSON.stringify({ scene: basename(sceneFile), input: !!inputFile, scenes, ...opts.watch && { watch: true } });
 
   const old = before === undefined ? undefined : earlier(before, sceneFile);
   // A game asset is a file beside the scene, or one a model there names (see sidecars).
@@ -65,7 +71,14 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
     typed(res, path, data);
   };
   const typed = (res: import('node:http').ServerResponse, path: string, data: Buffer): void => {
-    if (path.endsWith('.ts')) return send(res, 200, 'text/javascript', stripTypeScriptTypes(data.toString('utf8')));
+    if (path.endsWith('.ts')) {
+      // A script that does not parse is an error where it is imported, not the end of the server.
+      let js: string;
+      try { js = stripTypeScriptTypes(data.toString('utf8')); } catch (e) {
+        js = `throw new SyntaxError(${JSON.stringify(`E K122 script '${basename(path)}' failed to load: ${(e as Error).message.split('\n')[0]}`)});\n`;
+      }
+      return send(res, 200, 'text/javascript', js);
+    }
     const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
     send(res, 200, TYPES[ext] ?? 'text/plain', data);
   };
@@ -94,9 +107,35 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
     });
   };
 
+  // Pages told of changed game files. The folder is watched while one of them is open; a burst
+  // of writes (an editor saves in steps) goes out as one event once it has been quiet 60 ms.
+  const pages = new Set<import('node:http').ServerResponse>(), changed = new Set<string>();
+  let watcher: FSWatcher | undefined, quiet: ReturnType<typeof setTimeout> | undefined;
+  const tell = (): void => {
+    const names = JSON.stringify([...changed].sort());
+    changed.clear();
+    for (const p of pages) p.write(`data: ${names}\n\n`);
+  };
+  const changes = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): void => {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' });
+    res.write(': watching\n\n');
+    pages.add(res);
+    watcher ??= watch(gameDir, { recursive: true }, (_, name) => {
+      const rel = name?.toString().split(sep).join('/');
+      if (!rel || !asset(rel, here)) return;
+      changed.add(rel);
+      clearTimeout(quiet);
+      quiet = setTimeout(tell, 60);
+    }).on('error', () => unwatch());
+    req.on('close', () => { pages.delete(res); if (!pages.size) unwatch(); });
+  };
+  const unwatch = (): void => { watcher?.close(); watcher = undefined; clearTimeout(quiet); };
+
   const server = createServer((req, res) => {
     let path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
     if (req.method === 'POST') return path === '/save' ? save(req, res) : send(res, 404, 'text/plain', 'not found');
+    if (opts.watch && path === '/changes') return changes(req, res);
+    if (opts.watch) path = path.replace(/^\/v\/\d+(?=\/game\/)/, '');
     if (old && path === '/compare') return file(res, ROOT, 'web/compare.html');
     if (old && path.startsWith('/before/')) {
       path = path.slice(7);
@@ -123,6 +162,6 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
   const drop = attachRelay(server);
   return new Promise((ok, fail) => {
     server.once('error', fail);
-    server.listen(port, '127.0.0.1', () => ok({ port: (server.address() as import('node:net').AddressInfo).port, close: () => { drop(); server.close(); server.closeAllConnections(); } }));
+    server.listen(port, '127.0.0.1', () => ok({ port: (server.address() as import('node:net').AddressInfo).port, close: () => { unwatch(); drop(); server.close(); server.closeAllConnections(); } }));
   });
 }
