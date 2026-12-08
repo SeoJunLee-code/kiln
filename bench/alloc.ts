@@ -18,15 +18,20 @@ const STRETCH = 200, STRETCHES = 21, WARMUP = 2000;
 
 export interface Alloc { scene: string; bytesPerTick: number; idleBytesPerTick: number }
 
-/** Median bytes per tick over stretches of `ticks` ticks. */
+/**
+ * Median bytes per tick over stretches of `ticks` ticks. A stretch after which the heap is smaller
+ * had a collection in it and measured what that freed, not what was made: it is run again (up to
+ * four times as many stretches in all). With every stretch collected, 0.
+ */
 export function median(run: () => void, ticks = STRETCH, stretches = STRETCHES): number {
   const seen: number[] = [];
-  for (let s = 0; s < stretches; s++) {
+  for (let tries = 0; seen.length < stretches && tries < stretches * 4; tries++) {
     const before = process.memoryUsage().heapUsed;
     run();
-    seen.push((process.memoryUsage().heapUsed - before) / ticks);
+    const made = process.memoryUsage().heapUsed - before;
+    if (made >= 0) seen.push(made / ticks);
   }
-  return Math.round(seen.sort((a, b) => a - b)[stretches >> 1]);
+  return seen.length ? Math.round(seen.sort((a, b) => a - b)[seen.length >> 1]) : 0;
 }
 
 /**
