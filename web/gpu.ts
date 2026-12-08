@@ -42,6 +42,10 @@ const DEPTH = `${FRAME}
 //     surface: metallic, roughness, alpha cutoff, normal scale. extra: occlusion strength, has a normal map.
 //   `const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);`: Light from all around, for metallic-roughness materials: a pale sky above, dark ground
 //     below. It stands in for an environment map, which there is not yet.
+//   `fn env(d: vec3f, k: f32) -> vec3f {`: Light from direction d in row k of the environment map (`sky env`, made by scripts/envmap.ts):
+//     rows 0-4 as surfaces of roughness 0, 0.25 ... 1 see it, row 5 as a matte one does. RGBM, range 8.
+//   `let ab = vec2f(-1.04, 1.04) * a + r.zw;`: Karis's fit of the split sum's second half: how much of the filtered light a
+//     surface sends back, for its f0, roughness and angle, without a lookup texture.
 //   `fn reach(lamp: Lamp, to: vec3f) -> vec3f {`: What a point light adds from direction l: its color, fading to nothing at its range.
 //   `fn neutral(c: vec3f) -> vec3f {`: Khronos PBR Neutral tone mapping: light above 1 rolls off towards white instead of being
 //     cut, so a bright highlight keeps its hue; below about 0.76 colors pass as they are, less a small toe.
@@ -57,6 +61,8 @@ const DEPTH = `${FRAME}
 const MAIN = `${FRAME}
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
+@group(0) @binding(3) var envMap: texture_2d<f32>;
+@group(0) @binding(4) var envSampler: sampler;
 struct Material { color: vec4f, emissive: vec4f, surface: vec4f, extra: vec4f, kind: vec4f };
 @group(1) @binding(0) var<uniform> material: Material;
 @group(1) @binding(1) var textureSampler: sampler;
@@ -75,6 +81,14 @@ const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);
 const GROUND_LIGHT = vec3f(0.12, 0.11, 0.10);
 fn around(dir: vec3f, blur: f32) -> vec3f {
   return mix(GROUND_LIGHT, SKY_LIGHT, smoothstep(-0.15 - blur, 0.25 + blur, dir.y));
+}
+fn env(d: vec3f, k: f32) -> vec3f {
+  let size = select(vec2f(128.0, 64.0) / exp2(k), vec2f(16.0, 8.0), k > 4.5);
+  let top = select(128.0 - 128.0 / exp2(k), 124.0, k > 4.5);
+  let uv = vec2f(atan2(d.x, -d.z) / (2.0 * PI) + 0.5, acos(clamp(d.y, -1.0, 1.0)) / PI);
+  let at = clamp(uv * size, vec2f(0.5), size - 0.5) + vec2f(0.0, top);
+  let c = textureSampleLevel(envMap, envSampler, at / vec2f(128.0, 132.0), 0.0);
+  return c.rgb * c.a * 8.0;
 }
 fn reach(lamp: Lamp, to: vec3f) -> vec3f {
   let near = clamp(1.0 - dot(to, to) / (lamp.at.w * lamp.at.w), 0.0, 1.0);
@@ -167,7 +181,15 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   }
   let grazing = f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
   let shade = mix(1.0, occlusion, material.extra.x);
-  let ambient = (diffuse * around(m, 0.6) * 0.45 + grazing * around(reflect(-v, m), rough)) * shade;
+  var ambient = (diffuse * around(m, 0.6) * 0.45 + grazing * around(reflect(-v, m), rough)) * shade;
+  if (frame.count.y > 0.0) {
+    let lod = rough * 4.0; let k = floor(lod);
+    let r = rough * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
+    let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    let ab = vec2f(-1.04, 1.04) * a + r.zw;
+    let seen = mix(env(reflect(-v, m), k), env(reflect(-v, m), min(k + 1.0, 4.0)), lod - k);
+    ambient = (diffuse * env(m, 5.0) + seen * (f0 * ab.x + ab.y)) * shade;
+  }
   let linear = direct + ambient * frame.sky.a + glow;
   let c = pow(neutral(linear), vec3f(1.0 / 2.2));
   return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
@@ -328,6 +350,15 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // it is made again when that texture is.
   let pool: { kind: Kind; texture: any }[] = [], tex = new Map<string, any>(), passes: string[] = [];
   let plannedFor = '', mainBind: any, boundTo: any;
+  // The environment map (`sky env`): a black pixel until one is loaded, which the shader then ignores.
+  let envView = pixel([0, 0, 0, 0]), hasEnv = 0;
+  const envSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  const bindMain = (): void => {
+    mainBind = device.createBindGroup({
+      layout: mainPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView() }, { binding: 2, resource: compare }, { binding: 3, resource: envView }, { binding: 4, resource: envSampler }],
+    });
+  };
   let instances = new Float32Array(256 * INSTANCE_FLOATS);
   let instanceBuffer = device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
   // The meshes a frame draws, in the order its boxes first ask for them. The list and each
@@ -365,10 +396,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     passes = p.order;
     if (boundTo !== tex.get('shadow')) {
       boundTo = tex.get('shadow');
-      mainBind = device.createBindGroup({
-        layout: mainPipeline.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView() }, { binding: 2, resource: compare }],
-      });
+      bindMain();
     }
   };
 
@@ -438,6 +466,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const off = (l: Lamp): number => Math.hypot(...sub(l.p, target));
     const near = lamps.length > MAX_LAMPS ? [...lamps].sort((x, y) => off(x) - off(y)).slice(0, MAX_LAMPS) : lamps;
     frame[44] = near.length;
+    frame[45] = hasEnv;
     near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, 0], 48 + i * 8));
     device.queue.writeBuffer(frameBuffer, 0, frame);
 
@@ -501,6 +530,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       const data = parseObj(obj);
       if (data.length) meshes.set(name, [upload(withUv(data), PLAIN)]);
       fresh = false;
+    },
+    async environment(png: Uint8Array) {
+      const bitmap = await createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      const texture = device.createTexture({ size: [bitmap.width, bitmap.height], format: 'rgba8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST | TEX.RENDER_ATTACHMENT });
+      device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
+      envView = texture.createView();
+      hasEnv = 1;
+      if (boundTo) bindMain();
     },
     async addModel(name: string, model: Model) {
       // Each image becomes a texture per color space it is used in: color and glow are sRGB, the rest are plain numbers.

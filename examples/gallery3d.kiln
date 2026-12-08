@@ -45,4 +45,8 @@ entity plate
   trigger keeper arrived
   sprite color=limegreen
 
+# The light all around the glTF materials: a studio made by scripts/envmap.ts (WebGPU).
+entity room
+  sky env=studio.env.png
+
 expect event arrived by 600

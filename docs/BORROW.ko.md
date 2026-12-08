@@ -67,7 +67,7 @@
 
 | # | 일 | 담당 | 파일 | 가져올 곳 | 확인할 것 |
 |---|---|---|---|---|---|
-| 8 | **환경광(IBL)** | **fable**(셰이더) + 아무 모델(사전 필터 스크립트) | `web/gpu.ts`, `scripts/` | RE Engine·Decima / Khronos glTF-Sample-Viewer 셰이더, glTF-IBL-Sampler | 둘의 라이선스 원본(미러에서는 Apache-2.0) |
+| 8 | **환경광(IBL)** (2026-12-08: `scripts/envmap.ts` 사전 필터, `web/gpu.ts` `env`, 톤 매핑 PBR Neutral) | **fable**(셰이더) + 아무 모델(사전 필터 스크립트) | `web/gpu.ts`, `scripts/` | RE Engine·Decima / Khronos glTF-Sample-Viewer 셰이더, glTF-IBL-Sampler | 둘의 라이선스 원본(미러에서는 Apache-2.0) |
 | 9 | **애니메이션 블렌딩 + 2본 IK** | 나눔: **opus**(자세 계산이 `web/gltf.ts`에 있다) / **fable**(`clip` 구성요소와 장면 문법, `src/world.ts`·`src/scene.ts`) | 위 | RE Engine / ozz-animation(MIT) 설계: 로컬 공간에서 섞고 그 뒤에 IK | 분량이 작아 직접 짠다 |
 | 10 | **클러스터드 라이팅, 점광원·캐스케이드 그림자** | **fable** | `web/gpu.ts` | id Tech / three.js ClusteredLighting(MIT) | toji 샘플은 라이선스 미확인이라 읽기만 |
 | 11 | **내비메시와 서로 피하기** | **fable** | `src/nav.ts`, `backends/recast/` | RAGE / recast-navigation-js(MIT, WASM, Crowd) | 원본 Recast 라이선스(zlib로 알려짐), 세 OS 해시 |

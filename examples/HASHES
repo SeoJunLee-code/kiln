@@ -6,7 +6,7 @@ crypt3d.kiln tick=1200 hash=d24631ac expects=pass
 diamond3d.kiln tick=600 hash=d15a4002 expects=pass
 dungeon.kiln tick=600 hash=a5dec40f expects=pass
 ferry.kiln tick=900 hash=6cad3583 expects=pass
-gallery3d.kiln tick=600 hash=7f159021 expects=pass
+gallery3d.kiln tick=600 hash=b6de2896 expects=pass
 garden.kiln tick=600 hash=9aaa8ebf expects=pass
 gauntlet.kiln tick=900 hash=b6a4fd98 expects=pass
 lamps3d.kiln tick=300 hash=d78e4303 expects=pass
