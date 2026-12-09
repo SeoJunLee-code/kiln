@@ -12,14 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-09 로컬 세션 요약(Opus): 진단에 수정안, schema 골라 받기, 글자 먼저 (FormFrame 아이디어)
+## 2026-12-08~09 클라우드 세션 요약(Opus): 야망, 북극성, W0~W2·구조·LOD·Jolt 실험 (PR #115)
 
-- **PR #131(병합)**: `check`(test·run·apply의 검사도)가 오타 진단에 `fix {"edits":[...]}` 줄을 낸다. `apply`가 받는 edits 그대로이고, 후보가 하나뿐일 때만(거리 1, 5글자 이상은 2, 동점 없음). 엔진은 파일을 고치지 않는다. 시험 `tests/fixes.test.ts`(오타 장면 → fix → apply → check 통과).
-- **PR #133(병합)**: `schema COMP`, `schema vel,box`, `schema sky --fields bloom,fog`(MCP는 `focus`). 시험 `tests/schemapick.test.ts`. 가이드 6,147자, MCP 도구 정의 3,840자 그대로 상한 안.
-- **이 PR**: 코어 가이드와 `kiln new`의 AGENTS.md에 "look 그림 전에 check·test·solve 글자로 고친다", "fix 줄은 apply에 그대로". 가이드 6,142자(상한 6,150, 다른 줄을 다듬음). 시험 `tests/textfirst.test.ts`.
-- **확인만 함**: 종료 코드는 이미 구분됨(통과 0, expect 불일치 1, 명령 오류 2와 `E CODE file:line msg (hint)`).
-- **알게 된 것**: 이 저장소는 서명 커밋만 받는다. 로컬 세션은 GraphQL `createCommitOnBranch`로 올리면 GitHub가 서명한다. 메인 체크아웃(`kiln/`)이 낡아(ecbc66f) 그쪽 `model-routes.json`이 `src/scene.ts`를 Fable 몫으로 보고 훅이 막고 메인 HANDOFF에 줄을 넣는다(지웠음). `scripts/sessioncost.ts --handoff`는 Windows 워크트리 경로에서 ENOENT.
-- **남은 것**: lint 경고(K311 등)는 줄 번호가 0이라 fix 없음. expect 오타는 장면 오류가 고쳐진 다음 차례에 나온다(원래 동작).
+- **사용자 지시**: Osmani 글 적용 → 12-09 개정(결과와 숫자·구현 선택을 나눈다) → 12-09 **북극성: 언리얼을 뛰어넘는 AI 중심 엔진, Godot 동급은 중간 마일스톤**, 순서 W0 → W1+W2 → 구조 대안 → LOD → Jolt → C0 → C1($25). 문서 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "2026-12-09 실험 결과", [`IMPOSSIBLE.md`](IMPOSSIBLE.md).
+- 한 것(엔진 구조는 그대로; `sim.ts`에 놀이 전용 계수기 셋만): W0 [`docs/W0-SCALE-2026-12-09.ko.md`](docs/W0-SCALE-2026-12-09.ko.md), `bench/workloads.ts`→`WORKLOADS.md`, `breakdown.ts`→`BREAKDOWN.md`, `layouts.ts`→`LAYOUTS.md`, `simlod.ts`→`SIMLOD.md`, `spikes/jolt`(CI `spikes`의 `jolt` 작업, 세 OS 통과). 수치는 모두 공유 클라우드 예비값.
+- 요지: 초선형은 색인이 아니라 메모리 접근과 몇몇 알고리즘 낭비. 정확한 LOD는 해시 그대로 4~6배. Jolt는 버퍼가 차지 않으면 세 OS·스레드 수에서 같은 해시.
+- **남은 것**: C0(회귀 코퍼스: 장르·기능 조합·변경 요구), C1 준비(새 봉인 명세는 엔진을 고치지 않는 세션이 쓴다; S3·S5·S6은 봉인된 채 미실행), 1M 이상 W1 반복, 기준 PC 측정. 문맥 한도(256k)라 이 세션은 여기서 멈춘다.
+- **사용자가 정할 것**: PR #115 병합, 세 후보(열/청크 저장, 엔진 LOD, Jolt 백엔드)의 다음 단계, C1 시작, H1~H3 화면 판정.
 
 ## 다음 일
 

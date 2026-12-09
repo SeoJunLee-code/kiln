@@ -249,7 +249,7 @@ test('guide: the core and its topics cover every component and command, and each
   assert.ok(own.length > 5000 && own.length < 6150, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
-  const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('A prefab spawned once'));
+  const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
   assert.ok(own.length < 6150, `guide is ${own.length} characters`);
 });
@@ -511,7 +511,7 @@ test('eye turn/drag/wall and sky fog: parsed, written back, defaults left out; f
 test('guide 3d: the view, lamps, sky and a third-person character, with an example that checks', async () => {
   const core = (await command('guide', {})).text;
   assert.match(core, /^3d: quat eye light sky clip face {2}-- /m);
-  assert.match(core, /^prefab NAME .*tiles spawn or an entity's like NAME$/m);
+  assert.match(core, /^prefab NAME .*tiles spawn= or like NAME$/m);
   const t = (await command('guide', { topic: '3d' })).text;
   for (const said of [/\beye\b/, /sky #0b1230 light=0\.3/, /^ {2}face$/m, /^ {2}clip idle$/m, /mesh=hero\.glb/, /K341/]) assert.match(t, said);
   assert.doesNotMatch((await command('guide', { topic: 'view' })).text, /needs an entity with eye/, 'the 3D sentences moved out of view');
