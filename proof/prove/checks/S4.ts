@@ -4,7 +4,7 @@
 // screen shows: the board is found as a grid of equal cells (Seen.lattice), a cell is alive when
 // its colour is clearly not the colour every cell has on the empty board the program opens with,
 // counters and buttons are found by the words a person reads on them.
-import { Unseen, colorDistance } from '../../../src/prove.ts';
+import { Unseen, colorDistance, colorIn } from '../../../src/prove.ts';
 import type { Checks, Item, Player, Seen, Verdict } from '../../../src/prove.ts';
 
 // ------------------------------------------------------------------ reading the screen
@@ -34,7 +34,8 @@ function colorAt(s: Seen, x: number, y: number): string {
   for (let i = it.length; i--;) {
     const a = it[i];
     if (a.kind === 'text' || a.depth !== undefined || invisible(a.color)) continue;
-    if (inBox(a, x, y)) return a.color;
+    // (main agent, after pictures gained a colour grid: the colour at that point of a picture)
+    if (inBox(a, x, y)) return colorIn(a, x, y);
   }
   return s.background;
 }

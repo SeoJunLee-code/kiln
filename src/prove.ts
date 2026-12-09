@@ -22,7 +22,8 @@ import { loadMods } from './load.ts';
 import { freeLink, loadBackend, physicsOf, restoreLink, saveLink } from './physics.ts';
 import type { Mods } from './run.ts';
 import { kept, parseScene, take } from './scene.ts';
-import { at as seenAt, boundsOf, rgbOf, screenOf } from './screen.ts';
+import { at as seenAt, boundsOf, colorIn, css, rgbOf, screenOf } from './screen.ts';
+import { decodePng } from './png.ts';
 import type { Bounds, Item, Screen, View } from './screen.ts';
 import { hash, parseInput, step } from './sim.ts';
 import type { InputScript } from './sim.ts';
@@ -63,6 +64,12 @@ export class Game {
   scenes = new Map<string, SceneFile>();
   dir: string;
   entry: string;
+  private looks = new Map<string, { color: string; grid?: string[] } | undefined>();
+  /** A picture's main colour, read once from the game folder (src/screen.ts ImageLook). */
+  look = (path: string): { color: string; grid?: string[] } | undefined => {
+    if (!this.looks.has(path)) this.looks.set(path, imageLook(join(this.dir, path)));
+    return this.looks.get(path);
+  };
   /** Warnings and errors `kiln check` gives for the folder: what starting it would print. */
   warnings: string[] = [];
   problems: string[] = [];
@@ -86,6 +93,67 @@ export class Game {
     }
     return g;
   }
+}
+
+/**
+ * A picture's main colour as a person sees it from afar: the colour seen at most points of an
+ * SVG (rect, circle, ellipse; a polygon or path by its box; later shapes over earlier), or a PNG's
+ * mean colour over its opaque pixels. Undefined when the file cannot be read.
+ */
+export function imageLook(file: string): { color: string; grid?: string[] } | undefined {
+  let bytes: Buffer;
+  try { bytes = readFileSync(file); } catch { return undefined; }
+  if (/\.png$/i.test(file)) {
+    try {
+      const p = decodePng(bytes);
+      const mean = (x0: number, y0: number, x1: number, y1: number): string => {
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * p.width + x) * 4; if (p.rgba[i + 3] > 127) { r += p.rgba[i]; g += p.rgba[i + 1]; b += p.rgba[i + 2]; n++; } }
+        if (!n) return 'transparent';
+        const h = (v: number): string => Math.round(v / n).toString(16).padStart(2, '0');
+        return `#${h(r)}${h(g)}${h(b)}`;
+      };
+      const grid: string[] = [];
+      for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+        const x0 = Math.floor((i * p.width) / 16), y0 = Math.floor((j * p.height) / 16);
+        grid.push(mean(x0, y0, Math.max(x0 + 1, Math.floor(((i + 1) * p.width) / 16)), Math.max(y0 + 1, Math.floor(((j + 1) * p.height) / 16))));
+      }
+      return { color: mean(0, 0, p.width, p.height), grid };
+    } catch { return undefined; }
+  }
+  if (!/\.svg$/i.test(file)) return undefined;
+  // Sampled on a 16 x 16 grid over the view box: at each point the last shape that covers it (a
+  // later shape is drawn over an earlier one); the colour seen at most points wins.
+  const text = bytes.toString('utf8'), vb = /viewBox\s*=\s*["']([^"']+)["']/.exec(text)?.[1].trim().split(/[\s,]+/).map(Number);
+  const [vx, vy, vw, vh] = vb && vb.length === 4 ? vb : [0, 0, Number(/\swidth\s*=\s*["']?([\d.]+)/.exec(text)?.[1] ?? 100), Number(/\sheight\s*=\s*["']?([\d.]+)/.exec(text)?.[1] ?? 100)];
+  const shapes: { c: string; hit: (x: number, y: number) => boolean }[] = [];
+  for (const m of text.matchAll(/<(rect|circle|ellipse|polygon|path)\b([^>]*)>/g)) {
+    const at = (n: string, d = NaN): number => { const v = Number(new RegExp(`\\s${n}\\s*=\\s*["']?(-?[\\d.]+)`).exec(m[2])?.[1]); return Number.isFinite(v) ? v : d; };
+    const fill = /\sfill\s*=\s*["']([^"']+)["']/.exec(m[2])?.[1] ?? /fill\s*:\s*([^;"']+)/.exec(m[2])?.[1] ?? 'black';
+    if (fill === 'none' || fill === 'transparent') continue;
+    const c = css(fill.trim());
+    if (m[1] === 'rect') { const x = at('x', 0), y = at('y', 0), w = at('width', vw), h = at('height', vh); shapes.push({ c, hit: (px, py) => px >= x && px < x + w && py >= y && py < y + h }); }
+    else if (m[1] === 'circle') { const cx = at('cx', 0), cy = at('cy', 0), r = at('r', 0); shapes.push({ c, hit: (px, py) => (px - cx) ** 2 + (py - cy) ** 2 <= r * r }); }
+    else if (m[1] === 'ellipse') { const cx = at('cx', 0), cy = at('cy', 0), rx = at('rx', 0), ry = at('ry', 0); shapes.push({ c, hit: (px, py) => rx > 0 && ry > 0 && ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1 }); }
+    else {
+      // A polygon or path: the box of its numbers (a path's commands are not followed).
+      const nums = (/\s(?:points|d)\s*=\s*["']([^"']+)["']/.exec(m[2])?.[1].match(/-?[\d.]+/g) ?? []).map(Number);
+      const xs = nums.filter((_, i) => !(i % 2)), ys = nums.filter((_, i) => i % 2);
+      if (xs.length < 2) continue;
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      shapes.push({ c, hit: (px, py) => px >= x0 && px <= x1 && py >= y0 && py <= y1 });
+    }
+  }
+  const seen = new Map<string, number>(), grid: string[] = [];
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+    const x = vx + ((i + 0.5) * vw) / 16, y = vy + ((j + 0.5) * vh) / 16;
+    let c: string | undefined;
+    for (const sh of shapes) if (sh.hit(x, y)) c = sh.c;
+    grid.push(c ?? 'transparent');
+    if (c) seen.set(c, (seen.get(c) ?? 0) + 1);
+  }
+  const main = [...seen].sort((x, y) => y[1] - x[1])[0]?.[0];
+  return main ? { color: main, grid } : undefined;
 }
 
 // ---------------------------------------------------------------- what the screen shows
@@ -124,7 +192,7 @@ export class Seen {
   /** What is seen at a pixel (not text): the top item in 2D, the nearest box along the ray in 3D. */
   at(x: number, y: number): Item | undefined { return seenAt(this.raw, x, y); }
   /** The colour seen at a pixel (the background where nothing is drawn). */
-  colorAt(x: number, y: number): string { return this.at(x, y)?.color ?? this.raw.background; }
+  colorAt(x: number, y: number): string { const it = this.at(x, y); return it ? colorIn(it, x, y) : this.raw.background; }
   /** Things a click would reach: buttons, with the text drawn on or over each when there is one. */
   buttons(): (Item & { label?: string })[] {
     const texts = this.texts();
@@ -426,8 +494,11 @@ export class Player {
       for (const [x, y] of points.slice(1)) { this.wait(seconds / Math.max(1, points.length - 1)); this.move(x, y); }
       return this;
     }
+    const gap = seconds / Math.max(1, points.length - 1);
     this.mouseDown(points[0][0], points[0][1]);
-    for (const [x, y] of points.slice(1)) { this.wait(seconds / Math.max(1, points.length - 1)); this.move(x, y); }
+    for (const [x, y] of points.slice(1)) { this.wait(gap); this.move(x, y); }
+    // A hand lets go a moment after it reaches the last point, not in the same instant.
+    this.wait(Math.max(gap, 1 / this.world.hz));
     const [x1, y1] = points[points.length - 1];
     return this.mouseUp(x1, y1);
   }
@@ -469,7 +540,7 @@ export class Player {
   /** The screen now. */
   screen(): Seen {
     if (!this.seen) {
-      const s = screenOf(this.world, this.bounds, this.view, this.heardFrom);
+      const s = screenOf(this.world, this.bounds, this.view, this.heardFrom, this.game.look);
       if (!this.awake || this.muted) s.heard = [];
       this.seen = new Seen(s);
     }
@@ -663,7 +734,7 @@ export class Checks {
 }
 
 export interface RowResult { n: number; v: Verdict['v']; why: string; ms: number; evidence?: Evidence }
-export interface ProveResult { game: string; checks: string; ms: number; view: View; page: Page; rows: RowResult[]; error?: string; errors: string[] }
+export interface ProveResult { game: string; checks: string; ms: number; view: View; page: Page; printed?: number; rows: RowResult[]; error?: string; errors: string[] }
 
 /**
  * What in a check module's text reaches past the keys and the screen: the world, the game's files,
@@ -681,6 +752,19 @@ export function reachesPast(source: string): string[] {
 
 /** Run a check module against a game folder. */
 export async function prove(dir: string, checksFile: string, o: { view?: View; only?: number[]; page?: Page } = {}): Promise<ProveResult> {
+  // What a game's scripts print goes to the page's console, not to a person's screen: kept out of
+  // the verdicts' output (and --json), and counted.
+  const was = { log: console.log, info: console.info, debug: console.debug, warn: console.warn };
+  let printed = 0;
+  console.log = console.info = console.debug = console.warn = () => { printed++; };
+  try {
+    const r = await proveQuiet(dir, checksFile, o);
+    if (printed) r.printed = printed;
+    return r;
+  } finally { Object.assign(console, was); }
+}
+
+async function proveQuiet(dir: string, checksFile: string, o: { view?: View; only?: number[]; page?: Page }): Promise<ProveResult> {
   const t0 = performance.now(), view = o.view ?? { width: 960, height: 540 }, page = o.page ?? 'v2';
   const out: ProveResult = { game: resolve(dir), checks: resolve(checksFile), ms: 0, view, page, rows: [], errors: [] };
   let game: Game;
@@ -766,4 +850,5 @@ export async function proveCommand(args: string[]): Promise<{ text: string; code
 }
 
 export type { Item, Screen, View };
+export { colorIn };
 void parseInput;

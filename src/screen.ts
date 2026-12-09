@@ -34,6 +34,10 @@ export interface Item {
   text?: string;
   /** A click inside it is input (the player sends a tap). */
   button?: boolean;
+  /** For an image: which picture it is (opaque: the same picture, the same number). Its colour is the picture's own (see ImageLook). */
+  picture?: number;
+  /** For an image: its colours on a 16 x 16 grid, row by row from the top left (what colorAt reads inside it). */
+  grid?: string[];
   /** On the screen's own layer (pinned), over the world. */
   pinned?: boolean;
   /** 3D: distance from the eye to the item's middle. */
@@ -100,7 +104,11 @@ export function toneOf(name: string): number {
  * start (boundsOf on the starting world). `heardFrom`: index into world.events of the first
  * event of this tick's step.
  */
-export function screenOf(world: World, bounds: Bounds, view: View = { width: 960, height: 600 }, heardFrom = world.events.length): Screen {
+/** What a picture looks like from afar: its main colour (an SVG's widest fill, a PNG's mean), or undefined when it cannot be read. */
+export type ImageLook = (path: string) => { color: string; grid?: string[] } | undefined;
+const pictureOf = (path: string): number => { let h = 0x811c9dc5; for (let i = 0; i < path.length; i++) h = Math.imul(h ^ path.charCodeAt(i), 0x01000193); return h >>> 0; };
+
+export function screenOf(world: World, bounds: Bounds, view: View = { width: 960, height: 600 }, heardFrom = world.events.length, look?: ImageLook): Screen {
   const cw = view.width, ch = view.height, items: Item[] = [];
   const eyeId = world.query('eye', 'pos')[0], use3 = eyeId !== undefined;
   const hud = use3 && world.query('pin').length > 0;
@@ -138,7 +146,8 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
           const how = paint.get(row[c]);
           if (row[c] === '.' && !how) continue;
           const x = u(p.x) * scale + ox + c * size, y = u(p.y) * scale + oy + r * size;
-          items.push({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x, y, w: size, h: size, color: css(how?.[0] || ((t.solid as string).includes(row[c]) ? '#3a404b' : '#59616e')), order: items.length });
+          const pic = how?.[1] ? look?.(how[1]) : undefined;
+          items.push({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x, y, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(how?.[0] || ((t.solid as string).includes(row[c]) ? '#3a404b' : '#59616e')), order: items.length, ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
         }
       });
       m++;
@@ -160,7 +169,10 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     const turn = r && r.axis === 'z' ? u(r.angle) : 0;
     const pts = String(world.get(id, 'poly')?.pts).split(',').map(Number), n = pts.length;
     const kind: Kind = sp?.image ? 'image' : world.has(id, 'round') ? 'round' : n > 5 && !(n % 2) && !pts.some(isNaN) ? 'poly' : 'box';
-    const it: Item = { id, kind, x, y, w, h, color: css(fill), order: items.length };
+    const pic = sp?.image ? look?.(sp.image as string) : undefined;
+    const it: Item = { id, kind, x, y, w, h, color: pic?.color ?? css(fill), order: items.length };
+    if (pic?.grid) it.grid = pic.grid;
+    if (sp?.image) it.picture = pictureOf(sp.image as string);
     if (button) it.button = true;
     if (world.has(id, 'pin')) it.pinned = true;
     if (turn) it.turn = turn;
@@ -312,6 +324,13 @@ function mul4(a: number[], b: number[]): Float64Array {
     out[c * 4 + r] = s;
   }
   return out;
+}
+
+/** The colour of an item at a pixel inside it: an image's grid there, else its one colour. */
+export function colorIn(it: Item, x: number, y: number): string {
+  if (!it.grid || it.turn) return it.color;
+  const i = Math.min(15, Math.max(0, Math.floor(((x - it.x) / it.w) * 16))), j = Math.min(15, Math.max(0, Math.floor(((y - it.y) / it.h) * 16)));
+  return it.grid[j * 16 + i] ?? it.color;
 }
 
 /** What is seen at a pixel: the item on top there (2D), or the nearest box a ray through it hits (3D). Text does not count. */
