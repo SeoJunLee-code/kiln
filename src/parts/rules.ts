@@ -373,7 +373,7 @@ export function compileRules(lines: GameLine[], hz = 60, parts: RuleParts = {}):
     }
     if ((m = /^recycle\s+((?:#\S+\s+)+)behind\s+(\S+)\s+by\s+(.+)$/.exec(s))) {
       const cx = c(line), by = expr(m[3], cx).code, who = entId(m[2], cx), tags = m[1].trim().split(/\s+/);
-      pre.push(`if (V.mode === PLAY) { const cx = w.get(${who}, 'pos').x; for (const q of [${tags.map((t) => `...w.match('${t}')`).join(', ')}]) { const p = w.get(q, 'pos'), b = w.get(q, 'box'); if (p.x + (b ? b.w : 0) < cx - ${fx(30)}) { const h = w.get(q, 'home'); p.x += ${by}; h.x += ${by}; unhide(w, q); } } }`);
+      pre.push(`if (V.mode === PLAY) { const cx = w.get(${who}, 'pos').x; for (const q of [${tags.map((t) => `...w.match('${t}')`).join(', ')}]) { const p = w.get(q, 'pos'), b = w.get(q, 'box'); if (p.x + (b ? b.w : 0) < cx - ${fx(30)}) { p.x += ${by}; unhide(w, q); } } }`);
       continue;
     }
     if ((m = /^color\s+(\S+)\s+(.+?)\s+((?:#?[\w]+\s*){2,})$/.exec(s))) {
@@ -396,12 +396,20 @@ export function compileRules(lines: GameLine[], hz = 60, parts: RuleParts = {}):
       for (const it of items) {
         const cx = c(line), cond = it[2] ? cnd(`if ${it[2]}`, cx) : 'true';
         const n = m[1] === 'title' ? ++titles : m[1] === 'over' ? ++overs : ++pauses;
-        labels.push({ name: `${m[1]}${n}`, pin: `center 0 ${((n - 1) * 1.2 - 2).toFixed(1)}`, code: `(V.mode === ${mode} && ${cond}) ? ${text(it[1], cx)} : '_'` });
+        labels.push({ name: `${m[1]}${n}`, pin: `@${m[1]} ${n}`, code: `(V.mode === ${mode} && ${cond}) ? ${text(it[1], cx)} : '_'` });
         screens.push({ mode: m[1], label: `${m[1]}${n}`, text: it[1], plain: !it[2] });
       }
       continue;
     }
     throw new RuleError(line, `cannot read the game line '${s}' (see guide find)`);
+  }
+  // the lines of a screen sit in a block centred on the screen, closer together when there are many
+  const counts: Record<string, number> = { title: titles, over: overs, paused: pauses };
+  for (const l of labels) {
+    const q = /^@(\w+) (\d+)$/.exec(l.pin);
+    if (!q) continue;
+    const count = counts[q[1]], gap = Math.min(1.2, 9 / Math.max(1, count));
+    l.pin = `center 0 ${(((+q[2] - 1) - (count - 1) / 2) * gap).toFixed(2)}`;
   }
   for (const v of inits.values()) if (!/^-?\d+(\.\d+)?$/.test(v)) throw new RuleError(lines[0]?.line ?? 0, `a var starts at a number: '${v}'`);
   // over and paused screens repeat the order of the title's lines
@@ -450,7 +458,7 @@ ${boards.size ? boardCode(ONE) : ''}
     return now && !was;
   };
   const hide = (w, e) => { const h = w.get(e, 'home'); if (!h || h.hid) return; h.hid = 1; const p = w.get(e, 'pos'); p.y -= ${fx(10000)}; };
-  const unhide = (w, e) => { const h = w.get(e, 'home'); if (!h || !h.hid) return; h.hid = 0; const p = w.get(e, 'pos'); p.y += ${fx(10000)}; };
+  const unhide = (w, e) => { const h = w.get(e, 'home'); if (!h || !h.hid) return; h.hid = 0; const p = w.get(e, 'pos'); if (p.y < ${fx(-5000)}) p.y += ${fx(10000)}; };
   const hold = (w) => { for (const e of w.query('pos', 'home')) { const p = w.get(e, 'pos'), h = w.get(e, 'home'), v = w.get(e, 'vel'); h.hx = p.x; h.hy = p.y; h.hz = p.z; if (v) { h.hvx = v.x; h.hvy = v.y; h.hvz = v.z; } } };
   const toOver = (w, V) => {
     if (V.mode !== PLAY) return;
@@ -494,6 +502,8 @@ ${post.map((l) => '    ' + l).join('\n')}
       const p = w.get(e, 'pos'), h = w.get(e, 'home'), v = w.get(e, 'vel');
       p.x = h.hx; p.y = h.hy; p.z = h.hz; if (v) { v.x = h.hvx; v.y = h.hvy; v.z = h.hvz; }
     }
+    // what is hidden stays away even when a rule puts it somewhere (a ring that follows the hero)
+    for (const e of w.query('home')) { const h = w.get(e, 'home'); if (h.hid) { const p = w.get(e, 'pos'); if (p.y > ${fx(-5000)}) p.y -= ${fx(10000)}; } }
 ${labels.map((l) => `    w.get(id(w, '${l.name}'), 'label').text = ${l.code};`).join('\n')}
 ${texts.map((l) => `    w.get(id(w, '${l.name}'), 'label').text = ${l.code};`).join('\n')}
 ${buttons.map((b) => `    { const e = id(w, '${b.name}'), lit = ${b.lit}, over = on(w, e); w.get(e, 'label').text = ${b.code}; w.get(e, 'sprite').color = lit ? (over ? '#e0a845' : '#b9832c') : over ? '#56688c' : '#2f3a4f'; }`).join('\n')}
