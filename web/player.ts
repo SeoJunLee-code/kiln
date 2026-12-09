@@ -114,11 +114,16 @@ try {
   let sceneText = await sceneRes.text();
   const replay: string | null = cfg.input ? await (await fetch('input')).text() : null;
   // A reload (`play`) imports them again from another base.
+  let mouse = false;
   const scripts = async (text: string, base: URL): Promise<Mods> => {
     const mods: Mods = { pre: [], post: [] };
+    mouse = false;
     for (const m of text.matchAll(/^use\s+(\S+)\s*$/gm)) {
       // A built folder holds scripts as .js.
-      const why = useScript(await import(new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href), mods);
+      const url = new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href;
+      // The pointer and the mouse button are input only for a game whose scripts read them.
+      mouse ||= /\bpointer\b|['"`]mouse['"`]/.test(await (await fetch(url)).text());
+      const why = useScript(await import(url), mods);
       if (why) throw new Error(`E K134 script '${m[1]}': ${why}`);
     }
     return mods;
@@ -569,7 +574,7 @@ try {
   // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
   // recorded as `TICK pointer X Y` at most once a tick, and replayed.
   const point = (e: PointerEvent): void => {
-    if (replay !== null || !canvas3.hidden || scale <= 0) return;
+    if (!mouse || replay !== null || !canvas3.hidden || scale <= 0) return;
     const x = Math.round(((e.offsetX - ox) / scale) * ONE), y = Math.round(((e.offsetY - oy) / scale) * ONE);
     const now = script.get(world.tick)?.find((s) => s[0][0] === '@');
     if (now ? now[0] === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
@@ -586,8 +591,8 @@ try {
     script.set(t, list);
   };
   canvas.addEventListener('pointermove', point);
-  canvas.addEventListener('pointerdown', (e) => { wake(); point(e); press('mouse', true); });
-  addEventListener('pointerup', () => press('mouse', false));
+  canvas.addEventListener('pointerdown', (e) => { wake(); if (mouse) { point(e); press('mouse', true); } });
+  addEventListener('pointerup', () => void (mouse && press('mouse', false)));
   // A click or tap on a button's box, as drawn, is input like a key: recorded and replayed.
   canvas.addEventListener('pointerdown', (e) => {
     for (const id of world.query('button', 'box')) {

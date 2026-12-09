@@ -293,6 +293,12 @@ test('preflight: methods, components and fields that do not exist are found befo
     "E K126 7 'w.emitt' is not part of the world",
     "E K129 8 w.add of 'vel' leaves out y, z",
   ]);
+  // Fields named as the guide's idiom does, ['on', 'n'].map(...), are fields (2026-12-09: they read as none,
+  // and every use was an error: 8 of 23 calls of one build failed on it).
+  const mapped = "export default (k) => {\n  k.component('lamp', 'a lamp', ['on', 'n'].map((name) => ({ name, type: 'int', def: 0 })));\n  k.system((w) => { for (const id of w.query('lamp')) { w.get(id, 'lamp').on = 1; w.get(id, 'lamp').of = 1; } });\n};";
+  assert.deepEqual(preflight([{ file: 'm.ts', text: mapped }]).map((f) => `${f.code} ${f.msg}`), ["K128 'lamp' has no field 'of'"]);
+  // A list it cannot read (a variable) is not checked.
+  assert.deepEqual(preflight([{ file: 'v.ts', text: "const F = [{ name: 'on' }];\nexport default (k) => { k.component('lamp', 'x', [...F]); k.system((w) => { w.get(1, 'lamp').on = 1; }); };" }]), []);
   // A name that is also a loop variable may not be the world there: unsure, so a warning.
   const loop = "export default (k) => { k.system((w) => { for (const w of [1]) w.foo; }); };";
   assert.deepEqual(preflight([{ file: 'l.ts', text: loop }]).map((f) => f.error), [false]);

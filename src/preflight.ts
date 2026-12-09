@@ -75,8 +75,12 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
   for (const [name, def] of registry) defined.set(name, def.fields);
   let dynamic = false;
   for (const s of scripts) {
-    for (const m of s.text.matchAll(/\.component\(\s*(['"])([\w-]+)\1\s*,\s*(['"`])(?:(?!\3)[^\\]|\\.)*\3\s*(?:,\s*(\[[^\]]*\]))?/g)) {
-      const fields = [...(m[4] ?? '').matchAll(/name:\s*['"](\w+)['"]/g)].map((f) => ({ name: f[1], type: 'int' as const }));
+    for (const m of s.text.matchAll(/\.component\(\s*(['"])([\w-]+)\1\s*,\s*(['"`])(?:(?!\3)[^\\]|\\.)*\3\s*(?:,\s*(\[[^\]]*\])(\s*\.\s*map\b)?)?/g)) {
+      // Fields as objects ({ name: 'lit', ... }), or names mapped to them (['lit', 'idx'].map(...), the guide's idiom).
+      const names = m[5] ? [...(m[4] ?? '').matchAll(/['"](\w+)['"]/g)] : [...(m[4] ?? '').matchAll(/name:\s*['"](\w+)['"]/g)];
+      const fields = names.map((f) => ({ name: f[1], type: 'int' as const }));
+      // A field list written some other way (a variable, a spread) is not read: its fields are not checked.
+      if (m[4] !== undefined && !fields.length && /\w/.test(m[4].slice(1, -1))) { dynamic = true; continue; }
       defined.set(m[2], fields);
     }
     if (/\.component\(\s*[^'"\s]/.test(s.text)) dynamic = true;
