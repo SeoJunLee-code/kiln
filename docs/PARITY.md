@@ -2,8 +2,9 @@
 
 Where Kiln stands against Godot 4 and Unity 6, feature by feature (Unreal Engine 5
 is shown in some tables for reference; since 2026-12-02 it is the bar for no row).
-This file is the roadmap: work means moving a row to the right. The order the rows
-are taken in is [`ROADMAP.md`](../ROADMAP.md).
+Since the 2026-12-09 charter ([`docs/CHARTER-2026-12-09.ko.md`](CHARTER-2026-12-09.ko.md)) this file
+guards against regressions and records what is supported. Feature parity is not the
+definition of done and moving rows is not the measure of progress.
 
 ## The rule
 
