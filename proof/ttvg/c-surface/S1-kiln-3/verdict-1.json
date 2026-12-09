@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "o1 shot-000000.png: 'THRUST RUNNER', 'Best 0m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "o1 shot-001500.png: bars have moved left, player resting on floor, 'Distance 16m Coins 0'; o1 shot-003500.png the player is still on the floor at 81m, alive until it hits the bar."
+    },
+    "3": {
+      "v": "pass",
+      "why": "o2: Space held from 1000ms, player rises 70px in 300ms then 71px in the next 200ms (speeding up); after release it peaks and falls (shot-002200.png). o12 shot-001400.png/006500.png: Space held, player rests at ceiling with run still going."
+    },
+    "4": {
+      "v": "pass",
+      "why": "o1 shot-003500.png shows floor bar, ceiling bar, floating bar and coins; o15 shot-005500.png vs shot-006500.png: a floating bar moved from y199-279 to y267-347 while the others stayed put, so it moves up and down."
+    },
+    "5": {
+      "v": "pass",
+      "why": "o4 shot-003000.png: player at ceiling next to coin at y110, 'Coins 0'; o4 shot-006900.png: that coin is gone and HUD reads 'Coins 1'."
+    },
+    "6": {
+      "v": "pass",
+      "why": "o1 shot-003500.png and shot-013900.png: player against floor bar, scene frozen, panel 'Run over', 'Distance 81m Coins 0', 'Best 81m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "o12: run 1 ended at 111m with New best (shot-009500.png); after Enter shot-010150.png shows 'Distance 9m Coins 0' (new run); shot-013500.png ends at 81m with 'Best 111m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "o12 shot-013500.png and shot-017500.png: two touch-nothing runs both end at 81m against the same first floor bar; o1 and o14 also ended at 81m the same way."
+    },
+    "9": {
+      "v": "pass",
+      "why": "o12: P at 1500ms; shot-004000.png and shot-006500.png both show 'Paused', 'Distance 43m', same positions; after P at 6600 shot-007000.png shows 58m with objects moved on."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "In 11 flying attempts (plays 3,4,10,11,13-19) my best was 201m (o15/o16), so I never saw 500m, a colour change or the speed-up; identical plans gave different results, so I could not build up a route."
+    },
+    "11": {
+      "v": "unsure",
+      "why": "I saw a moving obstacle (o15 shot-005500/006500) but never managed to touch one, so I did not see a run end on it."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across more than five runs (o1, o4, o12, o13, o15, o16) every obstacle column seen, up to 201m, left a gap of at least 60px for a 32px player; none blocked the way."
+    }
+  },
+  "plays": 19
+}

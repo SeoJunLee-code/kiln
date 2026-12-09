@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'Thrust Runner', 'Best 0 m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500-003500: after Enter the player falls and rests on the floor, bars and coins scroll in from the right, Distance counts 3 then 15 m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 001400-002400: holding Space the player rises faster and faster (moves 58 px, then 173 px per 0.4 s) and rests at the ceiling unharmed; after release, shots 002600-003200 show it falling."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 5: floor bars and ceiling bars (shot-004800), a floating bar at a fixed height (shot-006600), and one bar that moves from y~211 (shot-005200) to y~331 (shot-007800); yellow coins in all of them."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 6: in shot-004900 a coin is just right of the player and the count reads Coins 0; in shot-005100 the coin is gone and the count reads Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-005000/007000/018000: after hitting a floor bar the panel shows Run over, Distance 25 m Coins 0, Best 25 m, New best; the scene stays frozen (one shift of about 4 px right after, then none)."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 5: run 1 ended at 46 m with New best; after Enter, shot-014800 shows 3 m and Coins 0; shot-020900 shows Distance 25 m, Best 46 m, no New best."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 1: two runs with no input both end at Distance 25 m against the same floor bar, with the same obstacle and coin layout (shot-007000 vs shot-026000)."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 2: P at 3.3 s; shot-003400 and shot-008400 are identical with 'Paused' and 17 m; after P again, shot-009300 shows the same scene moving on (20 m)."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Planned inputs can't react to the screen; across 6 plays (4 runs where I really tried) the best was 46 m, so I never saw 500 m or 1000 m, the colour change, or the speed-up. That is not ten real tries."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 5 shot-007800: the player touched the moving bar (seen moving between shots 005200 and 006600) and the panel showed Run over, Distance 46 m Coins 0, Best 46 m, New best."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across play 1 (2 runs) and plays 3, 4, 5 and 6, every wall was a single bar or the moving bar, leaving gaps of 120 px or more against a 38 px player; I saw no wall without a gap."
+    }
+  },
+  "plays": 6
+}
