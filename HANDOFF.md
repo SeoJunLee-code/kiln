@@ -12,15 +12,14 @@
 
 (비어 있음)
 
-## 2026-12-09 클라우드 세션 요약(Opus): nav 첫 수준을 탐색 없이, 색인 셀 격자 (넘겨받은 세션)
+## 2026-12-09 로컬 세션 요약(Opus): 진단에 수정안, schema 골라 받기, 글자 먼저 (FormFrame 아이디어)
 
-- **PR #128(병합)**: nav `dive`. 첫 수준(통과 비용이 시작의 추정과 같음)에서 A*는 "그 수준의 이웃 중 남은 추정이 가장 작은 것, 같으면 방향 번호가 낮은 것"을 따라 내려가는 순서로 노드를 꺼낸다(일관 휴리스틱이라 먼저 본 칸이 그 이웃을 찾았을 수 없음). 막히지 않고 목표나 한도에 닿으면 그 첫 걸음을 쓰고, 막히면 A*를 돌린다. 장면에서 탐색의 2/3. steer는 열 ask로 읽고 대상은 한 틱에 한 번. 무작위 땅 6만 건에서 옛 탐색과 같았다. ab 8천 p50 ×0.47, 2천 ×0.54, 해시 같음. nav 게임 +1,043바이트.
-- **PR #129(병합)**: 상자 64개를 넘는 색인은 셀 목록을 직사각형 배열에도 둔다(`crowd`). floor3d ×0.75~0.83, sweep ×0.88, swarm ×0.86~0.89, round ×0.92, 해시 같음. crowd 게임 +961, 다른 게임 0.
-- **같은 날 PR #115(병합, 다른 세션: 야망·북극성, W0~W2·LOD·Jolt 실험)**: 그 요약 절은 `docs/history/HANDOFF-2026-12.md` 맨 앞으로 옮겼다. 사용자가 정할 것: 세 후보(열/청크 저장, 엔진 LOD, Jolt)의 다음 단계, C1 시작, H1~H3.
-- **잰 것(넣지 않음)**: gather 결과를 넓힌 영역으로 기억(lifts ×1.16 느림: gather 한 번은 싸다), nav 노드의 표 자리·곧은 이웃 자리 재사용(×1.00), 부모가 본 이웃 건너뛰기(삼각부등식, 10.0→11.5ms 느림).
-- **확인하지 않은 것**: 브라우저 JIT, 한가한 기계, `SCALING.md` 다시 만들기.
-- **남은 것(사용자)**: 기준 PC 패스 시간(`bench/PROTOCOL.md`), `taa` 잔상. **정할 것**: KTX2/Basis 트랜스코더(borrow 43).
-- **남은 것(Opus, 다음 세션)**: 8천 ms/틱 대략 nav 8, lifts 2.4, trig3d 2.0, floor3d 1.7, round 1.7, sweep 1.5, swarm 1.3. nav의 1/3은 하강이 막혀 A* 전체(같은 결과로 되돌아감을 재현하는 길은 A* 자체). lifts는 몸 하나에 약 290ns, gather는 그 1/3 미만: 이동자당 고정 비용(`moveAll`)을 프로파일. fall(충돌 없음)도 몸당 130ns.
+- **PR #131(병합)**: `check`(test·run·apply의 검사도)가 오타 진단에 `fix {"edits":[...]}` 줄을 낸다. `apply`가 받는 edits 그대로이고, 후보가 하나뿐일 때만(거리 1, 5글자 이상은 2, 동점 없음). 엔진은 파일을 고치지 않는다. 시험 `tests/fixes.test.ts`(오타 장면 → fix → apply → check 통과).
+- **PR #133(병합)**: `schema COMP`, `schema vel,box`, `schema sky --fields bloom,fog`(MCP는 `focus`). 시험 `tests/schemapick.test.ts`. 가이드 6,147자, MCP 도구 정의 3,840자 그대로 상한 안.
+- **PR #135**: 코어 가이드와 `kiln new`의 AGENTS.md에 "look 그림 전에 check·test·solve 글자로 고친다", "fix 줄은 apply에 그대로". 가이드 6,142자(상한 6,150, 다른 줄을 다듬음). 시험 `tests/textfirst.test.ts`.
+- **확인만 함**: 종료 코드는 이미 구분됨(통과 0, expect 불일치 1, 명령 오류 2와 `E CODE file:line msg (hint)`).
+- **알게 된 것**: 이 저장소는 서명 커밋만 받는다. 로컬 세션은 GraphQL `createCommitOnBranch`로 올리면 GitHub가 서명한다. 메인 체크아웃(`kiln/`)이 낡아(ecbc66f) 그쪽 `model-routes.json`이 `src/scene.ts`를 Fable 몫으로 보고 훅이 막고 메인 HANDOFF에 줄을 넣는다(지웠음). `scripts/sessioncost.ts --handoff`는 Windows 워크트리 경로에서 ENOENT.
+- **남은 것**: lint 경고(K311 등)는 줄 번호가 0이라 fix 없음. expect 오타는 장면 오류가 고쳐진 다음 차례에 나온다(원래 동작).
 
 ## 다음 일
 
