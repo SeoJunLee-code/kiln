@@ -1,0 +1,125 @@
+# Thrust runner: Space thrusts up, P pauses (b key), Enter starts.
+world hz=60 gravity=0,0
+use ./runner.ts
+
+entity bg
+  pos 0 0
+  box 20 10
+  camera 20 10
+  sprite color=navy
+
+entity game
+  game
+
+entity hero
+  pos 3 5
+  box 0.6 0.8
+  sprite color=gold glyph=@
+
+prefab bar
+  box 1 3
+  ob
+  tag bar
+  sprite color=orange glyph=#
+
+prefab sweep
+  box 0.8 2
+  ob
+  tag sweep
+  sprite color=red glyph=S
+
+prefab coin
+  box 0.5 0.5
+  ob
+  tag coin
+  sprite color=yellow glyph=o
+
+entity bar1
+  like bar
+  pos -10 0
+entity bar2
+  like bar
+  pos -10 0
+entity bar3
+  like bar
+  pos -10 0
+entity bar4
+  like bar
+  pos -10 0
+entity bar5
+  like bar
+  pos -10 0
+entity bar6
+  like bar
+  pos -10 0
+entity sweep1
+  like sweep
+  pos -10 0
+entity sweep2
+  like sweep
+  pos -10 0
+entity sweep3
+  like sweep
+  pos -10 0
+entity sweep4
+  like sweep
+  pos -10 0
+entity coin1
+  like coin
+  pos -10 0
+entity coin2
+  like coin
+  pos -10 0
+entity coin3
+  like coin
+  pos -10 0
+entity coin4
+  like coin
+  pos -10 0
+entity coin5
+  like coin
+  pos -10 0
+entity coin6
+  like coin
+  pos -10 0
+
+entity hud_dist
+  pin top-left 0.5 0.3
+  label _
+entity hud_coins
+  pin top-right -0.5 0.3
+  label _
+entity hud_pause
+  pin center 0 -2
+  label _ gold
+
+entity t_name
+  pin center 0 -2.5
+  label Thrust_Runner gold
+entity t_best
+  pin center 0 -0.5
+  label Best_0m
+entity t_hint
+  pin center 0 1.5
+  label Press_Enter
+
+entity o_title
+  pin center 0 -3
+  label _ red
+entity o_dist
+  pin center 0 -1.5
+  label _
+entity o_coins
+  pin center 0 -0.5
+  label _
+entity o_best
+  pin center 0 0.5
+  label _
+entity o_new
+  pin center 0 1.5
+  label _ gold
+entity o_hint
+  pin center 0 3
+  label _
+
+expect at 1 game.game.mode == 0
