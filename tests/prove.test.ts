@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Game, KEYS, Player, colorDistance, prove, reachesPast, replay } from '../src/prove.ts';
+import { Game, KEYS_V2, NAMED, Player, colorDistance, prove, reachesPast, replay } from '../src/prove.ts';
 import { run } from '../src/run.ts';
 import { at, screenOf, boundsOf, toneOf } from '../src/screen.ts';
 import { parseScene } from '../src/scene.ts';
@@ -91,14 +91,16 @@ function folder(files: Record<string, string>): string {
   return dir;
 }
 
-test('prove: the key table is the player page\'s', () => {
+test('prove: the key tables are the player page\'s, and the page takes no key for itself', () => {
   const src = readFileSync(fileURLToPath(new URL('../web/player.ts', import.meta.url)), 'utf8');
-  const body = /const KEYS: Record<string, string> = \{([^}]*)\}/.exec(src)![1];
-  const page = Object.fromEntries([...body.matchAll(/(?:'([^']+)'|(\w+)):\s*'(\w+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
-  assert.deepEqual(page, KEYS);
-  // The page's own keys, taken before the table: r restarts, p pauses, m mutes.
-  assert.match(src, /e\.key === 'r' \|\| e\.key === 'R'\) return void \(net \|\| reset\(\)\)/);
-  assert.match(src, /e\.key === 'p' \|\| e\.key === 'P'\) return void \(paused = !paused\)/);
+  const table = (name: string): Record<string, string> => {
+    const body = new RegExp(`const ${name}: Record<string, string> = \\{([^}]*)\\}`).exec(src)![1];
+    return Object.fromEntries([...body.matchAll(/(?:'([^']+)'|(\w+)):\s*'(\w+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
+  };
+  assert.deepEqual(table('KEYS'), KEYS_V2);
+  assert.deepEqual(table('NAMED'), NAMED);
+  assert.match(src, /named = \(key: string\): string \| undefined => NAMED\[key\] \?\? \(\/\^\[c-zC-Z0-9\]\$\/\.test\(key\)/);
+  assert.doesNotMatch(src, /e\.key === 'p'/);
 });
 
 test('prove: a click reaches a button, a scene opens 0.6 s after it is asked for, and each stretch replays with run', async () => {
@@ -124,9 +126,9 @@ test('prove: a click reaches a button, a scene opens 0.6 s after it is asked for
   assert.ok(again.ok, again.lines.join('\n'));
 });
 
-test('prove: P pauses the page (the game is not told), R starts the scene again, keys off the table send nothing', async () => {
+test('prove, page v1 (before #146): P pauses the page (the game is not told), R starts the scene again, keys off the table send nothing', async () => {
   const g = await Game.open(folder({ 'level.kiln': LEVEL }));
-  const p = Player.open(g);
+  const p = Player.open(g, undefined, 'v1');
   p.wait(0.5);
   const t = p.world.tick;
   p.tap('p');
@@ -207,4 +209,38 @@ test('prove: a check that reaches past the keys and the screen is not run', asyn
   const r = await prove(dir, join(dir, 'peek.ts'));
   assert.match(r.error!, /reach past/);
   assert.equal(r.rows.length, 0);
+});
+
+const POINTER = `export default (k) => { k.component('seen', 'where the pointer was', [{ name: 'x', type: 'fx', default: 0 }, { name: 'down', type: 'int', default: 0 }]);
+  k.system((w) => { for (const id of w.query('seen')) { const s = w.get(id, 'seen'); if (w.pointer) s.x = w.pointer.x; if (w.on('mouse')) s.down++; } }); };
+`;
+
+test('prove, page v2 (since #146): every key reaches the game by name, a quick tap is seen, the pointer and the button reach a game that reads them', async () => {
+  const g = await Game.open(folder({ 'level.kiln': LEVEL }));
+  const p = Player.open(g);
+  p.wait(0.2).keyDown('p').keyUp('p');
+  p.tap('Escape').tap(' ').tap('n');
+  p.wait(0.2);
+  const input = p.evidence().segments.at(-1)!.input;
+  assert.match(input, /^12 p down\n13 p up\n/, 'down and up in one tick: up at the next');
+  assert.match(input, /escape down/);
+  assert.match(input, /a down\n\d+ space down/);
+  assert.match(input, /n down/);
+  assert.ok(p.world.tick > 20, 'P did not pause the page');
+  // A game whose script reads the pointer gets it, in world units, and the button as `mouse`.
+  const dir = folder({ 'board.kiln': BOARD.replace('world hz=60', 'world hz=60\nuse ./seen.ts') + 'entity eye\n  seen 0 0\n', 'seen.ts': POINTER });
+  const q = Player.open(await Game.open(dir));
+  const b = q.screen().lattice()!;
+  q.wait(0.1).move(...b.middle(2, 1)).wait(0.1);
+  q.drag([b.middle(0, 0), b.middle(3, 2)], 0.3).wait(0.1);
+  const ev = q.evidence(), text = ev.segments.at(-1)!.input;
+  assert.match(text, /pointer 2\.\d+ 1\.\d+/);
+  assert.match(text, /mouse down[\s\S]*mouse up/);
+  assert.match(text, /cell\d* tap/);
+  const again = await replay(ev, dir);
+  assert.ok(again.ok, again.lines.join('\n'));
+  // A game that does not read it gets neither.
+  const r = Player.open(await Game.open(folder({ 'board.kiln': BOARD })));
+  r.move(100, 100).drag([[50, 50], [80, 80]]);
+  assert.doesNotMatch(r.evidence().segments.at(-1)!.input, /pointer|mouse/);
 });

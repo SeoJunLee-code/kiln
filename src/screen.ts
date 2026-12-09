@@ -59,6 +59,8 @@ export interface Screen {
   camera?: { eye: number[]; vp: Float64Array };
   /** 3D: the boxes, for rays. */
   solids?: Box3[];
+  /** 2D: the pixels of one world unit and where the world's origin is (the page reads the pointer with these). */
+  layout?: { scale: number; ox: number; oy: number };
   /** 3D: the sky's colour (0..1) and light, and the fog distance, as the renderer is given them. */
   sky?: number[];
   fog?: number;
@@ -127,6 +129,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     scale = Math.min(cw / vw, ch / vh);
     ox = (cw - vw * scale) / 2 - vx * scale;
     oy = (ch - vh * scale) / 2 - vy * scale;
+    scr.layout = { scale, ox, oy };
     let m = 0;
     for (const id of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
       const t = world.get(id, 'tiles')!, p = world.get(id, 'pos')!, size = u(t.size) * scale, paint = paintOf(t.paint as string);

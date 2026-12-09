@@ -36,6 +36,20 @@ export const KEYS: Record<string, string> = {
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
   a: 'left', d: 'right', w: 'up', s: 'down', z: 'a', ' ': 'a', x: 'b', Enter: 'enter',
 };
+/**
+ * Which player page the model follows. 'v2' (the default) is the page since #146 (2026-12-09):
+ * every key reaches the game, as its action and by its own name (src/sim.ts KEY_NAMES); the page
+ * takes none (pause, restart and mute are its buttons); the pointer and the mouse button are input
+ * for a game whose scripts read them; a key let go in the tick it went down is let go at the next.
+ * 'v1' is the page before it (2026-12-03 to 12-09), which the pilot games were made and judged with:
+ * only the table above reaches the game, and P, R, M are the page's.
+ */
+export type Page = 'v1' | 'v2';
+export const KEYS_V2: Record<string, string> = { ...KEYS, b: 'b' };
+/** The page's own names for keys that are not letters (web/player.ts NAMED). */
+export const NAMED: Record<string, string> = { ' ': 'space', Escape: 'escape', Tab: 'tab', Shift: 'shift', Backspace: 'backspace', Delete: 'delete', '-': 'minus', '_': 'minus', '+': 'plus', '=': 'plus', ',': 'comma', '.': 'period', '/': 'slash' };
+const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-zC-Z0-9]$/.test(key) ? key.toLowerCase() : undefined);
+
 /** Names a check may use for a key, besides the browser's own (KeyboardEvent.key). */
 const ALIAS: Record<string, string> = { Space: ' ', Spacebar: ' ', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Esc: 'Escape', Return: 'Enter', Minus: '-', Plus: '+' };
 /** After a trigger asks for another scene the page waits this long, then opens it (player.ts). */
@@ -43,7 +57,7 @@ const LEAVE_MS = 600;
 
 // ---------------------------------------------------------------- the game
 
-interface SceneFile { file: string; text: string; mods: Mods }
+interface SceneFile { file: string; text: string; mods: Mods; mouse: boolean }
 /** A game folder, read once. */
 export class Game {
   scenes = new Map<string, SceneFile>();
@@ -66,7 +80,9 @@ export class Game {
     for (const f of files) {
       const text = readFileSync(join(dir, f), 'utf8');
       await loadBackend(physicsOf(text), f);
-      g.scenes.set(f, { file: f, text, mods: await loadMods(text, join(dir, f)) });
+      // The page sends the pointer and the mouse button only to a game whose scripts read them (v2).
+      const mouse = [...text.matchAll(/^use\s+(\S+)\s*$/gm)].some((m) => { try { return /\bpointer\b|['"`]mouse['"`]/.test(readFileSync(join(dir, m[1]), 'utf8')); } catch { return false; } });
+      g.scenes.set(f, { file: f, text, mods: await loadMods(text, join(dir, f)), mouse });
     }
     return g;
   }
@@ -192,10 +208,10 @@ export const colorDistance = (a: string, b: string): number => { const x = rgbOf
 // ---------------------------------------------------------------- the player
 
 /** What a person did, at what time since the program started (ms). The evidence's first half. */
-export type Act = { t: number; e: 'down' | 'up'; key: string } | { t: number; e: 'click' | 'move'; x: number; y: number } | { t: number; e: 'restart' };
+export type Act = { t: number; e: 'down' | 'up'; key: string } | { t: number; e: 'click' | 'move' | 'press' | 'release'; x: number; y: number } | { t: number; e: 'restart' };
 /** One scene's stretch of a play: its input as the engine reads it (`kiln run SCENE --input`), and where it ended. */
 export interface Segment { scene: string; keep?: string; input: string; ticks: number; hash: string }
-export interface Evidence { game: string; start: string; view: View; acts: Act[]; segments: Segment[]; end: { ms: number; tick: number; hash: string; texts: string[] } }
+export interface Evidence { game: string; start: string; view: View; page?: Page; acts: Act[]; segments: Segment[]; end: { ms: number; tick: number; hash: string; texts: string[] } }
 
 /**
  * The game as the player page runs it, without the page. Time goes by in the world's ticks;
@@ -224,11 +240,13 @@ export class Player {
   errors: string[] = [];
   game: Game;
   view: View;
+  page: Page = 'v2';
   private constructor(game: Game, view: View) { this.game = game; this.view = view; }
 
   /** The program as it opens. */
-  static open(game: Game, view: View = { width: 960, height: 540 }): Player {
+  static open(game: Game, view: View = { width: 960, height: 540 }, page: Page = 'v2'): Player {
     const p = new Player(game, view);
+    p.page = page;
     p.reset(game.entry, undefined);
     return p;
   }
@@ -264,7 +282,8 @@ export class Player {
   private press(action: string, down: boolean): void {
     const tap = action[3] === ':';
     if (!tap && this.held.has(action) === down) return;
-    const t = this.world.tick;
+    // v2: let go in the tick it went down, it is let go at the next, so the game sees it.
+    const t = this.page === 'v2' && !tap && !down && this.script.get(this.world.tick)?.some(([a, d]) => a === action && d) ? this.world.tick + 1 : this.world.tick;
     if (tap) this.log.push(`${t} ${action.slice(4)} tap`);
     else {
       if (down) this.held.add(action); else this.held.delete(action);
@@ -308,6 +327,13 @@ export class Player {
     this.down.add(k);
     this.acts.push({ t: this.ms, e: 'down', key: k });
     this.seen = undefined;
+    if (this.page === 'v2') {
+      this.awake = true;
+      const a = KEYS_V2[k.length === 1 ? k.toLowerCase() : k], n = named(k);
+      if (a) this.press(a, true);
+      if (n) this.press(n, true);
+      return this;
+    }
     // The page's own keys come first: R starts the scene again, P pauses the page, M mutes it.
     if (k === 'r' || k === 'R') { const s = this.scene, h = this.handed; this.segments.push(this.close()); this.reset(s, h); return this; }
     if (k === 'p' || k === 'P') { this.paused = !this.paused; return this; }
@@ -321,6 +347,12 @@ export class Player {
     const k = ALIAS[key] ?? key;
     if (!this.down.delete(k)) return this;
     this.acts.push({ t: this.ms, e: 'up', key: k });
+    if (this.page === 'v2') {
+      const a = KEYS_V2[k.length === 1 ? k.toLowerCase() : k], n = named(k);
+      if (a) this.press(a, false);
+      if (n) this.press(n, false);
+      return this;
+    }
     const a = KEYS[k];
     if (a) this.press(a, false);
     return this;
@@ -343,19 +375,75 @@ export class Player {
       if (!t) throw new Unseen(`no text ${x} on the screen to click`);
       px = t.x + t.w / 2; py = t.y + t.h / 2;
     }
-    this.acts.push({ t: this.ms, e: 'click', x: Math.round(px * 10) / 10, y: Math.round(py * 10) / 10 });
-    const s = this.screen().raw;
-    // Over a 3D view with no screen layer the 2D canvas is hidden and takes no clicks.
-    if (s.mode === '3d' && !this.world.query('pin').length) return this;
-    for (const b of s.items) if (b.button && b.kind !== 'text' && contains(b, px, py) && b.id >= 0) { this.awake = true; this.press(`tap:${this.world.names[b.id]}`, true); }
+    const r = (v: number): number => Math.round(v * 10) / 10;
+    if (this.page === 'v2') {
+      // The page: the pointer moves there, the button goes down (the pointer and `mouse`, and a tap
+      // on every button there), and comes up at once.
+      this.acts.push({ t: this.ms, e: 'click', x: r(px), y: r(py) });
+      this.point(px, py);
+      this.pressAt(px, py);
+      if (this.game.scenes.get(this.scene)!.mouse) this.press('mouse', false);
+      return this;
+    }
+    this.acts.push({ t: this.ms, e: 'click', x: r(px), y: r(py) });
+    this.pressAt(px, py);
     return this;
   }
-  /** The pointer moves (nothing in a Kiln game follows the pointer; recorded so a check can say so). */
-  move(x: number, y: number): this { this.acts.push({ t: this.ms, e: 'move', x, y }); return this; }
-  /** Press at the first point and move through the rest: the page sends the press as a click; the moves reach nothing. */
+  /** The button goes down at a pixel: a tap on every button whose box is there (and, v2, `mouse` down). */
+  private pressAt(px: number, py: number): void {
+    const s = this.screen().raw;
+    if (this.page === 'v2') { this.awake = true; if (this.game.scenes.get(this.scene)!.mouse) { this.point(px, py); this.press('mouse', true); } }
+    // Over a 3D view with no screen layer the 2D canvas is hidden and takes no clicks.
+    if (s.mode === '3d' && !this.world.query('pin').length) return;
+    for (const b of s.items) if (b.button && b.kind !== 'text' && contains(b, px, py) && b.id >= 0) { this.awake = true; this.press(`tap:${this.world.names[b.id]}`, true); }
+  }
+  /**
+   * v2: the pointer over the 2D view, in world units, as the page records it (at most one place a
+   * tick, only for a game whose scripts read the pointer, not over a 3D view). The place the game
+   * gets is the one written in the record, so a replay of the record is the same play.
+   */
+  private point(px: number, py: number): void {
+    if (this.page !== 'v2' || !this.game.scenes.get(this.scene)!.mouse) return;
+    const s = this.screen().raw, l = s.layout;
+    if (s.mode === '3d' || !l || l.scale <= 0) return;
+    const x = Math.round(((px - l.ox) / l.scale) * ONE), y = Math.round(((py - l.oy) / l.scale) * ONE);
+    const t = this.world.tick, said = `${t} pointer ${(x / ONE).toFixed(5)} ${(y / ONE).toFixed(5)}`;
+    const at = `@${Math.round(Number((x / ONE).toFixed(5)) * 65536)},${Math.round(Number((y / ONE).toFixed(5)) * 65536)}`;
+    const now = this.script.get(t)?.find((a) => a[0][0] === '@');
+    if (now ? now[0] === at : this.world.pointer && `@${this.world.pointer.x},${this.world.pointer.y}` === at) return;
+    this.log = this.log.filter((l2) => !l2.startsWith(`${t} pointer `));
+    this.log.push(said);
+    const list = (this.script.get(t) ?? []).filter((a) => a[0][0] !== '@');
+    list.push([at, true]);
+    this.script.set(t, list);
+  }
+  /** The pointer moves to a pixel (v1: the page sent no pointer moves; v2: a game whose scripts read the pointer gets it). */
+  move(x: number, y: number): this { this.acts.push({ t: this.ms, e: 'move', x, y }); this.point(x, y); return this; }
+  /** Press at the first point, move through the rest, let go at the last (v1: the page sent the press as a click and nothing else). */
   drag(points: [number, number][], seconds = 0.5): this {
-    this.click(points[0][0], points[0][1]);
+    if (this.page === 'v1') {
+      this.click(points[0][0], points[0][1]);
+      for (const [x, y] of points.slice(1)) { this.wait(seconds / Math.max(1, points.length - 1)); this.move(x, y); }
+      return this;
+    }
+    this.mouseDown(points[0][0], points[0][1]);
     for (const [x, y] of points.slice(1)) { this.wait(seconds / Math.max(1, points.length - 1)); this.move(x, y); }
+    const [x1, y1] = points[points.length - 1];
+    return this.mouseUp(x1, y1);
+  }
+  /** v2: the left button goes down at a pixel and stays down (v1: the same as a click). */
+  mouseDown(x: number, y: number): this {
+    if (this.page === 'v1') return this.click(x, y);
+    this.acts.push({ t: this.ms, e: 'press', x, y });
+    this.point(x, y);
+    this.pressAt(x, y);
+    return this;
+  }
+  /** v2: the left button comes up (v1: nothing). */
+  mouseUp(x: number, y: number): this {
+    if (this.page === 'v1') return this;
+    this.acts.push({ t: this.ms, e: 'release', x, y });
+    if (this.game.scenes.get(this.scene)!.mouse) this.press('mouse', false);
     return this;
   }
   /** Let time go by. */
@@ -434,7 +522,7 @@ export class Player {
   /** The play so far, as evidence anyone can play again. */
   evidence(): Evidence {
     const s = this.screen();
-    return { game: basename(this.game.dir), start: this.game.entry, view: this.view, acts: this.acts.slice(), segments: [...this.segments, this.close()], end: { ms: Math.round(this.ms), tick: this.world.tick, hash: hash(this.world), texts: s.texts().map((t) => t.text!) } };
+    return { game: basename(this.game.dir), start: this.game.entry, view: this.view, page: this.page, acts: this.acts.slice(), segments: [...this.segments, this.close()], end: { ms: this.ms, tick: this.world.tick, hash: hash(this.world), texts: s.texts().map((t) => t.text!) } };
   }
 
   /** A short key for the state, for a search to tell plays apart (state hash, held keys, scene, pause). */
@@ -558,13 +646,14 @@ export class Checks {
   private onceCache = new Map<unknown, Player>();
   game: Game;
   view: View;
-  constructor(game: Game, view: View) { this.game = game; this.view = view; }
+  page: Page;
+  constructor(game: Game, view: View, page: Page = 'v2') { this.game = game; this.view = view; this.page = page; }
   /** A row of the spec's check table: play from a freshly started program, return p.pass / p.fail / p.unknown. */
   row(n: number, fn: RowFn): void { this.rows.push({ n, fn }); }
   /** A row only a person can judge (sound quality, feel): counted apart, not played. */
   human(n: number, why: string): void { this.rows.push({ n, human: why }); }
   /** A fresh program, as it opens. */
-  open(): Player { return Player.open(this.game, this.view); }
+  open(): Player { return Player.open(this.game, this.view, this.page); }
   /** A play made once and shared: each call gives a fork of it (the build runs on the first call). */
   once(build: (p: Player) => Player | void): Player {
     let p = this.onceCache.get(build);
@@ -574,7 +663,7 @@ export class Checks {
 }
 
 export interface RowResult { n: number; v: Verdict['v']; why: string; ms: number; evidence?: Evidence }
-export interface ProveResult { game: string; checks: string; ms: number; view: View; rows: RowResult[]; error?: string; errors: string[] }
+export interface ProveResult { game: string; checks: string; ms: number; view: View; page: Page; rows: RowResult[]; error?: string; errors: string[] }
 
 /**
  * What in a check module's text reaches past the keys and the screen: the world, the game's files,
@@ -591,9 +680,9 @@ export function reachesPast(source: string): string[] {
 }
 
 /** Run a check module against a game folder. */
-export async function prove(dir: string, checksFile: string, o: { view?: View; only?: number[] } = {}): Promise<ProveResult> {
-  const t0 = performance.now(), view = o.view ?? { width: 960, height: 540 };
-  const out: ProveResult = { game: resolve(dir), checks: resolve(checksFile), ms: 0, view, rows: [], errors: [] };
+export async function prove(dir: string, checksFile: string, o: { view?: View; only?: number[]; page?: Page } = {}): Promise<ProveResult> {
+  const t0 = performance.now(), view = o.view ?? { width: 960, height: 540 }, page = o.page ?? 'v2';
+  const out: ProveResult = { game: resolve(dir), checks: resolve(checksFile), ms: 0, view, page, rows: [], errors: [] };
   let game: Game;
   try { game = await Game.open(dir); } catch (e) {
     out.error = `the game does not open: ${(e as Error).message.split('\n')[0]}`;
@@ -603,7 +692,7 @@ export async function prove(dir: string, checksFile: string, o: { view?: View; o
   const past = reachesPast(readFileSync(checksFile, 'utf8'));
   if (past.length) { out.error = `the checks reach past the keys and the screen: ${past.join('; ')}`; out.ms = performance.now() - t0; return out; }
   const mod = await import(pathToFileURL(resolve(checksFile)).href);
-  const c = new Checks(game, view);
+  const c = new Checks(game, view, page);
   (mod.default as (c: Checks) => void)(c);
   for (const r of c.rows.sort((a, b) => a.n - b.n)) {
     if (o.only && !o.only.includes(r.n)) continue;
@@ -628,11 +717,12 @@ export async function prove(dir: string, checksFile: string, o: { view?: View; o
 
 /** Play evidence again and say whether every scene's stretch ends on the same hash. */
 export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; lines: string[] }> {
-  const game = await Game.open(dir, ev.start), p = Player.open(game, ev.view), lines: string[] = [];
+  const game = await Game.open(dir, ev.start), p = Player.open(game, ev.view, ev.page ?? 'v1'), lines: string[] = [];
   for (const a of ev.acts) {
     while (p.ms < a.t - 1e-6) p.frame();
     if (a.e === 'down') p.keyDown(a.key); else if (a.e === 'up') p.keyUp(a.key);
-    else if (a.e === 'click') p.click(a.x, a.y); else if (a.e === 'move') p.move(a.x, a.y); else p.restart();
+    else if (a.e === 'click') p.click(a.x, a.y); else if (a.e === 'move') p.move(a.x, a.y);
+    else if (a.e === 'press') p.mouseDown(a.x, a.y); else if (a.e === 'release') p.mouseUp(a.x, a.y); else p.restart();
   }
   while (p.ms < ev.end.ms - 1e-6) p.frame();
   const got = p.evidence();
@@ -648,7 +738,7 @@ export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; 
 /** `kiln prove DIR CHECKS.ts`: one line a row, the verdicts, and evidence in --out. */
 export async function proveCommand(args: string[]): Promise<{ text: string; code: number }> {
   const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
-  const valued = ['--rows', '--out', '--size'];
+  const valued = ['--rows', '--out', '--size', '--page'];
   const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && valued.includes(args[i - 1])));
   if (args.includes('--replay')) {
     const [dir, file] = pos;
@@ -660,7 +750,8 @@ export async function proveCommand(args: string[]): Promise<{ text: string; code
   const [dir, checks] = pos;
   if (!dir || !checks) return { text: 'E K001 prove GAMEDIR CHECKS.ts [--rows 1,2] [--out DIR] [--json] [--size WxH]\n', code: 2 };
   const size = flag('--size')?.split('x').map(Number), only = flag('--rows')?.split(',').map(Number);
-  const r = await prove(dir, checks, { view: size ? { width: size[0], height: size[1] } : undefined, only });
+  const page = flag('--page') === 'v1' ? 'v1' : 'v2';
+  const r = await prove(dir, checks, { view: size ? { width: size[0], height: size[1] } : undefined, only, page });
   const outDir = flag('--out');
   if (outDir) {
     const { mkdirSync, writeFileSync } = await import('node:fs');

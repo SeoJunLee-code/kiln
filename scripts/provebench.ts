@@ -8,6 +8,11 @@
 //   node scripts/provebench.ts --score    score proof/prove/results/*.json as they are (no run)
 //   node scripts/provebench.ts --json     the table as JSON
 //
+// The pilot games were made and judged with the player page as it was before #146 (2026-12-09:
+// every key to the game, the pointer as input, no page keys). Agreement is measured with the model
+// of that page (prove's page 'v1', engine main 5e771c6); the same checks are then run with the
+// page as it is now ('v2'), and the rows whose verdict the engine change turned are listed apart.
+//
 // A judge's 'unsure' row has no answer to agree with: it is counted apart (the engine decided
 // it or not). A disagreement is not called a mistake of either side here; an independent
 // adjudicator decides those from the evidence (proof/prove/ADJUDICATION.md).
@@ -68,18 +73,18 @@ export function table(scores: Score[]): string {
 
 const RESULTS = join(ROOT, 'proof/prove/results');
 
-async function runOne(game: string): Promise<EngineResult> {
+async function runOne(game: string, page: 'v1' | 'v2' = 'v1'): Promise<EngineResult> {
   const spec = specOf(game), dir = join(ROOT, 'proof/compare/runs-2026-12-03', game, 'game');
   const checks = join(ROOT, 'proof/prove/checks', `${spec}.ts`);
   if (!existsSync(checks)) return { game, spec, ms: 0, rows: {}, error: `no checks at ${checks}` };
   const { prove } = await import('../src/prove.ts');
   const t0 = performance.now();
-  const r = await prove(dir, checks);
+  const r = await prove(dir, checks, { page });
   const ms = performance.now() - t0;
   const rows: Record<string, EngineRow> = {};
   for (const row of r.rows) rows[String(row.n)] = { v: row.v, why: row.why };
   mkdirSync(join(RESULTS, game), { recursive: true });
-  writeFileSync(join(RESULTS, game, 'verdict.json'), JSON.stringify(r, null, 1) + '\n');
+  writeFileSync(join(RESULTS, game, page === 'v1' ? 'verdict.json' : 'verdict-v2.json'), JSON.stringify(r, null, 1) + '\n');
   return { game, spec, ms, rows, error: r.error };
 }
 
@@ -97,11 +102,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const scores = results.map((r) => score(r));
   for (const r of results) if (r.error) console.error(`${r.game}: ${r.error}`);
-  if (json) console.log(JSON.stringify(scores, null, 1));
-  else console.log(table(scores));
+  // The same checks with the page as it is now: what the engine change turned.
+  const turned: string[] = [];
+  const now: EngineResult[] = [];
+  if (!args.includes('--score') && !args.includes('--v1')) for (const r of results) {
+    if (r.error) continue;
+    const v2 = await runOne(r.game, 'v2');
+    now.push(v2);
+    for (const [n, row] of Object.entries(v2.rows)) if (row.v !== r.rows[n]?.v) turned.push(`${r.game} row ${n}: ${r.rows[n]?.v} -> ${row.v} (${row.why.slice(0, 140)})`);
+  }
+  if (json) console.log(JSON.stringify({ scores, turned }, null, 1));
+  else {
+    console.log('page v1 (the page the pilot was judged with), against the judge:\n' + table(scores));
+    if (now.length) console.log(`\npage v2 (now): ${(now.reduce((a, r) => a + r.ms, 0) / 1000).toFixed(2)} s for ${now.length} games; rows the engine change turned: ${turned.length}${turned.map((t) => `\n  ${t}`).join('')}`);
+  }
   if (!only.length && !args.includes('--score')) {
     mkdirSync(join(ROOT, 'proof/prove'), { recursive: true });
-    writeFileSync(join(ROOT, 'proof/prove/bench.json'), JSON.stringify({ when: new Date().toISOString().slice(0, 10), node: process.version, cpus: (await import('node:os')).cpus().length, scores }, null, 1) + '\n');
+    writeFileSync(join(ROOT, 'proof/prove/bench.json'), JSON.stringify({ when: new Date().toISOString().slice(0, 10), node: process.version, cpus: (await import('node:os')).cpus().length, page: 'v1', scores, turned }, null, 1) + '\n');
   }
   void readdirSync;
 }
