@@ -1,0 +1,61 @@
+{
+ "checks": {
+  "1": {
+   "v": "pass",
+   "why": "play1 shot-000200.png: empty 40x30 grid with thin lines, ten buttons, Generation 0, Alive 0, Speed 5 per second; no errors or warnings in any play. Flaw: the status text overlaps the board's right edge and is hidden by live cells once the board fills (playB shot-011400)."
+  },
+  "2": {
+   "v": "fail",
+   "why": "play1 shots 700-2100 and playD: moving over the board and buttons, and clicking at many board points, never changed Cell from -,-; no button looked different under the pointer."
+  },
+  "3": {
+   "v": "fail",
+   "why": "playA shot-000500/000900 and playD shots 600-3900: clicks on about 12 different board points (corners, centre, held click) never made a cell alive; Alive stayed 0."
+  },
+  "4": {
+   "v": "fail",
+   "why": "No board click ever changed a cell (playA, playD), so no cell can be painted; a held click with moves (playD at 900) also did nothing."
+  },
+  "5": {
+   "v": "fail",
+   "why": "playA shot-001700: Blinker is marked, but clicking the board at 10,10 stamps nothing and the mark stays (shot-002100 to 003700)."
+  },
+  "6": {
+   "v": "fail",
+   "why": "playA shot-003700: Step twice gives Generation 2, but no blinker could be placed, so no turning line was seen."
+  },
+  "7": {
+   "v": "fail",
+   "why": "playA shots 4500-6500: Block marked but nothing stamped; Play on the empty board stops with Stable at Generation 1, no four cells."
+  },
+  "8": {
+   "v": "fail",
+   "why": "playB shots 4300-6400: Glider marked, board click stamps nothing, Alive 0 throughout, no glider moves."
+  },
+  "9": {
+   "v": "pass",
+   "why": "playE: after Random and Play the button reads Pause; five Step clicks during the run added nothing (Generation 8 at 1500 to 13 at 2000 at 10/s); clicking Pause held Generation 20 (shot-003000/003500)."
+  },
+  "10": {
+   "v": "pass",
+   "why": "playB shots 1700-3650: Slower gives 2, 1, stays 1; Faster 2, 5, 10, 30, stays 30. Rates on a random board: 1/s (playB 3->4 over a second), 2/s 0->4 in 2s, 5/s 5->15 in 2s, 10/s 18->28 in 1s (playC), 30/s 6->36 in 1s (playF)."
+  },
+  "11": {
+   "v": "pass",
+   "why": "playB shot-011400 and playC shot-000600 (fresh start): Random gives Alive 373 both times, board pixel-identical."
+  },
+  "12": {
+   "v": "fail",
+   "why": "playA shots 8800-10800: the three flips never appeared (board clicks ignored), so Clear and Undo had nothing to restore; Alive 0 throughout."
+  },
+  "13": {
+   "v": "fail",
+   "why": "playA shot-007500: Glider stays marked after Escape (and stays marked through later Clear clicks, shot-010800); the board click flipped nothing."
+  },
+  "14": {
+   "v": "fail",
+   "why": "playC: Space toggles Play/Pause, but C did not clear (shot-007500, 010600), N twice did not step (shot-008700 Generation 29), Z toggled running, R reset to an empty start (shot-014000); minus/plus cannot be sent by the play tool; stamping is impossible anyway."
+  }
+ },
+ "plays": 7
+}

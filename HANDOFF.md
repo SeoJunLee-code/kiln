@@ -12,14 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-09 로컬 세션 요약(Opus): 진단에 수정안, schema 골라 받기, 글자 먼저 (FormFrame 아이디어)
+## 2026-12-09 클라우드 세션 요약(Opus): TTVG 기준선 임무 A (예약 작업으로 시작)
 
-- **PR #131(병합)**: `check`(test·run·apply의 검사도)가 오타 진단에 `fix {"edits":[...]}` 줄을 낸다. `apply`가 받는 edits 그대로이고, 후보가 하나뿐일 때만(거리 1, 5글자 이상은 2, 동점 없음). 엔진은 파일을 고치지 않는다. 시험 `tests/fixes.test.ts`(오타 장면 → fix → apply → check 통과).
-- **PR #133(병합)**: `schema COMP`, `schema vel,box`, `schema sky --fields bloom,fog`(MCP는 `focus`). 시험 `tests/schemapick.test.ts`. 가이드 6,147자, MCP 도구 정의 3,840자 그대로 상한 안.
-- **PR #135**: 코어 가이드와 `kiln new`의 AGENTS.md에 "look 그림 전에 check·test·solve 글자로 고친다", "fix 줄은 apply에 그대로". 가이드 6,142자(상한 6,150, 다른 줄을 다듬음). 시험 `tests/textfirst.test.ts`.
-- **확인만 함**: 종료 코드는 이미 구분됨(통과 0, expect 불일치 1, 명령 오류 2와 `E CODE file:line msg (hint)`).
-- **알게 된 것**: 이 저장소는 서명 커밋만 받는다. 로컬 세션은 GraphQL `createCommitOnBranch`로 올리면 GitHub가 서명한다. 메인 체크아웃(`kiln/`)이 낡아(ecbc66f) 그쪽 `model-routes.json`이 `src/scene.ts`를 Fable 몫으로 보고 훅이 막고 메인 HANDOFF에 줄을 넣는다(지웠음). `scripts/sessioncost.ts --handoff`는 Windows 워크트리 경로에서 ENOENT.
-- **남은 것**: lint 경고(K311 등)는 줄 번호가 0이라 fix 없음. expect 오타는 장면 오류가 고쳐진 다음 차례에 나온다(원래 동작).
+- **PR #139**: `proof/ttvg/PROTOCOL.ko.md` v1을 측정 전에 커밋(`40c5bab`, 씨앗 `40c5bab3`: S1·S2·S4 × Kiln·Godot 4.7.2 × 3회, 판정 통과까지의 벽시계, 고치기 2라운드, ∞ 포함 중앙값). 판정 프롬프트·play box(`scripts/ttvg/playbox.ts`, Kiln은 `kiln build`+헤드리스 Chrome, Godot은 autoload+xvfb)·실행기(`scripts/ttvg.ts`, 원장·$45 묶음·$100 월 상한 검사)를 `3ab0a7e`에서 고정. 시험 `tests/ttvg.test.ts`.
+- **결과**: `proof/ttvg/RESULT-2026-12-09.ko.md`. Godot 비교 0건. 판정 없는 기존 기록 배수 약 1.13×. Kiln 제작 시간의 90~98%가 모델. Kiln 2026-12-03 게임 9개 시운전 판정: 모든 항목 통과 2개(S2-1·S2-3), done ≠ 판정 통과. 판정 `proof/ttvg/pilot/`, 표본 S2-3·S4-1·S2-1.
+- **막힘**: Godot 실행(체크섬 일치 확인 뒤에도)과 `claude -p`가 자동 권한 분류기에 거부됨(`IMPOSSIBLE.md`). 사용자가 허용하거나 자기 컴퓨터에서 `node scripts/ttvg.ts series ...`를 돌려야 한다. 폐기일 2026-12-16.
+- **확인 안 함**: Godot play box(실행 못 함). 시운전 판정은 세션 안 서브에이전트라 원장 밖이고 20분 상한을 넘었다(S1 게임당 약 56분). 12월 원장 $17.16.
+- **남은 것**: 권한이 풀리면 `series` 18개(Kiln 9 + Godot 9), `table`, `sample`.
 
 ## 다음 일
 
