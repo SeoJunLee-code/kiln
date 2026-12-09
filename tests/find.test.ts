@@ -1,6 +1,8 @@
 // `kiln find`: a sketch with holes and checks becomes an ordinary game (src/find.ts, src/sketch.ts,
 // src/parts/). Same sketch, same bytes; checks the engine adds; errors with a line; the repair.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,5 +100,21 @@ test('guide find: its example sketch is a working one', async () => {
   try {
     const r = await find(ex, { file: join(dir, 'ex.sketch'), out: dir });
     assert.ok(r.ok, r.text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the command line: kiln find --fix GAME and kiln find SKETCH both reach find', () => {
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const R = fileURLToPath(new URL('../bench/find/repair/', import.meta.url));
+  const fixed = spawnSync(process.execPath, [cli, 'find', '--fix', join(R, 'value-boulders3d.kiln'), '--keep', '15'], { encoding: 'utf8' });
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+  assert.match(fixed.stdout, /^ok fix /m);
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const file = join(dir, 'life.sketch');
+    writeFileSync(file, sketch('life'));
+    const made = spawnSync(process.execPath, [cli, 'find', file], { encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stdout + made.stderr);
+    assert.match(made.stdout, /^ok find checks=12\/12/m);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -209,7 +209,7 @@ if (cmd === 'mcp') {
   const r = await gen(rest[0], o);
   process.stdout.write(r.text);
   process.exitCode = r.code;
-} else if (cmd === 'find' && rest[0] && !rest[0].startsWith('--')) {
+} else if (cmd === 'find' && rest[0]) {
   // A game from a sketch with holes, found by search (src/find.ts, docs/FIND-2026-12-09.ko.md).
   const { findCommand } = await import('./find.ts');
   const r = await findCommand(rest);
