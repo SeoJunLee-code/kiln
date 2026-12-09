@@ -1,3 +1,5 @@
+import { Table, rowOf, tableOf } from './store.ts';
+
 export type FieldType = 'fx' | 'int' | 'str';
 /** `def` undefined means the field is required. */
 export interface Field { name: string; type: FieldType; def?: number | string }
@@ -113,7 +115,8 @@ export class World {
   /** index = entity id; null once despawned */
   names: (string | null)[] = [];
   ids = new Map<string, number>();
-  comps = new Map<string, Map<number, Comp>>();
+  /** One table per component (src/store.ts): it answers as a Map from entity id to the component. */
+  comps = new Map<string, Table>();
   /** Counts the changes to who has which component, so an answer to a query can be kept until
    *  one. Whoever replaces `comps` or writes to its maps directly raises it, and so does whoever
    *  moves a thing from outside a step (`set`): the solid and trigger indexes look again only at what
@@ -176,13 +179,14 @@ export class World {
     for (const k of [...this.overlaps]) if (k.split(':').includes(n)) this.overlaps.delete(k);
   }
 
+  /** Puts a component on an entity: the fields of `data` are copied in. What comes back is the component as the world holds it. */
   add(id: number, comp: string, data: Comp): Comp {
     let m = this.comps.get(comp);
-    if (!m) this.comps.set(comp, (m = new Map()));
+    if (!m) this.comps.set(comp, (m = new Table(comp)));
+    if (tableOf(data) === m && rowOf(data) === m.at(id)) return data;
     // A component put in the place of another is a change too: a kept answer holds the old one.
-    if (m.get(id) !== data) this.version++;
-    m.set(id, data);
-    return data;
+    this.version++;
+    return m.write(id, data) as Comp;
   }
 
   /** Take a component off an entity. */
@@ -194,6 +198,11 @@ export class World {
     return this.comps.get(comp)?.get(id);
   }
 
+  /** A copy of a component, as a plain object: `get` hands out the component itself, whose fields `{ ...c }` does not copy (src/store.ts). */
+  read(id: number, comp: string): Comp | undefined {
+    return this.comps.get(comp)?.plain(id) as Comp | undefined;
+  }
+
   has(id: number, comp: string): boolean {
     return this.comps.get(comp)?.has(id) ?? false;
   }
@@ -202,8 +211,15 @@ export class World {
   query(...cs: string[]): number[] {
     const first = this.comps.get(cs[0]);
     if (!first) return [];
-    const out: number[] = [];
-    for (const id of first.keys()) if (cs.every((c) => this.has(id, c))) out.push(id);
+    const out: number[] = [], rest: Table[] = [];
+    for (let i = 1; i < cs.length; i++) { const t = this.comps.get(cs[i]); if (!t) return []; rest.push(t); }
+    for (let r = 0; r < first.n; r++) {
+      const id = first.ids[r];
+      if (id < 0) continue;
+      let all = true;
+      for (let i = 0; all && i < rest.length; i++) all = rest[i].has(id);
+      if (all) out.push(id);
+    }
     // The tools (a search asks on every tick of every run it tries) skip the sort when the ids came
     // in order, as they mostly do. A built game sorts every time, and carries fewer bytes.
     /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
@@ -214,7 +230,8 @@ export class World {
   match(ref: string): number[] {
     if (ref.startsWith('#')) {
       const t = ref.slice(1), out: number[] = [];
-      for (const [id, d] of this.comps.get('tag') ?? []) if (d.name === t) out.push(id);
+      const tags = this.comps.get('tag'), names = tags?.cols[tags.schema.at.get('name')!];
+      if (tags && names) for (let r = 0; r < tags.n; r++) if (names[r] === t && tags.ids[r] >= 0) out.push(tags.ids[r]);
       /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
       return out.sort((a, b) => a - b);
     }

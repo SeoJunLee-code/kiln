@@ -112,7 +112,7 @@ test('serve: strips types from engine and game files and refuses paths outside t
     const engine = await get('/engine/src/world.ts');
     assert.match(engine.type!, /text\/javascript/);
     assert.doesNotMatch(engine.text, /export interface|: FieldType/);
-    assert.doesNotThrow(() => new Function(engine.text.replace(/^export /gm, '')));
+    assert.doesNotThrow(() => new Function(engine.text.replace(/^import .*$/gm, '').replace(/^export /gm, '')));
     assert.match((await get('/game/patrol.kiln')).text, /^use \.\/patrol\.ts$/m);
     assert.match((await get('/game/patrol.ts')).type!, /text\/javascript/);
     assert.match((await get('/input')).text, /^0 down down/);
