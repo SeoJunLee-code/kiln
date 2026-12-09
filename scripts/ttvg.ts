@@ -30,7 +30,14 @@ export const REPS = 3
 export const BUILD = { model: 'claude-sonnet-5-5', effort: 'medium', usd: 3, seconds: 2400 }
 export const JUDGE = { model: 'claude-opus-5-5', effort: 'medium', usd: 2, seconds: 1200 }
 export const FIXES = 2
-export const SERIES_CAP = 45, MONTH_CAP = 100
+// The protocol's caps. The owner can raise them for a run without changing the protocol's
+// measurement conditions (the per-round caps above stay): TTVG_SERIES_CAP, TTVG_MONTH_CAP in USD.
+// 2026-12-09: the owner raised both to 200 for the first v1 run.
+const capFromEnv = (name: string, fallback: number): number => {
+  const v = Number(process.env[name])
+  return Number.isFinite(v) && v > 0 ? v : fallback
+}
+export const SERIES_CAP = capFromEnv('TTVG_SERIES_CAP', 45), MONTH_CAP = capFromEnv('TTVG_MONTH_CAP', 100)
 
 export interface Series { spec: string, engine: string, rep: number }
 
