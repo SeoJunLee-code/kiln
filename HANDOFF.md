@@ -19,7 +19,7 @@
 - **E 찾는 엔진, 검증 통과·병합 대기(#151)**: `kiln find`. 허브 재현: runner 34줄 8/8 약 12초, hills 24줄 8/8 1.8초, life 39줄 12/12 0.7초(두 번 같은 바이트), 수리 36/52(29는 입력만 다시 찾음). D의 S4 체크로 E의 life 14/14. 첫 시도 목표(3턴 이하)는 못 넘음(`IMPOSSIBLE.md`). #152 병합 뒤 `src/cli.ts`·`tests/m1.test.ts` 충돌: E 세션이 main을 병합해 해소하면 그 델타만 보고 세 OS 녹색에 병합.
 - **B3 런타임 커널, 측정 통과·검증 전(#153 초안, 77b2584)**: `src/kernel.ts`. 허브 독립 측정 crowd 100만(새 프로세스 5회 중앙값): drift 11.8ms(main 26.4~26.8), fall 14.8ms(main 161~165), 해시 같음. 남은 것: 헌장 여섯 항목 검증(W1 1.05배, 읽는 쪽이 있는 작업량, 끄는 스위치, 세 OS), `IMPOSSIBLE.md` 항목 옮기기. 폐기 날짜 2026-12-23.
 - **세션**: 허브 `session_013tULnRWkLtBfxPfRfwfGie`, D `session_013tULnTZVMPtQqmWNFaaZdt`, E `session_013tULnTE8XmWmTxsuSAJZrp`, B3 `session_013tULnQtU2cuMTjhfty8fnt`. 5시간 한도 0.97에서 저장·정지, 리셋 뒤 예약(08:22 KST)으로 재개. `agentrun` 지출 없음.
-- **알아 둘 것**: auto-merge API는 이 저장소에서 422 → 체크 전부 success를 보고 `pulls/N/merge`. macOS `tests/session.test.ts:189`(mcp look)가 #152의 dbb9578에서 한 번 실패하고 다음 커밋에서 통과(원인 확인 안 함). 스크래치 워크트리는 `backends/rapier/node_modules`를 이어야 hashes·threads 시험이 돈다.
+- **알아 둘 것**: auto-merge API는 이 저장소에서 422 → 체크 전부 success를 보고 `pulls/N/merge`. macOS `tests/session.test.ts:189`(mcp look)가 #152의 dbb9578에서 한 번 실패하고 다음 커밋에서 통과(원인 확인 안 함). Windows `tests/chromeload.test.ts:15`가 #151의 2852410에서 실패: `src/chrome.ts`의 응답 타이머(:143)와 로드 타이머(:182)가 같은 10초라 느린 러너에서 다른 메시지가 먼저 나옴(이 PR들이 안 건드린 코드, 고침은 따로). 스크래치 워크트리는 `backends/rapier/node_modules`를 이어야 hashes·threads 시험이 돈다.
 - **다음(허브 몫)**: ① #151 충돌 해소 델타 확인·병합 ② #153 검증·병합 ③ 사용자에게 세 임무 결과 보고.
 
 ## 다음 일
