@@ -259,9 +259,17 @@ function seek(open: (cu: number, cv: number) => boolean, from: number[], first: 
     if (h < near) { near = h; closest = at; }
     if (h === 0) break;
     const way = NODE_FIRST[at], cost0 = 2 * level + h0 - h;
-    for (let i = 0; i < 8; i++) {
+    // In the first level, of the eight ways only the two `dive` takes, in the same order: the straight one first.
+    let ws = -1, wd = -1;
+    if (first) {
+      const du = tu - cu, dv = tv - cv, su = du > 0 ? 1 : du < 0 ? -1 : 0, sv = dv > 0 ? 1 : dv < 0 ? -1 : 0, au = su * du, av = sv * dv;
+      ws = au > av ? (su > 0 ? 0 : 2) : av > au ? (sv > 0 ? 1 : 3) : -1;
+      wd = su && sv ? (su > 0 ? (sv > 0 ? 4 : 7) : sv > 0 ? 5 : 6) : -1;
+    }
+    for (let j = 0, ways = first ? 2 : 8; j < ways; j++) {
+      const i = first ? (j ? wd : ws) : j;
+      if (i < 0) continue;
       const nu = cu + DU[i], nv = cv + DV[i], c = i < 4 ? 10 : 14;
-      if (first && c + left(nu, nv) !== h) continue;
       const s = BEST.find(key(nu, nv), UNSEEN), cost = cost0 + c, was = data[s + 2];
       if (was === DONE || cost >= was) continue;
       // A diagonal step needs both cells beside it: corners are not cut.
