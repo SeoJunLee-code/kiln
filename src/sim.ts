@@ -130,8 +130,9 @@ export const STAGES = ['input', 'ctrl', 'nav', 'pre', 'gravity', 'sync', 'index'
  * it, triggers, pairs of trigger and target looked at); the tool sets it back to nothing.
  * None of it is state, and a built game carries none of it (`build` leaves out what is marked play).
  */
-export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number>; check?: boolean; flat?: boolean; scan?: boolean } =
-  { n: { solids: 0, rebuilt: 0, moved: 0, queries: 0, triggers: 0, pairs: 0 } };
+export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs' | 'cells' | 'tested' | 'found', number>; check?: boolean; flat?: boolean; scan?: boolean } =
+  { n: { solids: 0, rebuilt: 0, moved: 0, queries: 0, triggers: 0, pairs: 0, cells: 0, tested: 0, found: 0 } };
+// `cells`, `tested`, `found` (bench/breakdown.ts): grid cells an index query looked in, boxes it looked at (each once), and boxes that overlapped.
 /*/play*/
 
 /** Cut a reused list to `n`. Not by setting `length`: that gives the list's memory back, to be asked for again. */
@@ -515,12 +516,14 @@ function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): nu
   const q = ++index.query, a = index.ax, big = index.big;
   /*play*/probe.n.queries++;/*/play*/
   for (let i = 0; i < big.length; i++) n = take(index, big[i], q, self, lo, hi, n);
+  /*play*/probe.n.tested += big.length;/*/play*/
   // With nothing in the cells (a floor and walls only) there is nothing to look up.
   if (big.length < index.ids.length) {
     // (A region with no width looks in the cell it is in.)
     const x0 = lo[0] >> CELL_SHIFT, x1 = Math.max(x0, (hi[0] - 1) >> CELL_SHIFT), y0 = lo[a] >> CELL_SHIFT, y1 = Math.max(y0, (hi[a] - 1) >> CELL_SHIFT);
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
       const list = index.cells.get(cellKey(cx, cy));
+      /*play*/probe.n.cells++; if (list) probe.n.tested += list.length;/*/play*/
       if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, n);
     }
   }
@@ -531,6 +534,7 @@ function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): nu
     for (; j > 0 && FOUND[j - 1] > x; j--) FOUND[j] = FOUND[j - 1];
     FOUND[j] = x;
   }
+  /*play*/probe.n.found += n;/*/play*/
   return n;
 }
 
