@@ -1,0 +1,234 @@
+{
+  "spec": "S1",
+  "engine": "godot",
+  "rep": 3,
+  "seed": "40c5bab3",
+  "kiln": "4fe5e59",
+  "godot": "4.7.2",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 775,
+        "usd": 0.35707359999999994,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-godot-3/build-0.jsonl",
+        "turns": 35,
+        "failures": 14,
+        "modelSeconds": 106,
+        "toolSeconds": 216,
+        "secondsBy": {
+          "shell godot": 120,
+          "shell timeout": 96
+        }
+      },
+      "judge": {
+        "seconds": 552,
+        "usd": 1.4734049999999999,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-godot-3/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 2 shot-000600.png: title 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; no errors or warnings printed (play 1 shot-000000 was a blank loading frame)."
+            },
+            "2": {
+              "v": "fail",
+              "why": "Play 2: world scrolls, distance counts (5 m, 11 m, 18 m) and 'Coins: 0' shows, but the player falls off the bottom of the view. It's visible at shot-001200 (y≈408) and missing from shot-001600, shot-002000 and shot-003400, so it can't be seen resting on the floor."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 4 shots 014200→014500/014900: player rises to just under the HUD at y≈48 and stays while the run goes on; after release, shot-015300 y≈95 and shot-016000 y≈441 (falling). Play 7 shot-011600 (y 504) to 011900 (y 383) shows it rising faster the longer Space is held."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Play 5 shot-008000: grey bar hanging from the ceiling and a floating grey bar; shot-011900: grey floor bar and floating bar; play 4 shots 014200–016000: red bar moving from the floor area up to the top as it comes in (sweeper); yellow coins in play 2 shot-003400."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 6 shot-006000: 5 coins, 'Coins: 0'; shot-006200: player at the coin row, only 3 coins left behind it and 'Coins: 1'."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 7 shot-039500: player touching a grey floor bar with a panel showing 'Run over', 'Distance: 204 m', 'Coins: 1', 'Best: 204 m', 'New best'; play 6 shots 012000–014000 are identical (scrolling stopped)."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 7 shot-040400: after Enter, a new run at 5 m with 'Coins: 0'; shot-046500: 'Run over', 58 m, 'Best: 204 m', no 'New best'."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 4 shot-006000 and shot-012500: two runs with no input both end at 'Distance: 58 m' with the same red obstacle at x≈90 and the same coin row in the same place."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 4 shot-022700 and shot-027500 (5 s apart): 'Paused', 23 m, red obstacle at the same spot in both; after P again, shot-028300 shows 33 m and the scene moved on."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Play 10 shots 026000/026500: past 500 m the background is green instead of dark blue, and scrolling is about 28 m/s against about 15 m/s at the start. My best of 7 attempts was 681 m (play 12 shot-059900), so the 1000 m change wasn't seen."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 1 shot-004500: player touching the red moving obstacle, panel shows 'Run over', 'Distance: 55 m', 'Coins: 0', 'Best: 55 m', 'New best'."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Across more than 5 runs (plays 4–12, up to 681 m) every obstacle was a single bar or sweeper about 90–250 px tall, leaving gaps far bigger than twice the 32 px player (e.g. play 5 shot-008000, play 10 shot-026500); no full wall seen."
+            }
+          },
+          "plays": 12
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 20,
+        "usd": 0.07715220000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-godot-3/build-1.jsonl",
+        "turns": 8,
+        "failures": 2,
+        "modelSeconds": 18,
+        "toolSeconds": 1,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 572,
+        "usd": 1.600437,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-godot-3/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 2, shot-000300.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; the play printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1, shots 001000→003500: the player falls to the floor and stays there, bars move right to left, distance goes 2→11→25→42 m, 'Coins: 0'."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 2: Space held from 1000 ms; player at y≈264 at 1400, y≈97 at 1800 (rising faster), resting at the ceiling at 2200 and 2800 with no harm; after release at 2800 it falls (y≈194 at 3400)."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Play 6, shot-011800 shows grey bars from the ceiling, floating and from the floor; red blocks change height between shots (play 1, shots 001000 to 001600: one goes from y308 to y425); yellow coins in play 1, shot-002500."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 5, shot-005950: the first coin of the row is gone and the counter reads 'Coins: 1' (it was 0 just before)."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 6, shot-011800: player against a grey ceiling bar; panel shows 'Run over', 'Distance: 151 m', 'Coins: 0', 'Best: 151 m', 'New best'; the scene matches the frozen frames at 10400 and 11000."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 6, shot-012300: the new run shows 4 m and Coins 0. Shot-016800: the panel shows 'Distance: 58 m', 'Best: 151 m' and no 'New best'."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 6, shots 016800 and 021800: two runs in a row with no input both end at 58 m against the same red block, with identical frames."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 5: P at 6800; shots 006900 and 011800 are identical, with 'Paused' and 99 m. After P at 11900, shot-012300 shows 105 m and the obstacles have moved on."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Play 10, shot-025200: background changed from dark blue to green past 500 m; speed about 1.7x the start (about 1.8x by about 740 m in play 12). In 7 long-run attempts (plays 6-12) the best was 745 m (play 12, shot-035900), so the change at 1000 m was never seen."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 1, shot-004500: the player is hit by a red moving block; panel shows 'Run over', 'Distance: 58 m', 'Coins: 0', 'Best: 58 m', 'New best', and scrolling has stopped (same as shot-019900)."
+            },
+            "12": {
+              "v": "pass",
+              "why": "In 14 runs over 12 plays (up to 745 m in play 12), every obstacle was a single block leaving well over two player-heights of open space; no gapless wall seen."
+            }
+          },
+          "plays": 12
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 753,
+        "usd": 0.1310221,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-godot-3/build-2.jsonl",
+        "turns": 15,
+        "failures": 3,
+        "modelSeconds": 38,
+        "toolSeconds": 121,
+        "secondsBy": {
+          "shell godot": 120
+        }
+      },
+      "judge": {
+        "seconds": 82,
+        "usd": 0.149663,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-godot-3/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

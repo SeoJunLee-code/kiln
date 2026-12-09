@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+title: THRUST RUNNER|Best: 0 m||Press Enter
+started
+tick 0 next_x 1352.78579711914 n 1
+tick 1 next_x 1352.78579711914 n 1
+tick 2 next_x 1352.78579711914 n 1
+state 3 m=58 things=7
+Run over|Distance: 58 m|Coins: 0|Best: 58 m|New best|Press Enter hud=58 m    Coins: 0
+colour idx 1 speed 600.0
+paused unchanged true

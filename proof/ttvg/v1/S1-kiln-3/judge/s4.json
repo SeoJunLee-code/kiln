@@ -1,0 +1,4 @@
+{"end": 10000, "shotEvery": 500, "shotFrom": 1500, "shots": [6100, 6600],
+ "holds": [[1500, 1750]],
+ "taps": [{"from": 2000, "to": 6000, "period": 300, "tap": 110}, {"from": 7000, "to": 10000, "period": 300, "tap": 110}],
+ "extra": [{"t": 6000, "press": "P", "ms": 150}, {"t": 7000, "press": "P", "ms": 150}]}

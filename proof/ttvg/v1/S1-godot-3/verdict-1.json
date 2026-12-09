@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2, shot-000300.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; the play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1, shots 001000→003500: the player falls to the floor and stays there, bars move right to left, distance goes 2→11→25→42 m, 'Coins: 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2: Space held from 1000 ms; player at y≈264 at 1400, y≈97 at 1800 (rising faster), resting at the ceiling at 2200 and 2800 with no harm; after release at 2800 it falls (y≈194 at 3400)."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 6, shot-011800 shows grey bars from the ceiling, floating and from the floor; red blocks change height between shots (play 1, shots 001000 to 001600: one goes from y308 to y425); yellow coins in play 1, shot-002500."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 5, shot-005950: the first coin of the row is gone and the counter reads 'Coins: 1' (it was 0 just before)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 6, shot-011800: player against a grey ceiling bar; panel shows 'Run over', 'Distance: 151 m', 'Coins: 0', 'Best: 151 m', 'New best'; the scene matches the frozen frames at 10400 and 11000."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 6, shot-012300: the new run shows 4 m and Coins 0. Shot-016800: the panel shows 'Distance: 58 m', 'Best: 151 m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 6, shots 016800 and 021800: two runs in a row with no input both end at 58 m against the same red block, with identical frames."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 5: P at 6800; shots 006900 and 011800 are identical, with 'Paused' and 99 m. After P at 11900, shot-012300 shows 105 m and the obstacles have moved on."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Play 10, shot-025200: background changed from dark blue to green past 500 m; speed about 1.7x the start (about 1.8x by about 740 m in play 12). In 7 long-run attempts (plays 6-12) the best was 745 m (play 12, shot-035900), so the change at 1000 m was never seen."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 1, shot-004500: the player is hit by a red moving block; panel shows 'Run over', 'Distance: 58 m', 'Coins: 0', 'Best: 58 m', 'New best', and scrolling has stopped (same as shot-019900)."
+    },
+    "12": {
+      "v": "pass",
+      "why": "In 14 runs over 12 plays (up to 745 m in play 12), every obstacle was a single block leaving well over two player-heights of open space; no gapless wall seen."
+    }
+  },
+  "plays": 12
+}
