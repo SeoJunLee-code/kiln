@@ -70,7 +70,9 @@ const HELP = `kiln <command> [scene] [options]
   prove DIR CHECKS.ts    judge the game by a spec's screen checks, written once per spec as a module that
                          sees only keys, clicks and the screen: pass with the play that shows it, fail with
                          why, or unknown; each verdict's play replays (--out DIR writes them; --replay DIR
-                         ROW.json plays one again; --rows 1,2; --size WxH, default 960x540; --json)
+                         ROW.json plays one again; --rows 1,2; --size WxH, default 960x540; --json;
+                         --page v1|v2: the player page modelled, v2 (default) as it is now, v1 as it was
+                         before 2026-12-09, for games made and judged with it)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);

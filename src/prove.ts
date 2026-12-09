@@ -604,13 +604,15 @@ export class Player {
    * choices; each choice holds some keys (none, one, or several) for `step` seconds. Plays are
    * tried breadth first, or best first when `score` is given (higher is better), plays that
    * reach a state seen before are dropped, and the search stops at `seconds` of game time
-   * from here, `states` tried, or `budget` seconds of wall clock. Returns the player at the goal
-   * (its evidence is the witness), or why none was found: a play in the range would have been
-   * tried, so "none" is a finding about that range, not about every play.
+   * from here or `states` tried: both counts, so the same search on any machine, loaded or not,
+   * tries the same plays and gives the same answer. Returns the player at the goal (its evidence
+   * is the witness), or why none was found: a play in the range would have been tried, so "none"
+   * is a finding about that range, not about every play. `budget` (wall-clock seconds) is only a
+   * safety cap: past it the search throws OutOfTime and the row is 'unknown', never a verdict.
    */
   search(o: SearchOptions): Found {
     const t0 = performance.now(), choices = o.choices ?? [[], ...(o.keys ?? []).map((k) => [k])], stepS = o.step ?? 0.25;
-    const maxStates = o.states ?? 20000, budget = (o.budget ?? 10) * 1000, horizon = this.ms + (o.seconds ?? 30) * 1000;
+    const maxStates = o.states ?? 20000, budget = (o.budget ?? 120) * 1000, horizon = this.ms + (o.seconds ?? 30) * 1000;
     const seen = new Set<string>([this.stateKey()]);
     let frontier: { p: Player; score: number }[] = [{ p: this.fork(), score: 0 }], tried = 0;
     if (o.goal(this.screen())) return { found: this.fork(), tried: 0, why: 'holds already' };
@@ -622,11 +624,12 @@ export class Player {
       : o.novelty ? (c: Player): string => (o.novelty as (s: Seen) => string)(c.screen()) : undefined;
     const cells = new Set<string>();
     while (frontier.length) {
-      if (tried >= maxStates || performance.now() - t0 > budget) break;
+      if (tried >= maxStates) break;
       const next: { p: Player; score: number }[] = [];
       for (const { p } of frontier) {
         for (const keys of choices) {
-          if (tried >= maxStates || performance.now() - t0 > budget) break;
+          if (tried >= maxStates) break;
+          if (performance.now() - t0 > budget) { for (const q of frontier) q.p.dispose(); for (const q of next) q.p.dispose(); throw new OutOfTime(`a search ran past its ${o.budget ?? 120} s safety cap after ${tried} tries (of ${maxStates})`); }
           const c = p.fork();
           tried++;
           for (const k of [...c.down]) if (!keys.includes(k)) c.keyUp(k);
@@ -649,7 +652,7 @@ export class Player {
       frontier = next.slice(0, width);
     }
     for (const q of frontier) q.p.dispose();
-    const why = tried >= maxStates ? `no play found in ${tried} tries (the limit)` : performance.now() - t0 > budget ? `no play found in ${tried} tries before the ${o.budget ?? 10} s budget` : `every play up to ${o.seconds ?? 30} s of game time, ${stepS} s a choice, from ${choices.length} choices, tried (${tried}): none`;
+    const why = tried >= maxStates ? `no play found in ${tried} tries (the limit), ${stepS} s a choice, from ${choices.length} choices, up to ${o.seconds ?? 30} s of game time` : `every play up to ${o.seconds ?? 30} s of game time, ${stepS} s a choice, from ${choices.length} choices, tried (${tried}): none`;
     return { found: null, tried, why };
   }
 
@@ -692,8 +695,9 @@ export interface SearchOptions {
   seconds?: number;
   /** Plays kept each round (default 64). */
   width?: number;
+  /** Plays tried at most (default 20000): with `seconds`, what bounds the search. */
   states?: number;
-  /** Wall-clock seconds (default 10). */
+  /** Wall-clock seconds, a safety cap only (default 120): past it the search throws OutOfTime (the row is 'unknown'). */
   budget?: number;
   /** Higher is closer: keeps the best plays each round instead of the first. Read from the screen. */
   score?: (s: Seen) => number;
@@ -704,6 +708,13 @@ export interface SearchOptions {
 }
 export interface Found { found: Player | null; tried: number; why: string }
 export interface Verdict { v: 'pass' | 'fail' | 'unknown' | 'human'; why: string; evidence?: Evidence }
+/**
+ * Thrown when a check ran out of wall-clock time (a safety cap, as a search's `budget`): the row is
+ * 'unknown', never pass or fail, so no verdict depends on how fast the machine is. A check's own
+ * search loop must be bounded by counts (tries, rounds, game seconds) and throw this, not judge,
+ * when it uses a wall-clock cap.
+ */
+export class OutOfTime extends Error {}
 /** Thrown by a check when what it reaches for is not on the screen; the row is failed with that reason. */
 export class Unseen extends Error {}
 
@@ -790,7 +801,8 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
     } catch (e) {
       // A check that reaches for something the screen does not show fails the row; a script that throws fails it too.
       const err = e as Error, ev = p?.evidence();
-      if (e instanceof Unseen) out.rows.push({ n: r.n, v: 'fail', why: err.message, ms: performance.now() - r0, evidence: ev });
+      if (e instanceof OutOfTime) out.rows.push({ n: r.n, v: 'unknown', why: `out of time: ${err.message}`, ms: performance.now() - r0, evidence: ev });
+      else if (e instanceof Unseen) out.rows.push({ n: r.n, v: 'fail', why: err.message, ms: performance.now() - r0, evidence: ev });
       else if (p?.errors.length) out.rows.push({ n: r.n, v: 'fail', why: `the game threw: ${p.errors[0]}`, ms: performance.now() - r0, evidence: ev });
       else out.rows.push({ n: r.n, v: 'unknown', why: `the check itself failed: ${err.message.split('\n')[0]}`, ms: performance.now() - r0, evidence: ev });
     }
@@ -801,7 +813,7 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
 
 /** Play evidence again and say whether every scene's stretch ends on the same hash. */
 export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; lines: string[] }> {
-  const game = await Game.open(dir, ev.start), p = Player.open(game, ev.view, ev.page ?? 'v1'), lines: string[] = [];
+  const game = await Game.open(dir, ev.start), p = Player.open(game, ev.view, ev.page ?? 'v2'), lines: string[] = [];
   for (const a of ev.acts) {
     while (p.ms < a.t - 1e-6) p.frame();
     if (a.e === 'down') p.keyDown(a.key); else if (a.e === 'up') p.keyUp(a.key);
@@ -832,9 +844,11 @@ export async function proveCommand(args: string[]): Promise<{ text: string; code
     return { text: r.lines.join('\n') + `\n${r.ok ? 'ok' : 'fail'} replay\n`, code: r.ok ? 0 : 1 };
   }
   const [dir, checks] = pos;
-  if (!dir || !checks) return { text: 'E K001 prove GAMEDIR CHECKS.ts [--rows 1,2] [--out DIR] [--json] [--size WxH]\n', code: 2 };
+  if (!dir || !checks) return { text: 'E K001 prove GAMEDIR CHECKS.ts [--rows 1,2] [--out DIR] [--json] [--size WxH] [--page v1|v2]\n', code: 2 };
   const size = flag('--size')?.split('x').map(Number), only = flag('--rows')?.split(',').map(Number);
-  const page = flag('--page') === 'v1' ? 'v1' : 'v2';
+  const pageArg = flag('--page') ?? 'v2';
+  if (pageArg !== 'v1' && pageArg !== 'v2') return { text: `E K002 prove --page takes v1 or v2 (got '${pageArg}')\n`, code: 2 };
+  const page: Page = pageArg;
   const r = await prove(dir, checks, { view: size ? { width: size[0], height: size[1] } : undefined, only, page });
   const outDir = flag('--out');
   if (outDir) {

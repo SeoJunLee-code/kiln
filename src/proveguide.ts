@@ -17,20 +17,21 @@ A check module (TypeScript, its own file outside game/):
     });
     c.row(3, (p) => {                                  // a play the engine finds for you
       p.tap('Enter');
-      const r = p.search({ goal: (s) => s.has('Level 2'), keys: ['ArrowLeft', 'ArrowRight', ' '], seconds: 60, budget: 10 });
+      const r = p.search({ goal: (s) => s.has('Level 2'), keys: ['ArrowLeft', 'ArrowRight', ' '], seconds: 60, states: 5000 });
       return r.found ? r.found.pass('reached level 2') : p.fail(r.why);
     });
     c.human(9, 'how the music sounds');                // only a person can say
   };
 p (a freshly started program each row): keyDown/keyUp/tap/hold(key), click(x, y | item | 'Text'),
-move/drag (the page sends no pointer moves: a game cannot follow the pointer), wait(s),
-until(see, s), watch(s, look), restart(), fork(), search({...}), pass/fail/unknown(why).
+move(x, y), drag(points), mouseDown/mouseUp, wait(s), until(see, s), watch(s, look), restart(),
+fork(), search({...}) (bounded by states and game seconds, never by wall clock), pass/fail/unknown.
 p.screen(): read() all visible text, text/has/all/number(regex), shapes(), at/colorAt(x, y),
 buttons() with their labels, lattice() a board of cells, dominant() colour, moved(before),
 changes(before), heard (sounds started). 960x540 pixels, origin top left; in 3D only pinned
 text shows. Use only what a person sees: no entity or component names.
-What the page does with keys: arrows, wasd, z, Space, x, Enter reach the game; P pauses the
-page (the game is not told), R restarts the scene, M mutes; any other key reaches nothing (a
-letter key the spec asks for needs a button with key=a|b|enter, or it cannot work). A click
-reaches only buttons. Full reference: docs/PROVE-2026-12-09.ko.md section 1.`,
+As the page does: every key reaches the game, as its action (arrows, wasd, z/Space, x/b, Enter)
+and by its own name ('p', 'escape', 'minus'...); the page takes none for itself. A click taps the
+buttons under it; the pointer and the mouse button reach a game whose scripts read them (pointer,
+'mouse'). --page v1 models the page before 2026-12-09 (games made with it). Full reference:
+docs/PROVE-2026-12-09.ko.md section 1.`,
 };

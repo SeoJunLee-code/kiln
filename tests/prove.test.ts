@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Game, KEYS_V2, NAMED, Player, colorDistance, prove, reachesPast, replay } from '../src/prove.ts';
+import { Game, KEYS_V2, NAMED, Player, colorDistance, prove, proveCommand, reachesPast, replay } from '../src/prove.ts';
 import { run } from '../src/run.ts';
 import { at, screenOf, boundsOf, toneOf } from '../src/screen.ts';
 import { parseScene } from '../src/scene.ts';
@@ -243,4 +243,26 @@ test('prove, page v2 (since #146): every key reaches the game by name, a quick t
   const r = Player.open(await Game.open(folder({ 'board.kiln': BOARD })));
   r.move(100, 100).drag([[50, 50], [80, 80]]);
   assert.doesNotMatch(r.evidence().segments.at(-1)!.input, /pointer|mouse/);
+});
+
+test('prove: running out of wall clock is unknown, never a verdict; a search is bounded by counts; --page takes v1 or v2', async () => {
+  const dir = folder({ 'level.kiln': LEVEL });
+  writeFileSync(join(dir, 'slow.ts'), `import { OutOfTime } from '${fileURLToPath(new URL('../src/prove.ts', import.meta.url)).replace(/\\/g, '/')}';
+export default (c) => {
+  c.row(1, (p) => { p.search({ goal: () => false, keys: ['ArrowRight', 'ArrowDown'], step: 0.1, seconds: 60, states: 1e9, budget: 0.05 }); return p.fail('never'); });
+  c.row(2, () => { throw new OutOfTime('my own loop hit its cap'); });
+};
+`);
+  const r = await prove(dir, join(dir, 'slow.ts'));
+  assert.deepEqual(r.rows.map((x) => x.v), ['unknown', 'unknown']);
+  assert.match(r.rows[0].why, /out of time: a search ran past its 0.05 s safety cap/);
+  // The same search with a count gives the same answer twice.
+  const g = await Game.open(dir);
+  const a = Player.open(g).search({ goal: (s) => s.has('Coins: 1'), keys: ['ArrowRight', 'ArrowDown'], states: 40, seconds: 5 });
+  const b = Player.open(g).search({ goal: (s) => s.has('Coins: 1'), keys: ['ArrowRight', 'ArrowDown'], states: 40, seconds: 5 });
+  assert.equal(a.tried, b.tried);
+  assert.equal(a.found?.evidence().end.hash, b.found?.evidence().end.hash);
+  const bad = await proveCommand([dir, join(dir, 'slow.ts'), '--page', 'V1']);
+  assert.equal(bad.code, 2);
+  assert.match(bad.text, /--page takes v1 or v2/);
 });
