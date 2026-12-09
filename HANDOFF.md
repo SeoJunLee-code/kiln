@@ -16,7 +16,8 @@
 
 - **한 것**: C0(2026-12-09 승인). `tests/corpusgen.ts`(일곱 장르 × 씨앗 32, 예제 43, 변경 요구 544), `tests/corpus.test.ts`(기록 `tests/corpus.record`과 세 OS 일치, check·에디션·예제 해시·텍스트/저장 왕복·solve 재생·변경이 지킬 것), `scripts/corpus.ts`(`--write`, `--show NAME`). 요지는 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "C0".
 - **찾아 고친 것**: sound의 K326 거짓 경고(타이머·tally then=·emit:·nav event= 이벤트), `src/lint.ts`.
-- **확인하지 않은 것**: Windows CI에서 늘어난 시간(이 PR의 실행에서 읽는다; 로컬 +13초/155초). 만든 장면에는 스크립트가 없다(예제 patrol만).
+- **CI 시간(잰 값)**: 코퍼스 기록 시험 Windows 14.4초(전체 421초), macOS 25.8초, Ubuntu 15.3초. 세 OS 모두 기록과 같은 해시.
+- **확인하지 않은 것**: 만든 장면에는 스크립트가 없다(예제 patrol만).
 - **남은 것**: C1 준비(다른 세션 몫), 코퍼스 늘리기(스크립트가 있는 장면, `apply` 경로로 낸 변경, solve 상태 한도 밖의 장면), 1M 이상 W1 반복, 기준 PC 측정.
 - **사용자가 정할 것**: 세 후보(열/청크 저장, 엔진 LOD, Jolt)의 다음 단계, C1 시작, H1~H3 화면 판정.
 
