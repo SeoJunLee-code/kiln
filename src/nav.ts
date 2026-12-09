@@ -49,80 +49,97 @@ function free(g: Ground, cu: number, cv: number): boolean {
   return blockers(g.w, g.id, g.index, g.maps, LO, HI).length > 0;
 }
 
-const key = (cu: number, cv: number): number => (cu + 32768) * 65536 + (cv + 32768);
+// A cell as one 32-bit number. Two cells share one only when 65536 cells apart along u, or as far along v as
+// wraps the one before: never two in one search, which goes no more than LIMIT + 1 cells from its start.
+const key = (cu: number, cv: number): number => (((cu + 32768) << 16) + (cv + 32768)) | 0;
 
 /**
- * A set of cells, by `key`, each with a number: open addressing over arrays that are kept, and
- * emptied all at once by moving on to a new `gen`. One search makes no new memory, where a Map
- * and a Set of its own did, many times a tick.
+ * A set of cells, by `key`, each with two numbers: open addressing over one array that is kept, and
+ * emptied all at once by moving on to a new `gen`. A cell's place holds, side by side, the gen it was
+ * put in at, its key, its number, and its mark (in a search: whether the cell is open, 0 not yet asked,
+ * 1 open, 2 not), so that looking for one reads one stretch of memory. One search makes no new memory,
+ * where a Map and a Set of its own did, many times a tick.
  */
 class Cells {
-  keys = new Float64Array(1 << 12); vals = new Int32Array(1 << 12); gens = new Int32Array(1 << 12);
-  /** A second, smaller number for each: in a search, whether the cell is open (0 not yet asked, 1 open, 2 not). */
-  marks = new Int8Array(1 << 12);
+  data = new Int32Array(4 << 12);
   gen = 1; size = 0; shift = 32 - 12;
   clear(): void {
     this.size = 0;
-    if (++this.gen > 1e9) { this.gens.fill(0); this.gen = 1; }
+    if (++this.gen > 1e9) { this.data.fill(0); this.gen = 1; }
   }
-  /** Where `k` is, or where it would go. */
-  private slot(k: number): number {
-    const mask = this.keys.length - 1, gens = this.gens, keys = this.keys, gen = this.gen;
-    // The top bits of the product, which every bit of the key goes into (the low ones only see its low bits).
-    // (`k | 0` and `k / 2^32` together are the whole key; equal keys hash alike.)
-    let i = Math.imul((k | 0) ^ Math.floor(k / 4294967296), 0x9e3779b1) >>> this.shift;
-    while (gens[i] === gen && keys[i] !== k) i = (i + 1) & mask;
-    return i;
-  }
-  /** Where `k` is, put in with `none` and no mark if it was not there. Room is made first, with `reserve`. */
+  /** Where `k` is (its gen; its number and mark are 2 and 3 on), put in with `none` and no mark if it was not there. Room is made first, with `reserve`. */
   find(k: number, none: number): number {
-    const i = this.slot(k);
-    if (this.gens[i] !== this.gen) { this.size++; this.gens[i] = this.gen; this.keys[i] = k; this.vals[i] = none; this.marks[i] = 0; }
+    const d = this.data, mask = d.length - 4, gen = this.gen;
+    // The top bits of the product, which every bit of the key goes into (the low ones only see its low bits).
+    let i = (Math.imul(k, 0x9e3779b1) >>> this.shift) << 2;
+    while (d[i] === gen && d[i + 1] !== k) i = (i + 4) & mask;
+    if (d[i] !== gen) { this.size++; d[i] = gen; d[i + 1] = k; d[i + 2] = none; d[i + 3] = 0; }
     return i;
   }
-  /** Room for `n` more without growing (which moves what it holds, and replaces its arrays). */
+  /** Room for `n` more without growing (which moves what it holds, and replaces its array). */
   reserve(n: number): void {
     // Kept at most half full: past that it grows, and what it holds goes in again.
-    while (2 * (this.size + n) > this.keys.length) {
-      const keys = this.keys, vals = this.vals, gens = this.gens, marks = this.marks, gen = this.gen, m = 2 * keys.length;
-      this.keys = new Float64Array(m); this.vals = new Int32Array(m); this.gens = new Int32Array(m); this.marks = new Int8Array(m); this.shift--;
-      for (let j = 0; j < keys.length; j++) if (gens[j] === gen) { const i = this.slot(keys[j]); this.keys[i] = keys[j]; this.vals[i] = vals[j]; this.gens[i] = gen; this.marks[i] = marks[j]; }
+    while (8 * (this.size + n) > this.data.length) {
+      const old = this.data, gen = this.gen;
+      this.data = new Int32Array(2 * old.length); this.shift--; this.size = 0;
+      for (let j = 0; j < old.length; j += 4) if (old[j] === gen) { const i = this.find(old[j + 1], old[j + 2]); this.data[i + 3] = old[j + 3]; }
     }
   }
 }
 
 // One search at a time: what it found, kept from one to the next. A cell found is a node, numbered in the
-// order found: its cell, its cost, and the first step on the way to it (a cell; NO_FIRST for the start).
-// OPEN: the nodes not yet looked at, a binary heap of one number each, KEYS: the estimate through the node
-// (cost + estimate left), then the estimate left, then the order found, in that order of weight. An order
-// with no ties, so any heap pops them in the same order. Each part fits its 16 bits: no node is more than
+// order found: its cell, and the first step on the way to it (which way, 0..7 as in DU and DV; -1 for the start).
+// Nodes come off in the order of one number each, NODE_K: the estimate through the node (cost + estimate
+// left), then the estimate left, then the order found, in that order of weight. An order with no ties, so
+// the search goes the same way however it is kept. Each part fits its 16 bits: no node is more than
 // LIMIT + 1 steps from the start, each step costs at most 14 and changes the estimate left by at most 14,
 // so (estimate through - that of the start) and (estimate left - that of the start + SPAN) are each in
 // 0..2 * SPAN, all even (steps cost 10 and 14, estimates are 10 and 4 a cell), and halved below 2^16; a
 // search finds at most 8 * LIMIT + 1 nodes. The key is below 2^48, so exact.
+// The estimate through a node is never below that of the node it was found from (the estimate left falls
+// by no more than a step costs), so the search takes the nodes of one estimate, a LEVEL, before any of the
+// next. Only those of the level it is on are in the binary heap OPEN (with their keys in HEAP_K); those of
+// later levels wait in a list each (LEVEL: the last found, NEXT: the one found before it), and go into the
+// heap when it gets to theirs. Most are never got to: the search ends first.
 // BEST: the lowest cost each cell has been found at; DONE: looked at.
-let NODE_U = new Int32Array(1024), NODE_V = new Int32Array(1024), NODE_G = new Int32Array(1024), NODE_H = new Int32Array(1024);
-let NODE_FU = new Int32Array(1024), NODE_FV = new Int32Array(1024), OPEN = new Int32Array(1024), KEYS = new Float64Array(1024);
-const BEST = new Cells(), DONE = -1, UNSEEN = 2147483647, NO_FIRST = -2147483648, SPAN = 14 * (LIMIT + 1), LOW = 65536;
+let NODE_U = new Int32Array(1024), NODE_V = new Int32Array(1024), NODE_FIRST = new Int32Array(1024), NEXT = new Int32Array(1024), OPEN = new Int32Array(1024);
+let NODE_K = new Float64Array(1024), HEAP_K = new Float64Array(1024);
+const BEST = new Cells(), DONE = -1, UNSEEN = 2147483647, SPAN = 14 * (LIMIT + 1), LOW = 65536;
+const LEVEL = new Int32Array(SPAN + 1), LEVEL_AT = new Int32Array(SPAN + 1);
 
 /** Room for node `n` (and the heap to hold it). */
 function room(n: number): void {
   if (n < NODE_U.length) return;
   const more = (a: Int32Array): Int32Array => { const b = new Int32Array(2 * a.length); b.set(a); return b; };
-  const keys = new Float64Array(2 * KEYS.length);
-  keys.set(KEYS);
-  KEYS = keys; NODE_U = more(NODE_U); NODE_V = more(NODE_V); NODE_G = more(NODE_G); NODE_H = more(NODE_H);
-  NODE_FU = more(NODE_FU); NODE_FV = more(NODE_FV); OPEN = more(OPEN);
+  const wider = (a: Float64Array): Float64Array => { const b = new Float64Array(2 * a.length); b.set(a); return b; };
+  NODE_U = more(NODE_U); NODE_V = more(NODE_V); NODE_FIRST = more(NODE_FIRST); NEXT = more(NEXT); OPEN = more(OPEN);
+  NODE_K = wider(NODE_K); HEAP_K = wider(HEAP_K);
 }
 
-let nodes = 0, heap = 0, tu = 0, tv = 0, h0 = 0;
+/** Nodes found and in the heap; the cell sought; the estimate left from the start; this search's number; the level it is on, and the highest with a node waiting. */
+let nodes = 0, heap = 0, tu = 0, tv = 0, h0 = 0, search = 0, level = 0, last = 0;
 
-function push(cu: number, cv: number, cost: number, fu: number, fv: number): void {
-  const du = Math.abs(cu - tu), dv = Math.abs(cv - tv), h = du > dv ? 10 * du + 4 * dv : 10 * dv + 4 * du, e = nodes++;
+/** The estimate left from a cell: 10 a cell straight, 14 diagonally. */
+function left(cu: number, cv: number): number {
+  const du = Math.abs(cu - tu), dv = Math.abs(cv - tv);
+  return du > dv ? 10 * du + 4 * dv : 10 * dv + 4 * du;
+}
+
+function push(cu: number, cv: number, cost: number, first: number): void {
+  const h = left(cu, cv), e = nodes++;
   room(nodes);
-  NODE_U[e] = cu; NODE_V[e] = cv; NODE_G[e] = cost; NODE_H[e] = h; NODE_FU[e] = fu; NODE_FV[e] = fv;
-  const k = (((cost + h - h0) >> 1) * LOW + ((h - h0 + SPAN) >> 1)) * LOW + e;
-  const keys = KEYS, open = OPEN;
+  NODE_U[e] = cu; NODE_V[e] = cv; NODE_FIRST[e] = first;
+  const at = (cost + h - h0) >> 1, k = (at * LOW + ((h - h0 + SPAN) >> 1)) * LOW + e;
+  NODE_K[e] = k;
+  if (at === level) { enter(k, e); return; }
+  NEXT[e] = LEVEL_AT[at] === search ? LEVEL[at] : -1;
+  LEVEL[at] = e; LEVEL_AT[at] = search;
+  if (at > last) last = at;
+}
+
+/** Into the heap. */
+function enter(k: number, e: number): void {
+  const keys = HEAP_K, open = OPEN;
   let i = heap++;
   while (i > 0) {
     const up = (i - 1) >> 1;
@@ -133,8 +150,14 @@ function push(cu: number, cv: number, cost: number, fu: number, fv: number): voi
   keys[i] = k; open[i] = e;
 }
 
+/** The next node, or -1 when none is left: off the heap, or the heap filled from the next level that has any. */
 function pop(): number {
-  const keys = KEYS, open = OPEN, top = open[0], n = --heap;
+  if (!heap) {
+    do level++; while (level <= last && LEVEL_AT[level] !== search);
+    if (level > last) return -1;
+    for (let e = LEVEL[level]; e >= 0; e = NEXT[e]) enter(NODE_K[e], e);
+  }
+  const keys = HEAP_K, open = OPEN, top = open[0], n = --heap;
   if (n) {
     const k = keys[n], e = open[n];
     let i = 0;
@@ -152,7 +175,7 @@ function pop(): number {
 }
 
 /** Whether a cell is open: asked of `open` once a search, and what it said kept with the cell. */
-const clear = (marks: Int8Array, s: number, open: (cu: number, cv: number) => boolean, u: number, v: number): boolean => (marks[s] || (marks[s] = open(u, v) ? 1 : 2)) === 1;
+const clear = (data: Int32Array, s: number, open: (cu: number, cv: number) => boolean, u: number, v: number): boolean => (data[s + 3] || (data[s + 3] = open(u, v) ? 1 : 2)) === 1;
 
 const DU = [1, 0, -1, 0, 1, -1, -1, 1], DV = [0, 1, 0, -1, 1, 1, -1, -1];
 
@@ -161,37 +184,42 @@ const DU = [1, 0, -1, 0, 1, -1, -1, 1], DV = [0, 1, 0, -1, 1, 1, -1, -1];
  * the closest cell to it that can be reached; null when no step gets any closer.
  */
 export function firstStep(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number[] | null {
-  tu = to[0]; tv = to[1]; nodes = 0; heap = 0;
-  { const du = Math.abs(from[0] - tu), dv = Math.abs(from[1] - tv); h0 = du > dv ? 10 * du + 4 * dv : 10 * dv + 4 * du; }
+  tu = to[0]; tv = to[1]; nodes = 0; heap = 0; level = 0; last = 0;
+  if (++search > 1e9) { LEVEL_AT.fill(0); search = 1; }
+  h0 = left(from[0], from[1]);
   let looked = 0;
   BEST.clear();
   BEST.reserve(1);
-  BEST.vals[BEST.find(key(from[0], from[1]), UNSEEN)] = 0;
-  push(from[0], from[1], 0, NO_FIRST, 0);
-  let closest = 0;
-  while (heap && looked < LIMIT) {
-    const at = pop(), cu = NODE_U[at], cv = NODE_V[at];
+  BEST.data[BEST.find(key(from[0], from[1]), UNSEEN) + 2] = 0;
+  push(from[0], from[1], 0, -1);
+  let closest = 0, near = h0;
+  for (;;) {
+    const at = pop();
+    if (at < 0 || looked >= LIMIT) break;
+    const cu = NODE_U[at], cv = NODE_V[at];
     // A cell and its eight neighbours, two cells beside each diagonal: no more than 25 new ones.
     BEST.reserve(25);
-    const vals = BEST.vals, marks = BEST.marks, here = BEST.find(key(cu, cv), UNSEEN);
-    if (vals[here] === DONE) continue;
-    vals[here] = DONE;
+    const data = BEST.data, here = BEST.find(key(cu, cv), UNSEEN) + 2;
+    if (data[here] === DONE) continue;
+    data[here] = DONE;
     looked++;
-    const h = NODE_H[at];
-    if (h < NODE_H[closest]) closest = at;
+    // Its estimate left, and its cost: the estimate through it, its level's, less that.
+    const h = left(cu, cv);
+    if (h < near) { near = h; closest = at; }
     if (h === 0) break;
-    const first = NODE_FU[at] !== NO_FIRST, cost0 = NODE_G[at];
+    const first = NODE_FIRST[at], cost0 = 2 * level + h0 - h;
     for (let i = 0; i < 8; i++) {
       const nu = cu + DU[i], nv = cv + DV[i], s = BEST.find(key(nu, nv), UNSEEN);
-      const cost = cost0 + (i < 4 ? 10 : 14), was = vals[s];
+      const cost = cost0 + (i < 4 ? 10 : 14), was = data[s + 2];
       if (was === DONE || cost >= was) continue;
       // A diagonal step needs both cells beside it: corners are not cut.
-      if (!clear(marks, s, open, nu, nv) || (i >= 4 && (!clear(marks, BEST.find(key(nu, cv), UNSEEN), open, nu, cv) || !clear(marks, BEST.find(key(cu, nv), UNSEEN), open, cu, nv)))) continue;
-      vals[s] = cost;
-      push(nu, nv, cost, first ? NODE_FU[at] : nu, first ? NODE_FV[at] : nv);
+      if (!clear(data, s, open, nu, nv) || (i >= 4 && (!clear(data, BEST.find(key(nu, cv), UNSEEN), open, nu, cv) || !clear(data, BEST.find(key(cu, nv), UNSEEN), open, cu, nv)))) continue;
+      data[s + 2] = cost;
+      push(nu, nv, cost, first < 0 ? i : first);
     }
   }
-  return NODE_FU[closest] !== NO_FIRST ? [NODE_FU[closest], NODE_FV[closest]] : null;
+  const way = NODE_FIRST[closest];
+  return way >= 0 ? [from[0] + DU[way], from[1] + DV[way]] : null;
 }
 
 const cellOf = (x: number, size: number): number => Math.floor(x / size);
