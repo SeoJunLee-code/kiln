@@ -94,7 +94,7 @@ export async function synth(only?: string): Promise<SynthRow[] | string> {
         // Every witness is replayed by `test` from the files alone, and must end on the hash the evidence names.
         row.replay = r.rows.length > 0;
         for (const w of r.rows as { name: string; input?: string; tick: number; hash: string }[]) {
-          const t = await command!('test', { file: join(dir, main), ...(w.input ? { input: join(dir, w.input) } : {}) });
+          const t = await command!('test', { file: join(dir, main), ...(w.input ? { input: readFileSync(join(dir, w.input), 'utf8'), inputFile: w.input } : {}) });
           const m = /^ok tick=(\d+) hash=(\w+)/m.exec(t.text);
           if (!m || +m[1] !== w.tick || m[2] !== w.hash) { row.replay = false; row.note ||= `witness ${w.name} did not replay: ${t.text.trim().split('\n').at(-1)}`; }
         }

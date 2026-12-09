@@ -1,0 +1,35 @@
+# Thrust runner (S1): hold Space to rise; bars, sweepers and coins scroll in from the right.
+world hz=60 gravity=0,?20..45
+game
+  var dist coins speed s0
+  best best of dist
+  start enter
+  pause b
+  each: s0 = ?4..7, speed = min(s0 + t * ?0.05..0.3, s0 * 2.5), dist += speed * dt
+  each: #bar.vel.x = -speed, #sweep.vel.x = -speed, #coin.vel.x = -speed
+  hold space: hero.vel.y -= ?50..120 * dt
+  recycle #bar #sweep #coin behind hero by 360
+  touch hero #coin: coins += 1, hide other, emit coin
+  touch hero #bar: over
+  touch hero #sweep: over
+  when dist >= 1000: emit far
+  color bg floor(dist / 500) #1b2a49 #2d4a22 #4a2240 #4a3b12
+  hud top-left "{dist} m"
+  hud top-right "Coins {coins}"
+  title "Thrust runner" "Best {best} m" "Press Enter"
+  over "Run over" "{dist} m, {coins} coins" "Best {best} m" "New best" if newbest
+  paused "Paused"
+entity bg: pos -1 -1; box 34 20; sprite color=#1b2a49
+entity ceiling: pos -1 0; box 34 1; solid; sprite color=#888
+entity floor: pos -1 16; box 34 2; solid; sprite color=#888
+entity hero: pos 5 14; box 1 1; vel; body; sprite color=#5bc0de glyph=@
+entity cam: pos 16 9; camera 32 18
+prefab bar: tag bar; vel; sprite color=#d9534f
+prefab sweep: tag sweep; sprite color=#f0ad4e
+prefab coin: tag coin; box 1 1; vel; sprite color=gold glyph=o
+level course len=360 top=1 bottom=16 every=?9..18 gap=?4..7 sweeps=0.25 coins=0.6 seed=?1..40 x=10
+check fall: 10 enter; at 150 hero.body.grounded == 1; at 150 game.vars.dist > 3; at 150 hud2.label.text == Coins_0; count over == 0 at 150
+check rise: 10 enter; 20 space down; at 50 hero.vel.y < -3; at 100 hero.pos.y < 2.5; at 100 hero.pos.y >= 1
+check bar: 10 enter; event over by 1500; at 1500 over1.label.text == Run_over; at 1500 over4.label.text == New_best
+check coin solve: 10 enter; event coin by 1200
+check far solve: 10 enter; event far by 12000
