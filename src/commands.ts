@@ -16,7 +16,7 @@ import type { Edition } from './world.ts';
 import { loadBackend, physicsOf } from './physics.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
 import type { RunResult } from './run.ts';
-import { KilnFail, compLine, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
+import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
@@ -894,7 +894,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}`);
     return done(bad ? 1 : 0);
   } catch (e) {
-    if (e instanceof KilnFail) return out.push(e.message, `fail errors=${e.diags.length}`), done(2);
+    if (e instanceof KilnFail) {
+      // A name that could only have meant one other comes with its fix: the edits apply takes as
+      // they are. It is offered, not made; the scene on disk stays as it is.
+      const edits = a.scene === undefined ? fixes(e.diags, file, text) : [];
+      return out.push(e.message, ...(edits.length ? [`fix ${JSON.stringify({ edits })}`] : []), `fail errors=${e.diags.length}`), done(2);
+    }
     out.push(runtimeError(e as Error, dirname(file)), 'fail errors=1');
     return done(2);
   }
