@@ -193,11 +193,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const so = w.get(id, 'sound');
     if (so) {
       if (id !== w.query('sound')[0]) warn('K327', `'${name}' has 'sound', but '${w.names[w.query('sound')[0]]}' has one already and only the first is used`, 'put every EVENT:FILE pair on one sound line');
-      const emitted = new Set(['load', ...w.query('trigger').map((t) => w.get(t, 'trigger')!.event as string), ...w.query('button').map((t) => w.get(t, 'button')!.event as string)]);
+      // The player sounds every event the world emits: a timer's, a tally's then=, a when's emit: too.
+      const heard = emitted(w);
       const files = (so.on as string).split(',').filter(Boolean).map((pair) => {
         const [event, file, more] = pair.split(':');
         if (!event || !file || more !== undefined) return void warn('K325', `sound on '${name}' has '${pair}', which is not EVENT:FILE, so it plays nothing`, 'e.g. sound coin:coin.wav,hit:hit.wav');
-        if (!scene.uses.length && !emitted.has(event)) warn('K326', `sound on '${name}' plays '${file}' on '${event}', which no trigger or button here emits`, suggest(event, emitted));
+        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' plays '${file}' on '${event}', which nothing in the scene emits`, suggest(event, heard));
         return file;
       });
       for (const file of [...files, so.music as string]) {
