@@ -1,5 +1,7 @@
 # Editions
 
+2026-12-09: the charter ([`docs/CHARTER-2026-12-09.ko.md`](CHARTER-2026-12-09.ko.md)) puts the work on Time-to-Verified-Game and a runtime redesign. The edition gates stay as support and regression checks; they are not the measure of progress.
+
 A plan, decided 2026-11-26. Read each row's state before assuming a thing exists: most of this page is not built.
 
 Kiln will come in two editions, **Lite** and **Standard**, so that a small game does not carry what a large one needs. **Ultra was removed from the plan on 2026-12-02** (the owner's decision: Kiln will not build a high-end edition or an Unreal-class target). The word left the code on 2026-12-04 (`'lite' | 'standard'`, and `--edition` takes those two); where this page still names Ultra below, it is history. They are not three engines. There is one repository, one scene format and one set of agent tools; an edition is a name for how much of the engine a game uses.

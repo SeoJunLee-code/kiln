@@ -1,0 +1,14 @@
+{"checks": {
+ "1": {"v": "pass", "why": "play1 shot-000000.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; the play box printed no errors or warnings in any play."},
+ "2": {"v": "pass", "why": "play1 shots 001300-007000: after Enter, coins and bars come in from the right and move left, the player stays on the floor unharmed, Distance counts 2->25->36->43 m, Coins: 0."},
+ "3": {"v": "fail", "why": "play2 shots 002000-003600: holding Space the player rises and stops under the ceiling band unharmed (y=60 from shot-003200), and releasing lets it fall (shots 003800-004800). But after about the first 0.2 s it climbs at a steady ~380-390 px/s (equal steps between shots), so it does not keep getting faster the longer Space is held."},
+ "4": {"v": "pass", "why": "Automated plays: floor bars (play1 shot-004500), ceiling bars (auto/it20 shot-085050, y60-150), a floating red bar (auto/it08 shot-057370), orange obstacles moving up and down (auto/it08 shots 056970->057370->057770), and coins (play1)."},
+ "5": {"v": "pass", "why": "auto/it03 shots 026270->027440->027830: the player passes through a row of coins; the coins it touches disappear and Coins goes 1->2->3."},
+ "6": {"v": "pass", "why": "play1 shots 008000-019900: the run ends on a floor bar, the scene stays frozen, and the panel shows 'Run over', 'Distance: 49 m', 'Coins: 0', 'Best: 49 m', 'New best', 'Press Enter'."},
+ "7": {"v": "pass", "why": "play3: the first run ends at 211 m (shot-028500, New best). After Enter a new run starts from 0 (shot-030500: 3 m, Coins 0) and ends at 49 m; shot-037500 shows 'Best: 211 m' and no 'New best'."},
+ "8": {"v": "pass", "why": "play1 shot-009000 and play2 shot-022500: runs with no input end at 49 m against the same floor bar, with an identical screen."},
+ "9": {"v": "fail", "why": "play2 shots 005700/008000/010300: after P everything freezes at 32 m and continues from the same place after the second P (shot-010700, 34 m), but no 'Paused' word is shown (full view of shot-008000)."},
+ "10": {"v": "pass", "why": "auto/it20: blue at 437 m (shot-049500) -> purple at 507 m (shot-055500); purple at 994 m (shot-089520) -> green at 1002 m (shot-090010); the run ended at 1003 m. The scroll went from ~215 px/s at the start to ~470 px/s near 1000 m. Reached in automated scripted plays (about 20 attempts with a planner)."},
+ "11": {"v": "pass", "why": "auto/it08 shots 056970-058170: an orange obstacle moving down hits the player on the floor, and the run ends with 'Run over', 'Distance: 535 m', 'Coins: 4', 'Best: 535 m', 'New best'."},
+ "12": {"v": "pass", "why": "In more than 20 runs up to 1003 m, every obstacle was one bar (floor bar or ceiling bar at most 150 px, or a floating bar) or one 90 px sweeper per slot, always leaving a large gap; no gapless wall was seen."}
+}, "plays": 25}

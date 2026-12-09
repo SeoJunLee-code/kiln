@@ -231,11 +231,11 @@ test('guide: the core and its topics cover every component and command, and each
     const t = await command('guide', { topic });
     assert.equal(t.code, 0);
     assert.ok(t.text.length < 2500, `guide ${topic} is ${t.text.length} characters`);
-    if (topic !== 'script' && topic !== 'net') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
+    if (topic !== 'script' && topic !== 'net' && topic !== 'import') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view 3d levels rules ui audio script recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view 3d levels rules ui audio script import recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
