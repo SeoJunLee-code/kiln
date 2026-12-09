@@ -1,0 +1,16 @@
+{"checks": {
+"1": {"v": "pass", "why": "play1 shot-000200.png: empty 40x30 grid with thin lines (39 inner lines counted across, 29 down), ten buttons, Generation 0, Alive 0, Speed 5; no errors or warnings in any play. Small flaw: a stray white square sits just above the board's top-left corner and the board's left border touches the screen edge."},
+"2": {"v": "unsure", "why": "play2 shots 500-1300: moving the pointer over the board and over Play changed neither Cell (stayed -,-) nor the button look; no button ever looked different under the pointer. Clicking showed Cell 0,0 at top left and Cell 39,29 at bottom right (play3 shot-000500/000900), so the counting is right, but following the pointer and hover were never shown."},
+"3": {"v": "pass", "why": "play2 shot-001700.png: cell 5,5 alive (yellow), Alive 1; shot-002100.png: dead again, Alive 0."},
+"4": {"v": "unsure", "why": "The play tool cannot press and hold the mouse button separately; a held click (ms 600) with moves across the row (play2 shot-002550/003000) flipped only the first cell, so I could not see a drag paint ten cells."},
+"5": {"v": "pass", "why": "play3 shot-001700: Blinker marked orange; shot-002100: three cells in a row starting at the clicked cell 10,10, mark gone, Alive 3; shot-002500: second click flipped one cell only (Alive 4)."},
+"6": {"v": "pass", "why": "play3 shot-003300: blinker upright, Generation 1; shot-003700: flat again, Generation 2."},
+"7": {"v": "pass", "why": "play3 shot-004500: block of four after Clear; after Play, shot-005000/006500 show Generation 1 held, Play button back to Play, and Stable."},
+"8": {"v": "pass", "why": "play4 shots 4300-6400: glider stamped at 36,26 at speed 30 moves down-right, splits across the right/bottom edges (shot-004700/004800) and comes back from the top-left, Alive 5 in every shot."},
+"9": {"v": "pass", "why": "play4: while running the button reads Pause; Step at 6200 added nothing (53 at 6150 to 60 at 6400, normal for 30/s); clicking Pause held Generation 66 from shot-006800 to 008250."},
+"10": {"v": "pass", "why": "play4 shots 1700-3650: Slower gives 2, 1, stays 1; Faster gives 2, 5, 10, 30, stays 30. Rates measured: 1/s (play4 66->67->68 one second apart), 2/s (play6 0->4 in 2s), 5/s (6->16 in 2s), 10/s (18->28 in 1s), 30/s (play4 18->48 in 1s)."},
+"11": {"v": "pass", "why": "play4 shot-011400 and play6 shot-000600 (fresh start): Random gives Alive 440 both times and the board pictures are pixel-identical."},
+"12": {"v": "pass", "why": "play3 shot-008800: three flips (Alive 3); shot-009200: Clear, Alive 0; Undo x4 (shots 9600-10800): three cells back, then 2, 1, 0 one by one."},
+"13": {"v": "fail", "why": "play4 shot-000900: Glider stays marked after Escape and the next board click stamps a full glider (shot-001300, Alive 5); play3 shot-007800 the same."},
+"14": {"v": "fail", "why": "play5: Space toggles Play/Pause and the block run stops Stable, but N twice left Generation 0 (shot-002100), C did not clear (shots 004600, 005000), R reset the program to an empty start instead of a random board (shot-000500, shot-007500), Z toggled running instead of undoing; minus and plus cannot be sent by the play tool. Tried each key at least twice."}
+}, "plays": 6}
