@@ -702,7 +702,10 @@ test('sound: check says what will not be heard, and a run does not depend on it'
   assert.doesNotMatch(await check(scene('entity audio\n  sound coin:coin.wav music=tune.ogg vol=0.5\n')), /K32\d/);
   const bad = await check(scene('entity audio\n  sound coin,cion:a.wav,coin:b.txt music=song.flac\nentity more\n  sound coin:c.wav\n'));
   assert.match(bad, /^W K325 scene sound on 'audio' has 'coin', which is not EVENT:FILE, so it plays nothing/m);
-  assert.match(bad, /^W K326 scene sound on 'audio' plays 'a.wav' on 'cion', which no trigger or button here emits \(hint: did you mean 'coin'\?\)$/m);
+  assert.match(bad, /^W K326 scene sound on 'audio' plays 'a.wav' on 'cion', which nothing in the scene emits \(hint: did you mean 'coin'\?\)$/m);
+  // A timer, a tally's then=, a when's emit: and a hunter's event= are heard as a trigger's are (found by the corpus, tests/corpus.test.ts).
+  const rules = 'entity clock\n  timer 2 ring\nentity lives\n  tally coin 3 -1 then=dead\nentity more\n  when ring emit:bell\n';
+  assert.doesNotMatch(await check(scene(`${rules}entity audio\n  sound ring:a.wav,dead:b.wav,bell:c.wav\n`)), /K326/);
   assert.match(bad, /^W K325 scene sound on 'audio' uses 'b.txt', which is not a .wav, .mp3 or .ogg file$/m);
   assert.match(bad, /^W K325 scene sound on 'audio' uses 'song.flac'/m);
   assert.match(bad, /^W K327 scene 'more' has 'sound', but 'audio' has one already and only the first is used/m);
