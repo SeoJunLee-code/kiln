@@ -1,5 +1,5 @@
 import { fmtFx, parseFx } from './fx.ts';
-import { KilnFail, suggest } from './scene.ts';
+import { KilnFail, meant } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
 import { meets, overlap } from './sim.ts';
 import { registry } from './world.ts';
@@ -41,12 +41,14 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
   const diags: Diag[] = [];
   const out: Expect[] = [];
   for (const r of raw) {
-    const err = (code: string, msg: string, hint?: string) => diags.push({ code, file, line: r.line, msg, hint });
+    const err = (code: string, msg: string, hint?: string, fix?: Diag['fix']) => diags.push(fix ? { code, file, line: r.line, msg, hint, fix } : { code, file, line: r.line, msg, hint });
     const t = r.text.split(/\s+/);
     const e: Expect = { line: r.line, text: r.text, kind: 'reach', a: '', b: '', by: Infinity, path: [], op: '', val: 0, note: '', best: Infinity };
     const int = (s: string | undefined): number => (/^\d+$/.test(s ?? '') ? +s! : NaN);
     const ref = (s: string): string => {
-      if (!w.match(s).length) err('K110', `'${s}' matches no entity`, s.startsWith('#') ? 'no entity has that tag' : suggest(s, w.ids.keys()));
+      if (w.match(s).length) return s;
+      if (s.startsWith('#')) err('K110', `'${s}' matches no entity`, 'no entity has that tag');
+      else { const m = meant(s, w.ids.keys()); err('K110', `'${s}' matches no entity`, m.hint, m.fix); }
       return s;
     };
     if (t[0] === 'reach' && t.length === 5 && t[3] === 'by') { e.a = ref(t[1]); e.b = ref(t[2]); e.by = int(t[4]); }
@@ -66,7 +68,12 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
       if (e.path.length !== 3) err('K111', `'${t[2]}' must be ENTITY.component.field`);
       else {
         e.a = ref(name);
-        if (!fd) err('K111', `unknown field '${comp}.${field}'`, suggest(comp, registry.keys()));
+        if (!fd) {
+          // The component or, when that is right, the field: whichever is misspelt, said and fixed by name.
+          const def = registry.get(comp), m = def ? meant(field, def.fields.map((x) => x.name)) : meant(comp, registry.keys());
+          const fix = m.fix && { from: t[2], to: def ? `${name}.${comp}.${m.fix.to}` : `${name}.${m.fix.to}.${field}` };
+          err('K111', `unknown field '${comp}.${field}'`, m.hint, fix);
+        }
         else {
           const v = fd.type === 'str' ? t[4] : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
           if (v === null || Number.isNaN(v)) err('K104', `'${t[4]}' is not a valid value for ${comp}.${field}`);

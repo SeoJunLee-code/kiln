@@ -2,7 +2,11 @@ import { fmtFx, parseFx } from './fx.ts';
 import { JOINTS, SHAPES, World, registry } from './world.ts';
 import type { Comp, CompDef, Field, Vals } from './world.ts';
 
-export interface Diag { code: string; file: string; line: number; msg: string; hint?: string }
+export interface Diag {
+  code: string; file: string; line: number; msg: string; hint?: string;
+  /** A name on that line that can only have meant one other: `fixes` turns it into an edit `apply` takes. */
+  fix?: { from: string; to: string };
+}
 export const fmtDiag = (d: Diag): string =>
   `E ${d.code} ${d.file}:${d.line} ${d.msg}${d.hint ? ` (hint: ${d.hint})` : ''}`;
 
@@ -140,6 +144,64 @@ export function suggest(word: string, candidates: Iterable<string>): string | un
   return best && `did you mean '${best}'?`;
 }
 
+/**
+ * The one candidate a misspelt name can have meant, or nothing when that is not certain: the
+ * nearest is one edit away (two for a name of five letters or more) and no other is as near.
+ * Only then does a diagnostic carry a fix; a "did you mean" hint is still given when it is not.
+ */
+export function only(word: string, candidates: Iterable<string>): string | undefined {
+  let best: string | undefined, bd = 3, tie = false;
+  for (const c of candidates) {
+    if (c === word) return undefined;
+    const x = lev(word, c);
+    if (x < bd) { bd = x; best = c; tie = false; } else if (x === bd) tie = true;
+  }
+  return best !== undefined && !tie && (bd === 1 || word.length >= 5) ? best : undefined;
+}
+
+/** A diagnostic's hint and, when the name could only have meant one thing, its fix. */
+export function meant(word: string, candidates: Iterable<string>): { hint?: string; fix?: { from: string; to: string } } {
+  const list = [...candidates], to = only(word, list);
+  return { hint: suggest(word, list), fix: to === undefined ? undefined : { from: word, to } };
+}
+
+// Where a name starts and ends on a scene line: `vell x=1`, `vel vx=1`, `like hero`, `spawn=o:coin`, `at 60 ball.pos.y`.
+const edge = (c: string | undefined): boolean => c === undefined || /[\s.=:,]/.test(c);
+
+/**
+ * The fixes of these diagnostics as the edits `apply` takes ({path, old, new}), one per line that
+ * has any: on each line the name is put in place of the misspelt one. A line where the name is
+ * found more than once, or that cannot be told from the lines around it, gets none. Nothing is
+ * written here: the engine does not change a scene by itself.
+ */
+export function fixes(diags: Diag[], file: string, text: string, path = file): { path: string; old: string; new: string }[] {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  const lineText = (n: number): string => text.slice(starts[n - 1], (starts[n] ?? text.length + 1) - 1).replace(/\r$/, '');
+  const byLine = new Map<number, { from: string; to: string }[]>();
+  for (const d of diags) if (d.fix && d.file === file && d.line >= 1 && d.line <= starts.length) byLine.set(d.line, [...(byLine.get(d.line) ?? []), d.fix]);
+  const edits: { path: string; old: string; new: string }[] = [];
+  next: for (const [n, fs] of byLine) {
+    const was = lineText(n);
+    let line = was;
+    for (const f of fs) {
+      const at: number[] = [];
+      for (let i = line.indexOf(f.from); i >= 0; i = line.indexOf(f.from, i + 1)) if (edge(line[i - 1]) && edge(line[i + f.from.length])) at.push(i);
+      if (at.length !== 1) continue next;
+      line = line.slice(0, at[0]) + f.to + line.slice(at[0] + f.from.length);
+    }
+    // old must be found once in the file: the lines above are taken in until it is (three at most).
+    let old = was, neu = line;
+    for (let k = n - 1; text.split(old).length !== 2; k--) {
+      if (k < 1 || n - k > 3) continue next;
+      const above = text.slice(starts[k - 1], starts[k]);
+      old = above + old; neu = above + neu;
+    }
+    if (old !== neu) edits.push({ path: path.replace(/\\/g, '/'), old, new: neu });
+  }
+  return edits;
+}
+
 const NAME = /^[A-Za-z_][\w-]*$/;
 const sig = (c: CompDef): string =>
   `${c.name}${c.fields.map((f) => ` ${f.def === undefined ? f.name : `[${f.name}=${f.type === 'fx' ? fmtFx(f.def as number) : f.def}]`}`).join('')}`;
@@ -151,9 +213,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
   const diags: Diag[] = [];
   const told = new Set<string>();
   const at = new Map<string, number>();
-  const err = (code: string, line: number, msg: string, hint?: string): void => {
+  const err = (code: string, line: number, msg: string, hint?: string, fix?: Diag['fix']): void => {
     const k = `${code}:${line}:${msg}`;
-    if (!told.has(k)) { told.add(k); diags.push({ code, file, line, msg, hint }); }
+    if (!told.has(k)) { told.add(k); diags.push(fix ? { code, file, line, msg, hint, fix } : { code, file, line, msg, hint }); }
   };
   // An older grammar is read through the steps that bring it to the current one (SCENE_STEPS above).
   const up = upgrade(text);
@@ -253,7 +315,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
 
   function addComp(id: number, tok: string[], line: number): void {
     const def = registry.get(tok[0]);
-    if (!def) return err('K102', line, `unknown component '${tok[0]}'`, suggest(tok[0], registry.keys()));
+    if (!def) { const m = meant(tok[0], registry.keys()); return err('K102', line, `unknown component '${tok[0]}'`, m.hint, m.fix); }
     if (world.has(id, def.name)) return err('K101', line, `duplicate component '${def.name}' on '${world.names[id]}'`);
 
     const data: Vals = {};
@@ -264,7 +326,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
       let val = t;
       if (eq > 0 && field) val = t.slice(eq + 1);
       else if (eq > 0 && def.fields[n]?.type !== 'str') {
-        err('K103', line, `unknown field '${t.slice(0, eq)}' on '${def.name}'`, suggest(t.slice(0, eq), def.fields.map((f) => f.name)) ?? `usage: ${sig(def)}`);
+        const m = meant(t.slice(0, eq), def.fields.map((f) => f.name));
+        err('K103', line, `unknown field '${t.slice(0, eq)}' on '${def.name}'`, m.hint ?? `usage: ${sig(def)}`, m.fix);
         bad = true;
         continue;
       } else field = def.fields[n++];
@@ -339,7 +402,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
   // An entity takes from a prefab what it did not write itself, wherever in the file the prefab is.
   for (const [id, name, line] of likes) {
     const from = prefabs.get(name);
-    if (!from) err('K110', line, `unknown prefab '${name}'`, suggest(name, prefabs.keys()) ?? `define it with a top-level 'prefab ${name}' block`);
+    if (!from) { const m = meant(name, prefabs.keys()); err('K110', line, `unknown prefab '${name}'`, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix); }
     else for (const l of from) if (!world.has(id, l.tok[0])) addComp(id, l.tok, l.line);
   }
   for (const [mapId, t, line] of tileLines) {
@@ -351,7 +414,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     for (const pair of t.spawn.split(',')) {
       const name = pair.slice(2);
       if (pair[1] !== ':' || !name) err('K104', line, `spawn entry '${pair}' must be CHAR:PREFAB`, 'e.g. spawn=o:coin,@:hero');
-      else if (!prefabs.has(name)) err('K110', line, `unknown prefab '${name}'`, suggest(name, prefabs.keys()) ?? `define it with a top-level 'prefab ${name}' block`);
+      else if (!prefabs.has(name)) { const m = meant(name, prefabs.keys()); err('K110', line, `unknown prefab '${name}'`, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix); }
       else table.set(pair[0], name);
     }
     const mp: Vals | undefined = world.get(mapId, 'pos');
