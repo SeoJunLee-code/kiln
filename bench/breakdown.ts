@@ -15,7 +15,8 @@ import { Session } from 'node:inspector/promises';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { hash, probe, step } from '../src/sim.ts';
-import { SCENES, stageTimes } from './scaling.ts';
+import { stageTimes } from './scaling.ts';
+import { MAKE as SCENES } from './workloads.ts';
 
 const KEYS = ['queries', 'cells', 'tested', 'found', 'triggers', 'pairs', 'solids', 'moved', 'rebuilt'] as const;
 type Key = (typeof KEYS)[number];
@@ -31,14 +32,17 @@ function work(scene: string, n: number, ticks: number): Record<Key, number> {
   return out;
 }
 
-function gridOff(scene: string, n: number, ticks: number): { ms: number; hash: string } {
+/** The same scene and ticks with the grid off and on: time with it off, and whether both end alike. */
+function gridOff(scene: string, n: number, ticks: number): { ms: number; same: boolean } {
+  const on = SCENES[scene](n);
+  for (let i = 0; i < 60 + ticks; i++) step(on);
   probe.flat = true;
   try {
     const w = SCENES[scene](n);
     for (let i = 0; i < 60; i++) step(w);
     const t0 = performance.now();
     for (let i = 0; i < ticks; i++) step(w);
-    return { ms: (performance.now() - t0) / ticks, hash: hash(w) };
+    return { ms: (performance.now() - t0) / ticks, same: hash(w) === hash(on) };
   } finally {
     probe.flat = false;
   }
@@ -87,7 +91,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const stages = Object.entries(st.ms).filter(([k, v]) => k !== 'tick' && v >= 0.02 * st.ms.tick).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${f(v)}`).join(', ');
       const k = work(scene, n, 60), q = Math.max(k.queries, 1e-9);
       const off = gridOff(scene, n, n > 50000 ? 10 : 30);
-      say(`| ${n} | ${f(st.ms.tick)} | ${stages} | ${f(k.queries)} | ${k.queries ? f(k.cells / q) : '-'} | ${k.queries ? f(k.tested / q) : '-'} | ${k.queries ? f(k.found / q) : '-'} | ${k.tested ? `${f((100 * k.found) / k.tested)}%` : '-'} | ${f(k.triggers)} | ${f(k.pairs)} | ${f(k.solids)} | ${f(off.ms)} | ${off.hash === st.hash ? 'yes' : `NO (${off.hash} vs ${st.hash})`} |`);
+      say(`| ${n} | ${f(st.ms.tick)} | ${stages} | ${f(k.queries)} | ${k.queries ? f(k.cells / q) : '-'} | ${k.queries ? f(k.tested / q) : '-'} | ${k.queries ? f(k.found / q) : '-'} | ${k.tested ? `${f((100 * k.found) / k.tested)}%` : '-'} | ${f(k.triggers)} | ${f(k.pairs)} | ${f(k.solids)} | ${f(off.ms)} | ${off.same ? 'yes' : 'NO'} |`);
     }
     say();
     say(`Self time by function at ${base} (V8 sampling profile, 0.1 ms): ${(await functions(scene, base, 120, 8)).join('; ')}`);
