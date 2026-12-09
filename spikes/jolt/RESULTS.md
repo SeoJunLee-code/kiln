@@ -198,6 +198,8 @@ add a `--bodies 200 --steps 60` run that dumps per-step hashes, to find the firs
 
 ## Verdict and next steps
 
+**Three OSes, 2026-12-09**: the `jolt` job of `spikes.yml` (workflow_dispatch run 48219565467 on `claude/eager-lovelace-ndhzlc`) passed on ubuntu-latest (x86-64), macos-latest (arm64) and windows-latest: every build, and the multithread build at 1, 2, 4 and 8 threads, twice each, ended on the line in `EXPECTED` (`bodies=1000 steps=600 mid=40d3b87c end=b9faabbc`). So with the contact buffer not full, the npm build is deterministic across these OSes and thread counts even with `CROSS_PLATFORM_DETERMINISTIC` off. Not tested: browsers, save/restore, a full buffer (known to diverge with threads), scenes with constraints at size.
+
 - The **stock npm build is deterministic** across runs, processes, the wasm/wasm-compat flavours,
   and job-system thread counts 1–8 on one machine, **as long as no internal buffer overflows**.
   The cross-platform flag is OFF. For a single `.wasm` this should not matter, but the three-OS CI
