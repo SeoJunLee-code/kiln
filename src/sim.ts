@@ -907,6 +907,28 @@ function rideFor(w: World, n: number): void {
 /*/crowd*/
 
 /**
+ * Put the mover `id` at `cur` ahead of each moving solid that came into it this tick (see `moveAll`). A function
+ * of its own: as a loop inside `moveAll`, V8 ran that from code made for this loop alone and left it several
+ * times a tick (bench/scaling.ts sweep).
+ */
+function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], size: number[]): void {
+  for (let m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, -1) : /*/crowd*/0; m >= 0 && m < DRIFTS.length; m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, m) : /*/crowd*/m + 4) {
+    const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+    axes: for (let a = 0; a < 3; a++) {
+      // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
+      const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
+      if (push * by <= 0 || (push - by) * by > 0) continue;
+      for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
+      const want = cur[a] + push;
+      if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
+      sp[P[a]] = from + cur[a] - want;
+      sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
+      reindex(w);
+    }
+  }
+}
+
+/**
  * Move every mover once (the `move` stage). A function of its own, not a loop inside `step`: V8 compiled
  * such a loop alone and threw that away as the tick went on past it, about four times a tick. That cost
  * no measurable time (bench/crowd.ts the same), but a profile could not say where the time went.
@@ -994,20 +1016,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     // (`pushed` in round.ts does the same for a solid that is not a plain box.)
     // With many, only those the index finds over it are looked at, in the same order; once one has
     // put it elsewhere, the index is asked again from there, for those after that one.
-    for (let m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, -1) : /*/crowd*/0; m >= 0 && m < DRIFTS.length; m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, m) : /*/crowd*/m + 4) {
-      const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
-      axes: for (let a = 0; a < 3; a++) {
-        // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
-        const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
-        if (push * by <= 0 || (push - by) * by > 0) continue;
-        for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
-        const want = cur[a] + push;
-        if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
-        sp[P[a]] = from + cur[a] - want;
-        sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
-        reindex(w);
-      }
-    }
+    if (DRIFTS.length) pushedAside(w, index, id, cur, size);
     if (slid) round.pushed!(id, cur, size, SLID, slid, body?.ride, k);
     let grounded = 0, ride = -1;
     for (let a = 0; a < 3; a++) {
