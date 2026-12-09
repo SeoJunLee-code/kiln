@@ -12,7 +12,7 @@
 
 (비어 있음)
 
-## 2026-12-08~09 클라우드 세션 요약(Opus): 야망, 북극성, W0~W2·구조·LOD·Jolt 실험 (PR #115, 병합 보류)
+## 2026-12-08~09 클라우드 세션 요약(Opus): 야망, 북극성, W0~W2·구조·LOD·Jolt 실험 (PR #115)
 
 - **사용자 지시**: Osmani 글 적용 → 12-09 개정(결과와 숫자·구현 선택을 나눈다) → 12-09 **북극성: 언리얼을 뛰어넘는 AI 중심 엔진, Godot 동급은 중간 마일스톤**, 순서 W0 → W1+W2 → 구조 대안 → LOD → Jolt → C0 → C1($25). 문서 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "2026-12-09 실험 결과", [`IMPOSSIBLE.md`](IMPOSSIBLE.md).
 - 한 것(엔진 구조는 그대로; `sim.ts`에 놀이 전용 계수기 셋만): W0 [`docs/W0-SCALE-2026-12-09.ko.md`](docs/W0-SCALE-2026-12-09.ko.md), `bench/workloads.ts`→`WORKLOADS.md`, `breakdown.ts`→`BREAKDOWN.md`, `layouts.ts`→`LAYOUTS.md`, `simlod.ts`→`SIMLOD.md`, `spikes/jolt`(CI `spikes`의 `jolt` 작업, 세 OS 통과). 수치는 모두 공유 클라우드 예비값.

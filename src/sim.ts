@@ -276,7 +276,7 @@ const cellKey = (cx: number, cy: number): number => (cx << 16) | (cy & 0xffff);
 const empty = (list: number[]): void => trim(list, 0);
 
 /** Fills `r` with the box of `s` as an index holds it: its own, or the one its outline fills when it stands turned (`loose`: solid or not). */
-function boxOf(w: World, s: number, r: Block, loose?: boolean): Block {
+export function boxOf(w: World, s: number, r: Block, loose?: boolean): Block {
   const p: Vals = w.get(s, 'pos')!, b: Vals = w.get(s, 'box')!;
   r[0] = p.x; r[1] = p.y; r[2] = p.z; r[3] = b.w; r[4] = b.h; r[5] = b.d; r[6] = s;
   round.grow?.(w, s, r, loose);

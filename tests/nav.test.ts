@@ -188,6 +188,19 @@ test('nav: the search finds the same first step as it did before, on random grou
   }
 });
 
+test('nav: on ground with few walls, and to cells far off (the way the search goes straight down its first level), the same first step as before', () => {
+  let seed = 11;
+  const rnd = (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % n;
+  for (let run = 0; run < 600; run++) {
+    const size = 4 + rnd(120), density = rnd(5), bounded = run % 3 === 0, walls = new Set<number>();
+    for (let i = 0; i < (size * size * density) / 100; i++) walls.add(rnd(size) * 1000 + rnd(size));
+    const open = (u: number, v: number): boolean => (u < 0 || v < 0 || u >= size || v >= size ? !bounded : !walls.has(u * 1000 + v));
+    // Every fifth far past the limit of the search: it heads for the closest cell it got to.
+    const far = run % 5 === 0 ? 9000 : 300, from = [rnd(size), rnd(size)], to = run % 2 ? [rnd(2 * far) - far, rnd(2 * far) - far] : [rnd(size), rnd(size)];
+    assert.deepEqual(firstStep(open, from, to), firstStepBefore(open, from, to), `run ${run}: ${size} ${density}% from ${from} to ${to}`);
+  }
+});
+
 test('nav: movers of four sizes and cells, round pillars and a door that paces, walk as they did (what one learns of the ground serves the next)', () => {
   const sizes = [0.4, 0.6, 0.8, 1.2], cells = [0.5, 1, 1, 2];
   let s = 'world hz=60\nentity hero\n  pos 1 1\n  box 0.8 0.8\n  vel 2 0\n  pace x 0 14 2\n';
@@ -198,4 +211,34 @@ test('nav: movers of four sizes and cells, round pillars and a door that paces, 
   steps(w, 900);
   // Pinned before the search kept its tables in typed arrays and the cells it found open for the next mover.
   assert.equal(hash(w), 'cb24df64');
+});
+
+test('nav: what was found open is kept from tick to tick only while the still ground is as it was', () => {
+  // Walls moved, grown, dropped or set moving from outside a step (as a script does, with no count raised), and a map's rows rewritten.
+  const wall = (name: string, x: number, y: number): string => `entity ${name}\n  pos ${x} ${y}\n  box 1 1\n  solid\n`;
+  const make = (): World => parseScene(`world hz=60\n${MAZE}${wall('a', 6, 2)}${wall('b', 2, 2)}${wall('c', 5, 4)}${mover('wolf', 1.1, 1.1, 'goal 2')}${mover('fox', 1.1, 3.1, 'goal 2')}${goal(7.1, 2.1)}`).world;
+  const pos = (w: World, name: string): Record<string, unknown> => w.get(w.ids.get(name)!, 'pos')!;
+  const changes: [number, (w: World) => void][] = [
+    // The gap at the bottom shut by a wall put in it; then a way opened higher up, and shut by a wall grown into it.
+    [20, (w) => { pos(w, 'a').x = 4 * ONE; pos(w, 'a').y = 4 * ONE; }],
+    [60, (w) => { const t = w.get(w.ids.get('walls')!, 'tiles')!; t.rows = (t.rows as string).replace('#...#....#\n#...#....#\n#...', '#...#....#\n#........#\n#...'); }],
+    [100, (w) => { w.get(w.ids.get('b')!, 'box')!.w = 3 * ONE; }],
+    // The bottom gap opened again: its wall taken away, then one beside it set moving.
+    [140, (w) => w.drop(w.ids.get('a')!, 'solid')],
+    [180, (w) => w.add(w.ids.get('c')!, 'vel', { x: 0, y: 0, z: 0 })],
+  ];
+  const run = (fresh: boolean, change: boolean): string[] => {
+    const w = make(), other = make(), out: string[] = [];
+    for (let t = 0; t < 400; t++) {
+      if (change) for (const [at, f] of changes) if (at === t) { out.push(hash(w)); f(w); }
+      step(w);
+      // Another world stepped in between: its ground is not this one's, so nothing found is kept.
+      if (fresh) step(other);
+    }
+    out.push(hash(w));
+    return out;
+  };
+  const kept = run(false, true);
+  assert.deepEqual(kept, run(true, true));
+  assert.notEqual(kept.at(-1), run(false, false).at(-1));
 });
