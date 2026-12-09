@@ -12,9 +12,11 @@
 // sweeper) are found by a beam search over "hold Space or not" every 0.2 s, kept spread over the
 // player's heights; the found play, replayed from the program's start, is the witness.
 import type { Checks, Item, Player, Seen, Verdict } from '../../../src/prove.ts';
-import { colorDistance } from '../../../src/prove.ts';
+import { colorDistance, OutOfTime } from '../../../src/prove.ts';
 
 const SP = ' ';
+/** Wall-clock safety cap for one search, seconds: past it the row is 'unknown' (OutOfTime), never judged. */
+const CAP_S = 60;
 const RE_OVER = /run\s*over/i, RE_NEW = /new\s+best/i, RE_ENTER = /press\s+enter/i, RE_PAUSED = /paus(ed|e)\b/i;
 const BESTW = '(?:best|record|high\\s*-?\\s*score|hi-?\\s*score)';
 const RE_BEST = new RegExp(`${BESTW}\\b\\D{0,16}?(\\d+(?:\\.\\d+)?)`, 'i');
@@ -105,18 +107,30 @@ function findPlayer(p: Player): Fig | undefined {
 interface Band { floor: number; ceil: number; ph: number }
 function bandOf(p: Player, f: Fig, s: Seen): Band {
   const rest = (hold: boolean): number | undefined => {
-    const q = p.fork(); if (hold) q.keyDown(SP);
-    let last = NaN, still = 0, at: number | undefined;
-    run(q, 4, (s) => { const it = figIn(s, f); if (!it || over(s)) return false; const v = hold ? it.y : it.y + it.h; still = Math.abs(v - last) < 0.05 ? still + 1 : 0; last = v; if (still >= 20) { at = v; return false; } });
-    q.dispose();
-    return at;
+    // From several moments of the run (one may meet an obstacle on the way).
+    for (const off of [0, 0.5, 1, 1.5, 2, 3]) {
+      const q = p.fork(); run(q, off);
+      if (over(q.screen())) { q.dispose(); break; }
+      if (hold) q.keyDown(SP);
+      let last = NaN, still = 0, at: number | undefined;
+      run(q, 4, (s) => { const it = figIn(s, f); if (!it || over(s)) return false; const v = hold ? it.y : it.y + it.h; still = Math.abs(v - last) < 0.05 ? still + 1 : 0; last = v; if (still >= 20) { at = v; return false; } });
+      q.dispose();
+      if (at !== undefined) return at;
+    }
+    return undefined;
   };
-  return { floor: rest(false) ?? s.height, ceil: rest(true) ?? 0, ph: f.h };
+  // Failing that, a drawn band as wide as the view: the floor's top in the lower part, the ceiling's bottom in the upper part.
+  const wide = s.shapes().filter((i) => !i.pinned && i.w >= s.width * 0.6 && i.h < s.height * 0.4);
+  const floorBand = wide.filter((i) => i.y > s.height * 0.6).map((i) => i.y).sort((x, y) => x - y)[0];
+  const ceilBand = wide.filter((i) => i.y + i.h < s.height * 0.4).map((i) => i.y + i.h).sort((x, y) => y - x)[0];
+  return { floor: rest(false) ?? floorBand ?? s.height, ceil: rest(true) ?? ceilBand ?? 0, ph: f.h };
 }
 
 interface Beam {
   /** Each choice is the keys held for one step. */
-  choices: string[][]; step: number; seconds: number; width: number; budget: number;
+  choices: string[][]; step: number; seconds: number; width: number;
+  /** Plays tried at most (a count: the verdict never depends on the machine's speed). */
+  tries: number;
   goal: (s: Seen) => boolean; alive: (s: Seen) => boolean; fig?: Fig;
 }
 interface BeamOut { found: boolean; path: number[]; why: string; tried: number }
@@ -131,6 +145,7 @@ function setKeys(q: Player, was: string[], now: string[]): void {
  */
 function beam(start: Player, o: Beam): BeamOut {
   const t0 = performance.now();
+  const cap = (): void => { if (performance.now() - t0 > CAP_S * 1000) throw new OutOfTime(`a search ran past its ${CAP_S} s safety cap after ${tried} plays`); };
   let front: { p: Player; path: number[]; held: string[] }[] = [{ p: start.fork(), path: [], held: [] }];
   let tried = 0, rounds = 0, lastBest = front[0];
   const maxRounds = Math.ceil(o.seconds / o.step);
@@ -139,7 +154,8 @@ function beam(start: Player, o: Beam): BeamOut {
     const next: { p: Player; path: number[]; held: string[]; key: number }[] = [], keys = new Set<string>();
     for (const c of front) {
       for (let ci = 0; ci < o.choices.length; ci++) {
-        if (performance.now() - t0 > o.budget * 1000) break;
+        if (tried >= o.tries) break;
+        cap();
         const q = c.p.fork(); tried++;
         setKeys(q, c.held, o.choices[ci]);
         let hit = false, dead = false;
@@ -165,11 +181,11 @@ function beam(start: Player, o: Beam): BeamOut {
     }
     for (const x of front) if (!keep.includes(x as never)) x.p.dispose();
     front = keep;
-    if (performance.now() - t0 > o.budget * 1000) break;
+    if (tried >= o.tries) break;
   }
   const path = lastBest.path;
   for (const x of front) x.p.dispose();
-  const why = performance.now() - t0 > o.budget * 1000 ? `${tried} plays in the ${o.budget} s budget` : front.length ? `every play up to ${o.seconds} s` : `all ${tried} plays (${o.width} kept a round, Space or not every ${o.step} s, spread over heights) ended by ${r1(path.length * o.step)} s`;
+  const why = tried >= o.tries ? `${tried} plays (the limit)` : front.length ? `every play up to ${o.seconds} s` : `all ${tried} plays (${o.width} kept a round, Space or not every ${o.step} s, spread over heights) ended by ${r1(path.length * o.step)} s`;
   return { found: false, path, why, tried };
 }
 /** Plays a path from a copy of `start` (deterministic: the same frames the search saw). */
@@ -201,10 +217,24 @@ function toucher(s: Seen, f: Fig, prev?: Seen): Item | undefined {
 interface Frame { ms: number; dist?: number; coins?: number; over: boolean; shapes: Item[]; color?: string; me?: Item }
 interface Long {
   ok: boolean; why: string; start?: Player; fig?: Fig; band?: Band; path: number[]; found: boolean;
-  frames: Frame[]; reached: number; coinLooks: Set<string>; width: number;
+  frames: Frame[]; reached: number; coinLooks: Set<string>; coinIds: Map<number, number[]>; width: number;
 }
 const CH = [[], [SP]], STEP = 0.2;
-const look = (i: Item): string => `${i.kind}|${i.color}|${Math.round(i.w)}|${Math.round(i.h)}`;
+const look = (i: Item): string => `${i.kind}|${i.color}|${Math.round(i.w / 4)}|${Math.round(i.h / 4)}`;
+/**
+ * What the player picked up when the count rose at frame n: things drawn beside the player in one
+ * of the 4 frames before, and no longer drawn 4 frames after (a frame or two of lag is not seen).
+ */
+function pickedAt(fr: { shapes: Item[]; me?: Item }[], n: number, fig: Fig): Item[] {
+  const after = fr[Math.min(fr.length - 1, n + 4)], still = new Map(after.shapes.map((i) => [i.id, i])), out = new Map<number, Item>();
+  for (let k = Math.max(0, n - 4); k <= Math.min(fr.length - 1, n + 1); k++) {
+    const me = fr[k].me;
+    if (!me) continue;
+    const near = { x: me.x - fig.h * 0.5, y: me.y - fig.h * 0.5, w: me.w + fig.h, h: me.h + fig.h };
+    for (const i of fr[k].shapes) { const a = still.get(i.id); if ((!a || a.x > i.x + 1 || Math.abs(a.y - i.y) > fig.h || Math.abs(a.w - i.w) > 1 || Math.abs(a.h - i.h) > 1) && i.id !== fig.id && overlap(i, near) > 0) out.set(i.id, i); }
+  }
+  return [...out.values()];
+}
 /** The colour that covers most of the space between floor and ceiling. */
 function bandColor(s: Seen, b: Band): string {
   const n = new Map<string, number>(), top = Math.max(0, b.ceil), bot = Math.min(s.height, b.floor);
@@ -213,14 +243,14 @@ function bandColor(s: Seen, b: Band): string {
 }
 
 function makeLong(c: Checks): Long {
-  const out: Long = { ok: false, why: '', path: [], found: false, frames: [], reached: 0, coinLooks: new Set(), width: 0 };
+  const out: Long = { ok: false, why: '', path: [], found: false, frames: [], reached: 0, coinLooks: new Set(), coinIds: new Map(), width: 0 };
   const p = c.open();
   if (!startRun(p)) { out.why = `no run started after Enter: ${snip(p.screen())}`; return out; }
   const fig = findPlayer(p);
   if (!fig) { out.why = `no figure moves up when Space is held: ${snip(p.screen())}`; return out; }
   const band = bandOf(p, fig, p.screen());
   Object.assign(out, { start: p, fig, band, width: p.screen().width });
-  const r = beam(p, { choices: CH, step: STEP, seconds: 420, width: 14, budget: 13, fig, goal: (s) => !over(s) && (distOf(s) ?? 0) >= 1020, alive: (s) => !over(s) });
+  const r = beam(p, { choices: CH, step: STEP, seconds: 420, width: 14, tries: 60000, fig, goal: (s) => !over(s) && (distOf(s) ?? 0) >= 1020, alive: (s) => !over(s) });
   out.found = r.found; out.path = r.path; out.why = r.why;
   // Watch the play again, frame by frame, and on until it ends (or 3 s more).
   let prev: Seen | undefined, k = 0;
@@ -228,42 +258,48 @@ function makeLong(c: Checks): Long {
     const me = figIn(s, fig);
     const f: Frame = { ms: k++ * (1000 / 60), dist: distOf(s), coins: coinsOf(s), over: over(s), shapes: worldShapes(s, fig), me };
     if (k % 6 === 0) f.color = bandColor(s, band);
-    // A coin: what vanishes as the player meets it while the count goes up and the run goes on.
-    if (prev && me && !f.over) {
-      const was = out.frames[out.frames.length - 1];
-      if (was && f.coins !== undefined && was.coins !== undefined && f.coins > was.coins) {
-        const { gone } = s.changes(prev);
-        for (const g of gone) if (!g.pinned && overlap(g, { x: me.x - fig.h, y: me.y - fig.h, w: me.w + 2 * fig.h, h: me.h + 2 * fig.h }) > 0) out.coinLooks.add(look(g));
-      }
-    }
     out.frames.push(f);
     prev = s;
   });
   q.dispose();
+  void prev;
+  // Coins: at every rise of the count, what was beside the player a few frames before and is gone a few frames after.
+  const fr = out.frames;
+  for (let n = 1; n < fr.length; n++) {
+    if (fr[n].coins === undefined || fr[n - 1].coins === undefined || fr[n].coins! <= fr[n - 1].coins!) continue;
+    for (const id of pickedAt(fr, n, fig)) { out.coinIds.set(id.id, [...(out.coinIds.get(id.id) ?? []), n]); out.coinLooks.add(look(id)); }
+  }
   out.reached = Math.max(0, ...out.frames.filter((f) => !f.over).map((f) => f.dist ?? 0));
   out.ok = true;
   return out;
 }
 
 interface Track { id: number; first: number; last: number; xs: number[]; ys: number[]; tops: number[]; bots: number[]; dxs: number[]; dys: number[]; lk: string }
-/** Every world thing of the long run, followed by its id. */
+/**
+ * Did the thing with this id jump between two frames (a game may put an obstacle that left on the
+ * left back on the right, with another height: to the eye that is another thing)? Moved right,
+ * moved much further than a scrolling step, or changed size.
+ */
+const jumped = (b: Item, i: Item, ph: number): boolean => i.x - b.x > 1 || i.x - b.x < -Math.max(40, ph) || Math.abs(i.y - b.y) > Math.max(12, ph * 0.4) || Math.abs(i.w - b.w) > 1 || Math.abs(i.h - b.h) > 1;
+/** Every world thing of the long run, followed by its id and cut where it jumps (or was not drawn). */
 function tracks(L: Long): { list: Track[]; speed: number[] } {
-  const m = new Map<number, Track>(), speed: number[] = [];
+  const cur = new Map<number, Track>(), list: Track[] = [], speed: number[] = [], ph = L.band?.ph ?? 20;
   let was = new Map<number, Item>();
   L.frames.forEach((f, n) => {
     const now = new Map<number, Item>(), dxs: number[] = [];
     for (const i of f.shapes) {
       now.set(i.id, i);
-      let t = m.get(i.id);
-      if (!t) { t = { id: i.id, first: n, last: n, xs: [], ys: [], tops: [], bots: [], dxs: [], dys: [], lk: look(i) }; m.set(i.id, t); }
+      const b = was.get(i.id), cut = !b || jumped(b, i, ph);
+      let t = cur.get(i.id);
+      if (!t || cut) { t = { id: i.id, first: n, last: n, xs: [], ys: [], tops: [], bots: [], dxs: [], dys: [], lk: look(i) }; cur.set(i.id, t); list.push(t); }
       t.last = n; t.xs.push(i.x); t.ys.push(i.y); t.tops.push(i.y); t.bots.push(i.y + i.h);
-      const b = was.get(i.id);
-      if (b && !f.over) { t.dxs.push(i.x - b.x); t.dys.push(i.y - b.y); if (i.x - b.x < -0.3) dxs.push(i.x - b.x); }
+      if (b && !cut && !f.over) { t.dxs.push(i.x - b.x); t.dys.push(i.y - b.y); if (i.x - b.x < -0.3) dxs.push(i.x - b.x); }
     }
-    speed.push(-median(dxs));
+    // The scrolling: the fastest of what moves left (layers behind move slower; the world's things all move at its speed).
+    speed.push(dxs.length ? Math.max(...dxs.map((v) => -v)) : 0);
     was = now;
   });
-  return { list: [...m.values()], speed };
+  return { list, speed };
 }
 interface Kinds { floorBar: Track[]; ceilBar: Track[]; floating: Track[]; moving: Track[]; coins: Track[]; still: Track[] }
 function kinds(L: Long, extraCoinLooks: Set<string>): Kinds {
@@ -272,15 +308,16 @@ function kinds(L: Long, extraCoinLooks: Set<string>): Kinds {
   for (const t of list) {
     if (t.dxs.length < 5) continue;
     const vx = -median(t.dxs), world = median(speed.slice(t.first, t.last + 1).filter((v) => v > 0));
-    if (vx <= 0.3 || (world > 0 && (vx < world * 0.6 || vx > world * 1.6))) continue;   // not carried by the scrolling
-    if (L.coinLooks.has(t.lk) || extraCoinLooks.has(t.lk)) { out.coins.push(t); continue; }
+    if (vx <= 0.3 || (world > 0 && vx < world * 0.6)) continue;   // not carried by the scrolling
+    if ((L.coinIds.get(t.id) ?? []).some((n) => n >= t.first - 1 && n <= t.last + 1) || L.coinLooks.has(t.lk) || extraCoinLooks.has(t.lk)) { out.coins.push(t); continue; }
     const vy = Math.max(...t.dys.map(Math.abs)), span = Math.max(...t.ys) - Math.min(...t.ys);
     if (vy > 0.3 && span > b.ph * 0.3) { out.moving.push(t); continue; }
-    if (vy > 0.1) continue;
+    if (span > 1) continue;
     out.still.push(t);
     const top = Math.min(...t.tops), bot = Math.max(...t.bots);
-    if (bot >= b.floor - tol && top <= b.floor - b.ph * 0.5) out.floorBar.push(t);
-    else if (top <= b.ceil + tol && bot >= b.ceil + b.ph * 0.5) out.ceilBar.push(t);
+    // From the floor: it reaches the line the player rests on and stands up into the space above it.
+    if (bot >= b.floor - tol && top < b.floor - tol) out.floorBar.push(t);
+    else if (top <= b.ceil + tol && bot > b.ceil + tol) out.ceilBar.push(t);
     else if (top > b.ceil + tol && bot < b.floor - tol) out.floating.push(t);
   }
   return out;
@@ -290,7 +327,9 @@ function kinds(L: Long, extraCoinLooks: Set<string>): Kinds {
 
 export default (c: Checks): void => {
   let longMemo: Long | undefined;
-  const long = (): Long => (longMemo ??= makeLong(c));
+  let longErr: unknown;
+  // Made once; if its search runs past the safety cap, every row that needs it is 'unknown' (OutOfTime).
+  const long = (): Long => { if (longErr) throw longErr; try { return (longMemo ??= makeLong(c)); } catch (e) { longErr = e; throw e; } };
   let coinMemo: { v: Verdict; look?: string } | undefined;
 
   /** The run-over panel as in row 6: what is missing from it. */
@@ -332,7 +371,10 @@ export default (c: Checks): void => {
       const vy = new Map<number, number>();
       let prev: Seen | undefined, hit: Item | undefined;
       run(q, 150, (s) => {
-        if (prev) for (const m of s.moved(prev)) if (!m.item.pinned) vy.set(m.item.id, Math.max(vy.get(m.item.id) ?? 0, Math.abs(m.dy)));
+        if (prev) {
+          const was = new Map(prev.items.map((i) => [i.id, i]));
+          for (const m of s.moved(prev)) if (!m.item.pinned) vy.set(m.item.id, jumped(was.get(m.item.id)!, m.item, fig.h) ? 0 : Math.max(vy.get(m.item.id) ?? 0, Math.abs(m.dy)));
+        }
         if (over(s)) { hit = toucher(s, fig, prev); return false; }
         prev = s;
       });
@@ -345,9 +387,7 @@ export default (c: Checks): void => {
     const K = kinds(L, new Set());
     const targets = (moving ? K.moving : K.still).filter((t) => t.first > 0).slice(0, 8);
     if (!targets.length) return p.fail(`touching nothing the run did not end on ${name}, and the longest play found (${L.reached} m) passed none`);
-    const t0 = performance.now();
     for (const t of targets) {
-      if (performance.now() - t0 > 6000) break;
       // Come to it from 1.2 s before it reaches the player's place.
       const n = t.xs.findIndex((x) => x <= L.fig!.x + L.fig!.w * 6);
       const at = Math.max(0, t.first + (n < 0 ? 0 : n) - 72);
@@ -355,7 +395,7 @@ export default (c: Checks): void => {
       const base = replayPath(L.start, { choices: CH, step: STEP }, L.path.slice(0, steps));
       if (over(base.screen())) { base.dispose(); continue; }
       const fig = L.fig;
-      const r = beam(base, { choices: CH, step: 0.1, seconds: 3, width: 24, budget: 1.5, fig, alive: (s) => !over(s), goal: (s) => { if (!over(s)) return false; const h = toucher(s, fig); return !!h && h.id === t.id; } });
+      const r = beam(base, { choices: CH, step: 0.1, seconds: 3, width: 24, tries: 1500, fig, alive: (s) => !over(s), goal: (s) => { if (!over(s)) return false; const h = toucher(s, fig); return !!h && h.id === t.id; } });
       if (r.found) {
         const q = replayPath(base, { choices: CH, step: 0.1 }, r.path);
         base.dispose();
@@ -434,18 +474,24 @@ export default (c: Checks): void => {
         if (n > 31 && ys.slice(n - 30).every((y) => Math.abs(y - ys[n - 1]) < 0.05) && ys[0] - ys[n - 1] > fig.h) { top = n - 30; return false; }
       });
       if (died || top < 0) { lastWhy = died ? `the run ended while Space was held (${snip(q.screen())})` : `the player did not come to rest while Space was held (y ${ys.map(Math.round).slice(0, 8).join(',')}...)`; q.dispose(); continue; }
-      const v = ys.slice(1).map((y, i) => ys[i] - y), first = v.slice(0, 6).reduce((a, b) => a + b, 0) / 6;
-      let vmax = 0;
-      for (let i = 0; i + 6 <= top; i++) vmax = Math.max(vmax, v.slice(i, i + 6).reduce((a, b) => a + b, 0) / 6);
+      // "Faster the longer it is held": the speed must keep growing over most of the climb, not only
+      // ramp up at the start. The climb (first upward move to arrival at the ceiling, its last,
+      // clipped frame left out) is cut in quarters by time: the last quarter's mean speed must be at
+      // least 1.2 times the second quarter's.
+      const v = ys.slice(1).map((y, i) => ys[i] - y), s0 = v.findIndex((d) => d > 0.05);
+      const climb = v.slice(Math.max(0, s0), Math.max(0, top - 1)), L = climb.length;
+      const mean = (a: number[]): number => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+      const q1 = mean(climb.slice(0, Math.floor(L / 4))), q2 = mean(climb.slice(Math.floor(L / 4), Math.floor(L / 2))), q4 = mean(climb.slice(Math.floor((3 * L) / 4)));
+      const speeds = `mean speed by quarter of the ${r1(L / 60)} s climb: ${r1(q1 * 60)}, ${r1(q2 * 60)}, ..., ${r1(q4 * 60)} px/s`;
       const yTop = ys[ys.length - 1];
       q.keyUp(SP);
       let fell = false;
       run(q, 0.6, (s) => { const it = figIn(s, fig); if (it && it.y > yTop + 2) { fell = true; return false; } });
       const miss: string[] = [];
-      if (!(vmax > 0 && first < vmax * 0.67)) miss.push(`rising faster the longer it is held (speed over the first 0.1 s ${r1(first * 60)} px/s, fastest ${r1(vmax * 60)} px/s)`);
+      if (!(L >= 8 && q2 > 0 && q4 >= q2 * 1.2)) miss.push(`rising faster the longer it is held, over most of the climb (the last quarter needs 1.2x the second quarter's speed; ${speeds})`);
       if (!fell) miss.push(`falling when Space is let go (${snip(q.screen())})`);
       return miss.length ? q.fail(`rose ${Math.round(ys[0] - yTop)} px to the ceiling and stayed 0.5 s unharmed, but missing ${miss.join('; ')}`)
-        : q.pass(`rises from ${r1(first * 60)} to ${r1(vmax * 60)} px/s, rests at the ceiling 0.5 s unharmed, falls when let go`);
+        : q.pass(`keeps rising faster (${speeds}), rests at the ceiling 0.5 s unharmed, falls when let go`);
     }
     return p.fail(`holding Space from 16 moments of the run never reached the ceiling unharmed: ${lastWhy}`);
   });
@@ -457,22 +503,21 @@ export default (c: Checks): void => {
     if (!fig) return { v: p.fail(`no figure rises when Space is held: ${snip(p.screen())}`) };
     const c0 = coinsOf(p.screen());
     if (c0 === undefined) return { v: p.fail(`no coin count on the screen: ${snip(p.screen())}`) };
-    const r = beam(p, { choices: CH, step: STEP, seconds: 120, width: 16, budget: 4, fig, alive: (s) => !over(s), goal: (s) => (coinsOf(s) ?? 0) > c0 });
+    const r = beam(p, { choices: CH, step: STEP, seconds: 120, width: 16, tries: 20000, fig, alive: (s) => !over(s), goal: (s) => (coinsOf(s) ?? 0) > c0 });
     if (!r.found) return { v: p.fail(`no play touched a coin (the count never rose from ${c0}): ${r.why}`) };
-    let prev: Seen | undefined, res: { ok: boolean; why: string; look?: string } | undefined;
-    const q = replayPath(p, { choices: CH, step: STEP }, r.path, (s) => {
-      if (prev && (coinsOf(s) ?? 0) > c0) {
-        const me = figIn(prev, fig), n = coinsOf(s)!;
-        const gone = s.changes(prev).gone.filter((g) => !g.pinned && g.id !== fig.id && me && overlap(g, { x: me.x - fig.h * 0.5, y: me.y - fig.h * 0.5, w: me.w + fig.h, h: me.h + fig.h }) > 0);
-        if (n !== c0 + 1) res = { ok: false, why: `the coin count went from ${c0} to ${n}, not up by one` };
-        else if (!gone.length) res = { ok: false, why: `the coin count rose to ${n} but nothing beside the player vanished` };
-        else res = { ok: true, why: `a coin (${gone[0].kind} ${gone[0].color}) vanished as the player met it; coins ${c0} -> ${n}`, look: look(gone[0]) };
-        return false;
-      }
-      prev = s;
-    });
-    if (res) return { v: res.ok ? q.pass(res.why) : q.fail(res.why), look: res.look };
-    return { v: q.fail('the found play did not show the coin count rising when watched again') };
+    // Watch the play again, then 4 frames more: the coin may vanish a frame or two around the count's change.
+    const fr: { shapes: Item[]; me?: Item; coins?: number }[] = [];
+    let rise = -1;
+    const keep = (s: Seen): void => { fr.push({ shapes: worldShapes(s, fig), me: figIn(s, fig), coins: coinsOf(s) }); if (rise < 0 && (coinsOf(s) ?? 0) > c0) rise = fr.length - 1; };
+    const q = replayPath(p, { choices: CH, step: STEP }, r.path, keep);
+    if (rise < 0) return { v: q.fail('the found play did not show the coin count rising when watched again') };
+    run(q, 4 / 60, keep);
+    const n = fr[rise].coins!, later = fr[fr.length - 1].coins, gone = pickedAt(fr, rise, fig);
+    // The step at the touch is judged; a later rise from another coin is another touch.
+    if (n !== c0 + 1) return { v: q.fail(`at the touch the coin count went from ${c0} to ${n}, not up by one`) };
+    void later;
+    if (!gone.length) return { v: q.fail(`the coin count rose to ${n} but nothing beside the player vanished (within 4 frames either side)`) };
+    return { v: q.pass(`a coin (${gone[0].kind} ${gone[0].color}) vanished as the player met it; coins ${c0} -> ${n}`), look: look(gone[0]) };
   };
 
   // 4. Play until each kind has been seen: bars from floor, ceiling, floating; a mover; coins.
@@ -508,7 +553,7 @@ export default (c: Checks): void => {
     t.until(over, 150);
     const d0 = distOf(t.screen()) ?? 0;
     t.dispose();
-    const r = beam(p, { choices: CH, step: STEP, seconds: 200, width: 10, budget: 4, fig, alive: (s) => !over(s), goal: (s) => (distOf(s) ?? 0) >= d0 + 30 });
+    const r = beam(p, { choices: CH, step: STEP, seconds: 200, width: 10, tries: 20000, fig, alive: (s) => !over(s), goal: (s) => (distOf(s) ?? 0) >= d0 + 30 });
     const q = replayPath(p, { choices: CH, step: STEP }, r.path);
     setKeys(q, [SP], []);
     if (!q.until(over, 150)) return q.fail(`the first run did not end: ${snip(q.screen())}`);
@@ -525,7 +570,7 @@ export default (c: Checks): void => {
     let e: Player = tq;
     if (!ended) {
       tq.dispose();
-      const rr = beam(q, { choices: CH, step: STEP, seconds: 60, width: 16, budget: 2, fig: fig2, alive: () => true, goal: over });
+      const rr = beam(q, { choices: CH, step: STEP, seconds: 60, width: 16, tries: 10000, fig: fig2, alive: () => true, goal: over });
       e = replayPath(q, { choices: CH, step: STEP }, rr.path);
       if (!over(e.screen())) return e.fail(`could not end the second run sooner than ${d1} m`);
     }
@@ -621,10 +666,11 @@ export default (c: Checks): void => {
     if (!L.ok) return p.fail(L.why);
     const q = replayPath(L.start!, { choices: CH, step: STEP }, L.path);
     coinMemo ??= coinTouch(c.open());
-    const K = kinds(L, new Set(coinMemo.look ? [coinMemo.look] : [])), still = new Set(K.still.map((t) => t.id)), b = L.band!, fig = L.fig!;
+    const K = kinds(L, new Set(coinMemo.look ? [coinMemo.look] : [])), still = new Set<string>(), b = L.band!, fig = L.fig!;
+    for (const t of K.still) for (let n = t.first; n <= t.last; n++) still.add(`${n}|${t.id}`);
     let walls = 0, worst = '', scanned = 0;
     for (let n = 0; n < L.frames.length; n += 3) {
-      const f = L.frames[n], obs = f.shapes.filter((i) => still.has(i.id));
+      const f = L.frames[n], obs = f.shapes.filter((i) => still.has(`${n}|${i.id}`));
       if (!obs.length) continue;
       scanned++;
       for (let x = fig.x + fig.w; x < L.width; x += 4) {

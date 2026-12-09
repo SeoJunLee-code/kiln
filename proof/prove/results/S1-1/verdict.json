@@ -1,7 +1,7 @@
 {
  "game": "/home/user/kiln/proof/compare/runs-2026-12-03/S1-1/game",
  "checks": "/home/user/kiln/proof/prove/checks/S1.ts",
- "ms": 5525.189933000001,
+ "ms": 5563.430160999999,
  "view": {
   "width": 960,
   "height": 540
@@ -12,7 +12,7 @@
    "n": 1,
    "v": "pass",
    "why": "title \"THRUST RUNNER\", best 0, Press Enter, started clean: \"THRUST RUNNER | Best: 0 m | Press Enter | @\"",
-   "ms": 4.782882000000001,
+   "ms": 3.8858319999999935,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -47,7 +47,7 @@
    "n": 2,
    "v": "pass",
    "why": "scrolls left (647 moves left, 1 right), the player falls and rests at the floor for over 1 s, distance 0 -> 8, coins 0",
-   "ms": 13.886341999999985,
+   "ms": 12.74442399999998,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -92,9 +92,9 @@
   },
   {
    "n": 3,
-   "v": "pass",
-   "why": "rises from 95.4 to 419.4 px/s, rests at the ceiling 0.5 s unharmed, falls when let go",
-   "ms": 10.237831,
+   "v": "fail",
+   "why": "rose 450 px to the ceiling and stayed 0.5 s unharmed, but missing rising faster the longer it is held, over most of the climb (the last quarter needs 1.2x the second quarter's speed; mean speed by quarter of the 1.2 s climb: 242.6, 419.4, ..., 419.4 px/s)",
+   "ms": 9.529381999999998,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -149,9 +149,9 @@
   },
   {
    "n": 4,
-   "v": "fail",
-   "why": "not seen a bar from the floor, a bar from the ceiling, coins (over 1022 m: 0 floor bars, 0 ceiling bars, 4 floating, 4 moving, 0 coins; floor at y 480, ceiling at 0)",
-   "ms": 4940.0476499999995,
+   "v": "pass",
+   "why": "over 1022 m: 16 floor bars, 16 ceiling bars, 16 floating, 18 moving, 65 coins",
+   "ms": 4964.742755,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -886,9 +886,9 @@
   },
   {
    "n": 5,
-   "v": "fail",
-   "why": "the coin count rose to 1 but nothing beside the player vanished",
-   "ms": 0.7457889999996041,
+   "v": "pass",
+   "why": "a coin (box #ffd700) vanished as the player met it; coins 0 -> 1",
+   "ms": 1.9002449999998134,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -953,14 +953,14 @@
      {
       "scene": "main.kiln",
       "input": "30 enter down\n36 enter up\n36 a down\n108 a up\n144 a down\n156 a up\n168 a down\n204 a up\n240 a down\n252 a up\n",
-      "ticks": 298,
-      "hash": "2ab7a8fd"
+      "ticks": 304,
+      "hash": "a34946e8"
      }
     ],
     "end": {
-     "ms": 4966.666666666668,
-     "tick": 298,
-     "hash": "2ab7a8fd",
+     "ms": 5066.66666666667,
+     "tick": 304,
+     "hash": "a34946e8",
      "texts": [
       "o",
       "@",
@@ -974,7 +974,7 @@
    "n": 6,
    "v": "pass",
    "why": "touching nothing, the run ended on a bar (box #d9534f 60x240 px at 145,240); scrolling stops, the panel shows \"Distance: 19 m | Coins: 0 | Run over | o | o | Distance: 19 m | Coins: 0 | Best: 19 m   New best | Press Enter | @\"",
-   "ms": 6.990182999999888,
+   "ms": 8.136250999999902,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -1026,7 +1026,7 @@
    "n": 7,
    "v": "pass",
    "why": "first run 51 m; new run from 0 m, 0 coins; ended at 19 m with best 51 and no New best: \"Distance: 19 m | Coins: 0 | Run over | o | o | Distance: 19 m | Coins: 0 | Best: 51 m | Press Enter | @\"",
-   "ms": 202.26948099999936,
+   "ms": 217.87325399999918,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -1188,7 +1188,7 @@
    "n": 8,
    "v": "pass",
    "why": "both runs ended at 19 m against the same obstacle (box #d9534f 60x240 at 145,240)",
-   "ms": 9.069749000000229,
+   "ms": 9.42323800000031,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -1250,7 +1250,7 @@
    "n": 9,
    "v": "fail",
    "why": "P at 12 m; missing the word `Paused` (the screen while paused: \"Distance: 12 m | Coins: 0 | o | o | @\")",
-   "ms": 6.026063999999678,
+   "ms": 6.792182999999568,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -1317,7 +1317,7 @@
    "n": 10,
    "v": "pass",
    "why": "a play passed 1000 m (search: found after 13765 plays); background #1b2a49 -> #4a1c4a at 500 m, #4a1c4a -> #124a3c at 1000 m; scrolling 183.6 -> 419.4 px/s",
-   "ms": 33.300607999999556,
+   "ms": 34.5103909999998,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -2053,8 +2053,8 @@
   {
    "n": 11,
    "v": "pass",
-   "why": "steered into a moving obstacle (it moved up and down) at 35 m; scrolling stops, the panel shows \"@ | Distance: 35 m | Coins: 1 | Run over | o | Distance: 35 m | Coins: 1 | o | Best: 35 m   New best | Press Enter\"",
-   "ms": 150.164315,
+   "why": "steered into a moving obstacle (it moved up and down) at 67 m; scrolling stops, the panel shows \"@ | Distance: 67 m | Coins: 0 | o | Run over | Distance: 67 m | Coins: 0 | Best: 67 m   New best | o | Press Enter\"",
+   "ms": 148.40955399999984,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -2085,72 +2085,112 @@
       "key": " "
      },
      {
-      "t": 3999.999999999986,
-      "e": "down",
-      "key": " "
-     },
-     {
       "t": 4199.999999999987,
-      "e": "up",
+      "e": "down",
       "key": " "
      },
      {
       "t": 4399.999999999991,
-      "e": "down",
-      "key": " "
-     },
-     {
-      "t": 4499.999999999993,
       "e": "up",
-      "key": " "
-     },
-     {
-      "t": 4599.9999999999945,
-      "e": "down",
       "key": " "
      },
      {
       "t": 4799.999999999998,
-      "e": "up",
+      "e": "down",
       "key": " "
      },
      {
       "t": 5000.000000000002,
-      "e": "down",
-      "key": " "
-     },
-     {
-      "t": 5100.000000000004,
       "e": "up",
       "key": " "
      },
      {
-      "t": 5200.0000000000055,
+      "t": 5600.000000000013,
       "e": "down",
-      "key": " "
-     },
-     {
-      "t": 5300.000000000007,
-      "e": "up",
-      "key": " "
-     },
-     {
-      "t": 5400.000000000009,
-      "e": "down",
-      "key": " "
-     },
-     {
-      "t": 5700.000000000015,
-      "e": "up",
       "key": " "
      },
      {
       "t": 5800.000000000016,
-      "e": "down",
+      "e": "up",
       "key": " "
      },
      {
       "t": 6200.000000000024,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 6600.000000000031,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 6800.000000000035,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 7600.000000000049,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 7800.000000000053,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 8000.000000000056,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 8400.000000000053,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 8600.000000000045,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 9100.000000000027,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 9300.00000000002,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 9700.000000000005,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 9899.999999999998,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 10199.999999999987,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 10799.999999999965,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 10899.999999999962,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 11099.999999999955,
       "e": "up",
       "key": " "
      }
@@ -2158,25 +2198,25 @@
     "segments": [
      {
       "scene": "main.kiln",
-      "input": "30 enter down\n36 enter up\n36 a down\n204 a up\n240 a down\n252 a up\n264 a down\n270 a up\n276 a down\n288 a up\n300 a down\n306 a up\n312 a down\n318 a up\n324 a down\n342 a up\n348 a down\n372 a up\n",
-      "ticks": 378,
-      "hash": "d048cbbe"
+      "input": "30 enter down\n36 enter up\n36 a down\n204 a up\n252 a down\n264 a up\n288 a down\n300 a up\n336 a down\n348 a up\n372 a down\n396 a up\n408 a down\n456 a up\n468 a down\n480 a up\n504 a down\n516 a up\n546 a down\n558 a up\n582 a down\n594 a up\n612 a down\n648 a up\n654 a down\n666 a up\n",
+      "ticks": 672,
+      "hash": "c41cc55f"
      }
     ],
     "end": {
-     "ms": 6300.0000000000255,
-     "tick": 378,
-     "hash": "d048cbbe",
+     "ms": 11199.99999999995,
+     "tick": 672,
+     "hash": "c41cc55f",
      "texts": [
       "o",
       "o",
       "@",
-      "Distance: 35 m",
-      "Coins: 1",
+      "Distance: 67 m",
+      "Coins: 0",
       "Run over",
-      "Distance: 35 m",
-      "Coins: 1",
-      "Best: 35 m   New best",
+      "Distance: 67 m",
+      "Coins: 0",
+      "Best: 67 m   New best",
       "Press Enter"
      ]
     }
@@ -2185,8 +2225,8 @@
   {
    "n": 12,
    "v": "pass",
-   "why": "a play got through to 1022 m; on 2012 frames every column of bars left a gap at least the player's height (30 px)",
-   "ms": 80.41691999999966,
+   "why": "a play got through to 1022 m; on 1804 frames every column of bars left a gap at least the player's height (30 px)",
+   "ms": 76.01374700000088,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
