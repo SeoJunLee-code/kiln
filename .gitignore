@@ -11,3 +11,4 @@ out/
 .claude/settings.local.json
 .cache/
 .claude/worktrees/
+proof/prove/bench.json
