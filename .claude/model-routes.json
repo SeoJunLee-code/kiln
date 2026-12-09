@@ -15,6 +15,7 @@
       "web/index.html", "web/inspect.ts", "web/player.ts", "web/compare.html", "web/compare.ts",
       "src/build.ts", "src/load.ts", "src/new.ts", "src/png.ts", "src/serve.ts", "src/squeeze.ts", "web/gltf.ts",
       "src/chrome.ts", "src/cli.ts", "src/commands.ts", "src/desktop.ts", "src/guide.ts",
+      "src/find.ts", "src/sketch.ts", "src/parts/", "scripts/findbench.ts",
       "src/launcher.cjs", "src/look.ts", "src/mcp.ts", "src/relay.ts", "src/worker.ts",
       "web/audio.ts", "web/netplay.ts",
       "src/before.ts", "src/expect.ts", "src/set.ts", "src/fuzz.ts",
