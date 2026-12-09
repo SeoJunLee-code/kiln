@@ -25,21 +25,7 @@ const inBox = (b: { x: number; y: number; w: number; h: number }, x: number, y: 
 function boardOf(s: Seen): Board | undefined {
   const l = s.lattice(16);
   if (!l) return undefined;
-  // Seen.lattice takes the pitch from positions rounded to a quarter pixel, which drifts by
-  // several pixels across 40 columns (and can count one column too many); take the cells of the
-  // size it found and work out the grid again from their exact places.
-  const same = s.shapes().filter((i) => Math.abs(i.w - l.w) < 0.3 && Math.abs(i.h - l.h) < 0.3 && i.x >= l.x - 1 && i.y >= l.y - 1
-    && i.x <= l.x + (l.cols + 1) * l.dx && i.y <= l.y + (l.rows + 1) * l.dy);
-  const axis = (v: number[], size: number, n0: number, d0: number): [number, number, number] => {
-    const u: number[] = [];
-    for (const a of [...v].sort((p, q) => p - q)) if (!u.length || a - u[u.length - 1] > 0.5) u.push(a);
-    const d = u.slice(1).map((a, i) => a - u[i]).filter((g) => g > size * 0.5).sort((p, q) => p - q);
-    if (!d.length) return [u[0] ?? 0, n0, d0];
-    const pitch = d[Math.floor(d.length / 2)];
-    return [u[0], Math.round((u[u.length - 1] - u[0]) / pitch) + 1, pitch];
-  };
-  const [x0, cols, dx] = axis(same.map((i) => i.x), l.w, l.cols, l.dx), [y0, rows, dy] = axis(same.map((i) => i.y), l.h, l.rows, l.dy);
-  return { cols, rows, x0, y0, dx, dy, w: l.w, h: l.h, mid: (c, r) => [x0 + c * dx + l.w / 2, y0 + r * dy + l.h / 2] };
+  return { cols: l.cols, rows: l.rows, x0: l.x, y0: l.y, dx: l.dx, dy: l.dy, w: l.w, h: l.h, mid: (c, r) => l.middle(c, r) };
 }
 
 /** The colour seen at a pixel: the top shape there that is not text and not see-through, else the background. */
@@ -412,26 +398,34 @@ export default (c: Checks): void => {
     return p.pass(`speed 30, glider stamped at (${c0},${r0}), Play: it moved ${dx.toFixed(1)},${dy.toFixed(1)} cells diagonally, ${opposite}; Alive 5 and five cells on all ${samples} looks (Generation ${g})`);
   });
 
-  /** Something that keeps running: a glider in the middle (stamped, or clicked in by hand), and Play. */
+  /**
+   * Something that keeps running: a glider in the middle (stamped, or clicked in by hand), or,
+   * when neither puts one on the board, Random. Only setup: stamps and clicks are judged by their own rows.
+   */
   const running = (p: Player): Player => {
-    const x = start(p), [cc, rr] = [15, 10];
-    let ok = false;
-    if (buttonOf(p.screen(), 'Glider')) { press(p, 'Glider'); clickCell(p, x, cc, rr); ok = liveOf(p.screen(), x).length === 5; }
-    if (!ok) {
-      if (liveOf(p.screen(), x).length) { const b = buttonOf(p.screen(), 'Clear'); if (b) press(p, 'Clear'); }
-      for (const [u, v] of [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]]) clickCell(p, x, cc + u, rr + v, 0.1);
+    p.wait(0.3);
+    const b = boardOf(p.screen());
+    if (b) {
+      const x = start(p, 0), [cc, rr] = [15, 10];
+      if (buttonOf(p.screen(), 'Glider')) { press(p, 'Glider'); clickCell(p, x, cc, rr); }
+      if (liveOf(p.screen(), x).length !== 5) {
+        if (liveOf(p.screen(), x).length && buttonOf(p.screen(), 'Clear')) press(p, 'Clear');
+        for (const [u, v] of [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]]) clickCell(p, x, cc + u, rr + v, 0.1);
+      }
+      if (liveOf(p.screen(), x).length === 5) return p;
     }
+    if (buttonOf(p.screen(), 'Random')) press(p, 'Random', 0.2);
     return p;
   };
 
   c.row(9, (p) => {
-    const q = running(p), x = start(q, 0);
+    const q = running(p), bd = boardOf(q.screen()), x: Ctx | undefined = bd && start(q, 0);
     const s0 = q.screen(), play = buttonOf(s0, 'Play');
     if (!play) return q.fail(`no button reading Play (buttons: ${labels(s0)})`);
     const g0 = genOf(s0);
     q.click(play).wait(0.6);
     const s1 = q.screen(), g1 = genOf(s1);
-    if (g0 === undefined || g1 === undefined || g1 <= g0) return q.fail(`a glider on the board, clicked Play: Generation ${g0} then ${g1} 0.6 s later; it is not running: ${panel(s1)}`);
+    if (g0 === undefined || g1 === undefined || g1 <= g0) return q.fail(`with ${x ? show(liveOf(s0, x), 5) : 'no board found'} alive, clicked Play: Generation ${g0} then ${g1} 0.6 s later; it is not running: ${panel(s1)}`);
     const same = s1.buttons().find((b) => inBox(b, play.x + play.w / 2, play.y + play.h / 2));
     if (!same || !same.label || !NAME.Pause.test(same.label) || NAME.Play.test(same.label)) return q.fail(`running (Generation ${g0} to ${g1}), the play button reads ${same?.label ? JSON.stringify(same.label) : 'nothing'}, not Pause`);
     // Step while running: the same moment with and without the click must look the same afterwards.
@@ -440,7 +434,7 @@ export default (c: Checks): void => {
     const a = q.fork(), bq = q.fork();
     a.click(st).wait(0.5);
     bq.wait(0.5);
-    const sa = a.screen(), sb = bq.screen(), ga = genOf(sa), gb = genOf(sb), la = liveOf(sa, x), lb = liveOf(sb, x);
+    const sa = a.screen(), sb = bq.screen(), ga = genOf(sa), gb = genOf(sb), la = x ? liveOf(sa, x) : [sa.read()], lb = x ? liveOf(sb, x) : [sb.read()];
     bq.dispose();
     if (ga !== gb || !sameSet(la, lb)) return a.fail(`running; clicking Step gave Generation ${ga} with ${show(la, 5)} where not clicking gave Generation ${gb} with ${show(lb, 5)}: Step did something`);
     a.dispose();
