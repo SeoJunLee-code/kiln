@@ -25,13 +25,13 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-08, 62 rows: **23 gated in full, 26 gated in part, 7 works,
+Counted on 2026-12-09, 63 rows: **23 gated in full, 27 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
-| all | 16 | 3 | 6 | 0 | 0 | 25 |
+| all | 16 | 4 | 6 | 0 | 0 | 26 |
 | Lite | 6 | 12 | 0 | 1 | 0 | 19 |
 | Standard | 1 | 11 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
@@ -165,6 +165,7 @@ Neither engine was built for this; these rows are why Kiln exists.
 | Profiler | Standard | yes | yes | yes | **gated** (the tick's stages headless, a trace file, the frame split and a GPU clock in `play`; no profiler of script functions, no memory view, no frame time held by CI) | `tests/profile.test.ts`: `profile` gives each stage's time and counts, the bytes and the hash `run` gives, and a run measured this way hashes as one that is not, tick by tick; `--trace` writes Chrome Trace Event JSON. `tests/frames.test.ts`: the GPU clock in both 3D renderers. A built game carries none of it |
 | Web export | all | yes | yes | no | **gated** | build test; live demo. Every build writes `manifest.json` (each file's SHA-256, and its origin and licence where known); the same input gives the same bytes, and CI compares the manifest hashes of three builds across Linux, macOS and Windows (`tests/manifest.test.ts`, job `same-build`) |
 | Desktop executable | Standard | yes | yes | yes | **gated** (needs an installed Chrome or Edge; unsigned) | `kiln desktop SCENE --out FILE` (Node 25.5+): one file with the built game, shown in a window of the installed browser. CI builds one on Linux, macOS and Windows and runs its self-test, which compares every file it serves (`tests/desktop.test.ts`); the window itself is not opened there. No renderer of its own, no installer or icon, no network play. The player page's side panel is hidden unless built with `--panel` (the same for `kiln build`) |
+| Import a project from another engine | all | no (community converters) | no (community converters) | no | **gated** (Godot 4 2D scenes only: bodies, shapes, sprites, tile maps, camera, input map; scripts are kept as stubs, not translated) | `tests/import.test.ts`: a Godot 4 project written for the test (TileMapLayer and TileMap layers, instanced scenes, a turned shape, an external tile set) becomes scenes that pass `check` and run, the same bytes every time; every node and leftover property has a note (moved, close, not moved); each script's source is kept in a stub with its nodes, values and signals. [`IMPORT.md`](IMPORT.md) |
 | Consoles | — | via partners | yes | yes | none | needs platform contracts, not code |
 
 ## Gates

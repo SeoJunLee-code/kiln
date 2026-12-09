@@ -12,13 +12,11 @@
 
 (비어 있음)
 
-## 2026-12-08~09 클라우드 세션 요약(Opus): 야망, 북극성, W0~W2·구조·LOD·Jolt 실험 (PR #115)
+## 2026-12-09 로컬 세션 요약(Opus): `kiln import` 1단계, Godot 4 2D (넘겨받을 일 있음)
 
-- **사용자 지시**: Osmani 글 적용 → 12-09 개정(결과와 숫자·구현 선택을 나눈다) → 12-09 **북극성: 언리얼을 뛰어넘는 AI 중심 엔진, Godot 동급은 중간 마일스톤**, 순서 W0 → W1+W2 → 구조 대안 → LOD → Jolt → C0 → C1($25). 문서 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "2026-12-09 실험 결과", [`IMPOSSIBLE.md`](IMPOSSIBLE.md).
-- 한 것(엔진 구조는 그대로; `sim.ts`에 놀이 전용 계수기 셋만): W0 [`docs/W0-SCALE-2026-12-09.ko.md`](docs/W0-SCALE-2026-12-09.ko.md), `bench/workloads.ts`→`WORKLOADS.md`, `breakdown.ts`→`BREAKDOWN.md`, `layouts.ts`→`LAYOUTS.md`, `simlod.ts`→`SIMLOD.md`, `spikes/jolt`(CI `spikes`의 `jolt` 작업, 세 OS 통과). 수치는 모두 공유 클라우드 예비값.
-- 요지: 초선형은 색인이 아니라 메모리 접근과 몇몇 알고리즘 낭비. 정확한 LOD는 해시 그대로 4~6배. Jolt는 버퍼가 차지 않으면 세 OS·스레드 수에서 같은 해시.
-- **남은 것**: C0(회귀 코퍼스: 장르·기능 조합·변경 요구), C1 준비(새 봉인 명세는 엔진을 고치지 않는 세션이 쓴다; S3·S5·S6은 봉인된 채 미실행), 1M 이상 W1 반복, 기준 PC 측정. 문맥 한도(256k)라 이 세션은 여기서 멈춘다.
-- **사용자가 정할 것**: PR #115 병합, 세 후보(열/청크 저장, 엔진 LOD, Jolt 백엔드)의 다음 단계, C1 시작, H1~H3 화면 판정.
+- **이 PR(브랜치 `claude/kiln-import`)**: `node src/cli.ts import SRC --out DIR`. 엔진마다 reader가 공통 중간 표현(`src/import/ir.ts`)을 만들고 writer 하나(`write.ts`)가 장면·이미지·스크립트 스텁·`IMPORT.md`를 쓴 뒤 `check`를 돌린다(실패하면 exit 1). Godot 4 reader(`godot.ts`, 텍스트 파서 `variant.ts`): 바디·모양(사각·원·다각·돌린 사각=poly)·Sprite2D·TileMap/TileMapLayer(아틀라스에서 타일을 잘라 `paint`)·Camera2D·Label·그룹·입력 맵·인스턴스 장면. 노드와 남은 속성마다 moved/close/not moved 메모(`--json`). 스크립트는 번역하지 않고 원문을 스텁 주석에. `guide import` 주제(코어 가이드 바이트는 그대로). 설계·지원표 `docs/IMPORT.md`, 시험 `tests/import.test.ts`(직접 만든 원본 `tests/fixtures/import/godot2d`), PARITY 행 1개(일부 게이트, 63행).
+- **확인하지 않은 것**: 실제 Godot 편집기가 저장한 프로젝트(원본은 손으로 썼다), Godot 4.4+ `uid://`만 있는 참조(코드는 있으나 시험 없음). 로컬 전체 시험에서 브라우저 2개·`demo dodge`(90초 시간 초과)가 실패했는데 이 변경과 닿지 않는다(CI로 확인).
+- **남은 것(Opus, 다음 세션)**: 2) Godot 3D(Node3D, MeshInstance3D·glTF, 3D 모양, Camera3D→`eye`, 빛). 축: Godot y-up·미터 → Kiln y-down. `web/view3.ts`의 glTF 축 처리는 메인 체크아웃 훅이 막으니 `repomap --symbol`로 읽는다. 3) Tiled(`.tmx`/`.tmj`)와 LDtk → `tiles`(reader 하나씩, `READERS`에 추가). 4) Unity·GameMaker·Defold·Construct·Unreal(내보낸 glTF/FBX만) 조사를 `docs/IMPORT.md` "Next readers"에. 끝나면 사용자에게 PR 번호·지원 범위·못 옮기는 것 목록 보고.
 
 ## 다음 일
 

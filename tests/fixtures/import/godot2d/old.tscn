@@ -1,0 +1,31 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="TileSet" path="res://tileset.tres" id="1_ts"]
+[ext_resource type="Texture2D" path="res://coin.svg" id="2_cn"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_k"]
+radius = 6.0
+height = 20.0
+
+[node name="Old" type="Node2D"]
+
+[node name="Map" type="TileMap" parent="."]
+position = Vector2(64, 0)
+tile_set = ExtResource("1_ts")
+format = 2
+layer_0/tile_data = PackedInt32Array(262142, 0, 0, 262143, 0, 0, 196608, 0, 0, 196609, 0, 0, 196610, 0, 0, 131072, 65536, 0)
+
+[node name="Crate" type="RigidBody2D" parent="."]
+position = Vector2(64, 16)
+mass = 2.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Crate"]
+shape = SubResource("CapsuleShape2D_k")
+
+[node name="Spinner" type="Sprite2D" parent="."]
+position = Vector2(32, 32)
+rotation = 0.7853982
+texture = ExtResource("2_cn")
+
+[node name="Music" type="AudioStreamPlayer" parent="."]
+volume_db = -6.0

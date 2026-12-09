@@ -270,6 +270,29 @@ export default (k) => {
 UNITS  n * k.ONE: n units as fx. Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
 w.rand() % 6: 0 to 5.`,
   },
+  import: {
+    about: 'a project from another engine (Godot 4)',
+    text: `CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
+and writes a scene per .tscn, its images, a stub NAME.ts per script and IMPORT.md: every node and
+value, moved, close (how it differs) or not moved (why). It runs check on DIR.
+--px N: source pixels per cell (default: the tile size, else 16). --json: the report as JSON.
+Comes over: bodies (solid, vel, body), shapes (box round poly), Sprite2D, tile maps (tiles, each
+tile cut out of its atlas), Camera2D, Label, groups (tag). Scripts never: they are ported by hand.
+PORTING A SCRIPT  the stub lists its nodes, the values set on them, its signals, then the original.
+  _physics_process(delta)            k.system((w) => {...}): every tick (1/hz seconds)
+  CharacterBody2D + move_and_slide   often no script: ctrl speed jump=N and body (step=)
+  Input.is_action_pressed("jump")    w.on('up'): IMPORT.md maps each action to a Kiln one
+  velocity, position (pixels)        vel in units/second, pos the corner (not the centre); /px
+  body_entered -> _on_x              the import made a trigger that emits _on_x: read w.events,
+                                     or give it action=despawn-self, or count it with tally
+  queue_free()                       w.despawn(id)
+  @export var speed = 150            a component field (k.component) or a constant
+  change_scene_to_file("b.tscn")     trigger action=load:b.kiln
+  Timer                              rules timer (guide rules)
+  randf(), floats                    w.rand(), k.fx: no floats in the simulation
+Drop what a component does already (gravity, walking, jumping, despawning): solve sees components.
+Then expect lines for the goal, test, solve (guide).`,
+  },
 };
 
 /** One part of the manual. Its component list is generated from the registry. */
