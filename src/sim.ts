@@ -111,7 +111,10 @@ const part = (v: number): number => {
 };
 BODY.also = ['vel'];
 MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly'];
-const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
+const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TALLY = ask('tally');
+// What a trigger that waits for a #tag looks at: the name, and where each is.
+const TAGGED = ask('tag', 'pos', 'box');
+TAGGED.also = ['tag', 'pos', 'box'];
 export const TIMER = ask('timer'), WHEN = ask('when');
 // What `current` reads of each entity in an index: the last is what makes a solid a crate, and a trigger's own.
 SOLID.also = ['pos', 'box', 'poly', 'push'];
@@ -163,24 +166,6 @@ function collect(_: unknown, id: number): void {
   for (let i = 1; i < q.comps.length; i++) if (!world.has(id, q.comps[i])) return;
   if (id < asking.last) asking.sorted = false;
   asking.last = q.out[asking.n++] = id;
-}
-
-/** What w.match(ref) answers, without building it anew. */
-const TARGETS: number[] = [];
-function targets(w: World, ref: string): number[] {
-  let n = 0;
-  if (ref.startsWith('#')) {
-    for (let i = 0, ids = find(w, TAG); i < ids.length; i++) {
-      const id = ids[i];
-      const name = w.get(id, 'tag')!.name as string;
-      if (name.length === ref.length - 1 && ref.endsWith(name)) TARGETS[n++] = id;
-    }
-  } else {
-    const id = w.ids.get(ref);
-    if (id !== undefined) TARGETS[n++] = id;
-  }
-  trim(TARGETS, n);
-  return TARGETS;
 }
 
 // "trigger:other" as w.overlaps holds it, made once for a pair of names rather than every tick.
@@ -777,6 +762,22 @@ function parted(key: string): void {
   if (!(shaped ? round.meets!(w, t, o, near) : near)) w.overlaps.delete(key);
 }
 
+/** The triggers of `index` waiting for `ref` that `o` (at `p`, of size `b`) is at: each a pair, after the first `pairs`. Returns how many there are now. */
+function seek(w: World, index: SolidIndex, ref: string, o: number, p: Vals, b: Vals, pairs: number): number {
+  const r = BOX_NOW, ids = index.ids;
+  r[0] = p.x; r[1] = p.y; r[2] = p.z; r[3] = b.w; r[4] = b.h; r[5] = b.d; r[6] = o;
+  round.grow?.(w, o, r, true);
+  for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
+  for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
+    const i = FOUND[j];
+    /*play*/probe.n.pairs++;/*/play*/
+    // Their boxes overlap. By their outlines where the scene has any: one that stands turned reaches out of its own box.
+    if (SOUGHT.of[i] !== ref || (shaped && !round.meets!(w, ids[i], o))) continue;
+    OTHER[pairs] = o; NEXT[pairs] = FIRST[i]; FIRST[i] = pairs++;
+  }
+  return pairs;
+}
+
 /**
  * Triggers and what they wait for. Not every trigger against every target: each thing waited
  * for asks the index of the triggers which of them are at it, and only those pairs are looked
@@ -803,20 +804,15 @@ function meet(w: World): void {
   FIRST.fill(-1, 0, n);
   let pairs = 0;
   for (let k = 0; k < S.refs.length; k++) {
-    const ref = S.refs[k], others = targets(w, ref);
+    const ref = S.refs[k];
     // From the last to the first: a trigger's list then begins with the lowest id of those it met.
-    for (let m = others.length - 1; m >= 0; m--) {
-      const o = others[m];
-      if (!w.has(o, 'pos') || !w.has(o, 'box')) continue;
-      const r = boxOf(w, o, BOX_NOW, true);
-      for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
-      for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
-        const i = FOUND[j];
-        /*play*/probe.n.pairs++;/*/play*/
-        // Their boxes overlap. By their outlines where the scene has any: one that stands turned reaches out of its own box.
-        if (S.of[i] !== ref || (shaped && !round.meets!(w, ids[i], o))) continue;
-        OTHER[pairs] = o; NEXT[pairs] = FIRST[i]; FIRST[i] = pairs++;
-      }
+    // What a #tag stands for, with pos and box, and those two: from a question kept from tick to tick.
+    if (ref[0] === '#') for (let m = 0, of = find(w, TAGGED), c = TAGGED.cols, last = of.length - 1; m <= last; m++) {
+      const name = c[0][last - m]!.name as string;
+      if (name.length === ref.length - 1 && ref.endsWith(name)) pairs = seek(w, index, ref, of[last - m], c[1][last - m]!, c[2][last - m]!, pairs);
+    } else {
+      const o = w.ids.get(ref), p: Vals | undefined = o === undefined ? undefined : w.get(o, 'pos'), b: Vals | undefined = o === undefined ? undefined : w.get(o, 'box');
+      if (p && b) pairs = seek(w, index, ref, o!, p, b, pairs);
     }
   }
   if (pairs) for (let i = 0; i < n; i++) for (let p = FIRST[i]; p >= 0; p = NEXT[p]) {
