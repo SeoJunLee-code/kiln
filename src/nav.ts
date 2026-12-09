@@ -6,7 +6,7 @@
 // noticed a cell later. What it is doing is in the component, so a saved state goes on
 // the same way. Loaded when a game uses `nav`; others do not carry it.
 import { ONE } from './fx.ts';
-import { blockers, buildIndex, nav } from './sim.ts';
+import { blockers, boxOf, buildIndex, nav } from './sim.ts';
 import type { SolidIndex } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -53,11 +53,13 @@ const key = (cu: number, cv: number): number => (cu + 32768) * 65536 + (cv + 327
 
 /**
  * A set of cells, by `key`, each with a number: open addressing over arrays that are kept, and
- * emptied all at once by moving on to a new `gen`. One search (or one tick's worth of asking which
- * cells are open) makes no new memory, where a Map and a Set of its own did, many times a tick.
+ * emptied all at once by moving on to a new `gen`. One search makes no new memory, where a Map
+ * and a Set of its own did, many times a tick.
  */
 class Cells {
   keys = new Float64Array(1 << 12); vals = new Int32Array(1 << 12); gens = new Int32Array(1 << 12);
+  /** A second, smaller number for each: in a search, whether the cell is open (0 not yet asked, 1 open, 2 not). */
+  marks = new Int8Array(1 << 12);
   gen = 1; size = 0; shift = 32 - 12;
   clear(): void {
     this.size = 0;
@@ -72,99 +74,120 @@ class Cells {
     while (gens[i] === gen && keys[i] !== k) i = (i + 1) & mask;
     return i;
   }
-  /** The number kept for `k`, or `none`. */
-  get(k: number, none: number): number {
+  /** Where `k` is, put in with `none` and no mark if it was not there. Room is made first, with `reserve`. */
+  find(k: number, none: number): number {
     const i = this.slot(k);
-    return this.gens[i] === this.gen ? this.vals[i] : none;
+    if (this.gens[i] !== this.gen) { this.size++; this.gens[i] = this.gen; this.keys[i] = k; this.vals[i] = none; this.marks[i] = 0; }
+    return i;
   }
-  set(k: number, x: number): void {
+  /** Room for `n` more without growing (which moves what it holds, and replaces its arrays). */
+  reserve(n: number): void {
     // Kept at most half full: past that it grows, and what it holds goes in again.
-    if (2 * (this.size + 1) > this.keys.length) {
-      const keys = this.keys, vals = this.vals, gens = this.gens, gen = this.gen, n = 2 * keys.length;
-      this.keys = new Float64Array(n); this.vals = new Int32Array(n); this.gens = new Int32Array(n); this.shift--;
-      for (let j = 0; j < keys.length; j++) if (gens[j] === gen) { const i = this.slot(keys[j]); this.keys[i] = keys[j]; this.vals[i] = vals[j]; this.gens[i] = gen; }
+    while (2 * (this.size + n) > this.keys.length) {
+      const keys = this.keys, vals = this.vals, gens = this.gens, marks = this.marks, gen = this.gen, m = 2 * keys.length;
+      this.keys = new Float64Array(m); this.vals = new Int32Array(m); this.gens = new Int32Array(m); this.marks = new Int8Array(m); this.shift--;
+      for (let j = 0; j < keys.length; j++) if (gens[j] === gen) { const i = this.slot(keys[j]); this.keys[i] = keys[j]; this.vals[i] = vals[j]; this.gens[i] = gen; this.marks[i] = marks[j]; }
     }
-    const i = this.slot(k);
-    if (this.gens[i] !== this.gen) { this.size++; this.gens[i] = this.gen; this.keys[i] = k; }
-    this.vals[i] = x;
   }
 }
 
 // One search at a time: what it found, kept from one to the next. A cell found is a node, numbered in the
-// order found: its estimate through it (cost + estimate left) and the estimate left as one number, NODE_F =
-// estimate * 2^25 + estimate left (a way is at most LIMIT steps and no cell is 2^20 cells from another, so
-// both are below 2^24 and it is exact), its cell, and the first step on the way to it (a cell; NO_FIRST for
-// the start). OPEN: the nodes not yet looked at, a binary heap by NODE_F, then order found: an order with
-// no ties, so any heap pops them in the same order. BEST: the lowest cost each cell has been found at; DONE: looked at.
-let NODE_F = new Float64Array(1024), NODE_U = new Int32Array(1024), NODE_V = new Int32Array(1024);
-let NODE_FU = new Int32Array(1024), NODE_FV = new Int32Array(1024), OPEN = new Int32Array(1024);
-const BEST = new Cells(), DONE = -1, NO_FIRST = -2147483648, HIGH = 33554432;
+// order found: its cell, its cost, and the first step on the way to it (a cell; NO_FIRST for the start).
+// OPEN: the nodes not yet looked at, a binary heap of one number each, KEYS: the estimate through the node
+// (cost + estimate left), then the estimate left, then the order found, in that order of weight. An order
+// with no ties, so any heap pops them in the same order. Each part fits its 16 bits: no node is more than
+// LIMIT + 1 steps from the start, each step costs at most 14 and changes the estimate left by at most 14,
+// so (estimate through - that of the start) and (estimate left - that of the start + SPAN) are each in
+// 0..2 * SPAN, all even (steps cost 10 and 14, estimates are 10 and 4 a cell), and halved below 2^16; a
+// search finds at most 8 * LIMIT + 1 nodes. The key is below 2^48, so exact.
+// BEST: the lowest cost each cell has been found at; DONE: looked at.
+let NODE_U = new Int32Array(1024), NODE_V = new Int32Array(1024), NODE_G = new Int32Array(1024), NODE_H = new Int32Array(1024);
+let NODE_FU = new Int32Array(1024), NODE_FV = new Int32Array(1024), OPEN = new Int32Array(1024), KEYS = new Float64Array(1024);
+const BEST = new Cells(), DONE = -1, UNSEEN = 2147483647, NO_FIRST = -2147483648, SPAN = 14 * (LIMIT + 1), LOW = 65536;
 
 /** Room for node `n` (and the heap to hold it). */
 function room(n: number): void {
-  if (n < NODE_F.length) return;
+  if (n < NODE_U.length) return;
   const more = (a: Int32Array): Int32Array => { const b = new Int32Array(2 * a.length); b.set(a); return b; };
-  const wider = new Float64Array(2 * NODE_F.length);
-  wider.set(NODE_F);
-  NODE_F = wider; NODE_U = more(NODE_U); NODE_V = more(NODE_V); NODE_FU = more(NODE_FU); NODE_FV = more(NODE_FV); OPEN = more(OPEN);
+  const keys = new Float64Array(2 * KEYS.length);
+  keys.set(KEYS);
+  KEYS = keys; NODE_U = more(NODE_U); NODE_V = more(NODE_V); NODE_G = more(NODE_G); NODE_H = more(NODE_H);
+  NODE_FU = more(NODE_FU); NODE_FV = more(NODE_FV); OPEN = more(OPEN);
 }
 
-/** Whether node `a` comes off the heap before node `b`. */
-const before = (a: number, b: number): boolean => (NODE_F[a] - NODE_F[b] || a - b) < 0;
+let nodes = 0, heap = 0, tu = 0, tv = 0, h0 = 0;
+
+function push(cu: number, cv: number, cost: number, fu: number, fv: number): void {
+  const du = Math.abs(cu - tu), dv = Math.abs(cv - tv), h = du > dv ? 10 * du + 4 * dv : 10 * dv + 4 * du, e = nodes++;
+  room(nodes);
+  NODE_U[e] = cu; NODE_V[e] = cv; NODE_G[e] = cost; NODE_H[e] = h; NODE_FU[e] = fu; NODE_FV[e] = fv;
+  const k = (((cost + h - h0) >> 1) * LOW + ((h - h0 + SPAN) >> 1)) * LOW + e;
+  const keys = KEYS, open = OPEN;
+  let i = heap++;
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (keys[up] <= k) break;
+    keys[i] = keys[up]; open[i] = open[up];
+    i = up;
+  }
+  keys[i] = k; open[i] = e;
+}
+
+function pop(): number {
+  const keys = KEYS, open = OPEN, top = open[0], n = --heap;
+  if (n) {
+    const k = keys[n], e = open[n];
+    let i = 0;
+    for (;;) {
+      let c = 2 * i + 1;
+      if (c >= n) break;
+      if (c + 1 < n && keys[c + 1] < keys[c]) c++;
+      if (keys[c] >= k) break;
+      keys[i] = keys[c]; open[i] = open[c];
+      i = c;
+    }
+    keys[i] = k; open[i] = e;
+  }
+  return top;
+}
+
+/** Whether a cell is open: asked of `open` once a search, and what it said kept with the cell. */
+const clear = (marks: Int8Array, s: number, open: (cu: number, cv: number) => boolean, u: number, v: number): boolean => (marks[s] || (marks[s] = open(u, v) ? 1 : 2)) === 1;
+
+const DU = [1, 0, -1, 0, 1, -1, -1, 1], DV = [0, 1, 0, -1, 1, 1, -1, -1];
 
 /**
  * The first cell after `from` on a shortest way to `to` (cells as [u, v]), or the way to
  * the closest cell to it that can be reached; null when no step gets any closer.
  */
 export function firstStep(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number[] | null {
-  const tu = to[0], tv = to[1];
-  let nodes = 0, heap = 0, looked = 0;
-  const push = (cu: number, cv: number, cost: number, fu: number, fv: number): void => {
-    const du = Math.abs(cu - tu), dv = Math.abs(cv - tv), h = 10 * Math.max(du, dv) + 4 * Math.min(du, dv), e = nodes++;
-    room(nodes);
-    NODE_F[e] = (cost + h) * HIGH + h; NODE_U[e] = cu; NODE_V[e] = cv; NODE_FU[e] = fu; NODE_FV[e] = fv;
-    let i = heap++;
-    for (let up = (i - 1) >> 1; i > 0 && before(e, OPEN[up]); up = (i - 1) >> 1) { OPEN[i] = OPEN[up]; i = up; }
-    OPEN[i] = e;
-  };
-  const pop = (): number => {
-    const top = OPEN[0], last = OPEN[--heap];
-    if (heap) {
-      let i = 0;
-      for (;;) {
-        let c = 2 * i + 1;
-        if (c >= heap) break;
-        if (c + 1 < heap && before(OPEN[c + 1], OPEN[c])) c++;
-        if (!before(OPEN[c], last)) break;
-        OPEN[i] = OPEN[c];
-        i = c;
-      }
-      OPEN[i] = last;
-    }
-    return top;
-  };
-
+  tu = to[0]; tv = to[1]; nodes = 0; heap = 0;
+  { const du = Math.abs(from[0] - tu), dv = Math.abs(from[1] - tv); h0 = du > dv ? 10 * du + 4 * dv : 10 * dv + 4 * du; }
+  let looked = 0;
   BEST.clear();
-  BEST.set(key(from[0], from[1]), 0);
+  BEST.reserve(1);
+  BEST.vals[BEST.find(key(from[0], from[1]), UNSEEN)] = 0;
   push(from[0], from[1], 0, NO_FIRST, 0);
   let closest = 0;
   while (heap && looked < LIMIT) {
-    const at = pop(), cu = NODE_U[at], cv = NODE_V[at], k = key(cu, cv);
-    if (BEST.get(k, 0) === DONE) continue;
-    BEST.set(k, DONE);
+    const at = pop(), cu = NODE_U[at], cv = NODE_V[at];
+    // A cell and its eight neighbours, two cells beside each diagonal: no more than 25 new ones.
+    BEST.reserve(25);
+    const vals = BEST.vals, marks = BEST.marks, here = BEST.find(key(cu, cv), UNSEEN);
+    if (vals[here] === DONE) continue;
+    vals[here] = DONE;
     looked++;
-    // Its estimate left, and its cost: what NODE_F holds less that.
-    const f = NODE_F[at], h = f % HIGH;
-    if (h < NODE_F[closest] % HIGH) closest = at;
+    const h = NODE_H[at];
+    if (h < NODE_H[closest]) closest = at;
     if (h === 0) break;
-    const first = NODE_FU[at] !== NO_FIRST, cost0 = (f - h) / HIGH - h;
+    const first = NODE_FU[at] !== NO_FIRST, cost0 = NODE_G[at];
     for (let i = 0; i < 8; i++) {
-      const dir = DIRS[i], nu = cu + dir[0], nv = cv + dir[1], nk = key(nu, nv);
-      const cost = cost0 + (i < 4 ? 10 : 14), was = BEST.get(nk, 2147483647);
+      const nu = cu + DU[i], nv = cv + DV[i], s = BEST.find(key(nu, nv), UNSEEN);
+      const cost = cost0 + (i < 4 ? 10 : 14), was = vals[s];
       if (was === DONE || cost >= was) continue;
       // A diagonal step needs both cells beside it: corners are not cut.
-      if (!open(nu, nv) || (i >= 4 && (!open(nu, cv) || !open(cu, nv)))) continue;
-      BEST.set(nk, cost);
+      if (!clear(marks, s, open, nu, nv) || (i >= 4 && (!clear(marks, BEST.find(key(nu, cv), UNSEEN), open, nu, cv) || !clear(marks, BEST.find(key(cu, nv), UNSEEN), open, cu, nv)))) continue;
+      vals[s] = cost;
       push(nu, nv, cost, first ? NODE_FU[at] : nu, first ? NODE_FV[at] : nv);
     }
   }
@@ -194,12 +217,67 @@ function target(w: World, id: number, ref: string, u: number, v: number): number
   return found;
 }
 
-/** Which cells are open, for the ground and mover SIG names: kept across movers, and never past one `steer`. */
-const KNOWN = new Cells(), SIG: unknown[] = [];
+/**
+ * Which cells are open, for one ground and one kind of mover (size, height, fall, cell, plane):
+ * 0 not yet asked, 1 open, 2 not. In square pages of 32 cells a side, found by their corner; the
+ * cells a search asks about lie together, so most of the time it is the page asked of last.
+ */
+class Known {
+  pages = new Map<number, Int8Array>(); last = new Int8Array(0); lu = NaN; lv = NaN;
+  page(cu: number, cv: number): Int8Array {
+    const pu = cu >> 5, pv = cv >> 5;
+    if (pu === this.lu && pv === this.lv) return this.last;
+    // (Cells are within 2^25 of 0 every way: no two pages share a number.)
+    const k = pu * 67108864 + pv;
+    let p = this.pages.get(k);
+    if (!p) this.pages.set(k, (p = new Int8Array(1024)));
+    this.lu = pu; this.lv = pv;
+    return (this.last = p);
+  }
+}
+
+// What stands still: solids that do not move, and solid tiles. It is kept from tick to tick while every
+// box of it and every map is as it was (nothing a step does moves it, but a script, a command or a load
+// can), and with it what was found open on it, for each kind of mover (`kinds`, by the SIG it is asked by).
+// A wary mover's ground holds what moves too, so what it finds is its own, and kept only while it searches.
+interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Map<string, Known> }
+let STILL: Still | undefined;
+const SIG: unknown[] = [], TILE_KEYS = ['rows', 'size', 'solid', 'plane', 'depth'], BOX_THEN: number[] = [0, 0, 0, 0, 0, 0, 0];
+let KNOWN = new Known();
+
+/** What tiles maps there are, and all of each that `blockers` reads, as one list. */
+function tilesOf(w: World, maps: number[]): unknown[] {
+  const out: unknown[] = [];
+  for (const m of maps) {
+    const t = w.get(m, 'tiles')!, mp = w.get(m, 'pos')!;
+    out.push(m, mp.x, mp.y, mp.z);
+    for (const k of TILE_KEYS) out.push(t[k]);
+  }
+  return out;
+}
+
+/** The still ground as it stands: last tick's, with what was found on it, if nothing of it has changed. */
+function still(w: World): Still {
+  const solids = w.query('solid', 'pos', 'box').filter((s) => !w.has(s, 'vel')), maps = w.query('tiles', 'pos'), tiles = tilesOf(w, maps);
+  const old = STILL;
+  let same = !!old && old.w === w && old.index.ids.length === solids.length && old.tiles.length === tiles.length;
+  for (let i = 0; same && i < tiles.length; i++) same = old!.tiles[i] === tiles[i];
+  for (let i = 0; same && i < solids.length; i++) {
+    const r = old!.index.box[i], t = boxOf(w, solids[i], BOX_THEN);
+    same = old!.index.ids[i] === solids[i] && r[0] === t[0] && r[1] === t[1] && r[2] === t[2] && r[3] === t[3] && r[4] === t[4] && r[5] === t[5];
+  }
+  if (same) {
+    const index = old!.index;
+    if (index.query > 1e9) { index.query = 0; index.seen.fill(0); }
+    old!.maps = maps;
+    return old!;
+  }
+  return (STILL = { w, index: buildIndex(w, solids), maps, tiles, kinds: new Map() });
+}
 
 function steer(w: World, ids: number[]): void {
-  let ground: { index: SolidIndex; maps: number[] } | undefined, wary: typeof ground;
-  // (A new tick, a new ground: nothing found before is kept.)
+  let ground: Still | undefined, wary: { index: SolidIndex; maps: number[] } | undefined;
+  // (A new tick: the ground is looked at again before anything found on it is used.)
   SIG[0] = undefined;
   for (const id of ids) {
     const n: Comp = w.get(id, 'nav')!, p = w.get(id, 'pos')!, vel = w.get(id, 'vel')!, b = w.get(id, 'box');
@@ -227,10 +305,8 @@ function steer(w: World, ids: number[]): void {
     if (n.on && cu === n.nx && cv === n.ny) n.on = 0;
     let wu = n.nx as number, wv = n.ny as number;
     if (!n.on) {
-      const maps = w.query('tiles', 'pos');
-      // What stands still: solids that do not move, and solid tiles.
-      ground ??= { index: buildIndex(w, w.query('solid', 'pos', 'box').filter((s) => !w.has(s, 'vel'))), maps };
-      if (n.wary) wary ??= { index: buildIndex(w, [...w.query('solid', 'pos', 'box'), ...w.query('rigid', 'pos', 'box')]), maps };
+      ground ??= still(w);
+      if (n.wary) wary ??= { index: buildIndex(w, [...w.query('solid', 'pos', 'box'), ...w.query('rigid', 'pos', 'box')]), maps: ground.maps };
       const cell = n.cell as number, third = 3 - v, pull = [w.gx, w.gy, w.gz][third];
       const g: Ground = {
         w, id, ...(n.wary ? wary! : ground), cell, u, v, t: third, size: [b.w as number, b.h as number, b.d as number], third: p[AXIS[third]] as number,
@@ -246,12 +322,24 @@ function steer(w: World, ids: number[]): void {
         const on = n.wary ? wary! : ground, sig = SIG;
         if (sig[0] !== on || sig[1] !== g.size[0] || sig[2] !== g.size[1] || sig[3] !== g.size[2] || sig[4] !== g.third || sig[5] !== g.fall || sig[6] !== cell || sig[7] !== v || sig[8] !== (n.wary ? id : -1)) {
           sig[0] = on; sig[1] = g.size[0]; sig[2] = g.size[1]; sig[3] = g.size[2]; sig[4] = g.third; sig[5] = g.fall; sig[6] = cell; sig[7] = v; sig[8] = n.wary ? id : -1;
-          KNOWN.clear();
+          if (n.wary) KNOWN = new Known();
+          else {
+            const kind = sig.slice(1, 8).join(' ');
+            let known = ground.kinds.get(kind);
+            // (A ground that stays for long lets go of what it holds past a million cells of a kind, or 64 kinds:
+            // movers at ever new heights, say.)
+            if (!known || known.pages.size > 1024) {
+              if (ground.kinds.size >= 64) ground.kinds.clear();
+              ground.kinds.set(kind, (known = new Known()));
+            }
+            KNOWN = known;
+          }
         }
+        const known = KNOWN;
         const open = (a: number, c: number): boolean => {
-          const k = key(a, c);
-          let is = KNOWN.get(k, -1);
-          if (is < 0) KNOWN.set(k, is = free(g, centreOf(a, cell), centreOf(c, cell)) ? 1 : 0);
+          const page = known.page(a, c), at = ((a & 31) << 5) | (c & 31);
+          let is = page[at];
+          if (!is) page[at] = is = free(g, centreOf(a, cell), centreOf(c, cell)) ? 1 : 2;
           return is === 1;
         };
         const next = firstStep(open, from, to);
