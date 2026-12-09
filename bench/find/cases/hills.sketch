@@ -1,0 +1,25 @@
+# Coin hills (platformer): run and jump to the flag, pick up coins; a pit ends the run.
+world hz=60 gravity=0,?20..40
+game
+  var coins won
+  best best of coins
+  start enter
+  pause p
+  touch hero #coin: coins += 1, hide other, emit coin
+  touch hero goal: won = 1, emit goal, over
+  when hero.pos.y > 16: emit fell, over
+  hud top-left "Coins {coins}"
+  hud top-right "Time {t:1}"
+  title "Coin hills" "Arrows run, Up jumps" "Press Enter"
+  over "You made it" if won "You fell" if not won "Coins {coins}" "Best {best}"
+  paused "Paused"
+entity sky: pos -20 -10; box 120 40; sprite color=#87ceeb
+prefab hero: box 0.8 0.9; vel; body; ctrl ?4..9 jump=?8..16; camera 24 15; sprite color=#d9534f glyph=@
+prefab goal: box 1 2; sprite color=#5cb85c glyph=F
+prefab coin: tag coin; box 0.6 0.6; sprite color=gold glyph=o
+level platforms len=60 seed=?1..60 pit=3 rise=2 coins=6 paint=#:#6b4f2a
+check walk: 10 enter; 20 right down; at 80 hero.pos.x > 4; at 80 hero.body.grounded == 1
+check jump: 10 enter; 30 up down; 34 up up; at 40 hero.pos.y < @30-1.5; at 120 hero.body.grounded == 1
+check fall: 10 enter; at 200 game.vars.mode == 1; count fell == 0 at 200
+check goal solve: 10 enter; event goal by 1800; count fell == 0 at 1800
+check coin solve: 10 enter; event coin by 900

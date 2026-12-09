@@ -10,10 +10,14 @@
 //                and expect lines; it passes when every expect does. `check NAME solve`: the
 //                engine finds the input (solve) that meets its goals, after the input lines given.
 //   level ...    a layout made by a generator from its arguments (src/parts/levels.ts)
+//   board NAME: 40 30; wrap; rule B3/S23    a board of cells (src/parts/board.ts)
+//   pattern NAME: .#. ..# ###               rows of a pattern a board can stamp
 //   game         rules (src/parts/rules.ts)
 import { compileRules, keyAction, RuleError } from './parts/rules.ts';
 import type { GameLine, Rules } from './parts/rules.ts';
 import { makeLevel, LEVELS } from './parts/levels.ts';
+import { boardImages, boardScene, BoardError, parseBoard, parsePattern } from './parts/board.ts';
+import type { BoardDef } from './parts/board.ts';
 
 export interface Hole {
   /** h1, h2, ... in the order they are written */
@@ -38,6 +42,7 @@ export interface Sketch {
   body: { line: number; text: string }[];
   rules?: Rules;
   levels: { line: number; gen: string; args: Record<string, string>; holeArgs: Record<string, string> }[];
+  boards: BoardDef[];
   hz: number;
 }
 
@@ -76,7 +81,7 @@ export function parseSketch(text: string, file = 'sketch.sketch'): Sketch {
   const lines = text.split(/\r?\n/);
   const name = (file.split(/[\\/]/).pop() ?? 'game').replace(/\.sketch$/, '').replace(/\.kiln$/, '');
   const holes: Hole[] = [], checks: Check[] = [], body: Sketch['body'] = [], game: GameLine[] = [];
-  const levels: Sketch['levels'] = [];
+  const levels: Sketch['levels'] = [], boards: BoardDef[] = [], patterns = new Map<string, string[]>();
   let hz = 60;
   let block: 'none' | 'game' | 'check' = 'none';
   const newHole = (tok: string, line: number, where: Hole['where']): Hole => {
@@ -85,7 +90,8 @@ export function parseSketch(text: string, file = 'sketch.sketch'): Sketch {
     return h;
   };
   for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i], n = i + 1, s = raw.replace(/\s+#(?![0-9a-fA-F]{3,8}\b|\w).*$/, '');
+    // a pattern's rows are made of # and ., so a # in them starts no comment
+    const raw = lines[i], n = i + 1, s = /^pattern\s/.test(raw) ? raw : raw.replace(/\s+#(?![0-9a-fA-F]{3,8}\b|\w).*$/, '');
     const indented = /^\s/.test(raw), trimmed = s.trim();
     if (!trimmed || /^#(\s|$)/.test(trimmed)) { if (block === 'none') body.push({ line: n, text: '' }); continue; }
     if (indented && block === 'game') { game.push({ line: n, text: trimmed }); continue; }
@@ -108,6 +114,15 @@ export function parseSketch(text: string, file = 'sketch.sketch'): Sketch {
       for (const comp of m[3].split(';').map((x) => x.trim()).filter(Boolean)) body.push({ line: n, text: '  ' + comp.replace(HOLE, (tok) => `@${newHole(tok, n, 'scene').name}@`) });
       continue;
     }
+    if ((m = /^(board|pattern)\s+([A-Za-z_]\w*)\s*:\s*(.+)$/.exec(trimmed))) {
+      try {
+        if (m[1] === 'pattern') { patterns.set(m[2], parsePattern(m[3], n)); continue; }
+        if (boards.some((b) => b.name === m![2])) throw new BoardError(n, `two boards named ${m[2]}`);
+        boards.push(parseBoard(m[2], m[3], n));
+      } catch (e) { if (e instanceof BoardError) throw new SketchError(file, e.line, e.message); throw e; }
+      body.push({ line: n, text: `@board ${boards.length - 1}` });
+      continue;
+    }
     if ((m = /^level\s+(\S+)\s*(.*)$/.exec(trimmed))) {
       if (!LEVELS[m[1]]) throw new SketchError(file, n, `no level generator '${m[1]}' (there are: ${Object.keys(LEVELS).join(' ')})`);
       const args: Record<string, string> = {}, holeArgs: Record<string, string> = {};
@@ -126,6 +141,17 @@ export function parseSketch(text: string, file = 'sketch.sketch'): Sketch {
     body.push({ line: n, text: out });
   }
   function checkItem(c: Check, item: string, n: number): void {
+    let m: RegExpExecArray | null;
+    if ((m = /^(\d+)\s+(click|point)\s+(\S+)\s+(\d+)\s+(\d+)$/.exec(item))) {
+      // TICK click BOARD C R: the pointer to the middle of that cell and the mouse pressed for a tick
+      const b = boards.find((x) => x.name === m![3]);
+      if (!b) throw new SketchError(file, n, `no board '${m[3]}' to ${m[2]} on (a board line comes before the checks)`);
+      const t = +m[1];
+      c.input.push(`${t} pointer ${b.x + +m[4] + 0.5} ${b.y + +m[5] + 0.5}`);
+      if (m[2] === 'click') c.input.push(`${t + 1} mouse down`, `${t + 2} mouse up`);
+      return;
+    }
+    if (/^\d+\s+pointer\s+-?\d+(\.\d+)?\s+-?\d+(\.\d+)?$/.test(item)) { c.input.push(item); return; }
     if (/^\d+\s+\S+\s+(down|up|tap)$/.test(item)) {
       const [t, k, d] = item.split(/\s+/);
       c.input.push(`${t} ${d === 'tap' ? k : keyAction(k)} ${d}`);
@@ -134,18 +160,18 @@ export function parseSketch(text: string, file = 'sketch.sketch'): Sketch {
       const [t, k] = item.split(/\s+/);
       c.input.push(`${t} ${keyAction(k)} down`, `${+t + 1} ${keyAction(k)} up`);
     } else if (/^(expect\s+)?(reach|never|gone|event|count|at)\s/.test(item)) c.expects.push(item.replace(/^expect\s+/, ''));
-    else throw new SketchError(file, n, `in a check: input (TICK KEY, TICK KEY down|up) and expects (at, reach, never, gone, event, count), not '${item}'`);
+    else throw new SketchError(file, n, `in a check: input (TICK KEY, TICK KEY down|up, TICK BUTTON tap, TICK click BOARD C R, TICK point BOARD C R, TICK pointer X Y) and expects (at, reach, never, gone, event, count), not '${item}'`);
   }
   let rules: Rules | undefined;
   if (game.length) {
-    try { rules = compileRules(game, hz); } catch (e) {
+    try { rules = compileRules(game, hz, { boards, patterns, camera: body.some((b) => /^\s+camera\b/.test(b.text)) }); } catch (e) {
       if (e instanceof RuleError) throw new SketchError(file, e.line, e.message);
       throw e;
     }
     for (const rh of rules.holes) { const h = newHole(rh.text, rh.line, 'rule'); h.knob = rh.knob; }
   }
   if (rules) for (const c of autoChecks(rules, game)) if (!checks.some((x) => x.name === c.name)) checks.push(c);
-  return { name, holes, checks, body, rules, levels, hz };
+  return { name, holes, checks, body, rules, levels, boards, hz };
 }
 
 /**
@@ -187,10 +213,16 @@ export function expand(sk: Sketch, pick: number[], file = 'sketch'): Game {
   const val = (name: string): string => { const h = sk.holes.find((x) => x.name === name)!; return valueText(h, pick[sk.holes.indexOf(h)]); };
   const knobs: Record<string, number> = {};
   for (const h of sk.holes) if (h.where === 'rule') knobs[h.knob!] = valueNum(h, pick[sk.holes.indexOf(h)]);
-  const main = `${sk.name}.kiln`, out: string[] = [];
+  const main = `${sk.name}.kiln`, out: string[] = [], images: Record<string, string> = {};
   let used = false;
   for (const b of sk.body) {
     if (b.text === '@game') { used = true; continue; }
+    if (b.text.startsWith('@board ')) {
+      const bd = sk.boards[+b.text.slice(7)];
+      out.push(boardScene(bd).trimEnd());
+      Object.assign(images, boardImages(bd));
+      continue;
+    }
     if (b.text.startsWith('@level ')) {
       const lv = sk.levels[+b.text.slice(7)], args = { ...lv.args };
       for (const [k, hn] of Object.entries(lv.holeArgs)) args[k] = val(hn);
@@ -200,7 +232,7 @@ export function expand(sk: Sketch, pick: number[], file = 'sketch'): Game {
     out.push(b.text.replace(/@(h\d+)@/g, (_, hn) => val(hn)));
   }
   let text = out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
-  const files: Record<string, string> = {};
+  const files: Record<string, string> = { ...images };
   if (sk.rules && used) {
     // the script goes in after the world line, the game's entities at the end
     const use = `use ./${sk.name}.ts`;
@@ -212,7 +244,7 @@ export function expand(sk: Sketch, pick: number[], file = 'sketch'): Game {
   for (const c of sk.checks) files[`${sk.name}.${c.name}.input`] = checkInput(c);
   // The scene says what working means too: the expects of a plain check (one without input
   // first), and that check's input as NAME.input, so `test` on the scene alone judges something.
-  const plain = sk.checks.filter((c) => !c.solve && !c.expects.some((e) => /@\d+$/.test(e)));
+  const plain = sk.checks.filter((c) => !c.solve && !c.expects.some((e) => /@\d+([+-][\d.]+)?$/.test(e)));
   const own = plain.find((c) => !c.input.length) ?? plain[0];
   if (own) {
     files[main] = text = text.trimEnd() + '\n\n# what working means without input: check ' + own.name + '\n' + own.expects.map((e) => `expect ${e}`).join('\n') + '\n';

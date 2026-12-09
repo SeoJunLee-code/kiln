@@ -13,6 +13,9 @@ import { makeApi } from './api.ts';
 import { World, registry } from './world.ts';
 import type { Field } from './world.ts';
 
+/** Fields a component has that the scene writes in its own way, not as name=value: the rows of tiles. */
+const hidden = (comp: string, field: string): boolean => comp === 'tiles' && field === 'rows';
+
 export interface Finding { code: string; file: string; line: number; msg: string; hint?: string; error: boolean }
 
 const WORLD = new Set<string>();
@@ -135,7 +138,7 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
           const after = c.at >= 0 ? text.slice(c.at) : '';
           if (c.how === 'get') {
             const f = /^\s*\)\s*[!?]?\s*\.(\w+)/.exec(after);
-            if (f && !fields.some((x) => x.name === f[1])) add('K128', n, `'${c.name}' has no field '${f[1]}'`, `its fields: ${fields.map((x) => x.name).join(' ') || 'none'}`, surely(w, systems));
+            if (f && !fields.some((x) => x.name === f[1]) && !hidden(c.name, f[1])) add('K128', n, `'${c.name}' has no field '${f[1]}'`, `its fields: ${fields.map((x) => x.name).join(' ') || 'none'}`, surely(w, systems));
             const v = new RegExp(`(?:const|let|var)\\s+(\\w+)\\s*=\\s*${w}\\.get\\(\\s*[^,()]+,\\s*['"]${c.name}['"]`).exec(text);
             if (v) bound.set(v[1], c.name);
           }
@@ -159,7 +162,7 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
       for (const [v, comp] of bound) {
         const fields = defined.get(comp)!;
         for (const m of l.matchAll(new RegExp(`(?<![\\w.])${v}\\.(\\w+)`, 'g'))) {
-          if (fields.some((x) => x.name === m[1])) continue;
+          if (fields.some((x) => x.name === m[1]) || hidden(comp, m[1])) continue;
           add('K128', n, `'${v}' holds '${comp}', which has no field '${m[1]}'`, `its fields: ${fields.map((x) => x.name).join(' ') || 'none'}`, false);
         }
       }

@@ -29,6 +29,8 @@
 // Events a check can name: start, over, paused, resumed, and every emit.
 import { fx, fmtFx, ONE } from '../fx.ts';
 import { registry } from '../world.ts';
+import { boardCode } from './board.ts';
+import type { BoardDef } from './board.ts';
 
 export class RuleError extends Error { line: number; constructor(line: number, msg: string) { super(msg); this.line = line; } }
 
@@ -48,8 +50,8 @@ export interface Rules {
   screens: { mode: string; label: string; text: string; plain: boolean }[];
 }
 
-const KEYS: Record<string, string> = { space: 'a', z: 'a', x: 'b', a: 'a', b: 'b', enter: 'enter', return: 'enter', left: 'left', right: 'right', up: 'up', down: 'down' };
-/** A key as the engine names its action. Letters beyond the seven actions are passed on as they are (w.on('p')). */
+const KEYS: Record<string, string> = { a: 'a', b: 'b', enter: 'enter', return: 'enter', left: 'left', right: 'right', up: 'up', down: 'down', '-': 'minus', '+': 'plus', esc: 'escape' };
+/** A key as the engine names it: the actions (left right up down a b enter) and every other key by its name (space, z, p, escape, minus: w.on('space')). */
 export const keyAction = (k: string): string => KEYS[k.toLowerCase()] ?? k.toLowerCase();
 
 const WHERE = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
@@ -76,6 +78,7 @@ function lex(s: string, line: number): Tok[] {
 
 interface Ctx {
   line: number; vars: Set<string>; holes: RuleHole[]; hz: number;
+  boards: Map<string, BoardDef>; patterns: Map<string, string[]>;
   /** names of entities a rule refers to, so the script can find their ids once */
   ents: Set<string>;
   other: boolean;
@@ -183,7 +186,28 @@ function splitTop(s: string): string[] {
 /** One action of a rule as statements. */
 function action(a: string, c: Ctx): string {
   let m: RegExpExecArray | null;
+  // ACTION if CONDITION: done only while the condition holds
+  if ((m = /^(.+?)\s+if\s+(.+)$/.exec(a))) return `if (${cnd(`if ${m[2]}`, c)}) { ${action(m[1].trim(), c)} }`;
   if (a === 'over') return `toOver(w, V);`;
+  if ((m = /^(step|flip|paint|clear|undo|fill|stamp)\s+(\S+)\s*(.*)$/.exec(a)) && c.boards.has(m[2])) {
+    const [, op, b, arg] = m, id = entId(b, c);
+    if (op === 'fill') { if (!arg) throw new RuleError(c.line, `fill BOARD FRACTION (fill ${b} 0.33)`); return `B.fill(w, ${id}, ${expr(arg, c).code});`; }
+    if (op === 'stamp') {
+      if (!arg) throw new RuleError(c.line, `stamp BOARD PATTERN (a pattern line names it), or stamp BOARD EXPR (the Nth pattern)`);
+      const names = [...c.patterns.keys()];
+      if (c.patterns.has(arg)) return `B.stamp(w, ${id}, ${JSON.stringify(c.patterns.get(arg))});`;
+      if (/^[A-Za-z]\w*$/.test(arg) && !c.vars.has(arg)) throw new RuleError(c.line, `no pattern '${arg}' (there are: ${names.join(' ') || 'none; pattern NAME: .#. ..# ###'})`);
+      return `B.stamp(w, ${id}, ${JSON.stringify(names.map((n) => c.patterns.get(n)))}[Math.trunc(${expr(arg, c).code} / ${ONE}) - 1]);`;
+    }
+    if (arg) throw new RuleError(c.line, `${op} ${b} takes nothing after it`);
+    return `B.${op}(w, ${id});`;
+  }
+  if ((m = /^(next|prev)\s+(\w+)\s+of\s+((?:-?\d+(?:\.\d+)?\s*){2,})$/.exec(a))) {
+    if (!c.vars.has(m[2])) throw new RuleError(c.line, `'${m[2]}' is not a var`);
+    const list = m[3].trim().split(/\s+/).map((v) => fx(+v)).sort((x, y) => x - y);
+    return m[1] === 'next' ? `{ const L = ${JSON.stringify(list)}, v = L.find((x) => x > V.${m[2]}); if (v !== undefined) V.${m[2]} = v; }`
+      : `{ const L = ${JSON.stringify(list.slice().reverse())}, v = L.find((x) => x < V.${m[2]}); if (v !== undefined) V.${m[2]} = v; }`;
+  }
   if ((m = /^emit\s+(\S+)$/.exec(a))) return `w.emit('${m[1]}', '', '');`;
   if ((m = /^hide\s+(\S+)$/.exec(a))) {
     if (m[1].startsWith('#')) return `for (const h of w.match('${m[1]}')) hide(w, h);`;
@@ -205,7 +229,7 @@ function action(a: string, c: Ctx): string {
     if (e.startsWith('#')) return `for (const q of w.match('${e}')) w.get(q, '${comp}').${field} ${op} ${val};`;
     return `w.get(${entId(e, c)}, '${comp}').${field} ${op} ${val};`;
   }
-  throw new RuleError(c.line, `cannot read the action '${a}' (forms: VAR = EXPR, VAR += EXPR, ENT.comp.field = EXPR, over, hide ENT, show ENT, emit NAME)`);
+  throw new RuleError(c.line, `cannot read the action '${a}' (forms: VAR = EXPR, VAR += EXPR, ENT.comp.field = EXPR, over, hide ENT, show ENT, emit NAME, next VAR of 1 2 5, prev VAR of 1 2 5, ACTION if CONDITION; on a board: step flip paint clear undo B, fill B FRACTION, stamp B PATTERN)`);
 }
 const actions = (s: string, c: Ctx): string => splitTop(s).map((a) => action(a, c)).join(' ');
 
@@ -224,6 +248,15 @@ function text(s: string, c: Ctx): string {
   return parts.length ? parts.join(' + ') : '"_"';
 }
 
+/** "Text" ["Text" if CONDITION]...: the text shown is the last whose condition holds (the plain one otherwise). */
+function labelCode(src: string, c: Ctx, what: string): string {
+  const items = [...src.matchAll(/"([^"]*)"\s*(?:if\s+([^"]+?))?\s*(?="|$)/g)];
+  if (!items.length || items.map((x) => x[0]).join('').replace(/\s/g, '') !== src.replace(/\s/g, '')) throw new RuleError(c.line, `${what} "text" ["text" if CONDITION] ...: texts in double quotes, each may have if CONDITION after it`);
+  let code = "'_'";
+  for (const it of items) code = it[2] ? `(${cnd(`if ${it[2]}`, c)} ? ${text(it[1], c)} : ${code})` : text(it[1], c);
+  return code;
+}
+
 /** Read a quoted text and what follows it. */
 function quoted(s: string, line: number): { text: string; rest: string } {
   const m = /^"([^"]*)"\s*(.*)$/.exec(s.trim());
@@ -233,8 +266,10 @@ function quoted(s: string, line: number): { text: string; rest: string } {
 
 export interface GameLine { line: number; text: string }
 
-/** Compile the lines of a `game` block. `hz` is the world's. */
-export function compileRules(lines: GameLine[], hz = 60): Rules {
+export interface RuleParts { boards?: BoardDef[]; patterns?: Map<string, string[]>; camera?: boolean }
+
+/** Compile the lines of a `game` block. `hz` is the world's; `parts` the boards and patterns of the sketch. */
+export function compileRules(lines: GameLine[], hz = 60, parts: RuleParts = {}): Rules {
   const vars = new Set<string>(['t']), keep = new Set<string>(), inits = new Map<string, string>();
   const holes: RuleHole[] = [], ents = new Set<string>(), keys = new Set<string>();
   const pre: string[] = [], post: string[] = [], labels: { name: string; pin: string; code: string }[] = [];
@@ -242,7 +277,19 @@ export function compileRules(lines: GameLine[], hz = 60): Rules {
   const screens: Rules['screens'] = [];
   let start = '', pause = '';
   let titles = 0, overs = 0, pauses = 0, huds = 0;
-  const c = (line: number, other = false): Ctx => ({ line, vars, holes, hz, ents, other });
+  const boards = new Map((parts.boards ?? []).map((b) => [b.name, b])), patterns = parts.patterns ?? new Map<string, string[]>();
+  const c = (line: number, other = false): Ctx => ({ line, vars, holes, hz, ents, other, boards, patterns });
+  // the panel: buttons and texts, one under another, right of the first board (or at the left)
+  const firstBoard = parts.boards?.[0];
+  const panel = { x: firstBoard ? firstBoard.x + firstBoard.w + 1 : 0, y: firstBoard ? firstBoard.y : 0, w: 7, bottom: 0 };
+  const buttons: { name: string; y: number; code: string; lit: string; key: string }[] = [], texts: { name: string; y: number; code: string }[] = [];
+  let everies = 0;
+  // RULE [if CONDITION]: the head of a rule may say when it holds
+  const guard = (head: string, cx: Ctx): { head: string; cond: string } => {
+    const m = /^(.*?)\s+if\s+(.+)$/.exec(head);
+    return m ? { head: m[1], cond: cnd(`if ${m[2]}`, cx) } : { head, cond: 'true' };
+  };
+  const onEnt = (e: string, cx: Ctx): string => `on(w, ${entId(e, cx)})`;
   // vars first, so rules may name a var declared below them
   for (const { line, text: l } of lines) {
     const [w0, ...rest] = l.trim().split(/\s+/);
@@ -268,8 +315,47 @@ export function compileRules(lines: GameLine[], hz = 60): Rules {
     if ((m = /^start\s+(\S+)$/.exec(s))) { start = keyAction(m[1]); keys.add(m[1]); continue; }
     if ((m = /^pause\s+(\S+)$/.exec(s))) { pause = keyAction(m[1]); keys.add(m[1]); continue; }
     if ((m = /^each\s*:\s*(.+)$/.exec(s))) { pre.push(`if (V.mode === PLAY) { ${actions(m[1], c(line))} }`); continue; }
-    if ((m = /^hold\s+(\S+)\s*:\s*(.+)$/.exec(s))) { keys.add(m[1]); pre.push(`if (V.mode === PLAY && w.on('${keyAction(m[1])}')) { ${actions(m[2], c(line))} }`); continue; }
-    if ((m = /^press\s+(\S+)\s*:\s*(.+)$/.exec(s))) { keys.add(m[1]); pre.push(`if (V.mode === PLAY && pressed(w, V, '${keyAction(m[1])}')) { ${actions(m[2], c(line))} }`); continue; }
+    if ((m = /^(hold|press|click|drag)\s+(.+?)\s*:\s*([^"]+)$/.exec(s))) {
+      const cx = c(line), g = guard(m[2], cx), what = g.head.trim();
+      if (!/^\S+$/.test(what)) throw new RuleError(line, `${m[1]} ${m[1] === 'click' || m[1] === 'drag' ? 'ENTITY' : 'KEY'} [if CONDITION]: actions`);
+      let when: string;
+      if (m[1] === 'hold' || m[1] === 'press') { keys.add(what); when = m[1] === 'hold' ? `w.on('${keyAction(what)}')` : `pressed(w, V, '${keyAction(what)}')`; }
+      else { keys.add('mouse'); when = `${m[1] === 'click' ? `pressed(w, V, 'mouse')` : `w.on('mouse')`} && ${onEnt(what, cx)}`; }
+      pre.push(`if (V.mode === PLAY && ${when} && ${g.cond}) { ${actions(m[3], cx)} }`);
+      continue;
+    }
+    if ((m = /^every\s+(.+?)(?:\s+while\s+(.+?))?\s*:\s*(.+)$/.exec(s))) {
+      // every PERIOD seconds (an expression) while CONDITION: time counts only while it holds;
+      // half a tick of slack, so 1/30 s at 60 Hz is every second tick and not every third
+      const cx = c(line), n = ++everies, per = expr(m[1], cx).code, w2 = m[2] ? cnd(`if ${m[2]}`, cx) : 'true', dt = Math.round(ONE / hz);
+      vars.add(`acc${n}`);
+      pre.push(`if (V.mode === PLAY && ${w2}) { V.acc${n} += ${dt}; if (V.acc${n} + ${dt >> 1} >= ${per}) { V.acc${n} = Math.max(0, V.acc${n} - (${per})); ${actions(m[3], cx)} } } else V.acc${n} = 0;`);
+      continue;
+    }
+    if ((m = /^button\s+(\w+)\s+(.+?)\s*:\s*([^"]+)$/.exec(s))) {
+      // button NAME "Text" ["Text" if CONDITION]... [; key KEY] [; lit if CONDITION] [; if CONDITION]: actions
+      const [, name, head, act] = m, cx = c(line), segs = head.split(';').map((x) => x.trim()).filter(Boolean);
+      const label = labelCode(segs.shift() ?? '', cx, `button ${name}`);
+      let key = '', lit = 'false', cond = 'true';
+      for (const sg of segs) {
+        let q: RegExpExecArray | null;
+        if ((q = /^key\s+(\S+)$/.exec(sg))) { key = keyAction(q[1]); keys.add(q[1]); }
+        else if ((q = /^lit\s+if\s+(.+)$/.exec(sg))) lit = cnd(`if ${q[1]}`, cx);
+        else if ((q = /^if\s+(.+)$/.exec(sg))) cond = cnd(`if ${q[1]}`, cx);
+        else throw new RuleError(line, `after a button's text: key KEY, lit if CONDITION, if CONDITION (with ; between), not '${sg}'`);
+      }
+      if (buttons.some((b) => b.name === name)) throw new RuleError(line, `two buttons named ${name}`);
+      buttons.push({ name, y: panel.y + panel.bottom, code: label, lit, key });
+      panel.bottom += 1.7;
+      post.push(`if (V.mode === PLAY && heard(w, '${name}') && ${cond}) { ${actions(act, cx)} }`);
+      continue;
+    }
+    if ((m = /^text\s+(".+)$/.exec(s))) {
+      const cx = c(line);
+      texts.push({ name: `text${texts.length + 1}`, y: panel.y + panel.bottom, code: labelCode(m[1], cx, 'text') });
+      panel.bottom += 1.1;
+      continue;
+    }
     if ((m = /^touch\s+(\S+)\s+(\S+)\s*:\s*(.+)$/.exec(s))) {
       const [, a, b, act] = m, cx = c(line, true);
       const aId = a.startsWith('#') ? 'a' : entId(a, cx);
@@ -347,6 +433,10 @@ ${varList.map((v) => `    { name: '${v}', type: 'fx', def: ${fx(+(inits.get(v) ?
   const floor = (a) => Math.floor(a / ${ONE}) * ${ONE};
   const num = (v, places) => { if (!places) return String(Math.floor(v / ${ONE})); const s = k.fmtFx(Math.trunc(v * 10 ** places / ${ONE}) * Math.trunc(${ONE} / 10 ** places)); return s.includes('.') ? s : s + '.0'; };
   const pressed = (w, V, a) => w.on(a) && !V['was_' + a];
+  // the pointer on an entity's box; an event (a button's) this tick
+  const on = (w, e) => { const q = w.pointer, p = w.get(e, 'pos'), d = w.get(e, 'board'), b = w.get(e, 'box') ?? (d && { w: d.w * ${ONE}, h: d.h * ${ONE} }); return !!(q && p && b && q.x >= p.x && q.y >= p.y && q.x < p.x + b.w && q.y < p.y + b.h); };
+  const heard = (w, name) => { for (let i = w.events.length - 1; i >= 0 && w.events[i].tick === w.tick; i--) if (w.events[i].name === name) return true; return false; };
+${boards.size ? boardCode(ONE) : ''}
   const overlap = (w, a, b) => {
     const p = w.get(a, 'pos'), q = w.get(b, 'pos'), s = w.get(a, 'box'), r = w.get(b, 'box');
     if (!p || !q || !s || !r) return false;
@@ -393,6 +483,7 @@ ${start ? `    if ((V.mode === TITLE || V.mode === OVER) && pressed(w, V, '${sta
 ${pause ? `    else if (V.mode === PLAY && pressed(w, V, '${pause}')) { V.mode = PAUSED; hold(w); w.emit('paused', '', ''); }
     else if (V.mode === PAUSED && pressed(w, V, '${pause}')) { V.mode = PLAY; w.emit('resumed', '', ''); }` : ''}
     if (V.mode === PLAY) V.t += ${Math.round(ONE / hz)};
+${[...boards.keys()].map((b) => `    B.look(w, id(w, '${b}'));`).join('\n')}
 ${pre.map((l) => '    ' + l).join('\n')}
 ${keyList.map((a) => `    V.was_${a} = w.on('${a}') ? 1 : 0;`).join('\n')}
   });
@@ -404,6 +495,8 @@ ${post.map((l) => '    ' + l).join('\n')}
       p.x = h.hx; p.y = h.hy; p.z = h.hz; if (v) { v.x = h.hvx; v.y = h.hvy; v.z = h.hvz; }
     }
 ${labels.map((l) => `    w.get(id(w, '${l.name}'), 'label').text = ${l.code};`).join('\n')}
+${texts.map((l) => `    w.get(id(w, '${l.name}'), 'label').text = ${l.code};`).join('\n')}
+${buttons.map((b) => `    { const e = id(w, '${b.name}'), lit = ${b.lit}, over = on(w, e); w.get(e, 'label').text = ${b.code}; w.get(e, 'sprite').color = lit ? (over ? '#e0a845' : '#b9832c') : over ? '#56688c' : '#2f3a4f'; }`).join('\n')}
   }, 'post');
 };
 `.replace(/\n\n+/g, '\n');
@@ -411,6 +504,16 @@ ${labels.map((l) => `    w.get(id(w, '${l.name}'), 'label').text = ${l.code};`).
     const out = ['entity game', `  vars`];
     if (knobs.length) out.push(`  knobs ${knobs.map((n) => `${n}=${fmtFx(fx(values[n] ?? 0))}`).join(' ')}`);
     for (const l of labels) out.push('', `entity ${l.name}`, `  pin ${l.pin}`, `  label _`);
+    // the panel: buttons (a click, or the key, emits the button's name), then texts
+    for (const b of buttons) out.push('', `entity ${b.name}`, `  pos ${panel.x} ${+b.y.toFixed(2)}`, `  box ${panel.w} 1.4`, `  sprite color=#2f3a4f`, `  label _`, `  button ${b.name}${b.key ? ` key=${b.key}` : ''}`);
+    // a label with no box is drawn centred on its x, its foot at its y: the middle of the panel, a line down
+    for (const t of texts) out.push('', `entity ${t.name}`, `  pos ${panel.x + panel.w / 2} ${+(t.y + 1).toFixed(2)}`, `  label _`);
+    // a board with no camera of the sketch's own: a view of the board and the panel
+    if (firstBoard && !parts.camera) {
+      const right = buttons.length || texts.length ? panel.x + panel.w : firstBoard.x + firstBoard.w, bottom = Math.max(firstBoard.y + firstBoard.h, panel.y + panel.bottom);
+      const w = right - firstBoard.x + 2, h = bottom - firstBoard.y + 2;
+      out.push('', 'entity view', `  pos ${+(firstBoard.x + w / 2 - 1).toFixed(2)} ${+(firstBoard.y + h / 2 - 1).toFixed(2)}`, `  camera ${+w.toFixed(2)} ${+h.toFixed(2)}`);
+    }
     return out.join('\n') + '\n';
   };
   return { script, scene, holes, keys: [...keys], start, pause, screens };

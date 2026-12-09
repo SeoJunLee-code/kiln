@@ -94,13 +94,13 @@ export async function judge(g: Game, checks: Check[], dir: string, mods: Mods, o
 
 /**
  * A check may compare with what the game had at another tick: `expect at 199 game.vars.dist == @41`
- * (the same field, at tick 41). The game is run once to read those values, and the check's input
+ * (the same field, at tick 41; `@41-1.5`: that value less 1.5). The game is run once to read those values, and the check's input
  * file is written with the numbers in their place, so `test` replays it as it is.
  */
 function resolveAt(scene: string, c: Check, file: string, mods: Mods, inputFile: string): string {
   const want = new Map<number, Set<string>>();
   for (const e of c.expects) {
-    const m = /^at\s+\d+\s+(\S+)\s+\S+\s+@(\d+)$/.exec(e);
+    const m = /^at\s+\d+\s+(\S+)\s+\S+\s+@(\d+)(?:[+-]\d+(?:\.\d+)?)?$/.exec(e);
     if (m) { if (!want.has(+m[2])) want.set(+m[2], new Set()); want.get(+m[2])!.add(m[1]); }
   }
   if (!want.size) return checkInput(c);
@@ -113,7 +113,13 @@ function resolveAt(scene: string, c: Check, file: string, mods: Mods, inputFile:
       seen.set(`${path}@${w.tick}`, v === undefined ? 'none' : type === 'fx' ? fmtFx(v as number) : String(v));
     }
   } });
-  return checkInput({ ...c, expects: c.expects.map((e) => e.replace(/^(at\s+\d+\s+(\S+)\s+\S+\s+)@(\d+)$/, (_, head, path, t) => `${head}${seen.get(`${path}@${t}`) ?? 'none'}`)) });
+  // @41+2 or @41-1.5: that value moved by the number (whole hundredths, so the text is exact)
+  const at = (path: string, t: string, d: string | undefined): string => {
+    const v = seen.get(`${path}@${t}`) ?? 'none';
+    if (!d || v === 'none' || !/^-?\d+(\.\d+)?$/.test(v)) return v;
+    return String(Math.round(+v * 100 + +d * 100) / 100);
+  };
+  return checkInput({ ...c, expects: c.expects.map((e) => e.replace(/^(at\s+\d+\s+(\S+)\s+\S+\s+)@(\d+)([+-]\d+(?:\.\d+)?)?$/, (_, head, path, t, d) => `${head}${at(path, t, d)}`)) });
 }
 
 export async function find(text: string, o: FindOptions = {}): Promise<FindResult> {
@@ -198,8 +204,10 @@ async function search(sk: Sketch, file: string, dir: string, o: FindOptions): Pr
     if (!found || better(s, found.s)) found = { pick: cur.slice(), s };
     return false;
   };
-  let restarts = 0, solveTries = 0;
-  while (evals < maxEvals && n > 0) {
+  let restarts = 0, solveTries = 0, rounds = 0;
+  const all = sizes.reduce((a, b) => a * b, 1);
+  // ends on the evaluations, or when every pick has been seen (a small space is judged whole)
+  while (evals < maxEvals && n > 0 && cache.size < all + 1 && rounds++ < maxEvals * 4) {
     if (best.pass === cheapChecks) {
       if (solveTries++ > 6 || (await tryFull())) break;
       // the cheap checks pass and a solve check does not: move on to another point

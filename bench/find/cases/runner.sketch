@@ -4,7 +4,7 @@ game
   var dist coins speed s0
   best best of dist
   start enter
-  pause b
+  pause p
   each: s0 = ?4..7, speed = min(s0 + t * ?0.05..0.3, s0 * 2.5), dist += speed * dt
   each: #bar.vel.x = -speed, #sweep.vel.x = -speed, #coin.vel.x = -speed
   hold space: hero.vel.y -= ?50..120 * dt

@@ -67,6 +67,10 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
   let sims = 0, furthest = w0.tick;
   if (met(ex0)) return { ok: true, input: lead.join('\n') + '\n', tick: w0.tick, note: '', sims };
   const opts = choices(o.keys);
+  // the movers: what the player drives (ctrl), else what falls (body), else what moves (vel)
+  const movers = (['ctrl', 'body', 'vel'] as const).map((c) => [...w0.query(c, 'pos')]).find((l) => l.length) ?? [];
+  const visits = new Map<string, number>();
+  const cellOf = (w: World): string => movers.map((id) => { const p = w.get(id, 'pos'); return p ? `${p.x >> 16},${p.y >> 16},${p.z >> 16}` : '-'; }).join(';');
   while (beamStates.length && beamStates[0].w.tick < end) {
     const next = new Map<string, State>();
     for (const st of beamStates) {
@@ -84,12 +88,13 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
           step(w, sc);
           evalTick(w, ex);
           sims++;
-          if (dead(child, from)) { ok = false; break; }
-          if (met(ex)) {
+          // a goal met on the tick the run ends (the flag that ends the level) counts as met
+          if (met(ex) && !ex.some((e) => e.ok === false)) {
             // let go of what is held, as the input file ends
             const tail = child.held.map((k) => `${w.tick} ${k} up`);
             return { ok: true, input: [...lines, ...tail].join('\n') + '\n', tick: w.tick, note: '', sims };
           }
+          if (dead(child, from)) { ok = false; break; }
         }
         if (!ok) continue;
         furthest = Math.max(furthest, w.tick);
@@ -97,10 +102,20 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
         if (!next.has(k)) next.set(k, child);
       }
     }
-    // the beam keeps states spread over what makes them differ: sorted by their key, evenly picked
+    // The beam keeps states spread over what makes them differ (sorted by their key, evenly
+    // picked), and first those whose movers stand in a cell the search has been in least often:
+    // the frontier moves on into places not yet seen (as Go-Explore does), toward a goal far away.
     const all = [...next.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map((e) => e[1]);
     if (all.length <= beam) beamStates = all;
-    else { beamStates = []; for (let i = 0; i < beam; i++) beamStates.push(all[Math.floor((i * all.length) / beam)]); }
+    else {
+      const spread = all.map((st, i) => ({ st, i, c: cellOf(st.w) }));
+      spread.sort((a, b) => (visits.get(a.c) ?? 0) - (visits.get(b.c) ?? 0) || (a.i % 7) - (b.i % 7) || a.i - b.i);
+      const half = beam >> 1, picked = new Set<number>();
+      for (const x of spread) { if (picked.size >= half) break; picked.add(x.i); }
+      for (let i = 0; picked.size < beam && i < all.length * 2; i++) picked.add(Math.floor((i * all.length) / beam) % all.length);
+      beamStates = [...picked].sort((a, b) => a - b).map((i) => all[i]);
+    }
+    for (const st of beamStates) { const c = cellOf(st.w); visits.set(c, (visits.get(c) ?? 0) + 1); }
   }
   return { ok: false, input: lead.join('\n') + '\n', tick: furthest, note: `no input kept the game going to its goals: every way ended by tick ${furthest}${furthest >= end ? ` (the deadline ${end})` : ''}`, sims };
 }
