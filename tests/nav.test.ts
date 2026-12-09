@@ -188,6 +188,19 @@ test('nav: the search finds the same first step as it did before, on random grou
   }
 });
 
+test('nav: on ground with few walls, and to cells far off (the way the search goes straight down its first level), the same first step as before', () => {
+  let seed = 11;
+  const rnd = (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % n;
+  for (let run = 0; run < 600; run++) {
+    const size = 4 + rnd(120), density = rnd(5), bounded = run % 3 === 0, walls = new Set<number>();
+    for (let i = 0; i < (size * size * density) / 100; i++) walls.add(rnd(size) * 1000 + rnd(size));
+    const open = (u: number, v: number): boolean => (u < 0 || v < 0 || u >= size || v >= size ? !bounded : !walls.has(u * 1000 + v));
+    // Every fifth far past the limit of the search: it heads for the closest cell it got to.
+    const far = run % 5 === 0 ? 9000 : 300, from = [rnd(size), rnd(size)], to = run % 2 ? [rnd(2 * far) - far, rnd(2 * far) - far] : [rnd(size), rnd(size)];
+    assert.deepEqual(firstStep(open, from, to), firstStepBefore(open, from, to), `run ${run}: ${size} ${density}% from ${from} to ${to}`);
+  }
+});
+
 test('nav: movers of four sizes and cells, round pillars and a door that paces, walk as they did (what one learns of the ground serves the next)', () => {
   const sizes = [0.4, 0.6, 0.8, 1.2], cells = [0.5, 1, 1, 2];
   let s = 'world hz=60\nentity hero\n  pos 1 1\n  box 0.8 0.8\n  vel 2 0\n  pace x 0 14 2\n';
