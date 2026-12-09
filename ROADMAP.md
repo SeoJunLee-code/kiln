@@ -43,14 +43,15 @@ Standard: 60 fps on an integrated GPU with WebGPU; the bar is Godot for 3D and U
 | The Standard rows at none: rigid bodies in 2D, parallel simulation (post effects gated in part 2026-12-08) | each row gated, or taken off the scoreboard by the owner with the reason written down |
 | KilnBench v0.3 | browser scenes (B3 GPU-heavy: frame time; B1 in a browser: first frame), with the rules for browser, GPU and flags; the same scenes ported to Godot by [`bench/PROTOCOL.md`](bench/PROTOCOL.md) |
 
-## Ambition (added 2026-12-08)
+## Ambition (added 2026-12-08, revised 2026-12-09)
 
-The owner asked for goals a hundred times larger (after Addy Osmani, "Your Ambition is your Agent's Bottleneck"). Each large step now carries a hundredfold version, what the present method stops at, what has to change, and the check that judges it: [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md). What was tried and failed, or put down without a try, is kept in [`IMPOSSIBLE.md`](IMPOSSIBLE.md) and tried again when a model or a decision changes. These are targets, not measured gains.
+The owner asked for goals a hundred times larger (after Addy Osmani, "Your Ambition is your Agent's Bottleneck"), then sharpened them: keep the ambition very high, but tell outcomes apart from arbitrary numbers and from implementation choices. Numbers are where an investigation starts, not limits and not pass marks. The goals below are approved; the techniques named in [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) are open investigations, not decided work. No major engine change starts before the cheap experiments have been reported to the owner. What was tried and failed is kept in [`IMPOSSIBLE.md`](IMPOSSIBLE.md).
 
-| Step | Done when |
-|---|---|
-| A. Ten million entities at 60 Hz, headless | `bench/crowd.ts 10000000` fits 60 Hz with the hashes unchanged and the same on three OSes. Baseline 2026-12-08 (cloud container, one run): one million `drift` 46.8 ms a tick, `fall` 140.6 ms |
-| The hundredfold rows that are the owner's to open (B rigid bodies, C a corpus of agent-made games, E Unreal-class rows) | each one decided by the owner, with the reason written in the ambition file |
+| Goal (approved) | Open investigation (nothing decided) | Done when |
+|---|---|---|
+| A. An enormous, coherent, evolving world that spends computation where it matters. World entities, actively simulated entities and rendered entities are measured apart; ten million world entities and more is a long-term stress target, not "all of them at 60 Hz" | which mix of hierarchical simulation, simulation LOD, data-oriented storage, spatial partitioning, SIMD, parallel scheduling and GPU compute; first, what real games need | workload benchmarks (movement, background agents, spatial queries, collision, dense active, mixed) run repeatedly on controlled hardware with memory, allocation, tick time, determinism and scaling; a simulation number is never reported as a frame rate |
+| B. Past today's physics limit (about 1,000 rigid bodies in a 60 Hz tick, one run on one laptop) | Rapier further optimised, Jolt and its island-parallel solver, PhysX, GPU-assisted parts, a small in-house solver as an experiment. "Do not write our own solver" is a default that can be reopened, not a decision to write one | the six conditions (static, sleeping, active, contact density, joints, mixed) compared for time, determinism on three OSes and across thread counts, browser support, memory, features and upkeep |
+| C. Agents build previously unseen games reliably, at high quality and low cost | an engine regression corpus, an agent game-building benchmark on unseen specifications, and quality judged independently of the agent that built the game | a pilot within $25 reports cost per successful game, completion rate, failure causes, iterations and independent quality; H1, H2 and H3 are judged on screen by the owner |
 
 ## Evolution (added 2026-12-07)
 
