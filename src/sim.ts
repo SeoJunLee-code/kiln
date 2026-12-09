@@ -267,6 +267,12 @@ export interface SolidIndex {
    * that count of changes (`live` -1: to be found again). Only these are looked at again while nothing else can have moved.
    */
   live: number[]; liveAt: number;
+  /**
+   * The lists of `cells` again, by place in a rectangle of cells (`gx`, `gy` its corner, `gw` by `gh`), where an
+   * index of many boxes has one (`crowd`): an array read for a look in a cell, where the map hashes. A cell outside
+   * it is looked for in `cells`. (A list `tidy` dropped can stay here, empty, until `place` makes that cell's anew.)
+   */
+  grid?: (number[] | undefined)[]; gx: number; gy: number; gw: number; gh: number;
 }
 
 // Cell edge is 4 units (2^18 in fixed-point), so a shift gives the cell coordinate.
@@ -303,9 +309,46 @@ function place(index: SolidIndex, i: number): void {
   for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
     const k = cellKey(cx, cy), list = index.cells.get(k);
     if (list) list.push(i);
-    else index.cells.set(k, [i]);
+    else index.cells.set(k, /*crowd*/inGrid(index, cx, cy, /*/crowd*/[i]/*crowd*/)/*/crowd*/);
   }
 }
+
+/*crowd*/
+/** A new list of `cells`, for the cell (cx, cy): put in the grid too, where that has the cell. */
+function inGrid(index: SolidIndex, cx: number, cy: number, list: number[]): number[] {
+  const x = cx - index.gx, y = cy - index.gy;
+  if (x >= 0 && x < index.gw && y >= 0 && y < index.gh) index.grid![x * index.gh + y] = list;
+  return list;
+}
+
+/**
+ * Gives an index of more than 64 boxes its `grid`: the rectangle of the cells that hold any, where that is
+ * no more than 16 times as many cells as hold them (and 4096 more). Each list of `cells` is put in it.
+ */
+function gridOf(index: SolidIndex): void {
+  const cells = index.cells;
+  index.gw = index.gh = 0;
+  // (`probe.scan`: no grid, every cell looked for in the map, as before.)
+  if (index.ids.length <= 64 /*play*/|| probe.scan/*/play*/) return;
+  let x0 = 0, x1 = -1, y0 = 0, y1 = -1, held = 0;
+  cells.forEach((list, k) => {
+    if (!list.length) return;
+    const x = k >> 16, y = (k << 16) >> 16;
+    if (!held++) { x0 = x1 = x; y0 = y1 = y; }
+    else { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  });
+  const gw = x1 - x0 + 1, gh = y1 - y0 + 1;
+  if (!held || gw * gh > 16 * held + 4096) return;
+  const grid = index.grid ??= [];
+  for (let i = 0; i < gw * gh; i++) grid[i] = undefined;
+  trim(grid, gw * gh);
+  index.gx = x0; index.gy = y0; index.gw = gw; index.gh = gh;
+  cells.forEach((list, k) => {
+    const x = (k >> 16) - x0, y = ((k << 16) >> 16) - y0;
+    if (x >= 0 && x < gw && y >= 0 && y < gh) grid[x * gh + y] = list;
+  });
+}
+/*/crowd*/
 
 /** A box that goes a long way leaves empty cells behind: they are dropped before they pile up. */
 function tidy(index: SolidIndex): void {
@@ -316,10 +359,12 @@ function tidy(index: SolidIndex): void {
 /** An index of the boxes of `solids`. `loose`: each as it stands turned, solid or not, and none a crate (triggers). */
 export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?: boolean): SolidIndex {
   const n = solids.length;
-  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1 };
+  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1/*crowd*/, gx: 0, gy: 0, gw: 0, gh: 0/*/crowd*/ };
   const { ids, box, cells, crate } = index;
   cells.forEach(empty);
   trim(index.big, 0);
+  // (No grid while the boxes are put in: `place` fills it only once it is made, below.)
+  /*crowd*/index.gw = index.gh = 0;/*/crowd*/
   // How far the boxes reach between them, along y and along z: the cells run along the wider.
   let y0 = 0, y1 = 0, z0 = 0, z1 = 0;
   for (let i = 0; i < n; i++) {
@@ -335,6 +380,7 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?
   index.ax = z1 - z0 > y1 - y0 ? 2 : 1;
   for (let i = 0; i < n; i++) place(index, i);
   tidy(index);
+  /*crowd*/gridOf(index);/*/crowd*/
   if (index.seen.length < n) index.seen = new Int32Array(n * 2);
   else index.seen.fill(0);
   index.query = 0;
@@ -440,7 +486,11 @@ function checkIndex(w: World, q: Ask, index: SolidIndex, loose?: boolean): void 
     }
   }
   let held = 0;
-  index.cells.forEach((list) => { held += list.length; });
+  index.cells.forEach((list, k) => {
+    held += list.length;
+    const x = (k >> 16) - index.gx, y = ((k << 16) >> 16) - index.gy;
+    if (list.length && x >= 0 && x < index.gw && y >= 0 && y < index.gh && index.grid![x * index.gh + y] !== list) throw cacheError(w, `${what}: the grid holds another list for a cell than the map`);
+  });
   if (held !== entries || index.big.length !== wide) throw cacheError(w, `${what}: ${held - entries} cell entries and ${index.big.length - wide} in big are left over`);
 }
 
@@ -522,7 +572,8 @@ function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): nu
     // (A region with no width looks in the cell it is in.)
     const x0 = lo[0] >> CELL_SHIFT, x1 = Math.max(x0, (hi[0] - 1) >> CELL_SHIFT), y0 = lo[a] >> CELL_SHIFT, y1 = Math.max(y0, (hi[a] - 1) >> CELL_SHIFT);
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      const list = index.cells.get(cellKey(cx, cy));
+      /*crowd*/const gx = cx - index.gx, gy = cy - index.gy;/*/crowd*/
+      const list = /*crowd*/gx >= 0 && gx < index.gw && gy >= 0 && gy < index.gh ? index.grid![gx * index.gh + gy] : /*/crowd*/index.cells.get(cellKey(cx, cy));
       /*play*/probe.n.cells++; if (list) probe.n.tested += list.length;/*/play*/
       if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, n);
     }
