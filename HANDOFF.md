@@ -12,21 +12,18 @@
 
 (비어 있음)
 
-## 2026-12-09 로컬 세션 요약(Opus): 진단에 수정안, schema 골라 받기, 글자 먼저 (FormFrame 아이디어)
+## 2026-12-09 세션 요약(Opus): 라이선스 유지·후원과 오픈 코어 결정 기록 (문서만, PR #132)
 
-- **PR #131(병합)**: `check`(test·run·apply의 검사도)가 오타 진단에 `fix {"edits":[...]}` 줄을 낸다. `apply`가 받는 edits 그대로이고, 후보가 하나뿐일 때만(거리 1, 5글자 이상은 2, 동점 없음). 엔진은 파일을 고치지 않는다. 시험 `tests/fixes.test.ts`(오타 장면 → fix → apply → check 통과).
-- **PR #133(병합)**: `schema COMP`, `schema vel,box`, `schema sky --fields bloom,fog`(MCP는 `focus`). 시험 `tests/schemapick.test.ts`. 가이드 6,147자, MCP 도구 정의 3,840자 그대로 상한 안.
-- **PR #135**: 코어 가이드와 `kiln new`의 AGENTS.md에 "look 그림 전에 check·test·solve 글자로 고친다", "fix 줄은 apply에 그대로". 가이드 6,142자(상한 6,150, 다른 줄을 다듬음). 시험 `tests/textfirst.test.ts`.
-- **확인만 함**: 종료 코드는 이미 구분됨(통과 0, expect 불일치 1, 명령 오류 2와 `E CODE file:line msg (hint)`).
-- **알게 된 것**: 이 저장소는 서명 커밋만 받는다. 로컬 세션은 GraphQL `createCommitOnBranch`로 올리면 GitHub가 서명한다. 메인 체크아웃(`kiln/`)이 낡아(ecbc66f) 그쪽 `model-routes.json`이 `src/scene.ts`를 Fable 몫으로 보고 훅이 막고 메인 HANDOFF에 줄을 넣는다(지웠음). `scripts/sessioncost.ts --handoff`는 Windows 워크트리 경로에서 ENOENT.
-- **남은 것**: lint 경고(K311 등)는 줄 번호가 0이라 fix 없음. expect 오타는 장면 오류가 고쳐진 다음 차례에 나온다(원래 동작).
+- **이 PR**: 2026-12-09 사용자 결정을 적었다. `docs/STATE.md` "확정된 결정"에 세 줄(MIT OR Apache-2.0 유지·GPLv3 기각, 후원·지원 계약 + 오픈 코어·Godot 재단/W4 Games 본보기, CLA 없음). `ROADMAP.md`에 "Sustainability" 절(무료로 남는 것의 약속, 유료 후보는 아직 하나도 만들지 않음, 후원 링크는 계정이 생긴 뒤)과 "Not planned"의 콘솔 줄에 유료 후보라는 말. `README.md`·`README.ko.md` 라이선스 절은 약속과 맞아 고치지 않았다. `.github/FUNDING.yml`은 만들지 않았다.
+- **직전 세션 절들**(nav #128·#129, FormFrame #131·#133·#135)은 `docs/history/HANDOFF-2026-12.md` 맨 앞에 있다. 그 "남은 것"(사용자: 기준 PC 패스 시간, `taa` 잔상, KTX2/Basis 결정; Opus: nav 하강이 막히는 1/3, lifts `moveAll` 프로파일, lint 경고의 fix)과 #115의 "정할 것"(세 후보의 다음 단계, C1 시작, H1~H3)은 아직 유효하다.
+- **남은 것(사용자)**: 후원 계정 만들기(GitHub Sponsors나 Open Collective; 생기면 `.github/FUNDING.yml`과 ROADMAP 링크), 나중에 재단이나 회사 형태 정하기.
 
 ## 다음 일
 
 **2026-12-02 정리. 이 목록이 현재 순서다.** 모델 몫의 할 일은 여기에 다시 적지 않는다: 맨 위 "모델 작업 대기열"이 정본이고, 그다음은 담당 모델의 가장 최근 세션 절 "남은 것"이다. 끝난 일은 지운다.
 
 0. **야망(2026-12-08, 12-09 개정)**: 목표는 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md)의 A·B·C이고 거기 적힌 기법은 열린 조사다(정해진 구현 아님). 실패는 [`IMPOSSIBLE.md`](IMPOSSIBLE.md)에.
-1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것.
+1. **사용자**: 후원 계정 만들기(GitHub Sponsors나 Open Collective), 나중에 재단이나 회사 형태 정하기(2026-12-09 결정: 후원·지원 계약 + 오픈 코어). H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것.
 2. **모델**: 대기열의 자기 줄 → 자기 몫의 가장 최근 세션 절 "남은 것". 분담은 `docs/STATE.md`의 "작업 규칙".
 3. **그 뒤**: 봉인 S1·S2·S4의 Godot 쪽 실행(Kiln 쪽은 2026-12-03에 했다), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행. 외부에 보이는 순서와 완료 조건은 `ROADMAP.md`(2026-12-04)이고, 단계를 마치면 같은 PR에서 그 줄을 고친다.
 4. **문맥 비용**: 2026-12-03에 계정 플러그인 23개를 프로젝트 `.claude/settings.json`에서 껐다(헤드리스 첫 호출 50,020 → 39,277토큰, `docs/CONTEXT-2026-12-03.ko.md`). `node scripts/sessioncost.ts`로 새 세션의 첫 호출을 보고 대화형 값을 기록한다.
