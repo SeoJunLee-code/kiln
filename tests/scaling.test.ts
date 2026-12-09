@@ -83,6 +83,9 @@ for (const [name, make] of [
   // A second of 7 ticks: shares that do not come out even.
   ['fall at 7 ticks a second', () => { const w = SCENES.fall(400); w.hz = 7; return w; }],
   ['lifts', () => SCENES.lifts(400)],
+  // A hundred lifts, and a floor with a hundred pillars: enough boxes for the index's grid.
+  ['lifts, a hundred', () => SCENES.lifts(1000)],
+  ['floor3d', () => SCENES.floor3d(400)],
   ['sweep', () => SCENES.sweep(400)],
   ['rules', () => SCENES.rules(300)],
   ['tangle 2D', () => parseScene(tangle(7, 'xy')).world],
@@ -97,6 +100,15 @@ for (const [name, make] of [
     if (name.startsWith('lifts') || name.startsWith('tangle')) assert.ok(near.rode > 0, 'nothing rode a lift');
   });
 }
+
+test('scaling: with the cache check on, the index and its grid hold every box where it is', () => {
+  probe.check = true;
+  try {
+    for (const w of [SCENES.lifts(1000), SCENES.floor3d(400), SCENES.sweep(1000)]) for (let t = 0; t < 120; t++) step(w);
+  } finally {
+    probe.check = false;
+  }
+});
 
 test('scaling: tallies and whens hear each of many events once', () => {
   // Ten timers go off on the first tick: e ten times. The tally on e passes 7 on the way (`seven`,
