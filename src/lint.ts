@@ -1,7 +1,7 @@
 import type { Diag, Scene } from './scene.ts';
 import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
-import { ACTIONS } from './sim.ts';
+import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
@@ -181,7 +181,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (a.startsWith('despawn:') && !w.match(a.slice(8)).length) warn('K311', `button on '${name}' refers to '${a.slice(8)}', which matches no entity`, a[8] === '#' ? 'no entity has that tag' : suggest(a.slice(8), w.ids.keys()));
         if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `button on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
       }
-      if (bt.key && !ACTIONS.includes(bt.key as string)) warn('K328', `button on '${name}' has key=${bt.key}, which is not an input action, so no key presses it`, suggest(bt.key as string, ACTIONS) ?? `valid: ${ACTIONS.join(' ')}`);
+      if (bt.key && !INPUTS.includes(bt.key as string)) warn('K328', `button on '${name}' has key=${bt.key}, which is not an input action or key, so no key presses it`, suggest(bt.key as string, INPUTS) ?? 'valid: left right up down a b enter, or a key: c..z 0..9 escape space tab shift backspace delete minus plus');
       if (!pn && !w.has(id, 'pos')) warn('K310', `'${name}' has 'button' but no 'pos' or 'pin', so it is nowhere to click`, `add pin center to '${name}'`);
     }
     if (pn) {

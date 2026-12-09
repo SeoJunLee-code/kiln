@@ -56,7 +56,7 @@ const TOOL = {
       scene: { type: 'string', description: 'scene text, instead of file' },
       input: { type: 'string', description: '"TICK ACTION down|up" lines' },
       input_file: { type: 'string' },
-      topic: { type: 'string', description: 'guide: a part it lists (physics, view)' },
+      topic: { type: 'string', description: 'guide: parts it lists; several: script,ui' },
       edition: { type: 'string', description: 'check: lite|standard; more is an error' },
       ticks: { type: 'integer', minimum: 0 },
       step: { type: 'number', description: 'solve: ticks per key choice (5); tune: grain' },
