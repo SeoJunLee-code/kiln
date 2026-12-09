@@ -12,13 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-08~09 클라우드 세션 요약(Opus): 야망, 북극성, W0~W2·구조·LOD·Jolt 실험 (PR #115)
+## 2026-12-09 클라우드 세션 요약(Opus): C0 회귀 코퍼스 811개 (PR #137, 넘겨받은 세션)
 
-- **사용자 지시**: Osmani 글 적용 → 12-09 개정(결과와 숫자·구현 선택을 나눈다) → 12-09 **북극성: 언리얼을 뛰어넘는 AI 중심 엔진, Godot 동급은 중간 마일스톤**, 순서 W0 → W1+W2 → 구조 대안 → LOD → Jolt → C0 → C1($25). 문서 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "2026-12-09 실험 결과", [`IMPOSSIBLE.md`](IMPOSSIBLE.md).
-- 한 것(엔진 구조는 그대로; `sim.ts`에 놀이 전용 계수기 셋만): W0 [`docs/W0-SCALE-2026-12-09.ko.md`](docs/W0-SCALE-2026-12-09.ko.md), `bench/workloads.ts`→`WORKLOADS.md`, `breakdown.ts`→`BREAKDOWN.md`, `layouts.ts`→`LAYOUTS.md`, `simlod.ts`→`SIMLOD.md`, `spikes/jolt`(CI `spikes`의 `jolt` 작업, 세 OS 통과). 수치는 모두 공유 클라우드 예비값.
-- 요지: 초선형은 색인이 아니라 메모리 접근과 몇몇 알고리즘 낭비. 정확한 LOD는 해시 그대로 4~6배. Jolt는 버퍼가 차지 않으면 세 OS·스레드 수에서 같은 해시.
-- **남은 것**: C0(회귀 코퍼스: 장르·기능 조합·변경 요구), C1 준비(새 봉인 명세는 엔진을 고치지 않는 세션이 쓴다; S3·S5·S6은 봉인된 채 미실행), 1M 이상 W1 반복, 기준 PC 측정. 문맥 한도(256k)라 이 세션은 여기서 멈춘다.
-- **사용자가 정할 것**: PR #115 병합, 세 후보(열/청크 저장, 엔진 LOD, Jolt 백엔드)의 다음 단계, C1 시작, H1~H3 화면 판정.
+- **한 것**: C0(2026-12-09 승인). `tests/corpusgen.ts`(일곱 장르 × 씨앗 32, 예제 43, 변경 요구 544), `tests/corpus.test.ts`(기록 `tests/corpus.record`과 세 OS 일치, check·에디션·예제 해시·텍스트/저장 왕복·solve 재생·변경이 지킬 것), `scripts/corpus.ts`(`--write`, `--show NAME`). 요지는 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "C0".
+- **찾아 고친 것**: sound의 K326 거짓 경고(타이머·tally then=·emit:·nav event= 이벤트), `src/lint.ts`.
+- **확인하지 않은 것**: Windows CI에서 늘어난 시간(이 PR의 실행에서 읽는다; 로컬 +13초/155초). 만든 장면에는 스크립트가 없다(예제 patrol만).
+- **남은 것**: C1 준비(다른 세션 몫), 코퍼스 늘리기(스크립트가 있는 장면, `apply` 경로로 낸 변경, solve 상태 한도 밖의 장면), 1M 이상 W1 반복, 기준 PC 측정.
+- **사용자가 정할 것**: 세 후보(열/청크 저장, 엔진 LOD, Jolt)의 다음 단계, C1 시작, H1~H3 화면 판정.
 
 ## 다음 일
 
