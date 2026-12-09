@@ -59,6 +59,9 @@ export interface Screen {
   camera?: { eye: number[]; vp: Float64Array };
   /** 3D: the boxes, for rays. */
   solids?: Box3[];
+  /** 3D: the sky's colour (0..1) and light, and the fog distance, as the renderer is given them. */
+  sky?: number[];
+  fog?: number;
 }
 
 interface Box3 { id: number; c: number[]; half: number[]; q?: number[]; color: string }
@@ -193,10 +196,10 @@ function textBox(s: string, size: number, x: number, y: number, align: string, b
 }
 
 function soundsOf(c: Record<string, unknown>): Map<string, number> {
-  // The sound component lists event=file pairs in its `on` field (web/audio.ts); each file is one sound.
+  // The sound component lists EVENT:FILE pairs in its `on` field (web/audio.ts); each file is one sound.
   const out = new Map<string, number>(), files: string[] = [];
-  for (const pair of String(c.on ?? '').split(/[\s,]+/)) {
-    const [ev, file] = pair.split('=');
+  for (const pair of String(c.on ?? '').split(',').filter(Boolean)) {
+    const [ev, file] = pair.split(':');
     if (!ev || !file) continue;
     if (!files.includes(file)) files.push(file);
     out.set(ev, files.indexOf(file));
@@ -254,6 +257,10 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
   const fog = u(world.get(world.query('sky')[0] ?? -1, 'sky')?.fog ?? 60 * ONE);
   scr.camera = { eye: E, vp };
   scr.solids = solids;
+  scr.fog = fog;
+  const skyC = world.get(world.query('sky')[0] ?? -1, 'sky');
+  if (skyC) scr.sky = [...rgbOf(css(skyC.color as string)).map((c) => c / 255), u(skyC.light)];
+  scr.background = skyC ? css(skyC.color as string) : BG;
   for (const b of solids) {
     // Eight corners, turned about the middle, y flipped, projected; the item is their screen box.
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, front = 0;
@@ -309,17 +316,34 @@ export function at(s: Screen, x: number, y: number): Item | undefined {
   // The screen's own layer is over the world in both modes.
   for (let i = s.items.length; i--;) {
     const it = s.items[i];
-    if (it.kind === 'text' || it.depth !== undefined) continue;
+    if (it.kind === 'text' || it.depth !== undefined || it.color === 'transparent') continue;
     if (inside(it, x, y)) return it;
   }
+  return hit(s, x, y)?.item;
+}
+
+/**
+ * 3D: the nearest box a ray through the pixel hits, how far along it, and the face's normal (render
+ * space, y up), and the colour the renderer gives a plain box there before shadows: light from
+ * the sun (lit) and without it (shadowed), each faded toward the sky by distance as the shader does.
+ */
+export function hit(s: Screen, x: number, y: number): { item: Item; t: number; normal: number[]; lit: number[]; shadowed: number[] } | undefined {
   if (s.mode !== '3d' || !s.camera || !s.solids) return undefined;
   const ray = rayOf(s, x, y);
-  let best: Box3 | undefined, bestT = Infinity;
+  let best: Box3 | undefined, bestT = Infinity, bestN: number[] = [0, 1, 0];
   for (const b of s.solids) {
-    const t = hitBox(b, ray[0], ray[1]);
-    if (t !== undefined && t < bestT) { bestT = t; best = b; }
+    if (b.color === 'transparent') continue;
+    const r = hitBox(b, ray[0], ray[1]);
+    if (r !== undefined && r.t < bestT) { bestT = r.t; best = b; bestN = r.n; }
   }
-  return best && s.items.find((it) => it.id === best!.id && it.depth !== undefined);
+  const item = best && s.items.find((it) => it.id === best!.id && it.depth !== undefined);
+  if (!item || !best) return undefined;
+  const n = [bestN[0], -bestN[1], bestN[2]], sun = norm([0.45, 0.8, 0.4]), fill = Math.max(dot(n, norm([-0.5, 0.2, -0.6])), 0);
+  const base = rgbOf(best.color).map((c) => c / 255), sky = s.sky ?? [0.078, 0.086, 0.102, 1];
+  const p = [ray[0][0] + ray[1][0] * bestT, ray[0][1] + ray[1][1] * bestT, ray[0][2] + ray[1][2] * bestT], e = s.camera.eye;
+  const fog = Math.min(Math.max(Math.hypot(p[0] - e[0], -p[1] - e[1], p[2] - e[2]) / (s.fog ?? 60), 0), 0.6);
+  const shade = (sunlit: number): number[] => base.map((c, i) => Math.round(255 * Math.min(1, (c * (0.30 + 0.66 * sunlit * Math.max(dot(n, sun), 0) + 0.12 * fill) * sky[3]) * (1 - fog) + sky[i] * fog)));
+  return { item, t: bestT, normal: n, lit: shade(1), shadowed: shade(0) };
 }
 
 function inside(it: Item, x: number, y: number): boolean {
@@ -344,18 +368,22 @@ function rayOf(s: Screen, x: number, y: number): [number[], number[]] {
   return [a, norm(sub(b, a))];
 }
 
-function hitBox(b: Box3, o: number[], d: number[]): number | undefined {
+function hitBox(b: Box3, o: number[], d: number[]): { t: number; n: number[] } | undefined {
   let lo = sub(o, b.c), dir = d;
   if (b.q) { const inv = [-b.q[0], -b.q[1], -b.q[2], b.q[3]]; lo = rotate(inv, lo); dir = rotate(inv, d); }
-  let t0 = 0, t1 = Infinity;
+  let t0 = 0, t1 = Infinity, axis = -1, sign = 1;
   for (let i = 0; i < 3; i++) {
     if (Math.abs(dir[i]) < 1e-12) { if (Math.abs(lo[i]) > b.half[i]) return undefined; continue; }
     let a = (-b.half[i] - lo[i]) / dir[i], c = (b.half[i] - lo[i]) / dir[i];
     if (a > c) [a, c] = [c, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+    if (a > t0) { t0 = a; axis = i; sign = dir[i] > 0 ? -1 : 1; }
+    t1 = Math.min(t1, c);
     if (t0 > t1) return undefined;
   }
-  return t0;
+  let n = [0, 0, 0];
+  if (axis >= 0) n[axis] = sign;
+  if (b.q) n = rotate(b.q, n);
+  return { t: t0, n };
 }
 
 function invert(m: Float64Array): Float64Array {
@@ -390,6 +418,7 @@ const NAMES: Record<string, string> = {
 /** A CSS colour as #rrggbb: names, #rgb, #rrggbb (#rrggbbaa keeps its first six). Anything else as written. */
 export function css(c: string): string {
   const s = String(c).trim().toLowerCase();
+  if (s === 'transparent' || s === 'none' || /^#[0-9a-f]{6}00$/.test(s) || /^#[0-9a-f]{3}0$/.test(s)) return 'transparent';
   if (NAMES[s]) return `#${NAMES[s]}`;
   if (/^#[0-9a-f]{3}$/.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
   if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(s)) return s.slice(0, 7);

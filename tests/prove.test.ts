@@ -1,0 +1,200 @@
+// kiln prove without a browser: the player model (keys, the page's own keys, clicks, scene
+// loads), the screen it reads, witness search, verdicts and evidence that replays.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Game, KEYS, Player, colorDistance, prove, replay } from '../src/prove.ts';
+import { run } from '../src/run.ts';
+import { at, screenOf, boundsOf, toneOf } from '../src/screen.ts';
+import { parseScene } from '../src/scene.ts';
+
+const TITLE = `# title
+entity name
+  pin top 0 2.5
+  label Demo gold
+
+entity start
+  pin center
+  box 4 1.2
+  sprite color=teal
+  label Start
+  button start load:level.kiln
+`;
+const LEVEL = `world hz=60
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+  sprite @
+prefab coin
+  box 0.5 0.5
+  tag coin
+  trigger hero coin despawn-self
+  sprite o gold
+
+entity map
+  pos 0 0
+  tiles spawn=@:hero,o:coin
+    #########
+    #@..o...#
+    #.......#
+    #########
+
+entity score
+  pos 7 0.9
+  label Coins:_% gold
+  tally coin
+`;
+const BOARD = `world hz=60
+prefab cell
+  box 0.9 0.9
+  sprite color=#203040
+  button cell
+entity board
+  pos 0 0
+  tiles spawn=o:cell
+    oooo
+    oooo
+    oooo
+entity note
+  pin top-left 0.2 0.2
+  label Board
+`;
+const SPACE = `world hz=60
+entity floor
+  pos -5 1 -5
+  box 10 1 10
+  solid
+  sprite color=#808080
+entity crate
+  pos -0.5 -1 -0.5
+  box 1 1 1
+  sprite color=red
+entity eye
+  pos 0 0 0
+  box 0.1 0.1 0.1
+  eye 0 -2 6 fov=60
+entity hud
+  pin top-left 0.2 0.2
+  label Lap_1/3
+entity loose
+  pos 3 -2 0
+  label not_on_the_screen
+`;
+
+function folder(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-'));
+  for (const [f, t] of Object.entries(files)) writeFileSync(join(dir, f), t);
+  return dir;
+}
+
+test('prove: the key table is the player page\'s', () => {
+  const src = readFileSync(fileURLToPath(new URL('../web/player.ts', import.meta.url)), 'utf8');
+  const body = /const KEYS: Record<string, string> = \{([^}]*)\}/.exec(src)![1];
+  const page = Object.fromEntries([...body.matchAll(/(?:'([^']+)'|(\w+)):\s*'(\w+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
+  assert.deepEqual(page, KEYS);
+  // The page's own keys, taken before the table: r restarts, p pauses, m mutes.
+  assert.match(src, /e\.key === 'r' \|\| e\.key === 'R'\) return void \(net \|\| reset\(\)\)/);
+  assert.match(src, /e\.key === 'p' \|\| e\.key === 'P'\) return void \(paused = !paused\)/);
+});
+
+test('prove: a click reaches a button, a scene opens 0.6 s after it is asked for, and each stretch replays with run', async () => {
+  const dir = folder({ 'title.kiln': TITLE, 'level.kiln': LEVEL });
+  const g = await Game.open(dir);
+  assert.equal(g.entry, 'title.kiln');
+  const p = Player.open(g);
+  assert.ok(p.screen().has('Demo') && p.screen().has('Start'));
+  p.click(10, 10); // nothing there
+  p.wait(0.1);
+  p.click('Start');
+  p.wait(0.3);
+  assert.ok(p.screen().has('Start'), 'the old scene is still shown for a moment');
+  p.wait(0.5);
+  assert.ok(p.screen().has('Coins: 0'), p.screen().read());
+  const ev = p.evidence();
+  assert.equal(ev.segments.length, 2);
+  assert.equal(ev.segments[0].scene, 'title.kiln');
+  assert.match(ev.segments[0].input, /^6 start tap\n$/);
+  const r = run(TITLE, { input: ev.segments[0].input, ticks: ev.segments[0].ticks });
+  assert.equal(r.hash, ev.segments[0].hash);
+  const again = await replay(ev, dir);
+  assert.ok(again.ok, again.lines.join('\n'));
+});
+
+test('prove: P pauses the page (the game is not told), R starts the scene again, keys off the table send nothing', async () => {
+  const g = await Game.open(folder({ 'level.kiln': LEVEL }));
+  const p = Player.open(g);
+  p.wait(0.5);
+  const t = p.world.tick;
+  p.tap('p');
+  p.wait(1);
+  assert.ok(p.world.tick - t <= 7, `paused: ${p.world.tick - t} ticks went by`);
+  p.tap('p');
+  p.wait(0.5);
+  assert.ok(p.world.tick > t + 20);
+  for (const k of ['n', 'c', 'Escape', '-', '+']) p.tap(k);
+  p.move(100, 100);
+  assert.equal(p.evidence().segments.at(-1)!.input, '', 'nothing reached the game');
+  p.tap('r');
+  assert.ok(p.world.tick < 10, 'R started the scene again');
+});
+
+test('prove: search finds a play that shows a goal, and the witness replays to the same hash', async () => {
+  const dir = folder({ 'level.kiln': LEVEL });
+  const g = await Game.open(dir);
+  const p = Player.open(g);
+  const r = p.search({ goal: (s) => s.has('Coins: 1'), keys: ['ArrowRight', 'ArrowLeft', 'ArrowDown'], step: 0.25, seconds: 5, budget: 10 });
+  assert.ok(r.found, r.why);
+  assert.ok(r.found!.screen().has('Coins: 1'));
+  const again = await replay(r.found!.evidence(), dir);
+  assert.ok(again.ok, again.lines.join('\n'));
+  // A goal out of reach in the range: none, and why says what was tried.
+  const none = Player.open(g).search({ goal: (s) => s.has('Coins: 5'), keys: ['ArrowRight'], step: 0.5, seconds: 2, budget: 5 });
+  assert.equal(none.found, null);
+  assert.match(none.why, /none|no play/);
+});
+
+test('prove: the screen finds a board, buttons with their labels, colours', async () => {
+  const g = await Game.open(folder({ 'board.kiln': BOARD }));
+  const s = Player.open(g).screen();
+  const b = s.lattice()!;
+  assert.equal(b.cols, 4);
+  assert.equal(b.rows, 3);
+  assert.equal(s.buttons().length, 12);
+  assert.equal(s.colorAt(...b.middle(1, 1)), '#203040');
+  assert.ok(colorDistance('#203040', s.background) > 20);
+  assert.ok(s.has('Board'));
+  assert.equal(s.number(/Board/), undefined);
+});
+
+test('prove: in 3D the boxes are projected, rays find the nearest, and only the screen layer shows text', () => {
+  const w = parseScene(SPACE).world;
+  const s = screenOf(w, boundsOf(w));
+  assert.equal(s.mode, '3d');
+  const crate = s.items.find((i) => i.color === '#ff0000')!;
+  assert.ok(crate && crate.depth! > 0);
+  assert.equal(at(s, crate.x + crate.w / 2, crate.y + crate.h / 2)?.color, '#ff0000');
+  assert.equal(at(s, crate.x + crate.w / 2, s.height - 5)?.color, '#808080', 'the floor below it');
+  const texts = s.items.filter((i) => i.kind === 'text').map((i) => i.text);
+  assert.deepEqual(texts, ['Lap 1/3']);
+  assert.equal(toneOf('coin'), toneOf('coin'));
+});
+
+test('prove: rows pass, fail, are left to a person, or fail on what the screen does not show', async () => {
+  const dir = folder({ 'title.kiln': TITLE, 'level.kiln': LEVEL });
+  const checks = join(dir, 'checks.ts');
+  writeFileSync(checks, `export default (c) => {
+  c.row(1, (p) => p.screen().has('Demo') ? p.pass('title') : p.fail(p.screen().read()));
+  c.row(2, (p) => { p.click('Start').wait(1); return p.screen().has('Coins: 3') ? p.pass('three') : p.fail(p.screen().read()); });
+  c.row(3, (p) => { p.click('Quit'); return p.pass('never'); });
+  c.human(4, 'a person listens');
+};
+`);
+  const r = await prove(dir, checks);
+  assert.deepEqual(r.rows.map((x) => x.v), ['pass', 'fail', 'fail', 'human']);
+  assert.match(r.rows[2].why, /no text Quit/);
+  assert.ok(r.rows[1].evidence!.segments.length === 2);
+});

@@ -208,7 +208,7 @@ export class Player {
   private paused = false;
   private muted = false;
   private awake = false;
-  private leaving: { at: number; scene: string; keep: string } | null = null;
+  private leaving: { at: number; scene: string; keep: string; end: { ticks: number; hash: string } } | null = null;
   private seen: Seen | undefined;
   private heardFrom = 0;
   acts: Act[] = [];
@@ -248,7 +248,10 @@ export class Player {
 
   /** Close the segment of the scene being left (or the whole play), for the evidence. */
   private close(): Segment {
-    return { scene: this.scene, ...(this.handed ? { keep: this.handed } : {}), input: this.log.join('\n') + (this.log.length ? '\n' : ''), ticks: this.world.tick, hash: hash(this.world) };
+    // A scene that asked for another ends, for the engine, at that tick (kiln run stops there too);
+    // the page goes on showing it a moment, and nothing of that moment carries over.
+    const end = this.leaving?.end ?? { ticks: this.world.tick, hash: hash(this.world) };
+    return { scene: this.scene, ...(this.handed ? { keep: this.handed } : {}), input: this.log.join('\n') + (this.log.length ? '\n' : ''), ...end };
   }
 
   private press(action: string, down: boolean): void {
@@ -275,11 +278,13 @@ export class Player {
       try { step(this.world, this.script); } catch (e) { this.errors.push(`${(e as Error).message.split('\n')[0]}`); throw e; }
       for (let i = before; i < this.world.events.length; i++) {
         const ev = this.world.events[i];
-        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + LEAVE_MS, scene: ev.a, keep: kept(this.world) };
+        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + LEAVE_MS, scene: ev.a, keep: kept(this.world), end: { ticks: this.world.tick, hash: hash(this.world) } };
       }
     } else this.heardFrom = this.world.events.length;
     if (this.leaving && this.ms >= this.leaving.at) {
       const { scene, keep } = this.leaving, held = [...this.held];
+      // What was pressed after the scene asked to go never reached the engine's record of it.
+      this.log = this.log.filter((l) => parseInt(l) < this.leaving!.end.ticks);
       this.segments.push(this.close());
       this.reset(scene, keep || undefined);
       // A key still held goes on repeating, and the new page takes the first repeat as a press.
