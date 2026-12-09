@@ -84,7 +84,10 @@ async function runOne(game: string, page: 'v1' | 'v2' = 'v1'): Promise<EngineRes
   const rows: Record<string, EngineRow> = {};
   for (const row of r.rows) rows[String(row.n)] = { v: row.v, why: row.why };
   mkdirSync(join(RESULTS, game), { recursive: true });
-  writeFileSync(join(RESULTS, game, page === 'v1' ? 'verdict.json' : 'verdict-v2.json'), JSON.stringify(r, null, 1) + '\n');
+  // The verdicts and their evidence are the same on every run; the wall-clock times are not, and
+  // go to bench.json only, so a rerun leaves these files as they are unless a verdict changed.
+  const steady = { ...r, ms: undefined, game: `proof/compare/runs-2026-12-03/${game}/game`, checks: `proof/prove/checks/${spec}.ts`, rows: r.rows.map(({ ms: _, ...x }) => x) };
+  writeFileSync(join(RESULTS, game, page === 'v1' ? 'verdict.json' : 'verdict-v2.json'), JSON.stringify(steady, null, 1) + '\n');
   return { game, spec, ms, rows, error: r.error };
 }
 
@@ -97,7 +100,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const f = join(RESULTS, g, 'verdict.json');
       if (!existsSync(f)) { results.push({ game: g, spec: specOf(g), ms: 0, rows: {}, error: 'not run' }); continue; }
       const r = JSON.parse(readFileSync(f, 'utf8'));
-      results.push({ game: g, spec: specOf(g), ms: r.ms, rows: Object.fromEntries(r.rows.map((x: { n: number; v: Engine; why: string }) => [String(x.n), { v: x.v, why: x.why }])) });
+      results.push({ game: g, spec: specOf(g), ms: r.ms ?? 0, rows: Object.fromEntries(r.rows.map((x: { n: number; v: Engine; why: string }) => [String(x.n), { v: x.v, why: x.why }])) });
     } else results.push(await runOne(g));
   }
   const scores = results.map((r) => score(r));

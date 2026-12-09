@@ -1,7 +1,6 @@
 {
- "game": "/home/user/kiln/proof/compare/runs-2026-12-03/S1-3/game",
- "checks": "/home/user/kiln/proof/prove/checks/S1.ts",
- "ms": 4863.8614050000015,
+ "game": "proof/compare/runs-2026-12-03/S1-3/game",
+ "checks": "proof/prove/checks/S1.ts",
  "view": {
   "width": 960,
   "height": 540
@@ -12,7 +11,6 @@
    "n": 1,
    "v": "pass",
    "why": "title \"THRUST RUNNER\", best 0, Press Enter, started clean: \"THRUST RUNNER | Best 0 m | Press Enter\"",
-   "ms": 1.3330119999991439,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -46,7 +44,6 @@
    "n": 2,
    "v": "pass",
    "why": "scrolls left (972 moves left, 0 right), the player falls and rests at the floor for over 1 s, distance 0 -> 11, coins 0",
-   "ms": 4.289982000000236,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -90,7 +87,6 @@
    "n": 3,
    "v": "fail",
    "why": "rose 368 px to the ceiling and stayed 0.5 s unharmed, but missing rising faster the longer it is held, over most of the climb (the last quarter needs 1.2x the second quarter's speed; mean speed by quarter of the 0.8 s climb: 218.4, 513.6, ..., 528 px/s)",
-   "ms": 4.524993000000904,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -144,7 +140,6 @@
    "n": 4,
    "v": "pass",
    "why": "over 1020 m: 20 floor bars, 14 ceiling bars, 9 floating, 14 moving, 56 coins",
-   "ms": 4298.6960070000005,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1418,7 +1413,6 @@
    "n": 5,
    "v": "pass",
    "why": "a coin (box #ffd700) vanished as the player met it; coins 0 -> 1",
-   "ms": 0.32073400000081165,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1522,7 +1516,6 @@
    "n": 6,
    "v": "pass",
    "why": "touching nothing, the run ended on a bar (box #e0a030 60x160 px at 146,310); scrolling stops, the panel shows \"Distance 26 m | Coins 0 | Run over | Distance 26 m | Coins 0 | Best 26 m | New best | Press Enter\"",
-   "ms": 9.617182999998477,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1572,7 +1565,6 @@
    "n": 7,
    "v": "pass",
    "why": "first run 80 m; new run from 0 m, 0 coins; ended at 26 m with best 80 and no New best: \"Distance 26 m | Coins 0 | Run over | Distance 26 m | Coins 0 | Best 80 m | Press Enter\"",
-   "ms": 224.54817000000185,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1741,7 +1733,6 @@
    "n": 8,
    "v": "pass",
    "why": "both runs ended at 26 m against the same obstacle (box #e0a030 60x160 at 146,310)",
-   "ms": 11.53276100000221,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1800,7 +1791,6 @@
    "n": 9,
    "v": "fail",
    "why": "P at 16 m; missing the word `Paused` (the screen while paused: \"Distance 16 m | Coins 0\")",
-   "ms": 8.114819999998872,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1864,7 +1854,6 @@
    "n": 10,
    "v": "pass",
    "why": "a play passed 1000 m (search: found after 11299 plays); background #2a3b6e -> #2e6e4a at 500 m, #2e6e4a -> #6e3a2e at 1000 m; scrolling 316.8 -> 672 px/s",
-   "ms": 32.21968200000265,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -3138,7 +3127,6 @@
    "n": 11,
    "v": "pass",
    "why": "steered into a moving obstacle (it moved up and down) at 206 m; scrolling stops, the panel shows \"Distance 206 m | Coins 0 | Run over | Distance 206 m | Coins 0 | Best 206 m | New best | Press Enter\"",
-   "ms": 181.9093610000018,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -3548,7 +3536,6 @@
    "n": 12,
    "v": "pass",
    "why": "a play got through to 1020 m; on 1417 frames every column of bars left a gap at least the player's height (32 px)",
-   "ms": 80.09615800000029,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
