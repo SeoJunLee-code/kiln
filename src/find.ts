@@ -23,6 +23,8 @@ import type { Check, Game, Sketch } from './sketch.ts';
 import { mulberry32 } from './parts/levels.ts';
 import { seek } from './parts/seek.ts';
 import { keyAction } from './parts/rules.ts';
+import { fix } from './parts/fix.ts';
+export { fix };
 import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
 
@@ -276,8 +278,37 @@ async function report(sk: Sketch, file: string, dir: string, pick: number[], s: 
   return { ok, files, rows, holes, evals, solves, note: ok ? '' : rows.filter((r) => !r.ok).map((r) => `${r.name}: ${r.why}`).join('; '), text: out.join('\n') + '\n' };
 }
 
-/** `kiln find SKETCH [--out DIR] [--seed S] [--evals N]` as the CLI runs it. */
+/**
+ * `kiln find --fix SCENE [--keep L,L] [--input FILE] [--write]`: make a game whose checks broke pass
+ * again without touching a check or a kept line (src/parts/fix.ts). --write: in place.
+ */
+async function fixCommand(args: string[]): Promise<{ text: string; code: number }> {
+  const file = args[0];
+  let keep: number[] = [], inputFile: string | undefined, write = false;
+  for (let i = 1; i < args.length; i++) {
+    const k = args[i];
+    if (k === '--write') write = true;
+    else if (k === '--keep' && /^\d+(,\d+)*$/.test(args[i + 1] ?? '')) keep = args[++i].split(',').map(Number);
+    else if (k === '--input' && args[i + 1]) inputFile = args[++i];
+    else return { text: `E K002 find --fix takes --keep L,L, --input FILE and --write ('${k}')\n`, code: 2 };
+  }
+  let text: string;
+  try { text = readFileSync(file, 'utf8'); } catch { return { text: `E K150 cannot read ${file}\n`, code: 2 }; }
+  inputFile ??= file.replace(/\.kiln$/, '.input');
+  let input = '';
+  try { input = readFileSync(inputFile, 'utf8'); } catch { inputFile = undefined; }
+  const r = await fix(text, { file: resolve(file), input, keep });
+  if (r.ok && write) {
+    if (r.scene !== text) writeFileSync(file, r.scene);
+    if (r.input !== input) writeFileSync(inputFile ?? file.replace(/\.kiln$/, '.input'), r.input);
+  }
+  return { text: r.text + (r.ok && !write && r.changes.length ? '(--write puts it in place)\n' : ''), code: r.ok ? 0 : 1 };
+}
+
+/** `kiln find SKETCH [--out DIR] [--seed S] [--evals N]` as the CLI runs it; `kiln find --fix SCENE` repairs. */
 export async function findCommand(args: string[]): Promise<{ text: string; code: number }> {
+  if (args[0] === '--fix') return fixCommand(args.slice(1));
+  if (args[1] === '--fix') return fixCommand([args[0], ...args.slice(2)]);
   const o: FindOptions = { file: args[0] };
   for (let i = 1; i < args.length; i++) {
     const k = args[i], v = args[++i] ?? '';

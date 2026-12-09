@@ -1,0 +1,45 @@
+# A walled yard in the mist, seen from behind the hero's shoulder.
+# eye: turn swings the camera round the hero, wall=1 brings it closer rather than let a
+# wall hide the hero, drag=1 lets the player swing it (the arrow keys then go by the view).
+# sky: fog is how far the fade to the sky color reaches.
+world hz=60 gravity=0,30
+
+prefab hero
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 5 0 xz
+  eye 0 -3 6 turn=30 drag=1 wall=1
+  sprite @ dodgerblue
+prefab exit
+  box 0.8 1 0.8
+  trigger hero win
+  sprite E limegreen mesh=spire.obj
+prefab post
+  box 0.6 2 0.6
+  solid
+  sprite | peru
+
+entity mist
+  sky #9aa7b5 fog=16
+
+entity floor
+  pos 0 0 0
+  box 14 1 9
+  solid
+  sprite color=darkolivegreen
+
+entity yard
+  pos 0 -3 0
+  tiles plane=xz depth=3 spawn=@:hero,E:exit,i:post paint=#:slategray
+    ##############
+    #.@........i.#
+    #............#
+    #########....#
+    #............#
+    #.i....E.....#
+    #............#
+    #............#
+    ##############
+
+expect event win by 600

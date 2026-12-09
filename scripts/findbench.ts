@@ -118,10 +118,13 @@ export async function repair(): Promise<RepairRow[] | string> {
     const file = join(cases, f), text = readFileSync(file, 'utf8');
     const meta = existsSync(file.replace(/\.kiln$/, '.json')) ? JSON.parse(readFileSync(file.replace(/\.kiln$/, '.json'), 'utf8')) : {};
     const t0 = performance.now();
-    const r = await fix(text, { file });
+    const inputFile = file.replace(/\.kiln$/, '.input'), input = existsSync(inputFile) ? readFileSync(inputFile, 'utf8') : '';
+    const r = await fix(text, { file, input, keep: meta.keep ?? [] });
     const seconds = (performance.now() - t0) / 1000;
     const exp = (s: string): string => s.split(/\r?\n/).filter((l) => /^\s*expect\b/.test(l)).join('\n');
-    rows.push({ name: basename(f, '.kiln'), broke: meta.broke ?? '', fixed: !!r.ok, seconds, changes: (r.changes ?? []).join('; '), checksKept: !r.ok || exp(r.scene) === exp(text) });
+    // a fix keeps the checks (the scene's expect lines and the input file's) and the lines the change wrote
+    const kept = (meta.keep ?? []).every((n: number) => r.scene.split('\n')[n - 1] === text.split('\n')[n - 1]);
+    rows.push({ name: basename(f, '.kiln'), broke: meta.broke ?? '', fixed: !!r.ok, seconds, changes: (r.changes ?? []).join('; ') || r.note, checksKept: !r.ok || (exp(r.scene) === exp(text) && exp(r.input) === exp(input) && kept) });
   }
   return rows;
 }
