@@ -54,12 +54,12 @@ function field(s: Schema, name: string, num: boolean): number {
 
 const fieldAt = (s: Schema, name: string): number => s.at.get(name) ?? field(s, name, false);
 
-class View {
-  constructor(t: Table, r: number) {
-    Object.defineProperty(this, T, { value: t, writable: true });
-    Object.defineProperty(this, R, { value: r, writable: true });
-    Object.defineProperties(this, t.schema.desc);
-  }
+/** A view: a plain object, as the component was, whose table and row are hidden (not enumerable, not copied by a spread). */
+function view(t: Table, r: number): Comp {
+  const v = {};
+  Object.defineProperty(v, T, { value: t, writable: true });
+  Object.defineProperty(v, R, { value: r, writable: true });
+  return Object.defineProperties(v, t.schema.desc);
 }
 
 /**
@@ -119,7 +119,7 @@ export class Table {
   get(id: number): Comp | undefined {
     const r = id < this.row.length && id >= 0 ? this.row[id] : -1;
     if (r < 0) return undefined;
-    return this.views[r] ??= new View(this, r) as Comp;
+    return this.views[r] ??= view(this, r);
   }
 
   /** The row of `id`, or -1. */
@@ -138,7 +138,7 @@ export class Table {
     // Every declared field: one the data leaves out reads as undefined, as it did on the object it was.
     if (s.fields.length) for (let k = 0; k < s.fields.length; k++) this.put(k, r, data[s.fields[k]]);
     for (const f in data) if (!s.at.has(f)) this.put(fieldAt(s, f), r, data[f]);
-    return this.views[r] ??= new View(this, r) as Comp;
+    return this.views[r] ??= view(this, r);
   }
 
   /** A new row at the end for `id`. */
@@ -286,7 +286,7 @@ export class Table {
 }
 
 /** Whether a component object is a view of a table (then `plain` copies it), and of which. */
-export const tableOf = (v: object): Table | undefined => (v instanceof View ? (v as any)[T] : undefined);
+export const tableOf = (v: object): Table | undefined => (v as any)[T];
 export const rowOf = (v: object): number => (v as any)[R];
 
 /** A component as a plain object, from a view or an object. */

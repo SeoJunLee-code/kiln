@@ -13,6 +13,7 @@ import { freeLink, restoreLink, saveLink } from './physics.ts';
 import type { SavedLink } from './physics.ts';
 import { round, step, tileRows } from './sim.ts';
 import type { Block } from './sim.ts';
+import type { Table } from './store.ts';
 import { World, registry } from './world.ts';
 
 /** Independent copy of a world. Script systems are shared, so scripts must keep their state in components. */
@@ -284,11 +285,15 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   // A wall that is as the scene wrote it says nothing about a state, and there are many of them.
   // One that moves, or that a script changes or takes away, does.
   const walls0 = world.query('solid').filter((id) => !world.has(id, 'push') && !world.has(id, 'vel') && !world.has(id, 'tiles'));
+  // By columns (src/store.ts): no object is made for a component of a copied world to be read.
+  // (`key` puts fields a script added to a view into columns, for each world it reads, before this is asked.)
+  for (const t of world.comps.values()) t.absorb();
   const asWritten = (w: World, id: number): boolean => {
     for (const [comp, m] of w.comps) {
-      const d = m.get(id), was = world.comps.get(comp)?.get(id);
-      if (!d !== !was) return false;
-      for (const f in d) if (d[f] !== was![f]) return false;
+      const was = world.comps.get(comp), r = m.at(id), wr = was ? was.at(id) : -1;
+      if ((r < 0) !== (wr < 0)) return false;
+      if (r < 0) continue;
+      for (let k = 0; k < m.cols.length || k < was!.cols.length; k++) if (m.cols[k]?.[r] !== was!.cols[k]?.[wr]) return false;
     }
     return true;
   };
@@ -297,7 +302,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   const told = expects.map((e) => !forbidden.includes(e));
   // Lines that read a tick before the goals run out: a run has to be at the right place at that tick.
   const early = expects.map((e, i) => told[i] && reads(e) && e.by < limit);
-  const keyMaps: Map<number, Record<string, number | string>>[] = [], keyFx: (Set<string> | undefined)[] = [];
+  const keyMaps: Table[] = [], keyFx: (boolean[] | undefined)[] = [];
   const key = (n: Node): string => {
     let s = '';
     for (let i = 0; i < n.ex.length; i++) if (told[i]) s += n.ex[i].ok === undefined ? '?' : +n.ex[i].ok!;
@@ -310,19 +315,18 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     // The component maps and their fixed-point fields once per state, not once per entity.
     const w = n.w, names = w.names, tiles = w.comps.get('tiles');
     let c = 0;
-    for (const [comp, m] of w.comps) { keyMaps[c] = m; keyFx[c++] = fxFields.get(comp); }
+    for (const [comp, m] of w.comps) { m.absorb(); keyMaps[c] = m; const fx = fxFields.get(comp); keyFx[c++] = fx && m.schema.fields.map((f) => fx.has(f)); }
     for (let id = 0; id < names.length; id++) {
       const name = names[id];
       // Maps never change.
       if (name == null || tiles?.has(id) || (still.has(id) && asWritten(w, id))) continue;
       s += '|' + name;
       for (let j = 0; j < c; j++) {
-        const d = keyMaps[j].get(id);
-        if (!d) continue;
-        const fx = keyFx[j];
-        // One read of the field for both cases: two places that read it kept sending the
-        // optimized code back to the interpreter (thousands of times in a search).
-        for (const f in d) { const v = d[f]; s += ',' + (fx !== undefined && fx.has(f) ? (v as number) >> 10 : v); }
+        const t = keyMaps[j], r = t.at(id);
+        if (r < 0) continue;
+        const fx = keyFx[j], cols = t.cols;
+        // Each field's column at the entity's row; fixed-point ones to 1/64 of a unit.
+        for (let k = 0; k < cols.length; k++) { const col = cols[k]; if (col === undefined) continue; const v = col[r]; s += ',' + (fx !== undefined && fx[k] ? (v as number) >> 10 : v); }
       }
     }
     return s;

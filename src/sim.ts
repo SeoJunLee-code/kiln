@@ -860,6 +860,7 @@ let trigIndex: SolidIndex | undefined;
 const SOUGHT = { of: [] as string[], refs: [] as string[], once: new Set<string>(), world: undefined as World | undefined, version: -1 };
 // The pairs found touching in a tick: for each trigger (by its place in the index) the first, then each one's next and its target.
 let FIRST = new Int32Array(16);
+const SEEK: Col[] = [NONE, NONE, NONE, NONE, NONE, NONE];
 const NEXT: number[] = [], OTHER: number[] = [];
 
 /**
@@ -892,8 +893,8 @@ function parted(key: string): void {
 
 /** The triggers of `index` waiting for `ref` that `o` (at `p`, of size `b`) is at: each a pair, after the first `pairs`. Returns how many there are now. */
 function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, br: number, pairs: number): number {
-  const r = BOX_NOW, ids = index.ids, pt = w.comps.get('pos'), bt = w.comps.get('box');
-  r[0] = colOf(pt, X)[pr]; r[1] = colOf(pt, Y)[pr]; r[2] = colOf(pt, Z)[pr]; r[3] = colOf(bt, W_)[br]; r[4] = colOf(bt, H_)[br]; r[5] = colOf(bt, D_)[br]; r[6] = o;
+  const r = BOX_NOW, ids = index.ids, c = SEEK;
+  r[0] = c[0][pr]; r[1] = c[1][pr]; r[2] = c[2][pr]; r[3] = c[3][br]; r[4] = c[4][br]; r[5] = c[5][br]; r[6] = o;
   round.grow?.(w, o, r, true);
   for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
   for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
@@ -929,6 +930,9 @@ function meet(w: World): void {
     S.world = w; S.version = w.version;
   }
   /*play*/probe.n.triggers += n;/*/play*/
+  // Where each thing waited for is: pos x y z and box w h d, read by `seek` at its rows.
+  const pt = w.comps.get('pos'), bt = w.comps.get('box');
+  SEEK[0] = colOf(pt, X); SEEK[1] = colOf(pt, Y); SEEK[2] = colOf(pt, Z); SEEK[3] = colOf(bt, W_); SEEK[4] = colOf(bt, H_); SEEK[5] = colOf(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
   if (FIRST.length < n) FIRST = new Int32Array(2 * n);
   FIRST.fill(-1, 0, n);
@@ -941,7 +945,7 @@ function meet(w: World): void {
       const name = NAME[c[0][last - m]] as string;
       if (name.length === ref.length - 1 && ref.endsWith(name)) pairs = seek(w, index, ref, of[last - m], c[1][last - m], c[2][last - m], pairs);
     } else {
-      const o = w.ids.get(ref), pr = o === undefined ? -1 : (w.comps.get('pos')?.at(o) ?? -1), br = o === undefined ? -1 : (w.comps.get('box')?.at(o) ?? -1);
+      const o = w.ids.get(ref), pr = o === undefined || !pt ? -1 : pt.at(o), br = o === undefined || !bt ? -1 : bt.at(o);
       if (pr >= 0 && br >= 0) pairs = seek(w, index, ref, o!, pr, br, pairs);
     }
   }
@@ -1226,6 +1230,9 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       BR[bo] = ride >= 0 ? w.names[ride]! : '';
     }
   }
+  // The columns read above were taken once for the stage. Nothing in it writes a value a column cannot hold
+  // (src/store.ts widens a column for one), so none was replaced; were one, writes would have gone to the old.
+  if (colOf(pt, X) !== PX || colOf(pt, Y) !== PY || colOf(pt, Z) !== PZ || colOf(vt, X) !== VX || colOf(vt, Y) !== VY || colOf(vt, Z) !== VZ) throw new Error('a position or speed column was widened during the move stage');
 
 }
 
