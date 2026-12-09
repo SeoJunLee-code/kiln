@@ -268,8 +268,6 @@ export interface SolidIndex {
   ax: number;
   /** For each box, whether it is in `big` and not in the cells. */
   wide: boolean[];
-  /** Whether any box is a crate (has `push`). */
-  crates: boolean;
   /** Whose entities these were when it was last looked over, and as of which count of that world's changes. */
   world?: World; version: number;
   /**
@@ -285,8 +283,8 @@ const cellKey = (cx: number, cy: number): number => (cx << 16) | (cy & 0xffff);
 
 /**
  * The cells of an index: an open-addressed table from a cell's key to the places in the index of the boxes in
- * that cell. A Map did the same, but its lookups were a fifth of a tick where many things moved among many solids
- * (bench/scaling.ts floor3d), most of the time a question takes. Keys are spread by a product with the golden
+ * that cell. A Map did the same; this is found without a call into the engine, and floor3d in bench/scaling.ts
+ * (many things moving among many solids) ticks 3% faster for it. Keys are spread by a product with the golden
  * ratio (`slot`); a slot is in use when it has a list. Which order the cells are in says nothing: what a question
  * finds is put in order of place before it is used (`gather`).
  */
@@ -362,9 +360,8 @@ function tidy(index: SolidIndex): void {
 /** An index of the boxes of `solids`. `loose`: each as it stands turned, solid or not, and none a crate (triggers). */
 export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?: boolean): SolidIndex {
   const n = solids.length;
-  const index = into ?? { ids: [], box: [], cells: newCells(), big: [], crate: [], wide: [], crates: false, seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1 };
+  const index = into ?? { ids: [], box: [], cells: newCells(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1 };
   const { ids, box, cells, crate } = index;
-  index.crates = false;
   for (let s = 0, lists = cells.lists; s < lists.length; s++) { const list = lists[s]; if (list) trim(list, 0); }
   trim(index.big, 0);
   // How far the boxes reach between them, along y and along z: the cells run along the wider.
@@ -372,7 +369,7 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?
   for (let i = 0; i < n; i++) {
     const s = solids[i], r = boxOf(w, s, box[i] ?? (box[i] = [0, 0, 0, 0, 0, 0, 0]), loose);
     ids[i] = s;
-    if ((crate[i] = !loose && w.has(s, 'push'))) index.crates = true;
+    crate[i] = !loose && w.has(s, 'push');
     if (!i || r[1] < y0) y0 = r[1];
     if (!i || r[1] + r[4] > y1) y1 = r[1] + r[4];
     if (!i || r[2] < z0) z0 = r[2];
@@ -516,18 +513,8 @@ const MOVE_HITS = hitList(), SHOVE_HITS = hitList();
  */
 export function blockers(w: World, self: number, index: SolidIndex, maps: number[], lo: number[], hi: number[], into: Hits = hitList()): Block[] {
   const out = into.list;
-  let n = gather(index, self, lo, hi);
+  let n = gather(index, self, lo, hi), made = 0;
   for (let i = 0; i < n; i++) out[i] = index.box[FOUND[i]];
-  // (The tiles in a function of their own: this one stays small enough for V8 to inline where it is asked every move.)
-  if (maps.length) n = tileBlockers(w, maps, lo, hi, into, n);
-  trim(out, n);
-  return out;
-}
-
-/** The solid tiles of `maps` in the region lo..hi, put in `into` after the `n` boxes there: how many there are then. */
-function tileBlockers(w: World, maps: number[], lo: number[], hi: number[], into: Hits, n: number): number {
-  const out = into.list;
-  let made = 0;
   for (let k = 0, all = maps; k < all.length; k++) {
     const m = all[k];
     const t: Vals = w.get(m, 'tiles')!, mp: Vals = w.get(m, 'pos')!;
@@ -554,7 +541,8 @@ function tileBlockers(w: World, maps: number[], lo: number[], hi: number[], into
       }
     }
   }
-  return n;
+  trim(out, n);
+  return out;
 }
 
 const AT = [0, 0, 0];
@@ -934,6 +922,7 @@ function nextDrift(index: SolidIndex, cur: number[], size: number[], after: numb
 const NEAR_AT = [0, 0, 0];
 /*/crowd*/
 
+/*crowd*/
 /**
  * What the mover in place n of MOVERS rode last: by name, the entity, its vel and whether it is solid, kept while
  * RIDE_GEN[n] is `rideGen`. That is so for one world while its count of changes and of names stay the same (a name
@@ -942,12 +931,13 @@ const NEAR_AT = [0, 0, 0];
 let RIDE_GEN = new Int32Array(64), rideGen = 0, rideWorld: World | undefined, rideVersion = -1, rideNames = -1;
 const RIDE_NAME: string[] = [], RIDE_ID: (number | undefined)[] = [], RIDE_VEL: (Vals | undefined)[] = [], RIDE_LIFTS: number[] = [];
 function rideFor(w: World, n: number): void {
-  if (RIDE_GEN.length < n) { RIDE_GEN = new Int32Array(2 * n); rideGen = 0; }
+  if (RIDE_GEN.length < n) { RIDE_GEN = new Int32Array(2 * n); rideWorld = undefined; }
   if (rideWorld === w && rideVersion === w.version && rideNames === w.names.length) return;
   rideWorld = w; rideVersion = w.version; rideNames = w.names.length;
   // Start over long before the count stops fitting.
   if (++rideGen > 1e9) { RIDE_GEN.fill(0); rideGen = 1; }
 }
+/*/crowd*/
 
 /**
  * Move every mover once (the `move` stage). A function of its own, not a loop inside `step`: V8 compiled
@@ -960,7 +950,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   const rest0 = (2 * Math.abs(w.gx)) / w.hz, rest1 = (2 * Math.abs(w.gy)) / w.hz, rest2 = (2 * Math.abs(w.gz)) / w.hz;
   let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
   const ids = find(w, MOVERS);
-  rideFor(w, ids.length);
+  /*crowd*/rideFor(w, ids.length);/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
@@ -1009,16 +999,16 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       }
     }
     if (body?.ride) {
-      // Many stand on the same thing: it is looked up once. Each stands on the same as it did the tick
-      // before, most often: what that was is kept for it (RIDE), while no entity has come or gone.
+      // Many stand on the same thing: it is looked up once. (With many things that move, each mover stands
+      // on the same as it did the tick before, most often: what that was is kept for it, in RIDE.)
       if (body.ride !== rode) {
         rode = body.ride;
-        if (RIDE_GEN[n] === rideGen && RIDE_NAME[n] === rode) { spun = RIDE_ID[n]; pv = RIDE_VEL[n]; lifts = RIDE_LIFTS[n] === 1; }
-        else {
+        /*crowd*/if (RIDE_GEN[n] === rideGen && RIDE_NAME[n] === rode) { spun = RIDE_ID[n]; pv = RIDE_VEL[n]; lifts = RIDE_LIFTS[n] === 1; }
+        else/*/crowd*/ {
           const pid = spun = w.ids.get(rode);
           pv = pid === undefined ? undefined : w.get(pid, 'vel');
           lifts = !!pv && w.has(pid!, 'solid');
-          RIDE_GEN[n] = rideGen; RIDE_NAME[n] = rode; RIDE_ID[n] = pid; RIDE_VEL[n] = pv; RIDE_LIFTS[n] = lifts ? 1 : 0;
+          /*crowd*/RIDE_GEN[n] = rideGen; RIDE_NAME[n] = rode; RIDE_ID[n] = pid; RIDE_VEL[n] = pv; RIDE_LIFTS[n] = lifts ? 1 : 0;/*/crowd*/
         }
       }
       // On a solid that spins it goes round with it.
@@ -1066,7 +1056,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       let crates: Block[] | undefined;
       for (let i = 0; i < hits.length; i++) {
         const r = hits[i];
-        if (index.crates && !(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
+        if (!(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
         else to = halt(id, to, d[a], cur, size, a, r);
       }
       // Put back out of what came into it (a lift under its feet): only as far as there is room
