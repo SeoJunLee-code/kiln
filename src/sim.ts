@@ -93,7 +93,9 @@ const SHARE = new Int8Array(1024);
 /** Which tick of a second of `hz` the ticks that follow are. */
 function setPart(k: number, hz: number): void {
   partK = k; partHz = hz;
-  /*crowd*/partInv = 1 / hz; shared = hz <= SHARE.length;
+  // (Set only when it changes: a fraction kept outside a function is a new number on the heap each time it is set.)
+  /*crowd*/if (partInv !== 1 / hz) partInv = 1 / hz;
+  shared = hz <= SHARE.length;
   /*play*/if (probe.scan) shared = false;/*/play*/
   if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);/*/crowd*/
 }
