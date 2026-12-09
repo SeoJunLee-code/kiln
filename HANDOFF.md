@@ -12,11 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-09 로컬 세션 요약(Opus): `kiln import` 1단계, Godot 4 2D (넘겨받을 일 있음)
+## 2026-12-09 클라우드 세션 요약(Opus): 임무 B 1단계, 열 저장소 (PR #141)
 
-- **이 PR(브랜치 `claude/kiln-import`)**: `node src/cli.ts import SRC --out DIR`. 엔진마다 reader가 공통 중간 표현(`src/import/ir.ts`)을 만들고 writer 하나(`write.ts`)가 장면·이미지·스크립트 스텁·`IMPORT.md`를 쓴 뒤 `check`를 돌린다(실패하면 exit 1). Godot 4 reader(`godot.ts`, 텍스트 파서 `variant.ts`): 바디·모양(사각·원·다각·돌린 사각=poly)·Sprite2D·TileMap/TileMapLayer(아틀라스에서 타일을 잘라 `paint`)·Camera2D·Label·그룹·입력 맵·인스턴스 장면. 노드와 남은 속성마다 moved/close/not moved 메모(`--json`). 스크립트는 번역하지 않고 원문을 스텁 주석에. `guide import` 주제(코어 가이드 바이트는 그대로). 설계·지원표 `docs/IMPORT.md`, 시험 `tests/import.test.ts`(직접 만든 원본 `tests/fixtures/import/godot2d`), PARITY 행 1개(일부 게이트, 63행).
-- **확인하지 않은 것**: 실제 Godot 편집기가 저장한 프로젝트(원본은 손으로 썼다), Godot 4.4+ `uid://`만 있는 참조(코드는 있으나 시험 없음). 로컬 전체 시험에서 브라우저 2개·`demo dodge`(90초 시간 초과)가 실패했는데 이 변경과 닿지 않는다(CI로 확인).
-- **남은 것(Opus, 다음 세션)**: 2) Godot 3D(Node3D, MeshInstance3D·glTF, 3D 모양, Camera3D→`eye`, 빛). 축: Godot y-up·미터 → Kiln y-down. `web/view3.ts`의 glTF 축 처리는 메인 체크아웃 훅이 막으니 `repomap --symbol`로 읽는다. 3) Tiled(`.tmx`/`.tmj`)와 LDtk → `tiles`(reader 하나씩, `READERS`에 추가). 4) Unity·GameMaker·Defold·Construct·Unreal(내보낸 glTF/FBX만) 조사를 `docs/IMPORT.md` "Next readers"에. 끝나면 사용자에게 PR 번호·지원 범위·못 옮기는 것 목록 보고.
+- **PR #141**: 컴포넌트를 표마다 타입 배열 열로(`src/store.ts`), 틱 루프가 열을 읽고, 질의 캐시는 자기 표의 version만 본다(작은 표에서 출발), 복사는 쓸 때(copy-on-write, solve). 편집기용 `src/edit.ts`(이름으로 명령·되돌리기·로그 재생·`state` 조회). 예제 해시 전부 그대로. 설계·측정·되돌리기: `docs/RUNTIME-2026-12-09.ko.md`. A/B 도구 `bench/abw.ts`, 새 작업 부하 `sparse`(활성 1%).
+- **잰 것**(예비, 해시 같음, 독립 검증 세션도 재현): agents 100k 3~3.5배, mixed 1.6~1.8배, dense 100k 1.3~1.6배, coins 1.5~2.7배, sparse 10~20배(1M 48 → 2.5ms). drift·fall·floor3d·trig3d 같음. solve 약 5% 느림.
+- **바뀐 동작**: `{...comp}`·`Object.keys(comp)`는 필드를 못 본다(사본은 `w.read`, preflight K136). `w.add`는 넘긴 객체를 복사. Lite 2D gzip 28,696 → 32,520(예산 올림).
+- **남은 것(다음)**: 충돌 단계(색인 `gather`·`moveAll` 본문)는 그대로다. 다음 후보: 색인을 타입 배열로, 활성/잠듦 집합, 시뮬레이션 LOD(새 기준 해시 버전 필요). 세 축 gather 합치기는 #140 세션이 재서 느렸다.
+- **폐기 날짜**: 2026-12-23(임무 B).
 
 ## 다음 일
 

@@ -50,7 +50,8 @@ const HELP = `kiln <command> [scene] [options]
                          the first tick at which two runs differ and what differs: B is another
                          input for the same scene, or another version of the scene (a .kiln file, or a git
                          revision as with test --before, which is this with the input kept)
-  schema [SCENE]         print the component reference (with SCENE: including its scripts)
+  schema [SCENE] [COMP]  print the component reference (with SCENE: including its scripts); COMP: only
+                         that one (vel,box: those), --fields a,b: only those fields, type and default
   guide [TOPIC]          print the manual, sized for an agent to read in one call;
                          with TOPIC: a part only some games need (the guide lists them)
   mcp                    serve these commands as one MCP tool over stdio
@@ -236,6 +237,7 @@ if (cmd === 'mcp') {
   process.exitCode = cmd ? 2 : 0;
 } else {
   const a: CmdArgs = {};
+  let fields: string | undefined;
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i];
     if (!k.startsWith('--')) {
@@ -243,6 +245,7 @@ if (cmd === 'mcp') {
       if (a.file === undefined) a.file = k;
       else if (cmd === 'profile' || cmd === 'synctest') a.inputFile ??= k;
       else if (cmd === 'tune') a.what ??= k;
+      else if (cmd === 'schema') a.focus ??= k;
     }
     else if (k === '--input') a.inputFile = rest[++i];
     else if (k === '--trace') a.trace = rest[++i];
@@ -254,6 +257,7 @@ if (cmd === 'mcp') {
     else if (k === '--at') a.at = rest[++i];
     else if (k === '--against') a.against = rest[++i];
     else if (k === '--focus') a.focus = rest[++i];
+    else if (cmd === 'schema' && k === '--fields') fields = rest[++i] ?? '';
     else if (k === '--solve') a.solve = true;
     else if (k === '--preview') a.preview = true;
     else if (k === '--undo') a.undo = true;
@@ -284,6 +288,7 @@ if (cmd === 'mcp') {
     else { console.log(`E K002 unknown option '${k}'`); process.exit(2); }
   }
   if (cmd === 'guide') { a.topic = a.file; a.file = undefined; }
+  if (fields !== undefined) a.focus = `${a.focus ?? ''}.${fields}`;
   const r = await command(cmd, a);
   process.stdout.write(r.text);
   process.exitCode = r.code;

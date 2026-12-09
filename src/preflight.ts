@@ -5,6 +5,8 @@
 //   K127  a component name nothing defines: w.get(id, 'postion')
 //   K128  a field the component does not have: w.get(id, 'pos').xx
 //   K129  w.add with a field left out: w.add(id, 'pos', { x: 1 }) (add needs every field)
+//   K136  a component spread or listed as if it were a plain object: { ...w.get(id, 'pos') }, Object.keys(p)
+//         (a component is a view of the world's columns, src/store.ts: a copy is w.read(id, comp))
 // It reads text, not a syntax tree: a world passed on under another name, or a name built at run
 // time, is not followed. A finding it is unsure of is a warning; one it is sure of is an error.
 import { makeApi } from './api.ts';
@@ -142,6 +144,13 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
             }
           }
         }
+      }
+      // A component spread, assigned from or listed as an object: its fields are not its own (src/store.ts).
+      for (const w of wNames) if (new RegExp(`(?:\\.\\.\\.|Object\\.(?:keys|values|entries)\\(|Object\\.assign\\(\\s*\\{\\s*\\}\\s*,)\\s*${w}\\.get\\(`).test(text)) {
+        add('K136', n, `a component is not a plain object: a spread or Object.keys of ${w}.get sees none of its fields`, `copy it with ${w}.read(id, comp)`, true);
+      }
+      for (const [v] of bound) if (new RegExp(`(?:\\.\\.\\.|Object\\.(?:keys|values|entries)\\(|Object\\.assign\\(\\s*\\{\\s*\\}\\s*,\\s*)${v}\\b`).test(text)) {
+        add('K136', n, `'${v}' holds a component: a spread or Object.keys of it sees none of its fields`, `copy it with w.read(id, comp)`, true);
       }
       for (const [v, comp] of bound) {
         const fields = defined.get(comp)!;
