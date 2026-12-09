@@ -1,0 +1,5 @@
+# unused leftover (kept empty: no delete tool was available)
+entity x
+  pos 0 0 0
+  box 1 1 1
+expect at 1 x.pos.x == 0

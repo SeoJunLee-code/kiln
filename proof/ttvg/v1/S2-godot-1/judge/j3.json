@@ -1,0 +1,4 @@
+{"end": 14000, "shots": [5000, 7000, 9000, 11000, 13500],
+ "events": [{"t": 300, "click": [480, 270]}, {"t": 800, "press": "Enter", "ms": 150},
+  {"t": 4700, "click": [480, 400]},
+  {"t": 5000, "down": "ArrowUp"}, {"t": 10000, "down": "ArrowLeft"}, {"t": 11500, "up": "ArrowLeft"}, {"t": 13600, "up": "ArrowUp"}]}
