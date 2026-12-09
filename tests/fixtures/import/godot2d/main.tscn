@@ -1,0 +1,71 @@
+[gd_scene load_steps=9 format=3 uid="uid://bmain0test"]
+
+[ext_resource type="PackedScene" uid="uid://bplayer0test" path="res://player.tscn" id="1_p"]
+[ext_resource type="PackedScene" path="res://coin.tscn" id="2_c"]
+[ext_resource type="Texture2D" path="res://tiles.png" id="3_t"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_1"]
+texture = ExtResource("3_t")
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-8, -8, 8, -8, 8, 8, -8, 8)
+1:0/0 = 0
+
+[sub_resource type="TileSet" id="TileSet_1"]
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("TileSetAtlasSource_1")
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_pl"]
+size = Vector2(64, 8)
+
+[node name="Main" type="Node2D"]
+
+[node name="Ground" type="TileMapLayer" parent="."]
+tile_map_data = PackedByteArray("AAAAAAwAAAAAAAAAAAABAAwAAAAAAAAAAAACAAwAAAAAAAAAAAADAAwAAAAAAAAAAAAEAAwAAAAAAAAAAAAFAAwAAAAAAAAAAAAGAAwAAAAAAAAAAAAHAAwAAAAAAAAAAAAIAAwAAAAAAAAAAAAJAAwAAAAAAAAAAAAKAAwAAAAAAAAAAAALAAwAAAAAAAAAAAAMAAwAAAAAAAAAAAANAAwAAAAAAAAAAAAOAAwAAAAAAAAAAAAPAAwAAAAAAAAAAAAQAAwAAAAAAAAAAAARAAwAAAAAAAAAAAASAAwAAAAAAAAAAAATAAwAAAAAAAAAAAAAAAYAAAAAAAAAAAATAAYAAAAAAAAAAAAAAAcAAAAAAAAAAAATAAcAAAAAAAAAAAAAAAgAAAAAAAAAAAATAAgAAAAAAAAAAAAAAAkAAAAAAAAAAAATAAkAAAAAAAAAAAAAAAoAAAAAAAAAAAATAAoAAAAAAAAAAAAAAAsAAAAAAAAAAAATAAsAAAAAAAAAAAAEAAsAAAABAAAAAAAFAAsAAAABAAAAAAALAAsAAAABAAAAAAA=")
+tile_set = SubResource("TileSet_1")
+
+[node name="Player" parent="." instance=ExtResource("1_p")]
+position = Vector2(48, 180)
+
+[node name="Level" type="Node2D" parent="."]
+position = Vector2(100, 0)
+
+[node name="Coin" parent="Level" instance=ExtResource("2_c")]
+position = Vector2(20, 176)
+
+[node name="Coin2" parent="Level" instance=ExtResource("2_c")]
+position = Vector2(100, 120)
+
+[node name="Platform" type="StaticBody2D" parent="."]
+position = Vector2(200, 136)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Platform"]
+shape = SubResource("RectangleShape2D_pl")
+
+[node name="CollisionShape2D2" type="CollisionShape2D" parent="Platform"]
+position = Vector2(48, -24)
+shape = SubResource("RectangleShape2D_pl")
+
+[node name="Tilted" type="StaticBody2D" parent="."]
+position = Vector2(96, 96)
+rotation = 0.2617994
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Tilted"]
+shape = SubResource("RectangleShape2D_pl")
+
+[node name="Ramp" type="StaticBody2D" parent="."]
+position = Vector2(256, 160)
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="Ramp"]
+polygon = PackedVector2Array(0, 32, 32, 0, 32, 32)
+
+[node name="Title" type="Label" parent="."]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 120.0
+offset_bottom = 40.0
+text = "Collect the coins"
+
+[node name="Blink" type="AnimationPlayer" parent="."]
+autoplay = "blink"
+
+[connection signal="collected" from="Level/Coin" to="Player" method="_on_coin_collected"]
