@@ -7,11 +7,15 @@
 // PLAN.json: {"end": 6000, "shots": [0, 1500, 3000],
 //             "events": [{"t": 500, "press": "Enter", "ms": 100}, {"t": 900, "down": "Space"},
 //                        {"t": 2000, "up": "Space"}, {"t": 2500, "click": [320, 200]},
-//                        {"t": 2600, "move": [100, 100]}]}
+//                        {"t": 2600, "move": [100, 100]}, {"t": 3000, "mousedown": [100, 100]},
+//                        {"t": 3100, "move": [200, 100]}, {"t": 3200, "mouseup": [200, 100]}]}
 // Times are milliseconds from the moment the game is shown. Keys: Space, Enter, Escape, Tab,
-// Shift, ArrowLeft/Right/Up/Down, A-Z, 0-9. Click and move points are pixels of the 960x540 view.
+// Shift, ArrowLeft/Right/Up/Down, A-Z, 0-9. Click, move, mousedown and mouseup points are pixels of
+// the 960x540 view; a move between mousedown and mouseup is a drag with the left button held.
 // Out: OUT/shot-<t>.png per shot and OUT/log.txt (errors and warnings the game printed), and on
-// stdout the list of pictures and the error and warning lines.
+// stdout the list of pictures and the error and warning lines. Lines that an empty project of the
+// same engine also prints when run the same way are the machine's (no GPU, no sound card), not the
+// game's, and are left out (v1.1, 2026-12-09).
 //
 // Each engine is started its ordinary way, so the judge sees what a player would:
 // - kiln: `cli.ts build SCENE` (the player's page: no developer panel), served as a static web
@@ -38,10 +42,12 @@ export type Event =
   | { t: number, up: string }
   | { t: number, click: [number, number] }
   | { t: number, move: [number, number] }
+  | { t: number, mousedown: [number, number] }
+  | { t: number, mouseup: [number, number] }
 export interface Plan { end: number, shots: number[], events: Event[] }
 
 /** A plain step: one key or mouse change at a time, in time order. A press is a down and an up. */
-export type Step = { t: number, kind: 'down' | 'up', key: string } | { t: number, kind: 'click' | 'move', x: number, y: number }
+export type Step = { t: number, kind: 'down' | 'up', key: string } | { t: number, kind: 'click' | 'move' | 'mousedown' | 'mouseup', x: number, y: number }
 
 const KEYS: Record<string, { key: string, code: string, vk: number, text?: string }> = {
   Space: { key: ' ', code: 'Space', vk: 32, text: ' ' }, Enter: { key: 'Enter', code: 'Enter', vk: 13, text: '\r' },
@@ -71,7 +77,9 @@ export function steps(plan: Plan): Step[] {
     else if ('up' in e) out.push({ t: e.t, kind: 'up', key: key(e.up) })
     else if ('click' in e) { const [x, y] = point(e.click); out.push({ t: e.t, kind: 'click', x, y }) }
     else if ('move' in e) { const [x, y] = point(e.move); out.push({ t: e.t, kind: 'move', x, y }) }
-    else throw new Error(`event ${JSON.stringify(e)}: press, down, up, click or move`)
+    else if ('mousedown' in e) { const [x, y] = point(e.mousedown); out.push({ t: e.t, kind: 'mousedown', x, y }) }
+    else if ('mouseup' in e) { const [x, y] = point(e.mouseup); out.push({ t: e.t, kind: 'mouseup', x, y }) }
+    else throw new Error(`event ${JSON.stringify(e)}: press, down, up, click, move, mousedown or mouseup`)
   }
   return out.sort((a, b) => a.t - b.t)
 }
@@ -113,6 +121,7 @@ async function playKiln(game: string, scene: string, plan: Plan, out: string, en
       const page = await browser.open(url, { width: WIDTH, height: HEIGHT })
       await sleep(1500) // the page loads its scene; time 0 is when it is shown
       const start = Date.now()
+      let held = false
       for (const s of timeline(plan)) {
         const wait = s.t - (Date.now() - start)
         if (wait > 0) await sleep(wait)
@@ -121,7 +130,11 @@ async function playKiln(game: string, scene: string, plan: Plan, out: string, en
           const k = KEYS[s.key]
           await page.send('Input.dispatchKeyEvent', { type: s.kind === 'down' ? (k.text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, ...(s.kind === 'down' && k.text ? { text: k.text } : {}) })
         } else if (s.kind === 'move') {
-          await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y })
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y, ...(held ? { button: 'left', buttons: 1 } : {}) })
+        } else if (s.kind === 'mousedown' || s.kind === 'mouseup') {
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y, ...(held ? { button: 'left', buttons: 1 } : {}) })
+          await page.send('Input.dispatchMouseEvent', { type: s.kind === 'mousedown' ? 'mousePressed' : 'mouseReleased', x: s.x, y: s.y, button: 'left', buttons: s.kind === 'mousedown' ? 1 : 0, clickCount: 1 })
+          held = s.kind === 'mousedown'
         } else {
           await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y })
           await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: s.x, y: s.y, button: 'left', clickCount: 1 })
@@ -149,6 +162,8 @@ extends Node
 var plan := [${items.join(', ')}]
 var frame := 0
 var next := 0
+var held := false
+var last := Vector2.ZERO
 var end_frame := ${Math.round(plan.end * 60 / 1000)}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -164,8 +179,22 @@ func _mouse(p: Vector2, kind: String) -> void:
 	var m := InputEventMouseMotion.new()
 	m.position = p
 	m.global_position = p
+	m.relative = p - last
+	if held:
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT
+	last = p
 	Input.parse_input_event(m)
-	if kind == "click":
+	if kind == "mousedown" or kind == "mouseup":
+		var d := InputEventMouseButton.new()
+		d.button_index = MOUSE_BUTTON_LEFT
+		d.position = p
+		d.global_position = p
+		d.pressed = kind == "mousedown"
+		if d.pressed:
+			d.button_mask = MOUSE_BUTTON_MASK_LEFT
+		held = d.pressed
+		Input.parse_input_event(d)
+	elif kind == "click":
 		for down in [true, false]:
 			var b := InputEventMouseButton.new()
 			b.button_index = MOUSE_BUTTON_LEFT
@@ -189,7 +218,27 @@ func _process(_delta: float) -> void:
 `
 }
 
+const noise = new Map<string, Set<string>>()
+/** What an empty Godot project prints when run as playGodot runs a game: the machine's lines, not a game's. */
+export function godotNoise(godot: string): Set<string> {
+  const known = noise.get(godot)
+  if (known) return known
+  const empty = mkdtempSync(join(tmpdir(), 'ttvg-empty-'))
+  writeFileSync(join(empty, 'project.godot'), 'config_version=5\n\n[application]\n\nrun/main_scene="res://main.tscn"\n')
+  writeFileSync(join(empty, 'main.tscn'), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n')
+  let lines: string[] = []
+  try { lines = runGodot(empty, { end: 1000, shots: [500], events: [] }, empty, godot) } finally { rmSync(empty, { recursive: true, force: true }) }
+  const set = new Set(lines)
+  noise.set(godot, set)
+  return set
+}
+
 function playGodot(game: string, plan: Plan, out: string, godot: string): string[] {
+  const env = godotNoise(godot)
+  return runGodot(game, plan, out, godot).filter((l) => !env.has(l))
+}
+
+function runGodot(game: string, plan: Plan, out: string, godot: string): string[] {
   const copy = mkdtempSync(join(tmpdir(), 'ttvg-godot-'))
   try {
     cpSync(game, copy, { recursive: true })

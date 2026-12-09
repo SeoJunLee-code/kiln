@@ -97,3 +97,13 @@ test('the play box checks a plan and turns it into one timeline; the Godot autol
   assert.match(gd, /\[60, "shot", "\/out\/shot-001000\.png"\]/)
   assert.match(gd, /var end_frame := 180/)
 })
+
+test('the play box drags: mousedown, moves with the button held, mouseup (v1.1)', () => {
+  const plan = { end: 2000, shots: [1500], events: [{ t: 100, mousedown: [10, 10] as [number, number] }, { t: 200, move: [50, 10] as [number, number] }, { t: 300, mouseup: [50, 10] as [number, number] }] }
+  assert.deepEqual(steps(plan).map((s) => `${s.t} ${s.kind}`), ['100 mousedown', '200 move', '300 mouseup'])
+  const gd = godotAutoload(plan, '/out')
+  assert.match(gd, /\[6, "mousedown", Vector2\(10, 10\)\]/)
+  assert.match(gd, /\[18, "mouseup", Vector2\(50, 10\)\]/)
+  assert.match(gd, /m\.button_mask = MOUSE_BUTTON_MASK_LEFT/)
+  assert.throws(() => steps({ ...plan, events: [{ t: 1, mousedown: [2000, 1] }] }), /inside 960x540/)
+})
