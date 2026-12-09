@@ -1088,6 +1088,24 @@ function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], siz
   }
 }
 
+const MOVE_COLS: Col[] = [];
+/**
+ * The columns the move stage reads and writes, taken in a function of its own: the stage is near the size
+ * past which V8 stops putting `part` into it, and each column taken there counted towards that size.
+ */
+function moveCols(mt: (Table | undefined)[]): Col[] {
+  const C = MOVE_COLS, pt = mt[0], vt = mt[1], bxt = mt[2], bt = mt[4], ft = mt[5], pct = mt[6], bnt = mt[9];
+  C[0] = colOf(pt, X); C[1] = colOf(pt, Y); C[2] = colOf(pt, Z); C[3] = colOf(vt, X); C[4] = colOf(vt, Y); C[5] = colOf(vt, Z);
+  C[6] = rd(bxt, W_); C[7] = rd(bxt, H_); C[8] = rd(bxt, D_); C[9] = colOf(bt, GROUNDED); C[10] = colOf(bt, RIDE); C[11] = rd(bt, STEP);
+  C[12] = rd(ft, F_K); C[13] = rd(pct, P_AXIS); C[14] = rd(bnt, KEEP);
+  return C;
+}
+
+/** The tripwire after the move stage (a function of its own, so the stage stays small enough for V8 to inline `part` into it). */
+function widened(pt: Table | undefined, vt: Table | undefined, PX: Col, PY: Col, PZ: Col, VX: Col, VY: Col, VZ: Col): void {
+  if (colOf(pt, X) !== PX || colOf(pt, Y) !== PY || colOf(pt, Z) !== PZ || colOf(vt, X) !== VX || colOf(vt, Y) !== VY || colOf(vt, Z) !== VZ) throw new Error('a position or speed column was widened during the move stage');
+}
+
 /**
  * Move every mover once (the `move` stage). A function of its own, not a loop inside `step`: V8 compiled
  * such a loop alone and threw that away as the tick went on past it, about four times a tick. That cost
@@ -1100,11 +1118,9 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
   const ids = find(w, MOVERS);
   // The columns this stage reads and writes (src/store.ts), by the rows `find` gave for each mover.
-  const mt = MOVERS.t, pt = mt[0], vt = mt[1], bxt = mt[2], bt = mt[4], ft = mt[5], pct = mt[6], bnt = mt[9], rows = MOVERS.r;
-  const PX = colOf(pt, X), PY = colOf(pt, Y), PZ = colOf(pt, Z), VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z), V = VEL3;
+  const mt = MOVERS.t, pt = mt[0], vt = mt[1], rows = MOVERS.r, C = moveCols(mt), V = VEL3;
+  const PX = C[0], PY = C[1], PZ = C[2], VX = C[3], VY = C[4], VZ = C[5], BW = C[6], BH = C[7], BD = C[8], BG = C[9], BR = C[10], BS = C[11], FK = C[12], PA = C[13], KP = C[14];
   V[0] = VX; V[1] = VY; V[2] = VZ;
-  const BW = rd(bxt, W_), BH = rd(bxt, H_), BD = rd(bxt, D_), BG = colOf(bt, GROUNDED), BR = colOf(bt, RIDE), BS = rd(bt, STEP);
-  const FK = rd(ft, F_K), PA = rd(pct, P_AXIS), KP = rd(bnt, KEEP);
   /*crowd*/rideFor(w, ids.length);/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     const id = ids[n];
@@ -1262,7 +1278,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   }
   // The columns read above were taken once for the stage. Nothing in it writes a value a column cannot hold
   // (src/store.ts widens a column for one), so none was replaced; were one, writes would have gone to the old.
-  if (colOf(pt, X) !== PX || colOf(pt, Y) !== PY || colOf(pt, Z) !== PZ || colOf(vt, X) !== VX || colOf(vt, Y) !== VY || colOf(vt, Z) !== VZ) throw new Error('a position or speed column was widened during the move stage');
+  widened(pt, vt, PX, PY, PZ, VX, VY, VZ);
 
 }
 
