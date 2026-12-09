@@ -80,15 +80,15 @@ interface Ask {
   ct: (Table | undefined)[]; cv: number[];
   /** `changes.n` when this answer was last found to hold: while no table anywhere has changed since, it holds without a look. */
   stamp: number;
-  /** The counts of changes of the tables of `also`, as of its columns. */
-  av: number[];
+  /** The counts of changes of the tables of `also`, as of its columns, and the tables themselves (`cols` are views of their rows). */
+  av: number[]; at: (Table | undefined)[];
 }
 /*play*/
 /** Every question asked with `ask`, wherever it was made: the cache check (`probe.check`) looks them all over. */
 const ASKS: Ask[] = [];
 /*/play*/
 export const ask = (...comps: string[]): Ask => {
-  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [] };
+  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [], at: [] };
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
@@ -175,7 +175,9 @@ export function find(w: World, q: Ask): number[] {
   if (same(w, q)) {
     for (let i = 0; i < q.comps.length; i++) q.ct[i] = w.comps.get(q.comps[i]);
     if (q.tabs) for (let i = 0; i < q.tabs.length; i++) q.t[i] = w.comps.get(q.tabs[i]);
-    if (q.world !== w && q.also) return again(w, q);
+    // `cols` are views of rows of the tables they were read from: other tables (another world's, or the
+    // ones restore puts into this world, which count the same changes) need them read again.
+    if (q.also && (q.world !== w || q.also.some((c, i) => w.comps.get(c) !== q.at[i]))) return again(w, q);
     q.world = w; q.stamp = changes.n; q.version = w.version;
     return out;
   }
@@ -213,6 +215,7 @@ function again(w: World, q: Ask): number[] {
     for (let n = 0; n < out.length; n++) col[n] = m && m.get(out[n]);
     trim(col, out.length);
     q.av[i] = m ? m.version : -1;
+    q.at[i] = m;
   }
   if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
     const t = w.comps.get(q.tabs[i]);
