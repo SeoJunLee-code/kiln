@@ -5,7 +5,7 @@
 // when this was written into it.
 import { ONE } from './fx.ts';
 import { parseScene, serialize } from './scene.ts';
-import { TIMER, WHEN, act, find, rules } from './sim.ts';
+import { HEARD, TIMER, WHEN, act, countHeard, find, rules } from './sim.ts';
 import { registry } from './world.ts';
 import type { World } from './world.ts';
 
@@ -74,12 +74,20 @@ function timers(w: World): void {
   }
 }
 
-/** A `when` answers the events numbered from..end with its action. */
+/**
+ * A `when` answers the events numbered from..end with its action, once for each event of its name:
+ * the same calls in the same order as reading them all (one `when` after another by id), counted once.
+ */
 function answer(w: World, from: number, end: number): void {
+  if (from === end) return;
+  const counted = countHeard(w, from, end);
   for (let n = 0, ids = find(w, WHEN); n < ids.length; n++) {
     const id = ids[n];
     const wh = w.get(id, 'when')!;
-    for (let i = from; i < end; i++) if (w.events[i].name === wh.event) act(w, wh.action as string, id, undefined, w.names[id]!, wh.event as string);
+    let times = 0;
+    if (counted) times = HEARD.get(wh.event as string) ?? 0;
+    else for (let i = from; i < end; i++) if (w.events[i].name === wh.event) times++;
+    for (; times > 0; times--) act(w, wh.action as string, id, undefined, w.names[id]!, wh.event as string);
   }
 }
 

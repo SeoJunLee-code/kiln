@@ -47,6 +47,13 @@ function edge(x: number, v: Vals, k: string): number {
   if (x <= -EDGE) { if (v[k] < 0) v[k] = 0; return -EDGE; }
   return x | 0;
 }
+/** Component `a` (0 x, 1 y, 2 z) of `v`: by name, which V8 keeps fast where `v[P[a]]` is a lookup by a key it cannot foresee. */
+const along = (v: Vals, a: number): number => (a === 0 ? v.x : a === 1 ? v.y : v.z) as number;
+function setAlong(v: Vals, a: number, x: number): void {
+  if (a === 0) v.x = x;
+  else if (a === 1) v.y = x;
+  else v.z = x;
+}
 /** `x` as an int32, held at the largest one either way instead of wrapping (and so never −2³¹, whose negation wraps). */
 const most = (x: number): number => (x > 2147483647 ? 2147483647 : x < -2147483647 ? -2147483647 : x | 0);
 
@@ -76,11 +83,38 @@ const DRIFT = ask('solid', 'pos', 'vel');
 const DRIFTS: Vals[] = [], SLID: number[] = [];
 // What tick of its second step is on and how many a second has, for `part`: step sets them after the scripts' hooks.
 let partK = 0, partHz = 1;
+/*crowd*/
+// With many movers, `part` goes without tickShare's two divisions: with v = q*hz + r (0 <= r < hz), the share
+// is q and that of r, which SHARE holds (0 or 1, filled each tick); q comes of a product with 1/hz, off by at most
+// one and put right. A fraction, or a second of more than 1024 ticks, goes the long way. Both ways end alike.
+let partInv = 1, shared = false;
+const SHARE = new Int8Array(1024);
+/*/crowd*/
+/** Which tick of a second of `hz` the ticks that follow are. */
+function setPart(k: number, hz: number): void {
+  partK = k; partHz = hz;
+  // (Set only when it changes: a fraction kept outside a function is a new number on the heap each time it is set.)
+  /*crowd*/if (partInv !== 1 / hz) partInv = 1 / hz;
+  shared = hz <= SHARE.length;
+  /*play*/if (probe.scan) shared = false;/*/play*/
+  if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);/*/crowd*/
+}
 /** The share of a per-second amount that the tick being stepped takes. */
-const part = (perSecond: number): number => tickShare(perSecond, partK, partHz);
+const part = (v: number): number => {
+  /*crowd*/if (v === 0) return 0;
+  if (shared && (v | 0) === v) {
+    let q = Math.floor(v * partInv), r = v - q * partHz;
+    if (r < 0) { q--; r += partHz; } else if (r >= partHz) { q++; r -= partHz; }
+    return (q + SHARE[r]) | 0;
+  }/*/crowd*/
+  return tickShare(v, partK, partHz);
+};
 BODY.also = ['vel'];
 MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly'];
-const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
+const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TALLY = ask('tally');
+// What a trigger that waits for a #tag looks at: the name, and where each is.
+const TAGGED = ask('tag', 'pos', 'box');
+TAGGED.also = ['tag', 'pos', 'box'];
 export const TIMER = ask('timer'), WHEN = ask('when');
 // What `current` reads of each entity in an index: the last is what makes a solid a crate, and a trigger's own.
 SOLID.also = ['pos', 'box', 'poly', 'push'];
@@ -96,7 +130,7 @@ export const STAGES = ['input', 'ctrl', 'nav', 'pre', 'gravity', 'sync', 'index'
  * it, triggers, pairs of trigger and target looked at); the tool sets it back to nothing.
  * None of it is state, and a built game carries none of it (`build` leaves out what is marked play).
  */
-export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number>; check?: boolean; flat?: boolean } =
+export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs', number>; check?: boolean; flat?: boolean; scan?: boolean } =
   { n: { solids: 0, rebuilt: 0, moved: 0, queries: 0, triggers: 0, pairs: 0 } };
 /*/play*/
 
@@ -132,24 +166,6 @@ function collect(_: unknown, id: number): void {
   for (let i = 1; i < q.comps.length; i++) if (!world.has(id, q.comps[i])) return;
   if (id < asking.last) asking.sorted = false;
   asking.last = q.out[asking.n++] = id;
-}
-
-/** What w.match(ref) answers, without building it anew. */
-const TARGETS: number[] = [];
-function targets(w: World, ref: string): number[] {
-  let n = 0;
-  if (ref.startsWith('#')) {
-    for (let i = 0, ids = find(w, TAG); i < ids.length; i++) {
-      const id = ids[i];
-      const name = w.get(id, 'tag')!.name as string;
-      if (name.length === ref.length - 1 && ref.endsWith(name)) TARGETS[n++] = id;
-    }
-  } else {
-    const id = w.ids.get(ref);
-    if (id !== undefined) TARGETS[n++] = id;
-  }
-  trim(TARGETS, n);
-  return TARGETS;
 }
 
 // "trigger:other" as w.overlaps holds it, made once for a pair of names rather than every tick.
@@ -594,6 +610,7 @@ const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as strin
 export function stopped(to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
   const from = cur[a], at = way > 0 ? r[a] - size[a] : r[a] + r[a + 3], deep = way > 0 ? from - at : at - from;
   if (deep <= 0) return way > 0 ? Math.min(to, at) : Math.max(to, at);
+
   // Its middle is past the other's: it is on its way out.
   if ((2 * (from - r[a]) + size[a] - r[a + 3]) * way >= 0) return to;
   // An axis on which the two fill the same span (z, in 2D) says nothing.
@@ -745,6 +762,22 @@ function parted(key: string): void {
   if (!(shaped ? round.meets!(w, t, o, near) : near)) w.overlaps.delete(key);
 }
 
+/** The triggers of `index` waiting for `ref` that `o` (at `p`, of size `b`) is at: each a pair, after the first `pairs`. Returns how many there are now. */
+function seek(w: World, index: SolidIndex, ref: string, o: number, p: Vals, b: Vals, pairs: number): number {
+  const r = BOX_NOW, ids = index.ids;
+  r[0] = p.x; r[1] = p.y; r[2] = p.z; r[3] = b.w; r[4] = b.h; r[5] = b.d; r[6] = o;
+  round.grow?.(w, o, r, true);
+  for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
+  for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
+    const i = FOUND[j];
+    /*play*/probe.n.pairs++;/*/play*/
+    // Their boxes overlap. By their outlines where the scene has any: one that stands turned reaches out of its own box.
+    if (SOUGHT.of[i] !== ref || (shaped && !round.meets!(w, ids[i], o))) continue;
+    OTHER[pairs] = o; NEXT[pairs] = FIRST[i]; FIRST[i] = pairs++;
+  }
+  return pairs;
+}
+
 /**
  * Triggers and what they wait for. Not every trigger against every target: each thing waited
  * for asks the index of the triggers which of them are at it, and only those pairs are looked
@@ -771,20 +804,15 @@ function meet(w: World): void {
   FIRST.fill(-1, 0, n);
   let pairs = 0;
   for (let k = 0; k < S.refs.length; k++) {
-    const ref = S.refs[k], others = targets(w, ref);
+    const ref = S.refs[k];
     // From the last to the first: a trigger's list then begins with the lowest id of those it met.
-    for (let m = others.length - 1; m >= 0; m--) {
-      const o = others[m];
-      if (!w.has(o, 'pos') || !w.has(o, 'box')) continue;
-      const r = boxOf(w, o, BOX_NOW, true);
-      for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
-      for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
-        const i = FOUND[j];
-        /*play*/probe.n.pairs++;/*/play*/
-        // Their boxes overlap. By their outlines where the scene has any: one that stands turned reaches out of its own box.
-        if (S.of[i] !== ref || (shaped && !round.meets!(w, ids[i], o))) continue;
-        OTHER[pairs] = o; NEXT[pairs] = FIRST[i]; FIRST[i] = pairs++;
-      }
+    // What a #tag stands for, with pos and box, and those two: from a question kept from tick to tick.
+    if (ref[0] === '#') for (let m = 0, of = find(w, TAGGED), c = TAGGED.cols, last = of.length - 1; m <= last; m++) {
+      const name = c[0][last - m]!.name as string;
+      if (name.length === ref.length - 1 && ref.endsWith(name)) pairs = seek(w, index, ref, of[last - m], c[1][last - m]!, c[2][last - m]!, pairs);
+    } else {
+      const o = w.ids.get(ref), p: Vals | undefined = o === undefined ? undefined : w.get(o, 'pos'), b: Vals | undefined = o === undefined ? undefined : w.get(o, 'box');
+      if (p && b) pairs = seek(w, index, ref, o!, p, b, pairs);
     }
   }
   if (pairs) for (let i = 0; i < n; i++) for (let p = FIRST[i]; p >= 0; p = NEXT[p]) {
@@ -795,6 +823,272 @@ function meet(w: World): void {
     w.events.push({ tick: w.tick, name: tr.event, a: w.names[t]!, b: w.names[o]! });
     act(w, tr.action, t, o, w.names[o]!, tr.event);
   }
+}
+
+/*crowd*/
+/** Whether n, by and hit are whole and n stays a safe integer over `times` steps of by. */
+const whole = (n: number, by: number, hit: number, times: number): boolean =>
+  Number.isInteger(n) && Number.isInteger(by) && Number.isInteger(hit) && Math.abs(n) + times * Math.abs(by) <= Number.MAX_SAFE_INTEGER;
+/*/crowd*/
+
+/** How many of the events being answered have each name (`countHeard`). */
+export const HEARD = new Map<string, number>();
+/**
+ * Counts the names of the events numbered from..end into HEARD when there are more than a few: then each
+ * tally and `when` looks its name up once, instead of each reading them all (4,000 timers and 4,000
+ * whens took 6.4 ms a tick, bench/scaling.ts). False: there are few, and each reads them.
+ */
+export function countHeard(w: World, from: number, end: number): boolean {
+  /*crowd*/if (end - from > 4) {
+    /*play*/if (probe.scan) return false;/*/play*/
+    HEARD.clear();
+    for (let i = from; i < end; i++) { const name = w.events[i].name; HEARD.set(name, (HEARD.get(name) ?? 0) + 1); }
+    return true;
+  }/*/crowd*/
+  return false;
+}
+
+// What the part `crowd` adds (marked so, build.ts) only makes a tick of many things faster: a game
+// without it looks at every moving solid and every event, as before, and ends the same.
+let nearDrifts = false, driftDy = 0;
+/*crowd*/
+/** DRIFTS by id: SLOT[id] is where the entity is in it, if DRIFTS[SLOT[id]] is its pos. */
+let SLOT = new Int32Array(64);
+/** How many of DRIFTS there must be before a mover asks the index which are near. Both ways end alike. */
+const NEAR_FROM = 16;
+const NEAR: number[] = [];
+let nearAt = 0, nearN = 0;
+/** Where the solid `s` is in DRIFTS, or -1. */
+function slotOf(s: number): number {
+  const m = s < SLOT.length ? SLOT[s] : -1;
+  return m >= 0 && m < DRIFTS.length && DRIFTS[m] === now.w.get(s, 'pos') ? m : -1;
+}
+/**
+ * The place in DRIFTS of the next solid after the one at `after` (-1: from the start) whose box overlaps
+ * the mover's, or -1. Those it found are kept while the mover stays where it was; once it is elsewhere,
+ * the index is asked again. (`reach`, in between, asks the index too: what it found is copied out.)
+ */
+function nextDrift(index: SolidIndex, cur: number[], size: number[], after: number): number {
+  if (after < 0 || cur[0] !== NEAR_AT[0] || cur[1] !== NEAR_AT[1] || cur[2] !== NEAR_AT[2]) {
+    for (let a = 0; a < 3; a++) { LO[a] = NEAR_AT[a] = cur[a]; HI[a] = cur[a] + size[a]; }
+    nearN = 0;
+    for (let i = 0, found = gather(index, -1, LO, HI); i < found; i++) {
+      const m = slotOf(index.ids[FOUND[i]]);
+      if (m > after) NEAR[nearN++] = m;
+    }
+    nearAt = 0;
+  }
+  while (nearAt < nearN) { const m = NEAR[nearAt++]; if (m > after) return m; }
+  return -1;
+}
+const NEAR_AT = [0, 0, 0];
+/*/crowd*/
+
+/*crowd*/
+/**
+ * What the mover in place n of MOVERS rode last: by name, the entity, its vel and whether it is solid, kept while
+ * RIDE_GEN[n] is `rideGen`. That is so for one world while its count of changes and of names stay the same (a name
+ * stands for the same entity, and the components are the same objects); then the same places are the same movers.
+ */
+let RIDE_GEN = new Int32Array(64), rideGen = 0, rideWorld: World | undefined, rideVersion = -1, rideNames = -1;
+const RIDE_NAME: string[] = [], RIDE_ID: (number | undefined)[] = [], RIDE_VEL: (Vals | undefined)[] = [], RIDE_LIFTS: number[] = [];
+function rideFor(w: World, n: number): void {
+  if (RIDE_GEN.length < n) { RIDE_GEN = new Int32Array(2 * n); rideWorld = undefined; }
+  // (`probe.scan`: nothing is kept from tick to tick, as before.)
+  if (rideWorld === w && rideVersion === w.version && rideNames === w.names.length /*play*/&& !probe.scan/*/play*/) return;
+  rideWorld = w; rideVersion = w.version; rideNames = w.names.length;
+  // Start over long before the count stops fitting.
+  if (++rideGen > 1e9) { RIDE_GEN.fill(0); rideGen = 1; }
+}
+/*/crowd*/
+
+/**
+ * Put the mover `id` at `cur` ahead of each moving solid that came into it this tick (see `moveAll`). A function
+ * of its own: as a loop inside `moveAll`, V8 ran that from code made for this loop alone and left it several
+ * times a tick (bench/scaling.ts sweep).
+ */
+function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], size: number[]): void {
+  for (let m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, -1) : /*/crowd*/0; m >= 0 && m < DRIFTS.length; m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, m) : /*/crowd*/m + 4) {
+    const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+    axes: for (let a = 0; a < 3; a++) {
+      // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
+      const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
+      if (push * by <= 0 || (push - by) * by > 0) continue;
+      for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
+      const want = cur[a] + push;
+      if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
+      sp[P[a]] = from + cur[a] - want;
+      sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
+      reindex(w);
+    }
+  }
+}
+
+/**
+ * Move every mover once (the `move` stage). A function of its own, not a loop inside `step`: V8 compiled
+ * such a loop alone and threw that away as the tick went on past it, about four times a tick. That cost
+ * no measurable time (bench/crowd.ts the same), but a profile could not say where the time went.
+ */
+function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: number): void {
+  const bounces = w.comps.get('bounce');
+  // Slower than gravity makes it in two ticks, a mover that is stopped has come to rest: that speed along each axis.
+  const rest0 = (2 * Math.abs(w.gx)) / w.hz, rest1 = (2 * Math.abs(w.gy)) / w.hz, rest2 = (2 * Math.abs(w.gz)) / w.hz;
+  let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
+  const ids = find(w, MOVERS);
+  /*crowd*/rideFor(w, ids.length);/*/crowd*/
+  for (let n = 0; n < ids.length; n++) {
+    const id = ids[n];
+    // A rigid body is moved by the physics backend, below.
+    if (w.physics && w.has(id, 'rigid')) continue;
+    const of = MOVERS.cols, p: Vals = of[0][n]!, v: Vals = of[1][n]!, b: Vals | undefined = of[2][n];
+    if (of[3][n]) continue;
+    const cur = CUR, d = D;
+    cur[0] = p.x; cur[1] = p.y; cur[2] = p.z;
+    d[0] = part(v.x); d[1] = part(v.y); d[2] = part(v.z);
+    if (!b) {
+      p.x = edge(cur[0] + d[0], v, 'x'); p.y = edge(cur[1] + d[1], v, 'y'); p.z = edge(cur[2] + d[2], v, 'z');
+      continue;
+    }
+    // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
+    const size = SIZE;
+    size[0] = b.w; size[1] = b.h; size[2] = b.d;
+    // One that stands turned (`poly turned`) goes as the box that holds it so: that is what is swept,
+    // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
+    const held = of[7][n] ? boxOf(w, id, HELD, true) : undefined;
+    if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
+    const body: Vals | undefined = of[4][n];
+    // Standing on something that moves: go along with it. Sideways that is added to its own
+    // move; up or down it is taken there first (what the backend moves is not: that has yet to go),
+    // so it stands on the thing every tick of the way and can walk and jump there.
+    // One that begins right on top of a solid that sinks has not landed on it yet, so nothing
+    // says it rides: it is taken to ride it from this tick, not left in the air to fall after it.
+    // By index: an iterator for each body in the air every tick is garbage wherever V8 does not take it away.
+    if (body && !body.ride && !body.grounded && w.gy > 0) {
+      /*crowd*/if (nearDrifts) {
+        // Only one whose top was at its feet before this tick's move can be under it: one no further
+        // below them than any went this tick. Of those that are, the last in id order, as below.
+        const lo = LO, hi = HI, foot = cur[1] + size[1];
+        lo[0] = cur[0]; hi[0] = cur[0] + size[0]; lo[2] = cur[2]; hi[2] = cur[2] + size[2];
+        lo[1] = foot - 1; hi[1] = foot + driftDy + 1;
+        let on = -1;
+        for (let i = 0, found = gather(index, -1, lo, hi); i < found; i++) {
+          const s = index.ids[FOUND[i]], m = slotOf(s);
+          if (m < 0) continue;
+          const q = DRIFTS[m], e = DRIFTS[m + 1], y = DRIFTS[m + 2].y as number;
+          if (y > 0 && foot === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) on = s;
+        }
+        if (on >= 0) body.ride = w.names[on]!;
+      } else/*/crowd*/ for (let k = 0, drift = DRIFT.out; k < drift.length; k++) {
+        const s = drift[k], q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
+        if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) body.ride = w.names[s]!;
+      }
+    }
+    if (body?.ride) {
+      // Many stand on the same thing: it is looked up once. (With many things that move, each mover stands
+      // on the same as it did the tick before, most often: what that was is kept for it, in RIDE.)
+      if (body.ride !== rode) {
+        rode = body.ride;
+        /*crowd*/if (RIDE_GEN[n] === rideGen && RIDE_NAME[n] === rode) { spun = RIDE_ID[n]; pv = RIDE_VEL[n]; lifts = RIDE_LIFTS[n] === 1; }
+        else/*/crowd*/ {
+          const pid = spun = w.ids.get(rode);
+          pv = pid === undefined ? undefined : w.get(pid, 'vel');
+          lifts = !!pv && w.has(pid!, 'solid');
+          /*crowd*/RIDE_GEN[n] = rideGen; RIDE_NAME[n] = rode; RIDE_ID[n] = pid; RIDE_VEL[n] = pv; RIDE_LIFTS[n] = lifts ? 1 : 0;/*/crowd*/
+        }
+      }
+      // On a solid that spins it goes round with it.
+      if (shaped && spun !== undefined) round.carry!(spun, id, cur, size, d);
+      if (pv) {
+        d[0] += part(pv.x);
+        d[2] += part(pv.z);
+        const py = lifts ? part(pv.y) : 0;
+        if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
+      }
+    }
+    // What a moving solid came into this tick goes ahead of it. Where there is no room for that
+    // (it is caught against something solid), the solid is stopped by it instead: it goes back to
+    // where the two touch, and as a mover that is stopped it loses its speed that way, or turns
+    // round if it paces along it. The index is then told where it now is (`reindex`).
+    // (`pushed` in round.ts does the same for a solid that is not a plain box.)
+    // With many, only those the index finds over it are looked at, in the same order; once one has
+    // put it elsewhere, the index is asked again from there, for those after that one.
+    if (DRIFTS.length) pushedAside(w, index, id, cur, size);
+    if (slid) round.pushed!(id, cur, size, SLID, slid, body?.ride, k);
+    let grounded = 0, ride = -1;
+    for (let a = 0; a < 3; a++) {
+      if (d[a] === 0) continue;
+      let under = -1;
+      // Not past the world's edge (`edge`, which takes the speed below, once it is known where the body stops).
+      const from = cur[a], go = from + d[a], free = go >= EDGE ? EDGE : go <= -EDGE ? -EDGE : go | 0;
+      let to = free;
+      swept(cur, size, a, to, LO, HI);
+      const hits = blockers(w, id, index, maps, LO, HI, MOVE_HITS);
+      // Crates in the way. With gravity on y, y is up/down and crates are not pushed along it;
+      // without gravity (top-down) y is a ground axis like x. Only the nearest crate is shoved.
+      let crates: Block[] | undefined;
+      for (let i = 0; i < hits.length; i++) {
+        const r = hits[i];
+        if (!(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
+        else to = halt(id, to, d[a], cur, size, a, r);
+      }
+      // Put back out of what came into it (a lift under its feet): only as far as there is room
+      // behind it. Under a roof it stays (a lift that came into it this tick was stopped for it
+      // above, where solids push; one it was already inside goes on through it).
+      if ((to - from) * d[a] < 0) to = reach(id, cur, size, a, to, -d[a]);
+      if (crates) {
+        let near = crates[0];
+        for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (d[a] > 0 ? r[a] < near[a] : r[a] > near[a]) near = r;
+        // `to` is where the mover would end up without crates; anything past where it touches the nearest is the shove.
+        const contact = halt(id, to, d[a], cur, size, a, near);
+        if (contact !== to) to = contact + shove(w, near, a, to - contact);
+        for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (r !== near) to = halt(id, to, d[a], cur, size, a, r);
+      }
+      // Rigid bodies stand in the way too. They are turned boxes and balls that only the
+      // backend knows exactly, so it is asked how far this box can go before touching one.
+      if (w.physics && to !== from) {
+        const hit = physicsSweep(w, cur, size, a, to - from, d[a]);
+        if (hit) { to = from + hit.go; under = hit.id; }
+      }
+      // A body that stood on the ground and has `step` walks up a ledge no higher than that.
+      if (to !== free && a !== 1 && !crates && under < 0 && body && body.step && body.grounded && w.gy > 0 && climb(w, id, cur, size, a, d[a], to, body.step)) to = cur[a];
+      if (to !== free) {
+        // What stops it takes its speed that way; all of it, unless it bounces. Something round
+        // that does keeps the speed it has along what it met, so with nothing kept it rolls off.
+        const bn: Vals | undefined = bounces && bounces.get(id), keep = bn ? bn.keep : 0, was = along(v, a);
+        const rest = a ? (a === 1 ? rest1 : rest2) : rest0;
+        // What paces to and fro turns round where something solid lets it get no further at all.
+        if (to === from && !crates && under < 0 && of[6][n]?.axis === P[a]) setAlong(v, a, -was);
+        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest, cur, size, to))) setAlong(v, a, keep && Math.abs(was) > rest ? -mul(was, keep) : 0);
+        if (a === 1 && d[a] > 0) {
+          grounded = 1;
+          // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
+          ride = onto(id, cur, size, free, to, hits);
+          if (under >= 0 && (ride < 0 || under < ride)) ride = under;
+        }
+        if (shaped) to = round.slide!(id, cur, size, a, to, free);
+      }
+      cur[a] = to;
+    }
+    // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
+    if (body && body.step && body.grounded && !grounded && w.gy > 0 && d[1] >= 0) {
+      const far = (cur[1] + body.step) | 0, down = reach(id, cur, size, 1, far, 1);
+      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list); cur[1] = down; grounded = 1; v.y = 0; }
+    }
+    // Friction takes so much of its speed a second: from a body under gravity only on the ground.
+    const fr: Vals | undefined = of[5][n];
+    if (fr && (grounded || !body || !(w.gx | w.gy | w.gz))) {
+      const x = v.x, y = v.y, z = v.z, l = isqrt(x * x + y * y + z * z), m = Math.max(0, l - part(fr.k));
+      if (l) for (let a = 0; a < 3; a++) v[P[a]] = ((v[P[a]] * m) / l) | 0;
+    }
+    for (let a = 0; a < 3; a++) cur[a] = edge(cur[a], v, P[a]);
+    p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
+    if (held) { p.x -= held[0]; p.y -= held[1]; p.z -= held[2]; }
+    if (body) {
+      body.grounded = grounded;
+      body.ride = ride >= 0 ? w.names[ride]! : '';
+    }
+  }
+
 }
 
 /** Advance one fixed tick. System order is fixed: input, ctrl, pace, scripts (pre), gravity, move, physics, turn, triggers, scripts (post). */
@@ -858,7 +1152,7 @@ export function step(w: World, script?: InputScript): void {
     if (x) w.get(id, 'anim')!.face = x > 0 ? 1 : -1;
   }
 
-  partK = k; partHz = w.hz;
+  setPart(k, w.hz);
   const gx = part(w.gx), gy = part(w.gy), gz = part(w.gz);
   for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
     // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
@@ -878,14 +1172,30 @@ export function step(w: World, script?: InputScript): void {
   // leaves it: what it carries, or comes up under, is not left inside it.
   let slid = 0;
   trim(DRIFTS, 0);
+  driftDy = 0;
   for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
     const p: Vals = w.get(id, 'pos')!, v: Vals = w.get(id, 'vel')!, b: Vals | undefined = w.get(id, 'box');
-    for (let a = 0; a < 3; a++) p[P[a]] = edge(p[P[a]] + part(v[P[a]]), v, P[a]);
-    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) DRIFTS.push(p, b, v, w.get(id, 'pace')!);
-    else if (b) SLID[slid++] = id;
+    // By name, not p[P[a]]: a key read from a list made this loop five times slower (bench/CROWD.md).
+    p.x = edge(p.x + part(v.x), v, 'x'); p.y = edge(p.y + part(v.y), v, 'y'); p.z = edge(p.z + part(v.z), v, 'z');
+    if (b && !w.has(id, 'poly') && !w.has(id, 'round')) {
+      DRIFTS.push(p, b, v, w.get(id, 'pace')!);
+      /*crowd*/
+      // Where it is in DRIFTS, found by id (`slotOf`), and the most any of them goes along y.
+      if (id >= SLOT.length) { const more = new Int32Array(Math.max(2 * SLOT.length, id + 1)); more.set(SLOT); SLOT = more; }
+      SLOT[id] = DRIFTS.length - 4;
+      const dy = Math.abs(part(v.y));
+      if (dy > driftDy) driftDy = dy;
+      /*/crowd*/
+    } else if (b) SLID[slid++] = id;
   }
+  // With many of them, a mover asks the index which are near instead of looking at every one; only
+  // when DRIFTS holds every solid that moves and nothing else is in the index in another shape.
+  /*crowd*/nearDrifts = DRIFTS.length > 4 * NEAR_FROM && DRIFTS.length === 4 * find(w, DRIFT).length;/*/crowd*/
+  // `probe.scan`: every mover looks at every one, as before the index was asked; and each tally and `when`
+  // reads every event (`countHeard`). Tests hold the two ways alike.
+  /*play*/if (probe.scan) nearDrifts = false;/*/play*/
   const index = (lastIndex = current(w, SOLID, lastIndex));
   const maps = find(w, MAPS);
   now.w = w; now.index = index; now.maps = maps;
@@ -894,152 +1204,7 @@ export function step(w: World, script?: InputScript): void {
   // A solid that spins where it stands sweeps aside what it turns into, as one that moves pushes.
   if (shaped) slid = round.spun!(w, SLID, slid);
   /*play*/probe.n.solids += index.ids.length; probe.at?.('index');/*/play*/
-  const bounces = w.comps.get('bounce');
-  let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
-  for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
-    const id = ids[n];
-    // A rigid body is moved by the physics backend, below.
-    if (w.physics && w.has(id, 'rigid')) continue;
-    const of = MOVERS.cols, p: Vals = of[0][n]!, v: Vals = of[1][n]!, b: Vals | undefined = of[2][n];
-    if (of[3][n]) continue;
-    const cur = CUR, d = D;
-    cur[0] = p.x; cur[1] = p.y; cur[2] = p.z;
-    d[0] = part(v.x); d[1] = part(v.y); d[2] = part(v.z);
-    if (!b) {
-      for (let a = 0; a < 3; a++) p[P[a]] = edge(cur[a] + d[a], v, P[a]);
-      continue;
-    }
-    // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
-    const size = SIZE;
-    size[0] = b.w; size[1] = b.h; size[2] = b.d;
-    // One that stands turned (`poly turned`) goes as the box that holds it so: that is what is swept,
-    // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
-    const held = of[7][n] ? boxOf(w, id, HELD, true) : undefined;
-    if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
-    const body: Vals | undefined = of[4][n];
-    // Standing on something that moves: go along with it. Sideways that is added to its own
-    // move; up or down it is taken there first (what the backend moves is not: that has yet to go),
-    // so it stands on the thing every tick of the way and can walk and jump there.
-    // One that begins right on top of a solid that sinks has not landed on it yet, so nothing
-    // says it rides: it is taken to ride it from this tick, not left in the air to fall after it.
-    // By index: an iterator for each body in the air every tick is garbage wherever V8 does not take it away.
-    if (body && !body.ride && !body.grounded && w.gy > 0) for (let k = 0, drift = DRIFT.out; k < drift.length; k++) {
-      const s = drift[k], q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
-      if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) body.ride = w.names[s]!;
-    }
-    if (body?.ride) {
-      // Many stand on the same thing: it is looked up once.
-      if (body.ride !== rode) {
-        rode = body.ride;
-        const pid = spun = w.ids.get(rode);
-        pv = pid === undefined ? undefined : w.get(pid, 'vel');
-        lifts = !!pv && w.has(pid!, 'solid');
-      }
-      // On a solid that spins it goes round with it.
-      if (shaped && spun !== undefined) round.carry!(spun, id, cur, size, d);
-      if (pv) {
-        d[0] += part(pv.x);
-        d[2] += part(pv.z);
-        const py = lifts ? part(pv.y) : 0;
-        if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
-      }
-    }
-    // What a moving solid came into this tick goes ahead of it. Where there is no room for that
-    // (it is caught against something solid), the solid is stopped by it instead: it goes back to
-    // where the two touch, and as a mover that is stopped it loses its speed that way, or turns
-    // round if it paces along it. The index is then told where it now is (`reindex`).
-    // (`pushed` in round.ts does the same for a solid that is not a plain box.)
-    for (let m = 0; m < DRIFTS.length; m += 4) {
-      const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
-      axes: for (let a = 0; a < 3; a++) {
-        // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
-        const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
-        if (push * by <= 0 || (push - by) * by > 0) continue;
-        for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
-        const want = cur[a] + push;
-        if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
-        sp[P[a]] = from + cur[a] - want;
-        sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
-        reindex(w);
-      }
-    }
-    if (slid) round.pushed!(id, cur, size, SLID, slid, body?.ride, k);
-    let grounded = 0, ride = -1;
-    for (let a = 0; a < 3; a++) {
-      if (d[a] === 0) continue;
-      let under = -1;
-      // Not past the world's edge (`edge`, which takes the speed below, once it is known where the body stops).
-      const from = cur[a], go = from + d[a], free = go >= EDGE ? EDGE : go <= -EDGE ? -EDGE : go | 0;
-      let to = free;
-      swept(cur, size, a, to, LO, HI);
-      const hits = blockers(w, id, index, maps, LO, HI, MOVE_HITS);
-      // Crates in the way. With gravity on y, y is up/down and crates are not pushed along it;
-      // without gravity (top-down) y is a ground axis like x. Only the nearest crate is shoved.
-      let crates: Block[] | undefined;
-      for (let i = 0; i < hits.length; i++) {
-        const r = hits[i];
-        if (!(a === 1 && w.gy !== 0) && r[6] >= 0 && w.has(r[6], 'push')) (crates ??= []).push(r);
-        else to = halt(id, to, d[a], cur, size, a, r);
-      }
-      // Put back out of what came into it (a lift under its feet): only as far as there is room
-      // behind it. Under a roof it stays (a lift that came into it this tick was stopped for it
-      // above, where solids push; one it was already inside goes on through it).
-      if ((to - from) * d[a] < 0) to = reach(id, cur, size, a, to, -d[a]);
-      if (crates) {
-        let near = crates[0];
-        for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (d[a] > 0 ? r[a] < near[a] : r[a] > near[a]) near = r;
-        // `to` is where the mover would end up without crates; anything past where it touches the nearest is the shove.
-        const contact = halt(id, to, d[a], cur, size, a, near);
-        if (contact !== to) to = contact + shove(w, near, a, to - contact);
-        for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (r !== near) to = halt(id, to, d[a], cur, size, a, r);
-      }
-      // Rigid bodies stand in the way too. They are turned boxes and balls that only the
-      // backend knows exactly, so it is asked how far this box can go before touching one.
-      if (w.physics && to !== from) {
-        const hit = physicsSweep(w, cur, size, a, to - from, d[a]);
-        if (hit) { to = from + hit.go; under = hit.id; }
-      }
-      // A body that stood on the ground and has `step` walks up a ledge no higher than that.
-      if (to !== free && a !== 1 && !crates && under < 0 && body && body.step && body.grounded && w.gy > 0 && climb(w, id, cur, size, a, d[a], to, body.step)) to = cur[a];
-      if (to !== free) {
-        // What stops it takes its speed that way; all of it, unless it bounces. Something round
-        // that does keeps the speed it has along what it met, so with nothing kept it rolls off.
-        const bn: Vals | undefined = bounces && bounces.get(id), keep = bn ? bn.keep : 0, was = v[P[a]];
-        // Slower than gravity makes it in two ticks, it has come to rest.
-        const rest = (2 * Math.abs(a ? (a === 1 ? w.gy : w.gz) : w.gx)) / w.hz;
-        // What paces to and fro turns round where something solid lets it get no further at all.
-        if (to === from && !crates && under < 0 && of[6][n]?.axis === P[a]) v[P[a]] = -was;
-        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest, cur, size, to))) v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
-        if (a === 1 && d[a] > 0) {
-          grounded = 1;
-          // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
-          ride = onto(id, cur, size, free, to, hits);
-          if (under >= 0 && (ride < 0 || under < ride)) ride = under;
-        }
-        if (shaped) to = round.slide!(id, cur, size, a, to, free);
-      }
-      cur[a] = to;
-    }
-    // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
-    if (body && body.step && body.grounded && !grounded && w.gy > 0 && d[1] >= 0) {
-      const far = (cur[1] + body.step) | 0, down = reach(id, cur, size, 1, far, 1);
-      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list); cur[1] = down; grounded = 1; v.y = 0; }
-    }
-    // Friction takes so much of its speed a second: from a body under gravity only on the ground.
-    const fr: Vals | undefined = of[5][n];
-    if (fr && (grounded || !body || !(w.gx | w.gy | w.gz))) {
-      const x = v.x, y = v.y, z = v.z, l = isqrt(x * x + y * y + z * z), m = Math.max(0, l - part(fr.k));
-      if (l) for (let a = 0; a < 3; a++) v[P[a]] = ((v[P[a]] * m) / l) | 0;
-    }
-    for (let a = 0; a < 3; a++) cur[a] = edge(cur[a], v, P[a]);
-    p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
-    if (held) { p.x -= held[0]; p.y -= held[1]; p.z -= held[2]; }
-    if (body) {
-      body.grounded = grounded;
-      body.ride = ride >= 0 ? w.names[ride]! : '';
-    }
-  }
-
+  moveAll(w, index, maps, slid, k);
   // A rigid body that ran into a mover moves it aside: along one axis, as far as nothing solid is in the way.
   /*play*/probe.at?.('move');/*/play*/
   if (w.physics) physicsStep(w, nudge);
@@ -1094,11 +1259,23 @@ export function step(w: World, script?: InputScript): void {
   // until nothing new was said (a rule that keeps answering itself is cut off).
   for (let from = heard, round = 0; from < w.events.length && round < 16; round++) {
     const end = w.events.length;
+    const counted = countHeard(w, from, end);
     for (let n = 0, ids = find(w, TALLY); n < ids.length; n++) {
       const id = ids[n];
       const t: Vals = w.get(id, 'tally')!;
-      for (let i = from; i < end; i++) {
-        if (w.events[i].name !== t.event) continue;
+      // Each of its events counts the same, whichever it is: so many of them is all a tally needs.
+      let times = 0;
+      if (counted) times = HEARD.get(t.event) ?? 0;
+      else for (let i = from; i < end; i++) if (w.events[i].name === t.event) times++;
+      /*crowd*/if (times > 1 && t.by && whole(t.n, t.by, t.hit, times)) {
+        // In whole numbers, `times` steps of `by` are one step of times*by, and they pass hit at most
+        // once: then fires if hit is on one of them. (Not so for fractions, which add up step by step.)
+        const k = (t.hit - t.n) / t.by;
+        t.n = t.n + times * t.by;
+        if (t.then && k >= 1 && k <= times && Number.isInteger(k)) w.events.push({ tick: w.tick, name: t.then, a: w.names[id]!, b: '' });
+        times = 0;
+      }/*/crowd*/
+      for (; times > 0; times--) {
         t.n = t.n + t.by;
         if (t.then && t.n === t.hit) w.events.push({ tick: w.tick, name: t.then, a: w.names[id]!, b: '' });
       }
