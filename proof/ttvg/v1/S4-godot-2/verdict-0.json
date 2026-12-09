@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-002500.png: empty board, lines, Generation 0, Alive 0, Speed 5/s and no errors, but only about 26.5 of the 30 rows fit in the 960x540 view and the button panel is cut off (labels read 'Pla', 'Ste', and Block is half off the bottom)."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 2 shots 000900-002900: the pointer moved to (100,100), (15,15) and (805,535), yet the panel always reads 'Cell 23,13'. The Play button does highlight under the pointer (shot-002900). Row 29 isn't even visible on screen."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-003400.png shows one live cell and Alive 1; shot-003900.png shows it dead again and Alive 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 3 shot-001000.png: a fine drag made 10 contiguous cells alive (Alive 10); shot-001600.png: the drag back starting on a live cell cleared them (Alive 0)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 3 shot-002200.png: Blinker button marked; shot-002700.png: 3 horizontal cells starting at the clicked cell, mark gone; shot-003200.png: the second click added one cell only (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 3 shot-004200.png: the line turned vertical, Generation 1; shot-004700.png: horizontal again, Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-006200.png: Block stamped, 4 cells; shot-009000.png after Play: Generation 1, 'Stable' shown and the button back to Play."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 shots 010000-014500: a glider stamped near the bottom right at 30/s moves diagonally, leaves by the right edge and comes back in on the left (shot-011500); Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shot-011000.png: the button reads 'Pau(se)'; Step clicked at 12000 had no effect (generations kept rising 30/s, 50 at 12500, 110 at 14500); after the Pause click, Generation stays 126 at 15500 and 21900."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 4: Slower gave 2 then 1 and stayed 1 (shots 000600-002400); Faster gave 2, 5, 10, 30 and stayed 30 (shot-012500). Measured rates: 1/s (gen 2->4 in 2 s), 2/s (4->8 in 2 s), 10/s (16->26 in 1 s), 30/s (39->69 in 1 s)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 shot-014500.png (Random button) and play 5 shot-000600.png (fresh start, R) both show Alive 372 and the same picture."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4 shots 016100-018200: 3 flips, Clear empties the board, Undo brings back the 3 cells, then 2, 1, 0 one by one."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 4 shot-019200.png: Glider marked; shot-019600.png: mark gone after Escape; shot-020100.png: the board click flipped one cell (Alive 372->373), no glider."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Play 5: R, C, Z (shots 002500-004100), N (shots 005500/005900: Generation 1, 2) and Space (shot-008900: Stable) all match. The play tool rejects minus/plus keys, so those couldn't be tested."
+    }
+  },
+  "plays": 5
+}
