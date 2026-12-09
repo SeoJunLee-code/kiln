@@ -191,20 +191,25 @@ const DU = [1, 0, -1, 0, 1, -1, -1, 1], DV = [0, 1, 0, -1, 1, 1, -1, -1];
  * no such neighbour the search goes back to others: -2, and the search is run.
  */
 function dive(open: (cu: number, cv: number) => boolean, cu: number, cv: number): number {
-  let cost = 0, first = -1;
+  let first = -1;
+  // Of the eight ways, a step stays in the level only where the estimate left falls by what it costs: the
+  // diagonal towards the cell sought, when that is off both axes (by 14), and the straight step along the
+  // axis it is further off on, when it is further off on one (by 10). That diagonal leaves less, so it goes
+  // first; each is one way, so there is no tie. (Asking which cells are open in another order says the same.)
   for (let looked = 0; ; looked++) {
-    const h = left(cu, cv);
-    if (h === 0 || looked === LIMIT - 1) return first;
-    let best = -1, low = 0;
-    for (let i = 0; i < 8; i++) {
-      const nu = cu + DU[i], nv = cv + DV[i], c = i < 4 ? 10 : 14, hn = left(nu, nv);
-      if (cost + c + hn !== h0 || (best >= 0 && hn >= low)) continue;
-      if (!open(nu, nv) || (i >= 4 && (!open(nu, cv) || !open(cu, nv)))) continue;
-      best = i; low = hn;
+    const du = tu - cu, dv = tv - cv;
+    if ((du === 0 && dv === 0) || looked === LIMIT - 1) return first;
+    const su = du > 0 ? 1 : du < 0 ? -1 : 0, sv = dv > 0 ? 1 : dv < 0 ? -1 : 0;
+    let best = -1;
+    if (su && sv && open(cu + su, cv + sv) && open(cu + su, cv) && open(cu, cv + sv)) best = su > 0 ? (sv > 0 ? 4 : 7) : sv > 0 ? 5 : 6;
+    else {
+      const au = su * du, av = sv * dv;
+      if (au > av) { if (open(cu + su, cv)) best = su > 0 ? 0 : 2; }
+      else if (av > au && open(cu, cv + sv)) best = sv > 0 ? 1 : 3;
     }
     if (best < 0) return -2;
     if (first < 0) first = best;
-    cost += best < 4 ? 10 : 14; cu += DU[best]; cv += DV[best];
+    cu += DU[best]; cv += DV[best];
   }
 }
 
@@ -213,10 +218,24 @@ function dive(open: (cu: number, cv: number) => boolean, cu: number, cv: number)
  * the closest cell to it that can be reached; null when no step gets any closer.
  */
 export function firstStep(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number[] | null {
-  tu = to[0]; tv = to[1]; nodes = 0; heap = 0; level = 0; last = 0;
+  tu = to[0]; tv = to[1];
   h0 = left(from[0], from[1]);
-  const straight = dive(open, from[0], from[1]);
-  if (straight !== -2) return straight >= 0 ? [from[0] + DU[straight], from[1] + DV[straight]] : null;
+  let way = dive(open, from[0], from[1]);
+  // Most searches end in their first level: that goes first by itself, and all of it only where that runs out.
+  if (way === -2) way = seek(open, from, true);
+  if (way === -2) way = seek(open, from, false);
+  return way >= 0 ? [from[0] + DU[way], from[1] + DV[way]] : null;
+}
+
+/**
+ * The search (A*): which way the first step goes (as `dive`), -1 for none. `first`: only the cells of the first
+ * level are found, and -2 when it runs out before the cell sought or the limit. Until then the search takes those
+ * cells as all of it does: the ones it finds of later levels wait and are not taken before, they do not change the
+ * cost a cell of the first level is found at, and they come in between those in the order found but do not change
+ * which of two of them came first.
+ */
+function seek(open: (cu: number, cv: number) => boolean, from: number[], first: boolean): number {
+  nodes = 0; heap = 0; level = 0; last = 0;
   if (++search > 1e9) { LEVEL_AT.fill(0); search = 1; }
   let looked = 0;
   BEST.clear();
@@ -226,7 +245,8 @@ export function firstStep(open: (cu: number, cv: number) => boolean, from: numbe
   let closest = 0, near = h0;
   for (;;) {
     const at = pop();
-    if (at < 0 || looked >= LIMIT) break;
+    if (at < 0) { if (first) return -2; break; }
+    if (looked >= LIMIT) break;
     const cu = NODE_U[at], cv = NODE_V[at];
     // A cell and its eight neighbours, two cells beside each diagonal: no more than 25 new ones.
     BEST.reserve(25);
@@ -238,19 +258,19 @@ export function firstStep(open: (cu: number, cv: number) => boolean, from: numbe
     const h = left(cu, cv);
     if (h < near) { near = h; closest = at; }
     if (h === 0) break;
-    const first = NODE_FIRST[at], cost0 = 2 * level + h0 - h;
+    const way = NODE_FIRST[at], cost0 = 2 * level + h0 - h;
     for (let i = 0; i < 8; i++) {
-      const nu = cu + DU[i], nv = cv + DV[i], s = BEST.find(key(nu, nv), UNSEEN);
-      const cost = cost0 + (i < 4 ? 10 : 14), was = data[s + 2];
+      const nu = cu + DU[i], nv = cv + DV[i], c = i < 4 ? 10 : 14;
+      if (first && c + left(nu, nv) !== h) continue;
+      const s = BEST.find(key(nu, nv), UNSEEN), cost = cost0 + c, was = data[s + 2];
       if (was === DONE || cost >= was) continue;
       // A diagonal step needs both cells beside it: corners are not cut.
       if (!clear(data, s, open, nu, nv) || (i >= 4 && (!clear(data, BEST.find(key(nu, cv), UNSEEN), open, nu, cv) || !clear(data, BEST.find(key(cu, nv), UNSEEN), open, cu, nv)))) continue;
       data[s + 2] = cost;
-      push(nu, nv, cost, first < 0 ? i : first);
+      push(nu, nv, cost, way < 0 ? i : way);
     }
   }
-  const way = NODE_FIRST[closest];
-  return way >= 0 ? [from[0] + DU[way], from[1] + DV[way]] : null;
+  return NODE_FIRST[closest];
 }
 
 const cellOf = (x: number, size: number): number => Math.floor(x / size);
