@@ -81,7 +81,17 @@ Whether the research track grows back into an Ultra edition is the owner's decis
 ## Not planned
 
 - Ultra and what only Unreal has: GPU-driven LOD, dynamic global illumination, world streaming ("Left with Ultra" in the scoreboard). The research track above measures some of these techniques without shipping them.
-- Consoles and an asset store: they need contracts and other people's work, not code.
+- Consoles and an asset store in the open engine: they need contracts and other people's work, not code. Console ports are a candidate paid service under "Sustainability" above.
+
+## Sustainability (added 2026-12-09)
+
+Kiln stays dual-licensed under MIT or Apache-2.0. GPL was considered and rejected: `build` puts the engine inside the game's files, so a GPL engine would make every game GPL. There is no contributor license agreement; the core is MIT/Apache, so a contribution can already be used in commercial products as it is.
+
+The promise: the engine, both editions, the AI tools (`check`, `solve`, `look`, `guide`, the MCP server) and determinism stay under MIT/Apache. Nothing in them moves behind a payment.
+
+The plan is sponsorship and support contracts with an open core, after the Godot model: a non-profit foundation or fund takes donations for development, and a separate company sells commercial services (as the Godot Foundation and W4 Games do). Candidates for paid services, none of them built yet: hosted builds and agent runs, judging and dashboards for teams, console ports, and support contracts.
+
+The sponsorship links will be added once the owner has opened a GitHub Sponsors or Open Collective account. Until then there is no `.github/FUNDING.yml`, so there is no sponsor button that leads nowhere.
 
 ## Engineering Challenges
 
