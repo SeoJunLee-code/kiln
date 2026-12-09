@@ -74,6 +74,9 @@ const HELP = `kiln <command> [scene] [options]
   relay                  pass the inputs of a network game between its players (--port N, default 8787;
                          --host 0.0.0.0 to be reached from other machines). play has one built in
   new DIR                start a game: starter scene, agent instructions, MCP config
+  import SRC --out DIR   a project of another engine (Godot 4) as a Kiln game: scenes, images, a stub
+                         per script, IMPORT.md (what moved, what is close, what did not); checks it
+                         (--px N: source units per cell; --from godot; --json)
   build SCENE --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
                          --panel keeps the developer's side panel, which ?panel also shows), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
@@ -122,6 +125,20 @@ if (cmd === 'mcp') {
   const { newGame } = await import('./new.ts');
   try {
     console.log(`ok created ${rest[0]}: ${newGame(rest[0]).join(' ')}`);
+  } catch (e) {
+    console.log(`E K004 ${(e as Error).message}`);
+    process.exitCode = 2;
+  }
+} else if (cmd === 'import' && rest[0] && !rest[0].startsWith('--')) {
+  const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
+  const out = flag('--out'), px = flag('--px');
+  if (!out) { console.log('E K002 import needs --out DIR'); process.exit(2); }
+  if (px !== undefined && !(Number(px) > 0)) { console.log(`E K002 --px needs a number above 0, not '${px}'`); process.exit(2); }
+  const { importProject, importText } = await import('./import/index.ts');
+  try {
+    const r = await importProject(rest[0], out, { px: px ? Number(px) : undefined, from: flag('--from') });
+    console.log(importText(r, out, rest.includes('--json')));
+    if (r.check.code !== 0) process.exitCode = 1;
   } catch (e) {
     console.log(`E K004 ${(e as Error).message}`);
     process.exitCode = 2;

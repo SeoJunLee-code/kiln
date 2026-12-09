@@ -1,0 +1,3 @@
+specs/*.md text eol=lf
+checks/*.md text eol=lf
+SEAL.sha256 text eol=lf

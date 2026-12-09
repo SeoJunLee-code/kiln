@@ -80,7 +80,7 @@ interface Ask {
   ct: (Table | undefined)[]; cv: number[];
   /** `changes.n` when this answer was last found to hold: while no table anywhere has changed since, it holds without a look. */
   stamp: number;
-  /** The counts of changes of the tables of `also`, as of its columns, and the tables themselves (`cols` are views of their rows). */
+  /** The counts of changes of the tables of `also`, as of its columns, and the tables themselves. */
   av: number[]; at: (Table | undefined)[];
 }
 /*play*/
@@ -175,9 +175,9 @@ export function find(w: World, q: Ask): number[] {
   if (same(w, q)) {
     for (let i = 0; i < q.comps.length; i++) q.ct[i] = w.comps.get(q.comps[i]);
     if (q.tabs) for (let i = 0; i < q.tabs.length; i++) q.t[i] = w.comps.get(q.tabs[i]);
-    // `cols` are views of rows of the tables they were read from: other tables (another world's, or the
-    // ones restore puts into this world, which count the same changes) need them read again.
-    if (q.also && (q.world !== w || q.also.some((c, i) => w.comps.get(c) !== q.at[i]))) return again(w, q);
+    // `cols` holds the very components of the tables it was read from: those of another table (another world's,
+    // or this world's before `net.ts` restore gave it copies with the same counts) are read again.
+    if (q.also && (q.world !== w || !sameAlso(w, q))) return again(w, q);
     q.world = w; q.stamp = changes.n; q.version = w.version;
     return out;
   }
@@ -214,8 +214,7 @@ function again(w: World, q: Ask): number[] {
     const m = w.comps.get(q.also[i]), col = q.cols[i] ??= [];
     for (let n = 0; n < out.length; n++) col[n] = m && m.get(out[n]);
     trim(col, out.length);
-    q.av[i] = m ? m.version : -1;
-    q.at[i] = m;
+    q.av[i] = m ? m.version : -1; q.at[i] = m;
   }
   if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
     const t = w.comps.get(q.tabs[i]);
@@ -225,6 +224,12 @@ function again(w: World, q: Ask): number[] {
     q.t[i] = t; q.tv[i] = t ? t.version : -1;
   }
   return out;
+}
+
+/** The tables `also` was read from are the world's own (not only tables with the same counts). */
+function sameAlso(w: World, q: Ask): boolean {
+  for (let i = 0; i < q.also!.length; i++) if (w.comps.get(q.also![i]) !== q.at[i]) return false;
+  return true;
 }
 
 /** The tables an answer's rows were read from are the world's, as they were. */
