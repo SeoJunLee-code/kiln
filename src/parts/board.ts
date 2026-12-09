@@ -5,7 +5,7 @@
 //
 //   board cells: 40 30; alive #f2c94c; dead #1d2433; lines #3a4252; wrap; rule B3/S23; undo 20
 //       a board named cells, 40 columns by 30 rows of one unit, at pos 0 0 unless `at X Y`.
-//       Each cell is drawn as an image with a thin border of the `lines` colour. `wrap`: the
+//       Cells are painted alive or dead; thin entities of the `lines` colour lie between them. `wrap`: the
 //       edges meet. `rule B3/S23`: born with 3 neighbours, stays with 2 or 3 (Conway's).
 //       `undo N`: how many changes `undo` can take back (20 if not said). `seed N`: where the
 //       random numbers of `fill` begin (1 if not said), so the first fill is the same every time.
@@ -56,17 +56,21 @@ export function parsePattern(spec: string, line: number): string[] {
   return rows.map((r) => r.replace(/#/g, 'o'));
 }
 
-/** The images a board's cells are drawn with: a square of the cell's colour inside a thin border. */
-export function boardImages(b: BoardDef): Record<string, string> {
-  const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20" fill="${b.lines}"/><rect x="1" y="1" width="18" height="18" fill="${fill}"/></svg>\n`;
-  return { [`${b.name}-alive.svg`]: svg(b.alive), [`${b.name}-dead.svg`]: svg(b.dead) };
-}
+/** Files a board needs beside the scene: none (its cells are painted colours, its lines entities). */
+export function boardImages(_b: BoardDef): Record<string, string> { return {}; }
 
-/** The board's entity in the scene: a tiles map of dead cells, the images, its numbers. */
+/**
+ * The board's entity in the scene: a tiles map of dead cells painted in their colours, and the
+ * lines between cells as thin entities over it (one per column and row edge), so a picture and a
+ * list of what is drawn both show them.
+ */
 export function boardScene(b: BoardDef): string {
-  const row = '.'.repeat(b.w);
-  return [`entity ${b.name}`, `  pos ${b.x} ${b.y}`, `  tiles solid= paint=o:${b.name}-alive.svg,.:${b.name}-dead.svg`, ...Array.from({ length: b.h }, () => `    ${row}`),
-    `  board w=${b.w} h=${b.h} rule=${b.born.join('')}/${b.stay.join('')} wrap=${b.wrap ? 1 : 0} keep=${b.undo} rng=${b.seed}`, ''].join('\n');
+  const row = '.'.repeat(b.w), t = 0.06, out = [`entity ${b.name}`, `  pos ${b.x} ${b.y}`, `  tiles solid= paint=o:${b.alive},.:${b.dead}`, ...Array.from({ length: b.h }, () => `    ${row}`),
+    `  board w=${b.w} h=${b.h} rule=${b.born.join('')}/${b.stay.join('')} wrap=${b.wrap ? 1 : 0} keep=${b.undo} rng=${b.seed}`, ''];
+  out.push(`prefab ${b.name}_line`, `  sprite color=${b.lines}`, '');
+  for (let x = 0; x <= b.w; x++) out.push(`entity ${b.name}_col${x}`, `  like ${b.name}_line`, `  pos ${+(b.x + x - t / 2).toFixed(3)} ${b.y}`, `  box ${t} ${b.h}`);
+  for (let y = 0; y <= b.h; y++) out.push(`entity ${b.name}_row${y}`, `  like ${b.name}_line`, `  pos ${b.x} ${+(b.y + y - t / 2).toFixed(3)}`, `  box ${b.w} ${t}`);
+  return out.join('\n') + '\n';
 }
 
 /** The component and helpers the script needs for boards (once, whatever the number of boards). */
