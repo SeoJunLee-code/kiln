@@ -753,7 +753,7 @@ export interface ProveResult { game: string; checks: string; ms: number; view: V
  * about what a person sees). Comments are not read.
  */
 export function reachesPast(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}(),])\/\/.*$/gm, '$1');
   const out: string[] = [];
   for (const m of code.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)) if (!/(^|\/)src\/prove\.ts$/.test(m[1])) out.push(`imports ${m[1]}`);
   const bad: [RegExp, string][] = [[/\.world\b/, 'the world'], [/\bimport\s*\(/, 'a dynamic import'], [/\brequire\s*\(/, 'require'], [/\bprocess\b/, 'process'], [/\bglobalThis\b/, 'globalThis'], [/\.game\b/, 'the game folder'], [/\beval\s*\(|\bFunction\s*\(/, 'eval'], [/\.(segments|acts)\b/, 'the evidence'], [/\braw\.(solids|camera)\b/, 'the 3D boxes behind the screen']];
