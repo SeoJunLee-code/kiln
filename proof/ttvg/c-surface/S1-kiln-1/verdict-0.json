@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png shows 'Thrust Runner', 'Best 0 m' and 'Press Enter'; the play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500–006000 show bars and coins moving right to left, the player falling to the floor and resting there unharmed, distance counting 3→9→15→22→32 m, and Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 run 3 (shots 015300–016200) has Space held: the player rises by bigger steps each shot (y 272→220→90) and stops at the ceiling unharmed at 7 m. After release, shots 016800 and 017600 show it falling back to the floor."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "Floor, ceiling and floating bars are seen (play 1 shots 003500, 006000), and so are coins. No moving obstacle appeared in any run, and no run got past 33 m."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 3 shot-021400.png shows a coin right next to the player at Coins 0. In shot-021600.png that coin is gone and the counter reads Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-019900.png: after touching a floor bar the scene is frozen, and the panel shows 'Run over', 'Distance 32 m Coins 0', 'Best 32 m' and 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3: after Enter the new run starts at 0 m and Coins 0 (shot 014000 at low distance). It hits a ceiling bar at 18 m, and shot-017500.png shows 'Distance 18 m', 'Best 32 m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shots 007500 and 014800: two runs with no input both end at 32 m against the same floor bar, with identical scenes."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 003200 and 007900 are identical with 'Paused' showing and the distance fixed at 15 m for 4.7 s. After P, shot 008300 shows it moving on from 17 m, and the run ends at 32 m as usual (shot 012000)."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Over 5 plays (13 runs, 4 of them survival attempts), no run passed 33 m (play 5 shot-020900.png ends at 32 m), so I never saw the 500 m and 1000 m colour changes or the speed increase."
+    },
+    "11": {
+      "v": "unsure",
+      "why": "No moving obstacle was ever seen in the first 33 m, so I could not touch one."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "In more than five runs, every bar seen left a gap of about 190 px or more, far above twice the player's height (~38 px). But no run got past 33 m, so only the first few obstacles were checked."
+    }
+  },
+  "plays": 5
+}

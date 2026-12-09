@@ -23,7 +23,7 @@ const CHECK = 30;
 /** A world as rollback keeps it: `restore` puts it back exactly. kiln synctest tests this pair. */
 export interface Snapshot {
   tick: number; hz: number; seed: number; g: number[]; names: (string | null)[]; ids: Map<string, number>;
-  comps: Map<string, Table>; pressed: Set<string>; overlaps: Set<string>; events: number; link: SavedLink | null;
+  comps: Map<string, Table>; pressed: Set<string>; pointer: { x: number; y: number } | null; overlaps: Set<string>; events: number; link: SavedLink | null;
   /** The scene as the run began (`reset:`): undefined before the first step decides it. */
   origin: string | undefined;
 }
@@ -36,14 +36,14 @@ const copyComps = (from: Map<string, Table>): Map<string, Table> => {
 
 export const save = (w: World): Snapshot => ({
   tick: w.tick, hz: w.hz, seed: w.seed, g: [w.gx, w.gy, w.gz], names: [...w.names], ids: new Map(w.ids), comps: copyComps(w.comps),
-  pressed: new Set(w.pressed), overlaps: new Set(w.overlaps), events: w.events.length, link: saveLink(w), origin: w.origin,
+  pressed: new Set(w.pressed), pointer: w.pointer && { ...w.pointer }, overlaps: new Set(w.overlaps), events: w.events.length, link: saveLink(w), origin: w.origin,
 });
 
 export function restore(w: World, s: Snapshot): void {
   freeLink(w);
   w.tick = s.tick; w.hz = s.hz; w.seed = s.seed; [w.gx, w.gy, w.gz] = s.g;
   w.names = [...s.names]; w.ids = new Map(s.ids); w.comps = copyComps(s.comps); w.version++;
-  w.pressed = new Set(s.pressed); w.overlaps = new Set(s.overlaps);
+  w.pressed = new Set(s.pressed); w.pointer = s.pointer && { ...s.pointer }; w.overlaps = new Set(s.overlaps);
   w.events.length = s.events; w.origin = s.origin;
   restoreLink(w, s.link);
 }

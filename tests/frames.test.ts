@@ -661,13 +661,13 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       pad.axes[2] = -1;
       const swung = pictures(3);
       pad.axes[2] = 0;
-      dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+      document.getElementById('pause').click();
       // Running frames longer than a tick: each runs one. Paused, the orrery has not ticked since
       // it began, so a 16 ms frame that ran no tick (the share piled up before was under 2/3 ms,
       // as real time left it: macOS CI, 1 run in about 25) has nothing that moved, and rightly
       // draws nothing again.
       const going = pictures(5, 17);
-      dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+      document.getElementById('pause').click();
       out['(pictures drawn: 10 paused frames, 3 with the stick, 5 running)'] = [still, swung, going].join(' ');
       out['paused, the loop draws no picture again'] = still;
       out['a stick held draws every frame'] = swung === 3 ? 0 : 1;

@@ -9,6 +9,7 @@ import { sidecars } from './build.ts';
 import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
+import { specMisses } from './spec.ts';
 import { entryOf, gameMap, sceneInfo } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
@@ -388,6 +389,16 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
     item('play-through', played.code === 0, played.code === 0 ? `${path}${/^round /m.test(played.text) ? ' (and round again)' : ''}` : `from ${first}: ${last}`, body(played.text));
   } else item('play-through', checked.code !== 2, scenes.length > 1 ? 'not run: check failed' : `one scene, ${first}`);
 
+  // A written spec beside the game (SPEC.md here, one folder up, or where the command runs): what it names that no file mentions.
+  const specFile = [join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md'), 'SPEC.md'].find((f) => existsSync(f));
+  if (specFile) {
+    const text = (d: string): string => readdirSync(d, { withFileTypes: true }).map((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' ? text(join(d, e.name))
+      : /\.(kiln|ts|js|mjs|input)$/.test(e.name) ? readFileSync(join(d, e.name), 'utf8') : '').join('\n');
+    const misses = specMisses(readFileSync(specFile, 'utf8'), text(dir));
+    item('spec', !misses.length, misses.length ? `${misses.length} thing(s) ${specFile} names that no scene or script mentions` : `every key, shown text and mouse use ${specFile} names is in the game`,
+      [...misses, 'one done may still miss what the spec means: try each such line (a NAME.CASE.input with expects, or look); a comment counts for what the game does another way'].slice(0, 12));
+  }
+
   const open = items.filter((i) => !i.ok);
   const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
@@ -401,6 +412,13 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
   if (cmd === 'guide') {
     if (a.topic === undefined) return { text: guideText(), code: 0 };
+    // Several topics in one call (script,ui,recipes/pong): one answer, not a call each.
+    const many = a.topic.split(/[\s,]+/).filter(Boolean);
+    if (many.length > 1) {
+      const parts = await Promise.all(many.map((t) => command('guide', { ...a, topic: t })));
+      return { text: parts.map((p) => p.text.trimEnd()).join('\n\n') + '\n', code: Math.max(...parts.map((p) => p.code)) };
+    }
+    if (many.length === 1) a = { ...a, topic: many[0] };
     if (a.topic === 'recipes') return { text: recipesText(), code: /^E /.test(recipesText()) ? 2 : 0 };
     if (a.topic.startsWith('recipes/')) {
       const r = recipeText(a.topic.slice(8));

@@ -101,7 +101,7 @@ export function inspect(of: Inspected): () => void {
     }));
     save.disabled = !lines.length;
   };
-  // What is typed here is text, not keys of the game (R restarts, P pauses, the arrows move).
+  // What is typed here is text, not keys of the game (every key is the game's).
   change.onkeyup = (e) => e.stopPropagation();
   change.onkeydown = (e) => {
     e.stopPropagation();

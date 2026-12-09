@@ -7,6 +7,15 @@ import type { Table } from './store.ts';
 import type { Vals, World } from './world.ts';
 
 export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
+/**
+ * Keys a game can ask for by name besides the actions: every letter but a and b (those names are
+ * the actions; the A key walks left, B presses b), digits, and the keys below. The browser player
+ * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`).
+ * Not sent over the network (net games use the actions).
+ */
+export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];
+/** An action, a key name, or the mouse button (`mouse`, held while it is down). */
+export const INPUTS = [...ACTIONS, ...KEY_NAMES, 'mouse'];
 export type InputScript = Map<number, [string, boolean][]>;
 
 /** Input script: one `TICK ACTION down|up` per line. */
@@ -18,13 +27,18 @@ export function parseInput(text: string, file = 'input'): InputScript {
     // An input may carry expect lines of its own (run.ts reads them); they press no keys.
     if (!tok[0] || tok[0] === 'expect') return;
     const err = (msg: string, hint?: string) => diags.push({ code: 'K200', file, line: i + 1, msg, hint });
-    if (tok.length !== 3 || !/^\d+$/.test(tok[0])) return err(`expected 'TICK ACTION down|up' or 'TICK BUTTON tap'`);
+    // Where the pointer is, in world units: `TICK pointer X Y` (kept as @X,Y in units of 1/65536).
+    if (tok[1] === 'pointer' && tok.length === 4) {
+      const x = Number(tok[2]), y = Number(tok[3]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return err(`expected 'TICK pointer X Y' with numbers`);
+      tok.splice(1, 3, `@${Math.round(x * 65536)},${Math.round(y * 65536)}`, 'down');
+    } else if (tok.length !== 3 || !/^\d+$/.test(tok[0])) return err(`expected 'TICK ACTION down|up', 'TICK BUTTON tap' or 'TICK pointer X Y'`);
     // A click or tap on a button is input too, written with the button's entity name.
-    if (tok[2] === 'tap') tok.splice(1, 2, `tap:${tok[1]}`, 'down');
+    else if (tok[2] === 'tap') tok.splice(1, 2, `tap:${tok[1]}`, 'down');
     else {
       // 2:left is player 2's left; player 1's actions are the plain ones.
       const [, player, action] = /^(?:([1-9]\d?):)?(.*)$/.exec(tok[1])!;
-      if (!ACTIONS.includes(action)) return err(`unknown action '${tok[1]}'`, suggest(action, ACTIONS) ?? `valid: ${ACTIONS.join(' ')}, with N: before it for player N`);
+      if (!INPUTS.includes(action)) return err(`unknown action '${tok[1]}'`, suggest(action, INPUTS) ?? `valid: ${ACTIONS.join(' ')}, a key (c, p, escape, 1, ...), mouse; with N: before it for player N`);
       if (player === '1') tok[1] = action;
     }
     if (tok[2] !== 'down' && tok[2] !== 'up') return err(`state must be 'down' or 'up', got '${tok[2]}'`);
@@ -1360,6 +1374,7 @@ export function step(w: World, script?: InputScript): void {
   let fresh: string[] | undefined;
   const pressed = script?.get(w.tick);
   if (pressed) for (const [action, down] of pressed) {
+    if (action[0] === '@') { const [x, y] = action.slice(1).split(','); w.pointer = { x: +x | 0, y: +y | 0 }; continue; }
     if (down) (fresh ??= []).push(action);
     if (action[3] === ':') continue;
     if (down) w.pressed.add(action);
