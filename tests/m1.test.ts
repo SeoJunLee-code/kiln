@@ -230,12 +230,13 @@ test('guide: the core and its topics cover every component and command, and each
   for (const topic of Object.keys(TOPICS)) {
     const t = await command('guide', { topic });
     assert.equal(t.code, 0);
-    assert.ok(t.text.length < 2500, `guide ${topic} is ${t.text.length} characters`);
-    if (topic !== 'script' && topic !== 'net' && topic !== 'import') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
+    // guide find is read in place of the core guide (a sketch, not a scene), so it carries more
+    assert.ok(t.text.length < (topic === 'find' ? 8000 : 2500), `guide ${topic} is ${t.text.length} characters`);
+    if (topic !== 'script' && topic !== 'net' && topic !== 'import' && topic !== 'find') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view 3d levels rules ui audio script import recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find shapes physics joints nav net view 3d levels rules ui audio script import recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
@@ -246,12 +247,13 @@ test('guide: the core and its topics cover every component and command, and each
   // tests before this one ran have registered their components (patrol's line, 70 characters),
   // and the guide lists them too. (2026-12-03: 6,148 alone, 6,218 here.)
   const own = spawnSync(process.execPath, [cli, 'guide'], { encoding: 'utf8' }).stdout;
-  assert.ok(own.length > 5000 && own.length < 6150, `core guide is ${own.length} characters`);
+  // 6,210 since find (2026-12-09): one line naming `guide find`, the sketch the engine completes.
+  assert.ok(own.length > 5000 && own.length < 6210, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(own.length < 6150, `guide is ${own.length} characters`);
+  assert.ok(own.length < 6210, `guide is ${own.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {

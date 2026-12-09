@@ -9,7 +9,7 @@ import { FIND_GUIDE } from './parts/findguide.ts';
  * the last argument of defineComponent.
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
-  find: { about: 'a sketch with holes and checks; the engine finds the game', text: FIND_GUIDE },
+  find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
   shapes: {
     about: 'slopes, circles, bouncing and rolling',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):

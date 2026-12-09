@@ -324,7 +324,7 @@ export function compileRules(lines: GameLine[], hz = 60, parts: RuleParts = {}):
       pre.push(`if (V.mode === PLAY && ${when} && ${g.cond}) { ${actions(m[3], cx)} }`);
       continue;
     }
-    if ((m = /^every\s+(.+?)(?:\s+while\s+(.+?))?\s*:\s*(.+)$/.exec(s))) {
+    if ((m = /^every\s+(.+?)(?:\s+(?:while|if)\s+(.+?))?\s*:\s*(.+)$/.exec(s))) {
       // every PERIOD seconds (an expression) while CONDITION: time counts only while it holds;
       // half a tick of slack, so 1/30 s at 60 Hz is every second tick and not every third
       const cx = c(line), n = ++everies, per = expr(m[1], cx).code, w2 = m[2] ? cnd(`if ${m[2]}`, cx) : 'true', dt = Math.round(ONE / hz);
@@ -434,7 +434,7 @@ ${varList.map((v) => `    { name: '${v}', type: 'fx', def: ${fx(+(inits.get(v) ?
   const num = (v, places) => { if (!places) return String(Math.floor(v / ${ONE})); const s = k.fmtFx(Math.trunc(v * 10 ** places / ${ONE}) * Math.trunc(${ONE} / 10 ** places)); return s.includes('.') ? s : s + '.0'; };
   const pressed = (w, V, a) => w.on(a) && !V['was_' + a];
   // the pointer on an entity's box; an event (a button's) this tick
-  const on = (w, e) => { const q = w.pointer, p = w.get(e, 'pos'), d = w.get(e, 'board'), b = w.get(e, 'box') ?? (d && { w: d.w * ${ONE}, h: d.h * ${ONE} }); return !!(q && p && b && q.x >= p.x && q.y >= p.y && q.x < p.x + b.w && q.y < p.y + b.h); };
+  const on = (w, e) => { const q = w.pointer, p = w.get(e, 'pos'), ${boards.size ? `d = w.get(e, 'board'), b = w.get(e, 'box') ?? (d && { w: d.w * ${ONE}, h: d.h * ${ONE} })` : `b = w.get(e, 'box')`}; return !!(q && p && b && q.x >= p.x && q.y >= p.y && q.x < p.x + b.w && q.y < p.y + b.h); };
   const heard = (w, name) => { for (let i = w.events.length - 1; i >= 0 && w.events[i].tick === w.tick; i--) if (w.events[i].name === name) return true; return false; };
 ${boards.size ? boardCode(ONE) : ''}
   const overlap = (w, a, b) => {

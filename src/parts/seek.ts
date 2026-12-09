@@ -52,15 +52,19 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
   const goals = ex0.filter((e) => GOAL.has(e.kind));
   if (!goals.length) return { ok: false, input: prefix, tick: 0, note: 'the check has no reach, gone or event line to seek', sims: 0 };
   const deaths = new Set(['over', ...ex0.filter((e) => e.kind === 'count' && e.op === '==' && e.val === 0).map((e) => e.a)]);
-  const end = Math.min(o.maxTicks ?? Infinity, lastTick(goals) || 3600);
+  const end = Math.min(o.maxTicks ?? Infinity, Math.max(lastTick(goals), lastTick(ex0)) || 3600);
   // the check's own input lines first, as `test` plays them
   const script: InputScript = parseInput(prefix, 'check');
   const lead = prefix.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^\d+\s/.test(l));
   const leadEnd = script.size ? Math.max(...script.keys()) + 1 : 0;
   evalTick(w0, ex0);
   while (w0.tick < leadEnd) { step(w0, script); evalTick(w0, ex0); }
-  const met = (ex: Expect[]) => ex.filter((e) => GOAL.has(e.kind)).every((e) => e.ok === true);
-  const dead = (st: State, from: number) => st.ex.some((e) => e.ok === false) || st.w.events.slice(from).some((e) => deaths.has(e.name));
+  // met: the goals are, and every other line of the check is decided and holds (a `never` holds
+  // while it is not broken), so the input it gives keeps the game alive to the check's last tick
+  const met = (ex: Expect[]) => ex.every((e) => e.ok === true || (e.ok === undefined && e.kind === 'never'));
+  // the run ending is a death only before the goals are met (a flag that ends the level is not one)
+  const goalsMet = (ex: Expect[]) => ex.filter((e) => GOAL.has(e.kind)).every((e) => e.ok === true);
+  const dead = (st: State, from: number) => st.ex.some((e) => e.ok === false) || (!goalsMet(st.ex) && st.w.events.slice(from).some((e) => deaths.has(e.name)));
   // keys still held at the end of the lead are let go there
   const held0 = [...w0.pressed].sort();
   let beamStates: State[] = [{ w: w0, ex: ex0, lines: [...lead], held: held0 }];
@@ -95,6 +99,21 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
             return { ok: true, input: [...lines, ...tail].join('\n') + '\n', tick: w.tick, note: '', sims };
           }
           if (dead(child, from)) { ok = false; break; }
+          // the goals are met and the rest of the check waits on a later tick: play on with the keys
+          // let go; if nothing breaks by the check's last tick, that is the answer
+          if (goalsMet(ex)) {
+            const fw = cloneWorld(w), fex = structuredClone(ex), at = fw.tick;
+            const go: InputScript = new Map(child.held.length ? [[at, child.held.map((k) => [k, false] as [string, boolean])]] : []);
+            let fine = true;
+            while (fw.tick < end) {
+              step(fw, go); evalTick(fw, fex); sims++;
+              if (fex.some((e) => e.ok === false)) { fine = false; break; }
+              if (met(fex)) break;
+            }
+            if (fine && (met(fex) || fw.tick >= end) && !fex.some((e) => e.ok === false)) {
+              return { ok: true, input: [...lines, ...child.held.map((k) => `${at} ${k} up`)].join('\n') + '\n', tick: fw.tick, note: '', sims };
+            }
+          }
         }
         if (!ok) continue;
         furthest = Math.max(furthest, w.tick);
