@@ -5,7 +5,7 @@ import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
 import type { Table } from './store.ts';
 import type { Vals, World } from './world.ts';
-/*crowd*/import { boxEnd, boxMoves, boxReady } from './kernel.ts';/*/crowd*/
+/*crowd*/import { boxEnd, boxMoves, boxReady, rested } from './kernel.ts';/*/crowd*/
 
 export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
 /**
@@ -1232,7 +1232,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   /*crowd*/rideFor(w, ids.length);
   // Plain boxes among solids that stand still go through the kernel (src/kernel.ts); what it hands back goes on here.
   // (`probe.kernel` false: every mover the general way, for tests that hold the two alike.)
-  const fast = !w.physics && !shaped && !maps.length && !DRIFTS.length && !slid /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN);/*/crowd*/
+  const fast = !w.physics && !maps.length && !DRIFTS.length && !slid /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN, shaped);/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     /*crowd*/if (fast && (n = boxMoves(w, n, ids, rows, C, index)) === ids.length) break;/*/crowd*/
     const id = ids[n];
@@ -1387,6 +1387,8 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     if (body) {
       BG[bo] = grounded;
       BR[bo] = ride >= 0 ? w.names[ride]! : '';
+      // One the kernel handed back that came to rest may slide from the next tick on (src/kernel.ts `rested`).
+      /*crowd*/if (fast && grounded && ride >= 0 && !held) rested(w, n, id, index, ride);/*/crowd*/
     }
   }
   // The columns read above were taken once for the stage. Nothing in it writes a value a column cannot hold

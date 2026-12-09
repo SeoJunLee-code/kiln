@@ -6,18 +6,25 @@
 // the world has what the kernel leaves out (`boxReady`).
 //
 // Sliders. A body that came to rest this tick on a solid that stands still (gravity on +y only), with nothing
-// else of its own that moves it (no friction, bounce, pace, ctrl, nav), does the same every tick while it stays
+// else of its own that moves it (no friction, pace, ctrl, nav, step), does the same every tick while it stays
 // clear of every other solid and on the one it stands on: gravity gives it a speed down, the solid takes it all
-// away again where it stands, and it goes on along x and z at its own speed. How many ticks that holds for sure
-// is worked out once from the solids near it (`horizon`); for those ticks its move is pos += share of vel and its
-// speed down 0, with no look at the index. Anything that could make that untrue between two ticks ends every
-// slider at once (`boxReady`): another world or tick, an entity or component coming or going, a value written
-// from outside the step's own loops (`Table.writes`), a solid that moved, a change of gravity or rate.
-// `probe.check` moves every slider the general way too and fails on any difference.
+// away again where it stands (a `bounce` keeps nothing below `rest`, which that speed is under), and it goes on along
+// x and z at its own speed. How many ticks that holds for sure is worked out once from the solids near it (`horizon`);
+// for those ticks its move is pos += share of vel and its speed down 0, with no look at the index.
+// Flyers. A mover with nothing in reach goes all the way: for how many ticks that holds for sure is worked out from
+// bounds on where its box can be (`flight`); for those ticks its move is pos += share of vel (a body taking gravity).
+// Sliders and flyers are moved in a loop of their own (`coast`). Anything that could make them untrue between two
+// ticks ends every one at once (`boxReady`): another world or tick, an entity or component coming or going, a value
+// written from outside the step's own loops (`Table.writes`), a solid that moved, a change of gravity or rate.
+// `probe.check` moves every slider and flyer the general way too and fails on any difference.
 //
-// Left to the general way: a physics backend, outlines that are not boxes (`round`, `poly`), tile maps, solids
-// that move (their pushes and rides), crates (`push`), a body with `step`, one that rides a thing with `vel`,
-// a second of more than 1024 ticks, and position or speed columns that are not int32.
+// Outlines (`round`, `poly`): where the world has them, a mover goes through the kernel only where nothing it could
+// meet this tick is one, and a round mover only where it meets nothing at all (`region`); a round body that rests on
+// a plain box with its middle over the top can slide (it meets the top as a box would). Others are handed back.
+//
+// Left to the general way: a physics backend, tile maps, solids that move (their pushes and rides), crates (`push`),
+// a body with `step`, one that rides a thing with `vel`, a mover with a `poly`, a second of more than 1024 ticks, and
+// position or speed columns that are not int32.
 import { isqrt, mul, tickShare } from './fx.ts';
 import type { SolidIndex } from './sim.ts';
 import { FOUND, gather, reach, stopped } from './sim.ts';
@@ -72,6 +79,9 @@ const kTabs: (Table | undefined)[] = [], kWrites: number[] = [];
 // Whether sliders may go as such this tick; whether this world can have them (gravity on +y only, strong
 // enough that its share down is at least 1 every tick); the most a resting body's speed down moves it in a tick.
 let sliding = false, slides = false, dyMost = 0;
+// Whether nothing the sliders and flyers were worked out from has changed since the last stage (`sliding` adds that
+// the world can have sliders).
+let stable = false;
 // Whether any place of UNTIL may be set.
 let some = false;
 // How the movers' tables' rows go with the answer (`Ask.al` in src/sim.ts): read in step where they are.
@@ -81,6 +91,9 @@ let lateGy = NaN;
 // Flat along z (`zFlat`): every mover has no speed along z and is inside the edge, so the stage leaves z alone and
 // does not read it. `zLook`: to be looked at in this tick's first `boxMoves`. `kZ`, `kZW`: the ctrl and pace tables then.
 let zFlat = false, zLook = false;
+// The world has outlines that are not boxes (`round`, `poly`): a mover goes through the kernel only where nothing it could
+// meet this tick is one (and, if it is round itself, where it meets nothing at all), else it is handed back (`clearOf`).
+let shapes = false;
 const kZ: (Table | undefined)[] = [undefined, undefined], kZW = [-1, -1];
 
 /**
@@ -89,7 +102,8 @@ const kZ: (Table | undefined)[] = [undefined, undefined], kZW = [-1, -1];
  * index's big boxes as they stand, and whether the sliders still hold. `C`: the columns of `moveCols`, `mt` the
  * movers' tables (pos, vel, box, solid, body, ...), `count` how many movers there are.
  */
-export function boxReady(w: World, index: SolidIndex, k: number, C: Col[], mt: (Table | undefined)[], count: number, al: number[], late: number): boolean {
+export function boxReady(w: World, index: SolidIndex, k: number, C: Col[], mt: (Table | undefined)[], count: number, al: number[], late: number, shaped: boolean): boolean {
+  shapes = shaped;
   if (w.hz > SHARE.length || !(w.hz > 0) || (w.hz | 0) !== w.hz) return false;
   if (w.comps.get('push')?.size) return false;
   for (let i = 0; i < 6; i++) if (!(C[i] instanceof Int32Array)) return false;
@@ -111,17 +125,19 @@ export function boxReady(w: World, index: SolidIndex, k: number, C: Col[], mt: (
   nBig = big.length;
   cellsToo = big.length < index.ids.length;
   flat = index.flatGen === index.gen ? index.flat : undefined;
+  gX = index.gx; gY = index.gy; gW = index.gw; gH = index.gh; gAx = index.ax; gIds = index.ids;
+  if (flat) { gAt = index.flatAt!; occupied(index); }
   // The sliders hold while nothing they were worked out from can have changed since (see the top of this file).
   const gp = Math.floor(Math.abs(w.gy) / w.hz);
   slides = w.gx === 0 && w.gz === 0 && w.gy > 0 && Math.floor(gp / w.hz) >= 1;
   dyMost = Math.floor((gp + 1) / w.hz) + 1;
-  let same = slides && kWorld === w && w.tick === kTick + 1 && w.version === kVersion && changes.n === kChanges && index === kIndex && index.gen === kGen
+  let same = kWorld === w && w.tick === kTick + 1 && w.version === kVersion && changes.n === kChanges && index === kIndex && index.gen === kGen
     && w.gx === kGx && w.gy === kGy && w.gz === kGz && w.hz === kHz && nBig === kNBig;
   for (let i = 0; same && i < 5; i++) same = mt[i] === kTabs[i] && (mt[i] ? mt[i]!.writes : -1) === kWrites[i];
   for (let e = 0; same && e < nBig * 8; e++) same = BIG[e] === kBig[e];
   if (UNTIL.length < count) { UNTIL = new Int32Array(Math.max(64, 2 * count)); some = false; }
   else if (!same && some) { UNTIL.fill(0); some = false; }
-  sliding = same;
+  stable = same; sliding = same && slides;
   // Still along z: kept from the last tick while nothing could have given a mover a speed along z; else looked at
   // again (in `boxMoves`) where nothing in the world can give one in the stage.
   const zSame = zFlat && kWorld === w && w.tick === kTick + 1 && w.version === kVersion && changes.n === kChanges && w.gz === 0
@@ -330,8 +346,10 @@ function edgeAt(x: number, vc: Int32Array, r: number): number {
 
 // The stage's columns and rows, for `full` (set by `boxMoves`).
 let PX = new Int32Array(0), PY = PX, PZ = PX, VX = PX, VY = PX, VZ = PX;
-let BW: Col = [], BH: Col = [], BD: Col = [], BG: Col = [], BR: Col = [], FK: Col = [], PA: Col = [], KP: Col = [];
-let R0 = PX, R1 = PX, R2 = PX, R4 = PX, R5 = PX, R6 = PX, R9 = PX;
+let C11: Col = [], BW: Col = [], BH: Col = [], BD: Col = [], BG: Col = [], BR: Col = [], FK: Col = [], PA: Col = [], KP: Col = [];
+let R0 = PX, R1 = PX, R2 = PX, R4 = PX, R5 = PX, R6 = PX, R7 = PX, R9 = PX;
+// The `round` and `poly` tables, where the world has outlines (`shapes`).
+let rt: Table | undefined, pt: Table | undefined;
 
 /**
  * Moves the movers of `ids` from place `from` on, as `moveAll`'s loop would, while each is one the kernel
@@ -340,10 +358,10 @@ let R0 = PX, R1 = PX, R2 = PX, R4 = PX, R5 = PX, R6 = PX, R9 = PX;
  */
 export function boxMoves(w: World, from: number, ids: number[], rows: Int32Array[], C: Col[], index: SolidIndex): number {
   PX = C[0] as Int32Array; PY = C[1] as Int32Array; PZ = C[2] as Int32Array; VX = C[3] as Int32Array; VY = C[4] as Int32Array; VZ = C[5] as Int32Array;
-  BW = C[6]; BH = C[7]; BD = C[8]; BG = C[9]; BR = C[10]; FK = C[12]; PA = C[13]; KP = C[14];
-  R0 = rows[0]; R1 = rows[1]; R2 = rows[2]; R4 = rows[4]; R5 = rows[5]; R6 = rows[6]; R9 = rows[9];
-  const R3 = rows[3], BS = C[11], tick = w.tick, until = UNTIL, slide = sliding /*play*/&& !probe.check/*/play*/;
-  const ctrl = w.comps.get('ctrl'), nav = w.comps.get('nav');
+  C11 = C[11]; BW = C[6]; BH = C[7]; BD = C[8]; BG = C[9]; BR = C[10]; FK = C[12]; PA = C[13]; KP = C[14];
+  R0 = rows[0]; R1 = rows[1]; R2 = rows[2]; R4 = rows[4]; R5 = rows[5]; R6 = rows[6]; R7 = rows[7]; R9 = rows[9];
+  rt = shapes ? w.comps.get('round') : undefined; pt = shapes ? w.comps.get('poly') : undefined;
+  const R3 = rows[3], BS = C[11], tick = w.tick, until = UNTIL, slide = sliding /*play*/&& !probe.check/*/play*/, fly = stable /*play*/&& !probe.check/*/play*/;
   // The hot loop reads only its own constants (V8 reloads and rechecks what lives outside the function on every use).
   const px = PX, py = PY, pz = PZ, vxs = VX, vys = VY, vzs = VZ, R0_ = R0, R1_ = R1, R2_ = R2, hz = khz, inv = kinv, S = SHARE, K = KEY, KV = VAL, mo = memo;
   const share = (v: number): number => {
@@ -385,11 +403,24 @@ export function boxMoves(w: World, from: number, ids: number[], rows: Int32Array
   for (let n = from; n < ids.length; n++) {
     if (!noSolid && R3[n] >= 0) continue;
     const pr = inP ? n + oP : R0_[n], vr = inV ? n + oV : R1_[n];
+    // A run of sliders and flyers: in a loop of its own (`coast`).
+    if (until[n] !== 0 && (slide || fly)) {
+      const m = coast(n, ids.length, tick, slide, fly, late && !noBody, gy, flatZ, inP ? oP : NaN, inV ? oV : NaN);
+      if (m > n) { miss += coastMiss; n = m - 1; continue; }
+    }
     // A slider: along x and z at its own speed, its speed down taken away (see the top of this file).
     if (slide && until[n] > tick) {
       px[pr] = (px[pr] + by(vxs[vr])) | 0;
       // (Gravity given in the pass before the stage is taken away again; given here, it is not given at all.)
       if (!late) vys[vr] = 0;
+      if (!flatZ) { const vz = vzs[vr]; if (vz) pz[pr] = (pz[pr] + by(vz)) | 0; }
+      continue;
+    }
+    // A flyer: nothing it could reach before then, so it goes all the way (see `flight`).
+    if (fly && -until[n] > tick) {
+      if (late && !noBody && R4[n] >= 0) fall(vxs, vys, vzs, vr, gy);
+      px[pr] = (px[pr] + by(vxs[vr])) | 0;
+      py[pr] = (py[pr] + by(vys[vr])) | 0;
       if (!flatZ) { const vz = vzs[vr]; if (vz) pz[pr] = (pz[pr] + by(vz)) | 0; }
       continue;
     }
@@ -410,19 +441,230 @@ export function boxMoves(w: World, from: number, ids: number[], rows: Int32Array
       // What it rides: nothing to do unless that has a speed, which the general way adds.
       const on = BR[bo];
       if (on) {
-        if (on !== rode) { rode = on; const pid = w.ids.get(on); rodeOk = pid === undefined || !w.has(pid, 'vel'); }
+        // (A solid with `poly turned` may spin, and what stands on it goes round with it: the general way.)
+        if (on !== rode) { rode = on; const pid = w.ids.get(on); rodeOk = pid === undefined || !w.has(pid, 'vel') && !(shapes && w.has(pid, 'poly')); }
         if (!rodeOk) return n;
       }
     }
-    /*play*/if (sliding && until[n] > tick) { checkSlider(w, n, ids[n], index); continue; }/*/play*/
-    const ride = full(w, n, ids[n], index);
+    /*play*/if (sliding && until[n] > tick) { checkSlider(w, n, ids[n], index); continue; }
+    if (stable && -until[n] > tick) { checkFlyer(w, n, ids[n], index); continue; }/*/play*/
+    if (shapes && R7[n] >= 0) return n;
+    const g = region(index, n, shapes && !!rt && rt.at(ids[n]) >= 0);
+    if (g === 2) return n;
+    const ride = full(w, n, ids[n], index, g === 0);
     until[n] = 0;
-    if (ride >= 0 && slides && vxs[vr] !== -2147483648 && vzs[vr] !== -2147483648 && R5[n] < 0 && R6[n] < 0 && R9[n] < 0 && VY[vr] === 0 && !(ctrl && ctrl.has(ids[n])) && !(nav && nav.has(ids[n]))) {
-      const t = horizon(index, n, ride);
-      if (t > 1) { until[n] = tick + 1 + t; some = true; }
-    }
+    if (ride >= 0) rested(w, n, ids[n], index, ride);
+    else if (g === 0) flight(w, n, ids[n], index);
   }
   return ids.length;
+}
+
+/**
+ * Moves the sliders and flyers from place n0 on while they are such (see `boxMoves`), and returns the place of the
+ * first that is not. A function of its own, as `freeRun`, so that V8 compiles this loop alone. `late`: bodies take
+ * their gravity here (gy); `oP`, `oV`: the offsets of rows in step with the answer, NaN where they are not.
+ */
+let coastMiss = 0;
+function coast(n0: number, end: number, tick: number, slide: boolean, fly: boolean, late: boolean, gy: number, flatZ: boolean, oP: number, oV: number): number {
+  const until = UNTIL, px = PX, py = PY, pz = PZ, vx = VX, vy = VY, vz = VZ, R0_ = R0, R1_ = R1, R4_ = R4;
+  const hz = khz, inv = kinv, S = SHARE, K = KEY, KV = VAL, mo = memo, inP = oP === oP, inV = oV === oV;
+  let n = n0, misses = 0;
+  for (; n < end; n++) {
+    const u = until[n], slider = u > tick;
+    if (slider ? !slide : !(fly && -u > tick)) break;
+    const pr = inP ? n + oP : R0_[n], vr = inV ? n + oV : R1_[n];
+    if (!slider && late && R4_[n] >= 0) {
+      // (`fall`)
+      if (vx[vr] === -2147483648) vx[vr] = -2147483647;
+      const y = vy[vr] + gy;
+      vy[vr] = y > 2147483647 ? 2147483647 : y < -2147483647 ? -2147483647 : y;
+      if (vz[vr] === -2147483648) vz[vr] = -2147483647;
+    }
+    // Along x, then y (a flyer; a slider's speed down is taken away), then z unless all stand still along z: as `mpart`.
+    let v = vx[vr], d = 0, h = (v ^ (v >> 12) ^ (v >> 24)) & 4095;
+    if (mo && K[h] === v) d = KV[h];
+    else {
+      let q = Math.floor(v * inv), r = v - q * hz;
+      if (r < 0) { q--; r += hz; } else if (r >= hz) { q++; r -= hz; }
+      d = (q + S[r]) | 0;
+      if (mo) { K[h] = v; KV[h] = d; misses++; }
+    }
+    px[pr] = (px[pr] + d) | 0;
+    if (slider) { if (!late) vy[vr] = 0; }
+    else {
+      v = vy[vr]; h = (v ^ (v >> 12) ^ (v >> 24)) & 4095;
+      if (mo && K[h] === v) d = KV[h];
+      else {
+        let q = Math.floor(v * inv), r = v - q * hz;
+        if (r < 0) { q--; r += hz; } else if (r >= hz) { q++; r -= hz; }
+        d = (q + S[r]) | 0;
+        if (mo) { K[h] = v; KV[h] = d; misses++; }
+      }
+      py[pr] = (py[pr] + d) | 0;
+    }
+    if (!flatZ && (v = vz[vr]) !== 0) {
+      let q = Math.floor(v * inv), r = v - q * hz;
+      if (r < 0) { q--; r += hz; } else if (r >= hz) { q++; r -= hz; }
+      pz[pr] = (pz[pr] + q + S[r]) | 0;
+    }
+  }
+  coastMiss = misses;
+  return n;
+}
+
+// How many ticks ahead `flight` looks at most.
+const FLY = 32;
+
+/**
+ * After the mover at place n (id `id`) went all the way this tick, with nothing near: for how many ticks from the
+ * next it is sure to meet nothing, so that its move is its tick's share of its speed and nothing else (a flyer). Its
+ * speed along x and z stays; along y a body takes gravity every tick, its share of a second either way of the true
+ * one. Bounds on where its corner can be after j ticks (`fly`: wider than the shares can make it, by 2 a tick) give
+ * the region its box can sweep; the first tick at which any solid of the index is in that region ends the run (any
+ * solid: a flyer meets nothing, round or not). Not one with friction, pace, keys, a path to follow, a `step`, an
+ * outline of its own (`poly`), nor where gravity is along x or z. Marked in UNTIL as minus the tick it ends before.
+ */
+function flight(w: World, n: number, id: number, index: SolidIndex): void {
+  const pr = R0[n], vr = R1[n], br = R2[n], bo = R4[n], body = bo >= 0;
+  const vx = VX[vr], vy = VY[vr], vz = VZ[vr];
+  if (R5[n] >= 0 || R6[n] >= 0 || R7[n] >= 0 || body && C11[bo] || vx === -2147483648 || vz === -2147483648) return;
+  if (body && (w.gx || w.gz)) return;
+  const ctrl = w.comps.get('ctrl'), nav = w.comps.get('nav');
+  if (ctrl && ctrl.has(id) || nav && nav.has(id)) return;
+  // A speed is per second: a tick's gravity is within 1 of gy/hz of it, and moves the corner that over hz more a tick.
+  const inv = kinv, g = body ? w.gy * inv : 0, gl = (g - 1) * inv, gh = (g + 1) * inv;
+  if (Math.abs(vy) + (FLY + 1) * (Math.abs(g) + 1) > 2147483647) return;
+  const x = PX[pr], y = PY[pr], z = PZ[pr], sw = BW[br], sh = BH[br], sd = BD[br];
+  const ux = vx * inv, uy = vy * inv, uz = vz * inv;
+  let T = FLY;
+  // Not near the world's edge within the run, where something would stop it.
+  span(T, x, ux, 0, 0); if (SL <= -EDGE || SH >= EDGE) return;
+  const l0 = SL - 1, h0 = SH + sw + 1;
+  span(T, y, uy, gl, gh); if (SL <= -EDGE || SH >= EDGE) return;
+  const l1 = SL - 1, h1 = SH + sh + 1;
+  span(T, z, uz, 0, 0); if (SL <= -EDGE || SH >= EDGE) return;
+  const l2 = SL - 1, h2 = SH + sd + 1;
+  const found = look(index, l0, l1, l2, h0, h1, h2);
+  for (let i = 0; i < found && T > 1; i++) {
+    const r = index.box[KF[i]];
+    // The first tick whose region so far has it (the regions only grow, so it is found by halves): the run is the ticks before.
+    if (!within(r, T, x, y, z, ux, uy, uz, gl, gh, sw, sh, sd)) continue;
+    let lo = 0, hi = T;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (within(r, m, x, y, z, ux, uy, uz, gl, gh, sw, sh, sd)) hi = m; else lo = m; }
+    T = hi - 1;
+  }
+  if (T > 1) { UNTIL[n] = -(w.tick + 1 + T); some = true; }
+}
+/** Whether the box r is in the region a flyer's box can sweep over ticks 0 to j (see `flight`). */
+function within(r: number[], j: number, x: number, y: number, z: number, ux: number, uy: number, uz: number, gl: number, gh: number, sw: number, sh: number, sd: number): boolean {
+  span(j, x, ux, 0, 0);
+  if (!(r[0] < SH + sw + 1 && r[0] + r[3] > SL - 1)) return false;
+  span(j, y, uy, gl, gh);
+  if (!(r[1] < SH + sh + 1 && r[1] + r[4] > SL - 1)) return false;
+  span(j, z, uz, 0, 0);
+  return r[2] < SH + sd + 1 && r[2] + r[5] > SL - 1;
+}
+// `span`'s answer: the least and most a corner can be at.
+let SL = 0, SH = 0;
+/**
+ * The least and most a corner at p can be at over ticks 0 to j, where its speed over hz is u now and gains between gl
+ * and gh a tick. Each tick's share is within 1 of the speed then over hz, so after i ticks it is no less than
+ * L(i) = p + i(u − 1) + gl·i(i+1)/2 and no more than H(i) = p + i(u + 1) + gh·i(i+1)/2. Each of those is a parabola in
+ * i: its least (most) over 0..j is at an end or at the whole numbers either side of its turn. Rounded outwards, and 1
+ * more for the rounding of the floats.
+ */
+function span(j: number, p: number, u: number, gl: number, gh: number): void {
+  const al = gl / 2, bl = u - 1 + gl / 2, ah = gh / 2, bh = u + 1 + gh / 2;
+  let lo = Math.min(0, j * (bl + al * j)), hi = Math.max(0, j * (bh + ah * j));
+  if (al > 0) { const t = -bl / (2 * al); if (t > 0 && t < j) { const f = Math.floor(t), c = f + 1; lo = Math.min(lo, f * (bl + al * f), c * (bl + al * c)); } }
+  if (ah < 0) { const t = -bh / (2 * ah); if (t > 0 && t < j) { const f = Math.floor(t), c = f + 1; hi = Math.max(hi, f * (bh + ah * f), c * (bh + ah * c)); } }
+  SL = Math.floor(p + lo) - 1; SH = Math.ceil(p + hi) + 1;
+}
+
+/**
+ * What the mover at place n could meet this tick: the region it could sweep along the three axes (a little wider)
+ * is looked at once. 0: nothing there, so it goes all the way along every axis and the sweeps need not be made. 1:
+ * only boxes, which the sweeps meet. 2: hand it back to the general way, in a world with outlines that are not
+ * boxes (`shapes`), where something there is round or a polygon, or the mover is round itself (`round`) and anything
+ * at all is there: a circle meets a box as a box does only on its flat side, and with nothing met the two go alike.
+ */
+function region(index: SolidIndex, n: number, round: boolean): number {
+  const pr = R0[n], vr = R1[n], br = R2[n], x = PX[pr], y = PY[pr], z = PZ[pr];
+  let vy = VY[vr];
+  if (R4[n] >= 0 && lateGy === lateGy) { const t = vy + lateGy; vy = t > 2147483647 ? 2147483647 : t < -2147483647 ? -2147483647 : t; }
+  const dx = part(VX[vr]), dy = part(vy), dz = part(VZ[vr]);
+  const l0 = Math.min(x, x + dx) - 1, l1 = Math.min(y, y + dy) - 1, l2 = Math.min(z, z + dz) - 1;
+  const h0 = Math.max(x, x + dx) + BW[br] + 1, h1 = Math.max(y, y + dy) + BH[br] + 1, h2 = Math.max(z, z + dz) + BD[br] + 1;
+  let got = 0;
+  for (let e = 0, end = nBig * 8; e < end; e += 8) {
+    if (!(l0 < BIG[e] + BIG[e + 3] && h0 > BIG[e] && l1 < BIG[e + 1] + BIG[e + 4] && h1 > BIG[e + 1] && l2 < BIG[e + 2] + BIG[e + 5] && h2 > BIG[e + 2])) continue;
+    if (round || shapes && shaped(BIG[e + 7])) return 2;
+    got = 1;
+  }
+  if (!cellsToo) return got;
+  const f = flat, la = gAx === 1 ? l1 : l2, ha = gAx === 1 ? h1 : h2;
+  const x0 = l0 >> 18, y0 = la >> 18;
+  const ca = x0 - gX, cb = Math.max(x0, (h0 - 1) >> 18) - gX, ya = y0 - gY, yb = Math.max(y0, (ha - 1) >> 18) - gY;
+  if (!f || ca < 0 || cb >= gW || ya < 0 || yb >= gH) {
+    // Cells off the laid-out grid, or the grid not laid out this tick: the general look.
+    const found = look(index, l0, l1, l2, h0, h1, h2);
+    for (let i = 0; i < found; i++) if (round || shapes && shaped(index.box[KF[i]][6])) return 2;
+    return found ? 1 : got;
+  }
+  const at = gAt, gh = gH, ids = gIds, occ = OCC;
+  /*play*/sq++;/*/play*/
+  for (let cx = ca; cx <= cb; cx++) for (let cy = ya; cy <= yb; cy++) {
+    const c = cx * gh + cy;
+    if (!(occ[c >> 5] & (1 << (c & 31)))) continue;
+    const stop = at[c + 1] * 8;
+    /*play*/sc++; st += at[c + 1] - at[c];/*/play*/
+    for (let e = at[c] * 8; e < stop; e += 8) {
+      if (!(l0 < f[e + 2] + f[e + 5] && h0 > f[e + 2] && l1 < f[e + 3] + f[e + 6] && h1 > f[e + 3] && l2 < f[e + 4] + f[e + 7] && h2 > f[e + 4])) continue;
+      if (round || shapes && shaped(ids[f[e]])) return 2;
+      got = 1;
+    }
+  }
+  return got;
+}
+// The index's laid-out grid, read once a tick (`boxReady`): its first cell, size, axis across x, lists and ids. And
+// which of its cells hold anything, a bit each (10^5 cells in 12.5 kB, near at hand where the lists are not), kept
+// for the lay-out it was made from.
+let gX = 0, gY = 0, gW = 0, gH = 0, gAx = 1, gAt = new Int32Array(0), gIds: number[] = [];
+let OCC = new Int32Array(0), occAt: Int32Array | undefined, occIndex: SolidIndex | undefined, occGen = -1;
+function occupied(index: SolidIndex): void {
+  const at = index.flatAt!;
+  if (occIndex === index && occAt === at && occGen === index.flatGen) return;
+  const cells = index.gw * index.gh, words = (cells + 31) >> 5;
+  if (OCC.length < words) OCC = new Int32Array(words); else OCC.fill(0, 0, words);
+  for (let c = 0; c < cells; c++) if (at[c + 1] > at[c]) OCC[c >> 5] |= 1 << (c & 31);
+  occIndex = index; occAt = at; occGen = index.flatGen;
+}
+
+/** Whether entity `id` (-1: none) has an outline that is not a box. */
+const shaped = (id: number): boolean => id >= 0 && (!!rt && rt.at(id) >= 0 || !!pt && pt.at(id) >= 0);
+
+/**
+ * After a body at place n (id `id`) came to rest on `ride` this tick, the kernel's way or the general one: whether
+ * it is a slider from the next tick, and for how many (`horizon`). Not one with friction, pace, keys or a path to
+ * follow, nor where gravity is not on +y alone. (A `bounce` does not stop one: what gravity gives it in a tick is
+ * less than the speed below which a stop keeps nothing, `rest`.) In a world with outlines: not one that stands on
+ * something round or a polygon, and if it is round itself, only a circle (as wide as high) standing with its middle
+ * on the solid's top, where it meets it as a box would.
+ */
+export function rested(w: World, n: number, id: number, index: SolidIndex, ride: number): void {
+  const pr = R0[n], vr = R1[n];
+  if (!slides || VX[vr] === -2147483648 || VZ[vr] === -2147483648 || R5[n] >= 0 || R6[n] >= 0 || VY[vr] !== 0) return;
+  const ctrl = w.comps.get('ctrl'), nav = w.comps.get('nav');
+  if (ctrl && ctrl.has(id) || nav && nav.has(id) || C11[R4[n]] || w.has(ride, 'vel')) return;
+  if (PX[pr] >= EDGE || PX[pr] <= -EDGE || PY[pr] >= EDGE || PY[pr] <= -EDGE || PZ[pr] >= EDGE || PZ[pr] <= -EDGE) return;
+  let round = false;
+  if (shapes) {
+    if (R7[n] >= 0 || rt && rt.at(ride) >= 0 || pt && pt.at(ride) >= 0) return;
+    round = !!rt && rt.at(id) >= 0;
+    if (round && BW[R2[n]] !== BH[R2[n]]) return;
+  }
+  const t = horizon(index, n, ride, round);
+  if (t > 1) { UNTIL[n] = w.tick + 1 + t; some = true; }
 }
 
 /**
@@ -430,7 +672,7 @@ export function boxMoves(w: World, from: number, ids: number[], rows: Int32Array
  * takes: swept along x, y and z among the index's boxes, what stops it takes its speed (or turns it round, or
  * bounces it), friction, the world's edge. The entity it now stands on (a body that landed), or -1.
  */
-function full(w: World, n: number, id: number, index: SolidIndex): number {
+function full(w: World, n: number, id: number, index: SolidIndex, open = false): number {
   const pr = R0[n], vr = R1[n], br = R2[n], bo = R4[n], body = bo >= 0;
   if (body && lateGy === lateGy) fall(VX, VY, VZ, vr, lateGy);
   let x = PX[pr], y = PY[pr], z = PZ[pr];
@@ -446,7 +688,7 @@ function full(w: World, n: number, id: number, index: SolidIndex): number {
     // one of them goes the general way, in the order the general look gives (`gather`), where that counts.
     const lo = Math.min(at0, free), hi = Math.max(at0, free) + size;
     const l0 = a === 0 ? lo : x, l1 = a === 1 ? lo : y, l2 = a === 2 ? lo : z, h0 = a === 0 ? hi : x + sw, h1 = a === 1 ? hi : y + sh, h2 = a === 2 ? hi : z + sd;
-    let to = sweep(index, a, d, at0, size, free, l0, l1, l2, h0, h1, h2), on = sRide;
+    let to = open ? free : sweep(index, a, d, at0, size, free, l0, l1, l2, h0, h1, h2), on = open ? -1 : sRide;
     if (to !== to) {
       to = free;
       const found = look(index, l0, l1, l2, h0, h1, h2);
@@ -494,7 +736,7 @@ function full(w: World, n: number, id: number, index: SolidIndex): number {
  * with its body, or one it would stand on before `ride`), and `ride` it must not leave; its footprint is taken to
  * grow by its most in a tick along x and along z every tick, either way. 0 where any of that is not so now.
  */
-function horizon(index: SolidIndex, n: number, ride: number): number {
+function horizon(index: SolidIndex, n: number, ride: number, round: boolean): number {
   const pr = R0[n], vr = R1[n], br = R2[n];
   const x = PX[pr], y = PY[pr], z = PZ[pr], sw = BW[br], sh = BH[br], sd = BD[br], vx = VX[vr], vz = VZ[vr];
   const mx = vx ? Math.floor(Math.abs(vx) / khz) + 1 : 0, mz = vz ? Math.floor(Math.abs(vz) / khz) + 1 : 0;
@@ -513,9 +755,17 @@ function horizon(index: SolidIndex, n: number, ride: number): number {
       // Still under it after t ticks, whichever way it went.
       if (mx) t = Math.min(t, Math.floor((r[0] + r[3] - 1 - x) / mx), Math.floor((x + sw - 1 - r[0]) / mx));
       if (mz) t = Math.min(t, Math.floor((r[2] + r[5] - 1 - z) / mz), Math.floor((z + sd - 1 - r[2]) / mz));
+      // A circle: its middle (doubled) no further out than the top's ends, so that it stands on the flat of it.
+      if (round) {
+        const c = 2 * x + sw;
+        if (c < 2 * r[0] || c > 2 * (r[0] + r[3])) return 0;
+        if (mx) t = Math.min(t, Math.floor((c - 2 * r[0]) / (2 * mx)), Math.floor((2 * (r[0] + r[3]) - c) / (2 * mx)));
+      }
     }
   }
-  return under ? Math.max(0, t) : 0;
+  // A round one that stops slow is asked, a step of its speed further along x, whether it is wedged (`wedged` in
+  // src/round.ts): that look reaches a tick ahead of where it is, so one tick fewer.
+  return under ? Math.max(0, round ? t - 1 : t) : 0;
 }
 
 /** For how many ticks a footprint at x, z (sw by sd) that grows by mx and mz a tick stays clear of the box r (any number if it never meets it, 0 if it overlaps it now). */
@@ -534,6 +784,16 @@ const REACH = 256;
  * `probe.check` for a slider: its move worked out both ways, the general one kept, and any difference an error
  * naming the tick (the cache check, BORROW 47).
  */
+function checkFlyer(w: World, n: number, id: number, index: SolidIndex): void {
+  const pr = R0[n], vr = R1[n], bo = R4[n];
+  let vy = VY[vr];
+  if (bo >= 0 && lateGy === lateGy) vy = Math.max(-2147483647, Math.min(2147483647, vy + lateGy));
+  const vx = VX[vr], vz = VZ[vr], sx = (PX[pr] + part(vx)) | 0, sy = (PY[pr] + part(vy)) | 0, sz = (PZ[pr] + part(vz)) | 0;
+  full(w, n, id, index);
+  if (PX[pr] !== sx || PY[pr] !== sy || PZ[pr] !== sz || VX[vr] !== vx || VY[vr] !== vy || VZ[vr] !== vz || bo >= 0 && (BG[bo] !== 0 || BR[bo] !== '')) {
+    throw new Error(`cache check failed at tick ${w.tick}: flyer ${w.names[id]} moved to ${PX[pr]},${PY[pr]},${PZ[pr]} the general way, ${sx},${sy},${sz} as a flyer`);
+  }
+}
 function checkSlider(w: World, n: number, id: number, index: SolidIndex): void {
   const pr = R0[n], vr = R1[n], bo = R4[n];
   const x = PX[pr], y = PY[pr], z = PZ[pr], vx = VX[vr], vz = VZ[vr];
