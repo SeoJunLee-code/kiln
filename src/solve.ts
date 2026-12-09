@@ -25,6 +25,7 @@ export function cloneWorld(w: World): World {
   // Each table's columns copied as they are: no object per component.
   for (const [name, m] of w.comps) c.comps.set(name, m.clone());
   c.pressed = new Set(w.pressed);
+  c.pointer = w.pointer && { ...w.pointer };
   c.overlaps = new Set(w.overlaps);
   c.events = [...w.events];
   c.pre = w.pre;

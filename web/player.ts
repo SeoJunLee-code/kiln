@@ -16,8 +16,11 @@ import type { World } from '../src/world.ts';
 
 const KEYS: Record<string, string> = {
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
-  a: 'left', d: 'right', w: 'up', s: 'down', z: 'a', ' ': 'a', x: 'b', Enter: 'enter',
+  a: 'left', d: 'right', w: 'up', s: 'down', z: 'a', ' ': 'a', x: 'b', b: 'b', Enter: 'enter',
 };
+// A key's own name as a game asks for it (src/sim.ts KEY_NAMES), held together with its action.
+const NAMED: Record<string, string> = { ' ': 'space', Escape: 'escape', Tab: 'tab', Shift: 'shift', Backspace: 'backspace', Delete: 'delete', '-': 'minus', '_': 'minus', '+': 'plus', '=': 'plus', ',': 'comma', '.': 'period', '/': 'slash' };
+const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-zC-Z0-9]$/.test(key) ? key.toLowerCase() : undefined);
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const canvas = $('view') as HTMLCanvasElement;
 const g = canvas.getContext('2d')!;
@@ -111,11 +114,16 @@ try {
   let sceneText = await sceneRes.text();
   const replay: string | null = cfg.input ? await (await fetch('input')).text() : null;
   // A reload (`play`) imports them again from another base.
+  let mouse = false;
   const scripts = async (text: string, base: URL): Promise<Mods> => {
     const mods: Mods = { pre: [], post: [] };
+    mouse = false;
     for (const m of text.matchAll(/^use\s+(\S+)\s*$/gm)) {
       // A built folder holds scripts as .js.
-      const why = useScript(await import(new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href), mods);
+      const url = new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href;
+      // The pointer and the mouse button are input only for a game whose scripts read them.
+      mouse ||= /\bpointer\b|['"`]mouse['"`]/.test(await (await fetch(url)).text());
+      const why = useScript(await import(url), mods);
       if (why) throw new Error(`E K134 script '${m[1]}': ${why}`);
     }
     return mods;
@@ -209,14 +217,17 @@ try {
       for (const t of script.keys()) if (t >= world.tick) script.delete(t);
     }
     ahead = world.tick;
-    if (tap) log.push(`${world.tick} ${action.slice(4)} tap`);
+    // Let go in the same tick it went down (a click, a quick tap): it is held for that tick and
+    // let go at the next, so the game sees it.
+    const at = !tap && !down && script.get(world.tick)?.some(([a, d]) => a === action && d) ? world.tick + 1 : world.tick;
+    if (tap) log.push(`${at} ${action.slice(4)} tap`);
     else {
       if (down) held.add(action);
       else held.delete(action);
-      log.push(`${world.tick} ${action} ${down ? 'down' : 'up'}`);
+      log.push(`${at} ${action} ${down ? 'down' : 'up'}`);
     }
-    if (!script.has(world.tick)) script.set(world.tick, []);
-    script.get(world.tick)!.push([action, down]);
+    if (!script.has(at)) script.set(at, []);
+    script.get(at)!.push([action, down]);
   };
 
   // The 2D view as last drawn: its size, the pixels of one unit, and where the world's origin is.
@@ -547,15 +558,41 @@ try {
     // A session is driven from the start and cannot be restarted or stepped back by one side.
     net = (await part(import('./netplay.ts')))?.join(asked.get('net')!, asked.get('room') ?? cfg.scene, world.players, () => world, held) ?? null;
   }
+  // Every key belongs to the game: restarting, pausing and muting are the page's buttons (the
+  // developer page's), never keys a game might want (P to pause its own way, R to restart, M).
+  // With Shift a letter comes as a capital: the same key.
+  const keyOf = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
   addEventListener('keydown', (e) => {
-    if (e.key === 'r' || e.key === 'R') return void (net || reset());
-    if (e.key === 'p' || e.key === 'P') return void (paused = !paused);
-    if (e.key === 'm' || e.key === 'M') return void sounds?.mute((muted = !muted));
+    if (e.repeat) return;
     wake();
-    const a = KEYS[e.key];
-    if (a) { e.preventDefault(); press(a, true); }
+    const a = KEYS[keyOf(e)], n = named(e.key);
+    if (a || n) e.preventDefault();
+    if (a) press(a, true);
+    if (n) press(n, true);
   });
-  addEventListener('keyup', (e) => { const a = KEYS[e.key]; if (a) press(a, false); });
+  addEventListener('keyup', (e) => { const a = KEYS[keyOf(e)], n = named(e.key); if (a) press(a, false); if (n) press(n, false); });
+  // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
+  // recorded as `TICK pointer X Y` at most once a tick, and replayed.
+  const point = (e: PointerEvent): void => {
+    if (!mouse || replay !== null || !canvas3.hidden || scale <= 0) return;
+    const x = Math.round(((e.offsetX - ox) / scale) * ONE), y = Math.round(((e.offsetY - oy) / scale) * ONE);
+    const now = script.get(world.tick)?.find((s) => s[0][0] === '@');
+    if (now ? now[0] === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
+    if (ahead > world.tick) {
+      log = log.filter((l) => parseInt(l) < world.tick);
+      for (const t of script.keys()) if (t >= world.tick) script.delete(t);
+    }
+    ahead = world.tick;
+    const t = world.tick, at = `${t} pointer `;
+    log = log.filter((l) => !l.startsWith(at));
+    log.push(`${at}${(x / ONE).toFixed(5)} ${(y / ONE).toFixed(5)}`);
+    const list = (script.get(t) ?? []).filter((s) => s[0][0] !== '@');
+    list.push([`@${x},${y}`, true]);
+    script.set(t, list);
+  };
+  canvas.addEventListener('pointermove', point);
+  canvas.addEventListener('pointerdown', (e) => { wake(); if (mouse) { point(e); press('mouse', true); } });
+  addEventListener('pointerup', () => void (mouse && press('mouse', false)));
   // A click or tap on a button's box, as drawn, is input like a key: recorded and replayed.
   canvas.addEventListener('pointerdown', (e) => {
     for (const id of world.query('button', 'box')) {
@@ -580,6 +617,7 @@ try {
 
   $('restart').onclick = () => void (net || reset());
   $('pause').onclick = () => void (paused = !paused);
+  $('mute').onclick = () => void sounds?.mute((muted = !muted));
   $('copy').onclick = () => navigator.clipboard.writeText(log.join('\n') + '\n');
 
   // Fixed-step loop: wall-clock time only decides how many ticks to run, never what a tick does.
