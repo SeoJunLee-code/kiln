@@ -247,7 +247,7 @@ test('prove, page v2 (since #146): every key reaches the game by name, a quick t
 
 test('prove: running out of wall clock is unknown, never a verdict; a search is bounded by counts; --page takes v1 or v2', async () => {
   const dir = folder({ 'level.kiln': LEVEL });
-  writeFileSync(join(dir, 'slow.ts'), `import { OutOfTime } from '${fileURLToPath(new URL('../src/prove.ts', import.meta.url)).replace(/\\/g, '/')}';
+  writeFileSync(join(dir, 'slow.ts'), `import { OutOfTime } from '${new URL('../src/prove.ts', import.meta.url).href}';
 export default (c) => {
   c.row(1, (p) => { p.search({ goal: () => false, keys: ['ArrowRight', 'ArrowDown'], step: 0.1, seconds: 60, states: 1e9, budget: 0.05 }); return p.fail('never'); });
   c.row(2, () => { throw new OutOfTime('my own loop hit its cap'); });
