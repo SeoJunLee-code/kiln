@@ -26,16 +26,20 @@ function boardOf(s: Seen): Board | undefined {
   const l = s.lattice(16);
   if (!l) return undefined;
   // Seen.lattice takes the pitch from positions rounded to a quarter pixel, which drifts by
-  // several pixels across 40 columns; take it again from the first and last cells drawn.
-  const same = s.shapes().filter((i) => Math.abs(i.w - l.w) < 0.3 && Math.abs(i.h - l.h) < 0.3 && i.x >= l.x - 1 && i.y >= l.y - 1);
-  let x0 = l.x, y0 = l.y, dx = l.dx, dy = l.dy;
-  if (same.length >= 4) {
-    const xs = same.map((i) => i.x), ys = same.map((i) => i.y), x1 = Math.max(...xs), y1 = Math.max(...ys);
-    x0 = Math.min(...xs); y0 = Math.min(...ys);
-    if (l.cols > 1 && Math.abs((x1 - x0) / (l.cols - 1) - l.dx) < 1) dx = (x1 - x0) / (l.cols - 1);
-    if (l.rows > 1 && Math.abs((y1 - y0) / (l.rows - 1) - l.dy) < 1) dy = (y1 - y0) / (l.rows - 1);
-  }
-  return { cols: l.cols, rows: l.rows, x0, y0, dx, dy, w: l.w, h: l.h, mid: (c, r) => [x0 + c * dx + l.w / 2, y0 + r * dy + l.h / 2] };
+  // several pixels across 40 columns (and can count one column too many); take the cells of the
+  // size it found and work out the grid again from their exact places.
+  const same = s.shapes().filter((i) => Math.abs(i.w - l.w) < 0.3 && Math.abs(i.h - l.h) < 0.3 && i.x >= l.x - 1 && i.y >= l.y - 1
+    && i.x <= l.x + (l.cols + 1) * l.dx && i.y <= l.y + (l.rows + 1) * l.dy);
+  const axis = (v: number[], size: number, n0: number, d0: number): [number, number, number] => {
+    const u: number[] = [];
+    for (const a of [...v].sort((p, q) => p - q)) if (!u.length || a - u[u.length - 1] > 0.5) u.push(a);
+    const d = u.slice(1).map((a, i) => a - u[i]).filter((g) => g > size * 0.5).sort((p, q) => p - q);
+    if (!d.length) return [u[0] ?? 0, n0, d0];
+    const pitch = d[Math.floor(d.length / 2)];
+    return [u[0], Math.round((u[u.length - 1] - u[0]) / pitch) + 1, pitch];
+  };
+  const [x0, cols, dx] = axis(same.map((i) => i.x), l.w, l.cols, l.dx), [y0, rows, dy] = axis(same.map((i) => i.y), l.h, l.rows, l.dy);
+  return { cols, rows, x0, y0, dx, dy, w: l.w, h: l.h, mid: (c, r) => [x0 + c * dx + l.w / 2, y0 + r * dy + l.h / 2] };
 }
 
 /** The colour seen at a pixel: the top shape there that is not text and not see-through, else the background. */
@@ -88,7 +92,7 @@ function numberBy(s: Seen, res: RegExp[]): number | undefined {
 }
 const genOf = (s: Seen): number | undefined => numberBy(s, [/\bgen(?:eration)?\b\s*[:=#]?\s*(\d+)/i, /(\d+)\s*(?:st|nd|rd|th)?\s*gen(?:eration)?\b(?!\s*(?:s\b|\/|per))/i]);
 const aliveOf = (s: Seen): number | undefined => numberBy(s, [/\b(?:alive|live|living)\b\s*(?:cells?)?\s*[:=]?\s*(\d+)/i, /(\d+)\s*(?:cells?\s*)?(?:alive|live|living)\b/i]);
-const speedOf = (s: Seen): number | undefined => numberBy(s, [/\bspeed\b\D{0,8}?(\d+)/i, /(\d+)\s*(?:gen(?:eration)?s?\s*)?(?:\/\s*s(?:ec(?:ond)?)?\b|per\s*s(?:ec(?:ond)?)?\b|gps\b)/i]);
+const speedOf = (s: Seen): number | undefined => numberBy(s, [/\bspeed\b\D{0,8}?(\d+)/i, /\b(?:rate|gps)\b\D{0,8}?(\d+)/i, /per\s*s(?:ec(?:ond)?)?\b\s*[:=]?\s*(\d+)/i, /(\d+)\s*(?:gen(?:eration)?s?\s*)?(?:\/\s*s(?:ec(?:ond)?)?\b|per\s*s(?:ec(?:ond)?)?\b|gps\b)/i]);
 function cellOf(s: Seen): [number, number] | undefined {
   for (const t of s.texts()) { const m = /\bcell\b\s*[:=]?\s*\(?\s*(\d+)\s*[,;\s]\s*(\d+)/i.exec(t.text!); if (m) return [+m[1], +m[2]]; }
   return undefined;
