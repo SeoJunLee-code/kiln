@@ -1,7 +1,7 @@
 {
  "game": "/home/user/kiln/proof/compare/runs-2026-12-03/S4-3/game",
  "checks": "/home/user/kiln/proof/prove/checks/S4.ts",
- "ms": 786.3391439999998,
+ "ms": 750.0152660000001,
  "view": {
   "width": 960,
   "height": 540
@@ -12,7 +12,7 @@
    "n": 1,
    "v": "pass",
    "why": "a 40 by 30 board, empty, lines, the ten buttons, Generation 0, Alive 0, speed 5, no error or warning on starting",
-   "ms": 37.62876500000016,
+   "ms": 22.61457099999984,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -31,7 +31,7 @@
      }
     ],
     "end": {
-     "ms": 500,
+     "ms": 500.0000000000002,
      "tick": 30,
      "hash": "149d1e27",
      "texts": [
@@ -57,7 +57,7 @@
    "n": 2,
    "v": "fail",
    "why": "over cell 0,0 (18,22) the panel shows no Cell C,R; over cell 39,29 (686,519) the panel shows no Cell C,R; over cell 17,9 (309,176) the panel shows no Cell C,R; moving over Step changed nothing in how it looks (nothing on the screen followed the pointer). Screen text: \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 0 | Cell -,- | Speed 5\"",
-   "ms": 43.88488899999993,
+   "ms": 27.92157599999996,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -101,7 +101,7 @@
      }
     ],
     "end": {
-     "ms": 1100,
+     "ms": 1099.9999999999993,
      "tick": 66,
      "hash": "6bff9a7e",
      "texts": [
@@ -127,7 +127,7 @@
    "n": 3,
    "v": "pass",
    "why": "cell 12,8: click made it #ffd23f with Alive 1, a second click back to #2a2a33 with Alive 0",
-   "ms": 40.72081899999989,
+   "ms": 23.397729000000027,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -159,7 +159,7 @@
      }
     ],
     "end": {
-     "ms": 700,
+     "ms": 699.9999999999998,
      "tick": 42,
      "hash": "ab71478f",
      "texts": [
@@ -185,7 +185,7 @@
    "n": 4,
    "v": "fail",
    "why": "held the button on (5,12) and dragged to (14,12): 1 of the 10 cells alive (live: (5,12)); panel \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 1 | Cell -,- | Speed 5\"",
-   "ms": 37.586794000000054,
+   "ms": 26.19029999999998,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -265,7 +265,7 @@
      }
     ],
     "end": {
-     "ms": 1100,
+     "ms": 1099.9999999999993,
      "tick": 66,
      "hash": "b01cc855",
      "texts": [
@@ -291,7 +291,7 @@
    "n": 5,
    "v": "pass",
    "why": "Blinker marked; a click on (10,10) stamped (10,10) (11,10) (12,10) (across) and the mark went; a second click flipped only (25,20)",
-   "ms": 40.148596,
+   "ms": 34.385287999999946,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -329,7 +329,7 @@
      }
     ],
     "end": {
-     "ms": 900,
+     "ms": 899.9999999999993,
      "tick": 54,
      "hash": "b70ad894",
      "texts": [
@@ -355,7 +355,7 @@
    "n": 6,
    "v": "pass",
    "why": "Blinker stamped at (10,10); Step turned it upright (11,9) (11,10) (11,11) and back, Generation 2",
-   "ms": 53.774531000000025,
+   "ms": 43.02020500000003,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -399,7 +399,7 @@
      }
     ],
     "end": {
-     "ms": 900,
+     "ms": 899.9999999999993,
      "tick": 54,
      "hash": "d303f286",
      "texts": [
@@ -425,7 +425,7 @@
    "n": 7,
    "v": "pass",
    "why": "buttons: four cells (10,10) (11,10) (10,11) (11,11); Play ran Generation 0 to 1 and stopped by itself with Stable (still 1 1.2 s later)",
-   "ms": 63.0623079999998,
+   "ms": 41.56149400000004,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -469,7 +469,7 @@
      }
     ],
     "end": {
-     "ms": 2200,
+     "ms": 2200.0000000000023,
      "tick": 132,
      "hash": "5c292067",
      "texts": [
@@ -496,7 +496,7 @@
    "n": 8,
    "v": "pass",
    "why": "speed 30, glider stamped at (36,26), Play: it moved 3.2,3.8 cells diagonally, left by the bottom edge and came back in on the opposite side at (1,0) (1,1) (39,1) (0,2) (1,2); Alive 5 and five cells on all 5 looks (Generation 14)",
-   "ms": 53.94943900000021,
+   "ms": 42.855923000000075,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -552,7 +552,7 @@
      }
     ],
     "end": {
-     "ms": 1500,
+     "ms": 1500.0000000000011,
      "tick": 90,
      "hash": "5c338cc1",
      "texts": [
@@ -578,7 +578,7 @@
    "n": 9,
    "v": "pass",
    "why": "running (Generation 0 to 2) the play button read \"Pause\"; Step changed nothing (Generation 5 either way); clicking Pause stopped the count at 3",
-   "ms": 54.17423499999995,
+   "ms": 59.51365299999998,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -622,7 +622,7 @@
      }
     ],
     "end": {
-     "ms": 2600,
+     "ms": 2599.9999999999986,
      "tick": 156,
      "hash": "208c80b1",
      "texts": [
@@ -648,7 +648,7 @@
    "n": 10,
    "v": "pass",
    "why": "speeds 5, 2, 1, 1, 2, 5, 10, 30, 30; measured generations a second 1: 1.0/s; 2: 2.0/s; 5: 5.3/s; 10: 10.0/s; 30: 30.0/s",
-   "ms": 127.36919799999987,
+   "ms": 171.46971200000007,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -740,7 +740,7 @@
      }
     ],
     "end": {
-     "ms": 13100,
+     "ms": 13099.999999999882,
      "tick": 786,
      "hash": "941e3a8d",
      "texts": [
@@ -766,7 +766,7 @@
    "n": 11,
    "v": "pass",
    "why": "Random gave Alive 406 (406 cells drawn alive); after restarting the program Random gave the same number and the same picture",
-   "ms": 31.50604999999996,
+   "ms": 36.26352799999995,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -808,7 +808,7 @@
      }
     ],
     "end": {
-     "ms": 1000,
+     "ms": 999.9999999999991,
      "tick": 30,
      "hash": "178e7d89",
      "texts": [
@@ -834,7 +834,7 @@
    "n": 12,
    "v": "pass",
    "why": "buttons: Clear emptied the board; Undo x4 showed (5,5) (12,7) (20,20) / (5,5) (12,7) / (5,5) / none",
-   "ms": 35.824391000000105,
+   "ms": 39.94309000000021,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -902,7 +902,7 @@
      }
     ],
     "end": {
-     "ms": 1500,
+     "ms": 1500.0000000000011,
      "tick": 90,
      "hash": "2ecc150d",
      "texts": [
@@ -928,7 +928,7 @@
    "n": 13,
    "v": "fail",
    "why": "clicked Glider, pressed Escape, clicked cell 10,10: the board shows (11,10) (12,11) (10,12) (11,12) (12,12) (the glider was stamped: Escape did not drop the selection)",
-   "ms": 21.34863899999982,
+   "ms": 24.61664299999984,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -970,7 +970,7 @@
      }
     ],
     "end": {
-     "ms": 900,
+     "ms": 899.9999999999993,
      "tick": 54,
      "hash": "d0d0386e",
      "texts": [
@@ -996,7 +996,7 @@
    "n": 14,
    "v": "fail",
    "why": "6 (N): FAIL: Blinker stamped at (10,10) (10,10) (11,10) (12,10); after N once the board shows (10,10) (11,10) (12,10), not the line turned upright (11,9) (11,10) (11,11); panel \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 3 | Cell -,- | Speed 5\" || 7: ok: C, Space: four cells (10,10) (11,10) (10,11) (11,11); Play ran Generation 0 to 1 and stopped by itself with Stable (still 1 1.2 s later) || 12: FAIL: C, Z: after Clear the board still shows (5,5) (12,7) (20,20)",
-   "ms": 78.85776799999985,
+   "ms": 105.50648799999999,
    "evidence": {
     "game": "game",
     "start": "t.kiln",
@@ -1118,7 +1118,7 @@
      }
     ],
     "end": {
-     "ms": 4150,
+     "ms": 4149.999999999986,
      "tick": 60,
      "hash": "9b8fa95e",
      "texts": [
