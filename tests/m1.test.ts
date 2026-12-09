@@ -681,9 +681,9 @@ test('ui: a tap or its key presses a button, as recorded input that replays', as
 
   const check = async (text: string): Promise<string> => (await command('check', { scene: text })).text;
   assert.doesNotMatch(await check(`${scene}expect event go by 30\n`), /^W /m);
-  const bad = await check('entity a\n  pin middle\n  pos 1 1\n  box 1 1\n  button x despawn:nobody key=z\nentity b\n  button y\nentity c\n  pin top\nexpect event x by 9\n');
+  const bad = await check('entity a\n  pin middle\n  pos 1 1\n  box 1 1\n  button x despawn:nobody key=aa\nentity b\n  button y\nentity c\n  pin top\nexpect event x by 9\n');
   assert.match(bad, /^W K311 scene button on 'a' refers to 'nobody', which matches no entity/m);
-  assert.match(bad, /^W K328 scene button on 'a' has key=z, which is not an input action, so no key presses it \(hint: did you mean 'a'\?\)$/m);
+  assert.match(bad, /^W K328 scene button on 'a' has key=aa, which is not an input action or key, so no key presses it \(hint: did you mean 'a'\?\)$/m);
   assert.match(bad, /^W K329 scene pin on 'a' has where=middle, which is not a place on the screen, so it is drawn in the centre/m);
   assert.match(bad, /^W K330 scene 'a' has 'pin' and 'pos'/m);
   assert.match(bad, /^W K310 scene 'b' has 'button' but no 'box', so it does nothing/m);

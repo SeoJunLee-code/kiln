@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'Thrust Runner', 'Best 0 m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 2500/4000: player on the floor unharmed, red bar moving left (x905→583), Distance 7→15 m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 3 shots 2050–2450: rise speeds up (9px, then 31px, then 43px per 100ms); play 2 shots 1500–2100: player rests at ceiling unharmed, and after release (2700, 3300) falls back to floor."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 4 shots 5000/6500/8000: floor bar, ceiling bar, floating bar at the same height in both shots, yellow coins; play 6 shots 15000→15800: an obstacle moved up from y350 to y306 while approaching."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 7 shot-015500 shows a coin next to the player and Coins 0; shot-015700 shows that coin gone and Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-008900 (and play 6 shot-019000): player against floor bar, 'Run over', 'Distance 25 m Coins 0', 'Best 25 m', 'New best'; scrolling stopped (shots 17000/17500 of play 7 identical)."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 6: after the 113 m run, shot-019800 shows a new run at Distance 1 m, Coins 0; shot-025500 panel shows Distance 25 m, Best 113 m, and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 6 shots 025500 and 036500: two runs with no input both ended at 25 m against the same floor bar, with an identical screen."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 6 shots 028400 and 032700: 'Paused', Distance 10 m, identical frames over about 4 s; shot-033600 after unpausing: 13 m, bar continued moving from the same place."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Best distance reached was 113 m (play 5/6) in about 6 runs; never reached 500 m or 1000 m, so the colour changes and speed increase went unseen."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 7 shot-017000: player flew into the moving obstacle (rising between shots 15500 and 16100); 'Run over', 'Distance 103 m Coins 1', 'Best 103 m', 'New best'; frozen in shot-017500."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across plays 1–7 (about 9 runs, up to 113 m), every screen showed floor/ceiling/floating bars leaving gaps well over twice the player's height; no gapless wall seen."
+    }
+  },
+  "plays": 7
+}

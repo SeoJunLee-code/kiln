@@ -10,7 +10,7 @@ import { freeLink } from './physics.ts';
 import { run } from './run.ts';
 import type { Mods } from './run.ts';
 import { KilnFail, parseScene } from './scene.ts';
-import { ACTIONS, tileRows } from './sim.ts';
+import { INPUTS, KEY_NAMES, tileRows } from './sim.ts';
 import type { World } from './world.ts';
 
 export interface FuzzOptions {
@@ -57,6 +57,8 @@ export function keysOf(text: string, file: string, scripts = ''): { moves: strin
   for (const k of ['a', 'b', 'enter']) {
     if ((k === 'a' && ground && jumper) || keyed.includes(k) || named(k)) moves.push(...walk.map((m) => [...m, k]));
   }
+  // Other keys (p, escape, 1) and the mouse button a script names or a button answers to: pressed alone.
+  for (const k of [...KEY_NAMES, 'mouse']) if (keyed.includes(k) || named(k)) moves.push([k]);
   const taps = w.query('button').map((id) => w.names[id]!);
   return { moves: moves.length > 1 ? moves : [], taps, players: w.players };
 }
@@ -69,7 +71,7 @@ export function inputFor(seed: number, n: number, keys: ReturnType<typeof keysOf
     if (keys.taps.length && (!keys.moves.length || r() % 8 === 0)) { out.push(`${t} ${keys.taps[r() % keys.taps.length]} tap`); continue; }
     held.forEach((h, p) => {
       const want = new Set(keys.moves[r() % keys.moves.length]), who = p ? `${p + 1}:` : '';
-      for (const k of ACTIONS) {
+      for (const k of INPUTS) {
         if (h.has(k) && !want.has(k)) { h.delete(k); out.push(`${t} ${who}${k} up`); }
         else if (!h.has(k) && want.has(k)) { h.add(k); out.push(`${t} ${who}${k} down`); }
       }

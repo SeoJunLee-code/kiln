@@ -1,0 +1,16 @@
+{
+  "spec": "S5",
+  "engine": "new-6c25b05",
+  "build": {
+    "seconds": 101,
+    "usd": 0.2532418,
+    "turns": 15,
+    "failures": 0
+  },
+  "judge": {
+    "seconds": 1003,
+    "usd": 1.5921604000000005,
+    "turns": 100,
+    "failures": 9
+  }
+}

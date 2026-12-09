@@ -288,7 +288,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
           if (k === 'pressed') for (const a of v.split(',').filter(Boolean)) world.pressed.add(a);
           else if (k === 'overlaps') for (const o of v.split(',').filter(Boolean)) world.overlaps.add(o);
           else if (k === 'origin') world.origin = decodeURIComponent(v);
-          else err('K103', line, `unknown state entry '${k}'`, 'valid: pressed, overlaps, origin');
+          else if (k === 'pointer') { const [x, y] = v.split(',').map(Number); world.pointer = { x: x | 0, y: y | 0 }; }
+          else err('K103', line, `unknown state entry '${k}'`, 'valid: pressed, overlaps, origin, pointer');
         }
       } else if (tok[0] === 'use') {
         if (tok.length !== 2) return err('K100', line, `expected 'use PATH' (script path relative to the scene file)`);
@@ -526,8 +527,8 @@ export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = 
       if (def.name === 'tiles') for (const r of c.rows.split('\n')) out.push(`    ${r}`);
     }
   });
-  if (w.pressed.size || w.overlaps.size || w.origin) {
-    out.push(`state${w.pressed.size ? ` pressed=${[...w.pressed].sort()}` : ''}${w.overlaps.size ? ` overlaps=${[...w.overlaps].sort()}` : ''}${w.origin ? ` origin=${encodeURIComponent(w.origin)}` : ''}`);
+  if (w.pressed.size || w.overlaps.size || w.origin || w.pointer) {
+    out.push(`state${w.pressed.size ? ` pressed=${[...w.pressed].sort()}` : ''}${w.overlaps.size ? ` overlaps=${[...w.overlaps].sort()}` : ''}${w.origin ? ` origin=${encodeURIComponent(w.origin)}` : ''}${w.pointer ? ` pointer=${w.pointer.x},${w.pointer.y}` : ''}`);
   }
   for (const e of expects) out.push(`expect ${e.text}`);
   return out.join('\n') + '\n';
