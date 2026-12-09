@@ -12,7 +12,9 @@ import { loadBackend, physicsOf } from '../src/physics.ts';
 import { run } from '../src/run.ts';
 import { parseScene } from '../src/scene.ts';
 import { applySets, parseSets } from '../src/set.ts';
-import { probe, step } from '../src/sim.ts';
+import '../src/nav.ts';
+import { restore, save } from '../src/net.ts';
+import { hash, probe, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 
 const here = (d: string): string => fileURLToPath(new URL(d, import.meta.url));
@@ -87,4 +89,20 @@ test('index: with a script every box is looked at again, so a wall a script move
   checked(() => { for (let i = 0; i < 60; i++) step(w); });
   assert.equal(x(w, 'wall'), 3 << 16);
   assert.equal(x(w, 'hero'), 2 << 16);
+});
+
+test('restore: a walker restored in the same world moves its own components, not those of the tables before', () => {
+  // `find` keeps each walker's components (nav's `also`); restore gives the world copies of its tables
+  // with the same counts of changes, so the kept components must be read again from the copies.
+  const text = 'world hz=60\nentity hero\n  pos 12 0\n  box 1 1\nentity hound\n  pos 0 0\n  box 1 1\n  vel\n  nav hero 3\n';
+  const plain = parseScene(text).world;
+  for (let i = 0; i < 120; i++) step(plain);
+  const w = parseScene(text).world;
+  for (let i = 0; i < 30; i++) step(w);
+  const snap = save(w);
+  for (let i = 0; i < 20; i++) step(w);
+  restore(w, snap);
+  for (let i = 30; i < 120; i++) step(w);
+  assert.equal(x(w, 'hound'), x(plain, 'hound'));
+  assert.equal(hash(w), hash(plain));
 });
