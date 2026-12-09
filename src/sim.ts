@@ -82,26 +82,29 @@ const DRIFT = ask('solid', 'pos', 'vel');
 /** The box solids that moved this tick: pos, box, vel and `pace` (or nothing), one after another. `SLID`: the ids of the others that did. */
 const DRIFTS: Vals[] = [], SLID: number[] = [];
 // What tick of its second step is on and how many a second has, for `part`: step sets them after the scripts' hooks.
-let partK = 0, partHz = 1, partInv = 1, shared = false;
-/** For a remainder r below hz, the share of r a second that this tick takes: 0 or 1 (`setPart` fills it). */
+let partK = 0, partHz = 1;
+/*crowd*/
+// With many movers, `part` goes without tickShare's two divisions: with v = q*hz + r (0 <= r < hz), the share
+// is q and that of r, which SHARE holds (0 or 1, filled each tick); q comes of a product with 1/hz, off by at most
+// one and put right. A fraction, or a second of more than 1024 ticks, goes the long way. Both ways end alike.
+let partInv = 1, shared = false;
 const SHARE = new Int8Array(1024);
+/*/crowd*/
 /** Which tick of a second of `hz` the ticks that follow are. */
 function setPart(k: number, hz: number): void {
-  partK = k; partHz = hz; partInv = 1 / hz; shared = hz <= SHARE.length;
-  if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);
+  partK = k; partHz = hz;
+  /*crowd*/partInv = 1 / hz; shared = hz <= SHARE.length;
+  if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);/*/crowd*/
 }
-/**
- * The share of a per-second amount that the tick being stepped takes: `tickShare`, without its two
- * divisions. With v = q*hz + r (0 <= r < hz), the share is q and that of r, which SHARE holds; q is
- * found by a product with 1/hz, off by at most one and put right. (A fraction, or a second of more
- * than 1024 ticks, goes the long way.)
- */
+/** The share of a per-second amount that the tick being stepped takes. */
 const part = (v: number): number => {
-  if (v === 0) return 0;
-  if (!shared || (v | 0) !== v) return tickShare(v, partK, partHz);
-  let q = Math.floor(v * partInv), r = v - q * partHz;
-  if (r < 0) { q--; r += partHz; } else if (r >= partHz) { q++; r -= partHz; }
-  return (q + SHARE[r]) | 0;
+  /*crowd*/if (v === 0) return 0;
+  if (shared && (v | 0) === v) {
+    let q = Math.floor(v * partInv), r = v - q * partHz;
+    if (r < 0) { q--; r += partHz; } else if (r >= partHz) { q++; r -= partHz; }
+    return (q + SHARE[r]) | 0;
+  }/*/crowd*/
+  return tickShare(v, partK, partHz);
 };
 BODY.also = ['vel'];
 MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly'];
@@ -263,7 +266,7 @@ export type Block = [x: number, y: number, z: number, w: number, h: number, d: n
  * those it has come to, and the whole is made anew only when it is asked about other entities.
  */
 export interface SolidIndex {
-  ids: number[]; box: Block[]; cells: Cells; big: number[]; crate: boolean[]; seen: Int32Array; query: number;
+  ids: number[]; box: Block[]; cells: Map<number, number[]>; big: number[]; crate: boolean[]; seen: Int32Array; query: number;
   /** The axis the cells run along beside x. */
   ax: number;
   /** For each box, whether it is in `big` and not in the cells. */
@@ -281,45 +284,7 @@ export interface SolidIndex {
 const CELL_SHIFT = 18;
 const cellKey = (cx: number, cy: number): number => (cx << 16) | (cy & 0xffff);
 
-/**
- * The cells of an index: an open-addressed table from a cell's key to the places in the index of the boxes in
- * that cell. A Map did the same; this is found without a call into the engine, and floor3d in bench/scaling.ts
- * (many things moving among many solids) ticks 3% faster for it. Keys are spread by a product with the golden
- * ratio (`slot`); a slot is in use when it has a list. Which order the cells are in says nothing: what a question
- * finds is put in order of place before it is used (`gather`).
- */
-interface Cells { keys: Int32Array; lists: (number[] | undefined)[]; mask: number; shift: number; size: number }
-const newCells = (bits = 6): Cells => ({ keys: new Int32Array(1 << bits), lists: new Array(1 << bits).fill(undefined), mask: (1 << bits) - 1, shift: 32 - bits, size: 0 });
-/** Where key `k` is in `c`, or the free slot where it would go. */
-function slot(c: Cells, k: number): number {
-  const keys = c.keys, lists = c.lists, mask = c.mask;
-  let s = Math.imul(k, 0x9e3779b1) >>> c.shift;
-  while (lists[s] !== undefined && keys[s] !== k) s = (s + 1) & mask;
-  return s;
-}
-/** The list of the cell with key `k`, if it has one. */
-const cellList = (c: Cells, k: number): number[] | undefined => c.lists[slot(c, k)];
-/** The list of the cell with key `k`, made if it has none. */
-function cellMake(c: Cells, k: number): number[] {
-  let s = slot(c, k), list = c.lists[s];
-  if (list) return list;
-  // Kept no more than half full, so that a question looks at few slots.
-  if (2 * (c.size + 1) > c.lists.length) { regrid(c, c.shift - 1, false); s = slot(c, k); }
-  c.keys[s] = k; c.size++;
-  return (c.lists[s] = list = []);
-}
-/** Puts the cells of `c` in a table of 2^(32 - shift) slots, without those that are empty if `drop`. */
-function regrid(c: Cells, shift: number, drop: boolean): void {
-  const keys = c.keys, lists = c.lists, bits = 32 - shift;
-  c.keys = new Int32Array(1 << bits); c.lists = new Array(1 << bits).fill(undefined);
-  c.mask = (1 << bits) - 1; c.shift = shift; c.size = 0;
-  for (let s = 0; s < lists.length; s++) {
-    const list = lists[s];
-    if (list === undefined || (drop && !list.length)) continue;
-    const t = slot(c, keys[s]);
-    c.keys[t] = keys[s]; c.lists[t] = list; c.size++;
-  }
-}
+const empty = (list: number[]): void => trim(list, 0);
 
 /** Fills `r` with the box of `s` as an index holds it: its own, or the one its outline fills when it stands turned (`loose`: solid or not). */
 function boxOf(w: World, s: number, r: Block, loose?: boolean): Block {
@@ -347,22 +312,24 @@ function place(index: SolidIndex, i: number): void {
   // `probe.flat`: the grid off, every box in `big` (KilnBench B2's ablation pair). Set it before the world is made.
   /*play*/if (probe.flat) { index.wide[i] = true; index.big.push(i); return; }/*/play*/
   for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
-    cellMake(index.cells, cellKey(cx, cy)).push(i);
+    const k = cellKey(cx, cy), list = index.cells.get(k);
+    if (list) list.push(i);
+    else index.cells.set(k, [i]);
   }
 }
 
 /** A box that goes a long way leaves empty cells behind: they are dropped before they pile up. */
 function tidy(index: SolidIndex): void {
   const cells = index.cells;
-  if (cells.size > 64 + 8 * index.ids.length) regrid(cells, cells.shift, true);
+  if (cells.size > 64 + 8 * index.ids.length) for (const [k, list] of cells) if (!list.length) cells.delete(k);
 }
 
 /** An index of the boxes of `solids`. `loose`: each as it stands turned, solid or not, and none a crate (triggers). */
 export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?: boolean): SolidIndex {
   const n = solids.length;
-  const index = into ?? { ids: [], box: [], cells: newCells(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1 };
+  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1 };
   const { ids, box, cells, crate } = index;
-  for (let s = 0, lists = cells.lists; s < lists.length; s++) { const list = lists[s]; if (list) trim(list, 0); }
+  cells.forEach(empty);
   trim(index.big, 0);
   // How far the boxes reach between them, along y and along z: the cells run along the wider.
   let y0 = 0, y1 = 0, z0 = 0, z1 = 0;
@@ -438,7 +405,7 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
       if (!wide) {
         span(r, index.ax);
         for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
-          const list = cellList(index.cells, cellKey(cx, cy))!, at = list.indexOf(i);
+          const list = index.cells.get(cellKey(cx, cy))!, at = list.indexOf(i);
           if (at >= 0) { list[at] = list[list.length - 1]; list.pop(); }
         }
       }
@@ -480,11 +447,11 @@ function checkIndex(w: World, q: Ask, index: SolidIndex, loose?: boolean): void 
     span(r, index.ax);
     for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
       entries++;
-      if (!cellList(index.cells, cellKey(cx, cy))?.includes(i)) throw cacheError(w, `${what}: ${name} is missing from a cell it touches`);
+      if (!index.cells.get(cellKey(cx, cy))?.includes(i)) throw cacheError(w, `${what}: ${name} is missing from a cell it touches`);
     }
   }
   let held = 0;
-  for (const list of index.cells.lists) held += list?.length ?? 0;
+  index.cells.forEach((list) => { held += list.length; });
   if (held !== entries || index.big.length !== wide) throw cacheError(w, `${what}: ${held - entries} cell entries and ${index.big.length - wide} in big are left over`);
 }
 
@@ -565,7 +532,7 @@ function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): nu
     // (A region with no width looks in the cell it is in.)
     const x0 = lo[0] >> CELL_SHIFT, x1 = Math.max(x0, (hi[0] - 1) >> CELL_SHIFT), y0 = lo[a] >> CELL_SHIFT, y1 = Math.max(y0, (hi[a] - 1) >> CELL_SHIFT);
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      const list = cellList(index.cells, cellKey(cx, cy));
+      const list = index.cells.get(cellKey(cx, cy));
       if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, n);
     }
   }
