@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000800.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500-017000: player drops from mid-screen to the floor and stays there while bars scroll right to left, distance counts 2 m to 94 m, 'Coins: 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 044300/044700/045100: holding Space, the player rises faster and faster (y 267, then 117, then resting at the ceiling), still alive at 047000. Play 3 shots 008700/009200: after release it falls (y 376 to 409)."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 1 shows ceiling bars (002500), a floating bar (009000), floor bars (017000) and coins (005000). Play 6c shot-034000 vs the death frame: the red block moves from y 214 to 274 as it approaches."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4 shot-012300 shows three low coins and Coins: 0; shot-012700 shows the player touching them, one coin gone and Coins: 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-019900.png: player stopped against a floor bar, panel shows 'Run over', Distance 96 m, Coins 0, Best 96 m, 'New best'; scrolling stopped (play 6a shots 017600 and 018000 are identical)."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2: the third run starts from 1 m and Coins 0 (shot-044300) and ends at 16 m (shot-048000); the panel shows Best: 96 m and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shots 020500 and 041500: two runs where I touched nothing both ended at 96 m against the same floor bar, with the same layout on screen."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3: shots 010200 and 014800 are identical with 'Paused' and 49 m; after P again, shot-015800 shows 54 m with objects moved on."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "After 10 tries in a row (plays 6a-6j), play 6j shows navy at 480 m (shot-055000) and dark maroon at 558 m (shot-061000), with scrolling visibly faster than at the start; that run died at 631 m, so the change at 1000 m was never seen."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 6d shot-059900.png: player touches the red moving block at the floor; panel shows 'Run over', 250 m, Coins 0, Best 250 m, 'New best'."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Over about 16 runs (plays 6a-6j reaching up to 631 m) every bar and sweeper seen left a gap far larger than the player, but I never saw past 631 m and did not play five real runs at getting through to the end."
+    }
+  },
+  "plays": 15
+}

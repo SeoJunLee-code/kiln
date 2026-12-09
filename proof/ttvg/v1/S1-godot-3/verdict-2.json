@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000700.png: title THRUST RUNNER, 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 1500-3500 and 12000-15900: player falls to floor and stays, bars scroll right to left, distance 4→173 m, 'Coins: 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 1: Space held from 4000; shot-004500 player rose ~150px, shot-005500 resting at ceiling (rise speeds up); released at 6500, shot-007000 falling, shot-008500 back on floor."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Floor bar (play 2 shot-020000), ceiling bar (play 1 shot-002500), floating bar (play 3 shot-016500), red sweepers moving vertically (play 10 shots 039200/039800/040400), coins (play 1 shot-004500)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4: Coins 0 at shot-017000 then 1 at shot-020000. Play 13 shot-048700 shows 3 coins and Coins 0; shot-048900 shows 1 coin left and Coins 2."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shots 022000-027000: player against floor bar, scene frozen at 222 m, panel 'Run over', Distance 222 m, Coins 0, Best 222 m, 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3: third run starts at 3 m / Coins 0 (shot-055400), ends at 33 m (shot-063900); panel shows Best: 222 m and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 shot-030000 and shot-054000: two untouched runs both end at 222 m against the same floor bar, same scene."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 010300 and 015300: 'Paused', 92 m and bar position unchanged over 5 s; after P, shot-016500 shows 104 m with the bar moved on."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Got past 500 m on try 7. Play 11: background green at 1016 m (shot-058000), olive at 1503 m (shot-079900); play 10 maroon past 500 m (shot-039200). Scroll ~215 px/s at start vs ~430 px/s past 570 m."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 13 shot-041500: player touching red sweeper, 'Run over', Distance 590 m, Coins 0, Best 590 m, 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Over a dozen runs across 13 plays (e.g. plays 5-11): every death was against a single bar or sweeper with open space around it; no gapless wall seen."
+    }
+  },
+  "plays": 13
+}
