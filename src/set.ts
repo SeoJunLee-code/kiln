@@ -7,6 +7,7 @@
 // value, go on" without keeping a game open between calls. The same lines can be written into
 // the scene file (writeSets), so a value found while the game runs becomes the scene's own.
 // Shared by the CLI and MCP (src/commands.ts) and the player's panel (web/inspect.ts).
+import { plain } from './store.ts';
 import { parseFx } from './fx.ts';
 import { compLine, parseScene, suggest } from './scene.ts';
 import { registry } from './world.ts';
@@ -75,7 +76,7 @@ export function parseSets(text: string, file = 'set'): { sets: SetLine[]; diags:
 
 /** A component with the line's values over `now` (or over the defaults, for one it does not have). */
 function merged(def: CompDef, now: Comp | undefined, s: SetLine, file: string): { comp?: Comp; diag?: SetDiag } {
-  const c: Comp = { ...(now ?? {}), ...s.values };
+  const c: Comp = { ...(now ? plain(now) : {}), ...s.values } as Comp;
   for (const fd of def.fields) {
     if (fd.name in c) continue;
     if (fd.def === undefined) return { diag: { code: 'K105', file, line: s.line, msg: `'${def.name}' is missing '${fd.name}' (${s.name} does not have one to change)` } };

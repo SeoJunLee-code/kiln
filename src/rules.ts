@@ -6,6 +6,7 @@
 import { ONE } from './fx.ts';
 import { parseScene, serialize } from './scene.ts';
 import { HEARD, TIMER, WHEN, act, countHeard, find, rules } from './sim.ts';
+import { schemaOf } from './store.ts';
 import { registry } from './world.ts';
 import type { World } from './world.ts';
 
@@ -43,7 +44,7 @@ function restore(w: World, ref: string, cause: string): void {
     for (const comp of registry.keys()) {
       const then = o.get(oid, comp), now = w.get(id, comp);
       if (all && comp === 'tally' && now && then && now.event === cause) continue;
-      if (then) w.add(id, comp, { ...then });
+      if (then) w.add(id, comp, then);
       // A rigid body gained these two while running; back at its start it is at rest and unturned.
       else if (now && comp === 'vel' && o.has(oid, 'rigid')) w.add(id, comp, { x: 0, y: 0, z: 0 });
       else if (now && comp === 'quat' && o.has(oid, 'rigid')) w.add(id, comp, { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
@@ -60,19 +61,23 @@ function restore(w: World, ref: string, cause: string): void {
 
 /** A timer counts ticks down; at zero it emits its event once (or, with loop, starts over). */
 function timers(w: World): void {
-  for (let n = 0, ids = find(w, TIMER); n < ids.length; n++) {
-    const id = ids[n];
-    const t = w.get(id, 'timer')!;
-    if (!t.on) continue;
-    if ((t.left as number) < 0) t.left = Math.max(1, Math.round(((t.seconds as number) * w.hz) / ONE));
-    if (t.left === 0) continue;
-    t.left = (t.left as number) - 1;
-    if (t.left !== 0) continue;
-    if (t.loop) t.left = -1;
-    w.events.push({ tick: w.tick, name: t.event as string, a: w.names[id]!, b: '' });
-    act(w, t.action as string, id, undefined, w.names[id]!, t.event as string);
+  // By columns (src/store.ts): seconds event action loop left on.
+  for (let n = 0, ids = find(w, TIMER), t = TIMER.t[0]; n < ids.length; n++) {
+    const id = ids[n], r = TIMER.r[0][n];
+    if (!t!.read(ON)[r]) continue;
+    let left = t!.read(LEFT)[r] as number;
+    if (left < 0) t!.put(LEFT, r, (left = Math.max(1, Math.round(((t!.read(SECONDS)[r] as number) * w.hz) / ONE))));
+    if (left === 0) continue;
+    t!.put(LEFT, r, --left);
+    if (left !== 0) continue;
+    if (t!.read(LOOP)[r]) t!.put(LEFT, r, -1);
+    const event = t!.read(EVENT)[r] as string;
+    w.events.push({ tick: w.tick, name: event, a: w.names[id]!, b: '' });
+    act(w, t!.read(ACTION)[r] as string, id, undefined, w.names[id]!, event);
   }
 }
+const at = (f: string): number => schemaOf('timer').at.get(f)!;
+const SECONDS = at('seconds'), EVENT = at('event'), ACTION = at('action'), LOOP = at('loop'), LEFT = at('left'), ON = at('on');
 
 /**
  * A `when` answers the events numbered from..end with its action, once for each event of its name:
