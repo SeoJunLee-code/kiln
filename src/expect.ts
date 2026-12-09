@@ -1,7 +1,7 @@
 import { fmtFx, parseFx } from './fx.ts';
 import { KilnFail, meant } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
-import { meets, overlap } from './sim.ts';
+import { meets } from './sim.ts';
 import { registry } from './world.ts';
 import type { World } from './world.ts';
 
@@ -94,16 +94,19 @@ export const lastTick = (es: Expect[]): number => es.reduce((m, e) => (Number.is
 
 /** Free distance between two boxes summed over the axes; -1 when they overlap, null when either has no pos+box. */
 export function gap(w: World, a: number, b: number): number | null {
-  const ap = w.get(a, 'pos'), ab = w.get(a, 'box'), bp = w.get(b, 'pos'), bb = w.get(b, 'box');
-  if (!ap || !ab || !bp || !bb) return null;
+  // By columns (src/store.ts): a search asks this of every world it makes, and makes no object for it.
+  const pt = w.comps.get('pos'), bt = w.comps.get('box');
+  const ar = pt ? pt.at(a) : -1, br = pt ? pt.at(b) : -1, as = bt ? bt.at(a) : -1, bs = bt ? bt.at(b) : -1;
+  if (ar < 0 || br < 0 || as < 0 || bs < 0) return null;
+  const P = pt!.cols, B = bt!.cols, polys = w.comps.get('poly');
   // One that stands turned (poly turned) can reach out of its box as written: ask its outline first.
-  if ((w.get(a, 'poly')?.pts === 'turned' || w.get(b, 'poly')?.pts === 'turned') && meets(w, a, b)) return -1;
+  if (polys && polys.size && (polys.get(a)?.pts === 'turned' || polys.get(b)?.pts === 'turned') && meets(w, a, b)) return -1;
+  const ax = P[0][ar] as number, ay = P[1][ar] as number, az = P[2][ar] as number, bx = P[0][br] as number, by = P[1][br] as number, bz = P[2][br] as number;
+  const aw = B[0][as] as number, ah = B[1][as] as number, ad = B[2][as] as number, bw = B[0][bs] as number, bh = B[1][bs] as number, bd = B[2][bs] as number;
   // Boxes that overlap around circles that do not are as near as can be without touching.
-  if (overlap(ap, ab, bp, bb)) return meets(w, a, b) ? -1 : 1;
-  // Summed over x, y and z. Written out: a field named by a variable was most of the time a search spent here.
-  const ax = ap.x as number, ay = ap.y as number, az = ap.z as number, bx = bp.x as number, by = bp.y as number, bz = bp.z as number;
-  return Math.max(0, ax - bx - (bb.w as number), bx - ax - (ab.w as number)) + Math.max(0, ay - by - (bb.h as number), by - ay - (ab.h as number)) +
-    Math.max(0, az - bz - (bb.d as number), bz - az - (ab.d as number));
+  if (ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by && az < bz + bd && az + ad > bz) return meets(w, a, b) ? -1 : 1;
+  // Summed over x, y and z.
+  return Math.max(0, ax - bx - bw, bx - ax - aw) + Math.max(0, ay - by - bh, by - ay - ah) + Math.max(0, az - bz - bd, bz - az - ad);
 }
 
 const where = (w: World, ref: string): string => {

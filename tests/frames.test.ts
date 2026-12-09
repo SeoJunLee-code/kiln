@@ -391,7 +391,7 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       const cases = [['plan', await T.world(scenes.plan), 0], ['orrery3d', kiln.world, 100], ['rig3d', await T.world(scenes.rig), 15]];
       for (const [name, w, tick] of cases) {
         await T.run(w, tick);
-        const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = { ...e };
+        const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye');
         for (const [zoom, turn, fov] of [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]]) {
           e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom);
           e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov;
@@ -418,7 +418,7 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       for (const [name, text, tick] of [['plan', scenes.plan, 0], ['rig3d', scenes.rig, 15], ['movers', scenes.movers, 20], ['row', ${JSON.stringify(ROW)}, 0], ['orrery3d', ${JSON.stringify(readFileSync(ex('orrery3d.kiln'), 'utf8'))}, 100]]) {
         const w = await T.world(text + sky);
         await T.run(w, tick);
-        const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = { ...e }, cameras = [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]];
+        const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye'), cameras = [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]];
         const at = ([zoom, turn, fov]) => { e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom); e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov; };
         const picked = [], sent = [];
         for (const c of cameras) { at(c); picked.push(await T.pic(view, w)); sent.push(view.stats.bytes); }
@@ -457,7 +457,7 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
     if (renderer === 'webgpu') zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
       const out = {}, view = await T.view('l'), w = await T.world(${JSON.stringify(ROCKS)});
       await T.run(w, 0);
-      const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = { ...e }, heavens = w.get(w.query('sky')[0], 'sky');
+      const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye'), heavens = w.get(w.query('sky')[0], 'sky');
       const at = ([zoom, turn, fov]) => { e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom); e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov; };
       const full = [];
       heavens.lod = 0;
@@ -507,8 +507,8 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       const out = {}, view = await T.view('b');
       let w = await T.world(${JSON.stringify(MOVERS)});
       const id = (n) => w.ids.get(n), ids = ['hero', 'slider', 'lamp'].map(id);
-      const places = () => ids.map((i) => ({ ...w.get(i, 'pos') }));
-      const turns = () => [w.get(id('top'), 'rot').angle, { ...w.get(id('tumbler'), 'quat') }];
+      const places = () => ids.map((i) => w.read(i, 'pos'));
+      const turns = () => [w.get(id('top'), 'rot').angle, w.read(id('tumbler'), 'quat')];
       // Everything put k of the way from one tick's numbers (p0, t0) to another's (p1, t1).
       const put = (p0, p1, t0, t1, k) => {
         ids.forEach((i, n) => { const p = w.get(i, 'pos'); for (const c of ['x', 'y', 'z']) p[c] = p0[n][c] + (p1[n][c] - p0[n][c]) * k; });

@@ -12,13 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-09 클라우드 세션 요약(Opus): TTVG 기준선 임무 A (예약 작업으로 시작)
+## 2026-12-09 클라우드 세션 요약(Opus): 임무 B 1단계, 열 저장소 (PR #141)
 
-- **PR #139**: `proof/ttvg/PROTOCOL.ko.md` v1을 측정 전에 커밋(`40c5bab`, 씨앗 `40c5bab3`: S1·S2·S4 × Kiln·Godot 4.7.2 × 3회, 판정 통과까지의 벽시계, 고치기 2라운드, ∞ 포함 중앙값). 판정 프롬프트·play box(`scripts/ttvg/playbox.ts`, Kiln은 `kiln build`+헤드리스 Chrome, Godot은 autoload+xvfb)·실행기(`scripts/ttvg.ts`, 원장·$45 묶음·$100 월 상한 검사)를 `3ab0a7e`에서 고정. 시험 `tests/ttvg.test.ts`.
-- **결과**: `proof/ttvg/RESULT-2026-12-09.ko.md`. Godot 비교 0건. 판정 없는 기존 기록 배수 약 1.13×. Kiln 제작 시간의 90~98%가 모델. Kiln 2026-12-03 게임 9개 시운전 판정: 모든 항목 통과 2개(S2-1·S2-3), done ≠ 판정 통과. 판정 `proof/ttvg/pilot/`, 표본 S2-3·S4-1·S2-1.
-- **막힘**: Godot 실행(체크섬 일치 확인 뒤에도)과 `claude -p`가 자동 권한 분류기에 거부됨(`IMPOSSIBLE.md`). 사용자가 허용하거나 자기 컴퓨터에서 `node scripts/ttvg.ts series ...`를 돌려야 한다. 폐기일 2026-12-16.
-- **확인 안 함**: Godot play box(실행 못 함). 시운전 판정은 세션 안 서브에이전트라 원장 밖이고 20분 상한을 넘었다(S1 게임당 약 56분). 12월 원장 $17.16.
-- **남은 것**: 권한이 풀리면 `series` 18개(Kiln 9 + Godot 9), `table`, `sample`.
+- **PR #141**: 컴포넌트를 표마다 타입 배열 열로(`src/store.ts`), 틱 루프가 열을 읽고, 질의 캐시는 자기 표의 version만 본다(작은 표에서 출발), 복사는 쓸 때(copy-on-write, solve). 편집기용 `src/edit.ts`(이름으로 명령·되돌리기·로그 재생·`state` 조회). 예제 해시 전부 그대로. 설계·측정·되돌리기: `docs/RUNTIME-2026-12-09.ko.md`. A/B 도구 `bench/abw.ts`, 새 작업 부하 `sparse`(활성 1%).
+- **잰 것**(예비, 해시 같음, 독립 검증 세션도 재현): agents 100k 3~3.5배, mixed 1.6~1.8배, dense 100k 1.3~1.6배, coins 1.5~2.7배, sparse 10~20배(1M 48 → 2.5ms). drift·fall·floor3d·trig3d 같음. solve 약 5% 느림.
+- **바뀐 동작**: `{...comp}`·`Object.keys(comp)`는 필드를 못 본다(사본은 `w.read`, preflight K136). `w.add`는 넘긴 객체를 복사. Lite 2D gzip 28,696 → 32,520(예산 올림).
+- **남은 것(다음)**: 충돌 단계(색인 `gather`·`moveAll` 본문)는 그대로다. 다음 후보: 색인을 타입 배열로, 활성/잠듦 집합, 시뮬레이션 LOD(새 기준 해시 버전 필요). 세 축 gather 합치기는 #140 세션이 재서 느렸다.
+- **폐기 날짜**: 2026-12-23(임무 B).
 
 ## 다음 일
 
