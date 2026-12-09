@@ -43,13 +43,15 @@ test('cache check: every example and fixture runs to the same state with the che
 const WALK = 'world hz=60\nentity hero\n  pos 0 0\n  box 1 1\n  vel 6 0\nentity wall\n  pos 20 0\n  box 1 1\n  solid\nentity coin\n  pos 30 0\n  box 1 1\n  trigger hero got\n';
 const x = (w: World, name: string): number => w.get(w.ids.get(name)!, 'pos')!.x as number;
 
-test('cache check: a map of world.comps changed without raising world.version is an error at that tick', () => {
+test('cache check: a table of world.comps changed without raising world.version is seen all the same', () => {
   const w = parseScene(WALK).world;
   for (let i = 0; i < 5; i++) step(w);
-  // As a tool that wrote to the maps directly would: the vel goes, the count of changes stays. (The
-  // answers kept are looked over as the step ends, so the error names the tick it ends on.)
+  // As a tool that wrote to the tables directly would: the vel goes, the world's count of changes stays.
+  // Each table counts its own changes (src/store.ts), so the kept answers are made again, and the check finds them right.
   w.comps.get('vel')!.delete(w.ids.get('hero')!);
-  assert.throws(() => checked(() => step(w)), /cache check failed at tick 6: find\(.*keeps 1 entities, the world has 0/);
+  const at = x(w, 'hero');
+  checked(() => step(w));
+  assert.equal(x(w, 'hero'), at, 'without its vel the hero stays where it was');
 });
 
 test('index: a still wall moved from outside a step is seen once the world counts it (set does); the check catches one that is not', () => {

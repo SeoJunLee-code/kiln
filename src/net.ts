@@ -11,7 +11,8 @@
 import { freeLink, restoreLink, saveLink } from './physics.ts';
 import type { SavedLink } from './physics.ts';
 import { ACTIONS, hash, step } from './sim.ts';
-import type { Comp, World } from './world.ts';
+import type { Table } from './store.ts';
+import type { World } from './world.ts';
 
 /** Input of player `p` for tick `t` (a bit per action, in the order of ACTIONS), or the hash of its state at `t`. */
 export interface Message { p: number; t: number; k?: number; h?: string }
@@ -22,18 +23,14 @@ const CHECK = 30;
 /** A world as rollback keeps it: `restore` puts it back exactly. kiln synctest tests this pair. */
 export interface Snapshot {
   tick: number; hz: number; seed: number; g: number[]; names: (string | null)[]; ids: Map<string, number>;
-  comps: Map<string, Map<number, Comp>>; pressed: Set<string>; overlaps: Set<string>; events: number; link: SavedLink | null;
+  comps: Map<string, Table>; pressed: Set<string>; overlaps: Set<string>; events: number; link: SavedLink | null;
   /** The scene as the run began (`reset:`): undefined before the first step decides it. */
   origin: string | undefined;
 }
 
-const copyComps = (from: Map<string, Map<number, Comp>>): Map<string, Map<number, Comp>> => {
-  const to = new Map<string, Map<number, Comp>>();
-  for (const [name, m] of from) {
-    const n = new Map<number, Comp>();
-    for (const [id, d] of m) n.set(id, { ...d });
-    to.set(name, n);
-  }
+const copyComps = (from: Map<string, Table>): Map<string, Table> => {
+  const to = new Map<string, Table>();
+  for (const [name, m] of from) to.set(name, m.clone());
   return to;
 };
 

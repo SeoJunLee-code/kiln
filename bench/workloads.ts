@@ -7,6 +7,7 @@
 //   collision  fall, floor3d, round      bodies that stop on, slide along and bounce off solids
 //   dense      dense                     many bouncing bodies packed in a small walled arena
 //   mixed      mixed                     a wide background of agents plus a dense active corner
+//   world      sparse                    a world of scenery, a hundredth of it moving, a despawn every tick
 // Every (scene, size) is run `--runs` times, each in a fresh process. A run reports the world's
 // entity count, how many move (have `vel`), what the tick asked per tick (probe.n: index queries,
 // trigger tests, pairs, solids), heap bytes per entity after building, bytes allocated per tick,
@@ -69,6 +70,21 @@ function mixed(n: number): World {
   return parseScene(out.join('\n') + '\n').world;
 }
 
+/**
+ * A world that is mostly scenery (W0, docs/W0-SCALE-2026-12-09.ko.md: active 1% of the world, and the world
+ * size should not matter): a hundredth of it patrols, the rest stands (pos, box, a sprite: no vel), and a
+ * hero runs along a line of coins, picking one up about every tick (each a despawn). What a game with a
+ * large saved world and a small busy part asks when things come and go every tick.
+ */
+function sparse(n: number): World {
+  const rnd = rng(), active = Math.max(10, Math.floor(n / 100)), width = Math.ceil(Math.sqrt(n) * 6), out = ['world hz=60'];
+  out.push('entity hero\n  pos 0 -20\n  box 0.5 0.5\n  vel 6 0');
+  for (let i = 0; i < 400; i++) out.push(`entity c${i}\n  pos ${(1 + i / 10).toFixed(1)} -20\n  box 0.05 0.5\n  trigger hero got despawn-self`);
+  for (let i = 0; i < active; i++) out.push(agent(`a${i}`, rnd(width - 12), rnd(width - 12), rnd));
+  for (let i = 0; i < n - active; i++) out.push(`entity s${i}\n  pos ${rnd(width)}.${rnd(9)} ${rnd(width)}.${rnd(9)}\n  box 1 1\n  sprite glyph=t color=green`);
+  return parseScene(out.join('\n') + '\n').world;
+}
+
 export const WORKLOADS: Record<string, string[]> = {
   movement: ['drift'],
   agents: ['agents'],
@@ -76,9 +92,10 @@ export const WORKLOADS: Record<string, string[]> = {
   collision: ['fall', 'floor3d', 'round'],
   dense: ['dense'],
   mixed: ['mixed'],
+  world: ['sparse'],
 };
 
-export const MAKE: Record<string, (n: number) => World> = { ...SCENES, agents, dense, mixed };
+export const MAKE: Record<string, (n: number) => World> = { ...SCENES, agents, dense, mixed, sparse };
 
 export interface Run {
   scene: string; n: number; entities: number; moving: number;
