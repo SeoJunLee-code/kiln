@@ -1,7 +1,7 @@
 {
  "game": "/home/user/kiln/proof/compare/runs-2026-12-03/S1-3/game",
  "checks": "/home/user/kiln/proof/prove/checks/S1.ts",
- "ms": 4675.092305000002,
+ "ms": 5273.2397269999965,
  "view": {
   "width": 960,
   "height": 540
@@ -12,7 +12,7 @@
    "n": 1,
    "v": "pass",
    "why": "title \"THRUST RUNNER\", best 0, Press Enter, started clean: \"THRUST RUNNER | Best 0 m | Press Enter\"",
-   "ms": 0.8388579999991634,
+   "ms": 1.5061820000009902,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -46,7 +46,7 @@
    "n": 2,
    "v": "pass",
    "why": "scrolls left (972 moves left, 0 right), the player falls and rests at the floor for over 1 s, distance 0 -> 11, coins 0",
-   "ms": 3.341653999999835,
+   "ms": 6.174809000000096,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -88,9 +88,9 @@
   },
   {
    "n": 3,
-   "v": "pass",
-   "why": "rises from 117.6 to 528 px/s, rests at the ceiling 0.5 s unharmed, falls when let go",
-   "ms": 3.6496660000011616,
+   "v": "fail",
+   "why": "rose 368 px to the ceiling and stayed 0.5 s unharmed, but missing rising faster the longer it is held, over most of the climb (the last quarter needs 1.2x the second quarter's speed; mean speed by quarter of the 0.8 s climb: 218.4, 513.6, ..., 528 px/s)",
+   "ms": 6.63322799999878,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -142,9 +142,9 @@
   },
   {
    "n": 4,
-   "v": "fail",
-   "why": "not seen a bar from the ceiling, coins (over 1020 m: 1 floor bars, 0 ceiling bars, 6 floating, 5 moving, 0 coins; floor at y 470, ceiling at 70)",
-   "ms": 4101.525778000003,
+   "v": "pass",
+   "why": "over 1020 m: 20 floor bars, 14 ceiling bars, 9 floating, 14 moving, 56 coins",
+   "ms": 4748.096924000005,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1416,9 +1416,9 @@
   },
   {
    "n": 5,
-   "v": "fail",
-   "why": "the coin count rose to 1 but nothing beside the player vanished",
-   "ms": 0.2787949999983539,
+   "v": "pass",
+   "why": "a coin (box #ffd700) vanished as the player met it; coins 0 -> 1",
+   "ms": 0.32373999999981606,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1503,16 +1503,16 @@
      {
       "scene": "runner.kiln",
       "input": "30 enter down\n36 enter up\n36 a down\n36 space down\n48 a up\n48 space up\n60 a down\n60 space down\n84 a up\n84 space up\n96 a down\n96 space down\n168 a up\n168 space up\n180 a down\n180 space down\n192 a up\n192 space up\n204 a down\n204 space down\n216 a up\n216 space up\n228 a down\n228 space down\n240 a up\n240 space up\n",
-      "ticks": 284,
-      "hash": "0ccb7f96"
+      "ticks": 292,
+      "hash": "f9897175"
      }
     ],
     "end": {
-     "ms": 4733.33333333333,
-     "tick": 284,
-     "hash": "0ccb7f96",
+     "ms": 4866.666666666666,
+     "tick": 292,
+     "hash": "f9897175",
      "texts": [
-      "Distance 33 m",
+      "Distance 34 m",
       "Coins 1"
      ]
     }
@@ -1522,7 +1522,7 @@
    "n": 6,
    "v": "pass",
    "why": "touching nothing, the run ended on a bar (box #e0a030 60x160 px at 146,310); scrolling stops, the panel shows \"Distance 26 m | Coins 0 | Run over | Distance 26 m | Coins 0 | Best 26 m | New best | Press Enter\"",
-   "ms": 6.702788999999029,
+   "ms": 7.5188189999971655,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1572,7 +1572,7 @@
    "n": 7,
    "v": "pass",
    "why": "first run 80 m; new run from 0 m, 0 coins; ended at 26 m with best 80 and no New best: \"Distance 26 m | Coins 0 | Run over | Distance 26 m | Coins 0 | Best 80 m | Press Enter\"",
-   "ms": 235.12466999999742,
+   "ms": 225.2875769999955,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1741,7 +1741,7 @@
    "n": 8,
    "v": "pass",
    "why": "both runs ended at 26 m against the same obstacle (box #e0a030 60x160 at 146,310)",
-   "ms": 18.30210000000079,
+   "ms": 11.261717000001227,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1800,7 +1800,7 @@
    "n": 9,
    "v": "fail",
    "why": "P at 16 m; missing the word `Paused` (the screen while paused: \"Distance 26 m | Coins 0 | Run over | Distance 26 m | Coins 0 | Best 26 m | New best | Press Enter\"); everything stopping (over 5 s 12 things moved, 0 came, 0 went); the distance unchanged (18 when paused, 26 5 s later); going on from the same place (1 s after the second P, 3 things are not where 1 s of unpaused play puts them; distance 26 vs 24)",
-   "ms": 13.157718999998906,
+   "ms": 8.456591000001936,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -1870,7 +1870,7 @@
    "n": 10,
    "v": "pass",
    "why": "a play passed 1000 m (search: found after 11299 plays); background #2a3b6e -> #2e6e4a at 500 m, #2e6e4a -> #6e3a2e at 1000 m; scrolling 316.8 -> 672 px/s",
-   "ms": 40.06397599999764,
+   "ms": 31.737124000006588,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -3143,8 +3143,8 @@
   {
    "n": 11,
    "v": "pass",
-   "why": "steered into a moving obstacle (it moved up and down) at 26 m; scrolling stops, the panel shows \"Distance 26 m | Coins 0 | Run over | Distance 26 m | Coins 0 | Best 26 m | New best | Press Enter\"",
-   "ms": 183.19214699999793,
+   "why": "steered into a moving obstacle (it moved up and down) at 206 m; scrolling stops, the panel shows \"Distance 206 m | Coins 0 | Run over | Distance 206 m | Coins 0 | Best 206 m | New best | Press Enter\"",
+   "ms": 165.1499130000011,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",
@@ -3195,17 +3195,17 @@
       "key": " "
      },
      {
-      "t": 2300.0000000000014,
+      "t": 2000.0000000000034,
       "e": "down",
       "key": " "
      },
      {
-      "t": 2599.9999999999986,
+      "t": 2200.0000000000023,
       "e": "up",
       "key": " "
      },
      {
-      "t": 2899.999999999996,
+      "t": 2400.0000000000005,
       "e": "down",
       "key": " "
      },
@@ -3215,22 +3215,312 @@
       "key": " "
      },
      {
-      "t": 3099.999999999994,
+      "t": 3199.999999999993,
       "e": "down",
       "key": " "
      },
      {
-      "t": 3199.999999999993,
+      "t": 3399.9999999999914,
       "e": "up",
       "key": " "
      },
      {
-      "t": 3499.9999999999905,
+      "t": 3599.9999999999895,
       "e": "down",
       "key": " "
      },
      {
-      "t": 3699.9999999999886,
+      "t": 3799.9999999999877,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 3999.999999999986,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 4199.999999999987,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 4599.9999999999945,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 4799.999999999998,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 5000.000000000002,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 6200.000000000024,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 7800.000000000053,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 8000.000000000056,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 8200.00000000006,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 8800.000000000038,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 9000.000000000031,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 9200.000000000024,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 9400.000000000016,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 9600.00000000001,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 9800.000000000002,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 9999.999999999995,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 10399.99999999998,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 10599.999999999973,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 10999.999999999958,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 11199.99999999995,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 11399.999999999944,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 11799.999999999929,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 11999.999999999922,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 12199.999999999915,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 12599.9999999999,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 12799.999999999893,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 12999.999999999885,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 13199.999999999878,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 13399.99999999987,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 13599.999999999864,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 13799.999999999856,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 14799.99999999982,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 14999.999999999813,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 15199.999999999805,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 15799.999999999784,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 15999.999999999776,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 16799.999999999793,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 17199.99999999982,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 17599.99999999985,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 17799.999999999865,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 18199.999999999894,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 18399.99999999991,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 19399.99999999998,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 19800.00000000001,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 20800.000000000084,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 21000.0000000001,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 21400.000000000127,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 21600.000000000142,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 21800.000000000156,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 22000.00000000017,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 22700.000000000222,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 22900.000000000236,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 23000.000000000244,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 23100.00000000025,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 23300.000000000266,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 23400.000000000273,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 23900.00000000031,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 24000.000000000317,
       "e": "up",
       "key": " "
      }
@@ -3238,22 +3528,22 @@
     "segments": [
      {
       "scene": "runner.kiln",
-      "input": "30 enter down\n36 enter up\n36 a down\n36 space down\n48 a up\n48 space up\n60 a down\n60 space down\n84 a up\n84 space up\n96 a down\n96 space down\n108 a up\n108 space up\n138 a down\n138 space down\n156 a up\n156 space up\n174 a down\n174 space down\n180 a up\n180 space up\n186 a down\n186 space down\n192 a up\n192 space up\n210 a down\n210 space down\n222 a up\n222 space up\n",
-      "ticks": 234,
-      "hash": "443dece6"
+      "input": "30 enter down\n36 enter up\n36 a down\n36 space down\n48 a up\n48 space up\n60 a down\n60 space down\n84 a up\n84 space up\n96 a down\n96 space down\n108 a up\n108 space up\n120 a down\n120 space down\n132 a up\n132 space up\n144 a down\n144 space down\n180 a up\n180 space up\n192 a down\n192 space down\n204 a up\n204 space up\n216 a down\n216 space down\n228 a up\n228 space up\n240 a down\n240 space down\n252 a up\n252 space up\n276 a down\n276 space down\n288 a up\n288 space up\n300 a down\n300 space down\n372 a up\n372 space up\n468 a down\n468 space down\n480 a up\n480 space up\n492 a down\n492 space down\n528 a up\n528 space up\n540 a down\n540 space down\n552 a up\n552 space up\n564 a down\n564 space down\n576 a up\n576 space up\n588 a down\n588 space down\n600 a up\n600 space up\n624 a down\n624 space down\n636 a up\n636 space up\n660 a down\n660 space down\n672 a up\n672 space up\n684 a down\n684 space down\n708 a up\n708 space up\n720 a down\n720 space down\n732 a up\n732 space up\n756 a down\n756 space down\n768 a up\n768 space up\n780 a down\n780 space down\n792 a up\n792 space up\n804 a down\n804 space down\n816 a up\n816 space up\n828 a down\n828 space down\n888 a up\n888 space up\n900 a down\n900 space down\n912 a up\n912 space up\n948 a down\n948 space down\n960 a up\n960 space up\n1008 a down\n1008 space down\n1032 a up\n1032 space up\n1056 a down\n1056 space down\n1068 a up\n1068 space up\n1092 a down\n1092 space down\n1104 a up\n1104 space up\n1164 a down\n1164 space down\n1188 a up\n1188 space up\n1248 a down\n1248 space down\n1260 a up\n1260 space up\n1284 a down\n1284 space down\n1296 a up\n1296 space up\n1308 a down\n1308 space down\n1320 a up\n1320 space up\n1362 a down\n1362 space down\n1374 a up\n1374 space up\n1380 a down\n1380 space down\n1386 a up\n1386 space up\n1398 a down\n1398 space down\n1404 a up\n1404 space up\n1434 a down\n1434 space down\n1440 a up\n1440 space up\n",
+      "ticks": 1446,
+      "hash": "c9f04137"
      }
     ],
     "end": {
-     "ms": 3899.999999999987,
-     "tick": 234,
-     "hash": "443dece6",
+     "ms": 24100.000000000324,
+     "tick": 1446,
+     "hash": "c9f04137",
      "texts": [
-      "Distance 26 m",
+      "Distance 206 m",
       "Coins 0",
       "Run over",
-      "Distance 26 m",
+      "Distance 206 m",
       "Coins 0",
-      "Best 26 m",
+      "Best 206 m",
       "New best",
       "Press Enter"
      ]
@@ -3263,8 +3553,8 @@
   {
    "n": 12,
    "v": "pass",
-   "why": "a play got through to 1020 m; on 1649 frames every column of bars left a gap at least the player's height (32 px)",
-   "ms": 65.66324299999906,
+   "why": "a play got through to 1020 m; on 1417 frames every column of bars left a gap at least the player's height (32 px)",
+   "ms": 56.23221200000262,
    "evidence": {
     "game": "game",
     "start": "runner.kiln",

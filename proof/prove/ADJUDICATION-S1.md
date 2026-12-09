@@ -1,4 +1,4 @@
-# Adjudication: S1 (thrust runner), 7 disputed screen-check rows
+# Adjudication: S1 (thrust runner), 6 of the 7 disputed screen-check rows (S1-3 row 3 was left out of the list given to the adjudicator; same pattern as the other row 3s, fixed without a ruling)
 
 Adjudicated 2026-12-09 by an independent agent that did not build the games or write either judge's checks.
 Evidence comes only from the screen: pictures made with `node src/cli.ts look GAME/SCENE --input FILE --tick N --size 960x540`,

@@ -1,7 +1,7 @@
 {
  "game": "/home/user/kiln/proof/compare/runs-2026-12-03/S4-2/game",
  "checks": "/home/user/kiln/proof/prove/checks/S4.ts",
- "ms": 809.456872,
+ "ms": 754.7312549999999,
  "view": {
   "width": 960,
   "height": 540
@@ -12,7 +12,7 @@
    "n": 1,
    "v": "pass",
    "why": "a 40 by 30 board, empty, lines, the ten buttons, Generation 0, Alive 0, speed 5, no error or warning on starting",
-   "ms": 29.080152,
+   "ms": 42.37707400000011,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -57,7 +57,7 @@
    "n": 2,
    "v": "fail",
    "why": "over cell 0,0 (33,25) the panel shows no Cell C,R; over cell 39,29 (691,515) the panel shows no Cell C,R; over cell 17,9 (320,177) the panel shows no Cell C,R; moving over Step changed nothing in how it looks (nothing on the screen followed the pointer). Screen text: \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 0 | Speed 5 per second | Cell -,-\"",
-   "ms": 31.64139399999999,
+   "ms": 36.29051300000003,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -127,7 +127,7 @@
    "n": 3,
    "v": "fail",
    "why": "clicked cell 12,8: live cells none (its colour #1b1b24, dead cells #1b1b24); panel \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 0 | Speed 5 per second | Cell -,-\"",
-   "ms": 26.349261999999953,
+   "ms": 33.67793300000005,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -179,7 +179,7 @@
    "n": 4,
    "v": "fail",
    "why": "held the button on (5,12) and dragged to (14,12): 0 of the 10 cells alive (live: none); panel \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 0 | Speed 5 per second | Cell -,-\"",
-   "ms": 29.248280000000022,
+   "ms": 27.517150000000015,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -285,7 +285,7 @@
    "n": 5,
    "v": "fail",
    "why": "Blinker marked; clicked cell 10,10: the board shows none, not three in a line starting there",
-   "ms": 32.25245899999982,
+   "ms": 26.23367300000018,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -343,7 +343,7 @@
    "n": 6,
    "v": "fail",
    "why": "could not get a line of three on the board: the Blinker stamp gave none; clicking (10,10) (11,10) (12,10) by hand gave none",
-   "ms": 36.709419000000025,
+   "ms": 32.92869100000007,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -407,7 +407,7 @@
    "n": 7,
    "v": "fail",
    "why": "buttons: after Block and a click on (10,10) the board shows none, not four cells in a square",
-   "ms": 29.61831899999993,
+   "ms": 29.540901000000076,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -471,7 +471,7 @@
    "n": 8,
    "v": "fail",
    "why": "speed 30, Glider, a click on (36,26): the board shows none, not a five-cell glider from there",
-   "ms": 35.85585999999989,
+   "ms": 31.868870000000015,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -547,7 +547,7 @@
    "n": 9,
    "v": "pass",
    "why": "running (Generation 0 to 2) the play button read \"Pause\"; Step changed nothing (Generation 5 either way); clicking Pause stopped the count at 3",
-   "ms": 104.213528,
+   "ms": 84.37056300000017,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -653,7 +653,7 @@
    "n": 10,
    "v": "pass",
    "why": "speeds 5, 2, 1, 1, 2, 5, 10, 30, 30; measured generations a second 1: 1.0/s; 2: 2.0/s; 5: 4.7/s; 10: 10.0/s; 30: 30.0/s",
-   "ms": 186.251129,
+   "ms": 168.3664369999999,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -777,7 +777,7 @@
    "n": 11,
    "v": "pass",
    "why": "Random gave Alive 373 (373 cells drawn alive); after restarting the program Random gave the same number and the same picture",
-   "ms": 46.659123000000136,
+   "ms": 42.89944800000012,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -845,7 +845,7 @@
    "n": 12,
    "v": "fail",
    "why": "buttons: clicking (5,5) (12,7) (20,20) gave none, not those three alive",
-   "ms": 35.233983999999964,
+   "ms": 32.728935999999976,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -909,7 +909,7 @@
    "n": 13,
    "v": "fail",
    "why": "clicked Glider, pressed Escape, clicked cell 10,10: the board shows none",
-   "ms": 30.880519999999933,
+   "ms": 25.78983500000004,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -977,7 +977,7 @@
    "n": 14,
    "v": "fail",
    "why": "6 (N): FAIL: could not get a line of three on the board: the Blinker stamp gave none; clicking (10,10) (11,10) (12,10) by hand gave none || 7: FAIL: C, Space: after Block and a click on (10,10) the board shows none, not four cells in a square || 12: FAIL: C, Z: clicking (5,5) (12,7) (20,20) gave none, not those three alive",
-   "ms": 102.846409,
+   "ms": 78.52871900000014,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
