@@ -94,6 +94,7 @@ const SHARE = new Int8Array(1024);
 function setPart(k: number, hz: number): void {
   partK = k; partHz = hz;
   /*crowd*/partInv = 1 / hz; shared = hz <= SHARE.length;
+  /*play*/if (probe.scan) shared = false;/*/play*/
   if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);/*/crowd*/
 }
 /** The share of a per-second amount that the tick being stepped takes. */
@@ -622,13 +623,9 @@ const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as strin
 export function stopped(to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
   const from = cur[a], at = way > 0 ? r[a] - size[a] : r[a] + r[a + 3], deep = way > 0 ? from - at : at - from;
   if (deep <= 0) return way > 0 ? Math.min(to, at) : Math.max(to, at);
-  return inside(to, way, cur, size, a, r, at, deep);
-}
 
-/** `stopped` for a mover that is `deep` inside `r` already, which would stop it at `at`. (Apart, so that what is asked every move stays small enough to inline.) */
-function inside(to: number, way: number, cur: number[], size: number[], a: number, r: Block, at: number, deep: number): number {
   // Its middle is past the other's: it is on its way out.
-  if ((2 * (cur[a] - r[a]) + size[a] - r[a + 3]) * way >= 0) return to;
+  if ((2 * (from - r[a]) + size[a] - r[a + 3]) * way >= 0) return to;
   // An axis on which the two fill the same span (z, in 2D) says nothing.
   for (let b = 0; b < 3; b++) if (b !== a && (cur[b] !== r[b] || size[b] !== r[b + 3]) && Math.min(cur[b] + size[b] - r[b], r[b] + r[b + 3] - cur[b]) < deep) return to;
   return at;
@@ -899,7 +896,8 @@ let RIDE_GEN = new Int32Array(64), rideGen = 0, rideWorld: World | undefined, ri
 const RIDE_NAME: string[] = [], RIDE_ID: (number | undefined)[] = [], RIDE_VEL: (Vals | undefined)[] = [], RIDE_LIFTS: number[] = [];
 function rideFor(w: World, n: number): void {
   if (RIDE_GEN.length < n) { RIDE_GEN = new Int32Array(2 * n); rideWorld = undefined; }
-  if (rideWorld === w && rideVersion === w.version && rideNames === w.names.length) return;
+  // (`probe.scan`: nothing is kept from tick to tick, as before.)
+  if (rideWorld === w && rideVersion === w.version && rideNames === w.names.length /*play*/&& !probe.scan/*/play*/) return;
   rideWorld = w; rideVersion = w.version; rideNames = w.names.length;
   // Start over long before the count stops fitting.
   if (++rideGen > 1e9) { RIDE_GEN.fill(0); rideGen = 1; }
@@ -1086,21 +1084,6 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
 
 }
 
-/** Gravity's share of this tick, added to the speed of every body (the `gravity` stage). A function of its own, as `moveAll` is. */
-function fallAll(w: World): void {
-  const gx = part(w.gx), gy = part(w.gy), gz = part(w.gz);
-  for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
-    // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
-    if (w.physics && w.has(ids[n], 'rigid')) continue;
-    // A speed is an int32 too: under a strong gravity it goes no faster than that holds, rather than
-    // wrapping round to as fast the other way (gravity 32000 did so about a second into a fall).
-    const v: Vals = BODY.cols[0][n]!;
-    v.x = most(v.x + gx);
-    v.y = most(v.y + gy);
-    v.z = most(v.z + gz);
-  }
-}
-
 /** Advance one fixed tick. System order is fixed: input, ctrl, pace, scripts (pre), gravity, move, physics, turn, triggers, scripts (post). */
 export function step(w: World, script?: InputScript): void {
   // The scene as its run began, kept only when a rule can ask to go back to it.
@@ -1163,7 +1146,17 @@ export function step(w: World, script?: InputScript): void {
   }
 
   setPart(k, w.hz);
-  fallAll(w);
+  const gx = part(w.gx), gy = part(w.gy), gz = part(w.gz);
+  for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
+    // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
+    if (w.physics && w.has(ids[n], 'rigid')) continue;
+    // A speed is an int32 too: under a strong gravity it goes no faster than that holds, rather than
+    // wrapping round to as fast the other way (gravity 32000 did so about a second into a fall).
+    const v: Vals = BODY.cols[0][n]!;
+    v.x = most(v.x + gx);
+    v.y = most(v.y + gy);
+    v.z = most(v.z + gz);
+  }
 
   /*play*/probe.at?.('gravity');/*/play*/
   if (w.physics) physicsSync(w);

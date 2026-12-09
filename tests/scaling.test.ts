@@ -8,7 +8,8 @@ import type { World } from '../src/world.ts';
 // With many solids that move, a mover asks the solid index which of them are near it, instead
 // of looking at every one; with many events, tallies and whens look up how many of theirs came
 // instead of each reading them all (2026-12-08, bench/scaling.ts). The two ways must end alike on
-// every tick: `probe.scan` makes the engine do it as it did before.
+// every tick: `probe.scan` makes the engine do it as it did before (and work out each share of a speed by
+// tickShare's divisions, and look up what each body rides every tick).
 
 function rng(seed: number): (n: number) => number {
   return (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % n;
@@ -78,6 +79,9 @@ test('scaling: a solid stopped by what it caught is put back, asked or scanned',
 });
 
 for (const [name, make] of [
+  ['fall', () => SCENES.fall(400)],
+  // A second of 7 ticks: shares that do not come out even.
+  ['fall at 7 ticks a second', () => { const w = SCENES.fall(400); w.hz = 7; return w; }],
   ['lifts', () => SCENES.lifts(400)],
   ['sweep', () => SCENES.sweep(400)],
   ['rules', () => SCENES.rules(300)],
@@ -90,7 +94,7 @@ for (const [name, make] of [
     for (let t = 0; t < near.each.length; t++) assert.equal(near.each[t], scan.each[t], `tick ${t + 1}`);
     assert.equal(near.rode, scan.rode);
     // What is tested is there: bodies ride things that move.
-    if (name !== 'sweep' && name !== 'rules') assert.ok(near.rode > 0, 'nothing rode a lift');
+    if (name.startsWith('lifts') || name.startsWith('tangle')) assert.ok(near.rode > 0, 'nothing rode a lift');
   });
 }
 
@@ -112,7 +116,7 @@ test('scaling: tallies and whens hear each of many events once', () => {
   }
 });
 
-test('scaling: a game gets the part crowd when its scenes have many moving solids or rules, or a script names it', async () => {
+test('scaling: a game gets the part crowd when its scenes have many movers, moving solids or rules, or a script names it', async () => {
   const { usedParts } = await import('../src/build.ts');
   const { readFileSync } = await import('node:fs');
   const { serialize } = await import('../src/scene.ts');
@@ -122,5 +126,7 @@ test('scaling: a game gets the part crowd when its scenes have many moving solid
   assert.ok(!has('maze.kiln', readFileSync(new URL('../examples/maze.kiln', import.meta.url), 'utf8')), 'maze');
   const walls = (k: number): string => ['world hz=60', ...Array.from({ length: k }, (_, i) => `entity s${i}\n  pos ${i} 0\n  box 1 1\n  solid\n  vel 1 0`)].join('\n') + '\n';
   assert.ok(!has('a.kiln', walls(16)) && has('b.kiln', walls(17)), 'more than sixteen moving solids');
+  const movers = (k: number): string => ['world hz=60', ...Array.from({ length: k }, (_, i) => `entity m${i}\n  pos ${i} 0\n  box 1 1\n  vel 1 0`)].join('\n') + '\n';
+  assert.ok(!has('a.kiln', movers(64)) && has('b.kiln', movers(65)), 'more than sixty-four movers');
   assert.ok(has('game.ts', "export default (w) => w.add(0, 'crowd' ? 'vel' : '', {});") && !has('game.ts', 'export default () => {};'));
 });
