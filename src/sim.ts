@@ -47,6 +47,13 @@ function edge(x: number, v: Vals, k: string): number {
   if (x <= -EDGE) { if (v[k] < 0) v[k] = 0; return -EDGE; }
   return x | 0;
 }
+/** Component `a` (0 x, 1 y, 2 z) of `v`: by name, which V8 keeps fast where `v[P[a]]` is a lookup by a key it cannot foresee. */
+const along = (v: Vals, a: number): number => (a === 0 ? v.x : a === 1 ? v.y : v.z) as number;
+function setAlong(v: Vals, a: number, x: number): void {
+  if (a === 0) v.x = x;
+  else if (a === 1) v.y = x;
+  else v.z = x;
+}
 /** `x` as an int32, held at the largest one either way instead of wrapping (and so never −2³¹, whose negation wraps). */
 const most = (x: number): number => (x > 2147483647 ? 2147483647 : x < -2147483647 ? -2147483647 : x | 0);
 
@@ -76,8 +83,32 @@ const DRIFT = ask('solid', 'pos', 'vel');
 const DRIFTS: Vals[] = [], SLID: number[] = [];
 // What tick of its second step is on and how many a second has, for `part`: step sets them after the scripts' hooks.
 let partK = 0, partHz = 1;
+/*crowd*/
+// With many movers, `part` goes without tickShare's two divisions: with v = q*hz + r (0 <= r < hz), the share
+// is q and that of r, which SHARE holds (0 or 1, filled each tick); q comes of a product with 1/hz, off by at most
+// one and put right. A fraction, or a second of more than 1024 ticks, goes the long way. Both ways end alike.
+let partInv = 1, shared = false;
+const SHARE = new Int8Array(1024);
+/*/crowd*/
+/** Which tick of a second of `hz` the ticks that follow are. */
+function setPart(k: number, hz: number): void {
+  partK = k; partHz = hz;
+  // (Set only when it changes: a fraction kept outside a function is a new number on the heap each time it is set.)
+  /*crowd*/if (partInv !== 1 / hz) partInv = 1 / hz;
+  shared = hz <= SHARE.length;
+  /*play*/if (probe.scan) shared = false;/*/play*/
+  if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);/*/crowd*/
+}
 /** The share of a per-second amount that the tick being stepped takes. */
-const part = (perSecond: number): number => tickShare(perSecond, partK, partHz);
+const part = (v: number): number => {
+  /*crowd*/if (v === 0) return 0;
+  if (shared && (v | 0) === v) {
+    let q = Math.floor(v * partInv), r = v - q * partHz;
+    if (r < 0) { q--; r += partHz; } else if (r >= partHz) { q++; r -= partHz; }
+    return (q + SHARE[r]) | 0;
+  }/*/crowd*/
+  return tickShare(v, partK, partHz);
+};
 BODY.also = ['vel'];
 MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TAG = ask('tag'), TALLY = ask('tally');
@@ -594,6 +625,7 @@ const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as strin
 export function stopped(to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
   const from = cur[a], at = way > 0 ? r[a] - size[a] : r[a] + r[a + 3], deep = way > 0 ? from - at : at - from;
   if (deep <= 0) return way > 0 ? Math.min(to, at) : Math.max(to, at);
+
   // Its middle is past the other's: it is on its way out.
   if ((2 * (from - r[a]) + size[a] - r[a + 3]) * way >= 0) return to;
   // An axis on which the two fill the same span (z, in 2D) says nothing.
@@ -856,6 +888,46 @@ function nextDrift(index: SolidIndex, cur: number[], size: number[], after: numb
 const NEAR_AT = [0, 0, 0];
 /*/crowd*/
 
+/*crowd*/
+/**
+ * What the mover in place n of MOVERS rode last: by name, the entity, its vel and whether it is solid, kept while
+ * RIDE_GEN[n] is `rideGen`. That is so for one world while its count of changes and of names stay the same (a name
+ * stands for the same entity, and the components are the same objects); then the same places are the same movers.
+ */
+let RIDE_GEN = new Int32Array(64), rideGen = 0, rideWorld: World | undefined, rideVersion = -1, rideNames = -1;
+const RIDE_NAME: string[] = [], RIDE_ID: (number | undefined)[] = [], RIDE_VEL: (Vals | undefined)[] = [], RIDE_LIFTS: number[] = [];
+function rideFor(w: World, n: number): void {
+  if (RIDE_GEN.length < n) { RIDE_GEN = new Int32Array(2 * n); rideWorld = undefined; }
+  // (`probe.scan`: nothing is kept from tick to tick, as before.)
+  if (rideWorld === w && rideVersion === w.version && rideNames === w.names.length /*play*/&& !probe.scan/*/play*/) return;
+  rideWorld = w; rideVersion = w.version; rideNames = w.names.length;
+  // Start over long before the count stops fitting.
+  if (++rideGen > 1e9) { RIDE_GEN.fill(0); rideGen = 1; }
+}
+/*/crowd*/
+
+/**
+ * Put the mover `id` at `cur` ahead of each moving solid that came into it this tick (see `moveAll`). A function
+ * of its own: as a loop inside `moveAll`, V8 ran that from code made for this loop alone and left it several
+ * times a tick (bench/scaling.ts sweep).
+ */
+function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], size: number[]): void {
+  for (let m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, -1) : /*/crowd*/0; m >= 0 && m < DRIFTS.length; m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, m) : /*/crowd*/m + 4) {
+    const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+    axes: for (let a = 0; a < 3; a++) {
+      // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
+      const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
+      if (push * by <= 0 || (push - by) * by > 0) continue;
+      for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
+      const want = cur[a] + push;
+      if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
+      sp[P[a]] = from + cur[a] - want;
+      sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
+      reindex(w);
+    }
+  }
+}
+
 /**
  * Move every mover once (the `move` stage). A function of its own, not a loop inside `step`: V8 compiled
  * such a loop alone and threw that away as the tick went on past it, about four times a tick. That cost
@@ -863,8 +935,12 @@ const NEAR_AT = [0, 0, 0];
  */
 function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: number): void {
   const bounces = w.comps.get('bounce');
+  // Slower than gravity makes it in two ticks, a mover that is stopped has come to rest: that speed along each axis.
+  const rest0 = (2 * Math.abs(w.gx)) / w.hz, rest1 = (2 * Math.abs(w.gy)) / w.hz, rest2 = (2 * Math.abs(w.gz)) / w.hz;
   let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
-  for (let n = 0, ids = find(w, MOVERS); n < ids.length; n++) {
+  const ids = find(w, MOVERS);
+  /*crowd*/rideFor(w, ids.length);/*/crowd*/
+  for (let n = 0; n < ids.length; n++) {
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
     if (w.physics && w.has(id, 'rigid')) continue;
@@ -912,12 +988,17 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       }
     }
     if (body?.ride) {
-      // Many stand on the same thing: it is looked up once.
+      // Many stand on the same thing: it is looked up once. (With many things that move, each mover stands
+      // on the same as it did the tick before, most often: what that was is kept for it, in RIDE.)
       if (body.ride !== rode) {
         rode = body.ride;
-        const pid = spun = w.ids.get(rode);
-        pv = pid === undefined ? undefined : w.get(pid, 'vel');
-        lifts = !!pv && w.has(pid!, 'solid');
+        /*crowd*/if (RIDE_GEN[n] === rideGen && RIDE_NAME[n] === rode) { spun = RIDE_ID[n]; pv = RIDE_VEL[n]; lifts = RIDE_LIFTS[n] === 1; }
+        else/*/crowd*/ {
+          const pid = spun = w.ids.get(rode);
+          pv = pid === undefined ? undefined : w.get(pid, 'vel');
+          lifts = !!pv && w.has(pid!, 'solid');
+          /*crowd*/RIDE_GEN[n] = rideGen; RIDE_NAME[n] = rode; RIDE_ID[n] = pid; RIDE_VEL[n] = pv; RIDE_LIFTS[n] = lifts ? 1 : 0;/*/crowd*/
+        }
       }
       // On a solid that spins it goes round with it.
       if (shaped && spun !== undefined) round.carry!(spun, id, cur, size, d);
@@ -935,20 +1016,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     // (`pushed` in round.ts does the same for a solid that is not a plain box.)
     // With many, only those the index finds over it are looked at, in the same order; once one has
     // put it elsewhere, the index is asked again from there, for those after that one.
-    for (let m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, -1) : /*/crowd*/0; m >= 0 && m < DRIFTS.length; m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, m) : /*/crowd*/m + 4) {
-      const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
-      axes: for (let a = 0; a < 3; a++) {
-        // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
-        const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
-        if (push * by <= 0 || (push - by) * by > 0) continue;
-        for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
-        const want = cur[a] + push;
-        if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
-        sp[P[a]] = from + cur[a] - want;
-        sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
-        reindex(w);
-      }
-    }
+    if (DRIFTS.length) pushedAside(w, index, id, cur, size);
     if (slid) round.pushed!(id, cur, size, SLID, slid, body?.ride, k);
     let grounded = 0, ride = -1;
     for (let a = 0; a < 3; a++) {
@@ -990,12 +1058,11 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       if (to !== free) {
         // What stops it takes its speed that way; all of it, unless it bounces. Something round
         // that does keeps the speed it has along what it met, so with nothing kept it rolls off.
-        const bn: Vals | undefined = bounces && bounces.get(id), keep = bn ? bn.keep : 0, was = v[P[a]];
-        // Slower than gravity makes it in two ticks, it has come to rest.
-        const rest = (2 * Math.abs(a ? (a === 1 ? w.gy : w.gz) : w.gx)) / w.hz;
+        const bn: Vals | undefined = bounces && bounces.get(id), keep = bn ? bn.keep : 0, was = along(v, a);
+        const rest = a ? (a === 1 ? rest1 : rest2) : rest0;
         // What paces to and fro turns round where something solid lets it get no further at all.
-        if (to === from && !crates && under < 0 && of[6][n]?.axis === P[a]) v[P[a]] = -was;
-        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest, cur, size, to))) v[P[a]] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
+        if (to === from && !crates && under < 0 && of[6][n]?.axis === P[a]) setAlong(v, a, -was);
+        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest, cur, size, to))) setAlong(v, a, keep && Math.abs(was) > rest ? -mul(was, keep) : 0);
         if (a === 1 && d[a] > 0) {
           grounded = 1;
           // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
@@ -1089,7 +1156,7 @@ export function step(w: World, script?: InputScript): void {
     if (x) w.get(id, 'anim')!.face = x > 0 ? 1 : -1;
   }
 
-  partK = k; partHz = w.hz;
+  setPart(k, w.hz);
   const gx = part(w.gx), gy = part(w.gy), gz = part(w.gz);
   for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
     // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.

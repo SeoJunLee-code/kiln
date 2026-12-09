@@ -214,6 +214,8 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-08 (compressed textures, `sky vram`): the renderer's upload of a packed image, the features it asks for, and
 // the 3D view's fetch of a model's `.bc` / `.etc2` are marked /*vram*/ and go only to a game with the part `vram` (3D
 // with it 118,969, without 118,157, gzip 45,689); the field is in every build: 2D 72,552. The budgets stay.
+// 2026-12-09 (the move stage, PR #119): a stopped mover's speed set by axis name, and the rest speed worked out once a tick,
+// 271 bytes in every build (2D 73,211, gzip 27,990); the faster shares and rides are in the part `crowd`. The budgets stay.
 const BUDGET = { lite2d: 86_300, lite3d: 132_600, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
