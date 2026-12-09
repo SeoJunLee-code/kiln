@@ -1,8 +1,6 @@
 # Kiln 인수인계: 지난 기록 (2026-12-01 ~)
 
-2026-12-09, 지속 가능성 문서 세션이: 요약 절 "진단에 수정안, schema 골라 받기, 글자 먼저 (FormFrame 아이디어)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
-
-2026-12-09, FormFrame 아이디어 세션이: 요약 절 "2026-12-09 클라우드 세션 요약(Opus): nav 첫 수준을 탐색 없이, 색인 셀 격자 (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
+2026-12-09, nav 첫 수준 세션(PR #140)이: 요약 절 "2026-12-09 로컬 세션 요약(Opus): 진단에 수정안, schema 골라 받기, 글자 먼저 (FormFrame 아이디어)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 ## 2026-12-09 로컬 세션 요약(Opus): 진단에 수정안, schema 골라 받기, 글자 먼저 (FormFrame 아이디어)
 
@@ -12,6 +10,9 @@
 - **확인만 함**: 종료 코드는 이미 구분됨(통과 0, expect 불일치 1, 명령 오류 2와 `E CODE file:line msg (hint)`).
 - **알게 된 것**: 이 저장소는 서명 커밋만 받는다. 로컬 세션은 GraphQL `createCommitOnBranch`로 올리면 GitHub가 서명한다. 메인 체크아웃(`kiln/`)이 낡아(ecbc66f) 그쪽 `model-routes.json`이 `src/scene.ts`를 Fable 몫으로 보고 훅이 막고 메인 HANDOFF에 줄을 넣는다(지웠음). `scripts/sessioncost.ts --handoff`는 Windows 워크트리 경로에서 ENOENT.
 - **남은 것**: lint 경고(K311 등)는 줄 번호가 0이라 fix 없음. expect 오타는 장면 오류가 고쳐진 다음 차례에 나온다(원래 동작).
+
+
+2026-12-09, FormFrame 아이디어 세션이: 요약 절 "2026-12-09 클라우드 세션 요약(Opus): nav 첫 수준을 탐색 없이, 색인 셀 격자 (넘겨받은 세션)"을 `HANDOFF.md`에서 원문 그대로 맨 앞으로 옮겼다.
 
 ## 2026-12-09 클라우드 세션 요약(Opus): nav 첫 수준을 탐색 없이, 색인 셀 격자 (넘겨받은 세션)
 
