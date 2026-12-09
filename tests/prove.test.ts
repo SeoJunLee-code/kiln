@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Game, KEYS, Player, colorDistance, prove, replay } from '../src/prove.ts';
+import { Game, KEYS, Player, colorDistance, prove, reachesPast, replay } from '../src/prove.ts';
 import { run } from '../src/run.ts';
 import { at, screenOf, boundsOf, toneOf } from '../src/screen.ts';
 import { parseScene } from '../src/scene.ts';
@@ -197,4 +197,14 @@ test('prove: rows pass, fail, are left to a person, or fail on what the screen d
   assert.deepEqual(r.rows.map((x) => x.v), ['pass', 'fail', 'fail', 'human']);
   assert.match(r.rows[2].why, /no text Quit/);
   assert.ok(r.rows[1].evidence!.segments.length === 2);
+});
+
+test('prove: a check that reaches past the keys and the screen is not run', async () => {
+  assert.deepEqual(reachesPast(`import type { Checks } from '../../../src/prove.ts';\n// p.world is not for checks\nexport default (c) => c.row(1, (p) => p.screen().has('x') ? p.pass('') : p.fail(p.errors.length ? 'threw' : ''));`), []);
+  for (const src of ["import { readFileSync } from 'node:fs';", 'c.row(1, (p) => p.world.tick);', "const m = await import('../game/x.ts');", 'p.game.dir', 's.raw.solids.length', 'p.evidence().segments[0].input']) assert.ok(reachesPast(src).length, src);
+  const dir = folder({ 'level.kiln': LEVEL });
+  writeFileSync(join(dir, 'peek.ts'), 'export default (c) => c.row(1, (p) => p.world.tick > 0 ? p.pass("") : p.fail(""));\n');
+  const r = await prove(dir, join(dir, 'peek.ts'));
+  assert.match(r.error!, /reach past/);
+  assert.equal(r.rows.length, 0);
 });

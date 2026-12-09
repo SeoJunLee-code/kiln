@@ -564,6 +564,20 @@ export class Checks {
 export interface RowResult { n: number; v: Verdict['v']; why: string; ms: number; evidence?: Evidence }
 export interface ProveResult { game: string; checks: string; ms: number; view: View; rows: RowResult[]; error?: string; errors: string[] }
 
+/**
+ * What in a check module's text reaches past the keys and the screen: the world, the game's files,
+ * Node, other modules than this one. A check that does so is not run (its verdicts would not be
+ * about what a person sees). Comments are not read.
+ */
+export function reachesPast(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const out: string[] = [];
+  for (const m of code.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)) if (!/(^|\/)src\/prove\.ts$/.test(m[1])) out.push(`imports ${m[1]}`);
+  const bad: [RegExp, string][] = [[/\.world\b/, 'the world'], [/\bimport\s*\(/, 'a dynamic import'], [/\brequire\s*\(/, 'require'], [/\bprocess\b/, 'process'], [/\bglobalThis\b/, 'globalThis'], [/\.game\b/, 'the game folder'], [/\beval\s*\(|\bFunction\s*\(/, 'eval'], [/\.(segments|acts|errors)\b(?!\s*\.length)/, 'the evidence'], [/\braw\.(solids|camera)\b/, 'the 3D boxes behind the screen']];
+  for (const [re, what] of bad) if (re.test(code)) out.push(`reaches ${what} (${re.source})`);
+  return out;
+}
+
 /** Run a check module against a game folder. */
 export async function prove(dir: string, checksFile: string, o: { view?: View; only?: number[] } = {}): Promise<ProveResult> {
   const t0 = performance.now(), view = o.view ?? { width: 960, height: 600 };
@@ -574,6 +588,8 @@ export async function prove(dir: string, checksFile: string, o: { view?: View; o
     out.ms = performance.now() - t0;
     return out;
   }
+  const past = reachesPast(readFileSync(checksFile, 'utf8'));
+  if (past.length) { out.error = `the checks reach past the keys and the screen: ${past.join('; ')}`; out.ms = performance.now() - t0; return out; }
   const mod = await import(pathToFileURL(resolve(checksFile)).href);
   const c = new Checks(game, view);
   (mod.default as (c: Checks) => void)(c);
