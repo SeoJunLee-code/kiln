@@ -5,6 +5,7 @@ import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
 import type { Table } from './store.ts';
 import type { Vals, World } from './world.ts';
+/*crowd*/import { boxEnd, boxMoves, boxReady } from './kernel.ts';/*/crowd*/
 
 export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
 /**
@@ -90,6 +91,11 @@ interface Ask {
    * count of changes each table had then; a table changed behind the world's back (a script deleting from it) is read again.
    */
   tabs?: string[]; t: (Table | undefined)[]; r: Int32Array[]; tv: number[];
+  /**
+   * For each table of `tabs`, how its rows go with the answer: k where entity n of the answer is in row n + k for
+   * every n, Infinity where none of them is in that table, NaN otherwise. A loop that finds them in step reads no `r`.
+   */
+  al: number[];
   /** The tables of `comps` and their counts of changes as of the answer: who has them is read again once one changed. */
   ct: (Table | undefined)[]; cv: number[];
   /** `changes.n` when this answer was last found to hold: while no table anywhere has changed since, it holds without a look. */
@@ -102,7 +108,7 @@ interface Ask {
 const ASKS: Ask[] = [];
 /*/play*/
 export const ask = (...comps: string[]): Ask => {
-  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [], at: [] };
+  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [], at: [], al: [] };
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
@@ -140,6 +146,9 @@ const part = (v: number): number => {
   return tickShare(v, partK, partHz);
 };
 BODY.tabs = ['vel', 'rigid'];
+/*crowd*/const BODY_POS = ask('body', 'vel', 'pos'), BODY_SOLID = ask('body', 'vel', 'solid');
+/** Whether bodies take this tick's gravity in the move stage (see `step`), and how much along y. */
+let late = false, lateGy = 0;/*/crowd*/
 MOVERS.tabs = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly', 'rigid', 'bounce'];
 CTRL.tabs = ['ctrl', 'vel', 'body'];
 PACE.tabs = ['pace', 'pos', 'vel'];
@@ -165,7 +174,7 @@ export const STAGES = ['input', 'ctrl', 'nav', 'pre', 'gravity', 'sync', 'index'
  * it, triggers, pairs of trigger and target looked at); the tool sets it back to nothing.
  * None of it is state, and a built game carries none of it (`build` leaves out what is marked play).
  */
-export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs' | 'cells' | 'tested' | 'found', number>; check?: boolean; flat?: boolean; scan?: boolean } =
+export const probe: { at?: (stage: string) => void; n: Record<'solids' | 'rebuilt' | 'moved' | 'queries' | 'triggers' | 'pairs' | 'cells' | 'tested' | 'found', number>; check?: boolean; flat?: boolean; scan?: boolean; kernel?: boolean } =
   { n: { solids: 0, rebuilt: 0, moved: 0, queries: 0, triggers: 0, pairs: 0, cells: 0, tested: 0, found: 0 } };
 // `cells`, `tested`, `found` (bench/breakdown.ts): grid cells an index query looked in, boxes it looked at (each once), and boxes that overlapped.
 /*/play*/
@@ -234,7 +243,13 @@ function again(w: World, q: Ask): number[] {
     const t = w.comps.get(q.tabs[i]);
     let r = q.r[i];
     if (!r || r.length < out.length) r = q.r[i] = new Int32Array(Math.max(16, 2 * out.length));
-    for (let n = 0; n < out.length; n++) r[n] = t ? t.at(out[n]) : -1;
+    let k = out.length && t ? t.at(out[0]) : -1, none = true;
+    for (let n = 0; n < out.length; n++) {
+      const at = r[n] = t ? t.at(out[n]) : -1;
+      if (at >= 0) none = false;
+      if (at !== n + k) k = NaN;
+    }
+    q.al[i] = none ? Infinity : k;
     q.t[i] = t; q.tv[i] = t ? t.version : -1;
   }
   return out;
@@ -728,14 +743,14 @@ export function blockers(w: World, self: number, index: SolidIndex, maps: number
 const AT = [0, 0, 0];
 
 /** Which boxes of an index `gather` last found: their places in it. */
-const FOUND: number[] = [];
+export const FOUND: number[] = [];
 
 /**
  * Finds the boxes of the index that overlap the region lo..hi, but for that of `self`: how many,
  * with their places in FOUND. Lowest id first, so that nothing a mover meets hangs on how
  * the index happens to hold things: it is a matter of where they are and of nothing else.
  */
-function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): number {
+export function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): number {
   let n = 0;
   const q = ++index.query, a = index.ax, big = index.big;
   /*play*/probe.n.queries++;/*/play*/
@@ -1172,6 +1187,15 @@ function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], siz
   }
 }
 
+/*crowd*/
+/** This tick's gravity for a body that takes it in the move stage (`late`): as the pass in `step` gives it with gravity on y alone. */
+function fall(VX: Col, VY: Col, VZ: Col, r: number): void {
+  if (VX[r] === -2147483648) VX[r] = -2147483647;
+  VY[r] = most(VY[r] + lateGy);
+  if (VZ[r] === -2147483648) VZ[r] = -2147483647;
+}
+/*/crowd*/
+
 const MOVE_COLS: Col[] = [];
 /**
  * The columns the move stage reads and writes, taken in a function of its own: the stage is near the size
@@ -1205,13 +1229,18 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   const mt = MOVERS.t, pt = mt[0], vt = mt[1], rows = MOVERS.r, C = moveCols(mt), V = VEL3;
   const PX = C[0], PY = C[1], PZ = C[2], VX = C[3], VY = C[4], VZ = C[5], BW = C[6], BH = C[7], BD = C[8], BG = C[9], BR = C[10], BS = C[11], FK = C[12], PA = C[13], KP = C[14];
   V[0] = VX; V[1] = VY; V[2] = VZ;
-  /*crowd*/rideFor(w, ids.length);/*/crowd*/
+  /*crowd*/rideFor(w, ids.length);
+  // Plain boxes among solids that stand still go through the kernel (src/kernel.ts); what it hands back goes on here.
+  // (`probe.kernel` false: every mover the general way, for tests that hold the two alike.)
+  const fast = !w.physics && !shaped && !maps.length && !DRIFTS.length && !slid /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN);/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
+    /*crowd*/if (fast && (n = boxMoves(w, n, ids, rows, C, index)) === ids.length) break;/*/crowd*/
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
     if (w.physics && rows[8][n] >= 0) continue;
     if (rows[3][n] >= 0) continue;
     const pr = rows[0][n], vr = rows[1][n], br = rows[2][n];
+    /*crowd*/if (late && rows[4][n] >= 0) fall(VX, VY, VZ, vr);/*/crowd*/
     const cur = CUR, d = D;
     cur[0] = PX[pr]; cur[1] = PY[pr]; cur[2] = PZ[pr];
     d[0] = part(VX[vr]); d[1] = part(VY[vr]); d[2] = part(VZ[vr]);
@@ -1363,6 +1392,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   // The columns read above were taken once for the stage. Nothing in it writes a value a column cannot hold
   // (src/store.ts widens a column for one), so none was replaced; were one, writes would have gone to the old.
   widened(pt, vt, PX, PY, PZ, VX, VY, VZ);
+  /*crowd*/if (fast) boxEnd(w, index, mt);/*/crowd*/
 
 }
 
@@ -1433,15 +1463,21 @@ export function step(w: World, script?: InputScript): void {
 
   setPart(k, w.hz);
   const gx = part(w.gx), gy = part(w.gy), gz = part(w.gz);
-  for (let n = 0, ids = find(w, BODY), vt = BODY.t[0], VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z); n < ids.length; n++) {
+  // Gravity on y alone, no backend, every body a mover that is not solid: each body takes it in the move stage, just
+  // before it moves (`late`), not in a pass of its own. Nothing reads a body's speed down in between: what rides one
+  // adds only its speed along x and z, the solids that move first have none of it, scripts ran before.
+  /*crowd*/late = !w.physics && !w.gx && !w.gz && find(w, BODY).length === find(w, BODY_POS).length && !find(w, BODY_SOLID).length;
+  lateGy = gy;
+  if (!late)/*/crowd*/ for (let n = 0, ids = find(w, BODY), vt = BODY.t[0], VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z); n < ids.length; n++) {
     // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
     if (w.physics && BODY.r[1][n] >= 0) continue;
     // A speed is an int32 too: under a strong gravity it goes no faster than that holds, rather than
     // wrapping round to as fast the other way (gravity 32000 did so about a second into a fall).
     const r = BODY.r[0][n];
-    VX[r] = most(VX[r] + gx);
-    VY[r] = most(VY[r] + gy);
-    VZ[r] = most(VZ[r] + gz);
+    // (Along an axis without gravity only −2³¹ changes, to the largest `most` gives; nothing else is written.)
+    if (gx || VX[r] === -2147483648) VX[r] = most(VX[r] + gx);
+    if (gy || VY[r] === -2147483648) VY[r] = most(VY[r] + gy);
+    if (gz || VZ[r] === -2147483648) VZ[r] = most(VZ[r] + gz);
   }
 
   /*play*/probe.at?.('gravity');/*/play*/

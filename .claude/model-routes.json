@@ -9,6 +9,7 @@
     "paths": [
       "src/api.ts", "src/edition.ts", "src/fx.ts", "src/lint.ts", "src/nav.ts", "src/net.ts",
       "src/physics.ts", "src/rigid.ts", "src/round.ts", "src/rules.ts", "src/run.ts",
+      "src/kernel.ts",
       "src/scene.ts", "src/sim.ts", "src/solve.ts", "src/world.ts",
       "backends/",
       "web/gl.ts", "web/gpu.ts", "web/mesh.ts", "web/particles.ts", "web/view3.ts",
