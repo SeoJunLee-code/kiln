@@ -1,0 +1,120 @@
+// `kiln find`: a sketch with holes and checks becomes an ordinary game (src/find.ts, src/sketch.ts,
+// src/parts/). Same sketch, same bytes; checks the engine adds; errors with a line; the repair.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { command } from '../src/commands.ts';
+import { find, fix } from '../src/find.ts';
+import { parseHole, parseSketch, size, valueText, SketchError } from '../src/sketch.ts';
+import { compileRules, keyAction, RuleError } from '../src/parts/rules.ts';
+import { makeLevel } from '../src/parts/levels.ts';
+import { topicText } from '../src/guide.ts';
+
+const CASES = new URL('../bench/find/cases/', import.meta.url);
+const sketch = (name: string): string => readFileSync(new URL(`${name}.sketch`, CASES), 'utf8');
+
+test('holes: ranges, steps and choices', () => {
+  const a = parseHole('?20..45', 'h1', 1, 'scene');
+  assert.equal(size(a), 26);
+  assert.equal(valueText(a, 0), '20');
+  const b = parseHole('?0.3..0.36/0.01', 'h2', 1, 'rule');
+  assert.equal(size(b), 7);
+  assert.equal(valueText(b, 3), '0.33');
+  const c = parseHole('?red|blue', 'h3', 1, 'scene');
+  assert.deepEqual([size(c), valueText(c, 1)], [2, 'blue']);
+  assert.throws(() => parseHole('?5..2', 'h4', 3, 'scene'), SketchError);
+});
+
+test('keys: the seven actions, every other key by its name (Space and Z are two keys)', () => {
+  assert.deepEqual(['space', 'z', 'x', 'enter', 'left', 'p', 'escape'].map(keyAction), ['space', 'z', 'x', 'enter', 'left', 'p', 'escape']);
+});
+
+test('rules: an error names its line', () => {
+  assert.throws(() => compileRules([{ line: 7, text: 'each: dist += nope' }]), (e: unknown) => e instanceof RuleError && e.line === 7 && /nope/.test(e.message));
+  assert.throws(() => parseSketch('game\n  var a\n  frobnicate a\ncheck x: at 2 game.vars.a == 0\n', 'x.sketch'), (e: unknown) => e instanceof SketchError && e.line === 3);
+});
+
+test('a sketch with a title, a start and a pause key gets the engine\'s own checks', () => {
+  const sk = parseSketch(sketch('hills'), 'hills.sketch');
+  assert.deepEqual(sk.checks.filter((c) => c.name.startsWith('auto-')).map((c) => c.name), ['auto-title', 'auto-start', 'auto-pause']);
+});
+
+test('levels: the same arguments give the same text; a maze has its hero and exit', () => {
+  const m = makeLevel('maze', { w: '15', h: '11', seed: '4', coins: '2' });
+  assert.equal(m, makeLevel('maze', { w: '15', h: '11', seed: '4', coins: '2' }));
+  assert.match(m, /@/); assert.match(m, /X/);
+  assert.notEqual(m, makeLevel('maze', { w: '15', h: '11', seed: '5', coins: '2' }));
+});
+
+test('find: the life board passes its checks, check is clean, and twice gives the same bytes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const file = join(dir, 'life.sketch');
+    writeFileSync(file, sketch('life'));
+    const a = await find(sketch('life'), { file, out: dir });
+    assert.ok(a.ok, a.text);
+    assert.equal(a.rows.length, 12);
+    const chk = await command('check', { file: join(dir, 'life.kiln') });
+    assert.match(chk.text, /warnings=0/, chk.text);
+    // a witness replays as test replays it
+    const t = await command('test', { file: join(dir, 'life.kiln'), input: a.files['life.glider.input'], inputFile: 'life.glider.input' });
+    assert.match(t.text, /^ok /m, t.text);
+    const b = await find(sketch('life'), { file, out: dir });
+    assert.deepEqual(b.files, a.files);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('find: the platformer finds a way to the flag (a solve check)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const file = join(dir, 'hills.sketch');
+    const r = await find(sketch('hills'), { file, out: dir });
+    assert.ok(r.ok, r.text);
+    assert.ok(r.rows.find((x) => x.name === 'goal')?.ok);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('find --fix: a slower hero gets a new input; a check never changes; a removed goal is not fixed', async () => {
+  const R = new URL('../bench/find/repair/', import.meta.url);
+  const read = (n: string) => readFileSync(new URL(n, R), 'utf8');
+  for (const name of ['value-boulders3d', 'value-stroll']) {
+    const scene = read(`${name}.kiln`), meta = JSON.parse(read(`${name}.json`));
+    const r = await fix(scene, { file: new URL(`${name}.kiln`, R).pathname, input: read(`${name}.input`), keep: meta.keep });
+    assert.ok(r.ok, `${name}: ${r.text}`);
+    const exp = (s: string) => s.split('\n').filter((l) => /^\s*expect\b/.test(l)).join('\n');
+    assert.equal(exp(r.scene), exp(scene));
+    for (const n of meta.keep) assert.equal(r.scene.split('\n')[n - 1], scene.split('\n')[n - 1]);
+  }
+  const gone = await fix(read('corpus-cave-remove-goal.kiln'), { file: new URL('corpus-cave-remove-goal.kiln', R).pathname, input: read('corpus-cave-remove-goal.input') });
+  assert.equal(gone.ok, false);
+  assert.match(gone.note, /disagree/);
+});
+
+test('guide find: its example sketch is a working one', async () => {
+  const text = topicText('find'), ex = text.slice(text.indexOf('\nworld ', text.indexOf('EXAMPLE')) + 1);
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const r = await find(ex, { file: join(dir, 'ex.sketch'), out: dir });
+    assert.ok(r.ok, r.text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the command line: kiln find --fix GAME and kiln find SKETCH both reach find', () => {
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const R = fileURLToPath(new URL('../bench/find/repair/', import.meta.url));
+  const fixed = spawnSync(process.execPath, [cli, 'find', '--fix', join(R, 'value-boulders3d.kiln'), '--keep', '15'], { encoding: 'utf8' });
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+  assert.match(fixed.stdout, /^ok fix /m);
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const file = join(dir, 'life.sketch');
+    writeFileSync(file, sketch('life'));
+    const made = spawnSync(process.execPath, [cli, 'find', file], { encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stdout + made.stderr);
+    assert.match(made.stdout, /^ok find checks=12\/12/m);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

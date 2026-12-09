@@ -1,0 +1,61 @@
+# Compressed textures: crates, a stone totem and balls whose images the GPU samples in a block
+# format, a quarter of the memory of plain RGBA (BC1 on a desktop, ETC2 on a phone; with alpha BC3
+# or ETC2 RGBA8), made offline with their mipmaps by src/vram.ts. `play` and `look` make them when
+# the page first asks, and `build` writes both families beside each model (crate.glb.bc,
+# crate.glb.etc2); the renderer takes the one its GPU has. A normal map, and an image that is not
+# an 8-bit PNG a multiple of 4 on a side, are left as they were. WebGPU; the WebGL2 fallback draws
+# each model as its box.
+world hz=60 gravity=0,30
+
+entity keeper
+  pos 1 -1 4.6
+  box 0.6 1 0.6
+  vel
+  body
+  ctrl 3.2 0 xz
+  eye 0 -1.9 3.2
+  sprite @ dodgerblue
+
+entity floor
+  pos -2 0 -2
+  box 12 1 12
+  solid
+  sprite color=#6d6a64
+
+entity shed
+  sky #a7b4bf vram=1
+
+entity plate
+  pos 6 -0.1 4.3
+  box 1.2 0.1 1.2
+  trigger keeper arrived
+  sprite color=limegreen
+
+expect event arrived by 600
+
+prefab crate
+  box 1.4 1.4 1.4
+  solid
+  sprite mesh=crate.glb
+
+entity totem
+  pos 3.4 -3.2 1.4
+  box 1.8 3.2 2
+  solid
+  sprite mesh=totem.gltf
+
+entity balls
+  pos -1 -1.6 4
+  box 1 1 1
+  sprite mesh=ball.glb
+entity ball2
+  pos 0.3 -1 4.6
+  box 0.8 0.8 0.8
+  sprite mesh=ball.glb color=tomato
+
+entity stack
+  pos -1.5 -1.4 0
+  tiles plane=xz spawn=c:crate
+    c.c.c
+    .....
+    c.c.c

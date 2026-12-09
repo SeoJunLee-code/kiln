@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { PROVE_TOPIC } from './proveguide.ts';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
+import { FIND_GUIDE } from './parts/findguide.ts';
 
 /**
  * Parts of the manual that only some games need. The core guide names each topic and its
@@ -9,6 +10,7 @@ import { registry } from './world.ts';
  * the last argument of defineComponent.
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
+  find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
   shapes: {
     about: 'slopes, circles, bouncing and rolling',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):
@@ -315,7 +317,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = comps || (name === 'net' ? 'world players=N' : '');
+    const named = comps || (name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : '');
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }
