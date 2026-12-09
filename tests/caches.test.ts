@@ -14,7 +14,7 @@ import { parseScene } from '../src/scene.ts';
 import { applySets, parseSets } from '../src/set.ts';
 import '../src/nav.ts';
 import { restore, save } from '../src/net.ts';
-import { hash, probe, step } from '../src/sim.ts';
+import { hash, now, probe, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 
 const here = (d: string): string => fileURLToPath(new URL(d, import.meta.url));
@@ -89,6 +89,24 @@ test('index: with a script every box is looked at again, so a wall a script move
   checked(() => { for (let i = 0; i < 60; i++) step(w); });
   assert.equal(x(w, 'wall'), 3 << 16);
   assert.equal(x(w, 'hero'), 2 << 16);
+});
+
+test('index: lists that stay as they were are read flat; the check catches a flat list that is not the grid', () => {
+  // A hundred still pillars (enough for the grid) and a runner among them.
+  const pillars = Array.from({ length: 100 }, (_, i) => `entity p${i}\n  pos ${(i % 10) * 6} ${Math.floor(i / 10) * 6 + 3}\n  box 1 1\n  solid`);
+  const make = (): World => parseScene(`world hz=60\nentity runner\n  pos 0 0\n  box 1 1\n  vel 5 0\n${pillars.join('\n')}\n`).world;
+  const w = make();
+  checked(() => { for (let i = 0; i < 20; i++) step(w); });
+  const index = now.index;
+  assert.equal(index.flatGen, index.gen, 'the still pillars are read flat');
+  // A box kept elsewhere than it is, and a box said to be in one cell only when it is not: both are errors.
+  for (const [at, by] of [[2, 1 << 16], [1, 1]] as const) {
+    const v = make();
+    for (let i = 0; i < 20; i++) step(v);
+    const flat = now.index.flat!;
+    flat[at] = at === 1 ? 1 - flat[at] : flat[at] + by;
+    assert.throws(() => checked(() => step(v)), /cache check failed at tick 20: solid index: the flat lists keep/);
+  }
 });
 
 test('restore: a walker restored in the same world moves its own components, not those of the tables before', () => {

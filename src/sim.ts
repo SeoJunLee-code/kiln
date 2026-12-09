@@ -378,7 +378,37 @@ export interface SolidIndex {
    * it is looked for in `cells`. (A list `tidy` dropped can stay here, empty, until `place` makes that cell's anew.)
    */
   grid?: (number[] | undefined)[]; gx: number; gy: number; gw: number; gh: number;
+  /**
+   * A count of changes to what the cells hold (`gen`), and its value when `current` last finished (`was`).
+   * Where it has not changed between two looks, the grid's lists are laid out flat (`flat`, as of `flatGen`):
+   * cell by cell from `flatAt`, each box as its place, whether it is in that one cell only, then its box.
+   * A look reads them in a row instead of going from list to box; one in one cell only is not checked as seen.
+   */
+  gen: number; was: number; flatGen: number; flatAt?: Int32Array; flat?: Float64Array;
 }
+
+/*crowd*/
+/** Lays the grid's lists out flat (see `SolidIndex.flat`), as they are now. */
+function flatten(index: SolidIndex): void {
+  const grid = index.grid!, cells = index.gw * index.gh;
+  let at = index.flatAt, entries = 0;
+  if (!at || at.length < cells + 1) at = index.flatAt = new Int32Array(cells + 1);
+  for (let c = 0; c < cells; c++) { at[c] = entries; entries += grid[c]?.length ?? 0; }
+  at[cells] = entries;
+  let flat = index.flat;
+  if (!flat || flat.length < entries * 8) flat = index.flat = new Float64Array(Math.max(64, entries * 16));
+  for (let c = 0, e = 0; c < cells; c++) {
+    const list = grid[c];
+    if (list) for (let k = 0; k < list.length; k++, e += 8) {
+      const i = list[k], r = index.box[i];
+      span(r, index.ax);
+      flat[e] = i; flat[e + 1] = cx0 === cx1 && cy0 === cy1 ? 1 : 0;
+      flat[e + 2] = r[0]; flat[e + 3] = r[1]; flat[e + 4] = r[2]; flat[e + 5] = r[3]; flat[e + 6] = r[4]; flat[e + 7] = r[5];
+    }
+  }
+  index.flatGen = index.gen;
+}
+/*/crowd*/
 
 // Cell edge is 4 units (2^18 in fixed-point), so a shift gives the cell coordinate.
 const CELL_SHIFT = 18;
@@ -411,6 +441,7 @@ function place(index: SolidIndex, i: number): void {
   if ((index.wide[i] = index.crate[i] || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
   // `probe.flat`: the grid off, every box in `big` (KilnBench B2's ablation pair). Set it before the world is made.
   /*play*/if (probe.flat) { index.wide[i] = true; index.big.push(i); return; }/*/play*/
+  index.gen++;
   for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
     const k = cellKey(cx, cy), list = index.cells.get(k);
     if (list) list.push(i);
@@ -464,10 +495,11 @@ function tidy(index: SolidIndex): void {
 /** An index of the boxes of `solids`. `loose`: each as it stands turned, solid or not, and none a crate (triggers). */
 export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?: boolean): SolidIndex {
   const n = solids.length;
-  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1/*crowd*/, gx: 0, gy: 0, gw: 0, gh: 0/*/crowd*/ };
+  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1, gen: 0, was: -1, flatGen: -1/*crowd*/, gx: 0, gy: 0, gw: 0, gh: 0/*/crowd*/ };
   const { ids, box, cells, crate } = index;
   cells.forEach(empty);
   trim(index.big, 0);
+  index.gen++;
   // (No grid while the boxes are put in: `place` fills it only once it is made, below.)
   /*crowd*/index.gw = index.gh = 0;/*/crowd*/
   // How far the boxes reach between them, along y and along z: the cells run along the wider.
@@ -544,6 +576,7 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
       // One in `big` stays there. Another leaves the cells it was in for those it has come to.
       const wide = index.wide[i];
       if (!wide) {
+        index.gen++;
         span(r, index.ax);
         for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
           const list = index.cells.get(cellKey(cx, cy))!, at = list.indexOf(i);
@@ -558,6 +591,9 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
     if (index.query > 1e9) { index.query = 0; index.seen.fill(0); }
   }
   old!.world = w; old!.version = w.version;
+  // What the cells hold has stayed as it was since the last look: it is laid out flat for the looks to come.
+  /*crowd*/if (old!.gw && old!.gen === old!.was && old!.flatGen !== old!.gen /*play*/&& !probe.scan/*/play*/) flatten(old!);/*/crowd*/
+  old!.was = old!.gen;
   /*play*/if (probe.check) checkIndex(w, q, old!, loose);/*/play*/
   return old!;
 }
@@ -598,6 +634,20 @@ function checkIndex(w: World, q: Ask, index: SolidIndex, loose?: boolean): void 
     if (list.length && x >= 0 && x < index.gw && y >= 0 && y < index.gh && index.grid![x * index.gh + y] !== list) throw cacheError(w, `${what}: the grid holds another list for a cell than the map`);
   });
   if (held !== entries || index.big.length !== wide) throw cacheError(w, `${what}: ${held - entries} cell entries and ${index.big.length - wide} in big are left over`);
+  // The flat lists, where a look would read them: the grid's lists in order, each box as it is now.
+  if (index.flatGen === index.gen && index.gw) {
+    const at = index.flatAt!, flat = index.flat!;
+    for (let c = 0; c < index.gw * index.gh; c++) {
+      const list = index.grid![c] ?? [];
+      if (at[c + 1] - at[c] !== list.length) throw cacheError(w, `${what}: the flat lists hold ${at[c + 1] - at[c]} boxes for a cell that holds ${list.length}`);
+      for (let k = 0; k < list.length; k++) {
+        const e = (at[c] + k) * 8, i = list[k], r = index.box[i];
+        span(r, index.ax);
+        const one = cx0 === cx1 && cy0 === cy1 ? 1 : 0;
+        if (flat[e] !== i || flat[e + 1] !== one || [0, 1, 2, 3, 4, 5].some((j) => flat[e + 2 + j] !== r[j])) throw cacheError(w, `${what}: the flat lists keep ${w.names[index.ids[i]]} other than it is`);
+      }
+    }
+  }
 }
 
 /** Every answer `find` keeps for this world as of its count of changes: the same ids and columns as asked afresh. */
@@ -681,8 +731,20 @@ function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): nu
   if (big.length < index.ids.length) {
     // (A region with no width looks in the cell it is in.)
     const x0 = lo[0] >> CELL_SHIFT, x1 = Math.max(x0, (hi[0] - 1) >> CELL_SHIFT), y0 = lo[a] >> CELL_SHIFT, y1 = Math.max(y0, (hi[a] - 1) >> CELL_SHIFT);
+    /*crowd*/const flat = index.flatGen === index.gen ? index.flat : undefined, at = index.flatAt!, seen = index.seen, ids = index.ids;/*/crowd*/
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      /*crowd*/const gx = cx - index.gx, gy = cy - index.gy;/*/crowd*/
+      /*crowd*/const gx = cx - index.gx, gy = cy - index.gy;
+      if (flat && gx >= 0 && gx < index.gw && gy >= 0 && gy < index.gh) {
+        const c = gx * index.gh + gy, end = at[c + 1] * 8;
+        /*play*/probe.n.cells++; probe.n.tested += at[c + 1] - at[c];/*/play*/
+        for (let e = at[c] * 8; e < end; e += 8) {
+          const i = flat[e];
+          if (!flat[e + 1]) { if (seen[i] === q) continue; seen[i] = q; }
+          if (ids[i] === self) continue;
+          if (lo[0] < flat[e + 2] + flat[e + 5] && hi[0] > flat[e + 2] && lo[1] < flat[e + 3] + flat[e + 6] && hi[1] > flat[e + 3] && lo[2] < flat[e + 4] + flat[e + 7] && hi[2] > flat[e + 4]) FOUND[n++] = i;
+        }
+        continue;
+      }/*/crowd*/
       const list = /*crowd*/gx >= 0 && gx < index.gw && gy >= 0 && gy < index.gh ? index.grid![gx * index.gh + gy] : /*/crowd*/index.cells.get(cellKey(cx, cy));
       /*play*/probe.n.cells++; if (list) probe.n.tested += list.length;/*/play*/
       if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, n);
