@@ -216,11 +216,15 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // with it 118,969, without 118,157, gzip 45,689); the field is in every build: 2D 72,552. The budgets stay.
 // 2026-12-09 (the move stage, PR #119): a stopped mover's speed set by axis name, and the rest speed worked out once a tick,
 // 271 bytes in every build (2D 73,211, gzip 27,990); the faster shares and rides are in the part `crowd`. The budgets stay.
-const BUDGET = { lite2d: 86_300, lite3d: 132_600, standard: 4_640_000 };
+// 2026-12-09 (mission B, the columnar store, docs/RUNTIME-2026-12-09.ko.md): components in typed-array columns
+// (src/store.ts, 5,625 bytes, gzip 1,848) and the tick's loops reading them (sim.js +3,107, gzip +1,148). 2D 84,475
+// (gzip 31,876), 3D 130,080 (gzip 49,824), 2D with particles 87,542. The store is every build's core, not a part:
+// the 2D budget and both transfer budgets are raised by what it costs, with the room they had.
+const BUDGET = { lite2d: 88_000, lite3d: 132_600, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
-const GZIP = { lite2d: 29_050, lite3d: 47_300 };
+const GZIP = { lite2d: 32_250, lite3d: 50_500 };
 
 // Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
 const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';

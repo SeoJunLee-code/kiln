@@ -390,12 +390,13 @@ export function parseScene(text: string, file = 'scene'): Scene {
       }
     }
     if (bad) return;
-    world.add(id, def.name, data);
+    // What the world holds is a copy (src/store.ts): rows are written to that.
+    const held: Vals = world.add(id, def.name, data);
     at.set(`${id} ${def.name}`, line);
     if (def.name === 'tiles') {
-      data.rows = '';
-      rowsOf = data;
-      tileLines.push([id, data, line]);
+      held.rows = '';
+      rowsOf = held;
+      tileLines.push([id, held, line]);
     }
   }
 

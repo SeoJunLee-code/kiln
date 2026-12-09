@@ -21,11 +21,8 @@ export function cloneWorld(w: World): World {
   c.tick = w.tick; c.hz = w.hz; c.players = w.players; c.gx = w.gx; c.gy = w.gy; c.gz = w.gz; c.seed = w.seed; c.physics = w.physics; c.origin = w.origin;
   c.names = [...w.names];
   c.ids = new Map(w.ids);
-  for (const [name, m] of w.comps) {
-    const n = new Map<number, Record<string, number | string>>();
-    for (const [id, d] of m) n.set(id, Object.assign({}, d));
-    c.comps.set(name, n);
-  }
+  // Each table's columns copied as they are: no object per component.
+  for (const [name, m] of w.comps) c.comps.set(name, m.clone());
   c.pressed = new Set(w.pressed);
   c.overlaps = new Set(w.overlaps);
   c.events = [...w.events];

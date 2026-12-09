@@ -2,6 +2,8 @@ import { ONE, fdiv, isqrt, mul, sinCos24, tickShare, wrapDeg } from './fx.ts';
 import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
+import { schemaOf } from './store.ts';
+import type { Table } from './store.ts';
 import type { Vals, World } from './world.ts';
 
 export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
@@ -66,13 +68,23 @@ const most = (x: number): number => (x > 2147483647 ? 2147483647 : x < -21474836
  * `cols`: for each name in `also`, that component of each entity of the answer (or undefined),
  * so a loop over a great many entities does not look each one up again every tick.
  */
-interface Ask { comps: string[]; out: number[]; world?: World; version: number; also?: string[]; cols: (Vals | undefined)[][] }
+interface Ask {
+  comps: string[]; out: number[]; world?: World; version: number; also?: string[]; cols: (Vals | undefined)[][];
+  /**
+   * `tabs`: tables (src/store.ts) whose rows a loop reads: for each name, the table (`t`) and for each entity
+   * of the answer its row there or -1 (`r`), so a loop reads columns and makes no object per entity. `tv`: the
+   * count of changes each table had then; a table changed behind the world's back (a script deleting from it) is read again.
+   */
+  tabs?: string[]; t: (Table | undefined)[]; r: Int32Array[]; tv: number[];
+  /** The tables of `comps` and their counts of changes as of the answer: who has them is read again once one changed. */
+  ct: (Table | undefined)[]; cv: number[];
+}
 /*play*/
 /** Every question asked with `ask`, wherever it was made: the cache check (`probe.check`) looks them all over. */
 const ASKS: Ask[] = [];
 /*/play*/
 export const ask = (...comps: string[]): Ask => {
-  const q: Ask = { comps, out: [], version: 0, cols: [] };
+  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [] };
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
@@ -109,16 +121,20 @@ const part = (v: number): number => {
   }/*/crowd*/
   return tickShare(v, partK, partHz);
 };
-BODY.also = ['vel'];
-MOVERS.also = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly'];
+BODY.tabs = ['vel', 'rigid'];
+MOVERS.tabs = ['pos', 'vel', 'box', 'solid', 'body', 'friction', 'pace', 'poly', 'rigid', 'bounce'];
+CTRL.tabs = ['ctrl', 'vel', 'body'];
+PACE.tabs = ['pace', 'pos', 'vel'];
+ANIM.tabs = ['vel', 'anim'];
+ROT.tabs = ['rot'];
 const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('trigger', 'pos', 'box'), TALLY = ask('tally');
 // What a trigger that waits for a #tag looks at: the name, and where each is.
 const TAGGED = ask('tag', 'pos', 'box');
-TAGGED.also = ['tag', 'pos', 'box'];
+TAGGED.tabs = ['tag', 'pos', 'box'];
 export const TIMER = ask('timer'), WHEN = ask('when');
 // What `current` reads of each entity in an index: the last is what makes a solid a crate, and a trigger's own.
-SOLID.also = ['pos', 'box', 'poly', 'push'];
-TRIGGER.also = ['pos', 'box', 'poly', 'trigger'];
+SOLID.tabs = ['pos', 'box', 'poly', 'push'];
+TRIGGER.tabs = ['pos', 'box', 'poly', 'trigger'];
 
 /*play*/
 /** The stages of a tick, in the order `step` goes through them (`feed`, `solver` and `read` are the backend's). */
@@ -143,31 +159,82 @@ function trim(list: unknown[], n: number): void {
 /** The same ids as w.query, in the same order. Valid until the same question is asked again. */
 export function find(w: World, q: Ask): number[] {
   const out = q.out;
-  // Nobody has gained or lost a component since this was last asked: the answer stands.
-  if (q.world === w && q.version === w.version) return out;
+  // No table it reads has gained or lost an entity since this was last asked: the answer stands.
+  // (Each table counts its own changes, src/store.ts: a change to who has some other component, a
+  // spawn or a despawn elsewhere in the world, leaves this answer alone.)
+  if (q.world === w && same(w, q)) return out;
   q.world = w;
   q.version = w.version;
-  const first = w.comps.get(q.comps[0]);
-  asking.world = w; asking.q = q; asking.n = 0; asking.last = -1; asking.sorted = true;
-  // forEach with a function made once: a for-of over the keys makes an iterator each time.
-  first?.forEach(collect);
-  trim(out, asking.n);
-  if (!asking.sorted) out.sort((a, b) => a - b);
+  // From the smallest of the tables, the others asked of each of its entities: a question about the few
+  // that move costs what they do, not what the whole world does.
+  let first: Table | undefined, n = 0, last = -1, sorted = true;
+  for (let i = 0; i < q.comps.length; i++) {
+    const t = w.comps.get(q.comps[i]);
+    if (!t || !t.size) { first = undefined; break; }
+    if (!first || t.size < first.size) first = t;
+  }
+  if (first) for (let r = 0, ids = first.ids, rows = first.n; r < rows; r++) {
+    const id = ids[r];
+    if (id < 0) continue;
+    let all = true;
+    for (let i = 0; all && i < q.comps.length; i++) all = w.has(id, q.comps[i]);
+    if (!all) continue;
+    if (id < last) sorted = false;
+    last = out[n++] = id;
+  }
+  trim(out, n);
+  if (!sorted) out.sort((a, b) => a - b);
+  for (let i = 0; i < q.comps.length; i++) { const t = w.comps.get(q.comps[i]); q.ct[i] = t; q.cv[i] = t ? t.version : -1; }
   if (q.also) for (let i = 0; i < q.also.length; i++) {
     const m = w.comps.get(q.also[i]), col = q.cols[i] ??= [];
     for (let n = 0; n < out.length; n++) col[n] = m && m.get(out[n]);
     trim(col, out.length);
   }
+  if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
+    const t = w.comps.get(q.tabs[i]);
+    let r = q.r[i];
+    if (!r || r.length < out.length) r = q.r[i] = new Int32Array(Math.max(16, 2 * out.length));
+    for (let n = 0; n < out.length; n++) r[n] = t ? t.at(out[n]) : -1;
+    q.t[i] = t; q.tv[i] = t ? t.version : -1;
+  }
   return out;
 }
 
-const asking = { world: undefined as unknown as World, q: undefined as unknown as Ask, n: 0, last: -1, sorted: true };
-function collect(_: unknown, id: number): void {
-  const { world, q } = asking;
-  for (let i = 1; i < q.comps.length; i++) if (!world.has(id, q.comps[i])) return;
-  if (id < asking.last) asking.sorted = false;
-  asking.last = q.out[asking.n++] = id;
+/** The tables an answer's rows were read from are the world's, as they were. */
+function same(w: World, q: Ask): boolean {
+  for (let i = 0; i < q.comps.length; i++) {
+    const t = w.comps.get(q.comps[i]);
+    if (t !== q.ct[i] || (t ? t.version : -1) !== q.cv[i]) return false;
+  }
+  if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
+    const t = w.comps.get(q.tabs[i]);
+    if (t !== q.t[i] || (t ? t.version : -1) !== q.tv[i]) return false;
+  }
+  return true;
 }
+
+// Columns by field (src/store.ts): the same index in every world's table of that component.
+const at = (comp: string, f: string): number => schemaOf(comp).at.get(f)!;
+const X = 0, Y = 1, Z = 2, W_ = at('box', 'w'), H_ = at('box', 'h'), D_ = at('box', 'd');
+const GROUNDED = at('body', 'grounded'), RIDE = at('body', 'ride'), STEP = at('body', 'step');
+const C_SPEED = at('ctrl', 'speed'), C_JUMP = at('ctrl', 'jump'), C_PLANE = at('ctrl', 'plane'), C_PLAYER = at('ctrl', 'player');
+const P_AXIS = at('pace', 'axis'), P_MIN = at('pace', 'min'), P_MAX = at('pace', 'max'), P_SPEED = at('pace', 'speed');
+const F_K = at('friction', 'k'), KEEP = at('bounce', 'keep'), FACE_ = at('anim', 'face');
+const T_TARGET = at('trigger', 'target'), T_EVENT = at('trigger', 'event'), T_ACTION = at('trigger', 'action'), TAG_NAME = at('tag', 'name');
+const R_ANGLE = at('rot', 'angle'), R_SPIN = at('rot', 'spin');
+type Col = Int32Array | Float64Array | any[];
+/** The column of field k of a table, made if it has none yet (a table always has its declared fields' once written). */
+const colOf = (t: Table | undefined, k: number): Col => (t ? t.cols[k] ?? t.col(k) : NONE) as Col;
+const NONE: Col = [];
+/** Axis name to column of pos or vel (x y z are the first three fields of both). */
+const AX: Record<string, number> = { x: 0, y: 1, z: 2 };
+/** `edge` for a column: where a body on axis k (its speed `vc[r]`) ends up when it would go to x. */
+function edgeAt(x: number, vc: Col, r: number): number {
+  if (x >= EDGE) { if (vc[r] > 0) vc[r] = 0; return EDGE; }
+  if (x <= -EDGE) { if (vc[r] < 0) vc[r] = 0; return -EDGE; }
+  return x | 0;
+}
+
 
 // "trigger:other" as w.overlaps holds it, made once for a pair of names rather than every tick.
 const pairs = new Map<string, Map<string, string>>();
@@ -283,8 +350,8 @@ const empty = (list: number[]): void => trim(list, 0);
 
 /** Fills `r` with the box of `s` as an index holds it: its own, or the one its outline fills when it stands turned (`loose`: solid or not). */
 export function boxOf(w: World, s: number, r: Block, loose?: boolean): Block {
-  const p: Vals = w.get(s, 'pos')!, b: Vals = w.get(s, 'box')!;
-  r[0] = p.x; r[1] = p.y; r[2] = p.z; r[3] = b.w; r[4] = b.h; r[5] = b.d; r[6] = s;
+  const pt = w.comps.get('pos')!, bt = w.comps.get('box')!, pr = pt.at(s), br = bt.at(s);
+  r[0] = colOf(pt, X)[pr]; r[1] = colOf(pt, Y)[pr]; r[2] = colOf(pt, Z)[pr]; r[3] = colOf(bt, W_)[br]; r[4] = colOf(bt, H_)[br]; r[5] = colOf(bt, D_)[br]; r[6] = s;
   round.grow?.(w, s, r, loose);
   return r;
 }
@@ -411,10 +478,10 @@ export function reindex(w: World): void { current(w, SOLID, now.index); }
  * moved since put where it is; else made anew.
  */
 function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean): SolidIndex {
-  const ids = find(w, q), of = q.cols, n = ids.length;
+  const ids = find(w, q), rows = q.r, n = ids.length;
   let same = !!old && old.ids.length === n;
   if (same && (old!.world !== w || old!.version !== w.version)) {
-    for (let i = 0; same && i < n; i++) same = old!.ids[i] === ids[i] && old!.crate[i] === (!loose && !!of[3][i]);
+    for (let i = 0; same && i < n; i++) same = old!.ids[i] === ids[i] && old!.crate[i] === (!loose && rows[3][i] >= 0);
   }
   if (!same) {
     old = buildIndex(w, ids, old, loose);
@@ -428,11 +495,12 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
     if (!kept) index.liveAt = -1;
     else if (index.liveAt !== w.version) lively(w, index);
     const live = index.live, m = kept ? live.length : n;
+    const PX = colOf(q.t[0], X), PY = colOf(q.t[0], Y), PZ = colOf(q.t[0], Z), BW = colOf(q.t[1], W_), BH = colOf(q.t[1], H_), BD = colOf(q.t[1], D_);
     for (let k = 0; k < m; k++) {
       const i = kept ? live[k] : k;
-      const p = of[0][i]!, b = of[1][i]!, r = index.box[i];
-      t[0] = p.x; t[1] = p.y; t[2] = p.z; t[3] = b.w; t[4] = b.h; t[5] = b.d;
-      if (of[2][i]) round.grow?.(w, ids[i], t, loose);
+      const pr = rows[0][i], br = rows[1][i], r = index.box[i];
+      t[0] = PX[pr]; t[1] = PY[pr]; t[2] = PZ[pr]; t[3] = BW[br]; t[4] = BH[br]; t[5] = BD[br];
+      if (rows[2][i] >= 0) round.grow?.(w, ids[i], t, loose);
       if (r[0] === t[0] && r[1] === t[1] && r[2] === t[2] && r[3] === t[3] && r[4] === t[4] && r[5] === t[5]) continue;
       /*play*/probe.n.moved++;/*/play*/
       // One in `big` stays there. Another leaves the cells it was in for those it has come to.
@@ -503,6 +571,10 @@ function checkFinds(w: World): void {
     if (q.also) for (let i = 0; i < q.also.length; i++) {
       const m = w.comps.get(q.also[i]);
       for (let n = 0; n < want.length; n++) if (q.cols[i][n] !== m?.get(want[n])) throw cacheError(w, `find(${q.comps.join(' ')}) keeps an old ${q.also[i]} of ${w.names[want[n]]}`);
+    }
+    if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
+      const t = w.comps.get(q.tabs[i]);
+      for (let n = 0; n < want.length; n++) if (q.r[i][n] !== (t ? t.at(want[n]) : -1)) throw cacheError(w, `find(${q.comps.join(' ')}) keeps an old row of ${q.tabs[i]} for ${w.names[want[n]]}`);
     }
   }
 }
@@ -607,6 +679,7 @@ function swept(cur: number[], size: number[], a: number, to: number, lo: number[
 }
 
 // A mover's position, movement and size, and the region it is about to cross.
+const VEL3: Col[] = [NONE, NONE, NONE];
 const CUR = [0, 0, 0], D = [0, 0, 0], SIZE = [0, 0, 0], LO = [0, 0, 0], HI = [0, 0, 0];
 const SHOVE_AT = [0, 0, 0], SHOVE_SIZE = [0, 0, 0], SHOVE_LO = [0, 0, 0], SHOVE_HI = [0, 0, 0];
 
@@ -818,9 +891,9 @@ function parted(key: string): void {
 }
 
 /** The triggers of `index` waiting for `ref` that `o` (at `p`, of size `b`) is at: each a pair, after the first `pairs`. Returns how many there are now. */
-function seek(w: World, index: SolidIndex, ref: string, o: number, p: Vals, b: Vals, pairs: number): number {
-  const r = BOX_NOW, ids = index.ids;
-  r[0] = p.x; r[1] = p.y; r[2] = p.z; r[3] = b.w; r[4] = b.h; r[5] = b.d; r[6] = o;
+function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, br: number, pairs: number): number {
+  const r = BOX_NOW, ids = index.ids, pt = w.comps.get('pos'), bt = w.comps.get('box');
+  r[0] = colOf(pt, X)[pr]; r[1] = colOf(pt, Y)[pr]; r[2] = colOf(pt, Z)[pr]; r[3] = colOf(bt, W_)[br]; r[4] = colOf(bt, H_)[br]; r[5] = colOf(bt, D_)[br]; r[6] = o;
   round.grow?.(w, o, r, true);
   for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
   for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
@@ -840,14 +913,16 @@ function seek(w: World, index: SolidIndex, ref: string, o: number, p: Vals, b: V
  * id first, and for each trigger target by target the same way.
  */
 function meet(w: World): void {
-  const index = (trigIndex = current(w, TRIGGER, trigIndex, true)), ids = index.ids, trs = TRIGGER.cols[3], n = ids.length, S = SOUGHT;
+  const index = (trigIndex = current(w, TRIGGER, trigIndex, true)), ids = index.ids, n = ids.length, S = SOUGHT;
+  // The trigger's own fields, by the rows of the index's question (the same entities in the same order).
+  const tt = TRIGGER.t[3], tr = TRIGGER.r[3], TG = colOf(tt, T_TARGET), EV = colOf(tt, T_EVENT), AC = colOf(tt, T_ACTION);
   let known = S.world === w && S.version === w.version && S.of.length === n;
-  for (let i = 0; known && i < n; i++) known = S.of[i] === trs[i]!.target;
+  for (let i = 0; known && i < n; i++) known = S.of[i] === TG[tr[i]];
   if (!known) {
     S.once.clear();
     trim(S.refs, 0);
     for (let i = 0; i < n; i++) {
-      const ref: string = (S.of[i] = trs[i]!.target);
+      const ref: string = (S.of[i] = TG[tr[i]]);
       if (!S.once.has(ref)) { S.once.add(ref); S.refs.push(ref); }
     }
     trim(S.of, n);
@@ -862,21 +937,21 @@ function meet(w: World): void {
     const ref = S.refs[k];
     // From the last to the first: a trigger's list then begins with the lowest id of those it met.
     // What a #tag stands for, with pos and box, and those two: from a question kept from tick to tick.
-    if (ref[0] === '#') for (let m = 0, of = find(w, TAGGED), c = TAGGED.cols, last = of.length - 1; m <= last; m++) {
-      const name = c[0][last - m]!.name as string;
-      if (name.length === ref.length - 1 && ref.endsWith(name)) pairs = seek(w, index, ref, of[last - m], c[1][last - m]!, c[2][last - m]!, pairs);
+    if (ref[0] === '#') for (let m = 0, of = find(w, TAGGED), c = TAGGED.r, NAME = colOf(TAGGED.t[0], TAG_NAME), last = of.length - 1; m <= last; m++) {
+      const name = NAME[c[0][last - m]] as string;
+      if (name.length === ref.length - 1 && ref.endsWith(name)) pairs = seek(w, index, ref, of[last - m], c[1][last - m], c[2][last - m], pairs);
     } else {
-      const o = w.ids.get(ref), p: Vals | undefined = o === undefined ? undefined : w.get(o, 'pos'), b: Vals | undefined = o === undefined ? undefined : w.get(o, 'box');
-      if (p && b) pairs = seek(w, index, ref, o!, p, b, pairs);
+      const o = w.ids.get(ref), pr = o === undefined ? -1 : (w.comps.get('pos')?.at(o) ?? -1), br = o === undefined ? -1 : (w.comps.get('box')?.at(o) ?? -1);
+      if (pr >= 0 && br >= 0) pairs = seek(w, index, ref, o!, pr, br, pairs);
     }
   }
   if (pairs) for (let i = 0; i < n; i++) for (let p = FIRST[i]; p >= 0; p = NEXT[p]) {
-    const t = ids[i], o = OTHER[p], tr = trs[i]!, key = pairKey(w.names[t]!, w.names[o]!);
+    const t = ids[i], o = OTHER[p], r = tr[i], key = pairKey(w.names[t]!, w.names[o]!);
     if (w.overlaps.has(key)) continue;
     w.overlaps.add(key);
     w.met.push({ a: w.names[t]!, at: tagOf(w, t), b: w.names[o]!, bt: tagOf(w, o) });
-    w.events.push({ tick: w.tick, name: tr.event, a: w.names[t]!, b: w.names[o]! });
-    act(w, tr.action, t, o, w.names[o]!, tr.event);
+    w.events.push({ tick: w.tick, name: EV[r], a: w.names[t]!, b: w.names[o]! });
+    act(w, AC[r], t, o, w.names[o]!, EV[r]);
   }
 }
 
@@ -990,35 +1065,42 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   const rest0 = (2 * Math.abs(w.gx)) / w.hz, rest1 = (2 * Math.abs(w.gy)) / w.hz, rest2 = (2 * Math.abs(w.gz)) / w.hz;
   let rode = '', pv: Vals | undefined, lifts = false, spun: number | undefined;
   const ids = find(w, MOVERS);
+  // The columns this stage reads and writes (src/store.ts), by the rows `find` gave for each mover.
+  const mt = MOVERS.t, pt = mt[0], vt = mt[1], bxt = mt[2], bt = mt[4], ft = mt[5], pct = mt[6], bnt = mt[9], rows = MOVERS.r;
+  const PX = colOf(pt, X), PY = colOf(pt, Y), PZ = colOf(pt, Z), VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z), V = VEL3;
+  V[0] = VX; V[1] = VY; V[2] = VZ;
+  const BW = colOf(bxt, W_), BH = colOf(bxt, H_), BD = colOf(bxt, D_), BG = colOf(bt, GROUNDED), BR = colOf(bt, RIDE), BS = colOf(bt, STEP);
+  const FK = colOf(ft, F_K), PA = colOf(pct, P_AXIS), KP = colOf(bnt, KEEP);
   /*crowd*/rideFor(w, ids.length);/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
-    if (w.physics && w.has(id, 'rigid')) continue;
-    const of = MOVERS.cols, p: Vals = of[0][n]!, v: Vals = of[1][n]!, b: Vals | undefined = of[2][n];
-    if (of[3][n]) continue;
+    if (w.physics && rows[8][n] >= 0) continue;
+    if (rows[3][n] >= 0) continue;
+    const pr = rows[0][n], vr = rows[1][n], br = rows[2][n];
     const cur = CUR, d = D;
-    cur[0] = p.x; cur[1] = p.y; cur[2] = p.z;
-    d[0] = part(v.x); d[1] = part(v.y); d[2] = part(v.z);
-    if (!b) {
-      p.x = edge(cur[0] + d[0], v, 'x'); p.y = edge(cur[1] + d[1], v, 'y'); p.z = edge(cur[2] + d[2], v, 'z');
+    cur[0] = PX[pr]; cur[1] = PY[pr]; cur[2] = PZ[pr];
+    d[0] = part(VX[vr]); d[1] = part(VY[vr]); d[2] = part(VZ[vr]);
+    if (br < 0) {
+      PX[pr] = edgeAt(cur[0] + d[0], VX, vr); PY[pr] = edgeAt(cur[1] + d[1], VY, vr); PZ[pr] = edgeAt(cur[2] + d[2], VZ, vr);
       continue;
     }
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
     const size = SIZE;
-    size[0] = b.w; size[1] = b.h; size[2] = b.d;
+    size[0] = BW[br]; size[1] = BH[br]; size[2] = BD[br];
     // One that stands turned (`poly turned`) goes as the box that holds it so: that is what is swept,
     // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
-    const held = of[7][n] ? boxOf(w, id, HELD, true) : undefined;
+    const held = rows[7][n] >= 0 ? boxOf(w, id, HELD, true) : undefined;
     if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
-    const body: Vals | undefined = of[4][n];
+    // The body's row, or -1; what it rides is read and written in its column (BR), whether it stood on ground in BG.
+    const bo = rows[4][n], body = bo >= 0;
     // Standing on something that moves: go along with it. Sideways that is added to its own
     // move; up or down it is taken there first (what the backend moves is not: that has yet to go),
     // so it stands on the thing every tick of the way and can walk and jump there.
     // One that begins right on top of a solid that sinks has not landed on it yet, so nothing
     // says it rides: it is taken to ride it from this tick, not left in the air to fall after it.
     // By index: an iterator for each body in the air every tick is garbage wherever V8 does not take it away.
-    if (body && !body.ride && !body.grounded && w.gy > 0) {
+    if (body && !BR[bo] && !BG[bo] && w.gy > 0) {
       /*crowd*/if (nearDrifts) {
         // Only one whose top was at its feet before this tick's move can be under it: one no further
         // below them than any went this tick. Of those that are, the last in id order, as below.
@@ -1032,17 +1114,17 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
           const q = DRIFTS[m], e = DRIFTS[m + 1], y = DRIFTS[m + 2].y as number;
           if (y > 0 && foot === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) on = s;
         }
-        if (on >= 0) body.ride = w.names[on]!;
+        if (on >= 0) BR[bo] = w.names[on]!;
       } else/*/crowd*/ for (let k = 0, drift = DRIFT.out; k < drift.length; k++) {
         const s = drift[k], q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
-        if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) body.ride = w.names[s]!;
+        if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) BR[bo] = w.names[s]!;
       }
     }
-    if (body?.ride) {
+    if (body && BR[bo]) {
       // Many stand on the same thing: it is looked up once. (With many things that move, each mover stands
       // on the same as it did the tick before, most often: what that was is kept for it, in RIDE.)
-      if (body.ride !== rode) {
-        rode = body.ride;
+      if (BR[bo] !== rode) {
+        rode = BR[bo];
         /*crowd*/if (RIDE_GEN[n] === rideGen && RIDE_NAME[n] === rode) { spun = RIDE_ID[n]; pv = RIDE_VEL[n]; lifts = RIDE_LIFTS[n] === 1; }
         else/*/crowd*/ {
           const pid = spun = w.ids.get(rode);
@@ -1068,7 +1150,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     // With many, only those the index finds over it are looked at, in the same order; once one has
     // put it elsewhere, the index is asked again from there, for those after that one.
     if (DRIFTS.length) pushedAside(w, index, id, cur, size);
-    if (slid) round.pushed!(id, cur, size, SLID, slid, body?.ride, k);
+    if (slid) round.pushed!(id, cur, size, SLID, slid, body ? BR[bo] : undefined, k);
     let grounded = 0, ride = -1;
     for (let a = 0; a < 3; a++) {
       if (d[a] === 0) continue;
@@ -1105,15 +1187,16 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.
-      if (to !== free && a !== 1 && !crates && under < 0 && body && body.step && body.grounded && w.gy > 0 && climb(w, id, cur, size, a, d[a], to, body.step)) to = cur[a];
+      if (to !== free && a !== 1 && !crates && under < 0 && body && BS[bo] && BG[bo] && w.gy > 0 && climb(w, id, cur, size, a, d[a], to, BS[bo])) to = cur[a];
       if (to !== free) {
         // What stops it takes its speed that way; all of it, unless it bounces. Something round
         // that does keeps the speed it has along what it met, so with nothing kept it rolls off.
-        const bn: Vals | undefined = bounces && bounces.get(id), keep = bn ? bn.keep : 0, was = along(v, a);
+        const kr = rows[9][n], keep = kr >= 0 ? KP[kr] : 0, was = V[a][vr], pc = rows[6][n];
         const rest = a ? (a === 1 ? rest1 : rest2) : rest0;
         // What paces to and fro turns round where something solid lets it get no further at all.
-        if (to === from && !crates && under < 0 && of[6][n]?.axis === P[a]) setAlong(v, a, -was);
-        else if (!(shaped && !crates && under < 0 && round.turn!(id, v, a, bn, rest, cur, size, to))) setAlong(v, a, keep && Math.abs(was) > rest ? -mul(was, keep) : 0);
+        if (to === from && !crates && under < 0 && pc >= 0 && PA[pc] === P[a]) V[a][vr] = -was;
+        // (A round thing is turned by round.ts, which reads the speed and the bounce as components.)
+        else if (!(shaped && !crates && under < 0 && round.turn!(id, vt!.get(id)!, a, kr >= 0 ? bounces!.get(id) : undefined, rest, cur, size, to))) V[a][vr] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
         if (a === 1 && d[a] > 0) {
           grounded = 1;
           // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
@@ -1125,22 +1208,22 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       cur[a] = to;
     }
     // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
-    if (body && body.step && body.grounded && !grounded && w.gy > 0 && d[1] >= 0) {
-      const far = (cur[1] + body.step) | 0, down = reach(id, cur, size, 1, far, 1);
-      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list); cur[1] = down; grounded = 1; v.y = 0; }
+    if (body && BS[bo] && BG[bo] && !grounded && w.gy > 0 && d[1] >= 0) {
+      const far = (cur[1] + BS[bo]) | 0, down = reach(id, cur, size, 1, far, 1);
+      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list); cur[1] = down; grounded = 1; VY[vr] = 0; }
     }
     // Friction takes so much of its speed a second: from a body under gravity only on the ground.
-    const fr: Vals | undefined = of[5][n];
-    if (fr && (grounded || !body || !(w.gx | w.gy | w.gz))) {
-      const x = v.x, y = v.y, z = v.z, l = isqrt(x * x + y * y + z * z), m = Math.max(0, l - part(fr.k));
-      if (l) for (let a = 0; a < 3; a++) v[P[a]] = ((v[P[a]] * m) / l) | 0;
+    const fr = rows[5][n];
+    if (fr >= 0 && (grounded || !body || !(w.gx | w.gy | w.gz))) {
+      const x = VX[vr], y = VY[vr], z = VZ[vr], l = isqrt(x * x + y * y + z * z), m = Math.max(0, l - part(FK[fr]));
+      if (l) for (let a = 0; a < 3; a++) V[a][vr] = ((V[a][vr] * m) / l) | 0;
     }
-    for (let a = 0; a < 3; a++) cur[a] = edge(cur[a], v, P[a]);
-    p.x = cur[0]; p.y = cur[1]; p.z = cur[2];
-    if (held) { p.x -= held[0]; p.y -= held[1]; p.z -= held[2]; }
+    for (let a = 0; a < 3; a++) cur[a] = edgeAt(cur[a], V[a], vr);
+    PX[pr] = cur[0]; PY[pr] = cur[1]; PZ[pr] = cur[2];
+    if (held) { PX[pr] -= held[0]; PY[pr] -= held[1]; PZ[pr] -= held[2]; }
     if (body) {
-      body.grounded = grounded;
-      body.ride = ride >= 0 ? w.names[ride]! : '';
+      BG[bo] = grounded;
+      BR[bo] = ride >= 0 ? w.names[ride]! : '';
     }
   }
 
@@ -1163,29 +1246,33 @@ export function step(w: World, script?: InputScript): void {
   const k = w.tick % w.hz;
   /*play*/probe.at?.('input');/*/play*/
 
+  // Each loop reads columns (src/store.ts) by the rows `find` gave: no object per entity.
   for (let n = 0, ids = find(w, CTRL); n < ids.length; n++) {
-    const id = ids[n];
-    const c: Vals = w.get(id, 'ctrl')!, v: Vals = w.get(id, 'vel')!;
-    const speed = c.speed, jump = c.jump, p = c.player;
+    const ct = CTRL.t[0], vt = CTRL.t[1], bt = CTRL.t[2], cr = CTRL.r[0][n], vr = CTRL.r[1][n], br = CTRL.r[2][n];
+    const VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z), plane = colOf(ct, C_PLANE)[cr];
+    const speed = colOf(ct, C_SPEED)[cr], jump = colOf(ct, C_JUMP)[cr], p = colOf(ct, C_PLAYER)[cr];
+    const grounded = br >= 0 ? colOf(bt, GROUNDED)[br] : undefined;
     const x = held(w, 'right', p) - held(w, 'left', p), o = held(w, 'down', p) - held(w, 'up', p);
     // Along both axes of the ground at once it still goes at `speed`, not at the diagonal of two speeds.
-    const walk = x && o && (c.plane === 'xz' || !(jump > 0 || (w.gy && w.has(id, 'body')))) ? mul(speed, 46341) : speed;
-    v.x = x * walk;
-    if (c.plane === 'xz') {
+    const walk = x && o && (plane === 'xz' || !(jump > 0 || (w.gy && br >= 0))) ? mul(speed, 46341) : speed;
+    VX[vr] = x * walk;
+    if (plane === 'xz') {
       // Ground plane is x/z: up/down walk along z, and `a` jumps.
-      v.z = o * walk;
-      if (jump > 0 && held(w, 'a', p) && w.get(id, 'body')?.grounded) v.y = -jump;
+      VZ[vr] = o * walk;
+      if (jump > 0 && held(w, 'a', p) && grounded) VY[vr] = -jump;
     } else if (jump > 0) {
-      if (held(w, 'up', p) && w.get(id, 'body')?.grounded) v.y = -jump;
-    } else if (!w.gy || !w.has(id, 'body')) v.y = o * walk;
+      if (held(w, 'up', p) && grounded) VY[vr] = -jump;
+    } else if (!w.gy || br < 0) VY[vr] = o * walk;
     // A body under gravity with no jump walks: its fall is gravity's, not the keys'.
   }
 
   for (let n = 0, ids = find(w, PACE); n < ids.length; n++) {
-    const id = ids[n];
-    const c: Vals = w.get(id, 'pace')!, p: Vals = w.get(id, 'pos')!, v: Vals = w.get(id, 'vel')!, a = c.axis;
-    if (p[a] >= c.max) v[a] = -c.speed;
-    else if (p[a] <= c.min || v[a] === 0) v[a] = c.speed;
+    const ct = PACE.t[0], pt = PACE.t[1], vt = PACE.t[2], cr = PACE.r[0][n], pr = PACE.r[1][n], vr = PACE.r[2][n];
+    const a = AX[colOf(ct, P_AXIS)[cr]] ?? -1, speed = colOf(ct, P_SPEED)[cr];
+    // (An axis that is not x, y or z reads as no field, as it did on the object: nothing turns.)
+    const pa = a < 0 ? undefined : colOf(pt, a)[pr], vc = a < 0 ? NONE : colOf(vt, a);
+    if (pa >= colOf(ct, P_MAX)[cr]) vc[vr] = -speed;
+    else if (pa <= colOf(ct, P_MIN)[cr] || vc[vr] === 0) vc[vr] = speed;
   }
 
   /*play*/probe.at?.('ctrl');/*/play*/
@@ -1202,22 +1289,21 @@ export function step(w: World, script?: InputScript): void {
   // Which way an animated sprite looks is state: it has to survive a save, and standing
   // still must not forget it. It follows what the entity is trying to do this tick.
   for (let n = 0, ids = find(w, ANIM); n < ids.length; n++) {
-    const id = ids[n];
-    const x = w.get(id, 'vel')!.x as number;
-    if (x) w.get(id, 'anim')!.face = x > 0 ? 1 : -1;
+    const x = colOf(ANIM.t[0], X)[ANIM.r[0][n]];
+    if (x) colOf(ANIM.t[1], FACE_)[ANIM.r[1][n]] = x > 0 ? 1 : -1;
   }
 
   setPart(k, w.hz);
   const gx = part(w.gx), gy = part(w.gy), gz = part(w.gz);
-  for (let n = 0, ids = find(w, BODY); n < ids.length; n++) {
+  for (let n = 0, ids = find(w, BODY), vt = BODY.t[0], VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z); n < ids.length; n++) {
     // The backend gives a rigid body its gravity; adding it here too would read as a script changing its speed.
-    if (w.physics && w.has(ids[n], 'rigid')) continue;
+    if (w.physics && BODY.r[1][n] >= 0) continue;
     // A speed is an int32 too: under a strong gravity it goes no faster than that holds, rather than
     // wrapping round to as fast the other way (gravity 32000 did so about a second into a fall).
-    const v: Vals = BODY.cols[0][n]!;
-    v.x = most(v.x + gx);
-    v.y = most(v.y + gy);
-    v.z = most(v.z + gz);
+    const r = BODY.r[0][n];
+    VX[r] = most(VX[r] + gx);
+    VY[r] = most(VY[r] + gy);
+    VZ[r] = most(VZ[r] + gz);
   }
 
   /*play*/probe.at?.('gravity');/*/play*/
@@ -1267,10 +1353,9 @@ export function step(w: World, script?: InputScript): void {
 
   // Turning. An angle is added to exactly, like a position. A quaternion is multiplied by
   // this tick's small turn and then scaled back to unit length, all in fixed-point.
-  for (let n = 0, ids = find(w, ROT); n < ids.length; n++) {
-    const id = ids[n];
-    const r: Vals = w.get(id, 'rot')!;
-    if (r.spin) r.angle = wrapDeg(r.angle + part(r.spin));
+  for (let n = 0, ids = find(w, ROT), A = colOf(ROT.t[0], R_ANGLE), SP = colOf(ROT.t[0], R_SPIN); n < ids.length; n++) {
+    const r = ROT.r[0][n];
+    if (SP[r]) A[r] = wrapDeg(A[r] + part(SP[r]));
   }
   for (let n = 0, ids = find(w, QUAT); n < ids.length; n++) {
     const id = ids[n];

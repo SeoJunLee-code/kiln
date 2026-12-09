@@ -43,7 +43,7 @@ function restore(w: World, ref: string, cause: string): void {
     for (const comp of registry.keys()) {
       const then = o.get(oid, comp), now = w.get(id, comp);
       if (all && comp === 'tally' && now && then && now.event === cause) continue;
-      if (then) w.add(id, comp, { ...then });
+      if (then) w.add(id, comp, then);
       // A rigid body gained these two while running; back at its start it is at rest and unturned.
       else if (now && comp === 'vel' && o.has(oid, 'rigid')) w.add(id, comp, { x: 0, y: 0, z: 0 });
       else if (now && comp === 'quat' && o.has(oid, 'rigid')) w.add(id, comp, { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
