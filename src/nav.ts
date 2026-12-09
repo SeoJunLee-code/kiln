@@ -6,7 +6,7 @@
 // noticed a cell later. What it is doing is in the component, so a saved state goes on
 // the same way. Loaded when a game uses `nav`; others do not carry it.
 import { ONE } from './fx.ts';
-import { blockers, boxOf, buildIndex, nav } from './sim.ts';
+import { ask, blockers, boxOf, buildIndex, find, nav } from './sim.ts';
 import type { SolidIndex } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -180,13 +180,44 @@ const clear = (data: Int32Array, s: number, open: (cu: number, cv: number) => bo
 const DU = [1, 0, -1, 0, 1, -1, -1, 1], DV = [0, 1, 0, -1, 1, 1, -1, -1];
 
 /**
+ * The way the search below goes while the cost through every cell it takes stays that of the start (its
+ * first level), worked out without it: which way (0..7) its first step is, -1 when it starts at the cell
+ * sought, -2 when that is not known this way. In that level the search takes, after each cell, the one of
+ * its neighbours there with the least estimate left (the lowest way of those with the same): theirs is below
+ * that of the cell, and the cell's was the least of all waiting. Nothing it looked at before could have
+ * found them (a cell next to one taken earlier would cost less than the start's level allows), so each is
+ * new and found from this cell. Down that chain the estimate falls at every step: it ends at the cell
+ * sought, or at the limit with the last cell the closest, either way by the first step. Where a cell has
+ * no such neighbour the search goes back to others: -2, and the search is run.
+ */
+function dive(open: (cu: number, cv: number) => boolean, cu: number, cv: number): number {
+  let cost = 0, first = -1;
+  for (let looked = 0; ; looked++) {
+    const h = left(cu, cv);
+    if (h === 0 || looked === LIMIT - 1) return first;
+    let best = -1, low = 0;
+    for (let i = 0; i < 8; i++) {
+      const nu = cu + DU[i], nv = cv + DV[i], c = i < 4 ? 10 : 14, hn = left(nu, nv);
+      if (cost + c + hn !== h0 || (best >= 0 && hn >= low)) continue;
+      if (!open(nu, nv) || (i >= 4 && (!open(nu, cv) || !open(cu, nv)))) continue;
+      best = i; low = hn;
+    }
+    if (best < 0) return -2;
+    if (first < 0) first = best;
+    cost += best < 4 ? 10 : 14; cu += DU[best]; cv += DV[best];
+  }
+}
+
+/**
  * The first cell after `from` on a shortest way to `to` (cells as [u, v]), or the way to
  * the closest cell to it that can be reached; null when no step gets any closer.
  */
 export function firstStep(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number[] | null {
   tu = to[0]; tv = to[1]; nodes = 0; heap = 0; level = 0; last = 0;
-  if (++search > 1e9) { LEVEL_AT.fill(0); search = 1; }
   h0 = left(from[0], from[1]);
+  const straight = dive(open, from[0], from[1]);
+  if (straight !== -2) return straight >= 0 ? [from[0] + DU[straight], from[1] + DV[straight]] : null;
+  if (++search > 1e9) { LEVEL_AT.fill(0); search = 1; }
   let looked = 0;
   BEST.clear();
   BEST.reserve(1);
@@ -225,25 +256,49 @@ export function firstStep(open: (cu: number, cv: number) => boolean, from: numbe
 const cellOf = (x: number, size: number): number => Math.floor(x / size);
 const centreOf = (c: number, size: number): number => c * size + (size >> 1);
 
-/** The centre of a thing along one axis: the middle of its box, or its pos. */
-const middle = (w: World, id: number, a: number): number => (w.get(id, 'pos')![AXIS[a]] as number) + (((w.get(id, 'box')?.[SIZE[a]] as number | undefined) ?? 0) >> 1);
+/** The centre of a thing along one axis, from its pos and box: the middle of its box, or its pos. */
+const middle = (p: Comp, b: Comp | undefined, a: number): number => (p[AXIS[a]] as number) + (((b?.[SIZE[a]] as number | undefined) ?? 0) >> 1);
 
-/** How far apart two things are along one axis: the gap between their boxes, 0 where they overlap. */
-function apart(w: World, a: number, b: number, t: number): number {
-  const lo = w.get(a, 'pos')![AXIS[t]] as number, at = w.get(b, 'pos')![AXIS[t]] as number;
-  return Math.max(0, at - lo - ((w.get(a, 'box')?.[SIZE[t]] as number | undefined) ?? 0), lo - at - ((w.get(b, 'box')?.[SIZE[t]] as number | undefined) ?? 0));
+/** How far apart two things are along one axis (pos and box of each): the gap between their boxes, 0 where they overlap. */
+function apart(pa: Comp, ba: Comp | undefined, pb: Comp, bb: Comp | undefined, t: number): number {
+  const lo = pa[AXIS[t]] as number, at = pb[AXIS[t]] as number;
+  return Math.max(0, at - lo - ((ba?.[SIZE[t]] as number | undefined) ?? 0), lo - at - ((bb?.[SIZE[t]] as number | undefined) ?? 0));
 }
 
-/** The nearest entity the name or #tag stands for, itself aside; ties go to the lowest id. */
-function target(w: World, id: number, ref: string, u: number, v: number): number | undefined {
-  let found: number | undefined, near = Infinity;
+/**
+ * What a name or #tag stands for, as this tick's steering found it: the entities that have a pos, in the
+ * order `match` gives, each with its pos, box and centre along each axis. Nothing moves while movers steer,
+ * so every mover that heads for the same one asks the world once a tick (`aims`, emptied each tick).
+ */
+interface Aim { ids: number[]; pos: Comp[]; box: (Comp | undefined)[]; mid: number[] }
+const aims = new Map<string, Aim>();
+function aimOf(w: World, ref: string): Aim {
+  let aim = aims.get(ref);
+  if (aim) return aim;
+  aims.set(ref, (aim = { ids: [], pos: [], box: [], mid: [] }));
   for (const t of w.match(ref)) {
-    if (t === id || !w.has(t, 'pos')) continue;
-    const du = (middle(w, t, u) - middle(w, id, u)) / ONE, dv = (middle(w, t, v) - middle(w, id, v)) / ONE;
-    if (du * du + dv * dv < near) { near = du * du + dv * dv; found = t; }
+    const p = w.get(t, 'pos'), b = w.get(t, 'box');
+    if (!p) continue;
+    aim.ids.push(t); aim.pos.push(p); aim.box.push(b);
+    aim.mid.push(middle(p, b, 0), middle(p, b, 1), middle(p, b, 2));
+  }
+  return aim;
+}
+
+/** Of `aim`, the place of the nearest to (cu, cv) along u and v, `id` itself aside, or -1; ties go to the lowest id. */
+function target(aim: Aim, id: number, cu: number, cv: number, u: number, v: number): number {
+  let found = -1, near = Infinity;
+  for (let k = 0; k < aim.ids.length; k++) {
+    if (aim.ids[k] === id) continue;
+    const du = (aim.mid[3 * k + u] - cu) / ONE, dv = (aim.mid[3 * k + v] - cv) / ONE;
+    if (du * du + dv * dv < near) { near = du * du + dv * dv; found = k; }
   }
   return found;
 }
+
+/** Each walker with its nav, pos, vel and box: the same ids as the step's own list of walkers. */
+const WALKERS = ask('nav', 'pos', 'vel');
+WALKERS.also = ['nav', 'pos', 'vel', 'box'];
 
 /**
  * Which cells are open, for one ground and one kind of mover (size, height, fall, cell, plane):
@@ -303,25 +358,29 @@ function still(w: World): Still {
   return (STILL = { w, index: buildIndex(w, solids), maps, tiles, kinds: new Map() });
 }
 
-function steer(w: World, ids: number[]): void {
+/** Stops a walker: no speed along the floor, and not on its way to a cell. */
+function stop(n: Comp, vel: Comp, v: number): void { vel.x = 0; vel[AXIS[v]] = 0; n.on = 0; }
+
+function steer(w: World): void {
   let ground: Still | undefined, wary: { index: SolidIndex; maps: number[] } | undefined;
-  // (A new tick: the ground is looked at again before anything found on it is used.)
+  // (A new tick: the ground is looked at again before anything found on it is used, and so is what each walker heads for.)
   SIG[0] = undefined;
-  for (const id of ids) {
-    const n: Comp = w.get(id, 'nav')!, p = w.get(id, 'pos')!, vel = w.get(id, 'vel')!, b = w.get(id, 'box');
+  aims.clear();
+  const ids = find(w, WALKERS), of = WALKERS.cols;
+  for (let k = 0; k < ids.length; k++) {
+    const id = ids[k], n = of[0][k]!, p = of[1][k]!, vel = of[2][k]!, b = of[3][k];
     if (!b) continue;
     const flat = n.plane === 'xz', u = 0, v = flat ? 2 : 1;
-    const cu = middle(w, id, u), cv = middle(w, id, v);
-    const stop = (): void => { vel.x = 0; vel[AXIS[v]] = 0; n.on = 0; };
-    const goal = target(w, id, n.to as string, u, v);
-    if (goal === undefined) { stop(); n.there = 0; continue; }
-    const gu = middle(w, goal, u), gv = middle(w, goal, v);
+    const cu = middle(p, b, u), cv = middle(p, b, v);
+    const aim = aimOf(w, n.to as string), at = target(aim, id, cu, cv, u, v);
+    if (at < 0) { stop(n, vel, v); n.there = 0; continue; }
+    const goal = aim.ids[at], gu = aim.mid[3 * at + u], gv = aim.mid[3 * at + v];
     // Above or below counts too: a target on a shelf overhead has not been reached.
-    const du = (gu - cu) / ONE, dv = (gv - cv) / ONE, dt = apart(w, id, goal, 3 - v) / ONE, reach = (n.reach as number) / ONE;
+    const du = (gu - cu) / ONE, dv = (gv - cv) / ONE, dt = apart(p, b, aim.pos[at], aim.box[at], 3 - v) / ONE, reach = (n.reach as number) / ONE;
     if (du * du + dv * dv + dt * dt <= reach * reach) {
       if (!n.there && n.event) w.emit(n.event as string, w.names[id]!, w.names[goal]!);
       n.there = 1;
-      stop();
+      stop(n, vel, v);
       continue;
     }
     n.there = 0;
@@ -371,7 +430,7 @@ function steer(w: World, ids: number[]): void {
           return is === 1;
         };
         const next = firstStep(open, from, to);
-        if (!next) { stop(); continue; }
+        if (!next) { stop(n, vel, v); continue; }
         wu = centreOf(next[0], cell); wv = centreOf(next[1], cell);
         // Off the middle of its own cell, the straight way to the next could clip a corner.
         const home = [centreOf(from[0], cell), centreOf(from[1], cell)];
