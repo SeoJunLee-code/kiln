@@ -2,8 +2,9 @@
 // (`drift`) and bodies that fall onto a floor and slide, each with a collision query
 // every tick (`fall`). Four more for the grids the solids and the triggers are kept in
 // (`statics`, `floor3d`, `coins`, `swarm`), each at a count of its own.
-//   node --min-semi-space-size=128 --max-semi-space-size=128 bench/crowd.ts [COUNT] [--write]
-// --write updates CROWD.md. Numbers are from whatever machine runs this, one thread,
+//   node --min-semi-space-size=128 --max-semi-space-size=128 bench/crowd.ts [COUNT] [--write] [--only drift,fall] [--quick]
+// --write updates CROWD.md. --only runs those scenes alone (and does not write); --quick skips the bytes
+// per tick (bench/b3.ts times many fresh processes of drift and fall at 10^6 this way). Numbers are from whatever machine runs this, one thread,
 // no rendering. tests/alloc.test.ts holds the allocation over a smaller crowd.
 import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -70,11 +71,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const t0 = performance.now();
     for (let i = 0; i < ticks; i++) step(w);
     const ms = (performance.now() - t0) / ticks;
-    const bytes = median(() => { for (let i = 0; i < 20; i++) step(w); }, 20, 11);
+    const bytes = process.argv.includes('--quick') ? -1 : median(() => { for (let i = 0; i < 20; i++) step(w); }, 20, 11);
     const row = `| ${kind} | ${n} | ${ms.toFixed(places)} | ${ms <= 1000 / 60 ? 'yes' : 'no'} | ${bytes} | ${hash(w)} |`;
     console.error(row);
     return row;
   };
+  const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') as Kind[] : undefined;
+  if (only) { for (const kind of only) console.log(JSON.stringify({ kind, row: measure(kind, count, 2) })); process.exit(0); }
   const rows = (['drift', 'fall'] as const).map((kind) => measure(kind, count, 1));
   const asked = ([['statics', 10000], ['floor3d', 4000], ['coins', 10000], ['swarm', 4000]] as const).map(([kind, n]) => measure(kind, n, 2));
   const out = `# Many entities
