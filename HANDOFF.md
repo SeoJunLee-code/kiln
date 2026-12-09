@@ -12,13 +12,13 @@
 
 (비어 있음)
 
-## 2026-12-09 클라우드 세션 요약(Opus): 임무 B 1단계, 열 저장소 (PR #141)
+## 2026-12-09 클라우드 세션 요약(Opus): C0 회귀 코퍼스 811개 (PR #137, 넘겨받은 세션)
 
-- **PR #141**: 컴포넌트를 표마다 타입 배열 열로(`src/store.ts`), 틱 루프가 열을 읽고, 질의 캐시는 자기 표의 version만 본다(작은 표에서 출발), 복사는 쓸 때(copy-on-write, solve). 편집기용 `src/edit.ts`(이름으로 명령·되돌리기·로그 재생·`state` 조회). 예제 해시 전부 그대로. 설계·측정·되돌리기: `docs/RUNTIME-2026-12-09.ko.md`. A/B 도구 `bench/abw.ts`, 새 작업 부하 `sparse`(활성 1%).
-- **잰 것**(예비, 해시 같음, 독립 검증 세션도 재현): agents 100k 3~3.5배, mixed 1.6~1.8배, dense 100k 1.3~1.6배, coins 1.5~2.7배, sparse 10~20배(1M 48 → 2.5ms). drift·fall·floor3d·trig3d 같음. solve 약 5% 느림.
-- **바뀐 동작**: `{...comp}`·`Object.keys(comp)`는 필드를 못 본다(사본은 `w.read`, preflight K136). `w.add`는 넘긴 객체를 복사. Lite 2D gzip 28,696 → 32,520(예산 올림).
-- **남은 것(다음)**: 충돌 단계(색인 `gather`·`moveAll` 본문)는 그대로다. 다음 후보: 색인을 타입 배열로, 활성/잠듦 집합, 시뮬레이션 LOD(새 기준 해시 버전 필요). 세 축 gather 합치기는 #140 세션이 재서 느렸다.
-- **폐기 날짜**: 2026-12-23(임무 B).
+- **한 것**: C0(2026-12-09 승인). `tests/corpusgen.ts`(일곱 장르 × 씨앗 32, 예제 43, 변경 요구 544), `tests/corpus.test.ts`(기록 `tests/corpus.record`과 세 OS 일치, check·에디션·예제 해시·텍스트/저장 왕복·solve 재생·변경이 지킬 것), `scripts/corpus.ts`(`--write`, `--show NAME`). 요지는 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "C0".
+- **찾은 것 둘**: sound의 K326 거짓 경고(`src/lint.ts`, #137에서 고침). #141 뒤 restore가 같은 세계에 새 표를 넣으면 `find`가 nav의 `also` 뷰를 옛 표로 읽어 저장에서 되살린 게임이 갈라지던 것(#143으로 main에 고침, 시험 `tests/store.test.ts`).
+- **CI 시간(잰 값)**: 코퍼스 기록 시험 Windows 14.4초(전체 421초), macOS 25.8초, Ubuntu 15.3초.
+- **확인하지 않은 것**: 만든 장면에는 스크립트가 없다(예제 patrol만).
+- **남은 것**: 코퍼스 늘리기(스크립트가 있는 장면, `apply` 경로의 변경), 열 저장소의 다음 단계마다 이 코퍼스로 확인. 이 세션은 문맥 308k로 넘긴다.
 
 ## 다음 일
 
