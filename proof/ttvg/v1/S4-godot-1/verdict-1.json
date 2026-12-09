@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "o1/shot-001000.png: empty 40x30 board with grid lines, panel with Play, Step, Clear, Random, Slower, Faster, Undo, Glider, Blinker, Block, 'Generation 0', 'Alive 0', 'Speed 5/s'; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play A (oA) shot-001300 shows 'Cell 0,0' at the top-left cell, play o2c shot-001100 shows 'Cell 39,29' at the bottom-right, readout follows the pointer and shows '-,-' off the board; oA shot-002300 shows Play lighter while hovered (Glider also seen hovered in o2d shot-003800)."
+    },
+    "3": {
+      "v": "pass",
+      "why": "oA shot-002800: cell 10,5 green, 'Alive 1'; shot-003300 after the second click: cell dark, 'Alive 0'."
+    },
+    "4": {
+      "v": "pass",
+      "why": "oA shot-004300: drag across row 8 cols 5-14 gives ten green cells, 'Alive 10'; shot-005300 after dragging back starting on a live cell: all dead, 'Alive 0'."
+    },
+    "5": {
+      "v": "pass",
+      "why": "oA shot-005700 Blinker button shown dark/marked; shot-006300 three horizontal cells starting at clicked cell 20,15, mark gone, 'Alive 3'; shot-006800 second board click adds one cell only, 'Alive 4'."
+    },
+    "6": {
+      "v": "pass",
+      "why": "oA shot-007300 after Step: blinker vertical, 'Generation 1'; shot-007800 after second Step: horizontal again, 'Generation 2'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "oB shot-001250: Block stamped, 'Alive 4'; shot-001700 button reads Pause; shot-002200 running stopped, button back to Play, 'Stable' shown at Generation 1."
+    },
+    "8": {
+      "v": "pass",
+      "why": "oB: glider stamped near bottom-right (shot-004900, Speed 30/s), then shots 005300 (split across right/bottom edges and left side), 005600 (top-left corner), 005900, 006200 show it moving diagonally down-right after wrapping; 'Alive 5' in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "oB shot-005300 button reads 'Pause' while running; Step clicked at 6300 and generation went 35->41 in 200 ms, the normal 30/s pace (shot-006400); after clicking Pause at 7100, shots 007300 and 008300 both show 'Generation 63' and 'Play'."
+    },
+    "10": {
+      "v": "pass",
+      "why": "oC shots 000900/001100/001350: Slower gives 2, 1, and stays at 1; oB shot-004700 Faster x3 gives 30 and stays at 30; rates measured in oC: gen 0->2 in about 2.5 s at 1/s, 2->6 in 2 s at 2/s, 6->16 at 5/s, 16->36 at 10/s, and about 9 gens per 300 ms at 30/s in oB."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play oE shot-007900 (R key after start) and play oD shot-001500 (Random button after a fresh start) both show 'Alive 368' and the same picture of the board."
+    },
+    "12": {
+      "v": "pass",
+      "why": "oC: three flips then Clear (shot-012450 empty); Undo shots 013050 (3 cells back), 013450 (2), 013850 (1), 014250 (0) undo them one by one."
+    },
+    "13": {
+      "v": "pass",
+      "why": "oA shot-008200 Glider marked; shot-008600 after Escape the mark is gone; shot-009100 board click flips a single cell at 30,5, 'Alive 4', no glider."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "oE: N twice turns the line upright and back at Generation 2 (shots 001800/002300); C plus Space gives Pause then Stable (003500/004300); C then Z x4 restores and undoes the flips (005700-007400); R works (007900). The minus and plus keys could not be sent: play.mjs rejected 'Minus' as a key name."
+    }
+  },
+  "plays": 10
+}

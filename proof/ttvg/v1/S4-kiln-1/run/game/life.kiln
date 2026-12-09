@@ -1,0 +1,130 @@
+world hz=60 seed=1
+use ./life.ts
+
+entity game
+  lifegame
+
+entity cam
+  pos 20 20
+  box 0.1 0.1
+  camera 40 40
+
+prefab cell
+  box 0.94 0.94
+  life
+  sprite color=#222831
+  button cell
+
+entity board
+  pos 0 0
+  tiles spawn=o:cell
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+
+prefab btn
+  box 2.25 0.8
+  sprite color=teal
+
+entity play
+  like btn
+  pin top-left 0.1 9.1
+  label Play
+  button play key=a
+entity step
+  like btn
+  pin top-left 2.45 9.1
+  label Step
+  button step
+entity clear
+  like btn
+  pin top-left 4.8 9.1
+  label Clear
+  button clear
+entity random
+  like btn
+  pin top-left 7.15 9.1
+  label Random
+  button random
+entity slower
+  like btn
+  pin top-left 9.5 9.1
+  label Slower
+  button slower
+entity faster
+  like btn
+  pin top-left 0.1 10
+  label Faster
+  button faster
+entity undo
+  like btn
+  pin top-left 2.45 10
+  label Undo
+  button undo
+entity cancel
+  like btn
+  pin top-left 4.8 10
+  label Esc
+  button cancel key=b
+entity glider
+  like btn
+  pin top-left 7.15 10
+  label Glider
+  button glider
+entity blinker
+  like btn
+  pin top-left 9.5 10
+  label Blinker
+  button blinker
+entity block
+  like btn
+  pin top-left 0.1 10.9
+  label Block
+  button block
+
+entity gen
+  pin top-left 2.5 10.9
+  label Generation_0
+entity alive
+  pin top-left 6 10.9
+  label Alive_0
+entity curs
+  pin top-left 8.5 10.9
+  label Cell_-
+entity speed
+  pin top-left 2.5 11.5
+  label Speed_5/s
+entity stable
+  pin top-left 6 11.5
+  label _
+
+expect at 9 game.lifegame.gen == 0
+expect at 70 game.lifegame.stable == 1
+expect at 120 game.lifegame.run == 0
