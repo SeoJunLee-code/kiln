@@ -24,7 +24,7 @@ Kiln 엔진을 고치는 세션용이다. **목표·100배 지표·개발 원칙
 
 ## 긴 세션 (2026-12-07 사용자 지시)
 
-- PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`으로 이어 갈 새 세션을 연다. PR을 하나도 병합하지 못한 채 다시 넘기려 하면 멈추고 묻는다. `create_session`이 연쇄 한도(lineage depth 8 of 8)로 거절하면 일회성 예약 작업으로 새 세션을 연다(2026-12-08, `docs/STATE.md`). **2026-12-09 사용자 지시: 다음 넘기기부터는 `create_session` 대신 일회성 예약 작업(`create_trigger`, `run_once_at`, `create_new_session_on_fire`)으로 새 세션을 연다.** 절차·멈출 조건은 `docs/STATE.md` "작업 규칙".
+- PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`(`source_url` 이 저장소)으로 새 세션을 연다. PR을 하나도 병합하지 못한 채 다시 넘기려 하면 멈추고 묻는다. **2026-12-09 사용자 지시(고침)**: `create_new_session_on_fire` 예약 작업으로는 넘기지 않는다. 그렇게 열린 세션은 저장소 접근(`add_repo`, push, `gh api`)이 없어 두 번 다 일을 잃었다. 연쇄 한도(lineage depth 8 of 8)에 걸리면 허브 세션을 깨우는 예약 작업(`persistent_session_id`)으로 새 연쇄를 연다. 넘겨받은 세션은 일을 시작하기 전에 push가 되는지 확인하고, 안 되면 바로 멈추고 알린다. 절차는 `docs/STATE.md` "작업 규칙".
 
 ## 모델 분담 훅
 
