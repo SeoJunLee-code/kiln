@@ -29,6 +29,26 @@ jobs:
       - run: node rapier.ts
         working-directory: spikes/physics
 
+  jolt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: spikes/jolt
+      - run: node buildflags.ts
+        working-directory: spikes/jolt
+      # Every Jolt build (single thread, and multithread at 1, 2, 4, 8 threads), twice each, must
+      # end on the one line in EXPECTED on every OS (spikes/jolt/RESULTS.md).
+      - run: node jolt.ts --check
+        working-directory: spikes/jolt
+
   webgpu:
     strategy:
       fail-fast: false

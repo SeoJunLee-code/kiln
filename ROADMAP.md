@@ -4,7 +4,9 @@ Updated 2026-12-04. [`docs/PARITY.md`](docs/PARITY.md) says where every feature 
 
 The next goal is not ten more features. It is a project that someone from outside can join without getting lost: they can see what works, what is missing, what to pick up, and how to show that their change works. The rule of the scoreboard stays: **a feature that can regress without a check failing does not count**, and keeping what works comes before adding what is new.
 
-Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.md`](docs/EDITIONS.md)). Ultra, an Unreal-class edition, was removed on 2026-12-02; what only Unreal has is listed under "Left with Ultra" in the scoreboard and is not planned.
+Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.md`](docs/EDITIONS.md)). Ultra, an Unreal-class edition, was removed on 2026-12-02; what only Unreal has is listed under "Left with Ultra" in the scoreboard; on 2026-12-09 the owner put it back in the goal (below).
+
+**North Star (owner, 2026-12-09): an AI-first game engine that surpasses Unreal.** Godot-class is a milestone on the way, not the destination. The rows under "Left with Ultra" in the scoreboard are part of the destination again; which edition each one lands in is decided row by row. See [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md).
 
 ## Now
 
@@ -42,6 +44,16 @@ Standard: 60 fps on an integrated GPU with WebGPU; the bar is Godot for 3D and U
 | glTF samples held to pictures | the Khronos sample models drawn and compared with reference images like the examples |
 | The Standard rows at none: rigid bodies in 2D, parallel simulation (post effects gated in part 2026-12-08) | each row gated, or taken off the scoreboard by the owner with the reason written down |
 | KilnBench v0.3 | browser scenes (B3 GPU-heavy: frame time; B1 in a browser: first frame), with the rules for browser, GPU and flags; the same scenes ported to Godot by [`bench/PROTOCOL.md`](bench/PROTOCOL.md) |
+
+## Ambition (added 2026-12-08, revised 2026-12-09)
+
+The owner asked for goals a hundred times larger (after Addy Osmani, "Your Ambition is your Agent's Bottleneck"), then sharpened them: keep the ambition very high, but tell outcomes apart from arbitrary numbers and from implementation choices. Numbers are where an investigation starts, not limits and not pass marks. The goals below are approved; the techniques named in [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) are open investigations, not decided work. No major engine change starts before the cheap experiments have been reported to the owner. What was tried and failed is kept in [`IMPOSSIBLE.md`](IMPOSSIBLE.md).
+
+| Goal (approved) | Open investigation (nothing decided) | Done when |
+|---|---|---|
+| A. An enormous, coherent, evolving world that spends computation where it matters. World entities, actively simulated entities and rendered entities are measured apart; ten million world entities and more is a long-term stress target, not "all of them at 60 Hz" | which mix of hierarchical simulation, simulation LOD, data-oriented storage, spatial partitioning, SIMD, parallel scheduling and GPU compute; first, what real games need | workload benchmarks (movement, background agents, spatial queries, collision, dense active, mixed) run repeatedly on controlled hardware with memory, allocation, tick time, determinism and scaling; a simulation number is never reported as a frame rate |
+| B. Past today's physics limit (about 1,000 rigid bodies in a 60 Hz tick, one run on one laptop) | Rapier further optimised, Jolt and its island-parallel solver, PhysX, GPU-assisted parts, a small in-house solver as an experiment. "Do not write our own solver" is a default that can be reopened, not a decision to write one | the six conditions (static, sleeping, active, contact density, joints, mixed) compared for time, determinism on three OSes and across thread counts, browser support, memory, features and upkeep |
+| C. Agents build previously unseen games reliably, at high quality and low cost | an engine regression corpus, an agent game-building benchmark on unseen specifications, and quality judged independently of the agent that built the game | a pilot within $25 reports cost per successful game, completion rate, failure causes, iterations and independent quality; H1, H2 and H3 are judged on screen by the owner |
 
 ## Evolution (added 2026-12-07)
 

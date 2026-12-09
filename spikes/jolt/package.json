@@ -1,0 +1,9 @@
+{
+  "name": "kiln-spike-jolt",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway test: is Jolt Physics (JoltPhysics.js WASM) deterministic across runs, thread counts and OSes?",
+  "dependencies": {
+    "jolt-physics": "1.1.2"
+  }
+}
