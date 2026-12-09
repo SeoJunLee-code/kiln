@@ -1,7 +1,6 @@
 {
- "game": "/home/user/kiln/proof/compare/runs-2026-12-03/S4-1/game",
- "checks": "/home/user/kiln/proof/prove/checks/S4.ts",
- "ms": 447.45867200000066,
+ "game": "proof/compare/runs-2026-12-03/S4-1/game",
+ "checks": "proof/prove/checks/S4.ts",
  "view": {
   "width": 960,
   "height": 540
@@ -12,7 +11,6 @@
    "n": 1,
    "v": "pass",
    "why": "a 40 by 30 board, empty, lines, the ten buttons, Generation 0, Alive 0, speed 5, no error or warning on starting",
-   "ms": 22.637816000002204,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -57,7 +55,6 @@
    "n": 2,
    "v": "fail",
    "why": "over cell 0,0 (7,77) the panel shows no Cell C,R; over cell 39,29 (527,463) the panel shows no Cell C,R; over cell 17,9 (233,197) the panel shows no Cell C,R; moving over Step changed nothing in how it looks (nothing on the screen followed the pointer). Screen text: \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 0 | Speed 5 | Cell -,-\"",
-   "ms": 21.004187999998976,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -127,7 +124,6 @@
    "n": 3,
    "v": "pass",
    "why": "cell 12,8: click made it #e8f06a with Alive 1, a second click back to #1b2230 with Alive 0",
-   "ms": 18.006319000000076,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -185,7 +181,6 @@
    "n": 4,
    "v": "fail",
    "why": "held the button on (5,12) and dragged to (14,12): 1 of the 10 cells alive (live: (5,12)); panel \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 1 | Speed 5 | Cell 5,12\"",
-   "ms": 18.15454999999929,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -297,7 +292,6 @@
    "n": 5,
    "v": "pass",
    "why": "Blinker marked; a click on (10,10) stamped (10,10) (11,10) (12,10) (across) and the mark went; a second click flipped only (25,20)",
-   "ms": 19.42774400000053,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -361,7 +355,6 @@
    "n": 6,
    "v": "pass",
    "why": "Blinker stamped at (10,10); Step turned it upright (11,9) (11,10) (11,11) and back, Generation 2",
-   "ms": 21.14376899999843,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -431,7 +424,6 @@
    "n": 7,
    "v": "pass",
    "why": "buttons: four cells (10,10) (11,10) (10,11) (11,11); Play ran Generation 0 to 1 and stopped by itself with Stable (still 1 1.2 s later)",
-   "ms": 25.057189999999537,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -502,7 +494,6 @@
    "n": 8,
    "v": "pass",
    "why": "speed 30, glider stamped at (36,26), Play: it moved 3.2,3.8 cells diagonally, left by the bottom edge and came back in on the opposite side at (1,0) (1,1) (39,1) (0,2) (1,2); Alive 5 and five cells on all 5 looks (Generation 14)",
-   "ms": 31.523420999998052,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -584,7 +575,6 @@
    "n": 9,
    "v": "pass",
    "why": "running (Generation 0 to 2) the play button read \"Pause\"; Step changed nothing (Generation 5 either way); clicking Pause stopped the count at 3",
-   "ms": 34.826053000000684,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -654,7 +644,6 @@
    "n": 10,
    "v": "pass",
    "why": "speeds 5, 2, 1, 1, 2, 5, 10, 30, 30; measured generations a second 1: 1.0/s; 2: 2.0/s; 5: 5.3/s; 10: 10.0/s; 30: 30.0/s",
-   "ms": 60.72478300000148,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -772,7 +761,6 @@
    "n": 11,
    "v": "pass",
    "why": "Random gave Alive 440 (440 cells drawn alive); after restarting the program Random gave the same number and the same picture",
-   "ms": 27.58988700000191,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -840,7 +828,6 @@
    "n": 12,
    "v": "pass",
    "why": "buttons: Clear emptied the board; Undo x4 showed (5,5) (12,7) (20,20) / (5,5) (12,7) / (5,5) / none",
-   "ms": 31.405134000000544,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -934,7 +921,6 @@
    "n": 13,
    "v": "pass",
    "why": "Glider, Escape, a click on (10,10): only that cell flipped",
-   "ms": 17.26172900000165,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
@@ -1002,7 +988,6 @@
    "n": 14,
    "v": "fail",
    "why": "6 (N): FAIL: Blinker stamped at (10,10) (10,10) (11,10) (12,10); after N once the board shows (10,10) (11,10) (12,10), not the line turned upright (11,9) (11,10) (11,11); panel \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 3 | Speed 5 | Cell 10,10\" || 7: ok: C, Space: four cells (10,10) (11,10) (10,11) (11,11); Play ran Generation 0 to 1 and stopped by itself with Stable (still 1 1.2 s later) || 12: FAIL: C, Z: after Clear the board still shows (5,5) (12,7) (20,20)",
-   "ms": 58.180193999996845,
    "evidence": {
     "game": "game",
     "start": "main.kiln",
