@@ -2,7 +2,7 @@ import { ONE, fdiv, isqrt, mul, sinCos24, tickShare, wrapDeg } from './fx.ts';
 import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
-import { schemaOf } from './store.ts';
+import { changes, schemaOf } from './store.ts';
 import type { Table } from './store.ts';
 import type { Vals, World } from './world.ts';
 
@@ -78,13 +78,17 @@ interface Ask {
   tabs?: string[]; t: (Table | undefined)[]; r: Int32Array[]; tv: number[];
   /** The tables of `comps` and their counts of changes as of the answer: who has them is read again once one changed. */
   ct: (Table | undefined)[]; cv: number[];
+  /** `changes.n` when this answer was last found to hold: while no table anywhere has changed since, it holds without a look. */
+  stamp: number;
+  /** The counts of changes of the tables of `also`, as of its columns. */
+  av: number[];
 }
 /*play*/
 /** Every question asked with `ask`, wherever it was made: the cache check (`probe.check`) looks them all over. */
 const ASKS: Ask[] = [];
 /*/play*/
 export const ask = (...comps: string[]): Ask => {
-  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [] };
+  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [] };
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
@@ -132,6 +136,7 @@ const NAV = ask('nav', 'pos', 'vel'), BUTTON = ask('button'), TRIGGER = ask('tri
 const TAGGED = ask('tag', 'pos', 'box');
 TAGGED.tabs = ['tag', 'pos', 'box'];
 export const TIMER = ask('timer'), WHEN = ask('when');
+TIMER.tabs = ['timer'];
 // What `current` reads of each entity in an index: the last is what makes a solid a crate, and a trigger's own.
 SOLID.tabs = ['pos', 'box', 'poly', 'push'];
 TRIGGER.tabs = ['pos', 'box', 'poly', 'trigger'];
@@ -162,9 +167,27 @@ export function find(w: World, q: Ask): number[] {
   // No table it reads has gained or lost an entity since this was last asked: the answer stands.
   // (Each table counts its own changes, src/store.ts: a change to who has some other component, a
   // spawn or a despawn elsewhere in the world, leaves this answer alone.)
-  if (q.world === w && same(w, q)) return out;
+  // (Fast: no table anywhere has changed and the world counts no change. A world given other tables, as
+  // `net.ts` restore does, counts one; so does every change made through the world.)
+  if (q.world === w && q.stamp === changes.n && q.version === w.version) return out;
+  // Every table it reads holds the same entities as when it was found, in this world or one it was copied
+  // from (src/store.ts `version`): the same ids, in the same rows. Only which world's tables they are is new.
+  if (same(w, q)) {
+    for (let i = 0; i < q.comps.length; i++) q.ct[i] = w.comps.get(q.comps[i]);
+    if (q.tabs) for (let i = 0; i < q.tabs.length; i++) q.t[i] = w.comps.get(q.tabs[i]);
+    if (q.world !== w && q.also) return again(w, q);
+    q.world = w; q.stamp = changes.n; q.version = w.version;
+    return out;
+  }
+  return again(w, q);
+}
+
+/** `find` when its answer has to be found again. */
+function again(w: World, q: Ask): number[] {
+  const out = q.out;
   q.world = w;
   q.version = w.version;
+  q.stamp = changes.n;
   // From the smallest of the tables, the others asked of each of its entities: a question about the few
   // that move costs what they do, not what the whole world does.
   let first: Table | undefined, n = 0, last = -1, sorted = true;
@@ -189,6 +212,7 @@ export function find(w: World, q: Ask): number[] {
     const m = w.comps.get(q.also[i]), col = q.cols[i] ??= [];
     for (let n = 0; n < out.length; n++) col[n] = m && m.get(out[n]);
     trim(col, out.length);
+    q.av[i] = m ? m.version : -1;
   }
   if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
     const t = w.comps.get(q.tabs[i]);
@@ -204,11 +228,15 @@ export function find(w: World, q: Ask): number[] {
 function same(w: World, q: Ask): boolean {
   for (let i = 0; i < q.comps.length; i++) {
     const t = w.comps.get(q.comps[i]);
-    if (t !== q.ct[i] || (t ? t.version : -1) !== q.cv[i]) return false;
+    if ((t ? t.version : -1) !== q.cv[i]) return false;
+  }
+  if (q.also) for (let i = 0; i < q.also.length; i++) {
+    const t = w.comps.get(q.also[i]);
+    if ((t ? t.version : -1) !== q.av[i]) return false;
   }
   if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
     const t = w.comps.get(q.tabs[i]);
-    if (t !== q.t[i] || (t ? t.version : -1) !== q.tv[i]) return false;
+    if ((t ? t.version : -1) !== q.tv[i]) return false;
   }
   return true;
 }
@@ -224,7 +252,9 @@ const T_TARGET = at('trigger', 'target'), T_EVENT = at('trigger', 'event'), T_AC
 const R_ANGLE = at('rot', 'angle'), R_SPIN = at('rot', 'spin');
 type Col = Int32Array | Float64Array | any[];
 /** The column of field k of a table, made if it has none yet (a table always has its declared fields' once written). */
-const colOf = (t: Table | undefined, k: number): Col => (t ? t.cols[k] ?? t.col(k) : NONE) as Col;
+const colOf = (t: Table | undefined, k: number): Col => (t ? t.col(k) : NONE) as Col;
+/** The same, only to read: a world copied for a search shares it until one of the two writes (src/store.ts `lent`). */
+const rd = (t: Table | undefined, k: number): Col => (t ? t.read(k) : NONE) as Col;
 const NONE: Col = [];
 /** Axis name to column of pos or vel (x y z are the first three fields of both). */
 const AX: Record<string, number> = { x: 0, y: 1, z: 2 };
@@ -351,7 +381,7 @@ const empty = (list: number[]): void => trim(list, 0);
 /** Fills `r` with the box of `s` as an index holds it: its own, or the one its outline fills when it stands turned (`loose`: solid or not). */
 export function boxOf(w: World, s: number, r: Block, loose?: boolean): Block {
   const pt = w.comps.get('pos')!, bt = w.comps.get('box')!, pr = pt.at(s), br = bt.at(s);
-  r[0] = colOf(pt, X)[pr]; r[1] = colOf(pt, Y)[pr]; r[2] = colOf(pt, Z)[pr]; r[3] = colOf(bt, W_)[br]; r[4] = colOf(bt, H_)[br]; r[5] = colOf(bt, D_)[br]; r[6] = s;
+  r[0] = rd(pt, X)[pr]; r[1] = rd(pt, Y)[pr]; r[2] = rd(pt, Z)[pr]; r[3] = rd(bt, W_)[br]; r[4] = rd(bt, H_)[br]; r[5] = rd(bt, D_)[br]; r[6] = s;
   round.grow?.(w, s, r, loose);
   return r;
 }
@@ -495,7 +525,7 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
     if (!kept) index.liveAt = -1;
     else if (index.liveAt !== w.version) lively(w, index);
     const live = index.live, m = kept ? live.length : n;
-    const PX = colOf(q.t[0], X), PY = colOf(q.t[0], Y), PZ = colOf(q.t[0], Z), BW = colOf(q.t[1], W_), BH = colOf(q.t[1], H_), BD = colOf(q.t[1], D_);
+    const PX = rd(q.t[0], X), PY = rd(q.t[0], Y), PZ = rd(q.t[0], Z), BW = rd(q.t[1], W_), BH = rd(q.t[1], H_), BD = rd(q.t[1], D_);
     for (let k = 0; k < m; k++) {
       const i = kept ? live[k] : k;
       const pr = rows[0][i], br = rows[1][i], r = index.box[i];
@@ -916,7 +946,7 @@ function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, b
 function meet(w: World): void {
   const index = (trigIndex = current(w, TRIGGER, trigIndex, true)), ids = index.ids, n = ids.length, S = SOUGHT;
   // The trigger's own fields, by the rows of the index's question (the same entities in the same order).
-  const tt = TRIGGER.t[3], tr = TRIGGER.r[3], TG = colOf(tt, T_TARGET), EV = colOf(tt, T_EVENT), AC = colOf(tt, T_ACTION);
+  const tt = TRIGGER.t[3], tr = TRIGGER.r[3], TG = rd(tt, T_TARGET), EV = rd(tt, T_EVENT), AC = rd(tt, T_ACTION);
   let known = S.world === w && S.version === w.version && S.of.length === n;
   for (let i = 0; known && i < n; i++) known = S.of[i] === TG[tr[i]];
   if (!known) {
@@ -932,7 +962,7 @@ function meet(w: World): void {
   /*play*/probe.n.triggers += n;/*/play*/
   // Where each thing waited for is: pos x y z and box w h d, read by `seek` at its rows.
   const pt = w.comps.get('pos'), bt = w.comps.get('box');
-  SEEK[0] = colOf(pt, X); SEEK[1] = colOf(pt, Y); SEEK[2] = colOf(pt, Z); SEEK[3] = colOf(bt, W_); SEEK[4] = colOf(bt, H_); SEEK[5] = colOf(bt, D_);
+  SEEK[0] = rd(pt, X); SEEK[1] = rd(pt, Y); SEEK[2] = rd(pt, Z); SEEK[3] = rd(bt, W_); SEEK[4] = rd(bt, H_); SEEK[5] = rd(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
   if (FIRST.length < n) FIRST = new Int32Array(2 * n);
   FIRST.fill(-1, 0, n);
@@ -941,7 +971,7 @@ function meet(w: World): void {
     const ref = S.refs[k];
     // From the last to the first: a trigger's list then begins with the lowest id of those it met.
     // What a #tag stands for, with pos and box, and those two: from a question kept from tick to tick.
-    if (ref[0] === '#') for (let m = 0, of = find(w, TAGGED), c = TAGGED.r, NAME = colOf(TAGGED.t[0], TAG_NAME), last = of.length - 1; m <= last; m++) {
+    if (ref[0] === '#') for (let m = 0, of = find(w, TAGGED), c = TAGGED.r, NAME = rd(TAGGED.t[0], TAG_NAME), last = of.length - 1; m <= last; m++) {
       const name = NAME[c[0][last - m]] as string;
       if (name.length === ref.length - 1 && ref.endsWith(name)) pairs = seek(w, index, ref, of[last - m], c[1][last - m], c[2][last - m], pairs);
     } else {
@@ -1073,8 +1103,8 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   const mt = MOVERS.t, pt = mt[0], vt = mt[1], bxt = mt[2], bt = mt[4], ft = mt[5], pct = mt[6], bnt = mt[9], rows = MOVERS.r;
   const PX = colOf(pt, X), PY = colOf(pt, Y), PZ = colOf(pt, Z), VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z), V = VEL3;
   V[0] = VX; V[1] = VY; V[2] = VZ;
-  const BW = colOf(bxt, W_), BH = colOf(bxt, H_), BD = colOf(bxt, D_), BG = colOf(bt, GROUNDED), BR = colOf(bt, RIDE), BS = colOf(bt, STEP);
-  const FK = colOf(ft, F_K), PA = colOf(pct, P_AXIS), KP = colOf(bnt, KEEP);
+  const BW = rd(bxt, W_), BH = rd(bxt, H_), BD = rd(bxt, D_), BG = colOf(bt, GROUNDED), BR = colOf(bt, RIDE), BS = rd(bt, STEP);
+  const FK = rd(ft, F_K), PA = rd(pct, P_AXIS), KP = rd(bnt, KEEP);
   /*crowd*/rideFor(w, ids.length);/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     const id = ids[n];
@@ -1256,9 +1286,9 @@ export function step(w: World, script?: InputScript): void {
   // Each loop reads columns (src/store.ts) by the rows `find` gave: no object per entity.
   for (let n = 0, ids = find(w, CTRL); n < ids.length; n++) {
     const ct = CTRL.t[0], vt = CTRL.t[1], bt = CTRL.t[2], cr = CTRL.r[0][n], vr = CTRL.r[1][n], br = CTRL.r[2][n];
-    const VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z), plane = colOf(ct, C_PLANE)[cr];
-    const speed = colOf(ct, C_SPEED)[cr], jump = colOf(ct, C_JUMP)[cr], p = colOf(ct, C_PLAYER)[cr];
-    const grounded = br >= 0 ? colOf(bt, GROUNDED)[br] : undefined;
+    const VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z), plane = rd(ct, C_PLANE)[cr];
+    const speed = rd(ct, C_SPEED)[cr], jump = rd(ct, C_JUMP)[cr], p = rd(ct, C_PLAYER)[cr];
+    const grounded = br >= 0 ? rd(bt, GROUNDED)[br] : undefined;
     const x = held(w, 'right', p) - held(w, 'left', p), o = held(w, 'down', p) - held(w, 'up', p);
     // Along both axes of the ground at once it still goes at `speed`, not at the diagonal of two speeds.
     const walk = x && o && (plane === 'xz' || !(jump > 0 || (w.gy && br >= 0))) ? mul(speed, 46341) : speed;
@@ -1275,11 +1305,11 @@ export function step(w: World, script?: InputScript): void {
 
   for (let n = 0, ids = find(w, PACE); n < ids.length; n++) {
     const ct = PACE.t[0], pt = PACE.t[1], vt = PACE.t[2], cr = PACE.r[0][n], pr = PACE.r[1][n], vr = PACE.r[2][n];
-    const a = AX[colOf(ct, P_AXIS)[cr]] ?? -1, speed = colOf(ct, P_SPEED)[cr];
+    const a = AX[rd(ct, P_AXIS)[cr]] ?? -1, speed = rd(ct, P_SPEED)[cr];
     // (An axis that is not x, y or z reads as no field, as it did on the object: nothing turns.)
-    const pa = a < 0 ? undefined : colOf(pt, a)[pr], vc = a < 0 ? NONE : colOf(vt, a);
-    if (pa >= colOf(ct, P_MAX)[cr]) vc[vr] = -speed;
-    else if (pa <= colOf(ct, P_MIN)[cr] || vc[vr] === 0) vc[vr] = speed;
+    const pa = a < 0 ? undefined : rd(pt, a)[pr], vc = a < 0 ? NONE : colOf(vt, a);
+    if (pa >= rd(ct, P_MAX)[cr]) vc[vr] = -speed;
+    else if (pa <= rd(ct, P_MIN)[cr] || vc[vr] === 0) vc[vr] = speed;
   }
 
   /*play*/probe.at?.('ctrl');/*/play*/
@@ -1296,7 +1326,7 @@ export function step(w: World, script?: InputScript): void {
   // Which way an animated sprite looks is state: it has to survive a save, and standing
   // still must not forget it. It follows what the entity is trying to do this tick.
   for (let n = 0, ids = find(w, ANIM); n < ids.length; n++) {
-    const x = colOf(ANIM.t[0], X)[ANIM.r[0][n]];
+    const x = rd(ANIM.t[0], X)[ANIM.r[0][n]];
     if (x) colOf(ANIM.t[1], FACE_)[ANIM.r[1][n]] = x > 0 ? 1 : -1;
   }
 

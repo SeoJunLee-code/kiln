@@ -17,7 +17,8 @@ test('store: a table answers as a Map, in the order ids came, with gaps closed a
   assert.equal(t.size, 21);
   assert.deepEqual([...t.keys()].slice(0, 3), [1, 3, 5]);
   assert.equal([...t.keys()].at(-1), 4, 'one that comes again comes last, as in a Map');
-  assert.deepEqual(t.get(7), { x: 7, y: 14, z: 0 });
+  assert.deepEqual(t.plain(7), { x: 7, y: 14, z: 0 });
+  assert.equal(t.get(7)!.y, 14);
   assert.equal(t.get(8), undefined);
   assert.ok(t.has(39) && !t.has(38) && !t.has(1000) && !t.has(-1));
   let sum = 0;
@@ -25,14 +26,19 @@ test('store: a table answers as a Map, in the order ids came, with gaps closed a
   assert.equal(sum, [...t.keys()].reduce((a, b) => a + b, 0));
 });
 
-test('store: a view is the component: the same object every time, written through, spread and listed as an object', () => {
+test('store: a view is the component: the same object every time, written through, read by JSON and for...in; a copy is w.read', () => {
   const w = parseScene('entity a\n  pos 1 2\n  vel 3 0\n').world;
   const p = w.get(0, 'pos')!;
   assert.equal(w.get(0, 'pos'), p);
   p.x = 5 << 16;
   assert.equal(w.comps.get('pos')!.cols[0][0], 5 << 16, 'a write goes to the column');
-  assert.deepEqual({ ...p }, { x: 5 << 16, y: 2 << 16, z: 0 });
-  assert.deepEqual(Object.keys(p), ['x', 'y', 'z']);
+  // Its fields are on its class (a view costs ~13 ns to make): a spread copies none of them, w.read does.
+  assert.deepEqual({ ...p }, {});
+  assert.deepEqual(w.read(0, 'pos'), { x: 5 << 16, y: 2 << 16, z: 0 });
+  const keys: string[] = [];
+  for (const k in p) keys.push(k);
+  assert.deepEqual(keys, ['x', 'y', 'z']);
+  assert.ok('x' in p);
   assert.equal(JSON.stringify(p), `{"x":${5 << 16},"y":${2 << 16},"z":0}`);
   assert.deepEqual(plain(p), { x: 5 << 16, y: 2 << 16, z: 0 });
   // add with the view itself changes nothing; with another object it copies its fields.
@@ -50,7 +56,7 @@ test('store: a component taken away keeps what it held; numbers that do not fit 
   const p = w.add(id, 'pos', { x: 7, y: 8, z: 9 });
   w.drop(id, 'pos');
   assert.equal(w.get(id, 'pos'), undefined);
-  assert.deepEqual({ ...p }, { x: 7, y: 8, z: 9 }, 'the old object still reads what it held');
+  assert.deepEqual(plain(p), { x: 7, y: 8, z: 9 }, 'the old object still reads what it held');
   p.x = 1;
   assert.equal(w.get(id, 'pos'), undefined, 'and writing to it changes nothing in the world');
   const t = w.add(id, 'tally', { event: 'e', n: 0, by: 1, hit: 0, then: '' });
@@ -61,7 +67,7 @@ test('store: a component taken away keeps what it held; numbers that do not fit 
   t.by = 'x' as never;
   assert.equal(t.by, 'x', 'not a number: kept as it is');
   const c = w.add(id, 'mine', { a: 1, b: 'two' });
-  assert.deepEqual({ ...c }, { a: 1, b: 'two' }, 'a component no one declared');
+  assert.deepEqual(plain(c), { a: 1, b: 'two' }, 'a component no one declared');
   c.extra = 3;
   const copy = cloneWorld(w);
   assert.equal(copy.get(id, 'mine')!.extra, 3, 'a field a script added is copied with the world');
@@ -80,11 +86,26 @@ test('store: a copied world is independent, and stepping both gives the same has
 
 test('store: an answer kept by find holds while other tables change, and is made again when its own do', () => {
   const w = parseScene('entity a\n  pos 0 0\n  vel 1 0\nentity b\n  pos 0 0\nentity c\n  pos 0 0\n  vel 1 0\n').world;
-  const q = { comps: ['pos', 'vel'], out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [] } as Parameters<typeof find>[1];
+  const q = { comps: ['pos', 'vel'], out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [] } as Parameters<typeof find>[1];
   assert.deepEqual([...find(w, q)], [0, 2]);
   const kept = find(w, q);
   w.add(w.spawn('d'), 'sprite', { glyph: 'x', color: 'white', image: '', mesh: '' });
   assert.equal(find(w, q), kept);
   w.comps.get('vel')!.delete(0);
   assert.deepEqual([...find(w, q)], [2], 'a table written to directly is seen too');
+});
+
+test('store: preflight says when a script spreads or lists a component as if it were a plain object (K136)', async () => {
+  const { preflight } = await import('../src/preflight.ts');
+  const text = [
+    "export default (k) => k.system((w) => {",
+    "  const p = w.get(0, 'pos');",
+    "  const a = { ...w.get(0, 'vel') };",
+    "  const b = Object.keys(p);",
+    "  Object.assign(w.get(0, 'vel'), { x: 1 });",
+    "  const c = w.read(0, 'pos');",
+    "});",
+  ].join('\n');
+  const found = preflight([{ file: 'g.ts', text }]).filter((f) => f.code === 'K136').map((f) => f.line);
+  assert.deepEqual(found, [3, 4]);
 });

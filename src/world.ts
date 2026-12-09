@@ -198,6 +198,11 @@ export class World {
     return this.comps.get(comp)?.get(id);
   }
 
+  /** A copy of a component, as a plain object: `get` hands out the component itself, whose fields `{ ...c }` does not copy (src/store.ts). */
+  read(id: number, comp: string): Comp | undefined {
+    return this.comps.get(comp)?.plain(id) as Comp | undefined;
+  }
+
   has(id: number, comp: string): boolean {
     return this.comps.get(comp)?.has(id) ?? false;
   }

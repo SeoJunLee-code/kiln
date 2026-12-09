@@ -232,7 +232,7 @@ no expect can hear it. check warns about a missing file and an event nothing emi
   k.component('lamp', 'doc', [{ name: 'on', type: 'int', def: 0 }]);   // types: fx int str
   k.system((w) => {                          // every tick, before movement
     for (const id of w.query('lamp', 'pos')) {       // ids, ascending
-      const lamp = w.get(id, 'lamp');       // the live object: assign to its fields
+      const lamp = w.get(id, 'lamp');       // live: assign to its fields; a copy is w.read(id, 'lamp'), not {...lamp}
     }
   });
   k.system((w) => {}, 'post');               // after triggers

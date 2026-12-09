@@ -303,6 +303,15 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   // Lines that read a tick before the goals run out: a run has to be at the right place at that tick.
   const early = expects.map((e, i) => told[i] && reads(e) && e.by < limit);
   const keyMaps: Table[] = [], keyFx: (boolean[] | undefined)[] = [];
+  // For each component, whether each column is fixed-point (made again only when a field is added to it).
+  const fxCols = new Map<string, boolean[]>();
+  const fxOf = (comp: string, fields: string[]): boolean[] | undefined => {
+    const fx = fxFields.get(comp);
+    if (!fx) return undefined;
+    let b = fxCols.get(comp);
+    if (!b || b.length !== fields.length) fxCols.set(comp, (b = fields.map((f) => fx.has(f))));
+    return b;
+  };
   const key = (n: Node): string => {
     let s = '';
     for (let i = 0; i < n.ex.length; i++) if (told[i]) s += n.ex[i].ok === undefined ? '?' : +n.ex[i].ok!;
@@ -315,7 +324,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     // The component maps and their fixed-point fields once per state, not once per entity.
     const w = n.w, names = w.names, tiles = w.comps.get('tiles');
     let c = 0;
-    for (const [comp, m] of w.comps) { m.absorb(); keyMaps[c] = m; const fx = fxFields.get(comp); keyFx[c++] = fx && m.schema.fields.map((f) => fx.has(f)); }
+    for (const [comp, m] of w.comps) { keyMaps[c] = m; keyFx[c++] = fxOf(comp, m.schema.fields); }
     for (let id = 0; id < names.length; id++) {
       const name = names[id];
       // Maps never change.
