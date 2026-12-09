@@ -70,3 +70,23 @@ test('kernel: a slider moved from outside a step is caught by the cache check, o
   probe.check = true;
   try { assert.throws(() => { for (let t = 0; t < 5; t++) step(w); }, /cache check failed at tick \d+: slider b3/); } finally { probe.check = false; }
 });
+
+// Bodies falling through empty space far above a floor: flyers, each with a run of ticks it is sure to meet nothing in.
+const FLY = `world hz=60 gravity=0,30
+entity floor
+  pos 0 400
+  box 100 2
+  solid
+${Array.from({ length: 20 }, (_, i) => `entity f${i}\n  pos ${i * 4 + 1} ${i % 3}\n  box 0.5 0.5\n  vel ${(i % 5) - 2} 0\n  ${i % 2 ? 'round\n  bounce 0.6\n  ' : ''}body`).join('\n')}
+`;
+
+test('kernel: flyers end alike with the general way, and one put in the way of a floor behind the counts is caught', () => {
+  assert.equal(apart(() => parseScene(FLY).world, 400, 1), -1);
+  const w = parseScene(FLY).world;
+  for (let t = 0; t < 20; t++) step(w);
+  // Into the column, past the count: just above the floor, where the general way lands it and the flyer would go on.
+  const id = w.ids.get('f3')!, t = w.comps.get('pos')!;
+  (t.col(1) as Int32Array)[t.at(id)] = 400 * 65536 - 32768 - 100;
+  probe.check = true;
+  try { assert.throws(() => { for (let k = 0; k < 5; k++) step(w); }, /cache check failed at tick \d+: flyer f3/); } finally { probe.check = false; }
+});
