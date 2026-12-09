@@ -143,9 +143,16 @@ export class Seen {
     let best: Lattice | undefined;
     for (const list of groups.values()) {
       if (list.length < least || (best && list.length <= best.cols * best.rows)) continue;
-      const xs = [...new Set(list.map((i) => Math.round(i.x * 4) / 4))].sort((a, b) => a - b), ys = [...new Set(list.map((i) => Math.round(i.y * 4) / 4))].sort((a, b) => a - b);
-      const pitch = (v: number[]): number => { let m = Infinity; for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 0.5) m = Math.min(m, v[i] - v[i - 1]); return m === Infinity ? list[0].w : m; };
-      const dx = pitch(xs), dy = pitch(ys), x0 = xs[0], y0 = ys[0];
+      // Columns and rows from the exact places (within half a pixel is one line), and the pitch as the
+      // median step between neighbouring lines, refined over the whole span so it does not drift.
+      const lines = (v: number[]): number[] => { const o: number[][] = []; for (const x of v.slice().sort((a, b) => a - b)) { const l = o[o.length - 1]; if (l && x - l[l.length - 1] <= 0.5) l.push(x); else o.push([x]); } return o.map((l) => l.reduce((a, b) => a + b, 0) / l.length); };
+      const pitch = (v: number[], size: number): number => {
+        if (v.length < 2) return size;
+        const steps = v.slice(1).map((x, i) => x - v[i]).sort((a, b) => a - b), step = steps[steps.length >> 1];
+        return (v[v.length - 1] - v[0]) / Math.max(1, Math.round((v[v.length - 1] - v[0]) / step));
+      };
+      const xs = lines(list.map((i) => i.x)), ys = lines(list.map((i) => i.y));
+      const dx = pitch(xs, list[0].w), dy = pitch(ys, list[0].h), x0 = xs[0], y0 = ys[0];
       const cols = Math.round((xs[xs.length - 1] - x0) / dx) + 1, rows = Math.round((ys[ys.length - 1] - y0) / dy) + 1;
       const at = new Map<number, Item>();
       for (const i of list) at.set(Math.round((i.y - y0) / dy) * cols + Math.round((i.x - x0) / dx), i);
@@ -220,7 +227,7 @@ export class Player {
   private constructor(game: Game, view: View) { this.game = game; this.view = view; }
 
   /** The program as it opens. */
-  static open(game: Game, view: View = { width: 960, height: 600 }): Player {
+  static open(game: Game, view: View = { width: 960, height: 540 }): Player {
     const p = new Player(game, view);
     p.reset(game.entry, undefined);
     return p;
@@ -380,6 +387,11 @@ export class Player {
     }
     return this.seen;
   }
+  /**
+   * What starting the program showed besides the game: `kiln check`'s warnings and errors for the
+   * folder, and anything the game threw so far. A person starting it sees these where it was started.
+   */
+  started(): string[] { return [...this.game.problems, ...this.game.warnings, ...this.errors]; }
   /** Seconds since the program started. */
   get seconds(): number { return this.ms / 1000; }
   /** Let time go by until `see` holds for the screen, at most `seconds`; says whether it did. */
@@ -573,14 +585,14 @@ export function reachesPast(source: string): string[] {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
   const out: string[] = [];
   for (const m of code.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)) if (!/(^|\/)src\/prove\.ts$/.test(m[1])) out.push(`imports ${m[1]}`);
-  const bad: [RegExp, string][] = [[/\.world\b/, 'the world'], [/\bimport\s*\(/, 'a dynamic import'], [/\brequire\s*\(/, 'require'], [/\bprocess\b/, 'process'], [/\bglobalThis\b/, 'globalThis'], [/\.game\b/, 'the game folder'], [/\beval\s*\(|\bFunction\s*\(/, 'eval'], [/\.(segments|acts|errors)\b(?!\s*\.length)/, 'the evidence'], [/\braw\.(solids|camera)\b/, 'the 3D boxes behind the screen']];
+  const bad: [RegExp, string][] = [[/\.world\b/, 'the world'], [/\bimport\s*\(/, 'a dynamic import'], [/\brequire\s*\(/, 'require'], [/\bprocess\b/, 'process'], [/\bglobalThis\b/, 'globalThis'], [/\.game\b/, 'the game folder'], [/\beval\s*\(|\bFunction\s*\(/, 'eval'], [/\.(segments|acts)\b/, 'the evidence'], [/\braw\.(solids|camera)\b/, 'the 3D boxes behind the screen']];
   for (const [re, what] of bad) if (re.test(code)) out.push(`reaches ${what} (${re.source})`);
   return out;
 }
 
 /** Run a check module against a game folder. */
 export async function prove(dir: string, checksFile: string, o: { view?: View; only?: number[] } = {}): Promise<ProveResult> {
-  const t0 = performance.now(), view = o.view ?? { width: 960, height: 600 };
+  const t0 = performance.now(), view = o.view ?? { width: 960, height: 540 };
   const out: ProveResult = { game: resolve(dir), checks: resolve(checksFile), ms: 0, view, rows: [], errors: [] };
   let game: Game;
   try { game = await Game.open(dir); } catch (e) {
@@ -636,7 +648,8 @@ export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; 
 /** `kiln prove DIR CHECKS.ts`: one line a row, the verdicts, and evidence in --out. */
 export async function proveCommand(args: string[]): Promise<{ text: string; code: number }> {
   const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
-  const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--json'].includes(args[i - 1])));
+  const valued = ['--rows', '--out', '--size'];
+  const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && valued.includes(args[i - 1])));
   if (args.includes('--replay')) {
     const [dir, file] = pos;
     if (!dir || !file || !existsSync(file)) return { text: 'E K001 prove --replay GAMEDIR EVIDENCE.json\n', code: 2 };

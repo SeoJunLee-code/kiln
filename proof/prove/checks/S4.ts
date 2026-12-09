@@ -280,8 +280,10 @@ export default (c: Checks): void => {
     if (g !== 0) bad.push(g === undefined ? 'no Generation N' : `Generation ${g}`); else good.push('Generation 0');
     if (a !== 0) bad.push(a === undefined ? 'no Alive N' : `Alive ${a}`); else good.push('Alive 0');
     if (sp !== 5) bad.push(sp === undefined ? 'no speed shown' : `speed ${sp}`); else good.push('speed 5');
-    // What starting it printed (kiln check's warnings) is out of a check's reach now; what it threw is not.
-    if (p.errors.length) bad.push(`the game threw ${p.errors.length} error(s) on starting`); else good.push('no error thrown');
+    // What starting it showed: kiln check's errors and warnings, and anything thrown (p.started()).
+    // (Changed by the main agent after the API gained started(); the writer had only p.errors.)
+    const shown = p.started();
+    if (shown.length) bad.push(`starting it showed ${shown.length} error/warning line(s): ${shown[0]}`); else good.push('no error or warning on starting');
     return bad.length ? p.fail(`${bad.join('; ')}. Screen text: ${panel(s)}`) : p.pass(good.join(', '));
   });
 

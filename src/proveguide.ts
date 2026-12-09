@@ -27,7 +27,7 @@ move/drag (the page sends no pointer moves: a game cannot follow the pointer), w
 until(see, s), watch(s, look), restart(), fork(), search({...}), pass/fail/unknown(why).
 p.screen(): read() all visible text, text/has/all/number(regex), shapes(), at/colorAt(x, y),
 buttons() with their labels, lattice() a board of cells, dominant() colour, moved(before),
-changes(before), heard (sounds started). 960x600 pixels, origin top left; in 3D only pinned
+changes(before), heard (sounds started). 960x540 pixels, origin top left; in 3D only pinned
 text shows. Use only what a person sees: no entity or component names.
 What the page does with keys: arrows, wasd, z, Space, x, Enter reach the game; P pauses the
 page (the game is not told), R restarts the scene, M mutes; any other key reaches nothing (a
