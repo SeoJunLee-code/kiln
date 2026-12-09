@@ -119,3 +119,83 @@ test('nav: on plane=xz a target on a shelf above is out of reach', async () => {
   assert.equal(r.code, 0, r.text);
   assert.deepEqual(bites(r.text), []);
 });
+
+/** The search as it was before it kept its tables in typed arrays (Map, Set, a heap of arrays): the answers must not change. */
+function firstStepBefore(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number[] | null {
+  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
+  const key = (cu: number, cv: number): number => (cu + 32768) * 65536 + (cv + 32768);
+  const guess = (cu: number, cv: number): number => {
+    const du = Math.abs(cu - to[0]), dv = Math.abs(cv - to[1]);
+    return 10 * Math.max(du, dv) + 4 * Math.min(du, dv);
+  };
+  const heap: number[][] = [];
+  const less = (a: number[], b: number[]): boolean => (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) < 0;
+  let found = 0;
+  const push = (cu: number, cv: number, cost: number, first: number[] | null): void => {
+    const h = guess(cu, cv), e: number[] = [cost + h, h, found++, cu, cv, cost, ...(first ?? [])];
+    let i = heap.push(e) - 1;
+    for (let up = (i - 1) >> 1; i > 0 && less(e, heap[up]); up = (i - 1) >> 1) { heap[i] = heap[up]; i = up; }
+    heap[i] = e;
+  };
+  const pop = (): number[] => {
+    const top = heap[0], last = heap.pop()!;
+    if (heap.length) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= heap.length) break;
+        if (c + 1 < heap.length && less(heap[c + 1], heap[c])) c++;
+        if (!less(heap[c], last)) break;
+        heap[i] = heap[c];
+        i = c;
+      }
+      heap[i] = last;
+    }
+    return top;
+  };
+  const best = new Map<number, number>([[key(from[0], from[1]), 0]]);
+  const done = new Set<number>();
+  push(from[0], from[1], 0, null);
+  let closest: number[] = heap[0];
+  while (heap.length && done.size < 4096) {
+    const at = pop(), cu = at[3], cv = at[4], k = key(cu, cv);
+    if (done.has(k)) continue;
+    done.add(k);
+    if (at[1] < closest[1]) closest = at;
+    if (at[1] === 0) break;
+    for (let i = 0; i < 8; i++) {
+      const [du, dv] = DIRS[i], nu = cu + du, nv = cv + dv, nk = key(nu, nv);
+      const cost = at[5] + (i < 4 ? 10 : 14);
+      if (done.has(nk) || cost >= (best.get(nk) ?? Infinity)) continue;
+      if (!open(nu, nv) || (i >= 4 && (!open(nu, cv) || !open(cu, nv)))) continue;
+      best.set(nk, cost);
+      push(nu, nv, cost, at.length > 6 ? [at[6], at[7]] : [nu, nv]);
+    }
+  }
+  return closest.length > 6 ? [closest[6], closest[7]] : null;
+}
+
+test('nav: the search finds the same first step as it did before, on random ground', () => {
+  let seed = 7;
+  const rnd = (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % n;
+  for (let run = 0; run < 400; run++) {
+    // Walls at some density in a field of some size; past its edge everything is open, or (every third) nothing is.
+    const size = 4 + rnd(60), density = rnd(45), bounded = run % 3 === 0, walls = new Set<number>();
+    for (let i = 0; i < (size * size * density) / 100; i++) walls.add(rnd(size) * 1000 + rnd(size));
+    const open = (u: number, v: number): boolean => (u < 0 || v < 0 || u >= size || v >= size ? !bounded : !walls.has(u * 1000 + v));
+    const from = [rnd(size), rnd(size)], to = run % 7 === 0 ? [rnd(400) - 200, rnd(400) - 200] : [rnd(size), rnd(size)];
+    assert.deepEqual(firstStep(open, from, to), firstStepBefore(open, from, to), `run ${run}: ${size} ${density}% from ${from} to ${to}`);
+  }
+});
+
+test('nav: movers of four sizes and cells, round pillars and a door that paces, walk as they did (what one learns of the ground serves the next)', () => {
+  const sizes = [0.4, 0.6, 0.8, 1.2], cells = [0.5, 1, 1, 2];
+  let s = 'world hz=60\nentity hero\n  pos 1 1\n  box 0.8 0.8\n  vel 2 0\n  pace x 0 14 2\n';
+  for (let i = 0; i < 6; i++) s += `entity p${i}\n  pos ${3 + 2 * i} ${2 + ((i * 5) % 9)}\n  box 1 2\n  solid\n`;
+  s += 'entity door\n  pos 8 1\n  box 1 1\n  solid\n  vel 0 1\n  pace y 1 9 1\n';
+  for (let i = 0; i < 12; i++) s += `entity m${i}\n  pos ${(i * 7) % 15}.${i % 10} ${3 + (i * 3) % 8}.5\n  box ${sizes[i % 4]} ${sizes[i % 4]}\n  vel\n  nav ${i % 5 ? 'hero' : `m${(i + 1) % 12}`} ${1 + (i % 3)} cell=${cells[(i >> 2) % 4]}\n`;
+  const w = parseScene(s).world;
+  steps(w, 900);
+  // Pinned before the search kept its tables in typed arrays and the cells it found open for the next mover.
+  assert.equal(hash(w), 'cb24df64');
+});

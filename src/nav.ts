@@ -52,62 +52,123 @@ function free(g: Ground, cu: number, cv: number): boolean {
 const key = (cu: number, cv: number): number => (cu + 32768) * 65536 + (cv + 32768);
 
 /**
+ * A set of cells, by `key`, each with a number: open addressing over arrays that are kept, and
+ * emptied all at once by moving on to a new `gen`. One search (or one tick's worth of asking which
+ * cells are open) makes no new memory, where a Map and a Set of its own did, many times a tick.
+ */
+class Cells {
+  keys = new Float64Array(1 << 12); vals = new Int32Array(1 << 12); gens = new Int32Array(1 << 12);
+  gen = 1; size = 0; shift = 32 - 12;
+  clear(): void {
+    this.size = 0;
+    if (++this.gen > 1e9) { this.gens.fill(0); this.gen = 1; }
+  }
+  /** Where `k` is, or where it would go. */
+  private slot(k: number): number {
+    const mask = this.keys.length - 1, gens = this.gens, keys = this.keys, gen = this.gen;
+    // The top bits of the product, which every bit of the key goes into (the low ones only see its low bits).
+    // (`k | 0` and `k / 2^32` together are the whole key; equal keys hash alike.)
+    let i = Math.imul((k | 0) ^ Math.floor(k / 4294967296), 0x9e3779b1) >>> this.shift;
+    while (gens[i] === gen && keys[i] !== k) i = (i + 1) & mask;
+    return i;
+  }
+  /** The number kept for `k`, or `none`. */
+  get(k: number, none: number): number {
+    const i = this.slot(k);
+    return this.gens[i] === this.gen ? this.vals[i] : none;
+  }
+  set(k: number, x: number): void {
+    // Kept at most half full: past that it grows, and what it holds goes in again.
+    if (2 * (this.size + 1) > this.keys.length) {
+      const keys = this.keys, vals = this.vals, gens = this.gens, gen = this.gen, n = 2 * keys.length;
+      this.keys = new Float64Array(n); this.vals = new Int32Array(n); this.gens = new Int32Array(n); this.shift--;
+      for (let j = 0; j < keys.length; j++) if (gens[j] === gen) { const i = this.slot(keys[j]); this.keys[i] = keys[j]; this.vals[i] = vals[j]; this.gens[i] = gen; }
+    }
+    const i = this.slot(k);
+    if (this.gens[i] !== this.gen) { this.size++; this.gens[i] = this.gen; this.keys[i] = k; }
+    this.vals[i] = x;
+  }
+}
+
+// One search at a time: what it found, kept from one to the next. A cell found is a node, numbered in the
+// order found: its estimate through it (cost + estimate left) and the estimate left as one number, NODE_F =
+// estimate * 2^25 + estimate left (a way is at most LIMIT steps and no cell is 2^20 cells from another, so
+// both are below 2^24 and it is exact), its cell, and the first step on the way to it (a cell; NO_FIRST for
+// the start). OPEN: the nodes not yet looked at, a binary heap by NODE_F, then order found: an order with
+// no ties, so any heap pops them in the same order. BEST: the lowest cost each cell has been found at; DONE: looked at.
+let NODE_F = new Float64Array(1024), NODE_U = new Int32Array(1024), NODE_V = new Int32Array(1024);
+let NODE_FU = new Int32Array(1024), NODE_FV = new Int32Array(1024), OPEN = new Int32Array(1024);
+const BEST = new Cells(), DONE = -1, NO_FIRST = -2147483648, HIGH = 33554432;
+
+/** Room for node `n` (and the heap to hold it). */
+function room(n: number): void {
+  if (n < NODE_F.length) return;
+  const more = (a: Int32Array): Int32Array => { const b = new Int32Array(2 * a.length); b.set(a); return b; };
+  const wider = new Float64Array(2 * NODE_F.length);
+  wider.set(NODE_F);
+  NODE_F = wider; NODE_U = more(NODE_U); NODE_V = more(NODE_V); NODE_FU = more(NODE_FU); NODE_FV = more(NODE_FV); OPEN = more(OPEN);
+}
+
+/** Whether node `a` comes off the heap before node `b`. */
+const before = (a: number, b: number): boolean => (NODE_F[a] - NODE_F[b] || a - b) < 0;
+
+/**
  * The first cell after `from` on a shortest way to `to` (cells as [u, v]), or the way to
  * the closest cell to it that can be reached; null when no step gets any closer.
  */
 export function firstStep(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number[] | null {
-  const guess = (cu: number, cv: number): number => {
-    const du = Math.abs(cu - to[0]), dv = Math.abs(cv - to[1]);
-    return 10 * Math.max(du, dv) + 4 * Math.min(du, dv);
+  const tu = to[0], tv = to[1];
+  let nodes = 0, heap = 0, looked = 0;
+  const push = (cu: number, cv: number, cost: number, fu: number, fv: number): void => {
+    const du = Math.abs(cu - tu), dv = Math.abs(cv - tv), h = 10 * Math.max(du, dv) + 4 * Math.min(du, dv), e = nodes++;
+    room(nodes);
+    NODE_F[e] = (cost + h) * HIGH + h; NODE_U[e] = cu; NODE_V[e] = cv; NODE_FU[e] = fu; NODE_FV[e] = fv;
+    let i = heap++;
+    for (let up = (i - 1) >> 1; i > 0 && before(e, OPEN[up]); up = (i - 1) >> 1) { OPEN[i] = OPEN[up]; i = up; }
+    OPEN[i] = e;
   };
-  // A binary heap of [estimate through here, estimate left, order found, u, v, cost, first step].
-  const heap: number[][] = [];
-  const less = (a: number[], b: number[]): boolean => (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) < 0;
-  let found = 0;
-  const push = (cu: number, cv: number, cost: number, first: number[] | null): void => {
-    const h = guess(cu, cv), e: number[] = [cost + h, h, found++, cu, cv, cost, ...(first ?? [])];
-    let i = heap.push(e) - 1;
-    for (let up = (i - 1) >> 1; i > 0 && less(e, heap[up]); up = (i - 1) >> 1) { heap[i] = heap[up]; i = up; }
-    heap[i] = e;
-  };
-  const pop = (): number[] => {
-    const top = heap[0], last = heap.pop()!;
-    if (heap.length) {
+  const pop = (): number => {
+    const top = OPEN[0], last = OPEN[--heap];
+    if (heap) {
       let i = 0;
       for (;;) {
         let c = 2 * i + 1;
-        if (c >= heap.length) break;
-        if (c + 1 < heap.length && less(heap[c + 1], heap[c])) c++;
-        if (!less(heap[c], last)) break;
-        heap[i] = heap[c];
+        if (c >= heap) break;
+        if (c + 1 < heap && before(OPEN[c + 1], OPEN[c])) c++;
+        if (!before(OPEN[c], last)) break;
+        OPEN[i] = OPEN[c];
         i = c;
       }
-      heap[i] = last;
+      OPEN[i] = last;
     }
     return top;
   };
 
-  const best = new Map<number, number>([[key(from[0], from[1]), 0]]);
-  const done = new Set<number>();
-  push(from[0], from[1], 0, null);
-  let closest: number[] = heap[0];
-  while (heap.length && done.size < LIMIT) {
-    const at = pop(), cu = at[3], cv = at[4], k = key(cu, cv);
-    if (done.has(k)) continue;
-    done.add(k);
-    if (at[1] < closest[1]) closest = at;
-    if (at[1] === 0) break;
+  BEST.clear();
+  BEST.set(key(from[0], from[1]), 0);
+  push(from[0], from[1], 0, NO_FIRST, 0);
+  let closest = 0;
+  while (heap && looked < LIMIT) {
+    const at = pop(), cu = NODE_U[at], cv = NODE_V[at], k = key(cu, cv);
+    if (BEST.get(k, 0) === DONE) continue;
+    BEST.set(k, DONE);
+    looked++;
+    // Its estimate left, and its cost: what NODE_F holds less that.
+    const f = NODE_F[at], h = f % HIGH;
+    if (h < NODE_F[closest] % HIGH) closest = at;
+    if (h === 0) break;
+    const first = NODE_FU[at] !== NO_FIRST, cost0 = (f - h) / HIGH - h;
     for (let i = 0; i < 8; i++) {
-      const [du, dv] = DIRS[i], nu = cu + du, nv = cv + dv, nk = key(nu, nv);
-      const cost = at[5] + (i < 4 ? 10 : 14);
-      if (done.has(nk) || cost >= (best.get(nk) ?? Infinity)) continue;
+      const dir = DIRS[i], nu = cu + dir[0], nv = cv + dir[1], nk = key(nu, nv);
+      const cost = cost0 + (i < 4 ? 10 : 14), was = BEST.get(nk, 2147483647);
+      if (was === DONE || cost >= was) continue;
       // A diagonal step needs both cells beside it: corners are not cut.
       if (!open(nu, nv) || (i >= 4 && (!open(nu, cv) || !open(cu, nv)))) continue;
-      best.set(nk, cost);
-      push(nu, nv, cost, at.length > 6 ? [at[6], at[7]] : [nu, nv]);
+      BEST.set(nk, cost);
+      push(nu, nv, cost, first ? NODE_FU[at] : nu, first ? NODE_FV[at] : nv);
     }
   }
-  return closest.length > 6 ? [closest[6], closest[7]] : null;
+  return NODE_FU[closest] !== NO_FIRST ? [NODE_FU[closest], NODE_FV[closest]] : null;
 }
 
 const cellOf = (x: number, size: number): number => Math.floor(x / size);
@@ -133,8 +194,13 @@ function target(w: World, id: number, ref: string, u: number, v: number): number
   return found;
 }
 
+/** Which cells are open, for the ground and mover SIG names: kept across movers, and never past one `steer`. */
+const KNOWN = new Cells(), SIG: unknown[] = [];
+
 function steer(w: World, ids: number[]): void {
   let ground: { index: SolidIndex; maps: number[] } | undefined, wary: typeof ground;
+  // (A new tick, a new ground: nothing found before is kept.)
+  SIG[0] = undefined;
   for (const id of ids) {
     const n: Comp = w.get(id, 'nav')!, p = w.get(id, 'pos')!, vel = w.get(id, 'vel')!, b = w.get(id, 'box');
     if (!b) continue;
@@ -175,12 +241,18 @@ function steer(w: World, ids: number[]): void {
         // The last stretch: straight to the target. Not remembered, since the target may move.
         wu = gu; wv = gv;
       } else {
-        const known = new Map<number, boolean>();
+        // Whether a cell is open is the same for every mover of this size, at this height, on this ground:
+        // what one found is kept for the next (that is every mover but a wary one, whose ground holds itself).
+        const on = n.wary ? wary! : ground, sig = SIG;
+        if (sig[0] !== on || sig[1] !== g.size[0] || sig[2] !== g.size[1] || sig[3] !== g.size[2] || sig[4] !== g.third || sig[5] !== g.fall || sig[6] !== cell || sig[7] !== v || sig[8] !== (n.wary ? id : -1)) {
+          sig[0] = on; sig[1] = g.size[0]; sig[2] = g.size[1]; sig[3] = g.size[2]; sig[4] = g.third; sig[5] = g.fall; sig[6] = cell; sig[7] = v; sig[8] = n.wary ? id : -1;
+          KNOWN.clear();
+        }
         const open = (a: number, c: number): boolean => {
           const k = key(a, c);
-          let is = known.get(k);
-          if (is === undefined) known.set(k, is = free(g, centreOf(a, cell), centreOf(c, cell)));
-          return is;
+          let is = KNOWN.get(k, -1);
+          if (is < 0) KNOWN.set(k, is = free(g, centreOf(a, cell), centreOf(c, cell)) ? 1 : 0);
+          return is === 1;
         };
         const next = firstStep(open, from, to);
         if (!next) { stop(); continue; }

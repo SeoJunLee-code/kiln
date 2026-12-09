@@ -11,8 +11,10 @@ import { hash, probe, STAGES, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 import { crowd } from './crowd.ts';
 
-// `rules` uses timer and when, whose part a game loads only when it names them.
+// `rules` (timer, when), `nav` and `round` are parts a game loads only when it names them.
 await import('../src/rules.ts');
+await import('../src/nav.ts');
+await import('../src/round.ts');
 
 const rng = (): ((n: number) => number) => {
   let seed = 12345;
@@ -45,6 +47,27 @@ export const SCENES: Record<string, (n: number) => World> = {
       out.push(`entity s${i}\n  pos ${x} ${rnd(width - 2)}\n  box 1 1\n  solid\n  vel 3 0\n  pace x ${Math.max(0, x - 5)} ${x + 1} 3`);
     }
     for (let i = 0; i < n; i++) out.push(`entity m${i}\n  pos ${rnd(width - 1)} ${rnd(width - 1)}\n  box 0.5 0.5\n  vel ${rnd(5) - 2} ${rnd(5) - 2}`);
+    return parseScene(out.join('\n') + '\n').world;
+  },
+  // Walkers that find their way (nav) to one that paces to and fro, round a pillar for every ten of them.
+  nav: (n) => {
+    const rnd = rng(), width = Math.ceil(Math.sqrt(n) * 4), out = ['world hz=60', `entity hero\n  pos 1 1\n  box 0.8 0.8\n  vel 3 0\n  pace x 0 ${width - 2} 3`];
+    for (let i = 0; i < n / 10; i++) out.push(`entity p${i}\n  pos ${2 + rnd(width - 4)} ${2 + rnd(width - 4)}\n  box 1 1\n  solid`);
+    for (let i = 0; i < n; i++) out.push(`entity m${i}\n  pos ${rnd(width - 1)}.${rnd(9)} ${rnd(width - 1)}.${rnd(9)}\n  box 0.6 0.6\n  vel\n  nav hero 2`);
+    return parseScene(out.join('\n') + '\n').world;
+  },
+  // A 3D floor along x and z with bodies walking on it, and a tenth as many triggers on it that wait for any of them (#tag).
+  trig3d: (n) => {
+    const rnd = rng(), width = Math.ceil(Math.sqrt(n) * 4), out = ['world hz=60 gravity=0,30', `entity floor\n  pos 0 0 0\n  box ${width} 1 ${width}\n  solid`];
+    for (let i = 0; i < n / 10; i++) out.push(`entity t${i}\n  pos ${rnd(width - 1)} -1 ${rnd(width - 1)}\n  box 1 1 1\n  trigger #foe hit`);
+    for (let i = 0; i < n; i++) out.push(`entity m${i}\n  pos ${rnd(width - 1)}.${rnd(9)} -0.8 ${rnd(width - 1)}.${rnd(9)}\n  box 0.6 0.8 0.6\n  vel ${rnd(5) - 2} 0 ${rnd(5) - 2}\n  body\n  tag foe`);
+    return parseScene(out.join('\n') + '\n').world;
+  },
+  // Balls (round) that bounce among round pegs, a peg for every ten, onto a floor.
+  round: (n) => {
+    const rnd = rng(), width = Math.ceil(Math.sqrt(n) * 4), out = ['world hz=60 gravity=0,30', `entity floor\n  pos 0 ${width}\n  box ${width} 2\n  solid`];
+    for (let i = 0; i < n / 10; i++) out.push(`entity p${i}\n  pos ${rnd(width - 2)} ${4 + rnd(width - 6)}\n  box 1 1\n  round\n  solid`);
+    for (let i = 0; i < n; i++) out.push(`entity m${i}\n  pos ${rnd(width - 1)}.${rnd(9)} ${rnd(width - 2)}.${rnd(9)}\n  box 0.5 0.5\n  vel ${rnd(9) - 4} 0\n  round\n  bounce 0.6\n  body`);
     return parseScene(out.join('\n') + '\n').world;
   },
   // Timers that go off often, and `when`s and tallies that hear them: ten of each to an event name, so
