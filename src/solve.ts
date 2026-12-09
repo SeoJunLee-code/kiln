@@ -286,7 +286,8 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   // One that moves, or that a script changes or takes away, does.
   const walls0 = world.query('solid').filter((id) => !world.has(id, 'push') && !world.has(id, 'vel') && !world.has(id, 'tiles'));
   // By columns (src/store.ts): no object is made for a component of a copied world to be read.
-  // (`key` puts fields a script added to a view into columns, for each world it reads, before this is asked.)
+  // (A field a script added to a view is put in a column when its world is copied, src/store.ts `absorb`; one added
+  // since the last copy is not in the key until the next. A key only merges states, and a win is replayed exactly.)
   for (const t of world.comps.values()) t.absorb();
   const asWritten = (w: World, id: number): boolean => {
     for (const [comp, m] of w.comps) {
