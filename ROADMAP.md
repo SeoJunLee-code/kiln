@@ -4,7 +4,9 @@ Updated 2026-12-04. [`docs/PARITY.md`](docs/PARITY.md) says where every feature 
 
 The next goal is not ten more features. It is a project that someone from outside can join without getting lost: they can see what works, what is missing, what to pick up, and how to show that their change works. The rule of the scoreboard stays: **a feature that can regress without a check failing does not count**, and keeping what works comes before adding what is new.
 
-Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.md`](docs/EDITIONS.md)). Ultra, an Unreal-class edition, was removed on 2026-12-02; what only Unreal has is listed under "Left with Ultra" in the scoreboard and is not planned.
+Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.md`](docs/EDITIONS.md)). Ultra, an Unreal-class edition, was removed on 2026-12-02; what only Unreal has is listed under "Left with Ultra" in the scoreboard; on 2026-12-09 the owner put it back in the goal (below).
+
+**North Star (owner, 2026-12-09): an AI-first game engine that surpasses Unreal.** Godot-class is a milestone on the way, not the destination. The rows under "Left with Ultra" in the scoreboard are part of the destination again; which edition each one lands in is decided row by row. See [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md).
 
 ## Now
 
