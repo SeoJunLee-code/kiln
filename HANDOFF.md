@@ -12,17 +12,20 @@
 
 (비어 있음)
 
-## 2026-12-09 세션 요약(Opus): 라이선스 유지·후원과 오픈 코어 결정 기록 (문서만)
+## 2026-12-08~09 클라우드 세션 요약(Opus): 야망, 북극성, W0~W2·구조·LOD·Jolt 실험 (PR #115)
 
-- **이 PR**: 2026-12-09 사용자 결정을 적었다. `docs/STATE.md` "확정된 결정"에 세 줄(MIT OR Apache-2.0 유지·GPLv3 기각, 후원·지원 계약 + 오픈 코어·Godot 재단/W4 Games 본보기, CLA 없음). `ROADMAP.md`에 "Sustainability" 절(무료로 남는 것의 약속, 유료 후보는 아직 하나도 만들지 않음, 후원 링크는 계정이 생긴 뒤)과 "Not planned"의 콘솔 줄에 유료 후보라는 말. `README.md`·`README.ko.md` 라이선스 절은 약속과 맞아 고치지 않았다. `.github/FUNDING.yml`은 만들지 않았다.
-- **이전 nav 세션 절**(#124·#125, 다음 후보 lifts 프로파일)은 `docs/history/HANDOFF-2026-12.md` 맨 앞으로 옮겼다. 그 "남은 것(Opus)"은 아직 유효하다.
-- **남은 것(사용자)**: 후원 계정 만들기(GitHub Sponsors나 Open Collective; 생기면 `.github/FUNDING.yml`과 ROADMAP 링크), 나중에 재단이나 회사 형태 정하기.
+- **사용자 지시**: Osmani 글 적용 → 12-09 개정(결과와 숫자·구현 선택을 나눈다) → 12-09 **북극성: 언리얼을 뛰어넘는 AI 중심 엔진, Godot 동급은 중간 마일스톤**, 순서 W0 → W1+W2 → 구조 대안 → LOD → Jolt → C0 → C1($25). 문서 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md) "2026-12-09 실험 결과", [`IMPOSSIBLE.md`](IMPOSSIBLE.md).
+- 한 것(엔진 구조는 그대로; `sim.ts`에 놀이 전용 계수기 셋만): W0 [`docs/W0-SCALE-2026-12-09.ko.md`](docs/W0-SCALE-2026-12-09.ko.md), `bench/workloads.ts`→`WORKLOADS.md`, `breakdown.ts`→`BREAKDOWN.md`, `layouts.ts`→`LAYOUTS.md`, `simlod.ts`→`SIMLOD.md`, `spikes/jolt`(CI `spikes`의 `jolt` 작업, 세 OS 통과). 수치는 모두 공유 클라우드 예비값.
+- 요지: 초선형은 색인이 아니라 메모리 접근과 몇몇 알고리즘 낭비. 정확한 LOD는 해시 그대로 4~6배. Jolt는 버퍼가 차지 않으면 세 OS·스레드 수에서 같은 해시.
+- **남은 것**: C0(회귀 코퍼스: 장르·기능 조합·변경 요구), C1 준비(새 봉인 명세는 엔진을 고치지 않는 세션이 쓴다; S3·S5·S6은 봉인된 채 미실행), 1M 이상 W1 반복, 기준 PC 측정. 문맥 한도(256k)라 이 세션은 여기서 멈춘다.
+- **사용자가 정할 것**: PR #115 병합, 세 후보(열/청크 저장, 엔진 LOD, Jolt 백엔드)의 다음 단계, C1 시작, H1~H3 화면 판정.
 
 ## 다음 일
 
 **2026-12-02 정리. 이 목록이 현재 순서다.** 모델 몫의 할 일은 여기에 다시 적지 않는다: 맨 위 "모델 작업 대기열"이 정본이고, 그다음은 담당 모델의 가장 최근 세션 절 "남은 것"이다. 끝난 일은 지운다.
 
-1. **사용자**: 후원 계정 만들기(GitHub Sponsors나 Open Collective), 나중에 재단이나 회사 형태 정하기(2026-12-09 결정: 후원·지원 계약 + 오픈 코어). H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것.
+0. **야망(2026-12-08, 12-09 개정)**: 목표는 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md)의 A·B·C이고 거기 적힌 기법은 열린 조사다(정해진 구현 아님). 실패는 [`IMPOSSIBLE.md`](IMPOSSIBLE.md)에.
+1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것.
 2. **모델**: 대기열의 자기 줄 → 자기 몫의 가장 최근 세션 절 "남은 것". 분담은 `docs/STATE.md`의 "작업 규칙".
 3. **그 뒤**: 봉인 S1·S2·S4의 Godot 쪽 실행(Kiln 쪽은 2026-12-03에 했다), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행. 외부에 보이는 순서와 완료 조건은 `ROADMAP.md`(2026-12-04)이고, 단계를 마치면 같은 PR에서 그 줄을 고친다.
 4. **문맥 비용**: 2026-12-03에 계정 플러그인 23개를 프로젝트 `.claude/settings.json`에서 껐다(헤드리스 첫 호출 50,020 → 39,277토큰, `docs/CONTEXT-2026-12-03.ko.md`). `node scripts/sessioncost.ts`로 새 세션의 첫 호출을 보고 대화형 값을 기록한다.
