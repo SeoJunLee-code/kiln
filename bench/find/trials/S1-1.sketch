@@ -1,0 +1,39 @@
+world hz=60 gravity=0,?20..40
+game
+  var dist coins speed=6
+  keep best
+  best best of dist
+  start enter
+  pause p
+  each: speed = min(14, 6 + t * 0.15), dist += speed * dt, hero.vel.x = speed
+  hold space: hero.vel.y -= ?60..100 * dt
+  each: hero.vel.y = 0 if hero.pos.y > 15 and hero.vel.y > 0, hero.vel.y = 0 if hero.pos.y < 1.5 and hero.vel.y < 0
+  each: hero.pos.y = min(15, max(1.5, hero.pos.y))
+  touch hero #bar: emit crash, over
+  touch hero #sweep: emit crash, over
+  touch hero #coin: coins += 1, hide other, emit coin
+  when dist >= 500: emit far
+  when t >= 14: emit alive
+  recycle #bar #sweep #coin behind hero by 360
+  color bg floor(dist / 500) #1b2a41 #2e1f3d #1f3d2a #3d2f1f
+  hud top-left "{floor(dist)} m"
+  hud top-right "Coins {coins}"
+  title "Thrust runner" "Best {floor(best)} m" "Press Enter"
+  over "Run over" "{floor(dist)} m" "Coins {coins}" "Best {floor(best)} m" "New best" if newbest
+  paused "Paused"
+entity bg: pos 0 0; box 400 20; sprite color=#1b2a41
+entity hero: pos 4 8; box 0.8 0.8; vel; body; camera 24 17; sprite color=#f0ad4e glyph=@
+prefab bar: tag bar; box 1 3; sprite color=#d9534f
+prefab sweep: tag sweep; box 1 1; sprite color=#c050d0
+prefab coin: tag coin; box 0.6 0.6; sprite color=gold
+level course len=360 top=1 bottom=16 every=?9..18 gap=?4..7 sweeps=0.25 coins=0.6 seed=?1..40
+check thrust: 10 enter; 30 space down; at 70 hero.pos.y < @30-1
+check fall: 10 enter; at 30 hero.pos.y < 14; at 120 hero.pos.y > @30
+check floor: 10 enter; at 300 hero.pos.y <= 15.01; at 300 hero.pos.y >= 14.9
+check ceiling: 10 enter; 12 space down; at 200 hero.pos.y >= 1.49; at 200 hero.pos.y <= 1.6
+check scroll: 10 enter; at 100 hero.pos.x > @40+3; at 100 game.vars.dist > 0
+check faster: 10 enter; at 200 game.vars.speed > @40+0.3; at 200 game.vars.speed <= 14
+check hud: 10 enter; at 11 hud1.label.text == 0_m; at 11 hud2.label.text == Coins_0
+check pause: 10 enter; 60 p; at 120 hero.pos.x == @61; at 120 game.vars.dist == @61; event paused by 61; 121 p; at 180 hero.pos.x > @121
+check crash: 10 enter; event over by 3000; event crash by 3000
+check run solve: 10 enter; event coin by 900; event alive by 900; never hero #bar; never hero #sweep
