@@ -51,11 +51,12 @@ If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the
 ## Loop
 
 1. Say what "working" means as \`expect\` lines in the scene, before building it.
-2. Write and check in one call: \`apply\` (files and edits, then check and test). Fix every \`E\` line, then apply again.
+2. Write and check in one call: \`apply\` (files and edits, then check and test). Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
 3. \`solve\` it, or \`apply\` with \`solve=true\`, which writes \`NAME.input\` for each scene that has goals and no input.
    If it fails, the message says which goal is still open; fix the level, not the check.
 4. Keep \`test\` passing after every change. To see values during a run use \`watch\`, not a failing expect.
-5. Look with \`--view\` (ASCII) or \`look\` (a small picture first; \`detail=full\` only when needed). \`play\` is for a person.
+5. Fix from the text of \`check\`, \`test\` (the expect lines) and \`solve\` before you open a \`look\` picture.
+   Then look with \`--view\` (ASCII) or \`look\` (a small picture first; \`detail=full\` only when needed). \`play\` is for a person.
 
 ## Done means
 

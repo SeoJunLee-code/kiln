@@ -298,33 +298,32 @@ function topicIndex(): string {
  */
 export function guideText(): string {
   return `KILN GUIDE
-A scene is a text file, NAME.kiln. Run it headless; same scene + same input = same result.
+A scene is a text file, NAME.kiln, run headless: same scene + same input, same result.
 
 SCENE
 world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
 entity NAME                         then components, indented 2 spaces
-  COMPONENT value value name=value  positional or by name; [x=..] below marks optional
-prefab NAME                         components without pos, used by tiles spawn or an entity's like NAME
+  COMPONENT value value name=value  positional or by name; [x=..]: optional
+prefab NAME                         components without pos, for tiles spawn= or like NAME
 use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
-Units: 1 = one cell. y grows DOWN (above the floor = smaller y). z is depth, 3D only.
+Units: 1 = one cell. y grows DOWN (up = smaller y). z is depth, 3D only.
 
 COMPONENTS
 ${schemaText('').trimEnd()}
 
-MORE COMPONENTS  read \`guide TOPIC\` (MCP: cmd=guide topic=TOPIC) before using one
+MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=TOPIC) before using one
 ${topicIndex()}
 
-TILES  rows follow the tiles line, indented 4 spaces, one character per cell, '.' = empty
+TILES  rows under the tiles line, indented 4 spaces, a character per cell, '.' empty
 entity map
   pos 0 0
   tiles spawn=@:hero,o:coin
     #####
     #@.o#
     #####
-A prefab spawned once keeps its name (hero); more are numbered (coin1, coin2): tag
-them and use #tag.
+One spawned prefab keeps its name (hero); more are numbered (coin1, coin2): use a #tag.
 
 EXPECT  A and B are entity names or #tags; N is a tick
 expect reach A B by N    A overlaps B at some tick <= N
@@ -340,8 +339,8 @@ COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 check  validate (a folder: every scene); edition lite runs anywhere,
        standard needs WebGPU or physics. --edition lite: more is an error
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
-       each NAME.CASE.input (its expect lines replace the scene's). --follow: on into the
-       scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
+       each NAME.CASE.input (its own expects). --follow: on into the scene a load:
+       opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
        --budget S (45); --input FILE: go on from it
@@ -360,21 +359,23 @@ profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
---set "120 ball vel y=-3" (test/run): change values at a tick; --save keeps them
+--set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
 ok ... / fail ...        last line of every command
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...)   all errors at once; fix all, rerun
+fix {"edits":[..]}   sure fixes: give them to apply as is
 W CODE file message (hint: ...)   it runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
-1. apply the scene with expects that say what "working" means; fix what it reports.
+1. apply the scene with expects saying what "working" means; fix what it reports
+   (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
    the furthest attempt: fix the level there. Keep apply passing.
 3. done: is it finished?
 
-SCRIPTS  only when components cannot express the rule: use ./file.ts; read \`guide script\` first.
+SCRIPTS  only for rules components cannot say: use ./file.ts; read \`guide script\` first.
 `;
 }
 
