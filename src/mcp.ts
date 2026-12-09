@@ -81,7 +81,7 @@ const TOOL = {
       out: { type: 'string', description: 'solve: write the input found; run, test: final state' },
       solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing' },
       detail: { type: 'string', description: 'look: low (default), full, x,y,w,h or text' },
-      focus: { type: 'string', description: 'map: a name; where it is defined and used' },
+      focus: { type: 'string', description: 'map: where a name is used; schema: COMP[.a,b]' },
       id: { type: 'integer', description: 'more: call number' },
     },
     required: ['cmd'],

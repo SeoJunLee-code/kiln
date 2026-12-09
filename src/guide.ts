@@ -337,8 +337,8 @@ expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
 INPUT  one per line: TICK ACTION down|up   actions: left right up down a b enter   (ui: TICK NAME tap)
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
-check  validate (a folder: every scene) and say the edition: lite runs
-       anywhere, standard needs WebGPU or physics. --edition lite: more is an error
+check  validate (a folder: every scene); edition lite runs anywhere,
+       standard needs WebGPU or physics. --edition lite: more is an error
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its expect lines replace the scene's). --follow: on into the
        scene a load: opens. --before REV|OLD.kiln (also run): first tick it differs there
@@ -346,10 +346,10 @@ run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
        --budget S (45); --input FILE: go on from it
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
-schema components only
+schema components (COMP, COMP.a,b: just those)
 look   picture of the view: --tick N --input FILE. MCP detail=low (default: only
        what changed) | full | x,y,w,h | text (no browser)
-play   (CLI) open in a browser; what you press is recorded
+play   (CLI) in a browser, recording your keys
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part

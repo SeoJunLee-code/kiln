@@ -130,7 +130,7 @@ export interface CmdArgs {
   undo?: boolean;
   /** apply (inside preview): the folder that stands for the working directory */
   root?: string;
-  /** map: only the lines that define or use this name */
+  /** map: only the lines that define or use this name. schema: COMP, COMP,COMP or COMP.FIELD,FIELD */
   focus?: string;
   /** run, test: changes made as the run goes, "TICK ENTITY COMPONENT values" lines (src/set.ts) */
   set?: string;
@@ -174,6 +174,27 @@ function watched(w: World, paths: string[]): string {
     return `${path}=${fd ? show(fd) : 'none'}`;
   };
   return `watch ${w.tick} ${paths.map(part).join(' ')}`;
+}
+
+/**
+ * schema with focus: only the components named (`vel,box`), or one component's fields
+ * (`sky.bloom,fog`: each field's type and default, without the component's description). An
+ * agent that needs one line does not pay for the whole reference.
+ */
+function pickSchema(all: string, focus: string): { text: string; code: number } {
+  const [names, fields] = focus.split('.', 2), out: string[] = [];
+  const bad = (code: string, msg: string, hint?: string): { text: string; code: number } => ({ text: `E ${code} schema: ${msg}${hint ? ` (hint: ${hint})` : ''}\nfail errors=1\n`, code: 2 });
+  for (const name of names.split(',')) {
+    const def = registry.get(name);
+    if (!def) return bad('K102', `unknown component '${name}'`, suggest(name, registry.keys()) ?? 'schema with no name lists them all');
+    if (fields === undefined) { out.push(all.split('\n').find((l) => l === name || l.startsWith(`${name} `))!); continue; }
+    for (const f of fields.split(',')) {
+      const fd = def.fields.find((x) => x.name === f);
+      if (!fd) return bad('K103', `unknown field '${f}' on '${name}'`, suggest(f, def.fields.map((x) => x.name)) ?? `its fields: ${def.fields.map((x) => x.name).join(' ') || 'none'}`);
+      out.push(`${name}.${f} ${fd.type}${fd.def === undefined ? ' (required)' : ` =${fd.type === 'fx' ? fmtFx(fd.def as number) : fd.def === '' ? '(empty)' : fd.def}`}`);
+    }
+  }
+  return { text: out.join('\n') + '\n', code: 0 };
 }
 
 /** Where two worlds differ, as `name.comp.field a -> b` lines. */
@@ -388,7 +409,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     if (!Object.hasOwn(TOPICS, a.topic)) return out.push(`E K003 unknown guide topic '${a.topic}' (hint: valid: ${Object.keys(TOPICS).join(' ')} recipes)`), done(2);
     return { text: topicText(a.topic), code: 0 };
   }
-  if (cmd === 'schema' && !a.file && a.scene === undefined) return { text: schemaText(), code: 0 };
+  // schema NAME: a component, not a scene, when no file has that name.
+  if (cmd === 'schema' && a.file && !/\.kiln$/.test(a.file) && !existsSync(a.file)) a = { ...a, focus: a.focus === undefined ? a.file : `${a.file}${a.focus}`, file: undefined };
+  if (cmd === 'schema' && !a.file && a.scene === undefined) return a.focus ? pickSchema(schemaText(), a.focus) : { text: schemaText(), code: 0 };
   if (a.edition !== undefined && !isEdition(a.edition)) return out.push(`E K002 edition must be one of: ${EDITIONS.join(' ')}`), done(2);
   if ((a.set !== undefined || a.save) && cmd !== 'run' && cmd !== 'test') return out.push(`E K002 set and save work with run and test`), done(2);
   if (a.save && (a.set === undefined || a.scene !== undefined)) return out.push(`E K002 save needs set and a scene file`), done(2);
@@ -586,7 +609,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   try {
     const mods = await loadMods(text, file);
     await loadBackend(physicsOf(text), file);
-    if (cmd === 'schema') return { text: schemaText(), code: 0 };
+    if (cmd === 'schema') return a.focus ? pickSchema(schemaText(), a.focus) : { text: schemaText(), code: 0 };
     if (cmd === 'profile') {
       if (a.ticks === 0) return out.push('E K002 profile needs at least one tick'), done(2);
       const own = input === undefined ? undefined : splitInput(input);
