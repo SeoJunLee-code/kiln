@@ -1,0 +1,85 @@
+# Outlines that move, no script. The ferry is a `poly` that paces across the pit: the hero
+# walks onto its sloping deck and stays where it stood (`ride` names a slope too). The plank
+# is a box turned by `rot`; `poly turned` makes movers meet it as turned, so it is a ramp.
+# The ball (`round`, `bounce 0`) rolls down the plank, and `friction` stops it on the ledge.
+world hz=60 gravity=0,30
+
+entity hero
+  pos 1 7
+  box 0.8 1
+  vel
+  body step=0.3
+  ctrl 5 9
+  camera 26 12
+  sprite @ gold
+
+entity left
+  pos 0 8
+  box 6 2
+  solid
+  sprite = slategray
+
+entity ferry
+  pos 6 7.5
+  box 3 1
+  poly 0,0.5,3,0,3,1,0,1
+  solid
+  vel
+  pace x 6 11 2
+  sprite = sienna
+
+entity right
+  pos 14 7.5
+  box 12 2.5
+  solid
+  sprite = slategray
+
+entity plank
+  pos 16.9 6.5
+  box 4.4 0.4
+  solid
+  rot -20.5
+  poly turned
+  sprite = peru
+
+entity shelf
+  pos 21 6
+  box 5 1.5
+  solid
+  sprite = slategray
+
+entity ball
+  pos 19.5 3
+  box 0.8 0.8
+  round
+  vel
+  body
+  bounce 0
+  friction 8
+  sprite o crimson
+
+entity pit
+  pos -5 11
+  box 40 1
+  trigger hero fell
+  sprite ~ crimson
+
+entity gem
+  pos 22 5.25
+  box 0.5 0.5
+  trigger hero got despawn-self
+  sprite * orange
+
+entity flag
+  pos 24.5 5
+  box 1 1
+  sprite F limegreen
+
+expect never hero pit
+expect at 400 hero.body.ride == ferry
+expect at 400 hero.pos.x > 11.4
+expect at 540 hero.body.ride == plank
+expect at 300 ball.vel.x == 0
+expect at 300 ball.pos.x > 14
+expect gone gem by 900
+expect reach hero flag by 900

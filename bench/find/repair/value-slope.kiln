@@ -1,0 +1,74 @@
+# Slopes, no script: `poly` gives a solid the outline its corners name, and a body with
+# step walks up and down it without leaving the ground. The orb has `bounce 0`: it does
+# not rest on a slope or a corner but rolls off, and is waiting in the dip when the hero comes.
+world hz=60 gravity=0,30
+
+entity hero
+  pos 1 7
+  box 1 1
+  vel
+  body step=0.25
+  ctrl 3.2 10
+  camera 20 9
+  sprite @ gold
+
+entity floor
+  pos 0 8
+  box 24 1
+  solid
+  sprite = slategray
+
+entity up
+  pos 4 6
+  box 4 2
+  poly 0,2,4,0,4,2
+  solid
+  sprite / peru
+
+entity top
+  pos 8 6
+  box 4 2
+  solid
+  sprite = slategray
+
+entity down
+  pos 12 6
+  box 4 2
+  poly 0,0,4,2,0,2
+  solid
+  sprite \ peru
+
+entity orb
+  pos 12.5 3
+  box 1 1
+  round
+  vel
+  body
+  bounce 0
+  sprite o crimson
+
+entity stop
+  pos 19 6
+  box 1 2
+  solid
+  sprite = slategray
+
+entity dip
+  pos 17.5 7
+  box 1.5 1
+  trigger orb rolled
+
+entity gem
+  pos 9.75 5.25
+  box 0.5 0.5
+  trigger hero got despawn-self
+  sprite * orange
+
+entity flag
+  pos 17 7
+  box 1 1
+  sprite F limegreen
+
+expect gone gem by 600
+expect event rolled by 600
+expect reach hero flag by 600

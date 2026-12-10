@@ -1,0 +1,1156 @@
+{
+ "game": "proof/compare/runs-2026-12-03/S4-3/game",
+ "checks": "proof/prove/checks/S4.ts",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "rows": [
+  {
+   "n": 1,
+   "v": "pass",
+   "why": "a 40 by 30 board, empty, lines, the ten buttons, Generation 0, Alive 0, speed 5, no error or warning on starting",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "",
+      "ticks": 30,
+      "hash": "149d1e27"
+     }
+    ],
+    "end": {
+     "ms": 500.0000000000002,
+     "tick": 30,
+     "hash": "149d1e27",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 0",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 2,
+   "v": "fail",
+   "why": "over cell 0,0 (18,22) the panel shows no Cell C,R; over cell 39,29 (686,519) the panel shows no Cell C,R; over cell 17,9 (309,176) the panel shows no Cell C,R; moving over Step changed nothing in how it looks (nothing on the screen followed the pointer). Screen text: \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 0 | Cell -,- | Speed 5\"",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "move",
+      "x": 17.82832554408482,
+      "y": 22.114039829799147
+     },
+     {
+      "t": 500.0000000000002,
+      "e": "move",
+      "x": 686.3997541155135,
+      "y": 519.2568969726561
+     },
+     {
+      "t": 699.9999999999998,
+      "e": "move",
+      "x": 309.2568969726563,
+      "y": 176.39975411551342
+     },
+     {
+      "t": 899.9999999999993,
+      "e": "move",
+      "x": 895.7142857142857,
+      "y": 43.71433803013396
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "",
+      "ticks": 66,
+      "hash": "6bff9a7e"
+     }
+    ],
+    "end": {
+     "ms": 1099.9999999999993,
+     "tick": 66,
+     "hash": "6bff9a7e",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 0",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 3,
+   "v": "pass",
+   "why": "cell 12,8: click made it #ffd23f with Alive 1, a second click back to #2a2a33 with Alive 0",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 223.5,
+      "y": 159.3
+     },
+     {
+      "t": 500.0000000000002,
+      "e": "click",
+      "x": 223.5,
+      "y": 159.3
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 cell333 tap\n30 cell333 tap\n",
+      "ticks": 42,
+      "hash": "ab71478f"
+     }
+    ],
+    "end": {
+     "ms": 699.9999999999998,
+     "tick": 42,
+     "hash": "ab71478f",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 0",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 4,
+   "v": "fail",
+   "why": "held the button on (5,12) and dragged to (14,12): 1 of the 10 cells alive (live: (5,12)); panel \"Play | Step | Clear | Random | Slower | Faster | Undo | Glider | Blinker | Block | Generation 0 | Alive 1 | Cell -,- | Speed 5\"",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "press",
+      "x": 103.54261125837054,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 366.66666666666674,
+      "e": "move",
+      "x": 120.6854684012277,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 433.3333333333335,
+      "e": "move",
+      "x": 137.82832554408486,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 500.0000000000002,
+      "e": "move",
+      "x": 154.971182686942,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 566.6666666666667,
+      "e": "move",
+      "x": 172.11403982979914,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 633.3333333333333,
+      "e": "move",
+      "x": 189.25689697265628,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 699.9999999999998,
+      "e": "move",
+      "x": 206.39975411551345,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 766.6666666666663,
+      "e": "move",
+      "x": 223.54261125837058,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 833.3333333333328,
+      "e": "move",
+      "x": 240.68546840122772,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 899.9999999999993,
+      "e": "move",
+      "x": 257.82832554408486,
+      "y": 227.82832554408483
+     },
+     {
+      "t": 966.6666666666658,
+      "e": "release",
+      "x": 257.82832554408486,
+      "y": 227.82832554408483
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 cell486 tap\n",
+      "ticks": 70,
+      "hash": "bbc1194e"
+     }
+    ],
+    "end": {
+     "ms": 1166.6666666666663,
+     "tick": 70,
+     "hash": "bbc1194e",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 1",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 5,
+   "v": "pass",
+   "why": "Blinker marked; a click on (10,10) stamped (10,10) (11,10) (12,10) (across) and the mark went; a second click flipped only (25,20)",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 895.7,
+      "y": 198
+     },
+     {
+      "t": 500.0000000000002,
+      "e": "click",
+      "x": 189.3,
+      "y": 193.5
+     },
+     {
+      "t": 699.9999999999998,
+      "e": "click",
+      "x": 446.4,
+      "y": 365
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 blinker tap\n30 cell411 tap\n42 cell826 tap\n",
+      "ticks": 54,
+      "hash": "b70ad894"
+     }
+    ],
+    "end": {
+     "ms": 899.9999999999993,
+     "tick": 54,
+     "hash": "b70ad894",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 4",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 6,
+   "v": "pass",
+   "why": "Blinker stamped at (10,10); Step turned it upright (11,9) (11,10) (11,11) and back, Generation 2",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 895.7,
+      "y": 198
+     },
+     {
+      "t": 450.00000000000017,
+      "e": "click",
+      "x": 189.3,
+      "y": 193.5
+     },
+     {
+      "t": 600,
+      "e": "click",
+      "x": 895.7,
+      "y": 43.7
+     },
+     {
+      "t": 749.9999999999997,
+      "e": "click",
+      "x": 895.7,
+      "y": 43.7
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 blinker tap\n27 cell411 tap\n36 step tap\n45 step tap\n",
+      "ticks": 54,
+      "hash": "d303f286"
+     }
+    ],
+    "end": {
+     "ms": 899.9999999999993,
+     "tick": 54,
+     "hash": "d303f286",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 2",
+      "Alive 3",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 7,
+   "v": "pass",
+   "why": "buttons: four cells (10,10) (11,10) (10,11) (11,11); Play ran Generation 0 to 1 and stopped by itself with Stable (still 1 1.2 s later)",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 767.1,
+      "y": 78
+     },
+     {
+      "t": 450.00000000000017,
+      "e": "click",
+      "x": 767.1,
+      "y": 232.3
+     },
+     {
+      "t": 600,
+      "e": "click",
+      "x": 189.3,
+      "y": 193.5
+     },
+     {
+      "t": 749.9999999999997,
+      "e": "click",
+      "x": 767.1,
+      "y": 43.7
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 clear tap\n27 block tap\n36 cell411 tap\n45 play tap\n",
+      "ticks": 132,
+      "hash": "5c292067"
+     }
+    ],
+    "end": {
+     "ms": 2200.0000000000023,
+     "tick": 132,
+     "hash": "5c292067",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 1",
+      "Alive 4",
+      "Cell -,-",
+      "Speed 5",
+      "Stable"
+     ]
+    }
+   }
+  },
+  {
+   "n": 8,
+   "v": "pass",
+   "why": "speed 30, glider stamped at (36,26), Play: it moved 3.2,3.8 cells diagonally, left by the bottom edge and came back in on the opposite side at (1,0) (1,1) (39,1) (0,2) (1,2); Alive 5 and five cells on all 5 looks (Generation 14)",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 767.1,
+      "y": 78
+     },
+     {
+      "t": 450.00000000000017,
+      "e": "click",
+      "x": 895.7,
+      "y": 112.3
+     },
+     {
+      "t": 550.0000000000001,
+      "e": "click",
+      "x": 895.7,
+      "y": 112.3
+     },
+     {
+      "t": 649.9999999999999,
+      "e": "click",
+      "x": 767.1,
+      "y": 198
+     },
+     {
+      "t": 799.9999999999995,
+      "e": "click",
+      "x": 635,
+      "y": 467.8
+     },
+     {
+      "t": 999.9999999999991,
+      "e": "click",
+      "x": 767.1,
+      "y": 43.7
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 clear tap\n27 faster tap\n33 faster tap\n39 glider tap\n48 cell1077 tap\n60 play tap\n",
+      "ticks": 90,
+      "hash": "5c338cc1"
+     }
+    ],
+    "end": {
+     "ms": 1500.0000000000011,
+     "tick": 90,
+     "hash": "5c338cc1",
+     "texts": [
+      "Pause",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 14",
+      "Alive 5",
+      "Cell -,-",
+      "Speed 30"
+     ]
+    }
+   }
+  },
+  {
+   "n": 9,
+   "v": "pass",
+   "why": "running (Generation 0 to 2) the play button read \"Pause\"; Step changed nothing (Generation 5 either way); clicking Pause stopped the count at 3",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 767.1,
+      "y": 198
+     },
+     {
+      "t": 450.00000000000017,
+      "e": "click",
+      "x": 275,
+      "y": 193.5
+     },
+     {
+      "t": 600,
+      "e": "click",
+      "x": 767.1,
+      "y": 43.7
+     },
+     {
+      "t": 1199.9999999999998,
+      "e": "click",
+      "x": 767.1,
+      "y": 43.7
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 glider tap\n27 cell416 tap\n36 play tap\n72 play tap\n",
+      "ticks": 156,
+      "hash": "208c80b1"
+     }
+    ],
+    "end": {
+     "ms": 2599.9999999999986,
+     "tick": 156,
+     "hash": "208c80b1",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 3",
+      "Alive 5",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 10,
+   "v": "pass",
+   "why": "speeds 5, 2, 1, 1, 2, 5, 10, 30, 30; measured generations a second 1: 1.0/s; 2: 2.0/s; 5: 5.3/s; 10: 10.0/s; 30: 30.0/s",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 343.5,
+      "y": 279.3
+     },
+     {
+      "t": 400.0000000000001,
+      "e": "click",
+      "x": 360.7,
+      "y": 279.3
+     },
+     {
+      "t": 500.0000000000002,
+      "e": "click",
+      "x": 377.8,
+      "y": 279.3
+     },
+     {
+      "t": 600,
+      "e": "click",
+      "x": 767.1,
+      "y": 112.3
+     },
+     {
+      "t": 749.9999999999997,
+      "e": "click",
+      "x": 767.1,
+      "y": 112.3
+     },
+     {
+      "t": 899.9999999999993,
+      "e": "click",
+      "x": 767.1,
+      "y": 112.3
+     },
+     {
+      "t": 1049.999999999999,
+      "e": "click",
+      "x": 767.1,
+      "y": 43.7
+     },
+     {
+      "t": 5350.000000000008,
+      "e": "click",
+      "x": 895.7,
+      "y": 112.3
+     },
+     {
+      "t": 8000.000000000056,
+      "e": "click",
+      "x": 895.7,
+      "y": 112.3
+     },
+     {
+      "t": 9650.000000000007,
+      "e": "click",
+      "x": 895.7,
+      "y": 112.3
+     },
+     {
+      "t": 11299.999999999947,
+      "e": "click",
+      "x": 895.7,
+      "y": 112.3
+     },
+     {
+      "t": 12949.999999999887,
+      "e": "click",
+      "x": 895.7,
+      "y": 112.3
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 cell620 tap\n24 cell621 tap\n30 cell622 tap\n36 slower tap\n45 slower tap\n54 slower tap\n63 play tap\n321 faster tap\n480 faster tap\n579 faster tap\n678 faster tap\n777 faster tap\n",
+      "ticks": 786,
+      "hash": "941e3a8d"
+     }
+    ],
+    "end": {
+     "ms": 13099.999999999882,
+     "tick": 786,
+     "hash": "941e3a8d",
+     "texts": [
+      "Pause",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 87",
+      "Alive 3",
+      "Cell -,-",
+      "Speed 30"
+     ]
+    }
+   }
+  },
+  {
+   "n": 11,
+   "v": "pass",
+   "why": "Random gave Alive 406 (406 cells drawn alive); after restarting the program Random gave the same number and the same picture",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 895.7,
+      "y": 78
+     },
+     {
+      "t": 500.0000000000002,
+      "e": "restart"
+     },
+     {
+      "t": 799.9999999999995,
+      "e": "click",
+      "x": 895.7,
+      "y": 78
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 random tap\n",
+      "ticks": 30,
+      "hash": "178e7d89"
+     },
+     {
+      "scene": "t.kiln",
+      "input": "18 random tap\n",
+      "ticks": 30,
+      "hash": "178e7d89"
+     }
+    ],
+    "end": {
+     "ms": 999.9999999999991,
+     "tick": 30,
+     "hash": "178e7d89",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 406",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 12,
+   "v": "pass",
+   "why": "buttons: Clear emptied the board; Undo x4 showed (5,5) (12,7) (20,20) / (5,5) (12,7) / (5,5) / none",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 103.5,
+      "y": 107.8
+     },
+     {
+      "t": 450.00000000000017,
+      "e": "click",
+      "x": 223.5,
+      "y": 142.1
+     },
+     {
+      "t": 600,
+      "e": "click",
+      "x": 360.7,
+      "y": 365
+     },
+     {
+      "t": 749.9999999999997,
+      "e": "click",
+      "x": 767.1,
+      "y": 78
+     },
+     {
+      "t": 899.9999999999993,
+      "e": "click",
+      "x": 767.1,
+      "y": 146.6
+     },
+     {
+      "t": 1049.999999999999,
+      "e": "click",
+      "x": 767.1,
+      "y": 146.6
+     },
+     {
+      "t": 1199.9999999999998,
+      "e": "click",
+      "x": 767.1,
+      "y": 146.6
+     },
+     {
+      "t": 1350.0000000000005,
+      "e": "click",
+      "x": 767.1,
+      "y": 146.6
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 cell206 tap\n27 cell293 tap\n36 cell821 tap\n45 clear tap\n54 undo tap\n63 undo tap\n72 undo tap\n81 undo tap\n",
+      "ticks": 90,
+      "hash": "2ecc150d"
+     }
+    ],
+    "end": {
+     "ms": 1500.0000000000011,
+     "tick": 90,
+     "hash": "2ecc150d",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 0",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 13,
+   "v": "pass",
+   "why": "Glider, Escape, a click on (10,10): only that cell flipped",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 767.1,
+      "y": 198
+     },
+     {
+      "t": 450.00000000000017,
+      "e": "down",
+      "key": "Escape"
+     },
+     {
+      "t": 550.0000000000001,
+      "e": "up",
+      "key": "Escape"
+     },
+     {
+      "t": 699.9999999999998,
+      "e": "click",
+      "x": 189.3,
+      "y": 193.5
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 glider tap\n27 escape down\n33 escape up\n42 cell411 tap\n",
+      "ticks": 54,
+      "hash": "17e35642"
+     }
+    ],
+    "end": {
+     "ms": 899.9999999999993,
+     "tick": 54,
+     "hash": "17e35642",
+     "texts": [
+      "Play",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 0",
+      "Alive 1",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  },
+  {
+   "n": 14,
+   "v": "fail",
+   "why": "6 (N): ok: Blinker stamped at (10,10); N turned it upright (11,9) (11,10) (11,11) and back, Generation 2 || 7: ok: C, Space: four cells (10,10) (11,10) (10,11) (11,11); Play ran Generation 0 to 1 and stopped by itself with Stable (still 1 1.2 s later) || 12: FAIL: C, Z: after Undo 1 the board shows none, wanted the board before Clear (5,5) (12,7) (20,20) (so far: none)",
+   "evidence": {
+    "game": "game",
+    "start": "t.kiln",
+    "view": {
+     "width": 960,
+     "height": 540
+    },
+    "page": "v2",
+    "acts": [
+     {
+      "t": 300,
+      "e": "click",
+      "x": 895.7,
+      "y": 198
+     },
+     {
+      "t": 450.00000000000017,
+      "e": "click",
+      "x": 189.3,
+      "y": 193.5
+     },
+     {
+      "t": 600,
+      "e": "down",
+      "key": "n"
+     },
+     {
+      "t": 699.9999999999998,
+      "e": "up",
+      "key": "n"
+     },
+     {
+      "t": 849.9999999999994,
+      "e": "down",
+      "key": "n"
+     },
+     {
+      "t": 949.9999999999992,
+      "e": "up",
+      "key": "n"
+     },
+     {
+      "t": 1099.9999999999993,
+      "e": "restart"
+     },
+     {
+      "t": 1400.0000000000007,
+      "e": "down",
+      "key": "c"
+     },
+     {
+      "t": 1500.0000000000011,
+      "e": "up",
+      "key": "c"
+     },
+     {
+      "t": 1650.0000000000018,
+      "e": "click",
+      "x": 767.1,
+      "y": 232.3
+     },
+     {
+      "t": 1800.0000000000025,
+      "e": "click",
+      "x": 189.3,
+      "y": 193.5
+     },
+     {
+      "t": 1950.0000000000032,
+      "e": "down",
+      "key": " "
+     },
+     {
+      "t": 2050.0000000000036,
+      "e": "up",
+      "key": " "
+     },
+     {
+      "t": 3399.9999999999914,
+      "e": "restart"
+     },
+     {
+      "t": 3699.9999999999886,
+      "e": "click",
+      "x": 103.5,
+      "y": 107.8
+     },
+     {
+      "t": 3849.9999999999873,
+      "e": "click",
+      "x": 223.5,
+      "y": 142.1
+     },
+     {
+      "t": 3999.999999999986,
+      "e": "click",
+      "x": 360.7,
+      "y": 365
+     },
+     {
+      "t": 4149.999999999986,
+      "e": "down",
+      "key": "c"
+     },
+     {
+      "t": 4249.999999999988,
+      "e": "up",
+      "key": "c"
+     },
+     {
+      "t": 4399.999999999991,
+      "e": "down",
+      "key": "z"
+     },
+     {
+      "t": 4499.999999999993,
+      "e": "up",
+      "key": "z"
+     }
+    ],
+    "segments": [
+     {
+      "scene": "t.kiln",
+      "input": "18 blinker tap\n27 cell411 tap\n36 n down\n42 n up\n51 n down\n57 n up\n",
+      "ticks": 66,
+      "hash": "9024b4db"
+     },
+     {
+      "scene": "t.kiln",
+      "input": "18 c down\n24 c up\n33 block tap\n42 cell411 tap\n51 a down\n51 space down\n57 a up\n57 space up\n",
+      "ticks": 138,
+      "hash": "380c4ea1"
+     },
+     {
+      "scene": "t.kiln",
+      "input": "18 cell206 tap\n27 cell293 tap\n36 cell821 tap\n45 c down\n51 c up\n60 a down\n60 z down\n66 a up\n66 z up\n",
+      "ticks": 75,
+      "hash": "9f21ef01"
+     }
+    ],
+    "end": {
+     "ms": 4649.999999999995,
+     "tick": 75,
+     "hash": "9f21ef01",
+     "texts": [
+      "Pause",
+      "Step",
+      "Clear",
+      "Random",
+      "Slower",
+      "Faster",
+      "Undo",
+      "Glider",
+      "Blinker",
+      "Block",
+      "Generation 1",
+      "Alive 0",
+      "Cell -,-",
+      "Speed 5"
+     ]
+    }
+   }
+  }
+ ],
+ "errors": []
+}

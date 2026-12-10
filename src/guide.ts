@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { PROVE_TOPIC } from './proveguide.ts';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
+import { FIND_GUIDE } from './parts/findguide.ts';
 
 /**
  * Parts of the manual that only some games need. The core guide names each topic and its
@@ -8,6 +10,7 @@ import { registry } from './world.ts';
  * the last argument of defineComponent.
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
+  find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
   shapes: {
     about: 'slopes, circles, bouncing and rolling',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):
@@ -296,6 +299,7 @@ PORTING A SCRIPT  the stub lists its nodes, the values set on them, its signals,
 Drop what a component does already (gravity, walking, jumping, despawning): solve sees components.
 Then expect lines for the goal, test, solve (guide).`,
   },
+  prove: PROVE_TOPIC,
 };
 
 /** One part of the manual. Its component list is generated from the registry. */
@@ -313,7 +317,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = comps || (name === 'net' ? 'world players=N' : '');
+    const named = comps || (name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : '');
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }
@@ -379,6 +383,7 @@ apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}]
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through
+prove  DIR checks.ts: the spec's screen checks as a judge plays them (guide prove)
 map    scenes, scripts, what uses what; --focus NAME: its uses
 fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
 profile ms per tick stage; --trace FILE

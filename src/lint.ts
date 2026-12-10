@@ -55,6 +55,9 @@ function emitted(w: Scene['world']): Set<string> {
   return out;
 }
 
+/** The engine's own components (scripts define theirs later, when a scene loads them). */
+const ENGINE = new Set(registry.keys());
+
 export function lint(scene: Scene, file: string, exists?: (name: string) => boolean, text = ''): Diag[] {
   const w = scene.world, out: Diag[] = [];
   const warn = (code: string, msg: string, hint?: string): void => void out.push({ code, file, line: 0, msg, hint });
@@ -208,8 +211,10 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       }
     }
     const tl = w.get(id, 'tiles');
+    // a script's own component on the entity (a board) may change the rows: a paint for later is no typo
+    const scripted = scene.uses.length > 0 && [...w.comps.keys()].some((c) => !ENGINE.has(c) && w.has(id, c));
     if (tl?.paint) for (const [ch, [, image]] of paintOf(tl.paint as string)) {
-      if (!(tl.rows as string).includes(ch)) warn('K317', `tiles on '${name}' paints '${ch}', which is in none of its rows`);
+      if (!(tl.rows as string).includes(ch) && !scripted) warn('K317', `tiles on '${name}' paints '${ch}', which is in none of its rows`);
       if (!image) continue;
       if (exists && !exists(image)) warn('K312', `tiles on '${name}' paints '${ch}' with image '${image}', which is not next to the scene`);
       if (w.query('eye').length) warn('K318', `tiles on '${name}' paints '${ch}' with an image, but the scene is drawn in 3D, where only colors show`, `use a color, e.g. ${ch}:teal`);
