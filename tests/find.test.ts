@@ -59,6 +59,16 @@ test('rules: a pause keeps an every timer where it was (sealed S3, row 10: a pic
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('rules: each takes a condition like any rule (each if COND: ...), as guide find says (S6 trial hit this)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const sk = 'world hz=60\nentity hero: pos 1 1; box 1 1; sprite color=#fff\ngame\n  var n on=1\n  start enter\n  each if on == 1: n += 1\n  press z: on = 0\n  title "T" "Enter"\n'
+      + 'check gated: 1 enter; 11 z; at 60 game.vars.n == @20; at 20 game.vars.n > 5\n';
+    const r = await find(sk, { file: join(dir, 'e.sketch'), out: dir });
+    assert.ok(r.ok, r.text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('levels: the same arguments give the same text; a maze has its hero and exit', () => {
   const m = makeLevel('maze', { w: '15', h: '11', seed: '4', coins: '2' });
   assert.equal(m, makeLevel('maze', { w: '15', h: '11', seed: '4', coins: '2' }));
