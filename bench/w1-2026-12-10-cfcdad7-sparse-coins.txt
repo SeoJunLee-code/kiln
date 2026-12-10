@@ -1,0 +1,7 @@
+A /tmp/claude-0/s/569362901476/scratchpad/main, B /tmp/claude-0/s/569362901476/scratchpad/b/, 9 rounds, 300 ticks, core 2
+| scene | entities | A ms/tick | B ms/tick | B/A | A spread | B spread | round ratios | A hash | B hash |
+|---|---|---|---|---|---|---|---|---|---|
+| coins | 10001 | 0.03 | 0.03 | 0.99 | 0.01 | 0.01 | 0.82..1.32 | b1374fa0 | b1374fa0 |
+| coins | 100001 | 0.37 | 0.40 | 1.08 | 0.07 | 0.06 | 0.92..1.14 | a4ed6b74 | a4ed6b74 |
+| sparse | 10001 | 0.04 | 0.04 | 1.09 | 0.01 | 0.02 | 0.82..1.46 | c241b2a8 | c241b2a8 |
+| sparse | 100001 | 0.19 | 0.18 | 0.99 | 0.04 | 0.04 | 0.82..1.14 | 4040cdf6 | 4040cdf6 |
