@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000700.png: 'Thrust Runner', 'Best: 0 m', 'Press Enter' (before that, at 200–400 ms, the window is still blank); no errors or warnings printed in any play."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shot-001600/003500/004600 and play 2 shot-009000: player on the floor at y476, bars and coins move right to left (a bar went from x490 to x205), distance went 9→33→105 m, 'Coins: 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 3 shots 23700→24000→24200: player y went 279→205→121 (gaining more height each step), then sat at the ceiling from 24400 to 25600 with the run still going; play 6 shots 9600→9900→10300 show it falling to the floor after Space was released."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 2 shot-009000 shows a floor bar and a floating bar; play 3 shot-036000 shows a ceiling bar; play 7 shot-015000→015400 shows an orange obstacle moving from y130 to y54 (it moved down later); coins appear throughout."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 6 shot-009600: coin at (217,293) with 'Coins: 0'; shot-009900: that coin is gone and the counter reads 'Coins: 1'."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-010000: player against a floor bar, nothing moves in later shots, panel shows 'Run over', 'Distance: 111 m', 'Coins: 0', 'Best: 111 m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-012600: new run at 7 m and 0 coins 0.6 s after Enter; shot-030000: a shorter run ended at 50 m with 'Best: 111 m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3: both no-input runs ended at 111 m on the same floor bar (shot-010500 and shot-022500); the first death frame is byte-identical to play 2 shot-010000."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 33300/36000/38300 are identical and show 'Paused' at 24 m; after P the run went on from 26 m (shot-038700), and shot-039500 is byte-identical to play 2's frame 3 s into an unpaused run."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 10 shot-033900: background changed from navy to maroon at 559 m; play 14 shot-053200: green at 1037 m. Scrolling went from about 13 m/s at the start to about 27 m/s (bars cross the screen at about 500 px/s, up from about 260). Reached by building one input timeline over plays 6–14."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 8 shot-016600: player touched the orange moving obstacle at the floor; 'Run over', 'Distance: 223 m', 'Coins: 1', 'Best: 223 m', 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Over more than five runs in 14 plays up to 1161 m, every bar and moving obstacle was a single piece with a wide gap, at least 2 player heights (e.g. play 14 shot-053200, play 13 shot-047000); no wall without a gap was seen."
+    }
+  },
+  "plays": 14
+}

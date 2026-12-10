@@ -1,0 +1,300 @@
+{
+  "spec": "S2",
+  "engine": "kiln",
+  "rep": 3,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 406,
+        "usd": 0.9321931999999999,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-3/build-0.jsonl",
+        "turns": 37,
+        "failures": 4,
+        "modelSeconds": 399,
+        "toolSeconds": 8,
+        "secondsBy": {
+          "kiln look": 4,
+          "kiln run": 2,
+          "kiln apply": 2
+        }
+      },
+      "judge": {
+        "seconds": 271,
+        "usd": 0.5687969999999999,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-3/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "Started the ordinary way, the play box printed the error 'which scene starts the game? give --scene NAME.kiln' and nothing ran. Only with --scene title.kiln did shot-000500.png of play 1 show 'Lap Race' and 'Press Enter'."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shots 002600, 003600 and 004600 show 3, 2, 1 drawn in 3D over the blue car with the red car behind, and neither car moved. Shot 005300 shows 'Go'."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Up was held from before Go (play 1) and pressed fresh after Go (play 2), and the HUD stayed at 0 km/h with the car not moving through shot 011000 of play 2. The HUD did show Lap 1/3, a running time, a place and a speed."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Play 4: 21 km/h at shot 007500, key released at 9 s, and the car stood at 0 km/h by shot 012000."
+            },
+            "5": {
+              "v": "fail",
+              "why": "Play 4: Right at rest did nothing (shots 012000 and 015000 match), but Left from rest moved the car to 21 km/h (shot 007500). Up never moved it at the start, and the camera often sat beside the car or outside the walls (play 3 shot 013800, play 4 shot 034000)."
+            },
+            "6": {
+              "v": "fail",
+              "why": "Down held from rest showed 0 km/h with the car not moving: play 3 shot 009800 and play 4 shot 028000."
+            },
+            "7": {
+              "v": "unsure",
+              "why": "Couldn't drive under control, so I never saw a clear hit on a wall at speed and a drive away from it."
+            },
+            "8": {
+              "v": "unsure",
+              "why": "Never got a steady top speed on the road to compare with the grass."
+            },
+            "9": {
+              "v": "unsure",
+              "why": "Cones appear in play 4 shots 022000 and 024000, but I never saw one clearly knocked away and then checked a lap later."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Couldn't drive to the ramp (the yellow strip in the play 1 shots) at speed."
+            },
+            "11": {
+              "v": "unsure",
+              "why": "Couldn't drive to the ramp at all."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "The camera follows only the player; the blue car is seen far off in a few shots but never followed for a lap."
+            },
+            "13": {
+              "v": "unsure",
+              "why": "Never saw the two cars clearly push against each other."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "Couldn't turn round and cross the line under control."
+            },
+            "15": {
+              "v": "unsure",
+              "why": "In 4 attempts, Up didn't move the car from the start and the HUD never left Lap 1/3. That is fewer than the ten tries the rules ask for."
+            },
+            "16": {
+              "v": "unsure",
+              "why": "No race came near finishing in 4 attempts, so I never saw 'Finished'."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "Play 3 shot 013800 shows corners in both directions and several cones, but I couldn't count six cones or see the whole loop."
+            }
+          },
+          "plays": 6
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 75,
+        "usd": 0.26968139999999996,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-3/build-1.jsonl",
+        "turns": 32,
+        "failures": 6,
+        "modelSeconds": 70,
+        "toolSeconds": 5,
+        "secondsBy": {
+          "kiln look": 2,
+          "kiln synctest": 1,
+          "kiln run": 1
+        }
+      },
+      "judge": {
+        "seconds": 40,
+        "usd": 0.1515898,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-3/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "Plays 1-3 (plans p1/p2, out dirs r1 and o5): the command stopped with 'E which scene starts the game? give --scene NAME.kiln' and made no pictures, so the game does not start the ordinary way and prints an error."
+            },
+            "2": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays; no countdown could be seen."
+            },
+            "3": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays; no driving could be seen."
+            },
+            "4": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "5": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "6": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "7": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "8": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "9": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "11": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "13": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays."
+            },
+            "15": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays; no lap could be completed."
+            },
+            "16": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays; no race could be finished."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "The game would not start in any of 3 plays; the track could not be seen."
+            }
+          },
+          "plays": 3
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 37,
+        "usd": 0.13792000000000001,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-3/build-2.jsonl",
+        "turns": 19,
+        "failures": 2,
+        "modelSeconds": 33,
+        "toolSeconds": 3,
+        "secondsBy": {
+          "kiln look": 2
+        }
+      },
+      "judge": {
+        "seconds": 357,
+        "usd": 0.6542049999999999,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-3/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "Started the ordinary way, the play box printed the error 'which scene starts the game? give --scene NAME.kiln'. With --scene main.kiln, qmain/shot-000000.png shows 'Lap Race' and 'Press Enter'."
+            },
+            "2": {
+              "v": "unsure",
+              "why": "qmain shot-002500 and shot-004500 show '3' and '1' in 3D over the cars, and q5 shot-005500 shows 'Go'; neither car moved before Go. No shot caught '2'."
+            },
+            "3": {
+              "v": "fail",
+              "why": "q5 shots 008000 and 011000: Up held for 6 s after Go and the car stays at 0 km/h with the camera fixed. Lap 1/3, the time, the place and the speed are shown."
+            },
+            "4": {
+              "v": "pass",
+              "why": "q6 shot-017000 shows 7 km/h; after every key was released at 18.5 s, shot-021900 shows 0 km/h with the car stopped."
+            },
+            "5": {
+              "v": "fail",
+              "why": "q7 shot-007500: Left alone, pressed from rest, moved the car to 21 km/h. The camera is not behind the way the car points (the car is sideways in view, and the camera is behind the outer wall in shots 009000-012000)."
+            },
+            "6": {
+              "v": "fail",
+              "why": "q8 shot-010000: after Down was held from rest for 4 s, the car has not moved and reads 0 km/h."
+            },
+            "7": {
+              "v": "fail",
+              "why": "q7 shots 026000 and 034000: the car is wedged in a wall corner at 0 km/h with Up held from 30 to 36 s, and it cannot drive on."
+            },
+            "8": {
+              "v": "unsure",
+              "why": "The controls never let the car reach a top speed on the road (it never moved under Up), so there was nothing to compare."
+            },
+            "9": {
+              "v": "unsure",
+              "why": "I could not drive the car to a cone."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "I could not drive to the ramp; Up does not move the car."
+            },
+            "11": {
+              "v": "unsure",
+              "why": "I could not drive to the ramp."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "The blue car drives off at Go (q5 shot-008000) and passes the start line again at 65 s (q8 shot-069900), but the camera never showed it on the ramp."
+            },
+            "13": {
+              "v": "unsure",
+              "why": "I could not steer the car into the other car."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "The car could not be turned and driven across the line; the lap read Lap 1/3 throughout."
+            },
+            "15": {
+              "v": "fail",
+              "why": "In 4 plays of up to 70 s the car could not be driven along the track (Up has no effect, and it got stuck on walls); it stayed on Lap 1/3 (q8 shot-069900)."
+            },
+            "16": {
+              "v": "fail",
+              "why": "No lap could be completed, so the race cannot be finished; Finished was never shown."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "q7 shot-019000 shows part of a track with several corners and about 6 cones, but I could not drive round to count the whole loop or the turn directions."
+            }
+          },
+          "plays": 7
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

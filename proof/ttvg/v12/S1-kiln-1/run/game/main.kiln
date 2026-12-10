@@ -1,0 +1,116 @@
+world hz=60 gravity=0,0 seed=1
+use ./game.ts
+
+entity cam
+  pos 10 5
+  box 0.1 0.1
+  camera 20 10
+
+entity bg
+  pos 0 0
+  box 20 10
+  sprite color=#1d2b53
+
+entity game
+  game
+
+entity hero
+  pos 3 4.6
+  box 0.8 0.8
+  sprite color=white glyph=@
+
+entity hudd
+  pin top-left 0.3 0.3
+  label Distance
+entity hudc
+  pin top-right -0.3 0.3
+  label Coins
+entity ui1
+  pin center 0 -2
+  label x
+entity ui2
+  pin center 0 -1
+  label x
+entity ui3
+  pin center 0 0
+  label x
+entity ui4
+  pin center 0 1
+  label x
+entity ui5
+  pin center 0 2
+  label x
+entity ui6
+  pin center 0 3
+  label x
+
+entity bar1
+  pos -20 0
+  box 1 1
+  tag bar
+  sprite color=orange
+entity bar2
+  pos -20 0
+  box 1 1
+  tag bar
+  sprite color=orange
+entity bar3
+  pos -20 0
+  box 1 1
+  tag bar
+  sprite color=orange
+entity bar4
+  pos -20 0
+  box 1 1
+  tag bar
+  sprite color=orange
+entity bar5
+  pos -20 0
+  box 1 1
+  tag bar
+  sprite color=orange
+entity bar6
+  pos -20 0
+  box 1 1
+  tag bar
+  sprite color=orange
+entity sw1
+  pos -20 0
+  box 1 2
+  tag sweeper
+  sw 1
+  sprite color=red
+entity sw2
+  pos -20 0
+  box 1 2
+  tag sweeper
+  sw 1
+  sprite color=red
+entity sw3
+  pos -20 0
+  box 1 2
+  tag sweeper
+  sw 1
+  sprite color=red
+entity coin1
+  pos -20 0
+  box 0.5 0.5
+  tag coin
+  sprite color=gold
+entity coin2
+  pos -20 0
+  box 0.5 0.5
+  tag coin
+  sprite color=gold
+entity coin3
+  pos -20 0
+  box 0.5 0.5
+  tag coin
+  sprite color=gold
+entity coin4
+  pos -20 0
+  box 0.5 0.5
+  tag coin
+  sprite color=gold
+
+expect at 1 hero.pos.x == 3
