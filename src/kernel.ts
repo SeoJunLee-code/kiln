@@ -112,7 +112,8 @@ export function boxReady(w: World, index: SolidIndex, k: number, C: Col[], mt: (
   if (khz !== w.hz || kinv !== 1 / w.hz) { khz = w.hz; kinv = 1 / w.hz; }
   for (let r = 0; r < khz; r++) SHARE[r] = tickShare(r, k, khz);
   if (memo && miss > count / 8) memoOff = 64;
-  memo = memoOff ? (memoOff--, false) : true;
+  // (With fewer movers than the table has places, clearing it every tick costs more than it saves.)
+  memo = memoOff ? (memoOff--, false) : count >= 4096;
   miss = 0;
   if (memo) { KEY.fill(0); VAL.fill(0); }
   rest0 = (2 * Math.abs(w.gx)) / w.hz; rest1 = (2 * Math.abs(w.gy)) / w.hz; rest2 = (2 * Math.abs(w.gz)) / w.hz;
@@ -247,8 +248,12 @@ function sweep(index: SolidIndex, a: number, d: number, at0: number, size: numbe
     if (!(f = flat)) return NaN;
     const ax = index.ax, la = ax === 1 ? l1 : l2, ha = ax === 1 ? h1 : h2;
     const x0 = l0 >> 18, y0 = la >> 18;
-    ca = x0 - index.gx; cb = Math.max(x0, (h0 - 1) >> 18) - index.gx; ya = y0 - index.gy; yb = Math.max(y0, (ha - 1) >> 18) - index.gy;
-    if (ca < 0 || cb >= index.gw || ya < 0 || yb >= index.gh) return NaN;
+    ca = x0 - gX; cb = Math.max(x0, (h0 - 1) >> 18) - gX; ya = y0 - gY; yb = Math.max(y0, (ha - 1) >> 18) - gY;
+    if (ca < 0 || cb >= gW || ya < 0 || yb >= gH) {
+      // Off the grid: where nothing is outside it, only the part on it (if any) is looked at.
+      if (!gAll) return NaN;
+      if (ca < 0) ca = 0; if (cb >= gW) cb = gW - 1; if (ya < 0) ya = 0; if (yb >= gH) yb = gH - 1;
+    }
     q = ++index.query;
   }
   for (let e = 0, end = nBig * 8; e < end; e += 8) {
@@ -606,7 +611,9 @@ function region(index: SolidIndex, n: number, round: boolean): number {
   const f = flat, la = gAx === 1 ? l1 : l2, ha = gAx === 1 ? h1 : h2;
   const x0 = l0 >> 18, y0 = la >> 18;
   const ca = x0 - gX, cb = Math.max(x0, (h0 - 1) >> 18) - gX, ya = y0 - gY, yb = Math.max(y0, (ha - 1) >> 18) - gY;
-  if (!f || ca < 0 || cb >= gW || ya < 0 || yb >= gH) {
+  let c0 = ca, c1 = cb, r0 = ya, r1 = yb;
+  if (f && gAll) { if (c0 < 0) c0 = 0; if (c1 >= gW) c1 = gW - 1; if (r0 < 0) r0 = 0; if (r1 >= gH) r1 = gH - 1; }
+  if (!f || c0 < 0 || c1 >= gW || r0 < 0 || r1 >= gH) {
     // Cells off the laid-out grid, or the grid not laid out this tick: the general look.
     const found = look(index, l0, l1, l2, h0, h1, h2);
     for (let i = 0; i < found; i++) if (round || shapes && shaped(index.box[KF[i]][6])) return 2;
@@ -614,7 +621,7 @@ function region(index: SolidIndex, n: number, round: boolean): number {
   }
   const at = gAt, gh = gH, ids = gIds, occ = OCC;
   /*play*/sq++;/*/play*/
-  for (let cx = ca; cx <= cb; cx++) for (let cy = ya; cy <= yb; cy++) {
+  for (let cx = c0; cx <= c1; cx++) for (let cy = r0; cy <= r1; cy++) {
     const c = cx * gh + cy;
     if (!(occ[c >> 5] & (1 << (c & 31)))) continue;
     const stop = at[c + 1] * 8;
@@ -631,6 +638,7 @@ function region(index: SolidIndex, n: number, round: boolean): number {
 // which of its cells hold anything, a bit each (10^5 cells in 12.5 kB, near at hand where the lists are not), kept
 // for the lay-out it was made from.
 let gX = 0, gY = 0, gW = 0, gH = 0, gAx = 1, gAt = new Int32Array(0), gIds: number[] = [];
+let gAll = false;
 let OCC = new Int32Array(0), occAt: Int32Array | undefined, occIndex: SolidIndex | undefined, occGen = -1;
 function occupied(index: SolidIndex): void {
   const at = index.flatAt!;
@@ -638,6 +646,10 @@ function occupied(index: SolidIndex): void {
   const cells = index.gw * index.gh, words = (cells + 31) >> 5;
   if (OCC.length < words) OCC = new Int32Array(words); else OCC.fill(0, 0, words);
   for (let c = 0; c < cells; c++) if (at[c + 1] > at[c]) OCC[c >> 5] |= 1 << (c & 31);
+  // Whether every list of the index's cells is in the grid: then a cell outside it holds nothing.
+  let held = 0;
+  index.cells.forEach((list) => { held += list.length; });
+  gAll = held === at[cells];
   occIndex = index; occAt = at; occGen = index.flatGen;
 }
 
