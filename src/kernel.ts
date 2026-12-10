@@ -449,12 +449,13 @@ export function boxMoves(w: World, from: number, ids: number[], rows: Int32Array
     /*play*/if (sliding && until[n] > tick) { checkSlider(w, n, ids[n], index); continue; }
     if (stable && -until[n] > tick) { checkFlyer(w, n, ids[n], index); continue; }/*/play*/
     if (shapes && R7[n] >= 0) return n;
-    const g = region(index, n, shapes && !!rt && rt.at(ids[n]) >= 0);
+    // (Without outlines, `region` pays only for one that may become a flyer; with no solid at all, nothing is in reach.)
+    const g = shapes ? region(index, n, !!rt && rt.at(ids[n]) >= 0) : !nBig && !cellsToo ? 0 : R5[n] < 0 && R6[n] < 0 ? region(index, n, false) : 1;
     if (g === 2) return n;
     const ride = full(w, n, ids[n], index, g === 0);
     until[n] = 0;
     if (ride >= 0) rested(w, n, ids[n], index, ride);
-    else if (g === 0) flight(w, n, ids[n], index);
+    else if (g === 0 && R5[n] < 0 && R6[n] < 0) flight(w, n, ids[n], index);
   }
   return ids.length;
 }
