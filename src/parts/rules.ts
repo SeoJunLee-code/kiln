@@ -326,10 +326,11 @@ export function compileRules(lines: GameLine[], hz = 60, parts: RuleParts = {}):
     }
     if ((m = /^every\s+(.+?)(?:\s+(?:while|if)\s+(.+?))?\s*:\s*(.+)$/.exec(s))) {
       // every PERIOD seconds (an expression) while CONDITION: time counts only while it holds;
-      // half a tick of slack, so 1/30 s at 60 Hz is every second tick and not every third
+      // half a tick of slack, so 1/30 s at 60 Hz is every second tick and not every third.
+      // A pause keeps the count (a run paused and resumed goes on as if never paused).
       const cx = c(line), n = ++everies, per = expr(m[1], cx).code, w2 = m[2] ? cnd(`if ${m[2]}`, cx) : 'true', dt = Math.round(ONE / hz);
       vars.add(`acc${n}`);
-      pre.push(`if (V.mode === PLAY && ${w2}) { V.acc${n} += ${dt}; if (V.acc${n} + ${dt >> 1} >= ${per}) { V.acc${n} = Math.max(0, V.acc${n} - (${per})); ${actions(m[3], cx)} } } else V.acc${n} = 0;`);
+      pre.push(`if (V.mode === PLAY && ${w2}) { V.acc${n} += ${dt}; if (V.acc${n} + ${dt >> 1} >= ${per}) { V.acc${n} = Math.max(0, V.acc${n} - (${per})); ${actions(m[3], cx)} } } else if (V.mode !== PAUSED) V.acc${n} = 0;`);
       continue;
     }
     if ((m = /^button\s+(\w+)\s+(.+?)\s*:\s*([^"]+)$/.exec(s))) {

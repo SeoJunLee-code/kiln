@@ -48,6 +48,17 @@ test('a sketch with a title, a start and a pause key gets the engine\'s own chec
   assert.deepEqual(sk.checks.filter((c) => c.name.startsWith('auto-')).map((c) => c.name), ['auto-title', 'auto-start', 'auto-pause']);
 });
 
+test('rules: a pause keeps an every timer where it was (sealed S3, row 10: a pickup never came after a pause)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    // 50 ticks played, 100 paused, 14 more: 64 ticks of play, so a 1 s timer has fired once
+    const sk = 'world hz=60\nentity hero: pos 1 1; box 1 1; sprite color=#fff\ngame\n  var n\n  start enter\n  pause p\n  every 1: n += 1\n  title "T" "Enter"\n'
+      + 'check paused: 1 enter; 51 p; 151 p; at 165 game.vars.n == 1\n';
+    const r = await find(sk, { file: join(dir, 'p.sketch'), out: dir });
+    assert.ok(r.ok, r.text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('levels: the same arguments give the same text; a maze has its hero and exit', () => {
   const m = makeLevel('maze', { w: '15', h: '11', seed: '4', coins: '2' });
   assert.equal(m, makeLevel('maze', { w: '15', h: '11', seed: '4', coins: '2' }));
