@@ -1231,8 +1231,9 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   V[0] = VX; V[1] = VY; V[2] = VZ;
   /*crowd*/rideFor(w, ids.length);
   // Plain boxes among solids that stand still go through the kernel (src/kernel.ts); what it hands back goes on here.
-  // (`probe.kernel` false: every mover the general way, for tests that hold the two alike.)
-  const fast = !w.physics && !maps.length && !DRIFTS.length && !slid /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN, shaped);/*/crowd*/
+  // (`probe.kernel` false: every mover the general way, for tests that hold the two alike; true: the kernel however few
+  // there are. With fewer than 2048 movers its setup for the tick costs more than it saves.)
+  const fast = !w.physics && !maps.length && !DRIFTS.length && !slid && (ids.length >= 2048/*play*/ || probe.kernel === true/*/play*/) /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN, shaped);/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     /*crowd*/if (fast && (n = boxMoves(w, n, ids, rows, C, index)) === ids.length) break;/*/crowd*/
     const id = ids[n];

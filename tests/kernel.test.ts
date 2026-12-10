@@ -45,8 +45,8 @@ ${Array.from({ length: 40 }, (_, i) => `entity b${i}\n  pos ${(i * 0.9 + 0.3).to
 test('kernel: sliders end alike with the general way, and the cache check holds them to it', () => {
   assert.equal(apart(() => parseScene(SLIDE).world, 400, 1), -1);
   const w = parseScene(SLIDE).world;
-  probe.check = true;
-  try { for (let t = 0; t < 400; t++) step(w); } finally { probe.check = false; }
+  probe.check = true; probe.kernel = true;
+  try { for (let t = 0; t < 400; t++) step(w); } finally { probe.check = false; probe.kernel = undefined; }
 });
 
 test('kernel: a slider moved from outside a step is caught by the cache check, or let go when it was moved through its view', () => {
@@ -65,10 +65,13 @@ test('kernel: a slider moved from outside a step is caught by the cache check, o
   assert.equal(hash(a), hash(b));
   // Into the column, past the count (an engine loop that forgot to): the cache check names it.
   const w = parseScene(SLIDE).world;
-  for (let t = 0; t < 200; t++) step(w);
-  lift(w, false);
-  probe.check = true;
-  try { assert.throws(() => { for (let t = 0; t < 5; t++) step(w); }, /cache check failed at tick \d+: slider b3/); } finally { probe.check = false; }
+  probe.kernel = true;
+  try {
+    for (let t = 0; t < 200; t++) step(w);
+    lift(w, false);
+    probe.check = true;
+    assert.throws(() => { for (let t = 0; t < 5; t++) step(w); }, /cache check failed at tick \d+: slider b3/);
+  } finally { probe.check = false; probe.kernel = undefined; }
 });
 
 // Bodies falling through empty space far above a floor: flyers, each with a run of ticks it is sure to meet nothing in.
@@ -83,10 +86,11 @@ ${Array.from({ length: 20 }, (_, i) => `entity f${i}\n  pos ${i * 4 + 1} ${i % 3
 test('kernel: flyers end alike with the general way, and one put in the way of a floor behind the counts is caught', () => {
   assert.equal(apart(() => parseScene(FLY).world, 400, 1), -1);
   const w = parseScene(FLY).world;
+  probe.kernel = true;
   for (let t = 0; t < 20; t++) step(w);
   // Into the column, past the count: just above the floor, where the general way lands it and the flyer would go on.
   const id = w.ids.get('f3')!, t = w.comps.get('pos')!;
   (t.col(1) as Int32Array)[t.at(id)] = 400 * 65536 - 32768 - 100;
   probe.check = true;
-  try { assert.throws(() => { for (let k = 0; k < 5; k++) step(w); }, /cache check failed at tick \d+: flyer f3/); } finally { probe.check = false; }
+  try { assert.throws(() => { for (let k = 0; k < 5; k++) step(w); }, /cache check failed at tick \d+: flyer f3/); } finally { probe.check = false; probe.kernel = undefined; }
 });
