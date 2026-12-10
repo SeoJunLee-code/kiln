@@ -104,6 +104,12 @@ export class Table {
    * world costs nothing until it changes, and then only the tables it changes (a search keeps many).
    */
   lent = false;
+  /**
+   * Counts the values written through `put` (a view's setter, `set`, `write`): the engine's own loops write the
+   * columns without it. Whoever keeps something worked out from the values (src/kernel.ts) sees by it that a script
+   * or a tool changed one.
+   */
+  writes = 0;
   /** While lent: which columns are still another table's too (bit k: column k), and whether `ids` and `row` are. */
   shared = 0;
   sharedIds = false;
@@ -160,6 +166,7 @@ export class Table {
 
   /** Writes a value; a number column that is given anything but a number becomes a plain array. */
   put(k: number, r: number, v: unknown): void {
+    this.writes++;
     if (this.lent) { if (k > 30) this.own(); else this.ownCol(k); }
     let c = this.cols[k] ?? this.col(k);
     if (c instanceof Int32Array) {
