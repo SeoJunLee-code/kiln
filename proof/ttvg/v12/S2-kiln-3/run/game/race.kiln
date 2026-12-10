@@ -1,0 +1,193 @@
+# Lap race: one script (race.ts) drives both cars, the cones, laps and the screen.
+world hz=60 gravity=0,0,0
+use ./race.ts
+
+entity sky
+  sky #87ceeb light=1 fog=400
+
+entity game
+  game
+
+prefab cone
+  box 0.8 1 0.8
+  cone
+  rot 0 axis=x
+  sprite color=orange
+
+entity car
+  pos 16.2 -0.9 5.4
+  box 1.6 0.8 3.2
+  racer
+  eye 0 -5 -10 fov=60
+  rot 0 axis=y
+  sprite color=crimson
+
+entity rival
+  pos 16.2 -0.9 11.4
+  box 1.6 0.8 3.2
+  racer ai=1
+  rot 0 axis=y
+  sprite color=royalblue
+
+# ground (rough), pit under the gap, road
+entity groundleft
+  pos 0 0 0
+  box 52 0.5 70
+  sprite color=olivedrab
+entity groundright
+  pos 60 0 0
+  box 30 0.5 70
+  sprite color=olivedrab
+entity pit
+  pos 0 4 0
+  box 90 0.5 70
+  sprite color=#222
+
+entity road1a
+  pos 6 -0.1 6
+  box 40 0.3 8
+  sprite color=dimgray
+entity road1b
+  pos 60 -0.1 6
+  box 24 0.3 8
+  sprite color=dimgray
+entity road2
+  pos 76 -0.1 6
+  box 8 0.3 58
+  sprite color=dimgray
+entity road3
+  pos 46 -0.1 56
+  box 38 0.3 8
+  sprite color=dimgray
+entity road4
+  pos 46 -0.1 28
+  box 8 0.3 36
+  sprite color=dimgray
+entity road5
+  pos 6 -0.1 28
+  box 48 0.3 8
+  sprite color=dimgray
+entity road6
+  pos 6 -0.1 6
+  box 8 0.3 30
+  sprite color=dimgray
+entity startline
+  pos 21.8 -0.15 6
+  box 0.4 0.3 8
+  sprite color=white
+
+# ramp up to x=52, then the gap x 52..60
+entity ramp
+  pos 45.94 -0.7 3.5
+  box 6.12 0.2 13
+  rot -11.3 axis=z
+  sprite color=gold
+
+# walls
+entity wall1
+  pos 2.5 -1.5 2.5
+  box 85 1.5 1
+  sprite color=sienna
+entity wall2
+  pos 86.5 -1.5 2.5
+  box 1 1.5 65
+  sprite color=sienna
+entity wall3
+  pos 42.5 -1.5 66.5
+  box 45 1.5 1
+  sprite color=sienna
+entity wall4
+  pos 42.5 -1.5 38.5
+  box 1 1.5 29
+  sprite color=sienna
+entity wall5
+  pos 2.5 -1.5 38.5
+  box 41 1.5 1
+  sprite color=sienna
+entity wall6
+  pos 2.5 -1.5 2.5
+  box 1 1.5 37
+  sprite color=sienna
+entity island1
+  pos 16.5 -1.5 16.5
+  box 57 1.5 9
+  sprite color=sienna
+entity island2
+  pos 56.5 -1.5 25.5
+  box 17 1.5 28
+  sprite color=sienna
+
+# cones
+entity cone1
+  like cone
+  pos 31.6 -1 7.6
+entity cone2
+  like cone
+  pos 35.6 -1 12.4
+entity cone3
+  like cone
+  pos 66.6 -1 7.6
+entity cone4
+  like cone
+  pos 77.6 -1 29.6
+entity cone5
+  like cone
+  pos 81.6 -1 42.4
+entity cone6
+  like cone
+  pos 64.6 -1 59.6
+entity cone7
+  like cone
+  pos 48.6 -1 45.6
+entity cone8
+  like cone
+  pos 29.6 -1 29.6
+entity cone9
+  like cone
+  pos 22.6 -1 34.4
+entity cone10
+  like cone
+  pos 9.6 -1 20.4
+
+expect at 100 car.pos.x < 17
+expect at 100 rival.pos.x < 17
+expect at 1000 rival.racer.lap >= 1
+expect at 260 car.racer.sp > 10
+
+# screen
+entity hlap
+  pin top-left 0.3 0.3
+  label Lap_1/3
+entity htime
+  pin top 0 0.3
+  label 0.0
+entity hplace
+  pin top-right -0.3 0.3
+  label 1st
+entity hspeed
+  pin bottom-right -0.3 -0.3
+  label 0
+entity hmsg
+  pin center 0 -2
+  label 3
+entity p1
+  pin center 0 -2.4
+  label _
+entity p2
+  pin center 0 -1.4
+  label _
+entity p3
+  pin center 0 -0.4
+  label _
+entity p4
+  pin center 0 0.6
+  label _
+entity p5
+  pin center 0 1.6
+  label _
+entity p6
+  pin center 0 2.6
+  label _
+entity back
+  pin bottom 0 -1
+  label _

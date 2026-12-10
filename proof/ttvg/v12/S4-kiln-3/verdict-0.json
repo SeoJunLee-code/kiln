@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000500.png: empty 40x30 board with grid lines, ten buttons (Play, Step, Clear, Random, Slower, Faster, Undo, Glider, Blinker, Block), Generation 0, Alive 0, Speed 5/s; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 2 shot-000500/000900.png show Cell 0,0 at the top-left cell and Cell 39,29 at the bottom-right cell; shot-001300.png shows Play lit lighter blue under the pointer and Cell -."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-001700.png: cell 5,5 green, Alive 1; shot-002100.png: dead again, Alive 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 2 shot-002900.png: ten cells in row 8 alive, Alive 10; shot-003900.png after dragging back from a live cell: all dead, Alive 0."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-004400.png: Blinker orange; shot-004800.png: three cells across starting at clicked cell 10,15, mark gone, Alive 3; shot-005200.png: second click added only cell 20,20 (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-005600.png: blinker upright, Generation 1; shot-006000.png: flat again, Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-000700.png: 2x2 block, Alive 4; shot-001100/002500.png after Play: Generation stays 1, Play label back, Stable shown."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 shot-006700.png: glider near bottom-right at Speed 30/s; shot-007300.png shows it split across the corners while wrapping; shots 007750-009000 show it coming in from top-left and moving diagonally, Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 007300-008200 show the button reading Pause while running; Step clicked at 8000ms added no extra jump (gen 26 at 7750, 35 at 8050, 39 at 8200, a steady 30/s); after clicking Pause, shot-009000 and 009500 both show Generation 57 and the label Play."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 4: three Slower clicks give 1/s (shot-001300), extra Faster click stays at 30/s (shot-012100). Measured rates: 1/s gen 0 to 3 over about 3s; 2/s 3 to 7 over 2s; 5/s 9 to 19 over 2s; 10/s 22 to 42 over 2s; 30/s 53 to 113 over 2s."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 shot-000500.png Random gives Alive 440; play 5 (fresh start) shot-000500.png after R shows Alive 440 and the same picture."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 3: shot-003400 three flipped cells, shot-003700 cleared, then Undo shots 004100 (three back), 004500 (2), 004900 (1), 005300 (0)."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 2 shot-006300 Glider marked orange; after Escape shot-006500 mark gone; shot-006800 click flipped only cell 30,5 (Alive 3 to 4), no glider."
+    },
+    "14": {
+      "v": "pass",
+      "why": "Play 5 with keys: N twice turns blinker upright and back to Generation 2 (shots 001450/001750); C then Space on a block gives Stable (003200); C, then Z four times restores three cells and removes them one by one (004100-005350); Minus three times gives 1/s (005950), Plus five times gives 30/s (006900); R gives Random; Space runs and pauses (007500-008300)."
+    }
+  },
+  "plays": 5
+}

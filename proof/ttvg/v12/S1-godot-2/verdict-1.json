@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-002900.png: 'Thrust Runner', 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play (play 1 shot-000000 was a blank loading frame)."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 2 shots 017000 and 014000 (run 1): player rests on floor, obstacles move left between shots, Distance counts 24→138 m, Coins: 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play j5 shots 004100-004450: after pressing Space player rose 7 px then 22 px then 29 px per 100 ms; play j3 shot-004200 shows it resting at ceiling, and j5 shows it falling after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Ceiling bars (play 1 shot-002500), floating bars (play 1 shot-006500), floor bars (play j8 shot-016000), red obstacle moving between y59 and y470 (play 2 shots), coins in all."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play j8 shot-016000 shows coin above floor bar with Coins: 0; play j9 shot-016400 after hopping through it shows that coin gone and Coins: 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-009000.png: player hit a ceiling bar, scrolling stopped, panel 'Run over', Distance 184 m, Coins 0, Best 184 m, 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 shot-033000 shows the new run restarted (78 m, Coins 0) and shot-036000 shows it ended at 87 m with Best: 138 m and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shots 014000 and 029000: two no-input runs both ended at 138 m against the same red moving obstacle, identical frames."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play j4 shots 005500 and 009900 both show 'Paused' with Distance 51 m and identical scene; shot-011000 after unpausing shows 78 m with scene continued."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play j9 shot-018000 shows maroon background at 502 m (navy before); play j12 shot-027300 shows green background at 1025 m; speed rose from ~26 m/s at start to ~58 m/s near 950 m. Reached on the 9th run attempt."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 2 shot-014000: player on floor touched the red moving obstacle; scrolling stopped and panel shows Run over, 138 m, Coins 0, Best 138 m, New best."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across 14 runs (plays 1-2 and j3-j12) every obstacle seen up to 1025 m left a gap far larger than the player; run in play j12 got past 1000 m."
+    }
+  },
+  "plays": 13
+}

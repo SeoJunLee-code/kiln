@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-001800.png: the board is cut off after row 25, only 7 buttons are visible and most have no label, and 'Generation' shows no number. Alive 0, Speed 5/s and no errors are correct."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 2 shot-000900.png: Cell follows the pointer, but the bottom-right corner of the view reads 39,25 because rows 26-29 are off-screen, so 39,29 can't be reached. Buttons do lighten slightly under the pointer (shot-001400.png)."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-002400.png: one click turned a cell alive with Alive 1. Play 5 shot-002000.png: pressing on live cells turned them dead and Alive returned to 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 5 shot-001000.png: a smooth drag made ten cells alive (Alive 10). shot-002000.png: dragging back from a live cell turned them all dead (Alive 0)."
+    },
+    "5": {
+      "v": "fail",
+      "why": "No Blinker button is visible in any picture (play 1 shot-001800.png). It is off-screen, so it can't be clicked."
+    },
+    "6": {
+      "v": "fail",
+      "why": "Play 3 shot-001200.png and shot-001800.png: Step turned the line upright and back. But 'Generation' never shows a number, so 'Generation 2' could not be seen."
+    },
+    "7": {
+      "v": "fail",
+      "why": "No Block button is visible or clickable. 'Stable' did appear in play 2 shot-003400.png after a lone cell died."
+    },
+    "8": {
+      "v": "fail",
+      "why": "Speed 30 can't be reached because Faster is off-screen and the plus key can't be sent. At speed 5, play 4 shots 3500 to 10400 show the glider move diagonally, leave on the right and return on the left with Alive 5 throughout."
+    },
+    "9": {
+      "v": "fail",
+      "why": "The play button has no visible label, so 'Pause' can't be read. Clicking it did stop the running (play 5 shots 5000 and 6000), but whether Step does nothing while running couldn't be seen with no generation number."
+    },
+    "10": {
+      "v": "fail",
+      "why": "Play 3 shots 3600 to 4800: Slower went 5, 2, 1 and stayed at 1. Faster is not on screen and the plus key can't be sent, so 10 and 30 were never reached."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Random right after start gave Alive 368 with the same picture in play 2 shot-005400.png and play 3 shot-002400.png, after separate starts."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4 shots 14600 to 17800: after Clear, the first Undo brought back the three-cell line, then the next Undos removed the flips one at a time (Alive 3, 2, 1)."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 4 shot-002600.png: after selecting Glider, pressing Escape and clicking the board, only one cell flipped (Alive 4) and no glider appeared."
+    },
+    "14": {
+      "v": "fail",
+      "why": "Play 4: Space, N, C, Z and R behaved correctly (shots 14000 to 17800). The minus and plus keys can't be sent, check 7 needs the unreachable Block button, and Generation 2 is never visible."
+    }
+  },
+  "plays": 5
+}

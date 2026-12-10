@@ -1,0 +1,97 @@
+{
+  "spec": "S4",
+  "engine": "kiln",
+  "rep": 1,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 94,
+        "usd": 0.27056209999999997,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S4-kiln-1/build-0.jsonl",
+        "turns": 15,
+        "failures": 1,
+        "modelSeconds": 91,
+        "toolSeconds": 3,
+        "secondsBy": {
+          "kiln look": 2,
+          "kiln apply": 1
+        }
+      },
+      "judge": {
+        "seconds": 254,
+        "usd": 1.0644072000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S4-kiln-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 1 shot-001500.png: empty board of 40x30 cells with lines (Cell 39,29 at bottom right in play 2), ten buttons, Generation 0, Alive 0, Speed 5; no errors or warnings printed."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 2 shot-000700/001100: Cell 0,0 at top left and Cell 39,29 at bottom right; shot-001500: Play button turns light blue under the pointer and the panel shows Cell -."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 2 shot-001900: cell 10,5 green, Alive 1; shot-002300: dead again, Alive 0."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Play 3 shot-001200: dragging across row 10 from column 5 to 14 made ten cells alive (Alive 10); shot-002100: dragging back from a live cell made all dead (Alive 0). A coarse drag in play 2 painted only the cells the pointer landed on."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 2 shot-004500: Blinker marked orange; shot-004900: three cells in a row starting at clicked cell 10,15, mark gone, Alive 3; shot-005300: the second click flipped only cell 20,20 (Alive 4)."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 2 shot-005700: the blinker is upright at Generation 1; shot-006100: flat again at Generation 2 (the lone cell died)."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 3 shot-002900: Block of four cells; shot-003800 after Play: Generation 1, button back to Play, Stable shown."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 3 shot-005000: glider near the bottom-right at Speed 30; shot-005550: it wraps across the corners; shot-006050 to 007300: it keeps moving down-right from the top-left, Alive 5 in every shot."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 3 shot-005550 onward: button reads Pause while running; shot-010300 vs 010500 at speed 1: Step click left Generation 82 unchanged; shot-011000 and 012500: after Pause, Generation stays at 82 and the button reads Play."
+            },
+            "10": {
+              "v": "pass",
+              "why": "Play 4: Slower gave 2 then 1, and an extra Slower stayed at 1 (shot-005400); Faster gave 2, 5, 10, 30, and an extra Faster stayed at 30. Generation rose by about 2, 4, 11, 21 and 60 over roughly 2 s at each speed (shots 5600 to 16600)."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 4 shot-000700: Random gives Alive 393; play 5 (a fresh start) shot-000700: R gives Alive 393 and the same picture."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Play 4 shot-001700: three flips; shot-002100: Clear; Undo shots 2500/2900/3300/3700 show Alive 3, 2, 1, 0, removing the flips one by one; a fifth Undo brought back the Random board."
+            },
+            "13": {
+              "v": "pass",
+              "why": "Play 2 shot-006500: Glider marked; after Escape, shot-007100: the board click flipped one cell only (Alive 4, no glider) and the mark was gone."
+            },
+            "14": {
+              "v": "pass",
+              "why": "Play 5: N twice turned the blinker upright and back to Generation 2 (shots 1600/1800); C plus Block plus Space gave Stable (3400); C then four Z undid in order (4500 to 5300); minus went to 1, plus to 30; Space started and paused the glider; R gave the same 393 board."
+            }
+          },
+          "plays": 5
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": true,
+  "ttvg": 348
+}

@@ -1,0 +1,12 @@
+{"end": 20000, "shots": [4900,5500,7500,9900,10500,11000,11500,12000,12500,13000,13500,14000,15000,16000,17000,18000,19000],
+"events": [{"t":3000,"press":"Enter","ms":100},
+{"t":5000,"press":"P","ms":80},{"t":10000,"press":"P","ms":80},
+{"t":10300,"down":"Space"},{"t":10700,"up":"Space"},
+{"t":10900,"press":"Space","ms":60},{"t":11150,"press":"Space","ms":60},{"t":11400,"press":"Space","ms":60},{"t":11650,"press":"Space","ms":60},
+{"t":11900,"press":"Space","ms":60},{"t":12150,"press":"Space","ms":60},{"t":12400,"press":"Space","ms":60},{"t":12650,"press":"Space","ms":60},
+{"t":12900,"press":"Space","ms":60},{"t":13150,"press":"Space","ms":60},{"t":13400,"press":"Space","ms":60},{"t":13650,"press":"Space","ms":60},
+{"t":13900,"press":"Space","ms":60},{"t":14150,"press":"Space","ms":60},{"t":14400,"press":"Space","ms":60},{"t":14650,"press":"Space","ms":60},
+{"t":14900,"press":"Space","ms":60},{"t":15150,"press":"Space","ms":60},{"t":15400,"press":"Space","ms":60},{"t":15650,"press":"Space","ms":60},
+{"t":15900,"press":"Space","ms":60},{"t":16150,"press":"Space","ms":60},{"t":16400,"press":"Space","ms":60},{"t":16650,"press":"Space","ms":60},
+{"t":16900,"press":"Space","ms":60},{"t":17150,"press":"Space","ms":60},{"t":17400,"press":"Space","ms":60},{"t":17650,"press":"Space","ms":60},
+{"t":17900,"press":"Space","ms":60},{"t":18150,"press":"Space","ms":60},{"t":18400,"press":"Space","ms":60},{"t":18650,"press":"Space","ms":60}]}

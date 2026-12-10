@@ -1,0 +1,4 @@
+{"end": 62000, "shots": [14000, 15000, 16500, 19500, 34500, 35500, 37000, 40000, 55000, 56000, 57500, 61500],
+ "events": [{"t": 500, "press": "Enter", "ms": 100}, {"t": 5500, "down": "Space"}, {"t": 6150, "up": "Space"}, {"t": 7850, "down": "Space"}, {"t": 8450, "up": "Space"}, {"t": 12500, "down": "Space"}, {"t": 20500, "up": "Space"},
+ {"t": 21000, "press": "Enter", "ms": 100}, {"t": 26000, "down": "Space"}, {"t": 26650, "up": "Space"}, {"t": 28350, "down": "Space"}, {"t": 28950, "up": "Space"}, {"t": 33300, "down": "Space"}, {"t": 41000, "up": "Space"},
+ {"t": 41500, "press": "Enter", "ms": 100}, {"t": 46500, "down": "Space"}, {"t": 47150, "up": "Space"}, {"t": 48850, "down": "Space"}, {"t": 49450, "up": "Space"}, {"t": 53600, "down": "Space"}, {"t": 61900, "up": "Space"}]}

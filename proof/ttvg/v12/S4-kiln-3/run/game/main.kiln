@@ -1,0 +1,107 @@
+world hz=60 gravity=0,0 seed=7
+use ./life.ts
+
+entity bg
+  pos -0.1 -0.1
+  box 40.2 30.2
+  sprite color=#4a5060
+
+entity game
+  pos 0 0
+  life
+
+entity cam
+  pos 28 15
+  camera 58 31
+
+entity play
+  pos 41.5 1
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Play
+  button play key=space
+
+entity step
+  pos 48.5 1
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Step
+  button step key=n
+
+entity clear
+  pos 41.5 3.2
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Clear
+  button clear key=c
+
+entity random
+  pos 48.5 3.2
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Random
+  button random key=r
+
+entity slower
+  pos 41.5 5.4
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Slower
+  button slower key=minus
+
+entity faster
+  pos 48.5 5.4
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Faster
+  button faster key=plus
+
+entity undo
+  pos 41.5 7.6
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Undo
+  button undo key=z
+
+entity glider
+  pos 41.5 10.4
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Glider
+  button glider
+
+entity blinker
+  pos 48.5 10.4
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Blinker
+  button blinker
+
+entity block
+  pos 41.5 12.6
+  box 6.5 1.6
+  sprite color=#3a5a8c
+  label Block
+  button block
+
+entity genl
+  pos 41.5 16
+  label Generation_0
+
+entity alivel
+  pos 41.5 18
+  label Alive_0
+
+entity speedl
+  pos 41.5 20
+  label Speed_5/s
+
+entity celll
+  pos 41.5 22
+  label Cell_-
+
+entity stablel
+  pos 41.5 24
+  label _
+
+expect at 5 game.life.gen == 0

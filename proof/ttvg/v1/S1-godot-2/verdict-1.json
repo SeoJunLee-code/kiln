@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000800.png: 'Thrust Runner', 'Best: 0 m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 1500-12000: bars and coins move right to left, player falls and sits on the floor unharmed, distance 5→120 m, 'Coins: 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 2500/2900/3300 (Space held): player rises 114 px then 168 px per 400 ms, so it speeds up; play 3 shot-017500.png shows it resting at the ceiling with the run still going; after release it falls (play 2 shot-003900)."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 1 and play 5 shots show bars from the ceiling, from the floor and floating mid-air, plus coins; play 5 shots 13400/14500/15250 show a red obstacle at different heights (bottom near the floor, middle, top) as it comes in."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4b/5: shot-005300 Coins 0 with three coins ahead, play 5 shot-005420 Coins 1 with the first coin gone, play 4b shot-005500 Coins 2 with two gone."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-013900.png: player against a floor bar, scrolling stopped, panel 'Run over', 'Distance: 152 m', 'Coins: 0', 'Best: 152 m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 shot-021300 shows a new run at 3 m, 0 coins after Enter; play 3 shot-019500.png: second run hit a ceiling bar at 44 m, panel 'Best: 152 m' with no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shots 20500 and 34500: two hands-off runs both ended at 152 m on the same floor bar with an identical scene (plays 1 and 4b match too)."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 2 shots 7100 and 12000: 'Paused', distance 61 m and the whole scene unchanged for about 5 s; shot 13000 after a second P shows 73 m with things moved on."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 9m shot-038000 at 546 m: background changed navy→maroon; play 12 shot-064000 at 1053 m: green. Coins move 428 px/s at about 1040 m against about 250 px/s at the start (distance about 22 against 12 m/s). 500 m was first reached on the 6th scripted attempt."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 10 shot-048000.png: player hit by the red moving obstacle, scrolling stopped, 'Run over', 'Distance: 729 m', 'Coins: 2', 'Best: 729 m', 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "In about 15 runs across 14 plays (e.g. play 6 shot-022000, play 9m shot-041000), every bar or moving obstacle left a gap far bigger than the 24 px player; I never saw a wall without a gap."
+    }
+  },
+  "plays": 14
+}

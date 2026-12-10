@@ -1,0 +1,10 @@
+3 cell100 tap
+5 b_glider tap
+8 cell500 tap
+12 b_step tap
+15 b_step tap
+20 b_undo tap
+25 b_block tap
+28 b_esc tap
+30 cell700 tap
+40 b_slower tap

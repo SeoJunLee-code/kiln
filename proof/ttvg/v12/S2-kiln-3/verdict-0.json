@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Started the ordinary way, the play box printed the error 'which scene starts the game? give --scene NAME.kiln' and nothing ran. Only with --scene title.kiln did shot-000500.png of play 1 show 'Lap Race' and 'Press Enter'."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 002600, 003600 and 004600 show 3, 2, 1 drawn in 3D over the blue car with the red car behind, and neither car moved. Shot 005300 shows 'Go'."
+    },
+    "3": {
+      "v": "fail",
+      "why": "Up was held from before Go (play 1) and pressed fresh after Go (play 2), and the HUD stayed at 0 km/h with the car not moving through shot 011000 of play 2. The HUD did show Lap 1/3, a running time, a place and a speed."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 4: 21 km/h at shot 007500, key released at 9 s, and the car stood at 0 km/h by shot 012000."
+    },
+    "5": {
+      "v": "fail",
+      "why": "Play 4: Right at rest did nothing (shots 012000 and 015000 match), but Left from rest moved the car to 21 km/h (shot 007500). Up never moved it at the start, and the camera often sat beside the car or outside the walls (play 3 shot 013800, play 4 shot 034000)."
+    },
+    "6": {
+      "v": "fail",
+      "why": "Down held from rest showed 0 km/h with the car not moving: play 3 shot 009800 and play 4 shot 028000."
+    },
+    "7": {
+      "v": "unsure",
+      "why": "Couldn't drive under control, so I never saw a clear hit on a wall at speed and a drive away from it."
+    },
+    "8": {
+      "v": "unsure",
+      "why": "Never got a steady top speed on the road to compare with the grass."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "Cones appear in play 4 shots 022000 and 024000, but I never saw one clearly knocked away and then checked a lap later."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Couldn't drive to the ramp (the yellow strip in the play 1 shots) at speed."
+    },
+    "11": {
+      "v": "unsure",
+      "why": "Couldn't drive to the ramp at all."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "The camera follows only the player; the blue car is seen far off in a few shots but never followed for a lap."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "Never saw the two cars clearly push against each other."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Couldn't turn round and cross the line under control."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "In 4 attempts, Up didn't move the car from the start and the HUD never left Lap 1/3. That is fewer than the ten tries the rules ask for."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "No race came near finishing in 4 attempts, so I never saw 'Finished'."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Play 3 shot 013800 shows corners in both directions and several cones, but I couldn't count six cones or see the whole loop."
+    }
+  },
+  "plays": 6
+}

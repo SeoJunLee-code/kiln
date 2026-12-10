@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 (o5) shot-000000.png: 'Lap Race' title and 'Press Enter'; started with --scene main.kiln and the play box printed no errors or warnings (without --scene the harness asked which scene starts the game)."
+    },
+    "2": {
+      "v": "pass",
+      "why": "o5 shots 001500/002600/004300: '3', '2', 'Go' drawn in the 3D scene behind the blue car while Up was held from 1300 ms; Speed 0 and both cars unmoved until Go (shot-005300 shows Speed 34 after Go)."
+    },
+    "3": {
+      "v": "pass",
+      "why": "o5 shot-006500 Speed 121, shot-008000 Speed 160 (o17 also stays at 160) with the camera behind the car down the track; HUD shows 'Lap 1/3', a running 'Time 3.0', '1st'/'2nd' and Speed."
+    },
+    "4": {
+      "v": "pass",
+      "why": "o10 (play 6): Up held for 0.9 s then released; shot-006000 Speed 67, shot-007500 Speed 0 and it stays 0 (shots 009000, 011000)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "o7 shot-006400: Left held at rest, Speed 0, view unchanged. o15 shot-006200: after Left while moving, car and camera turned left; shot-007700: after Right, turned right across the ramp."
+    },
+    "6": {
+      "v": "pass",
+      "why": "o16 shot-006500: Down held from rest, Speed 26, the car has backed over the start line and the camera is behind the rear wall; o8 shot-013500 also reverses away from a wall."
+    },
+    "7": {
+      "v": "pass",
+      "why": "o5 shot-010000 / o9 shot-010000: after hitting the wall at speed the car is stopped and turned, still on the track side; o8 shot-015500: after reversing it drives on at Speed 122. It does stop dead against corners while Up is held."
+    },
+    "8": {
+      "v": "unsure",
+      "why": "o15 shots 006200/006800 show the car on grass at Speed 56 then 62 with Up held, and o18 shot-007000 shows 70 on grass, against 160 on the road; this fits a half-speed limit, but the speed may still have been rising."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "Cones get pushed and tilted (o9 shot-007000 a cone knocked onto the ramp; o15 shot-006200 a tilted cone) and stay put a few seconds later (o11 shot-013000), but I never completed a lap to check they stay where they stopped."
+    },
+    "10": {
+      "v": "pass",
+      "why": "o9 (play 4) shot-007000: car in the air over the gap with sky below at Speed 160; shot-007400: landed on the road past the gap with its shadow under it."
+    },
+    "11": {
+      "v": "pass",
+      "why": "o11 (play 7) shot-010800 crawling onto the ramp at Speed 5, shot-011400 falling with only sky in view, shot-012300 (about a second later) standing before the ramp at Speed 0."
+    },
+    "12": {
+      "v": "pass",
+      "why": "o16 (play 12): player parked at the start; shot-027000 (race 22.0 s) the red car is on the ramp again after a lap, and shot-062900 it is back on the start straight; it also jumped the ramp in o9 shot-007000."
+    },
+    "13": {
+      "v": "pass",
+      "why": "o18 shot-005600/005900: blue car steered into the red car right after Go; they touch side to side with no overlap, then separate (shot-006600)."
+    },
+    "14": {
+      "v": "pass",
+      "why": "o16: reversed over the start line (shot-006500, camera behind the start wall) then drove forward back over it; shot-009000 and later still read 'Lap 1/3'."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "About 6 driving attempts (o7, o8, o12, o13, o14, o19) never completed a lap; the car kept hitting the outer wall at the corners after the jump. Fewer than ten tries, so not shown either way."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "Could not finish three laps in my attempts, so the Finished panel and lap times were never seen."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Well over six cones visible at the start (o18 shot-005600, o5 shot-000000), but every corner I reached (o12, o8, o19) turned right; no left corner was seen."
+    }
+  },
+  "plays": 15
+}

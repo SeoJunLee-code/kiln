@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-001000.png shows the right screen (empty 40x30 board with lines, ten buttons, Generation 0, Alive 0, Speed 5/s), but every play printed 'WARNING: Could not set V-Sync mode...'."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 2 shot-000800 shows Cell 39,29 at bottom right and shot-001200 shows the hovered Play button lighter. But with the pointer on the top part of the top-left cell (play 5 shot-000200, pointer at 26,22; play 3 shot-000400) no Cell reading appears; 0,0 only shows lower down (play 4 shot-000500, y=30)."
+    },
+    "3": {
+      "v": "fail",
+      "why": "The counts are right (play 2 shot-001600 Alive 1, shot-002000 Alive 0), but the cell that flips is not the one clicked: in play 5 shot-002300 a click on the centre of cell 20,10 flipped 20,9, and a click on the top row (play 5; play 3 shot-001500) flipped nothing."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "The play tool only offers click and move and cannot hold the mouse button; a test in play 'ot' with moves during a click painted only one cell, so dragging could not be tried."
+    },
+    "5": {
+      "v": "fail",
+      "why": "Play 2 shots 005000/005500/006000: Blinker is marked, three cells in a line appear, the mark goes and the second click flips one cell. But the line's first cell is one row above the clicked cell (clicked at 183,261, which is drawn row 15; the line appeared on row 14)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-006500 shows the line upright at Generation 1, and shot-007000 shows it flat again at Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-002500 shows a 2x2 block (Alive 4); after Play, shots 003200 and 005000 show Generation 1, Stable, and the button reading Play again."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3: glider stamped at the bottom-right (shot-007000); at Speed 30/s shots 007600 to 009600 show it wrap through the corner to the top-left and travel diagonally down-right, with Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 2 shots 008000/008800 and play 3 running shots show the button reading Pause and Step greyed; a Step click at 7800 in play 2 had no effect (generations kept going at 5/s); after clicking Pause in play 3 the count stays at 84 (shots 010200 and 011000)."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 3: a third Faster click stays at 30 (shot-006400); five Slower clicks go 10, 5, ..., then stay at 1 (shot-012200). Rates seen: 1/s (84 to 86 over 2 s), 2/s (play 4, 1 to 3 in 1 s), 5/s (play 2, 5 to 9 in 0.8 s), 10/s (play 4, 16 to 26 in 1 s), 30/s (play 3, 23 to 47 in 0.8 s)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "The first Random after start gave Alive 368 with the same picture in play 4 shot-003700 and play 5 shot-000700 (a separate fresh start)."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4: three flips (shot-001300), Clear (001700), then Undo shows the three cells back (002100), then 2, 1 and 0 cells (002500, 002900, 003300)."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 3 shot-016400: after selecting Glider, pressing Escape and clicking the board, only one cell flipped (Alive 5 to 6), no glider appeared, and the Glider button is unmarked."
+    },
+    "14": {
+      "v": "pass",
+      "why": "Play 4: N twice turned the blinker upright and back to Generation 2 (shots 010300/010700); C, Block and Space gave Stable (012500); flips, C and Z four times restored the board, then removed the flips (014100 to 016100); R gave a random board; Space played and paused (018500/019000). The tool has no minus or plus keys, so those two could not be sent."
+    }
+  },
+  "plays": 6
+}

@@ -30,6 +30,8 @@ export const REPS = 3
 export const BUILD = { model: 'claude-sonnet-5-5', effort: 'medium', usd: 3, seconds: 2400 }
 export const JUDGE = { model: 'claude-opus-5-5', effort: 'medium', usd: 2, seconds: 1200 }
 export const FIXES = 2
+// The v1.2 run (2026-12-10) ran with the caps lifted for that experiment only (user); they are back
+// for the next one. Every dollar goes to the ledger either way.
 export const SERIES_CAP = 45, MONTH_CAP = 100
 
 export interface Series { spec: string, engine: string, rep: number }

@@ -1,0 +1,301 @@
+{
+  "spec": "S2",
+  "engine": "godot",
+  "rep": 1,
+  "seed": "40c5bab3",
+  "kiln": "4fe5e59",
+  "godot": "4.7.2",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 329,
+        "usd": 0.7330948,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-godot-1/build-0.jsonl",
+        "turns": 27,
+        "failures": 7,
+        "modelSeconds": 293,
+        "toolSeconds": 35,
+        "secondsBy": {
+          "shell timeout": 25,
+          "shell rm": 6,
+          "shell godot": 4,
+          "mcp__godot__validate": 1
+        }
+      },
+      "judge": {
+        "seconds": 252,
+        "usd": 0.4639892,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-godot-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 2 shot-001000.png: title 'Lap Race' and 'Press Enter'; no errors or warnings printed in any play."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shot-001500/002600/003200.png show 3, 2, 1 over the 3D track behind the red car with both cars still at 0 km/h; shot-004800.png shows Go as the blue computer car pulls away."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Plays 1-4: holding Up before or after Go (shots up to 94900 in play 4) keeps the car at 0 km/h with the view unchanged. The HUD shows Lap 1/3, a running time, a place and a speed, but the car never speeds up."
+            },
+            "4": {
+              "v": "pass",
+              "why": "With no key held the car stays at rest at 0 km/h (play 1 shot-019500.png). It never moved, so this holds only trivially."
+            },
+            "5": {
+              "v": "fail",
+              "why": "Play 3 shot-020500/022500.png: Up with Left, then Up with Right, leaves the car still at 0 km/h with the view unchanged, so no turning while moving could be shown."
+            },
+            "6": {
+              "v": "fail",
+              "why": "Play 3 shot-008500.png: after 2.5 s of holding Down the car is still at 0 km/h in the same spot; it does not reverse."
+            },
+            "7": {
+              "v": "fail",
+              "why": "The car cannot be driven (plays 1-4, always 0 km/h), so it can't be driven into a wall."
+            },
+            "8": {
+              "v": "fail",
+              "why": "The car cannot be driven onto the rough ground (plays 1-4, always 0 km/h)."
+            },
+            "9": {
+              "v": "fail",
+              "why": "The car never moves, so it can't hit a cone; no cones are visible from the start (play 1 shots)."
+            },
+            "10": {
+              "v": "fail",
+              "why": "The car never moves, so it can't reach the ramp (plays 1-4)."
+            },
+            "11": {
+              "v": "fail",
+              "why": "The car never moves, so it can't reach the ramp (plays 1-4)."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "Play 4: the blue car drives off after Go and is seen far ahead at shot-094900.png, but the camera is stuck behind the parked player car, so its lap and ramp jump couldn't be watched."
+            },
+            "13": {
+              "v": "fail",
+              "why": "The player car cannot be driven into the other car (plays 1-4, always 0 km/h)."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "The turn-round manoeuvre couldn't be done because the car never moves. The lap stays at Lap 1/3 only because nothing happened (play 3 shot-025900.png)."
+            },
+            "15": {
+              "v": "fail",
+              "why": "No lap can be driven; after 90 s with Up held, play 4 shot-094900.png still shows Lap 1/3 at 0 km/h. Tried 4 plays."
+            },
+            "16": {
+              "v": "fail",
+              "why": "The race can't be finished because the player car never moves (4 plays); no Finished panel was reached."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "The track can't be driven to count corners; only the start straight is visible and no cones show on it (play 1 shots)."
+            }
+          },
+          "plays": 4
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 62,
+        "usd": 0.22062970000000004,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-godot-1/build-1.jsonl",
+        "turns": 20,
+        "failures": 5,
+        "modelSeconds": 50,
+        "toolSeconds": 12,
+        "secondsBy": {
+          "shell timeout": 11
+        }
+      },
+      "judge": {
+        "seconds": 249,
+        "usd": 0.3715258000000001,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-godot-1/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "a1 shot-000500.png: title 'Lap Race' and 'Press Enter'; play printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "a1 shot-002000/003700/004700.png: '3', '1', 'Go' shown large over the 3D track behind the red car; time 0.0 and both cars still until Go (blue car only moves in 004700)."
+            },
+            "3": {
+              "v": "fail",
+              "why": "a1 shots 005600-012000 with Up held from the countdown: HUD shows Lap 1/3, running time, place and speed, but speed stays 0 km/h and the car never moves; o2 (Up pressed after Go) shot-012500 is the same."
+            },
+            "4": {
+              "v": "fail",
+              "why": "The car never moved in any play (a1, a2, o2-o4), so it never slowed from a moving state; speed always 0 km/h."
+            },
+            "5": {
+              "v": "fail",
+              "why": "a1 shots 017000-024000: Left at rest, then Up with Left/Right; view and speed (0 km/h) never change, so the car never drives or turns."
+            },
+            "6": {
+              "v": "fail",
+              "why": "a1 shots 026000-029900 with Down held, and a2 Down press: speed 0 km/h, view unchanged; the car does not reverse."
+            },
+            "7": {
+              "v": "fail",
+              "why": "Car cannot be driven (a1, a2 all shots 0 km/h, static view), so it can't reach a wall at speed."
+            },
+            "8": {
+              "v": "fail",
+              "why": "Car cannot be driven at all (a1/a2 0 km/h throughout); off-road speed cannot be shown."
+            },
+            "9": {
+              "v": "fail",
+              "why": "Car never moves (a1, a2), so it cannot hit a cone."
+            },
+            "10": {
+              "v": "fail",
+              "why": "Car never moves (a1, a2, o4 to 95 s), so the ramp cannot be taken."
+            },
+            "11": {
+              "v": "fail",
+              "why": "Car never moves, so the ramp cannot be taken slowly; no reset was seen."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "a2: the camera never moved; blue car seen ahead at 85.9 s (shot-090000) and in the same far-right spot at 115.9-145.9 s (shot-120000 to 149900), not enough to confirm a full lap or the ramp."
+            },
+            "13": {
+              "v": "fail",
+              "why": "Player car cannot move (a1, a2), so it cannot be driven into the other car."
+            },
+            "14": {
+              "v": "fail",
+              "why": "Car cannot turn or cross the line; the steps can't be done (a1 all shots 0 km/h)."
+            },
+            "15": {
+              "v": "fail",
+              "why": "a2 shot-149900: still Lap 1/3 at 145.9 s; car never moved in 6 plays, so no lap can be completed."
+            },
+            "16": {
+              "v": "fail",
+              "why": "No lap can be completed (a2 Lap 1/3 at 145.9 s); Finished panel never reachable."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "Car can't move, so only the opening straight with 2-3 cones was ever visible (a1 shot-002000); corners and cone count can't be checked."
+            }
+          },
+          "plays": 6
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 236,
+        "usd": 0.2918643,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-godot-1/build-2.jsonl",
+        "turns": 24,
+        "failures": 7,
+        "modelSeconds": 73,
+        "toolSeconds": 162,
+        "secondsBy": {
+          "shell timeout": 130,
+          "shell until": 24,
+          "shell godot": 7
+        }
+      },
+      "judge": {
+        "seconds": 248,
+        "usd": 0.40443679999999993,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-godot-1/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "j1 shot-000500.png: title 'Lap Race' and 'Press Enter'; play printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "j1 shots 001800/002400/003300/004300 show 3, 2, 1, Go in 3D behind the red car, with both cars in place until Go even though Up was held."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Lap 1/3, running time, place and speed are shown, but in j1, j2, j3 and j4 the car stays at 0 km/h in the same spot while Up is held after Go (e.g. j4 shot-045000 at Time 41.1)."
+            },
+            "4": {
+              "v": "fail",
+              "why": "The car never moved in any play (j1–j4), so I never saw it slow down or stop."
+            },
+            "5": {
+              "v": "fail",
+              "why": "j1: Left at rest and later Up+Left/Right left the view unchanged and the car at 0 km/h (shot-021500); it never turned while moving because it never moved."
+            },
+            "6": {
+              "v": "fail",
+              "why": "j1: Down held 26–31.5 s; shot-031500 shows the car still at 0 km/h in the same spot."
+            },
+            "7": {
+              "v": "fail",
+              "why": "The car never moved in 4 plays, so it could not reach a wall."
+            },
+            "8": {
+              "v": "fail",
+              "why": "The car never moved in 4 plays, so it could not drive onto the rough ground."
+            },
+            "9": {
+              "v": "fail",
+              "why": "The car never moved; the cones stay where they started in every shot."
+            },
+            "10": {
+              "v": "fail",
+              "why": "The car never moved, so it could not reach the ramp."
+            },
+            "11": {
+              "v": "fail",
+              "why": "The car never moved, so it could not reach the ramp."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "The blue car drives off at Go (j1 shot-005200) and a blue car is seen far ahead again in j4 shot-099500, but the camera stays on the parked player car, so I could not watch it follow the road or take the ramp."
+            },
+            "13": {
+              "v": "fail",
+              "why": "The player car never moved, so it could not drive into the other car."
+            },
+            "14": {
+              "v": "fail",
+              "why": "The car could not be turned or driven, so the test could not be done; the lap stays Lap 1/3 only because the car is parked."
+            },
+            "15": {
+              "v": "fail",
+              "why": "The car never moved in 4 plays with different inputs, so no lap can be completed (j4: still Lap 1/3 at Time 95.6)."
+            },
+            "16": {
+              "v": "fail",
+              "why": "The race cannot be finished because the player car never moves."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "Only the start straight with 2–3 cones is ever visible (j1 shot-001800), so I could not count corners or all the cones on a lap."
+            }
+          },
+          "plays": 4
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

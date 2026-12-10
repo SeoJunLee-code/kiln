@@ -1,0 +1,14 @@
+2 a down
+4 a up
+5 enter down
+6 enter up
+3500 enter down
+3501 enter up
+expect at 200 game.game.mode == 1
+expect at 200 ai.racer.sp == 0
+expect at 200 car.racer.sp == 0
+expect at 2000 car.racer.laps == 2
+expect at 3000 game.game.mode == 3
+expect at 3000 car.racer.laps == 3
+expect at 3000 ai.racer.laps == 3
+expect at 3700 game.game.mode == 0

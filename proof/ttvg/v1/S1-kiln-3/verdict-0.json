@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'THRUST RUNNER', 'Best 0 m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 002000–006000: obstacles move right to left, player sits on the floor unharmed, distance goes 8→24→40 m, 'Coins 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 013700→013900→014100→014400: player rises 52 px then 70 px per 200 ms (speeding up) and rests at the ceiling; after Space was released at 16000 it had dropped by shot 016500."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 1 shot-006000 shows a floor bar, a ceiling bar, a floating orange bar and coins; the purple bar moves up and down between shots 4000/6000/8000 (y 368→267→361)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 3: at the same run moment, shot-020400 (no hop) shows a coin at x96 with Coins 0; shot-028400 (with hop) shows the coin gone and 'Coins 1'."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-021500: player hit a ceiling bar, scrolling stopped, panel shows 'Run over', 'Distance 65 m', 'Coins 0', 'Best 65 m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3: shot-009700 shows the new run at 1 m and 0 coins; shot-015800 shows the shorter run's panel with Distance 45 m, Best 65 m and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shots 006900 and 013400: two touch-nothing runs both end at 45 m against the same purple moving obstacle, in identical scenes."
+    },
+    "9": {
+      "v": "fail",
+      "why": "Play 4 shots 003700/006000/008500: everything froze at 23 m and continued from the same place after the second P (shot 008800), but the word 'Paused' never appeared on screen."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Play 15 shot-059900: past 500 m (525 m) the background changed from blue to green and scrolling was clearly faster (about 455 vs 260 px/s); I could not reach 1000 m, so the second change was not seen. 11 runs tried for 500 m."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 1 shot-008000: the purple moving obstacle hit the player, scrolling stopped, panel shows 'Run over', 'Distance 45 m', 'Coins 0', 'Best 45 m', 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "About 11 runs across plays 5-15 (up to 525 m): every layout had floor and ceiling bars at different positions with room to pass (e.g. play 12 shot-035300); all deaths were my timing."
+    }
+  },
+  "plays": 15
+}
