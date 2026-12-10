@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-002400.png: no errors, Generation 0, Alive 0, Speed 5/s, but the board shows only rows 0-25 of 30 (it runs off the bottom of the 960x540 view), and the panel is cut at the right edge, so Faster and Block cannot be seen (only 8 of 10 buttons are on screen)."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 2: shot-001100 shows Cell 0,0 at top left and Play/Step/Glider buttons get lighter under the pointer (play 2 shot-006500, play 3 shot-000500), but the bottom-right visible pixel gives Cell 39,25 (play 2 shot-001500); 39,29 is off screen and cannot be reached."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-001900: cell 5,5 green, Alive 1; shot-002300: dead again, Alive 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 3 shot-002000: drag paints ten cells in row 8, Alive 10; shot-003500: dragging back from a live cell clears them, Alive 0."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-004100 Blinker button is marked dark; shot-004700 three horizontal cells start at clicked cell 10,12, mark gone; shot-005300 second click adds just one cell (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-006500 the line is upright, Generation 1; shot-007100 horizontal again, Generation 2."
+    },
+    "7": {
+      "v": "fail",
+      "why": "The Block button is off the right edge of the screen and can't be used. A block drawn by hand (play 3 shot-005300) stops by itself with Stable and Play showing."
+    },
+    "8": {
+      "v": "fail",
+      "why": "Speed 30 can't be reached (the Faster button is off screen) and the bottom rows are hidden. At speed 5 the glider moved diagonally and wrapped from the right edge to the left with Alive 5 (play 3 shots 008100-013500)."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shot-010500 button reads Pause while running; play 4 shots 017500/018100 five Step clicks during the run advanced nothing extra; play 3 shot-014700/015700 after clicking Pause, generation and board stay fixed."
+    },
+    "10": {
+      "v": "fail",
+      "why": "Slower goes down to 1/s and stays there (play 3 shot-017200), and runs visibly slow, but Faster is off screen, so 10 and 30 are never reachable."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 3 shot-022000 and play 4 shot-000800 (separate starts): Random gives Alive 372 with an identical picture both times."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4: shot-002000 three flips, shot-002600 cleared, shot-003200 Undo restores all three, shot-003700 two, shot-004700 none."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 4 shot-005900: after selecting Glider, Escape, and a board click, only one cell is alive (Alive 1)."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Play 4: N stepped the blinker to Generation 1 then 2 (shots 007600/008200), C+Space gave Stable on a block (shot-010500), and C then Z four times worked like the buttons (shots 012600-014700). R gave a random board. The minus and plus keys are not available in the play tool, so they were not tested."
+    }
+  },
+  "plays": 4
+}
