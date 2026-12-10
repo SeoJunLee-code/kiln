@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 2 shot-000900.png: title 'Lap Race' and 'Press Enter'; play box printed no errors or warnings in any play"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1 shots 001500/002600/003700/004300: 3, 2, 1, Go over the 3D track behind the blue car; Up held from 1500 and both cars stay in place until Go"
+    },
+    "3": {
+      "v": "fail",
+      "why": "play 1/3: the car speeds up, the camera follows and 'Lap 1/3' and the timer show, but the place and speed on the right are cut off at the screen edge, showing only '1'/'2' and one digit, never '1st'/'2nd' or a readable speed"
+    },
+    "4": {
+      "v": "unsure",
+      "why": "play 3: keys released at 9000 while at speed; by shot-012100 the car is stopped (speed 0, about 3 s), but it hit the wall and ran onto the rough while slowing, so I never saw a plain coast to a stop on the road"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 2 shot-005300: Left held at rest, the car does not turn; play 2/5 the car turns left while moving and play 9 shot-004900 it turns right, with the camera turning along"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 4 shot-005800: after holding Down from rest, the car has moved back from the start line"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 5 shots 009400/010600: the car hits the corner wall, is turned along it and slowed, stays on the track side and drives on"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 4 shots 009000-013000: on the rough strip the car moves clearly slower (about a third of road speed judging by distance covered) than on the road in play 3"
+    },
+    "9": {
+      "v": "unsure",
+      "why": "play 10 shot-016300 and play 8 shots 044000/079900 show cones knocked over, one lying in the gap and still there about 36 s later, but I never saw my car hit a cone myself"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 3 shot-007300: the car is in the air over the dark gap; shot-007900: it has landed on the road beyond"
+    },
+    "11": {
+      "v": "pass",
+      "why": "play 2: the car steered off the ramp and fell into the gap (shots 009000-010000); shot-012000 shows it put back before the ramp"
+    },
+    "12": {
+      "v": "fail",
+      "why": "play 3 shot-007300: the computer car takes the ramp on lap 1, but in plays 7, 8, 10 and 11 it drops into the gap again and again (e.g. play 8 shots 044000/062000/079900) and never comes round again"
+    },
+    "13": {
+      "v": "pass",
+      "why": "play 9 shots 004900/005300: driving into the red car pushes and turns it; neither passes through"
+    },
+    "14": {
+      "v": "pass",
+      "why": "play 9: drove forward over the line, reversed back across it (shot-007700), then drove forward again; still 'Lap 1/3' at shot-009500"
+    },
+    "15": {
+      "v": "pass",
+      "why": "play 6 shot-038000: after one full loop the display reads 'Lap 2/3'"
+    },
+    "16": {
+      "v": "unsure",
+      "why": "5 full-race tries (plays 7, 8, 11, 13, 14); the best reached 'Lap 3/3' (play 14 shot-141000) but fell into the gap again before the 180 s play limit, so the Finished panel was never reached"
+    },
+    "17": {
+      "v": "unsure",
+      "why": "plays 5/6 show several left corners and a few cones per view, but I never confirmed a right corner or counted six cones"
+    }
+  },
+  "plays": 14
+}

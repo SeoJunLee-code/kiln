@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Plays 1 and 2: the command printed 'E which scene starts the game? give --scene NAME.kiln' and saved no pictures. There is no title screen, and an error was printed where the game was started."
+    },
+    "2": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started, so I couldn't see a countdown."
+    },
+    "3": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started, so I couldn't see driving or the HUD."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "5": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "6": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "7": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "8": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "11": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started, so I couldn't drive a lap."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started, so I couldn't finish a race."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Plays 1 and 2: the game never started, so I couldn't see the track or cones."
+    }
+  },
+  "plays": 2
+}

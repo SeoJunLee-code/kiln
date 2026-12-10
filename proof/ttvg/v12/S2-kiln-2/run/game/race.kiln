@@ -1,0 +1,231 @@
+# Lap race: three laps against one computer car.
+world hz=60 gravity=0,30
+use ./race.ts
+
+entity skybox
+  sky #8fb8e8 light=1 fog=120
+
+prefab conep
+  box 0.6 0.8 0.6
+  tag cone
+  cone
+  sprite color=orangered
+prefab roadtile
+  box 1 0.2 1
+  sprite color=#4a4a52
+prefab roughtile
+  box 1 0.2 1
+  sprite color=#8a7a3a
+
+entity game
+  game
+
+# nobody moves before Go (tick 180)
+expect at 170 player.pos.x == 5.6
+expect at 170 rival.pos.x == 5.6
+# the computer car takes the ramp and finishes a lap by itself
+expect at 800 rival.car.lap >= 1
+expect at 800 rival.car.fall == 0
+# the player drives away after Go
+expect at 300 player.car.cp >= 1
+
+entity walls
+  pos 0 -3 0
+  tiles plane=xz solid=# depth=3 paint=#:#7a2f2f
+    ###################################
+    ###################################
+    ##,,,,,,,,,,,,,,,GGGGG,,,,,,,,,,,##
+    ##,..............GGGGG..........,##
+    ##,..............GGGGG..........,##
+    ##,..............GGGGG..........,##
+    ##,..............GGGGG..........,##
+    ##,..............GGGGG..........,##
+    ##,.....,,,,,,,,,GGGGG,,,,,.....,##
+    ##,.....,#################,.....,##
+    ##,.....,#################,.....,##
+    ##,.....,#################,.....,##
+    ##,.....,#################,.....,##
+    ##,.....,#################,.....,##
+    ##,.....,#########,,,,,,,,,.....,##
+    ##,.....,#########,.............,##
+    ##,.....,#########,.............,##
+    ##,.....,#########,.............,##
+    ##,.....,#########,.............,##
+    ##,.....,#########,.............,##
+    ##,.....,#########,.....,,,,,,,,,##
+    ##,.....,#########,.....,##########
+    ##,.....,#########,.....,##########
+    ##,.....,#########,.....,##########
+    ##,.....,#########,.....,##########
+    ##,.....,#########,.....,##########
+    ##,.....,,,,,,,,,,,.....,##########
+    ##,.....................,##########
+    ##,.....................,##########
+    ##,.....................,##########
+    ##,.....................,##########
+    ##,.....................,##########
+    ##,,,,,,,,,,,,,,,,,,,,,,,##########
+    ###################################
+    ###################################
+
+entity floor
+  pos 0 -0.8 0
+  tiles plane=xz solid=Q spawn=r:roadtile,o:roughtile
+    ...................................
+    ...................................
+    ..ooooooooooooooo.....ooooooooooo..
+    ..orrrrrrrrrrrrrr.....rrrrrrrrrro..
+    ..orrrrrrrrrrrrrr.....rrrrrrrrrro..
+    ..orrrrrrrrrrrrrr.....rrrrrrrrrro..
+    ..orrrrrrrrrrrrrr.....rrrrrrrrrro..
+    ..orrrrrrrrrrrrrr.....rrrrrrrrrro..
+    ..orrrrrooooooooo.....ooooorrrrro..
+    ..orrrrro.................orrrrro..
+    ..orrrrro.................orrrrro..
+    ..orrrrro.................orrrrro..
+    ..orrrrro.................orrrrro..
+    ..orrrrro.................orrrrro..
+    ..orrrrro.........ooooooooorrrrro..
+    ..orrrrro.........orrrrrrrrrrrrro..
+    ..orrrrro.........orrrrrrrrrrrrro..
+    ..orrrrro.........orrrrrrrrrrrrro..
+    ..orrrrro.........orrrrrrrrrrrrro..
+    ..orrrrro.........orrrrrrrrrrrrro..
+    ..orrrrro.........orrrrrooooooooo..
+    ..orrrrro.........orrrrro..........
+    ..orrrrro.........orrrrro..........
+    ..orrrrro.........orrrrro..........
+    ..orrrrro.........orrrrro..........
+    ..orrrrro.........orrrrro..........
+    ..orrrrrooooooooooorrrrro..........
+    ..orrrrrrrrrrrrrrrrrrrrro..........
+    ..orrrrrrrrrrrrrrrrrrrrro..........
+    ..orrrrrrrrrrrrrrrrrrrrro..........
+    ..orrrrrrrrrrrrrrrrrrrrro..........
+    ..orrrrrrrrrrrrrrrrrrrrro..........
+    ..ooooooooooooooooooooooo..........
+    ...................................
+    ...................................
+
+entity ramp1
+  pos 13 -0.15 2
+  box 0.5 0.15 7
+  sprite color=gold
+entity ramp2
+  pos 13.5 -0.3 2
+  box 0.5 0.3 7
+  sprite color=gold
+entity ramp3
+  pos 14 -0.45 2
+  box 0.5 0.45 7
+  sprite color=gold
+entity ramp4
+  pos 14.5 -0.6 2
+  box 0.5 0.6 7
+  sprite color=gold
+entity ramp5
+  pos 15 -0.75 2
+  box 0.5 0.75 7
+  sprite color=gold
+entity ramp6
+  pos 15.5 -0.9 2
+  box 0.5 0.9 7
+  sprite color=gold
+entity ramp7
+  pos 16 -1.05 2
+  box 0.5 1.05 7
+  sprite color=gold
+entity ramp8
+  pos 16.5 -1.2 2
+  box 0.5 1.2 7
+  sprite color=gold
+
+entity player
+  pos 5.6 -0.5 4.1
+  box 0.8 0.5 0.8
+  vel
+  car
+  eye 0 -3 6 fov=60 wall=1
+  sprite color=dodgerblue
+
+entity rival
+  pos 5.6 -0.5 6.1
+  box 0.8 0.5 0.8
+  vel
+  car
+  sprite color=crimson
+
+entity cone1
+  like conep
+  pos 24.2 -0.8 3.3
+entity cone2
+  like conep
+  pos 30.2 -0.8 10.7
+entity cone3
+  like conep
+  pos 27.3 -0.8 13.2
+entity cone4
+  like conep
+  pos 24.7 -0.8 18.2
+entity cone5
+  like conep
+  pos 22.2 -0.8 22.7
+entity cone6
+  like conep
+  pos 19.2 -0.8 23.7
+entity cone7
+  like conep
+  pos 13.7 -0.8 27.3
+entity cone8
+  like conep
+  pos 8.7 -0.8 30.1
+entity cone9
+  like conep
+  pos 6.2 -0.8 19.7
+entity cone10
+  like conep
+  pos 3.3 -0.8 11.7
+
+entity hudlap
+  pin top-left 0.5 0.4
+  label Lap_1/3
+entity hudtime
+  pin top 0 0.4
+  label Time_0.0
+entity hudplace
+  pin top-right -0.5 0.4
+  label 1st
+entity hudspeed
+  pin bottom-right -0.5 -0.4
+  label Speed_0
+entity count
+  pin center 0 -2
+  label 3 gold
+entity panelbg
+  pin center
+  box 0.1 0.1
+  sprite color=#101830
+entity p0
+  pin center 0 -3
+  label Finished gold
+entity p1
+  pin center 0 -2
+  label x
+entity p2
+  pin center 0 -1
+  label x
+entity p3
+  pin center 0 0
+  label x
+entity p4
+  pin center 0 1
+  label x
+entity p5
+  pin center 0 2
+  label x
+entity p6
+  pin center 0 3.2
+  label x
+entity back
+  pin bottom 0 -0.5
+  box 0.1 0.1
