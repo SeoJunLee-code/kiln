@@ -30,9 +30,9 @@ export const REPS = 3
 export const BUILD = { model: 'claude-sonnet-5-5', effort: 'medium', usd: 3, seconds: 2400 }
 export const JUDGE = { model: 'claude-opus-5-5', effort: 'medium', usd: 2, seconds: 1200 }
 export const FIXES = 2
-// v1.2 (2026-12-10, user): for this experiment the budget caps do not stop the run; results matter more.
-// Every dollar is still written to the ledger. High caps keep the gate code and its test as they are.
-export const SERIES_CAP = 1000, MONTH_CAP = 1000
+// The v1.2 run (2026-12-10) ran with the caps lifted for that experiment only (user); they are back
+// for the next one. Every dollar goes to the ledger either way.
+export const SERIES_CAP = 45, MONTH_CAP = 100
 
 export interface Series { spec: string, engine: string, rep: number }
 
