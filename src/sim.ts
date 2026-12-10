@@ -247,8 +247,7 @@ function again(w: World, q: Ask): number[] {
     let r = q.r[i];
     if (!r || r.length < out.length) r = q.r[i] = new Int32Array(Math.max(16, 2 * out.length));
     // (Under 2048 the kernel is not used unless asked for, and then reads `r`: NaN says the rows are not in step.)
-    if (!q.alk || out.length < 2048) { for (let n = 0; n < out.length; n++) r[n] = t ? t.at(out[n]) : -1; if (q.alk) q.al[i] = NaN; }
-    else {
+    /*crowd*/if (q.alk && out.length >= 2048) {
       let k = out.length && t ? t.at(out[0]) : -1, none = true;
       for (let n = 0; n < out.length; n++) {
         const at = r[n] = t ? t.at(out[n]) : -1;
@@ -256,7 +255,10 @@ function again(w: World, q: Ask): number[] {
         if (at !== n + k) k = NaN;
       }
       q.al[i] = none ? Infinity : k;
-    }
+    } else {
+      if (q.alk) q.al[i] = NaN;/*/crowd*/
+      for (let n = 0; n < out.length; n++) r[n] = t ? t.at(out[n]) : -1;
+    /*crowd*/}/*/crowd*/
     q.t[i] = t; q.tv[i] = t ? t.version : -1;
   }
   return out;
