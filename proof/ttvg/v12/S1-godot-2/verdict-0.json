@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "shot-000500.png of play 2: 'Thrust Runner', 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 2 shots 001100-002400: the world scrolls and the distance counts up, but no coin count is shown during the run, and the player falls off the bottom of the view (gone by 002400) instead of being seen resting on a floor."
+    },
+    "3": {
+      "v": "unsure",
+      "why": "Play 2 shots 003000/003600/003900 with Space held: the player climbs from y≈405 to 93 to 48, faster as it goes, and stops at the ceiling; after release it falls (004500). It started off-screen below, so the start of the climb was not seen."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "Ceiling bars (play 1 shot-006000), floating bars (play 5 shot-008600, play 7 shot-012900), bars from the bottom (play 8 shot-016000), red moving sweepers (play 2 003600/003900/004500) and coins all seen. Floor bars and the sweeper's lower end go past the visible bottom, so it is unclear whether they truly reach the floor."
+    },
+    "5": {
+      "v": "fail",
+      "why": "Play 2: the player touched the coin at about (167,189) near shot-004500 and the end panel at shot-011500 reads 'Coins: 1', but there is no coin count on screen during the run to see it go up."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 4 shot-005900: a ceiling bar touched, scrolling stopped, panel shows 'Run over', 'Distance: 87 m', 'Coins: 0', 'Best: 87 m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3: the second run restarted (shot-009300 shows 11 m); a later shorter run's panel (shot-021900) shows 'Distance: 87 m', 'Coins: 0', 'Best: 132 m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3: two hands-off runs both ended at 132 m against the same red sweeper at bottom left (shot-008500 area and shot-015000), matching play 1 shot-008000."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 2: shot-005100 and shot-009900 identical with 'Paused' and 'Distance: 100 m'; after P again shot-010300 shows 108 m with obstacles moved on from the same layout."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Play 9 shot-029900: past 500 m (542 m) the background changed from dark blue to maroon. 1000 m never reached in about 6 attempts that tried to go far, and speed rose only about 1.3x (about 25 to 33 m/s from the HUD)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 1 shot-008000: the run ended on the red moving obstacle at the bottom; scrolling stopped and the panel shows 'Run over', distance, coins, best, 'New best'."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Over 9 runs (plays 1-9), every wall seen had a gap the player fits through (e.g. play 8 shot-015000, play 9 shot-029900), but each run ended from my control and nothing past 542 m was seen."
+    }
+  },
+  "plays": 9
+}

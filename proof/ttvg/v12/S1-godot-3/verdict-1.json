@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 3 (o2n) shot-000500.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 (o1) shot-001500/002500.png: bars move left (603->398), player rests on the floor, Distance 9->30 m, Coins 0; it later dies only on touching a floor bar."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 3 (o2n) shots 001200-001800: holding Space the player rises 57 px then 90 px per 200 ms, rests at the ceiling unharmed through shot-010000; play 4 (o3n) shot-011200 shows it fell to the floor after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "o1 shot-002500 floor bar and floating bar; o2n shot-015900 ceiling bars; o7n shots 038000/038600/039200 red obstacle moving top 118->46->208; coins in all."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 7 (o6n) shot-026300: three coins at the player with Coins 1; shot-026400: the two touched coins gone, Coins 3 (one per coin), untouched coin remains."
+    },
+    "6": {
+      "v": "pass",
+      "why": "o1 shot-005000: bar touched, scene frozen, panel 'Run over', 'Distance: 55 m', 'Coins: 0', 'Best: 55 m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 8 (o7n): shot-018500 first run 231 m New best; shot-019300 new run at 5 m, 0 coins; shot-024500 panel Distance 55 m, Best 231 m, no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "o7n shot-024500 and shot-030500 (two untouched runs in one play) and o1/o1b shot-019900 all end at 55 m against the same floor bar with identical scenes."
+    },
+    "9": {
+      "v": "pass",
+      "why": "o7n shot-005300 and shot-010000: 'Paused', Distance 84 m and every object in an identical position about 5 s apart; shot-011000 after P: 99 m, scrolling resumed."
+    },
+    "10": {
+      "v": "pass",
+      "why": "o4n shot-021000 navy at 499 m, shot-023000 maroon at 560 m; o6n shot-040000 green at 1159 m; speed about 40 m/s (o6n 040000->041000) vs about 21 m/s at start. Passed 500 m on the 1st steered try, 1000 m on the 3rd."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 9 (o8n) shot-008800: player touching the red moving obstacle, scrolling stopped, panel 'Run over', 169 m, Coins 0, Best 169 m, New best."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across 12 runs over 9 plays (best reaching 1239 m in o6n), every bar or obstacle met left a gap of 200+ px, far above twice the 24 px player; no closed wall seen."
+    }
+  },
+  "plays": 9
+}

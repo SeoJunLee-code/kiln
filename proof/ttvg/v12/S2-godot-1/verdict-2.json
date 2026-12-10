@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000500: title 'Lap Race' and 'Press Enter'; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 003000/003600/004300 show 3, 2, 1 over the 3D track behind the red car with Up held from 2600 ms; both cars stay in the same place until Go (shot-005600)."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2: speed rises 102→104→105→106→107 km/h and levels off (shots 010500-018000); camera follows behind; HUD shows Lap 1/3, running Time, 1st/2nd and km/h."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 1: Up released at 11000 ms at ~100 km/h; 59 km/h at 12000, 18 at 13500, 0 at 15900, so it stops in under 5 s."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 3 shot-005600: after holding Left at rest, heading unchanged and 0 km/h; shots 009200 (turned left) and 010400 (turned right) show turns both ways while moving, with the camera swinging round."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 3 shots 018000→021900: holding Down from rest, the car moves backward at 32 km/h and the start line recedes."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 shots 016000→018000: at 107 km/h the car hits the outer wall, drops to 15 km/h and slides along it on the track side; play 4 shot-024000 shows it driving on at 81 km/h after wall contact."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 4 shots 020000/022000: with Up held on the grass the speed tops at 43 km/h against 107 on the road (play 2), under half."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "Never hit a cone in any play, and couldn't complete a lap to check where one came to rest."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 2 shots 011300 (on ramp at 104 km/h), 011600 (airborne, ramp and gap below), 011900/012500 (landed on road beyond, still 104-105 km/h)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 8: car crests the ramp at 21 km/h (017800), drops out of view past the edge into the gap (018600), and at 019800 stands at 0 km/h on the road before the ramp."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Play 9: player parked on the grid; checked 11 frames from race time 26 to 106 s and never saw the computer car come round. It may have passed between frames or be stuck."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 10 shots 004700/004850/005000: the red car rams the blue car's side at Go; they touch and the blue car is shoved and rotated without the bodies overlapping."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Play 7 shot-005300 shows Lap 1/3 after driving forward and reversing at the line, but it is unclear whether the line was crossed, and no full lap followed to confirm."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "In plays 4, 5 and 2 I never got past the first long right-hand corner (oversteered into the inner wall or slid along the outer one); no lap completed in 3 tries, well short of the ten the rules ask for."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "Could not complete even one lap in my attempts (plays 2, 4, 5), so no Finished panel was seen."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Saw only one right-hand corner (plays 2/4/5) and one or two cones; the rest of the track was never reached."
+    }
+  },
+  "plays": 10
+}

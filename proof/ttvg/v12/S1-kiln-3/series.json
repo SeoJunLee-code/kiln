@@ -1,0 +1,240 @@
+{
+  "spec": "S1",
+  "engine": "kiln",
+  "rep": 3,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 98,
+        "usd": 0.2568996,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-3/build-0.jsonl",
+        "turns": 18,
+        "failures": 1,
+        "modelSeconds": 95,
+        "toolSeconds": 2,
+        "secondsBy": {
+          "kiln look": 1,
+          "kiln run": 1,
+          "kiln apply": 1
+        }
+      },
+      "judge": {
+        "seconds": 1202,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-3/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 68,
+        "usd": 0.19794930000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-3/build-1.jsonl",
+        "turns": 20,
+        "failures": 1,
+        "modelSeconds": 65,
+        "toolSeconds": 3,
+        "secondsBy": {
+          "kiln look": 1,
+          "kiln done": 1,
+          "kiln run": 1
+        }
+      },
+      "judge": {
+        "seconds": 1200,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-3/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 118,
+        "usd": 0.308301,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-3/build-2.jsonl",
+        "turns": 29,
+        "failures": 1,
+        "modelSeconds": 113,
+        "toolSeconds": 4,
+        "secondsBy": {
+          "kiln run": 2,
+          "kiln look": 1,
+          "kiln apply": 1
+        }
+      },
+      "judge": {
+        "seconds": 1179,
+        "usd": 1.5429703999999995,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-3/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 1 shot-000000.png: 'THRUST RUNNER', 'Best 0 m', 'Press Enter'; play printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shots 1500-16000: obstacles move right to left, the player falls to the floor and stays there unharmed, distance counts 3→109 m, 'Coins 0'."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 2 shots 1900/2300/3000/3400: the player rises 113 px then 240 px in equal 400 ms steps (speeding up), sits at the ceiling at 3000 unharmed, and is falling at 3400 after release."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Floating bars (play 1 shot-002500), ceiling bar (play 4 shot-020000), floor bar (play 6 shot-028000), orange obstacle moving down from y278 to the floor (play 4 shots 38500→39500), coins (play 1 shot-008000)."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 4 shot-008700 shows a coin next to the player with Coins 0; shot-008900 shows the coin gone and Coins 1."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 4 shot-020000: the player ran into a ceiling bar and scrolling stopped; panel shows 'Run over', Distance 122 m, Coins 1, Best 122 m, 'New best'."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 4 shot-030000: the run after Enter shows Coins 0 and 60 m at 9 s, same as a fresh start; shot-062500: a 122 m run shows Best 141 m and no 'New best'."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Idle runs in play 1 (shot-019900) and play 4 (shots 39500 and 85000) all end at 141 m against the same orange obstacle at the floor."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 2 shots 6100 and 11000: 'Paused', distance 31 m and bar position unchanged over 5 s; shot-011300 shows play resumed from there (33 m, bar moved on)."
+            },
+            "10": {
+              "v": "pass",
+              "why": "Play 9 shot-049000: background green past 500 m (navy before); play 14 shot-091900: purple at 1005 m; scrolling went from ~370 px/s (play 1) to ~850 px/s (play 13). Took 10 plays to get past 1000 m."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 4 shot-039500: the player touched the moving orange obstacle; scrolling stopped and the panel shows Run over, 141 m, Coins 0, Best 141 m, New best."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Across about 20 runs over 14 plays, every bar had open space beside it big enough for the player; the tightest ceiling/floor pair (play 9 shot-056000) left about 143 px for a 36 px player."
+            }
+          },
+          "plays": 14
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": true,
+  "ttvg": 3865
+}

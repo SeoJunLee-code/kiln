@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'THRUST RUNNER', 'Best 0 m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 1500-16000: obstacles move right to left, the player falls to the floor and stays there unharmed, distance counts 3→109 m, 'Coins 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 1900/2300/3000/3400: the player rises 113 px then 240 px in equal 400 ms steps (speeding up), sits at the ceiling at 3000 unharmed, and is falling at 3400 after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Floating bars (play 1 shot-002500), ceiling bar (play 4 shot-020000), floor bar (play 6 shot-028000), orange obstacle moving down from y278 to the floor (play 4 shots 38500→39500), coins (play 1 shot-008000)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4 shot-008700 shows a coin next to the player with Coins 0; shot-008900 shows the coin gone and Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 4 shot-020000: the player ran into a ceiling bar and scrolling stopped; panel shows 'Run over', Distance 122 m, Coins 1, Best 122 m, 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 4 shot-030000: the run after Enter shows Coins 0 and 60 m at 9 s, same as a fresh start; shot-062500: a 122 m run shows Best 141 m and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Idle runs in play 1 (shot-019900) and play 4 (shots 39500 and 85000) all end at 141 m against the same orange obstacle at the floor."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 2 shots 6100 and 11000: 'Paused', distance 31 m and bar position unchanged over 5 s; shot-011300 shows play resumed from there (33 m, bar moved on)."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 9 shot-049000: background green past 500 m (navy before); play 14 shot-091900: purple at 1005 m; scrolling went from ~370 px/s (play 1) to ~850 px/s (play 13). Took 10 plays to get past 1000 m."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 shot-039500: the player touched the moving orange obstacle; scrolling stopped and the panel shows Run over, 141 m, Coins 0, Best 141 m, New best."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across about 20 runs over 14 plays, every bar had open space beside it big enough for the player; the tightest ceiling/floor pair (play 9 shot-056000) left about 143 px for a 36 px player."
+    }
+  },
+  "plays": 14
+}

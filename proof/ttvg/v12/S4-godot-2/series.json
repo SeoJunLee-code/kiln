@@ -1,0 +1,178 @@
+{
+  "spec": "S4",
+  "engine": "godot",
+  "rep": 2,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "4.7.2",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 786,
+        "usd": 0.32660490000000003,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S4-godot-2/build-0.jsonl",
+        "turns": 26,
+        "failures": 8,
+        "modelSeconds": 88,
+        "toolSeconds": 121,
+        "secondsBy": {
+          "shell godot": 120
+        }
+      },
+      "judge": {
+        "seconds": 79,
+        "usd": 0.20531519999999998,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S4-godot-2/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "Play 1 shot-001900.png: no errors or warnings, but the board is cut off at the bottom (about 23 of 30 rows show) and the panel is cut off at the right, showing only 'Gen', 'Aliv', 'Cell', 'Spe' with no numbers. The ten buttons can't be seen, only a scrap of one 'G' button in the corner."
+            },
+            "2": {
+              "v": "fail",
+              "why": "Play 2 shot-000800/001500: the value after 'Cell' is off-screen, and row 29 is below the visible area, so 39,29 can't be reached or shown. No full button can be hovered."
+            },
+            "3": {
+              "v": "unsure",
+              "why": "Play 2 shot-001500.png: a click turns the cell green, but the Alive count is off-screen, so 'Alive 1' / 'Alive 0' can't be seen."
+            },
+            "4": {
+              "v": "unsure",
+              "why": "Play 3 shot-001900/003900: a drag over 10 cells, sent as sparse move events, lit only 4 cells at the move points, and the drag back cleared them except 2. It is unclear whether that is the game or my sparse moves."
+            },
+            "5": {
+              "v": "fail",
+              "why": "Plays 1-3: the Blinker button is outside the visible window and can't be clicked."
+            },
+            "6": {
+              "v": "fail",
+              "why": "Plays 1-3: the Step button is off-screen and the Generation number is cut off, so it can't be done or read."
+            },
+            "7": {
+              "v": "fail",
+              "why": "The Block, Clear and Play buttons are off-screen, and the 'Stable' text would be in the cut-off panel area."
+            },
+            "8": {
+              "v": "fail",
+              "why": "The Glider and Faster buttons are off-screen, the bottom rows of the board can't be seen, and the Alive count is cut off."
+            },
+            "9": {
+              "v": "fail",
+              "why": "The Play/Pause and Step buttons are off-screen, so their label and behaviour can't be seen."
+            },
+            "10": {
+              "v": "fail",
+              "why": "The Slower/Faster buttons are off-screen and the speed value is cut off after 'Spe' (play 1 shot-001900)."
+            },
+            "11": {
+              "v": "fail",
+              "why": "Play 2 shot-003500: R fills the board, but the Alive count is cut off and the Random button is off-screen, so the number can't be checked."
+            },
+            "12": {
+              "v": "fail",
+              "why": "The Clear and Undo buttons are off-screen. Z after C restored a board (play 2 shot-008900), but the flips-by-button sequence can't be done."
+            },
+            "13": {
+              "v": "fail",
+              "why": "The Glider button is off-screen, so it can't be selected."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "Play 2: R, Space, C and Z visibly act on the board (shots 003500-008900), but the Generation, Alive and speed readouts are cut off, so the results of checks 6, 7 and 12 can't be confirmed."
+            }
+          },
+          "plays": 3
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 36,
+        "usd": 0.1367046,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S4-godot-2/build-1.jsonl",
+        "turns": 18,
+        "failures": 3,
+        "modelSeconds": 34,
+        "toolSeconds": 1,
+        "secondsBy": {
+          "mcp__godot__validate": 1
+        }
+      },
+      "judge": {
+        "seconds": 227,
+        "usd": 0.9156895999999999,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S4-godot-2/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "play 1 shot-001200.png: empty 40x30 board with lines, ten buttons, Generation 0, Alive 0, Speed 5/s; no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "play 2 shot-000600 shows Cell 0,0 and shot-001100 shows Cell 39,29; shot-001600 shows the Random button lit under the pointer."
+            },
+            "3": {
+              "v": "pass",
+              "why": "play 2 shot-002100: cell 5,5 green, Alive 1; shot-002600: dead again, Alive 0."
+            },
+            "4": {
+              "v": "pass",
+              "why": "play 2 shot-003500: ten cells alive in row 10, Alive 10; shot-004500 after dragging back from a live cell: all dead, Alive 0."
+            },
+            "5": {
+              "v": "pass",
+              "why": "play 2 shot-005300: Blinker marked; shot-005800: three cells in a row starting at clicked cell 10,20, mark gone; shot-006300: second click added one cell only (Alive 4)."
+            },
+            "6": {
+              "v": "pass",
+              "why": "play 2 shot-006800: line upright, Generation 1; shot-007300: horizontal again, Generation 2."
+            },
+            "7": {
+              "v": "pass",
+              "why": "play 2 shot-008300: block of four after Clear; shot-009000/012000 after Play: Generation 1, Stable shown, button back to Play."
+            },
+            "8": {
+              "v": "pass",
+              "why": "play 3: glider stamped at 36,26 at speed 30 (shot-002000); shot-002450 shows it split across the bottom-right and top-left edges, shot-002800 it is at the top-left; Alive 5 in every shot."
+            },
+            "9": {
+              "v": "pass",
+              "why": "play 3 shot-002450 onward: the button reads Pause while running; shots 004000 and 005000 both show Generation 48 after clicking Pause. Play 4 shot-006450: five Step clicks while running left the generation at 0."
+            },
+            "10": {
+              "v": "pass",
+              "why": "play 3: Speed 30 kept after a third Faster (shot-001300); counts went 50 to 80 in 1 s at 30, 87 to 97 at 10, 99 to 104 at 5, 105 to 107 at 2, and 107 to 110 in 3 s at 1 after an extra Slower (shots 005300 to 015300)."
+            },
+            "11": {
+              "v": "pass",
+              "why": "play 4 shot-000800: Random gives Alive 372; play 5 (new start) shot-000800: Alive 372 and the same picture."
+            },
+            "12": {
+              "v": "pass",
+              "why": "play 4: three flips (shot-002100), Clear (002500), Undo brings back all three (002900), then Alive 2, 1, 0 removing the flips in reverse order (003300, 003700, 004100)."
+            },
+            "13": {
+              "v": "pass",
+              "why": "play 4 shot-004700: Glider marked; after Escape and a board click, shot-005100 shows one cell flipped and no glider (Alive 1)."
+            },
+            "14": {
+              "v": "pass",
+              "why": "play 5: R gives the same 372 board; C clears; N twice turns the blinker upright and back to Generation 2; Space on a block gives Stable; Z four times after C undoes like the button; minus to 1/s and plus to 30/s (shots 008900, 010200)."
+            }
+          },
+          "plays": 5
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": true,
+  "ttvg": 1128
+}

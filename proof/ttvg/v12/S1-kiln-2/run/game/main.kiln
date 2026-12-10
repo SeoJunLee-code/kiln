@@ -1,0 +1,123 @@
+world hz=60 gravity=0,0
+use ./run.ts
+
+entity bg
+  pos 0 0
+  box 16 9
+  sprite color=midnightblue
+
+entity game
+  game
+
+entity hero
+  pos 2 4
+  box 0.6 0.6
+  sprite color=white glyph=@
+
+entity hud_dist
+  pin top-left 0.3 0.3
+  label Distance_0_m
+
+entity hud_coins
+  pin top-right -0.3 0.3
+  label Coins_0
+
+entity c1
+  pin center 0 -2.5
+  label Thrust_Runner
+entity c2
+  pin center 0 -1.5
+  label x
+entity c3
+  pin center 0 -0.5
+  label x
+entity c4
+  pin center 0 0.5
+  label x
+entity c5
+  pin center 0 1.5
+  label x
+entity c6
+  pin center 0 2.5
+  label x
+
+entity bar1
+  pos -20 0
+  box 0.8 2
+  sprite color=orange glyph=#
+  tag bar
+  ob
+entity bar2
+  pos -20 0
+  box 0.8 2
+  sprite color=orange glyph=#
+  tag bar
+  ob
+entity bar3
+  pos -20 0
+  box 0.8 2
+  sprite color=orange glyph=#
+  tag bar
+  ob
+entity bar4
+  pos -20 0
+  box 0.8 2
+  sprite color=orange glyph=#
+  tag bar
+  ob
+entity bar5
+  pos -20 0
+  box 0.8 2
+  sprite color=orange glyph=#
+  tag bar
+  ob
+entity bar6
+  pos -20 0
+  box 0.8 2
+  sprite color=orange glyph=#
+  tag bar
+  ob
+entity sw1
+  pos -20 0
+  box 0.8 1.5
+  sprite color=red glyph=!
+  tag sweeper
+  ob
+entity sw2
+  pos -20 0
+  box 0.8 1.5
+  sprite color=red glyph=!
+  tag sweeper
+  ob
+entity sw3
+  pos -20 0
+  box 0.8 1.5
+  sprite color=red glyph=!
+  tag sweeper
+  ob
+entity coin1
+  pos -20 0
+  box 0.5 0.5
+  sprite color=gold glyph=o
+  tag coin
+  ob
+entity coin2
+  pos -20 0
+  box 0.5 0.5
+  sprite color=gold glyph=o
+  tag coin
+  ob
+entity coin3
+  pos -20 0
+  box 0.5 0.5
+  sprite color=gold glyph=o
+  tag coin
+  ob
+entity coin4
+  pos -20 0
+  box 0.5 0.5
+  sprite color=gold glyph=o
+  tag coin
+  ob
+
+expect at 1 game.game.mode == 0

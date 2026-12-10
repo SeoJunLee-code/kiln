@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'Thrust Runner', 'Best 0', 'Press Enter'; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500–003500: obstacles move right to left, player '@' rests on the floor of the blue field, 'Distance' counts 6→12→18 m, 'Coins 0'."
+    },
+    "3": {
+      "v": "unsure",
+      "why": "Play 2 shots 003200–003800: holding Space raises the player 26 px, then about 41–42 px per 200 ms, so it speeds up only briefly. Play 1 shot-004500 shows it resting at the ceiling, and play 5 shots 003600–004000 show it falling after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 2 shots 004300/006000/010000: bars from the ceiling, from the floor and floating; the red '!' obstacles move up and down (play 1 shots 002500→003500); coins 'o'."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4 shot-003450.png: the coin the player passed through is gone from the field (it was there in play 2 shot-003400) and 'Coins 1' shows."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-010000.png: player hit a floor bar, scrolling stopped, panel shows 'Run over', 'Distance 42', 'Coins 0', 'Best 42', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3: the second run starts fresh (shot-012300, 2 m, 0 coins); a later shorter run ends at 28 (shot-041900) with 'Best 42' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 shots 011500 and 021500: two untouched runs both end at 42 m against the same floor bar, with identical layouts."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 024700 and 029400: 'Paused', distance stays at 9 m and nothing moves for about 5 s; shot-030200 shows the run continuing (13 m)."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Best run reached 56 m (play 7 shot-013900) after 3 survival attempts with blind pre-scripted input; never saw 500 m, a colour change or a faster scroll."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 5 shot-005900.png: player hit the red moving obstacle; scrolling stopped with 'Run over', 'Distance 22', 'Coins 1', 'Best 22', 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across 5+ attempted runs (plays 1, 4, 5, 6, 7) every bar and sweeper seen leaves a gap many player-heights tall (e.g. play 7 shot-007300, play 2 shot-006000); no blocking wall was seen."
+    }
+  },
+  "plays": 7
+}
