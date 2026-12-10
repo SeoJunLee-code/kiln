@@ -1201,7 +1201,8 @@ test('browser: over a turned 3D view the arrow keys go by it, are recorded as wo
     assert.ok(r.x[0] < -0.5 * 65536 && r.z[0] === 0, `ArrowUp at turn=90 did not walk along -x: x ${r.x[0] / 65536} z ${r.z[0] / 65536}`);
     assert.ok(r.z[1] > 0.3 * 65536, `ArrowUp at turn=180 did not walk along +z: z ${r.z[1] / 65536}`);
     assert.deepEqual(r.held, [], 'a key stayed held');
-    assert.equal(r.flat, '\n40 up down\n40 up up');
+    // Let go in the tick it went down: held for that tick, let go at the next, so the game sees it (2026-12-09).
+    assert.equal(r.flat, '\n40 up down\n41 up up');
     // A finger dragged over the game reaches pointermove rather than scroll the page.
     assert.deepEqual(r.touch, ['none', 'none']);
     // What was recorded replays headless to the hash the player reached.

@@ -1,0 +1,21 @@
+[gd_scene load_steps=4 format=3 uid="uid://bplayer0test"]
+
+[ext_resource type="Script" path="res://player.gd" id="1_pl"]
+[ext_resource type="Texture2D" path="res://hero.svg" id="2_hr"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_a1"]
+size = Vector2(12, 24)
+
+[node name="Player" type="CharacterBody2D" groups=["player"]]
+script = ExtResource("1_pl")
+speed = 150.0
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_hr")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_a1")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+zoom = Vector2(2, 2)
+position_smoothing_enabled = true

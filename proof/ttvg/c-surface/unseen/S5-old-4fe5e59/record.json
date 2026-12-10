@@ -1,0 +1,16 @@
+{
+  "spec": "S5",
+  "engine": "old-4fe5e59",
+  "build": {
+    "seconds": 129,
+    "usd": 0.3515062,
+    "turns": 31,
+    "failures": 5
+  },
+  "judge": {
+    "seconds": 917,
+    "usd": 1.053615,
+    "turns": 77,
+    "failures": 6
+  }
+}

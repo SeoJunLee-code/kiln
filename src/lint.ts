@@ -1,7 +1,7 @@
 import type { Diag, Scene } from './scene.ts';
 import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
-import { ACTIONS } from './sim.ts';
+import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
@@ -54,6 +54,9 @@ function emitted(w: Scene['world']): Set<string> {
   }
   return out;
 }
+
+/** The engine's own components (scripts define theirs later, when a scene loads them). */
+const ENGINE = new Set(registry.keys());
 
 export function lint(scene: Scene, file: string, exists?: (name: string) => boolean, text = ''): Diag[] {
   const w = scene.world, out: Diag[] = [];
@@ -181,7 +184,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (a.startsWith('despawn:') && !w.match(a.slice(8)).length) warn('K311', `button on '${name}' refers to '${a.slice(8)}', which matches no entity`, a[8] === '#' ? 'no entity has that tag' : suggest(a.slice(8), w.ids.keys()));
         if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `button on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
       }
-      if (bt.key && !ACTIONS.includes(bt.key as string)) warn('K328', `button on '${name}' has key=${bt.key}, which is not an input action, so no key presses it`, suggest(bt.key as string, ACTIONS) ?? `valid: ${ACTIONS.join(' ')}`);
+      if (bt.key && !INPUTS.includes(bt.key as string)) warn('K328', `button on '${name}' has key=${bt.key}, which is not an input action or key, so no key presses it`, suggest(bt.key as string, INPUTS) ?? 'valid: left right up down a b enter, or a key: c..z 0..9 escape space tab shift backspace delete minus plus');
       if (!pn && !w.has(id, 'pos')) warn('K310', `'${name}' has 'button' but no 'pos' or 'pin', so it is nowhere to click`, `add pin center to '${name}'`);
     }
     if (pn) {
@@ -193,11 +196,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const so = w.get(id, 'sound');
     if (so) {
       if (id !== w.query('sound')[0]) warn('K327', `'${name}' has 'sound', but '${w.names[w.query('sound')[0]]}' has one already and only the first is used`, 'put every EVENT:FILE pair on one sound line');
-      const emitted = new Set(['load', ...w.query('trigger').map((t) => w.get(t, 'trigger')!.event as string), ...w.query('button').map((t) => w.get(t, 'button')!.event as string)]);
+      // The player sounds every event the world emits: a timer's, a tally's then=, a when's emit: too.
+      const heard = emitted(w);
       const files = (so.on as string).split(',').filter(Boolean).map((pair) => {
         const [event, file, more] = pair.split(':');
         if (!event || !file || more !== undefined) return void warn('K325', `sound on '${name}' has '${pair}', which is not EVENT:FILE, so it plays nothing`, 'e.g. sound coin:coin.wav,hit:hit.wav');
-        if (!scene.uses.length && !emitted.has(event)) warn('K326', `sound on '${name}' plays '${file}' on '${event}', which no trigger or button here emits`, suggest(event, emitted));
+        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' plays '${file}' on '${event}', which nothing in the scene emits`, suggest(event, heard));
         return file;
       });
       for (const file of [...files, so.music as string]) {
@@ -207,8 +211,10 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       }
     }
     const tl = w.get(id, 'tiles');
+    // a script's own component on the entity (a board) may change the rows: a paint for later is no typo
+    const scripted = scene.uses.length > 0 && [...w.comps.keys()].some((c) => !ENGINE.has(c) && w.has(id, c));
     if (tl?.paint) for (const [ch, [, image]] of paintOf(tl.paint as string)) {
-      if (!(tl.rows as string).includes(ch)) warn('K317', `tiles on '${name}' paints '${ch}', which is in none of its rows`);
+      if (!(tl.rows as string).includes(ch) && !scripted) warn('K317', `tiles on '${name}' paints '${ch}', which is in none of its rows`);
       if (!image) continue;
       if (exists && !exists(image)) warn('K312', `tiles on '${name}' paints '${ch}' with image '${image}', which is not next to the scene`);
       if (w.query('eye').length) warn('K318', `tiles on '${name}' paints '${ch}' with an image, but the scene is drawn in 3D, where only colors show`, `use a color, e.g. ${ch}:teal`);

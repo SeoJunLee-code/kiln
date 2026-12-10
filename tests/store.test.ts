@@ -109,3 +109,19 @@ test('store: preflight says when a script spreads or lists a component as if it 
   const found = preflight([{ file: 'g.ts', text }]).filter((f) => f.code === 'K136').map((f) => f.line);
   assert.deepEqual(found, [3, 4]);
 });
+
+test('store: restored from a save into the same world, a walker goes on as it would have (find reads the new tables)', async () => {
+  const { restore, save } = await import('../src/net.ts');
+  await import('../src/nav.ts');
+  // A hunter steers by find's kept views of nav, pos, vel and box; restore gives the world other tables
+  // with the same counts of changes, and those views must be read again (found by tests/corpus.test.ts).
+  const text = 'world hz=60\nentity map\n  pos 0 0\n  tiles\n    #######\n    #.....#\n    #.###.#\n    #.....#\n    #######\n'
+    + 'entity hero\n  pos 5.1 3.1\n  box 0.8 0.8\n  vel\n  pace x 1.1 5.1 2\nentity hound\n  pos 1.1 1.1\n  box 0.8 0.8\n  vel\n  nav hero 1.5\n';
+  // One world at a time: find also reads again for a world other than the one it last answered.
+  const a = parseScene(text).world, seen: string[] = [];
+  for (let t = 0; t < 200; t++) { step(a); seen.push(hash(a)); }
+  const b = parseScene(text).world;
+  for (let t = 0; t < 30; t++) step(b);
+  restore(b, save(b));
+  for (let t = 30; t < 200; t++) { step(b); assert.equal(hash(b), seen[t], `tick ${b.tick}`); }
+});

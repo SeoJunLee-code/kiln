@@ -13,6 +13,9 @@ import { makeApi } from './api.ts';
 import { World, registry } from './world.ts';
 import type { Field } from './world.ts';
 
+/** Fields a component has that the scene writes in its own way, not as name=value: the rows of tiles. */
+const hidden = (comp: string, field: string): boolean => comp === 'tiles' && field === 'rows';
+
 export interface Finding { code: string; file: string; line: number; msg: string; hint?: string; error: boolean }
 
 const WORLD = new Set<string>();
@@ -75,8 +78,12 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
   for (const [name, def] of registry) defined.set(name, def.fields);
   let dynamic = false;
   for (const s of scripts) {
-    for (const m of s.text.matchAll(/\.component\(\s*(['"])([\w-]+)\1\s*,\s*(['"`])(?:(?!\3)[^\\]|\\.)*\3\s*(?:,\s*(\[[^\]]*\]))?/g)) {
-      const fields = [...(m[4] ?? '').matchAll(/name:\s*['"](\w+)['"]/g)].map((f) => ({ name: f[1], type: 'int' as const }));
+    for (const m of s.text.matchAll(/\.component\(\s*(['"])([\w-]+)\1\s*,\s*(['"`])(?:(?!\3)[^\\]|\\.)*\3\s*(?:,\s*(\[[^\]]*\])(\s*\.\s*map\b)?)?/g)) {
+      // Fields as objects ({ name: 'lit', ... }), or names mapped to them (['lit', 'idx'].map(...), the guide's idiom).
+      const names = m[5] ? [...(m[4] ?? '').matchAll(/['"](\w+)['"]/g)] : [...(m[4] ?? '').matchAll(/name:\s*['"](\w+)['"]/g)];
+      const fields = names.map((f) => ({ name: f[1], type: 'int' as const }));
+      // A field list written some other way (a variable, a spread) is not read: its fields are not checked.
+      if (m[4] !== undefined && !fields.length && /\w/.test(m[4].slice(1, -1))) { dynamic = true; continue; }
       defined.set(m[2], fields);
     }
     if (/\.component\(\s*[^'"\s]/.test(s.text)) dynamic = true;
@@ -131,7 +138,7 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
           const after = c.at >= 0 ? text.slice(c.at) : '';
           if (c.how === 'get') {
             const f = /^\s*\)\s*[!?]?\s*\.(\w+)/.exec(after);
-            if (f && !fields.some((x) => x.name === f[1])) add('K128', n, `'${c.name}' has no field '${f[1]}'`, `its fields: ${fields.map((x) => x.name).join(' ') || 'none'}`, surely(w, systems));
+            if (f && !fields.some((x) => x.name === f[1]) && !hidden(c.name, f[1])) add('K128', n, `'${c.name}' has no field '${f[1]}'`, `its fields: ${fields.map((x) => x.name).join(' ') || 'none'}`, surely(w, systems));
             const v = new RegExp(`(?:const|let|var)\\s+(\\w+)\\s*=\\s*${w}\\.get\\(\\s*[^,()]+,\\s*['"]${c.name}['"]`).exec(text);
             if (v) bound.set(v[1], c.name);
           }
@@ -155,7 +162,7 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
       for (const [v, comp] of bound) {
         const fields = defined.get(comp)!;
         for (const m of l.matchAll(new RegExp(`(?<![\\w.])${v}\\.(\\w+)`, 'g'))) {
-          if (fields.some((x) => x.name === m[1])) continue;
+          if (fields.some((x) => x.name === m[1]) || hidden(comp, m[1])) continue;
           add('K128', n, `'${v}' holds '${comp}', which has no field '${m[1]}'`, `its fields: ${fields.map((x) => x.name).join(' ') || 'none'}`, false);
         }
       }

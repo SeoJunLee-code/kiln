@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { PROVE_TOPIC } from './proveguide.ts';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
+import { FIND_GUIDE } from './parts/findguide.ts';
 
 /**
  * Parts of the manual that only some games need. The core guide names each topic and its
@@ -8,6 +10,7 @@ import { registry } from './world.ts';
  * the last argument of defineComponent.
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
+  find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
   shapes: {
     about: 'slopes, circles, bouncing and rolling',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):
@@ -205,12 +208,16 @@ entity score
   label Coins:_%
   tally coin
 A click or tap on a button's box emits its event and does its action; key=a lets the a
-key (Z, Space, a pad's A) press it too. A button with pos instead of pin is in the world.
+key (Z, Space, a pad's A) press it too; key=c, key=escape, key=1: that key. A button with
+pos instead of pin is in the world.
 A press is input, so it is recorded and replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
 solve taps buttons too, also ones a script spawns later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
-unpinned labels and buttons are not drawn there.`,
+unpinned labels and buttons are not drawn there.
+MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
+moves); w.on('mouse') while its button is down: hover, drag, the cell under it. Input file:
+30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up`,
   },
   audio: {
     about: 'samples on events, music',
@@ -238,16 +245,15 @@ no expect can hear it. check warns about a missing file and an event nothing emi
   k.system((w) => {}, 'post');               // after triggers
 };
 WORLD (w)
-query(...comps)  match(name or #tag)  ids.get(name)  names[id]      find entities
+query(...comps)  match(name or #tag)  ids.get(name)  names[id]
 get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
 spawn(name) -> id   throws if the name is taken: put w.tick or a count in it
-despawn(id)
-on(action) held now   emit(event, a, b) heard by expect, tally, sound
+despawn(id)   emit(event, a, b) heard by expect, tally, sound
+on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
 rand() uint32   tick   hz   gx gy gz   events: {tick, name, a, b}[] so far
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
-RULES  no floats, no Math.random or Date; keep state in components, not in variables
-(synctest finds a variable that matters).
+RULES  no floats, no Math.random or Date; keep state in components, not in variables.
 console.log shows in the reply.
 IDIOMS  a runner; entities game (game), hud (pos label), hero (pos box), #rock (pos box vel)
 export default (k) => {
@@ -270,6 +276,30 @@ export default (k) => {
 UNITS  n * k.ONE: n units as fx. Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
 w.rand() % 6: 0 to 5.`,
   },
+  import: {
+    about: 'a project from another engine (Godot 4)',
+    text: `CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
+and writes a scene per .tscn, its images, a stub NAME.ts per script and IMPORT.md: every node and
+value, moved, close (how it differs) or not moved (why). It runs check on DIR.
+--px N: source pixels per cell (default: the tile size, else 16). --json: the report as JSON.
+Comes over: bodies (solid, vel, body), shapes (box round poly), Sprite2D, tile maps (tiles, each
+tile cut out of its atlas), Camera2D, Label, groups (tag). Scripts never: they are ported by hand.
+PORTING A SCRIPT  the stub lists its nodes, the values set on them, its signals, then the original.
+  _physics_process(delta)            k.system((w) => {...}): every tick (1/hz seconds)
+  CharacterBody2D + move_and_slide   often no script: ctrl speed jump=N and body (step=)
+  Input.is_action_pressed("jump")    w.on('up'): IMPORT.md maps each action to a Kiln one
+  velocity, position (pixels)        vel in units/second, pos the corner (not the centre); /px
+  body_entered -> _on_x              the import made a trigger that emits _on_x: read w.events,
+                                     or give it action=despawn-self, or count it with tally
+  queue_free()                       w.despawn(id)
+  @export var speed = 150            a component field (k.component) or a constant
+  change_scene_to_file("b.tscn")     trigger action=load:b.kiln
+  Timer                              rules timer (guide rules)
+  randf(), floats                    w.rand(), k.fx: no floats in the simulation
+Drop what a component does already (gravity, walking, jumping, despawning): solve sees components.
+Then expect lines for the goal, test, solve (guide).`,
+  },
+  prove: PROVE_TOPIC,
 };
 
 /** One part of the manual. Its component list is generated from the registry. */
@@ -287,7 +317,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = comps || (name === 'net' ? 'world players=N' : '');
+    const named = comps || (name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : '');
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }
@@ -313,7 +343,7 @@ Units: 1 = one cell. y grows DOWN (up = smaller y). z is depth, 3D only.
 COMPONENTS
 ${schemaText('').trimEnd()}
 
-MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=TOPIC) before using one
+MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=a,b,c in one call) before using one
 ${topicIndex()}
 
 TILES  rows under the tiles line, indented 4 spaces, a character per cell, '.' empty
@@ -333,26 +363,27 @@ expect event NAME by N   a trigger emitted NAME
 expect count NAME OP VALUE at N   NAME events emitted by tick N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
 
-INPUT  one per line: TICK ACTION down|up   actions: left right up down a b enter   (ui: TICK NAME tap)
+INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
+       (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
-check  validate (a folder: every scene); edition lite runs anywhere,
-       standard needs WebGPU or physics. --edition lite: more is an error
+check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
        opens. --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
-solve  find an input meeting reach/gone/event, keeping never and count X == 0; --out FILE;
+solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
 schema components (COMP, COMP.a,b: just those)
 look   picture of the view: --tick N --input FILE. MCP detail=low (default: only
        what changed) | full | x,y,w,h | text (no browser)
-play   (CLI) in a browser, recording your keys
+play   (CLI) in a browser
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through
+prove  DIR checks.ts: the spec's screen checks as a judge plays them (guide prove)
 map    scenes, scripts, what uses what; --focus NAME: its uses
 fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
 profile ms per tick stage; --trace FILE

@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-002000.png and play 2 oa/shot-000600.png: empty 40x30 board with grid lines, panel with all ten buttons, Generation 0, Alive 0, Speed 5/s; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 2 oa/shot-000600.png shows Cell 0,0 with the pointer at top-left and oa/shot-000900.png shows Cell 39,29 at bottom-right; oa/shot-001200.png shows Play turned light blue under the pointer."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 oa/shot-001800.png: cell 5,5 yellow, Alive 1; oa/shot-002400.png after the second click: dead, Alive 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 2 oa/shot-003400.png: ten cells in row 10 alive, Alive 10; oa/shot-004300.png after dragging back from a live cell: all dead, Alive 0."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 oa/shot-004850.png: Blinker button green; oa/shot-005200.png: three horizontal cells starting at the clicked cell 10,15, mark gone; oa/shot-005700.png: second click added a single cell, Alive 4."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 oa/shot-006200.png: blinker upright, Generation 1; oa/shot-006700.png: back to horizontal, Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 ob/shot-000900.png: Block of four cells; ob/shot-002500.png after Play: stopped at Generation 1, button reads Play, panel shows Stable."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 at Speed 30: ob/shot-004700.png shows the glider split across the corner edges after starting bottom-right in ob/shot-003600.png, and ob/shot-005100.png/005800.png show it moving diagonally from the top-left; Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 ob/shot-004700.png and others show the button reading Pause while running; ob/shot-008750.png and 009000.png show Generation 51 both before and after clicking Step while running at 1/s; ob/shot-006100.png and 006600.png show Generation 51 stays fixed after clicking Pause."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 3: Slower clicks showed 10, then 2, then 1/s, with a fifth click still 1/s (ob/shot-007100, 007500, 007900); five Faster clicks ended at 30/s (ob/shot-011400). Measured rates: 1/s gave Gen 51 to 53 in about 2 s (play 3), 30/s gave 56 to 86 in 1 s (play 3), 5/s gave 0 to 5 in 1 s, 2/s gave 6 to 8 in 1 s, 10/s gave 8 to 18 in 1 s (play 4 oc/shots 11300-15400)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 oc/shot-000600.png: first Random after start, Alive 440; play 6 od/shot-000600.png after a fresh start: Alive 440 and the image file is byte-identical."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4: three flips (oc/shot-001700), Clear empties the board (002100), then Undo gives Alive 3, 2, 1, 0 with the flips removed one at a time (oc/shots 002500-003700)."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 2 oa/shot-007200.png: Glider button marked; after Escape and a board click, oa/shot-008000.png shows only one new cell at 30,5 and no glider (Alive 4)."
+    },
+    "14": {
+      "v": "pass",
+      "why": "Play 4 with keys for every control: N, N turned the blinker upright and back to Generation 2 (oc/shots 4600-5400); C and Space with a stamped Block stopped at Stable (oc/shot-007500); C then four Z restored the board and removed the three flips one by one (oc/shots 8600-10600). Cells and the Block button still needed clicks, and the play tool cannot send minus or plus, so those keys were not tested."
+    }
+  },
+  "plays": 6
+}

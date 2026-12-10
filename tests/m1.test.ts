@@ -230,12 +230,13 @@ test('guide: the core and its topics cover every component and command, and each
   for (const topic of Object.keys(TOPICS)) {
     const t = await command('guide', { topic });
     assert.equal(t.code, 0);
-    assert.ok(t.text.length < 2500, `guide ${topic} is ${t.text.length} characters`);
-    if (topic !== 'script' && topic !== 'net') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
+    // guide find is read in place of the core guide (a sketch, not a scene), so it carries more
+    assert.ok(t.text.length < (topic === 'find' ? 8000 : 2500), `guide ${topic} is ${t.text.length} characters`);
+    if (topic !== 'script' && topic !== 'net' && topic !== 'import' && topic !== 'prove' && topic !== 'find') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: shapes physics joints nav net view 3d levels rules ui audio script recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find shapes physics joints nav net view 3d levels rules ui audio script import prove recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
@@ -246,12 +247,15 @@ test('guide: the core and its topics cover every component and command, and each
   // tests before this one ran have registered their components (patrol's line, 70 characters),
   // and the guide lists them too. (2026-12-03: 6,148 alone, 6,218 here.)
   const own = spawnSync(process.execPath, [cli, 'guide'], { encoding: 'utf8' }).stdout;
-  assert.ok(own.length > 5000 && own.length < 6150, `core guide is ${own.length} characters`);
+  // 6,250 since prove (2026-12-09): judging your own game by the spec's screen checks before
+  // done, with the judge's own tool, is something an agent needs on every run (one line).
+  // 6,310 since find (2026-12-09): one line naming `guide find`, the sketch the engine completes.
+  assert.ok(own.length > 5000 && own.length < 6310, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(own.length < 6150, `guide is ${own.length} characters`);
+  assert.ok(own.length < 6310, `guide is ${own.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {
@@ -679,9 +683,9 @@ test('ui: a tap or its key presses a button, as recorded input that replays', as
 
   const check = async (text: string): Promise<string> => (await command('check', { scene: text })).text;
   assert.doesNotMatch(await check(`${scene}expect event go by 30\n`), /^W /m);
-  const bad = await check('entity a\n  pin middle\n  pos 1 1\n  box 1 1\n  button x despawn:nobody key=z\nentity b\n  button y\nentity c\n  pin top\nexpect event x by 9\n');
+  const bad = await check('entity a\n  pin middle\n  pos 1 1\n  box 1 1\n  button x despawn:nobody key=aa\nentity b\n  button y\nentity c\n  pin top\nexpect event x by 9\n');
   assert.match(bad, /^W K311 scene button on 'a' refers to 'nobody', which matches no entity/m);
-  assert.match(bad, /^W K328 scene button on 'a' has key=z, which is not an input action, so no key presses it \(hint: did you mean 'a'\?\)$/m);
+  assert.match(bad, /^W K328 scene button on 'a' has key=aa, which is not an input action or key, so no key presses it \(hint: did you mean 'a'\?\)$/m);
   assert.match(bad, /^W K329 scene pin on 'a' has where=middle, which is not a place on the screen, so it is drawn in the centre/m);
   assert.match(bad, /^W K330 scene 'a' has 'pin' and 'pos'/m);
   assert.match(bad, /^W K310 scene 'b' has 'button' but no 'box', so it does nothing/m);
@@ -702,7 +706,10 @@ test('sound: check says what will not be heard, and a run does not depend on it'
   assert.doesNotMatch(await check(scene('entity audio\n  sound coin:coin.wav music=tune.ogg vol=0.5\n')), /K32\d/);
   const bad = await check(scene('entity audio\n  sound coin,cion:a.wav,coin:b.txt music=song.flac\nentity more\n  sound coin:c.wav\n'));
   assert.match(bad, /^W K325 scene sound on 'audio' has 'coin', which is not EVENT:FILE, so it plays nothing/m);
-  assert.match(bad, /^W K326 scene sound on 'audio' plays 'a.wav' on 'cion', which no trigger or button here emits \(hint: did you mean 'coin'\?\)$/m);
+  assert.match(bad, /^W K326 scene sound on 'audio' plays 'a.wav' on 'cion', which nothing in the scene emits \(hint: did you mean 'coin'\?\)$/m);
+  // A timer, a tally's then=, a when's emit: and a hunter's event= are heard as a trigger's are (found by the corpus, tests/corpus.test.ts).
+  const rules = 'entity clock\n  timer 2 ring\nentity lives\n  tally coin 3 -1 then=dead\nentity more\n  when ring emit:bell\n';
+  assert.doesNotMatch(await check(scene(`${rules}entity audio\n  sound ring:a.wav,dead:b.wav,bell:c.wav\n`)), /K326/);
   assert.match(bad, /^W K325 scene sound on 'audio' uses 'b.txt', which is not a .wav, .mp3 or .ogg file$/m);
   assert.match(bad, /^W K325 scene sound on 'audio' uses 'song.flac'/m);
   assert.match(bad, /^W K327 scene 'more' has 'sound', but 'audio' has one already and only the first is used/m);

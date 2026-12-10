@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 (mine/a) shot-000000.png: 'Thrust Runner', 'Best 0m', 'Press Enter'; the play box printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shot-001600/003500/005500: player falls and rests on the floor unharmed, objects move right to left, Distance 2m→14m→27m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 (mine/b) shots 018800-020000: holding Space, player rises faster and faster (y410→322→136) and rests at the ceiling at 020000 unharmed; after release it falls (021000 y330, 022000 on floor)."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Floor bars (play 1 shot-005500), floating bars (play 1 shot-003500), ceiling bars (play 9 shot-025000); sweeper 'S' moves from y324 to y204 between play 6 shot-007000 and shot-008000; coins in many shots."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 5 (mine/e) shot-004900 shows coin right under the player with Coins 0; shot-005300 coin gone and Coins 1; panel at shot-009000 says Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-008000 and shot-019900 are identical (scrolling stopped) after hitting a floor bar: 'Run over', 'Distance 37m Coins 0', 'Best 37m', 'New best - Press Enter'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 shot-009200: new run at 1m, Coins 0. Play 3 (mine/c) shot-017600: second run ends at 24m with panel 'Best 37m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shot-008500 and shot-017500: two untouched runs both end at Distance 37m against the same floor bar, with an identical scene."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shot-003400 (18m) and shot-008400 ('Paused', 18m, scene unchanged) span 5 s of pause; after P, shot-009500 continues at 25m and the run ends at 37m, the same as unpaused runs."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "In 9 attempts planned in advance (plays 6-14) my best run reached 370m (play 14 shot-064900), so I never saw 500m or 1000m or a background change. Scrolling did visibly speed up, from about 250 to about 400 px/s (play 14 shot-045000)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 (mine/d) shot-059900 and play 6 shot-009400: player touches the sweeper 'S' at the ceiling; scrolling stops and the panel shows 'Run over', 'Distance 54m Coins 0', 'Best 54m', 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "In about 20 runs across plays 1-14 (up to 370m), every bar or sweeper filled at most 160px of the 400px play area and always left a gap many times the player's 32px height (e.g. play 14 shot-045000, play 9 shot-025000)."
+    }
+  },
+  "plays": 14
+}

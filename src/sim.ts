@@ -7,6 +7,15 @@ import type { Table } from './store.ts';
 import type { Vals, World } from './world.ts';
 
 export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
+/**
+ * Keys a game can ask for by name besides the actions: every letter but a and b (those names are
+ * the actions; the A key walks left, B presses b), digits, and the keys below. The browser player
+ * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`).
+ * Not sent over the network (net games use the actions).
+ */
+export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];
+/** An action, a key name, or the mouse button (`mouse`, held while it is down). */
+export const INPUTS = [...ACTIONS, ...KEY_NAMES, 'mouse'];
 export type InputScript = Map<number, [string, boolean][]>;
 
 /** Input script: one `TICK ACTION down|up` per line. */
@@ -18,13 +27,18 @@ export function parseInput(text: string, file = 'input'): InputScript {
     // An input may carry expect lines of its own (run.ts reads them); they press no keys.
     if (!tok[0] || tok[0] === 'expect') return;
     const err = (msg: string, hint?: string) => diags.push({ code: 'K200', file, line: i + 1, msg, hint });
-    if (tok.length !== 3 || !/^\d+$/.test(tok[0])) return err(`expected 'TICK ACTION down|up' or 'TICK BUTTON tap'`);
+    // Where the pointer is, in world units: `TICK pointer X Y` (kept as @X,Y in units of 1/65536).
+    if (tok[1] === 'pointer' && tok.length === 4) {
+      const x = Number(tok[2]), y = Number(tok[3]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return err(`expected 'TICK pointer X Y' with numbers`);
+      tok.splice(1, 3, `@${Math.round(x * 65536)},${Math.round(y * 65536)}`, 'down');
+    } else if (tok.length !== 3 || !/^\d+$/.test(tok[0])) return err(`expected 'TICK ACTION down|up', 'TICK BUTTON tap' or 'TICK pointer X Y'`);
     // A click or tap on a button is input too, written with the button's entity name.
-    if (tok[2] === 'tap') tok.splice(1, 2, `tap:${tok[1]}`, 'down');
+    else if (tok[2] === 'tap') tok.splice(1, 2, `tap:${tok[1]}`, 'down');
     else {
       // 2:left is player 2's left; player 1's actions are the plain ones.
       const [, player, action] = /^(?:([1-9]\d?):)?(.*)$/.exec(tok[1])!;
-      if (!ACTIONS.includes(action)) return err(`unknown action '${tok[1]}'`, suggest(action, ACTIONS) ?? `valid: ${ACTIONS.join(' ')}, with N: before it for player N`);
+      if (!INPUTS.includes(action)) return err(`unknown action '${tok[1]}'`, suggest(action, INPUTS) ?? `valid: ${ACTIONS.join(' ')}, a key (c, p, escape, 1, ...), mouse; with N: before it for player N`);
       if (player === '1') tok[1] = action;
     }
     if (tok[2] !== 'down' && tok[2] !== 'up') return err(`state must be 'down' or 'up', got '${tok[2]}'`);
@@ -80,15 +94,15 @@ interface Ask {
   ct: (Table | undefined)[]; cv: number[];
   /** `changes.n` when this answer was last found to hold: while no table anywhere has changed since, it holds without a look. */
   stamp: number;
-  /** The counts of changes of the tables of `also`, as of its columns. */
-  av: number[];
+  /** The counts of changes of the tables of `also`, as of its columns, and the tables themselves. */
+  av: number[]; at: (Table | undefined)[];
 }
 /*play*/
 /** Every question asked with `ask`, wherever it was made: the cache check (`probe.check`) looks them all over. */
 const ASKS: Ask[] = [];
 /*/play*/
 export const ask = (...comps: string[]): Ask => {
-  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [] };
+  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [], at: [] };
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
@@ -175,7 +189,9 @@ export function find(w: World, q: Ask): number[] {
   if (same(w, q)) {
     for (let i = 0; i < q.comps.length; i++) q.ct[i] = w.comps.get(q.comps[i]);
     if (q.tabs) for (let i = 0; i < q.tabs.length; i++) q.t[i] = w.comps.get(q.tabs[i]);
-    if (q.world !== w && q.also) return again(w, q);
+    // `cols` holds the very components of the tables it was read from: those of another table (another world's,
+    // or this world's before `net.ts` restore gave it copies with the same counts) are read again.
+    if (q.also && (q.world !== w || !sameAlso(w, q))) return again(w, q);
     q.world = w; q.stamp = changes.n; q.version = w.version;
     return out;
   }
@@ -212,7 +228,7 @@ function again(w: World, q: Ask): number[] {
     const m = w.comps.get(q.also[i]), col = q.cols[i] ??= [];
     for (let n = 0; n < out.length; n++) col[n] = m && m.get(out[n]);
     trim(col, out.length);
-    q.av[i] = m ? m.version : -1;
+    q.av[i] = m ? m.version : -1; q.at[i] = m;
   }
   if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
     const t = w.comps.get(q.tabs[i]);
@@ -222,6 +238,12 @@ function again(w: World, q: Ask): number[] {
     q.t[i] = t; q.tv[i] = t ? t.version : -1;
   }
   return out;
+}
+
+/** The tables `also` was read from are the world's own (not only tables with the same counts). */
+function sameAlso(w: World, q: Ask): boolean {
+  for (let i = 0; i < q.also!.length; i++) if (w.comps.get(q.also![i]) !== q.at[i]) return false;
+  return true;
 }
 
 /** The tables an answer's rows were read from are the world's, as they were. */
@@ -370,7 +392,37 @@ export interface SolidIndex {
    * it is looked for in `cells`. (A list `tidy` dropped can stay here, empty, until `place` makes that cell's anew.)
    */
   grid?: (number[] | undefined)[]; gx: number; gy: number; gw: number; gh: number;
+  /**
+   * A count of changes to what the cells hold (`gen`), and its value when `current` last finished (`was`).
+   * Where it has not changed between two looks, the grid's lists are laid out flat (`flat`, as of `flatGen`):
+   * cell by cell from `flatAt`, each box as its place, whether it is in that one cell only, then its box.
+   * A look reads them in a row instead of going from list to box; one in one cell only is not checked as seen.
+   */
+  gen: number; was: number; flatGen: number; flatAt?: Int32Array; flat?: Float64Array;
 }
+
+/*crowd*/
+/** Lays the grid's lists out flat (see `SolidIndex.flat`), as they are now. */
+function flatten(index: SolidIndex): void {
+  const grid = index.grid!, cells = index.gw * index.gh;
+  let at = index.flatAt, entries = 0;
+  if (!at || at.length < cells + 1) at = index.flatAt = new Int32Array(cells + 1);
+  for (let c = 0; c < cells; c++) { at[c] = entries; entries += grid[c]?.length ?? 0; }
+  at[cells] = entries;
+  let flat = index.flat;
+  if (!flat || flat.length < entries * 8) flat = index.flat = new Float64Array(Math.max(64, entries * 16));
+  for (let c = 0, e = 0; c < cells; c++) {
+    const list = grid[c];
+    if (list) for (let k = 0; k < list.length; k++, e += 8) {
+      const i = list[k], r = index.box[i];
+      span(r, index.ax);
+      flat[e] = i; flat[e + 1] = cx0 === cx1 && cy0 === cy1 ? 1 : 0;
+      flat[e + 2] = r[0]; flat[e + 3] = r[1]; flat[e + 4] = r[2]; flat[e + 5] = r[3]; flat[e + 6] = r[4]; flat[e + 7] = r[5];
+    }
+  }
+  index.flatGen = index.gen;
+}
+/*/crowd*/
 
 // Cell edge is 4 units (2^18 in fixed-point), so a shift gives the cell coordinate.
 const CELL_SHIFT = 18;
@@ -403,6 +455,7 @@ function place(index: SolidIndex, i: number): void {
   if ((index.wide[i] = index.crate[i] || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
   // `probe.flat`: the grid off, every box in `big` (KilnBench B2's ablation pair). Set it before the world is made.
   /*play*/if (probe.flat) { index.wide[i] = true; index.big.push(i); return; }/*/play*/
+  index.gen++;
   for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
     const k = cellKey(cx, cy), list = index.cells.get(k);
     if (list) list.push(i);
@@ -456,10 +509,11 @@ function tidy(index: SolidIndex): void {
 /** An index of the boxes of `solids`. `loose`: each as it stands turned, solid or not, and none a crate (triggers). */
 export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?: boolean): SolidIndex {
   const n = solids.length;
-  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1/*crowd*/, gx: 0, gy: 0, gw: 0, gh: 0/*/crowd*/ };
+  const index = into ?? { ids: [], box: [], cells: new Map<number, number[]>(), big: [], crate: [], wide: [], seen: new Int32Array(Math.max(16, n)), query: 0, ax: 1, version: -1, live: [], liveAt: -1, gen: 0, was: -1, flatGen: -1/*crowd*/, gx: 0, gy: 0, gw: 0, gh: 0/*/crowd*/ };
   const { ids, box, cells, crate } = index;
   cells.forEach(empty);
   trim(index.big, 0);
+  index.gen++;
   // (No grid while the boxes are put in: `place` fills it only once it is made, below.)
   /*crowd*/index.gw = index.gh = 0;/*/crowd*/
   // How far the boxes reach between them, along y and along z: the cells run along the wider.
@@ -536,6 +590,7 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
       // One in `big` stays there. Another leaves the cells it was in for those it has come to.
       const wide = index.wide[i];
       if (!wide) {
+        index.gen++;
         span(r, index.ax);
         for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
           const list = index.cells.get(cellKey(cx, cy))!, at = list.indexOf(i);
@@ -550,6 +605,9 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
     if (index.query > 1e9) { index.query = 0; index.seen.fill(0); }
   }
   old!.world = w; old!.version = w.version;
+  // What the cells hold has stayed as it was since the last look: it is laid out flat for the looks to come.
+  /*crowd*/if (old!.gw && old!.gen === old!.was && old!.flatGen !== old!.gen /*play*/&& !probe.scan/*/play*/) flatten(old!);/*/crowd*/
+  old!.was = old!.gen;
   /*play*/if (probe.check) checkIndex(w, q, old!, loose);/*/play*/
   return old!;
 }
@@ -590,6 +648,20 @@ function checkIndex(w: World, q: Ask, index: SolidIndex, loose?: boolean): void 
     if (list.length && x >= 0 && x < index.gw && y >= 0 && y < index.gh && index.grid![x * index.gh + y] !== list) throw cacheError(w, `${what}: the grid holds another list for a cell than the map`);
   });
   if (held !== entries || index.big.length !== wide) throw cacheError(w, `${what}: ${held - entries} cell entries and ${index.big.length - wide} in big are left over`);
+  // The flat lists, where a look would read them: the grid's lists in order, each box as it is now.
+  if (index.flatGen === index.gen && index.gw) {
+    const at = index.flatAt!, flat = index.flat!;
+    for (let c = 0; c < index.gw * index.gh; c++) {
+      const list = index.grid![c] ?? [];
+      if (at[c + 1] - at[c] !== list.length) throw cacheError(w, `${what}: the flat lists hold ${at[c + 1] - at[c]} boxes for a cell that holds ${list.length}`);
+      for (let k = 0; k < list.length; k++) {
+        const e = (at[c] + k) * 8, i = list[k], r = index.box[i];
+        span(r, index.ax);
+        const one = cx0 === cx1 && cy0 === cy1 ? 1 : 0;
+        if (flat[e] !== i || flat[e + 1] !== one || [0, 1, 2, 3, 4, 5].some((j) => flat[e + 2 + j] !== r[j])) throw cacheError(w, `${what}: the flat lists keep ${w.names[index.ids[i]]} other than it is`);
+      }
+    }
+  }
 }
 
 /** Every answer `find` keeps for this world as of its count of changes: the same ids and columns as asked afresh. */
@@ -673,8 +745,20 @@ function gather(index: SolidIndex, self: number, lo: number[], hi: number[]): nu
   if (big.length < index.ids.length) {
     // (A region with no width looks in the cell it is in.)
     const x0 = lo[0] >> CELL_SHIFT, x1 = Math.max(x0, (hi[0] - 1) >> CELL_SHIFT), y0 = lo[a] >> CELL_SHIFT, y1 = Math.max(y0, (hi[a] - 1) >> CELL_SHIFT);
+    /*crowd*/const flat = index.flatGen === index.gen ? index.flat : undefined, at = index.flatAt!, seen = index.seen, ids = index.ids;/*/crowd*/
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      /*crowd*/const gx = cx - index.gx, gy = cy - index.gy;/*/crowd*/
+      /*crowd*/const gx = cx - index.gx, gy = cy - index.gy;
+      if (flat && gx >= 0 && gx < index.gw && gy >= 0 && gy < index.gh) {
+        const c = gx * index.gh + gy, end = at[c + 1] * 8;
+        /*play*/probe.n.cells++; probe.n.tested += at[c + 1] - at[c];/*/play*/
+        for (let e = at[c] * 8; e < end; e += 8) {
+          const i = flat[e];
+          if (!flat[e + 1]) { if (seen[i] === q) continue; seen[i] = q; }
+          if (ids[i] === self) continue;
+          if (lo[0] < flat[e + 2] + flat[e + 5] && hi[0] > flat[e + 2] && lo[1] < flat[e + 3] + flat[e + 6] && hi[1] > flat[e + 3] && lo[2] < flat[e + 4] + flat[e + 7] && hi[2] > flat[e + 4]) FOUND[n++] = i;
+        }
+        continue;
+      }/*/crowd*/
       const list = /*crowd*/gx >= 0 && gx < index.gw && gy >= 0 && gy < index.gh ? index.grid![gx * index.gh + gy] : /*/crowd*/index.cells.get(cellKey(cx, cy));
       /*play*/probe.n.cells++; if (list) probe.n.tested += list.length;/*/play*/
       if (list) for (let i = 0; i < list.length; i++) n = take(index, list[i], q, self, lo, hi, n);
@@ -1290,6 +1374,7 @@ export function step(w: World, script?: InputScript): void {
   let fresh: string[] | undefined;
   const pressed = script?.get(w.tick);
   if (pressed) for (const [action, down] of pressed) {
+    if (action[0] === '@') { const [x, y] = action.slice(1).split(','); w.pointer = { x: +x | 0, y: +y | 0 }; continue; }
     if (down) (fresh ??= []).push(action);
     if (action[3] === ':') continue;
     if (down) w.pressed.add(action);

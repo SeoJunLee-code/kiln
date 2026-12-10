@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: title 'Thrust Runner', 'Best 0m', 'Press Enter'; play box printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 002000/004500: bars and coins move from right to left, player rests on the floor, distance counts 19m then 65m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 001300/001600/001900/002350/002950: player rises 26px, then 60px, then 108px per 300ms, sits at the ceiling unharmed, and falls after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Floor bar and floating bar in play 1 shot-004500, ceiling bar in play 6 (j4c) shot-009000, coins in many shots; the orange S moves up and down between play 5 (j4b) shot-006250 and shot-008000, and in play 13 (j4i) shots 035000/040000."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 3 shots 027500 then 028000: the coin next to the player is gone and the count goes from Coins 0 to Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-008000.png: hit the floor bar, 'Run over', 'Distance 111m Coins 0', 'Best 111m', 'New best'; shot-013900 is identical, so scrolling stopped."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 14 (j5): shot-009300 shows the new run at 6m and Coins 0; shot-016000 shows the run over at 74m with 'Best 111m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3: two untouched runs both ended at 111m against the same floor bar (shot-023300 matches play 1 shot-008000)."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 011300 and 015900: 'Paused', 36m, identical pictures across the 5 s wait; shot-016600 shows 48m with everything moved on from the same layout."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 9 (j4f) shot-024000 shows a green background at 501m (navy before); play 13 (j4j) shot-042750 shows purple at 1029m; speed rose from about 16-18 m/s to about 30 m/s. Reached on the 10th replay of one long run (plays 4-13)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 9 (j4f) shot-024000: touched the moving S, 'Run over', 'Distance 501m Coins 0', 'Best 501m', 'New best', and scrolling stopped (shot-027000 identical)."
+    },
+    "12": {
+      "v": "pass",
+      "why": "About 20 runs over 14 plays, up to 1029m (e.g. play 13 shots 031000-040000): every obstacle was a single column with a wide gap, never a wall without a way through."
+    }
+  },
+  "plays": 14
+}

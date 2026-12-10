@@ -1,0 +1,40 @@
+# Life board (S4): Conway's rule on a wrapping 40 x 30 board; buttons, keys, undo, stamps.
+world hz=60
+board cells: 40 30; alive #f2c94c; dead #1d2433; lines #3a4252; wrap; rule B3/S23; undo 20
+pattern glider: .#. ..# ###
+pattern blinker: ###
+pattern block: ## ##
+game
+  var gen running pick speed=5
+  every 1 / speed while running: step cells, gen += 1, running = 0 if cells.board.same
+  click cells if pick == 0: flip cells
+  click cells if pick > 0: stamp cells pick, pick = 0
+  drag cells: paint cells
+  press escape: pick = 0
+  button play "Play" "Pause" if running; key space: running = 1 - running
+  button step "Step"; key n; if not running: step cells, gen += 1
+  button clear "Clear"; key c: clear cells, gen = 0, running = 0
+  button random "Random"; key r: fill cells ?0.3..0.36/0.01
+  button slower "Slower"; key minus: prev speed of 1 2 5 10 30
+  button faster "Faster"; key plus: next speed of 1 2 5 10 30
+  button undo "Undo"; key z: undo cells
+  button glider "Glider"; lit if pick == 1: pick = 1
+  button blinker "Blinker"; lit if pick == 2: pick = 2
+  button block "Block"; lit if pick == 3: pick = 3
+  text "Generation {gen}"
+  text "Alive {cells.board.alive}"
+  text "Speed {speed}"
+  text "Cell {cells.board.cx},{cells.board.cy}" if cells.board.cx >= 0
+  text "Stable" if cells.board.same
+check open: at 2 text1.label.text == Generation_0; at 2 text2.label.text == Alive_0; at 2 text3.label.text == Speed_5; at 2 game.vars.running == 0
+check cell: 10 point cells 39 29; at 12 text4.label.text == Cell_39,29; 20 click cells 3 4; at 25 cells.board.alive == 1; 30 click cells 3 4; at 35 cells.board.alive == 0
+check drag: 10 point cells 2 2; 11 mouse down; 12 pointer 12.5 2.5; 20 mouse up; at 25 cells.board.alive == 11; 30 point cells 12 2; 31 mouse down; 32 pointer 2.5 2.5; 40 mouse up; at 45 cells.board.alive == 0
+check blinker: 10 blinker tap; at 12 game.vars.pick == 2; 20 click cells 5 5; at 25 cells.board.alive == 3; at 25 game.vars.pick == 0; 30 step tap; 40 step tap; at 45 game.vars.gen == 2; at 45 cells.board.alive == 3; 50 click cells 9 9; at 55 cells.board.alive == 4
+check block: 10 block tap; 20 click cells 8 8; 30 play tap; at 300 cells.board.same == 1; at 300 game.vars.running == 0; at 300 text5.label.text == Stable; 310 click cells 0 0; at 315 text5.label.text == _
+check glider: 10 glider tap; 20 click cells 36 26; 30 faster tap; 35 faster tap; 40 play tap; at 41 play.label.text == Pause; at 300 cells.board.alive == 5; at 300 game.vars.gen >= 120; 310 play tap; at 400 game.vars.gen == @320
+check running: 10 slower tap; 12 slower tap; 20 play tap; 25 step tap; at 30 game.vars.gen == 0; at 85 game.vars.gen == 1
+check speed: 10 slower tap; 12 slower tap; 14 slower tap; at 20 game.vars.speed == 1; 30 faster tap; 32 faster tap; 34 faster tap; 36 faster tap; 38 faster tap; at 45 game.vars.speed == 30
+check random: 10 random tap; at 15 cells.board.alive >= 300; at 15 cells.board.alive <= 500
+check undo: 10 click cells 1 1; 20 click cells 2 1; 30 click cells 3 1; 40 clear tap; 50 undo tap; at 55 cells.board.alive == 3; 60 undo tap; 70 undo tap; 80 undo tap; at 85 cells.board.alive == 0
+check escape: 10 glider tap; 20 escape; 30 click cells 5 5; at 35 cells.board.alive == 1
+check keys: 10 point cells 5 5; 11 r; at 15 cells.board.alive >= 300; 20 c; at 25 cells.board.alive == 0; 30 z; at 35 cells.board.alive >= 300; 40 n; at 45 game.vars.gen == 1; 50 minus; at 55 game.vars.speed == 2; 60 plus; 62 plus; at 65 game.vars.speed == 10; 70 space; at 75 game.vars.running == 1

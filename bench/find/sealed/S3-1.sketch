@@ -1,0 +1,57 @@
+world hz=60 gravity=0,?20..32
+game
+  var speed=8 dist coins dead mark shield magnet mcount dash dashcd mult=1
+  keep b1 b2 b3
+  start enter
+  pause p
+  each: speed = min(18, speed + 0.12 * dt), dash = max(0, dash - dt), dashcd = max(0, dashcd - dt), magnet = max(0, magnet - dt)
+  each: mult = 1, mult = 2 if dash > 0, hero.vel.x = speed * mult, dist += speed * mult * dt
+  each: cam.pos.x = hero.pos.x + 12, bg.pos.x = hero.pos.x - 6, ring.pos.x = hero.pos.x - 0.35, ring.pos.y = hero.pos.y - 0.35
+  each: floor.pos.x = hero.pos.x - 20, ceil.pos.x = hero.pos.x - 20, field.pos.x = hero.pos.x - 4.1, field.pos.y = hero.pos.y - 4.05
+  each: field.pos.y = -1000 if magnet <= 0
+  each: show ring if shield > 0, hide ring if shield <= 0
+  hold space: hero.vel.y -= ?60..110 * dt
+  press d if dashcd <= 0: dash = 0.5, dashcd = 3.5, emit dash
+  touch hero #coin: coins += 1 if dash <= 0, mcount += 1 if dash <= 0, emit coin if dash <= 0, hide other if dash <= 0, other.vel.x = 0 if dash <= 0, other.vel.y = 0 if dash <= 0
+  when mcount >= 10: magnet = 5, mcount = 0, emit magnet
+  touch field #coin: other.vel.x = hero.vel.x + (hero.pos.x - other.pos.x) * 4, other.vel.y = (hero.pos.y + 0.2 - other.pos.y) * 4
+  touch hero shieldp: shield = 1, hide other, shieldp.pos.y = -1000, emit shieldget
+  touch hero #bar: emit phased if dash > 0, dead = 1 if dash <= 0 and shield <= 0, emit shieldused if dash <= 0 and shield > 0 and dead == 0, hide other if dash <= 0 and shield > 0 and dead == 0, shield = 0 if dash <= 0 and dead == 0
+  touch hero #sweep: emit phased if dash > 0, dead = 1 if dash <= 0 and shield <= 0, emit shieldused if dash <= 0 and shield > 0 and dead == 0, hide other if dash <= 0 and shield > 0 and dead == 0, shield = 0 if dash <= 0 and dead == 0
+  every 9: shieldp.pos.x = hero.pos.x + 36, shieldp.pos.y = 3 + floor(dist) % 11, show shieldp
+  when dead == 1: mark = 0, mark = 3 if dist > b3, mark = 2 if dist > b2, mark = 1 if dist > b1, b3 = b2 if mark == 1 or mark == 2, b2 = b1 if mark == 1, b2 = dist if mark == 2, b3 = dist if mark == 3, b1 = dist if mark == 1, over
+  recycle #bar #sweep #coin behind hero by 360
+  color bg floor(dist / 500) #1b2a41 #3b1f3a #1f3b2c #3b341f
+  hud top-left "{floor(dist)} m"
+  hud top "Coins {coins}"
+  hud top-right "Dash ready" if dashcd <= 0
+  hud top-right "Dash in {dashcd:1}" if dashcd > 0
+  hud bottom "Magnet {magnet:1}s" if magnet > 0
+  title "Thrust runner" "Best runs" "1. {floor(b1)} m" "2. {floor(b2)} m" "3. {floor(b3)} m" "Press Enter"
+  over "Run over" "Distance {floor(dist)} m   Coins {coins}" "New best" if mark == 1 "1. {floor(b1)} m" if mark != 1 "1. {floor(b1)} m  <- this run" if mark == 1 "2. {floor(b2)} m" if mark != 2 "2. {floor(b2)} m  <- this run" if mark == 2 "3. {floor(b3)} m" if mark != 3 "3. {floor(b3)} m  <- this run" if mark == 3 "Press Enter"
+  paused "Paused"
+entity bg: pos -56 0; box 40 18; sprite color=#1b2a41
+entity field: pos 0 -1000; box 8.2 8.2
+entity ring: pos -50.35 13.65; box 1.5 1.6; sprite color=rgba(120,210,255,0.45) glyph=O
+entity hero: pos -50 14; box 0.8 0.9; vel; body; sprite color=#f0ad4e glyph=@
+entity shieldp: pos -200 -1000; box 0.9 0.9; sprite color=#5bc0de glyph=S
+entity floor: pos -70 16; box 80 2; solid; sprite color=#3a3f4b
+entity ceil: pos -70 -1; box 80 2; solid; sprite color=#3a3f4b
+entity cam: pos -38 9; camera 32 18
+prefab bar: tag bar; box 1 1; sprite color=#d9534f
+prefab sweep: tag sweep; box 1 1.5; vel; pace y 1 14.5 ?3..6; sprite color=#c71585
+prefab coin: tag coin; box 0.6 0.6; vel; sprite color=gold glyph=o
+level course len=360 top=1 bottom=16 every=?9..18 gap=?4..7 sweeps=0.25 coins=1 seed=?1..40
+check fly: 10 enter; 20 space down; 60 space up; at 50 hero.pos.y < @20-1
+check floor: 10 enter; at 150 hero.pos.y > 14.5; at 150 hero.pos.y < 15.2; count over == 0 at 190
+check ceiling: 10 enter; 12 space down; at 150 hero.pos.y < 1.2; at 150 hero.pos.y > 0.9; count over == 0 at 190
+check dash: 10 enter; 30 d; at 40 game.vars.dash > 0; at 40 hero.vel.x > 15; at 80 game.vars.dash == 0; 100 d; at 105 game.vars.dash == 0; at 300 game.vars.dashcd == 0; 310 d; at 315 game.vars.dash > 0
+check paused: 10 enter; 100 p; 200 p; at 190 hero.pos.x == @110; at 190 game.vars.dist == @110
+check crash: 10 enter; event over by 2400
+check coin solve: 10 enter; event coin by 1500
+check slowstart: 10 enter; 12 d; at 190 hero.pos.x < -20; count over == 0 at 190
+check speedup: 10 enter; at 300 game.vars.speed > @20+0.5; at 300 hero.vel.x > @20+0.5
+check bests: 10 enter; at 700 game.vars.b1 > 40; at 700 game.vars.mark == 1; 720 enter; at 760 game.vars.dist < 10; at 1400 game.vars.b2 > 40; at 1400 game.vars.mark == 2; at 1400 game.vars.b3 == 0
+check shield solve: 10 enter; event shieldused by 3000
+check phase solve: 10 enter; event phased by 2400
+check magnet solve: 10 enter; event magnet by 5400; at 5400 game.vars.mcount < 10

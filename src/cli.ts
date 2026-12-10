@@ -66,7 +66,16 @@ const HELP = `kiln <command> [scene] [options]
                          each solved and kept only if won: one line a seed (won with its tick and the
                          input's hash, or lost and why), the same on every machine (--seeds N, default 12;
                          --seed S, the first, default 1; --out DIR writes each won level and its input)
+  find SKETCH            the game a sketch stands for: holes (?3..6) filled by search until every check
+                         passes; writes the game, an input per check and NAME.found, the evidence
+                         (--out DIR, default the sketch's folder; --seed S; --evals N). guide find
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
+  prove DIR CHECKS.ts    judge the game by a spec's screen checks, written once per spec as a module that
+                         sees only keys, clicks and the screen: pass with the play that shows it, fail with
+                         why, or unknown; each verdict's play replays (--out DIR writes them; --replay DIR
+                         ROW.json plays one again; --rows 1,2; --size WxH, default 960x540; --json;
+                         --page v1|v2: the player page modelled, v2 (default) as it is now, v1 as it was
+                         before 2026-12-09, for games made and judged with it)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
@@ -74,6 +83,9 @@ const HELP = `kiln <command> [scene] [options]
   relay                  pass the inputs of a network game between its players (--port N, default 8787;
                          --host 0.0.0.0 to be reached from other machines). play has one built in
   new DIR                start a game: starter scene, agent instructions, MCP config
+  import SRC --out DIR   a project of another engine (Godot 4) as a Kiln game: scenes, images, a stub
+                         per script, IMPORT.md (what moved, what is close, what did not); checks it
+                         (--px N: source units per cell; --from godot; --json)
   build SCENE --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
                          --panel keeps the developer's side panel, which ?panel also shows), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
@@ -122,6 +134,20 @@ if (cmd === 'mcp') {
   const { newGame } = await import('./new.ts');
   try {
     console.log(`ok created ${rest[0]}: ${newGame(rest[0]).join(' ')}`);
+  } catch (e) {
+    console.log(`E K004 ${(e as Error).message}`);
+    process.exitCode = 2;
+  }
+} else if (cmd === 'import' && rest[0] && !rest[0].startsWith('--')) {
+  const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
+  const out = flag('--out'), px = flag('--px');
+  if (!out) { console.log('E K002 import needs --out DIR'); process.exit(2); }
+  if (px !== undefined && !(Number(px) > 0)) { console.log(`E K002 --px needs a number above 0, not '${px}'`); process.exit(2); }
+  const { importProject, importText } = await import('./import/index.ts');
+  try {
+    const r = await importProject(rest[0], out, { px: px ? Number(px) : undefined, from: flag('--from') });
+    console.log(importText(r, out, rest.includes('--json')));
+    if (r.check.code !== 0) process.exitCode = 1;
   } catch (e) {
     console.log(`E K004 ${(e as Error).message}`);
     process.exitCode = 2;
@@ -187,6 +213,17 @@ if (cmd === 'mcp') {
   }
   const { gen } = await import('./gen.ts');
   const r = await gen(rest[0], o);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'find' && rest[0]) {
+  // A game from a sketch with holes, found by search (src/find.ts, docs/FIND-2026-12-09.ko.md).
+  const { findCommand } = await import('./find.ts');
+  const r = await findCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'prove') {
+  const { proveCommand } = await import('./prove.ts');
+  const r = await proveCommand(rest);
   process.stdout.write(r.text);
   process.exitCode = r.code;
 } else if (cmd === 'look' && rest[0] && !rest[0].startsWith('--')) {

@@ -98,7 +98,7 @@ defineComponent('keep', 'what: component names joined by commas. When a load: op
   [f('what', 'str')], 'levels');
 defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is emitted. music loops. vol, mvol: 0..1. Browser only, never state the game reads',
   [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768)], 'audio');
-defineComponent('button', 'a click or tap on its box, or pressing the action `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: a b or enter. Its label is drawn inside the box. In 3D it needs pin',
+defineComponent('button', 'a click or tap on its box, or pressing `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: an action (a b enter ...) or a key (c, escape, 1, ...). Its label is drawn inside the box. In 3D it needs pin',
   [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')], 'ui');
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',
   [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
@@ -123,6 +123,8 @@ export class World {
    *  a step moves by itself while this stays the same and no script runs. Not state. */
   version = 0;
   pressed = new Set<string>();
+  /** Where the mouse pointer last was, in world units as fx (2D view), or null before it moved. Input: saved and hashed once set. */
+  pointer: { x: number; y: number } | null = null;
   /** "triggerName:otherName" pairs currently overlapping */
   overlaps = new Set<string>();
   events: GameEvent[] = [];

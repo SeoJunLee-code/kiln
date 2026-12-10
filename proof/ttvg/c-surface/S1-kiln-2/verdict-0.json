@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'Thrust Runner', 'Best 0m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500-005000: objects move right to left, player falls to and rests on floor, Distance 3m->9m->15m->25m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 017400/017700/018300: holding Space the player rises with growing speed (263->177 in 0.3s, then to ceiling) and rests at the ceiling unharmed; shot 020000 shows it fell after release at 19500."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "Seen floor bars (play 1 shot-003500), ceiling bars (play 4 shot-012000, play 9 shot-026000), an up-and-down sweeper (play 1 shots 005000/007000 change height) and coins; no floating bar appeared in any run (best 116 m)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 7 shot-005450.png: after dipping into the first coin it is gone and Coins reads 1 (was 0 in shot-005000)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-007000.png: touching a floor bar stops scrolling (shot-011900 identical); panel shows 'Run over', 'Distance 32m Coins 0', 'Best 32m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 7: run 1 ended at 75m (shot-015500); after Enter shot-017300 shows 2m and Coins 0; run ended at 32m (shot-023500) with 'Best 75m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "No-input runs in play 1 (shot-007000), play 2 run 2 (shot-015500) and play 7 run 2 (shot-023500) all ended at 32m against the same floor bar with the same layout."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 2: P at 20000 shows 'Paused' at 18m; shots 020300 and 023000 are identical; after P at 26000 shot-026000 shows things moved on slightly and shot-028000 shows 31m continuing."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Could not get past 500 m: 6 tries with inputs planned ahead of time (plays 4, 6, 8, 9, 10, 11) reached at most 116 m (play 11 shot-018000); background stayed the same dark blue throughout."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 9 shot-007700.png: player touched the sweeper 'S' mid-screen; scrolling stopped and panel shows 'Run over', 'Distance 42m Coins 1', 'Best 42m', 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Over more than five runs (plays 1-11, up to 116 m) every bar or sweeper left most of the 400px height free (e.g. play 10 shot-017000, play 11 shot-018000); no wall without a gap was seen, though only the first 116 m were checked."
+    }
+  },
+  "plays": 11
+}

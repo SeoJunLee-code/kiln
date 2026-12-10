@@ -1,0 +1,113 @@
+# Seen from above, no gravity, no script. Three things stand as `rot` turns them, each with
+# `poly turned`. The gate is a bar that spins where it stands: it stops the hero like a wall,
+# and as it turns it sweeps the hero back and the puck out of its way. The bolt is a mover whose
+# box is 0.4 wide and 3 tall; turned 90 it lies flat and goes through the slit that its box
+# would not. The crate is turned 45: the hero shoves it by its point until the other point is
+# at the wall. Holding right is enough.
+world hz=60
+
+entity hero
+  pos 1 4.6
+  box 0.8 0.8
+  vel
+  ctrl 5
+  camera 28 12
+  sprite @ gold
+
+entity north
+  pos 0 0
+  box 26 1
+  solid
+  sprite = slategray
+
+entity south
+  pos 0 9
+  box 26 1
+  solid
+  sprite = slategray
+
+entity post
+  pos 5.5 1
+  box 1 1
+  solid
+  sprite = slategray
+
+entity foot
+  pos 5.5 6
+  box 1 3
+  solid
+  sprite = slategray
+
+entity gate
+  pos 4 3.8
+  box 4 0.4
+  solid
+  rot 90 spin=60
+  poly turned
+  sprite = peru
+
+entity puck
+  pos 7.2 2.6
+  box 0.5 0.5
+  vel 0 0
+  sprite o dodgerblue
+
+entity pen
+  pos 7.9 3.6
+  box 0.8 0.8
+  trigger puck penned
+
+entity bolt
+  pos 10 1.2
+  box 0.4 3
+  vel 3 0
+  rot 90
+  poly turned
+  sprite = orchid
+
+entity lintel
+  pos 14 1
+  box 1 1.3
+  solid
+  sprite = slategray
+
+entity sill
+  pos 14 3.1
+  box 1 1
+  solid
+  sprite = slategray
+
+entity mark
+  pos 20 2.5
+  box 0.4 0.4
+  trigger bolt through
+
+entity crate
+  pos 16 5.5
+  box 1 1
+  solid
+  push
+  rot 45
+  poly turned
+  sprite = crimson
+
+entity seat
+  pos 24.6 5.85
+  box 0.3 0.3
+  trigger crate docked
+
+entity east
+  pos 25 1
+  box 1 8
+  solid
+  sprite = slategray
+
+expect at 60 hero.pos.x < 3.5
+expect event penned by 120
+expect at 300 puck.pos.x > 8
+expect event through by 200
+expect at 300 bolt.pos.x > 23.29
+expect at 300 bolt.pos.x < 23.31
+expect event docked by 400
+expect at 420 crate.pos.x > 23.79
+expect at 420 crate.pos.x < 23.8

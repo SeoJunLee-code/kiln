@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-001000.png: empty board with grid lines, ten named buttons, Generation 0, Alive 0, Speed 5/s; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 2 shot-000700/001000/001300 show Cell 0,0 at top-left, 39,29 at bottom-right, 18,10 mid-board; shot-001600 shows Play highlighted under the pointer and Cell -."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-001900: cell 5,5 yellow with Alive 1; shot-002300: dead again with Alive 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 2 shot-003200: ten cells in row 8 alive, Alive 10; shot-004100 after dragging back from a live cell: all dead, Alive 0."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-004500: Blinker marked green; shot-004900: three horizontal cells starting at clicked cell 10,15, mark gone; shot-005300: second click flipped only cell 25,20 (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-005700: blinker vertical, Generation 1; shot-006100: horizontal again, Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-000900: block of 4 cells; shot-002000 after Play: Generation 1, Stable shown, button back to Play."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 shots 004350-005400 at speed 30: glider stamped near bottom-right wraps to top-left corner and keeps moving diagonally, Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shot-004350 button reads Pause while running; shots 010150/010300 at 1/s show Step click left Generation 53 unchanged; shots 006000/006500 after Pause both show Generation 51."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 3 shots 007100-007900 Slower gives 10,5,2,1,1 and shots 011100-011900 Faster gives 2..30,30; measured rates 1/s (play 3 shots 008100-010150), 2/s, 5/s, 10/s (play 4 shots 001000-007400) and 30/s (play 3 shots 012500-013500)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 shot-000500 and play 5 shot-000500 (fresh starts) both show Alive 440 and visually identical boards."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4 shot-008800 cleared board; Undo shots 009100/009300/009500/009700 show the three cells back, then 2, 1, 0."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 2 shot-006500 Glider marked; shot-006900 mark gone after Escape; shot-007300 click flipped only cell 30,5 (Alive 4), no glider."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Play 5 shots 001500/001800 (N steps the blinker, Generation 2), 003200 (C and Space give a Stable block), 004700-005300 (C, then Z four times undoes correctly); minus and plus could not be sent (play 6 rejected the key), so Slower/Faster by key is untested."
+    }
+  },
+  "plays": 6
+}

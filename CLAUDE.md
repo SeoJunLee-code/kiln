@@ -1,6 +1,6 @@
 # 이 저장소에서 일하는 세션에게
 
-Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이전트용 안내는 `node src/cli.ts guide`와 `kiln new`가 쓰는 `AGENTS.md`다.
+Kiln 엔진을 고치는 세션용이다. **목표·100배 지표·개발 원칙의 정본은 `docs/CHARTER-2026-12-09.ko.md`다**(기존 아키텍처를 지키는 최적화 반복은 멈춘다, 옛 예제 해시 값은 지키지 않는다, 결정론·세 OS 일치는 지킨다). Kiln으로 게임을 만드는 에이전트용 안내는 `node src/cli.ts guide`와 `kiln new`가 쓰는 `AGENTS.md`다.
 
 ## 먼저 읽을 것 (이 순서, 여기까지)
 
@@ -16,31 +16,24 @@ Kiln 엔진을 고치는 세션용이다. Kiln으로 게임을 만드는 에이�
 - 고친 뒤 첫 실행은 `npm run test:affected`(바뀐 파일이 닿는 시험만). push 전에는 `npm test`, `node scripts/hashes.ts --check`, 그리는 것을 고쳤으면 `node scripts/images.ts`.
 - Node 24 이상이 필요하다. 클라우드 컨테이너에서는 `export PATH=/opt/node24/bin:$PATH`(없으면 `npm i --prefix /opt/node24 node@24`).
 
-## PR (2026-12-07 사용자 지시: 조건부 자동 병합)
+## PR (2026-12-09 사용자 지시, 2026-12-07 규칙을 대체)
 
-- **자동 병합 조건**: 다음 다섯 가지가 모두 맞으면 묻지 않고 squash 병합한다(초안이면 준비 상태로 바꾼 뒤).
-  1. CI 전체 통과
-  2. 충돌 없음
-  3. 승인된 방향과 충돌 없음
-  4. 변경 범위가 요청한 작업과 일치
-  5. 보안·데이터 손실·아키텍처에 중대한 위험 없음
-- **묻고 멈춘다** (조건과 무관): 돈이 드는 실행·측정 예산, `PLAN-NEXT.ko.md`의 "사용자가 정할 것", 사람 판정(H1~H3 등), 저장소 밖 공개·공유, 되돌리기 어려운 삭제. 하나라도 있거나 다섯 조건 중 판단이 애매하면 병합하지 않고 보고한다.
+- **자동 병합**: CI 전체 통과, 충돌 없음, 헌장과 충돌 없음, 범위가 임무와 일치, 보안·데이터 손실 위험 없음이면 묻지 않고 squash 병합(초안이면 준비 상태로). **구조 교체 같은 큰 PR**은 구현과 다른 세션의 검증 에이전트가 헌장 "검증과 판단"의 여섯 항목을 확인하면 병합한다.
+- **묻고 멈춘다**: 월 $100을 넘는 실행, 사용자가 정할 것, 저장소 밖 공개·공유, 되돌리기 어려운 삭제, 판단이 애매할 때. 사람 판정은 독립 AI 판정 + 사용자 표본 검수로 한다.
 - 확인 예약(`send_later`)은 걸지 않는다. CI 결과는 GitHub 알림으로 받는다.
-- (폐기됨: 2026-12-07 "자동 병합 중단" 지시, 2026-12-05 "CI 초록이면 묻지 않고 병합" 지시를 이 규칙이 대체한다.)
 
 ## 긴 세션 (2026-12-07 사용자 지시)
 
-- PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`으로 이어 갈 새 세션을 연다. PR을 하나도 병합하지 못한 채 다시 넘기려 하면 멈추고 묻는다. `create_session`이 연쇄 한도(lineage depth 8 of 8)로 거절하면 일회성 예약 작업으로 새 세션을 연다(2026-12-08, `docs/STATE.md`). **2026-12-09 사용자 지시: 다음 넘기기부터는 `create_session` 대신 일회성 예약 작업(`create_trigger`, `run_once_at`, `create_new_session_on_fire`)으로 새 세션을 연다.** 절차·멈출 조건은 `docs/STATE.md` "작업 규칙".
+- PR 병합마다 `node scripts/sessioncost.ts --handoff`. 종료 코드 2면 새 일을 시작하지 않고 HANDOFF를 적어 병합한 뒤 `create_session`(`source_url` 이 저장소)으로 새 세션을 연다. PR을 하나도 병합하지 못한 채 다시 넘기려 하면 멈추고 묻는다. **2026-12-09 사용자 지시(고침)**: `create_new_session_on_fire` 예약 작업으로는 넘기지 않는다. 그렇게 열린 세션은 저장소 접근(`add_repo`, push, `gh api`)이 없어 두 번 다 일을 잃었다. 연쇄 한도(lineage depth 8 of 8)에 걸리면 허브 세션을 깨우는 예약 작업(`persistent_session_id`)으로 새 연쇄를 연다. 넘겨받은 세션은 일을 시작하기 전에 push가 되는지 확인하고, 안 되면 바로 멈추고 알린다. 절차는 `docs/STATE.md` "작업 규칙".
 
 ## 모델 분담 훅
 
-- **2026-12-05 사용자 지시(지금 규칙)**: Fable/Opus 분류는 그대로 둔다(예전 Fable 몫: 코어 아키텍처·물리·렌더링 파이프라인 — `src/sim.ts`·`world.ts`·`physics.ts`·`rigid.ts`·`scene.ts`·`web/gl.ts`·`gpu.ts`·`mesh.ts`·`view3.ts`·`particles.ts`·`backends/` 등). 그러나 **작업은 전부 Opus가 한다.** Fable 몫으로 분류된 일에서 Opus가 막히면 Fable을 **어드바이저**(Agent `model: fable`, 읽기·조언만, 파일은 Opus가 고친다)로 쓸 수 있다. 진짜 중요한 일이 아니면 Fable을 쓰지 않는다.
-- 파일마다 고칠 수 있는 모델이 정해져 있다(`.claude/model-routes.json`). **2026-12-03 사용자 지시: 전부 Opus다.** Fable 목록은 비었고, 경로가 정해진 파일은 모두 Opus 몫이다. 세션과 서브에이전트는 Opus로 띄운다(Agent 도구는 `model: opus`, `effort: high`). Fable 세션이 경로가 정해진 파일을 고쳐야 하면 Opus 서브에이전트에 맡기고, 에이전트를 띄울 수 없을 때만 `HANDOFF.md` 대기열에 이유를 적는다. (그 전, 2026-11-29~12-03에는 코어·물리·렌더링이 Fable 몫이었다.)
-- 훅은 셸 명령 글에 다른 모델의 경로와 `>`·`rm`·`cp` 같은 쓰기가 함께 있으면 읽기만 하는 명령도 막고 대기열에 줄을 넣는다. 셸 heredoc으로 스크립트를 만들지 말고 Write 도구로 파일을 쓴 뒤 실행한다. 잘못 들어간 줄과 `.claude/handoff/` 제안 파일은 지운다.
+- 작업은 전부 Opus(2026-12-03·12-05 사용자 지시). 세션·서브에이전트는 Opus(`model: opus`, `effort: high`). 예전 Fable 몫(코어·물리·렌더링)에서 막히면 Fable을 어드바이저로만(읽기·조언, 편집은 Opus). 경로표는 `.claude/model-routes.json`.
+- 훅은 셸 명령에 다른 모델의 경로와 `>`·`rm`·`cp` 같은 쓰기가 함께 있으면 막고 대기열에 줄을 넣는다. heredoc 대신 Write 도구로 파일을 쓴 뒤 실행한다. 잘못 들어간 줄과 `.claude/handoff/` 제안 파일은 지운다.
 
 ## 비용
 
 - 수치 집계·로그 분석·비교는 모델이 읽지 말고 스크립트로: `scripts/agentcost.ts`(`--attribute`, `--cache`), `scripts/ledger.ts report`, `bench/mcpsession.ts`.
 - 넓은 탐색은 가벼운 탐색 에이전트에 맡기고 결론만 받는다. 이 세션의 모델은 설계와 고치는 일에 쓴다.
-- 에이전트 실행은 돈이 든다. `scripts/agentrun.ts --dry`로 명령을 먼저 보고, 실제 실행은 사용자가 측정 예산을 정한 뒤에만 한다(`PLAN-NEXT.ko.md` "사용자가 정할 것").
+- 에이전트 실행은 월 $100 안에서 묻지 않는다(2026-12-09). `scripts/agentrun.ts --dry`로 먼저 보고, 지출은 `scripts/ledger.ts`에 남기고 HANDOFF에 누계를 적는다.
 - 효과는 재서 말한다. 절감률을 추정으로 쓰지 않는다(`docs/COST-2026-12-01.ko.md`).

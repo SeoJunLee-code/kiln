@@ -1,0 +1,75 @@
+# Ambient occlusion: a walled corner with steps and crates, in daylight. Where surfaces meet (the
+# foot of a wall, under a crate, the inside of a step) less light gets in, so the corner shades
+# itself. It takes away only the ambient light: in the sun a crease darkens a little, in shade much
+# more. Occlusion is a pass of the WebGPU renderer (web/post.ts); the WebGL2 fallback draws the
+# scene without it.
+world hz=60 gravity=0,30
+
+entity walker
+  pos -3 -0.8 4
+  box 0.6 0.8 0.6
+  vel
+  body
+  ctrl 3.2 0 xz
+  eye 0 -6 7
+  sprite @ tomato
+
+entity day
+  sky #9fb4c8 ao=1.2
+
+entity floor
+  pos -8 0 -6
+  box 16 1 14
+  solid
+  sprite color=lightgray
+
+entity back_wall
+  pos -8 -4 -6
+  box 16 4 1
+  solid
+  sprite color=wheat
+entity side_wall
+  pos -8 -4 -5
+  box 1 4 9
+  solid
+  sprite color=wheat
+
+entity step_low
+  pos -7 -0.5 -5
+  box 6 0.5 3
+  solid
+  sprite color=silver
+entity step_high
+  pos -7 -1 -5
+  box 4 0.5 1.5
+  solid
+  sprite color=silver
+
+entity crate_a
+  pos 1 -1.2 -5
+  box 1.2 1.2 1.2
+  solid
+  sprite color=peru
+entity crate_b
+  pos 2.2 -1.2 -5
+  box 1.2 1.2 1.2
+  solid
+  sprite color=peru
+entity crate_c
+  pos 1.6 -2.4 -5
+  box 1.2 1.2 1.2
+  solid
+  sprite color=sienna
+
+entity pillar
+  pos -4 -3 0
+  box 0.8 3 0.8
+  solid
+  sprite color=wheat
+
+entity far
+  pos 0 -1 1
+  box 0.6 1 0.6
+  trigger walker arrived
+
+expect event arrived by 300

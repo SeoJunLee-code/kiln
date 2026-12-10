@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 (mine/a) shot-000000.png: 'THRUST RUNNER', 'Best 0m', 'Press Enter'; the play box printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500/002500: obstacles move right to left (bar x697 to x441), player stays on the floor unharmed, Distance 16m to 48m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 3 (mine/c) 1300-1500: the player rises 3, 11, 20, 26 px per 50 ms, so it speeds up, then holds a steady speed. Play 2 (mine/b) 2600 shows it resting at the ceiling unharmed, and 3200/4000 show it falling after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 6 (mine/f) 004000 shows floor, ceiling and floating bars plus coins. Play 7 (mine/g) 9000/9250/9500 shows a bar moving up (top y218, y198, y177)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 6 (mine/f) 003600: a coin just ahead of the player at the ceiling with Coins 0; at 004000 the coin is gone and the count reads Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-005000: the player is against a floor bar, scrolling has stopped, and the panel shows 'Run over', 'Distance 81m Coins 0', 'Best 81m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 4 (mine/d) 011200 shows a new run at 7m and Coins 0. After a 89m run (015500, New best), the 81m run at 021000 shows 'Best 89m' and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 4 (mine/d) 004500 and 009500: two untouched runs both end at 81m against the same floor bar, with identical layouts."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 (mine/c) 002700 and 007600 are the same frame, 'Paused' at 63m. After P again, 008000 shows 74m with obstacles further along from the same spots."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Six attempts (plays 5-10), best 481m (mine/i 016900), so I never saw 500m or a background change. Scroll speed rose from about 256 px/s to about 336 px/s by 290m."
+    },
+    "11": {
+      "v": "unsure",
+      "why": "I saw a moving obstacle (mine/g) but never touched one; all my deaths were against still bars."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Every wall in my six attempts (best 481m) left a gap much taller than the player, but the course beyond 481m went unseen."
+    }
+  },
+  "plays": 10
+}

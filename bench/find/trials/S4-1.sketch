@@ -1,0 +1,42 @@
+world hz=60
+game
+  var running gen stable sel speed=5
+  every 1 / speed while running: step cells, gen += 1, stable = cells.board.same, running = 0 if cells.board.same
+  click cells: stamp cells glider if sel == 1, stamp cells blinker if sel == 2, stamp cells block if sel == 3, flip cells if sel == 0, stable = 0, sel = 0
+  drag cells: paint cells
+  press escape: sel = 0
+  button play "Play" "Pause" if running; key space: running = 1 - running
+  button step "Step"; key n: step cells if not running, gen += 1 if not running, stable = cells.board.same if not running
+  button clear "Clear"; key c: clear cells, gen = 0, running = 0, stable = 0
+  button random "Random"; key r: fill cells 0.33, stable = 0
+  button slower "Slower"; key minus: prev speed of 1 2 5 10 30
+  button faster "Faster"; key plus: next speed of 1 2 5 10 30
+  button undo "Undo"; key z: undo cells, stable = 0
+  button glider "Glider"; lit if sel == 1: sel = 1
+  button blinker "Blinker"; lit if sel == 2: sel = 2
+  button block "Block"; lit if sel == 3: sel = 3
+  text "Generation {gen}"
+  text "Alive {cells.board.alive}"
+  text "Speed {speed}"
+  text "Cell {cells.board.cx},{cells.board.cy}" if cells.board.cx >= 0
+  text "Stable" if stable
+board cells: 40 30; alive #f2c94c; dead #1d2433; lines #3a4252; wrap; rule B3/S23; undo 20
+pattern glider: .#. ..# ###
+pattern blinker: ###
+pattern block: ## ##
+check opens: at 5 game.vars.running == 0; at 5 game.vars.gen == 0; at 5 cells.board.alive == 0; at 5 game.vars.speed == 5; at 5 text1.label.text == Generation_0
+check flipundo: 10 click cells 3 3; at 12 cells.board.alive == 1; 14 click cells 3 3; at 16 cells.board.alive == 0; 20 z; at 22 cells.board.alive == 1; 24 z; 26 z; at 28 cells.board.alive == 0
+check blinkstep: 10 click cells 5 5; 12 click cells 6 5; 14 click cells 7 5; 20 n; at 22 cells.board.alive == 3; at 22 game.vars.gen == 1; 24 step tap; at 26 game.vars.gen == 2; at 26 game.vars.stable == 0
+check wrap: 10 click cells 39 5; 12 click cells 0 5; 14 click cells 1 5; 20 n; at 22 cells.board.alive == 3
+check norule: 10 click cells 5 5; 12 click cells 6 5; 20 n; at 22 cells.board.alive == 0
+check run: 10 click cells 5 5; 12 click cells 6 5; 14 click cells 7 5; 20 play tap; at 22 game.vars.running == 1; at 100 game.vars.gen >= 3; 110 space; at 112 game.vars.running == 0; at 140 game.vars.gen == @112
+check steppaused: 10 click cells 5 5; 12 click cells 6 5; 14 click cells 7 5; 20 space; 30 n; 31 n; 32 n; 33 n; 34 n; at 36 game.vars.gen <= 2
+check stable: 10 click cells 10 10; 12 click cells 11 10; 14 click cells 10 11; 16 click cells 11 11; 20 space; at 80 game.vars.stable == 1; at 80 game.vars.running == 0; at 80 text5.label.text == Stable; 90 click cells 20 20; at 92 game.vars.stable == 0
+check clear: 10 click cells 5 5; 12 click cells 6 5; 14 click cells 7 5; 20 space; 60 c; at 62 game.vars.gen == 0; at 62 game.vars.running == 0; at 62 cells.board.alive == 0; 70 z; at 72 cells.board.alive == 3
+check speed: 10 plus; at 12 game.vars.speed == 10; 14 faster tap; 16 plus; at 18 game.vars.speed == 30; 20 minus; 22 minus; 24 slower tap; 26 minus; 28 minus; at 30 game.vars.speed == 1; at 30 text3.label.text == Speed_1
+check random: 10 r; at 12 cells.board.alive > 330; at 12 cells.board.alive < 470; 14 z; at 16 cells.board.alive == 0; 20 random tap; at 22 cells.board.alive > 330
+check glider: 10 glider tap; at 12 game.vars.sel == 1; 14 click cells 5 5; at 16 cells.board.alive == 5; at 16 game.vars.sel == 0; 20 click cells 30 20; at 22 cells.board.alive == 6; 24 z; 26 z; at 28 cells.board.alive == 0
+check patterns: 10 blinker tap; 12 click cells 5 5; at 14 cells.board.alive == 3; 16 block tap; 18 click cells 20 20; at 20 cells.board.alive == 7
+check escape: 10 glider tap; 12 escape; at 14 game.vars.sel == 0; 16 click cells 5 5; at 18 cells.board.alive == 1
+check drag: 10 point cells 1 1; 11 mouse down; 12 point cells 2 1; 13 point cells 3 1; 14 point cells 4 1; 15 mouse up; at 17 cells.board.alive == 4
+check pointer: 10 point cells 7 4; at 12 text4.label.text == Cell_7,4; 14 point cells 0 29; at 16 game.vars.gen == 0

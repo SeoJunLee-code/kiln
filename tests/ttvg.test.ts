@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cells, feedback, gate, judgePrompt, median, parseVerdict, plan, ratios, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
+import { cells, feedback, gate, judgePrompt, MONTH_CAP, SERIES_CAP, median, parseVerdict, plan, ratios, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
 import { godotAutoload, steps, timeline } from '../scripts/ttvg/playbox.ts'
 
 const SPEC = `# A spec\n\nintro\n\n---\n\n# Game\n\nDo things.\n\n---\n\n## Screen pass checks\n\n| # | Do | See |\n|---|---|---|\n| 1 | Start. | A title. |\n| 2 | Press Enter. | It runs. |\n| 3 | Press P. | Paused. |\n`
@@ -24,8 +24,8 @@ test('the order is the same for a seed, holds every series once and pairs the en
 
 test('the gate refuses a run that would pass the month or the series cap', () => {
   assert.equal(gate(3, 17, 0).ok, true)
-  assert.match(gate(3, 98, 0).why, /^month/)
-  assert.match(gate(3, 10, 43).why, /^series/)
+  assert.match(gate(3, MONTH_CAP - 2, 0).why, /^month/)
+  assert.match(gate(3, 10, SERIES_CAP - 2).why, /^series/)
 })
 
 test('the spec splits into the agent text and the checks; the judge prompt holds both and the play command', () => {
