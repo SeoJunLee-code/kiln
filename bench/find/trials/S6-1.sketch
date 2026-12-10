@@ -1,0 +1,56 @@
+world hz=60 gravity=0,0
+game
+  var score lives=3 held=1 broken won
+  start enter
+  pause p
+  hold left: paddle.pos.x -= ?10..16 * dt
+  hold right: paddle.pos.x += ?10..16 * dt
+  each: paddle.pos.x = max(1, min(18, paddle.pos.x))
+  each: ball.pos.x = paddle.pos.x + 1.25 if held, ball.pos.y = paddle.pos.y - 0.5 if held, ball.vel.x = 0 if held, ball.vel.y = 0 if held
+  press space if held: held = 0, ball.vel.y = 0 - ?9..13, emit launch
+  touch ball paddle: ball.vel.x = 11 * 0.866 * max(-1, min(1, (ball.pos.x - paddle.pos.x - 1.25) / 1.5)), ball.vel.y = 0 - 11 * (1 - 0.5 * max(-1, min(1, (ball.pos.x - paddle.pos.x - 1.25) / 1.5)) * max(-1, min(1, (ball.pos.x - paddle.pos.x - 1.25) / 1.5))), ball.pos.y = paddle.pos.y - 0.5, emit paddle
+  touch ball #brick: ball.vel.y = abs(ball.vel.y) if abs(ball.pos.x + 0.25 - other.pos.x - 0.95) <= 0.95 and (ball.pos.y + 0.25 - other.pos.y - 0.45) > 0, ball.vel.y = 0 - abs(ball.vel.y) if abs(ball.pos.x + 0.25 - other.pos.x - 0.95) <= 0.95 and (ball.pos.y + 0.25 - other.pos.y - 0.45) <= 0, ball.vel.x = abs(ball.vel.x) if abs(ball.pos.x + 0.25 - other.pos.x - 0.95) > 0.95 and (ball.pos.x + 0.25 - other.pos.x - 0.95) > 0, ball.vel.x = 0 - abs(ball.vel.x) if abs(ball.pos.x + 0.25 - other.pos.x - 0.95) > 0.95 and (ball.pos.x + 0.25 - other.pos.x - 0.95) <= 0, score += 10 if (other.box.d == 1 or other.box.d == 3), broken += 1 if (other.box.d == 1 or other.box.d == 3), emit brick if other.box.d < 9, emit steel if other.box.d >= 9, emit crack if other.box.d == 2, emit hardbreak if other.box.d == 3, hide other if (other.box.d == 1 or other.box.d == 3), other.box.d += 1 if other.box.d == 2
+  when ball.pos.y > 19: lives -= 1, held = 1, emit lost, over if lives <= 0
+  when broken >= 56: won = 1, emit win, over
+  color hard1 hard1.box.d #000 #000 #e08a2c #6b3d12
+  color hard2 hard2.box.d #000 #000 #e08a2c #6b3d12
+  color hard3 hard3.box.d #000 #000 #e08a2c #6b3d12
+  color hard4 hard4.box.d #000 #000 #e08a2c #6b3d12
+  color hard5 hard5.box.d #000 #000 #e08a2c #6b3d12
+  color hard6 hard6.box.d #000 #000 #e08a2c #6b3d12
+  color hard7 hard7.box.d #000 #000 #e08a2c #6b3d12
+  color hard8 hard8.box.d #000 #000 #e08a2c #6b3d12
+  color hard9 hard9.box.d #000 #000 #e08a2c #6b3d12
+  color hard10 hard10.box.d #000 #000 #e08a2c #6b3d12
+  hud top-left "Score {score}"
+  hud top-right "Lives {lives}"
+  title "Brick breaker" "Press Enter"
+  over "You win" if won "Game over" if not won "Score {score}"
+entity cam: pos 11 9.5; camera 22 19
+entity wl: pos 0 0; box 1 20; solid; sprite color=#555
+entity wr: pos 21 0; box 1 20; solid; sprite color=#555
+entity wt: pos 0 0; box 22 1; solid; sprite color=#555
+entity paddle: pos 9.5 17; box 3 0.5; sprite color=#5bc0de
+entity ball: pos 10.75 16.5; box 0.5 0.5; vel; bounce; sprite color=white glyph=o
+entity audio: sound on=launch:sounds/paddle.wav,paddle:sounds/paddle.wav,brick:sounds/brick.wav,steel:sounds/brick.wav,lost:sounds/lost.wav,win:sounds/win.wav music=sounds/music.wav vol=1 mvol=0.4
+prefab plain: tag brick; box 1.9 0.9 d=1; sprite color=#4caf50 glyph==
+prefab hard: tag brick; box 1.9 0.9 d=2; sprite color=#e08a2c glyph=H
+prefab steel: tag brick; box 1.9 0.9 d=9; sprite color=#9aa4b1 glyph=#
+entity map
+  pos 1 2
+  tiles spawn=a:plain,h:hard,s:steel
+    a.a.a.a.a.a.a.a.a.a.
+    a.a.a.a.a.a.a.a.a.a.
+    h.h.h.h.h.h.h.h.h.h.
+    a.s.a.a.a.a.a.a.s.a.
+    a.a.a.s.a.a.s.a.a.a.
+    a.a.a.a.a.a.a.a.a.a.
+check carry: 10 enter; 20 right down; 40 right up; at 50 ball.pos.x > @19+1
+check wall: 10 enter; 20 left down; at 200 paddle.pos.x >= 1
+check launch: 10 enter; 30 space; at 40 ball.vel.y < 0; event launch by 40
+check brick: 10 enter; 30 space; event brick by 200; at 200 game.vars.score >= 10
+check hard solve: 10 enter; event hardbreak by 3000; count crack >= 1 at 3000
+check lost: 10 enter; 30 space; 35 left down; event lost by 300; at 300 game.vars.lives == 2
+check angle: 10 enter; 30 space; 50 right down; 55 right up; at 200 ball.vel.x < 0
+check over: 10 enter; 30 space; 35 left down; 300 left up; 310 space; 315 right down; 600 right up; 610 space; 615 left down; event over by 1000; at 1000 game.vars.lives == 0; at 1000 over2.label.text == Game_over
+check win solve: 10 enter; event win by 20000; at 20000 over1.label.text == You_win
