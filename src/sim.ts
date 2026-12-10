@@ -96,7 +96,7 @@ interface Ask {
    * every n, Infinity where none of them is in that table, NaN otherwise. A loop that finds them in step reads no `r`.
    */
   al: number[];
-  /** Whether `al` is worked out for this one (only the movers': the kernel reads it, and it costs a look per row). */
+  /** Whether `al` is worked out for this one (only the movers', from 2048 of them: the kernel reads it, and it costs a look per row). */
   alk?: boolean;
   /** The tables of `comps` and their counts of changes as of the answer: who has them is read again once one changed. */
   ct: (Table | undefined)[]; cv: number[];
@@ -246,7 +246,8 @@ function again(w: World, q: Ask): number[] {
     const t = w.comps.get(q.tabs[i]);
     let r = q.r[i];
     if (!r || r.length < out.length) r = q.r[i] = new Int32Array(Math.max(16, 2 * out.length));
-    if (!q.alk) { for (let n = 0; n < out.length; n++) r[n] = t ? t.at(out[n]) : -1; }
+    // (Under 2048 the kernel is not used unless asked for, and then reads `r`: NaN says the rows are not in step.)
+    if (!q.alk || out.length < 2048) { for (let n = 0; n < out.length; n++) r[n] = t ? t.at(out[n]) : -1; if (q.alk) q.al[i] = NaN; }
     else {
       let k = out.length && t ? t.at(out[0]) : -1, none = true;
       for (let n = 0; n < out.length; n++) {
