@@ -10,7 +10,7 @@
 //                        {"t": 2600, "move": [100, 100]}, {"t": 3000, "mousedown": [100, 100]},
 //                        {"t": 3100, "move": [200, 100]}, {"t": 3200, "mouseup": [200, 100]}]}
 // Times are milliseconds from the moment the game is shown. Keys: Space, Enter, Escape, Tab,
-// Shift, ArrowLeft/Right/Up/Down, A-Z, 0-9. Click, move, mousedown and mouseup points are pixels of
+// Shift, ArrowLeft/Right/Up/Down, Minus, Equal, Plus, A-Z, 0-9. Click, move, mousedown and mouseup points are pixels of
 // the 960x540 view; a move between mousedown and mouseup is a drag with the left button held.
 // Out: OUT/shot-<t>.png per shot and OUT/log.txt (errors and warnings the game printed), and on
 // stdout the list of pictures and the error and warning lines. Lines that an empty project of the
@@ -49,11 +49,15 @@ export interface Plan { end: number, shots: number[], events: Event[] }
 /** A plain step: one key or mouse change at a time, in time order. A press is a down and an up. */
 export type Step = { t: number, kind: 'down' | 'up', key: string } | { t: number, kind: 'click' | 'move' | 'mousedown' | 'mouseup', x: number, y: number }
 
-const KEYS: Record<string, { key: string, code: string, vk: number, text?: string }> = {
+// `godot`: the name OS.find_keycode_from_string knows when it differs from ours (v1.2: Godot
+// reads ArrowUp as keycode 0, so in v1.1 no arrow key reached a Godot game). `mod`: CDP modifiers.
+const KEYS: Record<string, { key: string, code: string, vk: number, text?: string, godot?: string, mod?: number }> = {
   Space: { key: ' ', code: 'Space', vk: 32, text: ' ' }, Enter: { key: 'Enter', code: 'Enter', vk: 13, text: '\r' },
   Escape: { key: 'Escape', code: 'Escape', vk: 27 }, Tab: { key: 'Tab', code: 'Tab', vk: 9 }, Shift: { key: 'Shift', code: 'ShiftLeft', vk: 16 },
-  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', vk: 37 }, ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', vk: 38 },
-  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', vk: 39 }, ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', vk: 40 },
+  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', vk: 37, godot: 'Left' }, ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', vk: 38, godot: 'Up' },
+  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', vk: 39, godot: 'Right' }, ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', vk: 40, godot: 'Down' },
+  Minus: { key: '-', code: 'Minus', vk: 189, text: '-' }, Equal: { key: '=', code: 'Equal', vk: 187, text: '=' },
+  Plus: { key: '+', code: 'Equal', vk: 187, text: '+', mod: 8 },
 }
 for (let c = 65; c <= 90; c++) { const l = String.fromCharCode(c); KEYS[l] = { key: l.toLowerCase(), code: `Key${l}`, vk: c, text: l.toLowerCase() } }
 for (let d = 0; d <= 9; d++) KEYS[String(d)] = { key: String(d), code: `Digit${d}`, vk: 48 + d, text: String(d) }
@@ -128,7 +132,7 @@ async function playKiln(game: string, scene: string, plan: Plan, out: string, en
         if (s.shot) { writeFileSync(join(out, shotName(s.t)), await page.screenshot()); continue }
         if (s.kind === 'down' || s.kind === 'up') {
           const k = KEYS[s.key]
-          await page.send('Input.dispatchKeyEvent', { type: s.kind === 'down' ? (k.text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, ...(s.kind === 'down' && k.text ? { text: k.text } : {}) })
+          await page.send('Input.dispatchKeyEvent', { type: s.kind === 'down' ? (k.text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, ...(k.mod ? { modifiers: k.mod } : {}), ...(s.kind === 'down' && k.text ? { text: k.text } : {}) })
         } else if (s.kind === 'move') {
           await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y, ...(held ? { button: 'left', buttons: 1 } : {}) })
         } else if (s.kind === 'mousedown' || s.kind === 'mouseup') {
@@ -154,7 +158,7 @@ export function godotAutoload(plan: Plan, out: string): string {
   const items = timeline(plan).map((s) => {
     const frame = Math.round(s.t * 60 / 1000)
     if (s.shot) return `[${frame}, "shot", "${join(out, shotName(s.t)).replace(/\\/g, '/')}"]`
-    if (s.kind === 'down' || s.kind === 'up') return `[${frame}, "${s.kind}", "${s.key === 'Space' ? 'Space' : s.key}"]`
+    if (s.kind === 'down' || s.kind === 'up') return `[${frame}, "${s.kind}", "${KEYS[s.key]?.godot ?? s.key}"]`
     return `[${frame}, "${s.kind}", Vector2(${s.x}, ${s.y})]`
   })
   return `# Added by scripts/ttvg/playbox.ts to a copy of the project; not part of the game.
@@ -172,7 +176,8 @@ func _ready() -> void:
 func _key(name: String, down: bool) -> void:
 	var e := InputEventKey.new()
 	e.keycode = OS.find_keycode_from_string(name)
-	e.physical_keycode = e.keycode
+	e.physical_keycode = KEY_EQUAL if name == "Plus" else e.keycode
+	e.shift_pressed = name == "Plus"
 	e.pressed = down
 	Input.parse_input_event(e)
 func _mouse(p: Vector2, kind: String) -> void:

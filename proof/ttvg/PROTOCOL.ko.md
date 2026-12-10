@@ -90,3 +90,16 @@
 계정의 5시간 사용 한도가 14:2x UTC에 가득 차, 그 뒤 시작한 제작·판정은 곧바로 거절됐다(로그의 `"status":"rejected"`). 측정값으로 세지 않는다: S2 Kiln 1·Godot 1, S4 Kiln 2·Godot 2(네 시리즈 모두 라운드마다 1초 만에 거절), S1 Godot 3(마지막 판정 라운드가 거절됨). 기록은 `proof/ttvg/v1-void/ratelimit/`에 두고, 한도가 초기화된 18:20 UTC 뒤 같은 순서로 다시 돈다. S1 Godot 3은 짝(S1 Kiln 3, 끊기지 않음)과 따로 돈다. 이 다섯의 지출은 원장에 0원으로 남았다.
 
 19:28 UTC에 시작한 S4 Kiln 2·Godot 2 쌍은 시작 70초 뒤 일부러 멈췄다. 5시간 사용량이 0.88이었고 10분에 약 0.08씩 올라, 쌍이 끝나기 전에 한도에 끊길 것이 확실했기 때문이다. 이 쌍도 측정값으로 세지 않는다(원장의 S4-kiln-2 build 0 한 줄, $0.19, 무효 표시. Godot 쪽 제작은 원장에 쓰기 전에 끊겨 기록이 없고 $3 상한 안이다). 한도가 다시 초기화된 23:20 UTC 뒤 같은 순서로 다시 돈다.
+
+## v1.2 수정 (2026-12-10, 12개 시리즈 뒤에 찾은 측정 도구 결함)
+
+- **Godot에 방향키가 들어가지 않았다.** play box가 Godot에 키 이름 `ArrowUp`을 그대로 넘겼는데, `OS.find_keycode_from_string("ArrowUp")`는 0을 돌려준다(Godot의 이름은 `Up`). 그래서 v1.1의 Godot 게임에는 방향키가 이름 없는 키로 들어갔고, `ui_up`도 꾹 누르기(`Input.is_key_pressed`)도 잡히지 않았다. 빈 Godot 프로젝트로 고치기 전·후를 돌려 확인했다(고치기 전: 방향키 두 번이 이름 없는 키로 도착, 꾹 누르기 0회. 고친 뒤: `Up`·`Left`가 도착하고 `ui_up`이 잡히며 꾹 누르기 4회). 고침: 키 표에 Godot 이름(`Up`, `Down`, `Left`, `Right`)을 두고 그 이름을 넘긴다.
+- **minus·plus 키가 없었다.** S4의 검사 14는 minus·plus 키를 쓰는데, play box에 그 키가 없어 판정자가 두 엔진 모두에서 검사 14를 해 볼 수 없었다. 고침: `Minus`, `Equal`, `Plus`(Shift+Equal)를 더했다(Chrome: `modifiers: 8`, Godot: `KEY_PLUS`, `shift_pressed`).
+- 시험: `tests/ttvg.test.ts` "the play box sends arrows by the names Godot knows ... (v1.2)".
+
+**v1.1 결과에 미치는 영향** (자세한 것은 `RESULT-2026-12-10.ko.md`):
+
+- S2 Godot 1은 무효다. 방향키로 하는 게임인데 차가 한 번도 움직이지 않았다.
+- S4 Godot 2·3은 무효다. 실패한 검사가 14 하나뿐이었고, 그 판정은 "해 볼 수 없음"이었다.
+- S2 Kiln 1은 유효하다. Chrome 쪽 방향키는 v1.1에서도 맞게 들어갔다. S4 Kiln 1·2·3도 유효하다. 검사 14와 무관하게 다른 검사(포인터 위치, 드래그, Escape, 장면 지정)에서 실패했다.
+- S1은 방향키와 minus·plus를 쓰지 않으므로 영향이 없다.

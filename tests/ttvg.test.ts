@@ -107,3 +107,13 @@ test('the play box drags: mousedown, moves with the button held, mouseup (v1.1)'
   assert.match(gd, /m\.button_mask = MOUSE_BUTTON_MASK_LEFT/)
   assert.throws(() => steps({ ...plan, events: [{ t: 1, mousedown: [2000, 1] }] }), /inside 960x540/)
 })
+
+test('the play box sends arrows by the names Godot knows, and minus, equal and plus (v1.2)', () => {
+  const plan = { end: 2000, shots: [1500], events: [{ t: 100, press: 'ArrowUp' }, { t: 300, press: 'Minus' }, { t: 500, press: 'Plus' }, { t: 700, press: 'Equal' }] }
+  const gd = godotAutoload(plan, '/out')
+  assert.match(gd, /\[6, "down", "Up"\]/)
+  assert.doesNotMatch(gd, /"ArrowUp"/)
+  assert.match(gd, /"down", "Minus"/)
+  assert.match(gd, /e\.shift_pressed = name == "Plus"/)
+  assert.throws(() => steps({ ...plan, events: [{ t: 1, press: 'Pluss' }] }), /one of/)
+})
