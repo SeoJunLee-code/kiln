@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "shot-001500.png of play 1: empty 40x30 board with grid lines, ten control buttons plus Glider/Blinker/Block, Generation 0, Alive 0, Speed 5/s; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 2 shot-000700 shows Cell 0,0 at the top-left cell and shot-001100 shows Cell 39,29 at the bottom-right; shot-001500 shows the Play button lighter while hovered (Cell -,- off the board)."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-001900: cell 5,5 green, Alive 1; shot-002300: dead again, Alive 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 3 shot-001400: a smooth drag lit 10 cells in a row, Alive 10; shot-002700: dragging back from a live cell killed them all, Alive 0. (In play 2 a drag that jumped two cells per move painted only 5 cells.)"
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-004500 shows Blinker marked darker; shot-004900 shows a horizontal line of 3 starting at the clicked cell 10,15 with the mark gone; shot-005300 shows the next click flipped only cell 20,20 (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-006000 shows the line upright at Generation 1; shot-006400 shows it horizontal again at Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-006400 shows the stamped 2x2 Block (Alive 4); after Play, shot-007800 shows running stopped by itself at Generation 1 with Stable and the button back to Play."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 4: glider stamped at 36,26 at Speed 30/s; shot-002500 shows it split across all four corners while wrapping and shot-002900 shows it re-entered at the top-left, then crossing the board diagonally; Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 4 shot-002500 onward shows the button reading Pause while running; at 1/s, shot-012150 and shot-012300 both show Generation 158 around a Step click; after Pause, shot-006200 and shot-007200 both show Generation 114."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 4: Faster 5->10->30, and a third press stayed 30 (shot-002000); Slower 30->10->5->2->1, and a fifth press stayed 1 (shot-009600). Measured rates: about 30/s (gen 116->146 in 1s), 1/s (155->157 in 2s), 2/s (159->161), 5/s (164->169), 10/s (173->183)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 5 shot-000800 and play 6 shot-000800 both show Alive 372 after the first Random, and the two image files are byte-identical."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 3: three flips (shot-003500, Alive 3), Clear (shot-003900, Alive 0); Undo restored the 3 cells (shot-004300), then removed them one by one (shots 004700, 005100, 005500: Alive 2, 1, 0)."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 2 shot-006800 shows Glider marked; after Escape, the board click in shot-007600 flipped only cell 30,5 (Alive 4) and no glider appeared."
+    },
+    "14": {
+      "v": "pass",
+      "why": "Play 5: N twice turned the blinker upright and back (Gen 1, Gen 2); C cleared; Space ran the Block until Stable at Gen 1; C then Z x4 restored the board and removed the three flips one by one; Minus went to 1 and Plus to 30 and stopped there; R gave a random board (Alive 404); Space paused it (Gen 9 held)."
+    }
+  },
+  "plays": 6
+}
