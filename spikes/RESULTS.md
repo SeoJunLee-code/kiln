@@ -37,6 +37,22 @@ texture and copying it out works, and matches the WebGL2 picture in all but 0.17
 So pictures for checks are always drawn offscreen, and the canvas path has its own
 test on Windows and macOS.
 
+2026-12-16, Windows too: `node spikes/webgpu/probe.ts canvas` presents three frames to a canvas
+with the tests' switches (`--enable-unsafe-webgpu --enable-unsafe-swiftshader`), then reads a
+buffer. One run (probe-canvas workflow, 8 Windows jobs and one each of the others):
+
+| Runner image | Chrome | Adapter with the tests' switches | Canvas probe | `browser.test.ts` canvas test (ci, today's runs) |
+|---|---|---|---|---|
+| windows-2025-vs2026 20261207.335.1 | 158 | none (`requestAdapter` null) | 3/3 no adapter | passed every time, but on WebGL2: it never reached WebGPU |
+| windows-2025-vs2026 20261213.340.1 | 159 | SwiftShader, fallback | 5/5 device lost | failed 8 of 8, the error above |
+| ubuntu-latest 20261129.15.1 | 158 | SwiftShader, fallback | device lost | skipped |
+| macos-latest 20261207.0551.1 | 158 | Apple (hardware) | ok | runs and passes |
+
+So nothing changed in the engine: Chrome 159 gave the Windows runner a software adapter, and
+the canvas test met the Linux failure there for the first time. The test now asks the page
+instead of naming Linux: it is let off only when the adapter is a fallback (software) one and
+the page reported the device lost; on any other adapter, or any other error, it still fails.
+
 Not tested: Firefox, Safari, any discrete GPU, the speed of SwiftShader on a real scene.
 
 ## Existing physics engine: yes, with one constraint
