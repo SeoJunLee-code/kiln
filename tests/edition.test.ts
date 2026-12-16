@@ -31,7 +31,7 @@ test('edition: what makes a scene Standard, and what does not', () => {
   assert.equal(editionOf(BOX), 'lite');
   assert.equal(editionOf(`${BOX}  rot 30 spin=90\n`), 'lite', 'turning in 2D is Lite');
   assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  sprite mesh=gem.obj\n`), 'lite', '3D with an OBJ mesh is Lite');
-  assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  rot 30\n`), 'standard', 'WebGL2 does not turn boxes in 3D');
+  assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  rot 30\n`), 'standard', 'turning in 3D is Standard');
   assert.equal(editionOf(`${BOX}  quat 0 0 0 1\n`), 'standard');
   assert.equal(editionOf(`${BOX}  sprite mesh=crate.glb\n`), 'standard');
   assert.equal(editionOf(`${BOX}  sprite mesh=totem.GLTF\n`), 'standard');
