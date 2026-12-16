@@ -227,7 +227,9 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // room they had (docs/EDITIONS.md). With main's parents (src/kin.ts, the hook in every build) merged in: 2D 89,938
 // (gzip 33,952), 2D with particles and sound 93,005, 3D 135,543 (gzip 51,900), Standard with every part 4,641,494:
 // raised again by the same rule.
-const BUDGET = { lite2d: 93_300, lite3d: 135_800, standard: 4_650_000 };
+// 2026-12-16 (particles over a dot's life, as images, bouncing off solids, and in a 3D view; the part `particles`
+// grew by about 3,300 bytes): see docs/EDITIONS.md for the numbers and the budgets.
+const BUDGET = { lite2d: 96_800, lite3d: 135_800, standard: 4_650_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.

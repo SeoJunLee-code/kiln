@@ -951,6 +951,64 @@ test('browser: a built game hides the side panel unless asked for', { skip }, as
   } finally { for (const s of sites) s.close(); }
 });
 
+test('browser: particles drawn as an image, turning to another colour, and in a 3D view', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-dots2-'));
+  writeFileSync(join(dir, 'star.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ffff00"/></svg>');
+  // Left: a drip of yellow images. Right: a drip of squares from red to blue, slow and long-lived.
+  writeFileSync(join(dir, 'a.kiln'), `world hz=60
+entity img
+  pos 1 1
+  box 1 1
+  particles rate=20 angle=90 spread=0 speed=1 size=0.6 life=2 image=star.svg
+entity ramp
+  pos 8 1
+  box 1 1
+  particles rate=20 angle=90 spread=0 speed=2 size=0.5 life=3 color=#ff0000 to=#0000ff
+entity floor
+  pos 0 9
+  box 10 1
+  solid
+`);
+  writeFileSync(join(dir, 'b.kiln'), `world hz=60
+entity cam
+  pos 0 0
+  box 1 1
+  eye 0 -6 10
+entity tap
+  pos 0 0
+  box 1 1
+  particles rate=30 angle=270 spread=60 speed=2 size=0.4 life=2 color=#ff00ff
+`);
+  const shots = async (scene: string, tick: number): Promise<ReturnType<typeof decodePng>> => {
+    const player = await openPlayer(join(dir, scene), { browser, query: 'paused' });
+    try {
+      const url = await player.page.eval<string>(`(async () => { kiln.runTo(${tick}); return (await kiln.shot()).png; })()`);
+      return decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+    } finally { await player.close(); }
+  };
+  const p = await shots('a.kiln', 150);
+  // Yellow pixels on the left half (the images), none on the right; on the right, reddish near the top and bluish lower down.
+  let yellowLeft = 0, yellowRight = 0, redTop = 0, blueTop = 0, redLow = 0, blueLow = 0;
+  for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+    const i = 4 * (y * p.width + x), [r, g, b] = [p.rgba[i], p.rgba[i + 1], p.rgba[i + 2]];
+    if (r > 110 && g > 110 && b < 60) (x < p.width / 2 ? yellowLeft++ : yellowRight++);
+    if (x > p.width / 2 && g < 40) {
+      const top = y < p.height * 0.35;
+      if (r > b + 30) top ? redTop++ : redLow++;
+      if (b > r + 30) top ? blueTop++ : blueLow++;
+    }
+  }
+  assert.ok(yellowLeft > 100 && yellowRight === 0, `images: ${yellowLeft} left, ${yellowRight} right`);
+  assert.ok(redTop > blueTop && blueLow > redLow, `the ramp: red ${redTop} / blue ${blueTop} near the tap, red ${redLow} / blue ${blueLow} further on`);
+  const q = await shots('b.kiln', 60);
+  let magenta = 0;
+  for (let i = 0; i < q.rgba.length; i += 4) if (q.rgba[i] > 110 && q.rgba[i + 2] > 110 && q.rgba[i + 1] < 80) magenta++;
+  assert.ok(magenta > 50, `particles in the 3D view: ${magenta} pixels`);
+});
+
 test('browser: particles burst where an entity was, drip at a rate, and a rewind draws them the same', { skip }, async () => {
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');

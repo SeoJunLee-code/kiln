@@ -119,12 +119,11 @@ tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body
 Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
 anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
 Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
-idle run jump fall (up down) follow the state; anim:NAME in an action shows another. A*3 holds
-A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
-Particles (2D) are only drawn: no dot in the game state, the same on every replay.
-  particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
-  particles on=coin count=16 gravity=6 color=gold       a burst
-on=EVENT bursts when the event names this entity (trigger or toucher), or names nobody.`,
+idle run jump fall (up down) follow the state; anim:NAME in an action shows another.
+A*3: A held three steps; >ACTION: done as a frame shows; !: once, held, then ACTION.
+Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=navy grow=0
+(a drip), particles on=coin count=16 gravity=6 hit=0.5 image=spark.png add=1 (a burst that
+bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
   },
   '3d': {
     about: 'lamps, sky, animated characters',

@@ -115,7 +115,11 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if ((pt.rate as number) <= 0 && !on) warn('K332', `particles on '${name}' have neither rate= nor on=, so there are none`, 'e.g. particles rate=20, or particles on=coin');
       else if ((pt.life as number) <= 0 || (pt.size as number) <= 0 || (on && (pt.count as number) < 1)) warn('K332', `particles on '${name}' need life, size and count above 0`);
       else if (on && !scene.uses.length && !heard.has(on)) warn('K326', `particles on '${name}' burst on '${on}', which no trigger or button here emits`, suggest(on, heard));
-      if (w.query('eye').length) warn('K323', `'${name}' has 'particles', which are not drawn in 3D`);
+      const im = pt.image as string;
+      if (im === 'sprite' && !sp?.image) warn('K332', `particles on '${name}' are drawn as its sprite's image, but '${name}' has no sprite image`, `add image=FILE to the sprite of '${name}', or give particles image=FILE`);
+      else if (im && im !== 'sprite' && !/\.(svg|png|jpe?g|webp|gif)$/i.test(im)) warn('K332', `particles on '${name}' have image '${im}', which is not a picture (svg, png, jpg, webp, gif) nor sprite`);
+      else if (im && im !== 'sprite' && exists && !exists(im)) warn('K312', `particles on '${name}' use image '${im}', which is not next to the scene`);
+      if ((pt.hit as number) < 0 || (pt.hit as number) > 65536 || (pt.grow as number) < 0) warn('K332', `particles on '${name}' have hit=${fmtFx(pt.hit as number)} grow=${fmtFx(pt.grow as number)}: hit is a share of speed kept, 0 to 1, and grow is not below 0`);
     }
     const an = w.get(id, 'anim');
     if (an && sp) {
