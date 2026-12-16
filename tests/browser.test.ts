@@ -286,6 +286,65 @@ test('browser: a scene with sound plays its samples on their events and loops it
     // A file that is not there is reported and silent; the rest plays.
     assert.deepEqual(await mix(`{ on: 'coin:coin.wav,nothing:nope.wav', music: '', vol: 65536, mvol: 65536 }`), [sample, 0, 0]);
     assert.match(player.page.errors().join('\n'), /sound nope\.wav: 404/);
+    // Each sample its own volume, pitch, bus and place; a stereo buffer, the peak of each side.
+    const two = (c: string, act: string, from = 'null'): Promise<number[]> => player.page.eval<number[]>(`(async () => {
+      const { makeSounds } = await import('/engine/web/audio.ts');
+      const ctx = new OfflineAudioContext(2, 24000, 8000);
+      const s = makeSounds(ctx, new URL('game/', location.href), ${c}, ${from});
+      await s.ready;
+      ${act}
+      const b = await ctx.startRendering(), l = b.getChannelData(0), r = b.getChannelData(1);
+      const peak = (d, from, to) => Math.round(100 * d.slice(from * 8000, to * 8000).reduce((m, v) => Math.max(m, Math.abs(v)), 0));
+      return [peak(l, 0, 0.1), peak(r, 0, 0.1), peak(l, 0.1, 0.2), peak(l, 0.25, 0.6), peak(l, 1.2, 2.9)];
+    })()`);
+    const at = (on: string, more = '', act = "s.play('coin', 7, () => ({ pan: -1, gain: 1 }));"): Promise<number[]> => two(`{ on: '${on}', music: '', vol: 65536, mvol: 65536${more} }`, act);
+    const [l1, r1, late1] = await at('coin:coin.wav');
+    assert.ok(Math.abs(l1 - r1) <= 1 && late1 > 20, `a plain sample is in the middle and lasts 0.2 s: ${l1} ${r1} ${late1}`);
+    const quiet = await at('coin:coin.wav@0.5');
+    assert.ok(Math.abs(quiet[0] * 2 - l1) <= 2, `@0.5 halves it: ${quiet[0]} against ${l1}`);
+    const fast = await at('coin:coin.wav^2');
+    assert.ok(fast[0] > 20 && fast[2] === 0, `^2 plays it in half the time: ${fast}`);
+    const left = await at('coin:coin.wav!');
+    assert.ok(left[0] > 20 && left[1] === 0, `! with the event at the left of the view: only the left side, ${left}`);
+    const far = await at('coin:coin.wav!', '', "s.play('coin', 7, () => ({ pan: 1, gain: 0.25 }));");
+    assert.ok(far[0] === 0 && Math.abs(far[1] * 4 - l1) <= 4, `far off to the right: a quarter, on the right ${far}`);
+    const bus = await at('coin:coin.wav#ui', ", buses: 'ui:0.5'");
+    assert.ok(Math.abs(bus[0] * 2 - l1) <= 2, `bus ui at 0.5 halves it: ${bus[0]}`);
+    // A spread of pitch is drawn from the tick: the same tick plays at the same rate, another tick at another.
+    const rates = await player.page.eval<number[]>(`(async () => {
+      const { makeSounds } = await import('/engine/web/audio.ts');
+      const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: 'coin:coin.wav^1.5~0.2', music: '', vol: 65536, mvol: 65536 });
+      await s.ready;
+      for (const t of [3, 3, 4]) s.play('coin', t);
+      return s.starts.map((x) => x.rate);
+    })()`);
+    assert.ok(rates[0] === rates[1] && rates[0] !== rates[2] && rates.every((r) => r >= 1.5 * 0.8 && r <= 1.5 * 1.2), `rates ${rates}`);
+    // tracks: an event stops the music at once, or over a fade; another starts a track; the scene before's track goes on where it was.
+    const music = (more: string, act: string, from = 'null'): Promise<number[]> => two(`{ on: '', music: 'tune.wav', vol: 65536, mvol: 65536${more} }`, act, from);
+    const plainTune = await music('', '');
+    assert.ok(plainTune[3] > 20 && plainTune[4] > 20, `the music plays on: ${plainTune}`);
+    const cut = await music(", tracks: 'over:-'", "s.play('over');");
+    assert.deepEqual([cut[3], cut[4]], [0, 0], 'over:- stops it');
+    // fade=1: the music comes in over a second, and goes over a second from the event at 1.5 s.
+    const faded = await player.page.eval<number[]>(`(async () => {
+      const { makeSounds } = await import('/engine/web/audio.ts');
+      const ctx = new OfflineAudioContext(1, 24000, 8000);
+      const s = makeSounds(ctx, new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, tracks: 'over:-', fade: 65536 });
+      await s.ready;
+      ctx.suspend(1.5).then(() => { s.play('over'); ctx.resume(); });
+      const d = (await ctx.startRendering()).getChannelData(0);
+      const peak = (from, to) => Math.round(100 * d.slice(from * 8000, to * 8000).reduce((m, v) => Math.max(m, Math.abs(v)), 0));
+      return [peak(0, 0.1), peak(1, 1.5), peak(1.9, 2.4), peak(2.6, 2.95)];
+    })()`);
+    assert.ok(faded[0] < faded[1] / 4 && faded[2] > 0 && faded[2] < faded[1] && faded[3] === 0, `in over a second, out over a second: ${faded}`);
+    const swapped = await music(", tracks: 'boss:coin.wav'", "s.play('boss');");
+    assert.ok(swapped[0] > 20 && swapped[4] > 20 && swapped[3] > 20, `boss swaps the track to coin.wav, which loops: ${swapped}`);
+    const where = await player.page.eval<number[]>(`(async () => {
+      const { makeSounds } = await import('/engine/web/audio.ts');
+      const go = async (from) => { const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, fade: 32768 }, from); await s.ready; return s.music().at; };
+      return [await go({ file: 'tune.wav', at: 1.25 }), await go({ file: 'other.wav', at: 1.25 }), await go(null)];
+    })()`);
+    assert.deepEqual(where.map((x) => Math.round(x * 100) / 100), [1.25, 0, 0], 'the same track goes on where the scene before left it; another starts from its beginning');
   } finally { await player.close(); }
 
   // A scene without sound keeps the tones and never asks for the part.
@@ -293,6 +352,45 @@ test('browser: a scene with sound plays its samples on their events and loops it
   try {
     assert.deepEqual(await plain.page.eval<string[]>(`(async () => { dispatchEvent(new KeyboardEvent('keydown', { key: 'q' })); return [...await kiln.sounds(), ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('audio'))]; })()`), []);
   } finally { await plain.close(); }
+});
+
+test('browser: a positional sample is panned by where its entity is in the view, and fades away out of it', { skip }, async () => {
+  const { mkdtempSync, writeFileSync, copyFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-heard-'));
+  copyFileSync(ex('coin.wav'), join(dir, 'coin.wav'));
+  // A camera 10 wide on the hero at x 0..1 (its middle 0.5): left at -3.5 (off -4), right at 4.5 (off 4), far at 10.5 (off 10: 5 out of the view, half the way to silent).
+  writeFileSync(join(dir, 's.kiln'), `world hz=60
+entity hero
+  pos 0 0
+  box 1 1
+  camera 10 6
+entity left
+  pos -4 0
+  box 1 1
+  timer 0.1 ping
+entity right
+  pos 4 0
+  box 1 1
+  timer 0.2 pong
+entity far
+  pos 10 0
+  box 1 1
+  timer 0.3 pang
+entity audio
+  sound ping:coin.wav!,pong:coin.wav!,pang:coin.wav!@0.5
+`);
+  const player = await openPlayer(join(dir, 's.kiln'), { browser, query: 'paused' });
+  try {
+    const starts = await player.page.eval<{ file: string; pan: number; gain: number }[]>(`(async () => {
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'q' }));
+      await kiln.starts();
+      kiln.runTo(30);
+      return kiln.starts();
+    })()`);
+    assert.deepEqual(starts.map((s) => [s.pan, Math.round(s.gain * 100) / 100]), [[-0.8, 1], [0.8, 1], [1, 0.5 * 0.5]], 'left, right, and far right: half as loud 5 out of a view 10 wide, and @0.5');
+  } finally { await player.close(); }
 });
 
 test('browser: pinned entities keep their place on the screen, and a click on a button is input', { skip }, async () => {
