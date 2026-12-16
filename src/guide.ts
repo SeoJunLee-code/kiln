@@ -90,7 +90,10 @@ not cut, the mover's own size counts. It re-plans at every cell, so moved target
 opened doors are noticed. avoid=R (0.4 for a box of 0.8): it keeps a circle of radius R
 clear of other nav movers, giving way half to one that avoids too and all to one that
 does not (ORCA, 1 second ahead, the 10 nearest). With no way through it goes as close
-as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
+as it can. Scripts retarget with w.get(id,'nav').to.
+Side view (a body, gravity down y): it walks, falls off edges and, with jump=J (the
+speed it leaves the ground at, as ctrl jump), jumps onto ledges and over gaps; it plans
+over the cells it can stand in with arcs flown as the engine moves it.`,
   },
   net: {
     about: 'two or more playing over a network',
