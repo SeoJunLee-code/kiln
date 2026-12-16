@@ -32,7 +32,7 @@ export interface FuzzOptions {
 interface Found { line: string; runs: number[]; input?: string }
 
 /** xorshift32, as World.rand; a run's stream is seeded from the fuzz seed and its number. */
-function stream(seed: number, n: number): () => number {
+export function stream(seed: number, n: number): () => number {
   let s = (Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(n + 1, 0x85ebca6b)) | 0 || 0x9e3779b9;
   return () => {
     s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
@@ -81,7 +81,7 @@ export function inputFor(seed: number, n: number, keys: ReturnType<typeof keysOf
 }
 
 /** The box around everything at the start, with a margin as large again: whatever moves past it has left the level. */
-function bounds(w: World): { lo: number[]; hi: number[] } | null {
+export function bounds(w: World): { lo: number[]; hi: number[] } | null {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   const take = (p: number[], s: number[]): void => { for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i] + s[i]); } };
   for (const id of w.query('pos', 'box')) {
