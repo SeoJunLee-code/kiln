@@ -312,7 +312,7 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    if (use3) view3!.draw(world, eyeId, along, keep);
+    if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. After several ticks in one frame the way is taken in even steps.
@@ -422,7 +422,7 @@ try {
       }
       if (turn || an) g.restore();
     }
-    dots?.draw(g, world, scale, ox, oy);
+    dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
       // Above the box; inside it on a button; and a pinned label with no box sits at its place on the screen.
