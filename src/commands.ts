@@ -23,6 +23,7 @@ import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
 import { shareOut, solveInThreads, threadsFor } from './worker.ts';
 import { STAGES, hash, parseInput, probe, step } from './sim.ts';
+import { sampled } from './sample.ts';
 import type { InputScript } from './sim.ts';
 import type { FuzzRuns } from './fuzz.ts';
 import type { Mods } from './run.ts';
@@ -244,7 +245,7 @@ const short = (x: number): string => (x >= 100 ? String(Math.round(x)) : x >= 10
  * are the growth of the heap plus what the collector freed meanwhile (v8.GCProfiler): what
  * bench/alloc.ts measures, without the flags it needs to keep the collector out of the way.
  */
-function profiled(text: string, file: string, script: InputScript, ticks: number | undefined, mods: Mods, inputName?: string, trace?: string, expected = 0): { lines: string[]; code: number } {
+async function profiled(text: string, file: string, script: InputScript, ticks: number | undefined, mods: Mods, inputName?: string, trace?: string, expected = 0): Promise<{ lines: string[]; code: number }> {
   const open = (): World => {
     const w = parseScene(text, file).world;
     w.pre = mods.pre;
@@ -296,7 +297,12 @@ function profiled(text: string, file: string, script: InputScript, ticks: number
     for (let i = 0; i < ran; i++) step(ref, script);
     heap1 = process.memoryUsage().heapUsed;
   } finally { for (const s of gc.stop().statistics) freed += s.beforeGC.heapStatistics.usedHeapSize - s.afterGC.heapStatistics.usedHeapSize; }
-  const h = hash(w), unmeasured = hash(ref);
+  // A third run under the sampling profilers: the game's functions by time, everything by bytes made.
+  const third = open(), folder = dirname(resolve(file));
+  const game = `${pathToFileURL(existsSync(folder) ? realpathSync(folder) : folder).href}/`, engine = new URL('..', import.meta.url).href;
+  const where = (url: string, line: number): string => `${url.startsWith(game) ? url.slice(game.length) : url.startsWith(engine) ? url.slice(engine.length) : url.replace(/^node:/, '')}`.replace(/\?.*$/, '') + `:${line}`;
+  const sample = await sampled(() => { for (let i = 0; i < ran; i++) step(third, script); }, (url) => url.startsWith(game) && !url.startsWith(engine), (url) => url.startsWith(game) || (url.startsWith(engine) && !/\/src\/(commands|sample)\.ts$/.test(url)), where);
+  const h = hash(w), unmeasured = hash(ref), sampledHash = hash(third);
 
   const lines = [`profile ${basename(file)}: ${ran} ticks from tick ${start}, ${inputName ? `input ${basename(inputName)}` : 'no input'}${load !== undefined ? `, ended by load ${load}` : ''} (times: this machine, this one run)`];
   let total = 0, slow = 0;
@@ -318,6 +324,9 @@ function profiled(text: string, file: string, script: InputScript, ticks: number
   const rebuilt = sum(COUNTS.indexOf('rebuilt'));
   lines.push(`per tick: entities ${short(entities / ran)}, ${COUNTS.filter((k) => k !== 'rebuilt').map((k) => `${k} ${short(sum(COUNTS.indexOf(k)) / ran)}`).join(', ')}; index made anew ${rebuilt} time${rebuilt === 1 ? '' : 's'}`);
   lines.push(`alloc ${Math.round((heap1 - heap0 + freed) / ran)} bytes/tick (the same run again, untimed: heap growth plus what the collector freed)`);
+  const fns = (xs: string[]): string => xs.join(', ') || 'none';
+  lines.push(`scripts ms/tick (the game's functions, with what they call; own lines in brackets): ${sample.cpu.length ? `${fns(sample.cpu.slice(0, 6).map((f) => `${f.name} ${f.at} ${ms(f.total / ran)} (${ms(f.self / ran)})`))}; ${Math.round(100 * sample.share)}% of the run` : `none sampled${mods.pre.length + mods.post.length ? '' : ' (the game has no systems)'}`}`);
+  lines.push(`memory: heap ${(heap1 / 1048576).toFixed(1)} MB in use after the run; bytes/tick made by: ${fns(sample.heap.filter((f) => f.self / ran >= 1).slice(0, 6).map((f) => `${f.name} ${f.at} ${Math.round(f.self / ran)}`))} (sampled)`);
   if (stranger) lines.push(`W K008 profile: step marked a stage '${stranger}' that STAGES does not name; its time is in the next stage's`);
   if (trace) {
     const t0 = began[0], us = (ms: number): number => Math.round((ms - t0) * 1000 * 1000) / 1000, ev: string[] = [];
@@ -338,6 +347,7 @@ function profiled(text: string, file: string, script: InputScript, ticks: number
     writeFileSync(trace, `{"displayTimeUnit":"ms","traceEvents":[\n${ev.join(',\n')}\n]}\n`);
     lines.push(`trace ${trace}: ${ev.length} events (open it in ui.perfetto.dev or chrome://tracing)`);
   }
+  if (h !== sampledHash) return { lines: [...lines, `E K125 the engine failed: the measured run ends with hash ${h}, the same run under the sampling profilers with ${sampledHash}`, 'fail errors=1'], code: 2 };
   if (h !== unmeasured) return { lines: [...lines, `E K125 the engine failed: the measured run ends with hash ${h}, the same run unmeasured with ${unmeasured}`, 'fail errors=1'], code: 2 };
   lines.push(`ok profile ticks=${ran} tick=${w.tick} hash=${h}`);
   return { lines, code: 0 };
@@ -634,7 +644,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
 
   try {
     const mods = await loadMods(text, file);
-    await loadBackend(physicsOf(text), file);
+    await loadBackend(physicsOf(text), file, text);
     if (cmd === 'schema') return a.focus ? pickSchema(schemaText(), a.focus) : { text: schemaText(), code: 0 };
     if (cmd === 'profile') {
       if (a.ticks === 0) return out.push('E K002 profile needs at least one tick'), done(2);
@@ -642,7 +652,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const script = parseInput(own?.input ?? '', a.inputFile);
       // The expect lines say how long test plays the scene (the input's own, when it has them).
       const expected = lastTick(read(text, file, own?.expects, own?.expects.length ? a.inputFile ?? 'input' : file).checks);
-      const p = profiled(text, file, script, a.ticks, mods, a.inputFile ?? (input === undefined ? undefined : 'input'), a.trace ?? a.out, expected);
+      const p = await profiled(text, file, script, a.ticks, mods, a.inputFile ?? (input === undefined ? undefined : 'input'), a.trace ?? a.out, expected);
       return out.push(...p.lines), done(p.code);
     }
     if (cmd === 'synctest') {
@@ -918,7 +928,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (paths.length) { out.push(...samples, ...(last ? [last] : [])); samples.length = 0; last = ''; }
       out.push(`scene ${path.at(-1)} tick=${r.world.tick} hash=${r.hash} passed=${r.expects.length} load=${r.load}`);
       const t = readFileSync(next, 'utf8'), m = await loadMods(t, next);
-      await loadBackend(physicsOf(t), next);
+      await loadBackend(physicsOf(t), next, t);
       r = run(t, { input: existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, file: next, inputFile: nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
       report(r, next);
       path.push(basename(next));

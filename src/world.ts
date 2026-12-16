@@ -23,7 +23,7 @@ export interface GameEvent { tick: number; name: string; a: string; b: string }
 export type System = (w: World) => void;
 
 /** What `rigid` and `joint` accept. */
-export const SHAPES = ['box', 'ball', 'capsule', 'cylinder', 'cone'];
+export const SHAPES = ['box', 'ball', 'capsule', 'cylinder', 'cone', 'hull', 'mesh'];
 export const JOINTS = ['fixed', 'ball', 'hinge', 'slider', 'rope', 'spring'];
 
 export const registry = new Map<string, CompDef>();
@@ -51,6 +51,11 @@ defineComponent('body', 'gets gravity; rides what it stands on. step=H: climbs l
   [f('grounded', 'int', 0), f('ride', 'str', ''), f('step', 'fx', 0)]);
 defineComponent('ctrl', 'input-driven. jump=0: 4-way (a body under gravity only walks). jump>0: platformer, up jumps when grounded. plane=xz (3D): up/down walk along z, `a` jumps. player: whose keys',
   [f('speed', 'fx'), f('jump', 'fx', 0), f('plane', 'str', 'xy'), f('player', 'int', 1)]);
+// Only a game with the part `pad` carries it (src/build.ts, MARKED; the page's side is src/pad.ts).
+/*pad*/
+defineComponent('pad', 'a gamepad: map ACTION:SOURCE,... binds actions (left a enter c ...; pause restart mute: buttons of the page) and sx sy lt rt (stick, triggers) to buttons N, axes +N -N, - none; the rest keep the standard layout. dead: dead zone 0..1. rumble: EVENT:STRONG:SECONDS[:WEAK]. sx sy lt rt: the analog values, set by input. player: whose (guide pad)',
+  [f('map', 'str', ''), f('dead', 'fx', 13107), f('rumble', 'str', ''), f('player', 'int', 1), f('sx', 'fx', 0), f('sy', 'fx', 0), f('lt', 'fx', 0), f('rt', 'fx', 0)], 'pad');
+/*/pad*/
 defineComponent('pace', 'walks to and fro on axis (x, y, z), min to max, at speed; needs vel',
   [f('axis', 'str'), f('min', 'fx'), f('max', 'fx'), f('speed', 'fx')]);
 // Only a game with the part `nav` carries these (src/build.ts, MARKED).
@@ -62,7 +67,7 @@ defineComponent('navlink', 'mesh walkers go to TO (guide nav)',
   [f('to', 'str'), f('event', 'str', ''), f('oneway', 'int', 0)], 'nav', ['world', 'standard']);
 /*/nav*/
 defineComponent('tag', 'group label; refer to it as #name', [f('name', 'str')]);
-defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF (name or #tag), load:FILE (event load; the scene ends and FILE opens); join with +',
+defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF, load:FILE (emits load, then FILE opens); join with +',
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
@@ -74,10 +79,10 @@ defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz:
   [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('w', 'fx', 65536), f('sx', 'fx', 0), f('sy', 'fx', 0), f('sz', 'fx', 0)], '3d', ['drawing', 'standard']);
 defineComponent('parent', 'carried by entity `to`: its middle x y z from that one\'s, in its turned axes; turns with it, then by its own rot',
   [f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)], 'view');
-defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder or cone (the last three stand along y). damp, spin: share of speed and of turning lost each second. ccd=1: never passes through a thin wall however fast',
+defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder, cone (the three stand along y), hull (of its sprite mesh), mesh (its triangles; stands still). damp, spin: share of speed, of turning lost a second. ccd=1: never passes a thin wall',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);
-defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints)',
-  [f('kind', 'str'), f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('axis', 'str', 'z'), f('min', 'fx', 0), f('max', 'fx', 0), f('motor', 'fx', 0), f('power', 'fx', 0), f('length', 'fx', 0), f('stiff', 'fx', 0), f('damp', 'fx', 0)], 'joints', ['physics', 'standard']);
+defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints). break: lets go above that load, emits event',
+  [f('kind', 'str'), f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('axis', 'str', 'z'), f('min', 'fx', 0), f('max', 'fx', 0), f('motor', 'fx', 0), f('power', 'fx', 0), f('length', 'fx', 0), f('stiff', 'fx', 0), f('damp', 'fx', 0), f('break', 'fx', 0), f('event', 'str', 'snap')], 'joints', ['physics', 'standard']);
 defineComponent('impulse', 'on a rigid: one shove (mass x speed), then removed. ox oy oz: where it lands, from the centre; off the centre it also turns the body', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('force', 'on a rigid: a push every tick; ox oy oz as for impulse', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('drive', 'on a rigid: the keys push it (a ball that is rolled, not placed). power: the force. plane=xz: up/down along z; xy: along y. top: no push beyond this speed (0: none). Pair with rigid damp= so it slows by itself',

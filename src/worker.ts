@@ -189,7 +189,7 @@ if (!isMainThread && (workerData as { hand?: boolean } | null)?.hand) {
     if (!loaded.has(key)) loaded.set(key, (async () => {
       const { loadMods } = await import('./load.ts'), { loadBackend, physicsOf } = await import('./physics.ts');
       const m = await loadMods(text, file);
-      await loadBackend(physicsOf(text), file);
+      await loadBackend(physicsOf(text), file, text);
       return m;
     })());
     return loaded.get(key)!;
