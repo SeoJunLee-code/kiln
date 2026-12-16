@@ -132,7 +132,7 @@
     {
       "title": "Lane 6-3: Standard proof (editor, profiler, supervisor rows, agent proof game)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSKN2399dusBwpGc7o"
     },
     {
@@ -140,6 +140,12 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnRXjNxHSbAgrUQdbdB"
+    },
+    {
+      "title": "Lane 6-4: Standard proof (merge #200 #203 #202, judge proof run, 3D editor, 60fps demo)",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnRoSwGDoWU8YvxKxxF"
     }
   ]
 }
