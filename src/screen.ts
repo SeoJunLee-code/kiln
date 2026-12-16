@@ -14,7 +14,7 @@
 // the colour it was given, not the shade it is lit to), animation frames of a sheet.
 import { ONE } from './fx.ts';
 import { paintOf } from './scene.ts';
-import { tileRows } from './sim.ts';
+import { labelText, tileRows } from './sim.ts';
 import type { World } from './world.ts';
 
 export interface View { width: number; height: number }
@@ -194,8 +194,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     const size = Math.max(11, un * 0.42);
     const align = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
     const base = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
-    const tm = world.get(id, 'timer'), shown = world.get(id, 'tally')?.n ?? (tm ? Math.ceil(((tm.left as number) < 0 ? Math.round(((tm.seconds as number) * world.hz) / ONE) : (tm.left as number)) / world.hz) : '%');
-    const text = (l.text as string).replace(/_/g, ' ').replace('%', `${shown}`);
+    const text = labelText(world, id);
     const it: Item = { id, kind: 'text', text, color: css(l.color === 'white' ? '#d7dbe2' : (l.color as string)), ...textBox(text, size, x + w / 2, mid ? y + h / 2 : y - 3, align, base), order: items.length };
     if (world.has(id, 'pin')) it.pinned = true;
     if (world.has(id, 'button')) it.button = true;

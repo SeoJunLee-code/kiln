@@ -10,7 +10,7 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
-import { entryOf, gameMap, sceneInfo } from './gamemap.ts';
+import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
@@ -199,7 +199,7 @@ function pickSchema(all: string, focus: string): { text: string; code: number } 
 }
 
 /** Where two worlds differ, as `name.comp.field a -> b` lines. */
-function differences(a: World, b: World, most = 12): string[] {
+export function differences(a: World, b: World, most = 12): string[] {
   const out: string[] = [];
   for (const name of new Set([...a.ids.keys(), ...b.ids.keys()])) {
     const ia = a.ids.get(name), ib = b.ids.get(name);
@@ -380,7 +380,8 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
   const lost = scenes.flatMap((s) => s.loads.filter((l) => !existsSync(join(dir, l))).map((l) => `${s.file} loads ${l}, which is not there`));
   item('loads', !lost.length, lost.length ? `${lost.length} load: names no scene` : `${scenes.reduce((n, s) => n + s.loads.length, 0)} load: lines, all there`, lost);
 
-  const first = entryOf(scenes)!;
+  const start = startScene(dir), first = start.scene ?? names[0];
+  if (start.error) item('start', false, start.error);
   if (checked.code !== 2 && scenes.length > 1) {
     const input = join(dir, first.replace(/\.kiln$/, '.input'));
     const played = await command('test', { file: join(dir, first), inputFile: existsSync(input) ? input : undefined, follow: true });
@@ -440,6 +441,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const scenes = all.filter((f) => f.endsWith('.kiln'));
     if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}${scenesBelow(a.file!)}`), done(2);
     if (a.set !== undefined) return out.push(`E K002 set needs one scene file, not a folder (hint: its lines name the entities of one scene)`), done(2);
+    // The scene the folder starts in: a kiln.json that names none of them is an error where the game is started.
+    const start = startScene(a.file);
+    if (start.error) return out.push(`E K001 ${start.error}`, `fail scenes=${scenes.length}`), done(2);
     let worst = 0, passed = 0, edition = 0, runs = 0, cases = 0;
     // Following a game, a run starts best where the game starts: scenes that no other scene
     // loads go first. A scene an earlier run already played with its own input, and passed, is
@@ -483,6 +487,10 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
 
   if (cmd === 'map') return gameMap(a.file ?? '.', a.focus);
+  // A command that takes one scene, given the game folder: the scene the game starts in (kiln.json, else the folder's first).
+  if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
+    try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
+  }
   if (cmd === 'done') return finished(a.file ?? '.', a.edition);
 
   // `apply`: write, check and test in one call, so that a change and its verdict are one turn.
