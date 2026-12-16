@@ -32,6 +32,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launch } from '../../src/chrome.ts'
 import { firstScene } from '../judge.ts'
+import { startScene } from '../../src/gamemap.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const WIDTH = 960, HEIGHT = 540
@@ -269,7 +270,7 @@ export async function play(opts: { engine: 'kiln' | 'godot', game: string, plan:
   let log: string[]
   if (opts.engine === 'kiln') {
     const scene = opts.scene ?? firstScene(opts.game)
-    if (!scene) throw new Error('which scene starts the game? give --scene NAME.kiln')
+    if (!scene) throw new Error(`which scene starts the game? ${startScene(opts.game).error ?? 'no .kiln scene'} (or give --scene NAME.kiln)`)
     log = await playKiln(opts.game, scene, opts.plan, opts.out, opts.kiln ?? ROOT)
   } else log = playGodot(opts.game, opts.plan, opts.out, opts.godot ?? process.env.GODOT ?? 'godot')
   writeFileSync(join(opts.out, 'log.txt'), `${log.join('\n')}\n`)

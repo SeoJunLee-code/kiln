@@ -1,0 +1,56 @@
+line t=0 tick=1 hash=3a7827c7 "THRUST RUNNER" "Best 0 m" "Press Enter" | most #1b2a41 | 2 shapes
+line t=1000 tick=60 hash=d30a7282 "THRUST RUNNER" "Best 0 m" "Press Enter" | most #1b2a41 | 2 shapes
+line t=2000 tick=120 hash=575c55ba "Distance 6 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=3000 tick=180 hash=717bc040 "Distance 12 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=4000 tick=240 hash=bfe4b326 "Distance 18 m" "Coins 0" | most #1b2a41 | 2 shapes
+line t=5000 tick=300 hash=5084275e "Distance 25 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=6000 tick=360 hash=1244e9ef "Distance 31 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=7000 tick=420 hash=7d64e9ec "Distance 38 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=8000 tick=480 hash=2bb425f0 "Distance 45 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=9000 tick=540 hash=fa2a9b0b "Distance 53 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=10000 tick=600 hash=578e2725 "Distance 60 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=11000 tick=660 hash=3898a0db "Distance 68 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=12000 tick=720 hash=e9739c30 "Distance 75 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=13000 tick=780 hash=0e1f7688 "Distance 83 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=14000 tick=840 hash=b65853d8 "Distance 92 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=15000 tick=900 hash=75aea1c1 "Distance 100 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=16000 tick=960 hash=b907406d "Distance 109 m" "Coins 0" | most #1b2a41 | 2 shapes
+line t=17000 tick=1020 hash=83ba5198 "Distance 117 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=18000 tick=1080 hash=1a659461 "Distance 127 m" "Coins 0" | most #1b2a41 | 2 shapes
+line t=19000 tick=1140 hash=0600c427 "Distance 136 m" "Coins 0" | most #1b2a41 | 3 shapes
+shot t=19900 tick=1194 hash=ef936891 "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "New best" "Press Enter" | most #1b2a41 | 3 shapes  shot-019900.png
+line t=20000 tick=1200 hash=9ee800cd "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "New best" "Press Enter" | most #1b2a41 | 3 shapes
+line t=21000 tick=1260 hash=b2bf34a7 "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "New best" "Press Enter" | most #1b2a41 | 3 shapes
+line t=22000 tick=1320 hash=1c78f82f "Distance 6 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=23000 tick=1380 hash=691aae81 "Distance 12 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=24000 tick=1440 hash=b59e4371 "Distance 14 m" "Coins 0" "Run over" "Distance 14 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+line t=25000 tick=1500 hash=61e642b8 "Distance 14 m" "Coins 0" "Run over" "Distance 14 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+shot t=25500 tick=1530 hash=6a52e21e "Distance 14 m" "Coins 0" "Run over" "Distance 14 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes  shot-025500.png
+line t=26000 tick=1560 hash=5ab4e4d5 "Distance 14 m" "Coins 0" "Run over" "Distance 14 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+line t=27000 tick=1620 hash=e94d9448 "Distance 6 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=28000 tick=1680 hash=927e378a "Distance 12 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=29000 tick=1740 hash=beb563c2 "Distance 18 m" "Coins 0" | most #1b2a41 | 2 shapes
+line t=30000 tick=1800 hash=c50a321c "Distance 25 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=31000 tick=1860 hash=3ebe3d91 "Distance 31 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=32000 tick=1920 hash=949b0760 "Distance 38 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=33000 tick=1980 hash=a5b85f44 "Distance 45 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=34000 tick=2040 hash=defab280 "Distance 53 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=35000 tick=2100 hash=e8358256 "Distance 60 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=36000 tick=2160 hash=ed45293e "Distance 68 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=37000 tick=2220 hash=430e6133 "Distance 75 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=38000 tick=2280 hash=d724d7af "Distance 83 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=39000 tick=2340 hash=4d2dff93 "Distance 92 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=40000 tick=2400 hash=103e034c "Distance 100 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=41000 tick=2460 hash=1949b05a "Distance 109 m" "Coins 0" | most #1b2a41 | 2 shapes
+line t=42000 tick=2520 hash=ca63da5c "Distance 117 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=43000 tick=2580 hash=080ce7b5 "Distance 127 m" "Coins 0" | most #1b2a41 | 2 shapes
+line t=44000 tick=2640 hash=9171e6a5 "Distance 136 m" "Coins 0" | most #1b2a41 | 3 shapes
+line t=45000 tick=2700 hash=512c427c "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+shot t=45900 tick=2754 hash=ca5d9f2b "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes  shot-045900.png
+line t=46000 tick=2760 hash=31c95b5a "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+line t=47000 tick=2820 hash=a5daf8b1 "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+line t=48000 tick=2880 hash=f1ee3a0f "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+line t=49000 tick=2940 hash=362173f2 "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+line t=50000 tick=3000 hash=56e49660 "Distance 141 m" "Coins 0" "Run over" "Distance 141 m" "Coins 0" "Best 141 m" "Press Enter" | most #1b2a41 | 3 shapes
+errors and warnings: none
+ok trial game_ms=50000 machine_ms=847 hash=56e49660 pictures=3 -> a9/plan.json (the play box replays it), a9/evidence.json (kiln prove --replay)

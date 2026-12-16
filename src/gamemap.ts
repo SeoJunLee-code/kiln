@@ -57,6 +57,38 @@ export function entryOf(scenes: SceneInfo[]): string | undefined {
   return pick(free) ?? pick(scenes.map((s) => s.file));
 }
 
+/** The file in a game folder that says which scene the game starts in: {"start": "title.kiln"}. */
+export const PROJECT = 'kiln.json';
+
+/**
+ * The scene a game folder starts in, the one `run`, `play`, `build`, `prove` and `done` open when
+ * given the folder: what kiln.json names (`start`), else the only scene, else `entryOf`'s pick
+ * (one nothing loads, by the usual names). `declared`: kiln.json said so. `error`: kiln.json is
+ * there but cannot be read or names no scene of the folder (S2 2026-12-10: three games of three
+ * scenes each could not be started without naming one).
+ */
+export function startScene(dir: string): { scene?: string; declared: boolean; error?: string } {
+  const files = readdirSync(dir).sort(), scenes = files.filter((f) => f.endsWith('.kiln'));
+  if (files.includes(PROJECT)) {
+    let start: unknown;
+    try { start = JSON.parse(readFileSync(join(dir, PROJECT), 'utf8')).start; } catch (e) { return { declared: true, error: `${PROJECT}: ${(e as Error).message.split('\n')[0]}` }; }
+    if (typeof start !== 'string') return { declared: true, error: `${PROJECT} has no "start" (hint: {"start": "${scenes[0] ?? 'main.kiln'}"})` };
+    if (!scenes.includes(start)) return { declared: true, error: `${PROJECT} starts the game in '${start}', which is not a scene of the folder${scenes.length ? ` (hint: ${scenes.join(', ')})` : ''}` };
+    return { scene: start, declared: true };
+  }
+  if (scenes.length <= 1) return { scene: scenes[0], declared: false };
+  return { scene: entryOf(scenes.map((f) => sceneInfo(f, readFileSync(join(dir, f), 'utf8'), files))), declared: false };
+}
+
+/** A scene file as a command takes it: the file itself, or for a folder the scene it starts in. Throws with what is wrong. */
+export function sceneOf(target: string): string {
+  if (!existsSync(target) || !statSync(target).isDirectory()) return target;
+  const s = startScene(target);
+  if (s.error) throw new Error(s.error);
+  if (!s.scene) throw new Error(`no .kiln scene in ${target}`);
+  return join(target, s.scene);
+}
+
 /** Files of the folder (and its subfolders, two levels) that are game text. */
 function textFiles(dir: string, depth = 0, prefix = ''): string[] {
   const out: string[] = [];
@@ -78,12 +110,13 @@ export function gameMap(target: string, focus?: string): { text: string; code: n
   const top = files.filter((f) => !f.includes('/'));
   const scenes = top.filter((f) => f.endsWith('.kiln')).map((f) => sceneInfo(f, readFileSync(join(dir, f), 'utf8'), top));
   const scripts = files.filter((f) => /\.(ts|js)$/.test(f)).map((f) => scriptInfo(f, readFileSync(join(dir, f), 'utf8')));
-  const entry = entryOf(scenes);
+  const start = startScene(dir), entry = start.scene ?? entryOf(scenes);
   const out: string[] = [];
+  if (start.error) out.push(`E K001 ${start.error}`);
   for (const s of [...scenes].sort((a, b) => (a.file === entry ? -1 : b.file === entry ? 1 : 0))) {
     const missing = [...s.loads, ...s.uses, ...s.assets].filter((f) => !existsSync(join(dir, f)));
     out.push([
-      `${s.file}${s.file === entry ? ' (first)' : ''}`,
+      `${s.file}${s.file === entry ? (start.declared ? ' (first, kiln.json)' : ' (first)') : ''}`,
       `entities=${s.entities}${s.tiles ? `+tiles` : ''}`, s.prefabs ? `prefabs=${s.prefabs}` : '', `expects=${s.expects}`,
       s.input ? 'input' : 'no-input', s.cases.length ? `cases=${s.cases.join(',')}` : '',
       s.uses.length ? `uses=${s.uses.join(',')}` : '', s.loads.length ? `loads=${s.loads.join(',')}` : '',
@@ -99,7 +132,7 @@ export function gameMap(target: string, focus?: string): { text: string; code: n
   if (loose.length) out.push(`inputs of no scene: ${loose.join(' ')}`);
   const unloaded = scenes.filter((s) => s.file !== entry && !scenes.some((o) => o.loads.includes(s.file))).map((s) => s.file);
   if (scenes.length > 1 && unloaded.length) out.push(`scenes nothing loads: ${unloaded.slice(0, 8).join(' ')}${unloaded.length > 8 ? ` and ${unloaded.length - 8} more` : ''}`);
-  out.push(`ok map scenes=${scenes.length} scripts=${scripts.length}${entry ? ` first=${entry}` : ''} (map focus=NAME: where a name is defined and used)`);
+  out.push(`ok map scenes=${scenes.length} scripts=${scripts.length}${entry ? ` first=${entry}${!start.declared && scenes.length > 1 ? ' (a guess: kiln.json {"start":"' + entry + '"} makes it so)' : ''}` : ''} (map focus=NAME: where a name is defined and used)`);
   return { text: out.join('\n') + '\n', code: 0 };
 }
 

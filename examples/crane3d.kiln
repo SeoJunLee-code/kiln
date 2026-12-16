@@ -1,0 +1,63 @@
+# Parents in 3D. The mast turns; the jib on it, the hook on the jib and the load on the hook go
+# round with it. A cart paces to and fro with a turret that turns on it, and a barrel on that.
+# Walk to the gem.
+world hz=60 gravity=0,30
+
+entity pilot
+  pos 1 -1 6
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 5 0 xz
+  eye 0 -7 9
+  sprite @ dodgerblue
+
+entity floor
+  pos 0 0 0
+  box 14 1 10
+  solid
+  sprite color=dimgray
+
+entity mast
+  pos 3.5 -4 2.5
+  box 1 4 1
+  rot spin=40 axis=y
+  sprite color=goldenrod
+entity jib
+  parent mast 2 -2.2 0
+  box 5 0.4 0.5
+  sprite color=orange
+entity hook
+  parent jib 2 1 0
+  box 0.2 1.6 0.2
+  sprite color=silver
+entity load
+  parent hook 0 1.1 0
+  box 0.8 0.6 0.8
+  solid
+  sprite color=peru
+
+entity cart
+  pos 7 -1 6.5
+  box 2 0.8 1.4
+  vel
+  pace x 6 11 2
+  sprite color=slategray
+entity turret
+  parent cart 0 -0.7 0
+  box 1 0.6 1
+  rot spin=90 axis=y
+  sprite color=tomato
+entity barrel
+  parent turret 0.9 0 0
+  box 1 0.2 0.2
+  sprite color=whitesmoke
+
+entity gem
+  pos 12.2 -1.2 2.2
+  box 0.7 0.9 0.7
+  quat sy=180
+  trigger pilot gem despawn-self
+  sprite * gold mesh=gem.obj
+
+expect gone gem by 600

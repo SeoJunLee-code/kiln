@@ -1,4 +1,6 @@
 import type { Diag, Scene } from './scene.ts';
+import type { Clip } from './clips.ts';
+import { clipsOf } from './clips.ts';
 import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
 import { INPUTS } from './sim.ts';
@@ -31,6 +33,7 @@ const NEEDS: Record<string, string[]> = {
   nav: ['pos', 'vel', 'box'],
   impulse: ['rigid'],
   drive: ['rigid'],
+  car: ['pos', 'vel', 'box'],
   timer: [],
   when: [],
   force: ['rigid'],
@@ -49,6 +52,8 @@ function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
   for (const comp of ['trigger', 'button', 'timer', 'nav']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
+  // A race says go, each lap, and its end (car.ts).
+  for (const c of w.comps.get('race')?.values() ?? []) for (const e of ['go', 'lap', c.end as string]) out.add(e);
   for (const comp of ['trigger', 'button', 'timer', 'when']) for (const c of w.comps.get(comp)?.values() ?? []) {
     for (const a of (c.action as string).split('+')) if (a.startsWith('emit:')) out.add(a.slice(5));
   }
@@ -126,6 +131,24 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       else if (!sp.image) warn('K321', `'${name}' has 'anim' but its sprite has no image, so there are no frames to show`, `add image=SHEET.png to the sprite of '${name}'`);
       else if (idle && !w.has(id, 'vel')) warn('K322',`anim on '${name}' has idle=${idle} but '${name}' has no 'vel', so it never shows the moving frames`, `add vel to '${name}', or drop idle`);
       if (w.query('eye').length) warn('K323', `'${name}' has 'anim', but the scene is drawn in 3D, where sprites are boxes or meshes`);
+      const clips = an.clips ? clipsOf(an.clips as string) : new Map<string, Clip>();
+      if (typeof clips !== 'string') {
+        for (const [c, clip] of clips) {
+          const over = clip.frames.find((f) => f >= n);
+          if (over !== undefined) warn('K345', `clip '${c}' of '${name}' shows frame ${over}, but its sheet has ${n} frames (0 to ${n - 1})`, `anim ${over + 1} ..., or a frame under ${n}`);
+        }
+        if (an.play && !clips.has(an.play as string)) warn('K345', `anim on '${name}' plays '${an.play}', which is not one of its clips`, suggest(an.play as string, clips.keys()) ?? `clips: ${[...clips.keys()].join(', ') || 'none'}`);
+      }
+    }
+    // A clip is shown by an action of the entity's own trigger, button, timer, `when` or clip.
+    const own = ['trigger', 'button', 'timer', 'when'].map((c) => String(w.get(id, c)?.action ?? '')).join('+');
+    const mine = an?.clips ? clipsOf(an.clips as string) : undefined;
+    const clipActs = mine && typeof mine !== 'string' ? [...mine.values()].flatMap((c) => [c.end, ...c.acts]).join('+') : '';
+    for (const a of `${own}+${clipActs}`.split('+')) {
+      if (!a.startsWith('anim:') || a === 'anim:') continue;
+      if (!an) warn('K345', `'${name}' does ${a}, but has no 'anim', so nothing changes`, `add anim with clips to '${name}'`);
+      else if (mine && typeof mine !== 'string' && !mine.has(a.slice(5))) warn('K345', `'${name}' does ${a}, but has no clip '${a.slice(5)}'`, suggest(a.slice(5), mine.keys()) ?? `clips: ${[...mine.keys()].join(', ') || 'none'}`);
+      else if (!mine) warn('K345', `'${name}' does ${a}, but its anim has no clips`, 'e.g. anim 8 clips=idle:0-3,hit:4-7!anim:');
     }
     for (const k of String(w.get(id, 'keep')?.what ?? '').split(',').filter(Boolean)) {
       if (!w.has(id, k) || k === 'tiles') warn('K324', `'${name}' keeps '${k}', ${k === 'tiles' ? 'which cannot be carried to another scene' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing is carried`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
@@ -226,6 +249,19 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (w.has(id, 'face') && (!w.has(id, 'vel') || (w.get(id, 'rot')?.axis !== 'y' && !w.has(id, 'clip')))) {
       warn('K341', `'face' on '${name}' does nothing: it turns the rot (axis=y) and sets the clip of something that has vel`, `add 'vel' and 'rot 0 axis=y'`);
     }
+    const pa = w.get(id, 'parent');
+    if (pa) {
+      const to = pa.to as string, p = w.ids.get(to);
+      let up = p, ring = false;
+      for (let k = 0; up !== undefined && k < w.names.length; k++) { if (up === id) { ring = true; break; } const n = w.get(up, 'parent')?.to as string | undefined; up = n === undefined ? undefined : w.ids.get(n); }
+      if (p === undefined) warn('K344', `'${name}' has parent '${to}', but no entity has that name, so it is despawned on the first tick`, suggest(to, w.names.filter((n): n is string => n != null && n !== name)) ?? 'parent NAME x y z: NAME is an entity of this scene');
+      else if (ring) warn('K344', `'${name}' is carried by '${to}', which is carried, in the end, by '${name}': nothing in that ring is placed`, 'one of them must have no parent');
+      else if (!w.has(p, 'pos')) warn('K344', `'${name}' is carried by '${to}', which has no pos, so it stays where it is`, `add pos to '${to}'`);
+      const moves = ['vel', 'body', 'ctrl', 'pace', 'nav', 'rigid', 'drive'].filter((c) => w.has(id, c));
+      if (moves.length) warn('K344', `'${name}' is put where '${to}' holds it every tick, so its ${moves.join(', ')} ${moves.length > 1 ? 'do' : 'does'} nothing`, `drop ${moves.join(', ')} from '${name}'; a script moves it by writing parent x y z`);
+      const q = w.get(id, 'quat');
+      if (q && (q.sx || q.sy || q.sz)) warn('K344', `'${name}' is turned as '${to}' turns, so the spin of its quat is lost`, `give '${name}' its own turn as rot spin=N axis=x|y|z`);
+    }
     if (w.has(id, 'sky') && !w.query('eye').length) warn('K341', `'sky' on '${name}' does nothing: only the 3D view has one, and nothing has 'eye'`);
     if (w.has(id, 'sky') && (w.get(id, 'sky')!.fog as number) <= 0) warn('K342', `'sky' on '${name}' has fog ${fmtFx(w.get(id, 'sky')!.fog as number)}, which fades everything, however near; it is a distance`, `fog=60 is the usual day, fog=12 a thick mist`);
     if (w.has(id, 'ctrl') && w.get(id, 'ctrl')!.plane === 'xz' && !w.query('eye').length) {
@@ -249,8 +285,8 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       warn('K319', `line ${i + 1}: '#' after '${m![1]}' starts a comment, so ${first.name} is empty`, `for the character '#' write ${first.name}=#; put a comment on its own line`);
     }
   });
-  if (!w.query('ctrl').length && !w.query('drive').length && !w.query('button').length && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
-    warn('K314', `nothing has 'ctrl' or 'drive', so input cannot affect the scene and solve has nothing to steer`);
+  if (!w.query('ctrl').length && !w.query('drive').length && !w.query('car').length && !w.query('button').length && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
+    warn('K314', `nothing has 'ctrl', 'drive' or 'car', so input cannot affect the scene and solve has nothing to steer`);
   }
   if (!scene.expects.length) warn('K300', `no expect lines: nothing says what "working" means`, 'add e.g. expect reach hero exit by 600');
   return out;
