@@ -175,8 +175,8 @@ export interface Renderer3 {
   vram?: string;
   /** Register a glTF model under a name, like addMesh. Resolves when its textures are ready. A part with a band is a level of detail (`sky lod`, web/gltf.ts `addLevels`): a box takes the level whose error comes to fewer pixels than a frame's sky[10]. Only WebGPU has it. */
   addModel?(name: string, model: import('./gltf.ts').Model): Promise<void>;
-  /** Light all around from an environment map (`sky env`, a PNG made by scripts/envmap.ts), for metallic-roughness materials. Only WebGPU has it. */
-  environment?(png: Uint8Array): Promise<void>;
+  /** Light all around from an environment map (`sky env`, a PNG made by scripts/envmap.ts), for metallic-roughness materials, and (`show`, unless `sky backdrop=0`) behind everything. Only WebGPU has it. */
+  environment?(png: Uint8Array, show?: boolean): Promise<void>;
   /** Post effects (`sky bloom`, `sky ao`, `sky taa`, the part web/post.ts): from then on, a frame whose sky[4] is above 0 glows where its light is above 1, one whose sky[5] is darkens where surfaces close in, and one whose sky[6] is draws that share of the pixels and rebuilds the rest over frames. Only WebGPU has them. */
   bloom?(part: typeof import('./post.ts')): void;
   /** Cascaded sun shadows (`sky cascades`, the part web/cascade.ts): from then on, a frame whose sky[8] is 2 to 4 draws the sun's shadow in that many maps. Only WebGPU has them. */
