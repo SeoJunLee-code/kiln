@@ -1,0 +1,232 @@
+{
+  "spec": "S1",
+  "engine": "kiln",
+  "rep": 1,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 86,
+        "usd": 0.21121900000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-1/build-0.jsonl",
+        "turns": 13,
+        "failures": 0,
+        "modelSeconds": 84,
+        "toolSeconds": 2,
+        "secondsBy": {
+          "kiln look": 1
+        }
+      },
+      "judge": {
+        "seconds": 335,
+        "usd": 0.9523462,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 1 shot-000000.png: 'Thrust Runner', 'Best 0 m', 'Press Enter'; play box printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shots 001500-003500: obstacles move right to left (bar x700->388), player falls and rests on floor, Distance 3->15 m, Coins 0."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 2 shots 001450-002200: holding Space, player rises in growing steps (291->249->185) and stops at the ceiling without the run ending; play 3 shots 005400-006000 show it falling after release."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Floor bars and a floating bar in play 1 shot-003500, a red obstacle that moves up and down in play 2 shots 006000/008000, ceiling bars in play 5 shot-016000, coins in all of them."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 3: shot-005800 shows a coin at (289,363) with Coins 0; shot-006400 shows it gone and Coins 1."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 1 shots 005000-013900: after touching a floor bar the scene is frozen, with a panel showing Run over, Distance 20 m, Coins 0, Best 20 m, New best."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 2: first run ended at 38 m (shot-008000, New best); after Enter, shot-015500 shows 3 m and Coins 0, and shot-021000 ends at 20 m with Best 38 m and no New best."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 2 shots 021000 and 029900: two untouched runs both end at Distance 20 m against the same floor bar, with identical scenes."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 3: shots 007000 and 011400 (5 s apart) are identical with 'Paused' and Distance 36 m; shot-011800 after the second P shows motion picking up from the same place (38 m)."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Over 7 runs in 5 plays, the best was 119 m (play 5 shot-039900) with pre-scripted inputs; I never reached 500 m, so I could not see the colour changes or the faster speed."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 2 shot-008000: touching the red moving obstacle ends the run with the panel showing Run over, Distance 38 m, Coins 0, Best 38 m, New best."
+            },
+            "12": {
+              "v": "pass",
+              "why": "In all 7 runs I played (up to 119 m), every bar and sweeper left a gap well over twice the player's height, e.g. play 5 shot-016000; I saw no closed wall, though only the first 119 m were covered."
+            }
+          },
+          "plays": 5
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 41,
+        "usd": 0.10278390000000001,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-1/build-1.jsonl",
+        "turns": 13,
+        "failures": 3,
+        "modelSeconds": 40,
+        "toolSeconds": 1,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 485,
+        "usd": 1.1680308,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-1/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 1 shot-000000.png: title 'Thrust Runner', 'Best 0 m', 'Press Enter'; no errors or warnings printed."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shots 2500/3500: obstacles move left (bar x693 to x385), player resting on floor, 'Distance 9 m' then '15 m', 'Coins 0'."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 2 shots 1300-2400 with Space held: player y 297, 290, 259, 216, 173, then resting at ceiling (2400, 3600); after release at 4000, shot 4300 shows it falling (y~92, then 236 at 4800)."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Floor bars (play 1 shot 3500), floating bar (play 2 shot 3600), ceiling bars (play 7 shot 17500), coins (several), red obstacle seen at different heights (play 5 shots 4800/5250: y320 to y258; play 3 shot 6400 to 11400)."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 5: shot 4800 coin next to player with Coins 0; shot 5250 coin gone, Coins 1."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 1 shots 5000 and 13900 are the same picture (scrolling stopped) after hitting a floor bar: Run over, Distance 20 m, Coins 0, Best 20 m, New best."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 2: shot 10000 shows new run at 0 m, 0 coins; shot 16000 panel shows Distance 20 m, Best 47 m (earlier run, shot 8000) with no New best."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 1 shot 13900 and play 2 shot 16000/25900 (runs with no input): all end at 20 m against the same floor bar, with the same layout of coins and bars."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 3: shots 7000-11400 show 'Paused', Distance 36 m, same frame; after P at 11500, shot 12000 shows 39 m with objects moved on."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Best I reached was 182 m in 5 attempts that built on each other (play 8 shot 27900), so I never saw the 500 m or 1000 m colour changes; scrolling sped up from about 308 to about 420 px/s."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 4 shot 8900: player touching the red moving obstacle at the ceiling; panel shows Run over, Distance 38 m, Coins 0, Best 38 m, New best."
+            },
+            "12": {
+              "v": "pass",
+              "why": "About 8 runs over plays 1-8 (for example play 7 shot 22900, play 8 shot 27900): each run ended on a single bar or moving block with plenty of open space above or below it; never a full wall."
+            }
+          },
+          "plays": 10
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 33,
+        "usd": 0.0891868,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-1/build-2.jsonl",
+        "turns": 10,
+        "failures": 1,
+        "modelSeconds": 32,
+        "toolSeconds": 1,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 1188,
+        "usd": 1.5067626000000003,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-kiln-1/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 1 (o1) shot-000000.png: 'Thrust Runner', 'Best 0 m', 'Press Enter'; play printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shot-002500.png: player resting on floor, floor bar moved in from right, 'Distance 7 m', 'Coins 0'; shot-005000 shows the run ended only on reaching a bar."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 2 (q2) shots 6400/6600/6800/7300: player rose 12, then 53, then 58 px per 200 ms, rested at the ceiling unharmed; after release at 7600, shot-008000 shows it falling."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Play 4 (mine/c1): floor bars, ceiling bar (shot-024000), floating bars (h1 shot-004300); red sweepers changed height between shot-020000 and shot-021000; yellow coins throughout."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 9 (mine/c5): shot-005900 coin right next to the player with 'Coins 0'; shot-006100 coin gone and 'Coins 1'."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 1 shot-005000 and shot-008000 identical (scrolling stopped): 'Run over', 'Distance 20 m', 'Coins 0', 'Best 20 m', 'New best'."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 9 (mine/c5) shot-076000: after a 261 m run, the new run died at 'Distance 20 m', 'Coins 0', 'Best 261 m', no 'New best'; shot-079700 shows the run restarted from low distance and 0 coins."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 2 (q2): untouched runs 1 and 3 (shot-002000 area and shot-016000) both end at 20 m against the same floor bar with an identical scene; same in play 1 and play 9."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 9 (mine/c5) shot-079700 and shot-084300 identical with 'Paused' at 12 m; after P, shot-085200 shows 16 m and the run then ended at 20 m like untouched runs (shot-088900)."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Best reached was 308 m (play 13, mine/c10 shot-089900) after 9 steering attempts written in advance; no 500 m colour change seen. Scrolling did speed up from ~252 px/s (q2) to ~440 px/s (mine/c7)."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 10 (mine/c6) shot-102900: player touching a red sweeper; scrolling stopped, panel shows 'Run over', 'Distance 116 m', 'Coins 0', 'Best 284 m'."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Over ~10 attempted runs up to 308 m (plays mine/c1-c10), every obstacle left open space at least twice the player's height (e.g. mine/c7 shot-043500); no gapless wall seen."
+            }
+          },
+          "plays": 13
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

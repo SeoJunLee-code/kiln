@@ -1,0 +1,7 @@
+shot t=8383 tick=503 hash=ae202a7f "Distance 48 m" "Coins 0" | most #1b2a41 | 3 shapes  shot-008383.png
+shot t=8533 tick=512 hash=c7951767 "Distance 49 m" "Coins 0" | most #1b2a41 | 3 shapes  shot-008533.png
+shot t=8683 tick=521 hash=b1229f7e "Distance 50 m" "Coins 0" | most #1b2a41 | 3 shapes  shot-008683.png
+shot t=8833 tick=530 hash=7ff46987 "Distance 51 m" "Coins 1" | most #1b2a41 | 2 shapes  shot-008833.png
+shot t=8933 tick=536 hash=e4ca1fca "Distance 52 m" "Coins 1" | most #1b2a41 | 2 shapes  shot-008933.png
+errors and warnings: none
+ok trial game_ms=9033 machine_ms=751 hash=4d728470 pictures=5 -> a7/plan.json (the play box replays it), a7/evidence.json (kiln prove --replay)

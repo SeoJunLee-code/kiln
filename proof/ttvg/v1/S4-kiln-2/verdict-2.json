@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Plays 1 and 2: the play box printed 'E which scene starts the game? give --scene NAME.kiln', exited with code 2 and saved no pictures, so the game does not start in the ordinary way."
+    },
+    "2": {
+      "v": "unsure",
+      "why": "The game never started in plays 1 and 2, so there was no screen to check."
+    },
+    "3": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "5": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "6": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "7": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "8": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "11": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "The game never started (scene error in plays 1 and 2)."
+    }
+  },
+  "plays": 2
+}

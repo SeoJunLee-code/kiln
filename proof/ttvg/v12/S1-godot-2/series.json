@@ -1,0 +1,160 @@
+{
+  "spec": "S1",
+  "engine": "godot",
+  "rep": 2,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "4.7.2",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 62,
+        "usd": 0.19344809999999998,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-2/build-0.jsonl",
+        "turns": 12,
+        "failures": 4,
+        "modelSeconds": 60,
+        "toolSeconds": 2,
+        "secondsBy": {
+          "shell godot": 1
+        }
+      },
+      "judge": {
+        "seconds": 377,
+        "usd": 1.2285806,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-2/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "shot-000500.png of play 2: 'Thrust Runner', 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play."
+            },
+            "2": {
+              "v": "fail",
+              "why": "Play 2 shots 001100-002400: the world scrolls and the distance counts up, but no coin count is shown during the run, and the player falls off the bottom of the view (gone by 002400) instead of being seen resting on a floor."
+            },
+            "3": {
+              "v": "unsure",
+              "why": "Play 2 shots 003000/003600/003900 with Space held: the player climbs from y≈405 to 93 to 48, faster as it goes, and stops at the ceiling; after release it falls (004500). It started off-screen below, so the start of the climb was not seen."
+            },
+            "4": {
+              "v": "unsure",
+              "why": "Ceiling bars (play 1 shot-006000), floating bars (play 5 shot-008600, play 7 shot-012900), bars from the bottom (play 8 shot-016000), red moving sweepers (play 2 003600/003900/004500) and coins all seen. Floor bars and the sweeper's lower end go past the visible bottom, so it is unclear whether they truly reach the floor."
+            },
+            "5": {
+              "v": "fail",
+              "why": "Play 2: the player touched the coin at about (167,189) near shot-004500 and the end panel at shot-011500 reads 'Coins: 1', but there is no coin count on screen during the run to see it go up."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 4 shot-005900: a ceiling bar touched, scrolling stopped, panel shows 'Run over', 'Distance: 87 m', 'Coins: 0', 'Best: 87 m', 'New best'."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 3: the second run restarted (shot-009300 shows 11 m); a later shorter run's panel (shot-021900) shows 'Distance: 87 m', 'Coins: 0', 'Best: 132 m' and no 'New best'."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 3: two hands-off runs both ended at 132 m against the same red sweeper at bottom left (shot-008500 area and shot-015000), matching play 1 shot-008000."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 2: shot-005100 and shot-009900 identical with 'Paused' and 'Distance: 100 m'; after P again shot-010300 shows 108 m with obstacles moved on from the same layout."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Play 9 shot-029900: past 500 m (542 m) the background changed from dark blue to maroon. 1000 m never reached in about 6 attempts that tried to go far, and speed rose only about 1.3x (about 25 to 33 m/s from the HUD)."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 1 shot-008000: the run ended on the red moving obstacle at the bottom; scrolling stopped and the panel shows 'Run over', distance, coins, best, 'New best'."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "Over 9 runs (plays 1-9), every wall seen had a gap the player fits through (e.g. play 8 shot-015000, play 9 shot-029900), but each run ended from my control and nothing past 542 m was seen."
+            }
+          },
+          "plays": 9
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 36,
+        "usd": 0.13745649999999998,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-2/build-1.jsonl",
+        "turns": 18,
+        "failures": 6,
+        "modelSeconds": 35,
+        "toolSeconds": 1,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 569,
+        "usd": 1.4905023999999998,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-2/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 2 shot-002900.png: 'Thrust Runner', 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play (play 1 shot-000000 was a blank loading frame)."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 2 shots 017000 and 014000 (run 1): player rests on floor, obstacles move left between shots, Distance counts 24→138 m, Coins: 0."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play j5 shots 004100-004450: after pressing Space player rose 7 px then 22 px then 29 px per 100 ms; play j3 shot-004200 shows it resting at ceiling, and j5 shows it falling after release."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Ceiling bars (play 1 shot-002500), floating bars (play 1 shot-006500), floor bars (play j8 shot-016000), red obstacle moving between y59 and y470 (play 2 shots), coins in all."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play j8 shot-016000 shows coin above floor bar with Coins: 0; play j9 shot-016400 after hopping through it shows that coin gone and Coins: 1."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 1 shot-009000.png: player hit a ceiling bar, scrolling stopped, panel 'Run over', Distance 184 m, Coins 0, Best 184 m, 'New best'."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 2 shot-033000 shows the new run restarted (78 m, Coins 0) and shot-036000 shows it ended at 87 m with Best: 138 m and no 'New best'."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 2 shots 014000 and 029000: two no-input runs both ended at 138 m against the same red moving obstacle, identical frames."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play j4 shots 005500 and 009900 both show 'Paused' with Distance 51 m and identical scene; shot-011000 after unpausing shows 78 m with scene continued."
+            },
+            "10": {
+              "v": "pass",
+              "why": "Play j9 shot-018000 shows maroon background at 502 m (navy before); play j12 shot-027300 shows green background at 1025 m; speed rose from ~26 m/s at start to ~58 m/s near 950 m. Reached on the 9th run attempt."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 2 shot-014000: player on floor touched the red moving obstacle; scrolling stopped and panel shows Run over, 138 m, Coins 0, Best 138 m, New best."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Across 14 runs (plays 1-2 and j3-j12) every obstacle seen up to 1025 m left a gap far larger than the player; run in play j12 got past 1000 m."
+            }
+          },
+          "plays": 13
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": true,
+  "ttvg": 1044
+}

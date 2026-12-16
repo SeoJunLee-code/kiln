@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-001000.png shows the correct empty 40x30 board, ten buttons, Generation 0, Alive 0, Speed 5/s, but every play printed 'WARNING: Could not set V-Sync mode...', so the play box did not print 'no error or warning'."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 3 shot-000800.png shows Cell 0,0 at the top-left cell and shot-001300.png shows Cell 39,29 at the bottom-right; play 2 shot-001800.png shows the Step button lighter while the pointer is over it."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-002300.png: cell 5,4 is green with Alive 1; shot-002800.png: it is dark again with Alive 0."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "The play tool rejected MouseLeft as a key and has no mouse-down/drag event, so I could not drag across cells."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-003800.png shows Blinker marked darker; shot-004300.png shows three cells in a row starting at clicked cell 10,20 with the mark gone; shot-004800.png shows a second click flipped one cell only (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-005300.png shows the blinker upright at Generation 1; shot-005800.png shows it flat again at Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-002300.png shows a 4-cell block; after Play, shot-004000.png shows Generation 1, Stable, and the button reads Play again (stopped)."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 shots 006800-008400: a glider stamped at 35,25 runs at 30/s, moves diagonally, leaves by the bottom/right and comes back at top/left (shot-007500.png shows it split across the corners), Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shot-009100.png shows the button reading Pause and Step greyed while running; after clicking Pause, shot-009800.png and shot-010800.png both show Generation 75."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 3: Faster at 30 stays 30 (shot-011300.png); Slower goes 10, 2, 1 and stays 1 (shots 011800-013800); Faster goes 2, 5, 10, 30; counted rates were 2 gens/2s at 1, 4/2s at 2, 10/2s at 5, 20/2s at 10, and about 30/s at 30."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 shot-001000.png and play 5 shot-001000.png (separate starts, first Random) both show Alive 368 with an identical picture."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4: three flips (shot-002900.png, Alive 3), Clear (shot-003300.png, Alive 0), then Undo shots 003900/004500/005100/005700 show 3, 2, 1, 0 alive with the cells leaving one by one."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 4 shot-006200.png shows Glider marked; after Escape, shot-006700.png shows it unmarked; a board click (shot-007300.png) flips one cell at 20,15, Alive 1, no glider."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Play 5: N stepped the blinker upright and back to Generation 2, C plus Space gave the Block Stable, Z undid one step at a time, and R and Space worked; the tool cannot send minus or plus keys, so those were not tested."
+    }
+  },
+  "plays": 5
+}

@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'THRUST RUNNER', 'Best 0 m', 'Press Enter'; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shot-002500/003500/006500.png: obstacles move right to left, player rests on the floor unharmed, distance goes 12→20→44 m, 'Coins 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 030300→030600→030900: player rises faster and faster (y 398→306→191), sits at the ceiling at 031500 unharmed, and has fallen back to y≈291 by 032200 after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 1 shot-006500 shows a floor bar, a ceiling bar, coins and a magenta block whose height changed between shots (moves up and down); play 1 shot-003500 shows an orange floating bar."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 3 shot-004700: coin right next to the player, 'Coins 0'; shot-004900: coin gone, 'Coins 1'."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 3 shot-005700/012000: the run ended on the orange floating bar and the scene stays frozen; panel shows 'Run over', 'Distance 35 m', 'Coins 1', 'Best 35 m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 4: run 1 reached 45 m; run 2 ended sooner, and shot-015500 shows 'Distance 35 m', 'Best 45 m' and no 'New best'. Play 2 shot-014700 shows a new run starting at '1 m Coins 0'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shots 021500 and 029000: two runs with no input both ended at 45 m against the same magenta block, with an identical scene."
+    },
+    "9": {
+      "v": "fail",
+      "why": "Play 2 shots 003200/005500/008000: the screen and distance (15 m) are frozen, and the run carries on afterwards (ends at 45 m as usual), but the word 'Paused' is not shown in any shot."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "4 tries at a long run (play 4 run 3, play 5, play 6 twice); the best was 115 m (play 6 shot-023900), so I never saw 500 m or 1000 m."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 1 shot-008000: the run ended on touching the magenta moving block; panel shows 'Run over', 'Distance 45 m', 'Coins 0', 'Best 45 m', 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "In about 12 runs over plays 1-6 (up to 115 m), every screen, e.g. play 6 shot-013500 and play 5 shot-008500, had openings much taller than the player; no closed wall seen."
+    }
+  },
+  "plays": 7
+}

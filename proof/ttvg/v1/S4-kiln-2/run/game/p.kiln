@@ -1,0 +1,5 @@
+world hz=60 gravity=0,0
+use ./probe.ts
+entity a
+  pos 0 0
+  box 1 1

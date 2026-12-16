@@ -1,0 +1,2 @@
+error: Error: E K001 cannot read scene 'game.kiln'
+    at http://127.0.0.1:46593/engine/web/player.js:72:23

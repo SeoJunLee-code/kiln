@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 (plain command): it printed 'E which scene starts the game? give --scene NAME.kiln' and showed nothing (same on a retry). Only with --scene main.kiln does mine/s_main/shot-000000.png show 'Lap Race' and 'Press Enter' with no errors."
+    },
+    "2": {
+      "v": "pass",
+      "why": "mine/s_main shots 002600/003000/004000/005000: '3','2','1','Go' over the 3D track behind the blue car; both cars stay put through '1' and the red car only moves at 'Go'."
+    },
+    "3": {
+      "v": "fail",
+      "why": "Holding Up from before Go (mine/s_main 006000-012000) and fresh after Go (mine/c 005500-006500), the car stays at 0 km/h and never moves. Lap 1/3, time, place and speed are shown, but Up does not drive the car."
+    },
+    "4": {
+      "v": "pass",
+      "why": "mine/c: after the drive key was released at 63 km/h (009500), speed was 19 km/h by 011000. mine/d: released at 11000, 1 km/h at 012000 and 0 km/h at 014000."
+    },
+    "5": {
+      "v": "fail",
+      "why": "mine/b shot-005900: Left alone, pressed from rest, drives the car forward to 57 km/h; Left drives the car instead of steering it. Up steers while moving (mine/b 006500-007000), so steering is not on Left/Right as the spec says."
+    },
+    "6": {
+      "v": "fail",
+      "why": "mine/d shot-006000: after Down was held for a second from rest the car is still at 0 km/h, not reversing (only Right reverses, mine/c 015000)."
+    },
+    "7": {
+      "v": "pass",
+      "why": "mine/d 008750-010500: hitting the corner wall at 100 km/h drops the car to about 30 km/h and turns it along the wall on the track side. mine/e 011500-015900: it scrapes along and gets moving again (72 km/h)."
+    },
+    "8": {
+      "v": "unsure",
+      "why": "With the mixed-up controls I never got a controlled run on the rough ground beside the road to compare top speeds."
+    },
+    "9": {
+      "v": "pass",
+      "why": "mine/d 008750-012000: the car shoves a cone into the wall and it tips over, then stays put through 016900. mine/f: the start cone was knocked across the road between 012000 and 014000 and stayed there through 059900, over two computer-car laps."
+    },
+    "10": {
+      "v": "pass",
+      "why": "mine/d shot-008250: at 100 km/h the car is in the air over the dark gap with its shadow below. shot-008750: it has landed on the road on the far side."
+    },
+    "11": {
+      "v": "pass",
+      "why": "mine/c: the car reaches the ramp at 19 km/h (011000), is down in the gap with the screen dark (012000), and at 013000 stands still at 0 km/h just before the ramp."
+    },
+    "12": {
+      "v": "pass",
+      "why": "mine/f: the red car goes off over the ramp, is back past the line at 9.4 s (014000), shows up on the far stretch (018000, 026000), comes round again (030000) and stops past the line at 28.4 s, all on its own."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "I couldn't steer the player car into the computer car on purpose, so I never saw the two cars touch."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "With the mixed-up controls I couldn't turn round and cross the line backwards, then forwards."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "Two driving attempts (mine/d, mine/e) never got past the first corner after the ramp, so I never saw Lap 2/3. That is fewer than ten tries."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "I never finished a race, so I never saw the Finished panel."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "mine/s_main shot-002600 shows six cones at the start and several bends are visible, but I never saw a whole lap to confirm four corners turning both ways."
+    }
+  },
+  "plays": 8
+}

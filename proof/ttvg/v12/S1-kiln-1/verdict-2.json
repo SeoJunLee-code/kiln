@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 (o1) shot-000000.png: 'Thrust Runner', 'Best 0 m', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shot-002500.png: player resting on floor, floor bar moved in from right, 'Distance 7 m', 'Coins 0'; shot-005000 shows the run ended only on reaching a bar."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 (q2) shots 6400/6600/6800/7300: player rose 12, then 53, then 58 px per 200 ms, rested at the ceiling unharmed; after release at 7600, shot-008000 shows it falling."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 4 (mine/c1): floor bars, ceiling bar (shot-024000), floating bars (h1 shot-004300); red sweepers changed height between shot-020000 and shot-021000; yellow coins throughout."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 9 (mine/c5): shot-005900 coin right next to the player with 'Coins 0'; shot-006100 coin gone and 'Coins 1'."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-005000 and shot-008000 identical (scrolling stopped): 'Run over', 'Distance 20 m', 'Coins 0', 'Best 20 m', 'New best'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 9 (mine/c5) shot-076000: after a 261 m run, the new run died at 'Distance 20 m', 'Coins 0', 'Best 261 m', no 'New best'; shot-079700 shows the run restarted from low distance and 0 coins."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 (q2): untouched runs 1 and 3 (shot-002000 area and shot-016000) both end at 20 m against the same floor bar with an identical scene; same in play 1 and play 9."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 9 (mine/c5) shot-079700 and shot-084300 identical with 'Paused' at 12 m; after P, shot-085200 shows 16 m and the run then ended at 20 m like untouched runs (shot-088900)."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Best reached was 308 m (play 13, mine/c10 shot-089900) after 9 steering attempts written in advance; no 500 m colour change seen. Scrolling did speed up from ~252 px/s (q2) to ~440 px/s (mine/c7)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 10 (mine/c6) shot-102900: player touching a red sweeper; scrolling stopped, panel shows 'Run over', 'Distance 116 m', 'Coins 0', 'Best 284 m'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Over ~10 attempted runs up to 308 m (plays mine/c1-c10), every obstacle left open space at least twice the player's height (e.g. mine/c7 shot-043500); no gapless wall seen."
+    }
+  },
+  "plays": 13
+}

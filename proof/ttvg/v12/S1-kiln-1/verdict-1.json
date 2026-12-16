@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: title 'Thrust Runner', 'Best 0 m', 'Press Enter'; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 2500/3500: obstacles move left (bar x693 to x385), player resting on floor, 'Distance 9 m' then '15 m', 'Coins 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 1300-2400 with Space held: player y 297, 290, 259, 216, 173, then resting at ceiling (2400, 3600); after release at 4000, shot 4300 shows it falling (y~92, then 236 at 4800)."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Floor bars (play 1 shot 3500), floating bar (play 2 shot 3600), ceiling bars (play 7 shot 17500), coins (several), red obstacle seen at different heights (play 5 shots 4800/5250: y320 to y258; play 3 shot 6400 to 11400)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 5: shot 4800 coin next to player with Coins 0; shot 5250 coin gone, Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shots 5000 and 13900 are the same picture (scrolling stopped) after hitting a floor bar: Run over, Distance 20 m, Coins 0, Best 20 m, New best."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2: shot 10000 shows new run at 0 m, 0 coins; shot 16000 panel shows Distance 20 m, Best 47 m (earlier run, shot 8000) with no New best."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 1 shot 13900 and play 2 shot 16000/25900 (runs with no input): all end at 20 m against the same floor bar, with the same layout of coins and bars."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3: shots 7000-11400 show 'Paused', Distance 36 m, same frame; after P at 11500, shot 12000 shows 39 m with objects moved on."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Best I reached was 182 m in 5 attempts that built on each other (play 8 shot 27900), so I never saw the 500 m or 1000 m colour changes; scrolling sped up from about 308 to about 420 px/s."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 shot 8900: player touching the red moving obstacle at the ceiling; panel shows Run over, Distance 38 m, Coins 0, Best 38 m, New best."
+    },
+    "12": {
+      "v": "pass",
+      "why": "About 8 runs over plays 1-8 (for example play 7 shot 22900, play 8 shot 27900): each run ended on a single bar or moving block with plenty of open space above or below it; never a full wall."
+    }
+  },
+  "plays": 10
+}

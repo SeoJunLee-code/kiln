@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "A plain start printed the error 'E which scene starts the game? give --scene NAME.kiln'. Only with --scene title.kiln did the title 'Lap Race' and 'Press Enter' appear with no errors (tt/shot-000400.png)."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play r1 shot-002600, 003600 and 004600 show '2', '1' over the 3D track with both cars still. In shot-005600 'Go' shows and the red car moves only then."
+    },
+    "3": {
+      "v": "fail",
+      "why": "Play r1: Up held from the countdown on; the player's blue car stays at 0 km/h through race time 11.3 (shot-015900). A new press after Go reaches 100 km/h with Lap 1/3, time, place and speed shown (r3 shot-007400), but the camera does not look where the car points."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play r2: Up released at 13.0 s at 38 km/h; shot-015000 shows 0 km/h about 2 s later."
+    },
+    "5": {
+      "v": "fail",
+      "why": "Play r4: Left at rest does not turn the car (shot-005900 and 006700 match), and moving it turns both ways (shot-008400, 010400). But the camera does not turn with it: the car faces the camera on the ramp in shot-010400."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play r4: Down held from rest after the reset; shot-015500 and 017000 show 30 km/h, with the car moving back from the ramp to the start line."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play r6: 100 km/h in shot-008000; the car hits the right wall and drops to 6 km/h, turned, in shot-008400. It stays on the road side and drives on at 27 km/h in shot-008900."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play r8: on the green strip beside the road the speed holds at 45 km/h (shot-006200, 007400), against 100 km/h on the road in r6."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play r6 shot-008000 to 008900: the car pushes a cone along; r4 shot-011000 shows a cone tumbling in the gap. In r5 a cone I believe the computer car knocked stays in the same spot from shot-016000 to 089000, while it laps."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Two tries (r4, r10) both dropped into the gap: one up the ramp at 67 km/h, one off-road at 45 km/h. I never got a full-speed run over the ramp."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play r9: the car drops into the gap at 45 km/h (shot-008400, 009000). By shot-009500, under a second later, it stands at 0 km/h by the start of the ramp."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Play r5: the computer car passes the start line at race time 9.3 (shot-014000), is gone, and is back at 27.3 (shot-032000), then stays still. I never saw it take the ramp."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "Play r7 tried to steer into the computer car at Go, but no contact showed in the pictures."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Not managed: with the side-on camera I could not turn round and cross the line backwards."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "Never completed a lap in my plays; I did not make ten tries."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "Never finished a race, so the Finished panel was never seen."
+    },
+    "17": {
+      "v": "pass",
+      "why": "Play r3 shot-007000 and r1 shots show at least 6 cones at the start. An L-shaped inner wall (r3, r4 shot-008400) means more than four corners, including one in the other direction; I judged that from the shape, not by driving round."
+    }
+  },
+  "plays": 12
+}

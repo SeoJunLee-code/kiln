@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000700.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; no errors or warnings printed (shot-000000 of play 1 was a blank white frame while loading)."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shot-001500/003000.png: bars move left between shots, player falls to the floor and rests there, Distance 2 m -> 9 m, Coins: 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-001500/001700/002400.png: holding Space the player rises (y≈298->210) and rests at the ceiling at 2400 unharmed; pause shot 003000 shows it has dropped to y≈151 after release. Acceleration is hard to confirm because the rise looked close to a steady speed."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Floor bar and floating bar in play 1 shot-003000.png; ceiling bar in play 3 shot-006900.png; red obstacle at the top (play 3 shot-005100) and later at the floor (shot-006900), so it moves up and down; coins in every play."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4 shot-004300.png Coins: 0 with a coin row beside the player; shot-004800.png Coins: 1 and the touched coin is gone."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-004500 and 006000.png are identical (scrolling stopped) after hitting a floor bar: 'Run over', Distance 11 m, Coins 0, Best 11 m, 'New best', 'Press Enter'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 5: after a 31 m run, Enter gives a new run at 1 m / 0 coins (shot-018800); it ends at 11 m with 'Best: 31 m' and no 'New best' (shot-022300)."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 5 shot-022300 and 027300.png: two hands-off runs in a row both end at 11 m against the same floor bar, in identical pictures; play 1 matches too."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 2 shot-003000 and 007500.png: 'Paused', identical frames at Distance 8 m five seconds apart; after P, shot-008300 shows play continued (11 m)."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Best reached was 95 m (play 4 shot-017500); never reached 500 m, so the colour change went unseen. Open-loop plans across 5 plays (about 9 runs) could not steer through, though speed rose from about 3.3 m/s to about 6.5 m/s."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 5 shot-008000.png: player touching the red moving obstacle; 'Run over', Distance 31 m, Coins 3, Best 31 m, 'New best'."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "In about 9 runs every obstacle seen (e.g. play 3 shot-006900, play 4 shot-010500) was a single bar or sweeper with plenty of room beside it, but few runs were real attempts and none went past 95 m."
+    }
+  },
+  "plays": 5
+}

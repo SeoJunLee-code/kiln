@@ -6,9 +6,12 @@ import { KilnFail, kept, parseScene, suggest, take } from './scene.ts';
 import type { Diag, RawExpect, Scene } from './scene.ts';
 import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
 import type { System, World } from './world.ts';
+import './kin.ts';
 import './nav.ts';
 import './round.ts';
 import './rules.ts';
+import './car.ts';
+import './clips.ts';
 
 export interface RunResult {
   world: World; hash: string; expects: Expect[]; ok: boolean; uses: string[];

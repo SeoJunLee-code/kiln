@@ -1,0 +1,12 @@
+5 enter down
+6 enter up
+241 up down
+600 up up
+601 down down
+720 down up
+expect at 450 car.racer.fall == 0
+expect at 450 car.racer.x > 40000
+expect at 330 cone1.cone.x > 15500
+expect at 600 car.racer.x <= 50500
+expect at 520 car.racer.hd != 270000
+expect at 720 car.racer.x < 48000

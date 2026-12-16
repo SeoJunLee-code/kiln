@@ -1,0 +1,10 @@
+world hz=60
+expect event start by 20
+entity name
+  pin center 0 -1.5
+  label Lap_Race
+entity prompt
+  pin center 0 1
+  box 6 1.5
+  label Press_Enter
+  button start load:race.kiln key=enter

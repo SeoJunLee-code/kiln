@@ -17,9 +17,10 @@ Write PLAN.json (inside {WORK}) like this, times in milliseconds from the moment
     {"end": 6000, "shots": [0, 1500, 3000, 5900],
      "events": [{"t": 500, "press": "Enter", "ms": 100},
                 {"t": 900, "down": "Space"}, {"t": 2000, "up": "Space"},
-                {"t": 2500, "click": [320, 200]}, {"t": 2600, "move": [100, 100]}]}
+                {"t": 2500, "click": [320, 200]}, {"t": 2600, "move": [100, 100]},
+                {"t": 3000, "mousedown": [100, 100]}, {"t": 3100, "move": [200, 100]}, {"t": 3200, "mouseup": [200, 100]}]}
 
-Keys: Space, Enter, Escape, Tab, Shift, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, A-Z, 0-9. The view is 960x540 pixels; click points are in those pixels. At most 40 shots and 180000 ms per play. The command prints the picture files and any errors or warnings the game printed; open the pictures with Read. Every play starts the game from the beginning, so a check that needs several steps is one plan. Play as many times as you need; each play costs time, so plan each one to answer several checks when you can.
+Keys: Space, Enter, Escape, Tab, Shift, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Minus, Equal, Plus (Shift and Equal), A-Z, 0-9. The view is 960x540 pixels; mouse points are in those pixels. Moves between a mousedown and its mouseup drag with the left button held. Lines the machine prints for any game (no GPU, no sound card) are already left out. At most 40 shots and 180000 ms per play. The command prints the picture files and any errors or warnings the game printed; open the pictures with Read. Every play starts the game from the beginning, so a check that needs several steps is one plan. Play as many times as you need; each play costs time, so plan each one to answer several checks when you can.
 
 ## The spec the game was built from
 

@@ -1,0 +1,287 @@
+{
+  "spec": "S2",
+  "engine": "kiln",
+  "rep": 1,
+  "seed": "40c5bab3",
+  "kiln": "4fe5e59",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 1,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/build-0.jsonl",
+        "turns": 1,
+        "failures": 0,
+        "modelSeconds": 0,
+        "toolSeconds": 0,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 1,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "13": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "14": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "15": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "16": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "17": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 1,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/build-1.jsonl",
+        "turns": 1,
+        "failures": 0,
+        "modelSeconds": 0,
+        "toolSeconds": 0,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 1,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "13": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "14": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "15": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "16": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "17": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 1,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/build-2.jsonl",
+        "turns": 1,
+        "failures": 0,
+        "modelSeconds": 0,
+        "toolSeconds": 0,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 1,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "13": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "14": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "15": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "16": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "17": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

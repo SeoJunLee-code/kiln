@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'Thrust Runner', 'Best 0 m', 'Press Enter'; play box printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500-003500: obstacles move right to left (bar x700->388), player falls and rests on floor, Distance 3->15 m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 001450-002200: holding Space, player rises in growing steps (291->249->185) and stops at the ceiling without the run ending; play 3 shots 005400-006000 show it falling after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Floor bars and a floating bar in play 1 shot-003500, a red obstacle that moves up and down in play 2 shots 006000/008000, ceiling bars in play 5 shot-016000, coins in all of them."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 3: shot-005800 shows a coin at (289,363) with Coins 0; shot-006400 shows it gone and Coins 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shots 005000-013900: after touching a floor bar the scene is frozen, with a panel showing Run over, Distance 20 m, Coins 0, Best 20 m, New best."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2: first run ended at 38 m (shot-008000, New best); after Enter, shot-015500 shows 3 m and Coins 0, and shot-021000 ends at 20 m with Best 38 m and no New best."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2 shots 021000 and 029900: two untouched runs both end at Distance 20 m against the same floor bar, with identical scenes."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3: shots 007000 and 011400 (5 s apart) are identical with 'Paused' and Distance 36 m; shot-011800 after the second P shows motion picking up from the same place (38 m)."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Over 7 runs in 5 plays, the best was 119 m (play 5 shot-039900) with pre-scripted inputs; I never reached 500 m, so I could not see the colour changes or the faster speed."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 2 shot-008000: touching the red moving obstacle ends the run with the panel showing Run over, Distance 38 m, Coins 0, Best 38 m, New best."
+    },
+    "12": {
+      "v": "pass",
+      "why": "In all 7 runs I played (up to 119 m), every bar and sweeper left a gap well over twice the player's height, e.g. play 5 shot-016000; I saw no closed wall, though only the first 119 m were covered."
+    }
+  },
+  "plays": 5
+}

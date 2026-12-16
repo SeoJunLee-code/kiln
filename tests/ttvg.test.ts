@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cells, feedback, gate, judgePrompt, median, parseVerdict, plan, ratios, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
+import { cells, feedback, gate, judgePrompt, MONTH_CAP, SERIES_CAP, median, parseVerdict, plan, ratios, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
 import { godotAutoload, steps, timeline } from '../scripts/ttvg/playbox.ts'
 
 const SPEC = `# A spec\n\nintro\n\n---\n\n# Game\n\nDo things.\n\n---\n\n## Screen pass checks\n\n| # | Do | See |\n|---|---|---|\n| 1 | Start. | A title. |\n| 2 | Press Enter. | It runs. |\n| 3 | Press P. | Paused. |\n`
@@ -24,8 +24,8 @@ test('the order is the same for a seed, holds every series once and pairs the en
 
 test('the gate refuses a run that would pass the month or the series cap', () => {
   assert.equal(gate(3, 17, 0).ok, true)
-  assert.match(gate(3, 98, 0).why, /^month/)
-  assert.match(gate(3, 10, 43).why, /^series/)
+  assert.match(gate(3, MONTH_CAP - 2, 0).why, /^month/)
+  assert.match(gate(3, 10, SERIES_CAP - 2).why, /^series/)
 })
 
 test('the spec splits into the agent text and the checks; the judge prompt holds both and the play command', () => {
@@ -96,4 +96,24 @@ test('the play box checks a plan and turns it into one timeline; the Godot autol
   assert.match(gd, /\[60, "click", Vector2\(10, 20\)\]/)
   assert.match(gd, /\[60, "shot", "\/out\/shot-001000\.png"\]/)
   assert.match(gd, /var end_frame := 180/)
+})
+
+test('the play box drags: mousedown, moves with the button held, mouseup (v1.1)', () => {
+  const plan = { end: 2000, shots: [1500], events: [{ t: 100, mousedown: [10, 10] as [number, number] }, { t: 200, move: [50, 10] as [number, number] }, { t: 300, mouseup: [50, 10] as [number, number] }] }
+  assert.deepEqual(steps(plan).map((s) => `${s.t} ${s.kind}`), ['100 mousedown', '200 move', '300 mouseup'])
+  const gd = godotAutoload(plan, '/out')
+  assert.match(gd, /\[6, "mousedown", Vector2\(10, 10\)\]/)
+  assert.match(gd, /\[18, "mouseup", Vector2\(50, 10\)\]/)
+  assert.match(gd, /m\.button_mask = MOUSE_BUTTON_MASK_LEFT/)
+  assert.throws(() => steps({ ...plan, events: [{ t: 1, mousedown: [2000, 1] }] }), /inside 960x540/)
+})
+
+test('the play box sends arrows by the names Godot knows, and minus, equal and plus (v1.2)', () => {
+  const plan = { end: 2000, shots: [1500], events: [{ t: 100, press: 'ArrowUp' }, { t: 300, press: 'Minus' }, { t: 500, press: 'Plus' }, { t: 700, press: 'Equal' }] }
+  const gd = godotAutoload(plan, '/out')
+  assert.match(gd, /\[6, "down", "Up"\]/)
+  assert.doesNotMatch(gd, /"ArrowUp"/)
+  assert.match(gd, /"down", "Minus"/)
+  assert.match(gd, /e\.shift_pressed = name == "Plus"/)
+  assert.throws(() => steps({ ...plan, events: [{ t: 1, press: 'Pluss' }] }), /one of/)
 })

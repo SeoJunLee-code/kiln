@@ -19,7 +19,7 @@ GAME   rules, each line indented two spaces under \`game\`:
   best best of score          when a run ends: the larger; newbest is 1 if it grew
   start enter                 a title screen until this key, and again after over (a new run)
   pause p                     stops and goes on (shows the paused lines)
-  each: dist += speed * dt    every tick of a run; actions joined by ,
+  each: dist += speed * dt    every tick of a run; actions joined by , (each if COND: only while it holds)
   hold space: hero.vel.y -= 90 * dt     press z: ...   (the tick it goes down)
   click ENT: ...   drag ENT: ...        the mouse on ENT's box (a board's cells); drag: while held
   touch hero #coin: coins += 1, hide other, emit coin      (other: the second; #tag: any of them)

@@ -1,0 +1,18 @@
+# Title screen of Lap Race.
+entity name
+  pin top 0 2.5
+  label Lap_Race gold
+
+entity start
+  pin center
+  box 5 1.4
+  sprite color=teal
+  label Press_Enter
+  button start load:race.kiln key=enter
+
+entity hint
+  pin bottom 0 -1
+  label Up_Down_Left_Right_to_drive
+
+expect event start by 60
+expect event load by 60

@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "o1/shot-001000.png of play 1: empty 40x30 grid with lines, ten buttons (Play, Step, Clear, Random, Slower, Faster, Undo, Glider, Blinker, Block), Generation 0, Alive 0, Speed 5; no errors or warnings printed."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Plays 2, 3 and 8 (r2/shot-000500, r2/shot-000800, r2/shot-001100, r8/shot-001200, r8/shot-001600): after moving the pointer to the top-left cell, the bottom-right cell and over Play/Step/Faster, Cell stays '-,-' (or the last clicked cell) and no button changes look; the cell readout only updates on click."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 r2/shot-001400: clicked cell 10,5 turns yellow, Alive 1; r2/shot-001700: clicked again, dead, Alive 0."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "The play box offers no mouse-button hold; a click with a 400 ms hold plus moves (play 2, r2/shot-002600) flipped only the first cell, so painting could not be tested."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 r2/shot-003700: Blinker marked orange; r2/shot-004300: three horizontal cells starting at clicked cell 10,19, mark gone; r2/shot-004700: second click flipped only that one cell (Alive 3)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 3 r3/shot-002000: after one Step the line is upright, Generation 1; r3/shot-002400: after a second Step it is horizontal again, Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 r2/shot-008900: after Clear, Block stamp and Play, four cells stay, the button reads Play again and 'Stable' is shown."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 r3/shot-003800 to r3/shot-005000: glider stamped at 36,26 at speed 30 moves diagonally, is split across the bottom/right and top/left edges at gen 9, comes in at the top-left, Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 r3/shot-004300 shows 'Pause' while running; play 4 r4/shot-003650 vs r4/shot-003750: Step clicked while running left Generation at 2; play 3 r3/shot-006400 and r3/shot-007000 both Generation 66 after clicking Pause."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 4: three Slower clicks give Speed 1 (r4/shot-000900); Faster gives 2, 5, 10, 30 and stays at 30 after extra clicks (r4/shot-005100). Measured rates: about 1/s (gen 2 about 2 s after Play), 10/s (24 to 34 in 1 s), 5/s (36 to 41), 2/s (41 to 43), 30/s (play 3, gen 30 about 1 s after Play)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 5 r5/shot-000500 and play 8 r8/shot-000500 (separate starts): Random gives Alive 418 both times with an identical board picture."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 5: three flips (r5/shot-001700, Alive 3), Clear (r5/shot-002100, Alive 0), then Undo gives back the 3 cells (r5/shot-002500), then 2, 1, 0 (r5/shot-002900, r5/shot-003300, r5/shot-003700)."
+    },
+    "13": {
+      "v": "fail",
+      "why": "Play 5 r5/shot-004300 and play 7 r7/shot-005900: after Escape (100 ms and 300 ms presses) the Glider button stays marked; the next board click stamps a full glider (r5/shot-004700, r7/shot-006400, Alive 5)."
+    },
+    "14": {
+      "v": "fail",
+      "why": "Play 7: N does nothing (r7/shot-001300, Generation 0); Z starts the run instead of undoing (r7/shot-002000, Pause, Generation 2); C does not clear (r7/shot-002700); R clears the board instead of filling it at random (r7/shot-003400). The play box has no minus or plus key, so those were not tested."
+    }
+  },
+  "plays": 8
+}

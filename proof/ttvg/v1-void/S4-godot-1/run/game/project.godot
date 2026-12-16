@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+config/name="Life board"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7")
+
+[display]
+window/size/viewport_width=1100
+window/size/viewport_height=600
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+
+[audio]
+driver/driver="Dummy"

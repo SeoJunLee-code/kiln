@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-001500: empty 40x30 board with thin lines, panel with Play/Step/Clear/Random/Slower/Faster/Undo/Glider/Blinker/Block (plus an extra Cancel button), Generation 0, Alive 0, Speed 5/s; no errors or warnings printed."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Plays 2 and 4 (o2b, o3c shots 400-2300): moving the pointer over the board and over Play left Cell at '-,-' and the button looked the same; Cell only changed after clicks."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-002400 shows one green cell and Alive 1 after a click; shot-002900 shows it dead again with Alive 0 after a second click."
+    },
+    "4": {
+      "v": "fail",
+      "why": "Plays 2 and 4 (o2b shot-003400/003900, o3c shot-002300/003600): dragging across about ten cells with the button held left the board empty with Alive 0, and even the first cell was not flipped."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2: shot-005400 shows Blinker marked orange; shot-006400 shows three cells in a row starting at 11,16 with the mark gone and Alive 3; shot-007400 shows the next board click flipped only one cell (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 11 (o9d): after two Step clicks the blinker is upright at shot-001200 (Generation 1) and flat again at shot-001800 (Generation 2)."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 5 (o4c): shot-001000 shows a 4-cell Block, Alive 4; after Play, shot-002500 shows Generation 1, the button back to Play, and 'Stable'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 5 (o4c): glider stamped at 36,26, speed 30/s; shot-004900 shows it split across the right/left and bottom/top edges at Gen 12, shot-005100 shows it re-entered at the top left, shot-006500 shows it further along diagonally at Gen 60; Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 5 (o4c): while running the button reads Pause; a Step click at 5000ms added nothing (Gen 12 at 4900, 18 at 5100, which is 30/s); after clicking Pause, shot-006800 and shot-007600 both show Generation 63."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 6 (o5c): three Slower clicks gave 1/s (not lower); Faster gave 2, 5, 10, 30 and two more clicks stayed at 30. Generation counts over 1 s were 1, 2, 5, 10 and 30 (26 to 56)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 8 (o7c shot-001600) and play 9 (o8c shot-000800), each a fresh start followed by clicking Random: both show Alive 393 and the same pattern."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 8 (o7c): three flips (shot-005900), Clear empties the board (006300); four Undo clicks bring back the three cells (006700), then 2 (007100), 1 (007500), 0 (007900)."
+    },
+    "13": {
+      "v": "fail",
+      "why": "Play 7 (o6c shot-001900): after selecting Glider and pressing Escape, the board click stamped a full glider (Alive 5). Play 9 (o8c shot-002600): Glider was still marked after Escape."
+    },
+    "14": {
+      "v": "fail",
+      "why": "Plays 7 and 8 (o6c, o7c): N did nothing (o7c shot-001100), Z started the running instead of undoing (o7c shot-002100, Pause shown), R cleared the board instead of filling it (o7c shot-002600), and C did not clear (o6c shot-003300). The minus and plus keys could not be sent by the tool."
+    }
+  },
+  "plays": 11
+}

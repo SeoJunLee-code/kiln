@@ -1,0 +1,1 @@
+Life board. Start: kiln run game/life.kiln (play in a browser with `play`). Keys: A=Play/Pause, B=Step, Enter=drop pattern selection.

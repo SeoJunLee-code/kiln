@@ -24,9 +24,8 @@ const EX = join(ROOT, 'examples'), OUT = join(ROOT, 'bench/find/repair');
 interface Made { name: string; scene: string; input: string; meta: { broke: string; keep: number[]; from: string } }
 
 const passes = async (scene: string, input: string, dir: string): Promise<boolean> => {
-  const file = join(dir, '__probe.kiln');
-  writeFileSync(file, scene);
-  try { return /^ok /m.test((await command('test', { file, input, inputFile: '__probe.input' })).text); } finally { rmSync(file, { force: true }); }
+  // scene text with a path beside the examples (their scripts resolve there); nothing is written
+  return /^ok /m.test((await command('test', { file: join(dir, '__probe.kiln'), scene, input, inputFile: '__probe.input' })).text);
 };
 /** The lines of `after` (1-based) that are not lines of `before`: what the change wrote. */
 const wrote = (before: string, after: string): number[] => {

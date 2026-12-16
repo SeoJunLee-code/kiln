@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-002500.png: an empty board, Generation 0, Alive 0, Speed 5/s and no errors, but only 5 of the 10 buttons show (Step, Random, Faster, Blinker, Block are cut off at the right) and the board's bottom rows 26-29 are below the screen."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 2 shot-001100.png shows Cell 0,0 at the top left and play 5 shot-000500.png shows Slower lighter under the pointer, but the bottom-right corner shown is Cell 39,25 (play 2 shot-001400.png), so 39,29 cannot be reached."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-001800.png: cell 4,4 green and Alive 1; shot-002200.png: dead again and Alive 0."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 3 shot-001200.png: a drag lit 10 cells in a row, Alive 10; shot-002100.png: dragging back from a live cell cleared them all, Alive 0."
+    },
+    "5": {
+      "v": "fail",
+      "why": "The Blinker button is outside the 960x540 view (play 1 shot-002500.png) and Tab never brought it into view (play 5), so it cannot be clicked."
+    },
+    "6": {
+      "v": "fail",
+      "why": "The Step button is off screen. Pressing N did turn a hand-drawn line upright and back to Generation 2 (play 3 shot-003400/003800.png), but the button itself cannot be clicked."
+    },
+    "7": {
+      "v": "fail",
+      "why": "The Block button is off screen so no Block can be stamped. A hand-drawn block with Play did stop by itself with Stable (play 3 shot-006200.png)."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 4: a Glider stamped at 36,21 at Speed 30/s (shot-002300.png) moved diagonally, left by the right/bottom edges and came back on the left/top (shot-002800.png, shot-003800.png); Alive 5 in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 4 shot-002800.png shows the button reading Pause; clicking it stopped the run (shot-005700 and 006200.png identical). In play 5, pressing N three times while running left Generation 0 unchanged (shot-005200/005600.png)."
+    },
+    "10": {
+      "v": "fail",
+      "why": "The Faster button is off screen. With keys the speed went 5,2,1 and stopped at 1, and Equal went up to 30 and stopped there, at visibly matching rates (play 4 glider shots), but the Faster button cannot be clicked."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Pressing R on a fresh start gave Alive 372 with the same picture in two separate plays (play 3 shot-008800.png, play 4 shot-000500.png). The Random button itself is off screen."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 2: three flips (shot-004600.png), Clear (shot-005000.png), then each Undo click brought back the board before Clear and removed the three flips one by one (shot-005400 to 006600.png)."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 2: Glider marked (shot-007100.png), Escape, then a board click flipped one cell only, Alive 5 (shot-007700.png)."
+    },
+    "14": {
+      "v": "fail",
+      "why": "Play 3: five Plus presses left Speed at 1/s (shot-007500 to 008300.png). Space, N, C, R, Minus and Z all worked (plays 3 and 5)."
+    }
+  },
+  "plays": 5
+}

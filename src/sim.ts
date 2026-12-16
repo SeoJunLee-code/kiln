@@ -116,6 +116,7 @@ export const ask = (...comps: string[]): Ask => {
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
+export const ANIMS = ask('anim');
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
@@ -565,7 +566,7 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?
   return index;
 }
 
-const MOVED_BY_STEP = ['vel', 'rigid', 'push', 'rot', 'quat'];
+const MOVED_BY_STEP = ['vel', 'rigid', 'push', 'rot', 'quat', 'parent'];
 /** Finds the boxes of `index` that a step can move by itself: see `live`. */
 function lively(w: World, index: SolidIndex): void {
   const { ids, live } = index;
@@ -953,12 +954,17 @@ export function act(w: World, action: string, self: number, other: number | unde
     else if (a.startsWith('load:')) w.events.push({ tick: w.tick, name: 'load', a: a.slice(5), b: who });
     else if (a.startsWith('emit:')) w.events.push({ tick: w.tick, name: a.slice(5), a: who, b: '' });
     else if (a.startsWith('reset:')) RESETS.push(a.slice(6), cause);
+    else if (a.startsWith('anim:')) { if (!anims.play) throw missing("'anim:'"); anims.play(w, self, a.slice(5)); }
   }
 }
+
+/** Filled in by src/clips.ts when a game names `clips` on an `anim`: show a clip, step them, the frame one shows. */
+export const anims: { play?: (w: World, id: number, name: string) => void; step?: (w: World) => void; frame?: (w: World, id: number, a: Vals) => number } = {};
 
 /** Carry out what this tick's actions asked for: despawns first, then what is put back. */
 function settle(w: World): void {
   for (let n = 0; n < DOOMED.length; n++) w.despawn(DOOMED[n]);
+  kin.orphans?.(w);
   trim(DOOMED, 0);
   if (RESETS.length && !rules.restore) throw missing("'timer', 'when' or 'reset:'");
   for (let n = 0; n < RESETS.length; n += 2) rules.restore!(w, RESETS[n], RESETS[n + 1]);
@@ -990,6 +996,12 @@ export const rules: {
 } = {};
 /** A game uses a part its build left out: the build looks for these names in scenes and scripts. */
 const missing = (what: string): Error => new Error(`${what} is used but its part was not loaded: name it in a scene or a script of the game`);
+
+/** Filled in by car.ts when a game that uses `car` or `race` loads it: before gravity, and after the move. */
+export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
+
+/** Filled in by kin.ts when a game that uses `parent` loads it. */
+export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void } = {};
 
 /** Filled in by nav.ts when a game that uses `nav` loads it. */
 export const nav: { run?: (w: World, ids: number[]) => void } = {};
@@ -1457,6 +1469,11 @@ export function step(w: World, script?: InputScript): void {
     else if (pa <= rd(ct, P_MIN)[cr] || vc[vr] === 0) vc[vr] = speed;
   }
 
+  const drives = !!(w.comps.get('car')?.size || w.comps.get('race')?.size);
+  if (drives) {
+    if (!driving.pre) throw missing("'car' or 'race'");
+    driving.pre(w);
+  }
   /*play*/probe.at?.('ctrl');/*/play*/
   const walkers = find(w, NAV);
   if (walkers.length) {
@@ -1539,6 +1556,7 @@ export function step(w: World, script?: InputScript): void {
   // A rigid body that ran into a mover moves it aside: along one axis, as far as nothing solid is in the way.
   /*play*/probe.at?.('move');/*/play*/
   if (w.physics) physicsStep(w, nudge);
+  if (drives) driving.post!(w);
   /*play*/probe.at?.('read');/*/play*/
 
   // Turning. An angle is added to exactly, like a position. A quaternion is multiplied by
@@ -1554,6 +1572,9 @@ export function step(w: World, script?: InputScript): void {
     // (A turn of nothing leaves it as it is.)
     spinQuat(q, part(q.sx), part(q.sy), part(q.sz));
   }
+  // What a parent carries goes where it is now, turned as it is now (src/kin.ts: a part, there when a
+  // scene or script names `parent`; it does nothing in a world without one).
+  kin.carry?.(w);
 
   w.tick++;
   /*play*/probe.at?.('turn');/*/play*/
@@ -1579,6 +1600,7 @@ export function step(w: World, script?: InputScript): void {
     const want = w.get(id, 'body')?.grounded === 0 ? f.jump : x || z ? f.run : f.idle;
     if (c && c.name !== want) { c.name = want; c.from = w.tick; }
   }
+  anims.step?.(w);
   /*play*/probe.at?.('triggers');/*/play*/
   for (let n = 0; n < w.post.length; n++) w.post[n](w);
   /*play*/probe.at?.('post');/*/play*/
@@ -1618,6 +1640,21 @@ export function step(w: World, script?: InputScript): void {
   /*play*/probe.at?.('rules'); if (probe.check) checkFinds(w);/*/play*/
 }
 
+/** Filled in by car.ts: a label's `{NAME.comp.field}` values (guide cars). Without it a label shows its text as written. */
+export const labels: { fill?: (w: World, text: string) => string } = {};
+
+/**
+ * The text a label shows now: `_` a space; `%` the number of the tally or timer beside it; and,
+ * with the part that has `labels.fill`, `{NAME.comp.field}` values. The page and the judge's
+ * screen model (screen.ts) both read it here.
+ */
+export function labelText(w: World, id: number): string {
+  const l: Vals = w.get(id, 'label')!, tm: Vals | undefined = w.get(id, 'timer');
+  const shown = w.get(id, 'tally')?.n ?? (tm ? Math.ceil((tm.left < 0 ? Math.round((tm.seconds * w.hz) / ONE) : tm.left) / w.hz) : '%');
+  const text = l.text as string, fill = labels.fill && text.includes('{') ? labels.fill(w, text) : text;
+  return fill.replace(/_/g, ' ').replace('%', `${shown}`);
+}
+
 /**
  * Which picture of its sheet an `anim` entity shows now. It is a function of the tick and
  * of the state, so replaying the same input draws the same frames.
@@ -1625,6 +1662,7 @@ export function step(w: World, script?: InputScript): void {
 export function frameOf(w: World, id: number): number {
   const a: Vals | undefined = w.get(id, 'anim');
   if (!a) return 0;
+  if (a.clips && anims.frame) return anims.frame(w, id, a);
   const n = Math.max(1, a.frames), idle = Math.min(Math.max(0, a.idle), n - 1);
   const v: Vals | undefined = w.get(id, 'vel'), moving = !!v && (v.x !== 0 || v.y !== 0);
   const turn = Math.floor((w.tick * Math.max(1, a.fps)) / w.hz);

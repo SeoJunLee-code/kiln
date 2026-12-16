@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "a1 shot-000500.png: title 'Lap Race' and 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "a1 shot-002000/003700/004700.png: '3', '1', 'Go' shown large over the 3D track behind the red car; time 0.0 and both cars still until Go (blue car only moves in 004700)."
+    },
+    "3": {
+      "v": "fail",
+      "why": "a1 shots 005600-012000 with Up held from the countdown: HUD shows Lap 1/3, running time, place and speed, but speed stays 0 km/h and the car never moves; o2 (Up pressed after Go) shot-012500 is the same."
+    },
+    "4": {
+      "v": "fail",
+      "why": "The car never moved in any play (a1, a2, o2-o4), so it never slowed from a moving state; speed always 0 km/h."
+    },
+    "5": {
+      "v": "fail",
+      "why": "a1 shots 017000-024000: Left at rest, then Up with Left/Right; view and speed (0 km/h) never change, so the car never drives or turns."
+    },
+    "6": {
+      "v": "fail",
+      "why": "a1 shots 026000-029900 with Down held, and a2 Down press: speed 0 km/h, view unchanged; the car does not reverse."
+    },
+    "7": {
+      "v": "fail",
+      "why": "Car cannot be driven (a1, a2 all shots 0 km/h, static view), so it can't reach a wall at speed."
+    },
+    "8": {
+      "v": "fail",
+      "why": "Car cannot be driven at all (a1/a2 0 km/h throughout); off-road speed cannot be shown."
+    },
+    "9": {
+      "v": "fail",
+      "why": "Car never moves (a1, a2), so it cannot hit a cone."
+    },
+    "10": {
+      "v": "fail",
+      "why": "Car never moves (a1, a2, o4 to 95 s), so the ramp cannot be taken."
+    },
+    "11": {
+      "v": "fail",
+      "why": "Car never moves, so the ramp cannot be taken slowly; no reset was seen."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "a2: the camera never moved; blue car seen ahead at 85.9 s (shot-090000) and in the same far-right spot at 115.9-145.9 s (shot-120000 to 149900), not enough to confirm a full lap or the ramp."
+    },
+    "13": {
+      "v": "fail",
+      "why": "Player car cannot move (a1, a2), so it cannot be driven into the other car."
+    },
+    "14": {
+      "v": "fail",
+      "why": "Car cannot turn or cross the line; the steps can't be done (a1 all shots 0 km/h)."
+    },
+    "15": {
+      "v": "fail",
+      "why": "a2 shot-149900: still Lap 1/3 at 145.9 s; car never moved in 6 plays, so no lap can be completed."
+    },
+    "16": {
+      "v": "fail",
+      "why": "No lap can be completed (a2 Lap 1/3 at 145.9 s); Finished panel never reachable."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Car can't move, so only the opening straight with 2-3 cones was ever visible (a1 shot-002000); corners and cone count can't be checked."
+    }
+  },
+  "plays": 6
+}

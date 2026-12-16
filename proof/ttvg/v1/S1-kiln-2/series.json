@@ -1,0 +1,236 @@
+{
+  "spec": "S1",
+  "engine": "kiln",
+  "rep": 2,
+  "seed": "40c5bab3",
+  "kiln": "4fe5e59",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 98,
+        "usd": 0.2471485,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-kiln-2/build-0.jsonl",
+        "turns": 19,
+        "failures": 3,
+        "modelSeconds": 95,
+        "toolSeconds": 2,
+        "secondsBy": {
+          "kiln run": 1
+        }
+      },
+      "judge": {
+        "seconds": 1200,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-kiln-2/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 57,
+        "usd": 0.15663220000000005,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-kiln-2/build-1.jsonl",
+        "turns": 17,
+        "failures": 0,
+        "modelSeconds": 54,
+        "toolSeconds": 2,
+        "secondsBy": {
+          "kiln look": 1,
+          "kiln run": 1
+        }
+      },
+      "judge": {
+        "seconds": 528,
+        "usd": 0.8115252000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-kiln-2/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "o1/shot-000000.png of play 1: title 'Thrust Runner', 'Best 0m', 'Press Enter'; play printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 o1/shot-002500 and shot-004000: player resting on the floor, obstacles moving leftward, Distance 9m then 18m, Coins 0."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 4 q4/shot-004000 to shot-004600: holding Space lifts the player 60px in the first 0.2s, then 70px per 0.2s (it speeds up from rest). Play 3 o3/shot-024000: resting at the ceiling unharmed while held. Play 1 o1/shot-007000 to shot-009000: back on the floor after release."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Play 2 o2/shot-020000: bar from the floor. Play 1 o1/shot-013900: bar from the ceiling. Play 1 o1/shot-009000: floating bars. Play 4 q4/shot-004200 to shot-004600: 'S' sweeper moves up as it approaches (y 232, 203, 174). Coins 'o' in many shots."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 1 o1/shot-005500, shot-007000, shot-009000: coin count goes 0, 1, 2 as the player passes coins, and the coin near the player's path is gone."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 2 o2/shot-020000 and shot-040000: run ended on a floor bar, scene frozen and identical 20s apart; panel shows Run over, Distance 118m, Coins 0, Best 118m, New best."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 3 o3/shot-022500: new run at Distance 3m, Coins 0 just after Enter. o3/shot-036000: ended at 76m; panel shows Best 118m and no New best."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 3 o3/shot-019000 and shot-071900: two hands-off runs both end at 118m against the same floor bar, with an identical scene."
+            },
+            "9": {
+              "v": "fail",
+              "why": "Play 3 o3/shot-046500 and shot-051000, and play 5 q5/shot-003100 and shot-004900: the game freezes (distance stays at 37m / 11m) and resumes correctly (o3/shot-052000 at 40m), but the word 'Paused' never shows."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Best of 10 runs (hands-off and pre-timed Space patterns, e.g. play 5 q5/shot-090500) was 118m. I never reached 500m, so I never saw a background change; a scripted player can't react, so this isn't a fair ten human tries."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 3 o3/shot-036000: touching a red 'S' sweeper ended the run with the Run over panel showing distance, coins and best. Same in play 4 q4/shot-008150."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Across 10 runs (plays 2-5), every bar and sweeper seen, e.g. o2/shot-020000 and q5/shot-060500, left a gap many times the player's height. Only the first ~118m of each run was seen."
+            }
+          },
+          "plays": 5
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 47,
+        "usd": 0.13337600000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-kiln-2/build-2.jsonl",
+        "turns": 21,
+        "failures": 4,
+        "modelSeconds": 44,
+        "toolSeconds": 3,
+        "secondsBy": {
+          "kiln look": 2,
+          "kiln test": 1
+        }
+      },
+      "judge": {
+        "seconds": 1202,
+        "usd": 0,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S1-kiln-2/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

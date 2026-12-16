@@ -1,0 +1,3 @@
+{"end": 20000, "shots": [0, 3000], "every": 2000,
+ "events": [{"t": 1000, "press": "Enter"},
+            {"t": 1200, "seek": {"see": "^Distance 1010 m", "avoid": "Run over", "keys": ["Space"]}}]}

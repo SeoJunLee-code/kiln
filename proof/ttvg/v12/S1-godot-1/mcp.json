@@ -1,0 +1,1 @@
+{"mcpServers":{"godot":{"command":"/opt/node24/bin/node","args":["/tmp/claude-0/s/284237183121/scratchpad/ttvg/gmr/node_modules/godot-mcp-runtime/dist/index.js"],"env":{"GODOT_PATH":"/tmp/claude-0/s/284237183121/scratchpad/bin/godot","GODOT_MCP_DISABLE_ELICITATION":"true"}}}}

@@ -152,6 +152,13 @@ async function search(sk: Sketch, file: string, dir: string, o: FindOptions): Pr
     first.files[m[1]] = readFileSync(src, 'utf8');
     writeFileSync(join(dir, m[1]), first.files[m[1]]);
   }
+  // A scene error (a misspelt setting, an unknown component) is the sketch's whatever the holes
+  // are: `check` once on the middle values says it before any search spends its budget on it.
+  const chk = await command('check', { file: join(dir, first.main) });
+  if (/^E K/m.test(chk.text)) {
+    const note = chk.text.split('\n').filter((l) => /^E K/.test(l)).join('\n');
+    return { ok: false, files: {}, rows: [], holes: [], evals: 0, solves: 0, note, text: `${note}\n(the game written from ${basename(file)}: fix the sketch's line for it and run find again)\nfail find\n` };
+  }
   const extra = Object.fromEntries(Object.entries(first.files).filter(([p]) => !p.endsWith('.kiln') && !p.endsWith('.input')));
   const mods = await loadMods(first.scene, join(dir, first.main));
   // the keys a goal is sought with: those the rules read, and the arrows when something walks by ctrl

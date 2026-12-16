@@ -1,0 +1,4 @@
+{"end": 50000, "shots": [36900, 37600, 38300, 39000, 39700, 40400, 41100, 41800, 42500, 43500, 45000, 47000, 49900],
+ "events": [{"t": 1000, "press": "Enter", "ms": 100}, {"t": 3500, "down": "ArrowUp"}, {"t": 8000, "down": "ArrowLeft"}, {"t": 8700, "up": "ArrowLeft"},
+ {"t": 36000, "down": "ArrowLeft"}, {"t": 36900, "up": "ArrowLeft"}, {"t": 36900, "down": "ArrowRight"}, {"t": 37600, "up": "ArrowRight"},
+ {"t": 50000, "up": "ArrowUp"}]}

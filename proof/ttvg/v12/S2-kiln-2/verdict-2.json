@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Started the ordinary way, the play box printed 'E which scene starts the game? give --scene NAME.kiln' and no game appeared. Only with --scene main.kiln did shot-000000.png of play 1 show 'Lap Race' and 'Press Enter' with no errors."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 1 shot-003300.png shows '2' and shot-005300.png shows 'Go' at Speed 0, and play 2 shot-002000.png shows '3'. But the view is flat grey with no car or track, so the countdown is not shown in 3D behind a car."
+    },
+    "3": {
+      "v": "fail",
+      "why": "Up held fresh after Go in play 4 (5300-12000 ms): shot-008000 and shot-012000 show Speed 0 and the same grey view. The car never sped up."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "The car never moved from Up, so I could not do a clean release test. In play 5 the speed fell from 177 (shot-006850) to 0 (shot-010000), but Up was being held during part of that."
+    },
+    "5": {
+      "v": "fail",
+      "why": "Left pressed from rest in play 5 sent the car off at Speed 79 (shot-006250) and 163 (shot-006550) without Up, so the car does not stay still at rest. The camera spun wildly and often sat inside walls."
+    },
+    "6": {
+      "v": "fail",
+      "why": "Play 7: Down held from rest 6000-40000 ms. Shots 007500 to 036000 all show Speed 0 and the same view, so the car never went backwards."
+    },
+    "7": {
+      "v": "unsure",
+      "why": "I could not drive the car deliberately. In play 8 shot-010000 to shot-033000 it sat wedged against a wall at Speed 0 while Up and Down were held, which suggests it gets stuck."
+    },
+    "8": {
+      "v": "unsure",
+      "why": "I could not control the car, so I could not compare top speed on and off the road."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "Orange boxes are visible (play 6 shot-011600), but I could not deliberately hit one or watch one tumble."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Yellow stepped shapes appear (play 5 shot-006550), but I could not take a controlled run at top speed and saw no clean jump and landing."
+    },
+    "11": {
+      "v": "unsure",
+      "why": "In play 2 shot-007500 the car is in a pit, but I never saw it put back standing before the ramp about a second later. Play 2 shot-009000 through 022000 show a fixed odd view at Speed 0."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Place reads '2nd' from Go in every play, and an orange car-like box appears in play 5 shot-018000. I never saw the computer car follow the road, take the ramp or complete a lap."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "I could not steer into the other car on purpose."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Lap read 'Lap 1/3' throughout, but the car could not be driven, so I could not turn round or cross the line backwards and then forwards."
+    },
+    "15": {
+      "v": "fail",
+      "why": "In 8 plays (up to 46 s each) Up never sped the car up and the HUD always read 'Lap 1/3'. A person cannot complete a lap with the arrow keys."
+    },
+    "16": {
+      "v": "fail",
+      "why": "No lap could be completed in any of 8 plays, so I never saw a 'Finished' panel. The race cannot be finished."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "I saw walls, turns and several orange boxes, but I could never drive a lap to count the corners or confirm six or more cones."
+    }
+  },
+  "plays": 8
+}

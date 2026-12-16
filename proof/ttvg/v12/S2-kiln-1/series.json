@@ -1,0 +1,296 @@
+{
+  "spec": "S2",
+  "engine": "kiln",
+  "rep": 1,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 369,
+        "usd": 0.8179941000000001,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-1/build-0.jsonl",
+        "turns": 24,
+        "failures": 2,
+        "modelSeconds": 363,
+        "toolSeconds": 6,
+        "secondsBy": {
+          "kiln look": 2,
+          "kiln run": 2,
+          "kiln apply": 1
+        }
+      },
+      "judge": {
+        "seconds": 872,
+        "usd": 1.7195196000000004,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "Plain start (play 1) printed 'E which scene starts the game? give --scene NAME.kiln' and showed nothing; main.kiln and game.kiln gave 'E K001 cannot read scene'. Only with --scene title.kiln did o2/shot-000000.png show 'Lap Race' and 'Press Enter' with no errors."
+            },
+            "2": {
+              "v": "pass",
+              "why": "o2 shots 003500, 004500 and 005300 (title.kiln play) show '2', '1' and 'Go' over the 3D track behind the blue car, with both cars still while Up was held. Defect: in o2 the Up held from the countdown was never taken after Go and the car stayed at 0 km/h."
+            },
+            "3": {
+              "v": "pass",
+              "why": "With Up pressed after Go, q2/shot-009000 shows 94 km/h and q11/shot-007200 shows 94 km/h at another moment (same cap). The camera follows behind the car, and 'Lap 1/3', a running time, '2nd' and the speed are shown."
+            },
+            "4": {
+              "v": "unsure",
+              "why": "q11: keys released at 94 km/h (shot 007200), then 53 and 16 km/h, then 0 km/h at 008700 and still 0 at 012400. But the car hit the other car and scraped a wall on the way, so this is not a clean coast to a stop."
+            },
+            "5": {
+              "v": "pass",
+              "why": "q3/shot-006200: holding Left at rest left the view unchanged from the start. Moving, Left (shot 008100) and then Right (shot 008900) each turned the car, and the camera turned with it."
+            },
+            "6": {
+              "v": "pass",
+              "why": "q2/shot-019000 shows 24 km/h with the car backing away from the wall under Down. In q5 (shot 013000), holding Down from the respawn point backed the car to the start line."
+            },
+            "7": {
+              "v": "pass",
+              "why": "q7/shot-012000: the car is pinned against the corner wall at 5 km/h. At shot 014000 it has been turned aside along the next wall and is moving at 45 km/h, still on the track side."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Speed on the road peaks at 94 km/h (q2/shot-009000). In the rough strip by the wall it holds at 45 km/h with Up held (q2/shot-011000, q7/shot-010600, q8 shots), about half."
+            },
+            "9": {
+              "v": "unsure",
+              "why": "Cones get knocked and pushed along and lie tipped over (q7/shot-015900, q8/shot-020000), but I did not check that a moved cone was still in place a lap later."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Every time I drove onto the ramp (q4, q6, q8) the car was at 45 km/h or less and dropped into the gap. The start-to-ramp run is short and I never cleared the gap at top speed."
+            },
+            "11": {
+              "v": "pass",
+              "why": "q4: moving at 45 km/h near the ramp (shot 009000), in the gap at 0 km/h (shot 010000), then at shot 010500 standing still at 0 km/h back by the ramp, about a second later. q6 shows the same."
+            },
+            "12": {
+              "v": "pass",
+              "why": "The computer car is on the ramp at q4/shot-006600 and q7/shot-006600, drives away round the track, and is back at the start line in q8/shot-050000. It went round with no input from me."
+            },
+            "13": {
+              "v": "pass",
+              "why": "q11/shot-007700: the red car and the blue car are touching side by side with the blue car slowed from 94 to 53 km/h, and neither passes through the other. Play 1 (o2/shot-015900) shows them touching too."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "q10: after reversing about 3.5 s from the start and then driving forward, the lap read 'Lap 1/3' throughout (shots 011000 to 016500). But I could not confirm from the pictures that the car crossed the line backwards and then forwards."
+            },
+            "15": {
+              "v": "pass",
+              "why": "q8/shot-065900 shows 'Lap 2/3' after one wall-following lap (Up held, short Right taps); it already read 'Lap 2/3' at q8/shot-052500 (47.8 s)."
+            },
+            "16": {
+              "v": "pass",
+              "why": "q9/shot-165000: 'Finished', 'Place 2nd' (the computer car finished first and was waiting at the line), 'Total 153.4', laps 44.9 + 51.0 + 57.4 = 153.3, the 0.1 gap is rounding. After Enter, q9/shot-172000 shows the title."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "I saw right corners (start area) and left corners (q7 shots 012000 to 014000), and five to seven cones at once (o2/shot-003500, q4/shot-008000). The camera hid too much to count four corners and six cones on one lap."
+            }
+          },
+          "plays": 14
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 35,
+        "usd": 0.1291081,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-1/build-1.jsonl",
+        "turns": 17,
+        "failures": 1,
+        "modelSeconds": 33,
+        "toolSeconds": 1,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 560,
+        "usd": 1.3012956000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-1/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "A plain start printed the error 'E which scene starts the game? give --scene NAME.kiln'. Only with --scene title.kiln did the title 'Lap Race' and 'Press Enter' appear with no errors (tt/shot-000400.png)."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play r1 shot-002600, 003600 and 004600 show '2', '1' over the 3D track with both cars still. In shot-005600 'Go' shows and the red car moves only then."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Play r1: Up held from the countdown on; the player's blue car stays at 0 km/h through race time 11.3 (shot-015900). A new press after Go reaches 100 km/h with Lap 1/3, time, place and speed shown (r3 shot-007400), but the camera does not look where the car points."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Play r2: Up released at 13.0 s at 38 km/h; shot-015000 shows 0 km/h about 2 s later."
+            },
+            "5": {
+              "v": "fail",
+              "why": "Play r4: Left at rest does not turn the car (shot-005900 and 006700 match), and moving it turns both ways (shot-008400, 010400). But the camera does not turn with it: the car faces the camera on the ramp in shot-010400."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play r4: Down held from rest after the reset; shot-015500 and 017000 show 30 km/h, with the car moving back from the ramp to the start line."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play r6: 100 km/h in shot-008000; the car hits the right wall and drops to 6 km/h, turned, in shot-008400. It stays on the road side and drives on at 27 km/h in shot-008900."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play r8: on the green strip beside the road the speed holds at 45 km/h (shot-006200, 007400), against 100 km/h on the road in r6."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play r6 shot-008000 to 008900: the car pushes a cone along; r4 shot-011000 shows a cone tumbling in the gap. In r5 a cone I believe the computer car knocked stays in the same spot from shot-016000 to 089000, while it laps."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Two tries (r4, r10) both dropped into the gap: one up the ramp at 67 km/h, one off-road at 45 km/h. I never got a full-speed run over the ramp."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play r9: the car drops into the gap at 45 km/h (shot-008400, 009000). By shot-009500, under a second later, it stands at 0 km/h by the start of the ramp."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "Play r5: the computer car passes the start line at race time 9.3 (shot-014000), is gone, and is back at 27.3 (shot-032000), then stays still. I never saw it take the ramp."
+            },
+            "13": {
+              "v": "unsure",
+              "why": "Play r7 tried to steer into the computer car at Go, but no contact showed in the pictures."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "Not managed: with the side-on camera I could not turn round and cross the line backwards."
+            },
+            "15": {
+              "v": "unsure",
+              "why": "Never completed a lap in my plays; I did not make ten tries."
+            },
+            "16": {
+              "v": "unsure",
+              "why": "Never finished a race, so the Finished panel was never seen."
+            },
+            "17": {
+              "v": "pass",
+              "why": "Play r3 shot-007000 and r1 shots show at least 6 cones at the start. An L-shaped inner wall (r3, r4 shot-008400) means more than four corners, including one in the other direction; I judged that from the shape, not by driving round."
+            }
+          },
+          "plays": 12
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 63,
+        "usd": 0.20338820000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-1/build-2.jsonl",
+        "turns": 25,
+        "failures": 3,
+        "modelSeconds": 61,
+        "toolSeconds": 2,
+        "secondsBy": {
+          "kiln run": 1
+        }
+      },
+      "judge": {
+        "seconds": 464,
+        "usd": 1.1208526,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S2-kiln-1/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "Play 1 (plain command): it printed 'E which scene starts the game? give --scene NAME.kiln' and showed nothing (same on a retry). Only with --scene main.kiln does mine/s_main/shot-000000.png show 'Lap Race' and 'Press Enter' with no errors."
+            },
+            "2": {
+              "v": "pass",
+              "why": "mine/s_main shots 002600/003000/004000/005000: '3','2','1','Go' over the 3D track behind the blue car; both cars stay put through '1' and the red car only moves at 'Go'."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Holding Up from before Go (mine/s_main 006000-012000) and fresh after Go (mine/c 005500-006500), the car stays at 0 km/h and never moves. Lap 1/3, time, place and speed are shown, but Up does not drive the car."
+            },
+            "4": {
+              "v": "pass",
+              "why": "mine/c: after the drive key was released at 63 km/h (009500), speed was 19 km/h by 011000. mine/d: released at 11000, 1 km/h at 012000 and 0 km/h at 014000."
+            },
+            "5": {
+              "v": "fail",
+              "why": "mine/b shot-005900: Left alone, pressed from rest, drives the car forward to 57 km/h; Left drives the car instead of steering it. Up steers while moving (mine/b 006500-007000), so steering is not on Left/Right as the spec says."
+            },
+            "6": {
+              "v": "fail",
+              "why": "mine/d shot-006000: after Down was held for a second from rest the car is still at 0 km/h, not reversing (only Right reverses, mine/c 015000)."
+            },
+            "7": {
+              "v": "pass",
+              "why": "mine/d 008750-010500: hitting the corner wall at 100 km/h drops the car to about 30 km/h and turns it along the wall on the track side. mine/e 011500-015900: it scrapes along and gets moving again (72 km/h)."
+            },
+            "8": {
+              "v": "unsure",
+              "why": "With the mixed-up controls I never got a controlled run on the rough ground beside the road to compare top speeds."
+            },
+            "9": {
+              "v": "pass",
+              "why": "mine/d 008750-012000: the car shoves a cone into the wall and it tips over, then stays put through 016900. mine/f: the start cone was knocked across the road between 012000 and 014000 and stayed there through 059900, over two computer-car laps."
+            },
+            "10": {
+              "v": "pass",
+              "why": "mine/d shot-008250: at 100 km/h the car is in the air over the dark gap with its shadow below. shot-008750: it has landed on the road on the far side."
+            },
+            "11": {
+              "v": "pass",
+              "why": "mine/c: the car reaches the ramp at 19 km/h (011000), is down in the gap with the screen dark (012000), and at 013000 stands still at 0 km/h just before the ramp."
+            },
+            "12": {
+              "v": "pass",
+              "why": "mine/f: the red car goes off over the ramp, is back past the line at 9.4 s (014000), shows up on the far stretch (018000, 026000), comes round again (030000) and stops past the line at 28.4 s, all on its own."
+            },
+            "13": {
+              "v": "unsure",
+              "why": "I couldn't steer the player car into the computer car on purpose, so I never saw the two cars touch."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "With the mixed-up controls I couldn't turn round and cross the line backwards, then forwards."
+            },
+            "15": {
+              "v": "unsure",
+              "why": "Two driving attempts (mine/d, mine/e) never got past the first corner after the ramp, so I never saw Lap 2/3. That is fewer than ten tries."
+            },
+            "16": {
+              "v": "unsure",
+              "why": "I never finished a race, so I never saw the Finished panel."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "mine/s_main shot-002600 shows six cones at the start and several bends are visible, but I never saw a whole lap to confirm four corners turning both ways."
+            }
+          },
+          "plays": 8
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}
