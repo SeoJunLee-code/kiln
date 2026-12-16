@@ -107,7 +107,7 @@ length=0 is the distance at the start. Joined bodies do not collide with each ot
 Scripts may change motor, power, min, max, or drop the component.`,
   },
   nav: {
-    about: 'enemies and others that find their way',
+    about: 'enemies, others finding a way',
     text: `nav TO speed [reach] walks an entity with pos, box and vel to TO (a name or #tag, the
 nearest one), around solid entities that stand still and solid tiles:
   entity wolf
@@ -121,7 +121,16 @@ not cut, the mover's own size counts. It re-plans at every cell, so moved target
 opened doors are noticed. avoid=R (0.4 for a box of 0.8): it keeps a circle of radius R
 clear of other nav movers, giving way half to one that avoids too and all to one that
 does not (ORCA, 1 second ahead, the 10 nearest). With no way through it goes as close
-as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
+as it can. Scripts retarget with w.get(id,'nav').to.
+Side view (a body, gravity down y): it walks, falls off edges and, with jump=J (the
+speed it leaves the ground at, as ctrl jump), jumps onto ledges and over gaps; it plans
+over the cells it can stand in with arcs flown as the engine moves it.
+mesh=1: a navigation mesh. Ways are cut straight (any angle, not 8 directions), and on a
+3D floor under gravity (plane=xz, a body) it walks floors at any height: up stairs and
+poly slopes as high as its body step, over bridges and under them. With pos and box:
+navcost K: mesh walkers count its cells K times (3 kept off, 0.5 kept to, 0 never).
+navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (teleports,
+lifts, ladders): its way may go through it.`,
   },
   net: {
     about: 'two or more playing over a network',
@@ -156,25 +165,24 @@ tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body
 Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
 anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
 Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
-idle run jump fall (up down) follow the state; anim:NAME in an action shows another. A*3 holds
-A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
-Particles (2D) are only drawn: no dot in the game state, the same on every replay.
-  particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
-  particles on=coin count=16 gravity=6 color=gold       a burst
-on=EVENT bursts when the event names this entity (trigger or toucher), or names nobody.`,
+idle run jump fall (up down) follow the state; anim:NAME in an action shows another.
+A*3: A held three steps; >ACTION: done as a frame shows; !: once, held, then ACTION.
+Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=navy grow=0
+(a drip), particles on=coin count=16 gravity=6 hit=0.5 image=spark.png add=1 (a burst that
+bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
   },
   '3d': {
     about: 'lamps, sky, animated characters',
-    text: `A scene is drawn in 3D when an entity has eye: the camera keeps that offset from it and
-looks at it. None of it changes collision, triggers or solve. Check the picture with look.
-sprite mesh=NAME.obj (or .gltf, .glb) draws the box as that model, fitted to it.
-rot 20 axis=x|y|z turns what is drawn; quat is the turn of a rigid body (guide physics),
-and with poly turned of solids, triggers and movers (guide shapes).
+    text: `An entity with eye draws in 3D: the camera keeps that offset, looking at it.
+It changes no collision or solve; see it with look.
+sprite mesh=NAME.obj (.gltf, .glb) draws the box as that model, fitted to it.
+rot 20 axis=x|y|z turns what is drawn; quat a rigid body's (guide physics);
+poly turned: solids, triggers, movers meet it turned (guide shapes).
 Dusk lets lamps show: one sky line per scene,
-  sky #0b1230 light=0.3   the colour behind all, how bright the day is
-and a light on what glows: light color=orange range=6 (32 nearest count; sky
-lamps=300: up to 300). Lamps are WebGPU's (standard); WebGL: sky, day.
-A third-person character, a glTF with clips idle, run and jump:
+  sky #0b1230 light=0.3   colour behind all, daylight
+and a light on what glows: light color=orange range=6 (the 32 nearest; sky
+lamps=300: 300). Lamps are WebGPU's (standard); WebGL: sky, day.
+A character, a glTF with clips idle, run, jump:
 entity hero
   pos 0 -1.6 0
   box 0.8 1.6 0.8
@@ -185,14 +193,15 @@ entity hero
   rot 0 axis=y
   face
   sprite mesh=hero.glb
-  clip idle
+  clip idle fade=0.2
 face turns rot to vel (8 ways; 0: +z, 90: +x) and sets the clip:
-idle standing, run moving, jump off the ground (face idle=stand run=walk: other names).
-A clip plays from the tick it was set (replays match). check warns of a
-clip the model lacks (K315), and of face or sky that does nothing (K341).`,
+idle standing, run moving, jump off the ground (face idle=stand: other names),
+fading over 0.2 s. A clip plays from the tick it was set (replays match).
+clip run mix=walk w=0.3: 30% of walk over run.
+check warns of a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
   },
   levels: {
-    about: 'a score or lives, kept across scenes',
+    about: 'kept across scenes',
     text: `A value that lasts is a component, and tally is the ready-made one:
 entity score
   pos 7 0.9
@@ -203,7 +212,11 @@ Put the same entity, with the same keep line, in the scene that load: opens. The
 starts with the n it had when the first scene ended (the tick of the load event), not
 with what its own file says. keep takes any components, a script's own too: keep tally,bag.
 A scene run by itself starts from its file. test --follow carries values as the player
-does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2`,
+does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2
+global: the entity goes on into every later scene, whole (a hud, music).
+save tally on=EVENT: written to disk at EVENT (default load); every scene with this
+entity starts from it, also on a new start of the game.
+stay on one entity: a load: of this scene later goes back to it as it was left.`,
   },
   rules: {
     about: 'lives, a countdown, starting again: rules without a script',
@@ -268,6 +281,14 @@ EVENT:FILE plays the file each time that event is emitted (a trigger's event, a 
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
+After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
+every replay), #ui a bus (buses=ui:0.5,voice:1), ! heard from where the event's entity is:
+panned across the view and quieter out of it (silent a view's width away).
+  sound jump:jump.wav,jump2:jump.wav^1.5,hit:hit.wav~0.1!,click:tick.wav#ui buses=ui:0.4
+tracks=boss:boss.ogg,over:- changes the music on an event (- stops it), over fade=SECONDS,
+which also fades the scene's music in. With any of these (or fade=0), the music fades out as
+a scene is left and the next scene's music goes on where it was if it is the same file; a
+game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
 there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,

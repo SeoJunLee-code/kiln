@@ -2,7 +2,7 @@
  * Take out of a JavaScript module what only a reader needs: comments, indentation,
  * blank lines, the runs of spaces that stripped types leave behind, and a space that
  * has punctuation on one side (`x = f(a, b) => {`: `x=f(a,b)=>{`), except where taking it out
- * would join two tokens into another (`a - -b`, `a + ++b`, a `/`, a `.` after a number). Line breaks
+ * would join two tokens into another (`a - -b`, `a + ++b`, a `/` that is not a division, a `.` after a number). Line breaks
  * between statements stay (so semicolon insertion sees the same lines), and nothing
  * inside a string, a template literal or a regular expression is touched.
  *
@@ -31,6 +31,8 @@ export function squeeze(code: string): string {
   // For each of those, whether that template is a marked shader; `marked`: the next template is.
   const shaders: boolean[] = [];
   let marked = false;
+  // Where in `out` the last `/` that divides was written.
+  let divided = -1;
   const n = code.length;
   let i = 0;
 
@@ -98,7 +100,7 @@ export function squeeze(code: string): string {
     if (c !== '`') marked = false;
     // A space before this character that no token needs. Before a `.`: after a name (not a
     // number: `1 .x`), a bracket, or what starts an expression (`[a, ...b]`), as a stripped `!` leaves it (`a! .b`).
-    if (last() === ' ' && out.length > 1 && (joins(out[out.length - 2], c) || c === '.' && dotJoins())) out.pop();
+    if (last() === ' ' && out.length > 1 && (joins(out[out.length - 2], c) || c === '.' && dotJoins() || out.length - 2 === divided && !'/*'.includes(c))) out.pop();
     if (c === "'" || c === '"') { quoted(c); continue; }
     if (c === '`') { out.push(c); i++; template(marked); marked = false; continue; }
     if (c === '/' && regexHere()) {
@@ -112,6 +114,11 @@ export function squeeze(code: string): string {
       }
       out.push(code[i++]);
       continue;
+    }
+    // A division: the spaces on its sides go, unless a `/` or `*` there would make a comment of it.
+    if (c === '/') {
+      if (last() === ' ' && !'/*'.includes(out[out.length - 2])) out.pop();
+      divided = out.length;
     }
     if (braces.length) {
       if (c === '{') braces[braces.length - 1]++;

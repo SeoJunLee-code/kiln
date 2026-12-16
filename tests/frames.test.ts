@@ -742,7 +742,7 @@ test('a built game carries no frame split and no renderer stats; WebGPU keeps th
   for (const word of ['stats', 'split.sim', 'getEntriesByType']) assert.ok(!js('web/player.js').includes(word), `player.js has '${word}'`);
   assert.ok(!js('web/view3.js').includes('stats'), 'view3.js has stats');
   // What a built game does keep: frames between ticks and the stick.
-  assert.ok(js('web/player.js').includes('acc / dt') && js('web/player.js').includes('.stick('));
+  assert.ok(js('web/player.js').includes('acc/dt') && js('web/player.js').includes('.stick('));
 });
 
 // Compressed textures: the GPU reads each block format as tests/blocks.ts does (the specifications),

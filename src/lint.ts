@@ -5,6 +5,8 @@ import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
 import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
+import './stay.ts';
+import { samplesOf } from '../web/audio.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
@@ -96,8 +98,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const nv = w.get(id, 'nav');
     if (nv) {
       if (!w.match(nv.to as string).length) warn('K311', `nav on '${name}' walks to '${nv.to}', which matches no entity`, (nv.to as string).startsWith('#') ? 'no entity has that tag' : suggest(nv.to as string, w.ids.keys()));
-      if (nv.plane === 'xy' && w.gy && w.has(id, 'body')) warn('K323', `nav on '${name}' is for a floor seen from above, but gravity pulls it down the same plane`, 'use plane=xz in 3D; side-view jumping is not planned for');
+      if (nv.plane === 'xy' && w.gy < 0 && w.has(id, 'body')) warn('K323', `nav on '${name}' walks a side view, but gravity pulls up: it plans only for gravity down y`, 'e.g. world gravity=0,20');
     }
+    const nl = w.get(id, 'navlink');
+    if (nl && !w.ids.has(nl.to as string)) warn('K311', `navlink on '${name}' goes to '${nl.to}', which is no entity`, suggest(nl.to as string, w.ids.keys()));
+    if ((w.get(id, 'navcost')?.k as number) < 0) warn('K311', `navcost on '${name}' is below 0, which counts as 0: never entered`, 'e.g. navcost 3 (kept off), navcost 0.5 (kept to), navcost 0 (never entered)');
+    if ((nl || w.has(id, 'navcost')) && !w.has(id, 'box')) warn('K311', `'${name}' has ${nl ? 'navlink' : 'navcost'} but no box, so no walker can step into it`, `add box to '${name}'`);
     const jt = w.get(id, 'joint');
     if (jt && jt.to !== 'world') {
       const to = w.ids.get(jt.to as string);
@@ -118,7 +124,11 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if ((pt.rate as number) <= 0 && !on) warn('K332', `particles on '${name}' have neither rate= nor on=, so there are none`, 'e.g. particles rate=20, or particles on=coin');
       else if ((pt.life as number) <= 0 || (pt.size as number) <= 0 || (on && (pt.count as number) < 1)) warn('K332', `particles on '${name}' need life, size and count above 0`);
       else if (on && !scene.uses.length && !heard.has(on)) warn('K326', `particles on '${name}' burst on '${on}', which no trigger or button here emits`, suggest(on, heard));
-      if (w.query('eye').length) warn('K323', `'${name}' has 'particles', which are not drawn in 3D`);
+      const im = pt.image as string;
+      if (im === 'sprite' && !sp?.image) warn('K332', `particles on '${name}' are drawn as its sprite's image, but '${name}' has no sprite image`, `add image=FILE to the sprite of '${name}', or give particles image=FILE`);
+      else if (im && im !== 'sprite' && !/\.(svg|png|jpe?g|webp|gif)$/i.test(im)) warn('K332', `particles on '${name}' have image '${im}', which is not a picture (svg, png, jpg, webp, gif) nor sprite`);
+      else if (im && im !== 'sprite' && exists && !exists(im)) warn('K312', `particles on '${name}' use image '${im}', which is not next to the scene`);
+      if ((pt.hit as number) < 0 || (pt.hit as number) > 65536 || (pt.grow as number) < 0) warn('K332', `particles on '${name}' have hit=${fmtFx(pt.hit as number)} grow=${fmtFx(pt.grow as number)}: hit is a share of speed kept, 0 to 1, and grow is not below 0`);
     }
     const an = w.get(id, 'anim');
     if (an && sp) {
@@ -149,6 +159,13 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     for (const k of String(w.get(id, 'keep')?.what ?? '').split(',').filter(Boolean)) {
       if (!w.has(id, k) || k === 'tiles') warn('K324', `'${name}' keeps '${k}', ${k === 'tiles' ? 'which cannot be carried to another scene' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing is carried`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
     }
+    // What `save` writes, and whether anything ever makes it write (src/stay.ts).
+    const sv = w.get(id, 'save');
+    for (const k of String(sv?.what ?? '').split(',').filter(Boolean)) {
+      if (!w.has(id, k) || k === 'tiles') warn('K346', `'${name}' saves '${k}', ${k === 'tiles' ? 'which cannot be saved' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing of it is saved`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
+    }
+    if (sv && !scene.uses.length && !emitted(w).has(sv.on as string)) warn('K346', `save on '${name}' writes on event '${sv.on}', which nothing in the scene emits, so it never saves`, suggest(sv.on as string, emitted(w)) ?? 'on=load saves as a load: leaves the scene');
+    if (w.has(id, 'stay') && w.physics) warn('K347', `'${name}' has 'stay', but a physics backend's state is not kept with the scene, so going back starts its bodies anew`, 'leave out physics= or stay');
     // What a timer or a `when` acts on, and whether anything can ever make a `when` act.
     for (const comp of ['timer', 'when']) {
       const c = w.get(id, comp);
@@ -221,12 +238,22 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if (id !== w.query('sound')[0]) warn('K327', `'${name}' has 'sound', but '${w.names[w.query('sound')[0]]}' has one already and only the first is used`, 'put every EVENT:FILE pair on one sound line');
       // The player sounds every event the world emits: a timer's, a tally's then=, a when's emit: too.
       const heard = emitted(w);
+      const named = new Set(String(so.buses).split(',').filter(Boolean).map((b) => b.split(':')[0]));
+      for (const b of String(so.buses).split(',').filter(Boolean)) if (!/^[\w-]+:\d*\.?\d+$/.test(b)) warn('K325', `sound on '${name}' has bus '${b}', which is not NAME:VOL`, 'e.g. buses=ui:0.5,voice:1');
       const files = (so.on as string).split(',').filter(Boolean).map((pair) => {
-        const [event, file, more] = pair.split(':');
-        if (!event || !file || more !== undefined) return void warn('K325', `sound on '${name}' has '${pair}', which is not EVENT:FILE, so it plays nothing`, 'e.g. sound coin:coin.wav,hit:hit.wav');
-        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' plays '${file}' on '${event}', which nothing in the scene emits`, suggest(event, heard));
-        return file;
+        const one = samplesOf(pair);
+        if (typeof one === 'string') return void warn('K325', `sound on '${name}' has ${one}, so it plays nothing`, 'EVENT:FILE, then @VOL ^PITCH ~SPREAD #BUS or ! (from where the entity is), e.g. coin:coin.wav,jump:jump.wav^1.5@0.8!');
+        const [event, s] = [...one][0];
+        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' plays '${s.file}' on '${event}', which nothing in the scene emits`, suggest(event, heard));
+        if (s.bus && !named.has(s.bus)) warn('K325', `sound on '${name}' sends '${s.file}' to bus '${s.bus}', which buses= does not name, so it is not heard`, suggest(s.bus, named) ?? `add buses=${s.bus}:1`);
+        return s.file;
       });
+      for (const pair of String(so.tracks).split(',').filter(Boolean)) {
+        const [event, file, more] = pair.split(':');
+        if (!event || !file || more !== undefined) { warn('K325', `sound on '${name}' has track '${pair}', which is not EVENT:FILE or EVENT:-`, 'e.g. tracks=boss:boss.ogg,over:-'); continue; }
+        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' changes the music on '${event}', which nothing in the scene emits`, suggest(event, heard));
+        if (file !== '-') files.push(file);
+      }
       for (const file of [...files, so.music as string]) {
         if (!file) continue;
         if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);

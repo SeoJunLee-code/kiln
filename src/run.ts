@@ -8,17 +8,21 @@ import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
 import type { System, World } from './world.ts';
 import './kin.ts';
 import './nav.ts';
+import './pose.ts';
 import './round.ts';
 import './rules.ts';
 import './car.ts';
 import './clips.ts';
+import { arrive, back, more, saves, stored, write } from './stay.ts';
 
 export interface RunResult {
   world: World; hash: string; expects: Expect[]; ok: boolean; uses: string[];
   /** the scene a trigger's load:FILE asked for; the run stopped at that tick */
   load?: string;
-  /** with `load`: what the `keep` entities hand to that scene (see scene.ts) */
+  /** with `load`: what the `keep` entities hand to that scene (see scene.ts), then the `global`s, the saves and the scenes left with `stay` (src/stay.ts) */
   kept?: string;
+  /** what `save` entities wrote, with what was handed in, as handed text: what a browser keeps on disk; give it as `kept` to start a run from it */
+  saves?: string;
   /** the file the expects came from: the scene, or an input file that carries its own */
   from: string;
 }
@@ -68,8 +72,13 @@ export function read(text: string, file?: string, own?: RawExpect[], from = file
 export function run(sceneText: string, opts: { input?: string; ticks?: number; file?: string; inputFile?: string; mods?: Mods; kept?: string; each?: (w: World) => void; onTick?: (hash: string) => void } = {}): RunResult {
   const own = opts.input === undefined ? undefined : splitInput(opts.input);
   const from = own?.expects.length ? opts.inputFile ?? 'input' : opts.file ?? 'scene';
-  const { world, checks: expects, uses } = read(sceneText, opts.file, own?.expects, from);
-  if (opts.kept) take(world, opts.kept);
+  const was = back(sceneText, opts.file ?? '', opts.kept);
+  // A scene gone back to (`stay`) runs on from where it was left; its expects are read against its file, where every name is.
+  const { world: fresh, checks: expects, uses } = read(sceneText, opts.file, own?.expects, from);
+  const world = was === sceneText ? fresh : parseScene(was, opts.file).world;
+  if (world !== fresh && fresh.physics) freeLink(fresh);
+  if (opts.kept) { arrive(world, opts.kept); take(world, opts.kept); }
+  const store = stored(opts.kept);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const script = own && parseInput(own.input, opts.inputFile);
   // A tap on something that is not a button would do nothing, silently. Where a script runs, one
@@ -102,6 +111,7 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   while (world.tick < end && load === undefined) {
     const heard = world.events.length, tick = world.tick;
     step(world, script);
+    write(world, heard, store);
     // A button answers a tap with its event, named after it, at the tick the step ends on.
     for (const name of later.get(tick) ?? []) {
       let heardIt = false;
@@ -114,7 +124,7 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
     for (let i = heard; i < world.events.length && load === undefined; i++) if (world.events[i].name === 'load' && world.events[i].a) load = world.events[i].a;
   }
   finish(expects, world, load);
-  return { world, hash: hash(world), expects, ok: expects.every((e) => e.ok), uses, load, kept: load === undefined ? undefined : kept(world), from };
+  return { world, hash: hash(world), expects, ok: expects.every((e) => e.ok), uses, load, kept: load === undefined ? undefined : kept(world) + more(world, opts.file ?? '', opts.kept, store), ...(store.size ? { saves: saves(store) } : {}), from };
 }
 
 /**

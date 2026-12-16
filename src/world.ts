@@ -2,7 +2,8 @@ import { Table, rowOf, tableOf } from './store.ts';
 
 export type FieldType = 'fx' | 'int' | 'str';
 /** `def` undefined means the field is required. */
-export interface Field { name: string; type: FieldType; def?: number | string }
+/** `hide`: kept by the engine for itself; the component reference (`schema`, `guide`) does not show it. */
+export interface Field { name: string; type: FieldType; def?: number | string; hide?: boolean }
 /** `topic`: documented in `guide TOPIC`; the core guide only names it. */
 /** The smallest edition that has a feature (docs/EDITIONS.md). Each contains the ones before it. */
 export type Edition = 'lite' | 'standard';
@@ -52,8 +53,14 @@ defineComponent('ctrl', 'input-driven. jump=0: 4-way (a body under gravity only 
   [f('speed', 'fx'), f('jump', 'fx', 0), f('plane', 'str', 'xy'), f('player', 'int', 1)]);
 defineComponent('pace', 'walks to and fro on axis (x, y, z), min to max, at speed; needs vel',
   [f('axis', 'str'), f('min', 'fx'), f('max', 'fx'), f('speed', 'fx')]);
-defineComponent('nav', 'walks to `to` (name or #tag) around solids. avoid=R: a circle of radius R that keeps clear of other nav movers. Needs vel and box (guide nav)',
-  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0), f('avoid', 'fx', 0)], 'nav', ['world', 'standard']);
+// Only a game with the part `nav` carries these (src/build.ts, MARKED).
+/*nav*/
+defineComponent('nav', 'walks to `to` (name or #tag) around solids. Needs vel and box (guide nav)',
+  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0), f('avoid', 'fx', 0), f('jump', 'fx', 0), f('air', 'fx', 0), f('mesh', 'int', 0), f('link', 'str', '')], 'nav', ['world', 'standard']);
+defineComponent('navcost', 'cost K for mesh walkers (guide nav)', [f('k', 'fx')], 'nav', ['world', 'standard']);
+defineComponent('navlink', 'mesh walkers go to TO (guide nav)',
+  [f('to', 'str'), f('event', 'str', ''), f('oneway', 'int', 0)], 'nav', ['world', 'standard']);
+/*/nav*/
 defineComponent('tag', 'group label; refer to it as #name', [f('name', 'str')]);
 defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF (name or #tag), load:FILE (event load; the scene ends and FILE opens); join with +',
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
@@ -80,18 +87,18 @@ defineComponent('car', 'driven: up speeds up, down brakes then reverses, left/ri
     f('dir', 'fx', 0), f('speed', 'fx', 0), f('lap', 'int', 1), f('gate', 'int', 1), f('mark', 'int', 0), f('fin', 'int', 0), f('place', 'int', 1), f('times', 'str', ''), f('aim', 'int', 0), f('down', 'int', 0), f('stuck', 'int', 0)], 'cars');
 defineComponent('race', 'laps through the #gates in name order (the first is the line), after a countdown of count seconds: no car moves before Go. Engine-set: t call time place total times over; end=EVENT when the player finishes',
   [f('laps', 'int', 3), f('gates', 'str', 'gate'), f('count', 'int', 3), f('end', 'str', 'finish'), f('t', 'int', 0), f('call', 'str', ''), f('time', 'fx', 0), f('place', 'int', 0), f('total', 'fx', 0), f('times', 'str', ''), f('over', 'int', 0)], 'cars');
-defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys go by it (up: away). drag=1: a drag or right stick turns it. wall=1: comes closer rather than behind a solid',
+defineComponent('eye', '3D camera at this entity plus the offset, looking at it. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys follow (up: away). drag=1: a drag or right stick turns it. wall=1: stays before solids',
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
-defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view (sky lamps: more)',
+defineComponent('light', '3D: point light at the middle of the entity, reaching range',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
-defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps, lamps N clustered, cull=1 on GPU, lod=N px far LOD, vram=1 packed images',
-  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)], '3d');
-defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses',
+defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG (backdrop=0 hides). WebGPU: bloom, ao, taa upscale, cascades 2-4, lamps N, cull=1 GPU, lod=N px LOD, vram=1 packed',
+  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('backdrop', 'int', 1), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)], '3d');
+defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses. fade=S: blends a change over S s',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',
   [f('idle', 'str', 'idle'), f('run', 'str', 'run'), f('jump', 'str', 'jump')], '3d');
-defineComponent('particles', '2D: small squares from the middle of the box, rate a second and/or count at once on EVENT. angle: degrees, 0 right, 90 down',
-  [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white')], 'view');
+defineComponent('particles', 'dots from the box middle: rate a second, count on EVENT. angle 0 right, 90 down. to, grow: colour, size x at the end. image: FILE or sprite. add=1: light. hit: share kept off solids',
+  [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white'), f('to', 'str', ''), f('grow', 'fx', 65536), f('image', 'str', ''), f('add', 'int', 0), f('hit', 'fx', 0)], 'view');
 defineComponent('anim', '2D: the sprite image is FRAMES pictures side by side (cols to a row), shown in turn. idle=N: the first N while still, the rest while moving. face: 1 right, -1 left (drawn mirrored); the engine sets it from vel x. clips play from: guide view',
   [f('frames', 'int'), f('fps', 'int', 8), f('idle', 'int', 0), f('face', 'int', 1), f('cols', 'int', 0), f('clips', 'str', ''), f('play', 'str', ''), f('from', 'int', 0)], 'view');
 defineComponent('label','text drawn above the entity in 2D; _ is a space. In 3D only with pin', [f('text', 'str'), f('color', 'str', 'white')], 'view');
@@ -103,8 +110,8 @@ defineComponent('when', 'does action each time event is emitted, by anything: a 
   [f('event', 'str'), f('action', 'str')], 'rules');
 defineComponent('keep', 'what: component names joined by commas. When a load: opens this scene, this entity takes them from the entity of the same name in the scene that was left, if that one keeps them too',
   [f('what', 'str')], 'levels');
-defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is emitted. music loops. vol, mvol: 0..1. Browser only, never state the game reads',
-  [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768)], 'audio');
+defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is emitted; after FILE: @VOL ^PITCH ~SPREAD #BUS, ! from where the entity is. music loops. vol, mvol: 0..1. tracks: EVENT:FILE (or -) changes the music; fade: seconds. buses: NAME:VOL. Browser only, never state the game reads',
+  [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768), f('tracks', 'str', ''), f('fade', 'fx', 0), f('buses', 'str', '')], 'audio');
 defineComponent('button', 'a click or tap on its box, or pressing `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: an action (a b enter ...) or a key (c, escape, 1, ...). Its label is drawn inside the box. In 3D it needs pin',
   [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')], 'ui');
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',

@@ -7,7 +7,7 @@
 - **증명하는 것**: 지금 엔진으로 이 명세의 게임을 끝까지 만들 수 있다. 세 레벨 모두 기록된 입력으로 이기고, 제목부터 끝 화면까지 한 명령(`node src/cli.ts test proof/standard/game/title.kiln --input proof/standard/game/title.input --follow`)으로 돈다. 명세의 A~F가 엔진의 헤드리스 검사로 통과한다(`tests/standard.test.ts`).
 - **증명하지 않는 것**:
   1. **에디션 게이트의 "에이전트가 명세로 만든 게임"이 아니다.** 엔진을 고치는 세션(Opus)이 직접 만든 참조 구현이다. 게이트용 실행(격리된 에이전트, 비용 기록)은 유료 API라 사용자 승인 뒤에 한다(`bench/GODOT-BENCH.ko.md` 3축).
-  2. **캐릭터는 "다른 도구에서 만든 glTF"가 아니다.** [`hero-model.ts`](hero-model.ts)가 숫자로 만든 스킨 모델(뼈 7개, 클립 `idle`·`run`·`jump`)이다. Blender를 모듈로 설치해(`pip install bpy`) 내보내려 했으나 이 세션의 권한 분류기가 막았다. 대체 경로: 사용자 PC의 Blender/Godot에서 같은 뼈·클립 이름으로 내보내기, 또는 재배포 가능한 공개 샘플 내려받기(사용자 확인 필요, `HANDOFF.md` 2026-11-28 결정).
+  2. ~~캐릭터는 "다른 도구에서 만든 glTF"가 아니다~~ (2026-12-16 해결): [`blender/hero.py`](blender/hero.py)가 Blender 5.3.1(파이썬 모듈 `bpy`)에서 모델을 만들고, 뼈 7개를 세우고, Blender의 자동 가중치(heat, 관절 근처 정점은 두 뼈를 따른다)를 주고, 클립 `idle`·`run`·`jump`를 키로 넣고, Blender의 glTF 내보내기로 `game/hero.glb`를 쓴다. 숫자로 만들던 `hero-model.ts`는 지웠다. 내보내기는 매번 같은 바이트가 아니다(한 프리미티브의 삼각형 순서가 바뀐다): 저장소의 파일이 정본이다. 세 레벨의 해시는 그대로다(모델은 그림만 바꾼다).
   3. **사람이 화면에서 플레이한 적이 없다.** `look` 그림 다섯 장(대기·달리기·옆으로 달리기·상자 밀기·정원)을 이 세션이 눈으로 봤을 뿐이다.
   4. **60fps는 재지 않았다.** 기준 PC(Intel 내장 GPU) 측정이 게이트 조건이다.
 
@@ -62,6 +62,6 @@
 ## 사용자가 할 일
 
 1. **화면 판정**: `node src/cli.ts play proof/standard/game/title.kiln`으로 열고 `SPEC.md`의 검사 15개. 특히 3(방향 보기·애니메이션), 9(발판), 10·11(상자), 13(늑대)은 그림으로는 판단이 어렵다.
-2. **캐릭터 출처** 정하기: 사용자 PC에서 Blender/Godot 내보내기, 공개 샘플 내려받기 승인, 또는 이 세션에서 `bpy` 설치 허용 중 하나.
+2. ~~캐릭터 출처~~: Blender로 만들었다(2026-12-16, 위 2).
 3. **게이트용 에이전트 실행 승인**(유료): 격리 실행으로 이 `SPEC.md`를 Kiln과 Godot에서 각 3회.
 4. **기준 PC 프레임 측정**: `node bench/frames.ts`를 이 게임의 빌드로(level3이 가장 무겁다).

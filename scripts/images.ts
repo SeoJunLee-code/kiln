@@ -33,7 +33,7 @@ const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
   ['roll3d', 90, 'webgpu', 'own'],
   ['arena3d', 120, 'webgl2'], ['arena3d', 120, 'webgpu'], ['crypt3d', 60, 'webgl2'], ['crypt3d', 60, 'webgpu'],
   ['mist3d', 130, 'webgl2'], ['mist3d', 130, 'webgpu'],
-  ['orrery3d', 100, 'webgpu', 'own'], ['orrery3d', 100, 'webgl2', 'own'], ['crane3d', 120, 'webgpu', 'own'], ['crane3d', 120, 'webgl2', 'own'], ['gallery3d', 10, 'webgpu', 'own'], ['tumble3d', 70, 'webgpu', 'own'], ['rig3d', 15, 'webgpu', 'own'], ['lamps3d', 90, 'webgpu', 'own'],
+  ['orrery3d', 100, 'webgpu', 'own'], ['orrery3d', 100, 'webgl2', 'own'], ['crane3d', 120, 'webgpu', 'own'], ['crane3d', 120, 'webgl2', 'own'], ['gallery3d', 10, 'webgpu', 'own'], ['tumble3d', 70, 'webgpu', 'own'], ['rig3d', 15, 'webgpu', 'own'], ['rig3d', 46, 'webgpu', 'own'], ['reach3d', 20, 'webgpu', 'own'], ['reach3d', 240, 'webgpu', 'own'], ['lamps3d', 90, 'webgpu', 'own'],
   ['mill3d', 70, 'webgpu', 'own'], ['glow3d', 90, 'webgpu', 'own'], ['nook3d', 40, 'webgpu', 'own'], ['fence3d', 40, 'webgpu', 'own'],
   ['avenue3d', 40, 'webgpu', 'own'], ['lanterns3d', 90, 'webgpu', 'own'], ['orchard3d', 90, 'webgpu', 'own'], ['boulders3d', 60, 'webgpu', 'own'], ['depot3d', 20, 'webgpu', 'own'],
 ];

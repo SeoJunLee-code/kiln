@@ -1000,8 +1000,8 @@ const missing = (what: string): Error => new Error(`${what} is used but its part
 /** Filled in by car.ts when a game that uses `car` or `race` loads it: before gravity, and after the move. */
 export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
 
-/** Filled in by kin.ts when a game that uses `parent` loads it. */
-export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void } = {};
+/** Filled in by kin.ts when a game that uses `parent` loads it; `pose` by pose.ts, for `clip fade=`. */
+export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void; pose?: (w: World) => void } = {};
 
 /** Filled in by nav.ts when a game that uses `nav` loads it. */
 export const nav: { run?: (w: World, ids: number[]) => void } = {};
@@ -1637,6 +1637,7 @@ export function step(w: World, script?: InputScript): void {
     from = end;
   }
   settle(w);
+  /*pose*/kin.pose?.(w);/*/pose*/
   /*play*/probe.at?.('rules'); if (probe.check) checkFinds(w);/*/play*/
 }
 
