@@ -199,7 +199,7 @@ Runs at 60 fps on an integrated GPU with WebGPU. Bars: Godot for 3D features, Un
 |---|---|---|
 | Rows | 1 in full, 11 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
 | glTF sample scenes within image tolerance of their references | 18 Khronos sample models load with what each holds (`tests/gltfsamples.test.ts`) | reference images for them, compared like the examples |
-| A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | its character made in another tool; the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) |
+| A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) on the reference PC (its character is made in Blender since 2026-12-16: [`proof/standard/blender/hero.py`](../proof/standard/blender/hero.py)) |
 | Budgets | bytes gated (4,630,000 with everything) | allocation per tick: none is the Standard budget; rigid bodies at rest allocate nothing, one that keeps moving about 200 bytes a tick inside the Rapier bindings, and `nav` and network snapshots allocate; memory and first frame not measured |
 | Proof game by an agent | not run | the spec built by an isolated agent, as Gem Vault was for Lite |
 | Agent cost | H3, a small 3D game with physics, run three times on each of three setups; not judged | the Standard proof spec on both engines |
