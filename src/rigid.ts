@@ -2,8 +2,7 @@
 // bodies and joints in step. Loaded with the first backend, so a game without rigid bodies
 // does not carry it. This is the one place in the simulation where floats appear.
 import { ONE, sinCos24 } from './fx.ts';
-import type { Backend, BodyDesc, JointDesc, Link, Shape } from './physics.ts';
-import { KilnFail } from './scene.ts';
+import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
 import { ask, find, round } from './sim.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
 import type { Comp, World } from './world.ts';
@@ -67,8 +66,11 @@ function spins(w: World, id: number): boolean {
   return !!(q ? q.sx || q.sy || q.sz : w.get(id, 'rot')?.spin);
 }
 
-/** The models that rigid bodies take their shape from (`rigid hull`, `rigid mesh`), by the name `sprite mesh=` gives (src/shapes.ts). */
-export const MODELS = new Map<string, Shape>();
+/**
+ * The shape of a body from its model (`rigid hull`, `rigid mesh`): set by src/shapes.ts, the part a build ships
+ * only with a scene that has such a body (`models` loads it).
+ */
+export const shaped: { of?: (w: World, id: number, half: number[]) => { pts: number[]; tris: Uint32Array } | undefined } = {};
 
 /**
  * Read the models a scene's rigid bodies take their shape from (for loadBackend), beside the scene
@@ -90,34 +92,11 @@ export async function models(file: string, text?: string, read?: (path: string) 
   if (text && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) await (await import('./shapes.ts')).loadShapes(text, file, read);
 }
 
-/**
- * The corners of the model a body takes its shape from (`rigid hull`, `rigid mesh`), fitted to its box as the
- * 3D view fits it, from the centre; with its triangles. Undefined for a body of any other shape.
- */
-function modelShape(w: World, id: number, half: number[]): { pts: number[]; tris: Uint32Array } | undefined {
-  const shape = w.get(id, 'rigid')?.shape;
-  if (shape !== 'hull' && shape !== 'mesh') return undefined;
-  const mesh = w.get(id, 'sprite')?.mesh as string | undefined, model = mesh ? MODELS.get(mesh) : undefined;
-  if (!model) {
-    throw new KilnFail([{
-      code: 'K130', file: 'scene', line: 0, msg: `rigid shape=${shape} on '${w.names[id]}': ${mesh ? `its model '${mesh}' is not loaded` : 'it has no sprite mesh='}`,
-      hint: 'loadBackend loads the models a scene names when it is given the scene text',
-    }]);
-  }
-  const pts = new Array<number>(model.pts.length);
-  for (let i = 0; i < pts.length; i += 3) {
-    pts[i] = (model.pts[i] - 0.5) * 2 * half[0];
-    pts[i + 1] = (model.pts[i + 1] - 0.5) * 2 * half[1];
-    pts[i + 2] = (model.pts[i + 2] - 0.5) * 2 * half[2];
-  }
-  return { pts, tris: model.tris };
-}
-
 function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, r = w.get(id, 'rigid'), q = w.get(id, 'quat'), v = w.get(id, 'vel');
   const half = [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2];
   // A body shaped by its model: its triangles where it stands still, else the hull of its corners.
-  const model = modelShape(w, id, half);
+  const model = shaped.of?.(w, id, half);
   if (model && kind === 'fixed') return {
     mesh: model, kind, shape: 'mesh', half, at: [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]],
     rot: turnOf(w, id), vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: r ? num(r, 'bounce') : 0, friction: r ? num(r, 'friction') : 0.5,

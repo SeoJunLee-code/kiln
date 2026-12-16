@@ -4,9 +4,37 @@
 // taken, and equal corners made one. Everything here is reading and IEEE arithmetic
 // (no Math.sin and the like), so every machine makes the same shape from the same file.
 // A part: a game ships it only if some scene has such a body (src/build.ts).
-import { MODELS } from './rigid.ts';
+import { shaped } from './rigid.ts';
+import type { World } from './world.ts';
 import { KilnFail } from './scene.ts';
 import type { Shape } from './physics.ts';
+
+/** The models that rigid bodies take their shape from (`rigid hull`, `rigid mesh`), by the name `sprite mesh=` gives. */
+export const MODELS = new Map<string, Shape>();
+
+/**
+ * The corners of the model a body takes its shape from (`rigid hull`, `rigid mesh`), fitted to its box as the
+ * 3D view fits it, from the centre; with its triangles. Undefined for a body of any other shape.
+ */
+export function modelShape(w: World, id: number, half: number[]): { pts: number[]; tris: Uint32Array } | undefined {
+  const shape = w.get(id, 'rigid')?.shape;
+  if (shape !== 'hull' && shape !== 'mesh') return undefined;
+  const mesh = w.get(id, 'sprite')?.mesh as string | undefined, model = mesh ? MODELS.get(mesh) : undefined;
+  if (!model) {
+    throw new KilnFail([{
+      code: 'K130', file: 'scene', line: 0, msg: `rigid shape=${shape} on '${w.names[id]}': ${mesh ? `its model '${mesh}' is not loaded` : 'it has no sprite mesh='}`,
+      hint: 'loadBackend loads the models a scene names when it is given the scene text',
+    }]);
+  }
+  const pts = new Array<number>(model.pts.length);
+  for (let i = 0; i < pts.length; i += 3) {
+    pts[i] = (model.pts[i] - 0.5) * 2 * half[0];
+    pts[i + 1] = (model.pts[i + 1] - 0.5) * 2 * half[1];
+    pts[i + 2] = (model.pts[i + 2] - 0.5) * 2 * half[2];
+  }
+  return { pts, tris: model.tris };
+}
+shaped.of = modelShape;
 
 /** The models a scene's rigid bodies take their shape from: the mesh of each entity or prefab whose rigid line says hull or mesh. */
 export function shapeModels(sceneText: string): string[] {
