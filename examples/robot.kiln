@@ -1,0 +1,36 @@
+# Named clips of a sheet of rows: the robot's image has four frames to a row and two rows,
+# and its clips are picked by its state: idle standing, run moving, jump rising, fall falling.
+# A crate it runs into plays `hit` once: frame 1 emits `crack`, and at its end the crate
+# despawns. The clip shown and when it began are state, saved and hashed.
+world hz=60 gravity=0,30
+
+entity robot
+  pos 1 3
+  box 0.8 1
+  vel
+  body
+  ctrl 4 jump=11
+  sprite @ white robot.svg
+  anim 8 fps=10 cols=4 clips=idle:0-1@3,run:2-5,jump:6,fall:7
+
+prefab crate
+  box 0.8 0.8
+  sprite c white crate.svg
+  anim 4 fps=12 clips=still:0,hit:1>emit:crack;2*2;3*2!despawn-self
+  trigger robot touch anim:hit
+  tag crate
+
+entity cracks
+  tally crack
+
+entity map
+  pos 0 0
+  tiles spawn=c:crate
+    ##############
+    #............#
+    #............#
+    #.....c....c.#
+    ##############
+
+expect gone #crate by 300
+expect at 300 cracks.tally.n == 2
