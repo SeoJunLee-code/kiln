@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { ONE } from '../src/fx.ts';
 import '../src/nav.ts';
 import '../src/round.ts';
+import { command } from '../src/commands.ts';
 import { parseScene, serialize } from '../src/scene.ts';
 import { hash, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
@@ -92,6 +93,50 @@ test('navmesh: seen from above, the way is cut straight: no longer than the stra
   assert.ok(grid > shortest * 1.04, `grid ${grid}, mesh ${mesh}, shortest ${shortest}`);
 });
 
+test('navmesh: ground that counts more is gone round, and ground that counts nothing is never entered', () => {
+  // A swamp across the straight way from (1.5, 4.5) to (11.5, 4.5): x 5 to 7, y 2 to 7. Round it is 2.5 longer.
+  const scene = (k: string): string => `entity swamp\n  pos 5 2\n  box 2 5\n${k ? `  navcost ${k}\n` : ''}entity a\n  pos 1.1 4.1\n  box 0.8 0.8\n  vel\n  nav goal 3 mesh=1\nentity goal\n  pos 11.1 4.1\n  box 0.8 0.8\n`;
+  for (const k of ['', '5', '0']) {
+    const w = parseScene(scene(k)).world;
+    let inside = 0;
+    assert.ok(walk(w, 'a', 900, () => {
+      const x = at(w, 'a', 'x') + 0.4, y = at(w, 'a', 'y') + 0.4;
+      // (A cell counts by its middle, and a line is looked along every quarter cell: a corner may be cut by a little.)
+      if (x > 5.1 && x < 6.9 && y > 2.1 && y < 6.9) inside++;
+    }) > 0, `k ${k}`);
+    // Without a cost it goes straight through; five times, or never, it goes round.
+    if (k) assert.equal(inside, 0, `k ${k}: ${inside} ticks in the swamp`);
+    else assert.ok(inside > 20);
+  }
+});
+
+test('navmesh: a link takes a walker through a wall it has no way round, and says so once', () => {
+  // Two rooms with no door; a pad in each, linked.
+  const rooms = 'entity walls\n  pos 0 0\n  tiles\n    ###########\n    #....#....#\n    #....#....#\n    #....#....#\n    ###########\n';
+  const scene = (oneway: string, from: number): string => `${rooms}entity pad\n  pos 3 1\n  box 1 1\n  navlink pad2 event=beamed${oneway}\nentity pad2\n  pos 7 3\n  box 1 1\n`
+    + `entity a\n  pos ${from}.1 2.1\n  box 0.8 0.8\n  vel\n  nav goal 3 mesh=1\nentity goal\n  pos ${from === 1 ? 9 : 1}.1 1.1\n  box 0.8 0.8\n`;
+  const w = parseScene(scene('', 1)).world;
+  let beamed = 0;
+  assert.ok(walk(w, 'a', 900, () => {
+    beamed += w.events.filter((e) => e.name === 'beamed' && e.tick === w.tick - 1).length;
+    const x = at(w, 'a', 'x');
+    assert.ok(x + 0.8 <= 5 + 1e-9 || x >= 6 - 1e-9, `in the wall at ${x}`);
+  }) > 0);
+  assert.equal(beamed, 1);
+  // Back the other way it takes the link from its far end; one way only, it cannot.
+  assert.ok(walk(parseScene(scene('', 8)).world, 'a', 900) > 0);
+  assert.equal(walk(parseScene(scene(' oneway=1', 8)).world, 'a', 600), -1);
+});
+
+test('navmesh: a link up to a platform on a 3D floor puts the walker on the platform', () => {
+  // A lift pad on the floor (its bottom on the floor's top) linked to a pad on the platform, 3 up with no stairs.
+  const pads = 'entity lift\n  pos 5 -1 5\n  box 1 1 1\n  navlink top\nentity top\n  pos 9 -4 5\n  box 1 1 1\n';
+  const w = parseScene(`world gravity=0,30\n${box('floor', 0, 0, 0, 12, 1, 12)}${box('plat', 8, -3, 0, 4, 3, 12)}${pads}`
+    + `${wolf('wolf', 1, -0.8, 1, 'goal 3 0.5 plane=xz mesh=1')}${goal('goal', 10.1, -3.8, 10.1)}`).world;
+  assert.ok(walk(w, 'wolf', 900) > 0, `ended at ${at(w, 'wolf', 'x')},${at(w, 'wolf', 'y')},${at(w, 'wolf', 'z')}`);
+  assert.ok(Math.abs(at(w, 'wolf', 'y') + 3.8) < 1e-3);
+});
+
 // Pinned: CI runs this on three operating systems.
 const PINNED = 'ab8db60b';
 test('navmesh: same scene, same walk on every machine; a saved state goes on the same way', () => {
@@ -103,4 +148,11 @@ test('navmesh: same scene, same walk on every machine; a saved state goes on the
   for (let t = 0; t < 400; t++) { step(w); step(copy); }
   assert.equal(hash(copy), hash(w));
   assert.equal(hash(w), PINNED);
+});
+
+test('navmesh: a cost below 0, a link to no entity, and either without a box are warned about', async () => {
+  const text = (await command('check', { scene: 'entity p\n  pos 0 0\n  box 1 1\n  navlink nowhere\nentity q\n  pos 3 0\n  navcost 2\nentity s\n  pos 0 0\n  box 1 1\n  navcost -1\n' })).text;
+  assert.match(text, /^W K311 scene navcost on 's' is below 0/m);
+  assert.match(text, /^W K311 scene navlink on 'p' goes to 'nowhere'/m);
+  assert.match(text, /^W K311 scene 'q' has navcost but no box/m);
 });
