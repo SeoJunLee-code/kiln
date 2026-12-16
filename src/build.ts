@@ -92,12 +92,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -115,6 +115,9 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   parent  what one entity carries (src/kin.ts): some scene or script has `parent`
  *   net   network play: some scene's world has players=2 or more
  *   particles  some scene or script has `particles`
+ *   sparks  not a module: what in web/particles.ts (marked) changes a dot over its life, draws it as an image or as light,
+ *         bounces it off solids, and draws the dots in a 3D view: some scene's particles have to=, grow=, image=, add=
+ *         or hit=, or a script names 'particles' (it may set them), or a game with particles has the part 3d
  *   round  outlines that are not boxes: some scene or script has `round` or `poly`
  *   rules  `timer`, `when` and the action `reset:`: some scene or script names one
  *   car   driving (src/car.ts): some scene or script has `car` or `race`, or a label shows {NAME.comp.field}
@@ -167,6 +170,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
+  if (script ? found.includes('particles') : /^\s+particles\b.*\s(to|grow|image|add|hit)=/m.test(code)) found.push('sparks');
   return found;
 }
 
@@ -220,6 +224,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // A scene that names a physics backend ships it, and the engine's side of it.
   const backends = new Set(scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8'))).filter((n) => n in BACKEND_FILES));
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
+  // Particles in a 3D view are drawn by what is marked `sparks`.
+  if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
 
   // Engine: what the player imports, found by following imports after types are stripped;
   // of the parts it fetches later, only the ones this game uses. Engine files go out
