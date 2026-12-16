@@ -23,6 +23,7 @@ import type { IncomingMessage, RequestListener, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { Authority } from './net.ts';
 import type { Message } from './net.ts';
+import { loadBackend, physicsOf } from './physics.ts';
 import type { Mods } from './run.ts';
 import { parseScene } from './scene.ts';
 import { ACTIONS, hash } from './sim.ts';
@@ -63,8 +64,18 @@ export interface RelayOptions {
 /** WebSocket frames and their bytes (headers included) taken from peers and sent to them. */
 export interface Meter { in: number; inBytes: number; out: number; outBytes: number }
 
+/**
+ * Calls `run` `hz` times a second by the wall clock, not by timer counts (a timer of 1000/60 ms
+ * fires 62.5 times a second): a late timer runs the ticks that are due, up to half a second's.
+ */
 const everyTick = (run: () => void, hz: number): (() => void) => {
-  const timer = setInterval(run, 1000 / hz);
+  const start = performance.now();
+  let done = 0;
+  const timer = setInterval(() => {
+    const due = Math.floor(((performance.now() - start) * hz) / 1000);
+    if (due - done > hz / 2) done = due - Math.ceil(hz / 2);
+    while (done < due) { done++; run(); }
+  }, Math.max(1, Math.floor(500 / hz)));
   return () => clearInterval(timer);
 };
 
@@ -278,7 +289,9 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
   };
 }
 
-export function relay(port: number, host = '127.0.0.1', options: RelayOptions = {}): Promise<{ port: number; close: () => void }> {
+/** A relay on its own server. With `authority`, the physics backend its scene asks for is loaded first. */
+export async function relay(port: number, host = '127.0.0.1', options: RelayOptions = {}): Promise<{ port: number; close: () => void }> {
+  if (options.authority) await loadBackend(physicsOf(options.authority.scene));
   const server = createServer((_, res) => { res.writeHead(426); res.end('this is a Kiln relay: connect by WebSocket at /relay, list rooms at /relay/rooms'); });
   const drop = attachRelay(server, options);
   return new Promise((ok, fail) => {

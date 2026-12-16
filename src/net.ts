@@ -356,6 +356,8 @@ export class Authority {
   readonly world: World;
   readonly players: number;
   readonly ahead: number;
+  /** Inputs that came in after their tick ran, and so counted for nothing. */
+  late = 0;
   /** For each player, the inputs that came in for ticks not yet run. */
   private readonly pending: Map<number, number>[];
   /** What each player held at the last tick run. */
@@ -391,6 +393,7 @@ export class Authority {
       return this.state(t);
     }
     // Only ticks still to run, not too far ahead, and only the first word on each.
+    if (t < this.world.tick && goodKeys(k)) this.late++;
     if (t < this.world.tick || t >= this.world.tick + this.ahead || !goodKeys(k) || this.pending[p - 1].has(t)) return [];
     this.pending[p - 1].set(t, k);
     return [];
