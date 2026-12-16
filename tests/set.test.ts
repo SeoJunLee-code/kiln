@@ -8,7 +8,7 @@ import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { command } from '../src/commands.ts';
 import { loadBackend } from '../src/physics.ts';
-import { parseSets, writeSets } from '../src/set.ts';
+import { fmt, parseSets, writeSets } from '../src/set.ts';
 
 const root = (rel: string): string => fileURLToPath(new URL(`../${rel}`, import.meta.url));
 const skip = existsSync(root('backends/rapier/node_modules')) ? false : 'the rapier backend is not installed (npm ci --prefix backends/rapier)';
@@ -146,6 +146,39 @@ test('save: a run that fails writes nothing; an entity spawned from a tile map i
   // A component written after a tile map's rows goes after the rows; CRLF stays CRLF.
   const crlf = writeSets('entity map\r\n  pos 0 0\r\n  tiles\r\n    #.\r\n', parseSets('0 map sprite x').sets);
   assert.equal(crlf.text, 'entity map\r\n  pos 0 0\r\n  tiles\r\n    #.\r\n  sprite x\r\n');
+});
+
+// The edits of `play`'s panel by hand (web/inspect.ts) are lines too: an entity made, as a copy or with
+// nothing, one taken out, a cell of a map painted.
+test('set: +entity makes an entity, -entity takes one out, tile paints a cell; save writes the same game into the scene', async () => {
+  const scene = 'world gravity=0,0\nentity hero\n  pos 1 1\n  vel 2 0\n  box 1 1   # mover\nentity wall\n  pos 9 1\n  box 1 1\n  solid\nentity map\n  pos 0 4\n  tiles\n    #...\n    ....\n';
+  const g = game(scene);
+  const lines = '0 hero2 +entity hero; 0 hero2 pos y=2; 0 wall -entity; 0 map tile 1,0=#; 0 blank +entity; 0 blank pos 3 3; 0 blank box 1 1';
+  const set = await command('run', { file: g.file, ticks: 60, set: lines, watch: 'hero2.pos.x,blank.pos.y', at: '60' });
+  assert.equal(set.code, 0, set.text);
+  assert.match(set.text, /^watch 60 hero2\.pos\.x=3 blank\.pos\.y=3$/m);
+  const w = writeSets(scene, parseSets(lines).sets, 'a.kiln');
+  assert.deepEqual(w.diags, []);
+  assert.equal(w.text, 'world gravity=0,0\nentity hero\n  pos 1 1\n  vel 2 0\n  box 1 1   # mover\nentity map\n  pos 0 4\n  tiles\n    ##..\n    ....\nentity hero2\n  pos 1 2\n  vel 2\n  box 1 1\nentity blank\n  pos 3 3\n  box 1 1\n');
+  // The cell is a wall at once: the hero stops at it when it runs into the map.
+  const into = await command('run', { file: g.file, ticks: 60, set: '0 map tile 2,0=#; 0 hero pos 2 1; 0 hero vel 0 3; 0 hero body', watch: 'hero.pos.y', at: '60' });
+  assert.match(into.text, /^watch 60 hero\.pos\.y=3$/m, into.text);
+  const pass = await command('run', { file: g.file, ticks: 60, set: '0 hero pos 2 1; 0 hero vel 0 3; 0 hero body', watch: 'hero.pos.y', at: '60' });
+  assert.match(pass.text, /^watch 60 hero\.pos\.y=4$/m, pass.text);
+  // Each fault with its line: a name taken, nothing to copy, a cell off the map, a character that spawns.
+  const bad = await command('run', { file: g.file, ticks: 5, set: '0 hero +entity; 0 x +entity ghost; 0 map tile 9,0=#; 1 hero tile 0,0=#' });
+  assert.equal(bad.code, 2);
+  assert.match(bad.text, /E K156 set:1 there is already an entity 'hero'/);
+  assert.match(bad.text, /E K152 set:2 no entity 'ghost' to copy/);
+  assert.match(bad.text, /E K155 set:3 cell 9,0 is outside 'map'/);
+  assert.match(bad.text, /E K155 set:4 'hero' has no tiles/);
+  assert.match(parseSets('0 a tile 1,1=').diags.map(fmt).join(), /K150 set:1 expected 'TICK MAP tile COL,ROW=CHAR'/);
+  const spawning = 'prefab gem\n  box 1 1\nentity map\n  pos 0 0\n  tiles spawn=o:gem\n    o..\n';
+  assert.deepEqual(writeSets(spawning, parseSets('0 map tile 1,0=o; 0 map tile 0,0=#').sets).diags.map((d) => `${d.code} ${d.line}`), ['K155 1', 'K155 2']);
+  const named = 'entity a\n  pos 0 0\n  box 1 1\nentity b\n  pos 2 0\n  box 1 1\n';
+  // Taken out and made again under its name; a copy of a copy; made and taken out leaves the scene as it was.
+  assert.equal(writeSets(named, parseSets('0 b -entity; 1 b +entity a; 2 c +entity b; 2 c pos x=5; 3 d +entity; 4 d -entity').sets).text,
+    'entity a\n  pos 0 0\n  box 1 1\nentity b\n  pos 0 0\n  box 1 1\nentity c\n  pos 5 0\n  box 1 1\n');
 });
 
 test('watch NAME: all of an entity at a tick, as the scene lines it has now', async () => {

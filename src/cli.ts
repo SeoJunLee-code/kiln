@@ -125,7 +125,8 @@ options:
   --watch A.comp[.field],...   print these values during the run (--at 0,60,120: at these ticks);
                          a name alone prints all of that entity
   --set "TICK ENTITY COMPONENT values; ..."   test, run: change values at those ticks and go on
-                         ("120 ball vel y=-3", "200 door -solid"); --save: if the run passes,
+                         ("120 ball vel y=-3", "200 door -solid", "200 coin2 +entity coin",
+                         "200 coin -entity", "200 map tile 3,1=#"); --save: if the run passes,
                          write the values into the scene file
   --events               print emitted events
   --out FILE             write the final state as a scene file
