@@ -1,5 +1,4 @@
 import { ONE, fdiv, isqrt, mul, sinCos24, tickShare, wrapDeg } from './fx.ts';
-import { carry, orphans } from './kin.ts';
 import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
@@ -934,7 +933,7 @@ export function act(w: World, action: string, self: number, other: number | unde
 /** Carry out what this tick's actions asked for: despawns first, then what is put back. */
 function settle(w: World): void {
   for (let n = 0; n < DOOMED.length; n++) w.despawn(DOOMED[n]);
-  if (DOOMED.length && w.comps.get('parent')?.size) orphans(w);
+  kin.orphans?.(w);
   trim(DOOMED, 0);
   if (RESETS.length && !rules.restore) throw missing("'timer', 'when' or 'reset:'");
   for (let n = 0; n < RESETS.length; n += 2) rules.restore!(w, RESETS[n], RESETS[n + 1]);
@@ -966,6 +965,9 @@ export const rules: {
 } = {};
 /** A game uses a part its build left out: the build looks for these names in scenes and scripts. */
 const missing = (what: string): Error => new Error(`${what} is used but its part was not loaded: name it in a scene or a script of the game`);
+
+/** Filled in by kin.ts when a game that uses `parent` loads it. */
+export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void } = {};
 
 /** Filled in by nav.ts when a game that uses `nav` loads it. */
 export const nav: { run?: (w: World, ids: number[]) => void } = {};
@@ -1504,8 +1506,9 @@ export function step(w: World, script?: InputScript): void {
     // (A turn of nothing leaves it as it is.)
     spinQuat(q, part(q.sx), part(q.sy), part(q.sz));
   }
-  // What a parent carries goes where it is now, turned as it is now (src/kin.ts).
-  if (w.comps.get('parent')?.size) carry(w);
+  // What a parent carries goes where it is now, turned as it is now (src/kin.ts: a part, there when a
+  // scene or script names `parent`; it does nothing in a world without one).
+  kin.carry?.(w);
 
   w.tick++;
   /*play*/probe.at?.('turn');/*/play*/

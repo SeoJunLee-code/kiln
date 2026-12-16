@@ -7,6 +7,8 @@
 // carries it turns, its `quat` is set to that turn followed by its own. All of it is integer
 // fixed-point, so it is the same on every machine.
 import { ONE, isqrt, sinCos24 } from './fx.ts';
+import { held } from './scene.ts';
+import { kin } from './sim.ts';
 import type { Vals, World } from './world.ts';
 
 const PQ = [0, 0, 0, 0], OWN = [0, 0, 0, 0], V = [0, 0, 0], SC: [number, number] = [0, 0];
@@ -88,7 +90,7 @@ export function orphans(w: World): void {
 }
 
 /** Puts every entity that has a parent where its parent holds it, parents first. `loading`: as a scene loads, when one whose parent is not there stays for `check` to tell of. */
-export function carry(w: World, loading = false): void {
+export function carry(w: World, loading = 0): void {
   const t = w.comps.get('parent');
   if (!t?.size) return;
   if (!loading) orphans(w);
@@ -130,3 +132,7 @@ export function carry(w: World, loading = false): void {
     compose(PQ, OWN, w.get(id, 'quat') ?? w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 }));
   }
 }
+
+kin.carry = carry;
+kin.orphans = orphans;
+held.carry = carry;
