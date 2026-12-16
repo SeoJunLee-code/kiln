@@ -19,6 +19,9 @@
 ## 5시간 한도 넘기기
 
 - 허브는 일을 시작할 때 `get_session`의 `rate_limit_info.resetsAt`을 보고, 그 시각 + 5분에 **자기 세션으로** 깨우는 1회 예약(`create_trigger`, `run_once_at`, 대상 기본값 = 이 세션)을 건다. 깨어나면 HANDOFF·자식 세션 상태(`list_sessions children:true`)를 보고 이어 가고, 다음 예약을 다시 건다. 예약은 하나만 둔다(`list_triggers`로 확인, 남은 것은 지운다).
+- 깨어나면 한도에 걸려 멈춰 있던 작업자에게 `send_message`로 "한도가 풀렸다, 이어 가라"를 보낸다(작업자도 같은 한도를 쓴다).
+- 한도는 예고 없이 걸리므로 상태는 늘 저장해 둔다: PR 병합마다 HANDOFF를 고치고, `get_session`의 `rate_limit_info.status`가 `allowed`가 아니면 새 일을 열기 전에 HANDOFF부터 적는다.
+- 문맥이 길어지면(`sessioncost --handoff` 종료 코드 2) 허브가 스스로 `create_session`으로 후임을 열고 아래 '새 세션에 줄 말'을 프롬프트로 준다. 사용자가 붙여 넣는 것은 연쇄 깊이 8에 걸렸거나 `create_session`이 실패했을 때뿐이다.
 - `create_new_session_on_fire`는 쓰지 않는다(CLAUDE.md "긴 세션").
 - 연쇄 한도(lineage 8)에 걸리면 CLAUDE.md "긴 세션"의 절차.
 
@@ -47,3 +50,7 @@ Kiln 허브를 이어받아. 이전 허브 세션: <이전 ID>
 ```
 
 연쇄 깊이(lineage 8)는 허브가 후임을 열 때마다 1씩 는다. 폰 앱에서 사용자가 직접 연 세션은 0부터 다시 시작한다.
+
+## 울트라코드(워크플로)
+
+상시로 켜지 않는다. 허브가 필요할 때만 고른다: 구조 교체 PR의 관점별 반박 검증, 새 갈래 시작 전 설계안 여러 개 + 판정, 패배 원인 전수 분석. 작업자 수는 10 미만, 같은 5시간 한도를 쓰므로 한도가 넉넉할 때만.
