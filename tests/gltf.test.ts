@@ -324,4 +324,11 @@ test('check: a clip the model does not have is said', async () => {
   assert.doesNotMatch(fine, /K315/);
   assert.match(await run(scene('dance')), /^W K315 .*mesh 'bend\.glb' has no animation 'dance' \(it has: bend, wave\)$/m);
   assert.match(await run(scene('wave', '')), /^W K315 .*'clip' on 'a' needs a glTF mesh$/m);
+  // So is a clip mixed in that it does not have, a node `ik` names that it lacks, and what `ik` reaches for.
+  assert.match(await run(scene('wave mix=dance w=0.5')), /^W K315 .*mesh 'bend\.glb' has no animation 'dance' \(it has: bend, wave\)$/m);
+  assert.doesNotMatch(await run(scene('wave\n  ik bone=high to=a')), /K315/);
+  const hand = await run(scene('wave\n  ik bone=hand to=b'));
+  assert.match(hand, /^W K315 .*mesh 'bend\.glb' has no node 'hand' for ik \(it has: Bend, low, high, Bar, Flag\)$/m);
+  assert.match(hand, /^W K315 .*'ik' on 'a' reaches for 'b', which is not an entity$/m);
+  assert.match(await run('entity a\n  pos 0 0 0\n  box 1 2 1\n  eye 0 -3 4\n  sprite mesh=bend.glb\n  ik bone=high to=a\n'), /^W K315 .*'ik' on 'a' needs a clip on a glTF mesh$/m);
 });

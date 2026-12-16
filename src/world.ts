@@ -81,9 +81,9 @@ defineComponent('car', 'driven: up speeds up, down brakes then reverses, left/ri
     f('dir', 'fx', 0), f('speed', 'fx', 0), f('lap', 'int', 1), f('gate', 'int', 1), f('mark', 'int', 0), f('fin', 'int', 0), f('place', 'int', 1), f('times', 'str', ''), f('aim', 'int', 0), f('down', 'int', 0), f('stuck', 'int', 0)], 'cars');
 defineComponent('race', 'laps through the #gates in name order (the first is the line), after a countdown of count seconds: no car moves before Go. Engine-set: t call time place total times over; end=EVENT when the player finishes',
   [f('laps', 'int', 3), f('gates', 'str', 'gate'), f('count', 'int', 3), f('end', 'str', 'finish'), f('t', 'int', 0), f('call', 'str', ''), f('time', 'fx', 0), f('place', 'int', 0), f('total', 'fx', 0), f('times', 'str', ''), f('over', 'int', 0)], 'cars');
-defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys go by it (up: away). drag=1: a drag or right stick turns it. wall=1: comes closer rather than behind a solid',
+defineComponent('eye', '3D camera at this entity plus the offset, looking at it. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys follow (up: away). drag=1: a drag or right stick turns it. wall=1: stays before solids',
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
-defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view (sky lamps: more)',
+defineComponent('light', '3D: point light at the middle of the entity, reaching range',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
 defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps, lamps N clustered, cull=1 on GPU, lod=N px far LOD, vram=1 packed images',
   [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)], '3d');

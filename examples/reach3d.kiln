@@ -1,0 +1,55 @@
+# Blending by weight and reaching, on a model Godot exported (see ASSETS.md). The left reed
+# plays its bend clip; the middle one plays half of the wave clip over it (`mix`, a 1D blend
+# space: a script would set `w` from a speed). The right one, turned a little, bends its two
+# bones so that its top reaches for the lantern drifting past (`ik`). All of it is drawn from
+# the state, so the pictures replay; none of it touches the simulation. WebGPU draws the
+# models; the WebGL2 fallback shows each as its box.
+world hz=60 gravity=0,30
+
+entity watcher
+  pos 0 -0.8 5
+  box 0.6 0.8 0.6
+  vel
+  body
+  ctrl 4 0 xz
+  eye 0 -2.5 5.5
+  sprite @ dodgerblue
+
+entity floor
+  pos -5 0 -2
+  box 10 1 9
+  solid
+  sprite color=dimgray
+
+entity bender
+  pos -3 -3 0
+  box 1.35 3 0.5
+  sprite mesh=bend.glb
+  clip bend
+
+entity swayer
+  pos -0.7 -3 0
+  box 1.35 3 0.5
+  sprite mesh=bend.glb
+  clip bend mix=wave w=0.5
+
+entity reacher
+  pos 2 -3 0
+  box 1.35 3 0.5
+  rot 25 axis=y
+  sprite mesh=bend.glb
+  clip wave
+  ik bone=high to=lantern
+
+entity lantern
+  pos 0.2 -1.9 0.05
+  box 0.4 0.4 0.4
+  vel 0.8 0 0
+  sprite color=gold
+
+entity post
+  pos 4.5 -3 -0.2
+  box 0.2 3 0.6
+  trigger lantern passed
+
+expect event passed by 400
