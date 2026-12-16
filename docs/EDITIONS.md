@@ -143,7 +143,7 @@ Since then the 2D Lite game has grown to 67,497 bytes with gamepad, audio and UI
 Existing features by edition (2026-12-04; `check` decides it for a game, and 26 of the 38 examples are Lite, `tests/edition.test.ts`):
 
 - **Lite**: everything gated in the 2D table of [`PARITY.md`](PARITY.md) (sprites and sprite animation, tile maps with per-tile art, boxes, circles and polygons, stairs and slopes, rotation in 2D and solids met as turned, particles, sound, labels and buttons, keyboard, touch and gamepad, state carried between levels), boxes and OBJ meshes in 3D with one shadowed sun, the turned and dragged camera and fog, both renderers, the fixed-point box core, web export, and every agent tool.
-- **Standard**: `physics=rapier` and everything under `rigid` (five shapes and six joints), glTF with skins and clips, PBR materials, point lights, 3D rotation by quaternion and `rot` in 3D (both renderers draw it since 2026-12-16; whether it moves to Lite is open), `nav` (world axis), `players=` (network axis).
+- **Standard**: `physics=rapier` and everything under `rigid` (five shapes, the hull or the triangles of a model, and six joints that may break), glTF with skins and clips, PBR materials, point lights, 3D rotation by quaternion and `rot` in 3D (both renderers draw it since 2026-12-16; whether it moves to Lite is open), `nav` (world axis), `players=` (network axis).
 
 Where each gate stands, condition by condition, is in [`PARITY.md`](PARITY.md), "Gates"; the order of the work that is left is [`ROADMAP.md`](../ROADMAP.md).
 
