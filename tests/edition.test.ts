@@ -15,7 +15,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['avenue3d', 'boulders3d', 'crane3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['avenue3d', 'boulders3d', 'crane3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'reach3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -105,7 +105,7 @@ test('edition: a folder is a game, and needs the largest edition of its scenes',
 
 test('edition: the component reference marks what is not Lite', () => {
   const marked = schemaText().split('\n').filter((l) => l.includes('[standard]')).map((l) => l.split(' ')[0]);
-  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'impulse', 'joint', 'light', 'nav', 'quat', 'rigid']);
+  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'ik', 'impulse', 'joint', 'light', 'nav', 'navcost', 'navlink', 'quat', 'rigid']);
 });
 
 // Rule 6 of docs/EDITIONS.md: a Lite feature is drawn by both renderers. The picture check
@@ -234,6 +234,8 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // web/particles.ts and goes only to a game that names one of those fields or has particles in 3D; a build takes the
 // spaces round a division out (src/squeeze.ts). 2D 91,124 (gzip 34,324), 2D with particles and sound 94,356 (gzip 36,040),
 // with `sparks` too 97,370, 3D 136,715 (gzip 52,313). The budgets stay.
+// 2026-12-16 (navigation: side view, mesh, navcost, navlink): the components of path finding go with the part `nav`
+// (world.ts, marked), so a game without it carries none of them: 2D 90,891 (gzip 34,261) against 91,160 before. The budgets stay.
 // 2026-12-16 (audio in full: each sample's volume, pitch, spread, bus and place, tracks on events, fades, the track handed
 // over): that code is marked `mix` in web/audio.ts and the player. 2D 91,013 (gzip 34,268), 2D with particles and sound
 // 94,548 (gzip 36,150), with `mix` too 98,053, 3D 136,604 (gzip 52,257). The budgets stay.
@@ -318,7 +320,7 @@ test('squeeze: the space a stripped type leaves before , ) and ; goes, but not i
 });
 
 test('edition: a built game carries only the parts it uses, within the byte budget', async () => {
-  const { build } = await import('../src/build.ts');
+  const { build, usedParts } = await import('../src/build.ts');
   const { copyFileSync, existsSync } = await import('node:fs');
   const game = (files: string[], extra: Record<string, string> = {}): string => {
     const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
@@ -354,9 +356,26 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const rig = built(game(['rig3d.kiln', 'bend.glb']), 'rig3d.kiln');
   assert.ok(rig.parts.includes('pose') && rig.written.includes('engine/src/pose.js') && !flat.written.includes('engine/src/pose.js'), `rig3d: ${rig.parts}`);
   assert.deepEqual([rig, flat].map((b) => ['web/player.js', 'src/sim.js'].map((f) => /pose\.js'\)|kin\.pose/.test(readFileSync(join(b.out, `engine/${f}`), 'utf8')))), [[true, true], [false, false]]);
+  // So are blending by weight and reaching (`clip mix=`, `ik`); the 3D view's side of `ik` ships only with them.
+  const reach = built(game(['reach3d.kiln', 'bend.glb']), 'reach3d.kiln'), solo = (line: string): string[] => {
+    const dir = game(['reach3d.kiln', 'bend.glb']);
+    writeFileSync(join(dir, 'reach3d.kiln'), readFileSync(join(dir, 'reach3d.kiln'), 'utf8').replace(/^\s+ik .*\n/m, '').replace(/ mix=wave w=0\.5/, '') + line);
+    return built(dir, 'reach3d.kiln').parts;
+  };
+  assert.ok(reach.parts.includes('pose') && /'ik'/.test(readFileSync(join(reach.out, 'engine/web/view3.js'), 'utf8')), `reach3d: ${reach.parts}`);
+  assert.deepEqual([solo(''), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  sprite mesh=bend.glb\n  clip bend mix=wave w=1\n'), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  ik bone=high to=lantern\n')].map((p) => p.includes('pose')), [false, true, true]);
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
+  // The components of path finding go with the part `nav`: a game without it does not carry them, one with it does,
+  // and a scene that names only a navlink or a navcost brings the part.
+  const navDefs = (dir: string) => [...readFileSync(join(dir, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('(nav\w*)'/gm)].map((m) => m[1]);
+  assert.deepEqual(navDefs(flat.out), []);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  box 1 1\n  navlink b\n`), ['nav']);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  box 1 1\n  navcost 2\n`), ['nav']);
+  const walker = built(game([], { 'walk.kiln': `entity w\n  pos 0 0\n  vel\n  box 1 1\n  nav goal 4\nentity goal\n  pos 8 8\n` }), 'walk.kiln');
+  assert.ok(walker.parts.includes('nav') && walker.written.includes('engine/src/nav.js'), `walker: ${walker.parts}`);
+  assert.deepEqual(navDefs(walker.out), ['nav', 'navcost', 'navlink']);
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
   assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/clips.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');

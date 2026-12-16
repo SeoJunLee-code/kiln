@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { sidecars } from './build.ts';
@@ -53,10 +53,14 @@ export interface Look {
 
 const MODEL = /\.(gltf|glb)$/i;
 
+/** The light all around a model looked at alone: a light room made by `node scripts/envmap.ts viewer` (examples/ASSETS.md). */
+const ROOM = new URL('../examples/viewer.env.png', import.meta.url);
+
 /**
  * A model alone, as a scene: in a folder of its own with the files the model names, fitted
  * to a box whose largest side is 2, seen from the front, above and to the right, playing its
- * first animation if it has one (the tick says when).
+ * first animation if it has one (the tick says when), lit by a light room all around (`sky env`,
+ * WebGPU) so that a metal shows what it reflects and not only the sun.
  */
 export async function modelScene(modelFile: string): Promise<{ scene: string; notes: string[]; drop: () => void }> {
   const { loadGltf } = await import('../web/gltf.ts');
@@ -68,10 +72,12 @@ export async function modelScene(modelFile: string): Promise<{ scene: string; no
     mkdirSync(dirname(join(dir, f)), { recursive: true });
     copyFileSync(join(from, f), join(dir, f));
   }
+  const room = existsSync(ROOM) && !existsSync(join(dir, 'viewer.env.png'));
+  if (room) copyFileSync(ROOM, join(dir, 'viewer.env.png'));
   const k = 2 / Math.max(...model.size, 1e-9), side = model.size.map((x) => Math.max(0.05, +(x * k).toFixed(3)));
   // A clip name with a space cannot be written in a scene line: such a model is shown still.
   const first = model.clips[0]?.name, clip = first && !/\s/.test(first) ? `\n  clip ${first}` : '';
-  writeFileSync(join(dir, 'model.kiln'), `world hz=60\nentity model\n  pos 0 0 0\n  box ${side.join(' ')}\n  eye 2.6 -2 5 fov=40\n  sprite mesh=${name}${clip}\n`);
+  writeFileSync(join(dir, 'model.kiln'), `world hz=60\nentity model\n  pos 0 0 0\n  box ${side.join(' ')}\n  eye 2.6 -2 5 fov=40\n  sprite mesh=${name}${clip}\n${room ? 'entity room\n  sky env=viewer.env.png backdrop=0\n' : ''}`);
   return { scene: join(dir, 'model.kiln'), notes: model.warnings, drop: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

@@ -6,7 +6,7 @@
 // noticed a cell later. What it is doing is in the component, so a saved state goes on
 // the same way. Loaded when a game uses `nav`; others do not carry it.
 import { ONE } from './fx.ts';
-import { ask, blockers, boxOf, buildIndex, find, nav } from './sim.ts';
+import { ask, blockers, boxOf, buildIndex, find, nav, now, round as outline, tileRows } from './sim.ts';
 import type { Hits, SolidIndex } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -398,7 +398,7 @@ class Known {
 // can), and with it what was found open on it, for each kind of mover (`kinds`, by the SIG it is asked by).
 // A wary mover's ground holds what moves too, so what it finds is its own, and kept only while it searches.
 // `more`: what side and mesh walkers found on it, by their kind.
-interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Kind[]; more: Map<string, Side> }
+interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Kind[]; more: Map<string, Side | Mesh> }
 /** What was found open for one kind of mover: SIG[1] to SIG[7] when it was asked. */
 interface Kind { sig: unknown[]; known: Known }
 let STILL: Still | undefined;
@@ -502,9 +502,30 @@ function steer(w: World): void {
     if (n.on && ((cu !== n.nx && !vel.x) || (cv !== n.ny && !vel[AXIS[v]]))) { n.on = 0; n.wary = 2 * w.hz; }
     else if (n.wary) n.wary = (n.wary as number) - 1;
     // One that avoids others is pushed off its way by them, and seldom put on the middle of a cell: it looks again every tick.
-    if (n.on && ((cu === n.nx && cv === n.ny) || (n.avoid as number) > 0)) n.on = 0;
+    // On a mesh it heads for a place further on: it looks again there, or every ten ticks.
+    if (n.mesh && n.link && takeLink(w, id, n, p, b, vel, u, v, 3 - v, cu, cv)) continue;
+    if (n.mesh) {
+      const by = Math.ceil((n.speed as number) / w.hz);
+      if (n.on && ((Math.abs(cu - (n.nx as number)) <= by && Math.abs(cv - (n.ny as number)) <= by) || (w.tick + id) % 10 === 0)) n.on = 0;
+    } else if (n.on && ((cu === n.nx && cv === n.ny) || (n.avoid as number) > 0)) n.on = 0;
     let wu = n.nx as number, wv = n.ny as number;
-    if (!n.on) {
+    if (n.mesh) {
+      if (!n.on) {
+        ground ??= still(w);
+        if (n.wary) wary ??= { index: buildIndex(w, [...w.query('solid', 'pos', 'box'), ...w.query('rigid', 'pos', 'box')]), maps: ground.maps };
+        const third = 3 - v, pull = [w.gx, w.gy, w.gz][third], tp = aim.pos[at], tb = aim.box[at];
+        const g: Ground = {
+          w, id, ...(n.wary ? wary! : ground), cell: n.cell as number, u, v, t: third, size: [b.w as number, b.h as number, b.d as number], third: p[AXIS[third]] as number,
+          fall: pull && w.has(id, 'body') ? Math.sign(pull) : 0,
+        };
+        // The height the target stands at, as the corner of this walker's box would be beside it.
+        const t1 = third === 1 && g.fall ? (tp.y as number) + ((tb?.h as number | undefined) ?? 0) - (b.h as number) : g.third;
+        const next = meshNext(w, id, n, g, n.wary ? undefined : ground, cu, cv, gu, gv, t1);
+        if (!next) { stop(n, vel, v); continue; }
+        wu = next[0]; wv = next[1];
+        n.on = 1; n.nx = wu; n.ny = wv;
+      }
+    } else if (!n.on) {
       ground ??= still(w);
       if (n.wary) wary ??= { index: buildIndex(w, [...w.query('solid', 'pos', 'box'), ...w.query('rigid', 'pos', 'box')]), maps: ground.maps };
       const cell = n.cell as number, third = 3 - v, pull = third === 0 ? w.gx : third === 1 ? w.gy : w.gz;
@@ -559,7 +580,7 @@ function steer(w: World): void {
     }
 
     const mu = wu - cu, mv = wv - cv, speed = n.speed as number;
-    if ((n.avoid as number) > 0) {
+    if ((n.avoid as number) > 0 || n.mesh) {
       // Straight at it, at full speed until the last tick: avoidance works with the speed it is meant to go.
       const fu = mu / ONE, fv = mv / ONE, d = Math.sqrt(fu * fu + fv * fv), go = d > 0 ? Math.min(speed / ONE, d * w.hz) / d : 0;
       vel.x = Math.round(fu * go * ONE) | 0;
@@ -981,7 +1002,7 @@ function sideWalk(w: World, id: number, n: Comp, vel: Comp, g: Ground, cu: numbe
   }
   const s: SideGround = { g, cell, speed, jump: n.jump as number, gy: w.gy, hz: w.hz };
   const kind = `side ${g.size.join(' ')} ${g.third} ${cell} ${speed} ${n.jump} ${w.gy} ${w.hz}`;
-  let side = ground.more.get(kind);
+  let side = ground.more.get(kind) as Side | undefined;
   if (!side || side.edges.size > 1 << 20) {
     if (ground.more.size >= 64) ground.more.clear();
     ground.more.set(kind, (side = new Side()));
@@ -1007,6 +1028,393 @@ function sideWalk(w: World, id: number, n: Comp, vel: Comp, g: Ground, cu: numbe
     return;
   }
   vel.x = Math.max(-speed, Math.min(speed, ((n.nx as number) - cu) * w.hz)) | 0;
+}
+
+// Navigation mesh (`mesh=1`): the ground a walker can stand on is baked from the still level, column by column
+// of cells, and the way over it is cut straight. On a 3D floor under gravity (plane xz, a body) a column may hold
+// several floors, one above another: the tops of what is solid there (of a slope, where its outline is under the
+// box's footprint) with room for the walker's height over them. A floor joins the floor of the cell beside it,
+// and across a corner when both cells round the corner join it too, when the two are no further apart in height
+// than the body's `step` (as the engine climbs) and the box clears the way between at the higher of the two. Seen
+// from above, and on a floor without gravity, each column has the one floor at the walker's height that the grid
+// has. The way is found by A* over these floors (costs 10 a cell, 14 across a corner); then the walker heads for
+// the furthest floor on it, up to 16 cells on, that it can walk to in a straight line: the floors under that line,
+// looked at every half cell, follow one another within `step`, and its box clears each part of the line. It looks
+// again on getting there, and every ten ticks.
+
+/** The floors of a column, as the corner of the walker's box on the third axis, top first, and what each stands on (-1: no one thing). */
+interface Floors { at: Int32Array; on: Int32Array }
+/** What one kind of mesh walker found on one still ground: the floors of each column, and the height the level spans. */
+class Mesh {
+  cols = new Map<number, Floors>();
+  top = 0; bottom = 0; spanned = false;
+}
+interface MeshGround { g: Ground; cell: number; climb: number; tall: boolean; mesh: Mesh | undefined; shaped: boolean; costs: Cost[]; links: Link[]; least: number }
+/** A `navcost` box: its corner and far corner, and how many times a cell in it counts (in fixed-point). */
+interface Cost { lo: number[]; hi: number[]; k: number }
+/**
+ * A `navlink` one way: the link entity's name (with '-' before it for the way back), the cells of its two ends,
+ * the walker's corner on the third axis at each end (its box's bottom on the end's), and the event.
+ */
+interface Link { name: string; su: number; sv: number; st: number; eu: number; ev: number; et: number }
+
+const NO_FLOORS: Floors = { at: new Int32Array(0), on: new Int32Array(0) };
+const M_LO = [0, 0, 0], M_HI = [0, 0, 0], M_CUR = [0, 0, 0];
+
+/** How far the level reaches on y: what a column of floors is looked for in. */
+function span(m: MeshGround, mesh: Mesh): void {
+  if (mesh.spanned) return;
+  let top = Infinity, bottom = -Infinity;
+  for (const r of m.g.index.box) { if (r[1] < top) top = r[1]; if (r[1] + r[4] > bottom) bottom = r[1] + r[4]; }
+  for (const map of m.g.maps) {
+    const t = m.g.w.get(map, 'tiles')!, mp = m.g.w.get(map, 'pos')!;
+    const lo = mp.y as number, hi = t.plane === 'xz' ? lo + (t.depth as number) : lo + tileRows(t).length * (t.size as number);
+    if (lo < top) top = lo; if (hi > bottom) bottom = hi;
+  }
+  mesh.top = top === Infinity ? 0 : top - m.g.size[1] - 1; mesh.bottom = bottom === -Infinity ? 0 : bottom + 1;
+  mesh.spanned = true;
+}
+
+/** Is the box clear with its corner at `t0` on the third axis, swept from centre (au, av) to (bu, bv), but for `skip` and `skip2`? */
+function clearAt(m: MeshGround, au: number, av: number, bu: number, bv: number, t0: number, skip: number, skip2: number): boolean {
+  const g = m.g, hu = g.size[g.u] >> 1, hv = g.size[g.v] >> 1;
+  M_LO[g.u] = Math.min(au, bu) - hu; M_HI[g.u] = Math.max(au, bu) - hu + g.size[g.u];
+  M_LO[g.v] = Math.min(av, bv) - hv; M_HI[g.v] = Math.max(av, bv) - hv + g.size[g.v];
+  M_LO[g.t] = t0; M_HI[g.t] = t0 + g.size[g.t];
+  const hits = blockers(g.w, g.id, g.index, g.maps, M_LO, M_HI);
+  let shapes: number[][] | undefined;
+  for (let i = 0; i < hits.length; i++) {
+    const r = hits[i], o = r[6];
+    if (o >= 0 && (o === skip || o === skip2)) continue;
+    // An outline (a slope) is in the way only where the box meets it, not its box: asked after the rest.
+    if (m.shaped && o >= 0 && m.tall && (g.w.has(o, 'poly') || g.w.has(o, 'round'))) { (shapes ??= []).push(r.slice()); continue; }
+    return false;
+  }
+  if (shapes) {
+    const lo = M_LO.slice(), size = [M_HI[0] - M_LO[0], M_HI[1] - M_LO[1], M_HI[2] - M_LO[2]];
+    for (const r of shapes) if (meets(g, r, lo, size)) return false;
+  }
+  return true;
+}
+
+/**
+ * Does a box (corner `lo`, `size`) meet the outline whose box is `r`, as a mover would? It does when one coming
+ * down from above that box and one coming up from under it are both stopped before they get there.
+ */
+function meets(g: Ground, r: number[], lo: number[], size: number[]): boolean {
+  const was = now.w, t0 = lo[1];
+  // (The outline reads the world it is in from where the step puts it; this is before the step moves anything.)
+  now.w = g.w;
+  M_CUR[0] = lo[0]; M_CUR[1] = r[1] - size[1] - 1; M_CUR[2] = lo[2];
+  const down = outline.stop!(g.id, t0, 1, M_CUR, size, 1, r as never);
+  M_CUR[0] = lo[0]; M_CUR[1] = r[1] + r[4] + 1; M_CUR[2] = lo[2];
+  const up = down < t0 ? outline.stop!(g.id, t0, -1, M_CUR, size, 1, r as never) : t0;
+  now.w = was;
+  return down < t0 && up > t0;
+}
+
+/** The floors under a footprint centred on (cu, cv), anywhere: written into `at` and `on`, top first; how many. */
+function floorsUnder(m: MeshGround, cu: number, cv: number, at: number[], on: number[], wide = false): number {
+  const g = m.g;
+  if (!m.tall) {
+    // One floor: the walker's own height, where the grid would let it stand.
+    if (!free(g, cu, cv)) return 0;
+    at[0] = g.third; on[0] = -1;
+    return 1;
+  }
+  const mesh = m.mesh ?? new Mesh();
+  span(m, mesh);
+  // A box holds it up where it is under the middle half of its footprint: a floor its box only just overlaps is
+  // one it slips off on the way. A slope holds it up wherever it meets the box, as it meets one coming down.
+  // (`wide`: anything under it, for where the walker stands now.)
+  const h = g.size[1], qu = g.size[0] >> (wide ? 1 : 2), qv = g.size[2] >> (wide ? 1 : 2);
+  M_LO[0] = cu - (g.size[0] >> 1); M_HI[0] = M_LO[0] + g.size[0]; M_LO[2] = cv - (g.size[2] >> 1); M_HI[2] = M_LO[2] + g.size[2];
+  M_LO[1] = mesh.top; M_HI[1] = mesh.bottom;
+  // (The list `blockers` gives is its own, written over by the next call: what is needed of it is taken first.)
+  const hits = blockers(g.w, g.id, g.index, g.maps, M_LO, M_HI), tops: number[] = [], ids: number[] = [];
+  for (let i = 0; i < hits.length; i++) {
+    const r = hits[i], shape = m.shaped && r[6] >= 0 && (g.w.has(r[6], 'poly') || g.w.has(r[6], 'round'));
+    if (!shape && !(r[0] < cu + qu + 1 && r[0] + r[3] > cu - qu && r[2] < cv + qv + 1 && r[2] + r[5] > cv - qv)) continue;
+    let t0 = r[1] - h;
+    if (shape) {
+      // An outline: where the box, dropped onto it from just above its box, comes to rest.
+      M_CUR[0] = cu - (g.size[0] >> 1); M_CUR[1] = r[1] - h - 1; M_CUR[2] = cv - (g.size[2] >> 1);
+      const far = r[1] + r[4], was = now.w;
+      // (It reads the world it is in from where the step put it; this is before the step moves anything.)
+      now.w = g.w;
+      t0 = outline.stop!(g.id, far, 1, M_CUR, g.size, 1, r);
+      now.w = was;
+      if (t0 >= far) continue;
+    }
+    tops.push(t0); ids.push(r[6]);
+  }
+  let n = 0;
+  for (const k of tops.map((_, i) => i).sort((a, b) => tops[a] - tops[b] || ids[a] - ids[b])) {
+    if (n >= 8 || (n && at[n - 1] === tops[k])) continue;
+    if (!clearAt(m, cu, cv, cu, cv, tops[k], ids[k], ids[k])) continue;
+    at[n] = tops[k]; on[n] = ids[k]; n++;
+  }
+  return n;
+}
+
+const F_AT: number[] = [], F_ON: number[] = [];
+/** The floors of the column of cell (cu, cv), kept. */
+function floorsOf(m: MeshGround, cu: number, cv: number): Floors {
+  const k = key(cu, cv), had = m.mesh?.cols.get(k);
+  if (had) return had;
+  const n = floorsUnder(m, centreOf(cu, m.cell), centreOf(cv, m.cell), F_AT, F_ON);
+  const f = n ? { at: Int32Array.from(F_AT.slice(0, n)), on: Int32Array.from(F_ON.slice(0, n)) } : NO_FLOORS;
+  m.mesh?.cols.set(k, f);
+  return f;
+}
+
+/** How many times the cell (cu, cv) counts for a walker at `t0` (fixed-point): the most of the `navcost` boxes its middle is in, else once. */
+function costOf(m: MeshGround, cu: number, cv: number, t0: number): number {
+  let k = -1;
+  const g = m.g, mu = centreOf(cu, m.cell), mv = centreOf(cv, m.cell);
+  for (const c of m.costs) {
+    if (mu < c.lo[g.u] || mu >= c.hi[g.u] || mv < c.lo[g.v] || mv >= c.hi[g.v] || t0 >= c.hi[g.t] || t0 + g.size[g.t] <= c.lo[g.t]) continue;
+    if (c.k > k) k = c.k;
+  }
+  return k < 0 ? ONE : k;
+}
+
+/** The floor of a column within `climb` of height `t0`, nearest it (the higher of two as near); -1 for none. */
+function floorNear(f: Floors, t0: number, climb: number): number {
+  let best = -1;
+  for (let i = 0; i < f.at.length; i++) if (Math.abs(f.at[i] - t0) <= climb && (best < 0 || Math.abs(f.at[i] - t0) < Math.abs(f.at[best] - t0))) best = i;
+  return best;
+}
+
+/** Can the walker go in a straight line from (au, av), standing at `t0` on what `on` is, to (bu, bv)? Where it ends: the height, or NaN. */
+function straight(m: MeshGround, au: number, av: number, t0: number, on: number, bu: number, bv: number): number {
+  const du = bu - au, dv = bv - av, len = Math.max(Math.abs(du), Math.abs(dv));
+  // Every quarter cell: up a slope of 1 in 1 that is a quarter cell's rise at a time.
+  const steps = Math.max(1, Math.ceil((4 * len) / m.cell));
+  let pu = au, pv = av, pt = t0, pon = on;
+  for (let s = 1; s <= steps; s++) {
+    const qu = au + Math.round((du * s) / steps), qv = av + Math.round((dv * s) / steps);
+    const n = floorsUnder(m, qu, qv, F_AT, F_ON);
+    let best = -1;
+    for (let i = 0; i < n; i++) if (Math.abs(F_AT[i] - pt) <= m.climb && (best < 0 || Math.abs(F_AT[i] - pt) < Math.abs(F_AT[best] - pt))) best = i;
+    if (best < 0) return NaN;
+    const qt = F_AT[best], qon = F_ON[best];
+    if (!clearAt(m, pu, pv, qu, qv, Math.min(pt, qt), pon, qon)) return NaN;
+    // A line does not cut across ground that counts more than once: the way went round it, or through it a cell at a time.
+    for (const c of m.costs) if ((c.k > ONE || c.k <= 0) && qu >= c.lo[m.g.u] && qu < c.hi[m.g.u] && qv >= c.lo[m.g.v] && qv < c.hi[m.g.v] && qt < c.hi[m.g.t] && qt + m.g.size[m.g.t] > c.lo[m.g.t]) return NaN;
+    pu = qu; pv = qv; pt = qt; pon = qon;
+  }
+  return pt;
+}
+
+// The search: nodes are floors, found in order; for each its cell, which floor of it, cost, estimate and the node before.
+let M_U = new Int32Array(256), M_V = new Int32Array(256), M_F = new Int32Array(256), M_COST = new Int32Array(256), M_EST = new Int32Array(256), M_BACK = new Int32Array(256), M_HEAP = new Int32Array(256), M_LINK = new Int32Array(256);
+const M_SEEN = new Map<number, number>();
+
+/**
+ * The way from floor `f0` of cell `from` to the floor of cell `to` nearest `t1`, or to the floor nearest it that can be
+ * reached: four numbers a node, start first: its cell, which floor, and the link taken to it (-1 for none).
+ */
+function meshWay(m: MeshGround, from: number[], f0: number, to: number[], t1: number): number[] {
+  const tf = floorsOf(m, to[0], to[1]), goal = tf.at.length ? floorNear(tf, t1, Infinity) : -1;
+  // The estimate left, at the least any cell counts, so that it is never more than the cost (a link may still beat it).
+  const least = m.least;
+  const left = (u: number, v: number): number => {
+    const du = Math.abs(u - to[0]), dv = Math.abs(v - to[1]);
+    const h = du > dv ? 10 * du + 4 * dv : 10 * dv + 4 * du;
+    return least >= ONE ? h : Math.floor((h * least) / ONE);
+  };
+  const less = (a: number, b: number): boolean => M_EST[a] < M_EST[b] || (M_EST[a] === M_EST[b] && a < b);
+  let nodes = 0, heap = 0;
+  M_SEEN.clear();
+  const add = (u: number, v: number, f: number, cost: number, back: number, link = -1): void => {
+    const k = key(u, v) * 8 + f, was = M_SEEN.get(k);
+    if (was !== undefined && (was <= cost || was === -1)) return;
+    M_SEEN.set(k, cost);
+    if (nodes >= M_U.length) {
+      const more = (a: Int32Array): Int32Array => { const b = new Int32Array(2 * a.length); b.set(a); return b; };
+      M_U = more(M_U); M_V = more(M_V); M_F = more(M_F); M_COST = more(M_COST); M_EST = more(M_EST); M_BACK = more(M_BACK); M_HEAP = more(M_HEAP); M_LINK = more(M_LINK);
+    }
+    const e = nodes++;
+    M_U[e] = u; M_V[e] = v; M_F[e] = f; M_COST[e] = cost; M_EST[e] = cost + left(u, v); M_BACK[e] = back; M_LINK[e] = link;
+    let i = heap++;
+    while (i > 0) { const up = (i - 1) >> 1; if (!less(e, M_HEAP[up])) break; M_HEAP[i] = M_HEAP[up]; i = up; }
+    M_HEAP[i] = e;
+  };
+  const pop = (): number => {
+    const top = M_HEAP[0], last = M_HEAP[--heap];
+    let i = 0;
+    for (;;) {
+      let c = 2 * i + 1;
+      if (c >= heap) break;
+      if (c + 1 < heap && less(M_HEAP[c + 1], M_HEAP[c])) c++;
+      if (!less(M_HEAP[c], last)) break;
+      M_HEAP[i] = M_HEAP[c]; i = c;
+    }
+    M_HEAP[i] = last;
+    return top;
+  };
+  add(from[0], from[1], f0, 0, -1);
+  let closest = 0, near = left(from[0], from[1]), looked = 0;
+  while (heap && looked < LIMIT) {
+    const at = pop(), u = M_U[at], v = M_V[at], fi = M_F[at];
+    if (M_SEEN.get(key(u, v) * 8 + fi) !== M_COST[at]) continue;
+    M_SEEN.set(key(u, v) * 8 + fi, -1);
+    looked++;
+    const h = left(u, v);
+    if (h < near) { near = h; closest = at; }
+    if (h === 0 && (goal < 0 || fi === goal)) { closest = at; break; }
+    const here = floorsOf(m, u, v), t0 = here.at[fi], on = here.on[fi];
+    for (let i = 0; i < 8; i++) {
+      const nu = u + DU[i], nv = v + DV[i], there = floorsOf(m, nu, nv);
+      let nf = floorNear(there, t0, m.climb);
+      // Further up or down than a step from middle to middle: joined where it is a slope, walked a quarter cell at a time.
+      if (nf < 0 && m.tall && i < 4) {
+        const end = straight(m, centreOf(u, m.cell), centreOf(v, m.cell), t0, on, centreOf(nu, m.cell), centreOf(nv, m.cell));
+        if (!Number.isNaN(end)) nf = floorNear(there, end, 0);
+      }
+      if (nf < 0) continue;
+      const k = key(nu, nv) * 8 + nf;
+      if (M_SEEN.get(k) === -1) continue;
+      // Across a corner only where both cells beside it are floors at that height too.
+      if (i >= 4 && (floorNear(floorsOf(m, nu, v), t0, m.climb) < 0 || floorNear(floorsOf(m, u, nv), t0, m.climb) < 0)) continue;
+      const nt = there.at[nf];
+      if (!clearAt(m, centreOf(u, m.cell), centreOf(v, m.cell), centreOf(nu, m.cell), centreOf(nv, m.cell), Math.min(t0, nt), on, there.on[nf])) continue;
+      const times = m.costs.length ? costOf(m, nu, nv, nt) : ONE;
+      if (times <= 0) continue;
+      add(nu, nv, nf, M_COST[at] + (times === ONE ? (i < 4 ? 10 : 14) : Math.round(((i < 4 ? 10 : 14) * times) / ONE)), at);
+    }
+    // A link from here: to its other end, as one step.
+    for (let l = 0; l < m.links.length; l++) {
+      const ln = m.links[l];
+      if (ln.su !== u || ln.sv !== v || Math.abs(ln.st - t0) > Math.max(m.climb, 1)) continue;
+      const there = floorsOf(m, ln.eu, ln.ev), nf = floorNear(there, ln.et, Math.max(m.climb, m.cell));
+      if (nf >= 0) add(ln.eu, ln.ev, nf, M_COST[at] + 10, at, l);
+    }
+  }
+  const way: number[] = [];
+  for (let e = closest; e >= 0; e = M_BACK[e]) way.push(M_U[e], M_V[e], M_F[e], M_LINK[e]);
+  const out: number[] = [];
+  for (let i = way.length - 4; i >= 0; i -= 4) out.push(way[i], way[i + 1], way[i + 2], way[i + 3]);
+  return out;
+}
+
+/** Where a mesh walker heads next (the centre of a cell on the way, or the target itself on its last stretch), or null for nowhere. */
+function meshNext(w: World, id: number, n: Comp, g: Ground, ground: Still | undefined, cu: number, cv: number, gu: number, gv: number, t1: number): number[] | null {
+  const cell = n.cell as number, tall = g.t === 1 && g.fall !== 0;
+  const climb = tall ? ((w.get(id, 'body')?.step as number | undefined) ?? 0) : 0;
+  let mesh: Mesh | undefined;
+  if (ground) {
+    const kind = `mesh ${g.size.join(' ')} ${tall ? 'tall' : g.third} ${g.fall} ${cell} ${g.v} ${climb}`;
+    mesh = ground.more.get(kind) as Mesh | undefined;
+    if (!mesh || mesh.cols.size > 1 << 20) {
+      if (ground.more.size >= 64) ground.more.clear();
+      ground.more.set(kind, (mesh = new Mesh()));
+    }
+  }
+  const shaped = !!outline.stop && !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
+  const m: MeshGround = { g, cell, climb, tall, mesh, shaped, costs: costsOf(w), links: linksOf(w, g, cell), least: ONE };
+  for (const c of m.costs) if (c.k > 0 && c.k < m.least) m.least = c.k;
+  const from = [cellOf(cu, cell), cellOf(cv, cell)], to = [cellOf(gu, cell), cellOf(gv, cell)];
+  // Where it stands: the floor under its own footprint nearest its height. The way starts from the floor of its
+  // cell joined to that, else from that of a cell beside it that it can walk straight to (the middle of its own
+  // cell may be off the edge of the stair it is on).
+  const fa: number[] = [], fo: number[] = [], na = floorsUnder(m, cu, cv, fa, fo, true);
+  let a0 = -1;
+  for (let i = 0; i < na; i++) if (a0 < 0 || Math.abs(fa[i] - g.third) < Math.abs(fa[a0] - g.third)) a0 = i;
+  if (a0 < 0) return null;
+  const t0 = fa[a0], on = fo[a0];
+  let f0 = -1;
+  for (let d = -1; d < 8 && f0 < 0; d++) {
+    const su = from[0] + (d < 0 ? 0 : DU[d]), sv = from[1] + (d < 0 ? 0 : DV[d]), nf = floorNear(floorsOf(m, su, sv), t0, climb);
+    if (nf >= 0 && (d < 0 || !Number.isNaN(straight(m, cu, cv, t0, on, centreOf(su, cell), centreOf(sv, cell))))) { from[0] = su; from[1] = sv; f0 = nf; }
+  }
+  if (f0 < 0) return null;
+  const way = meshWay(m, from, f0, to, t1);
+  let last = way.length / 4 - 1;
+  const home = [centreOf(from[0], cell), centreOf(from[1], cell)];
+  n.link = '';
+  // A link on the way: it goes as far as the link's near end, into the link's box, and is put at the far end there.
+  for (let j = 1; j <= last; j++) if (way[4 * j + 3] >= 0) {
+    const ln = m.links[way[4 * j + 3]];
+    if (j === 1) { n.link = ln.name; return linkMiddle(w, ln.name, g); }
+    last = j - 1;
+    break;
+  }
+  const reached = way[4 * last] === to[0] && way[4 * last + 1] === to[1];
+  // The target itself, where the way ends at it and it is in a straight line; else the furthest of the next 16
+  // on the way that is; else the first (it was joined to where the way starts), or that start.
+  if (reached && !Number.isNaN(straight(m, cu, cv, t0, on, gu, gv))) return [gu, gv];
+  for (let j = Math.min(last, 16); j >= 1; j--) {
+    const fu = centreOf(way[4 * j], cell), fv = centreOf(way[4 * j + 1], cell);
+    if (j === 1 || !Number.isNaN(straight(m, cu, cv, t0, on, fu, fv))) return [fu, fv];
+  }
+  return cu === home[0] && cv === home[1] ? null : home;
+}
+
+/** The `navcost` boxes of the world, as they stand this tick. */
+function costsOf(w: World): Cost[] {
+  const out: Cost[] = [];
+  for (const id of w.query('navcost', 'pos', 'box')) {
+    const t = boxOf(w, id, [0, 0, 0, 0, 0, 0, 0]);
+    out.push({ lo: [t[0], t[1], t[2]], hi: [t[0] + t[3], t[1] + t[4], t[2] + t[5]], k: w.get(id, 'navcost')!.k as number });
+  }
+  return out;
+}
+
+/** The middle of an entity's box along the floor, for a walker on ground `g`. */
+function middleOf(w: World, id: number, g: Ground): number[] {
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box');
+  return [middle(p, b, g.u), middle(p, b, g.v)];
+}
+/** The walker's corner on the third axis standing on the bottom of an entity's box (on the floor there), or its own height seen from above. */
+function standOn(w: World, id: number, g: Ground): number {
+  if (!(g.t === 1 && g.fall)) return g.third;
+  const p = w.get(id, 'pos')!, b = w.get(id, 'box');
+  return (p.y as number) + ((b?.h as number | undefined) ?? 0) - g.size[1];
+}
+
+/** The links of the world, each way it goes, as they stand this tick. */
+function linksOf(w: World, g: Ground, cell: number): Link[] {
+  const out: Link[] = [];
+  for (const id of w.query('navlink', 'pos', 'box')) {
+    const l = w.get(id, 'navlink')!, end = w.ids.get(l.to as string);
+    if (end === undefined || !w.has(end, 'pos')) continue;
+    const a = middleOf(w, id, g), b = middleOf(w, end, g), sa = standOn(w, id, g), sb = standOn(w, end, g);
+    const name = w.names[id]!;
+    out.push({ name, su: cellOf(a[0], cell), sv: cellOf(a[1], cell), st: sa, eu: cellOf(b[0], cell), ev: cellOf(b[1], cell), et: sb });
+    if (!l.oneway) out.push({ name: `-${name}`, su: cellOf(b[0], cell), sv: cellOf(b[1], cell), st: sb, eu: cellOf(a[0], cell), ev: cellOf(a[1], cell), et: sa });
+  }
+  return out;
+}
+
+/** Where a walker heads to take link `name` (the middle of the box at its near end). */
+function linkMiddle(w: World, name: string, g: Ground): number[] {
+  const back = name.startsWith('-'), id = w.ids.get(back ? name.slice(1) : name)!;
+  return middleOf(w, back ? w.ids.get(w.get(id, 'navlink')!.to as string)! : id, g);
+}
+
+/**
+ * A walker that means to take link `n.link` and has its middle inside the box at the link's near end is put at
+ * the far end: its middle on the middle of that box, standing on its floor. True when it was.
+ */
+function takeLink(w: World, id: number, n: Comp, p: Comp, b: Comp, vel: Comp, u: number, v: number, t: number, cu: number, cv: number): boolean {
+  const name = n.link as string, back = name.startsWith('-'), lid = w.ids.get(back ? name.slice(1) : name);
+  const l = lid === undefined ? undefined : w.get(lid, 'navlink'), other = l && w.ids.get(l.to as string);
+  if (lid === undefined || !l || other === undefined) { n.link = ''; return false; }
+  const near = back ? other : lid, far = back ? lid : other;
+  const np = w.get(near, 'pos')!, nb = w.get(near, 'box'), size = [b.w as number, b.h as number, b.d as number];
+  const inside = (c: number, a: number): boolean => c >= (np[AXIS[a]] as number) && c < (np[AXIS[a]] as number) + ((nb?.[SIZE[a]] as number | undefined) ?? 0);
+  if (!inside(cu, u) || !inside(cv, v)) return false;
+  const fp = w.get(far, 'pos')!, fb = w.get(far, 'box');
+  p[AXIS[u]] = middle(fp, fb, u) - (size[u] >> 1);
+  p[AXIS[v]] = middle(fp, fb, v) - (size[v] >> 1);
+  // On a 3D floor under gravity it stands on the floor under the far end's box; seen from above it keeps its height.
+  if (t === 1) p.y = (fp.y as number) + ((fb?.h as number | undefined) ?? 0) - size[1];
+  vel.x = 0; vel.y = 0; vel.z = 0;
+  n.link = ''; n.on = 0;
+  if (l.event) w.emit(l.event as string, w.names[id]!, w.names[lid]!);
+  return true;
 }
 
 nav.run = steer;

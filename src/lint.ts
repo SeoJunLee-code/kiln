@@ -99,6 +99,10 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if (!w.match(nv.to as string).length) warn('K311', `nav on '${name}' walks to '${nv.to}', which matches no entity`, (nv.to as string).startsWith('#') ? 'no entity has that tag' : suggest(nv.to as string, w.ids.keys()));
       if (nv.plane === 'xy' && w.gy < 0 && w.has(id, 'body')) warn('K323', `nav on '${name}' walks a side view, but gravity pulls up: it plans only for gravity down y`, 'e.g. world gravity=0,20');
     }
+    const nl = w.get(id, 'navlink');
+    if (nl && !w.ids.has(nl.to as string)) warn('K311', `navlink on '${name}' goes to '${nl.to}', which is no entity`, suggest(nl.to as string, w.ids.keys()));
+    if ((w.get(id, 'navcost')?.k as number) < 0) warn('K311', `navcost on '${name}' is below 0, which counts as 0: never entered`, 'e.g. navcost 3 (kept off), navcost 0.5 (kept to), navcost 0 (never entered)');
+    if ((nl || w.has(id, 'navcost')) && !w.has(id, 'box')) warn('K311', `'${name}' has ${nl ? 'navlink' : 'navcost'} but no box, so no walker can step into it`, `add box to '${name}'`);
     const jt = w.get(id, 'joint');
     if (jt && jt.to !== 'world') {
       const to = w.ids.get(jt.to as string);

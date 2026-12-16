@@ -702,6 +702,34 @@ test('browser: clip poses a model by the tick: it moves, comes round, the same m
   } finally { await player.close(); }
 });
 
+test('browser: mix draws part of a second clip, and ik turns the reacher toward the lantern as it passes', { skip }, async () => {
+  const player = await openPlayer(ex('reach3d.kiln'), { browser, query: 'renderer=webgpu' });
+  try {
+    const shots = await player.page.eval<{ renderer: string; left: string; right: string; straight: string; plain: string }>(`(async () => {
+      const w = kiln.world, one = (name) => w.match(name)[0];
+      kiln.runTo(20);
+      const left = await kiln.shot();
+      w.drop(one('reacher'), 'ik');
+      const straight = (await kiln.shot()).png;
+      // A pose is worked out again when the tick changes, as it does when a script sets w.
+      kiln.reset();
+      kiln.world.drop(kiln.world.match('reacher')[0], 'ik');
+      kiln.world.get(kiln.world.match('swayer')[0], 'clip').w = 0;
+      kiln.runTo(20);
+      const plain = (await kiln.shot()).png;
+      kiln.reset();
+      kiln.runTo(240);
+      return { renderer: left.renderer, left: left.png, right: (await kiln.shot()).png, straight, plain };
+    })()`);
+    if (shots.renderer !== 'webgpu') return; // no WebGPU in this browser
+    assert.deepEqual(player.page.errors(), []);
+    const png = (url: string) => decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+    assert.ok(compare(png(shots.left), png(shots.straight)).changed > 0.005, 'ik made no difference');
+    assert.ok(compare(png(shots.straight), png(shots.plain)).changed > 0.003, 'mix made no difference');
+    assert.ok(compare(png(shots.left), png(shots.right)).changed > 0.005, 'the reacher did not follow the lantern');
+  } finally { await player.close(); }
+});
+
 test('browser: lights are seen by WebGPU, on the plain material and on a model', { skip }, async () => {
   const player = await openPlayer(ex('lamps3d.kiln'), { inputFile: ex('lamps3d.input'), browser, query: 'renderer=webgpu' });
   try {

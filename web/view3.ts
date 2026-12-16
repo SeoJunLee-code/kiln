@@ -129,7 +129,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
-  THINGS.also = ['pos', 'box', 'quat', 'rot', 'sprite', 'solid', 'clip', 'poly', 'round'];
+  THINGS.also = ['pos', 'box', 'quat', 'rot', 'sprite', 'solid', 'clip', 'poly', 'round'/*pose*/, 'ik'/*/pose*/];
   // For a frame between two ticks: the numbers a thing had at the tick before the last one seen
   // (`a`) and at that one (`b`), by entity id (-1: the eye's own; -2 - id: a thing that has a
   // `quat`, so that one which gains or loses it starts anew). `n`: which of the ticks seen
@@ -224,7 +224,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       FAR[4] = qt ? undefined : 0;
       return ease(qt ? -2 - id : id, qt ? 7 : 5, FAR, qt ? undefined : 3);
     };
-    const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD] = THINGS.cols;
+    // The middle of an entity as it is drawn: of its box, or its pos when it has none.
+    const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
+    const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD/*pose*/, IK/*/pose*/] = THINGS.cols;
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i], r = at(id, P[i]!, B[i], Q[i], R[i]), sp = SP[i], color = sp?.color ?? 'white', wall = !!SO[i], clip = CL[i];
       let x = r.x;
@@ -241,12 +243,20 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
+      /*pose*/// A chain reaching for an entity (`ik`): that one's middle in the unit cube the model is
+      // fitted to, the box's turn undone (v + w t + c x t, t = 2 c x v, with c the turn's axis reversed).
+      const k = IK[i], to = k && clip ? world.ids.get(k.to as string) : undefined;
+      if (to !== undefined && world.has(to, 'pos')) {
+        const v = mid(to).map((m, a) => m - x!.p[a] - x!.s[a] / 2), [qx, qy, qz, qw] = x.q ?? [0, 0, 0, 1], l = Math.hypot(qx, qy, qz, qw) || 1;
+        const c = [-qx / l, -qy / l, -qz / l], cross = (a: number[], b: number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        const t = cross(c, v).map((n) => 2 * n), ct = cross(c, t), aim = (x.aim ??= [k.bone, k.len]) as number[];
+        put(aim, 0, k.bone); put(aim, 1, k.len);
+        for (let a = 0; a < 3; a++) put(aim, 2 + a, x.s[a] ? (v[a] + (qw / l) * t[a] + ct[a]) / x.s[a] + 0.5 : 0.5);
+      } else if (x.aim) { x.aim = undefined; same = false; }/*/pose*/
     }
     if (boxes.length !== tiles + ids.length) { boxes.length = tiles + ids.length; same = false; }
     // What only the picture has (particles) goes last, and is new each frame.
     if (dots?.length) { boxes.push(...dots); same = false; }
-    // The middle of an entity as it is drawn: of its box, or its pos when it has none.
-    const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
       const l: Vals = world.get(id, 'light')!;
@@ -255,7 +265,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
       meshAsked.add(sky.env as string);
-      loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
+      loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b, sky.backdrop !== 0)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
     }
     // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
     // upscaling), the sun's cascades, clustered lamps, culling on the GPU.
