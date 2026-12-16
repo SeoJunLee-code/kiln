@@ -1,0 +1,49 @@
+# A level with two faults put in on purpose, to measure what kiln playtest finds
+# (keys.kiln has the third: a softlock can only be proved in a level whose states run out):
+#   escape    row 4 has no wall on the left: the hero walks out of the level
+#   resource  the gem has no despawn-self: stepping off and on it again pays another coin
+world hz=60
+
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+  sprite @
+prefab coin
+  box 0.5 0.5
+  trigger hero coin despawn-self
+  sprite o gold
+prefab gem
+  box 0.5 0.5
+  trigger hero coin
+  sprite g cyan
+prefab key
+  box 0.5 0.5
+  trigger hero key despawn-self+despawn:door
+  sprite k gold
+prefab door
+  box 1 1
+  solid
+  sprite D sienna
+prefab exit
+  box 0.8 0.8
+  trigger hero win
+  sprite E limegreen
+
+entity map
+  pos 0 0
+  tiles spawn=@:hero,o:coin,g:gem,k:key,D:door,E:exit
+    ############
+    #@...o...k.#
+    #.########.#
+    ...g.......#
+    ##########D#
+    #E.........#
+    ############
+
+entity score
+  pos 1 7
+  label Coins:_% gold
+  tally coin
+
+expect event win by 1800
