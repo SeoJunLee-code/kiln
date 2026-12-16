@@ -1,0 +1,14 @@
+{
+  "max": 5,
+  "workers": [
+    { "title": "Verify #153 B3 kernel (worker)", "kind": "verify", "lane": "verify", "state": "active", "id": "session_013tULnQJAXhsWLmSZsbCbWy" },
+    { "title": "Lane 1: fix S2 losses (start scene, 3D driving)", "kind": "core", "lane": "1", "state": "active", "id": "session_013tULnPuwZDucMcF2A17RDu" },
+    { "title": "Lane 2: cut verification time (S1 judge 3,581s)", "kind": "core", "lane": "2", "state": "active", "id": "session_013tULnPtuJatibtAc7Qj76F" },
+    { "title": "Lane 5: Standard 3D features (rows in part to full)", "kind": "core", "lane": "5a", "state": "active", "id": "session_013tULnT2NMWTmGUcSVMRTZq" },
+    { "title": "Promo: devlog channel research + TTS video pilot", "kind": "research", "lane": "promo", "state": "active", "id": "session_013tULnSvQgGxURGPWnEzjDz" },
+    { "title": "Lane 3: Time Machine + policy playtest prototype", "kind": "core", "lane": "3", "state": "paused", "id": "session_013tULnSiR6Mr8y3cnZndAqB" },
+    { "title": "Lane 4: Lite gate (2D rows full, 3 Godot demos)", "kind": "feature", "lane": "4", "state": "paused", "id": "session_013tULnPdXLWukQnibQzd6Ax" },
+    { "title": "Lane 5b: Standard simulation (nav, 2D rigid, net, parallel)", "kind": "core", "lane": "5b", "state": "paused", "id": "session_013tULnSEjxVxiuo3CAv6XQm" },
+    { "title": "Lane 6: Standard proof (glTF refs, 3P demo, editor)", "kind": "feature", "lane": "6", "state": "paused", "id": "session_013tULnTDLu4WkvB57YRSUQH" }
+  ]
+}

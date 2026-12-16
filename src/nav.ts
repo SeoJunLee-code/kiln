@@ -7,7 +7,7 @@
 // the same way. Loaded when a game uses `nav`; others do not carry it.
 import { ONE } from './fx.ts';
 import { ask, blockers, boxOf, buildIndex, find, nav } from './sim.ts';
-import type { SolidIndex } from './sim.ts';
+import type { Hits, SolidIndex } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
 /** Cells looked at per plan, at most: past that the mover heads for the closest one it found. */
@@ -31,6 +31,8 @@ interface Ground {
 
 const SIZE = ['w', 'h', 'd'], AXIS = ['x', 'y', 'z'];
 const LO = [0, 0, 0], HI = [0, 0, 0];
+// What `blockers` found, kept from call to call: a plan asks it of many cells, and makes nothing new.
+const HITS: Hits = { list: [], tiles: [] };
 
 /** Is anything solid in the way of the mover's box when its centre goes straight from one point to the other? */
 function blocked(g: Ground, au: number, av: number, bu: number, bv: number): boolean {
@@ -38,7 +40,7 @@ function blocked(g: Ground, au: number, av: number, bu: number, bv: number): boo
   LO[g.u] = Math.min(au, bu) - hu; HI[g.u] = Math.max(au, bu) - hu + g.size[g.u];
   LO[g.v] = Math.min(av, bv) - hv; HI[g.v] = Math.max(av, bv) - hv + g.size[g.v];
   LO[g.t] = g.third; HI[g.t] = g.third + g.size[g.t];
-  return blockers(g.w, g.id, g.index, g.maps, LO, HI).length > 0;
+  return blockers(g.w, g.id, g.index, g.maps, LO, HI, HITS).length > 0;
 }
 
 /** Could the mover stand with its centre there? Clear of what is solid, and, where it would fall, with ground within a cell under it. */
@@ -46,7 +48,7 @@ function free(g: Ground, cu: number, cv: number): boolean {
   if (blocked(g, cu, cv, cu, cv)) return false;
   if (!g.fall) return true;
   LO[g.t] = g.fall > 0 ? g.third + g.size[g.t] : g.third - g.cell; HI[g.t] = LO[g.t] + g.cell;
-  return blockers(g.w, g.id, g.index, g.maps, LO, HI).length > 0;
+  return blockers(g.w, g.id, g.index, g.maps, LO, HI, HITS).length > 0;
 }
 
 // A cell as one 32-bit number. Two cells share one only when 65536 cells apart along u, or as far along v as
@@ -218,13 +220,19 @@ function dive(open: (cu: number, cv: number) => boolean, cu: number, cv: number)
  * the closest cell to it that can be reached; null when no step gets any closer.
  */
 export function firstStep(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number[] | null {
+  const way = firstWay(open, from, to);
+  return way >= 0 ? [from[0] + DU[way], from[1] + DV[way]] : null;
+}
+
+/** `firstStep` as the way the step goes (an index of DU, DV), or a number below 0 for none: nothing is made. */
+function firstWay(open: (cu: number, cv: number) => boolean, from: number[], to: number[]): number {
   tu = to[0]; tv = to[1];
   h0 = left(from[0], from[1]);
   let way = dive(open, from[0], from[1]);
   // Most searches end in their first level: that goes first by itself, and all of it only where that runs out.
   if (way === -2) way = seek(open, from, true);
   if (way === -2) way = seek(open, from, false);
-  return way >= 0 ? [from[0] + DU[way], from[1] + DV[way]] : null;
+  return way;
 }
 
 /**
@@ -298,20 +306,58 @@ function apart(pa: Comp, ba: Comp | undefined, pb: Comp, bb: Comp | undefined, t
  * order `match` gives, each with its pos, box and centre along each axis. Nothing moves while movers steer,
  * so every mover that heads for the same one asks the world once a tick (`aims`, emptied each tick).
  */
-interface Aim { ids: number[]; pos: Comp[]; box: (Comp | undefined)[]; mid: number[] }
+// (An Aim is kept from tick to tick and filled again on the first ask of a tick, `round`: a tick makes nothing new.
+// `tag` is the name of a #tag without its #. The ids are found as `w.match` finds them, in its order.)
+interface Aim { round: number; tag: string | undefined; ids: number[]; pos: Comp[]; box: (Comp | undefined)[]; mid: Float64Array }
 const aims = new Map<string, Aim>();
+let round = 0;
 function aimOf(w: World, ref: string): Aim {
   let aim = aims.get(ref);
-  if (aim) return aim;
-  aims.set(ref, (aim = { ids: [], pos: [], box: [], mid: [] }));
-  for (const t of w.match(ref)) {
-    const p = w.get(t, 'pos'), b = w.get(t, 'box');
-    if (!p) continue;
-    aim.ids.push(t); aim.pos.push(p); aim.box.push(b);
-    aim.mid.push(middle(p, b, 0), middle(p, b, 1), middle(p, b, 2));
+  if (aim && aim.round === round) return aim;
+  if (!aim) {
+    // (Refs a game names are few; a world that keeps making new ones lets go of the old.)
+    if (aims.size >= 256) aims.clear();
+    aims.set(ref, (aim = { round, tag: ref.startsWith('#') ? ref.slice(1) : undefined, ids: [], pos: [], box: [], mid: new Float64Array(12) }));
   }
+  aim.round = round;
+  let n = 0;
+  if (aim.tag === undefined) {
+    const t = w.ids.get(ref);
+    if (t !== undefined) n = add(w, aim, t, n);
+  } else {
+    const tags = w.comps.get('tag'), names = tags?.cols[tags.schema.at.get('name')!];
+    if (tags && names) for (let r = 0; r < tags.n; r++) if (names[r] === aim.tag && tags.ids[r] >= 0) n = add(w, aim, tags.ids[r], n);
+  }
+  // (Written in place and cut to length by popping: setting a shorter length can let the array's memory go, to be made again.)
+  cut(aim.ids, n); cut(aim.pos, n); cut(aim.box, n);
+  if (aim.tag === undefined) return aim;
+  // In ascending ids, as `match` gives them: rows are mostly in that order already.
+  let sorted = true;
+  for (let k = 1; sorted && k < aim.ids.length; k++) sorted = aim.ids[k - 1] < aim.ids[k];
+  if (!sorted) sortAim(aim);
   return aim;
 }
+function sortAim(aim: Aim): void {
+  {
+    const order = aim.ids.map((_, k) => k).sort((a, b) => aim!.ids[a] - aim!.ids[b]);
+    const ids = order.map((k) => aim!.ids[k]), pos = order.map((k) => aim!.pos[k]), box = order.map((k) => aim!.box[k]), mid = new Float64Array(aim.mid.length);
+    order.forEach((k, j) => mid.set(aim!.mid.subarray(3 * k, 3 * k + 3), 3 * j));
+    aim.ids = ids; aim.pos = pos; aim.box = box; aim.mid = mid;
+  }
+}
+/** Puts `t` at place `n` of the aim if it has a pos: the number of places filled after. */
+function add(w: World, aim: Aim, t: number, n: number): number {
+  const p = w.get(t, 'pos'), b = w.get(t, 'box');
+  if (!p) return n;
+  aim.ids[n] = t; aim.pos[n] = p; aim.box[n] = b;
+  if (aim.mid.length < 3 * n + 3) { const more = new Float64Array(2 * aim.mid.length); more.set(aim.mid); aim.mid = more; }
+  // (Each axis by its own name: a field read by a name that varies is slower and boxes the number it gives.)
+  aim.mid[3 * n] = (p.x as number) + (((b?.w as number | undefined) ?? 0) >> 1);
+  aim.mid[3 * n + 1] = (p.y as number) + (((b?.h as number | undefined) ?? 0) >> 1);
+  aim.mid[3 * n + 2] = (p.z as number) + (((b?.d as number | undefined) ?? 0) >> 1);
+  return n + 1;
+}
+function cut(list: unknown[], n: number): void { while (list.length > n) list.pop(); }
 
 /** Of `aim`, the place of the nearest to (cu, cv) along u and v, `id` itself aside, or -1; ties go to the lowest id. */
 function target(aim: Aim, id: number, cu: number, cv: number, u: number, v: number): number {
@@ -351,25 +397,34 @@ class Known {
 // box of it and every map is as it was (nothing a step does moves it, but a script, a command or a load
 // can), and with it what was found open on it, for each kind of mover (`kinds`, by the SIG it is asked by).
 // A wary mover's ground holds what moves too, so what it finds is its own, and kept only while it searches.
-interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Map<string, Known> }
+interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Kind[] }
+/** What was found open for one kind of mover: SIG[1] to SIG[7] when it was asked. */
+interface Kind { sig: unknown[]; known: Known }
 let STILL: Still | undefined;
 const SIG: unknown[] = [], TILE_KEYS = ['rows', 'size', 'solid', 'plane', 'depth'], BOX_THEN: number[] = [0, 0, 0, 0, 0, 0, 0];
 let KNOWN = new Known();
 
-/** What tiles maps there are, and all of each that `blockers` reads, as one list. */
-function tilesOf(w: World, maps: number[]): unknown[] {
-  const out: unknown[] = [];
-  for (const m of maps) {
-    const t = w.get(m, 'tiles')!, mp = w.get(m, 'pos')!;
-    out.push(m, mp.x, mp.y, mp.z);
-    for (const k of TILE_KEYS) out.push(t[k]);
+/** What tiles maps there are, and all of each that `blockers` reads, as one list (`out`, emptied first). */
+function tilesOf(w: World, maps: number[], out: unknown[]): unknown[] {
+  let n = 0;
+  for (let i = 0; i < maps.length; i++) {
+    const m = maps[i], t = w.get(m, 'tiles')!, mp = w.get(m, 'pos')!;
+    out[n++] = m; out[n++] = mp.x; out[n++] = mp.y; out[n++] = mp.z;
+    for (let k = 0; k < TILE_KEYS.length; k++) out[n++] = t[TILE_KEYS[k]];
   }
+  cut(out, n);
   return out;
 }
 
 /** The still ground as it stands: last tick's, with what was found on it, if nothing of it has changed. */
+// (The lists a tick reads it into, kept: `still` makes nothing new while the ground stays, and copies them when it does not.)
+const SOLIDS = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), STANDING: number[] = [], TILES: unknown[] = [];
 function still(w: World): Still {
-  const solids = w.query('solid', 'pos', 'box').filter((s) => !w.has(s, 'vel')), maps = w.query('tiles', 'pos'), tiles = tilesOf(w, maps);
+  const found = find(w, SOLIDS), solids = STANDING;
+  let n = 0;
+  for (let i = 0; i < found.length; i++) if (!w.has(found[i], 'vel')) solids[n++] = found[i];
+  cut(solids, n);
+  const maps = find(w, MAPS), tiles = tilesOf(w, maps, TILES);
   const old = STILL;
   let same = !!old && old.w === w && old.index.ids.length === solids.length && old.tiles.length === tiles.length;
   for (let i = 0; same && i < tiles.length; i++) same = old!.tiles[i] === tiles[i];
@@ -380,20 +435,33 @@ function still(w: World): Still {
   if (same) {
     const index = old!.index;
     if (index.query > 1e9) { index.query = 0; index.seen.fill(0); }
-    old!.maps = maps;
+    let kept = old!.maps.length === maps.length;
+    for (let i = 0; kept && i < maps.length; i++) kept = old!.maps[i] === maps[i];
+    if (!kept) old!.maps = maps.slice();
     return old!;
   }
-  return (STILL = { w, index: buildIndex(w, solids), maps, tiles, kinds: new Map() });
+  return (STILL = { w, index: buildIndex(w, solids), maps: maps.slice(), tiles: tiles.slice(), kinds: [] });
 }
 
 /** Stops a walker: no speed along the floor, and not on its way to a cell. */
 function stop(n: Comp, vel: Comp, v: number): void { vel.x = 0; vel[AXIS[v]] = 0; n.on = 0; }
 
+// What one plan needs, kept from plan to plan: the walker's ground (G), its cell and its target's, the middle
+// of its cell, and whether a cell is open, from what was found on this ground (KNOWN) or found now (`free`).
+const G: Ground = { w: undefined as unknown as World, id: 0, index: undefined as unknown as SolidIndex, maps: [], cell: 0, u: 0, v: 0, t: 0, size: [0, 0, 0], third: 0, fall: 0 };
+const FROM = [0, 0], TO = [0, 0], HOME = [0, 0];
+function open(a: number, c: number): boolean {
+  const page = KNOWN.page(a, c), at = ((a & 31) << 5) | (c & 31);
+  let is = page[at];
+  if (!is) page[at] = is = free(G, centreOf(a, G.cell), centreOf(c, G.cell)) ? 1 : 2;
+  return is === 1;
+}
+
 function steer(w: World): void {
   let ground: Still | undefined, wary: { index: SolidIndex; maps: number[] } | undefined;
   // (A new tick: the ground is looked at again before anything found on it is used, and so is what each walker heads for.)
   SIG[0] = undefined;
-  aims.clear();
+  round = (round + 1) | 0;
   const ids = find(w, WALKERS), of = WALKERS.cols;
   for (let k = 0; k < ids.length; k++) {
     const id = ids[k], n = of[0][k]!, p = of[1][k]!, vel = of[2][k]!, b = of[3][k];
@@ -422,46 +490,45 @@ function steer(w: World): void {
     if (!n.on) {
       ground ??= still(w);
       if (n.wary) wary ??= { index: buildIndex(w, [...w.query('solid', 'pos', 'box'), ...w.query('rigid', 'pos', 'box')]), maps: ground.maps };
-      const cell = n.cell as number, third = 3 - v, pull = [w.gx, w.gy, w.gz][third];
-      const g: Ground = {
-        w, id, ...(n.wary ? wary! : ground), cell, u, v, t: third, size: [b.w as number, b.h as number, b.d as number], third: p[AXIS[third]] as number,
-        fall: pull && w.has(id, 'body') ? Math.sign(pull) : 0,
-      };
-      const from = [cellOf(cu, cell), cellOf(cv, cell)], to = [cellOf(gu, cell), cellOf(gv, cell)];
+      const cell = n.cell as number, third = 3 - v, pull = third === 0 ? w.gx : third === 1 ? w.gy : w.gz;
+      // (One Ground for every walker, filled for this one: a plan makes nothing new.)
+      const g = G, on = n.wary ? wary! : ground;
+      g.w = w; g.id = id; g.index = on.index; g.maps = on.maps; g.cell = cell; g.u = u; g.v = v; g.t = third;
+      g.size[0] = b.w as number; g.size[1] = b.h as number; g.size[2] = b.d as number; g.third = p[AXIS[third]] as number;
+      g.fall = pull && w.has(id, 'body') ? Math.sign(pull) : 0;
+      const from = FROM, to = TO;
+      from[0] = cellOf(cu, cell); from[1] = cellOf(cv, cell); to[0] = cellOf(gu, cell); to[1] = cellOf(gv, cell);
       if (from[0] === to[0] && from[1] === to[1]) {
         // The last stretch: straight to the target. Not remembered, since the target may move.
         wu = gu; wv = gv;
       } else {
         // Whether a cell is open is the same for every mover of this size, at this height, on this ground:
         // what one found is kept for the next (that is every mover but a wary one, whose ground holds itself).
-        const on = n.wary ? wary! : ground, sig = SIG;
+        const sig = SIG;
         if (sig[0] !== on || sig[1] !== g.size[0] || sig[2] !== g.size[1] || sig[3] !== g.size[2] || sig[4] !== g.third || sig[5] !== g.fall || sig[6] !== cell || sig[7] !== v || sig[8] !== (n.wary ? id : -1)) {
           sig[0] = on; sig[1] = g.size[0]; sig[2] = g.size[1]; sig[3] = g.size[2]; sig[4] = g.third; sig[5] = g.fall; sig[6] = cell; sig[7] = v; sig[8] = n.wary ? id : -1;
           if (n.wary) KNOWN = new Known();
           else {
-            const kind = sig.slice(1, 8).join(' ');
-            let known = ground.kinds.get(kind);
+            let kind: Kind | undefined;
+            for (let k = 0; !kind && k < ground.kinds.length; k++) {
+              const ks = ground.kinds[k].sig;
+              if (ks[0] === sig[1] && ks[1] === sig[2] && ks[2] === sig[3] && ks[3] === sig[4] && ks[4] === sig[5] && ks[5] === sig[6] && ks[6] === sig[7]) kind = ground.kinds[k];
+            }
             // (A ground that stays for long lets go of what it holds past a million cells of a kind, or 64 kinds:
             // movers at ever new heights, say.)
-            if (!known || known.pages.size > 1024) {
-              if (ground.kinds.size >= 64) ground.kinds.clear();
-              ground.kinds.set(kind, (known = new Known()));
-            }
-            KNOWN = known;
+            if (!kind) {
+              if (ground.kinds.length >= 64) ground.kinds.length = 0;
+              ground.kinds.push((kind = { sig: sig.slice(1, 8), known: new Known() }));
+            } else if (kind.known.pages.size > 1024) kind.known = new Known();
+            KNOWN = kind.known;
           }
         }
-        const known = KNOWN;
-        const open = (a: number, c: number): boolean => {
-          const page = known.page(a, c), at = ((a & 31) << 5) | (c & 31);
-          let is = page[at];
-          if (!is) page[at] = is = free(g, centreOf(a, cell), centreOf(c, cell)) ? 1 : 2;
-          return is === 1;
-        };
-        const next = firstStep(open, from, to);
-        if (!next) { stop(n, vel, v); continue; }
-        wu = centreOf(next[0], cell); wv = centreOf(next[1], cell);
+        const way = firstWay(open, from, to);
+        if (way < 0) { stop(n, vel, v); continue; }
+        wu = centreOf(from[0] + DU[way], cell); wv = centreOf(from[1] + DV[way], cell);
         // Off the middle of its own cell, the straight way to the next could clip a corner.
-        const home = [centreOf(from[0], cell), centreOf(from[1], cell)];
+        const home = HOME;
+        home[0] = centreOf(from[0], cell); home[1] = centreOf(from[1], cell);
         // It goes back to the middle first, unless that is in the way as well (something that moves
         // has come to fill part of its own cell): then along one axis, where that way is clear.
         if ((cu !== home[0] || cv !== home[1]) && blocked(g, cu, cv, wu, wv)) {

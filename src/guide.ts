@@ -138,10 +138,12 @@ world, never in variables: synctest finds what is not (it goes back and runs aga
 state from a cheating peer; solve only presses for player 1.`,
   },
   view: {
-    about: 'turning, animation, cameras, labels',
+    about: 'turning, parents, animation, cameras, labels',
     text: `None of these change collision, triggers or solve: they see the unturned box
 (but for rot with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
+parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
+tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
 Animation (2D): draw the frames in one image, side by side, all the same size and looking
 right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.

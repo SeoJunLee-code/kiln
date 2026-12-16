@@ -15,7 +15,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['avenue3d', 'boulders3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['avenue3d', 'boulders3d', 'crane3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -221,8 +221,9 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2D 86,160 (gzip 32,520), 3D 131,765 (gzip 50,468), 2D with particles 89,227. The store is every build's core,
 // not a part: the 2D budget and both transfer budgets are raised by what it costs, with the room they had.
 // 2026-12-16 (`car` and `race`): their fields, the step's calls into the part and the label's hook in every build, and in 3D the
-// eye that turns the keys only for ctrl and drive: 3D 135,795, 2D with particles 93,166. +1,100 and +1,200.
-const BUDGET = { lite2d: 93_500, lite3d: 136_000, standard: 4_640_000 };
+// eye that turns the keys only for ctrl and drive: 3D 135,795, 2D with particles 93,166; with `parent` (#171) beside it,
+// 3D 136,093. +1,600 and +1,200.
+const BUDGET = { lite2d: 93_500, lite3d: 136_500, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
@@ -328,13 +329,13 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // The player asks for its parts by the names a static host will have. inspect.js is the panel
   // of `play`: the player's code for it (and for the changes made from it) is marked /*play*/
   // and left out of a build, so a built game neither names nor carries it.
-  // nav.js, rules.js and netplay.js are asked for only by games that use them.
-  assert.ok(!flat.written.includes('engine/src/rules.js') && !flat.written.includes('engine/src/round.js'));
+  // nav.js, kin.js, rules.js and netplay.js are asked for only by games that use them.
+  assert.ok(!flat.written.includes('engine/src/rules.js') && !flat.written.includes('engine/src/round.js') && !flat.written.includes('engine/src/kin.js'));
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
   assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
   // The player without that code still parses.
@@ -423,7 +424,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'post', 'rapier', 'round', 'rules', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
