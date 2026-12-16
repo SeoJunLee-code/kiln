@@ -72,16 +72,35 @@ test('browser: WebGPU is the 3D renderer when the browser has it, and draws what
 
 // Checks take their pictures from a texture. This one covers what a player sees instead:
 // the WebGPU canvas itself has to show that same frame.
-const noCanvas = process.platform === 'linux' && 'presenting a WebGPU canvas loses the device under software rendering on Linux';
-test('browser: the WebGPU canvas shows the frame that checks read', { skip: skip || noCanvas }, async () => {
+// Under Chrome's software adapter (SwiftShader) presenting to a WebGPU canvas loses the device: on
+// ubuntu-latest from the start, and on GitHub's Windows image since Chrome 159 (20261213.340) gave it
+// that adapter; Chrome 158 there gave none, so this test fell back to WebGL2 (spikes/RESULTS.md;
+// `node spikes/webgpu/probe.ts canvas` shows it without the engine). There is no canvas to check then.
+// Only that is let off: a software adapter, and the page saying the device was lost.
+const presentLost = async (page: { errors(): string[] }, adapter: { fallback?: boolean; architecture?: string; browser?: string } | null, error: unknown): Promise<string | false> => {
+  if (!adapter?.fallback) return false;
+  for (let i = 0; i < 20 && !page.errors().some((e) => e.includes('webgpu: device lost')); i++) await new Promise((ok) => setTimeout(ok, 50));
+  const lost = page.errors().some((e) => e.includes('webgpu: device lost')) || /Instance reference no longer exists/.test(String(error));
+  return lost && `presenting a WebGPU canvas lost the device on the software adapter (${adapter.architecture}, ${adapter.browser})`;
+};
+test('browser: the WebGPU canvas shows the frame that checks read', { skip }, async (t) => {
   const player = await openPlayer(ex('arena3d.kiln'), { inputFile: ex('arena3d.input'), browser, onscreen: true, query: 'renderer=webgpu' });
   try {
-    const shots = await player.page.eval<{ renderer: string; canvas: string; read: string }>(`(async () => {
-      const first = await kiln.shot();
-      kiln.runTo(120);
-      const canvas = document.getElementById('view3d').toDataURL('image/png');
-      return { renderer: first.renderer, canvas, read: (await kiln.shot()).png };
-    })()`);
+    const adapter = await player.page.eval<{ fallback?: boolean; architecture?: string; browser?: string } | null>(`navigator.gpu?.requestAdapter().then((a) => a && {
+      fallback: a.info.isFallbackAdapter, architecture: a.info.architecture, browser: /(Chrome|Edg)\\/[\\d.]+/.exec(navigator.userAgent)?.[0] }) ?? null`);
+    let shots: { renderer: string; canvas: string; read: string };
+    try {
+      shots = await player.page.eval(`(async () => {
+        const first = await kiln.shot();
+        kiln.runTo(120);
+        const canvas = document.getElementById('view3d').toDataURL('image/png');
+        return { renderer: first.renderer, canvas, read: (await kiln.shot()).png };
+      })()`);
+    } catch (error) {
+      const why = await presentLost(player.page, adapter, error);
+      if (why) return t.skip(why);
+      throw error;
+    }
     if (shots.renderer !== 'webgpu') return; // no WebGPU here
     const png = (url: string) => decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
     const d = compare(png(shots.canvas), png(shots.read));
