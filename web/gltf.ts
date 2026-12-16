@@ -47,12 +47,15 @@ interface Piece {
   uv: Float64Array;
   joints: Float64Array;
   weights: Float64Array;
+  /** Morph targets: per target, what it adds to each vertex's position and normal (either may be empty). */
+  targets: { position: Float64Array; normal: Float64Array }[];
   /** Three vertex numbers per triangle, in the order they are drawn. */
   corners: number[];
 }
-export interface Channel { node: number; path: 'translation' | 'rotation' | 'scale'; times: Float64Array; values: Float64Array; blend: string }
+export interface Channel { node: number; path: 'translation' | 'rotation' | 'scale' | 'weights'; times: Float64Array; values: Float64Array; blend: string }
 export interface Clip { name: string; duration: number; channels: Channel[] }
-interface Node { parent: number; t: number[]; r: number[]; s: number[]; matrix?: number[]; name?: string }
+/** `w`: the weights of its mesh's morph targets. */
+interface Node { parent: number; t: number[]; r: number[]; s: number[]; w?: number[]; matrix?: number[]; name?: string }
 /** What it takes to pose a model that moves. */
 export interface Rig {
   nodes: Node[];
@@ -340,7 +343,7 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
   });
 
   const nodes: Node[] = (json.nodes ?? []).map((n: any): Node => ({
-    parent: -1, t: n.translation ?? [0, 0, 0], r: n.rotation ?? [0, 0, 0, 1], s: n.scale ?? [1, 1, 1], ...(n.matrix ? { matrix: n.matrix } : {}), name: n.name,
+    parent: -1, t: n.translation ?? [0, 0, 0], r: n.rotation ?? [0, 0, 0, 1], s: n.scale ?? [1, 1, 1], w: n.weights ?? json.meshes?.[n.mesh]?.weights, ...(n.matrix ? { matrix: n.matrix } : {}), name: n.name,
   }));
   const skins = (json.skins ?? []).map((k: any) => {
     const joints: number[] = k.joints ?? [];
@@ -386,7 +389,6 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
       const pos = accessor(prim.attributes.POSITION);
       const values = (name: string): Float64Array => (prim.attributes[name] === undefined ? new Float64Array(0) : accessor(prim.attributes[name]).data);
       const list = prim.indices === undefined ? Float64Array.from({ length: pos.count }, (_, i) => i) : accessor(prim.indices).data;
-      if (prim.targets?.length) warn('morph targets are ignored');
       // Khronos's BoxVertexColors: without this the colours were lost without a word.
       if (prim.attributes.COLOR_0 !== undefined) warn('vertex colors are ignored');
       if (prim.attributes.JOINTS_1 !== undefined) warn('only the first four joints of a vertex are used');
@@ -409,7 +411,8 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
       const material = prim.material ?? plain;
       const at = count.get(material) ?? 0;
       count.set(material, at + corners.length);
-      pieces.push({ node: index, skin, part: material, at, position: pos.data, normal: values('NORMAL'), uv: values('TEXCOORD_0'), joints, weights, corners });
+      const targets = (prim.targets ?? []).map((t: any) => ({ position: t.POSITION === undefined ? new Float64Array(0) : accessor(t.POSITION).data, normal: t.NORMAL === undefined ? new Float64Array(0) : accessor(t.NORMAL).data }));
+      pieces.push({ node: index, skin, part: material, at, position: pos.data, normal: values('NORMAL'), uv: values('TEXCOORD_0'), joints, weights, targets, corners });
     }
   }
   const used = [...count.keys()].sort((a, b) => a - b);
@@ -433,9 +436,8 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
     const channels: Channel[] = [];
     for (const c of a.channels ?? []) {
       const path = c.target?.path, sampler = a.samplers?.[c.sampler];
-      if (path === 'weights') { warn('morph target animation is ignored'); continue; }
-      if (!sampler || !nodes[c.target?.node] || !['translation', 'rotation', 'scale'].includes(path)) continue;
-      if (nodes[c.target.node].matrix) { warn('a node with a matrix cannot be animated'); continue; }
+      if (!sampler || !nodes[c.target?.node] || !['translation', 'rotation', 'scale', 'weights'].includes(path)) continue;
+      if (nodes[c.target.node].matrix && path !== 'weights') { warn('a node with a matrix cannot be animated'); continue; }
       channels.push({ node: c.target.node, path, times: accessor(sampler.input).data, values: accessor(sampler.output).data, blend: sampler.interpolation ?? 'LINEAR' });
     }
     return { name: a.name || String(i), duration: Math.max(0, ...channels.map((c) => c.times[c.times.length - 1] ?? 0)), channels };
@@ -453,15 +455,28 @@ function worldMatrices(nodes: Node[], order: number[], pose: Map<number, Partial
   const out: Mat[] = nodes.map(() => IDENTITY);
   for (const i of order) {
     const n = nodes[i], p = pose?.get(i);
-    const local = localMatrix(p ? { translation: p.t ?? n.t, rotation: p.r ?? n.r, scale: p.s ?? n.s } : { matrix: n.matrix, translation: n.t, rotation: n.r, scale: n.s });
+    // A node whose clip moves only its morph weights keeps its own transform, matrix or not.
+    const local = localMatrix(p && (p.t || p.r || p.s) ? { translation: p.t ?? n.t, rotation: p.r ?? n.r, scale: p.s ?? n.s } : { matrix: n.matrix, translation: n.t, rotation: n.r, scale: n.s });
     out[i] = n.parent < 0 ? local : mulMat(out[n.parent], local);
   }
   return out;
 }
 
 /** A piece's vertices and normals where the nodes, or its joints, put them. */
-function place(rig: Rig, piece: Piece, world: Mat[]): [Float64Array, Float64Array] {
+function place(rig: Rig, piece: Piece, world: Mat[], pose?: Map<number, Partial<Node>> | null): [Float64Array, Float64Array] {
   const n = piece.position.length / 3;
+  // Morph targets first, by their node's weights (a clip's, or else the file's), then the transforms.
+  const w = pose?.get(piece.node)?.w ?? rig.nodes[piece.node].w ?? [];
+  let from = piece.position, along = piece.normal;
+  if (piece.targets.some((_, k) => w[k])) {
+    from = from.slice();
+    along = along.slice();
+    piece.targets.forEach((t, k) => {
+      if (!w[k]) return;
+      for (let i = 0; i < t.position.length; i++) from[i] += w[k] * t.position[i];
+      if (along.length) for (let i = 0; i < t.normal.length; i++) along[i] += w[k] * t.normal[i];
+    });
+  }
   const position = new Float64Array(n * 3), normal = new Float64Array(piece.normal.length ? n * 3 : 0);
   const skin = piece.skin < 0 ? null : rig.skins[piece.skin];
   // A skinned mesh is put in place by its joints alone; its own node does not count.
@@ -480,10 +495,10 @@ function place(rig: Rig, piece: Piece, world: Mat[]): [Float64Array, Float64Arra
       m = total ? blended : IDENTITY;
       if (normal.length) turn = normalMatrix(m);
     }
-    const x = piece.position[v * 3], y = piece.position[v * 3 + 1], z = piece.position[v * 3 + 2];
+    const x = from[v * 3], y = from[v * 3 + 1], z = from[v * 3 + 2];
     for (let a = 0; a < 3; a++) position[v * 3 + a] = m[a] * x + m[4 + a] * y + m[8 + a] * z + m[12 + a];
     if (normal.length) {
-      const nx = piece.normal[v * 3], ny = piece.normal[v * 3 + 1], nz = piece.normal[v * 3 + 2], sign = turn.det < 0 ? -1 : 1;
+      const nx = along[v * 3], ny = along[v * 3 + 1], nz = along[v * 3 + 2], sign = turn.det < 0 ? -1 : 1;
       for (let a = 0; a < 3; a++) normal[v * 3 + a] = sign * (turn.n[a] * nx + turn.n[3 + a] * ny + turn.n[6 + a] * nz);
     }
   }
@@ -494,9 +509,9 @@ function place(rig: Rig, piece: Piece, world: Mat[]): [Float64Array, Float64Arra
  * Write the parts' vertices for one pose, fitted to the unit cube of the rest pose. glTF has
  * y up and the simulation has y down, so y is mirrored here.
  */
-function fill(rig: Rig, size: number[], world: Mat[], out: Float32Array[]): void {
+function fill(rig: Rig, size: number[], world: Mat[], out: Float32Array[], pose?: Map<number, Partial<Node>>): void {
   for (const piece of rig.pieces) {
-    const [p, n] = place(rig, piece, world), data = out[piece.part];
+    const [p, n] = place(rig, piece, world, pose), data = out[piece.part];
     for (let t = 0; t < piece.corners.length; t += 3) {
       let flat: number[] | null = null;
       if (!n.length) {
@@ -532,11 +547,13 @@ function slerp(a: number[], b: number[], t: number): number[] {
 
 /** A channel's value at a time in seconds: held before its first key and after its last. */
 function sample(c: Channel, time: number): number[] {
-  const width = c.path === 'rotation' ? 4 : 3, cubic = c.blend === 'CUBICSPLINE', step = cubic ? width * 3 : width;
+  const cubic = c.blend === 'CUBICSPLINE', turn = c.path === 'rotation';
+  // Weights: as many per key as the mesh has morph targets.
+  const width = turn ? 4 : c.path === 'weights' ? c.values.length / c.times.length / (cubic ? 3 : 1) : 3, step = cubic ? width * 3 : width;
   // A cubic key is three values: the tangent coming in, the value, the tangent going out.
   const key = (i: number, part = cubic ? 1 : 0): number[] => Array.from(c.values.subarray(i * step + part * width, i * step + part * width + width));
   const unit = (v: number[]): number[] => {
-    if (width !== 4) return v;
+    if (!turn) return v;
     const l = Math.hypot(...v) || 1;
     return v.map((x) => x / l);
   };
@@ -548,7 +565,7 @@ function sample(c: Channel, time: number): number[] {
   const gap = c.times[i + 1] - c.times[i], t = (time - c.times[i]) / gap;
   if (c.blend === 'STEP') return unit(key(i));
   const p0 = key(i), p1 = key(i + 1);
-  if (!cubic) return unit(width === 4 ? slerp(p0, p1, t) : p0.map((x, a) => x + (p1[a] - x) * t));
+  if (!cubic) return unit(turn ? slerp(p0, p1, t) : p0.map((x, a) => x + (p1[a] - x) * t));
   const m0 = key(i, 2), m1 = key(i + 1, 0), t2 = t * t, t3 = t2 * t;
   return unit(p0.map((x, a) => (2 * t3 - 3 * t2 + 1) * x + (t3 - 2 * t2 + t) * gap * m0[a] + (3 * t2 - 2 * t3) * p1[a] + (t3 - t2) * gap * m1[a]));
 }
@@ -565,7 +582,7 @@ function clipPose(model: Model, name: string, seconds: number, loop: boolean): M
   for (const c of clip.channels) {
     let p = pose.get(c.node);
     if (!p) pose.set(c.node, (p = {}));
-    p[c.path === 'translation' ? 't' : c.path === 'rotation' ? 'r' : 's'] = sample(c, time);
+    p[c.path === 'translation' ? 't' : c.path === 'rotation' ? 'r' : c.path === 'weights' ? 'w' : 's'] = sample(c, time);
   }
   return pose;
 }
@@ -578,7 +595,8 @@ function mixPoses(nodes: Node[], a: Map<number, Partial<Node>>, b: Map<number, P
   const out = new Map<number, Partial<Node>>(), lerp = (x: number[], y: number[]): number[] => x.map((v, i) => v + (y[i] - v) * w);
   for (const i of new Set([...a.keys(), ...b.keys()])) {
     const n = nodes[i], p = a.get(i) ?? {}, q = b.get(i) ?? {};
-    out.set(i, { t: lerp(p.t ?? n.t, q.t ?? n.t), r: slerp(p.r ?? n.r, q.r ?? n.r, w), s: lerp(p.s ?? n.s, q.s ?? n.s) });
+    const pw = p.w ?? n.w, qw = q.w ?? n.w;
+    out.set(i, { t: lerp(p.t ?? n.t, q.t ?? n.t), r: slerp(p.r ?? n.r, q.r ?? n.r, w), s: lerp(p.s ?? n.s, q.s ?? n.s), ...(pw && qw ? { w: lerp(pw, qw) } : {}) });
   }
   return out;
 }
@@ -636,6 +654,6 @@ export function poseModel(model: Model, name: string, seconds: number, loop: boo
     if (other) pose = mixPoses(model.rig.nodes, pose, other, Math.min(1, o![2]));
   }
   if (aim) pose = reach(model, pose, aim);
-  fill(model.rig, model.size, worldMatrices(model.rig.nodes, model.rig.order, pose), out);
+  fill(model.rig, model.size, worldMatrices(model.rig.nodes, model.rig.order, pose), out, pose);
   return true;
 }

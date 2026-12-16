@@ -13,7 +13,7 @@ out. The files are byte for byte as published. `tests/gltfsamples.test.ts` reads
 | `SimpleMaterial.gltf` | glTF-Embedded | 1,333 | metallic-roughness factors |
 | `SimpleTexture.gltf` | glTF-Embedded | 6,044 | an inline PNG, mirrored wrapping |
 | `SimpleSkin.gltf` | glTF-Embedded | 3,566 | a skin and its animation |
-| `SimpleMorph.gltf` | glTF-Embedded | 3,000 | morph targets (not supported: a warning) |
+| `SimpleMorph.gltf` | glTF-Embedded | 3,000 | morph targets and their animation |
 | `AnimatedTriangle.gltf` | glTF-Embedded | 2,182 | a turning node |
 | `MultipleScenes.gltf` | glTF-Embedded | 2,075 | two scenes; `scene` names the second |
 | `Cameras.gltf` | glTF-Embedded | 1,691 | cameras in the file (Kiln's `eye` decides the view) |
@@ -23,7 +23,7 @@ out. The files are byte for byte as published. `tests/gltfsamples.test.ts` reads
 | `TextureCoordinateTest.glb` | glTF-Binary | 14,232 | which way texture coordinates run |
 | `TextureEncodingTest.glb` | glTF-Binary | 21,612 | eight textures, two wrap modes |
 | `TextureLinearInterpolationTest.glb` | glTF-Binary | 13,468 | emissive textures, a masked material |
-| `AnimatedMorphCube.glb` | glTF-Binary | 6,752 | morph animation (not supported: a warning) |
+| `AnimatedMorphCube.glb` | glTF-Binary | 6,752 | morph animation |
 | `Unicode❤♻Test.glb` | glTF-Binary | 5,488 | a file name that is not ASCII |
 
 ## Reference pictures (2026-12-16)
@@ -43,8 +43,7 @@ by design; geometry, colours, texture orientation and material were judged.
 | BoxVertexColors | **differs**: vertex colours are not drawn (a grey box; K315 says so) |
 | MeshPrimitiveModes | **differs**: points, lines, line loops and line strips are not drawn (K315 says so) |
 | SimpleMaterial | **differs**: the half-metal gold reads as dull khaki. `look MODEL` has no environment light, so a metal shows only the sun |
-| SimpleMorph, AnimatedMorphCube | match at the tick drawn, but morph targets are ignored (K315), so the shape never changes as it should |
-| the other 13 | match: shape, colours, which corner and label is where, text not mirrored |
+| the other 15 | match: shape, colours, which corner and label is where, text not mirrored. SimpleMorph and AnimatedMorphCube were judged while their morph targets were still dropped (their first frames have the targets at weight 0); the targets now move the vertices, and the new pictures (a quarter second in) were checked against the file's weights and keys, not against a screenshot (`tests/gltfsamples.test.ts` checks SimpleMorph's moving corner at 0, ½, 1 and 2 s) |
 
-So 13 of 18 are right within tolerance of a reference; the five above wait for vertex colours,
-points and lines, morph targets and environment light in `look MODEL`.
+So 15 of 18 are right within tolerance of a reference; the three above wait for vertex colours,
+points and lines, and environment light in `look MODEL`.
