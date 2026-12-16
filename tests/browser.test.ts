@@ -1065,6 +1065,65 @@ entity ramp
   } finally { site.close(); }
 });
 
+test('browser: a built game with a capsule and a turned polygon carries the part shapes, draws them so and plays as headless does', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  // An upright capsule walks into a ramp turned half round (a roof over x 6 to 10); a capsule lies turned 90 (upright) at x 2.
+  const text = `world gravity=0,30
+entity eye
+  pos 6 4
+  camera 12 8
+entity hero
+  pos 1 4
+  box 1 2
+  round
+  vel 3 0
+  body step=0.25
+  sprite color=#00ff00
+entity floor
+  pos 0 6
+  box 12 1
+  solid
+  sprite color=#0000ff
+entity roof
+  pos 6 0
+  box 4 2
+  poly 0,2,4,0,4,2
+  rot 180
+  solid
+  sprite color=#ff0000
+entity post
+  pos 2 1
+  box 3 1
+  round
+  rot 90
+  sprite color=#ffff00
+`;
+  writeFileSync(join(dir, 'pill.kiln'), text);
+  const b = build(join(dir, 'pill.kiln'), out);
+  assert.deepEqual(b.parts, ['round', 'shapes']);
+  const site = await host(out);
+  try {
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });
+    const got = await page.eval<{ seen: Record<string, string>; hash: string }>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      kiln.runTo(0);
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, dpr = devicePixelRatio || 1, g = view.getContext('2d');
+      const s = Math.min(cw / 12, ch / 8), ox = (cw - 12 * s) / 2, oy = (ch - 8 * s) / 2;
+      const color = (x, y) => [...g.getImageData(Math.round((ox + x * s) * dpr), Math.round((oy + y * s) * dpr), 1, 1).data].slice(0, 3).join();
+      // The hero's box from (1, 4) to (2, 6): its corner is outside the capsule, its middle and the side between its ends inside.
+      // The roof turned half round fills (6, 0), (10, 0), (6, 2): (6.5, 0.2) is in it and (9.5, 1.5) not; unturned, the other way about.
+      // The post 3 by 1 turned 90 about (3.5, 1.5) stands from y 0 to 3 at x 3 to 4: (3.5, 0.2) is in it, (2.2, 1.5) in its box only.
+      const seen = { corner: color(1.03, 4.03), middle: color(1.5, 5), side: color(1.05, 5), top: color(6.5, 0.2), under: color(9.5, 1.5), post: color(3.5, 0.2), beside: color(2.2, 1.5) };
+      return { seen, hash: kiln.runTo(90) };
+    })()`);
+    assert.deepEqual(got.seen, { corner: '20,22,26', middle: '0,255,0', side: '0,255,0', top: '255,0,0', under: '20,22,26', post: '255,255,0', beside: '20,22,26' });
+    assert.equal(got.hash, run(text, { ticks: 90 }).hash);
+    assert.deepEqual(page.errors(), []);
+  } finally { site.close(); }
+});
+
 test('browser: two pages play one game through the relay of play, and stay in step', { skip }, async () => {
   const { serve } = await import('../src/serve.ts');
   const { mkdtempSync, writeFileSync } = await import('node:fs');

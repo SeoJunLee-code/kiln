@@ -68,8 +68,8 @@ or reach a place at the far end.
 |---|---|---|
 | Sprites, tile maps, camera | gated | Sprites throughout; one `TileMapLayer` in `level/level.tscn` over `level/tileset.tres`; a `Camera2D` on the player (`player/player.tscn`) that follows it and is held inside the level by `limit_*` (set again in `level/level.gd`) |
 | Box collision, swept movement | gated | the player's `RectangleShape2D` (`player/player.tscn`), the square collision polygons of most tiles (`level/tileset.tres`), the platform's rectangle (`level/platforms/platform.tscn`); `move_and_slide` in `player/player.gd` and `enemy/enemy.gd` |
-| Character walks up stairs; slopes | gated in part | slope tiles with triangular collision polygons (`level/tileset.tres`); the slanted `CollisionPolygon2D` of `PlatformStatic` (`level/level.tscn`); `floor_constant_speed` (`player/player.tscn`) and `floor_stop_on_slope` (`player/player.gd`) |
-| Circle and polygon collision | gated in part | `CircleShape2D` on the bullet (`player/bullet.tscn`) and the coin (`level/coin.tscn`); `CapsuleShape2D` on the enemy (`enemy/enemy.tscn`); `CollisionPolygon2D` in `level/level.tscn`; polygon tiles in `level/tileset.tres` |
+| Character walks up stairs; slopes | gated | slope tiles with triangular collision polygons (`level/tileset.tres`); the slanted `CollisionPolygon2D` of `PlatformStatic` (`level/level.tscn`); `floor_constant_speed` (`player/player.tscn`) and `floor_stop_on_slope` (`player/player.gd`) |
+| Circle and polygon collision | gated | `CircleShape2D` on the bullet (`player/bullet.tscn`) and the coin (`level/coin.tscn`); `CapsuleShape2D` on the enemy (`enemy/enemy.tscn`); `CollisionPolygon2D` in `level/level.tscn`; polygon tiles in `level/tileset.tres` |
 | Rigid bodies, joints | none in 2D (Standard) | the bullet is a `RigidBody2D` with `gravity_scale = 0.1` and continuous collision (`player/bullet.tscn`, fired by `player/gun.gd`). No joints. A Lite rebuild can make it a mover that flies straight and despawns after its one second, so this row does not have to be Lite |
 | Sprite animation | gated in part (one row of frames) | `robot.webp` is an 8 x 8 sheet with named clips `idle`, `run`, `jumping`, `falling`, `crouch` and a `_weapon` version of each, picked in `player/player.gd`; `enemy.webp` 8 x 2 (`walk`, `idle`, `destroy`, `enemy/enemy.tscn`); `coin.webp` 8 x 2 (`level/coin.tscn`); an `AnimatedSprite2D` coin in `gui/coins_counter.tscn`. Clips also call `queue_free` at their end |
 | Per-tile color and image | gated | all tiles come from one atlas, `level/tiles.webp`, with flipped and transposed alternatives of each tile (`level/tileset.tres`) |
@@ -139,8 +139,8 @@ places come from the seeded `w.rand`, so a run is the same every time.
 | Row | Status | What in the demo uses it |
 |---|---|---|
 | Sprites, tile maps, camera | gated | sprites only (`player.tscn`, `mob.tscn`) over a `ColorRect` background (`main.tscn`). No tile map and no camera: the view is fixed |
-| Rotation | gated in part (drawn; met as turned where the thing says `poly turned`) | the player turns 180 degrees when it moves down (`player.gd`); each creep is turned to the way it flies (`main.gd` sets `mob.rotation`), and its capsule turns with it |
-| Circle and polygon collision | gated in part | `CapsuleShape2D` on the player (`player.tscn`, an `Area2D`) and on each creep (`mob.tscn`, laid on its side and turned with the creep). Kiln's fixed-point core has no capsule outline (only `rigid shape=capsule` in the Standard physics backend): a `round`, or a `poly` with `poly turned`, stands in for it |
+| Rotation | gated | the player turns 180 degrees when it moves down (`player.gd`); each creep is turned to the way it flies (`main.gd` sets `mob.rotation`), and its capsule turns with it |
+| Circle and polygon collision | gated | `CapsuleShape2D` on the player (`player.tscn`, an `Area2D`) and on each creep (`mob.tscn`, laid on its side and turned with the creep). Since 2026-12-16 Kiln's core has it: `round` on a box that is not square is a capsule, and a `rot` about z turns it for triggers and movers |
 | Rigid bodies, joints | none in 2D (Standard) | a creep is a `RigidBody2D` (`mob.tscn`), but with `gravity_scale = 0` and `collision_mask = 0` it never hits anything: it only flies at the speed `main.gd` gives it. A Lite mover with `vel` does the same, so the rebuild does not need this row |
 | Sprite animation | gated in part (one row of frames) | `AnimatedSprite2D` with named clips of two frames each, from separate PNGs: `right` and `up` for the player (`player.tscn`, picked and mirrored in `player.gd`); `fly`, `swim` and `walk` for a creep, one picked at random (`mob.gd`) |
 | Particles | gated in part (2D only, a drawing) | `GPUParticles2D` `Trail` on the player (`player.tscn`): ten copies of the player's own image that fade (a colour ramp) and shrink (a scale curve) |
@@ -157,7 +157,7 @@ places come from the seeded `w.rand`, so a run is the same every time.
 **What a Kiln rebuild needs that Kiln does not have today.** Making creeps while
 the game runs needs a script (`w.spawn`, `w.rand`): no component spawns on a timer
 at a random place. Particles drawn with an image, and with colour and size that
-change over a dot's life. A capsule outline (a `round` or a `poly` can stand in).
+change over a dot's life.
 Named clips, and a clip picked at random. Music that stops on an event without
 loading another scene. The rest has parts today: eight-way movement at one speed
 (`ctrl`), walls round the screen, a score each second (`timer` with `loop=1` and
@@ -239,9 +239,11 @@ bullet that flies almost straight and as a creep that touches nothing; a Lite mo
 does both, as the tables say.
 
 Rows the demos use and that are gated only in part, so the Lite gate is not closed
-by them yet: "Character walks up stairs; slopes", "Rotation", "Circle and polygon
-collision",
-"UI (text, buttons, layout)", "Gamepad" and "State carried between levels".
+by them yet: "UI (text, buttons, layout)" and "Gamepad".
+"Character walks up stairs; slopes", "Rotation" and "Circle and polygon collision" are gated
+in full since 2026-12-16: a capsule (`round` on a box that is not square), polygons and
+capsules turned by `rot`, and Godot's floor (one pace up and down a slope, standing still on one).
+The Platformer's slope tiles are `poly` solids in a rebuild: a tile has no outline of its own.
 "Sprite animation" is gated in full since 2026-12-16: sheets of rows, named clips picked by
 the state or by an action, held frames, actions on a frame and at a clip's end. "Particles"
 is gated in full since 2026-12-16: colour and size over a dot's life, images, added light,

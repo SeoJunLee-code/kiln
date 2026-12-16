@@ -371,12 +371,18 @@ test('3D view: the mesh of an outline is a prism through the box, faces outwards
   assert.deepEqual(corners(made(['poly 0,0,2,0,2,2']).obj).pts, ['0.000,0.000', '0.500,0.000', '0.500,1.000']);
   // Corners named the other way round give the same solid.
   assert.equal(corners(made(['poly 4,2,4,0,0,2']).obj).inwards, 0);
-  // A circle is as wide as the shorter side of its box, in the middle: here from 0.25 to 0.75 across.
+  // Round in a box that is not square is a capsule (2026-12-16): it fills the box, its ends half circles as wide as the
+  // shorter side; in a square box, a circle.
   const disc = corners(made(['round']).obj);
   assert.equal(disc.inwards, 0);
   const xs = disc.pts.map((p) => +p.split(',')[0]), ys = disc.pts.map((p) => +p.split(',')[1]);
-  assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [0.25, 0.75, 0, 1]);
+  assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [0, 1, 0, 1]);
   assert.equal(disc.pts.length, 32);
+  // Its rim is straight between the ends: every point is half the short side from the segment between the two middles.
+  for (const p of disc.pts) {
+    const [x, y] = p.split(',').map(Number), mx = Math.min(Math.max(x, 0.25), 0.75);
+    assert.ok(Math.abs(Math.hypot((x - mx) * 4, (y - 0.5) * 2) - 1) < 0.002, p);
+  }
   // Each outline and each box shape has a name of its own; a plain box, and a poly that is not one, have none.
   assert.notEqual(made(['round']).name, made(['round'], [2, 2, 2]).name);
   assert.notEqual(ramp.name, made(['poly 0,2,4,0,4,2'], [4, 4, 1]).name);

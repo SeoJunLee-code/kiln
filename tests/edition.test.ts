@@ -433,6 +433,21 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(quiet.engineBytes <= BUDGET.lite2d && quiet.engineGzip <= GZIP.lite2d + 1_300, `2D Lite with stay is ${quiet.engineBytes} bytes (gzip ${quiet.engineGzip})`);
   assert.ok(kept.engineBytes - built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln').engineBytes < 3_400, 'the part stay');
 
+  // Capsules (`round` on a box that is not square) and polygons by their corners that a `rot` turns are the part `shapes`
+  // (2026-12-16): what in src/round.ts and the player (marked) cuts an outline into circles, boxes and convex pieces. A game
+  // with circles, boxes, `poly turned` and unturned polygons carries round.js without it. 2026-12-16: the part is 6,394
+  // bytes (gzip 2,201): 126,867 with it against 120,473 for a game with a ball; the 2D build without outlines is 90,719.
+  assert.deepEqual(['box 2 2\n  round', 'box 2 1\n  round', 'box 2 1\n  poly 0,0,2,0,0,1\n  rot 30', 'box 2 1\n  poly turned\n  rot 30', 'box 2 1\n  poly 0,0,2,0,0,1\nentity b\n  rot 30']
+    .map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), [['round'], ['round', 'shapes'], ['round', 'shapes'], ['round'], ['round']]);
+  const ball = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  vel 1 0\nentity b\n  pos 3 0\n  box 1 1\n  round\n' }), 'a.kiln');
+  const pill = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  vel 1 0\nentity b\n  pos 3 0\n  box 2 1\n  round\n' }), 'a.kiln');
+  const js = (b: typeof ball, f: string): string => readFileSync(join(b.out, `engine/${f}`), 'utf8');
+  assert.deepEqual([ball.parts, pill.parts], [['round'], ['round', 'shapes']]);
+  assert.deepEqual([/partStop|roundRect|shapes\*/.test(js(ball, 'src/round.js') + js(ball, 'web/player.js')), /partStop/.test(js(pill, 'src/round.js')), /roundRect/.test(js(pill, 'web/player.js'))], [false, true, true]);
+  assert.ok(!/roundRect/.test(player), 'a game without outlines does not carry it either');
+  for (const b of [ball, pill]) for (const f of ['src/round.js', 'web/player.js']) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: js(b, f), stdio: ['pipe', 'pipe', 'pipe'] });
+  assert.ok(pill.engineBytes - ball.engineBytes < 6_600, `the part shapes is ${pill.engineBytes - ball.engineBytes} bytes`);
+
   // Samples and music are a part too: a scene with `sound` brings it, and its files go along.
   const loud = built(game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']), 'level1.kiln');
   assert.deepEqual([loud.parts, loud.web], [['audio'], ['audio.js', 'player.js']]);

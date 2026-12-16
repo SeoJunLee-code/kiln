@@ -585,7 +585,7 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
       const i = kept ? live[k] : k;
       const pr = rows[0][i], br = rows[1][i], r = index.box[i];
       t[0] = PX[pr]; t[1] = PY[pr]; t[2] = PZ[pr]; t[3] = BW[br]; t[4] = BH[br]; t[5] = BD[br];
-      if (rows[2][i] >= 0) round.grow?.(w, ids[i], t, loose);
+      if (shaped) round.grow?.(w, ids[i], t, loose);
       if (r[0] === t[0] && r[1] === t[1] && r[2] === t[2] && r[3] === t[3] && r[4] === t[4] && r[5] === t[5]) continue;
       /*play*/probe.n.moved++;/*/play*/
       // One in `big` stays there. Another leaves the cells it was in for those it has come to.
@@ -1234,9 +1234,9 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
     const size = SIZE;
     size[0] = BW[br]; size[1] = BH[br]; size[2] = BD[br];
-    // One that stands turned (`poly turned`) goes as the box that holds it so: that is what is swept,
+    // One that stands turned (`poly turned`, a turned capsule or polygon) goes as the box that holds it so: that is what is swept,
     // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
-    const held = rows[7][n] >= 0 ? boxOf(w, id, HELD, true) : undefined;
+    const held = shaped ? boxOf(w, id, HELD, true) : undefined;
     if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
     // The body's row, or -1; what it rides is read and written in its column (BR), whether it stood on ground in BG.
     const bo = rows[4][n], body = bo >= 0;

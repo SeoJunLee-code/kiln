@@ -12,9 +12,9 @@ import { FIND_GUIDE } from './parts/findguide.ts';
 export const TOPICS: Record<string, { about: string; text: string }> = {
   find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
   shapes: {
-    about: 'slopes, circles, bouncing and rolling',
-    text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):
-  round                  the circle inside the box; give it a square box
+    about: 'slopes, circles, capsules, bouncing',
+    text: `An outline that is not the box, for blocking, triggers and reach in x and y:
+  round                  the circle inside the box; in a box that is not square a capsule
   poly 0,2,4,0,4,2       a polygon: corners x,y from pos, inside the box, no spaces
 entity ramp              a slope up to the right, 4 across and 2 high
   pos 4 6
@@ -23,23 +23,24 @@ entity ramp              a slope up to the right, 4 across and 2 high
   solid
 A poly is the outline of a solid, a trigger, a mover (vel), a crate (push) or a rigid
 body. It may bend inwards (an L, a U).
-A solid of any outline that moves pushes what is in its way and carries what stands on
-it (body ride names it). What it cannot push stops it (a pacer turns back).
-poly turned: a solid, trigger, mover or crate stands as rot or quat turns it. In 3D rot 20
-axis=x makes a ramp along z, axis=y a slanted wall. Spinning, it sweeps and carries movers.
+A moving solid of any outline pushes what is in its way, carries what stands on it.
+rot (about z) turns a capsule and a poly's corners. poly turned: a box stands as rot or
+quat turns it (else it is met unturned). In 3D rot 20 axis=x: a ramp along z. Spinning, it
+sweeps and carries movers.
 Walking a slope: body step=0.25 climbs slopes and ledges up to that high in a
 tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
 Without step a slope stops a body like a wall. Where gravity does not pull along it, a mover
 the keys walk (ctrl) goes on along a slanted wall; something round, round a corner too.
 bounce 0.7 gives a mover back 0.7 of its speed off whatever stops it; bounce alone, all of it.
 A box comes back along the axis it hit. Something round leaves at the true angle of the
-corner, circle or slope it met. Under gravity it stays down once it lands slower than two
-ticks of gravity. round + bounce 0 rolls: off corners and circles, and down a
+corner, circle or slope it met. Landing slower than two
+ticks of gravity, it stays down. round + bounce 0 rolls: off corners and circles, and down a
 slope, faster every tick; friction 6 takes 6 a second off it, to rest where that is enough.
-A rigid body has its own rigid bounce= friction= (guide physics).
+A rigid body has rigid bounce= friction= (guide physics).
 check warns of a poly with no inside or out of its box (K338), bounce or friction
-on a rigid (K339), and a body without step at a slope (K340). The 3D view
-draws round as a disc through the box and a poly as a prism.`,
+on a rigid (K339), a body without step at a slope (K340), a capsule or poly turned
+not about z (K352) or spinning (K353). The 3D view draws round as a disc
+and a poly as a prism.`,
   },
   cars: {
     about: 'driving: a car, laps, a countdown, a HUD',

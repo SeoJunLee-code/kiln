@@ -77,12 +77,12 @@ function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
     for (const z of [-half[2], half[2]]) for (let i = 0; i < c.length; i += 2) at.push(c[i] / (2 * ONE) - half[0], c[i + 1] / (2 * ONE) - half[1], z);
     return at;
   });
-  // A wall that never moves may stand turned (a ramp). What the fixed-point core moves may not,
-  // and a polygon written by its corners is not turned for the core either.
+  // A wall that never moves may stand turned (a ramp). What the fixed-point core moves may not;
+  // a polygon written by its corners turns with its `rot` about z, as the core turns it (2026-12-16).
   if (kind === 'fixed') return {
     ...(hull && hull.length ? { hull } : {}),
     kind, shape: 'box', half, at: [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]],
-    rot: hull && hull.length ? [0, 0, 0, 1] : turnOf(w, id), vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
+    rot: hull && hull.length && (w.has(id, 'quat') || w.get(id, 'rot')?.axis !== 'z') ? [0, 0, 0, 1] : turnOf(w, id), vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
   };
   return {
     ...(hull && hull.length ? { hull } : {}),
