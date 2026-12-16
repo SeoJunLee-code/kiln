@@ -29,7 +29,8 @@ const HELP = `kiln <command> [scene] [options]
                          breaks, and a game that is not the same twice; --case N prints run N's input
                          and tests it
   profile SCENE [INPUT]  play it (with INPUT, else its NAME.input) and time each stage of a tick, with
-                         what each tick did (solids, index questions, trigger pairs, bytes allocated);
+                         what each tick did (solids, index questions, trigger pairs, bytes allocated),
+                         the game's script functions by time and the functions that make bytes;
                          --ticks N (default: as long as test plays it, or to the input's last tick if
                          later, else 600); --trace FILE writes Chrome Trace Event JSON (open it in
                          ui.perfetto.dev). Times are this machine's

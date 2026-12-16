@@ -1,0 +1,62 @@
+// Frame times in a headless browser, for the evidence record of each CI job (scripts/evidence.ts
+// --frames). A 2D and a 3D scene replay their recorded input in the real player for a few
+// seconds; every frame's work (the player's frame callback) and the time between frames are
+// kept. Headless frames are not paced by a display and a CI machine is shared, so the numbers
+// belong to that run and machine: the record holds them, and nothing compares them across machines.
+//
+//   node bench/ciframes.ts [--seconds 4] > frames.json
+//
+// Without a browser it prints {"ciframes":1,"skipped":"..."} and exits 0.
+import { fileURLToPath } from 'node:url';
+import { findChrome, launch } from '../src/chrome.ts';
+import { command } from '../src/commands.ts';
+import { GPU_SWITCHES } from '../src/look.ts';
+import { serve } from '../src/serve.ts';
+import { hook, summarize } from './frames.ts';
+
+export const CIFRAMES = 1;
+const at = (rel: string): string => fileURLToPath(new URL(`../${rel}`, import.meta.url));
+/** The scenes measured: the Lite proof game's largest level, and a 3D example drawn with WebGL2 (every CI OS has it; WebGPU it does not). */
+export const SCENES = [{ scene: 'proof/lite/game/level3', query: '' }, { scene: 'examples/arena3d', query: '?renderer=webgl2' }];
+
+export interface SceneFrames { scene: string; query: string; frames: number; frameMedian: number; frameP99: number; cpuMedian: number; cpuP99: number; cpuMean: number }
+export interface CiFrames { ciframes: number; seconds: number; browser?: string; gpu?: string; scenes: SceneFrames[]; skipped?: string }
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const two = (v: number): number => Math.round(v * 100) / 100;
+
+export async function ciframes(seconds = 4, scenes = SCENES): Promise<CiFrames> {
+  if (!findChrome()) return { ciframes: CIFRAMES, seconds, scenes: [], skipped: 'no Chrome or Edge on this machine' };
+  const out: CiFrames = { ciframes: CIFRAMES, seconds, scenes: [] };
+  const browser = await launch({ args: GPU_SWITCHES });
+  try {
+    for (const { scene: name, query } of scenes) {
+      // A scene that loads another starts over a little before it would, as bench/frames.ts does.
+      const r = await command('run', { file: at(`${name}.kiln`), inputFile: at(`${name}.input`) });
+      const load = Number(/tick=(\d+) .*load=/.exec(r.text)?.[1]);
+      const server = await serve(at(`${name}.kiln`), at(`${name}.input`), 0);
+      try {
+        const page = await browser.open(`http://127.0.0.1:${server.port}/${query}`, { width: 960, height: 540 });
+        for (let i = 0; i < 400 && !(await page.eval<boolean>('!!window.kiln')); i++) await sleep(50);
+        await page.eval(hook(load ? load - 20 : 1e9));
+        await sleep(1000);
+        await page.eval('bench.start()');
+        await sleep(seconds * 1000);
+        const got = await page.eval<{ frame: number[]; cpu: number[]; gpu: string; browser: string }>('bench.stop()');
+        if (page.errors().length) throw new Error(`${name}: ${page.errors()[0]}`);
+        if (got.frame.length < 2) throw new Error(`${name}: ${got.frame.length} frames in ${seconds} s`);
+        const s = summarize(got);
+        out.browser = got.browser;
+        out.gpu = got.gpu;
+        out.scenes.push({ scene: name, query, frames: s.frames, frameMedian: two(s.median), frameP99: two(s.p99), cpuMedian: two(s.cpuMedian), cpuP99: two(s.cpuP99), cpuMean: two(s.cpuMean) });
+      } finally { server.close() }
+    }
+  } finally { await browser.close() }
+  return out;
+}
+
+if (/(^|[\\/])ciframes\.ts$/.test(process.argv[1] ?? '')) {
+  const i = process.argv.indexOf('--seconds');
+  process.stdout.write(`${JSON.stringify(await ciframes(i < 0 ? 4 : Number(process.argv[i + 1])), null, 2)}\n`);
+  process.exit(0);
+}
