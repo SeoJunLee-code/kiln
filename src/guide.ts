@@ -281,6 +281,14 @@ EVENT:FILE plays the file each time that event is emitted (a trigger's event, a 
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
+After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
+every replay), #ui a bus (buses=ui:0.5,voice:1), ! heard from where the event's entity is:
+panned across the view and quieter out of it (silent a view's width away).
+  sound jump:jump.wav,jump2:jump.wav^1.5,hit:hit.wav~0.1!,click:tick.wav#ui buses=ui:0.4
+tracks=boss:boss.ogg,over:- changes the music on an event (- stops it), over fade=SECONDS,
+which also fades the scene's music in. With any of these (or fade=0), the music fades out as
+a scene is left and the next scene's music goes on where it was if it is the same file; a
+game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
 there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,

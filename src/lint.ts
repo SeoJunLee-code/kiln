@@ -6,6 +6,7 @@ import { fmtFx, parseFx } from './fx.ts';
 import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 import './stay.ts';
+import { samplesOf } from '../web/audio.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
@@ -237,12 +238,22 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if (id !== w.query('sound')[0]) warn('K327', `'${name}' has 'sound', but '${w.names[w.query('sound')[0]]}' has one already and only the first is used`, 'put every EVENT:FILE pair on one sound line');
       // The player sounds every event the world emits: a timer's, a tally's then=, a when's emit: too.
       const heard = emitted(w);
+      const named = new Set(String(so.buses).split(',').filter(Boolean).map((b) => b.split(':')[0]));
+      for (const b of String(so.buses).split(',').filter(Boolean)) if (!/^[\w-]+:\d*\.?\d+$/.test(b)) warn('K325', `sound on '${name}' has bus '${b}', which is not NAME:VOL`, 'e.g. buses=ui:0.5,voice:1');
       const files = (so.on as string).split(',').filter(Boolean).map((pair) => {
-        const [event, file, more] = pair.split(':');
-        if (!event || !file || more !== undefined) return void warn('K325', `sound on '${name}' has '${pair}', which is not EVENT:FILE, so it plays nothing`, 'e.g. sound coin:coin.wav,hit:hit.wav');
-        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' plays '${file}' on '${event}', which nothing in the scene emits`, suggest(event, heard));
-        return file;
+        const one = samplesOf(pair);
+        if (typeof one === 'string') return void warn('K325', `sound on '${name}' has ${one}, so it plays nothing`, 'EVENT:FILE, then @VOL ^PITCH ~SPREAD #BUS or ! (from where the entity is), e.g. coin:coin.wav,jump:jump.wav^1.5@0.8!');
+        const [event, s] = [...one][0];
+        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' plays '${s.file}' on '${event}', which nothing in the scene emits`, suggest(event, heard));
+        if (s.bus && !named.has(s.bus)) warn('K325', `sound on '${name}' sends '${s.file}' to bus '${s.bus}', which buses= does not name, so it is not heard`, suggest(s.bus, named) ?? `add buses=${s.bus}:1`);
+        return s.file;
       });
+      for (const pair of String(so.tracks).split(',').filter(Boolean)) {
+        const [event, file, more] = pair.split(':');
+        if (!event || !file || more !== undefined) { warn('K325', `sound on '${name}' has track '${pair}', which is not EVENT:FILE or EVENT:-`, 'e.g. tracks=boss:boss.ogg,over:-'); continue; }
+        if (!scene.uses.length && !heard.has(event)) warn('K326', `sound on '${name}' changes the music on '${event}', which nothing in the scene emits`, suggest(event, heard));
+        if (file !== '-') files.push(file);
+      }
       for (const file of [...files, so.music as string]) {
         if (!file) continue;
         if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);

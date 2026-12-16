@@ -1,6 +1,6 @@
 // Browser player. It runs the same simulation modules as the headless CLI and only
 // adds drawing and keyboard input. Floats appear here for drawing, never in the simulation.
-import type { Sounds } from './audio.ts';
+import type { Place, Sounds } from './audio.ts';
 import type { View3 } from './view3.ts';
 import { useScript } from '../src/api.ts';
 import { evalTick, parseExpects } from '../src/expect.ts';
@@ -86,9 +86,9 @@ let audio: AudioContext | null = null;
 let sounds: Sounds | null | undefined, tuned = false;
 
 /** A short tone per event; the pitch comes from the event name, so each kind sounds the same every time. */
-const beep = (name: string): void => {
+const beep = (name: string/*mix*/, tick = 0, where?: () => Place | null/*/mix*/): void => {
   beeps++;
-  if (muted || !audio || tuned) return void sounds?.play(name);
+  if (muted || !audio || tuned) return void sounds?.play(name/*mix*/, tick, where/*/mix*/);
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
@@ -198,13 +198,19 @@ try {
     /*stay*/if (stay.write(world, heard, store)) try { localStorage.setItem(disk, stay.saves(store)); } catch { /* storage refused */ }/*/stay*/
     for (; heard < world.events.length; heard++) {
       const ev = world.events[heard];
-      beep(ev.name);
+      // A sample heard from where its entity is (`mix`, web/audio.ts) asks where the event's entity is.
+      beep(ev.name/*mix*/, ev.tick, () => sounds?.place(world, ev.a, bounds) ?? sounds?.place(world, ev.b, bounds) ?? null/*/mix*/);
       // A trigger with load:FILE asks for the next scene; give the player a moment to see why.
       if (ev.name === 'load' && !leaving) {
         leaving = true;
         // Taken now, at the tick the scene ends, as the headless run does; the game goes on a moment longer.
         const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
-        setTimeout(() => { location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`; }, 600);
+        // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
+        /*mix*/sounds?.leave(0.5);/*/mix*/
+        setTimeout(() => {
+          /*mix*/const m = sounds?.music();/*/mix*/
+          location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
+        }, 600);
       }
     }
   };
@@ -214,7 +220,8 @@ try {
     if (audio) return;
     audio = new AudioContext();
     const id = world.query('sound')[0];
-    if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!); return sounds?.ready; }));
+    /*mix*/const from = asked.get('music') ? { file: asked.get('music')!, at: Number(asked.get('at')) || 0 } : null;/*/mix*/
+    if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!/*mix*/, from/*/mix*/); return sounds?.ready; }));
   };
 
   // Over the 3D view an arrow goes by it (up: away from the camera), and is let go as what it
@@ -678,6 +685,7 @@ try {
       beeps: () => beeps,
       /** Sound files started so far, once they have all arrived. */
       sounds: async () => { await Promise.all(loading); return sounds?.played ?? []; },
+      /*mix*/starts: async () => { await Promise.all(loading); return sounds?.starts ?? []; },/*/mix*/
       /** The game view as a PNG data URL, once every asset the frame asks for has arrived. */
       shot: async () => {
         draw();
