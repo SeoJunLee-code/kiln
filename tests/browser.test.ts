@@ -1265,3 +1265,21 @@ test('browser: over a turned 3D view the arrow keys go by it, are recorded as wo
     assert.equal(log, '0 up down\n3 up up');
   } finally { await flat.close(); }
 });
+
+test('browser: a car steers itself, so its turned eye leaves the arrow keys as they are (S2 v1.2: an eye turned 270 made Left drive the car)', { skip }, async () => {
+  const scene = 'world hz=60 gravity=0,20,0\nentity ground\n  pos -20 0 -20\n  box 40 1 40\n  solid\nentity car\n  pos 0 -0.6 0\n  box 1 0.6 1\n  vel\n  body\n  car dir=270\n  eye 0 -3 6\n';
+  const player = await openPlayer(sceneFile(scene), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ log: string; x: number }>(`(async () => {
+      await kiln.shot();
+      kiln.runTo(1);
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      kiln.runTo(40);
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' }));
+      return { log: kiln.inputLog(), x: kiln.world.get(kiln.world.ids.get('car'), 'pos').x };
+    })()`);
+    assert.equal(r.log, '1 up down\n40 up up');
+    assert.ok(r.x < -0.5 * 65536, `Up drove the car where it faces (-x): x ${r.x / 65536}`);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});

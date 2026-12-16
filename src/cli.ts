@@ -1,11 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
 
 const HELP = `kiln <command> [scene] [options]
   check SCENE|DIR        parse and validate only; says the edition (lite, standard) the game needs,
                          by axis, and why. --edition lite|standard: needing more is an error
-  run SCENE              run headless, print state hash
+  run SCENE|DIR          run headless, print state hash. A folder: the scene the game starts in,
+                         the one kiln.json names ({"start": "title.kiln"}), else the folder's first
   test SCENE|DIR         run and evaluate the scene's expect lines (exit 1 on failure);
                          with a folder: every scene in it, each with its NAME.input if present,
                          and once more for each NAME.CASE.input (an input with its own expect lines)
@@ -55,7 +56,7 @@ const HELP = `kiln <command> [scene] [options]
   guide [TOPIC]          print the manual, sized for an agent to read in one call;
                          with TOPIC: a part only some games need (the guide lists them)
   mcp                    serve these commands as one MCP tool over stdio
-  play SCENE             open the scene in a browser (--port N, default 5207; --input FILE replays it);
+  play SCENE|DIR         open the scene (a folder: the one it starts in, kiln.json) in a browser (--port N, default 5207; --input FILE replays it);
                          step through it tick by tick and look into its entities. A saved change
                          to the game's files runs the input so far again on the new code, goes on
                          at the same tick and says the first tick that differs
@@ -105,7 +106,7 @@ const HELP = `kiln <command> [scene] [options]
   import SRC --out DIR   a project of another engine (Godot 4) as a Kiln game: scenes, images, a stub
                          per script, IMPORT.md (what moved, what is close, what did not); checks it
                          (--px N: source units per cell; --from godot; --json)
-  build SCENE --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
+  build SCENE|DIR --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
                          --panel keeps the developer's side panel, which ?panel also shows), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
   desktop SCENE --out FILE
@@ -136,6 +137,12 @@ process.removeAllListeners('warning');
 process.on('warning', (w) => { if (w.name !== 'ExperimentalWarning') console.error(`${w.name}: ${w.message}`); });
 
 const [cmd, ...rest] = process.argv.slice(2);
+// play, build, desktop and look open one scene; given the game folder, the one it starts in
+// (kiln.json {"start": "title.kiln"}, else the folder's first: gamemap.ts startScene).
+if (['play', 'build', 'desktop', 'look'].includes(cmd) && rest[0] && !rest[0].startsWith('--') && existsSync(rest[0]) && statSync(rest[0]).isDirectory()) {
+  const { sceneOf } = await import('./gamemap.ts');
+  try { rest[0] = sceneOf(rest[0]); } catch (e) { console.log(`E K001 ${(e as Error).message}`); process.exit(2); }
+}
 if (cmd === 'mcp') {
   await import('./mcp.ts');
 } else if (cmd === 'relay') {
