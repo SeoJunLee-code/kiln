@@ -1,0 +1,108 @@
+{
+ "asr": "sherpa-onnx-whisper-small",
+ "cpus": 4,
+ "results": [
+  {
+   "engine": "kokoro",
+   "voice": "am_michael",
+   "lang": "en",
+   "cer": 0.0,
+   "audio_s": 19.9,
+   "synth_s": 7.7,
+   "rtf": 0.384,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of Life Editor, Kiln was four times faster than Godot.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "kokoro",
+   "voice": "af_heart",
+   "lang": "en",
+   "cer": 0.0,
+   "audio_s": 18.0,
+   "synth_s": 14.3,
+   "rtf": 0.792,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of life editor, Kiln was four times faster than Godot.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week, we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "piper",
+   "voice": null,
+   "lang": "en",
+   "cer": 0.004,
+   "audio_s": 17.3,
+   "synth_s": 3.8,
+   "rtf": 0.222,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of life editor, Kiln was four times faster than Godut.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "espeak",
+   "voice": "en-us",
+   "lang": "en",
+   "cer": 0.004,
+   "audio_s": 20.8,
+   "synth_s": 0.1,
+   "rtf": 0.006,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of life editor, kill was 4 times faster than Godot.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "mimic3",
+   "voice": null,
+   "lang": "ko",
+   "cer": 0.279,
+   "audio_s": 19.9,
+   "synth_s": 1.8,
+   "rtf": 0.092,
+   "heard": [
+    "이 니가 같은 명로 게임을 만들었습니다.",
+    "게임을 편집기 위해서 는 고도보다 4배 빠졌습니다.",
+    "차는 뛰어 자차 경주에서는 3번 모두 실했습니다.",
+    "판정에 걸 시간이 문제였습니다.",
+    "다음은 주에는 시장 장면을 고는 칙을 고해니다.",
+    "이 영상의 자는 모두 저장수 있는 기에서 왔습니다."
+   ]
+  },
+  {
+   "engine": "espeak",
+   "voice": "ko",
+   "lang": "ko",
+   "cer": 0.607,
+   "audio_s": 25.8,
+   "synth_s": 0.0,
+   "rtf": 0.002,
+   "heard": [
+    "( 번째는 이 부분은 이 부분을 제공하는 것입니다.)",
+    "생명의 인기, 피해의 인 보다 내 스입니다.",
+    "삼기 차 차에 선은 세 번 모두 실해 니다.",
+    "한정에 돌 시간이 개졌습니다.",
+    "다음 주에는 시작장는 부는 조치, 부, 시, 피, 다.",
+    "이 연산의 을 잘 못 우쳐 난 소의 있는 기억에서와 니다."
+   ]
+  }
+ ]
+}
