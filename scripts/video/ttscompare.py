@@ -49,6 +49,10 @@ RUNS = [
     ("kokoro", "af_heart", "en"),
     ("piper", None, "en"),
     ("espeak", "en-us", "en"),
+    ("supertonic3", "M1", "en"),
+    ("supertonic3", "M1", "ko"),
+    ("supertonic3", "F1", "ko"),
+    ("supertonic2", "M1", "ko"),
     ("mimic3", None, "ko"),
     ("espeak", "ko", "ko"),
 ]
@@ -124,7 +128,7 @@ def heard(asr, wav):
 
 def check(asr_for, out):
     job = json.load(open(os.path.join(out, "tts", "job.json"), encoding="utf-8"))
-    lang = "ko" if job["engine"] in ("mimic3",) or job.get("voice") == "ko" else "en"
+    lang = job.get("lang") or ("ko" if tts.hangul(job["lines"][0]["text"]) else "en")
     asr = asr_for(lang)
     errs = chars = bad = 0
     for line in job["lines"]:
@@ -150,7 +154,10 @@ def main():
     for engine, voice, lang in RUNS:
         lines = [{"id": f"{lang}{i}", "text": t} for i, t in enumerate(SENTENCES[lang])]
         job = os.path.join(tmp, "job.json")
-        json.dump({"engine": engine, "voice": voice, "lines": lines}, open(job, "w"))
+        json.dump({"engine": engine, "voice": voice, "lang": lang, "lines": lines}, open(job, "w"))
+        if engine in tts.SUPERTONIC and not os.path.isdir(os.path.join(tts.ROOT, tts.SUPERTONIC[engine])):
+            print(f"{engine:7} skipped: no model (python3 scripts/video/tts.py fetch {engine})")
+            continue
         d = os.path.join(tmp, f"{engine}-{voice}")
         t0 = time.time()
         tts.say(job, d)
