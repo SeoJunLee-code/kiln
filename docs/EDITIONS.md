@@ -140,7 +140,7 @@ The last column is the present state, not the hope.
 | Weakness | Kiln's answer | State |
 |---|---|---|
 | Unity, Godot: not built for agents | The core | Gated. Agents have built games with it; not yet shown to be cheaper than another engine, and on the 3D spec (H3) it cost more |
-| Unity: garbage collection pauses | **Kiln runs on JavaScript and has the same problem.** Answer: the allocation budget above | about 1 byte on a tick that changes nothing, and nothing per entity up to 100,000 (it was 5 to 11 KB a tick); a test holds a ceiling. Physics, navigation and network play still allocate |
+| Unity: garbage collection pauses | **Kiln runs on JavaScript and has the same problem.** Answer: the allocation budget above | about 1 byte on a tick that changes nothing, and nothing per entity up to 100,000 (it was 5 to 11 KB a tick); a test holds a ceiling. A rigid body that keeps moving (inside Rapier's bindings) and network play still allocate; navigation does not since 2026-12-16 |
 | Unity: GameObject and ECS side by side | One entity model. A second is never added | True today |
 | Unity: recompile and domain reload | State is text; reloading is parsing | True today |
 | Unity: three render pipelines | Rules 1, 2 and 6 | WebGL2 already cannot draw two of the 3D examples; rule 6 makes that a stated boundary instead of a gap |
