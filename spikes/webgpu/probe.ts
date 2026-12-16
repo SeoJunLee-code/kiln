@@ -2,8 +2,11 @@
 // Draws one triangle to a texture, runs one compute pass, reads both back.
 //   node spikes/webgpu/probe.ts            default switches for this platform
 //   node spikes/webgpu/probe.ts software   ask for the software adapter (what CI has)
+//   node spikes/webgpu/probe.ts canvas     with the switches the tests use (src/look.ts GPU_SWITCHES), present
+//                                          three frames to a canvas, then read a buffer back: does the device survive?
 import { createServer } from 'node:http';
 import { launch } from '../../src/chrome.ts';
+import { GPU_SWITCHES } from '../../src/look.ts';
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>probe</title><script>
 async function probe(forceFallback) {
@@ -61,6 +64,41 @@ async function probe(forceFallback) {
     maxComputeInvocations: device.limits.maxComputeInvocationsPerWorkgroup,
   };
 }
+
+// The path a player sees: frames presented to a canvas. Under some software adapters presenting
+// loses the device, and a buffer read after it fails (spikes/RESULTS.md).
+async function canvas() {
+  if (!navigator.gpu) return { ok: false, why: 'navigator.gpu is missing' };
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return { ok: false, why: 'requestAdapter returned null' };
+  const info = adapter.info ?? {};
+  const device = await adapter.requestDevice();
+  let lost = null;
+  device.lost.then((l) => { lost = { reason: l.reason, message: l.message }; });
+  const problems = [];
+  device.addEventListener('uncapturederror', (e) => problems.push(e.error.message));
+  const view = document.createElement('canvas');
+  view.width = view.height = 64;
+  document.body.append(view);
+  const context = view.getContext('webgpu');
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format, alphaMode: 'opaque' });
+  for (let i = 0; i < 3; i++) {
+    await new Promise((ok) => requestAnimationFrame(ok));
+    const encoder = device.createCommandEncoder();
+    encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [1, 0.5, 0.25, 1] }] }).end();
+    device.queue.submit([encoder.finish()]);
+  }
+  await new Promise((ok) => requestAnimationFrame(ok));
+  const buffer = device.createBuffer({ size: 256, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let read = null;
+  try { await buffer.mapAsync(GPUMapMode.READ); read = 'ok'; } catch (e) { read = String(e); }
+  await new Promise((ok) => setTimeout(ok, 200));
+  return {
+    ok: read === 'ok' && !lost && problems.length === 0, read, lost, problems, format,
+    adapter: { vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description, fallback: info.isFallbackAdapter ?? adapter.isFallbackAdapter },
+  };
+}
 </script>`;
 
 // Switches that ask Chrome for a software Vulkan adapter, for machines without a GPU.
@@ -69,19 +107,19 @@ async function probe(forceFallback) {
 const SOFTWARE = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--enable-features=Vulkan'] : [])];
 const HARDWARE = ['--enable-unsafe-webgpu', ...(process.platform === 'linux' ? ['--enable-features=Vulkan'] : [])];
 
-const mode = process.argv[2] === 'software' ? 'software' : 'default';
+const mode = process.argv[2] === 'software' || process.argv[2] === 'canvas' ? process.argv[2] : 'default';
 // Further arguments replace the switches, to try combinations: probe.ts software --flag-a --flag-b
 const override = process.argv.slice(3);
 const server = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(PAGE); });
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
 const port = (server.address() as import('node:net').AddressInfo).port;
 
-const browser = await launch({ args: override.length ? override : mode === 'software' ? SOFTWARE : HARDWARE });
+const browser = await launch({ args: override.length ? override : mode === 'software' ? SOFTWARE : mode === 'canvas' ? GPU_SWITCHES : HARDWARE });
 let code = 1;
 try {
   const page = await browser.open(`http://127.0.0.1:${port}/`);
   const version = await page.eval<string>('navigator.userAgent');
-  const result = await page.eval<{ ok: boolean }>(`probe(${mode === 'software'})`);
+  const result = await page.eval<{ ok: boolean }>(mode === 'canvas' ? 'canvas()' : `probe(${mode === 'software'})`);
   console.log(JSON.stringify({ platform: process.platform, mode, switches: override.length ? override : undefined, browser: /Chrome\/[\d.]+|Edg\/[\d.]+/.exec(version)?.[0], ...result }, null, 1));
   code = result.ok ? 0 : 1;
 } finally {

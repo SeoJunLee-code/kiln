@@ -1,0 +1,33 @@
+name: probe-canvas
+
+# TEMPORARY (removed before merge): which Windows runner images lose the WebGPU device on present.
+on:
+  push:
+    branches: [claude/windows-webgpu-ci]
+    paths: ['.github/workflows/probe-canvas.yml', 'spikes/webgpu/probe.ts']
+
+permissions:
+  contents: read
+
+jobs:
+  canvas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        include:
+          - os: ubuntu-latest
+            n: 0
+          - os: macos-latest
+            n: 0
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node spikes/webgpu/probe.ts canvas
+        continue-on-error: true
+      - run: node spikes/webgpu/probe.ts default
+        continue-on-error: true
