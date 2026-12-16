@@ -109,6 +109,10 @@ defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, an
   [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
 defineComponent('camera', '2D view: follows this entity, shows w x h units; ignored headless', [f('w', 'fx'), f('h', 'fx')], 'view');
 
+/** The engine's own definitions, as they were before any script ran: a script that defines a component of the
+ *  same name (an old game's `car`) replaces it, and the engine's systems for that name then leave it to the script. */
+export const BUILTIN = new Map(registry);
+
 export class World {
   tick = 0;
   hz = 60;

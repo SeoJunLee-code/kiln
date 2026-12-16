@@ -10,7 +10,7 @@
 // agent wrote 230 lines of this by hand, and its keys were wrong).
 import { ONE, fmtFx, isqrt, mul, sinCos, wrapDeg } from './fx.ts';
 import { driving, labels, overlap, reach, tileRows } from './sim.ts';
-import { registry } from './world.ts';
+import { BUILTIN, registry } from './world.ts';
 import type { Vals, World } from './world.ts';
 
 /** What this tick's cars were set to go, by id: x then z. Read after the move; not state. */
@@ -50,8 +50,12 @@ const sign = (n: number): number => (n > 0 ? 1 : n < 0 ? -1 : 0);
 const tenthsAt = (at: number, hz: number): number => Math.floor((at * 10) / hz);
 const shownTenths = (t: number): string => `${Math.floor(t / 10)}.${t % 10}`;
 
+/** The cars, unless a script of the game defined a `car` of its own (games made before 2026-12-16 did): then they are the script's. */
+const ours = (w: World): number[] => (registry.get('car') === BUILTIN.get('car') ? w.query('car', 'pos', 'vel', 'box') : []);
+
 /** The race of the world, if it has one: the first entity with `race`. */
 function raceOf(w: World): Vals | undefined {
+  if (registry.get('race') !== BUILTIN.get('race')) return undefined;
   const ids = w.query('race');
   return ids.length ? w.get(ids[0], 'race') : undefined;
 }
@@ -69,7 +73,7 @@ function pre(w: World): void {
     if (going && !race.over) race.time = Math.floor(((at - start) * ONE) / hz);
     race.t = at + 1;
   }
-  for (const id of w.query('car', 'pos', 'vel', 'box')) {
+  for (const id of ours(w)) {
     const c: Vals = w.get(id, 'car')!, p: Vals = w.get(id, 'pos')!, v: Vals = w.get(id, 'vel')!, b: Vals = w.get(id, 'box')!;
     // Fallen below `low`: straight down, and after a second back at `back`, standing still.
     if (c.low && p.y > c.low) {
@@ -155,7 +159,7 @@ function pathOf(w: World, path: string): [number, number][] {
 
 /** After the move: walls and cars met, gates passed, places, and the end of the race. */
 function post(w: World): void {
-  const cars = w.query('car', 'pos', 'vel', 'box');
+  const cars = ours(w);
   const loose = w.physics ? w.query('rigid', 'pos', 'box') : [];
   for (const id of cars) {
     const meant = MEANT.get(id), c: Vals = w.get(id, 'car')!, v: Vals = w.get(id, 'vel')!;
