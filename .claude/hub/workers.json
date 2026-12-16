@@ -126,7 +126,7 @@
     {
       "title": "Lane 5a-4: Standard 3D (morph, glTF extensions, spot and point shadows, post)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTCJ9b34mXqgoWHazn"
     },
     {
@@ -146,6 +146,12 @@
       "kind": "feature",
       "state": "active",
       "id": "session_013tULnRoSwGDoWU8YvxKxxF"
+    },
+    {
+      "title": "Lane 5a-5: Standard 3D (budget 4,660,000, #196, byte estimates for glTF extensions, shadows, post)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnToo5GuPnsprmwm3mr"
     }
   ]
 }
