@@ -98,7 +98,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const nv = w.get(id, 'nav');
     if (nv) {
       if (!w.match(nv.to as string).length) warn('K311', `nav on '${name}' walks to '${nv.to}', which matches no entity`, (nv.to as string).startsWith('#') ? 'no entity has that tag' : suggest(nv.to as string, w.ids.keys()));
-      if (nv.plane === 'xy' && w.gy && w.has(id, 'body')) warn('K323', `nav on '${name}' is for a floor seen from above, but gravity pulls it down the same plane`, 'use plane=xz in 3D; side-view jumping is not planned for');
+      if (nv.plane === 'xy' && w.gy < 0 && w.has(id, 'body')) warn('K323', `nav on '${name}' walks a side view, but gravity pulls up: it plans only for gravity down y`, 'e.g. world gravity=0,20');
     }
     const jt = w.get(id, 'joint');
     if (jt && jt.to !== 'world') {

@@ -44,6 +44,12 @@ test('standard game: the character model is skinned and has the clips the scenes
   assert.deepEqual(model.warnings, []);
   assert.deepEqual(model.clips.map((c) => c.name).sort(), ['idle', 'jump', 'run']);
   assert.equal(model.rig.skins.length, 1);
+  // Made in another tool (the spec asks for it): Blender's own glTF exporter wrote it
+  // (proof/standard/blender/hero.py), with its automatic weights, so some vertices follow two bones.
+  const json = JSON.parse(new TextDecoder().decode(readFileSync(at).subarray(20, 20 + readFileSync(at).readUInt32LE(12))));
+  assert.match(json.asset.generator, /^Khronos glTF Blender I\/O/);
+  const pieces = model.rig.pieces as { skin: number; weights: Float64Array }[];
+  assert.ok(pieces.some((p) => p.skin >= 0 && p.weights.some((x, i) => i % 4 === 1 && x > 0.05)), 'no vertex follows two bones');
   // The engine's own face turns the model and picks its clip: no level brings a script for it.
   for (const level of ['level1', 'level2', 'level3']) {
     const text = readFileSync(`${GAME}/${level}.kiln`, 'utf8');

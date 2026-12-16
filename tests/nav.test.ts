@@ -75,9 +75,11 @@ test('nav: on a 3D floor, around a block', () => {
 
 test('nav: mistakes are errors or warnings, and only games that use it carry it', async () => {
   assert.throws(() => parseScene('entity a\n  pos 0 0\n  box 1 1\n  vel\n  nav b 1 plane=yz\n'), KilnFail);
-  const lint = (await command('check', { scene: 'world gravity=0,20\nentity a\n  pos 0 0\n  box 1 1\n  vel\n  body\n  nav hero 2\n' })).text;
+  const lint = (await command('check', { scene: 'world gravity=0,-20\nentity a\n  pos 0 0\n  box 1 1\n  vel\n  body\n  nav hero 2\n' })).text;
   assert.match(lint, /^W K311 scene nav on 'a' walks to 'hero'/m);
+  // A side view plans for gravity down y; gravity up is warned about, gravity down is not.
   assert.match(lint, /^W K323 /m);
+  assert.doesNotMatch((await command('check', { scene: 'world gravity=0,20\nentity a\n  pos 0 0\n  box 1 1\n  vel\n  body\n  nav b 2 jump=8\nentity b\n  pos 3 0\n  box 1 1\n' })).text, /K323/);
   const dir = mkdtempSync(join(tmpdir(), 'kiln-nav-'));
   const game = (text: string): { parts: string[]; written: string[] } => {
     writeFileSync(join(dir, 'game.kiln'), text);
