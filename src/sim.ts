@@ -1,4 +1,5 @@
 import { ONE, fdiv, isqrt, mul, sinCos24, tickShare, wrapDeg } from './fx.ts';
+import { carry, orphans } from './kin.ts';
 import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
@@ -539,7 +540,7 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?
   return index;
 }
 
-const MOVED_BY_STEP = ['vel', 'rigid', 'push', 'rot', 'quat'];
+const MOVED_BY_STEP = ['vel', 'rigid', 'push', 'rot', 'quat', 'parent'];
 /** Finds the boxes of `index` that a step can move by itself: see `live`. */
 function lively(w: World, index: SolidIndex): void {
   const { ids, live } = index;
@@ -933,6 +934,7 @@ export function act(w: World, action: string, self: number, other: number | unde
 /** Carry out what this tick's actions asked for: despawns first, then what is put back. */
 function settle(w: World): void {
   for (let n = 0; n < DOOMED.length; n++) w.despawn(DOOMED[n]);
+  if (DOOMED.length && w.comps.get('parent')?.size) orphans(w);
   trim(DOOMED, 0);
   if (RESETS.length && !rules.restore) throw missing("'timer', 'when' or 'reset:'");
   for (let n = 0; n < RESETS.length; n += 2) rules.restore!(w, RESETS[n], RESETS[n + 1]);
@@ -1502,6 +1504,8 @@ export function step(w: World, script?: InputScript): void {
     // (A turn of nothing leaves it as it is.)
     spinQuat(q, part(q.sx), part(q.sy), part(q.sz));
   }
+  // What a parent carries goes where it is now, turned as it is now (src/kin.ts).
+  if (w.comps.get('parent')?.size) carry(w);
 
   w.tick++;
   /*play*/probe.at?.('turn');/*/play*/

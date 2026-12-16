@@ -179,7 +179,7 @@ function jointSync(w: World, link: Link): void {
 function kindOf(w: World, id: number): BodyDesc['kind'] | null {
   if (w.has(id, 'rigid')) return 'dynamic';
   // Whatever the fixed-point core moves is a body the backend cannot move; walls just stand.
-  if (w.has(id, 'vel') || w.has(id, 'push')) return 'kinematic';
+  if (w.has(id, 'vel') || w.has(id, 'push') || (w.has(id, 'parent') && w.has(id, 'solid'))) return 'kinematic';
   if (!w.has(id, 'solid')) return null;
   // A wall the core sees turning is turned here every tick, like one that moves.
   return spins(w, id) ? 'kinematic' : 'fixed';

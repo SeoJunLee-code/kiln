@@ -1,4 +1,5 @@
 import { fmtFx, parseFx } from './fx.ts';
+import { carry } from './kin.ts';
 import { JOINTS, SHAPES, World, registry } from './world.ts';
 import type { Comp, CompDef, Field, Vals } from './world.ts';
 
@@ -456,6 +457,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }).join('')).join('\n');
     t.spawn = '';
   }
+  // What a parent carries stands where it holds it from the first tick on (src/kin.ts).
+  if (world.comps.get('parent')?.size) carry(world, true);
   const scene: Scene = { world, expects, uses, at };
   // What lint asks about prefabs. `build` drops what is between the marks, so they go around a whole statement.
   /*play*/ scene.prefabs = prefabs, scene.took = likes; /*/play*/
