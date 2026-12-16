@@ -10,6 +10,7 @@ import './kin.ts';
 import './nav.ts';
 import './round.ts';
 import './rules.ts';
+import './clips.ts';
 
 export interface RunResult {
   world: World; hash: string; expects: Expect[]; ok: boolean; uses: string[];

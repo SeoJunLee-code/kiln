@@ -136,6 +136,7 @@ try {
   if (cfg.parent !== false) await import('../src/kin.ts');
   // Nor does one without `timer`, `when` or `reset:` carry those.
   if (cfg.rules !== false) await import('../src/rules.ts');
+  if (cfg.clips !== false) await import('../src/clips.ts');
   if (cfg.round !== false) await import('../src/round.ts');
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
@@ -388,7 +389,9 @@ try {
         g.beginPath();
         g.rect(x, y, w, h);
         g.clip();
-        g.drawImage(im!, x - frameOf(world, id) * w, y, Math.max(1, an.frames as number) * w, h);
+        // A sheet of rows has `cols` frames to a row, read left to right and then down.
+        const all = Math.max(1, an.frames as number), cols = Math.min(all, (an.cols as number) || all), f = frameOf(world, id);
+        g.drawImage(im!, x - (f % cols) * w, y - Math.floor(f / cols) * h, cols * w, Math.ceil(all / cols) * h);
       } else if (im) g.drawImage(im, x, y, w, h);
       else {
         // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
