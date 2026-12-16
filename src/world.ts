@@ -97,8 +97,8 @@ defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 re
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',
   [f('idle', 'str', 'idle'), f('run', 'str', 'run'), f('jump', 'str', 'jump')], '3d');
-defineComponent('particles', '2D: small squares from the middle of the box, rate a second and/or count at once on EVENT. angle: degrees, 0 right, 90 down',
-  [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white')], 'view');
+defineComponent('particles', 'dots from the box middle: rate a second, count on EVENT. angle 0 right, 90 down. to, grow: colour, size x at the end. image: FILE or sprite. add=1: light. hit: share kept off solids',
+  [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white'), f('to', 'str', ''), f('grow', 'fx', 65536), f('image', 'str', ''), f('add', 'int', 0), f('hit', 'fx', 0)], 'view');
 defineComponent('anim', '2D: the sprite image is FRAMES pictures side by side (cols to a row), shown in turn. idle=N: the first N while still, the rest while moving. face: 1 right, -1 left (drawn mirrored); the engine sets it from vel x. clips play from: guide view',
   [f('frames', 'int'), f('fps', 'int', 8), f('idle', 'int', 0), f('face', 'int', 1), f('cols', 'int', 0), f('clips', 'str', ''), f('play', 'str', ''), f('from', 'int', 0)], 'view');
 defineComponent('label','text drawn above the entity in 2D; _ is a space. In 3D only with pin', [f('text', 'str'), f('color', 'str', 'white')], 'view');
