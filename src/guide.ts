@@ -107,7 +107,7 @@ length=0 is the distance at the start. Joined bodies do not collide with each ot
 Scripts may change motor, power, min, max, or drop the component.`,
   },
   nav: {
-    about: 'enemies and others that find their way',
+    about: 'enemies and others finding a way',
     text: `nav TO speed [reach] walks an entity with pos, box and vel to TO (a name or #tag, the
 nearest one), around solid entities that stand still and solid tiles:
   entity wolf

@@ -26,7 +26,7 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-16, 63 rows: **25 gated in full, 25 gated in part, 7 works,
+Counted on 2026-12-16, 63 rows: **26 gated in full, 24 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
@@ -34,7 +34,7 @@ the tables:
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
 | Lite | 7 | 11 | 0 | 1 | 0 | 19 |
-| Standard | 2 | 10 | 1 | 2 | 1 | 16 |
+| Standard | 3 | 9 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
@@ -197,7 +197,7 @@ Runs at 60 fps on an integrated GPU with WebGPU. Bars: Godot for 3D features, Un
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | 2 in full, 10 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
+| Rows | 3 in full, 9 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
 | glTF sample scenes within image tolerance of their references | 18 Khronos sample models load with what each holds and are held to reference pictures like the examples (`tests/gltfsamples.test.ts`, `tests/images/gltf`, 2026-12-16); 13 judged right against Khronos's own screenshots | five drawn wrong: vertex colours (BoxVertexColors), points and lines (MeshPrimitiveModes), morph targets (SimpleMorph, AnimatedMorphCube), a metal without environment light (SimpleMaterial) ([`README`](../tests/gltf-samples/README.md)) |
 | A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | its character made in another tool; the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) |
 | Budgets | bytes gated (4,630,000 with everything) | allocation per tick: none is the Standard budget; rigid bodies at rest allocate nothing, one that keeps moving about 200 bytes a tick inside the Rapier bindings, and network snapshots allocate (`nav` walkers planning at every cell: 23 bytes a tick, held under the same ceiling as the rest since 2026-12-16, `tests/alloc.test.ts`); memory and first frame not measured |
