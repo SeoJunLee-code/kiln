@@ -134,6 +134,8 @@ try {
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
   if (cfg.parent !== false) await import('../src/kin.ts');
+  // Crossfades between a model's clips: only a build with the part `pose` keeps this line.
+  /*pose*/await import('../src/pose.ts');/*/pose*/
   // Nor does one without `timer`, `when` or `reset:` carry those.
   if (cfg.rules !== false) await import('../src/rules.ts');
   if (cfg.clips !== false) await import('../src/clips.ts');

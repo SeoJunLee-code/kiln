@@ -346,6 +346,11 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const robot = built(game(['robot.kiln', 'robot.svg', 'crate.svg']), 'robot.kiln');
   assert.ok(robot.parts.includes('clips') && robot.written.includes('engine/src/clips.js'), `robot: ${robot.parts}`);
   assert.ok(JSON.parse(readFileSync(join(robot.out, 'config.json'), 'utf8')).clips && !JSON.parse(readFileSync(join(flat.out, 'config.json'), 'utf8')).clips);
+  // Crossfades between a model's clips (`clip fade=`) are a part too: src/pose.js and the clip's fields it adds,
+  // with its hook in the step and its import in the player, which a game without it does not carry.
+  const rig = built(game(['rig3d.kiln', 'bend.glb']), 'rig3d.kiln');
+  assert.ok(rig.parts.includes('pose') && rig.written.includes('engine/src/pose.js') && !flat.written.includes('engine/src/pose.js'), `rig3d: ${rig.parts}`);
+  assert.deepEqual([rig, flat].map((b) => ['web/player.js', 'src/sim.js'].map((f) => /pose\.js'\)|kin\.pose/.test(readFileSync(join(b.out, `engine/${f}`), 'utf8')))), [[true, true], [false, false]]);
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
@@ -457,7 +462,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
@@ -467,6 +472,9 @@ test('build: a part named only in a script comment is not shipped; one named in 
   // Named clips: a clip on an anim line, written by name or in its place, or the action anim:.
   assert.deepEqual(['anim 4', 'anim 4 clips=run:0-3', 'anim 4 8 0 1 0 run:0-3', 'anim 4\n  timer 1 go anim:hit'].map((a) => usedParts('a.kiln', `entity s\n  ${a}\n`)), [[], ['clips'], ['clips'], ['rules', 'clips']]);
   assert.deepEqual([usedParts('a.ts', "w.set(id, 'anim', { clips: 'x:0' })"), usedParts('a.ts', "w.get(id, 'anim')")], [['clips'], []]);
+  // Crossfades: fade= on a clip line, or a script that names fade.
+  assert.deepEqual(['clip bend', 'clip bend fade=0.3', 'clip bend 1 0 1 0.3'].map((c) => usedParts('a.kiln', `entity s\n  ${c}\n`)), [[], ['pose'], ['pose']]);
+  assert.deepEqual([usedParts('a.ts', "w.get(id, 'clip').fade = 0.3"), usedParts('a.ts', "w.get(id, 'clip').name = 'run'")], [['pose'], []]);
   assert.deepEqual(['lamps=0', 'lamps=1', 'lamps=0256'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['cluster'], ['cluster']]);
   assert.deepEqual(['lod=0', 'lod=1', 'lod=02'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['lod'], ['lod']]);
   assert.deepEqual(['vram=0', 'vram=1', 'vram=01'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['vram'], ['vram']]);

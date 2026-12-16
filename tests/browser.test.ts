@@ -72,16 +72,39 @@ test('browser: WebGPU is the 3D renderer when the browser has it, and draws what
 
 // Checks take their pictures from a texture. This one covers what a player sees instead:
 // the WebGPU canvas itself has to show that same frame.
-const noCanvas = process.platform === 'linux' && 'presenting a WebGPU canvas loses the device under software rendering on Linux';
-test('browser: the WebGPU canvas shows the frame that checks read', { skip: skip || noCanvas }, async () => {
+// Under Chrome's software adapter (SwiftShader) presenting to a WebGPU canvas loses the device: on
+// ubuntu-latest from the start, and on GitHub's Windows image since Chrome 159 (20261213.340) gave it
+// that adapter; Chrome 158 there gave none, so this test fell back to WebGL2 (spikes/RESULTS.md;
+// `node spikes/webgpu/probe.ts canvas` shows it without the engine). There is no canvas to check then.
+// Only that is let off: a software adapter, and the page saying the device was lost.
+type Adapter = { fallback?: boolean; architecture?: string; browser?: string } | null;
+const presentLost = async (page: { errors(): string[] }, adapter: Adapter, error: unknown): Promise<string | false> => {
+  if (!adapter?.fallback) return false;
+  for (let i = 0; i < 20 && !page.errors().some((e) => e.includes('webgpu: device lost')); i++) await new Promise((ok) => setTimeout(ok, 50));
+  const lost = page.errors().some((e) => e.includes('webgpu: device lost')) || /Instance reference no longer exists/.test(String(error));
+  return lost && `presenting a WebGPU canvas lost the device on the software adapter (${adapter.architecture}, ${adapter.browser})`;
+};
+test('browser: the WebGPU canvas shows the frame that checks read', { skip }, async (t) => {
+  // Which adapter, asked in a page that presents nothing: once a canvas has lost the device, its page may get none.
+  const probe = await openPlayer(ex('arena3d.kiln'), { browser, closePage: true });
+  const adapter = await probe.page.eval<Adapter>(`navigator.gpu?.requestAdapter().then((a) => a && {
+    fallback: a.info?.isFallbackAdapter ?? a.isFallbackAdapter, architecture: a.info?.architecture,
+    browser: /(Chrome|Edg)\\/[\\d.]+/.exec(navigator.userAgent)?.[0] }) ?? null`).finally(() => probe.close());
   const player = await openPlayer(ex('arena3d.kiln'), { inputFile: ex('arena3d.input'), browser, onscreen: true, query: 'renderer=webgpu' });
   try {
-    const shots = await player.page.eval<{ renderer: string; canvas: string; read: string }>(`(async () => {
-      const first = await kiln.shot();
-      kiln.runTo(120);
-      const canvas = document.getElementById('view3d').toDataURL('image/png');
-      return { renderer: first.renderer, canvas, read: (await kiln.shot()).png };
-    })()`);
+    let shots: { renderer: string; canvas: string; read: string };
+    try {
+      shots = await player.page.eval(`(async () => {
+        const first = await kiln.shot();
+        kiln.runTo(120);
+        const canvas = document.getElementById('view3d').toDataURL('image/png');
+        return { renderer: first.renderer, canvas, read: (await kiln.shot()).png };
+      })()`);
+    } catch (error) {
+      const why = await presentLost(player.page, adapter, error);
+      if (why) return t.skip(why);
+      throw new Error(`${error} (adapter ${JSON.stringify(adapter)}; page errors ${JSON.stringify(player.page.errors())})`);
+    }
     if (shots.renderer !== 'webgpu') return; // no WebGPU here
     const png = (url: string) => decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
     const d = compare(png(shots.canvas), png(shots.read));
@@ -544,11 +567,22 @@ test('browser: glTF models are drawn by WebGPU with their materials, and as boxe
   } finally { await player.close(); }
 });
 
-test('browser: clip poses a model by the tick: it moves, comes round, and the same moment looks the same', { skip }, async () => {
+test('browser: clip poses a model by the tick: it moves, comes round, the same moment looks the same, and fade blends', { skip }, async () => {
   const player = await openPlayer(ex('rig3d.kiln'), { browser, query: 'renderer=webgpu' });
   try {
-    const shots = await player.page.eval<{ renderer: string; a: string; b: string; again: string; still: string }>(`(async () => {
+    const shots = await player.page.eval<{ renderer: string; a: string; b: string; again: string; still: string; blend: string; cut: string }>(`(async () => {
       // The flag of 'signal' takes four seconds to come round; the two reeds take one.
+      kiln.world.despawn(kiln.world.match('signal')[0]);
+      // The hopper lands at tick 31 and fades from its jump clip into idle over half a second:
+      // at 46 it is halfway, unlike the same tick played with no fade.
+      kiln.runTo(46);
+      const blend = (await kiln.shot()).png;
+      kiln.reset();
+      kiln.world.despawn(kiln.world.match('signal')[0]);
+      kiln.world.get(kiln.world.match('hopper')[0], 'clip').fade = 0;
+      kiln.runTo(46);
+      const cut = (await kiln.shot()).png;
+      kiln.reset();
       kiln.world.despawn(kiln.world.match('signal')[0]);
       kiln.runTo(75);
       const a = await kiln.shot();
@@ -557,11 +591,12 @@ test('browser: clip poses a model by the tick: it moves, comes round, and the sa
       kiln.runTo(315);
       const again = (await kiln.shot()).png;
       for (const id of kiln.world.query('clip')) kiln.world.drop(id, 'clip');
-      return { renderer: a.renderer, a: a.png, b, again, still: (await kiln.shot()).png };
+      return { renderer: a.renderer, a: a.png, b, again, still: (await kiln.shot()).png, blend, cut };
     })()`);
     if (shots.renderer !== 'webgpu') return; // no WebGPU in this browser
     assert.deepEqual(player.page.errors(), []);
     const png = (url: string) => decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+    assert.ok(compare(png(shots.blend), png(shots.cut)).changed > 0.003, 'fade made no difference halfway through it');
     assert.ok(compare(png(shots.a), png(shots.b)).changed > 0.005, 'the animation did not move');
     // The walker has stopped by tick 40, and 315 is four periods of the reeds after 75.
     assert.ok(compare(png(shots.a), png(shots.again)).changed < 0.001, 'the same moment of the animation looks the same');

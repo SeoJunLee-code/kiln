@@ -519,7 +519,7 @@ test('guide 3d: the view, lamps, sky and a third-person character, with an examp
   assert.match(core, /^3d: quat eye light sky clip face {2}-- /m);
   assert.match(core, /^prefab NAME .*tiles spawn= or like NAME$/m);
   const t = (await command('guide', { topic: '3d' })).text;
-  for (const said of [/\beye\b/, /sky #0b1230 light=0\.3/, /^ {2}face$/m, /^ {2}clip idle$/m, /mesh=hero\.glb/, /K341/]) assert.match(t, said);
+  for (const said of [/\beye\b/, /sky #0b1230 light=0\.3/, /^ {2}face$/m, /^ {2}clip idle fade=0\.2$/m, /mesh=hero\.glb/, /K341/]) assert.match(t, said);
   assert.doesNotMatch((await command('guide', { topic: 'view' })).text, /needs an entity with eye/, 'the 3D sentences moved out of view');
   // The character in the topic is a scene that checks clean (but for having no expect).
   const example = t.slice(t.indexOf('entity hero'), t.indexOf('face turns'));
