@@ -93,7 +93,10 @@ does not (ORCA, 1 second ahead, the 10 nearest). With no way through it goes as 
 as it can. Scripts retarget with w.get(id,'nav').to.
 Side view (a body, gravity down y): it walks, falls off edges and, with jump=J (the
 speed it leaves the ground at, as ctrl jump), jumps onto ledges and over gaps; it plans
-over the cells it can stand in with arcs flown as the engine moves it.`,
+over the cells it can stand in with arcs flown as the engine moves it.
+mesh=1: a navigation mesh. Ways are cut straight (any angle, not 8 directions), and on a
+3D floor under gravity (plane=xz, a body) it walks floors at any height: up stairs and
+poly slopes as high as its body step, over bridges and under them.`,
   },
   net: {
     about: 'two or more playing over a network',
