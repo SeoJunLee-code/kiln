@@ -5,12 +5,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { branch } from '../src/branch.ts';
 import { loadMods } from '../src/load.ts';
 import { gameOf, play, playtest, replay } from '../src/playtest.ts';
 import { run } from '../src/run.ts';
 
-const at = (path: string): string => new URL(`../${path}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const at = (path: string): string => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const gameAt = async (path: string, ticks?: number) => {
   const file = at(path), text = readFileSync(file, 'utf8');
   return gameOf(text, file, await loadMods(text, file), '', ticks);
