@@ -5,6 +5,7 @@ import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
 import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
+import './stay.ts';
 import { samplesOf } from '../web/audio.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
@@ -158,6 +159,13 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     for (const k of String(w.get(id, 'keep')?.what ?? '').split(',').filter(Boolean)) {
       if (!w.has(id, k) || k === 'tiles') warn('K324', `'${name}' keeps '${k}', ${k === 'tiles' ? 'which cannot be carried to another scene' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing is carried`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
     }
+    // What `save` writes, and whether anything ever makes it write (src/stay.ts).
+    const sv = w.get(id, 'save');
+    for (const k of String(sv?.what ?? '').split(',').filter(Boolean)) {
+      if (!w.has(id, k) || k === 'tiles') warn('K346', `'${name}' saves '${k}', ${k === 'tiles' ? 'which cannot be saved' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing of it is saved`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
+    }
+    if (sv && !scene.uses.length && !emitted(w).has(sv.on as string)) warn('K346', `save on '${name}' writes on event '${sv.on}', which nothing in the scene emits, so it never saves`, suggest(sv.on as string, emitted(w)) ?? 'on=load saves as a load: leaves the scene');
+    if (w.has(id, 'stay') && w.physics) warn('K347', `'${name}' has 'stay', but a physics backend's state is not kept with the scene, so going back starts its bodies anew`, 'leave out physics= or stay');
     // What a timer or a `when` acts on, and whether anything can ever make a `when` act.
     for (const comp of ['timer', 'when']) {
       const c = w.get(id, comp);

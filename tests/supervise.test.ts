@@ -2,9 +2,9 @@
 // looking into an entity. Without a browser on the machine these are skipped.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { findChrome, launch } from '../src/chrome.ts'
@@ -153,6 +153,71 @@ test('play --before: the game at a git revision is served beside the game as it 
     assert.equal((await get('/before/'))[0], 200)
     assert.equal((await get('/before/engine/web/player.ts'))[0], 200)
     assert.equal((await get('/before/game/..%2f..%2fsecret.kiln'))[0], 403)
+  } finally { server.close() }
+})
+
+// An engine in a repository of its own with a game inside it: the engine's tracked src/ and web/
+// copied, committed with a mark in the player, and the mark changed since. `--before HEAD` is
+// then a change to the engine as well as to the game.
+const engineRepo = (): { root: string; scene: string } => {
+  const root = mkdtempSync(join(tmpdir(), 'kiln-engine-'))
+  const own = fileURLToPath(new URL('..', import.meta.url))
+  for (const rel of execFileSync('git', ['-C', own, 'ls-files', '-z', 'src', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true })
+    cpSync(join(own, rel), join(root, rel))
+  }
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { stdio: 'pipe' })
+  const player = join(root, 'web/player.ts'), text = readFileSync(player, 'utf8')
+  writeFileSync(player, `${text}\n;(window as any).engineMark = 'was'\n`)
+  const g = changed()
+  mkdirSync(join(root, 'game'))
+  writeFileSync(join(root, 'game/new.kiln'), readFileSync(g.before, 'utf8'))
+  git('init', '-q')
+  git('add', '.')
+  git('commit', '-qm', 'engine as it was')
+  writeFileSync(player, `${text}\n;(window as any).engineMark = 'is'\n`)
+  writeFileSync(join(root, 'game/new.kiln'), readFileSync(g.after, 'utf8'))
+  return { root, scene: join(root, 'game/new.kiln') }
+}
+
+test('play --before GITREV: inside the engine repository, its src/ and web/ are served as they were', async () => {
+  const e = engineRepo()
+  const server = await serve(e.scene, undefined, 0, 'HEAD', { engine: e.root })
+  try {
+    const get = async (path: string) => { const r = await fetch(`http://127.0.0.1:${server.port}${path}`); return [r.status, await r.text()] as const }
+    assert.match((await get('/before/engine/web/player.ts'))[1], /engineMark = 'was'/)
+    assert.match((await get('/engine/web/player.ts'))[1], /engineMark = 'is'/)
+    assert.equal((await get('/before/'))[1], readFileSync(join(e.root, 'web/index.html'), 'utf8'))
+    // Outside src/ and web/, and files git does not hold, are the engine as it is.
+    assert.equal((await get('/before/engine/web/..%2f..%2fsecret'))[0], 403)
+  } finally { server.close() }
+  // A game in a repository of its own says nothing of the engine's revisions: both sides run the engine as it is.
+  const g = changed()
+  const git = (...args: string[]) => execFileSync('git', ['-C', g.dir, '-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe' })
+  git('init', '-q'); git('add', 'new.kiln'); git('commit', '-qm', 'first')
+  const apart = await serve(g.after, undefined, 0, 'HEAD', { engine: e.root })
+  try {
+    assert.match(await (await fetch(`http://127.0.0.1:${apart.port}/before/engine/web/player.ts`)).text(), /engineMark = 'is'/)
+  } finally { apart.close() }
+})
+
+test('browser: --before GITREV runs the engine as it was beside the engine as it is', { skip }, async () => {
+  const e = engineRepo()
+  const server = await serve(e.scene, undefined, 0, 'HEAD', { engine: e.root })
+  try {
+    const page = await browser.open(`http://127.0.0.1:${server.port}/compare`, { width: 1100, height: 700 })
+    const out = await page.eval<{ marks: string[]; at0: string; errors: string }>(`new Promise((done) => {
+      const poll = () => {
+        if (!window.compare) return setTimeout(poll, 30)
+        const sides = [...document.querySelectorAll('iframe')]
+        done({ marks: sides.map((f) => f.contentWindow.engineMark), at0: document.getElementById('diff').textContent, errors: sides.map((f) => f.contentDocument.getElementById('error').textContent).join('') })
+      }
+      poll()
+    })`)
+    assert.deepEqual(out.marks, ['was', 'is'])
+    assert.match(out.at0, /\+ pos 4 1[\s\S]*- coin/)
+    assert.equal(out.errors, '')
+    assert.deepEqual(page.errors(), [])
   } finally { server.close() }
 })
 
