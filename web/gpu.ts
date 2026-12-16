@@ -470,7 +470,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       for (const b of boxes) {
         const v = /*play*/stats.all || /*/play*/g || seen(view, b), s = v || suns.some((l) => seen(l, b));
         const t = lod * b.s.reduce((n, x, i) => n + (b.p[i] + x / 2 - eye[i]) ** 2, 0), r = b.s[0] ** 2 + b.s[1] ** 2 + b.s[2] ** 2;
-        for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!)) || (b.mesh && meshes.get(b.mesh)) || box) {
+        for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!, b.aim)) || (b.mesh && meshes.get(b.mesh)) || box) {
           if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
           // On the GPU every level has every box, and the compute pass picks.
           if (mesh.band && !g && (t < r * mesh.band[0] || t >= r * mesh.band[1])) continue;

@@ -52,7 +52,7 @@ interface Piece {
 }
 export interface Channel { node: number; path: 'translation' | 'rotation' | 'scale'; times: Float64Array; values: Float64Array; blend: string }
 export interface Clip { name: string; duration: number; channels: Channel[] }
-interface Node { parent: number; t: number[]; r: number[]; s: number[]; matrix?: number[] }
+interface Node { parent: number; t: number[]; r: number[]; s: number[]; matrix?: number[]; name?: string }
 /** What it takes to pose a model that moves. */
 export interface Rig {
   nodes: Node[];
@@ -85,9 +85,10 @@ export interface Model {
 export interface Poses<T> {
   /**
    * The buffers for a `clip` component seen at a tick, or nothing when the model has no such
-   * animation. Whoever shows the same moment of the same animation gets the same ones.
+   * animation. Whoever shows the same moment of the same animation gets the same ones. `aim`:
+   * a chain reaching for a point (`ik`).
    */
-  of(clip: Comp, tick: number, hz: number): T | undefined;
+  of(clip: Comp, tick: number, hz: number, aim?: Aim): T | undefined;
   /** End of a frame: buffers no one asked for in it are written over by later poses. */
   sweep(): void;
 }
@@ -96,17 +97,19 @@ function posesOf<T>(model: Model, make: () => T, write: (into: T, data: Float32A
   const out = model.parts.map((p) => new Float32Array(p.data.length)), free: T[] = [];
   let before = new Map<string, T>(), now = new Map<string, T>();
   return {
-    of(clip, tick, hz) {
+    of(clip, tick, hz, aim) {
       // The time comes from the tick alone, so a replay draws the same frames.
       const speed = (clip.speed as number) / ONE, seconds = ((tick - (clip.from as number)) / hz) * speed;
       // With `fade` (src/pose.ts), the clip it left goes on under it until the new one has
       // come in: its weight falls from 1 at the new clip's `from` to 0 `fade` seconds later.
       const k = clip.fade && clip.was ? (tick - (clip.from as number)) / hz / ((clip.fade as number) / ONE) : 1;
       const left: Left | undefined = k < 1 ? [clip.was as string, ((tick - (clip.wf as number)) / hz) * speed, Math.min(1, 1 - k)] : undefined;
-      const key = [clip.name, seconds, clip.loop, left].join('\n');
+      // With `mix` (a 1D blend space), `w` of that clip plays over this one, from the same start.
+      const mix: Left | undefined = clip.mix && clip.w ? [clip.mix as string, seconds, (clip.w as number) / ONE] : undefined;
+      const key = [clip.name, seconds, clip.loop, left, mix, aim].join('\n');
       let got = now.get(key) ?? before.get(key);
       if (got === undefined) {
-        if (!poseModel(model, clip.name as string, seconds, !!clip.loop, out, left)) return undefined;
+        if (!poseModel(model, clip.name as string, seconds, !!clip.loop, out, left, mix, aim)) return undefined;
         write((got = free.pop() ?? make()), out.filter((d) => d.length));
       }
       before.delete(key);
@@ -337,7 +340,7 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
   });
 
   const nodes: Node[] = (json.nodes ?? []).map((n: any): Node => ({
-    parent: -1, t: n.translation ?? [0, 0, 0], r: n.rotation ?? [0, 0, 0, 1], s: n.scale ?? [1, 1, 1], ...(n.matrix ? { matrix: n.matrix } : {}),
+    parent: -1, t: n.translation ?? [0, 0, 0], r: n.rotation ?? [0, 0, 0, 1], s: n.scale ?? [1, 1, 1], ...(n.matrix ? { matrix: n.matrix } : {}), name: n.name,
   }));
   const skins = (json.skins ?? []).map((k: any) => {
     const joints: number[] = k.joints ?? [];
@@ -581,16 +584,58 @@ function mixPoses(nodes: Node[], a: Map<number, Partial<Node>>, b: Map<number, P
 }
 
 /**
- * The parts' vertices `seconds` into an animation, written into `out` (one array per part,
- * sized like its data). Looping wraps; otherwise the last frame is held. With `left`, the clip
- * being left is mixed in by its weight (`clip fade=`). False when the model has no animation
- * of that name, and then `out` is left alone; a clip left that the model lacks is not mixed in.
+ * A chain reaching for a point (`ik`): the name of the node at its end, how many nodes above it
+ * turn, and the point in the unit cube the model is fitted to (y down, as drawn).
  */
-export function poseModel(model: Model, name: string, seconds: number, loop: boolean, out: Float32Array[], left?: Left): boolean {
+export type Aim = [bone: string, len: number, x: number, y: number, z: number];
+
+/**
+ * `pose` with the chain `aim` names turned so that its end comes as near the point as it can,
+ * by cyclic coordinate descent: each node of the chain in turn, from the end up, turns the end
+ * onto the line to the point, a fixed number of rounds. A chain the model lacks is left alone.
+ */
+function reach(model: Model, pose: Map<number, Partial<Node>>, aim: Aim): Map<number, Partial<Node>> {
+  const { nodes, order, lo } = model.rig, end = nodes.findIndex((n) => n.name === aim[0]), chain: number[] = [];
+  for (let j = nodes[end]?.parent ?? -1; j >= 0 && chain.length < aim[1]; j = nodes[j].parent) if (!nodes[j].matrix) chain.push(j);
+  // From the unit cube back into the model's own units: the inverse of `fill`.
+  const goal = [0, 1, 2].map((a) => lo[a] + (a === 1 ? 1 - aim[3] : aim[2 + a]) * (model.size[a] || 1));
+  for (let round = 0; round < 16 && chain.length; round++) for (const j of chain) {
+    const world = worldMatrices(nodes, order, pose), at = world[j], p = nodes[j].parent;
+    // The end and the point as seen from the node, in its parent's axes, where its turn is.
+    const into = (v: number[]): number[] => {
+      if (p < 0) return v;
+      const { n, det } = normalMatrix(world[p]);
+      return [0, 1, 2].map((a) => (n[a * 3] * v[0] + n[a * 3 + 1] * v[1] + n[a * 3 + 2] * v[2]) / det);
+    };
+    const e = into([0, 1, 2].map((a) => world[end][12 + a] - at[12 + a])), g = into(goal.map((x, a) => x - at[12 + a]));
+    const c = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]];
+    const w = Math.hypot(...e) * Math.hypot(...g) + e[0] * g[0] + e[1] * g[1] + e[2] * g[2], l = Math.hypot(...c, w);
+    if (l < 1e-9 || Math.hypot(...c) < 1e-9 * l) continue;
+    const [x, y, z, qw] = [...c, w].map((v) => v / l), r = pose.get(j)?.r ?? nodes[j].r;
+    pose.set(j, { ...pose.get(j), r: [
+      qw * r[0] + x * r[3] + y * r[2] - z * r[1], qw * r[1] - x * r[2] + y * r[3] + z * r[0],
+      qw * r[2] + x * r[1] - y * r[0] + z * r[3], qw * r[3] - x * r[0] - y * r[1] - z * r[2],
+    ] });
+  }
+  return pose;
+}
+
+/**
+ * The parts' vertices `seconds` into an animation, written into `out` (one array per part,
+ * sized like its data). Looping wraps; otherwise the last frame is held. With `mix`, that clip
+ * is mixed over it by its weight (`clip mix= w=`); with `left`, the clip being left is mixed
+ * in by its weight (`clip fade=`); with `aim`, a chain reaches for a point (`ik`). False when
+ * the model has no animation of that name, and then `out` is left alone; a clip left or mixed
+ * that the model lacks is not mixed in.
+ */
+export function poseModel(model: Model, name: string, seconds: number, loop: boolean, out: Float32Array[], left?: Left, mix?: Left, aim?: Aim): boolean {
   let pose = clipPose(model, name, seconds, loop);
   if (!pose) return false;
-  const old = left && left[2] > 0 ? clipPose(model, left[0], left[1], loop) : null;
-  if (old) pose = mixPoses(model.rig.nodes, pose, old, left![2]);
+  for (const o of [mix, left]) {
+    const other = o && o[2] > 0 ? clipPose(model, o[0], o[1], loop) : null;
+    if (other) pose = mixPoses(model.rig.nodes, pose, other, Math.min(1, o![2]));
+  }
+  if (aim) pose = reach(model, pose, aim);
   fill(model.rig, model.size, worldMatrices(model.rig.nodes, model.rig.order, pose), out);
   return true;
 }

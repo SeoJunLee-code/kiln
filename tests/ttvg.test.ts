@@ -1,12 +1,12 @@
 // The TTVG v1 tools (proof/ttvg/PROTOCOL.ko.md): the seeded order, the budget gate, what the judge
 // and the fix round are given, the verdict reader, the table and the sample. Nothing here starts
-// an agent, a browser or Godot.
+// an agent, a browser or Godot (the capped-run test starts a stand-in for the agent: a node script).
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cells, feedback, gate, judgePrompt, MONTH_CAP, SERIES_CAP, median, parseVerdict, plan, ratios, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
+import { cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
 import { godotAutoload, steps, timeline } from '../scripts/ttvg/playbox.ts'
 
 const SPEC = `# A spec\n\nintro\n\n---\n\n# Game\n\nDo things.\n\n---\n\n## Screen pass checks\n\n| # | Do | See |\n|---|---|---|\n| 1 | Start. | A title. |\n| 2 | Press Enter. | It runs. |\n| 3 | Press P. | Paused. |\n`
@@ -47,6 +47,98 @@ test('a verdict is the last JSON with checks; a missing or odd answer is unsure'
   assert.deepEqual(Object.fromEntries(Object.entries(v.checks).map(([k, c]) => [k, c.v])), { 1: 'pass', 2: 'unsure', 3: 'unsure' })
   assert.equal(v.plays, 4)
   assert.equal(parseVerdict('no json at all', 2).checks['1'].v, 'unsure')
+})
+
+test('v1.3 is the default judge: answers written as it goes for both engines, kiln trial for Kiln only; v1.2 is the play box alone', () => {
+  assert.equal(PROTOCOL, 'v1.3')
+  assert.deepEqual(judgeKit('v1.3', 'kiln'), { trial: true, answers: true })
+  assert.deepEqual(judgeKit('v1.3', 'godot'), { trial: false, answers: true })
+  assert.deepEqual(judgeKit('v1.2', 'kiln'), { trial: false, answers: false })
+  assert.deepEqual(judgeKit('v1.2', 'kiln', true), { trial: true, answers: false })
+  assert.deepEqual(judgeKit('v1.2', 'godot', true), { trial: false, answers: false })
+  const dir = mkdtempSync(join(tmpdir(), 'ttvg-')), file = join(dir, 'S9.md')
+  writeFileSync(file, SPEC)
+  const kiln = judgePrompt(file, 'node play.mjs', '/w', { trial: 'node trial.mjs', answers: true }), godot = judgePrompt(file, 'node play.mjs', '/w', { answers: true }), old = judgePrompt(file, 'node play.mjs', '/w')
+  assert.match(kiln, /node trial\.mjs --plan PLAN\.json --out DIR[\s\S]*## The spec the game was built from/)
+  assert.match(kiln, /\/w\/answers\/N\.json[\s\S]*## Your answer/)
+  assert.doesNotMatch(godot, /trial/)
+  assert.match(godot, /\/w\/answers\/N\.json/)
+  assert.doesNotMatch(old, /answers\/N\.json|trial/)
+  for (const p of [kiln, godot]) assert.doesNotMatch(p, /\{SPEC\}|\{CHECKS\}|\{PLAYBOX\}|\{WORK\}|\{TRIAL\}/)
+})
+
+test('a check the final JSON lacks comes from the answer files; the final JSON wins where both answer', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ttvg-answers-'))
+  writeFileSync(join(dir, '1.json'), '{"v": "fail", "why": "early look"}')
+  writeFileSync(join(dir, '2.json'), '{"v": "pass", "why": "play 3, shot-002000.png"}')
+  writeFileSync(join(dir, '03.json'), '{"v": "pass", "wh')
+  writeFileSync(join(dir, 'notes.json'), '{"v": "pass"}')
+  const answers = readAnswers(dir)
+  assert.deepEqual(Object.keys(answers).sort(), ['1', '2'])
+  const v = parseVerdict('{"checks": {"1": {"v": "pass", "why": "final"}}, "plays": 2}', 3, answers)
+  assert.deepEqual(v.checks, { 1: { v: 'pass', why: 'final' }, 2: { v: 'pass', why: 'play 3, shot-002000.png' }, 3: { v: 'unsure', why: 'no answer for this check' } })
+  assert.deepEqual(v.fromFiles, ['2'])
+  assert.equal(parseVerdict('cut off, no reply', 3, answers).checks['1'].v, 'fail')
+  assert.equal(parseVerdict('{"checks": {}}', 2).fromFiles, undefined)
+})
+
+test('a judge stopped at its time cap keeps the answers it wrote, and its price is read from usage (v1.3)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ttvg-cap-')), work = join(dir, 'judge'), answersDir = join(work, 'answers')
+  mkdirSync(answersDir, { recursive: true })
+  // A stand-in for claude -p: the stream-json lines of a judge that has decided checks 1 and 3,
+  // written answers/1.json and answers/3.json, and is still playing when the cap stops it.
+  const usage = { input_tokens: 1000, cache_creation_input_tokens: 10000, cache_read_input_tokens: 50000, output_tokens: 2000 }
+  const lines = [
+    { type: 'system', subtype: 'init', model: 'claude-opus-5-5', timestamp: '2026-12-16T10:00:00.000Z' },
+    { type: 'assistant', timestamp: '2026-12-16T10:00:01.000Z', message: { id: 'm1', usage, content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path: join(answersDir, '1.json') } }] } },
+    { type: 'user', timestamp: '2026-12-16T10:00:02.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } },
+    { type: 'assistant', timestamp: '2026-12-16T10:00:03.000Z', message: { id: 'm2', usage, content: [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'node trial.mjs --plan p.json --out o' } }] } },
+  ]
+  const fake = join(dir, 'fake-claude.mjs')
+  writeFileSync(fake, `import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(join(answersDir, '1.json'))}, '{"v": "pass", "why": "play 1, shot-000000.png: the title"}')
+writeFileSync(${JSON.stringify(join(answersDir, '3.json'))}, '{"v": "fail", "why": "play 2: nothing paused"}')
+process.stdout.write(${JSON.stringify(lines.map((l) => JSON.stringify(l)).join('\n') + '\n')}, () => setInterval(() => {}, 1000))
+`)
+  const log = join(dir, 'judge.jsonl')
+  const j = await runClaude(process.execPath, [fake], work, log, 2, process.env)
+  assert.equal(j.cut, true)
+  assert.equal(j.reply, '')
+  assert.equal(j.priced, 'usage')
+  // 2 requests: (1,000 x $4 + 10,000 x $8 (1-hour write) + 50,000 x $0.2 + 2,000 x $20) / 1e6 each
+  assert.equal(j.usd, 0.268)
+  assert.equal(j.turns, 2)
+  const v = parseVerdict(j.reply, 3, readAnswers(answersDir))
+  assert.deepEqual(Object.fromEntries(Object.entries(v.checks).map(([k, c]) => [k, c.v])), { 1: 'pass', 2: 'unsure', 3: 'fail' })
+  assert.deepEqual(v.fromFiles, ['1', '3'])
+  const calls = judgeCalls(readFileSync(log, 'utf8'))
+  assert.equal(calls.calls['write answer'], 1)
+  assert.equal(calls.calls.trial, 1)
+  const line = JSON.parse(ledgerEntry({ spec: 'S1', setup: 'judge-kiln-trial', engine: 'kiln', model: 'claude-opus-5-5', effort: 'medium', usd: j.usd, turns: j.turns, seconds: j.seconds, failures: 0, note: 'judge', source: 'ttvg-v1.3', cut: j.cut, priced: j.priced }, '2026-12-16'))
+  assert.equal(line.usd, 0.268)
+  assert.match(line.note, /stopped at the time cap; price from per-request usage at list price/)
+  // A run that finished prices from its result line as before.
+  const done = `${JSON.stringify(lines[0])}\n${JSON.stringify({ type: 'result', subtype: 'success', total_cost_usd: 1.37, num_turns: 67, usage: {} })}\n`
+  assert.deepEqual([runPrice(done).usd, runPrice(done).turns, runPrice(done).priced], [1.37, 67, 'result'])
+})
+
+test('a cut-off log prices output from each response\'s final message_delta, not the assistant line\'s start count (v1.3)', () => {
+  // As claude -p --include-partial-messages wrote it on 2026-12-16 (a Haiku probe, $0.00068129 in its result line).
+  const usage = { input_tokens: 2, cache_creation_input_tokens: 3103, cache_read_input_tokens: 649, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 3103 } }
+  const raw = [
+    { type: 'system', subtype: 'init', model: 'claude-haiku-5-5' },
+    { type: 'stream_event', event: { type: 'message_start', message: { id: 'msg_1', usage: { ...usage, output_tokens: 6 } } } },
+    { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Kilns fire clay.' } } },
+    { type: 'assistant', message: { id: 'msg_1', usage: { ...usage, output_tokens: 6 }, content: [{ type: 'text', text: 'Kilns fire clay.' }] } },
+    { type: 'stream_event', event: { type: 'message_delta', usage: { ...usage, output_tokens: 108 } } },
+    { type: 'stream_event', event: { type: 'message_stop' } },
+  ].map((l) => JSON.stringify(l))
+  const kept = raw.filter(keptLine)
+  assert.deepEqual(kept.map((l) => JSON.parse(l).event?.type ?? JSON.parse(l).type), ['system', 'message_start', 'assistant', 'message_delta'])
+  const p = runPrice(kept.join('\n'))
+  assert.deepEqual([p.priced, p.turns, p.usd], ['usage', 1, 0.000681])
+  // Without the stream lines only the start count is there: the output is undercounted.
+  assert.equal(runPrice(raw.filter((l) => !l.includes('stream_event')).join('\n')).usd, 0.00063)
 })
 
 test('the fix round is told only the checks that did not pass, with their Do/See and the reason', () => {

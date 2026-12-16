@@ -15,7 +15,7 @@ const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 
 // The edition of every example, written down so that a change in where the line falls is a
 // change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
-const STANDARD = ['avenue3d', 'boulders3d', 'crane3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'rig3d', 'roll3d', 'tumble3d'];
+const STANDARD = ['avenue3d', 'boulders3d', 'crane3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'reach3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
   for (const f of readdirSync(root('examples')).filter((x) => x.endsWith('.kiln'))) {
@@ -105,7 +105,7 @@ test('edition: a folder is a game, and needs the largest edition of its scenes',
 
 test('edition: the component reference marks what is not Lite', () => {
   const marked = schemaText().split('\n').filter((l) => l.includes('[standard]')).map((l) => l.split(' ')[0]);
-  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'impulse', 'joint', 'light', 'nav', 'navcost', 'navlink', 'quat', 'rigid']);
+  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'ik', 'impulse', 'joint', 'light', 'nav', 'navcost', 'navlink', 'quat', 'rigid']);
 });
 
 // Rule 6 of docs/EDITIONS.md: a Lite feature is drawn by both renderers. The picture check
@@ -347,6 +347,14 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const rig = built(game(['rig3d.kiln', 'bend.glb']), 'rig3d.kiln');
   assert.ok(rig.parts.includes('pose') && rig.written.includes('engine/src/pose.js') && !flat.written.includes('engine/src/pose.js'), `rig3d: ${rig.parts}`);
   assert.deepEqual([rig, flat].map((b) => ['web/player.js', 'src/sim.js'].map((f) => /pose\.js'\)|kin\.pose/.test(readFileSync(join(b.out, `engine/${f}`), 'utf8')))), [[true, true], [false, false]]);
+  // So are blending by weight and reaching (`clip mix=`, `ik`); the 3D view's side of `ik` ships only with them.
+  const reach = built(game(['reach3d.kiln', 'bend.glb']), 'reach3d.kiln'), solo = (line: string): string[] => {
+    const dir = game(['reach3d.kiln', 'bend.glb']);
+    writeFileSync(join(dir, 'reach3d.kiln'), readFileSync(join(dir, 'reach3d.kiln'), 'utf8').replace(/^\s+ik .*\n/m, '').replace(/ mix=wave w=0\.5/, '') + line);
+    return built(dir, 'reach3d.kiln').parts;
+  };
+  assert.ok(reach.parts.includes('pose') && /'ik'/.test(readFileSync(join(reach.out, 'engine/web/view3.js'), 'utf8')), `reach3d: ${reach.parts}`);
+  assert.deepEqual([solo(''), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  sprite mesh=bend.glb\n  clip bend mix=wave w=1\n'), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  ik bone=high to=lantern\n')].map((p) => p.includes('pose')), [false, true, true]);
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
