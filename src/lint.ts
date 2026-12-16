@@ -7,6 +7,7 @@ import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 import './stay.ts';
 import { samplesOf } from '../web/audio.ts';
+import { padError } from './pad.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
@@ -258,6 +259,18 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (!file) continue;
         if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);
         else if (exists && !exists(file)) warn('K312', `sound on '${name}' uses '${file}', which is not next to the scene`);
+      }
+    }
+    const pd = w.get(id, 'pad');
+    if (pd) {
+      const why = padError(pd as { map: string; dead: number; rumble: string; player: number }, INPUTS);
+      if (why) warn('K350', `pad on '${name}': ${why}, so the pad does not do what it says`, 'e.g. pad map=a:2,pause:9 dead=0.25 rumble=hit:0.8:0.3');
+      else if (!scene.uses.length) {
+        const heard = emitted(w);
+        for (const e of String(pd.rumble).split(',').filter(Boolean)) {
+          const event = e.split(':')[0];
+          if (!heard.has(event)) warn('K351', `pad on '${name}' rumbles on '${event}', which nothing in the scene emits`, suggest(event, heard));
+        }
       }
     }
     const tl = w.get(id, 'tiles');
