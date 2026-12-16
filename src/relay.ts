@@ -59,6 +59,8 @@ export interface RelayOptions {
   clock?: (run: () => void, hz: number) => () => void;
   /** Counts what goes through, for measuring. */
   meter?: Meter;
+  /** Told when a room's server starts, for measuring. */
+  started?: (room: string, server: Authority) => void;
 }
 
 /** WebSocket frames and their bytes (headers included) taken from peers and sent to them. */
@@ -68,7 +70,7 @@ export interface Meter { in: number; inBytes: number; out: number; outBytes: num
  * Calls `run` `hz` times a second by the wall clock, not by timer counts (a timer of 1000/60 ms
  * fires 62.5 times a second): a late timer runs the ticks that are due, up to half a second's.
  */
-const everyTick = (run: () => void, hz: number): (() => void) => {
+export const everyTick = (run: () => void, hz: number): (() => void) => {
   const start = performance.now();
   let done = 0;
   const timer = setInterval(() => {
@@ -141,7 +143,7 @@ function listen(socket: Duplex, first: Buffer, text: (s: string) => void, gone: 
  * the list at GET /relay/rooms. Returns a function that drops every peer.
  */
 export function attachRelay(server: Server, options: RelayOptions = {}): () => void {
-  const { grace = 30_000, authority, clock = everyTick, meter } = options;
+  const { grace = 30_000, authority, clock = everyTick, meter, started } = options;
   // The scene is read once here, so that a bad one fails at the start.
   const game = authority && parseScene(authority.scene).world;
   const say = (socket: Duplex, message: object): void => tell(socket, message, meter);
@@ -276,6 +278,7 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
       const world = parseScene(authority.scene).world, r = room;
       if (authority.mods) { world.pre = authority.mods.pre; world.post = authority.mods.post; }
       r.server = new Authority(world, { players: r.players });
+      started?.(r.name, r.server);
       send(r, { start: true, server: true });
       r.stop = clock(() => send(r, r.server!.step()), world.hz);
     }

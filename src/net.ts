@@ -358,6 +358,9 @@ export class Authority {
   readonly ahead: number;
   /** Inputs that came in after their tick ran, and so counted for nothing. */
   late = 0;
+  /** Peers' hashes compared with the server's, and how many of them differed. */
+  checked = 0;
+  wrong = 0;
   /** For each player, the inputs that came in for ticks not yet run. */
   private readonly pending: Map<number, number>[];
   /** What each player held at the last tick run. */
@@ -388,7 +391,10 @@ export class Authority {
     if (!Number.isInteger(t)) return [];
     if (typeof h === 'string') {
       const mine = this.hashes.get(t);
-      if (mine === undefined || t <= this.since[p - 1] || h === mine) return [];
+      if (mine === undefined || t <= this.since[p - 1]) return [];
+      this.checked++;
+      if (h === mine) return [];
+      this.wrong++;
       this.since[p - 1] = this.world.tick;
       return this.state(t);
     }
