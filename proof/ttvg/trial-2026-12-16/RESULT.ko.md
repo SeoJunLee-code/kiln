@@ -1,6 +1,6 @@
 # 판정 속도: `kiln trial` 전/후 (갈래 ② 검증 속도, 2026-12-16)
 
-대상: TTVG v1.2의 S1 Kiln 3 게임(`proof/ttvg/v12/S1-kiln-3/run/game`, 판정 3,581초, 라운드 2에서 12/12 통과). 이 문서의 수치는 모두 스크립트로 잰 것이다(`scripts/ttvg/judgetime.ts`, `kiln trial`의 `machine_ms`). LLM 판정자를 다시 돌린 전/후 비교는 하지 않았다(아래 "하지 않은 것").
+대상: TTVG v1.2의 S1 Kiln 3 게임(`proof/ttvg/v12/S1-kiln-3/run/game`, 판정 3,581초, 라운드 2에서 12/12 통과). 이 문서의 수치는 모두 스크립트로 잰 것이다(`scripts/ttvg/judgetime.ts`, `kiln trial`의 `machine_ms`). 3.3의 LLM 판정자 전/후는 허브 세션이 `scripts/ttvg.ts judge`로 돌린 값이다.
 
 ## 1. 판정 시간이 어디에 쓰였나 (전)
 
@@ -71,8 +71,21 @@ trial의 한 계획 약 4초는 대부분 그림 때문이다(Chrome을 띄우�
 
 seek로 찾은 1000 m 플레이(`seek1000.json`의 plan.json)를 실시간 play box에 그대로 넣으면 실제 Chrome 키 입력으로도 1,036 m까지 갔다(trial: 1,035 m). 같은 seek가 S1-kiln-1 게임(검사 10을 판정자가 확인하지 못한 게임)에서는 16초에 1,015 m, S1-kiln-2에서는 2초에 1,061 m를 찾았다.
 
+### 3.3 LLM 판정자 전/후 (허브가 실행, 2026-12-16)
+
+같은 게임을 v1.2와 같은 조건(Opus medium, 회당 $2, 1,200초 상한)으로 `scripts/ttvg.ts judge`로 네 번 판정했다. 전은 play box만, 후는 `--trial`(play box도 그대로 있음). 이전 허브 세션이 돌렸고, 수치는 그 세션이 보낸 run.json 요약이다. 원본 run.json은 그 세션의 스크래치에만 있다.
+
+| 실행 | 판정 | 시간 | 호출 | 비용 |
+|---|---|---|---|---|
+| after-1 (trial) | **12/12 통과** | 모델 185초 + 도구 197초(trial 44, play box 153), 67턴 | trial 13, play box 2, 그림 32 | $1.37 |
+| after-2 (trial) | **12/12 통과** | 모델 155초 + 도구 49초, 69턴 | trial 14, play box 1, 그림 37 | $1.28 |
+| before-1 | 답 없음(12개 unsure) | 1,200초 상한. 그중 play box 992초 | play box 21, 그림 50 | 기록 못 읽음 |
+| before-2 | 답 없음(12개 unsure) | 1,200초 상한. 그중 play box 1,009초 | play box 15, 그림 65 | 기록 못 읽음 |
+
+trial이 있으면 약 3~6분에 12/12를 냈다. 없으면 두 번 다 20분 상한 안에 답을 내지 못했다. v1.2에서 이 게임 판정 3,581초 중 2,402초가 바로 이 모양이었다. 전 실행의 비용 칸이 빈 것은 상한에 걸려 끊긴 로그에서 비용 줄을 읽지 못해서다(실제 지출은 모름).
+
 ## 4. 하지 않은 것
 
-- **LLM 판정자 전/후 실제 비교.** `node scripts/ttvg.ts judge --spec S1 --engine kiln --game proof/ttvg/v12/S1-kiln-3/run/game --out OUT --name before-1 --cap 15 [--trial]`가 준비돼 있다(`OUT/NAME/run.json`에 시간, 비용, 플레이 box·trial·그림 읽기별 호출 수). 이 세션에서는 비용 승인 문제로 돌리지 않았다. 판정자의 생각 시간(전체 판정 시간에서 플레이를 뺀 나머지, S1-kiln-3에서 약 1,800초)이 얼마나 줄지는 이 측정이 있어야 말할 수 있다.
+- **LLM 전/후의 반복과 다른 게임.** 3.3은 한 게임에서 전후 두 번씩이다. 다른 명세(S2, S4)와 Godot 쪽은 재지 않았다.
 - **TTVG 프로토콜 반영.** trial을 쓰는 판정은 새 판(v1.3)이다. Godot 쪽에 같은 종류의 수단을 줄지는 그때 정한다(`JUDGE-TRIAL.md`).
 - **상한에 걸린 라운드의 답 잃음.** 판정자가 검사별 답을 파일로 그때그때 쓰게 하면 상한에 걸려도 본 만큼은 남는다. 프롬프트 변경이라 이 PR에는 넣지 않았다.
