@@ -98,11 +98,15 @@ function posesOf<T>(model: Model, make: () => T, write: (into: T, data: Float32A
   return {
     of(clip, tick, hz) {
       // The time comes from the tick alone, so a replay draws the same frames.
-      const seconds = ((tick - (clip.from as number)) / hz) * ((clip.speed as number) / ONE);
-      const key = [clip.name, seconds, clip.loop].join('\n');
+      const speed = (clip.speed as number) / ONE, seconds = ((tick - (clip.from as number)) / hz) * speed;
+      // With `fade` (src/pose.ts), the clip it left goes on under it until the new one has
+      // come in: its weight falls from 1 at the new clip's `from` to 0 `fade` seconds later.
+      const k = clip.fade && clip.was ? (tick - (clip.from as number)) / hz / ((clip.fade as number) / ONE) : 1;
+      const left: Left | undefined = k < 1 ? [clip.was as string, ((tick - (clip.wf as number)) / hz) * speed, Math.min(1, 1 - k)] : undefined;
+      const key = [clip.name, seconds, clip.loop, left].join('\n');
       let got = now.get(key) ?? before.get(key);
       if (got === undefined) {
-        if (!poseModel(model, clip.name as string, seconds, !!clip.loop, out)) return undefined;
+        if (!poseModel(model, clip.name as string, seconds, !!clip.loop, out, left)) return undefined;
         write((got = free.pop() ?? make()), out.filter((d) => d.length));
       }
       before.delete(key);
@@ -546,14 +550,13 @@ function sample(c: Channel, time: number): number[] {
   return unit(p0.map((x, a) => (2 * t3 - 3 * t2 + 1) * x + (t3 - 2 * t2 + t) * gap * m0[a] + (3 * t2 - 2 * t3) * p1[a] + (t3 - t2) * gap * m1[a]));
 }
 
-/**
- * The parts' vertices `seconds` into an animation, written into `out` (one array per part,
- * sized like its data). Looping wraps; otherwise the last frame is held. False when the
- * model has no animation of that name, and then `out` is left alone.
- */
-export function poseModel(model: Model, name: string, seconds: number, loop: boolean, out: Float32Array[]): boolean {
+/** A clip being left: its name, how far into it (seconds, as for `poseModel`), and how much of the pose it still is (0 to 1). */
+export type Left = [name: string, seconds: number, weight: number];
+
+/** What each node a clip moves is `seconds` into it. Looping wraps; otherwise the last frame is held. Null when there is no such clip. */
+function clipPose(model: Model, name: string, seconds: number, loop: boolean): Map<number, Partial<Node>> | null {
   const clip = model.clips.find((c) => c.name === name);
-  if (!clip) return false;
+  if (!clip) return null;
   const time = loop && clip.duration > 0 ? ((seconds % clip.duration) + clip.duration) % clip.duration : Math.min(Math.max(seconds, 0), clip.duration);
   const pose = new Map<number, Partial<Node>>();
   for (const c of clip.channels) {
@@ -561,6 +564,33 @@ export function poseModel(model: Model, name: string, seconds: number, loop: boo
     if (!p) pose.set(c.node, (p = {}));
     p[c.path === 'translation' ? 't' : c.path === 'rotation' ? 'r' : 's'] = sample(c, time);
   }
+  return pose;
+}
+
+/**
+ * Two poses mixed, `w` of `b` and the rest of `a`, node by node: place and scale in a straight
+ * line, the turn along the shortest arc. A node one of them does not move stands as it rests.
+ */
+function mixPoses(nodes: Node[], a: Map<number, Partial<Node>>, b: Map<number, Partial<Node>>, w: number): Map<number, Partial<Node>> {
+  const out = new Map<number, Partial<Node>>(), lerp = (x: number[], y: number[]): number[] => x.map((v, i) => v + (y[i] - v) * w);
+  for (const i of new Set([...a.keys(), ...b.keys()])) {
+    const n = nodes[i], p = a.get(i) ?? {}, q = b.get(i) ?? {};
+    out.set(i, { t: lerp(p.t ?? n.t, q.t ?? n.t), r: slerp(p.r ?? n.r, q.r ?? n.r, w), s: lerp(p.s ?? n.s, q.s ?? n.s) });
+  }
+  return out;
+}
+
+/**
+ * The parts' vertices `seconds` into an animation, written into `out` (one array per part,
+ * sized like its data). Looping wraps; otherwise the last frame is held. With `left`, the clip
+ * being left is mixed in by its weight (`clip fade=`). False when the model has no animation
+ * of that name, and then `out` is left alone; a clip left that the model lacks is not mixed in.
+ */
+export function poseModel(model: Model, name: string, seconds: number, loop: boolean, out: Float32Array[], left?: Left): boolean {
+  let pose = clipPose(model, name, seconds, loop);
+  if (!pose) return false;
+  const old = left && left[2] > 0 ? clipPose(model, left[0], left[1], loop) : null;
+  if (old) pose = mixPoses(model.rig.nodes, pose, old, left![2]);
   fill(model.rig, model.size, worldMatrices(model.rig.nodes, model.rig.order, pose), out);
   return true;
 }

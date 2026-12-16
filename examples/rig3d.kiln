@@ -1,6 +1,8 @@
 # A skinned model and a moving node, both exported by Godot (see ASSETS.md), played by
-# `clip`. What a model shows is a function of the tick, so the pictures replay; none of it
-# touches the simulation. WebGPU draws it; the WebGL2 fallback shows each as its box.
+# `clip`. What a model shows is a function of the state, so the pictures replay; none of it
+# touches the simulation. The hopper falls with its jump clip and, landing, `face` changes it
+# to idle; `fade` blends the two for half a second. WebGPU draws it; the WebGL2 fallback shows
+# each as its box.
 world hz=60 gravity=0,30
 
 entity walker
@@ -35,6 +37,15 @@ entity signal
   box 1.35 3 0.5
   sprite mesh=bend.glb
   clip wave speed=0.5
+
+entity hopper
+  pos -1.3 -7 -0.6
+  box 1.35 3 0.5
+  vel
+  body
+  face idle=bend run=bend jump=wave
+  sprite mesh=bend.glb
+  clip wave fade=0.5
 
 entity stop
   pos 0.1 -1 3.4
