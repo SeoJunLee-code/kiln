@@ -42,10 +42,11 @@ by design; geometry, colours, texture orientation and material were judged.
 | Model | Against Khronos's picture |
 |---|---|
 | SimpleMaterial | match (2026-12-16, with the light room): a polished pale gold that reflects the room and a card; paler than Khronos's orange gold (mean sRGB 199,180,132 against 167,130,58). Before, with only the sun, it read as dull khaki (127,116,80) |
-| the other 17 | match: shape, colours, which corner and label is where, text not mirrored. SimpleMorph and AnimatedMorphCube were judged while their morph targets were still dropped (their first frames have the targets at weight 0); the targets now move the vertices, and the new pictures (a quarter second in) were checked against the file's weights and keys, not against a screenshot (`tests/gltfsamples.test.ts` checks SimpleMorph's moving corner at 0, ½, 1 and 2 s) |
+| the other 17 | match: shape, colours, which corner and label is where, text not mirrored. SimpleMorph and AnimatedMorphCube were judged while their morph targets were still dropped (their first frames have the targets at weight 0); the targets now move the vertices, and the new pictures (a quarter second in) were judged again on 2026-12-16 by an agent that had not written the code, against Khronos's screenshots and the file's weights (SimpleMorph's corner measured at about (0.73, 0.75) where (0.75, 0.75) is due; the cube about 6% flatter) (`tests/gltfsamples.test.ts` checks SimpleMorph's moving corner at 0, ½, 1 and 2 s) |
 
 So all 18 are right within tolerance of a reference. BoxVertexColors and MeshPrimitiveModes were redrawn on
-2026-12-16 when vertex colours, points and lines came in, and checked by eye against the file (each corner's
-colour; the points, the line set, loop and strip above the triangles), not by an independent agent. Points and
+2026-12-16 when vertex colours, points and lines came in, and judged by an agent that had not written the code
+against Khronos's screenshots: each corner's colour is its position (an RGB cube, the black corner hidden), and
+the 7 points, the 6 lines, the closed loop and the open strip are all there and in place. Points and
 lines are small solids (an octahedron, a three-sided tube) 1/150 of the model across, not one pixel wide as Godot
 draws them.
