@@ -1,0 +1,7 @@
+{"end": 4000, "shots": [1200, 1300, 1400, 2200, 3200, 3300, 3400, 3900],
+ "events": [{"t": 1000, "press": "Enter"},
+  {"t": 1100, "seek": {"see": "^Distance (\\d+) m", "least": 40, "avoid": "Run over", "keys": ["Space"]}},
+  {"t": 2000, "seek": {"see": "^Distance (\\d+) m", "least": 490, "avoid": "Run over", "keys": ["Space"]}},
+  {"t": 2100, "seek": {"see": "^Distance (\\d+) m", "least": 510, "avoid": "Run over", "keys": ["Space"]}},
+  {"t": 3000, "seek": {"see": "^Distance (\\d+) m", "least": 990, "avoid": "Run over", "keys": ["Space"]}},
+  {"t": 3100, "seek": {"see": "^Distance (\\d+) m", "least": 1010, "avoid": "Run over", "keys": ["Space"]}}]}

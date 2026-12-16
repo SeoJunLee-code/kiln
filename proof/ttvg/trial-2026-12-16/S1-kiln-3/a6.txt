@@ -1,0 +1,7 @@
+seek "^Coins (\\d+)" >= 1 from t=1100: seen at 8833 ms (found after 1241 plays); later times count from 8833 ms
+shot t=1150 (8883) tick=533 hash=6ac212e7 "Distance 52 m" "Coins 1" | most #1b2a41 | 2 shapes  shot-001150.png
+shot t=1300 (9033) tick=542 hash=4d728470 "Distance 53 m" "Coins 1" | most #1b2a41 | 2 shapes  shot-001300.png
+shot t=1450 (9183) tick=551 hash=ab9644a9 "Distance 54 m" "Coins 1" | most #1b2a41 | 2 shapes  shot-001450.png
+shot t=1600 (9333) tick=560 hash=4eb86e80 "Distance 55 m" "Coins 1" | most #1b2a41 | 2 shapes  shot-001600.png
+errors and warnings: none
+ok trial game_ms=10733 machine_ms=1585 hash=bab298b2 pictures=4 -> a6/plan.json (the play box replays it), a6/evidence.json (kiln prove --replay)
