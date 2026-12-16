@@ -23,7 +23,10 @@ test('a tick in which nothing happens allocates nearly nothing', () => {
   // tick before, most of it Rapier's bindings making objects for what was handed over and back; after, 17 once V8 has
   // optimized the physics step, and about 300 in a run where it has not yet by the middle of the measurement).
   // roll3d: a ball the keys roll among rigid bodies, the scene starting over every 20 seconds (2026-12-05: 7 to 40).
-  for (const scene of ['maze', 'platformer', 'level1', 'lift', '../tests/fixtures/shaped-solids', '../tests/fixtures/fast-spin', 'tumble3d', 'roll3d']) {
+  // chase: two `nav` walkers that plan again at every cell, one after a pacing #tag, one after the other walker
+  // (2026-12-16: about 2,800 bytes a tick before each tick's targets, the walker's ground and the plan's lists were
+  // kept and written in place; 23 after).
+  for (const scene of ['maze', 'platformer', 'level1', 'lift', '../tests/fixtures/shaped-solids', '../tests/fixtures/fast-spin', 'tumble3d', 'roll3d', '../tests/fixtures/chase']) {
     // One scene to a process: what else was run in it changes the numbers.
     const out = execFileSync(process.execPath, [...FLAGS, here('../bench/alloc.ts'), here(`../examples/${scene}.kiln`)], { encoding: 'utf8' });
     const [r] = JSON.parse(out) as { idleBytesPerTick: number }[];

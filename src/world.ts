@@ -52,8 +52,8 @@ defineComponent('ctrl', 'input-driven. jump=0: 4-way (a body under gravity only 
   [f('speed', 'fx'), f('jump', 'fx', 0), f('plane', 'str', 'xy'), f('player', 'int', 1)]);
 defineComponent('pace', 'walks to and fro on axis (x, y, z), min to max, at speed; needs vel',
   [f('axis', 'str'), f('min', 'fx'), f('max', 'fx'), f('speed', 'fx')]);
-defineComponent('nav', 'walks to `to` (name or #tag) around solids. Needs vel and box (guide nav)',
-  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0)], 'nav', ['world', 'standard']);
+defineComponent('nav', 'walks to `to` (name or #tag) around solids. avoid=R: a circle of radius R that keeps clear of other nav movers. Needs vel and box (guide nav)',
+  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0), f('avoid', 'fx', 0)], 'nav', ['world', 'standard']);
 defineComponent('tag', 'group label; refer to it as #name', [f('name', 'str')]);
 defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF (name or #tag), load:FILE (event load; the scene ends and FILE opens); join with +',
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
@@ -65,6 +65,8 @@ defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the bo
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
 defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes. Collides like rot',
   [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('w', 'fx', 65536), f('sx', 'fx', 0), f('sy', 'fx', 0), f('sz', 'fx', 0)], '3d', ['drawing', 'standard']);
+defineComponent('parent', 'carried by entity `to`: its middle x y z from that one\'s, in its turned axes; turns with it, then by its own rot',
+  [f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)], 'view');
 defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder or cone (the last three stand along y). damp, spin: share of speed and of turning lost each second. ccd=1: never passes through a thin wall however fast',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);
 defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints)',

@@ -69,6 +69,17 @@ const HELP = `kiln <command> [scene] [options]
   find SKETCH            the game a sketch stands for: holes (?3..6) filled by search until every check
                          passes; writes the game, an input per check and NAME.found, the evidence
                          (--out DIR, default the sketch's folder; --seed S; --evals N). guide find
+  branch SCENE --at T    the Time Machine: play to tick T (with --input FILE, else NAME.input), save the
+                         world there and run each --try from that one state: an input file, set:LINES
+                         (TICK ENTITY COMP values, ; between lines) or policy:NAME[:SEED]; says where each
+                         first differs from the trunk (tick, fields) and how far apart they end (--ticks N,
+                         --out DIR writes a policy branch's input)
+  playtest SCENE         players without a model: policies random, explorer, survivor, exploit
+                         (--policies a,b; --runs N each, default 25; --seed S; --ticks N) watched for an
+                         escape from the level, a score past what the level pays, a player removed with
+                         nothing ending the game, and goals no input can meet (softlock, by solve); each
+                         finding cut down to its fewest key lines and played twice more (--out DIR writes
+                         them as regression inputs, --json FILE the numbers)
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   prove DIR CHECKS.ts    judge the game by a spec's screen checks, written once per spec as a module that
                          sees only keys, clicks and the screen: pass with the play that shows it, fail with
@@ -76,6 +87,14 @@ const HELP = `kiln <command> [scene] [options]
                          ROW.json plays one again; --rows 1,2; --size WxH, default 960x540; --json;
                          --page v1|v2: the player page modelled, v2 (default) as it is now, v1 as it was
                          before 2026-12-09, for games made and judged with it)
+  trial DIR --plan P.json --out OUT
+                         a tester's plan (the TTVG play box's: keys and clicks at ms, shots at ms)
+                         played by the engine as the player page plays it, without the clock: a line
+                         per shot (the text on the screen, the colour covering most of it, the hash),
+                         pictures drawn by the player page at those ticks; "every": N adds a line every
+                         N ms; an event {"t", "seek": {"see": RE, "avoid": RE, "keys": [..]}} finds a
+                         play after which the text shows (later times count from there). OUT/plan.json
+                         replays it in real time, OUT/evidence.json with prove --replay (--no-pictures)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
@@ -219,6 +238,24 @@ if (cmd === 'mcp') {
   // A game from a sketch with holes, found by search (src/find.ts, docs/FIND-2026-12-09.ko.md).
   const { findCommand } = await import('./find.ts');
   const r = await findCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'trial') {
+  // A tester's plan played without the clock, with seek (src/trial.ts, proof/ttvg/trial-2026-12-16).
+  const { trialCommand } = await import('./trial.ts');
+  const r = await trialCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'branch' && rest[0]) {
+  // The Time Machine: one saved tick, several ways on, where each first parts (src/branch.ts).
+  const { branchCommand } = await import('./branch.ts');
+  const r = await branchCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'playtest' && rest[0]) {
+  // Players without a model: policies, detectors, cut-down inputs (src/playtest.ts).
+  const { playtestCommand } = await import('./playtest.ts');
+  const r = await playtestCommand(rest);
   process.stdout.write(r.text);
   process.exitCode = r.code;
 } else if (cmd === 'prove') {

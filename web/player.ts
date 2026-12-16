@@ -133,6 +133,7 @@ try {
   await loadBackend(physicsOf(sceneText), cfg.scene);
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
+  if (cfg.parent !== false) await import('../src/kin.ts');
   // Nor does one without `timer`, `when` or `reset:` carry those.
   if (cfg.rules !== false) await import('../src/rules.ts');
   if (cfg.round !== false) await import('../src/round.ts');

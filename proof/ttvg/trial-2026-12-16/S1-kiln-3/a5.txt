@@ -1,0 +1,15 @@
+seek "^Distance (\\d+) m" >= 40 from t=1100: seen at 7183 ms (found after 953 plays); later times count from 7183 ms
+shot t=1200 (7283) tick=437 hash=0535e301 "Distance 40 m" "Coins 0" | most #1b2a41 | 3 shapes  shot-001200.png
+shot t=1300 (7383) tick=443 hash=a4f00143 "Distance 41 m" "Coins 0" | most #1b2a41 | 3 shapes  shot-001300.png
+shot t=1400 (7483) tick=449 hash=e17976f8 "Distance 42 m" "Coins 0" | most #1b2a41 | 3 shapes  shot-001400.png
+seek "^Distance (\\d+) m" >= 490 from t=2000 (8083): seen at 47050 ms (found after 6907 plays); later times count from 47050 ms
+seek "^Distance (\\d+) m" >= 510 from t=2100 (47150): seen at 48483 ms (found after 61 plays); later times count from 48483 ms
+shot t=2200 (48583) tick=2915 hash=e42d4efe "Distance 511 m" "Coins 2" | most #24452f | 3 shapes  shot-002200.png
+seek "^Distance (\\d+) m" >= 990 from t=3000 (49383): seen at 82767 ms (found after 5795 plays); later times count from 82767 ms
+seek "^Distance (\\d+) m" >= 1010 from t=3100 (82867): seen at 84200 ms (found after 55 plays); later times count from 84200 ms
+shot t=3200 (84300) tick=5058 hash=44480c20 "Distance 1011 m" "Coins 4" | most #46284a | 3 shapes  shot-003200.png
+shot t=3300 (84400) tick=5064 hash=1e06519e "Distance 1012 m" "Coins 4" | most #46284a | 3 shapes  shot-003300.png
+shot t=3400 (84500) tick=5070 hash=91b87227 "Distance 1014 m" "Coins 4" | most #46284a | 3 shapes  shot-003400.png
+shot t=3900 (85000) tick=5100 hash=8d4593bf "Distance 1021 m" "Coins 4" | most #46284a | 3 shapes  shot-003900.png
+errors and warnings: none
+ok trial game_ms=85100 machine_ms=9495 hash=1fcb1121 pictures=8 -> a5/plan.json (the play box replays it), a5/evidence.json (kiln prove --replay)

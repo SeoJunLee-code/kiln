@@ -199,7 +199,7 @@ function pickSchema(all: string, focus: string): { text: string; code: number } 
 }
 
 /** Where two worlds differ, as `name.comp.field a -> b` lines. */
-function differences(a: World, b: World, most = 12): string[] {
+export function differences(a: World, b: World, most = 12): string[] {
   const out: string[] = [];
   for (const name of new Set([...a.ids.keys(), ...b.ids.keys()])) {
     const ia = a.ids.get(name), ib = b.ids.get(name);

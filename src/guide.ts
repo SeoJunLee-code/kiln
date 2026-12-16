@@ -87,8 +87,10 @@ nearest one), around solid entities that stand still and solid tiles:
 reach: how near counts as there (centre to centre; 0: onto it). plane=xz: a 3D floor.
 cell (1) is the grid of the search: set it to the tile size. 8 directions, corners are
 not cut, the mover's own size counts. It re-plans at every cell, so moved targets and
-opened doors are noticed; movers do not avoid each other. With no way through it goes as
-close as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
+opened doors are noticed. avoid=R (0.4 for a box of 0.8): it keeps a circle of radius R
+clear of other nav movers, giving way half to one that avoids too and all to one that
+does not (ORCA, 1 second ahead, the 10 nearest). With no way through it goes as close
+as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
   },
   net: {
     about: 'two or more playing over a network',
@@ -113,10 +115,12 @@ buttons are not sent. No authoritative server, no hiding of state from a cheatin
 solve only presses for player 1.`,
   },
   view: {
-    about: 'turning, animation, cameras, labels',
+    about: 'turning, parents, animation, cameras, labels',
     text: `None of these change collision, triggers or solve: they see the unturned box
 (but for rot with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
+parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
+tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
 Animation (2D): draw the frames in one image, side by side, all the same size and looking
 right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
