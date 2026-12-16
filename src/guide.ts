@@ -171,12 +171,11 @@ tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body
 Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
 anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
 Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
-idle run jump fall (up down) follow the state; anim:NAME in an action shows another. A*3 holds
-A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
-Particles (2D) are only drawn: no dot in the game state, the same on every replay.
-  particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
-  particles on=coin count=16 gravity=6 color=gold       a burst
-on=EVENT bursts when the event names this entity (trigger or toucher), or names nobody.`,
+idle run jump fall (up down) follow the state; anim:NAME in an action shows another.
+A*3: A held three steps; >ACTION: done as a frame shows; !: once, held, then ACTION.
+Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=navy grow=0
+(a drip), particles on=coin count=16 gravity=6 hit=0.5 image=spark.png add=1 (a burst that
+bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
   },
   '3d': {
     about: 'lamps, sky, animated characters',
@@ -284,6 +283,14 @@ EVENT:FILE plays the file each time that event is emitted (a trigger's event, a 
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
+After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
+every replay), #ui a bus (buses=ui:0.5,voice:1), ! heard from where the event's entity is:
+panned across the view and quieter out of it (silent a view's width away).
+  sound jump:jump.wav,jump2:jump.wav^1.5,hit:hit.wav~0.1!,click:tick.wav#ui buses=ui:0.4
+tracks=boss:boss.ogg,over:- changes the music on an event (- stops it), over fade=SECONDS,
+which also fades the scene's music in. With any of these (or fade=0), the music fades out as
+a scene is left and the next scene's music goes on where it was if it is the same file; a
+game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
 there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,

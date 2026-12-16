@@ -17,7 +17,7 @@ export interface View3 {
    * `keep` (the player's frame loop): the picture on the page stands, and nothing is drawn, when
    * it would be drawn from just what it was drawn from last time.
    */
-  draw(world: World, eyeId: number, along?: number, keep?: boolean): void;
+  draw(world: World, eyeId: number, along?: number, keep?: boolean, dots?: Box3[]): void;
   /** The action an arrow key stands for while the view is turned: up goes away from the camera. */
   key(action: string): string;
   /**
@@ -28,6 +28,8 @@ export interface View3 {
   read: Renderer3['read'];
   /** Under `play`: what the renderer's last frame took. */
   stats?: Stats;
+  /** Under `play`: the things whose boxes (unturned) are under a point of the view (CSS pixels from its top left), nearest first, as drawn last. */
+  pick?(x: number, y: number): number[];
 }
 
 /**
@@ -125,6 +127,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // how many they are). The boxes of things come after them: each thing keeps its own, and a
   // frame writes into it only what is no longer so (`same`: nothing was, in any of them).
   const boxes: Box3[] = [];
+  /*play*/
+  // The camera and the things of the last frame drawn, for `pick`.
+  let cam: [number[], number[], number] | undefined, seen: number[] = [];
+  const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
+  /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
@@ -166,7 +173,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // How near walls have pulled the camera (1: not at all), and when the last frame was drawn.
   let pull = 1, then = 0;
 
-  const draw = (world: World, eyeId: number, along = 1, keep?: boolean): void => {
+  const draw = (world: World, eyeId: number, along = 1, keep?: boolean, dots?: Box3[]): void => {
     const u = (n: number): number => n / ONE, [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // Models load with those once the sky asks for them; one loaded before is loaded again.
     const want = (sky?.lod ? 1 : 0)/*vram*/ | (sky?.vram ? 2 : 0)/*/vram*/;
@@ -255,6 +262,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       } else if (x.aim) { x.aim = undefined; same = false; }/*/pose*/
     }
     if (boxes.length !== tiles + ids.length) { boxes.length = tiles + ids.length; same = false; }
+    // What only the picture has (particles) goes last, and is new each frame.
+    if (dots?.length) { boxes.push(...dots); same = false; }
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
       const l: Vals = world.get(id, 'light')!;
@@ -307,6 +316,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).
+    /*play*/cam = [eye, target, e.fov]; seen = ids;/*/play*/
     const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range])];
     if (keep && same && !renderer.more?.() && by.length === drawn.length && by.every((x, i) => x === drawn[i])) return;
     drawn = by;
@@ -314,5 +324,30 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     renderer.draw(boxes, eye, target, e.fov, lamps, lit, same);
   };
 
-  return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, /*/play*/read: renderer.read?.bind(renderer) };
+  /*play*/
+  // The ray from the eye through a point of the view, against each thing's box as drawn (y up, as
+  // web/mesh.ts `frameOf` and `lookAt` turn them): the boxes it goes through, nearest first.
+  const pick = (px: number, py: number): number[] => {
+    if (!cam) return [];
+    const [eye, target, fov] = cam, w = canvas3.clientWidth, h = canvas3.clientHeight, t = Math.tan((fov * Math.PI) / 360);
+    const e = [eye[0], -eye[1], eye[2]], f = unit([target[0] - e[0], -target[1] - e[1], target[2] - e[2]]);
+    const r = unit(Math.abs(f[1]) > 0.99 ? [f[1], -f[0], 0] : [-f[2], 0, f[0]]);
+    const up = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const nx = ((2 * px) / w - 1) * t * (w / h), ny = (1 - (2 * py) / h) * t, d = [0, 1, 2].map((k) => f[k] + r[k] * nx + up[k] * ny);
+    const hits: [number, number][] = [];
+    seen.forEach((id, i) => {
+      const b = boxes[tiles + i];
+      if (!b) return;
+      const lo = [b.p[0], -b.p[1] - b.s[1], b.p[2]], hi = [b.p[0] + b.s[0], -b.p[1], b.p[2] + b.s[2]];
+      let near = 0, far = Infinity;
+      for (let k = 0; k < 3; k++) {
+        const a = (lo[k] - e[k]) / d[k], c = (hi[k] - e[k]) / d[k];
+        near = Math.max(near, Math.min(a, c)); far = Math.min(far, Math.max(a, c));
+      }
+      if (near <= far) hits.push([near, id]);
+    });
+    return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  };
+  /*/play*/
+  return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, pick, /*/play*/read: renderer.read?.bind(renderer) };
 }

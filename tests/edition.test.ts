@@ -230,8 +230,15 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-16 (`car` and `race`, TTVG S2): their fields, the step's calls into the part and the label's hook in every build, and
 // in 3D the eye that turns the keys only for ctrl and drive. With clips and parents: 2D 91,160 (gzip 34,316), 3D 136,856
 // (gzip 52,305). Raised by what it cost, with the room the budgets had.
+// 2026-12-16 (particles in full: `to`, `grow`, `image`, `add`, `hit`, drawn in 3D): that code is marked `sparks` in
+// web/particles.ts and goes only to a game that names one of those fields or has particles in 3D; a build takes the
+// spaces round a division out (src/squeeze.ts). 2D 91,124 (gzip 34,324), 2D with particles and sound 94,356 (gzip 36,040),
+// with `sparks` too 97,370, 3D 136,715 (gzip 52,313). The budgets stay.
 // 2026-12-16 (navigation: side view, mesh, navcost, navlink): the components of path finding go with the part `nav`
 // (world.ts, marked), so a game without it carries none of them: 2D 90,891 (gzip 34,261) against 91,160 before. The budgets stay.
+// 2026-12-16 (audio in full: each sample's volume, pitch, spread, bus and place, tracks on events, fades, the track handed
+// over): that code is marked `mix` in web/audio.ts and the player. 2D 91,013 (gzip 34,268), 2D with particles and sound
+// 94,548 (gzip 36,150), with `mix` too 98,053, 3D 136,604 (gzip 52,257). The budgets stay.
 const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_650_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -259,7 +266,7 @@ test('squeeze: comments, indentation and blank lines go; strings, templates and 
   assert.equal(squeeze(src), [
     'const a=1;',
     'const s="  // not a comment  ",t=\'/* nor   this */\';',
-    'const re= /[/"]  \\/ `/g,q=a / 2 / 1;',
+    'const re= /[/"]  \\/ `/g,q=a/2/1;',
     'const w=`line',
     '    // kept   ${a+`in ${{b:1}.b}  ner`}',
     '  end`;',
@@ -267,9 +274,11 @@ test('squeeze: comments, indentation and blank lines go; strings, templates and 
     '',
   ].join('\n'));
   // A space next to punctuation goes, but not where two tokens would become another, nor next to a `/` or a `.`.
-  assert.equal(squeeze(close), 'const x=a- -b+ +c- --d+ ++e,y=a< !b,z=a-- >b,u=1 .toString(),v=[... k,...k],q=x / /re/.source.length,w=typeof x==="s"? .5:`t`,o=k[0].toFixed(1)+k.length+x1.toString();\n');
+  assert.equal(squeeze(close), 'const x=a- -b+ +c- --d+ ++e,y=a< !b,z=a-- >b,u=1 .toString(),v=[... k,...k],q=x/ /re/.source.length,w=typeof x==="s"? .5:`t`,o=k[0].toFixed(1)+k.length+x1.toString();\n');
   // A template after the comment `shader` (WGSL, GLSL) also loses each line's indentation, in its text and after a `${}`; the next template keeps its own.
   assert.equal(squeeze('const S = /*shader*/ `\n  fn f() {\n    ${x}\n    return;\n  }`, T = `\n  kept`;\n'), 'const S=`\nfn f() {\n${x}\nreturn;\n}`,T=`\n  kept`;\n');
+  // A division loses its spaces, but not one that would make a comment with a `/` beside it.
+  assert.equal(squeeze('x = a / b / /re/.lastIndex / 2, y = (a) / [b][0] /* c */ / 3;\n'), 'x=a/b/ /re/.lastIndex/2,y=(a)/[b][0]/3;\n');
   assert.equal(squeeze(squeeze(src)), squeeze(src));
 
   // Every module of the engine still parses after squeezing. That it still behaves the
@@ -389,12 +398,51 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const spark = built(dusty, 'level1.kiln');
   assert.deepEqual([spark.parts.includes('particles'), spark.web.includes('particles.js')], [true, true]);
   assert.ok(spark.engineBytes <= BUDGET.lite2d, `2D Lite engine with particles is ${spark.engineBytes} bytes`);
+  // What particles do beyond a coloured square (`to`, `grow`, `image`, `add`, `hit`, a 3D view) is marked `sparks` in
+  // web/particles.ts: a game whose particles name none of them, in 2D, does not carry it; one that does carries it,
+  // and is measured here for what it is.
+  const plainDots = readFileSync(join(spark.out, 'engine/web/particles.js'), 'utf8');
+  assert.ok(!spark.parts.includes('sparks') && !/sparks|lighter|drawImage|tileRows|boxes/.test(plainDots), 'plain particles carry no sparks');
+  for (const more of ['to=red', 'grow=2', 'image=a.png', 'add=1', 'hit=0.5']) {
+    const fancy = game(['level1.kiln', 'level2.kiln']);
+    appendFileSync(join(fancy, 'level2.kiln'), `entity dust\n  pos 1 1\n  particles rate=5 ${more}\n`);
+    assert.ok(built(fancy, 'level1.kiln').parts.includes('sparks'), more);
+  }
+  const lit = game(['level1.kiln', 'level2.kiln']);
+  appendFileSync(join(lit, 'level2.kiln'), 'entity dust\n  pos 1 1\n  particles rate=5 to=red grow=2 image=sprite add=1 hit=0.5\n  sprite @ white a.png\n');
+  const shown = built(lit, 'level1.kiln'), fancyDots = readFileSync(join(shown.out, 'engine/web/particles.js'), 'utf8');
+  assert.ok(shown.parts.includes('sparks') && /lighter/.test(fancyDots) && /drawImage/.test(fancyDots) && /tileRows/.test(fancyDots) && /boxes/.test(fancyDots) && !/\/\*\/?sparks/.test(fancyDots));
+  assert.ok(shown.engineBytes - spark.engineBytes < 3300, `the part sparks is ${shown.engineBytes - spark.engineBytes} bytes (2D with sparks and sound: ${shown.engineBytes})`);
+  for (const f of [plainDots, fancyDots]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
+  // Particles in a 3D view are drawn by it too.
+  assert.ok(built(game(['arena3d.kiln', 'gem.obj'], { 'dots.kiln': 'entity tap\n  pos 0 0\n  particles rate=5\n' }), 'arena3d.kiln').parts.includes('sparks'));
 
   // Samples and music are a part too: a scene with `sound` brings it, and its files go along.
   const loud = built(game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']), 'level1.kiln');
   assert.deepEqual([loud.parts, loud.web], [['audio'], ['audio.js', 'player.js']]);
   assert.ok(loud.written.includes('game/tune.wav'));
   assert.ok(loud.engineBytes - flat.engineBytes < 1500, `the audio part is ${loud.engineBytes - flat.engineBytes} bytes`);
+  // What sound does beyond a sample per event and one looping track (a sample's own volume, pitch, spread, bus and place,
+  // tracks changed on events, fades, the track handed to the next scene) is marked `mix` in web/audio.ts and the player:
+  // a game whose sound line names none of it does not carry it; one that does carries it, and is measured here with particles.
+  const plainAudio = readFileSync(join(loud.out, 'engine/web/audio.js'), 'utf8'), plainPlayer = readFileSync(join(loud.out, 'engine/web/player.js'), 'utf8');
+  assert.ok(!loud.parts.includes('mix') && !/mix\*|noise|StereoPanner|linearRamp|playbackRate|buses/.test(plainAudio) && !/music\(\)|\.leave\(|\.place\(/.test(plainPlayer), 'plain sound carries no mix');
+  const mixed = (more: string, extra: Record<string, string> = {}) => {
+    const dir = game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav'], extra);
+    appendFileSync(join(dir, 'level2.kiln'), `entity dust\n  pos 1 1\n  particles rate=5\nentity loud\n  sound ${more}\n`);
+    return built(dir, 'level1.kiln');
+  };
+  for (const more of ['coin:coin.wav@0.5', 'coin:coin.wav^1.5', 'coin:coin.wav~0.1', 'coin:coin.wav#ui buses=ui:1', 'coin:coin.wav!', 'tracks=boss:tune.wav', 'buses=ui:0.5', 'coin:coin.wav fade=1']) {
+    assert.ok(mixed(more).parts.includes('mix'), more);
+  }
+  assert.ok(!mixed('coin:coin.wav music=tune.wav vol=0.5 mvol=0.4').parts.includes('mix'), 'volumes of the whole and a track are not mix');
+  assert.ok(mixed('coin:coin.wav', { 'loud.ts': `export default (k) => k.system('post', (w) => w.set(0, 'sound', 'fade', 1));\n` }).parts.includes('mix'), 'a script that names sound may set its fields');
+  const dots = mixed(''), full = mixed('coin:coin.wav@0.5^1.5~0.1#ui! tracks=boss:tune.wav,over:- buses=ui:0.5 fade=1');
+  assert.ok(dots.parts.includes('audio') && !dots.parts.includes('mix') && dots.engineBytes <= BUDGET.lite2d, `2D with particles and sound: ${dots.engineBytes}`);
+  const fullAudio = readFileSync(join(full.out, 'engine/web/audio.js'), 'utf8'), fullPlayer = readFileSync(join(full.out, 'engine/web/player.js'), 'utf8');
+  assert.ok(full.parts.includes('mix') && [/noise/, /StereoPanner/, /linearRamp/, /playbackRate/, /buses/].every((re) => re.test(fullAudio)) && /music\(\)/.test(fullPlayer) && /\.leave\(/.test(fullPlayer) && /\.place\(/.test(fullPlayer) && !/\/\*\/?mix/.test(fullAudio + fullPlayer));
+  assert.ok(full.engineBytes - dots.engineBytes < 3700, `the part mix is ${full.engineBytes - dots.engineBytes} bytes (2D with particles, sound and mix: ${full.engineBytes})`);
+  for (const f of [plainAudio, plainPlayer, fullAudio, fullPlayer]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
 
   // A script can add `eye` while the game runs, so naming it in a script is enough; a model file is enough for the reader.
   const scripted = built(game(['maze.kiln', 'crate.glb'], { 'cam.ts': `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0, y: 0, z: 0, fov: 55 }));\n` }), 'maze.kiln');
@@ -477,6 +525,8 @@ test('build: a part named only in a script comment is not shipped; one named in 
   assert.deepEqual(usedParts('cam.ts', `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0 }));\n`), ['3d']);
   assert.deepEqual(usedParts('cam.ts', `const s = "// 'nav' in a string is code";\nexport default (k) => {};\n`), ['nav']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  sound coin.wav\n  timer 5\n`), ['audio', 'rules']);
+  assert.deepEqual(['coin:a.wav music=b.wav vol=0.5', 'coin:a.wav!', 'coin:a.wav@0.5,hit:b.ogg', 'on=coin:a.wav^2', 'coin:a.wav fade=0.5', 'tracks=x:b.ogg'].map((o) => usedParts('a.kiln', `entity a\n  sound ${o}\n`)), [['audio'], ['audio', 'mix'], ['audio', 'mix'], ['audio', 'mix'], ['audio', 'mix'], ['audio', 'mix']]);
+  assert.deepEqual(usedParts('a.ts', "w.get(0, 'sound')"), ['audio', 'mix']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  trigger door reset:here\n`), ['rules']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 bloom=1.5\n`), ['post']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky #000 bloom=0\n`), []);
