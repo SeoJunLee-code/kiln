@@ -206,6 +206,9 @@ const NAME = /^[A-Za-z_][\w-]*$/;
 const sig = (c: CompDef): string =>
   `${c.name}${c.fields.map((f) => ` ${f.def === undefined ? f.name : `[${f.name}=${f.type === 'fx' ? fmtFx(f.def as number) : f.def}]`}`).join('')}`;
 
+/** Filled in by kin.ts when a game that uses `parent` loads it: what is carried stands where it is held from the first tick. */
+export const held: { carry?: (w: World, loading: number) => void } = {};
+
 export function parseScene(text: string, file = 'scene'): Scene {
   const world = new World();
   const expects: RawExpect[] = [];
@@ -456,6 +459,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }).join('')).join('\n');
     t.spawn = '';
   }
+  // What a parent carries stands where it holds it from the first tick on (src/kin.ts).
+  held.carry?.(world, 1);
   const scene: Scene = { world, expects, uses, at };
   // What lint asks about prefabs. `build` drops what is between the marks, so they go around a whole statement.
   /*play*/ scene.prefabs = prefabs, scene.took = likes; /*/play*/

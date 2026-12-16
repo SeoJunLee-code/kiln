@@ -6,6 +6,7 @@ import { KilnFail, kept, parseScene, suggest, take } from './scene.ts';
 import type { Diag, RawExpect, Scene } from './scene.ts';
 import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
 import type { System, World } from './world.ts';
+import './kin.ts';
 import './nav.ts';
 import './round.ts';
 import './rules.ts';

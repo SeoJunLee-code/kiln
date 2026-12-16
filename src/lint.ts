@@ -222,6 +222,19 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (w.has(id, 'face') && (!w.has(id, 'vel') || (w.get(id, 'rot')?.axis !== 'y' && !w.has(id, 'clip')))) {
       warn('K341', `'face' on '${name}' does nothing: it turns the rot (axis=y) and sets the clip of something that has vel`, `add 'vel' and 'rot 0 axis=y'`);
     }
+    const pa = w.get(id, 'parent');
+    if (pa) {
+      const to = pa.to as string, p = w.ids.get(to);
+      let up = p, ring = false;
+      for (let k = 0; up !== undefined && k < w.names.length; k++) { if (up === id) { ring = true; break; } const n = w.get(up, 'parent')?.to as string | undefined; up = n === undefined ? undefined : w.ids.get(n); }
+      if (p === undefined) warn('K344', `'${name}' has parent '${to}', but no entity has that name, so it is despawned on the first tick`, suggest(to, w.names.filter((n): n is string => n != null && n !== name)) ?? 'parent NAME x y z: NAME is an entity of this scene');
+      else if (ring) warn('K344', `'${name}' is carried by '${to}', which is carried, in the end, by '${name}': nothing in that ring is placed`, 'one of them must have no parent');
+      else if (!w.has(p, 'pos')) warn('K344', `'${name}' is carried by '${to}', which has no pos, so it stays where it is`, `add pos to '${to}'`);
+      const moves = ['vel', 'body', 'ctrl', 'pace', 'nav', 'rigid', 'drive'].filter((c) => w.has(id, c));
+      if (moves.length) warn('K344', `'${name}' is put where '${to}' holds it every tick, so its ${moves.join(', ')} ${moves.length > 1 ? 'do' : 'does'} nothing`, `drop ${moves.join(', ')} from '${name}'; a script moves it by writing parent x y z`);
+      const q = w.get(id, 'quat');
+      if (q && (q.sx || q.sy || q.sz)) warn('K344', `'${name}' is turned as '${to}' turns, so the spin of its quat is lost`, `give '${name}' its own turn as rot spin=N axis=x|y|z`);
+    }
     if (w.has(id, 'sky') && !w.query('eye').length) warn('K341', `'sky' on '${name}' does nothing: only the 3D view has one, and nothing has 'eye'`);
     if (w.has(id, 'sky') && (w.get(id, 'sky')!.fog as number) <= 0) warn('K342', `'sky' on '${name}' has fog ${fmtFx(w.get(id, 'sky')!.fog as number)}, which fades everything, however near; it is a distance`, `fog=60 is the usual day, fog=12 a thick mist`);
     if (w.has(id, 'ctrl') && w.get(id, 'ctrl')!.plane === 'xz' && !w.query('eye').length) {
