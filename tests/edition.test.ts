@@ -229,12 +229,16 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // raised again by the same rule.
 // 2026-12-16 (particles over a dot's life, as images, bouncing off solids, and in a 3D view; the part `particles`
 // grew by about 3,300 bytes): see docs/EDITIONS.md for the numbers and the budgets.
-const BUDGET = { lite2d: 96_800, lite3d: 135_800, standard: 4_650_000 };
+// 2026-12-16 (audio: each sample's volume, pitch, spread, bus and place, tracks changed on events, fades, the
+// track carried to the next scene; the part `audio` grew by about 3,500 bytes, and every player by 452 for the
+// fade on leaving and the track handed over): 2D 90,506 (gzip 34,123), 2D with particles and sound 100,312,
+// 3D 136,166 (gzip 52,091). Raised by what it cost (docs/EDITIONS.md).
+const BUDGET = { lite2d: 100_700, lite3d: 136_500, standard: 4_650_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
 // 2026-12-09: +1,000 gzip (2D and 3D; CI measured 33,607 for 2D) and +2,300 bytes (2D and 3D) for the player (keys by name, the pointer and mouse button, a click held for a tick): input every game can read.
-const GZIP = { lite2d: 34_150, lite3d: 52_100 };
+const GZIP = { lite2d: 34_400, lite3d: 52_400 };
 
 // Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
 const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';
@@ -369,7 +373,8 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const loud = built(game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']), 'level1.kiln');
   assert.deepEqual([loud.parts, loud.web], [['audio'], ['audio.js', 'player.js']]);
   assert.ok(loud.written.includes('game/tune.wav'));
-  assert.ok(loud.engineBytes - flat.engineBytes < 1500, `the audio part is ${loud.engineBytes - flat.engineBytes} bytes`);
+  // 1,500 until 2026-12-16; since then each sample's volume, pitch, bus and place, tracks and fades: 4,577.
+  assert.ok(loud.engineBytes - flat.engineBytes < 5000, `the audio part is ${loud.engineBytes - flat.engineBytes} bytes`);
 
   // A script can add `eye` while the game runs, so naming it in a script is enough; a model file is enough for the reader.
   const scripted = built(game(['maze.kiln', 'crate.glb'], { 'cam.ts': `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0, y: 0, z: 0, fov: 55 }));\n` }), 'maze.kiln');

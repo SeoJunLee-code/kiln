@@ -1,26 +1,115 @@
 // Samples and music: the part of the player that a scene with a `sound` component asks
 // for. Nothing here touches the simulation; a game without `sound` ships without this file.
+//
+// A sample is `EVENT:FILE` and may say more after its file: `@0.5` its volume, `^1.5` its
+// pitch (the rate it plays at), `~0.1` a spread of pitch drawn from the event's tick (the same
+// every replay), `#ui` the bus it goes through, and `!` that it sounds from where the event's
+// entity is: panned left or right of the view and quieter away from it. `tracks` changes the
+// looping track on an event (`EVENT:-` stops it), over `fade` seconds; a scene's music fades
+// in over them too, and out when the scene is left. `buses=NAME:VOL,...` are volumes of their
+// own, under the sample volume `vol`.
 import { ONE } from '../src/fx.ts';
+import type { World } from '../src/world.ts';
+
+/** How a positional sample is heard: -1 (left) .. 1 (right), and a share of its volume. */
+export interface Place { pan: number; gain: number }
+/** One sample as its pair says. */
+export interface Sample { file: string; vol: number; pitch: number; spread: number; bus: string; placed: boolean }
+/** What one start of a file was, for checks. */
+export interface Start { file: string; rate: number; pan: number; gain: number; bus: string }
 
 export interface Sounds {
-  /** Play the sample listed for this event, if there is one. */
-  play(event: string): void;
+  /** Play what this event asks for: its sample (placed by `where` when the sample is positional) and its track. */
+  play(event: string, tick?: number, where?: () => Place | null): void;
   mute(off: boolean): void;
+  /** Fade everything out over `s` seconds (the scene is being left). */
+  leave(s: number): void;
+  /** How a positional sample from entity `name` is heard; `whole` is the scene's rectangle, the view without a camera. */
+  place(w: World, name: string, whole: { x: number; w: number }): Place | null;
+  /** The looping track and how far into it it is, for the next scene to go on with. */
+  music(): { file: string; at: number } | null;
   /** Files started so far, in order (for checks). */
   played: string[];
+  /** Each start with its rate, pan, volume and bus (for checks). */
+  starts: Start[];
   /** Settles when every file has arrived (or failed) and the music has started. */
   ready: Promise<void>;
 }
 
-/** `c` is the sound component. Works on any context, also one that renders to a buffer. */
-export function makeSounds(ctx: BaseAudioContext, base: URL, c: Record<string, number | string>): Sounds {
+/** The samples of a sound line's `on`, by event; or what is wrong with a pair. */
+export function samplesOf(on: string): Map<string, Sample> | string {
+  const out = new Map<string, Sample>();
+  for (const pair of on.split(',').filter(Boolean)) {
+    const m = /^([\w-]+):([\w./-]+?)((?:[@^~][\d.]+|#[\w-]+|!)*)$/.exec(pair);
+    if (!m) return `'${pair}', which is not EVENT:FILE`;
+    const s: Sample = { file: m[2], vol: 1, pitch: 1, spread: 0, bus: '', placed: false };
+    for (const [, k, v] of m[3].matchAll(/([@^~#!])([\w.-]*)/g)) {
+      if (k === '!') s.placed = true;
+      else if (k === '#') s.bus = v;
+      else if (!/^\d*\.?\d+$/.test(v)) return `'${pair}', whose ${k}${v} is not a number`;
+      else if (k === '@') s.vol = +v;
+      else if (k === '^') s.pitch = +v;
+      else s.spread = +v;
+    }
+    if (!s.pitch) return `'${pair}', whose pitch is 0`;
+    out.set(m[1], s);
+  }
+  return out;
+}
+
+/** `EVENT:FILE` or `EVENT:-` pairs of `tracks`, and `NAME:VOL` pairs of `buses`. */
+const pairs = (text: string): [string, string][] => text.split(',').filter(Boolean).map((p) => [p.slice(0, p.indexOf(':')), p.slice(p.indexOf(':') + 1)]);
+
+/** 0..1 from an event and a tick: the same spread of pitch every replay. */
+const noise = (name: string, tick: number): number => {
+  let h = 2166136261 ^ tick;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 13), 3266489917);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+/**
+ * How a positional sample sounds from entity `name`: panned by where it is across the view, and
+ * quieter the further it is outside it (silent a view's width away). The view is the 2D camera's,
+ * or the whole scene; over a 3D view, a band 20 units wide across the eye's entity, turned with it.
+ */
+function place(w: World, name: string, whole: { x: number; w: number }): Place | null {
+  const id = name ? w.ids.get(name) : undefined;
+  if (id === undefined || !w.has(id, 'pos')) return null;
+  const mid = (i: number): number[] => { const p = w.get(i, 'pos')!, b = w.get(i, 'box'); return ['x', 'y', 'z'].map((k, n) => ((p[k] as number) + (((b?.['whd'[n]] as number) ?? 0) / 2)) / ONE); };
+  const at = mid(id), eye = w.query('eye', 'pos')[0], cam = w.query('camera', 'pos')[0];
+  let off: number, half: number;
+  if (eye !== undefined) {
+    const e = mid(eye), t = ((w.get(eye, 'eye')!.turn as number) / ONE) * (Math.PI / 180);
+    off = (at[0] - e[0]) * Math.cos(t) - (at[2] - e[2]) * Math.sin(t);
+    half = 10;
+  } else if (cam !== undefined) {
+    off = at[0] - mid(cam)[0];
+    half = (w.get(cam, 'camera')!.w as number) / ONE / 2;
+  } else {
+    off = at[0] - (whole.x + whole.w / 2);
+    half = whole.w / 2;
+  }
+  const out = Math.max(0, Math.abs(off) - half);
+  return { pan: Math.max(-1, Math.min(1, off / half)), gain: Math.max(0, 1 - out / (2 * half)) };
+}
+
+/** `c` is the sound component; `from` the track the scene before left playing. Works on any context, also one that renders to a buffer. */
+export function makeSounds(ctx: BaseAudioContext, base: URL, c: Record<string, number | string>, from?: { file: string; at: number } | null): Sounds {
   const out = ctx.createGain(), sfx = ctx.createGain(), mus = ctx.createGain();
   sfx.gain.value = (c.vol as number) / ONE;
   mus.gain.value = (c.mvol as number) / ONE;
   sfx.connect(out);
   mus.connect(out);
   out.connect(ctx.destination);
-  const buffers = new Map<string, AudioBuffer>(), played: string[] = [];
+  const fade = ((c.fade as number) ?? 0) / ONE;
+  const buses = new Map(pairs((c.buses as string) ?? '').map(([n, v]) => {
+    const g = ctx.createGain();
+    g.gain.value = Number(v) || 0;
+    g.connect(sfx);
+    return [n, g] as const;
+  }));
+  const buffers = new Map<string, AudioBuffer>(), played: string[] = [], starts: Start[] = [];
   const load = async (file: string): Promise<void> => {
     try {
       const r = await fetch(new URL(file, base));
@@ -31,23 +120,80 @@ export function makeSounds(ctx: BaseAudioContext, base: URL, c: Record<string, n
       console.error(`sound ${file}: ${(e as Error).message}`);
     }
   };
-  const start = (file: string, to: AudioNode, loop = false): void => {
+  const start = (file: string, to: AudioNode, o: { loop?: boolean; rate?: number; at?: number } = {}): AudioBufferSourceNode | null => {
     const buffer = buffers.get(file);
-    if (!buffer) return;
+    if (!buffer) return null;
     const s = ctx.createBufferSource();
     s.buffer = buffer;
-    s.loop = loop;
+    s.loop = !!o.loop;
+    s.playbackRate.value = o.rate ?? 1;
     s.connect(to);
-    s.start();
+    s.start(ctx.currentTime, (o.at ?? 0) % buffer.duration);
     played.push(file);
+    return s;
   };
-  const map = new Map((c.on as string).split(',').filter(Boolean).map((e) => e.split(':') as [string, string]));
+  const got = samplesOf((c.on as string) ?? '');
+  const samples = typeof got === 'string' ? new Map<string, Sample>() : got;
+  if (typeof got === 'string') console.error(`sound: ${got}`);
+  const tracks = new Map(pairs((c.tracks as string) ?? ''));
+
+  // The looping track: its source, its own gain (for fades), its file and when it began.
+  let now: { src: AudioBufferSourceNode; gain: GainNode; file: string; began: number } | null = null;
+  const ramp = (g: GainNode, to: number, s: number): void => {
+    const t = ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    if (s > 0) g.gain.linearRampToValueAtTime(to, t + s);
+    else g.gain.setValueAtTime(to, t);
+  };
+  /** Change the looping track to `file` ('' or '-': none), fading over `s` seconds; the same file goes on. */
+  const track = (file: string, s: number, at = 0): void => {
+    if (file === '-') file = '';
+    if (now?.file === file) return;
+    if (now) {
+      const was = now;
+      ramp(was.gain, 0, s);
+      was.src.stop(ctx.currentTime + s);
+      now = null;
+    }
+    if (!file) return;
+    const gain = ctx.createGain();
+    gain.gain.value = s > 0 ? 0 : 1;
+    gain.connect(mus);
+    const src = start(file, gain, { loop: true, at });
+    if (!src) return;
+    if (s > 0) ramp(gain, 1, s);
+    now = { src, gain, file, began: ctx.currentTime - at };
+  };
+
   const music = c.music as string;
-  const ready = Promise.all([...new Set(map.values()), ...(music ? [music] : [])].map(load)).then(() => { if (music) start(music, mus, true); });
+  const files = [...new Set([...[...samples.values()].map((s) => s.file), ...[...tracks.values()].filter((f) => f !== '-')])];
+  const ready = Promise.all([...files, ...(music ? [music] : [])].map(load)).then(() => {
+    // The track the scene before was playing goes on where it was, without a fade.
+    if (music && from?.file === music) track(music, 0, from.at);
+    else if (music) track(music, fade);
+  });
   return {
-    play: (event) => { const file = map.get(event); if (file) start(file, sfx); },
+    play: (event, tick = 0, where) => {
+      const s = samples.get(event);
+      if (s) {
+        const place = s.placed ? where?.() ?? null : null;
+        const rate = s.pitch * (s.spread ? 1 + (noise(event, tick) * 2 - 1) * s.spread : 1);
+        let to: AudioNode = buses.get(s.bus) ?? sfx;
+        const gain = s.vol * (place?.gain ?? 1), pan = place?.pan ?? 0;
+        if (gain !== 1) { const g = ctx.createGain(); g.gain.value = gain; g.connect(to); to = g; }
+        if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(to); to = p; }
+        if (start(s.file, to, { rate })) starts.push({ file: s.file, rate, pan, gain, bus: s.bus });
+      }
+      const t = tracks.get(event);
+      if (t !== undefined) track(t, fade);
+    },
     mute: (off) => { out.gain.value = off ? 0 : 1; },
+    leave: (s) => ramp(out, 0, s),
+    place,
+    music: () => now && { file: now.file, at: ctx.currentTime - now.began },
     played,
+    starts,
     ready,
   };
 }
