@@ -657,7 +657,7 @@ export class Player {
   }
 
   /** The entities the given keys move (held for half a second each, against holding none): what 'place' novelty follows. */
-  private keyed(choices: string[][]): number[] {
+  keyed(choices: string[][]): number[] {
     const where = (p: Player): Map<number, string> => new Map(p.world.query('pos').map((id) => { const q = p.world.get(id, 'pos')!; return [id, `${q.x},${q.y},${q.z}`]; }));
     const base = this.fork();
     for (const k of [...base.down]) base.keyUp(k);
