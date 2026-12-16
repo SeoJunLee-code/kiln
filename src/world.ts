@@ -51,6 +51,11 @@ defineComponent('body', 'gets gravity; rides what it stands on. step=H: climbs l
   [f('grounded', 'int', 0), f('ride', 'str', ''), f('step', 'fx', 0)]);
 defineComponent('ctrl', 'input-driven. jump=0: 4-way (a body under gravity only walks). jump>0: platformer, up jumps when grounded. plane=xz (3D): up/down walk along z, `a` jumps. player: whose keys',
   [f('speed', 'fx'), f('jump', 'fx', 0), f('plane', 'str', 'xy'), f('player', 'int', 1)]);
+// Only a game with the part `pad` carries it (src/build.ts, MARKED; the page's side is src/pad.ts).
+/*pad*/
+defineComponent('pad', 'a gamepad: map ACTION:SOURCE,... binds actions (left a enter c ...; pause restart mute: buttons of the page) and sx sy lt rt (stick, triggers) to buttons N, axes +N -N, - none; the rest keep the standard layout. dead: dead zone 0..1. rumble: EVENT:STRONG:SECONDS[:WEAK]. sx sy lt rt: the analog values, set by input. player: whose (guide pad)',
+  [f('map', 'str', ''), f('dead', 'fx', 13107), f('rumble', 'str', ''), f('player', 'int', 1), f('sx', 'fx', 0), f('sy', 'fx', 0), f('lt', 'fx', 0), f('rt', 'fx', 0)], 'pad');
+/*/pad*/
 defineComponent('pace', 'walks to and fro on axis (x, y, z), min to max, at speed; needs vel',
   [f('axis', 'str'), f('min', 'fx'), f('max', 'fx'), f('speed', 'fx')]);
 // Only a game with the part `nav` carries these (src/build.ts, MARKED).
