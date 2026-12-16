@@ -201,7 +201,7 @@ clip run mix=walk w=0.3: 30% of walk over run.
 check warns of a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
   },
   levels: {
-    about: 'a score or lives, kept across scenes',
+    about: 'kept across scenes',
     text: `A value that lasts is a component, and tally is the ready-made one:
 entity score
   pos 7 0.9
@@ -212,7 +212,11 @@ Put the same entity, with the same keep line, in the scene that load: opens. The
 starts with the n it had when the first scene ended (the tick of the load event), not
 with what its own file says. keep takes any components, a script's own too: keep tally,bag.
 A scene run by itself starts from its file. test --follow carries values as the player
-does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2`,
+does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2
+global: the entity goes on into every later scene, whole (a hud, music).
+save tally on=EVENT: written to disk at EVENT (default load); every scene with this
+entity starts from it, also on a new start of the game.
+stay on one entity: a load: of this scene later goes back to it as it was left.`,
   },
   rules: {
     about: 'lives, a countdown, starting again: rules without a script',

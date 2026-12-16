@@ -421,6 +421,22 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // Particles in a 3D view are drawn by it too.
   assert.ok(built(game(['arena3d.kiln', 'gem.obj'], { 'dots.kiln': 'entity tap\n  pos 0 0\n  particles rate=5\n' }), 'arena3d.kiln').parts.includes('sparks'));
 
+  // Saves, globals and going back to a scene left (`save`, `global`, `stay`) are the part `stay`: src/stay.js and the
+  // player's hooks into it (marked), which a game without them does not carry.
+  assert.deepEqual(['save tally', 'global', 'stay'].map((c) => usedParts('a.kiln', `entity a\n  tally coin\n  ${c}\n`)), [['stay'], ['stay'], ['stay']]);
+  assert.deepEqual(usedParts('a.ts', `export const pre = (w) => w.add(0, 'save', { what: 'pos' });`), ['stay']);
+  assert.ok(!flat.parts.includes('stay') && !flat.written.includes('engine/src/stay.js') && !/stay\.|localStorage/.test(player), 'a game without them carries none of it');
+  const kept = built(game(['level1.kiln'], { 'level2.kiln': readFileSync(root('examples/level2.kiln'), 'utf8').replace('  keep tally\n', '  keep tally\n  save tally on=win\n  global\n') }), 'level1.kiln');
+  const stayJs = readFileSync(join(kept.out, 'engine/src/stay.js'), 'utf8'), stayPlayer = readFileSync(join(kept.out, 'engine/web/player.js'), 'utf8');
+  assert.ok(kept.parts.includes('stay') && /localStorage/.test(stayPlayer) && /stay\.js'\)/.test(stayPlayer) && !/\/\*\/?stay\*\//.test(stayPlayer), `with them: ${kept.parts}`);
+  for (const f of [stayJs, stayPlayer]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
+  assert.ok(stayJs.includes("defineComponent('save',''"), 'its components go without their words too');
+  // 2026-12-16: the part is 3,094 bytes (gzip 1,326): 2D with it 93,767 (gzip 35,520) against 90,673 (34,194) without,
+  // inside the 2D byte budget; its transfer is above the 2D gzip budget, which is for a game without parts. The budgets stay.
+  const quiet = built(game([], { 'a.kiln': 'entity hud\n  tally coin\n  global\n' }), 'a.kiln');
+  assert.ok(quiet.engineBytes <= BUDGET.lite2d && quiet.engineGzip <= GZIP.lite2d + 1_300, `2D Lite with stay is ${quiet.engineBytes} bytes (gzip ${quiet.engineGzip})`);
+  assert.ok(kept.engineBytes - built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln').engineBytes < 3_400, 'the part stay');
+
   // Samples and music are a part too: a scene with `sound` brings it, and its files go along.
   const loud = built(game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']), 'level1.kiln');
   assert.deepEqual([loud.parts, loud.web], [['audio'], ['audio.js', 'player.js']]);

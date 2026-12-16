@@ -106,8 +106,13 @@ try {
   const cfg = await (await fetch('config.json')).json();
   // ?scene=NAME opens another scene from the same folder (live input only).
   const asked = new URLSearchParams(location.search), other = asked.get('scene');
+  // Saves, globals and scenes left with `stay` (src/stay.ts): only a game with the part `stay` carries this.
+  // The first scene starts from what was saved on disk; later ones from what is handed over, which has it too.
+  /*stay*/const stay = await import('../src/stay.ts'), disk = `kiln ${GAME}`;
+  let saved = '', store = stay.stored();
+  try { saved = localStorage.getItem(disk) ?? ''; } catch { /* storage refused: nothing was saved */ }/*/stay*/
   // What the scene before this one handed over (see `keep`); a restart starts from it again.
-  const handed = asked.get('keep');
+  const handed = asked.get('keep')/*stay*/ ?? (saved || null)/*/stay*/;
   if (other) Object.assign(cfg, { scene: other, input: false });
   const sceneRes = await fetch(new URL(cfg.scene, GAME));
   if (!sceneRes.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
@@ -154,8 +159,10 @@ try {
 
   const reset = (): void => {
     if (world) freeLink(world);
-    const s = parseScene(sceneText, cfg.scene);
+    const s = parseScene(/*stay*/stay.back(/*/stay*/sceneText/*stay*/, cfg.scene, handed ?? '')/*/stay*/, cfg.scene);
     world = s.world;
+    /*stay*/stay.arrive(world, handed ?? '');
+    store = stay.stored(handed ?? '');/*/stay*/
     if (handed) take(world, handed);
     world.pre = mods.pre;
     world.post = mods.post;
@@ -196,6 +203,7 @@ try {
     // A network game is the same on both sides: nobody changes it from one.
     /*play*/if (!net) changes?.(world);/*/play*/
     dots?.update(world);
+    /*stay*/if (stay.write(world, heard, store)) try { localStorage.setItem(disk, stay.saves(store)); } catch { /* storage refused */ }/*/stay*/
     for (; heard < world.events.length; heard++) {
       const ev = world.events[heard];
       // A sample heard from where its entity is (`mix`, web/audio.ts) asks where the event's entity is.
@@ -205,7 +213,7 @@ try {
       if (ev.name === 'load' && !leaving) {
         leaving = true;
         // Taken now, at the tick the scene ends, as the headless run does; the game goes on a moment longer.
-        const k = kept(world);
+        const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
         // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
         /*mix*/sounds?.leave(0.5);/*/mix*/
         setTimeout(() => {
@@ -682,7 +690,7 @@ try {
   };
   requestAnimationFrame(frame);
 
-  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
+  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
 
   // For inspection and automated checks from the console.
   Object.assign(window, {
