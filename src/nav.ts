@@ -397,7 +397,8 @@ class Known {
 // box of it and every map is as it was (nothing a step does moves it, but a script, a command or a load
 // can), and with it what was found open on it, for each kind of mover (`kinds`, by the SIG it is asked by).
 // A wary mover's ground holds what moves too, so what it finds is its own, and kept only while it searches.
-interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Kind[] }
+// `more`: what side and mesh walkers found on it, by their kind.
+interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Kind[]; more: Map<string, Side> }
 /** What was found open for one kind of mover: SIG[1] to SIG[7] when it was asked. */
 interface Kind { sig: unknown[]; known: Known }
 let STILL: Still | undefined;
@@ -440,7 +441,7 @@ function still(w: World): Still {
     if (!kept) old!.maps = maps.slice();
     return old!;
   }
-  return (STILL = { w, index: buildIndex(w, solids), maps: maps.slice(), tiles: tiles.slice(), kinds: [] });
+  return (STILL = { w, index: buildIndex(w, solids), maps: maps.slice(), tiles: tiles.slice(), kinds: [], more: new Map() });
 }
 
 /** Stops a walker: no speed along the floor, and not on its way to a cell. */
@@ -473,19 +474,28 @@ function steer(w: World): void {
     const id = ids[k], n = of[0][k]!, p = of[1][k]!, vel = of[2][k]!, b = of[3][k];
     if (!b) continue;
     const flat = n.plane === 'xz', u = 0, v = flat ? 2 : 1;
+    // Seen from the side: gravity pulls it down the plane it walks on.
+    const sideways = !flat && w.gy > 0 && w.has(id, 'body');
     const cu = middle(p, b, u), cv = middle(p, b, v);
     const aim = aimOf(w, n.to as string), at = target(aim, id, cu, cv, u, v);
-    if (at < 0) { stop(n, vel, v); n.there = 0; continue; }
+    if (at < 0) { stop(n, vel, sideways ? 0 : v); n.there = 0; continue; }
     const goal = aim.ids[at], gu = aim.mid[3 * at + u], gv = aim.mid[3 * at + v];
     // Above or below counts too: a target on a shelf overhead has not been reached.
     const du = (gu - cu) / ONE, dv = (gv - cv) / ONE, dt = apart(p, b, aim.pos[at], aim.box[at], 3 - v) / ONE, reach = (n.reach as number) / ONE;
     if (du * du + dv * dv + dt * dt <= reach * reach) {
       if (!n.there && n.event) w.emit(n.event as string, w.names[id]!, w.names[goal]!);
       n.there = 1;
-      stop(n, vel, v);
+      stop(n, vel, sideways ? 0 : v);
       continue;
     }
     n.there = 0;
+    if (sideways) {
+      ground ??= still(w);
+      const g: Ground = { w, id, ...ground, cell: n.cell as number, u, v, t: 2, size: [b.w as number, b.h as number, b.d as number], third: p.z as number, fall: 0 };
+      const feet = (p.y as number) + (b.h as number), tp = aim.pos[at], tb = aim.box[at];
+      sideWalk(w, id, n, vel, g, cu, feet, gu, (tp.y as number) + ((tb?.h as number | undefined) ?? 0), !!w.get(id, 'body')!.grounded, ground);
+      continue;
+    }
 
     // On its way, and something took its speed before it got there (a crate, a body, a door that
     // shut): it looks again, and for two seconds what can move is in its way like what cannot.
@@ -773,6 +783,230 @@ function avoidAll(w: World, ids: number[], of: (Comp | undefined)[][], was: Floa
     vel.x = Math.max(-most, Math.min(most, Math.round(OUT_U[k] * ONE))) | 0;
     vel[ax] = Math.max(-most, Math.min(most, Math.round(OUT_V[k] * ONE))) | 0;
   }
+}
+
+// Side view: a walker that is a body under gravity on plane xy walks, falls and jumps (`jump`, the speed it
+// leaves the ground at). Its way is planned over the cells it can stand in: the mover's box with its feet on the
+// floor of the cell, its middle over the cell's, clear, and something solid under it. From each, an edge to the
+// cell beside it on the same floor, and the arcs it can fly: a jump at a ninth of speeds from full left to full
+// right, and a fall off the edge where there is no floor beside it. An arc is flown tick by tick as the engine
+// moves a body (gravity into the speed, then the speed into the place), its box swept from place to place; it
+// lands in a cell it can stand in, and is no edge if it hits a wall or a ceiling first. Costs are ticks. What a
+// cell leads to is the same for every mover of one kind on one still ground, so it is kept with the ground.
+// Doubles with + - * / only, rounded to fixed-point where a box is asked about.
+
+/** What one kind of side walker found on one still ground: for each cell (by `key`), its edges, or null where it cannot stand. */
+class Side {
+  edges = new Map<number, Int32Array | null>();
+}
+/** An edge, five numbers: to (u, v), cost in ticks, kind (0 walk, 1 jump, 2 fall), and the speed along x it flies at. */
+const EDGE = 5;
+/** Speeds tried in the air, as quarters of full speed. */
+const QUARTERS = [0, 1, -1, 2, -2, 3, -3, 4, -4];
+
+interface SideGround { g: Ground; cell: number; speed: number; jump: number; gy: number; hz: number }
+
+/** Where the box of a mover standing in cell (cu, cv) is: its corner on x and y. */
+const standX = (s: SideGround, cu: number): number => centreOf(cu, s.cell) - (s.g.size[0] >> 1);
+const standY = (s: SideGround, cv: number): number => (cv + 1) * s.cell - s.g.size[1];
+
+/** Is the mover's box clear with its corner at (x, y), and swept from (x0, y0)? Corners in fixed-point. */
+function sweptClear(s: SideGround, x0: number, y0: number, x: number, y: number): boolean {
+  const g = s.g;
+  LO[0] = Math.min(x0, x); HI[0] = Math.max(x0, x) + g.size[0];
+  LO[1] = Math.min(y0, y); HI[1] = Math.max(y0, y) + g.size[1];
+  LO[2] = g.third; HI[2] = g.third + g.size[2];
+  return blockers(g.w, g.id, g.index, g.maps, LO, HI).length === 0;
+}
+
+function stands(s: SideGround, cu: number, cv: number): boolean {
+  const x = standX(s, cu), y = standY(s, cv);
+  if (!sweptClear(s, x, y, x, y)) return false;
+  LO[0] = x; HI[0] = x + s.g.size[0];
+  LO[1] = y + s.g.size[1]; HI[1] = LO[1] + 1;
+  LO[2] = s.g.third; HI[2] = s.g.third + s.g.size[2];
+  return blockers(s.g.w, s.g.id, s.g.index, s.g.maps, LO, HI).length > 0;
+}
+
+/**
+ * Fly an arc: the box's corner from (x, y) at speed (vx, vy), until it lands in a cell it can stand in. That cell
+ * and the ticks taken, written into `out`; false when it hits something first or falls for more than four seconds.
+ */
+function fly(s: SideGround, x: number, y: number, vx: number, vy: number, out: number[]): boolean {
+  const h = s.g.size[1];
+  let px = x, py = y;
+  for (let t = 1; t <= 4 * s.hz; t++) {
+    vy += s.gy / s.hz;
+    const nx = px + vx / s.hz, ny = py + vy / s.hz;
+    // Rows whose floor the feet go past, going down: the first it can stand in is where it lands.
+    if (vy > 0) {
+      const cu = cellOf(Math.round(nx + (s.g.size[0] >> 1)), s.cell);
+      for (let cv = cellOf(Math.round(py + h), s.cell); (cv + 1) * s.cell <= Math.round(ny + h); cv++) {
+        const land = (cv + 1) * s.cell - h;
+        if (land < Math.round(py) - 1) continue;
+        // Down to that floor, then along the rest of the way at its height.
+        const lx = Math.round(px + (nx - px) * ((land - py) / (ny - py || 1)));
+        if (!sweptClear(s, Math.round(px), Math.round(py), lx, land)) return false;
+        if (stands(s, cu, cv)) { out[0] = cu; out[1] = cv; out[2] = t; return true; }
+      }
+    }
+    if (!sweptClear(s, Math.round(px), Math.round(py), Math.round(nx), Math.round(ny))) return false;
+    px = nx; py = ny;
+  }
+  return false;
+}
+
+/** The edges out of cell (cu, cv), or null where the mover cannot stand. */
+function edgesOf(s: SideGround, side: Side, cu: number, cv: number): Int32Array | null {
+  const k = key(cu, cv);
+  const had = side.edges.get(k);
+  if (had !== undefined) return had;
+  if (!stands(s, cu, cv)) { side.edges.set(k, null); return null; }
+  const out: number[] = [], to = [0, 0, 0];
+  // The cheapest way to each cell: walking beside, else the arc of fewest ticks (the first tried of those).
+  const add = (u: number, v: number, cost: number, kind: number, vx: number): void => {
+    for (let i = 0; i < out.length; i += EDGE) if (out[i] === u && out[i + 1] === v) {
+      if (cost < out[i + 2]) { out[i + 2] = cost; out[i + 3] = kind; out[i + 4] = vx; }
+      return;
+    }
+    out.push(u, v, cost, kind, vx);
+  };
+  const walk = Math.ceil((s.cell * s.hz) / s.speed), x = standX(s, cu), y = standY(s, cv);
+  for (const d of [1, -1]) {
+    if (sweptClear(s, x, y, standX(s, cu + d), y)) {
+      if (stands(s, cu + d, cv)) add(cu + d, cv, walk, 0, 0);
+      else {
+        // Off the edge: it walks on at a quarter, half, three quarters or all of its speed, and falls once its box
+        // has left this cell.
+        const off = d > 0 ? (cu + 1) * s.cell : cu * s.cell - s.g.size[0];
+        for (let q = 1; q <= 4; q++) {
+          const vx = (d * q * s.speed) / 4, lead = Math.ceil((Math.abs(off - x) * s.hz) / Math.abs(vx));
+          if (fly(s, off, y, vx, 0, to)) add(to[0], to[1], lead + to[2], 2, Math.round(vx));
+        }
+      }
+    }
+  }
+  if (s.jump > 0) for (const q of QUARTERS) {
+    const vx = (q * s.speed) / 4;
+    // A jump costs a little more than the ticks it takes: where walking is about as quick, it walks.
+    if (fly(s, x, y, vx, -s.jump, to) && (to[0] !== cu || to[1] !== cv)) add(to[0], to[1], to[2] + (s.hz >> 2), 1, Math.round(vx));
+  }
+  const edges = Int32Array.from(out);
+  side.edges.set(k, edges);
+  return edges;
+}
+
+// The search over the cells a side walker stands in: Dijkstra, costs in ticks, ties to the cell found first.
+let S_U = new Int32Array(256), S_V = new Int32Array(256), S_COST = new Int32Array(256), S_FIRST = new Int32Array(256), S_HEAP = new Int32Array(256);
+const S_BEST = new Cells();
+
+/** The first edge (its place in the edges of the start) on the cheapest way to (tu, tv), or to the cell nearest it found; -1 for none. */
+function sideStep(s: SideGround, side: Side, from: number[], to: number[]): { edges: Int32Array; at: number } | null {
+  const start = edgesOf(s, side, from[0], from[1]);
+  if (!start) return null;
+  let nodes = 0, heap = 0, looked = 0;
+  S_BEST.clear();
+  const less = (a: number, b: number): boolean => S_COST[a] < S_COST[b] || (S_COST[a] === S_COST[b] && a < b);
+  const add = (u: number, v: number, cost: number, first: number): void => {
+    if (nodes >= S_U.length) {
+      const more = (a: Int32Array): Int32Array => { const b = new Int32Array(2 * a.length); b.set(a); return b; };
+      S_U = more(S_U); S_V = more(S_V); S_COST = more(S_COST); S_FIRST = more(S_FIRST); S_HEAP = more(S_HEAP);
+    }
+    const e = nodes++;
+    S_U[e] = u; S_V[e] = v; S_COST[e] = cost; S_FIRST[e] = first;
+    let i = heap++;
+    while (i > 0) { const up = (i - 1) >> 1; if (!less(e, S_HEAP[up])) break; S_HEAP[i] = S_HEAP[up]; i = up; }
+    S_HEAP[i] = e;
+  };
+  const pop = (): number => {
+    const top = S_HEAP[0], last = S_HEAP[--heap];
+    let i = 0;
+    for (;;) {
+      let c = 2 * i + 1;
+      if (c >= heap) break;
+      if (c + 1 < heap && less(S_HEAP[c + 1], S_HEAP[c])) c++;
+      if (!less(S_HEAP[c], last)) break;
+      S_HEAP[i] = S_HEAP[c]; i = c;
+    }
+    S_HEAP[i] = last;
+    return top;
+  };
+  const far = (u: number, v: number): number => Math.abs(u - to[0]) + Math.abs(v - to[1]);
+  add(from[0], from[1], 0, -1);
+  let closest = 0, near = far(from[0], from[1]);
+  while (heap && looked < LIMIT) {
+    const at = pop(), u = S_U[at], v = S_V[at];
+    S_BEST.reserve(1);
+    const s0 = S_BEST.find(key(u, v), UNSEEN);
+    if (S_BEST.data[s0 + 2] === DONE) continue;
+    S_BEST.data[s0 + 2] = DONE;
+    looked++;
+    const d = far(u, v);
+    if (d < near) { near = d; closest = at; }
+    if (d === 0) break;
+    const edges = edgesOf(s, side, u, v);
+    if (!edges) continue;
+    for (let i = 0; i < edges.length; i += EDGE) {
+      S_BEST.reserve(1);
+      const s1 = S_BEST.find(key(edges[i], edges[i + 1]), UNSEEN), cost = S_COST[at] + edges[i + 2];
+      if (S_BEST.data[s1 + 2] === DONE || cost >= S_BEST.data[s1 + 2]) continue;
+      S_BEST.data[s1 + 2] = cost;
+      add(edges[i], edges[i + 1], cost, at === 0 ? i : S_FIRST[at]);
+    }
+  }
+  return { edges: start, at: S_FIRST[closest] };
+}
+
+/** One tick of a side walker: `cu` the middle of its box on x, `feet` the bottom of it. */
+function sideWalk(w: World, id: number, n: Comp, vel: Comp, g: Ground, cu: number, feet: number, gu: number, gfeet: number, grounded: boolean, ground: Still): void {
+  const cell = n.cell as number, speed = n.speed as number;
+  if (!grounded) {
+    // In the air: on the way to where it lands, at the speed it planned, until it is over the middle of that cell.
+    if (n.on === 2) {
+      n.ny = 0;
+      const left = (n.nx as number) - cu, air = n.air as number;
+      // Straight up: it keeps over the middle. Across: at its speed, and none once past the middle.
+      if (!air) vel.x = Math.max(-speed >> 2, Math.min(speed >> 2, left * w.hz)) | 0;
+      else vel.x = !left || (left > 0) !== (air > 0) ? 0 : (air > 0 ? 1 : -1) * Math.min(Math.abs(air), Math.abs(left) * w.hz);
+    } else vel.x = 0;
+    return;
+  }
+  if (n.on === 2 && !n.ny) n.on = 0;
+  // At the middle of the next cell, or stopped short of it: it looks again.
+  if (n.on === 1 && (cu === n.nx || !vel.x)) n.on = 0;
+  if (n.on === 2) {
+    // Walking off an edge at the speed it will fall at.
+    vel.x = n.air as number;
+    return;
+  }
+  const s: SideGround = { g, cell, speed, jump: n.jump as number, gy: w.gy, hz: w.hz };
+  const kind = `side ${g.size.join(' ')} ${g.third} ${cell} ${speed} ${n.jump} ${w.gy} ${w.hz}`;
+  let side = ground.more.get(kind);
+  if (!side || side.edges.size > 1 << 20) {
+    if (ground.more.size >= 64) ground.more.clear();
+    ground.more.set(kind, (side = new Side()));
+  }
+  const from = [cellOf(cu, cell), cellOf(feet - 1, cell)], to = [cellOf(gu, cell), cellOf(gfeet - 1, cell)];
+  const found = sideStep(s, side, from, to);
+  if (from[0] === to[0] && from[1] === to[1]) {
+    // The last stretch: along the floor to it.
+    vel.x = Math.max(-speed, Math.min(speed, (gu - cu) * w.hz)) | 0;
+    return;
+  }
+  if (!found) { vel.x = 0; return; }
+  // As near as it can get: it waits in the middle of the cell.
+  if (found.at < 0) { vel.x = Math.max(-speed, Math.min(speed, (centreOf(from[0], cell) - cu) * w.hz)) | 0; return; }
+  const e = found.edges, i = found.at, mid = centreOf(from[0], cell);
+  if (e[i + 3] === 0) { n.on = 1; n.nx = centreOf(e[i], cell); }
+  else if (e[i + 3] === 2) { n.on = 2; n.nx = centreOf(e[i], cell); n.ny = 1; n.air = e[i + 4]; vel.x = e[i + 4]; return; }
+  else if (cu !== mid) { n.on = 1; n.nx = mid; }
+  else {
+    // Off the ground from the middle of its cell, as the arc was flown.
+    n.on = 2; n.nx = centreOf(e[i], cell); n.ny = 0; n.air = e[i + 4];
+    vel.x = e[i + 4]; vel.y = -(n.jump as number);
+    return;
+  }
+  vel.x = Math.max(-speed, Math.min(speed, ((n.nx as number) - cu) * w.hz)) | 0;
 }
 
 nav.run = steer;

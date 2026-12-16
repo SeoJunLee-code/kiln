@@ -2,7 +2,8 @@ import { Table, rowOf, tableOf } from './store.ts';
 
 export type FieldType = 'fx' | 'int' | 'str';
 /** `def` undefined means the field is required. */
-export interface Field { name: string; type: FieldType; def?: number | string }
+/** `hide`: kept by the engine for itself; the component reference (`schema`, `guide`) does not show it. */
+export interface Field { name: string; type: FieldType; def?: number | string; hide?: boolean }
 /** `topic`: documented in `guide TOPIC`; the core guide only names it. */
 /** The smallest edition that has a feature (docs/EDITIONS.md). Each contains the ones before it. */
 export type Edition = 'lite' | 'standard';
@@ -53,7 +54,7 @@ defineComponent('ctrl', 'input-driven. jump=0: 4-way (a body under gravity only 
 defineComponent('pace', 'walks to and fro on axis (x, y, z), min to max, at speed; needs vel',
   [f('axis', 'str'), f('min', 'fx'), f('max', 'fx'), f('speed', 'fx')]);
 defineComponent('nav', 'walks to `to` (name or #tag) around solids. avoid=R: a circle of radius R that keeps clear of other nav movers. Needs vel and box (guide nav)',
-  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0), f('avoid', 'fx', 0)], 'nav', ['world', 'standard']);
+  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0), f('avoid', 'fx', 0), f('jump', 'fx', 0), f('air', 'fx', 0)], 'nav', ['world', 'standard']);
 defineComponent('tag', 'group label; refer to it as #name', [f('name', 'str')]);
 defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF (name or #tag), load:FILE (event load; the scene ends and FILE opens); join with +',
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
@@ -86,7 +87,7 @@ defineComponent('light', '3D: point light at the middle of the entity, reaching 
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
 defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps, lamps N clustered, cull=1 on GPU, lod=N px far LOD, vram=1 packed images',
   [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)], '3d');
-defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses',
+defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses. fade=S: blends a change over S s',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',
   [f('idle', 'str', 'idle'), f('run', 'str', 'run'), f('jump', 'str', 'jump')], '3d');
