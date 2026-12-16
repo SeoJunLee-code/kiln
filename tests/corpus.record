@@ -256,7 +256,7 @@ example-platformer check=ok edition=lite warnings=0 tick=300 hash=3777b941 expec
 example-quarry3d check=ok edition=standard warnings=0 tick=600 hash=1ba8ae04 expects=9/9
 example-quest check=ok edition=lite warnings=0 tick=1800 hash=7e76f34d expects=1/1
 example-ramp3d check=ok edition=lite warnings=0 tick=600 hash=9aa3b2fa expects=3/3
-example-rig3d check=ok edition=standard warnings=0 tick=300 hash=01fcc988 expects=1/1
+example-rig3d check=ok edition=standard warnings=0 tick=300 hash=1238e08c expects=1/1
 example-robot check=ok edition=lite warnings=0 tick=300 hash=df176d5d expects=2/2
 example-roll3d check=ok edition=standard warnings=0 tick=900 hash=cf9dbaa0 expects=3/3
 example-slope check=ok edition=lite warnings=0 tick=600 hash=8d75895e expects=3/3
@@ -775,10 +775,10 @@ example-ramp3d~add-far check=ok edition=lite warnings=0 tick=600 hash=308cdd08 e
 example-ramp3d~add-rule check=ok edition=lite warnings=0 tick=600 hash=49b4a68b expects=4/4
 example-ramp3d~rename check=ok edition=lite warnings=0 tick=600 hash=d2f2a5ac expects=3/3
 example-ramp3d~remove-goal check=K110
-example-rig3d~format check=ok edition=standard warnings=0 tick=300 hash=01fcc988 expects=1/1
-example-rig3d~add-far check=ok edition=standard warnings=0 tick=300 hash=92186980 expects=1/1
-example-rig3d~add-rule check=ok edition=standard warnings=0 tick=300 hash=1e606dc6 expects=2/2
-example-rig3d~rename check=ok edition=standard warnings=0 tick=300 hash=b45a269e expects=1/1
+example-rig3d~format check=ok edition=standard warnings=0 tick=300 hash=1238e08c expects=1/1
+example-rig3d~add-far check=ok edition=standard warnings=0 tick=300 hash=fb83148c expects=1/1
+example-rig3d~add-rule check=ok edition=standard warnings=0 tick=300 hash=fc89bb8a expects=2/2
+example-rig3d~rename check=ok edition=standard warnings=0 tick=300 hash=ae93b952 expects=1/1
 example-robot~format check=ok edition=lite warnings=0 tick=300 hash=df176d5d expects=2/2
 example-robot~add-far check=ok edition=lite warnings=0 tick=300 hash=215de4af expects=2/2
 example-robot~add-rule check=ok edition=lite warnings=0 tick=300 hash=b1d4571a expects=3/3

@@ -549,8 +549,10 @@ export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = 
   return out.join('\n') + '\n';
 }
 
+/*play*/
 /** Compact component reference meant to be pasted into an agent's context. */
-/** Every component; or, given a topic, only its components ('' = the ones without a topic). */
+/** Every component; or, given a topic, only its components ('' = the ones without a topic). Fields the engine keeps for itself (`hide`) are left out. A built game does not carry this. */
 export function schemaText(topic?: string): string {
-  return [...registry.values()].filter((c) => topic === undefined || (c.topic ?? '') === topic).map((c) => `${sig(c)}  -- ${c.needs ? `[${c.needs[1]}] ` : ''}${c.doc}`).join('\n') + '\n';
+  return [...registry.values()].filter((c) => topic === undefined || (c.topic ?? '') === topic).map((c) => `${sig({ ...c, fields: c.fields.filter((f) => !f.hide) })}  -- ${c.needs ? `[${c.needs[1]}] ` : ''}${c.doc}`).join('\n') + '\n';
 }
+/*/play*/
