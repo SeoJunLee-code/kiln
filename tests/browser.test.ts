@@ -586,16 +586,16 @@ test('browser: a scene left with stay is gone back to as it was, globals go on, 
     // The cave loads the town again on its own; the town opens as it was left, and a restart there starts from that too.
     await reach('town.kiln');
     assert.equal(new URLSearchParams(await player.page.eval<string>('location.search')).get('keep'), two.kept);
-    await player.page.eval('kiln.reset()');
-    assert.deepEqual(await player.page.eval<[number, boolean]>('[kiln.world.tick, kiln.world.ids.has("coin")]'), [26, false]);
+    // The page plays on its own here, so the reset and the look are one evaluation: no tick comes between them.
+    assert.deepEqual(await player.page.eval<[number, boolean]>('kiln.reset(), [kiln.world.tick, kiln.world.ids.has("coin")]'), [26, false]);
     assert.equal(await player.page.eval<string>('kiln.runTo(30)'), back.hash);
     assert.equal(await n('hud'), 1);
     // The best score was written to disk; a new start of the game (no hand-over) reads it back, and nothing else.
     assert.equal(await player.page.eval<string>(`localStorage.getItem("kiln " + new URL("game/", location.href))`), one.saves);
     await player.page.eval('location.search = "?scene=town.kiln&again=1"');
     await reach('town.kiln&again=1');
-    await player.page.eval('kiln.reset()');
-    assert.deepEqual([await n('best'), await n('hud'), await player.page.eval<boolean>('kiln.world.ids.has("coin")')], [1, 0, true]);
+    const tally = (name: string): string => `kiln.world.get(kiln.world.ids.get("${name}"), "tally").n`;
+    assert.deepEqual(await player.page.eval<[number, number, boolean]>(`kiln.reset(), [${tally('best')}, ${tally('hud')}, kiln.world.ids.has("coin")]`), [1, 0, true]);
     assert.equal(await player.page.eval<string>('kiln.runTo(4)'), run(town, { file: 'town.kiln', ticks: 4, kept: one.saves }).hash);
   } finally { await player.close(); }
 });
