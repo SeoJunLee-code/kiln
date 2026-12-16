@@ -2,22 +2,22 @@
 // sun. No dependencies. The simulation's y axis points down; it is flipped here so that
 // "up" looks up.
 
-import { cube, fit, frameOf, parseObj, planes, seen, SHADOW_SIZE } from './mesh.ts';
+import { boxMatrix, cube, fit, frameOf, parseObj, planes, seen, SHADOW_SIZE } from './mesh.ts';
 import type { Box3, Renderer3, Stats } from './mesh.ts';
 
 export { parseObj } from './mesh.ts';
 export type { Box3, Renderer3 } from './mesh.ts';
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
-//   `a_off`, `a_size`, `a_color`: each box's place, size and color, one set an instance.
-//   `vec3 n = a_normal / a_size;`: Meshes live in a unit cube that is stretched to the box, so normals are un-stretched.
+//   `a_color`, `a_m`: each box's color and transform (unit cube -> world, y up, turned: `boxMatrix`) and color, one set an instance.
+//   `vec3 n = m * (a_normal / vec3(dot(`: Meshes live in a unit cube that is stretched to the box, so normals are divided by
+//     the squared stretch before being turned: the inverse transpose, without inverting.
 //   `flat`: the color is the box's own, not blended across a triangle.
 const VS = /*shader*/ `#version 300 es
 in vec3 a_pos;
 in vec3 a_normal;
-in vec3 a_off;
-in vec3 a_size;
 in vec3 a_color;
+in mat4 a_m;
 uniform mat4 u_vp;
 uniform mat4 u_light;
 out vec3 v_normal;
@@ -25,10 +25,9 @@ out vec3 v_world;
 out vec4 v_shadow;
 flat out vec3 v_color;
 void main() {
-  vec3 w = a_pos * a_size + a_off;
-  v_world = vec3(w.x, -w.y, w.z);
-  vec3 n = a_normal / a_size;
-  v_normal = vec3(n.x, -n.y, n.z);
+  mat3 m = mat3(a_m);
+  v_world = (a_m * vec4(a_pos, 1.0)).xyz;
+  v_normal = m * (a_normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
   v_shadow = u_light * vec4(v_world, 1.0);
   v_color = a_color;
   gl_Position = u_vp * vec4(v_world, 1.0);
@@ -84,8 +83,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`shader: ${gl.getShaderInfoLog(s)}`);
       gl.attachShader(prog, s);
     }
-    // Both programs share one vertex layout.
-    ['a_pos', 'a_normal', 'a_off', 'a_size', 'a_color'].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
+    // Both programs share one vertex layout; the matrix takes locations 3 to 6.
+    ['a_pos', 'a_normal', 'a_color', 'a_m'].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`link: ${gl.getProgramInfoLog(prog)}`);
     return prog;
@@ -102,8 +101,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    // A box's place, size and color, one each an instance (where in the buffer: see `pass`).
-    for (let k = 2; k < 5; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); }
+    // A box's color and transform, one each an instance (where in the buffer: see `pass`).
+    for (let k = 2; k < 7; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribDivisor(k, 1); }
     return { vao, count: data.length / 6 };
   };
   const box = upload(cube());
@@ -130,13 +129,13 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
   // A frame's boxes in view, and those the sun's box holds (out of view a box can still throw a
   // shadow into it); what is in neither is not drawn. Both lists are used again every frame.
   const shown: Box3[] = [], cast: Box3[] = [];
-  // Each box's place, size and color, nine numbers, go into one buffer: those the sun's box holds,
+  // Each box's color and transform, twenty numbers, go into one buffer: those the sun's box holds,
   // then those in view. A run is boxes in a row that ask for the same mesh, drawn in one call
   // (its mesh, its first box in the buffer, how many); the runs from `split` on are the view's.
   // They stand as they are in the buffer while the boxes do and what the camera and the sun take
   // in does (`fresh`; the two matrices they were made for are in `made`): then nothing is sent.
   const instances = gl.createBuffer(), runs: [Mesh, number, number][] = [], made = new Float32Array(32);
-  let data = new Float32Array(256 * 9), n = 0, split = 0, fresh = false;
+  let data = new Float32Array(256 * 20), n = 0, split = 0, fresh = false;
   /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
   let all: boolean | undefined;/*/play*/
   const list = (boxes: Box3[]): void => {
@@ -144,8 +143,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     for (const b of boxes) {
       const m = (b.mesh && meshes.get(b.mesh)) || box, last = runs[runs.length - 1];
       if (runs.length > from && last[0] === m) last[2]++; else runs.push([m, n, 1]);
-      for (let k = 0; k < 3; k++) { data[n * 9 + k] = b.p[k]; data[n * 9 + 3 + k] = b.s[k]; data[n * 9 + 6 + k] = b.color[k]; }
-      n++;
+      data.set(b.color, n * 20);
+      boxMatrix(data, n++ * 20 + 4, b);
     }
   };
   // Boxes are drawn in the order they come, as one call per box would draw them.
@@ -154,7 +153,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     for (let i = from; i < to; i++) {
       const [m, first, count] = runs[i];
       gl.bindVertexArray(m.vao);
-      for (let k = 0; k < 3; k++) gl.vertexAttribPointer(2 + k, 3, gl.FLOAT, false, 36, first * 36 + k * 12);
+      for (let k = 0; k < 5; k++) gl.vertexAttribPointer(2 + k, k ? 4 : 3, gl.FLOAT, false, 80, first * 80 + k * 16);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, count);
     }
   };
@@ -186,14 +185,14 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
           /*play*/if (v) stats.drawn++; else if (s) stats.shadow++; else stats.culled++;/*/play*/
         }
         const total = shown.length + cast.length;
-        if (total * 9 > data.length) data = new Float32Array(Math.max(total, data.length / 9 * 2) * 9);
+        if (total * 20 > data.length) data = new Float32Array(Math.max(total, data.length / 20 * 2) * 20);
         runs.length = n = 0;
         list(cast);
         split = runs.length;
         list(shown);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-        if (n) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, n * 9);
-        /*play*/stats.bytes = n * 36;/*/play*/
+        if (n) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, n * 20);
+        /*play*/stats.bytes = n * 80;/*/play*/
       }
       gl.enable(gl.DEPTH_TEST);
 
