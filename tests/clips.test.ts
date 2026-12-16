@@ -63,7 +63,7 @@ entity floor
   const again = parseScene(text).world;
   assert.equal(hash(again), hash(w));
   assert.deepEqual(frames(again, 30), frames(w, 30));
-  assert.doesNotMatch(await check(scene), /K344/);
+  assert.doesNotMatch(await check(scene), /K345/);
 });
 
 test('clips: moving along y only shows up or down; run when there is no such clip', () => {
@@ -111,16 +111,16 @@ entity score
   const resumed = parseScene(serialize(a)).world;
   for (let t = 0; t < 20; t++) { step(b); step(resumed); }
   assert.equal(hash(resumed), hash(b));
-  assert.doesNotMatch(await check(scene), /K344/);
+  assert.doesNotMatch(await check(scene), /K345/);
 });
 
 test('clips: check says what does not fit', async () => {
   const one = (anim: string, more = ''): string => `entity a\n  pos 0 0\n  box 1 1\n  vel\n  sprite @ white s.png\n  ${anim}\n${more}`;
-  assert.match(await check(one('anim 4 clips=run:0-5')), /^W K344 scene clip 'run' of 'a' shows frame 4, but its sheet has 4 frames/m);
-  assert.match(await check(one('anim 4 play=jump clips=run:0-3')), /^W K344 scene anim on 'a' plays 'jump', which is not one of its clips/m);
-  assert.match(await check(one('anim 4 clips=run:0-3', '  trigger b touch anim:hti\nentity b\n  pos 5 5\n  box 1 1\n')), /^W K344 scene 'a' does anim:hti, but has no clip 'hti'/m);
-  assert.match(await check(one('anim 4 clips=run:0-3!anim:rnu')), /^W K344 scene 'a' does anim:rnu, but has no clip 'rnu'/m);
-  assert.match(await check('entity a\n  pos 0 0\n  box 1 1\n  timer 1 go anim:x\n'), /^W K344 scene 'a' does anim:x, but has no 'anim'/m);
+  assert.match(await check(one('anim 4 clips=run:0-5')), /^W K345 scene clip 'run' of 'a' shows frame 4, but its sheet has 4 frames/m);
+  assert.match(await check(one('anim 4 play=jump clips=run:0-3')), /^W K345 scene anim on 'a' plays 'jump', which is not one of its clips/m);
+  assert.match(await check(one('anim 4 clips=run:0-3', '  trigger b touch anim:hti\nentity b\n  pos 5 5\n  box 1 1\n')), /^W K345 scene 'a' does anim:hti, but has no clip 'hti'/m);
+  assert.match(await check(one('anim 4 clips=run:0-3!anim:rnu')), /^W K345 scene 'a' does anim:rnu, but has no clip 'rnu'/m);
+  assert.match(await check('entity a\n  pos 0 0\n  box 1 1\n  timer 1 go anim:x\n'), /^W K345 scene 'a' does anim:x, but has no 'anim'/m);
   assert.match(await check(one('anim 4 clips=run:0-3@0')), /^E K104 .*anim clips: clip 'run' has fps 0/m);
-  assert.match(await check(one('anim 4', '  trigger b touch anim:\nentity b\n  pos 5 5\n  box 1 1\n')), /^(?!.*K344)/);
+  assert.match(await check(one('anim 4', '  trigger b touch anim:\nentity b\n  pos 5 5\n  box 1 1\n')), /^(?!.*K345)/);
 });

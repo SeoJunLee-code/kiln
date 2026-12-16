@@ -114,18 +114,15 @@ turned (a round, along its axis, as a 32-sided prism).
 parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
 tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
-Animation (2D): frames in one image, all the same size, looking right (PNG, or SVG with a
-viewBox): sprite image=walk.png + anim 4. anim 4 idle=1: frame 0 standing, 1..3 moving.
-The frame comes from tick*fps/hz and the state; looking left mirrors it (face, saved).
-Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,fall:17,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
-idle run jump fall (up down: along y only) follow the state; anim:NAME in an action shows
-another. A*3 holds A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
-Particles (2D) are only drawn: no collision, no dot in the game state, the same on every replay.
+Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
+anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
+Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
+idle run jump fall (up down) follow the state; anim:NAME in an action shows another. A*3 holds
+A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
+Particles (2D) are only drawn: no dot in the game state, the same on every replay.
   particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
   particles on=coin count=16 gravity=6 color=gold       a burst
-on=EVENT bursts when the event names this entity, as the trigger or as what touched it;
-an event a script emits with no names bursts every listener. An entity that despawns on
-that event still bursts.`,
+on=EVENT bursts when the event names this entity (trigger or toucher), or names nobody.`,
   },
   '3d': {
     about: 'lamps, sky, animated characters',

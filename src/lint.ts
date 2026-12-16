@@ -128,9 +128,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if (typeof clips !== 'string') {
         for (const [c, clip] of clips) {
           const over = clip.frames.find((f) => f >= n);
-          if (over !== undefined) warn('K344', `clip '${c}' of '${name}' shows frame ${over}, but its sheet has ${n} frames (0 to ${n - 1})`, `anim ${over + 1} ..., or a frame under ${n}`);
+          if (over !== undefined) warn('K345', `clip '${c}' of '${name}' shows frame ${over}, but its sheet has ${n} frames (0 to ${n - 1})`, `anim ${over + 1} ..., or a frame under ${n}`);
         }
-        if (an.play && !clips.has(an.play as string)) warn('K344', `anim on '${name}' plays '${an.play}', which is not one of its clips`, suggest(an.play as string, clips.keys()) ?? `clips: ${[...clips.keys()].join(', ') || 'none'}`);
+        if (an.play && !clips.has(an.play as string)) warn('K345', `anim on '${name}' plays '${an.play}', which is not one of its clips`, suggest(an.play as string, clips.keys()) ?? `clips: ${[...clips.keys()].join(', ') || 'none'}`);
       }
     }
     // A clip is shown by an action of the entity's own trigger, button, timer, `when` or clip.
@@ -139,9 +139,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const clipActs = mine && typeof mine !== 'string' ? [...mine.values()].flatMap((c) => [c.end, ...c.acts]).join('+') : '';
     for (const a of `${own}+${clipActs}`.split('+')) {
       if (!a.startsWith('anim:') || a === 'anim:') continue;
-      if (!an) warn('K344', `'${name}' does ${a}, but has no 'anim', so nothing changes`, `add anim with clips to '${name}'`);
-      else if (mine && typeof mine !== 'string' && !mine.has(a.slice(5))) warn('K344', `'${name}' does ${a}, but has no clip '${a.slice(5)}'`, suggest(a.slice(5), mine.keys()) ?? `clips: ${[...mine.keys()].join(', ') || 'none'}`);
-      else if (!mine) warn('K344', `'${name}' does ${a}, but its anim has no clips`, 'e.g. anim 8 clips=idle:0-3,hit:4-7!anim:');
+      if (!an) warn('K345', `'${name}' does ${a}, but has no 'anim', so nothing changes`, `add anim with clips to '${name}'`);
+      else if (mine && typeof mine !== 'string' && !mine.has(a.slice(5))) warn('K345', `'${name}' does ${a}, but has no clip '${a.slice(5)}'`, suggest(a.slice(5), mine.keys()) ?? `clips: ${[...mine.keys()].join(', ') || 'none'}`);
+      else if (!mine) warn('K345', `'${name}' does ${a}, but its anim has no clips`, 'e.g. anim 8 clips=idle:0-3,hit:4-7!anim:');
     }
     for (const k of String(w.get(id, 'keep')?.what ?? '').split(',').filter(Boolean)) {
       if (!w.has(id, k) || k === 'tiles') warn('K324', `'${name}' keeps '${k}', ${k === 'tiles' ? 'which cannot be carried to another scene' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing is carried`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
