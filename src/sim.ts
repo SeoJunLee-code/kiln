@@ -965,6 +965,9 @@ export const rules: {
 /** A game uses a part its build left out: the build looks for these names in scenes and scripts. */
 const missing = (what: string): Error => new Error(`${what} is used but its part was not loaded: name it in a scene or a script of the game`);
 
+/** Filled in by car.ts when a game that uses `car` or `race` loads it: before gravity, and after the move. */
+export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
+
 /** Filled in by nav.ts when a game that uses `nav` loads it. */
 export const nav: { run?: (w: World, ids: number[]) => void } = {};
 
@@ -1413,6 +1416,11 @@ export function step(w: World, script?: InputScript): void {
     else if (pa <= rd(ct, P_MIN)[cr] || vc[vr] === 0) vc[vr] = speed;
   }
 
+  const drives = !!(w.comps.get('car')?.size || w.comps.get('race')?.size);
+  if (drives) {
+    if (!driving.pre) throw missing("'car' or 'race'");
+    driving.pre(w);
+  }
   /*play*/probe.at?.('ctrl');/*/play*/
   const walkers = find(w, NAV);
   if (walkers.length) {
@@ -1487,6 +1495,7 @@ export function step(w: World, script?: InputScript): void {
   // A rigid body that ran into a mover moves it aside: along one axis, as far as nothing solid is in the way.
   /*play*/probe.at?.('move');/*/play*/
   if (w.physics) physicsStep(w, nudge);
+  if (drives) driving.post!(w);
   /*play*/probe.at?.('read');/*/play*/
 
   // Turning. An angle is added to exactly, like a position. A quaternion is multiplied by
@@ -1564,6 +1573,21 @@ export function step(w: World, script?: InputScript): void {
   }
   settle(w);
   /*play*/probe.at?.('rules'); if (probe.check) checkFinds(w);/*/play*/
+}
+
+/** Filled in by car.ts: a label's `{NAME.comp.field}` values (guide cars). Without it a label shows its text as written. */
+export const labels: { fill?: (w: World, text: string) => string } = {};
+
+/**
+ * The text a label shows now: `_` a space; `%` the number of the tally or timer beside it; and,
+ * with the part that has `labels.fill`, `{NAME.comp.field}` values. The page and the judge's
+ * screen model (screen.ts) both read it here.
+ */
+export function labelText(w: World, id: number): string {
+  const l: Vals = w.get(id, 'label')!, tm: Vals | undefined = w.get(id, 'timer');
+  const shown = w.get(id, 'tally')?.n ?? (tm ? Math.ceil((tm.left < 0 ? Math.round((tm.seconds * w.hz) / ONE) : tm.left) / w.hz) : '%');
+  const text = l.text as string, fill = labels.fill && text.includes('{') ? labels.fill(w, text) : text;
+  return fill.replace(/_/g, ' ').replace('%', `${shown}`);
 }
 
 /**

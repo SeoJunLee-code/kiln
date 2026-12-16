@@ -9,7 +9,7 @@ import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsOf } from '../src/physics.ts';
 import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
-import { frameOf, hash, parseInput, step, tileRows } from '../src/sim.ts';
+import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 /*play*/import { registry } from '../src/world.ts';/*/play*/
@@ -135,6 +135,8 @@ try {
   if (cfg.nav !== false) await import('../src/nav.ts');
   // Nor does one without `timer`, `when` or `reset:` carry those.
   if (cfg.rules !== false) await import('../src/rules.ts');
+  // Nor does one without `car` or `race` carry driving.
+  if (cfg.car !== false) await import('../src/car.ts');
   if (cfg.round !== false) await import('../src/round.ts');
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
@@ -423,8 +425,7 @@ try {
       g.font = `600 ${Math.max(11, u * 0.42)}px ui-monospace, Consolas, monospace`;
       g.textAlign = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
       g.textBaseline = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
-      const tm = world.get(id, 'timer'), shown = world.get(id, 'tally')?.n ?? (tm ? Math.ceil(((tm.left as number) < 0 ? Math.round(((tm.seconds as number) * world.hz) / ONE) : (tm.left as number)) / world.hz) : '%');
-      g.fillText((l.text as string).replace(/_/g, ' ').replace('%', `${shown}`), x + w / 2, mid ? y + h / 2 : y - 3);
+      g.fillText(labelText(world, id), x + w / 2, mid ? y + h / 2 : y - 3);
     }
   };
 

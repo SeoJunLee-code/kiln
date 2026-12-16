@@ -17,7 +17,7 @@ import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ONE } from './fx.ts';
 import { cloneWorld } from './solve.ts';
-import { entryOf, sceneInfo } from './gamemap.ts';
+import { startScene } from './gamemap.ts';
 import { loadMods } from './load.ts';
 import { freeLink, loadBackend, physicsOf, restoreLink, saveLink } from './physics.ts';
 import type { Mods } from './run.ts';
@@ -31,6 +31,7 @@ import type { World } from './world.ts';
 import './nav.ts';
 import './round.ts';
 import './rules.ts';
+import './car.ts';
 
 /** The player page's keys (web/player.ts KEYS; tests/prove.test.ts holds the two the same). */
 export const KEYS: Record<string, string> = {
@@ -77,8 +78,10 @@ export class Game {
   static async open(dir: string, entry?: string): Promise<Game> {
     const files = readdirSync(dir).filter((f) => f.endsWith('.kiln')).sort();
     if (!files.length) throw new Error(`no .kiln scene in ${dir}`);
-    const infos = files.map((f) => sceneInfo(f, readFileSync(join(dir, f), 'utf8'), readdirSync(dir)));
-    const g = new Game(dir, entry ?? entryOf(infos)!);
+    // Where the game starts, as `kiln play DIR` starts it: kiln.json's scene, else the folder's first.
+    const start = startScene(dir);
+    if (!entry && start.error) throw new Error(start.error);
+    const g = new Game(dir, entry ?? start.scene!);
     // What `kiln check` says of the folder: its warnings are what a person starting it would be shown.
     const { command } = await import('./commands.ts');
     const checked = await command('check', { file: dir });

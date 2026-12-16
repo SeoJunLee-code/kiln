@@ -220,12 +220,17 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // (src/store.ts) and the tick's loops, the expects' distance and the timers reading them (sim.js, expect.js, rules.js).
 // 2D 86,160 (gzip 32,520), 3D 131,765 (gzip 50,468), 2D with particles 89,227. The store is every build's core,
 // not a part: the 2D budget and both transfer budgets are raised by what it costs, with the room they had.
-const BUDGET = { lite2d: 92_300, lite3d: 134_900, standard: 4_640_000 };
+// 2026-12-16 (`car` and `race`): their fields, the step's calls into the part and the label's hook in every build, and in 3D the
+// eye that turns the keys only for ctrl and drive: 3D 135,795, 2D with particles 93,166. +1,100 and +1,200.
+const BUDGET = { lite2d: 93_500, lite3d: 136_000, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
 // 2026-12-09: +1,000 gzip (2D and 3D; CI measured 33,607 for 2D) and +2,300 bytes (2D and 3D) for the player (keys by name, the pointer and mouse button, a click held for a tick): input every game can read.
-const GZIP = { lite2d: 33_900, lite3d: 51_900 };
+// 2026-12-16 (TTVG S2: `car` and `race`, docs/PLAN-2026-12-16 P0): their field lists in world.js, the step's two calls into
+// the part `car` and the label's hook for {NAME.comp.field}, in every build: 2D +1,125 bytes (gzip 33,962). The driving,
+// the race and the label values are the part (src/car.ts). +400 gzip for 2D and 3D.
+const GZIP = { lite2d: 34_300, lite3d: 52_300 };
 
 // Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
 const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';
@@ -329,7 +334,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
   assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
   // The player without that code still parses.

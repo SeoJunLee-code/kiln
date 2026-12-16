@@ -31,6 +31,7 @@ const NEEDS: Record<string, string[]> = {
   nav: ['pos', 'vel', 'box'],
   impulse: ['rigid'],
   drive: ['rigid'],
+  car: ['pos', 'vel', 'box'],
   timer: [],
   when: [],
   force: ['rigid'],
@@ -49,6 +50,8 @@ function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
   for (const comp of ['trigger', 'button', 'timer', 'nav']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
+  // A race says go, each lap, and its end (car.ts).
+  for (const c of w.comps.get('race')?.values() ?? []) for (const e of ['go', 'lap', c.end as string]) out.add(e);
   for (const comp of ['trigger', 'button', 'timer', 'when']) for (const c of w.comps.get(comp)?.values() ?? []) {
     for (const a of (c.action as string).split('+')) if (a.startsWith('emit:')) out.add(a.slice(5));
   }
@@ -245,8 +248,8 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       warn('K319', `line ${i + 1}: '#' after '${m![1]}' starts a comment, so ${first.name} is empty`, `for the character '#' write ${first.name}=#; put a comment on its own line`);
     }
   });
-  if (!w.query('ctrl').length && !w.query('drive').length && !w.query('button').length && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
-    warn('K314', `nothing has 'ctrl' or 'drive', so input cannot affect the scene and solve has nothing to steer`);
+  if (!w.query('ctrl').length && !w.query('drive').length && !w.query('car').length && !w.query('button').length && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
+    warn('K314', `nothing has 'ctrl', 'drive' or 'car', so input cannot affect the scene and solve has nothing to steer`);
   }
   if (!scene.expects.length) warn('K300', `no expect lines: nothing says what "working" means`, 'add e.g. expect reach hero exit by 600');
   return out;
