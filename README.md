@@ -25,7 +25,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
-Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-09 it has 63 rows: **23 gated in full, 27 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 43 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
+Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-16 it has 63 rows: **24 gated in full, 26 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 44 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
 | Works today | Not yet |
 |---|---|
@@ -218,16 +218,16 @@ Every example is won by `solve` from nothing; `tests/solveall.test.ts` keeps it 
 | dungeon | 210 | 192 | 0.0 | | quest | 375 | 703 | 0.1 |
 | fence3d | 200 | 51 | 0.0 | | ramp3d | 200 | 48 | 0.1 |
 | ferry | 585 | 7,056 | 1.9 | | rig3d | 40 | 11 | 0.0 |
-| gallery3d | 80 | 18 | 0.0 | | roll3d | 140 | 60 | 0.2 |
-| garden | 255 | 256 | 0.0 | | slope | 230 | 236 | 0.0 |
-| gauntlet | 240 | 549 | 0.1 | | sokoban | 175 | 3,000 | 0.2 |
-| glow3d | 100 | 23 | 0.0 | | stroll | 110 | 87 | 0.0 |
-| lamps3d | 100 | 23 | 0.0 | | title | 1 | 2 | 0.0 |
-| lanterns3d | 100 | 26 | 0.0 | | tumble3d | 120 | 32 | 0.1 |
-| level1 | 187 | 586 | 0.1 | | turnstile | 355 | 356 | 0.1 |
-| level2 | 105 | 152 | 0.0 | | vault | 280 | 251 | 0.0 |
-| lift | 185 | 232 | 0.0 | | windmill | 170 | 323 | 0.0 |
-| marbles | 185 | 149 | 0.0 | | | | | |
+| gallery3d | 80 | 18 | 0.0 | | robot | 175 | 364 | 0.0 |
+| garden | 255 | 256 | 0.0 | | roll3d | 140 | 60 | 0.2 |
+| gauntlet | 240 | 549 | 0.1 | | slope | 230 | 236 | 0.0 |
+| glow3d | 100 | 23 | 0.0 | | sokoban | 175 | 3,000 | 0.2 |
+| lamps3d | 100 | 23 | 0.0 | | stroll | 110 | 87 | 0.0 |
+| lanterns3d | 100 | 26 | 0.0 | | title | 1 | 2 | 0.0 |
+| level1 | 187 | 586 | 0.1 | | tumble3d | 120 | 32 | 0.1 |
+| level2 | 105 | 152 | 0.0 | | turnstile | 355 | 356 | 0.1 |
+| lift | 185 | 232 | 0.0 | | vault | 280 | 251 | 0.0 |
+| marbles | 185 | 149 | 0.0 | | windmill | 170 | 323 | 0.0 |
 
 "Tick" is when the winning input meets every goal, "States" how many distinct states the search kept. They include a title screen won by a tap ([examples/title.kiln](examples/title.kiln)), a goal set off by a shoved crate ([examples/alley.kiln](examples/alley.kiln)), a crate-pushing puzzle ([examples/sokoban.kiln](examples/sokoban.kiln)), a gap crossed only by riding a lift ([examples/lift.kiln](examples/lift.kiln)), a key and a door ([examples/vault.kiln](examples/vault.kiln)), a corridor of pacing guards where the crossing has to be timed ([examples/gauntlet.kiln](examples/gauntlet.kiln)) and a push that wins through rigid-body physics ([examples/tumble3d.kiln](examples/tumble3d.kiln)). The search tries inputs that get nearer to a goal first; it has been tried with one controllable character in small levels, and it gives up (and says so) when it runs out of states. `at` expectations are not searched for.
 

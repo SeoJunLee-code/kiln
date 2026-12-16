@@ -112,11 +112,12 @@ state from a cheating peer; solve only presses for player 1.`,
 (but for rot with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
-Animation (2D): draw the frames in one image, side by side, all the same size and looking
-right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
-The frame comes from the tick alone: tick*fps/hz, so a replay draws the same pictures.
-anim 4 idle=1 keeps frame 0 for standing and loops 1..3 while vel is not zero.
-Looking left mirrors the picture; face is saved with the scene and is part of the hash.
+Animation (2D): frames in one image, all the same size, looking right (PNG, or SVG with a
+viewBox): sprite image=walk.png + anim 4. anim 4 idle=1: frame 0 standing, 1..3 moving.
+The frame comes from tick*fps/hz and the state; looking left mirrors it (face, saved).
+Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,fall:17,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
+idle run jump fall (up down: along y only) follow the state; anim:NAME in an action shows
+another. A*3 holds A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
 Particles (2D) are only drawn: no collision, no dot in the game state, the same on every replay.
   particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
   particles on=coin count=16 gravity=6 color=gold       a burst

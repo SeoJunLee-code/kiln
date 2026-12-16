@@ -32,6 +32,7 @@ quarry3d.kiln tick=600 hash=1ba8ae04 expects=pass
 quest.kiln tick=1800 hash=7e76f34d expects=pass
 ramp3d.kiln tick=600 hash=9aa3b2fa expects=pass
 rig3d.kiln tick=300 hash=01fcc988 expects=pass
+robot.kiln tick=300 hash=df176d5d expects=pass
 roll3d.kiln tick=900 hash=cf9dbaa0 expects=pass
 slope.kiln tick=600 hash=8d75895e expects=pass
 sokoban.kiln tick=1200 hash=6bca2c72 expects=pass
