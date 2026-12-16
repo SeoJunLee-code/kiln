@@ -21,8 +21,10 @@ const ACTUAL = join(ROOT, 'out', 'images');
 // Scene, the tick of its recorded run at which the picture is taken, and for 3D scenes
 // the renderer. Both renderers are held to the same reference picture, which was drawn
 // by WebGL2: WebGPU has to match it wherever the scene uses nothing WebGL2 lacks.
-// A scene that does (rotation, glTF) is marked 'own': WebGPU alone draws it and it has
-// its own reference, NAME.webgpu.png.
+// A scene that does (glTF, the WebGPU-only passes) is marked 'own': WebGPU alone draws it and
+// it has its own reference, NAME.webgpu.png. A Standard scene WebGL2 draws as well (turning
+// in 3D, since 2026-12-16) is 'own' in both: WebGL2 is held to its own NAME.png and, as across
+// renderers, to WebGPU's picture too.
 const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
   ['maze', 0], ['cave', 60], ['dungeon', 0], ['platformer', 90], ['level1', 0], ['title', 0],
   ['sokoban', 120], ['quest', 200], ['windmill', 100], ['garden', 60], ['stroll', 150], ['marbles', 100],
@@ -31,7 +33,7 @@ const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
   ['roll3d', 90, 'webgpu', 'own'],
   ['arena3d', 120, 'webgl2'], ['arena3d', 120, 'webgpu'], ['crypt3d', 60, 'webgl2'], ['crypt3d', 60, 'webgpu'],
   ['mist3d', 130, 'webgl2'], ['mist3d', 130, 'webgpu'],
-  ['orrery3d', 100, 'webgpu', 'own'], ['crane3d', 120, 'webgpu', 'own'], ['gallery3d', 10, 'webgpu', 'own'], ['tumble3d', 70, 'webgpu', 'own'], ['rig3d', 15, 'webgpu', 'own'], ['lamps3d', 90, 'webgpu', 'own'],
+  ['orrery3d', 100, 'webgpu', 'own'], ['orrery3d', 100, 'webgl2', 'own'], ['crane3d', 120, 'webgpu', 'own'], ['crane3d', 120, 'webgl2', 'own'], ['gallery3d', 10, 'webgpu', 'own'], ['tumble3d', 70, 'webgpu', 'own'], ['rig3d', 15, 'webgpu', 'own'], ['lamps3d', 90, 'webgpu', 'own'],
   ['mill3d', 70, 'webgpu', 'own'], ['glow3d', 90, 'webgpu', 'own'], ['nook3d', 40, 'webgpu', 'own'], ['fence3d', 40, 'webgpu', 'own'],
   ['avenue3d', 40, 'webgpu', 'own'], ['lanterns3d', 90, 'webgpu', 'own'], ['orchard3d', 90, 'webgpu', 'own'], ['boulders3d', 60, 'webgpu', 'own'], ['depot3d', 20, 'webgpu', 'own'],
 ];
@@ -76,6 +78,12 @@ try {
       distance = d.sameSize ? `changed=${(d.changed * 100).toFixed(3)}% worst=${d.worst}` : 'size differs';
       if (reference && (!d.sameSize || d.changed > (renderer === 'webgpu' && !own ? SHARE_ACROSS : SHARE))) problems.push(`differs from its reference (${distance})`);
     } else if (reference) problems.push('has no reference image');
+    const theirs = join(REFERENCES, name.replace('.png', '.webgpu.png'));
+    if (renderer === 'webgl2' && own && existsSync(theirs)) {
+      const d = compare(decodePng(readFileSync(theirs)), seen.picture, CHANNEL);
+      distance += ` webgpu's: ${d.sameSize ? `changed=${(d.changed * 100).toFixed(3)}%` : 'size differs'}`;
+      if (reference && (!d.sameSize || d.changed > SHARE_ACROSS)) problems.push(`differs from WebGPU's picture (${distance})`);
+    }
     console.log(`${problems.length ? 'FAIL' : 'ok  '} ${drawn} renderer=${seen.renderer} ${writes ? 'written' : distance}${problems.length ? ` -- ${problems.join('; ')}` : ''}`);
     if (problems.length) failed++;
   }
