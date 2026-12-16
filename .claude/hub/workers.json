@@ -12,7 +12,7 @@
       "title": "Lane 1: fix S2 losses (start scene, 3D driving)",
       "kind": "core",
       "lane": "1",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPuwZDucMcF2A17RDu"
     },
     {
@@ -85,7 +85,8 @@
     {
       "title": "Lane 5b-2: Standard simulation (nav PRs, #174, rigid, net authority, parallel)",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQ5FepSmBMTxxhcyge"
     },
     {
       "title": "Lane 4-2: Lite gate (particles #176, audio, remaining rows, Godot demos)",
