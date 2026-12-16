@@ -14,8 +14,12 @@ import { ACTIONS, hash, step } from './sim.ts';
 import type { Table } from './store.ts';
 import type { World } from './world.ts';
 
-/** Input of player `p` for tick `t` (a bit per action, in the order of ACTIONS), or the hash of its state at `t`. */
-export interface Message { p: number; t: number; k?: number; h?: string }
+/**
+ * Input of player `p` for tick `t` (a bit per action, in the order of ACTIONS), or the hash of its
+ * state at `t`. `ks` is a run of inputs from `t` on: the relay sends a room's history this way to a peer
+ * that comes back.
+ */
+export interface Message { p: number; t: number; k?: number; h?: string; ks?: number[] }
 
 /** Ticks between hash comparisons. */
 const CHECK = 30;
@@ -107,18 +111,33 @@ export class Session {
     return { p: this.player, t, k: keys };
   }
 
-  /** Take a message from another peer. One that makes no sense is dropped. */
+  /** True while the ticks being run are ones this peer already played: it came back, and replays. */
+  get catching(): boolean {
+    return this.inputs[this.player - 1][this.world.tick + this.delay] !== undefined;
+  }
+
+  /**
+   * Take a message from the relay. One that makes no sense is dropped. Inputs of this peer's own
+   * player come only in the history of a room it comes back to.
+   */
   receive(m: Message): void {
-    const { p, t, k, h } = m;
-    if (!Number.isInteger(p) || p < 1 || p > this.players || p === this.player || !Number.isInteger(t) || t < 0 || t > this.world.tick + 8 * this.window + this.delay) return;
+    const { p, t, k, h, ks } = m;
+    if (!Number.isInteger(p) || p < 1 || p > this.players || !Number.isInteger(t) || t < 0) return;
+    // A history may reach far past this world's tick; only the relay makes one.
+    if (Array.isArray(ks)) return ks.forEach((x, i) => this.input(p, t + i, x));
+    if (t > this.world.tick + 8 * this.window + this.delay) return;
     if (typeof h === 'string') {
+      if (p === this.player) return;
       if (!this.theirs.has(t)) this.theirs.set(t, []);
       this.theirs.get(t)!.push(h);
       this.compare(t);
-    } else if (Number.isInteger(k) && k! >= 0 && k! < 1 << ACTIONS.length && this.inputs[p - 1][t] === undefined) {
-      this.record(p, t, k!);
-      if (t < this.world.tick && this.used[t][p - 1] !== k) this.dirty = Math.min(this.dirty, t);
-    }
+    } else this.input(p, t, k);
+  }
+
+  private input(p: number, t: number, k: unknown): void {
+    if (!Number.isInteger(k) || (k as number) < 0 || (k as number) >= 1 << ACTIONS.length || this.inputs[p - 1][t] !== undefined) return;
+    this.record(p, t, k as number);
+    if (t < this.world.tick && this.used[t][p - 1] !== k) this.dirty = Math.min(this.dirty, t);
   }
 
   private record(p: number, t: number, keys: number): void {
