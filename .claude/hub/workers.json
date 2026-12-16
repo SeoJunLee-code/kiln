@@ -12,28 +12,28 @@
       "title": "Lane 1: fix S2 losses (start scene, 3D driving)",
       "kind": "core",
       "lane": "1",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPuwZDucMcF2A17RDu"
     },
     {
       "title": "Lane 2: cut verification time (S1 judge 3,581s)",
       "kind": "core",
       "lane": "2",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPtuJatibtAc7Qj76F"
     },
     {
       "title": "Lane 5: Standard 3D features (rows in part to full)",
       "kind": "core",
       "lane": "5a",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnT2NMWTmGUcSVMRTZq"
     },
     {
       "title": "Promo: devlog channel research + TTS video pilot",
       "kind": "research",
       "lane": "promo",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSvQgGxURGPWnEzjDz"
     },
     {
@@ -47,14 +47,14 @@
       "title": "Lane 4: Lite gate (2D rows full, 3 Godot demos)",
       "kind": "feature",
       "lane": "4",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnPdXLWukQnibQzd6Ax"
     },
     {
       "title": "Lane 5b: Standard simulation (nav, 2D rigid, net, parallel)",
       "kind": "core",
       "lane": "5b",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnSEjxVxiuo3CAv6XQm"
     },
     {
@@ -69,6 +69,35 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnQjcyoqRRaB1M1gXZN"
+    },
+    {
+      "title": "Lane 5a-2: Standard 3D (WebGL2 turns, clip blend, IK, morph)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnR7CG6q28VeVxuBCsC"
+    },
+    {
+      "title": "CI: Windows WebGPU canvas test on the new runner image",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSvW8gyuxtQUZRgN5f"
+    },
+    {
+      "title": "Lane 5b-2: Standard simulation (nav PRs, #174, rigid, net authority, parallel)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnQ5FepSmBMTxxhcyge"
+    },
+    {
+      "title": "Lane 4-2: Lite gate (particles #176, audio, remaining rows, Godot demos)",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnPUCzpqMbd8VGr7Xkm"
+    },
+    {
+      "title": "Lane 2-2: trial in TTVG v1.3, judge answers saved per check",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
