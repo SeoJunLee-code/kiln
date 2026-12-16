@@ -26,7 +26,7 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-16, 63 rows: **32 gated in full, 18 gated in part, 7 works,
+Counted on 2026-12-16, 63 rows: **33 gated in full, 17 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
@@ -34,7 +34,7 @@ the tables:
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
 | Lite | 12 | 6 | 0 | 1 | 0 | 19 |
-| Standard | 4 | 8 | 1 | 2 | 1 | 16 |
+| Standard | 5 | 7 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
@@ -197,7 +197,7 @@ Runs at 60 fps on an integrated GPU with WebGPU. Bars: Godot for 3D features, Un
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | 4 in full, 8 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
+| Rows | 5 in full, 7 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
 | glTF sample scenes within image tolerance of their references | 18 Khronos sample models load with what each holds and are held to reference pictures like the examples (`tests/gltfsamples.test.ts`, `tests/images/gltf`, 2026-12-16); 16 right against Khronos's own screenshots | two drawn wrong: vertex colours (BoxVertexColors), points and lines (MeshPrimitiveModes) ([`README`](../tests/gltf-samples/README.md)) |
 | A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) on the reference PC (its character is made in Blender since 2026-12-16: [`proof/standard/blender/hero.py`](../proof/standard/blender/hero.py)) |
 | Budgets | bytes gated (4,630,000 with everything) | allocation per tick: none is the Standard budget; rigid bodies at rest allocate nothing, one that keeps moving about 200 bytes a tick inside the Rapier bindings, and network snapshots allocate (`nav` walkers planning at every cell: 23 bytes a tick, held under the same ceiling as the rest since 2026-12-16, `tests/alloc.test.ts`); memory and first frame not measured |
