@@ -29,7 +29,8 @@ out. The files are byte for byte as published. `tests/gltfsamples.test.ts` reads
 ## Reference pictures (2026-12-16)
 
 `scripts/images.ts` draws each model alone (`look MODEL`, WebGPU; tick 15, a quarter second in, if
-it has an animation, else tick 0) and on the reference environment (Linux CI) fails when a picture
+it has an animation, else tick 0; lit all around by a light room, `examples/viewer.env.png`, which
+is not drawn behind it: `sky backdrop=0`) and on the reference environment (Linux CI) fails when a picture
 drifts from its reference in `tests/images/gltf/` (more than 0.2% of pixels off by more than 8 of
 255). `tests/gltfsamples.test.ts` holds one reference to each model.
 
@@ -42,8 +43,8 @@ by design; geometry, colours, texture orientation and material were judged.
 |---|---|
 | BoxVertexColors | **differs**: vertex colours are not drawn (a grey box; K315 says so) |
 | MeshPrimitiveModes | **differs**: points, lines, line loops and line strips are not drawn (K315 says so) |
-| SimpleMaterial | **differs**: the half-metal gold reads as dull khaki. `look MODEL` has no environment light, so a metal shows only the sun |
-| the other 15 | match: shape, colours, which corner and label is where, text not mirrored. SimpleMorph and AnimatedMorphCube were judged while their morph targets were still dropped (their first frames have the targets at weight 0); the targets now move the vertices, and the new pictures (a quarter second in) were checked against the file's weights and keys, not against a screenshot (`tests/gltfsamples.test.ts` checks SimpleMorph's moving corner at 0, ½, 1 and 2 s) |
+| SimpleMaterial | match (2026-12-16, with the light room): a polished pale gold that reflects the room and a card; paler than Khronos's orange gold (mean sRGB 199,180,132 against 167,130,58). Before, with only the sun, it read as dull khaki (127,116,80) |
+| the other 14 | match: shape, colours, which corner and label is where, text not mirrored. SimpleMorph and AnimatedMorphCube were judged while their morph targets were still dropped (their first frames have the targets at weight 0); the targets now move the vertices, and the new pictures (a quarter second in) were checked against the file's weights and keys, not against a screenshot (`tests/gltfsamples.test.ts` checks SimpleMorph's moving corner at 0, ½, 1 and 2 s) |
 
-So 15 of 18 are right within tolerance of a reference; the three above wait for vertex colours,
-points and lines, and environment light in `look MODEL`.
+So 16 of 18 are right within tolerance of a reference; the two above wait for vertex colours,
+and points and lines.

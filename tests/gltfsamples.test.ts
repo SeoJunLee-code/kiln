@@ -4,13 +4,13 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
-import { GPU_SWITCHES, look } from '../src/look.ts';
+import { GPU_SWITCHES, look, modelScene } from '../src/look.ts';
 import { summarize } from '../src/png.ts';
 import { serve } from '../src/serve.ts';
 import { loadGltf, poseModel, splitGlb } from '../web/gltf.ts';
@@ -186,6 +186,15 @@ test('gltf samples: every one has its reference picture, and only those', () => 
   assert.deepEqual(refs.sort(), Object.keys(SAMPLES).map((n) => `${n.replace(/\.\w+$/, '')}@${moving.includes(n) ? 15 : 0}.webgpu.png`).sort());
   // A sample is drawn where it is, not as a blank frame: each picture is a PNG of some size.
   for (const r of refs) assert.ok(readFileSync(fileURLToPath(new URL(`./images/gltf/${r}`, import.meta.url))).length > 2000, r);
+});
+
+test('look MODEL: a model alone is lit by a light room all around, so a metal shows what it reflects', async () => {
+  // SimpleMaterial is half metal: with only the sun it read as dull khaki (tests/gltf-samples/README.md).
+  const m = await modelScene(join(dir, 'SimpleMaterial.gltf'));
+  try {
+    assert.match(readFileSync(m.scene, 'utf8'), /\n {2}sky env=viewer\.env\.png backdrop=0\n/);
+    assert.deepEqual(readFileSync(join(dirname(m.scene), 'viewer.env.png')), readFileSync(fileURLToPath(new URL('../examples/viewer.env.png', import.meta.url))));
+  } finally { m.drop(); }
 });
 
 test('look MODEL: a model alone is drawn, with the files it names and its animation, and what it loses is said', { skip: findChrome() ? false : 'no Chrome or Edge on this machine' }, async () => {

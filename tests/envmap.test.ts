@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decode, HEIGHT, prefilter, ROWS, sample, studio, WIDTH } from '../scripts/envmap.ts';
+import { decode, HEIGHT, prefilter, ROWS, sample, studio, viewer, WIDTH } from '../scripts/envmap.ts';
 import { decodePng } from '../src/png.ts';
 
 test('envmap: light the same from everywhere comes out the same in every row, above 1 too', () => {
@@ -30,6 +30,9 @@ test('envmap: the layout is the one web/gpu.ts reads, and the example map is mad
   for (const s of ['vec2f(128.0, 64.0) / exp2(k)', 'vec2f(16.0, 8.0)', '128.0 - 128.0 / exp2(k)', '124.0', 'vec2f(128.0, 132.0)', 'c.a * 8.0']) assert.ok(gpu.includes(s), `web/gpu.ts reads ${s}`);
   const png = decodePng(readFileSync(new URL('../examples/studio.env.png', import.meta.url)));
   assert.deepEqual(Buffer.from(png.rgba), Buffer.from(prefilter(sample(studio, 512, 256))));
+  // The light room `look MODEL` puts around a model alone is made the same way.
+  const room = decodePng(readFileSync(new URL('../examples/viewer.env.png', import.meta.url)));
+  assert.deepEqual(Buffer.from(room.rgba), Buffer.from(prefilter(sample(viewer, 512, 256))));
 });
 
 /** A Radiance .hdr of a picture: RGBE texels, each row flat or run-length coded (the two kinds readers meet). */
