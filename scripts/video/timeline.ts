@@ -31,7 +31,8 @@ export interface Footage {
 export interface Episode {
   id: string;
   title: Partial<Record<Lang, string>>;
-  size: 'wide' | 'tall';
+  /** wide 1920x1080 (YouTube), tall 1080x1920 (Shorts), square 1080x1080 (X clip), card 1600x900 (one picture). */
+  size: Size;
   fps?: number;
   /** The language spoken; the others are subtitles only. */
   lang: Lang;
@@ -41,9 +42,25 @@ export interface Episode {
   tag?: string;
   corner?: string;
   footage?: Record<string, Footage>;
-  /** Text the TTS reads differently from how it is written, e.g. { "Godot": "Guh-doh" }. */
-  respell?: Record<string, string>;
+  /** The voice for each language the episode can be spoken in (make.ts --lang). */
+  voices?: Partial<Record<Lang, { engine: string; voice?: string; speed?: number }>>;
+  /** Text the TTS reads differently from how it is written, per spoken language, e.g. { "ko": { "Kiln": "킬른" } }. */
+  respell?: Partial<Record<Lang, Record<string, string>>>;
+  /** Text of a post to go with the video or picture, per language (X: 280 characters). */
+  post?: Partial<Record<Lang, string>>;
   scenes: Scene[];
+}
+
+export type Size = 'wide' | 'tall' | 'square' | 'card';
+export const SIZES: Record<Size, [number, number]> = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080], card: [1600, 900] };
+
+/**
+ * The length X counts for a post (limit 280): a link is 23 whatever its length, and a character
+ * outside Latin and common punctuation (Hangul, CJK, emoji) counts 2, as twitter-text weighs them.
+ */
+export function postLength(text: string): number {
+  const light = (c: number): boolean => c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247);
+  return [...text.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).normalize('NFC')].reduce((n, ch) => n + (light(ch.codePointAt(0)!) ? 1 : 2), 0);
 }
 
 export interface Cue { start: number; end: number; text: Partial<Record<Lang, string>> }
@@ -65,7 +82,7 @@ export function narration(ep: Episode): { id: string; text: string }[] {
     for (const [lang, list] of Object.entries(s.say)) {
       if (list && list.length !== said.length) throw new Error(`scene ${i}: ${lang} has ${list.length} sentences, ${ep.lang} has ${said.length}`);
     }
-    said.forEach((text, j) => out.push({ id: lineId(i, j), text: respell(text, ep.respell) }));
+    said.forEach((text, j) => out.push({ id: lineId(i, j), text: respell(text, ep.respell?.[ep.lang]) }));
   });
   return out;
 }

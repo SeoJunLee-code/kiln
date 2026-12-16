@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Text to speech for Kiln devlog videos, offline, with open models run by sherpa-onnx.
+"""Text to speech for Kiln devlog videos, offline, with open models (sherpa-onnx, Supertonic).
 
-    python3 scripts/video/tts.py fetch [ENGINE...]      download models (github.com releases)
+    python3 scripts/video/tts.py fetch [ENGINE...]      download models (github.com releases, huggingface.co)
     python3 scripts/video/tts.py say JOB.json OUTDIR    one WAV per line, and OUTDIR/durations.json
     python3 scripts/video/tts.py voices                 engines and their voices
 
-JOB.json: {"engine": "kokoro", "voice": "am_michael", "speed": 1.0,
+JOB.json: {"engine": "kokoro", "voice": "am_michael", "speed": 1.0, "lang": "en",
            "lines": [{"id": "s01-0", "text": "..."}]}
 
 Engines (all run on the CPU, no network after fetch):
@@ -13,9 +13,11 @@ Engines (all run on the CPU, no network after fetch):
   piper    Piper en_US ryan-high (MIT code, voice CC-BY/public data). English.
   mimic3   Mimic3 ko_KO kss_low (MPL code, KSS data CC-BY-NC-SA 4.0: not for monetised videos). Korean.
   espeak   espeak-ng (GPL-3, no model download). Korean and English, robotic.
+  supertonic2, supertonic3   Supertone's Supertonic (code MIT, model OpenRAIL-M), ONNX, voices
+           M1..M5 and F1..F5. Korean and English (3: 31 languages). pip install supertonic==1.3.1;
+           the model comes from huggingface.co, whose large files are served from us.aws.cdn.hf.co.
 
-Models go to $KILN_TTS_MODELS (default ~/.cache/kiln-tts). The better open Korean voices
-(MeloTTS-Korean, Supertonic 2) are on huggingface.co, which this container cannot reach.
+Models go to $KILN_TTS_MODELS (default ~/.cache/kiln-tts).
 """
 import json
 import os
@@ -32,12 +34,26 @@ MODELS = {
     "piper": "vits-piper-en_US-ryan-high",
     "mimic3": "vits-mimic3-ko_KO-kss_low",
 }
-LANG = {"kokoro": "en", "piper": "en", "mimic3": "ko", "espeak": "ko|en"}
+LANG = {"kokoro": "en", "piper": "en", "mimic3": "ko", "espeak": "ko|en", "supertonic2": "ko|en", "supertonic3": "ko|en"}
+SUPERTONIC = {"supertonic2": "supertonic-2", "supertonic3": "supertonic-3"}
+
+
+def hangul(text):
+    return any("\uac00" <= c <= "\ud7a3" for c in text)
 
 
 def fetch(engines):
     os.makedirs(ROOT, exist_ok=True)
     for e in engines or MODELS:
+        if e in SUPERTONIC:
+            from supertonic.loader import download_model, has_all_onnx_modules
+
+            d = os.path.join(ROOT, SUPERTONIC[e])
+            if not has_all_onnx_modules(d):
+                print(f"get huggingface.co Supertone/{SUPERTONIC[e]}")
+                download_model(d, SUPERTONIC[e])
+            print(f"ok {e} {d}")
+            continue
         name = MODELS[e]
         if os.path.isdir(os.path.join(ROOT, name)):
             print(f"ok {e} {name} (have it)")
@@ -51,7 +67,28 @@ def fetch(engines):
         print(f"ok {e} {name}")
 
 
+class Supertonic:
+    """The Supertonic pipeline behind the same generate() as sherpa-onnx's OfflineTts."""
+
+    def __init__(self, e):
+        from supertonic import TTS
+
+        d = os.path.join(ROOT, SUPERTONIC[e])
+        if not os.path.isdir(d):
+            sys.exit(f"no model for {e}: run `python3 scripts/video/tts.py fetch {e}`")
+        self.tts = TTS(model=SUPERTONIC[e], model_dir=d, auto_download=False)
+
+    def generate(self, text, voice=None, speed=1.0, lang=None):
+        import types
+
+        style = self.tts.get_voice_style(voice or "M1")
+        wav, _ = self.tts.synthesize(text, voice_style=style, speed=speed, lang=lang or ("ko" if hangul(text) else "en"))
+        return types.SimpleNamespace(samples=wav[0], sample_rate=self.tts.sample_rate)
+
+
 def engine(e):
+    if e in SUPERTONIC:
+        return Supertonic(e)
     import sherpa_onnx  # pip install sherpa-onnx==1.12.40 (2.x left out the espeak-ng frontend these models need)
 
     d = os.path.join(ROOT, MODELS[e])
@@ -104,7 +141,10 @@ def say(job_file, out):
             with wave.open(path) as w:
                 durations[line["id"]] = w.getnframes() / w.getframerate()
             continue
-        audio = tts.generate(line["text"], sid=speaker(e, voice), speed=speed)
+        if e in SUPERTONIC:
+            audio = tts.generate(line["text"], voice=voice, speed=speed, lang=job.get("lang"))
+        else:
+            audio = tts.generate(line["text"], sid=speaker(e, voice), speed=speed)
         write_wav(path, audio.samples, audio.sample_rate)
         durations[line["id"]] = len(audio.samples) / audio.sample_rate
         print(f"ok {line['id']} {durations[line['id']]:.2f}s", flush=True)
@@ -119,6 +159,6 @@ if __name__ == "__main__":
         say(sys.argv[2], sys.argv[3])
     elif cmd == "voices":
         for e, lang in LANG.items():
-            print(f"{e:8} {lang:6} {MODELS.get(e, '(system espeak-ng)')}")
+            print(f"{e:12} {lang:6} {MODELS.get(e) or SUPERTONIC.get(e) or '(system espeak-ng)'}")
     else:
         sys.exit(__doc__)

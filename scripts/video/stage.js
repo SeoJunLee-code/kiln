@@ -94,7 +94,7 @@ function hud() {
 /** The area a visual draws in: below the HUD, above the captions. */
 function area() {
   const m = 96 * U;
-  if (!tall) return { x: m, y: 130 * U, w: W - 2 * m, h: H - (ep.burn ? 330 : 230) * U };
+  if (!tall) return { x: m, y: 130 * U, w: W - 2 * m, h: H - (ep.burn ? (W === H ? 400 : 330) : ep.size === 'card' ? 180 : 230) * U };
   return { x: 64 * U, y: 260 * U, w: W - 128 * U, h: H * 0.56 };
 }
 
@@ -294,6 +294,51 @@ const V = {
       ctx.globalAlpha = 1;
     }
     return 2.2;
+  },
+
+  /** Numbers side by side, each with what it is and where it came from: a week in one picture. */
+  tiles(v, t) {
+    const a = area(), n = v.tiles.length, cols = v.cols ?? (tall ? 1 : n === 4 ? 2 : Math.min(n, 3));
+    ctx.textBaseline = 'alphabetic';
+    font(tall ? 56 : 58, 700);
+    ctx.fillStyle = C.text;
+    let y = a.y + 56 * U;
+    if (v.title) y += textBlock(v.title, a.x, y, a.w, 70 * U) + 30 * U;
+    const rows = Math.ceil(n / cols), gap = 28 * U, footer = v.note ? 70 * U : 0;
+    const tw = (a.w - gap * (cols - 1)) / cols, th = Math.min(330 * U, (a.y + a.h - y - footer - gap * (rows - 1)) / rows);
+    v.tiles.forEach((tile, i) => {
+      const x = a.x + (i % cols) * (tw + gap), ty = y + Math.floor(i / cols) * (th + gap);
+      ctx.globalAlpha = rise(t, 0.1 + i * 0.15, 0.4);
+      roundRect(x, ty, tw, th, 18 * U);
+      ctx.fillStyle = C.panel;
+      ctx.fill();
+      ctx.lineWidth = 3 * U;
+      ctx.strokeStyle = color(tile.tone === 'win' ? 'win' : tile.tone === 'loss' ? 'loss' : 'line');
+      ctx.stroke();
+      const pad = 30 * U;
+      font(30, 500);
+      ctx.fillStyle = C.dim;
+      ctx.textAlign = 'left';
+      ctx.fillText(tile.label, x + pad, ty + pad + 26 * U);
+      font(Math.min(120, th / U * 0.36), 900);
+      ctx.fillStyle = color(tile.color ?? (tile.tone === 'win' ? 'win' : tile.tone === 'loss' ? 'loss' : 'text'));
+      ctx.fillText(tile.value, x + pad, ty + th * 0.62);
+      if (tile.note) {
+        font(26, 400);
+        ctx.fillStyle = C.dim;
+        textBlock(tile.note, x + pad, ty + th - pad - (wrap(tile.note, tw - 2 * pad).length - 1) * 34 * U, tw - 2 * pad, 34 * U);
+      }
+      ctx.globalAlpha = 1;
+    });
+    if (v.note) {
+      ctx.globalAlpha = rise(t, 0.4 + n * 0.15, 0.4);
+      font(26, 400);
+      ctx.fillStyle = C.dim;
+      ctx.textAlign = 'left';
+      textBlock(v.note, a.x, y + rows * (th + gap) + 36 * U, a.w, 34 * U);
+      ctx.globalAlpha = 1;
+    }
+    return 0.6 + n * 0.15;
   },
 
   terminal(v, t, d) { return console_(v, t, d, false); },

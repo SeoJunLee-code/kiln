@@ -8,6 +8,10 @@
 //   --to S          render only the first S seconds (a quick look at the start)
 //   --burn LANG     draw captions in LANG (or 'none') instead of the episode's choice; the files
 //                   are named <id>-LANG
+//   --size SIZE     wide, tall, square or card instead of the episode's size (files <id>-SIZE)
+//   --lang LANG     speak the episode in LANG with its voices.LANG (files <id>-LANGvoice)
+//
+// An episode of size 'card' is one picture: its last frame, saved as <id>.png (no video).
 //
 // Needs: python3 with sherpa-onnx==1.12.40 and the models (`python3 scripts/video/tts.py fetch`),
 // ffmpeg, and Chrome (the same one `kiln look` uses).
@@ -19,8 +23,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from '../../src/chrome.ts';
 import { GPU_SWITCHES, openPlayer } from '../../src/look.ts';
-import { chapters, narration, place, srt } from './timeline.ts';
-import type { Episode, Lang, Timeline } from './timeline.ts';
+import { SIZES, chapters, narration, place, postLength, srt } from './timeline.ts';
+import type { Episode, Lang, Size, Timeline } from './timeline.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -35,7 +39,8 @@ const say = (s: string): void => { process.stdout.write(`${s}\n`); };
 /** Speak every sentence (skipped when the same lines and voice were spoken before). */
 function speak(ep: Episode, out: string): Record<string, number> {
   const dir = join(out, 'tts'), lines = narration(ep);
-  const job = { engine: ep.voice.engine, voice: ep.voice.voice, speed: ep.voice.speed ?? 1, lines };
+  if (lines.length === 0) return {};
+  const job = { engine: ep.voice.engine, voice: ep.voice.voice, speed: ep.voice.speed ?? 1, lang: ep.lang, lines };
   const sum = createHash('sha1').update(JSON.stringify(job)).digest('hex');
   mkdirSync(dir, { recursive: true });
   const stamp = join(dir, 'job.sha1');
@@ -130,8 +135,9 @@ function description(ep: Episode, tl: Timeline, lang: Lang): string {
 }
 
 async function render(ep: Episode, tl: Timeline, out: string, footage: Record<string, string[]>, audio: string): Promise<void> {
-  const [width, height] = ep.size === 'tall' ? [1080, 1920] : [1920, 1080];
-  const fps = ep.fps ?? 30, still = arg('--still'), upTo = arg('--to');
+  const [width, height] = SIZES[ep.size];
+  const fps = ep.fps ?? 30, upTo = arg('--to');
+  const still = ep.size === 'card' ? String(Math.max(0, tl.length - 0.01)) : arg('--still');
   const browser = await launch({ args: GPU_SWITCHES, timeout: 120000 });
   try {
     const page = await browser.open(pathToFileURL(join(HERE, 'stage.html')).href, { width, height });
@@ -142,7 +148,7 @@ async function render(ep: Episode, tl: Timeline, out: string, footage: Record<st
     };
     if (still !== undefined) {
       await page.eval(`stage.frame(${+still})`);
-      const file = join(out, `still-${still}.png`);
+      const file = join(out, ep.size === 'card' ? `${ep.id}.png` : `still-${still}.png`);
       writeFileSync(file, await grab());
       say(`still ${file}`);
       return;
@@ -173,17 +179,36 @@ async function render(ep: Episode, tl: Timeline, out: string, footage: Record<st
 
 async function main(): Promise<void> {
   const file = process.argv[2];
-  if (!file || file.startsWith('--')) { process.stderr.write('usage: node scripts/video/make.ts EPISODE.json [--out DIR] [--still S] [--to S] [--burn LANG|none]\n'); process.exit(2); }
+  if (!file || file.startsWith('--')) { process.stderr.write('usage: node scripts/video/make.ts EPISODE.json [--out DIR] [--still S] [--to S] [--burn LANG|none] [--size wide|tall|square|card] [--lang LANG]\n'); process.exit(2); }
   const ep = JSON.parse(readFileSync(file, 'utf8')) as Episode;
   // The same episode with captions in another language drawn in (or none): a file of its own.
   const burn = arg('--burn');
   if (burn) { ep.burn = burn === 'none' ? null : burn as Lang; ep.id = `${ep.id}-${burn}`; }
+  const lang = arg('--lang') as Lang | undefined;
+  if (lang && lang !== ep.lang) {
+    const voice = ep.voices?.[lang];
+    if (!voice) throw new Error(`the episode has no voices.${lang}`);
+    ep.lang = lang;
+    ep.voice = voice;
+    ep.id = `${ep.id}-${lang}voice`;
+  }
+  const size = arg('--size');
+  if (size) {
+    if (!(size in SIZES)) throw new Error(`--size must be one of ${Object.keys(SIZES).join(', ')}`);
+    ep.size = size as Size;
+    ep.id = `${ep.id}-${size}`;
+  }
   const out = resolve(arg('--out') ?? join(ROOT, 'out', 'video', ep.id));
   mkdirSync(out, { recursive: true });
   const tl = place(ep, speak(ep, out));
   const langs = [...new Set(ep.scenes.flatMap((s) => Object.keys(s.say)))] as Lang[];
   for (const lang of langs) writeFileSync(join(out, `${ep.id}.${lang}.srt`), srt(tl, lang));
   for (const lang of langs) writeFileSync(join(out, `description.${lang}.txt`), description(ep, tl, lang));
+  for (const [lang, text] of Object.entries(ep.post ?? {})) {
+    writeFileSync(join(out, `post.${lang}.txt`), `${text}\n`);
+    const n = postLength(text);
+    say(`post ${lang}: ${n} of 280 characters${n > 280 ? ' -- TOO LONG for X' : ''}`);
+  }
   writeFileSync(join(out, 'timeline.json'), JSON.stringify(tl, null, 1));
   say(`timeline: ${tl.scenes.length} scenes, ${tl.length.toFixed(1)} s; subtitles ${langs.join(', ')}`);
   const audio = mixNarration(tl, out);

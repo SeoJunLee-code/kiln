@@ -11,6 +11,10 @@
   "burn": "en",
   "tag": "DEVLOG #1",
   "corner": "Goal: Godot level by 2027-01-16",
+  "post": {
+    "en": "Same AI, same game spec, two engines: verified 4.07× faster on Kiln than Godot. But it was 1 of 3 games: on a 3D car race Kiln went 0/3. 31 days to Godot level.\nhttps://github.com/SeoJunLee-code/kiln",
+    "ko": "같은 AI, 같은 명세, 다른 엔진: Kiln이 Godot보다 4.07배 빨리 검증 통과. 하지만 세 게임 중 하나였다. 3D 자동차 경주는 0/3. Godot 수준까지 31일.\nhttps://github.com/SeoJunLee-code/kiln"
+  },
   "footage": {
     "arena": { "scene": "examples/arena3d.kiln", "input": "examples/arena3d.input", "ticks": 260, "every": 2, "width": 960, "height": 600 }
   },

@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { GAP, LEAD, at, chapters, narration, place, respell, srt } from '../scripts/video/timeline.ts';
+import { GAP, LEAD, at, chapters, narration, place, postLength, respell, srt } from '../scripts/video/timeline.ts';
 import type { Episode } from '../scripts/video/timeline.ts';
 
 const ep: Episode = {
-  id: 't', title: { en: 'T' }, size: 'wide', lang: 'en', voice: { engine: 'kokoro' }, respell: { TTVG: 'T T V G' },
+  id: 't', title: { en: 'T' }, size: 'wide', lang: 'en', voice: { engine: 'kokoro' }, respell: { en: { TTVG: 'T T V G' } },
   scenes: [
     { chapter: 'Start', visual: { kind: 'title' }, say: { en: ['One.', 'TTVG two.'], ko: ['하나.', '둘.'] }, pad: 0.5 },
     { visual: { kind: 'stat' }, say: { en: [], ko: [] }, min: 3 },
@@ -52,9 +52,23 @@ test('a missing translation or audio line is an error, not a silent gap', () => 
 test('the episode files in the repository have matching sentence lists and known visuals', () => {
   const kinds = /^\s{2}(\w+)\(v, t/gm, stage = readFileSync(new URL('../scripts/video/stage.js', import.meta.url), 'utf8');
   const known = new Set([...stage.matchAll(kinds)].map((m) => m[1]));
-  for (const name of ['ep01', 'short01']) {
+  for (const name of ['ep01', 'short01', 'week01-card']) {
     const e = JSON.parse(readFileSync(new URL(`../scripts/video/episodes/${name}.json`, import.meta.url), 'utf8')) as Episode;
-    assert.ok(narration(e).length > 0, name);
+    assert.ok(narration(e).length > 0 || e.size === 'card', name);
     for (const s of e.scenes) assert.ok(known.has(s.visual.kind), `${name}: visual ${s.visual.kind}`);
+  }
+});
+
+test('respelling is per spoken language and finds words next to Korean particles', () => {
+  const ko: Episode = { ...ep, lang: 'ko', respell: { en: { Kiln: 'Kiln' }, ko: { Kiln: '킬른', Godot: '고도' } }, scenes: [{ visual: { kind: 'title' }, say: { en: ['x'], ko: ['Kiln은 Godot보다'] } }] };
+  assert.equal(narration(ko)[0].text, '킬른은 고도보다');
+});
+
+test('X post length: a link is 23, Hangul counts double', () => {
+  assert.equal(postLength('abc https://github.com/SeoJunLee-code/kiln/a/very/long/path'), 4 + 23);
+  assert.equal(postLength('가나 a'), 6);
+  for (const name of ['short01', 'week01-card']) {
+    const e = JSON.parse(readFileSync(new URL(`../scripts/video/episodes/${name}.json`, import.meta.url), 'utf8')) as Episode;
+    for (const [lang, text] of Object.entries(e.post ?? {})) assert.ok(postLength(text) <= 280, `${name} post ${lang}: ${postLength(text)}`);
   }
 });
