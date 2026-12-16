@@ -120,7 +120,7 @@
     {
       "title": "Lane 6-2: Standard proof (editor rows, agent proof game, look env light)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTDTqf7KDcrMqsSCSc"
     },
     {
@@ -128,6 +128,17 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnTCJ9b34mXqgoWHazn"
+    },
+    {
+      "title": "Lane 6-3: Standard proof (editor, profiler, supervisor rows, agent proof game)",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln hub 4 (Fable)",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnRXjNxHSbAgrUQdbdB"
     }
   ]
 }
