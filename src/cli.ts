@@ -69,6 +69,17 @@ const HELP = `kiln <command> [scene] [options]
   find SKETCH            the game a sketch stands for: holes (?3..6) filled by search until every check
                          passes; writes the game, an input per check and NAME.found, the evidence
                          (--out DIR, default the sketch's folder; --seed S; --evals N). guide find
+  branch SCENE --at T    the Time Machine: play to tick T (with --input FILE, else NAME.input), save the
+                         world there and run each --try from that one state: an input file, set:LINES
+                         (TICK ENTITY COMP values, ; between lines) or policy:NAME[:SEED]; says where each
+                         first differs from the trunk (tick, fields) and how far apart they end (--ticks N,
+                         --out DIR writes a policy branch's input)
+  playtest SCENE         players without a model: policies random, explorer, survivor, exploit
+                         (--policies a,b; --runs N each, default 25; --seed S; --ticks N) watched for an
+                         escape from the level, a score past what the level pays, a player removed with
+                         nothing ending the game, and goals no input can meet (softlock, by solve); each
+                         finding cut down to its fewest key lines and played twice more (--out DIR writes
+                         them as regression inputs, --json FILE the numbers)
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   prove DIR CHECKS.ts    judge the game by a spec's screen checks, written once per spec as a module that
                          sees only keys, clicks and the screen: pass with the play that shows it, fail with
@@ -219,6 +230,18 @@ if (cmd === 'mcp') {
   // A game from a sketch with holes, found by search (src/find.ts, docs/FIND-2026-12-09.ko.md).
   const { findCommand } = await import('./find.ts');
   const r = await findCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'branch' && rest[0]) {
+  // The Time Machine: one saved tick, several ways on, where each first parts (src/branch.ts).
+  const { branchCommand } = await import('./branch.ts');
+  const r = await branchCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'playtest' && rest[0]) {
+  // Players without a model: policies, detectors, cut-down inputs (src/playtest.ts).
+  const { playtestCommand } = await import('./playtest.ts');
+  const r = await playtestCommand(rest);
   process.stdout.write(r.text);
   process.exitCode = r.code;
 } else if (cmd === 'prove') {
