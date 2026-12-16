@@ -94,6 +94,8 @@ export interface Box3 {
   clip?: import('../src/world.ts').Comp;
   tick?: number;
   hz?: number;
+  /** A chain of its model reaching for a point (`ik`, see gltf.ts `Aim`). */
+  aim?: import('./gltf.ts').Aim;
   /** It never changes (a tile): a renderer may keep what it worked out for it in `m`. */
   fixed?: boolean;
   m?: Float32Array;
