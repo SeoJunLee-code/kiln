@@ -1,0 +1,56 @@
+{
+  "id": "short01",
+  "title": {
+    "en": "Same AI, two engines: 5 min vs 21 min #gamedev #ai",
+    "ko": "같은 AI, 다른 엔진: 5분 대 21분 #게임개발 #AI"
+  },
+  "size": "tall",
+  "fps": 30,
+  "lang": "en",
+  "voice": { "engine": "kokoro", "voice": "am_michael", "speed": 1.05 },
+  "burn": "en",
+  "tag": "DEVLOG #1",
+  "corner": "Goal: Godot level by 2027-01-16",
+  "footage": {
+    "arena": { "scene": "examples/arena3d.kiln", "input": "examples/arena3d.input", "ticks": 260, "every": 2, "width": 960, "height": 600 }
+  },
+  "scenes": [
+    {
+      "visual": { "kind": "stat", "label": "Same AI · same spec · same judge", "value": "4.07×", "sub": "Kiln 5:18 vs Godot 21:34", "note": "Game of Life editor · median of 3 runs · 2026-12-10" },
+      "say": {
+        "en": ["Same AI, same spec, two game engines.", "With ours, the game was verified four times faster than with Godot."],
+        "ko": ["같은 AI, 같은 명세, 두 게임 엔진.", "우리 엔진으로 Godot보다 네 배 빨리 검증된 게임이 나왔습니다."]
+      },
+      "pad": 0.2
+    },
+    {
+      "visual": { "kind": "grid", "title": "Passed, out of 3", "cols": [{ "label": "Kiln", "color": "kiln" }, { "label": "Godot", "color": "godot" }], "rows": [
+        { "label": "Life editor", "cells": [{ "text": "3/3", "tone": "win" }, { "text": "3/3" }] },
+        { "label": "Runner", "cells": [{ "text": "2/3", "tone": "loss" }, { "text": "3/3", "tone": "win" }] },
+        { "label": "3D race", "cells": [{ "text": "0/3", "tone": "loss" }, { "text": "1/3" }] }
+      ] },
+      "say": {
+        "en": ["But that was one game of three.", "On a 3D car race, ours failed every time."],
+        "ko": ["하지만 세 게임 중 하나였습니다.", "3D 자동차 경주에서는 매번 실패했습니다."]
+      },
+      "pad": 0.2
+    },
+    {
+      "visual": { "kind": "clip", "src": "arena", "caption": "real engine frames" },
+      "say": {
+        "en": ["Kiln is an open-source engine built by AI agents.", "The goal: Godot level in thirty-one days."],
+        "ko": ["Kiln은 AI 에이전트가 만드는 오픈소스 엔진입니다.", "목표는 31일 안에 Godot 수준."]
+      },
+      "pad": 0.2
+    },
+    {
+      "visual": { "kind": "countdown", "label": "Godot level by", "from": "2026-12-16", "to": "2027-01-16", "now": "2026-12-16", "sub": "github.com/SeoJunLee-code/kiln" },
+      "say": {
+        "en": ["Follow to see if it gets there."],
+        "ko": ["해낼 수 있을지, 함께 지켜봐 주세요."]
+      },
+      "pad": 1.2,
+      "min": 3
+    }
+  ]
+}
