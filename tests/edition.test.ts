@@ -105,7 +105,7 @@ test('edition: a folder is a game, and needs the largest edition of its scenes',
 
 test('edition: the component reference marks what is not Lite', () => {
   const marked = schemaText().split('\n').filter((l) => l.includes('[standard]')).map((l) => l.split(' ')[0]);
-  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'ik', 'impulse', 'joint', 'light', 'nav', 'quat', 'rigid']);
+  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'ik', 'impulse', 'joint', 'light', 'nav', 'navcost', 'navlink', 'quat', 'rigid']);
 });
 
 // Rule 6 of docs/EDITIONS.md: a Lite feature is drawn by both renderers. The picture check
@@ -230,6 +230,8 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-16 (`car` and `race`, TTVG S2): their fields, the step's calls into the part and the label's hook in every build, and
 // in 3D the eye that turns the keys only for ctrl and drive. With clips and parents: 2D 91,160 (gzip 34,316), 3D 136,856
 // (gzip 52,305). Raised by what it cost, with the room the budgets had.
+// 2026-12-16 (navigation: side view, mesh, navcost, navlink): the components of path finding go with the part `nav`
+// (world.ts, marked), so a game without it carries none of them: 2D 90,891 (gzip 34,261) against 91,160 before. The budgets stay.
 const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_650_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -309,7 +311,7 @@ test('squeeze: the space a stripped type leaves before , ) and ; goes, but not i
 });
 
 test('edition: a built game carries only the parts it uses, within the byte budget', async () => {
-  const { build } = await import('../src/build.ts');
+  const { build, usedParts } = await import('../src/build.ts');
   const { copyFileSync, existsSync } = await import('node:fs');
   const game = (files: string[], extra: Record<string, string> = {}): string => {
     const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
@@ -356,6 +358,15 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
+  // The components of path finding go with the part `nav`: a game without it does not carry them, one with it does,
+  // and a scene that names only a navlink or a navcost brings the part.
+  const navDefs = (dir: string) => [...readFileSync(join(dir, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('(nav\w*)'/gm)].map((m) => m[1]);
+  assert.deepEqual(navDefs(flat.out), []);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  box 1 1\n  navlink b\n`), ['nav']);
+  assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  box 1 1\n  navcost 2\n`), ['nav']);
+  const walker = built(game([], { 'walk.kiln': `entity w\n  pos 0 0\n  vel\n  box 1 1\n  nav goal 4\nentity goal\n  pos 8 8\n` }), 'walk.kiln');
+  assert.ok(walker.parts.includes('nav') && walker.written.includes('engine/src/nav.js'), `walker: ${walker.parts}`);
+  assert.deepEqual(navDefs(walker.out), ['nav', 'navcost', 'navlink']);
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
   assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/clips.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
