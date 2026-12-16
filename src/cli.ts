@@ -88,6 +88,14 @@ const HELP = `kiln <command> [scene] [options]
                          ROW.json plays one again; --rows 1,2; --size WxH, default 960x540; --json;
                          --page v1|v2: the player page modelled, v2 (default) as it is now, v1 as it was
                          before 2026-12-09, for games made and judged with it)
+  trial DIR --plan P.json --out OUT
+                         a tester's plan (the TTVG play box's: keys and clicks at ms, shots at ms)
+                         played by the engine as the player page plays it, without the clock: a line
+                         per shot (the text on the screen, the colour covering most of it, the hash),
+                         pictures drawn by the player page at those ticks; "every": N adds a line every
+                         N ms; an event {"t", "seek": {"see": RE, "avoid": RE, "keys": [..]}} finds a
+                         play after which the text shows (later times count from there). OUT/plan.json
+                         replays it in real time, OUT/evidence.json with prove --replay (--no-pictures)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
@@ -237,6 +245,12 @@ if (cmd === 'mcp') {
   // A game from a sketch with holes, found by search (src/find.ts, docs/FIND-2026-12-09.ko.md).
   const { findCommand } = await import('./find.ts');
   const r = await findCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'trial') {
+  // A tester's plan played without the clock, with seek (src/trial.ts, proof/ttvg/trial-2026-12-16).
+  const { trialCommand } = await import('./trial.ts');
+  const r = await trialCommand(rest);
   process.stdout.write(r.text);
   process.exitCode = r.code;
 } else if (cmd === 'branch' && rest[0]) {
