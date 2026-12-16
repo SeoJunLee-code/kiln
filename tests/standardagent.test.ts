@@ -50,7 +50,7 @@ test('standard agent run: without --go it only says what would run (agentrun --d
   const lines: string[] = [];
   assert.equal(await main(['--out', '/nonexistent/standard-agent'], (s) => lines.push(s)), 0);
   const out = lines.join('\n');
-  assert.match(out, /rm -rf \/nonexistent\/standard-agent\/engine-\w+\/proof/);
+  assert.match(out, /rm -rf (\w:)?[\\/]nonexistent[\\/]standard-agent[\\/]engine-\w+[\\/]proof/); // a drive and backslashes on Windows
   assert.match(out, /class 3d-physics; .*3 run\(s\), 1 at a time; at most 1 step\(s\) of \$8 and 3600 s each/);
   assert.equal(out.match(/^ {2}step 1: claude -p /gm)?.length, 3);
   assert.match(out, /--tools Read,Write,Edit,Glob --allowedTools mcp__kiln__kiln/);
