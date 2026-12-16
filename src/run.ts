@@ -8,6 +8,7 @@ import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
 import type { System, World } from './world.ts';
 import './kin.ts';
 import './nav.ts';
+import './pose.ts';
 import './round.ts';
 import './rules.ts';
 import './car.ts';
