@@ -139,29 +139,155 @@ test('net: players in the world line, input names and mistakes', async () => {
   assert.match(help, /relay /);
 });
 
-test('net: the relay numbers players, starts when full and passes messages on', async () => {
-  const server = await relay(0);
-  const url = `ws://127.0.0.1:${server.port}/relay?room=a&players=2`;
-  const open = () => {
-    const socket = new WebSocket(url), got: Record<string, unknown>[] = [], waiting: (() => void)[] = [];
-    socket.onmessage = (e) => { got.push(JSON.parse(e.data as string)); waiting.splice(0).forEach((f) => f()); };
-    const next = async (n: number) => { while (got.length < n) await new Promise<void>((ok) => waiting.push(ok)); return got; };
-    return { socket, next };
+/** A WebSocket client of the relay that keeps every message it gets. */
+function client(url: string) {
+  const socket = new WebSocket(url), got: Record<string, unknown>[] = [], waiting: (() => void)[] = [];
+  socket.onmessage = (e) => { got.push(JSON.parse(e.data as string)); waiting.splice(0).forEach((f) => f()); };
+  socket.onclose = () => waiting.splice(0).forEach((f) => f());
+  const next = async (n: number) => {
+    for (let i = 0; i < 400 && got.length < n; i++) await new Promise<void>((ok) => { waiting.push(ok); setTimeout(ok, 10); });
+    return got;
   };
+  return { socket, got, next };
+}
+const until = async (ok: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 500; i++) { if (await ok()) return; await new Promise((r) => setTimeout(r, 10)); }
+  assert.fail(`waited in vain for ${what}`);
+};
+
+test('net: the relay numbers players, starts when full and passes messages on', async () => {
+  const server = await relay(0, '127.0.0.1', { grace: 50 });
+  const url = `ws://127.0.0.1:${server.port}/relay?room=a&players=2`;
   try {
-    const one = open();
-    assert.deepEqual((await one.next(1))[0], { you: 1 });
-    const two = open();
-    assert.deepEqual(await two.next(2), [{ you: 2 }, { start: true }]);
+    const one = client(url);
+    assert.deepEqual({ ...(await one.next(1))[0], token: 'T' }, { you: 1, room: 'a', token: 'T' });
+    const two = client(url);
+    assert.deepEqual((await two.next(2)).map((m) => Object.keys(m).join()), ['you,room,token', 'start']);
     await one.next(2);
-    const third = open();
+    const third = client(url);
     assert.deepEqual(await third.next(1), [{ full: true }]);
     // The sender cannot say who it is, and cannot smuggle other fields through.
     two.socket.send(JSON.stringify({ p: 1, t: 4, k: 3, you: 9 }));
     assert.deepEqual((await one.next(3))[2], { p: 2, t: 4, k: 3 });
+    // An input for a tick already passed on, or one peers would not take, goes nowhere.
+    two.socket.send(JSON.stringify({ t: 4, k: 1 }));
+    two.socket.send(JSON.stringify({ t: 5, k: 999 }));
+    two.socket.send(JSON.stringify({ t: 5, h: 'abc' }));
+    assert.deepEqual((await one.next(4))[3], { p: 2, t: 5, h: 'abc' });
+    // A player whose connection drops is away for the grace time, then gone: the game is over.
     two.socket.close();
-    assert.deepEqual((await one.next(4))[3], { left: 2 });
+    assert.deepEqual((await one.next(6)).slice(4), [{ away: 2 }, { left: 2 }]);
     one.socket.close();
     third.socket.close();
+  } finally { server.close(); }
+});
+
+test('net: the lobby lists rooms, a quick match takes an open room or makes one, and empty rooms go', async () => {
+  const server = await relay(0, '127.0.0.1', { grace: 50 });
+  const at = `ws://127.0.0.1:${server.port}/relay`, rooms = async () => (await fetch(`http://127.0.0.1:${server.port}/relay/rooms`)).json();
+  try {
+    assert.deepEqual(await rooms(), []);
+    const a1 = client(`${at}?room=a&players=2`);
+    assert.equal((await a1.next(1))[0].room, 'a');
+    // No room, or room=*: the first open room for that many players.
+    const q1 = client(`${at}?players=3`);
+    assert.deepEqual([(await q1.next(1))[0].you, q1.got[0].room], [1, 'quick-1']);
+    const q2 = client(`${at}?room=*&players=3`);
+    assert.deepEqual([(await q2.next(1))[0].you, q2.got[0].room], [2, 'quick-1']);
+    const q3 = client(`${at}?players=2`);
+    assert.deepEqual((await q3.next(2)).map((m) => m.you ?? m.start), [2, true]);
+    assert.equal(q3.got[0].room, 'a');
+    assert.deepEqual(await rooms(), [{ room: 'a', players: 2, joined: 2, started: true }, { room: 'quick-1', players: 3, joined: 2, started: false }]);
+    // A room that has not started gives up a seat at once, and goes when nobody is in it.
+    q2.socket.close();
+    await until(async () => (await rooms())[1]?.joined === 1, 'a seat given up');
+    q1.socket.close();
+    await until(async () => (await rooms()).length === 1, 'quick-1 to go');
+    // One that has started waits for its players to come back, then goes.
+    a1.socket.close();
+    q3.socket.close();
+    await until(async () => (await rooms()).length === 0, 'room a to go');
+    // The page of the relay itself is still there for anything else.
+    assert.equal((await fetch(`http://127.0.0.1:${server.port}/`)).status, 426);
+  } finally { server.close(); }
+});
+
+test('net: a wrong token is refused, and after the grace time nobody comes back', async () => {
+  const server = await relay(0, '127.0.0.1', { grace: 100 });
+  const at = `ws://127.0.0.1:${server.port}/relay`;
+  try {
+    const one = client(`${at}?room=b&players=2`), two = client(`${at}?room=b&players=2`);
+    await two.next(2);
+    await one.next(2);
+    const token = two.got[0].token as string;
+    two.socket.close();
+    assert.deepEqual((await one.next(3))[2], { away: 2 });
+    const wrong = client(`${at}?room=b&token=nope`);
+    assert.match(String((await wrong.next(1))[0].refused), /wrong token/);
+    assert.deepEqual((await one.next(4))[3], { left: 2 });
+    const late = client(`${at}?room=b&token=${token}`);
+    assert.ok((await late.next(1))[0].refused);
+    one.socket.close();
+  } finally { server.close(); }
+});
+
+test('net: a peer that drops comes back with its token, replays the game and ends in step with the others', async () => {
+  const server = await relay(0, '127.0.0.1', { grace: 10_000 });
+  const at = `ws://127.0.0.1:${server.port}/relay`, END = 300;
+  interface Peer { c: ReturnType<typeof client>; read: number; me: number; session: Session | null; held: number; random: () => number }
+  const peers: Peer[] = [];
+  const connect = async (url: string, seed: number): Promise<Peer> => {
+    const c = client(url);
+    await c.next(1);
+    return { c, read: 0, me: c.got[0].you as number, session: null, held: 0, random: dice(seed) };
+  };
+  // What a page does each frame (web/netplay.ts): take what came, then run ticks, catching up when behind.
+  const frame = (x: Peer): void => {
+    for (; x.read < x.c.got.length; x.read++) {
+      const m = x.c.got[x.read];
+      if (m.start) x.session = new Session(parseScene(SCENE).world, { player: x.me, players: 3 });
+      else if (m.p) x.session?.receive(m as unknown as Message);
+    }
+    const s = x.session, send = (m: Message | null) => { if (m) x.c.socket.send(JSON.stringify(m)); };
+    if (!s) return;
+    if (x.random() < 0.1) x.held = Math.floor(x.random() * 16);
+    for (let n = 0, more = true; more && n < 120; n++) {
+      if (s.world.tick >= END) { s.settle(); more = false; } else { send(s.local(x.held)); more = s.advance() && s.catching; }
+      send(s.check());
+    }
+  };
+  const rounds = async (n: number, done = () => false): Promise<void> => {
+    for (let i = 0; i < n && !done(); i++) {
+      peers.forEach(frame);
+      await new Promise((r) => setTimeout(r, 1));
+    }
+  };
+  try {
+    for (let i = 0; i < 3; i++) peers.push(await connect(`${at}?room=c&players=3`, 21 + i));
+    await rounds(80);
+    const [a, b, c] = peers;
+    assert.ok(a.session && a.session.world.tick > 40, 'the game did not run');
+    const token = c.c.got[0].token as string;
+    c.c.socket.close();
+    await until(() => a.c.got.some((m) => m.away === 3), 'player 3 to be away');
+    const leftAt = a.session!.world.tick, from = a.c.got.length;
+    peers.pop();
+    // The others play on: the relay says player 3 holds nothing.
+    await rounds(120);
+    assert.ok(a.session!.world.tick > leftAt + 45, `player 1 waited at ${a.session!.world.tick} for one who is away`);
+    peers.push(await connect(`${at}?room=c&token=${token}`, 99));
+    const back = peers[2];
+    assert.equal(back.me, 3);
+    await rounds(3000, () => peers.every((x) => x.session && x.session.world.tick >= END && x.session.confirmed >= END));
+    assert.ok(a.c.got.slice(from).some((m) => m.p === 3 && m.k === 0), 'nothing was said for player 3 while away');
+    assert.ok(a.c.got.some((m) => m.back === 3));
+    const sessions = peers.map((x) => x.session!);
+    assert.deepEqual(sessions.map((s) => [s.world.tick, s.confirmed >= END, s.desync]), [[END, true, null], [END, true, null], [END, true, null]]);
+    // Hashes the one that came back sent of the ticks it replayed were checked by the others.
+    assert.equal(hash(b.session!.world), hash(a.session!.world));
+    assert.equal(hash(back.session!.world), hash(a.session!.world));
+    assert.equal(back.session!.inputText(), a.session!.inputText());
+    assert.equal(run(SCENE, { input: a.session!.inputText(), ticks: END }).hash, hash(a.session!.world));
+    for (const x of peers) x.c.socket.close();
   } finally { server.close(); }
 });
