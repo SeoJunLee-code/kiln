@@ -89,6 +89,27 @@ test('browser: an entity is looked into, chosen by name or by clicking it', { sk
   } finally { await player.close() }
 })
 
+test('browser: in the 3D view an entity is chosen by clicking it, the nearest first, then the one behind', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-pick3-'))
+  writeFileSync(join(dir, 'pick.kiln'), 'world hz=60\nentity hero\n  pos 0 -1 0\n  box 1 1 1\n  eye 0 -4 6\nentity floor\n  pos -6 0 -6\n  box 12 1 12\nentity post\n  pos 4 -3 -4\n  box 1 3 1\n')
+  const player = await openPlayer(join(dir, 'pick.kiln'), { browser })
+  try {
+    const out = await player.page.eval<string[]>(`new Promise((done) => {
+      const pick = document.getElementById('entity'), view = document.getElementById('view3d')
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const at = (fx, fy) => { const b = view.getBoundingClientRect(); view.dispatchEvent(new PointerEvent('pointerdown', { clientX: b.left + b.width * fx, clientY: b.top + b.height * fy, bubbles: true })); return pick.value }
+      ;(async () => {
+        await frame()
+        // The eye looks at the middle of its own entity: the middle of the view is the hero, then the floor behind it.
+        done([at(0.5, 0.5), at(0.5, 0.5), at(0.5, 0.5), at(0.5, 0.02)])
+      })()
+    })`)
+    // The top edge of the view is sky: nothing is there, and what was chosen stays.
+    assert.deepEqual(out, ['hero', 'floor', 'hero', 'hero'])
+    assert.deepEqual(player.page.errors(), [])
+  } finally { await player.close() }
+})
+
 // A small change an agent might make: the hero starts further right and a coin is gone.
 const changed = (): { dir: string; before: string; after: string } => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-before-'))
