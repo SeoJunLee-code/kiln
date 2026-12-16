@@ -87,8 +87,10 @@ nearest one), around solid entities that stand still and solid tiles:
 reach: how near counts as there (centre to centre; 0: onto it). plane=xz: a 3D floor.
 cell (1) is the grid of the search: set it to the tile size. 8 directions, corners are
 not cut, the mover's own size counts. It re-plans at every cell, so moved targets and
-opened doors are noticed; movers do not avoid each other. With no way through it goes as
-close as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
+opened doors are noticed. avoid=R (0.4 for a box of 0.8): it keeps a circle of radius R
+clear of other nav movers, giving way half to one that avoids too and all to one that
+does not (ORCA, 1 second ahead, the 10 nearest). With no way through it goes as close
+as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
   },
   net: {
     about: 'two or more playing over a network',
@@ -114,17 +116,15 @@ turned (a round, along its axis, as a 32-sided prism).
 parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
 tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
-Animation (2D): draw the frames in one image, side by side, all the same size and looking
-right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
-The frame comes from the tick alone: tick*fps/hz, so a replay draws the same pictures.
-anim 4 idle=1 keeps frame 0 for standing and loops 1..3 while vel is not zero.
-Looking left mirrors the picture; face is saved with the scene and is part of the hash.
-Particles (2D) are only drawn: no collision, no dot in the game state, the same on every replay.
+Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
+anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
+Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
+idle run jump fall (up down) follow the state; anim:NAME in an action shows another. A*3 holds
+A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
+Particles (2D) are only drawn: no dot in the game state, the same on every replay.
   particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
   particles on=coin count=16 gravity=6 color=gold       a burst
-on=EVENT bursts when the event names this entity, as the trigger or as what touched it;
-an event a script emits with no names bursts every listener. An entity that despawns on
-that event still bursts.`,
+on=EVENT bursts when the event names this entity (trigger or toucher), or names nobody.`,
   },
   '3d': {
     about: 'lamps, sky, animated characters',

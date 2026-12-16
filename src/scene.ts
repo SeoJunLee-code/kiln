@@ -134,6 +134,12 @@ function lev(a: string, b: string): number {
   return d[b.length];
 }
 
+/** One action of a trigger, button, timer or `when`, and of an `anim` clip (actions are joined with +). */
+export const ACTION = /^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-]*|load:[\w.-]+\.kiln|emit:[A-Za-z_][\w-]*|reset:(all|#?[A-Za-z_][\w-]*)|anim:([A-Za-z_][\w-]*)?)$/;
+
+/** Filled in by src/clips.ts: what is wrong with clips, which only it reads. */
+export const checks: { clips?: (text: string) => string | undefined } = {};
+
 /** Closest candidate within edit distance 2, as a "did you mean" hint. */
 export function suggest(word: string, candidates: Iterable<string>): string | undefined {
   let best: string | undefined, bd = 3;
@@ -352,6 +358,10 @@ export function parseScene(text: string, file = 'scene'): Scene {
       err('K104', line, `${def.name} plane must be xy or xz, got '${data.plane}'`);
       bad = true;
     }
+    if (def.name === 'anim' && !bad && data.clips) {
+      const c = checks.clips ? checks.clips(data.clips) : 'not loaded';
+      if (c) { err('K104', line, `anim clips: ${c}`); bad = true; }
+    }
     if (def.name === 'tiles' && !bad && data.paint) {
       for (const p of data.paint.split(',')) {
         if (p[1] !== ':' || !p[2]) { err('K104', line, `paint entry '${p}' must be CHAR:COLOR or CHAR:IMAGE`, 'e.g. paint=#:teal,.:grass.svg'); bad = true; }
@@ -377,8 +387,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
       if (!JOINTS.includes(data.kind)) { err('K104', line, `joint kind must be one of ${JOINTS.join(', ')}, got '${data.kind}'`); bad = true; }
       else if (!['x', 'y', 'z'].includes(data.axis)) { err('K104', line, `joint axis must be x, y or z, got '${data.axis}'`); bad = true; }
     }
-    if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane) || data.cell < 4096)) {
-      err('K104', line, `nav plane must be xy or xz, and cell at least 1/16`, 'e.g. nav hero 3 plane=xz');
+    if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane) || data.cell < 4096 || data.avoid < 0)) {
+      err('K104', line, `nav plane must be xy or xz, cell at least 1/16, avoid not below 0`, 'e.g. nav hero 3 plane=xz avoid=0.4');
       bad = true;
     }
     if (def.name === 'ctrl' && !bad && (data.player < 1 || data.player > 64)) {
@@ -387,8 +397,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }
     if (['trigger', 'button', 'timer', 'when'].includes(def.name) && !bad) {
       for (const act of data.action.split('+')) {
-        if (!/^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-]*|load:[\w.-]+\.kiln|emit:[A-Za-z_][\w-]*|reset:(all|#?[A-Za-z_][\w-]*))$/.test(act)) {
-          err('K104', line, `unknown ${def.name} action '${act}'`, suggest(act, ['none', 'despawn-self', 'despawn-other', 'reset:all']) ?? 'valid: none, despawn-self, despawn-other, despawn:NAME, despawn:#tag, load:FILE.kiln, emit:EVENT, reset:NAME, reset:#tag, reset:all; join with +');
+        if (!ACTION.test(act)) {
+          err('K104', line, `unknown ${def.name} action '${act}'`, suggest(act, ['none', 'despawn-self', 'despawn-other', 'reset:all']) ?? 'valid: none, despawn-self, despawn-other, despawn:NAME, despawn:#tag, load:FILE.kiln, emit:EVENT, reset:NAME, reset:#tag, reset:all, anim:CLIP; join with +');
           bad = true;
         }
       }

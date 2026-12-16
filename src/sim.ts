@@ -106,6 +106,7 @@ export const ask = (...comps: string[]): Ask => {
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
+export const ANIMS = ask('anim');
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
@@ -927,8 +928,12 @@ export function act(w: World, action: string, self: number, other: number | unde
     else if (a.startsWith('load:')) w.events.push({ tick: w.tick, name: 'load', a: a.slice(5), b: who });
     else if (a.startsWith('emit:')) w.events.push({ tick: w.tick, name: a.slice(5), a: who, b: '' });
     else if (a.startsWith('reset:')) RESETS.push(a.slice(6), cause);
+    else if (a.startsWith('anim:')) { if (!anims.play) throw missing("'anim:'"); anims.play(w, self, a.slice(5)); }
   }
 }
+
+/** Filled in by src/clips.ts when a game names `clips` on an `anim`: show a clip, step them, the frame one shows. */
+export const anims: { play?: (w: World, id: number, name: string) => void; step?: (w: World) => void; frame?: (w: World, id: number, a: Vals) => number } = {};
 
 /** Carry out what this tick's actions asked for: despawns first, then what is put back. */
 function settle(w: World): void {
@@ -1534,6 +1539,7 @@ export function step(w: World, script?: InputScript): void {
     const want = w.get(id, 'body')?.grounded === 0 ? f.jump : x || z ? f.run : f.idle;
     if (c && c.name !== want) { c.name = want; c.from = w.tick; }
   }
+  anims.step?.(w);
   /*play*/probe.at?.('triggers');/*/play*/
   for (let n = 0; n < w.post.length; n++) w.post[n](w);
   /*play*/probe.at?.('post');/*/play*/
@@ -1580,6 +1586,7 @@ export function step(w: World, script?: InputScript): void {
 export function frameOf(w: World, id: number): number {
   const a: Vals | undefined = w.get(id, 'anim');
   if (!a) return 0;
+  if (a.clips && anims.frame) return anims.frame(w, id, a);
   const n = Math.max(1, a.frames), idle = Math.min(Math.max(0, a.idle), n - 1);
   const v: Vals | undefined = w.get(id, 'vel'), moving = !!v && (v.x !== 0 || v.y !== 0);
   const turn = Math.floor((w.tick * Math.max(1, a.fps)) / w.hz);
