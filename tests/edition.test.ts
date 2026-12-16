@@ -105,7 +105,7 @@ test('edition: a folder is a game, and needs the largest edition of its scenes',
 
 test('edition: the component reference marks what is not Lite', () => {
   const marked = schemaText().split('\n').filter((l) => l.includes('[standard]')).map((l) => l.split(' ')[0]);
-  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'impulse', 'joint', 'light', 'nav', 'quat', 'rigid']);
+  assert.deepEqual(marked.sort(), ['clip', 'drive', 'force', 'impulse', 'joint', 'light', 'nav', 'navcost', 'navlink', 'quat', 'rigid']);
 });
 
 // Rule 6 of docs/EDITIONS.md: a Lite feature is drawn by both renderers. The picture check
@@ -220,7 +220,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // (src/store.ts) and the tick's loops, the expects' distance and the timers reading them (sim.js, expect.js, rules.js).
 // 2D 86,160 (gzip 32,520), 3D 131,765 (gzip 50,468), 2D with particles 89,227. The store is every build's core,
 // not a part: the 2D budget and both transfer budgets are raised by what it costs, with the room they had.
-const BUDGET = { lite2d: 92_300, lite3d: 134_900, standard: 4_640_000 };
+// 2026-12-16 (navigation: avoid, side view, mesh, navcost, navlink): the fields and two components are in every build's
+// component table, 2D with particles 92,355: over by 55, so the 2D budget is raised by 100. The check of a cost below 0
+// is a warning of `check` (not in a build) rather than an error of the parser.
+const BUDGET = { lite2d: 92_400, lite3d: 134_900, standard: 4_640_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
