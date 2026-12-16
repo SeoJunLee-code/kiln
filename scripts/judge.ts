@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { findChrome } from '../src/chrome.ts'
+import { startScene } from '../src/gamemap.ts'
 
 export const SPECS = ['H1', 'H2', 'H3', 'gemvault'] as const
 export type Spec = (typeof SPECS)[number]
@@ -92,11 +93,14 @@ function lastAnswer(log: string): string {
 }
 
 /**
- * The scene a Kiln game is started with: the one the agent's last message says (what the specs
- * ask for), then one the game folder's documents say, then level1.kiln, then the only scene.
- * Undefined when none of these settles it; the judge is asked then.
+ * The scene a Kiln game is started with: the one the folder's kiln.json names (the engine's own
+ * way, `kiln play DIR`), then the one the agent's last message says (what the specs ask for), then
+ * one the game folder's documents say, then level1.kiln, then the one `kiln play DIR` opens.
+ * Undefined only when kiln.json names no scene of the folder.
  */
 export function firstScene(game: string, log = ''): string | undefined {
+  const start = startScene(game)
+  if (start.declared) return start.scene
   const said = played(lastAnswer(log), game)
   if (said) return said
   const names = readdirSync(game)
@@ -105,8 +109,7 @@ export function firstScene(game: string, log = ''): string | undefined {
     if (scene) return scene
   }
   if (names.includes('level1.kiln')) return 'level1.kiln'
-  const scenes = names.filter((f) => f.endsWith('.kiln'))
-  return scenes.length === 1 ? scenes[0] : undefined
+  return start.scene
 }
 
 export const isJudged = (entry: Entry | undefined, checks: Check[]): boolean =>

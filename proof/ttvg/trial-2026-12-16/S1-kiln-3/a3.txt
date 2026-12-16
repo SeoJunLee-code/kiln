@@ -1,0 +1,15 @@
+line t=0 tick=1 hash=3a7827c7 "THRUST RUNNER" "Best 0 m" "Press Enter" | most #1b2a41 | 2 shapes
+seek "^Distance (\\d+) m" >= 1030 from t=1200: seen at 85633 ms (found after 15721 plays); later times count from 85633 ms
+line t=2000 (86433) tick=5186 hash=65865f90 "Distance 1041 m" "Coins 2" | most #46284a | 3 shapes
+line t=4000 (88433) tick=5306 hash=9ac40a75 "Distance 1069 m" "Coins 2" | most #46284a | 3 shapes
+line t=6000 (90433) tick=5426 hash=0b450637 "Distance 1097 m" "Coins 2" | most #46284a | 3 shapes
+line t=8000 (92433) tick=5546 hash=572f0219 "Distance 1099 m" "Coins 2" "Run over" "Distance 1099 m" "Coins 2" "Best 1099 m" "New best" "Press Enter" | most #46284a | 3 shapes
+line t=10000 (94433) tick=5666 hash=61f5dd50 "Distance 1099 m" "Coins 2" "Run over" "Distance 1099 m" "Coins 2" "Best 1099 m" "New best" "Press Enter" | most #46284a | 3 shapes
+line t=12000 (96433) tick=5786 hash=08511c73 "Distance 1099 m" "Coins 2" "Run over" "Distance 1099 m" "Coins 2" "Best 1099 m" "New best" "Press Enter" | most #46284a | 3 shapes
+line t=14000 (98433) tick=5906 hash=e014a0c9 "Distance 1099 m" "Coins 2" "Run over" "Distance 1099 m" "Coins 2" "Best 1099 m" "New best" "Press Enter" | most #46284a | 3 shapes
+line t=16000 (100433) tick=6026 hash=579fb953 "Distance 1099 m" "Coins 2" "Run over" "Distance 1099 m" "Coins 2" "Best 1099 m" "New best" "Press Enter" | most #46284a | 3 shapes
+line t=18000 (102433) tick=6146 hash=698b51ec "Distance 1099 m" "Coins 2" "Run over" "Distance 1099 m" "Coins 2" "Best 1099 m" "New best" "Press Enter" | most #46284a | 3 shapes
+line t=20000 (104433) tick=6266 hash=5973e8b1 "Distance 1099 m" "Coins 2" "Run over" "Distance 1099 m" "Coins 2" "Best 1099 m" "New best" "Press Enter" | most #46284a | 3 shapes
+note: plan.json has no shot; the play box wants at least one
+errors and warnings: none
+ok trial game_ms=104433 machine_ms=10095 hash=5973e8b1 pictures=0 -> a3/plan.json (the play box replays it), a3/evidence.json (kiln prove --replay)

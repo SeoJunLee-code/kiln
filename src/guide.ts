@@ -41,6 +41,37 @@ check warns of a poly with no inside or out of its box (K338), bounce or frictio
 on a rigid (K339), and a body without step at a slope (K340). The 3D view
 draws round as a disc through the box and a poly as a prism.`,
   },
+  cars: {
+    about: 'driving: a car, laps, a countdown, a HUD',
+    text: `car on a mover is driven: Up speeds up, Down brakes then reverses, Left/Right steer while
+it moves. It slows by itself, keeps to top (off the #road: top*off), turns its rot (axis=y) and
+its eye with it. Walls stop it and turn it aside; a rigid it meets (a cone) is knocked away.
+entity player
+  pos 4 -0.6 30
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3                     falls off a ramp's end, climbs a poly ramp
+  car road=road low=3 back=spot     below y=3 a second: put back at the entity spot
+  rot 0 axis=y
+  eye 0 -2.5 5
+  sprite color=dodgerblue
+car top=9 path=7,10;14,7;36,7: the computer drives it through those points x,z in turn.
+The road: entities tagged road, or a floor plan (tag road + tiles plane=xz, cells not '.').
+dir: heading in degrees, 0 is -z, 90 is +x.
+A race: an entity with race laps=3 gates=gate count=3 end=finish. Gates are entities tagged
+gate, in name order (gate1 is the line); a lap counts only through all of them in order.
+No car moves before Go; it emits go, lap (a: the car) and its end when the player finishes.
+Show values with label: {NAME.comp.field}, :1 one decimal, :th a place (1st):
+entity hud
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/3_{race.race.time:1}_s_{player.car.place:th}_{player.car.speed:0}
+entity call
+  pin center
+  label {race.race.call}             3, 2, 1, Go, then nothing
+entity over
+  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}
+A title scene first? kiln.json {"start":"title.kiln"}.`,
+  },
   physics: {
     about: 'bodies that fall, tumble, collide',
     text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
@@ -115,22 +146,22 @@ world, never in variables: synctest finds what is not (it goes back and runs aga
 state from a cheating peer; solve only presses for player 1.`,
   },
   view: {
-    about: 'turning, animation, cameras, labels',
+    about: 'turning, parents, animation, cameras, labels',
     text: `None of these change collision, triggers or solve: they see the unturned box
 (but for rot with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
+parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
+tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
 2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
-Animation (2D): draw the frames in one image, side by side, all the same size and looking
-right (PNG, or SVG with a viewBox), and give the entity sprite image=walk.png + anim 4.
-The frame comes from the tick alone: tick*fps/hz, so a replay draws the same pictures.
-anim 4 idle=1 keeps frame 0 for standing and loops 1..3 while vel is not zero.
-Looking left mirrors the picture; face is saved with the scene and is part of the hash.
-Particles (2D) are only drawn: no collision, no dot in the game state, the same on every replay.
+Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
+anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
+Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
+idle run jump fall (up down) follow the state; anim:NAME in an action shows another. A*3 holds
+A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
+Particles (2D) are only drawn: no dot in the game state, the same on every replay.
   particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
   particles on=coin count=16 gravity=6 color=gold       a burst
-on=EVENT bursts when the event names this entity, as the trigger or as what touched it;
-an event a script emits with no names bursts every listener. An entity that despawns on
-that event still bursts.`,
+on=EVENT bursts when the event names this entity (trigger or toucher), or names nobody.`,
   },
   '3d': {
     about: 'lamps, sky, animated characters',
@@ -346,6 +377,7 @@ prefab NAME                         components without pos, for tiles spawn= or 
 use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
+A game is its folder; with several scenes kiln.json {"start":"title.kiln"} names the first (play DIR).
 Units: 1 = one cell. y grows DOWN (up = smaller y). z is depth, 3D only.
 
 COMPONENTS

@@ -1,0 +1,299 @@
+// kiln trial: a tester's own fast plays. The same plan a tester writes for the TTVG play box
+// (scripts/ttvg/playbox.ts: keys and clicks at times, pictures at times), played without a
+// clock: the engine plays it the way the player page does (src/prove.ts Player, the page model
+// `kiln prove` uses, held to the page by tests/prove.test.ts and tests/screen.test.ts), as fast as
+// the machine goes, and the pictures are drawn by the player page itself at the same ticks.
+//
+// What it adds to the play box, for a tester who did not build the game:
+// - time: a 3-minute plan takes a few seconds, so plays cost little;
+// - text: each shot also comes as a line (the text on the screen, the colour that covers most of
+//   it, the state hash), and `every` gives such a line every N ms without a picture;
+// - seek: an event that asks the engine to find a play, from that moment, after which a text
+//   shows (and, if asked, during which another never shows): `{"t": 1200, "seek": {"see": "1000 m",
+//   "avoid": "Run over", "keys": ["Space"]}}`. The engine tries plays of those keys, held or
+//   not in steps; the plan goes on from the moment it found (later times count from there);
+// - replay: OUT/plan.json is the play with every key spelled out, for the play box as it is
+//   (real time, a real browser), and OUT/evidence.json is the play as `kiln prove --replay` and
+//   `kiln run --input` play it again, with the state hash of each scene's part.
+//
+// The tester still decides: it writes the plans and the goals from the spec, it reads the
+// pictures and the lines, and nothing here says whether a check holds. The page's picture and
+// the engine's model are compared at every shot (state hash): a difference is printed.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { ONE } from './fx.ts';
+import { Game, Player } from './prove.ts';
+import { hash } from './sim.ts';
+import type { Evidence, Seen } from './prove.ts';
+
+export const WIDTH = 960, HEIGHT = 540;
+/** Game time a plan may cover (the play box allows 180000: a person's three minutes). */
+export const MAX_END = 600000;
+export const MAX_SHOTS = 40;
+export const MAX_LINES = 600;
+/** The developer page's side panel (web/index.html): the game's view is the page less this. */
+const PANEL = 340;
+
+/** Plan key names (the play box's) to the browser's KeyboardEvent.key. */
+const KEY: Record<string, string> = { Space: ' ', Enter: 'Enter', Escape: 'Escape', Tab: 'Tab', Shift: 'Shift', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', Minus: '-', Equal: '=', Plus: '+' };
+for (let c = 65; c <= 90; c++) KEY[String.fromCharCode(c)] = String.fromCharCode(c + 32);
+for (let d = 0; d <= 9; d++) KEY[String(d)] = String(d);
+const NAME = Object.fromEntries(Object.entries(KEY).map(([n, k]) => [k, n]));
+
+export interface Seek {
+  /** Text that must show (a regular expression, matched against each line of text on the screen). */
+  see: string;
+  /** With a group in `see` that catches a number: it holds once that number is at least this. */
+  least?: number;
+  /** Text that must never show on the way (a play where it shows is dropped). */
+  avoid?: string;
+  /** Keys a play may hold, one at a time, or none (plan key names). */
+  keys: string[];
+  /** Or the choices in full: each the keys held together for one step ([] is none). */
+  choices?: string[][];
+  /** ms a choice is held (default 250). */
+  step?: number;
+  /** Game ms from the seek's start the search looks (default 120000). */
+  within?: number;
+  /** Plays kept each step (default 24). */
+  width?: number;
+  /** Plays tried at most (default 40000). */
+  tries?: number;
+}
+export type PlanEvent =
+  | { t: number; press: string; ms?: number }
+  | { t: number; down: string }
+  | { t: number; up: string }
+  | { t: number; click: [number, number] }
+  | { t: number; move: [number, number] }
+  | { t: number; mousedown: [number, number] }
+  | { t: number; mouseup: [number, number] }
+  | { t: number; seek: Seek };
+export interface Plan { end: number; shots: number[]; every?: number; events: PlanEvent[] }
+
+type Step = { t: number; o: number } & ({ kind: 'down' | 'up'; key: string } | { kind: 'click' | 'move' | 'mousedown' | 'mouseup'; x: number; y: number } | { kind: 'seek'; seek: Seek } | { kind: 'shot' } | { kind: 'line' });
+
+/** The plan checked and flattened into one timeline. Throws with a message a tester can act on. */
+export function timeline(plan: Plan): Step[] {
+  if (!plan || typeof plan.end !== 'number' || plan.end <= 0 || plan.end > MAX_END) throw new Error(`plan.end: milliseconds, 1 to ${MAX_END}`);
+  if (!Array.isArray(plan.shots) || plan.shots.length > MAX_SHOTS) throw new Error(`plan.shots: 0 to ${MAX_SHOTS} times`);
+  const key = (k: string): string => { if (!KEY[k]) throw new Error(`key ${k}: one of ${Object.keys(KEY).join(' ')}`); return k; };
+  const point = (p: unknown): [number, number] => {
+    if (!Array.isArray(p) || p.length !== 2 || p.some((v) => typeof v !== 'number' || v < 0) || p[0] >= WIDTH || p[1] >= HEIGHT) throw new Error(`point ${JSON.stringify(p)}: [x, y] inside ${WIDTH}x${HEIGHT}`);
+    return p as [number, number];
+  };
+  const out: Step[] = [];
+  let o = 0;
+  const at = (_t: number): number => o++; // order of writing, to keep ties stable
+  for (const s of plan.shots) { if (typeof s !== 'number' || s < 0 || s > plan.end) throw new Error(`shot ${s}: not within 0..end`); out.push({ t: s, o: 1e9 + at(s), kind: 'shot' }); }
+  if (plan.every !== undefined) {
+    if (typeof plan.every !== 'number' || plan.every < 50) throw new Error('plan.every: milliseconds, at least 50');
+    if (plan.end / plan.every > MAX_LINES) throw new Error(`plan.every: at most ${MAX_LINES} lines (end / every)`);
+    const shot = new Set(plan.shots);
+    for (let t = 0; t <= plan.end; t += plan.every) if (!shot.has(t)) out.push({ t, o: 2e9 + at(t), kind: 'line' });
+  }
+  for (const e of plan.events ?? []) {
+    if (typeof e.t !== 'number' || e.t < 0 || e.t > plan.end) throw new Error(`event at ${(e as PlanEvent).t}: not within 0..end`);
+    const n = at(e.t);
+    if ('press' in e) { out.push({ t: e.t, o: n, kind: 'down', key: key(e.press) }, { t: e.t + Math.max(16, e.ms ?? 100), o: n, kind: 'up', key: e.press }); }
+    else if ('down' in e) out.push({ t: e.t, o: n, kind: 'down', key: key(e.down) });
+    else if ('up' in e) out.push({ t: e.t, o: n, kind: 'up', key: key(e.up) });
+    else if ('click' in e) { const [x, y] = point(e.click); out.push({ t: e.t, o: n, kind: 'click', x, y }); }
+    else if ('move' in e) { const [x, y] = point(e.move); out.push({ t: e.t, o: n, kind: 'move', x, y }); }
+    else if ('mousedown' in e) { const [x, y] = point(e.mousedown); out.push({ t: e.t, o: n, kind: 'mousedown', x, y }); }
+    else if ('mouseup' in e) { const [x, y] = point(e.mouseup); out.push({ t: e.t, o: n, kind: 'mouseup', x, y }); }
+    else if ('seek' in e) {
+      const s = e.seek;
+      if (!s || typeof s.see !== 'string' || !s.see) throw new Error('seek.see: the text to reach (a regular expression)');
+      for (const r of [s.see, s.avoid]) if (r !== undefined) try { new RegExp(r); } catch { throw new Error(`seek: ${r} is not a regular expression`); }
+      if (s.least !== undefined && (typeof s.least !== 'number' || !/\((?!\?)/.test(s.see))) throw new Error('seek.least: a number, with a group in see that catches it, e.g. "Distance (\\d+) m"');
+      if (s.choices) { if (!Array.isArray(s.choices) || !s.choices.length) throw new Error('seek.choices: a list of key lists'); s.choices.forEach((c) => c.forEach(key)); }
+      else if (!Array.isArray(s.keys) || !s.keys.length) throw new Error('seek.keys: the keys a play may hold, e.g. ["Space"]');
+      else s.keys.forEach(key);
+      out.push({ t: e.t, o: n, kind: 'seek', seek: s });
+    } else throw new Error(`event ${JSON.stringify(e)}: press, down, up, click, move, mousedown, mouseup or seek`);
+  }
+  // A shot or a line at the same time as an event comes after it; a seek comes after the other events of its moment.
+  const rank = (s: Step): number => (s.kind === 'shot' || s.kind === 'line' ? 2 : s.kind === 'seek' ? 1 : 0);
+  return out.sort((a, b) => a.t - b.t || rank(a) - rank(b) || a.o - b.o);
+}
+
+/** One line of what the screen shows. */
+export function lineOf(s: Seen): string {
+  const texts = s.read().split('\n').filter(Boolean).map((t) => t.replace(/\s+/g, ' ').trim());
+  return `${texts.length ? texts.map((t) => JSON.stringify(t)).join(' ') : '(no text)'} | most ${s.dominant()} | ${s.shapes().length} shapes`;
+}
+
+interface SeekOut { player: Player; found: boolean; tried: number; why: string }
+
+/**
+ * A beam over plays: each step every kept play tries each choice for `step` ms; a play where
+ * `avoid` shows is dropped, one where `see` shows is the answer. Plays are told apart by where the
+ * keys move things (read from the state: it only steers which plays are kept, the answer is read
+ * from the screen), and when there are more than `width` the kept ones are spread over those
+ * places. Bounded by counts (`tries`, `within`), so the same seek gives the same play anywhere;
+ * a wall-clock cap (`cap` s) only stops a search that would not end, and says so.
+ */
+export function seek(from: Player, s: Seek, cap = 120): SeekOut {
+  const t0 = performance.now(), see = new RegExp(s.see), avoid = s.avoid ? new RegExp(s.avoid) : undefined;
+  const choices = (s.choices ?? [[], ...s.keys.map((k) => [k])]).map((c) => c.map((k) => KEY[k]));
+  const stepMs = s.step ?? 250, horizon = from.ms + (s.within ?? 120000), width = s.width ?? 24, maxTries = s.tries ?? 40000;
+  const lines = (x: Seen): string[] => x.read().split('\n');
+  const sees = (x: Seen): boolean => lines(x).some((l) => { const m = see.exec(l); return !!m && (s.least === undefined || Number(m[1]) >= s.least); });
+  const dies = (x: Seen): boolean => !!avoid && lines(x).some((l) => avoid.test(l));
+  if (sees(from.screen())) return { player: from.fork(), found: true, tried: 0, why: 'shows already' };
+  const moved = from.keyed(choices);
+  const place = (p: Player): number[] => moved.flatMap((id) => { const q = p.world.get(id, 'pos'); return q ? [Math.round((q.y as number) * 4 / ONE), Math.round((q.x as number) * 4 / ONE), Math.round(((q.z as number) ?? 0) * 4 / ONE)] : [0, 0, 0]; });
+  let front: { p: Player; held: string[] }[] = [{ p: from.fork(), held: [...choices[0]] }], tried = 0, late = false, best = front[0].p.fork(), bestMs = from.ms;
+  const done = (r: SeekOut): SeekOut => { for (const f of front) f.p.dispose(); if (r.player !== best) best.dispose(); return r; };
+  while (front.length) {
+    const next: { p: Player; held: string[]; at: number[]; k: string }[] = [], keys = new Set<string>();
+    for (const f of front) {
+      for (let ci = 0; ci < choices.length; ci++) {
+        if (tried >= maxTries) break;
+        if (performance.now() - t0 > cap * 1000) { for (const x of next) x.p.dispose(); return done({ player: best, found: false, tried, why: `stopped at the ${cap} s safety cap after ${tried} plays; the longest play lasted to ${Math.round(bestMs)} ms` }); }
+        const q = f.p.fork(); tried++;
+        for (const k of f.held) if (!choices[ci].includes(k)) q.keyUp(k);
+        for (const k of choices[ci]) if (!f.held.includes(k)) q.keyDown(k);
+        const end = q.ms + stepMs - 1e-6;
+        let hit = false, dead = false;
+        while (q.ms < end) { q.frame(); const x = q.screen(); if (sees(x)) { hit = true; break; } if (dies(x)) { dead = true; break; } }
+        if (hit) { for (const x of next) x.p.dispose(); return done({ player: q, found: true, tried, why: `found after ${tried} plays` }); }
+        if (!dead && q.ms >= horizon) { late = true; if (q.ms > bestMs) { best.dispose(); best = q; bestMs = q.ms; } else q.dispose(); continue; }
+        if (dead) { q.dispose(); continue; }
+        const at = place(q), k = `${at.join(',')}|${ci}`;
+        if (keys.has(k)) { q.dispose(); continue; }
+        keys.add(k);
+        next.push({ p: q, held: choices[ci], at, k });
+      }
+    }
+    for (const f of front) f.p.dispose();
+    if (next.length && next[0].p.ms > bestMs) { best.dispose(); best = next[0].p.fork(); bestMs = next[0].p.ms; }
+    let keep = next;
+    if (next.length > width) {
+      next.sort((a, b) => { for (let i = 0; i < a.at.length; i++) if (a.at[i] !== b.at[i]) return a.at[i] - b.at[i]; return a.k < b.k ? -1 : 1; });
+      const pick = new Set<number>();
+      for (let i = 0; i < width; i++) pick.add(Math.round((i * (next.length - 1)) / (width - 1)));
+      keep = next.filter((_, i) => pick.has(i));
+      next.forEach((x, i) => { if (!pick.has(i)) x.p.dispose(); });
+    }
+    front = keep;
+    if (tried >= maxTries) break;
+  }
+  const why = tried >= maxTries ? `not found in ${tried} plays (the limit)` : late ? `not found within ${s.within ?? 120000} ms` : `not found: every play tried (${tried}) showed ${s.avoid} first`;
+  return done({ player: best, found: false, tried, why: `${why}; the longest play lasted to ${Math.round(bestMs)} ms` });
+}
+
+export interface Shot { t: number; ms: number; tick: number; segment: number; hash: string; line: string; file?: string; page?: string; renderer?: string }
+export interface TrialResult { lines: string[]; shots: Shot[]; evidence: Evidence; plan: { end: number; shots: number[]; events: object[] }; errors: string[]; ms: number }
+
+/** The play as the play box takes it: every key and click spelled out, in whole ms. */
+function explicit(ev: Evidence, shots: number[]): { end: number; shots: number[]; events: object[] } {
+  const events = ev.acts.flatMap((a): object[] => {
+    const t = Math.floor(a.t + 1e-6); // an act is at a frame; the frame before is 16 ms earlier, so the whole ms below it replays at the same frame
+    if (a.e === 'down') return [{ t, down: NAME[a.key] ?? a.key }];
+    if (a.e === 'up') return [{ t, up: NAME[a.key] ?? a.key }];
+    if (a.e === 'click') return [{ t, click: [a.x, a.y] }];
+    if (a.e === 'move') return [{ t, move: [a.x, a.y] }];
+    if (a.e === 'press') return [{ t, mousedown: [a.x, a.y] }];
+    if (a.e === 'release') return [{ t, mouseup: [a.x, a.y] }];
+    return [];
+  });
+  return { end: Math.floor(ev.end.ms + 1e-6), shots, events };
+}
+
+/** Play a plan; pictures from the player page unless `pictures` is false. */
+export async function trial(dir: string, plan: Plan, out: string, o: { pictures?: boolean; scene?: string } = {}): Promise<TrialResult> {
+  const t0 = performance.now();
+  const steps = timeline(plan);
+  const game = await Game.open(dir, o.scene);
+  let p = Player.open(game);
+  const lines: string[] = [], shots: Shot[] = [];
+  let shift = 0; // ms a seek moved the rest of the plan by
+  const go = (t: number): void => { while (p.ms < t + shift - 1e-6) p.frame(); };
+  const stamp = (t: number): string => `t=${t}${shift ? ` (${Math.round(t + shift)})` : ''}`;
+  try {
+    for (const s of steps) {
+      go(s.t);
+      if (s.kind === 'down') p.keyDown(KEY[s.key]);
+      else if (s.kind === 'up') p.keyUp(KEY[s.key]);
+      else if (s.kind === 'click') p.click(s.x, s.y);
+      else if (s.kind === 'move') p.move(s.x, s.y);
+      else if (s.kind === 'mousedown') p.mouseDown(s.x, s.y);
+      else if (s.kind === 'mouseup') p.mouseUp(s.x, s.y);
+      else if (s.kind === 'seek') {
+        const before = p.ms, from = stamp(s.t), r = seek(p, s.seek);
+        p.dispose(); p = r.player;
+        shift += p.ms - before;
+        lines.push(`seek ${JSON.stringify(s.seek.see)}${s.seek.least !== undefined ? ` >= ${s.seek.least}` : ''} from ${from}: ${r.found ? `seen at ${Math.round(p.ms)} ms` : 'NOT SEEN'} (${r.why}); later times count from ${Math.round(p.ms)} ms`);
+        if (!r.found) { lines.push(`plan stopped after the seek: ${lineOf(p.screen())}`); break; }
+      } else {
+        // The page draws after it steps, so a person never sees a scene's tick 0: shown is tick 1.
+        const f = p.world.tick === 0 ? p.fork() : p;
+        if (f !== p) f.frame();
+        const seen = f.screen(), h = hash(f.world);
+        const shot: Shot = { t: s.t, ms: Math.floor(p.ms + 1e-6), tick: f.world.tick, segment: f.segments.length, hash: h, line: lineOf(seen) };
+        if (f !== p) f.dispose();
+        if (s.kind === 'shot') { shot.file = `shot-${String(s.t).padStart(6, '0')}.png`; shots.push(shot); }
+        lines.push(`${s.kind === 'shot' ? 'shot' : 'line'} ${stamp(s.t)} tick=${shot.tick} hash=${h} ${shot.line}${shot.file ? `  ${shot.file}` : ''}`);
+      }
+    }
+    if (!lines.at(-1)?.startsWith('plan stopped')) go(plan.end);
+  } catch (e) { lines.push(`error: ${(e as Error).message.split('\n')[0]}`); }
+  const evidence = p.evidence(), errors = p.started();
+  p.dispose();
+  mkdirSync(out, { recursive: true });
+  const replayable = explicit(evidence, shots.map((s) => s.ms));
+  writeFileSync(join(out, 'plan.json'), JSON.stringify(replayable) + '\n');
+  if (replayable.end > 180000 || !replayable.shots.length) lines.push(`note: plan.json ${replayable.end > 180000 ? `runs ${replayable.end} ms, past the play box's 180000` : 'has no shot; the play box wants at least one'}`);
+  writeFileSync(join(out, 'evidence.json'), JSON.stringify(evidence, null, 1) + '\n');
+  if (o.pictures !== false && shots.length) await draw(dir, evidence, shots, out, lines);
+  writeFileSync(join(out, 'log.txt'), errors.join('\n') + (errors.length ? '\n' : ''));
+  return { lines, shots, evidence, plan: replayable, errors, ms: performance.now() - t0 };
+}
+
+/** The pictures, drawn by the player page: one page per scene part, stepped to each shot's tick. */
+async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines: string[]): Promise<void> {
+  const { GPU_SWITCHES, openPlayer } = await import('./look.ts');
+  const { launch } = await import('./chrome.ts');
+  const tmp = mkdtempSync(join(tmpdir(), 'kiln-trial-'));
+  const browser = await launch({ args: GPU_SWITCHES });
+  try {
+    for (let i = 0; i < ev.segments.length; i++) {
+      const mine = shots.filter((s) => s.segment === i);
+      if (!mine.length) continue;
+      const seg = ev.segments[i], input = join(tmp, `part-${i}.input`);
+      writeFileSync(input, seg.input || '\n');
+      const pl = await openPlayer(join(resolve(dir), seg.scene), { inputFile: input, browser, closePage: true, width: WIDTH + PANEL, height: HEIGHT, ...(seg.keep ? { query: `keep=${encodeURIComponent(seg.keep)}` } : {}) });
+      try {
+        for (const s of mine) {
+          const r = await pl.page.eval<{ renderer: string; png: string; hash: string }>(`(async () => { const hash = kiln.runTo(${s.tick}); const x = await kiln.shot(); return { ...x, hash }; })()`);
+          writeFileSync(join(out, s.file!), Buffer.from(r.png.replace(/^data:image\/png;base64,/, ''), 'base64'));
+          s.page = r.hash; s.renderer = r.renderer;
+          if (r.hash !== s.hash) lines.push(`warning: ${s.file}: the page's state at tick ${s.tick} (hash ${r.hash}) is not the engine's (${s.hash})`);
+        }
+        for (const e of pl.page.errors()) lines.push(`page: ${e}`);
+      } finally { await pl.close(); }
+    }
+  } finally { await browser.close(); rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/** `kiln trial GAMEDIR --plan PLAN.json --out DIR [--no-pictures] [--scene NAME.kiln]` */
+export async function trialCommand(args: string[]): Promise<{ text: string; code: number }> {
+  const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+  const valued = ['--plan', '--out', '--scene'];
+  const dir = args.find((a, i) => !a.startsWith('--') && !(i > 0 && valued.includes(args[i - 1])));
+  const planFile = flag('--plan'), out = flag('--out');
+  if (!dir || !planFile || !out) return { text: 'E K001 trial GAMEDIR --plan PLAN.json --out DIR [--no-pictures] [--scene NAME.kiln]\n', code: 2 };
+  if (!existsSync(planFile)) return { text: `E K001 no plan file ${planFile}\n`, code: 2 };
+  let plan: Plan;
+  try { plan = JSON.parse(readFileSync(planFile, 'utf8')); timeline(plan); } catch (e) { return { text: `E K002 plan: ${(e as Error).message}\n`, code: 2 }; }
+  const r = await trial(dir, plan, out, { pictures: !args.includes('--no-pictures'), scene: flag('--scene') });
+  const said = [
+    ...r.lines,
+    `errors and warnings: ${r.errors.length ? '' : 'none'}`, ...r.errors.map((e) => `  ${e}`),
+    `ok trial game_ms=${Math.round(r.evidence.end.ms)} machine_ms=${Math.round(r.ms)} hash=${r.evidence.end.hash} pictures=${r.shots.filter((s) => s.page).length} -> ${join(out, 'plan.json')} (the play box replays it), ${join(out, 'evidence.json')} (kiln prove --replay)`,
+  ];
+  return { text: said.join('\n') + '\n', code: r.lines.some((l) => l.startsWith('error:')) ? 1 : 0 };
+}
