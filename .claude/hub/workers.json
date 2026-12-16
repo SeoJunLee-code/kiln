@@ -103,7 +103,7 @@
     {
       "title": "Kiln hub 3 (Fable)",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQpNxr21TYtKfYURtk"
     },
     {
@@ -132,7 +132,8 @@
     {
       "title": "Lane 6-3: Standard proof (editor, profiler, supervisor rows, agent proof game)",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSKN2399dusBwpGc7o"
     },
     {
       "title": "Kiln hub 4 (Fable)",
