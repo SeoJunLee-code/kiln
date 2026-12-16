@@ -73,7 +73,7 @@
     {
       "title": "Lane 5a-2: Standard 3D (WebGL2 turns, clip blend, IK, morph)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR7CG6q28VeVxuBCsC"
     },
     {
@@ -105,6 +105,12 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnQpNxr21TYtKfYURtk"
+    },
+    {
+      "title": "Lane 5a-3: Standard 3D (weighted blend, IK, morph, shadows, post)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSix741Xzhbxm9WFoi"
     }
   ]
 }
