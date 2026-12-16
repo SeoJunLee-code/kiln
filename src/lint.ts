@@ -216,12 +216,6 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (w.has(id, 'friction') && w.has(id, 'rigid')) warn('K339', `'${name}' has friction and rigid: a rigid body is slowed by its own rigid friction= and damp=`, `drop friction from '${name}'`);
     const tal = w.get(id, 'tally');
     if (tal && tal.then && !tal.by) warn('K336', `tally on '${name}' has then=${tal.then} but by=0, so n never reaches ${tal.hit}`);
-    // A wall that stands turned is turned for rigid bodies only.
-    if (w.physics && w.has(id, 'solid') && !w.has(id, 'vel') && !w.has(id, 'push') && (w.has(id, 'quat') || (w.get(id, 'rot')?.angle ?? 0) !== 0)
-      && pl?.pts !== 'turned'
-      && w.query('pos', 'vel', 'box').some((m) => !w.has(m, 'rigid') && !w.has(m, 'solid'))) {
-      warn('K334', `'${name}' is a turned solid: rigid bodies meet it as turned, but movers (ctrl, pace, body) still meet its unturned box`, `add poly turned to '${name}': movers then meet it as its ${w.has(id, 'quat') ? 'quat' : 'rot'} turns it (a ramp: give the mover body step=H)`);
-    }
     const bt = w.get(id, 'button'), pn = w.get(id, 'pin');
     if (bt) {
       for (const a of (bt.action as string).split('+')) {

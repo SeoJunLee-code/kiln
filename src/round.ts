@@ -133,6 +133,16 @@ const TURNED = [0, 0, 0, 0, 0, 0, 0, 0], HOLD = [0, 0, 0, 0];
 const MT = [0, 0, 0, 0, 0, 0, 0, 0];
 const SC: [number, number] = [0, 0];
 whole.set(TURNED, [TURNED]);
+
+// A box that a `rot` or `quat` turns is met as turned (2026-12-16, as Godot turns a shape with its node): what stands
+// still or is carried, solid or not, goes as if it said `poly turned`. One that moves by itself (vel: a mover, a car, a
+// walker that faces its way) and a rigid body keep their box unless they say it.
+const TURNED_POLY: Comp = { pts: 'turned' };
+/** The `poly` of `id`, or `poly turned` for a turned box as above. */
+function polyOf(w: World, id: number): Comp | undefined {
+  const p = w.comps.get('poly')?.get(id);
+  return p ?? (!w.has(id, 'round') && !w.has(id, 'vel') && !w.has(id, 'rigid') && (w.has(id, 'rot') || w.has(id, 'quat')) ? TURNED_POLY : undefined);
+}
 whole.set(MT, [MT]);
 
 /**
@@ -538,7 +548,7 @@ function grow(w: World, id: number, r: Block, loose?: boolean): boolean {
     r[0] += KX; r[1] += KY; r[3] = KW; r[4] = KH;
     return true;
   }/*/shapes*/
-  const pl = w.comps.get('poly')?.get(id);
+  const pl = polyOf(w, id);
   if (!pl || pl.pts !== 'turned') return false;
   if (quatBox(w, id, loose)) {
     for (let i = 0; i < 3; i++) {
@@ -601,7 +611,7 @@ function spin2(dx: number, dy: number): void {
  * entity's pos, until the box that holds them is known (KX, KY, KW, KH); then from that box's corner.
  */
 function cut2(w: World, id: number, ps: Part[], mover: boolean, loose: boolean): number {
-  const b = w.get(id, 'box')!, bw = b.w as number, bh = b.h as number, rot = w.get(id, 'rot'), pl = w.get(id, 'poly');
+  const b = w.get(id, 'box')!, bw = b.w as number, bh = b.h as number, rot = w.get(id, 'rot'), pl = polyOf(w, id);
   let ang = rot && rot.angle && !w.has(id, 'quat') ? (rot.angle as number) : 0;
   if (ang && rot!.axis !== 'z') {
     if (pl || w.has(id, 'round')) return -1;
@@ -831,8 +841,7 @@ function inside(pts: string, at: Block, o: Block): boolean {
 function meets(w: World, a: number, b: number, near?: boolean): boolean {
   // `near` false: the caller saw that their own boxes are apart. Only one that stands turned reaches out of its box.
   if (near === false) {
-    const polys = w.comps.get('poly');
-    if (polys?.get(a)?.pts !== 'turned' && polys?.get(b)?.pts !== 'turned'/*shapes*/ && !fresh(w, a, true) && !fresh(w, b, true)/*/shapes*/) return false;
+    if (polyOf(w, a)?.pts !== 'turned' && polyOf(w, b)?.pts !== 'turned'/*shapes*/ && !fresh(w, a, true) && !fresh(w, b, true)/*/shapes*/) return false;
   }
   const ta = hold(w, a, HA), tb = hold(w, b, HB);
   for (let i = 0; i < 3; i++) if (!(HA[i] < HB[i] + HB[i + 3] && HA[i] + HA[i + 3] > HB[i])) return false;
@@ -842,7 +851,7 @@ function meets(w: World, a: number, b: number, near?: boolean): boolean {
     if (n1 >= 0 && n2 >= 0) return partsMeet(n1, x1, y1, n2, x2, y2);
   }/*/shapes*/
   if ((ta && !turnedMeets(w, a, HB)) || (tb && !turnedMeets(w, b, HA))) return false;
-  const apoly = w.get(a, 'poly'), bpoly = w.get(b, 'poly');
+  const apoly = polyOf(w, a), bpoly = polyOf(w, b);
   if ((apoly && !ta && !inside(apoly.pts as string, HA, HB)) || (bpoly && !tb && !inside(bpoly.pts as string, HB, HA))) return false;
   const ar = w.has(a, 'round'), br = w.has(b, 'round');
   if (!ar && !br) return true;
@@ -1078,15 +1087,15 @@ function lifts(w: World, id: number, o: number): boolean {
  * and only where the two overlap as outlines.
  */
 function stop(id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
-  const w = now.w, o = r[6], rounds = w.comps.get('round'), polys = w.comps.get('poly');
+  const w = now.w, o = r[6], rounds = w.comps.get('round');
   if (o === skip) return to;
   /*shapes*/if (fresh(w, id) || (o >= 0 && fresh(w, o))) {
     const t = partStop(w, id, o, to, way, cur, size, a, r);
     if (t === t) return t;
   }/*/shapes*/
-  const op = o >= 0 && polys ? polys.get(o) : undefined;
+  const op = o >= 0 ? polyOf(w, o) : undefined;
   // A mover that stands turned against what is round, a polygon or turned, the two not across the same axis: in 3D.
-  if (o >= 0 && polys?.get(id)?.pts === 'turned' && (op || rounds?.has(o)) && !rounds?.has(id)) {
+  if (o >= 0 && polyOf(w, id)?.pts === 'turned' && (op || rounds?.has(o)) && !rounds?.has(id)) {
     const t = stop3(w, id, o, op, !op && !!rounds?.has(o), to, way, cur, size, a, r);
     if (t === t) return t;
   }
@@ -1098,7 +1107,7 @@ function stop(id: number, to: number, way: number, cur: number[], size: number[]
     return t;
   }
   const oc = outline(w, o, op), rr = !oc && o >= 0 && !!rounds && rounds.has(o);
-  const mp = polys ? polys.get(id) : undefined, mt = !!mp && mp.pts === 'turned';
+  const mp = polyOf(w, id), mt = !!mp && mp.pts === 'turned';
   // A mover that stands turned itself (a crate that is shoved too) meets a plain box or a tile as it stands.
   if (!oc && mt && !rr && (quatBox(w, id, true) || rotBox(w, id, true))) {
     // One that spins has turned a corner down into what it stands on: it is put back up on it.
@@ -1310,7 +1319,7 @@ function pushed(id: number, cur: number[], size: number[], ids: number[], n: num
     // A turn that took its far end more than half its thickness would step over a thing, or put it
     // out on the wrong side: that turn is gone through in parts, the oldest first, and until the
     // last of them (the solid as it stands) the solid is not in the way of what it sweeps.
-    if (!spins(w, s) || w.get(s, 'poly')!.pts !== 'turned') continue;
+    if (!spins(w, s) || polyOf(w, s)?.pts !== 'turned') continue;
     for (let i = (parts = swept(w, s, cur, size)) - 1; i >= 0; i--) {
       skip = i ? s : -2;
       if (!(i ? posed(w, s, i) : w.has(s, 'quat') ? quatBox(w, s, false, undefined, true) : rotBox(w, s, false, 0, true)) || !comes(cur, size, 0, -1, 0)) continue;
@@ -1357,14 +1366,14 @@ function posed(w: World, s: number, i: number): boolean {
   return quatBox(w, s, false, QK, true);
 }
 
-const TURNS = ask('poly', 'solid', 'pos', 'box');
+const TURNS = ask('solid', 'pos', 'box');
 
 /** Adds the solids that stand turned and spin to the `n` in `ids` that moved (those not there already): how many there then are. */
 function spun(w: World, ids: number[], n: number): number {
   const all = find(w, TURNS), had = n;
   next: for (let i = 0; i < all.length; i++) {
     const s = all[i];
-    if (w.get(s, 'poly')!.pts !== 'turned' || !spins(w, s)) continue;
+    if (polyOf(w, s)?.pts !== 'turned' || !spins(w, s)) continue;
     for (let m = 0; m < had; m++) if (ids[m] === s) continue next;
     ids[n++] = s;
   }
@@ -1390,7 +1399,7 @@ function lastTurn(w: World, o: number): number {
  */
 function carry(o: number, id: number, cur: number[], size: number[], d: number[]): void {
   const w = now.w, hz = w.hz;
-  if (w.get(o, 'poly')?.pts !== 'turned') return;
+  if (polyOf(w, o)?.pts !== 'turned') return;
   const angle = lastTurn(w, o);
   if (!angle) return;
   sinCos24(angle, SC);

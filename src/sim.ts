@@ -340,12 +340,15 @@ export const round: {
   mesh?: (w: World, id: number, asked: Set<string>, to: { addMesh(name: string, obj: string): void }) => string | undefined;
 } = {};
 
+/** Whether a scene has outlines that are not boxes as written: something round, a poly, or a box a rot or quat turns. */
+export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size || w.comps.get('rot')?.size || w.comps.get('quat')?.size);
+
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` (its outline
  * in x and y is the circle inside its box) or a `poly` (the polygon its corners name).
  */
 export function meets(w: World, a: number, b: number): boolean {
-  if (round.meets && (w.comps.get('round')?.size || w.comps.get('poly')?.size)) return round.meets(w, a, b);
+  if (round.meets && outlined(w)) return round.meets(w, a, b);
   return overlap(w.get(a, 'pos')!, w.get(a, 'box')!, w.get(b, 'pos')!, w.get(b, 'box')!);
 }
 
@@ -1523,8 +1526,8 @@ export function step(w: World, script?: InputScript): void {
   const index = (lastIndex = current(w, SOLID, lastIndex));
   const maps = find(w, MAPS);
   now.w = w; now.index = index; now.maps = maps;
-  shaped = !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
-  if (shaped && !round.stop) throw missing("'round' or 'poly'");
+  shaped = outlined(w);
+  if (shaped && !round.stop) throw missing("'round', 'poly', 'rot' or 'quat'");
   // A solid that spins where it stands sweeps aside what it turns into, as one that moves pushes.
   if (shaped) slid = round.spun!(w, SLID, slid);
   /*play*/probe.n.solids += index.ids.length; probe.at?.('index');/*/play*/

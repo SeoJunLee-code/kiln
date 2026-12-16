@@ -24,8 +24,8 @@ entity ramp              a slope up to the right, 4 across and 2 high
 A poly is the outline of a solid, a trigger, a mover (vel), a crate (push) or a rigid
 body. It may bend inwards (an L, a U).
 A moving solid of any outline pushes what is in its way, carries what stands on it.
-rot (about z) turns a capsule and a poly's corners. poly turned: a box stands as rot or
-quat turns it (else it is met unturned). In 3D rot 20 axis=x: a ramp along z. Spinning, it
+rot or quat turns what is met: a box, a capsule, a poly's corners (about z). A mover keeps
+its box unless it says poly turned. In 3D rot 20 axis=x: a ramp along z. Spinning, a box
 sweeps and carries movers.
 Walking a slope: body step=0.25 climbs slopes and ledges up to that high in a
 tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
@@ -90,7 +90,7 @@ drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (a ball
 that comes to rest by itself); 0, the default, never slows in the air. ccd=1 for bullets.
 A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
-roll on it as drawn; movers only with poly turned (check warns).
+roll on it as drawn, and so do movers.
 A physics scene saved as text mid-run does not continue exactly: rerun it.
 Joints (hinge, slider, rope, spring, weld): guide joints.`,
   },
@@ -157,8 +157,8 @@ solve only presses for player 1.`,
   },
   view: {
     about: 'turning, parents, animation, cameras, labels',
-    text: `None of these change collision, triggers or solve: they see the unturned box
-(but for rot with poly turned: guide shapes). A mover turned so meets everything as it stands
+    text: `Parents, animation and cameras change no collision; rot and quat do (a mover's
+only with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
 parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
 tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
@@ -178,7 +178,7 @@ bounces); on=EVENT: when the event names this entity (trigger or toucher), or no
 It changes no collision or solve; see it with look.
 sprite mesh=NAME.obj (.gltf, .glb) draws the box as that model, fitted to it.
 rot 20 axis=x|y|z turns what is drawn; quat a rigid body's (guide physics);
-poly turned: solids, triggers, movers meet it turned (guide shapes).
+Solids and triggers are met turned; movers with poly turned (guide shapes).
 Dusk lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   colour behind all, daylight
 and a light on what glows: light color=orange range=6 (the 32 nearest; sky

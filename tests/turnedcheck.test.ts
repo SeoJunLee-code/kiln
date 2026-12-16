@@ -280,8 +280,8 @@ test('quat solid: a slab turned about two axes at once holds a crate at the heig
     assert.ok(s.y <= want + UNIT && s.y > want - 0.001, `crate at ${x},${z}: y ${s.y}, the plane gives ${want}`);
     assert.deepEqual([s.x, s.z, s.grounded, s.ride], [x, z, 1, 'slab']);
   }
-  // Without poly turned it is its box, its top at y = 1.
-  assert.equal(watch(G3 + ent3('crate', [1, -3, 1], [1, 1, 1], ['vel', 'body']) + FLOOR3 + SLAB([]), 'crate', 120)[120].y, 0);
+  // Without poly turned the same (2026-12-16): a quat turns it for movers too.
+  assert.equal(watch(G3 + ent3('crate', [1, -3, 1], [1, 1, 1], ['vel', 'body']) + FLOOR3 + SLAB([]), 'crate', 120)[120].y, watch(G3 + ent3('crate', [1, -3, 1], [1, 1, 1], ['vel', 'body']) + FLOOR3 + SLAB(['poly turned']), 'crate', 120)[120].y);
 });
 
 test('quat solid: one that spins (quat sx=) lifts the crate that rides it, and takes it round', () => {
@@ -310,21 +310,23 @@ const plank = (name: string, y: number, more: string[]): string => ent(name, 0, 
 test('turned trigger: a plank that stands turned (rot or quat, with poly turned) fires for what its turned box reaches', () => {
   for (const turn of ['rot 45', q(45, [0, 0, 1])]) {
     assert.deepEqual(fired(plank('zone', 3, ['trigger #t hit', turn, 'poly turned']) + PEGS), ['hit>mid', 'hit>up'], turn);
-    // Without poly turned the way it was: the box as written.
-    assert.deepEqual(fired(plank('zone', 3, ['trigger #t hit', turn]) + PEGS), ['hit>end', 'hit>mid'], turn);
+    // Without poly turned the same since 2026-12-16 (before: the box as written).
+    assert.deepEqual(fired(plank('zone', 3, ['trigger #t hit', turn]) + PEGS), ['hit>mid', 'hit>up'], turn);
   }
   assert.deepEqual(fired(plank('zone', 3, ['trigger #t hit']) + PEGS), ['hit>end', 'hit>mid']);
   // What the trigger looks for may stand turned too, solid or not; the trigger is then met as its box.
   const target = plank('plank', 3, ['rot 45', 'poly turned']) + ent('z1', 4.6, 4.7, 0.5, 0.5, ['trigger plank under']) + ent('z2', 5.4, 3, 0.5, 0.5, ['trigger plank end']);
   assert.deepEqual(fired(target), ['under>plank']);
-  assert.deepEqual(fired(target.replace('  poly turned\n', '')), ['end>plank']);
+  // Without poly turned the same since 2026-12-16.
+  assert.deepEqual(fired(target.replace('  poly turned\n', '')), ['under>plank']);
   assert.deepEqual(fired(target.replace('  rot 45\n', `  ${q(45, [0, 0, 1])}\n  solid\n`)), ['under>plank']);
   // Two planks turned upright, 5 apart as written: their boxes do not overlap, turned they overlap from y 5.25 to 6.25.
-  // Only when both are turned.
-  const pair = (a: string, b: string): string[] => fired(plank('a', 3, ['trigger b cross', 'rot 90', a]) + plank('b', 8, ['rot 90', b]));
-  assert.deepEqual(pair('poly turned', 'poly turned'), ['cross>b']);
-  assert.deepEqual(pair('poly turned', 'tag x'), []);
-  assert.deepEqual(pair('tag x', 'poly turned'), []);
+  // Since 2026-12-16 rot turns both with or without poly turned; only one turned (the other with no rot) does not reach.
+  const pair = (a: string, b: string): string[] => fired(plank('a', 3, ['trigger b cross', ...a.split('+')]) + plank('b', 8, b.split('+')));
+  assert.deepEqual(pair('rot 90+poly turned', 'rot 90+poly turned'), ['cross>b']);
+  assert.deepEqual(pair('rot 90', 'rot 90'), ['cross>b']);
+  assert.deepEqual(pair('rot 90+poly turned', 'tag x'), []);
+  assert.deepEqual(pair('tag x', 'rot 90+poly turned'), []);
 });
 
 test('turned trigger: a quarter turn is exact, and touching is not overlapping', () => {
@@ -352,10 +354,9 @@ test('expect reach: a box that stands turned reaches what its turned outline mee
   assert.equal(r.code, 0, r.text);
   assert.match(r.text, /^pass input:1 reach plank up by 1 -- tick 0$/m);
   assert.match(r.text, /^pass input:2 never plank end/m);
-  // Without poly turned: the written box, as it always was.
-  const plain = await command('test', { scene: plank('plank', 3, ['rot 45']) + PEGS, input: 'expect reach plank up by 1\nexpect reach plank end by 1\n' });
-  assert.match(plain.text, /^FAIL input:1 reach plank up by 1 -- closest gap /m);
-  assert.match(plain.text, /^pass input:2 reach plank end by 1 -- tick 0$/m);
+  // Without poly turned the same since 2026-12-16 (before: the written box).
+  const plain = await command('test', { scene: plank('plank', 3, ['rot 45']) + PEGS, input: 'expect reach plank up by 1\nexpect never plank end\n' });
+  assert.equal(plain.code, 0, plain.text);
   // Two circles whose boxes overlap but they do not, as before.
   const { world: c } = parseScene(ent('a', 0, 0, 2, 2, ['round']) + ent('b', 1.8, 1.8, 2, 2, ['round']));
   assert.equal(gap(c, 0, 1), 1);
