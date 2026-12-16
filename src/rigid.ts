@@ -2,7 +2,8 @@
 // bodies and joints in step. Loaded with the first backend, so a game without rigid bodies
 // does not carry it. This is the one place in the simulation where floats appear.
 import { ONE, sinCos24 } from './fx.ts';
-import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
+import type { Backend, BodyDesc, JointDesc, Link, Shape } from './physics.ts';
+import { KilnFail } from './scene.ts';
 import { ask, find, round } from './sim.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
 import type { Comp, World } from './world.ts';
@@ -66,13 +67,65 @@ function spins(w: World, id: number): boolean {
   return !!(q ? q.sx || q.sy || q.sz : w.get(id, 'rot')?.spin);
 }
 
+/** The models that rigid bodies take their shape from (`rigid hull`, `rigid mesh`), by the name `sprite mesh=` gives (src/shapes.ts). */
+export const MODELS = new Map<string, Shape>();
+
+/**
+ * Read the models a scene's rigid bodies take their shape from (for loadBackend), beside the scene
+ * `file`; `read` is given each name as the scene writes it, and by default reads from disk. In the
+ * player, which hands over only the scene's name, the scene is read from its game/ folder (web/player.ts,
+ * src/serve.ts) and the models beside it.
+ */
+export async function models(file: string, text?: string, read?: (path: string) => Promise<Uint8Array>): Promise<void> {
+  if (!text && typeof document === 'object') {
+    const at = new URL(file, new URL('game/', location.href)), get = async (url: URL): Promise<Response> => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      return r;
+    };
+    try { text = await (await get(at)).text(); } catch { return; }
+    read ??= async (path) => new Uint8Array(await (await get(new URL(path, at))).arrayBuffer());
+  }
+  // The part that reads them only for a scene that has such a body: a build ships it only then.
+  if (text && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) await (await import('./shapes.ts')).loadShapes(text, file, read);
+}
+
+/**
+ * The corners of the model a body takes its shape from (`rigid hull`, `rigid mesh`), fitted to its box as the
+ * 3D view fits it, from the centre; with its triangles. Undefined for a body of any other shape.
+ */
+function modelShape(w: World, id: number, half: number[]): { pts: number[]; tris: Uint32Array } | undefined {
+  const shape = w.get(id, 'rigid')?.shape;
+  if (shape !== 'hull' && shape !== 'mesh') return undefined;
+  const mesh = w.get(id, 'sprite')?.mesh as string | undefined, model = mesh ? MODELS.get(mesh) : undefined;
+  if (!model) {
+    throw new KilnFail([{
+      code: 'K130', file: 'scene', line: 0, msg: `rigid shape=${shape} on '${w.names[id]}': ${mesh ? `its model '${mesh}' is not loaded` : 'it has no sprite mesh='}`,
+      hint: 'loadBackend loads the models a scene names when it is given the scene text',
+    }]);
+  }
+  const pts = new Array<number>(model.pts.length);
+  for (let i = 0; i < pts.length; i += 3) {
+    pts[i] = (model.pts[i] - 0.5) * 2 * half[0];
+    pts[i + 1] = (model.pts[i + 1] - 0.5) * 2 * half[1];
+    pts[i + 2] = (model.pts[i + 2] - 0.5) * 2 * half[2];
+  }
+  return { pts, tris: model.tris };
+}
+
 function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, r = w.get(id, 'rigid'), q = w.get(id, 'quat'), v = w.get(id, 'vel');
   const half = [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2];
+  // A body shaped by its model: its triangles where it stands still, else the hull of its corners.
+  const model = modelShape(w, id, half);
+  if (model && kind === 'fixed') return {
+    mesh: model, kind, shape: 'mesh', half, at: [num(p, 'x') + half[0], num(p, 'y') + half[1], num(p, 'z') + half[2]],
+    rot: turnOf(w, id), vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: r ? num(r, 'bounce') : 0, friction: r ? num(r, 'friction') : 0.5,
+  };
   // A `poly` is that polygon through the depth of the box, for a rigid body and for a solid a
   // rigid body meets: a prism for each of its convex pieces, corners from the middle of the box.
   const pl = w.get(id, 'poly');
-  const hull = pl && round.parts?.(pl.pts as string).filter((c) => c.length > 5).map((c) => {
+  const hull = model ? [model.pts] : pl && round.parts?.(pl.pts as string).filter((c) => c.length > 5).map((c) => {
     const at: number[] = [];
     for (const z of [-half[2], half[2]]) for (let i = 0; i < c.length; i += 2) at.push(c[i] / (2 * ONE) - half[0], c[i + 1] / (2 * ONE) - half[1], z);
     return at;
@@ -115,7 +168,7 @@ const local = (q: number[], v: number[]): number[] => mul(mul(inverse(q), [v[0],
 function jointDesc(w: World, id: number, to: number | null): JointDesc {
   const j = w.get(id, 'joint')!, kind = j.kind as string;
   const pose = (e: number): { at: number[]; rot: number[] } => {
-    const d = describe(w, e, w.has(e, 'rigid') ? 'dynamic' : 'fixed');
+    const d = describe(w, e, kindOf(w, e) === 'dynamic' ? 'dynamic' : 'fixed');
     const [qx, qy, qz, qw] = d.rot, n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw) || 1;
     return { at: d.at, rot: d.rot.map((x) => x / n) };
   };
@@ -177,7 +230,8 @@ function jointSync(w: World, link: Link): void {
 
 /** Which kind of body an entity is, if any. */
 function kindOf(w: World, id: number): BodyDesc['kind'] | null {
-  if (w.has(id, 'rigid')) return 'dynamic';
+  // A body of triangles has no inside to weigh: it stands still, as a floor or a bowl does.
+  if (w.has(id, 'rigid')) return w.get(id, 'rigid')!.shape === 'mesh' ? 'fixed' : 'dynamic';
   // Whatever the fixed-point core moves is a body the backend cannot move; walls just stand.
   if (w.has(id, 'vel') || w.has(id, 'push')) return 'kinematic';
   if (!w.has(id, 'solid')) return null;
@@ -434,10 +488,20 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     world.push(id, VEC, spot(world, id, j));
     w.drop(id, 'impulse');
   }
+  // A joint that may break is weighed by how its body's speed changes in the step: its speed is taken just before.
+  const weighing = breakable(w, link);
+  if (weighing) for (let n = 0, ids = tiedOf(link); n < ids.length; n++) {
+    const id = ids[n];
+    let v = before.get(id);
+    if (!v) before.set(id, v = new Float64Array(3));
+    world.read(id, out);
+    v[0] = out[7]; v[1] = out[8]; v[2] = out[9];
+  }
   // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.
   /*play*/probe.at?.('feed');/*/play*/
   world.step();
   /*play*/probe.at?.('solver');/*/play*/
+  if (weighing) snap(w, link);
 
   // Bodies move the movers they ran into. To the backend a mover has no mass to speak of: it
   // is a wall that walks, and a body that hits it loses all its speed towards it. Here the
@@ -474,6 +538,65 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     q.sx = fx[10]; q.sy = fx[11]; q.sz = fx[12];
   }
   /*play*/if (probe.check) checkMirror(w, w.link as Link);/*/play*/
+}
+
+/** Each joint's body's speed just before the step (x, y, z), while some joint may break. Filled and read within one tick: not saved. */
+const before = new Map<number, Float64Array>();
+const PRESSED = [0, 0, 0];
+
+/** Whether some joint in the backend says when it breaks. */
+function breakable(w: World, link: Link): boolean {
+  for (let n = 0, ids = tiedOf(link); n < ids.length; n++) if (w.get(ids[n], 'joint')?.break) return true;
+  return false;
+}
+
+/**
+ * Break the joints that held more than their `break` in the step just taken. The backend does not say
+ * what a joint held, so it is worked out from the bodies, in floats the backend gave (the same bits on
+ * every machine): what held a body is its mass times how its speed changed, less what gravity and
+ * what touched it (contact pushes, not friction) did, plus what the joints tied to it held, since it
+ * held those up too. Worked out from the free ends inwards; in a loop of joints, what goes round is
+ * not added. A joint that breaks is removed, its component dropped, and its event emitted once.
+ */
+function snap(w: World, link: Link): void {
+  const { world, joints } = link, ids = tiedOf(link), hz = w.hz;
+  const load = new Map<number, number[]>(), waiting = new Map<number, number>();
+  for (let n = 0; n < ids.length; n++) {
+    const id = ids[n], v = before.get(id)!, m = world.mass(id);
+    world.read(id, out);
+    world.contacts(id, PRESSED);
+    load.set(id, [
+      m * ((out[7] - v[0]) * hz - w.gx / ONE) - PRESSED[0] * hz,
+      m * ((out[8] - v[1]) * hz - w.gy / ONE) - PRESSED[1] * hz,
+      m * ((out[9] - v[2]) * hz - w.gz / ONE) - PRESSED[2] * hz,
+    ]);
+  }
+  for (let n = 0; n < ids.length; n++) {
+    const to = joints.get(ids[n])!.to;
+    if (to !== null && load.has(to)) waiting.set(to, (waiting.get(to) ?? 0) + 1);
+  }
+  const ready = ids.filter((id) => !waiting.get(id));
+  for (let i = 0; i < ready.length; i++) {
+    const id = ready[i], to = joints.get(id)!.to;
+    if (to === null || !load.has(to)) continue;
+    const mine = load.get(id)!, its = load.get(to)!;
+    its[0] += mine[0]; its[1] += mine[1]; its[2] += mine[2];
+    const left = waiting.get(to)! - 1;
+    waiting.set(to, left);
+    if (!left) ready.push(to);
+  }
+  for (let n = 0; n < ids.length; n++) {
+    const id = ids[n], j = w.get(id, 'joint');
+    if (!j?.break) continue;
+    const f = load.get(id)!, most = (j.break as number) / ONE;
+    if (f[0] * f[0] + f[1] * f[1] + f[2] * f[2] <= most * most) continue;
+    const to = joints.get(id)!.to, event = j.event as string;
+    world.removeJoint(id);
+    joints.delete(id);
+    link.tied = undefined;
+    w.drop(id, 'joint');
+    w.emit(event, w.names[id], to === null ? 'world' : w.names[to]);
+  }
 }
 
 /**

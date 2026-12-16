@@ -49,6 +49,8 @@ function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
   for (const comp of ['trigger', 'button', 'timer', 'nav']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
+  // A joint that may break says so when it does.
+  for (const c of w.comps.get('joint')?.values() ?? []) if (c.break) out.add(c.event as string);
   for (const comp of ['trigger', 'button', 'timer', 'when']) for (const c of w.comps.get(comp)?.values() ?? []) {
     for (const a of (c.action as string).split('+')) if (a.startsWith('emit:')) out.add(a.slice(5));
   }
@@ -136,7 +138,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `${comp} on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
       }
       if (comp === 'when' && !scene.uses.length && !emitted(w).has(c.event as string)) {
-        warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, emit:');
+        warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, joint break=, emit:');
       }
     }
     const rb = w.has(id, 'round') ? w.get(id, 'box') : undefined;

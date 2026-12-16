@@ -35,6 +35,8 @@ export interface BodyDesc {
    * (x, y, z from the centre, one after another). A polygon through the depth of its box.
    */
   hull?: number[][];
+  /** Instead of `shape`, for a fixed body only: these triangles (corners x, y, z from the centre; three corner numbers each). */
+  mesh?: { pts: number[]; tris: Uint32Array };
 }
 
 /** A tie between two bodies. Anchors and frames are in each body's own space. */
@@ -88,6 +90,8 @@ export interface BackendWorld {
    * and its entries may be the backend's own, written over by the next call: read them before then.
    */
   touching(key: number): { key: number; j: number[] }[];
+  /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`. */
+  contacts(key: number, out: number[]): void;
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
   read(key: number, out: Float64Array): void;
   /** True while the backend leaves a body out of its steps (asleep): until something wakes it, nothing about it changes. */
@@ -112,13 +116,17 @@ let rigid: typeof import('./rigid.ts') | undefined;
 /** The backend a scene's world line asks for, or '' for none. */
 export const physicsOf = (sceneText: string): string => /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1] ?? '';
 
+/** A model's corners (fitted to the unit cube as the 3D view fits it, y down) and its triangles, three corner numbers each. */
+export interface Shape { pts: Float32Array; tris: Uint32Array }
 /**
  * Load a backend so that scenes can use it. Backends are optional packages in
  * backends/NAME with their own pinned dependency; the core never imports one unasked.
+ * With the scene's text, also the models its rigid bodies take their shape from, read
+ * beside `file` (`read` is given each name as the scene writes it; by default, from disk).
  */
-export async function loadBackend(name: string, file = 'scene'): Promise<void> {
-  if (!name || loaded.has(name) || !BACKENDS.includes(name)) return;
-  try {
+export async function loadBackend(name: string, file = 'scene', text?: string, read?: (path: string) => Promise<Uint8Array>): Promise<void> {
+  if (!name || !BACKENDS.includes(name)) return;
+  if (!loaded.has(name)) try {
     rigid ??= await import('./rigid.ts');
     // Same extension as this module: .ts from source, .js in a built folder.
     const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
@@ -129,6 +137,8 @@ export async function loadBackend(name: string, file = 'scene'): Promise<void> {
       hint: `install it once: npm ci --prefix backends/${name}`,
     }]);
   }
+  // And the models its rigid bodies take their shape from (rigid.ts: only a game with rigid bodies carries that).
+  await rigid!.models(file, text, read);
 }
 
 /** What ties a world to its backend world: which entity is which kind of body, and which tile maps are in. */

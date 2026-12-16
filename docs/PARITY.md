@@ -26,7 +26,7 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-09, 63 rows: **23 gated in full, 27 gated in part, 7 works,
+Counted on 2026-12-16, 63 rows: **24 gated in full, 26 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
@@ -34,7 +34,7 @@ the tables:
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
 | Lite | 6 | 12 | 0 | 1 | 0 | 19 |
-| Standard | 1 | 11 | 1 | 2 | 1 | 16 |
+| Standard | 2 | 10 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
@@ -153,7 +153,7 @@ Neither engine was built for this; these rows are why Kiln exists.
 | Feature | Edition | Godot | Unity | Unreal | Kiln | Check |
 |---|---|---|---|---|---|---|
 | Deterministic across OSes | all | no | no | no | **gated** | hashes on 3 OSes |
-| 3D rigid bodies, convex shapes | Standard | yes | yes | yes | **gated** (boxes, balls, capsules, cylinders, cones and six joints, Rapier backend) | pinned state hash and example hash on 3 OSes; browser replay equals headless; save and restore continue exactly; `solve` through physics; bodies stop, carry and are shoved by the character without overlap, also wedged against a wall; a body at 4 units per tick does not pass a thin wall; `impulse` and `force` from the scene or a script; a script puts a body somewhere or sets its speed, turn and spin, and a mover is stopped by it on that tick; WebGPU reference image (`tumble3d`); a body that runs into the character moves it by their weights, takes it along when a force drives the body, not through a wall, and a state saved meanwhile continues exactly; bodies a script writes to every tick stop a mover to a pinned hash; capsules, cylinders and cones come to rest at their size and block a mover; `joint` fixed, ball, hinge (limits, motor), slider (limits, motor), rope and spring end where written, pinned hash on 3 OSes, save and restore continue exactly, a dropped or despawned end lets go. Measured, not gated: about 500 bodies fit a 60 Hz tick on the reference laptop (`bench/PHYSICS.md`). No convex hull from a mesh, no triangle-mesh colliders, joints do not break under load |
+| 3D rigid bodies, convex shapes | Standard | yes | yes | yes | **gated** | boxes, balls, capsules, cylinders, cones, the hull of a model (`rigid hull`), a model's triangles for a body that stands still (`rigid mesh`) and six joints that may break, Rapier backend. Pinned state hash and example hash on 3 OSes; browser replay equals headless; save and restore continue exactly; `solve` through physics; bodies stop, carry and are shoved by the character without overlap, also wedged against a wall; a body at 4 units per tick does not pass a thin wall; `impulse` and `force` from the scene or a script; a script puts a body somewhere or sets its speed, turn and spin, and a mover is stopped by it on that tick; WebGPU reference image (`tumble3d`); a body that runs into the character moves it by their weights, takes it along when a force drives the body, not through a wall, and a state saved meanwhile continues exactly; bodies a script writes to every tick stop a mover to a pinned hash; capsules, cylinders and cones come to rest at their size and block a mover; `joint` fixed, ball, hinge (limits, motor), slider (limits, motor), rope and spring end where written, pinned hash on 3 OSes, save and restore continue exactly, a dropped or despawned end lets go. Hull and mesh from OBJ and glTF models as drawn (`tests/rigidmesh.test.ts`): a ball dropped into a hemisphere of triangles settles at its bottom, within 0.005 of the hand-worked point; a tetrahedron hull dropped on its tip rests on a face; a glTF rock's hull rests on its lowest corner; `joint ... break=F` holds a chain with a light weight and lets go once under a heavy one with its event, which `when` hears; the load is the hand-worked weight carried (45 holds at 45.5, breaks at 44.5); a slack rope on a resting body holds nothing; pinned hash on 3 OSes, save and restore continue exactly, a built folder plays it to the headless hash in the browser. Measured, not gated: about 500 bodies fit a 60 Hz tick on the reference laptop (`bench/PHYSICS.md`). The backend does not report what a joint holds, so it is worked out from the bodies' change of speed and contact pushes; friction on a held body is not subtracted, and a jolt weighs more for a tick |
 | Navigation | Standard | yes | yes | yes | **gated** (grid paths; no navmesh, no avoidance, not for side-view jumping) | `nav` walks to a name or #tag around static solids and solid tiles, on a 2D plane or a 3D floor; walk round a wall without entering it, event on arrival, as close as possible when shut off and through once the door goes, saved state continues, pinned hash on 3 OSes, built browser game matches headless |
 | Networking | Standard | yes | yes | yes | **gated** (rollback sessions through a relay; no lobby, no rejoin, no authoritative server, many players not measured) | `world players=N` and `ctrl player=N`; three peers over a delayed network reach one state that the recorded input reproduces headless, rigid bodies and joints included; a peer too far ahead waits; a drifted state is reported by hash; nonsense messages are dropped; the relay numbers players and starts when full; two browser pages play through the relay of `play`; only games for several players carry the part |
 
@@ -197,7 +197,7 @@ Runs at 60 fps on an integrated GPU with WebGPU. Bars: Godot for 3D features, Un
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | 1 in full, 11 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
+| Rows | 2 in full, 10 in part, 1 works, 2 none (parallel simulation, rigid bodies in 2D), and platforms | the parts each row names in brackets, and the two rows at none |
 | glTF sample scenes within image tolerance of their references | 18 Khronos sample models load with what each holds (`tests/gltfsamples.test.ts`) | reference images for them, compared like the examples |
 | A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | its character made in another tool; the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) |
 | Budgets | bytes gated (4,630,000 with everything) | allocation per tick: none is the Standard budget; rigid bodies at rest allocate nothing, one that keeps moving about 200 bytes a tick inside the Rapier bindings, and `nav` and network snapshots allocate; memory and first frame not measured |
