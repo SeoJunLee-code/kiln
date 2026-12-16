@@ -26,14 +26,14 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-16, 63 rows: **28 gated in full, 22 gated in part, 7 works,
+Counted on 2026-12-16, 63 rows: **29 gated in full, 21 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
-| Lite | 9 | 9 | 0 | 1 | 0 | 19 |
+| Lite | 10 | 8 | 0 | 1 | 0 | 19 |
 | Standard | 3 | 9 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
@@ -132,7 +132,7 @@ Neither engine was built for this; these rows are why Kiln exists.
 | UI (text, buttons, layout) | Lite | yes | yes | **gated** (labels, buttons, nine screen anchors) | `button EVENT [action] [key=]`: a click or tap on its box, or the named key, emits the event and does a trigger's actions (`load:FILE` for a title screen); it is input (`TICK NAME tap`), so it is recorded and replays headless. `pin WHERE [dx] [dy]`: drawn against an edge, a corner or the centre of the view in units of a twelfth of its shorter side, whatever the camera does. Headless test: tap, key, every tap counts, actions, a tap on a non-button is an error (K201), warnings K328 to K331. Browser test at two view sizes (wide and tall): the pinned boxes are where the rule puts them before and after the camera moves, clicks on and beside a pinned button and on one in the world, the recorded taps replay to the same hash; the title example draws its label inside the button and starts on the key. Reference image (`title`). No containers, rows or grids (every entity is placed by itself), no text wrapping or measured sizes, no hover or pressed look, no focus moving between buttons, no sliders, text fields or scrolling; 2D only; `solve` taps a button (since 2026-12-03 also one a script makes later, and since 2026-12-04 one it spawns under a new name: with a script, `test` checks a tap of a name the scene does not begin with at its tick, K201) |
 | Gamepad | Lite | yes | yes | **gated** (standard layout, actions only) | the player asks the Gamepad API once a frame: d-pad or left stick past half way, button 0 is `a`, button 1 is `b`; a change becomes the same input line a key makes. Browser test with a synthetic pad: d-pad, stick under and over the threshold, both buttons, a pad that goes away, and the recorded input replays headless to the same hash. No analog values (the simulation has six on/off actions), no remapping, no rumble, no pad button for pause or restart; never tried with a real pad |
 | Touch | Lite | yes | yes | **gated** | test with synthetic pointer events; not tried on a phone |
-| State carried between levels | Lite | yes | yes | **gated** (named components of named entities) | `keep A,B` on an entity of the same name in both scenes: at a `load:` it starts the next scene with those components as they were at the tick of the load. `tally EVENT [n] [by]` is the built-in value (a score, lives), shown by a label as `%`. Headless test: handed over or not, save round trip, what is taken and what is refused; `--follow` and the browser player reach the same hash in the second level (browser test), and a restart there starts from what was handed over. No save to disk, no globals outside entities, nothing carried back to a scene left earlier |
+| State carried between levels | Lite | yes | yes | **gated** | `keep A,B` on an entity of the same name in both scenes: at a `load:` it starts the next scene with those components as they were at the tick of the load. `tally EVENT [n] [by]` is the built-in value (a score, lives), shown by a label as `%`. `global` (Godot's autoload): the entity goes on into every scene a `load:` opens, made there if the scene lacks it. `save A,B on=EVENT` (Godot's save file): written to disk at each EVENT (the browser's localStorage; headless, `RunResult.saves`), and every scene with the entity, after a new start of the game too, begins with what was saved. `stay` (the RPG demo's map taken out of the tree and put back): a scene left by a `load:` is kept, and a `load:` of it later goes back to it as it was left (tick, places, what was taken), not to its file. All of it travels in the text handed to the next scene, so a scene's start depends on its file and that text only. Headless tests (`tests/m1.test.ts`): handed over or not, save round trip, what is taken and what is refused, globals across scenes, going back, `--follow` town > cave > town at the same hash twice, and the program a person plays (`src/prove.ts`) handing over the same text to the same hash; browser tests: the player reaches the hashes of `--follow` in the second level and back in a scene left earlier, a restart there starts from what was handed over, and a new start reads the save from localStorage. `check` warns of a save of nothing (K346) and of `stay` with a physics backend (K347). Only a game that names `global`, `save` or `stay` carries their code (part `stay`, `tests/edition.test.ts`) |
 
 ## 3D rendering
 
@@ -183,7 +183,7 @@ Runs without WebGPU and with no dependencies. Bars: Godot for 2D features, Unity
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | `all`: 16 in full, 3 in part, 6 works. Lite: 9 in full, 9 in part, 1 none (frame rate on a phone) | the rows the three demos use, gated in full |
+| Rows | `all`: 16 in full, 3 in part, 6 works. Lite: 10 in full, 8 in part, 1 none (frame rate on a phone) | the rows the three demos use, gated in full |
 | Three Godot 2D demos | named on 2026-11-28: 2D Platformer, Dodge the Creeps, 2D Role Playing Game (from `godot-demo-projects`). Read on 2026-12-05 ([`DEMOS.md`](DEMOS.md)): where each is, the licence of its code and of its assets, the rows each uses and what a rebuild lacks. Circles and polygons, and particles, are used, so both `Lite?` rows are now Lite. Rebuilt with new assets on 2026-12-05 in [`proof/demos`](../proof/demos): each passes its expects, needs nothing above Lite and is won by `solve` (Dodge the Creeps with 20-tick holds), its hashes pinned in `tests/demos.test.ts`; each README lists what it leaves out | what the rebuilds left out for want of a part (one-way platforms, a camera held inside the level, named clips, sound with pitch and place, text that wraps, focus between buttons: [`DEMOS.md`](DEMOS.md)); a person playing them |
 | Budgets | bytes gated in CI; memory after loading and time to the first frame measured on the reference PC ([`proof/lite/START.md`](../proof/lite/START.md)) | a limit for memory and first frame; a measurement on the reference phone |
 | Proof game | Gem Vault ([`proof/lite`](../proof/lite)): built by an agent, kept passing by `tests/proof.test.ts`, far above 60 fps on the PC with and without the GPU | a run on the reference phone |

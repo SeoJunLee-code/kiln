@@ -33,6 +33,8 @@ import './round.ts';
 import './rules.ts';
 import './car.ts';
 import './clips.ts';
+import { arrive, back, more, stored, write } from './stay.ts';
+import type { Store } from './stay.ts';
 
 /** The player page's keys (web/player.ts KEYS; tests/prove.test.ts holds the two the same). */
 export const KEYS: Record<string, string> = {
@@ -295,6 +297,8 @@ export class Player {
   ms = 0;
   private scene = '';
   private handed: string | undefined;
+  /** What `save` entities wrote (src/stay.ts); the program starts with nothing saved. */
+  private store: Store = new Map();
   private bounds!: Bounds;
   private script: InputScript = new Map();
   private log: string[] = [];
@@ -329,8 +333,10 @@ export class Player {
     if (!s) { this.errors.push(`E K001 cannot read scene '${scene}'`); throw new Error(`cannot read scene '${scene}'`); }
     this.scene = scene;
     this.handed = handed;
-    const parsed = parseScene(s.text, scene);
+    const parsed = parseScene(back(s.text, scene, handed), scene);
     this.world = parsed.world;
+    arrive(this.world, handed);
+    this.store = stored(handed);
     if (handed) take(this.world, handed);
     this.world.pre = s.mods.pre;
     this.world.post = s.mods.post;
@@ -374,9 +380,10 @@ export class Player {
       const before = this.world.events.length;
       this.heardFrom = before;
       try { step(this.world, this.script); } catch (e) { this.errors.push(`${(e as Error).message.split('\n')[0]}`); throw e; }
+      write(this.world, before, this.store);
       for (let i = before; i < this.world.events.length; i++) {
         const ev = this.world.events[i];
-        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + LEAVE_MS, scene: ev.a, keep: kept(this.world), end: { ticks: this.world.tick, hash: hash(this.world) } };
+        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + LEAVE_MS, scene: ev.a, keep: kept(this.world) + more(this.world, this.scene, this.handed, this.store), end: { ticks: this.world.tick, hash: hash(this.world) } };
       }
     } else this.heardFrom = this.world.events.length;
     if (this.leaving && this.ms >= this.leaving.at) {
