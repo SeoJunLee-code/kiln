@@ -220,18 +220,22 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // (src/store.ts) and the tick's loops, the expects' distance and the timers reading them (sim.js, expect.js, rules.js).
 // 2D 86,160 (gzip 32,520), 3D 131,765 (gzip 50,468), 2D with particles 89,227. The store is every build's core,
 // not a part: the 2D budget and both transfer budgets are raised by what it costs, with the room they had.
-// 2026-12-16 (`car` and `race`): their fields, the step's calls into the part and the label's hook in every build, and in 3D the
-// eye that turns the keys only for ctrl and drive: 3D 135,795, 2D with particles 93,166; with `parent` (#171) beside it,
-// 3D 136,093. +1,600 and +1,200.
-const BUDGET = { lite2d: 93_500, lite3d: 136_500, standard: 4_640_000 };
+// 2026-12-16 (named clips of a sheet, `anim clips=`, the part `clips`): what every build carries is the
+// action `anim:`, the step's and the frame's hooks, the check's hook and the player's sheet of rows:
+// 2D 89,680 (gzip 33,884) against 88,974 (gzip 33,642); 2D with particles and sound 92,747 against 92,041;
+// 3D 135,285 (gzip 51,832) against 134,579. The 2D and 3D budgets are raised by what it cost, with the
+// room they had (docs/EDITIONS.md). With main's parents (src/kin.ts, the hook in every build) merged in: 2D 89,938
+// (gzip 33,952), 2D with particles and sound 93,005, 3D 135,543 (gzip 51,900), Standard with every part 4,641,494:
+// raised again by the same rule.
+// 2026-12-16 (`car` and `race`, TTVG S2): their fields, the step's calls into the part and the label's hook in every build, and
+// in 3D the eye that turns the keys only for ctrl and drive. With clips and parents: 2D 91,160 (gzip 34,316), 3D 136,856
+// (gzip 52,305). Raised by what it cost, with the room the budgets had.
+const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_650_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
 // 2026-12-09: +1,000 gzip (2D and 3D; CI measured 33,607 for 2D) and +2,300 bytes (2D and 3D) for the player (keys by name, the pointer and mouse button, a click held for a tick): input every game can read.
-// 2026-12-16 (TTVG S2: `car` and `race`, docs/PLAN-2026-12-16 P0): their field lists in world.js, the step's two calls into
-// the part `car` and the label's hook for {NAME.comp.field}, in every build: 2D +1,125 bytes (gzip 33,962). The driving,
-// the race and the label values are the part (src/car.ts). +400 gzip for 2D and 3D.
-const GZIP = { lite2d: 34_300, lite3d: 52_300 };
+const GZIP = { lite2d: 34_650, lite3d: 52_650 };
 
 // Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
 const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';
@@ -331,11 +335,16 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // and left out of a build, so a built game neither names nor carries it.
   // nav.js, kin.js, rules.js and netplay.js are asked for only by games that use them.
   assert.ok(!flat.written.includes('engine/src/rules.js') && !flat.written.includes('engine/src/round.js') && !flat.written.includes('engine/src/kin.js'));
+  // Named clips of a sheet are a part: a game that names one carries src/clips.js, and one that does not, not.
+  assert.ok(!flat.written.includes('engine/src/clips.js'));
+  const robot = built(game(['robot.kiln', 'robot.svg', 'crate.svg']), 'robot.kiln');
+  assert.ok(robot.parts.includes('clips') && robot.written.includes('engine/src/clips.js'), `robot: ${robot.parts}`);
+  assert.ok(JSON.parse(readFileSync(join(robot.out, 'config.json'), 'utf8')).clips && !JSON.parse(readFileSync(join(flat.out, 'config.json'), 'utf8')).clips);
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/clips.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
   assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
   // The player without that code still parses.
@@ -424,13 +433,16 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'post', 'rapier', 'round', 'rules', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
 test('build: a part named only in a script comment is not shipped; one named in code or a scene is', async () => {
   const { usedParts } = await import('../src/build.ts');
   assert.deepEqual(['cascades=1', 'cascades=0', 'cascades=4', 'cascades=02', 'cascades=10'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], [], ['cascade'], ['cascade'], ['cascade']]);
+  // Named clips: a clip on an anim line, written by name or in its place, or the action anim:.
+  assert.deepEqual(['anim 4', 'anim 4 clips=run:0-3', 'anim 4 8 0 1 0 run:0-3', 'anim 4\n  timer 1 go anim:hit'].map((a) => usedParts('a.kiln', `entity s\n  ${a}\n`)), [[], ['clips'], ['clips'], ['rules', 'clips']]);
+  assert.deepEqual([usedParts('a.ts', "w.set(id, 'anim', { clips: 'x:0' })"), usedParts('a.ts', "w.get(id, 'anim')")], [['clips'], []]);
   assert.deepEqual(['lamps=0', 'lamps=1', 'lamps=0256'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['cluster'], ['cluster']]);
   assert.deepEqual(['lod=0', 'lod=1', 'lod=02'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['lod'], ['lod']]);
   assert.deepEqual(['vram=0', 'vram=1', 'vram=01'].map((c) => usedParts('a.kiln', `entity s\n  sky ${c}\n`)), [[], ['vram'], ['vram']]);

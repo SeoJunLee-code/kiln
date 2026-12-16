@@ -25,7 +25,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
-Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-09 it has 63 rows: **23 gated in full, 27 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 44 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
+Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-16 it has 63 rows: **24 gated in full, 26 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 45 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
 | Works today | Not yet |
 |---|---|
@@ -212,12 +212,13 @@ Every example is won by `solve` from nothing; `tests/solveall.test.ts` keeps it 
 | boulders3d | 100 | 26 | 0.0 | | nook3d | 80 | 21 | 0.0 |
 | bounce | 130 | 1,562 | 0.2 | | orchard3d | 100 | 26 | 0.0 |
 | cave | 280 | 804 | 0.1 | | orrery3d | 180 | 43 | 0.0 |
-| crypt3d | 180 | 1,075 | 0.2 | | patrol | 180 | 195 | 0.0 |
-| depot3d | 80 | 18 | 0.0 | | platformer | 250 | 256 | 0.0 |
-| diamond3d | 200 | 45 | 0.2 | | quarry3d | 260 | 63 | 0.9 |
-| dungeon | 210 | 192 | 0.0 | | quest | 375 | 703 | 0.1 |
-| fence3d | 200 | 51 | 0.0 | | ramp3d | 200 | 48 | 0.1 |
-| ferry | 585 | 7,056 | 1.9 | | rig3d | 40 | 11 | 0.0 |
+| crane3d | 180 | 43 | 0.1 | | patrol | 180 | 195 | 0.0 |
+| crypt3d | 180 | 1,075 | 0.2 | | platformer | 250 | 256 | 0.0 |
+| depot3d | 80 | 18 | 0.0 | | quarry3d | 260 | 63 | 0.9 |
+| diamond3d | 200 | 45 | 0.2 | | quest | 375 | 703 | 0.1 |
+| dungeon | 210 | 192 | 0.0 | | ramp3d | 200 | 48 | 0.1 |
+| fence3d | 200 | 51 | 0.0 | | rig3d | 40 | 11 | 0.0 |
+| ferry | 585 | 7,056 | 1.9 | | robot | 175 | 364 | 0.0 |
 | gallery3d | 80 | 18 | 0.0 | | roll3d | 140 | 60 | 0.2 |
 | garden | 255 | 256 | 0.0 | | slope | 230 | 236 | 0.0 |
 | gauntlet | 240 | 549 | 0.1 | | sokoban | 175 | 3,000 | 0.2 |

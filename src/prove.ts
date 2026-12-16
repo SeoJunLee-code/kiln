@@ -32,6 +32,7 @@ import './nav.ts';
 import './round.ts';
 import './rules.ts';
 import './car.ts';
+import './clips.ts';
 
 /** The player page's keys (web/player.ts KEYS; tests/prove.test.ts holds the two the same). */
 export const KEYS: Record<string, string> = {
