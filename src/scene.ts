@@ -377,8 +377,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
       if (!JOINTS.includes(data.kind)) { err('K104', line, `joint kind must be one of ${JOINTS.join(', ')}, got '${data.kind}'`); bad = true; }
       else if (!['x', 'y', 'z'].includes(data.axis)) { err('K104', line, `joint axis must be x, y or z, got '${data.axis}'`); bad = true; }
     }
-    if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane) || data.cell < 4096 || data.avoid < 0)) {
-      err('K104', line, `nav plane must be xy or xz, cell at least 1/16, avoid not below 0`, 'e.g. nav hero 3 plane=xz avoid=0.4');
+    if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane) || data.cell < 4096)) {
+      err('K104', line, `nav plane must be xy or xz, and cell at least 1/16`, 'e.g. nav hero 3 plane=xz');
       bad = true;
     }
     if (def.name === 'ctrl' && !bad && (data.player < 1 || data.player > 64)) {
