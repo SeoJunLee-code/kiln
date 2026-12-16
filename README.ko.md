@@ -94,7 +94,7 @@ expect gone #coin by 600
 
 실행은 씬과 입력으로 완전히 정해지므로 엔진이 입력 공간을 탐색할 수 있습니다. 찾은 답은 평소의 실행 경로로 다시 돌려 확인한 뒤 보고하고, 못 찾으면 어느 목표가 남았는지와 가장 멀리 간 시도를 그려 줍니다.
 
-예제 45개 모두 `solve`가 입력 없이 깨고, `tests/solveall.test.ts`가 이를 지킵니다. 2026-12-04에 클라우드 컨테이너(4코어, Node 24, 한 번, 기본 옵션)에서 가장 오래 걸린 것은 `ferry` 1.9초(7,056상태)였고 나머지는 1초 안이었습니다. 예제별 표는 [영문 README](README.md#let-the-engine-prove-a-level-can-be-finished)에 있고, `node scripts/solveall.ts`가 자기 기계에서 같은 표를 찍습니다. 탐색은 목표에 가까워지는 입력부터 시도하며, 조작 캐릭터 하나와 작은 레벨에서만 확인했습니다. `at` 조건은 탐색하지 않습니다.
+예제 46개 모두 `solve`가 입력 없이 깨고, `tests/solveall.test.ts`가 이를 지킵니다. 2026-12-04에 클라우드 컨테이너(4코어, Node 24, 한 번, 기본 옵션)에서 가장 오래 걸린 것은 `ferry` 1.9초(7,056상태)였고 나머지는 1초 안이었습니다. 예제별 표는 [영문 README](README.md#let-the-engine-prove-a-level-can-be-finished)에 있고, `node scripts/solveall.ts`가 자기 기계에서 같은 표를 찍습니다. 탐색은 목표에 가까워지는 입력부터 시도하며, 조작 캐릭터 하나와 작은 레벨에서만 확인했습니다. `at` 조건은 탐색하지 않습니다.
 
 ## 정말 더 짧은가
 

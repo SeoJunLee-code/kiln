@@ -170,16 +170,16 @@ bounces); on=EVENT: when the event names this entity (trigger or toucher), or no
   },
   '3d': {
     about: 'lamps, sky, animated characters',
-    text: `An entity with eye draws the scene in 3D: the camera keeps that offset, looking at it.
-It changes no collision, trigger or solve; see it with look.
-sprite mesh=NAME.obj (or .gltf, .glb) draws the box as that model, fitted to it.
-rot 20 axis=x|y|z turns what is drawn; quat is a rigid body's turn (guide physics);
-poly turned: solids, triggers and movers meet it turned (guide shapes).
+    text: `An entity with eye draws in 3D: the camera keeps that offset, looking at it.
+It changes no collision or solve; see it with look.
+sprite mesh=NAME.obj (.gltf, .glb) draws the box as that model, fitted to it.
+rot 20 axis=x|y|z turns what is drawn; quat a rigid body's (guide physics);
+poly turned: solids, triggers, movers meet it turned (guide shapes).
 Dusk lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   colour behind all, daylight
 and a light on what glows: light color=orange range=6 (the 32 nearest; sky
 lamps=300: 300). Lamps are WebGPU's (standard); WebGL: sky, day.
-A third-person character, a glTF with clips idle, run, jump:
+A character, a glTF with clips idle, run, jump:
 entity hero
   pos 0 -1.6 0
   box 0.8 1.6 0.8
@@ -192,9 +192,10 @@ entity hero
   sprite mesh=hero.glb
   clip idle fade=0.2
 face turns rot to vel (8 ways; 0: +z, 90: +x) and sets the clip:
-idle standing, run moving, jump off the ground (face idle=stand run=walk: other names),
+idle standing, run moving, jump off the ground (face idle=stand: other names),
 fading over 0.2 s. A clip plays from the tick it was set (replays match).
-check warns of a clip the model lacks (K315), face or sky doing nothing (K341).`,
+clip run mix=walk w=0.3: 30% of walk over run.
+check warns of a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
   },
   levels: {
     about: 'a score or lives, kept across scenes',

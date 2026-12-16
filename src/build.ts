@@ -83,7 +83,7 @@ const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b
 const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
 // `import('./x.ts')`: a part the player fetches only when a scene needs it.
 const LAZY = /(import\(')(\.\.?\/[^']+)\.ts'/g;
-// What a component is for, said in world.ts for `guide`: a running game never reads it.
+// What a component is for, said in world.ts (and pose.ts) for `guide`: a running game never reads it.
 const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
 // What only `play` and `check` use, marked in the engine source by /*play*/ ... /*/play*/: the
 // panel of `play` and the changes made from it (web/player.ts), and what src/scene.ts keeps for
@@ -113,7 +113,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   rigid the engine's side of a physics backend: some scene names one
  *   nav   path finding: some scene or script has `nav`
  *   parent  what one entity carries (src/kin.ts): some scene or script has `parent`
- *   pose  crossfades between clips (src/pose.ts): some scene's clip has fade= (or a fifth value), or a script names `fade`
+ *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
+ *         has `ik`, or a script names `fade`, `mix` or `ik`
  *   net   network play: some scene's world has players=2 or more
  *   particles  some scene or script has `particles`
  *   sparks  not a module: what in web/particles.ts (marked) changes a dot over its life, draws it as an image or as light,
@@ -172,7 +173,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   if (script ? found.includes('particles') : /^\s+particles\b.*\s(to|grow|image|add|hit)=/m.test(code)) found.push('sparks');
-  if (script ? /\bfade\b/.test(code) : /^\s+clip\b(.*\sfade=|(\s+[^\s=]+){5})/m.test(code)) found.push('pose');
+  if (script ? /\b(fade|mix)\b|['"`]ik['"`]/.test(code) : /^[ \t]+(clip\b(.*[ \t](fade|mix)=|([ \t]+[^\s=]+){5})|ik[ \t])/m.test(code)) found.push('pose');
   return found;
 }
 
@@ -242,7 +243,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       seen.add(dep);
       todo.push(dep);
     }
-    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((rel === 'src/world.ts' ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
+    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((/^src\/(world|pose)\.ts$/.test(rel) ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
   }
 
   for (const name of backends) {

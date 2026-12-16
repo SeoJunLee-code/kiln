@@ -13,6 +13,7 @@ type Line = {
   type: string; subtype?: string; model?: string; timestamp?: string; duration_api_ms?: number; isMeta?: boolean; isSynthetic?: boolean;
   message?: { id?: string; model?: string; content?: Block[] | string; usage?: Usage };
   usage?: Record<string, unknown>; duration_ms?: number; num_turns?: number; total_cost_usd?: number; result?: string;
+  event?: { type?: string; message?: { id?: string }; usage?: { output_tokens?: number } };
 };
 
 // ms: from the line that asked for the call to the line that answered it; -1 when the log has no times.
@@ -203,13 +204,24 @@ export const priceOf = (model: string): { input: number; output: number; read: n
 /** One request to the model, as the log's assistant lines report it (lines of one response share an id). */
 export type Request = { id: string; input: number; write5m: number; write1h: number; read: number; output: number };
 
-/** The requests of a run in order, each once. */
+/**
+ * The requests of a run in order, each once. An assistant line's output_tokens is the count when
+ * the response began (a few tokens), not its end. A log made with --include-partial-messages also
+ * has each response's message_start and message_delta; the delta's output_tokens is the final one
+ * and replaces it. Without them the output is undercounted (S4 v1.3 judge: 1,093 of 18,649).
+ */
 export function requests(log: string): Request[] {
-  const out: Request[] = [], seen = new Set<string>();
+  const out: Request[] = [], seen = new Set<string>(), final = new Map<string, number>();
+  let current = '';
   for (const raw of log.split('\n')) {
     if (!raw.includes('"usage"')) continue;
     let m: Line;
     try { m = JSON.parse(raw); } catch { continue; }
+    if (m.type === 'stream_event') {
+      if (m.event?.type === 'message_start') current = m.event.message?.id ?? '';
+      else if (m.event?.type === 'message_delta' && current && m.event.usage?.output_tokens !== undefined) final.set(current, Number(m.event.usage.output_tokens));
+      continue;
+    }
     const u = m.type === 'assistant' ? m.message?.usage : undefined;
     if (!u) continue;
     const id = m.message?.id ?? `line${out.length}`;
@@ -221,6 +233,7 @@ export function requests(log: string): Request[] {
     const split = Number.isFinite(w5) && Number.isFinite(w1);
     out.push({ id, input: Number(u.input_tokens ?? 0), write5m: split ? w5 : 0, write1h: split ? w1 : write, read: Number(u.cache_read_input_tokens ?? 0), output: Number(u.output_tokens ?? 0) });
   }
+  for (const r of out) if (final.has(r.id)) r.output = final.get(r.id)!;
   return out;
 }
 
