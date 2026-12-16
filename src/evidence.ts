@@ -26,10 +26,23 @@ export type Evidence = {
   bench: { version: string; quick: boolean; counts: Record<string, number | string> } | null;
   // manifest: the manifest hash of each benchmark build (ROADMAP N4), the same on every OS.
   build: { bytes: Record<string, number>; manifest: Record<string, string> | null } | null;
+  // frames: each scene's frame times in a headless browser (bench/ciframes.ts), in ms. One machine's
+  // numbers: recorded, never compared across machines. Absent from records made before 2026-12-16.
+  frames?: { browser: string; gpu: string; seconds: number; scenes: Record<string, { frames: number; frameMedian: number; frameP99: number; cpuMedian: number; cpuP99: number }> } | null;
   gates: Record<GateName, Gate>;
 };
 
-export type Inputs = { commit: string; os: string; tests?: string; hashes?: string; images?: string; bench?: string };
+export type Inputs = { commit: string; os: string; tests?: string; hashes?: string; images?: string; bench?: string; frames?: string };
+
+// bench/ciframes.ts JSON: each scene's frame times. Null when it did not run or had no browser.
+export function parseFrames(text: string): Evidence['frames'] {
+  let r: { ciframes?: number; seconds?: number; browser?: string; gpu?: string; scenes?: { scene: string; frames: number; frameMedian: number; frameP99: number; cpuMedian: number; cpuP99: number }[] };
+  try { r = JSON.parse(text); } catch { return null; }
+  if (!r || !Array.isArray(r.scenes) || !r.scenes.length) return null;
+  const scenes: NonNullable<Evidence['frames']>['scenes'] = {};
+  for (const x of r.scenes) scenes[x.scene] = { frames: x.frames, frameMedian: x.frameMedian, frameP99: x.frameP99, cpuMedian: x.cpuMedian, cpuP99: x.cpuP99 };
+  return { browser: r.browser ?? '?', gpu: r.gpu ?? '?', seconds: r.seconds ?? 0, scenes };
+}
 
 // node --test summary lines: "ℹ tests 653", "ℹ pass 653", ... (spec and tap reporters both end so).
 export function parseTests(text: string): Evidence['tests'] {
@@ -97,6 +110,8 @@ export function gatesOf(e: Omit<Evidence, 'gates'>): Record<GateName, Gate> {
     performance: e.bench
       ? { verdict: 'recorded', why: `KilnBench ${e.bench.version}${e.bench.quick ? ' quick' : ''} counts; times are not compared across machines` }
       : absent('KilnBench not run'),
+    // Frame times sit beside the counts; like the bench's times they say how this machine did.
+    ...(e.frames && { performance: { verdict: 'recorded' as Verdict, why: `${e.bench ? `KilnBench ${e.bench.version}${e.bench.quick ? ' quick' : ''} counts; ` : ''}frame work ${Object.entries(e.frames.scenes).map(([k, v]) => `${k.split('/').pop()} ${v.cpuMedian} ms (p99 ${v.cpuP99})`).join(', ')} in a headless browser; times are not compared across machines` } }),
     leaks: absent('no leak check yet: only bytes allocated per tick are measured (bench/alloc.ts), outside this record'),
     images: e.images
       ? e.images.reference
@@ -124,6 +139,7 @@ export function make(i: Inputs): Evidence {
     images: i.images ? parseImages(i.images) : null,
     bench,
     build,
+    frames: i.frames ? parseFrames(i.frames) : null,
   };
   return { ...base, gates: gatesOf(base) };
 }
