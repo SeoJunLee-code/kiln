@@ -299,6 +299,33 @@ A browser gives no sound before the first key, tap or pad button, so the music s
 there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
   },
+  pad: {
+    about: 'gamepads',
+    text: `Without a pad line a pad works as the arrows and keys: the d-pad or left stick past half way,
+A is a, B is b, Start is enter. With one, the pad is the game's to set:
+entity hero
+  pos 1 1
+  box 1 1
+  vel
+  ctrl 4
+  pad map=a:2,pause:9,restart:8 dead=0.25 rumble=hit:0.8:0.3,coin:0.2:0.05
+map: ACTION:SOURCE pairs. An action is left right up down a b enter, a key (c, escape, 1, ...) or
+mouse; pause, restart and mute press the page's buttons (never input). A source is button N
+(standard layout: 0 A, 1 B, 2 X, 3 Y, 8 Back, 9 Start, 12-15 d-pad), +N or -N axis N past half
+way, - nothing. What the map names keeps only what it gives; a button or axis way it uses is
+taken from the standard action that had it (pause:9 takes Start from enter).
+sx sy: the stick (axis N, -N turned round; sx:2,sy:3 is the right stick); lt rt: the triggers
+(button N's value). dead: the stick's dead zone, round, and each trigger's (default 0.2).
+The stick walks a ctrl of the same player at that share of its speed (along z with plane=xz;
+under a jump it walks, and up past half way still jumps). Scripts read w.get(id, 'pad').sx sy
+lt rt (fx, -1..1) and may set map, dead and rumble while the game runs.
+rumble: EVENT:STRONG:SECONDS[:WEAK], strengths 0..1, played on the pad when the event is emitted.
+player=2: the second pad, its actions 2:left ...; its stick walks ctrl player=2.
+Input file: the page writes the stick and triggers, after the dead zone and to hundredths, when
+they change:  12 pad 0.5 -0.25 0 1   (2:pad for player 2); headless runs replay them exactly.
+check warns of a map, dead, rumble or player it cannot read (K350) and a rumble on an event
+nothing emits (K351).`,
+  },
   script: {
     about: 'the API of a use script',
     text: `export default (k) => {
