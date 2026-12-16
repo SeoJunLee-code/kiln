@@ -92,12 +92,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -117,6 +117,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
  *         has `ik`, or a script names `fade`, `mix` or `ik`
  *   net   network play: some scene's world has players=2 or more
+ *   mix   not a module: what in web/audio.ts and web/player.ts (marked) gives a sample its own volume, pitch, spread,
+ *         bus and place, changes the music on events over a fade, and fades it out on leaving a scene and hands the
+ *         track to the next: some scene's sound names a sample with @ ^ ~ # or !, or has tracks=, buses= or fade=, or a
+ *         script names 'sound' (it may set them)
  *   particles  some scene or script has `particles`
  *   sparks  not a module: what in web/particles.ts (marked) changes a dot over its life, draws it as an image or as light,
  *         bounces it off solids, and draws the dots in a 3D view: some scene's particles have to=, grow=, image=, add=
@@ -174,6 +178,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   if (script ? found.includes('particles') : /^\s+particles\b.*\s(to|grow|image|add|hit)=/m.test(code)) found.push('sparks');
+  if (script ? found.includes('audio') : /^\s+sound\b.*(:[\w./-]+[@^~#!]|\s(tracks|buses|fade)=)/m.test(code)) found.push('mix');
   if (script ? /\b(fade|mix)\b|['"`]ik['"`]/.test(code) : /^[ \t]+(clip\b(.*[ \t](fade|mix)=|([ \t]+[^\s=]+){5})|ik[ \t])/m.test(code)) found.push('pose');
   return found;
 }
