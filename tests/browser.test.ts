@@ -461,6 +461,47 @@ test('browser: the next level starts with what the last one kept, at the same ha
   } finally { await player.close(); }
 });
 
+test('browser: a scene left with stay is gone back to as it was, globals go on, and saves stay on disk, as headless', { skip }, async () => {
+  const { run } = await import('../src/run.ts');
+  const town = 'world hz=10\nentity hero\n  pos 0 0\n  box 1 1\n  vel 2 0\n  keep pos\n  stay\nentity coin\n  pos 3 0\n  box 1 1\n  trigger hero coin despawn-self\n'
+    + 'entity door\n  pos 6 0\n  box 1 1\n  trigger hero door load:cave.kiln\nentity hud\n  tally coin\n  global\nentity best\n  tally coin\n  save tally on=coin\n';
+  const cave = 'world hz=10\nentity hero\n  pos 0 5\n  box 1 1\n  vel 0 0\nentity out\n  pos 0 5\n  box 1 1\n  trigger hero out load:town.kiln\n';
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-stay-'));
+  writeFileSync(join(dir, 'town.kiln'), town);
+  writeFileSync(join(dir, 'cave.kiln'), cave);
+  const one = run(town, { file: 'town.kiln', ticks: 100 }), two = run(cave, { file: 'cave.kiln', ticks: 10, kept: one.kept });
+  const back = run(town, { file: 'town.kiln', ticks: 4, kept: two.kept });
+  const player = await openPlayer(join(dir, 'town.kiln'), { browser });
+  const reach = async (scene: string): Promise<void> => {
+    let ready = false;
+    for (let i = 0; i < 100 && !ready; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try { ready = await player.page.eval<boolean>(`location.search.includes("scene=${scene}") && typeof kiln === "object"`); } catch { /* the page is navigating */ }
+    }
+    assert.ok(ready, `${scene} did not open`);
+  };
+  const n = (name: string): Promise<number> => player.page.eval<number>(`kiln.world.get(kiln.world.ids.get("${name}"), "tally").n`);
+  try {
+    await player.page.eval('kiln.runTo(100)');
+    await reach('cave.kiln');
+    assert.equal(new URLSearchParams(await player.page.eval<string>('location.search')).get('keep'), one.kept);
+    // The cave loads the town again on its own; the town opens as it was left, and a restart there starts from that too.
+    await reach('town.kiln');
+    assert.equal(new URLSearchParams(await player.page.eval<string>('location.search')).get('keep'), two.kept);
+    await player.page.eval('kiln.reset()');
+    assert.deepEqual(await player.page.eval<[number, boolean]>('[kiln.world.tick, kiln.world.ids.has("coin")]'), [26, false]);
+    assert.equal(await player.page.eval<string>('kiln.runTo(30)'), back.hash);
+    assert.equal(await n('hud'), 1);
+    // The best score was written to disk; a new start of the game (no hand-over) reads it back, and nothing else.
+    assert.equal(await player.page.eval<string>(`localStorage.getItem("kiln " + new URL("game/", location.href))`), one.saves);
+    await player.page.eval('location.search = "?scene=town.kiln&again=1"');
+    await reach('town.kiln&again=1');
+    await player.page.eval('kiln.reset()');
+    assert.deepEqual([await n('best'), await n('hud'), await player.page.eval<boolean>('kiln.world.ids.has("coin")')], [1, 0, true]);
+    assert.equal(await player.page.eval<string>('kiln.runTo(4)'), run(town, { file: 'town.kiln', ticks: 4, kept: one.saves }).hash);
+  } finally { await player.close(); }
+});
+
 // Replay reload (borrow 41): a file saved while `play` runs plays the input so far again on the
 // new code, goes on at the same tick, and says the first tick that differs, as `kiln diff` does.
 test('browser: a saved change runs the input again on the new code at the same tick and names the first tick that differs', { skip }, async () => {

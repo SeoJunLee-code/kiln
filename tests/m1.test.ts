@@ -655,6 +655,85 @@ test('levels: a tally counts events, and keep hands it to the scene a load opens
   assert.match((await command('check', { file: ex('level1.kiln') })).text, /edition=lite warnings=0/);
 });
 
+// A town left for a cave and gone back to (`stay`), a hud that goes everywhere (`global`), a best score written to disk (`save`).
+const TOWN = 'world hz=10\nentity hero\n  pos 0 0\n  box 1 1\n  vel 2 0\n  keep pos\n  stay\nentity coin\n  pos 3 0\n  box 1 1\n  trigger hero coin despawn-self\n'
+  + 'entity door\n  pos 6 0\n  box 1 1\n  trigger hero door load:cave.kiln\nentity hud\n  tally coin\n  global\nentity best\n  tally coin\n  save tally on=coin\nexpect gone coin by 30\n';
+const CAVE = 'world hz=10\nentity hero\n  pos 0 5\n  box 1 1\n  vel 0 0\nentity out\n  pos 0 5\n  box 1 1\n  trigger hero out load:town.kiln\nexpect event load by 5\n';
+
+test('levels: globals go on, a scene left with stay is gone back to as it was, and saves outlast the program', async () => {
+  const { run } = await import('../src/run.ts');
+  const { take } = await import('../src/scene.ts');
+  const { hash } = await import('../src/sim.ts');
+  const n = (w: World, name: string): unknown => w.get(w.ids.get(name)!, 'tally')!.n;
+
+  // The town ends at its door with the coin taken: what it hands on has its global, the save and the town itself.
+  const town = run(TOWN, { file: 'town.kiln', ticks: 100 });
+  assert.equal(town.load, 'cave.kiln');
+  assert.match(town.kept!, /^entity hero\n {2}pos 5\.2 0\nglobal hud\n {2}tally coin 1\n {2}global\nsave best\n {2}tally coin 1\nleft town\.kiln\n\|world hz=10 gravity=0,0 tick=26\n/);
+  assert.doesNotMatch(town.kept!, /\|state pressed/, 'keys held as the scene was left are not held when it is gone back to');
+  assert.equal(town.saves, 'save best\n  tally coin 1');
+
+  // The cave has no hud of its own: the global comes in. The hero there keeps nothing, so takes nothing.
+  const cave = run(CAVE, { file: 'cave.kiln', ticks: 10, kept: town.kept });
+  assert.deepEqual([cave.load, n(cave.world, 'hud'), cave.world.get(cave.world.ids.get('hero')!, 'pos')!.y], ['town.kiln', 1, 5 * 65536]);
+  assert.ok(cave.world.ids.get('hud')! > cave.world.ids.get('out')!, 'a global the scene lacks comes after its own entities');
+  // `take` alone (what `keep` does) reads none of it.
+  const plain = parseScene(CAVE).world;
+  take(plain, town.kept!);
+  assert.equal(plain.ids.has('hud'), false);
+
+  // Back in the town: at the tick it was left, the coin still gone, the hero where it stood and on the door (no second load).
+  const again = run(TOWN, { file: 'town.kiln', ticks: 4, kept: cave.kept });
+  assert.deepEqual([again.world.tick, again.world.ids.has('coin'), again.load, n(again.world, 'hud')], [30, false, undefined, 1]);
+  assert.ok(Math.abs((again.world.get(again.world.ids.get('hero')!, 'pos')!.x as number) - 6 * 65536) <= 1, 'four ticks on from x=5.2 at 2 a second');
+  // The town run by itself, or reached without having been left with stay, starts from its file.
+  const fresh = run(TOWN, { file: 'town.kiln', ticks: 4, kept: town.saves });
+  assert.deepEqual([fresh.world.tick, fresh.world.ids.has('coin'), n(fresh.world, 'hud')], [4, true, 0]);
+  const unstayed = run(TOWN.replace('  stay\n', ''), { file: 'town.kiln', ticks: 100 });
+  assert.doesNotMatch(unstayed.kept!, /^left /m);
+
+  // Saved: a new run handed only the saves starts the best score from them; without, from the file. Written only on its event.
+  assert.deepEqual([n(fresh.world, 'best'), n(run(TOWN, { ticks: 4 }).world, 'best')], [1, 0]);
+  assert.equal(run(TOWN, { ticks: 5 }).saves, undefined, 'nothing saved before the coin');
+  // What is kept wins over what was saved earlier; a save names only what it writes.
+  const both = run('entity best\n  tally coin\n  keep tally\n  save tally on=never\n', { ticks: 1, kept: 'entity best\n  tally coin 5\nsave best\n  tally coin 2\n  pos 9 9' });
+  assert.deepEqual([n(both.world, 'best'), both.world.has(0, 'pos')], [5, false]);
+  // A global replaces an entity of the same name, all of it.
+  const hud = run('entity hud\n  pos 1 1\n  label old\n', { ticks: 1, kept: 'global hud\n  tally coin 7\n  global' });
+  assert.deepEqual([n(hud.world, 'hud'), hud.world.has(0, 'label'), hud.world.has(0, 'pos')], [7, false, false]);
+
+  // --follow plays the same: town, cave, town again, to the same hash, on every run.
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-stay-'));
+  writeFileSync(join(dir, 'town.kiln'), TOWN);
+  writeFileSync(join(dir, 'cave.kiln'), CAVE);
+  const followed = run(TOWN, { file: join(dir, 'town.kiln'), ticks: 4, kept: run(CAVE, { file: join(dir, 'cave.kiln'), kept: run(TOWN, { file: join(dir, 'town.kiln'), ticks: 30 }).kept }).kept });
+  for (let i = 0; i < 2; i++) {
+    const f = await command('test', { file: join(dir, 'town.kiln'), follow: true });
+    assert.match(f.text, new RegExp(`^ok tick=30 hash=${followed.hash} passed=1 failed=0 path=town\\.kiln>cave\\.kiln>town\\.kiln\\n$`, 'm'), f.text);
+  }
+  assert.equal(followed.hash, again.hash);
+
+  // The program a person plays (src/prove.ts, as the page does) hands over the same text and goes back to the same state.
+  const { Game, Player } = await import('../src/prove.ts');
+  const p = Player.open(await Game.open(dir, 'town.kiln'));
+  while (p.segments.length < 2) p.frame();
+  assert.deepEqual(p.segments.map((s) => [s.scene, s.ticks, s.hash, s.keep]), [['town.kiln', 26, town.hash, undefined], ['cave.kiln', 1, cave.hash, town.kept]]);
+  assert.equal(p.world.tick, 26);
+  while (p.world.tick < 30) p.frame();
+  assert.equal(hash(p.world), again.hash);
+
+  const check = async (text: string): Promise<string> => (await command('check', { scene: text })).text;
+  const warned = await check('entity best\n  tally coin\n  save tally,label,nope,tiles on=coins\nentity c\n  pos 0 0\n  box 1 1\n  trigger best coin\n');
+  assert.match(warned, /^W K346 scene 'best' saves 'label', but has no 'label', so nothing of it is saved \(hint: add label to 'best'\)$/m);
+  assert.match(warned, /^W K346 scene 'best' saves 'nope', which is not a component/m);
+  assert.match(warned, /^W K346 scene 'best' saves 'tiles', which cannot be saved/m);
+  assert.match(warned, /^W K346 scene save on 'best' writes on event 'coins', which nothing in the scene emits, so it never saves \(hint: did you mean 'coin'/m);
+  // Read without loading the backend, which is optional.
+  const { lint } = await import('../src/lint.ts');
+  assert.match(lint(parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  stay\n'), 'scene').map((d) => `${d.code} ${d.msg}`).join('\n'), /^K347 'a' has 'stay', but a physics backend's state is not kept/m);
+  assert.doesNotMatch(await check(TOWN), /^W K34[67]/m);
+});
+
 test('ui: a tap or its key presses a button, as recorded input that replays', async () => {
   const { run } = await import('../src/run.ts');
   const scene = `entity go\n  pin center\n  box 4 1\n  label Go\n  button go despawn:#gate+load:next.kiln key=a\nentity once\n  pin top\n  box 1 1\n  button once despawn-self\nentity gate\n  pos 0 0\n  box 1 1\n  tag gate\nentity n\n  tally once\n`;
