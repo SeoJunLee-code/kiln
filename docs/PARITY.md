@@ -26,14 +26,14 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-16, 63 rows: **31 gated in full, 19 gated in part, 7 works,
+Counted on 2026-12-16, 63 rows: **32 gated in full, 18 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
-| Lite | 11 | 7 | 0 | 1 | 0 | 19 |
+| Lite | 12 | 6 | 0 | 1 | 0 | 19 |
 | Standard | 4 | 8 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
