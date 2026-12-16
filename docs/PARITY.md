@@ -26,20 +26,15 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-16, 63 rows: **24 gated in full, 26 gated in part, 7 works,
+Counted on 2026-12-16, 63 rows: **25 gated in full, 25 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
-<<<<<<< HEAD
-| Lite | 6 | 12 | 0 | 1 | 0 | 19 |
-| Standard | 2 | 10 | 1 | 2 | 1 | 16 |
-=======
 | Lite | 7 | 11 | 0 | 1 | 0 | 19 |
-| Standard | 1 | 11 | 1 | 2 | 1 | 16 |
->>>>>>> claude/std-navmesh
+| Standard | 2 | 10 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
