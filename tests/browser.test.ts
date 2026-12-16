@@ -77,17 +77,21 @@ test('browser: WebGPU is the 3D renderer when the browser has it, and draws what
 // that adapter; Chrome 158 there gave none, so this test fell back to WebGL2 (spikes/RESULTS.md;
 // `node spikes/webgpu/probe.ts canvas` shows it without the engine). There is no canvas to check then.
 // Only that is let off: a software adapter, and the page saying the device was lost.
-const presentLost = async (page: { errors(): string[] }, adapter: { fallback?: boolean; architecture?: string; browser?: string } | null, error: unknown): Promise<string | false> => {
+type Adapter = { fallback?: boolean; architecture?: string; browser?: string } | null;
+const presentLost = async (page: { errors(): string[] }, adapter: Adapter, error: unknown): Promise<string | false> => {
   if (!adapter?.fallback) return false;
   for (let i = 0; i < 20 && !page.errors().some((e) => e.includes('webgpu: device lost')); i++) await new Promise((ok) => setTimeout(ok, 50));
   const lost = page.errors().some((e) => e.includes('webgpu: device lost')) || /Instance reference no longer exists/.test(String(error));
   return lost && `presenting a WebGPU canvas lost the device on the software adapter (${adapter.architecture}, ${adapter.browser})`;
 };
 test('browser: the WebGPU canvas shows the frame that checks read', { skip }, async (t) => {
+  // Which adapter, asked in a page that presents nothing: once a canvas has lost the device, its page may get none.
+  const probe = await openPlayer(ex('arena3d.kiln'), { browser, closePage: true });
+  const adapter = await probe.page.eval<Adapter>(`navigator.gpu?.requestAdapter().then((a) => a && {
+    fallback: a.info?.isFallbackAdapter ?? a.isFallbackAdapter, architecture: a.info?.architecture,
+    browser: /(Chrome|Edg)\\/[\\d.]+/.exec(navigator.userAgent)?.[0] }) ?? null`).finally(() => probe.close());
   const player = await openPlayer(ex('arena3d.kiln'), { inputFile: ex('arena3d.input'), browser, onscreen: true, query: 'renderer=webgpu' });
   try {
-    const adapter = await player.page.eval<{ fallback?: boolean; architecture?: string; browser?: string } | null>(`navigator.gpu?.requestAdapter().then((a) => a && {
-      fallback: a.info.isFallbackAdapter, architecture: a.info.architecture, browser: /(Chrome|Edg)\\/[\\d.]+/.exec(navigator.userAgent)?.[0] }) ?? null`);
     let shots: { renderer: string; canvas: string; read: string };
     try {
       shots = await player.page.eval(`(async () => {
@@ -99,7 +103,7 @@ test('browser: the WebGPU canvas shows the frame that checks read', { skip }, as
     } catch (error) {
       const why = await presentLost(player.page, adapter, error);
       if (why) return t.skip(why);
-      throw error;
+      throw new Error(`${error} (adapter ${JSON.stringify(adapter)}; page errors ${JSON.stringify(player.page.errors())})`);
     }
     if (shots.renderer !== 'webgpu') return; // no WebGPU here
     const png = (url: string) => decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
