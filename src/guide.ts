@@ -87,8 +87,10 @@ nearest one), around solid entities that stand still and solid tiles:
 reach: how near counts as there (centre to centre; 0: onto it). plane=xz: a 3D floor.
 cell (1) is the grid of the search: set it to the tile size. 8 directions, corners are
 not cut, the mover's own size counts. It re-plans at every cell, so moved targets and
-opened doors are noticed; movers do not avoid each other. With no way through it goes as
-close as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
+opened doors are noticed. avoid=R (0.4 for a box of 0.8): it keeps a circle of radius R
+clear of other nav movers, giving way half to one that avoids too and all to one that
+does not (ORCA, 1 second ahead, the 10 nearest). With no way through it goes as close
+as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`,
   },
   net: {
     about: 'two or more playing over a network',
