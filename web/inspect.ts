@@ -15,6 +15,9 @@ export interface Inspected {
   /** where an entity is drawn in the 2D view: left, top, width, height */
   rect: (id: number) => number[];
   canvas: HTMLCanvasElement;
+  /** the 3D view, and the things under a point of it, nearest first (web/view3.ts `pick`) */
+  canvas3?: HTMLCanvasElement;
+  pick?: (x: number, y: number) => number[];
   /** the scene file's name and its text as the page read it (what a save is written over) */
   scene: string;
   text: string;
@@ -145,18 +148,22 @@ export function inspect(of: Inspected): () => void {
   let shown = { tick: -1, name: '', lines: [] as string[], changed: new Set<string>() };
   let listed = '';
   pick.onchange = () => { chosen = pick.value; pick.blur(); draw(); };
-  // A click in the 2D view takes the topmost entity there; clicking again goes to the one below.
-  of.canvas.addEventListener('pointerdown', (e) => {
-    const w = of.world();
-    const hit = w.query('box').filter((id) => {
-      if (!w.has(id, 'pos') && !w.has(id, 'pin')) return false;
-      const [x, y, wd, h] = of.rect(id);
-      return e.offsetX >= x && e.offsetX < x + wd && e.offsetY >= y && e.offsetY < y + h;
-    }).map((id) => w.names[id]!).reverse();
+  // A click in the 2D view takes the topmost entity there, in the 3D view the nearest; clicking again goes to the one below or behind.
+  const take = (ids: number[]): void => {
+    const hit = ids.map((id) => of.world().names[id]).filter((n): n is string => n != null);
     if (!hit.length) return;
     chosen = hit[(hit.indexOf(chosen) + 1) % hit.length];
     draw();
+  };
+  of.canvas.addEventListener('pointerdown', (e) => {
+    const w = of.world();
+    take(w.query('box').filter((id) => {
+      if (!w.has(id, 'pos') && !w.has(id, 'pin')) return false;
+      const [x, y, wd, h] = of.rect(id);
+      return e.offsetX >= x && e.offsetX < x + wd && e.offsetY >= y && e.offsetY < y + h;
+    }).reverse());
   });
+  of.canvas3?.addEventListener('pointerdown', (e) => take(of.pick?.(e.offsetX, e.offsetY) ?? []));
 
   const draw = (): void => {
     const w = of.world();

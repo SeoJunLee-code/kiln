@@ -83,7 +83,7 @@ const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b
 const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
 // `import('./x.ts')`: a part the player fetches only when a scene needs it.
 const LAZY = /(import\(')(\.\.?\/[^']+)\.ts'/g;
-// What a component is for, said in world.ts for `guide`: a running game never reads it.
+// What a component is for, said in world.ts (and pose.ts) for `guide`: a running game never reads it.
 const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
 // What only `play` and `check` use, marked in the engine source by /*play*/ ... /*/play*/: the
 // panel of `play` and the changes made from it (web/player.ts), and what src/scene.ts keeps for
@@ -92,12 +92,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, the hook of crossfades (`pose`) in the step and the player. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|pose)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|pose)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -111,11 +111,25 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
- *   nav   path finding: some scene or script has `nav`
+ *   shapes  rigid bodies shaped by a model (src/shapes.ts, with the OBJ reader): some scene has `rigid hull` or `rigid mesh`
+ *   nav   path finding: some scene or script has `nav`, `navcost` or `navlink` (src/nav.ts, and their
+ *         components in world.ts, marked)
  *   parent  what one entity carries (src/kin.ts): some scene or script has `parent`
- *   pose  crossfades between clips (src/pose.ts): some scene's clip has fade= (or a fifth value), or a script names `fade`
+ *   stay  what outlives a scene beyond `keep` (src/stay.ts, and its hooks in the player, marked): some scene or script has
+ *         `global`, `save` or `stay`
+ *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
+ *         has `ik`, or a script names `fade`, `mix` or `ik`
  *   net   network play: some scene's world has players=2 or more
+ *   mix   not a module: what in web/audio.ts and web/player.ts (marked) gives a sample its own volume, pitch, spread,
+ *         bus and place, changes the music on events over a fade, and fades it out on leaving a scene and hands the
+ *         track to the next: some scene's sound names a sample with @ ^ ~ # or !, or has tracks=, buses= or fade=, or a
+ *         script names 'sound' (it may set them)
+ *   pad   gamepads in full (src/pad.ts, and marked in world.ts, sim.ts and the player): analog values, remapping, rumble,
+ *         a pad per player and the page's buttons: some scene or script has `pad`
  *   particles  some scene or script has `particles`
+ *   sparks  not a module: what in web/particles.ts (marked) changes a dot over its life, draws it as an image or as light,
+ *         bounces it off solids, and draws the dots in a 3D view: some scene's particles have to=, grow=, image=, add=
+ *         or hit=, or a script names 'particles' (it may set them), or a game with particles has the part 3d
  *   round  outlines that are not boxes: some scene or script has `round` or `poly`
  *   rules  `timer`, `when` and the action `reset:`: some scene or script names one
  *   car   driving (src/car.ts): some scene or script has `car` or `race`, or a label shows {NAME.comp.field}
@@ -133,10 +147,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
-const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly']];
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['pad', 'pad']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
 
@@ -158,6 +172,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script) try { code = squeeze(stripTypeScriptTypes(text)); } catch { /* `check` says what is wrong */ }
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
+  if (!script && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(code)) found.push('shapes');
   if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
@@ -168,7 +183,9 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
-  if (script ? /\bfade\b/.test(code) : /^\s+clip\b(.*\sfade=|(\s+[^\s=]+){5})/m.test(code)) found.push('pose');
+  if (script ? found.includes('particles') : /^\s+particles\b.*\s(to|grow|image|add|hit)=/m.test(code)) found.push('sparks');
+  if (script ? found.includes('audio') : /^\s+sound\b.*(:[\w./-]+[@^~#!]|\s(tracks|buses|fade)=)/m.test(code)) found.push('mix');
+  if (script ? /\b(fade|mix)\b|['"`]ik['"`]/.test(code) : /^[ \t]+(clip\b(.*[ \t](fade|mix)=|([ \t]+[^\s=]+){5})|ik[ \t])/m.test(code)) found.push('pose');
   return found;
 }
 
@@ -222,6 +239,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // A scene that names a physics backend ships it, and the engine's side of it.
   const backends = new Set(scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8'))).filter((n) => n in BACKEND_FILES));
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
+  // Particles in a 3D view are drawn by what is marked `sparks`.
+  if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
 
   // Engine: what the player imports, found by following imports after types are stripped;
   // of the parts it fetches later, only the ones this game uses. Engine files go out
@@ -236,7 +255,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       seen.add(dep);
       todo.push(dep);
     }
-    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((rel === 'src/world.ts' ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
+    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((/^src\/(world|pose|stay)\.ts$/.test(rel) ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
   }
 
   for (const name of backends) {

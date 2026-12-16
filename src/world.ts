@@ -23,7 +23,7 @@ export interface GameEvent { tick: number; name: string; a: string; b: string }
 export type System = (w: World) => void;
 
 /** What `rigid` and `joint` accept. */
-export const SHAPES = ['box', 'ball', 'capsule', 'cylinder', 'cone'];
+export const SHAPES = ['box', 'ball', 'capsule', 'cylinder', 'cone', 'hull', 'mesh'];
 export const JOINTS = ['fixed', 'ball', 'hinge', 'slider', 'rope', 'spring'];
 
 export const registry = new Map<string, CompDef>();
@@ -51,12 +51,23 @@ defineComponent('body', 'gets gravity; rides what it stands on. step=H: climbs l
   [f('grounded', 'int', 0), f('ride', 'str', ''), f('step', 'fx', 0)]);
 defineComponent('ctrl', 'input-driven. jump=0: 4-way (a body under gravity only walks). jump>0: platformer, up jumps when grounded. plane=xz (3D): up/down walk along z, `a` jumps. player: whose keys',
   [f('speed', 'fx'), f('jump', 'fx', 0), f('plane', 'str', 'xy'), f('player', 'int', 1)]);
+// Only a game with the part `pad` carries it (src/build.ts, MARKED; the page's side is src/pad.ts).
+/*pad*/
+defineComponent('pad', 'a gamepad: map ACTION:SOURCE,... binds actions (left a enter c ...; pause restart mute: buttons of the page) and sx sy lt rt (stick, triggers) to buttons N, axes +N -N, - none; the rest keep the standard layout. dead: dead zone 0..1. rumble: EVENT:STRONG:SECONDS[:WEAK]. sx sy lt rt: the analog values, set by input. player: whose (guide pad)',
+  [f('map', 'str', ''), f('dead', 'fx', 13107), f('rumble', 'str', ''), f('player', 'int', 1), f('sx', 'fx', 0), f('sy', 'fx', 0), f('lt', 'fx', 0), f('rt', 'fx', 0)], 'pad');
+/*/pad*/
 defineComponent('pace', 'walks to and fro on axis (x, y, z), min to max, at speed; needs vel',
   [f('axis', 'str'), f('min', 'fx'), f('max', 'fx'), f('speed', 'fx')]);
-defineComponent('nav', 'walks to `to` (name or #tag) around solids. avoid=R: a circle of radius R that keeps clear of other nav movers. Needs vel and box (guide nav)',
-  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0), f('avoid', 'fx', 0), f('jump', 'fx', 0), f('air', 'fx', 0)], 'nav', ['world', 'standard']);
+// Only a game with the part `nav` carries these (src/build.ts, MARKED).
+/*nav*/
+defineComponent('nav', 'walks to `to` (name or #tag) around solids. Needs vel and box (guide nav)',
+  [f('to', 'str'), f('speed', 'fx'), f('reach', 'fx', 0), f('plane', 'str', 'xy'), f('cell', 'fx', 65536), f('event', 'str', ''), f('on', 'int', 0), f('nx', 'fx', 0), f('ny', 'fx', 0), f('there', 'int', 0), f('wary', 'int', 0), f('avoid', 'fx', 0), f('jump', 'fx', 0), f('air', 'fx', 0), f('mesh', 'int', 0), f('link', 'str', '')], 'nav', ['world', 'standard']);
+defineComponent('navcost', 'cost K for mesh walkers (guide nav)', [f('k', 'fx')], 'nav', ['world', 'standard']);
+defineComponent('navlink', 'mesh walkers go to TO (guide nav)',
+  [f('to', 'str'), f('event', 'str', ''), f('oneway', 'int', 0)], 'nav', ['world', 'standard']);
+/*/nav*/
 defineComponent('tag', 'group label; refer to it as #name', [f('name', 'str')]);
-defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF (name or #tag), load:FILE (event load; the scene ends and FILE opens); join with +',
+defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF, load:FILE (emits load, then FILE opens); join with +',
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
@@ -68,10 +79,10 @@ defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz:
   [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('w', 'fx', 65536), f('sx', 'fx', 0), f('sy', 'fx', 0), f('sz', 'fx', 0)], '3d', ['drawing', 'standard']);
 defineComponent('parent', 'carried by entity `to`: its middle x y z from that one\'s, in its turned axes; turns with it, then by its own rot',
   [f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)], 'view');
-defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder or cone (the last three stand along y). damp, spin: share of speed and of turning lost each second. ccd=1: never passes through a thin wall however fast',
+defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder, cone (the three stand along y), hull (of its sprite mesh), mesh (its triangles; stands still). damp, spin: share of speed, of turning lost a second. ccd=1: never passes a thin wall',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);
-defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints)',
-  [f('kind', 'str'), f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('axis', 'str', 'z'), f('min', 'fx', 0), f('max', 'fx', 0), f('motor', 'fx', 0), f('power', 'fx', 0), f('length', 'fx', 0), f('stiff', 'fx', 0), f('damp', 'fx', 0)], 'joints', ['physics', 'standard']);
+defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints). break: lets go above that load, emits event',
+  [f('kind', 'str'), f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('axis', 'str', 'z'), f('min', 'fx', 0), f('max', 'fx', 0), f('motor', 'fx', 0), f('power', 'fx', 0), f('length', 'fx', 0), f('stiff', 'fx', 0), f('damp', 'fx', 0), f('break', 'fx', 0), f('event', 'str', 'snap')], 'joints', ['physics', 'standard']);
 defineComponent('impulse', 'on a rigid: one shove (mass x speed), then removed. ox oy oz: where it lands, from the centre; off the centre it also turns the body', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('force', 'on a rigid: a push every tick; ox oy oz as for impulse', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('drive', 'on a rigid: the keys push it (a ball that is rolled, not placed). power: the force. plane=xz: up/down along z; xy: along y. top: no push beyond this speed (0: none). Pair with rigid damp= so it slows by itself',
@@ -81,18 +92,18 @@ defineComponent('car', 'driven: up speeds up, down brakes then reverses, left/ri
     f('dir', 'fx', 0), f('speed', 'fx', 0), f('lap', 'int', 1), f('gate', 'int', 1), f('mark', 'int', 0), f('fin', 'int', 0), f('place', 'int', 1), f('times', 'str', ''), f('aim', 'int', 0), f('down', 'int', 0), f('stuck', 'int', 0)], 'cars');
 defineComponent('race', 'laps through the #gates in name order (the first is the line), after a countdown of count seconds: no car moves before Go. Engine-set: t call time place total times over; end=EVENT when the player finishes',
   [f('laps', 'int', 3), f('gates', 'str', 'gate'), f('count', 'int', 3), f('end', 'str', 'finish'), f('t', 'int', 0), f('call', 'str', ''), f('time', 'fx', 0), f('place', 'int', 0), f('total', 'fx', 0), f('times', 'str', ''), f('over', 'int', 0)], 'cars');
-defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys go by it (up: away). drag=1: a drag or right stick turns it. wall=1: comes closer rather than behind a solid',
+defineComponent('eye', '3D camera at this entity plus the offset, looking at it. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys follow (up: away). drag=1: a drag or right stick turns it. wall=1: stays before solids',
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
-defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view (sky lamps: more)',
+defineComponent('light', '3D: point light at the middle of the entity, reaching range',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
-defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG. WebGPU: bloom glow, ao shade, taa upscale, cascades 2-4 sun maps, lamps N clustered, cull=1 on GPU, lod=N px far LOD, vram=1 packed images',
-  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)], '3d');
+defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG (backdrop=0 hides). WebGPU: bloom, ao, taa upscale, cascades 2-4, lamps N, cull=1 GPU, lod=N px LOD, vram=1 packed',
+  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('backdrop', 'int', 1), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)], '3d');
 defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses. fade=S: blends a change over S s',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',
   [f('idle', 'str', 'idle'), f('run', 'str', 'run'), f('jump', 'str', 'jump')], '3d');
-defineComponent('particles', '2D: small squares from the middle of the box, rate a second and/or count at once on EVENT. angle: degrees, 0 right, 90 down',
-  [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white')], 'view');
+defineComponent('particles', 'dots from the box middle: rate a second, count on EVENT. angle 0 right, 90 down. to, grow: colour, size x at the end. image: FILE or sprite. add=1: light. hit: share kept off solids',
+  [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white'), f('to', 'str', ''), f('grow', 'fx', 65536), f('image', 'str', ''), f('add', 'int', 0), f('hit', 'fx', 0)], 'view');
 defineComponent('anim', '2D: the sprite image is FRAMES pictures side by side (cols to a row), shown in turn. idle=N: the first N while still, the rest while moving. face: 1 right, -1 left (drawn mirrored); the engine sets it from vel x. clips play from: guide view',
   [f('frames', 'int'), f('fps', 'int', 8), f('idle', 'int', 0), f('face', 'int', 1), f('cols', 'int', 0), f('clips', 'str', ''), f('play', 'str', ''), f('from', 'int', 0)], 'view');
 defineComponent('label','text drawn above the entity in 2D; _ is a space. In 3D only with pin', [f('text', 'str'), f('color', 'str', 'white')], 'view');
@@ -104,8 +115,8 @@ defineComponent('when', 'does action each time event is emitted, by anything: a 
   [f('event', 'str'), f('action', 'str')], 'rules');
 defineComponent('keep', 'what: component names joined by commas. When a load: opens this scene, this entity takes them from the entity of the same name in the scene that was left, if that one keeps them too',
   [f('what', 'str')], 'levels');
-defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is emitted. music loops. vol, mvol: 0..1. Browser only, never state the game reads',
-  [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768)], 'audio');
+defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is emitted; after FILE: @VOL ^PITCH ~SPREAD #BUS, ! from where the entity is. music loops. vol, mvol: 0..1. tracks: EVENT:FILE (or -) changes the music; fade: seconds. buses: NAME:VOL. Browser only, never state the game reads',
+  [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768), f('tracks', 'str', ''), f('fade', 'fx', 0), f('buses', 'str', '')], 'audio');
 defineComponent('button', 'a click or tap on its box, or pressing `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: an action (a b enter ...) or a key (c, escape, 1, ...). Its label is drawn inside the box. In 3D it needs pin',
   [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')], 'ui');
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',

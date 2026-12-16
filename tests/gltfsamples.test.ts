@@ -4,13 +4,13 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
-import { GPU_SWITCHES, look } from '../src/look.ts';
+import { GPU_SWITCHES, look, modelScene } from '../src/look.ts';
 import { summarize } from '../src/png.ts';
 import { serve } from '../src/serve.ts';
 import { loadGltf, poseModel, splitGlb } from '../web/gltf.ts';
@@ -22,7 +22,7 @@ const load = (name: string): Promise<Model> => loadGltf(bytes(name), async (uri)
 /** The file's own JSON, to count from it what the reader should give. */
 const json = (name: string): any => (/\.glb$/.test(name) ? splitGlb(bytes(name)).json : JSON.parse(new TextDecoder().decode(bytes(name))));
 
-const MORPH = ['morph targets are ignored', 'morph target animation is ignored'];
+const MORPH: string[] = [];
 // triangles, textures, animation names, warnings.
 const SAMPLES: Record<string, [number, number, string[], string[]]> = {
   'Triangle.gltf': [1, 0, [], []],
@@ -135,6 +135,28 @@ test('gltf samples: a skin bends as its animation says, and its rest pose is wha
   assert.deepEqual(foot(bent), foot(rest));
 });
 
+test('gltf samples: morph targets move vertices by the file\'s weights at rest and by a clip\'s keys', async () => {
+  // SimpleMorph: one triangle whose top corner (0.5, 0.5) has two targets, (-1, 1) and (1, 1).
+  // The mesh's weights (0.5, 0.5) put it at (0.5, 1.5); the clip keys (0, 0), (0, 1), (1, 1) at 0, 1, 2 s.
+  const m = await load('SimpleMorph.gltf');
+  assert.deepEqual(m.size, [1, 1.5, 0]);
+  // The top corner in model units (y up again): the box is fitted at rest, from (0, 0).
+  const top = (d: Float32Array): number[] => [d[8] * 1, (1 - d[9]) * 1.5].map((x) => +x.toFixed(4));
+  assert.deepEqual(top(m.parts[0].data), [0.5, 1.5]);
+  const out = [new Float32Array(m.parts[0].data.length)];
+  const at = (t: number): number[] => (poseModel(m, '0', t, false, out), top(out[0]));
+  assert.deepEqual([at(0), at(1), at(2), at(0.5)], [[0.5, 0.5], [1.5, 1.5], [0.5, 2.5], [1, 1]]);
+  // A cube whose clip only moves its weights: its node keeps its place and the shape changes.
+  const cube = await load('AnimatedMorphCube.glb');
+  const shape = (t: number): number[] => {
+    const o = cube.parts.map((p) => new Float32Array(p.data.length));
+    poseModel(cube, 'Square', t, false, o);
+    return [...o[0]].map((x) => +x.toFixed(3));
+  };
+  assert.deepEqual(shape(0), [...cube.parts[0].data].map((x) => +x.toFixed(3)));
+  assert.notDeepEqual(shape(1), shape(0));
+});
+
 test('gltf samples: check, play and build take every one, with a file name that is not ASCII', async () => {
   const game = mkdtempSync(join(tmpdir(), 'kiln-khronos-'));
   const names = Object.keys(SAMPLES);
@@ -164,6 +186,15 @@ test('gltf samples: every one has its reference picture, and only those', () => 
   assert.deepEqual(refs.sort(), Object.keys(SAMPLES).map((n) => `${n.replace(/\.\w+$/, '')}@${moving.includes(n) ? 15 : 0}.webgpu.png`).sort());
   // A sample is drawn where it is, not as a blank frame: each picture is a PNG of some size.
   for (const r of refs) assert.ok(readFileSync(fileURLToPath(new URL(`./images/gltf/${r}`, import.meta.url))).length > 2000, r);
+});
+
+test('look MODEL: a model alone is lit by a light room all around, so a metal shows what it reflects', async () => {
+  // SimpleMaterial is half metal: with only the sun it read as dull khaki (tests/gltf-samples/README.md).
+  const m = await modelScene(join(dir, 'SimpleMaterial.gltf'));
+  try {
+    assert.match(readFileSync(m.scene, 'utf8'), /\n {2}sky env=viewer\.env\.png backdrop=0\n/);
+    assert.deepEqual(readFileSync(join(dirname(m.scene), 'viewer.env.png')), readFileSync(fileURLToPath(new URL('../examples/viewer.env.png', import.meta.url))));
+  } finally { m.drop(); }
 });
 
 test('look MODEL: a model alone is drawn, with the files it names and its animation, and what it loses is said', { skip: findChrome() ? false : 'no Chrome or Edge on this machine' }, async () => {

@@ -75,23 +75,23 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   physics: {
     about: 'bodies that fall, tumble, collide',
     text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
-Shape: rigid box|ball|capsule|cylinder|cone (box gives the size; the last three stand along
-y with radius w/2), or its poly. solid entities and tiles are fixed colliders. Movers (pos+vel+box, such as the ctrl
-character) stop at a body, shove it by their weight, and can stand and ride on it.
-A body that hits a mover moves it a little, more the heavier the body (a mover weighs its
-box's volume); one that a force keeps pushing takes the mover along, never through a solid.
-pos, vel, quat of a rigid show the backend's, rounded. A script moves a body
-by writing them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz
-its spin. What it does not write stays exact. Or add a push:
-w.add(id, 'impulse', { x, y, z }), through the centre of mass; with ox oy oz it lands that
-far from the centre and turns the body too. 3D only.
+Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
+the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
+bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
+(pos+vel+box, such as the ctrl character) stop at a body, shove it by their weight, and can
+stand and ride on it. A body that hits a mover moves it by their weights (a mover weighs its
+box's volume), never through a solid.
+pos, vel, quat of a rigid show the backend's, rounded. A script moves a body by writing
+them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz its spin.
+What it does not write stays exact. Or add a push: w.add(id, 'impulse', { x, y, z });
+with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
-rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (a ball
-that comes to rest by itself); 0, the default, never slows in the air. ccd=1 for bullets.
+rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
+ccd=1 for bullets.
 A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
 roll on it as drawn; movers only with poly turned (check warns).
 A physics scene saved as text mid-run does not continue exactly: rerun it.
-Joints (hinge, slider, rope, spring, weld): guide joints.`,
+Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
   },
   joints: {
     about: 'hinges, sliders, ropes and springs between bodies',
@@ -104,10 +104,16 @@ or to world. x y z is where it holds, from this centre, as placed at the start.
   joint rope world 0 3                 joint spring world 0 3 stiff=40 damp=2
 rope, spring: from this centre to the other's (or, with world, this one's) moved by x y z;
 length=0 is the distance at the start. Joined bodies do not collide with each other.
-Scripts may change motor, power, min, max, or drop the component.`,
+Scripts may change motor, power, min, max, break, or drop the component.
+  joint ball world 0 -0.5 0 break=60 event=snapped    lets go when it holds more than 60
+The load is what holds the body up: its mass times (change of speed - gravity) less contact
+pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density 1 under
+gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
+Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
+is emitted once, for when/tally.`,
   },
   nav: {
-    about: 'enemies and others that find their way',
+    about: 'enemies, others finding a way',
     text: `nav TO speed [reach] walks an entity with pos, box and vel to TO (a name or #tag, the
 nearest one), around solid entities that stand still and solid tiles:
   entity wolf
@@ -124,7 +130,13 @@ does not (ORCA, 1 second ahead, the 10 nearest). With no way through it goes as 
 as it can. Scripts retarget with w.get(id,'nav').to.
 Side view (a body, gravity down y): it walks, falls off edges and, with jump=J (the
 speed it leaves the ground at, as ctrl jump), jumps onto ledges and over gaps; it plans
-over the cells it can stand in with arcs flown as the engine moves it.`,
+over the cells it can stand in with arcs flown as the engine moves it.
+mesh=1: a navigation mesh. Ways are cut straight (any angle, not 8 directions), and on a
+3D floor under gravity (plane=xz, a body) it walks floors at any height: up stairs and
+poly slopes as high as its body step, over bridges and under them. With pos and box:
+navcost K: mesh walkers count its cells K times (3 kept off, 0.5 kept to, 0 never).
+navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (teleports,
+lifts, ladders): its way may go through it.`,
   },
   net: {
     about: 'two or more playing over a network',
@@ -163,25 +175,24 @@ tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body
 Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
 anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
 Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
-idle run jump fall (up down) follow the state; anim:NAME in an action shows another. A*3 holds
-A three steps; >ACTION is done as a frame shows; ! plays once, holds, does ACTION.
-Particles (2D) are only drawn: no dot in the game state, the same on every replay.
-  particles rate=20 angle=90 spread=20 color=skyblue    a steady drip
-  particles on=coin count=16 gravity=6 color=gold       a burst
-on=EVENT bursts when the event names this entity (trigger or toucher), or names nobody.`,
+idle run jump fall (up down) follow the state; anim:NAME in an action shows another.
+A*3: A held three steps; >ACTION: done as a frame shows; !: once, held, then ACTION.
+Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=navy grow=0
+(a drip), particles on=coin count=16 gravity=6 hit=0.5 image=spark.png add=1 (a burst that
+bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
   },
   '3d': {
     about: 'lamps, sky, animated characters',
-    text: `An entity with eye draws the scene in 3D: the camera keeps that offset, looking at it.
-It changes no collision, trigger or solve; see it with look.
-sprite mesh=NAME.obj (or .gltf, .glb) draws the box as that model, fitted to it.
-rot 20 axis=x|y|z turns what is drawn; quat is a rigid body's turn (guide physics);
-poly turned: solids, triggers and movers meet it turned (guide shapes).
+    text: `An entity with eye draws in 3D: the camera keeps that offset, looking at it.
+It changes no collision or solve; see it with look.
+sprite mesh=NAME.obj (.gltf, .glb) draws the box as that model, fitted to it.
+rot 20 axis=x|y|z turns what is drawn; quat a rigid body's (guide physics);
+poly turned: solids, triggers, movers meet it turned (guide shapes).
 Dusk lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   colour behind all, daylight
 and a light on what glows: light color=orange range=6 (the 32 nearest; sky
 lamps=300: 300). Lamps are WebGPU's (standard); WebGL: sky, day.
-A third-person character, a glTF with clips idle, run, jump:
+A character, a glTF with clips idle, run, jump:
 entity hero
   pos 0 -1.6 0
   box 0.8 1.6 0.8
@@ -194,12 +205,13 @@ entity hero
   sprite mesh=hero.glb
   clip idle fade=0.2
 face turns rot to vel (8 ways; 0: +z, 90: +x) and sets the clip:
-idle standing, run moving, jump off the ground (face idle=stand run=walk: other names),
+idle standing, run moving, jump off the ground (face idle=stand: other names),
 fading over 0.2 s. A clip plays from the tick it was set (replays match).
-check warns of a clip the model lacks (K315), face or sky doing nothing (K341).`,
+clip run mix=walk w=0.3: 30% of walk over run.
+check warns of a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
   },
   levels: {
-    about: 'a score or lives, kept across scenes',
+    about: 'kept across scenes',
     text: `A value that lasts is a component, and tally is the ready-made one:
 entity score
   pos 7 0.9
@@ -210,7 +222,11 @@ Put the same entity, with the same keep line, in the scene that load: opens. The
 starts with the n it had when the first scene ended (the tick of the load event), not
 with what its own file says. keep takes any components, a script's own too: keep tally,bag.
 A scene run by itself starts from its file. test --follow carries values as the player
-does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2`,
+does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2
+global: the entity goes on into every later scene, whole (a hud, music).
+save tally on=EVENT: written to disk at EVENT (default load); every scene with this
+entity starts from it, also on a new start of the game.
+stay on one entity: a load: of this scene later goes back to it as it was left.`,
   },
   rules: {
     about: 'lives, a countdown, starting again: rules without a script',
@@ -275,9 +291,44 @@ EVENT:FILE plays the file each time that event is emitted (a trigger's event, a 
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
+After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
+every replay), #ui a bus (buses=ui:0.5,voice:1), ! heard from where the event's entity is:
+panned across the view and quieter out of it (silent a view's width away).
+  sound jump:jump.wav,jump2:jump.wav^1.5,hit:hit.wav~0.1!,click:tick.wav#ui buses=ui:0.4
+tracks=boss:boss.ogg,over:- changes the music on an event (- stops it), over fade=SECONDS,
+which also fades the scene's music in. With any of these (or fade=0), the music fades out as
+a scene is left and the next scene's music goes on where it was if it is the same file; a
+game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
 there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
+  },
+  pad: {
+    about: 'gamepads',
+    text: `Without a pad line a pad works as the arrows and keys: the d-pad or left stick past half way,
+A is a, B is b, Start is enter. With one, the pad is the game's to set:
+entity hero
+  pos 1 1
+  box 1 1
+  vel
+  ctrl 4
+  pad map=a:2,pause:9,restart:8 dead=0.25 rumble=hit:0.8:0.3,coin:0.2:0.05
+map: ACTION:SOURCE pairs. An action is left right up down a b enter, a key (c, escape, 1, ...) or
+mouse; pause, restart and mute press the page's buttons (never input). A source is button N
+(standard layout: 0 A, 1 B, 2 X, 3 Y, 8 Back, 9 Start, 12-15 d-pad), +N or -N axis N past half
+way, - nothing. What the map names keeps only what it gives; a button or axis way it uses is
+taken from the standard action that had it (pause:9 takes Start from enter).
+sx sy: the stick (axis N, -N turned round; sx:2,sy:3 is the right stick); lt rt: the triggers
+(button N's value). dead: the stick's dead zone, round, and each trigger's (default 0.2).
+The stick walks a ctrl of the same player at that share of its speed (along z with plane=xz;
+under a jump it walks, and up past half way still jumps). Scripts read w.get(id, 'pad').sx sy
+lt rt (fx, -1..1) and may set map, dead and rumble while the game runs.
+rumble: EVENT:STRONG:SECONDS[:WEAK], strengths 0..1, played on the pad when the event is emitted.
+player=2: the second pad, its actions 2:left ...; its stick walks ctrl player=2.
+Input file: the page writes the stick and triggers, after the dead zone and to hundredths, when
+they change:  12 pad 0.5 -0.25 0 1   (2:pad for player 2); headless runs replay them exactly.
+check warns of a map, dead, rumble or player it cannot read (K350) and a rumble on an event
+nothing emits (K351).`,
   },
   script: {
     about: 'the API of a use script',

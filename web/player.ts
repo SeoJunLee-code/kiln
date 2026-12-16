@@ -1,6 +1,6 @@
 // Browser player. It runs the same simulation modules as the headless CLI and only
 // adds drawing and keyboard input. Floats appear here for drawing, never in the simulation.
-import type { Sounds } from './audio.ts';
+import type { Place, Sounds } from './audio.ts';
 import type { View3 } from './view3.ts';
 import { useScript } from '../src/api.ts';
 import { evalTick, parseExpects } from '../src/expect.ts';
@@ -86,9 +86,9 @@ let audio: AudioContext | null = null;
 let sounds: Sounds | null | undefined, tuned = false;
 
 /** A short tone per event; the pitch comes from the event name, so each kind sounds the same every time. */
-const beep = (name: string): void => {
+const beep = (name: string/*mix*/, tick = 0, where?: () => Place | null/*/mix*/): void => {
   beeps++;
-  if (muted || !audio || tuned) return void sounds?.play(name);
+  if (muted || !audio || tuned) return void sounds?.play(name/*mix*/, tick, where/*/mix*/);
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
@@ -106,8 +106,13 @@ try {
   const cfg = await (await fetch('config.json')).json();
   // ?scene=NAME opens another scene from the same folder (live input only).
   const asked = new URLSearchParams(location.search), other = asked.get('scene');
+  // Saves, globals and scenes left with `stay` (src/stay.ts): only a game with the part `stay` carries this.
+  // The first scene starts from what was saved on disk; later ones from what is handed over, which has it too.
+  /*stay*/const stay = await import('../src/stay.ts'), disk = `kiln ${GAME}`;
+  let saved = '', store = stay.stored();
+  try { saved = localStorage.getItem(disk) ?? ''; } catch { /* storage refused: nothing was saved */ }/*/stay*/
   // What the scene before this one handed over (see `keep`); a restart starts from it again.
-  const handed = asked.get('keep');
+  const handed = asked.get('keep')/*stay*/ ?? (saved || null)/*/stay*/;
   if (other) Object.assign(cfg, { scene: other, input: false });
   const sceneRes = await fetch(new URL(cfg.scene, GAME));
   if (!sceneRes.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
@@ -144,11 +149,20 @@ try {
   if (cfg.round !== false) await import('../src/round.ts');
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
+  // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
+  /*pad*/
+  const gp = (await import('../src/pad.ts')).makePad({
+    world: () => world, press: (k, d) => press(k, d), put: (l) => put(l), wake: () => wake(),
+    turn: (k) => (canvas3.hidden ? k : view3!.key(k)), stick: (x, y, ms) => void (view3 && !canvas3.hidden && view3.stick(x, y, ms)),
+  });
+  /*/pad*/
 
   const reset = (): void => {
     if (world) freeLink(world);
-    const s = parseScene(sceneText, cfg.scene);
+    const s = parseScene(/*stay*/stay.back(/*/stay*/sceneText/*stay*/, cfg.scene, handed ?? '')/*/stay*/, cfg.scene);
     world = s.world;
+    /*stay*/stay.arrive(world, handed ?? '');
+    store = stay.stored(handed ?? '');/*/stay*/
     if (handed) take(world, handed);
     world.pre = mods.pre;
     world.post = mods.post;
@@ -159,6 +173,7 @@ try {
     held.clear();
     tuned = world.query('sound').length > 0;
     padWas = {};
+    /*pad*/gp.clear();/*/pad*/
     heard = 0;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const id of world.query('pos', 'box')) {
@@ -188,15 +203,23 @@ try {
     // A network game is the same on both sides: nobody changes it from one.
     /*play*/if (!net) changes?.(world);/*/play*/
     dots?.update(world);
+    /*stay*/if (stay.write(world, heard, store)) try { localStorage.setItem(disk, stay.saves(store)); } catch { /* storage refused */ }/*/stay*/
     for (; heard < world.events.length; heard++) {
       const ev = world.events[heard];
-      beep(ev.name);
+      // A sample heard from where its entity is (`mix`, web/audio.ts) asks where the event's entity is.
+      beep(ev.name/*mix*/, ev.tick, () => sounds?.place(world, ev.a, bounds) ?? sounds?.place(world, ev.b, bounds) ?? null/*/mix*/);
+      /*pad*/gp.rumble(ev.name);/*/pad*/
       // A trigger with load:FILE asks for the next scene; give the player a moment to see why.
       if (ev.name === 'load' && !leaving) {
         leaving = true;
         // Taken now, at the tick the scene ends, as the headless run does; the game goes on a moment longer.
-        const k = kept(world);
-        setTimeout(() => { location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`; }, 600);
+        const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
+        // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
+        /*mix*/sounds?.leave(0.5);/*/mix*/
+        setTimeout(() => {
+          /*mix*/const m = sounds?.music();/*/mix*/
+          location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
+        }, 600);
       }
     }
   };
@@ -206,23 +229,28 @@ try {
     if (audio) return;
     audio = new AudioContext();
     const id = world.query('sound')[0];
-    if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!); return sounds?.ready; }));
+    /*mix*/const from = asked.get('music') ? { file: asked.get('music')!, at: Number(asked.get('at')) || 0 } : null;/*/mix*/
+    if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!/*mix*/, from/*/mix*/); return sounds?.ready; }));
   };
 
   // Over the 3D view an arrow goes by it (up: away from the camera), and is let go as what it
   // was pressed as, though the view swung meanwhile. The log holds what the world was given.
   const turned = new Map<string, string>();
+  // New input after a rewind: what the log held from this tick on is dropped.
+  const cut = (): void => {
+    if (ahead > world.tick) {
+      log = log.filter((l) => parseInt(l) < world.tick);
+      for (const t of script.keys()) if (t >= world.tick) script.delete(t);
+    }
+    ahead = world.tick;
+  };
   const press = (key: string, down: boolean): void => {
     // A tap on a button (tap:NAME) is not held: every one counts.
     const tap = key[3] === ':', action = turned.get(key) ?? (down && !canvas3.hidden ? view3!.key(key) : key);
     if (!down) turned.delete(key);
     if (replay !== null || (!tap && held.has(action) === down)) return;
     if (down) turned.set(key, action);
-    if (ahead > world.tick) {
-      log = log.filter((l) => parseInt(l) < world.tick);
-      for (const t of script.keys()) if (t >= world.tick) script.delete(t);
-    }
-    ahead = world.tick;
+    cut();
     // Let go in the same tick it went down (a click, a quick tap): it is held for that tick and
     // let go at the next, so the game sees it.
     const at = !tap && !down && script.get(world.tick)?.some(([a, d]) => a === action && d) ? world.tick + 1 : world.tick;
@@ -279,7 +307,19 @@ try {
   // Gamepads in the standard layout: the d-pad or the left stick past half way, button 0 is a
   // and button 1 is b. Asked once a frame; only a change is passed on, as a key would be.
   // The right stick turns a 3D view for the `ms` the frame took, as a pointer drag does.
+  /*pad*/
+  // A pad's analog line (src/pad.ts says when): one a tick for each player, as the pointer's.
+  const put = (line: string): void => {
+    if (replay !== null) return;
+    cut();
+    const t = world.tick, [e] = parseInput(`${t} ${line}`).get(t)!, me = e[0].split(',')[0] + ',', head = `${t} ${line.split(' ')[0]} `;
+    log = log.filter((l) => !l.startsWith(head));
+    log.push(`${t} ${line}`);
+    script.set(t, [...(script.get(t) ?? []).filter((s) => !s[0].startsWith(me)), e]);
+  };
+  /*/pad*/
   const pads = (ms = 0): void => {
+    /*pad*/if (world.query('pad').length) return gp.frame(ms);/*/pad*/
     const now: Record<string, boolean> = {};
     for (const p of navigator.getGamepads?.() ?? []) {
       if (!p) continue;
@@ -312,7 +352,7 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    if (use3) view3!.draw(world, eyeId, along, keep);
+    if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. After several ticks in one frame the way is taken in even steps.
@@ -422,7 +462,7 @@ try {
       }
       if (turn || an) g.restore();
     }
-    dots?.draw(g, world, scale, ox, oy);
+    dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
       // Above the box; inside it on a button; and a pinned label with no box sits at its place on the screen.
@@ -585,11 +625,7 @@ try {
     const x = Math.round(((e.offsetX - ox) / scale) * ONE), y = Math.round(((e.offsetY - oy) / scale) * ONE);
     const now = script.get(world.tick)?.find((s) => s[0][0] === '@');
     if (now ? now[0] === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
-    if (ahead > world.tick) {
-      log = log.filter((l) => parseInt(l) < world.tick);
-      for (const t of script.keys()) if (t >= world.tick) script.delete(t);
-    }
-    ahead = world.tick;
+    cut();
     const t = world.tick, at = `${t} pointer `;
     log = log.filter((l) => !l.startsWith(at));
     log.push(`${at}${(x / ONE).toFixed(5)} ${(y / ONE).toFixed(5)}`);
@@ -654,7 +690,7 @@ try {
   };
   requestAnimationFrame(frame);
 
-  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
+  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
 
   // For inspection and automated checks from the console.
   Object.assign(window, {
@@ -670,6 +706,7 @@ try {
       beeps: () => beeps,
       /** Sound files started so far, once they have all arrived. */
       sounds: async () => { await Promise.all(loading); return sounds?.played ?? []; },
+      /*mix*/starts: async () => { await Promise.all(loading); return sounds?.starts ?? []; },/*/mix*/
       /** The game view as a PNG data URL, once every asset the frame asks for has arrived. */
       shot: async () => {
         draw();

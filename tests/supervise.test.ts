@@ -2,9 +2,9 @@
 // looking into an entity. Without a browser on the machine these are skipped.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { findChrome, launch } from '../src/chrome.ts'
@@ -89,6 +89,29 @@ test('browser: an entity is looked into, chosen by name or by clicking it', { sk
   } finally { await player.close() }
 })
 
+test('browser: in the 3D view an entity is chosen by clicking it, the nearest first, then the one behind', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-pick3-'))
+  writeFileSync(join(dir, 'pick.kiln'), 'world hz=60\nentity hero\n  pos 0 -1 0\n  box 1 1 1\n  eye 0 -4 6\nentity floor\n  pos -6 0 -6\n  box 12 1 12\nentity post\n  pos 4 -3 -4\n  box 1 3 1\n')
+  const player = await openPlayer(join(dir, 'pick.kiln'), { browser })
+  try {
+    const out = await player.page.eval<string[]>(`new Promise((done) => {
+      const pick = document.getElementById('entity'), view = document.getElementById('view3d')
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const at = (fx, fy) => { const b = view.getBoundingClientRect(); view.dispatchEvent(new PointerEvent('pointerdown', { clientX: b.left + b.width * fx, clientY: b.top + b.height * fy, bubbles: true })); return pick.value }
+      ;(async () => {
+        // The 3D view picks from the last frame it drew: wait for one (a slow renderer may take a while to start).
+        for (let i = 0; i < 300 && !pick.value; i++) { await frame(); at(0.5, 0.5) }
+        if (!pick.value) return done(['no 3D frame', view.hidden ? 'hidden' : 'shown'])
+        // The eye looks at the middle of its own entity: the middle of the view is the hero, then the floor behind it.
+        done([pick.value, at(0.5, 0.5), at(0.5, 0.5), at(0.5, 0.02)])
+      })()
+    })`)
+    // The top edge of the view is sky: nothing is there, and what was chosen stays.
+    assert.deepEqual(out, ['hero', 'floor', 'hero', 'hero'])
+    assert.deepEqual(player.page.errors(), [])
+  } finally { await player.close() }
+})
+
 // A small change an agent might make: the hero starts further right and a coin is gone.
 const changed = (): { dir: string; before: string; after: string } => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-before-'))
@@ -130,6 +153,71 @@ test('play --before: the game at a git revision is served beside the game as it 
     assert.equal((await get('/before/'))[0], 200)
     assert.equal((await get('/before/engine/web/player.ts'))[0], 200)
     assert.equal((await get('/before/game/..%2f..%2fsecret.kiln'))[0], 403)
+  } finally { server.close() }
+})
+
+// An engine in a repository of its own with a game inside it: the engine's tracked src/ and web/
+// copied, committed with a mark in the player, and the mark changed since. `--before HEAD` is
+// then a change to the engine as well as to the game.
+const engineRepo = (): { root: string; scene: string } => {
+  const root = mkdtempSync(join(tmpdir(), 'kiln-engine-'))
+  const own = fileURLToPath(new URL('..', import.meta.url))
+  for (const rel of execFileSync('git', ['-C', own, 'ls-files', '-z', 'src', 'web'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true })
+    cpSync(join(own, rel), join(root, rel))
+  }
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { stdio: 'pipe' })
+  const player = join(root, 'web/player.ts'), text = readFileSync(player, 'utf8')
+  writeFileSync(player, `${text}\n;(window as any).engineMark = 'was'\n`)
+  const g = changed()
+  mkdirSync(join(root, 'game'))
+  writeFileSync(join(root, 'game/new.kiln'), readFileSync(g.before, 'utf8'))
+  git('init', '-q')
+  git('add', '.')
+  git('commit', '-qm', 'engine as it was')
+  writeFileSync(player, `${text}\n;(window as any).engineMark = 'is'\n`)
+  writeFileSync(join(root, 'game/new.kiln'), readFileSync(g.after, 'utf8'))
+  return { root, scene: join(root, 'game/new.kiln') }
+}
+
+test('play --before GITREV: inside the engine repository, its src/ and web/ are served as they were', async () => {
+  const e = engineRepo()
+  const server = await serve(e.scene, undefined, 0, 'HEAD', { engine: e.root })
+  try {
+    const get = async (path: string) => { const r = await fetch(`http://127.0.0.1:${server.port}${path}`); return [r.status, await r.text()] as const }
+    assert.match((await get('/before/engine/web/player.ts'))[1], /engineMark = 'was'/)
+    assert.match((await get('/engine/web/player.ts'))[1], /engineMark = 'is'/)
+    assert.equal((await get('/before/'))[1], readFileSync(join(e.root, 'web/index.html'), 'utf8'))
+    // Outside src/ and web/, and files git does not hold, are the engine as it is.
+    assert.equal((await get('/before/engine/web/..%2f..%2fsecret'))[0], 403)
+  } finally { server.close() }
+  // A game in a repository of its own says nothing of the engine's revisions: both sides run the engine as it is.
+  const g = changed()
+  const git = (...args: string[]) => execFileSync('git', ['-C', g.dir, '-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe' })
+  git('init', '-q'); git('add', 'new.kiln'); git('commit', '-qm', 'first')
+  const apart = await serve(g.after, undefined, 0, 'HEAD', { engine: e.root })
+  try {
+    assert.match(await (await fetch(`http://127.0.0.1:${apart.port}/before/engine/web/player.ts`)).text(), /engineMark = 'is'/)
+  } finally { apart.close() }
+})
+
+test('browser: --before GITREV runs the engine as it was beside the engine as it is', { skip }, async () => {
+  const e = engineRepo()
+  const server = await serve(e.scene, undefined, 0, 'HEAD', { engine: e.root })
+  try {
+    const page = await browser.open(`http://127.0.0.1:${server.port}/compare`, { width: 1100, height: 700 })
+    const out = await page.eval<{ marks: string[]; at0: string; errors: string }>(`new Promise((done) => {
+      const poll = () => {
+        if (!window.compare) return setTimeout(poll, 30)
+        const sides = [...document.querySelectorAll('iframe')]
+        done({ marks: sides.map((f) => f.contentWindow.engineMark), at0: document.getElementById('diff').textContent, errors: sides.map((f) => f.contentDocument.getElementById('error').textContent).join('') })
+      }
+      poll()
+    })`)
+    assert.deepEqual(out.marks, ['was', 'is'])
+    assert.match(out.at0, /\+ pos 4 1[\s\S]*- coin/)
+    assert.equal(out.errors, '')
+    assert.deepEqual(page.errors(), [])
   } finally { server.close() }
 })
 

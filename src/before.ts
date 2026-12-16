@@ -45,7 +45,7 @@ export interface Side { file: string; text: string; input?: string; inputFile?: 
 export async function parting(one: Side, two: Side, ticks?: number): Promise<{ at: number; n: number; last: string; ends?: 1 | 2; a?: World; b?: World }> {
   const go = async (s: Side, to: number | undefined, each?: (hash: string) => void) => {
     const mods = await loadMods(s.text, s.file);
-    await loadBackend(physicsOf(s.text), s.file);
+    await loadBackend(physicsOf(s.text), s.file, s.text);
     return run(s.text, { input: s.input, inputFile: s.inputFile, file: s.file, ticks: to, mods, onTick: each });
   };
   const was: string[] = [], is: string[] = [];

@@ -61,25 +61,25 @@
       "title": "Lane 6: Standard proof (glTF refs, 3P demo, editor)",
       "kind": "feature",
       "lane": "6",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnPXXvj4vENjzS9pPV5"
     },
     {
       "title": "Kiln hub 2 (Fable)",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQjcyoqRRaB1M1gXZN"
     },
     {
       "title": "Lane 5a-2: Standard 3D (WebGL2 turns, clip blend, IK, morph)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR7CG6q28VeVxuBCsC"
     },
     {
       "title": "CI: Windows WebGPU canvas test on the new runner image",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSvW8gyuxtQUZRgN5f"
     },
     {
@@ -97,7 +97,48 @@
     {
       "title": "Lane 2-2: trial in TTVG v1.3, judge answers saved per check",
       "kind": "core",
+      "state": "done",
+      "id": "session_013tULnSeBrg9s7QCTfCkTiE"
+    },
+    {
+      "title": "Kiln hub 3 (Fable)",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnQpNxr21TYtKfYURtk"
+    },
+    {
+      "title": "Lane 5a-3: Standard 3D (weighted blend, IK, morph, shadows, post)",
+      "kind": "core",
+      "state": "done",
+      "id": "session_013tULnSix741Xzhbxm9WFoi"
+    },
+    {
+      "title": "Lane 5b-3: Standard simulation (2D rigid bodies, parallel simulation)",
+      "kind": "core",
       "state": "queued"
+    },
+    {
+      "title": "Lane 6-2: Standard proof (editor rows, agent proof game, look env light)",
+      "kind": "feature",
+      "state": "done",
+      "id": "session_013tULnTDTqf7KDcrMqsSCSc"
+    },
+    {
+      "title": "Lane 5a-4: Standard 3D (morph, glTF extensions, spot and point shadows, post)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnTCJ9b34mXqgoWHazn"
+    },
+    {
+      "title": "Lane 6-3: Standard proof (editor, profiler, supervisor rows, agent proof game)",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln hub 4 (Fable)",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnRXjNxHSbAgrUQdbdB"
     }
   ]
 }
