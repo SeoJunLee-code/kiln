@@ -75,7 +75,12 @@ defineComponent('impulse', 'on a rigid: one shove (mass x speed), then removed. 
 defineComponent('force', 'on a rigid: a push every tick; ox oy oz as for impulse', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('drive', 'on a rigid: the keys push it (a ball that is rolled, not placed). power: the force. plane=xz: up/down along z; xy: along y. top: no push beyond this speed (0: none). Pair with rigid damp= so it slows by itself',
   [f('power', 'fx'), f('plane', 'str', 'xz'), f('top', 'fx', 0), f('player', 'int', 1)], 'physics', ['physics', 'standard']);
-defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset turns (90: +z to +x); arrow keys go by it (up: away from the camera). drag=1: a drag or right stick turns it. wall=1: comes closer rather than behind a solid',
+defineComponent('car', 'driven: up speeds up, down brakes then reverses, left/right steer while it moves; slows by itself, never past top (off the #road: top*off). Needs pos vel box (body for ramps). path=x,z;x,z;..: the computer drives it through those points (or TAG: those entities by name). eye follows its heading. Engine-set: dir speed lap gate fin place times',
+  [f('top', 'fx', 12 * 65536), f('accel', 'fx', 8 * 65536), f('brake', 'fx', 20 * 65536), f('turn', 'fx', 100 * 65536), f('road', 'str', ''), f('off', 'fx', 32768), f('low', 'fx', 0), f('back', 'str', ''), f('path', 'str', ''), f('player', 'int', 1),
+    f('dir', 'fx', 0), f('speed', 'fx', 0), f('lap', 'int', 1), f('gate', 'int', 1), f('mark', 'int', 0), f('fin', 'int', 0), f('place', 'int', 1), f('times', 'str', ''), f('aim', 'int', 0), f('down', 'int', 0), f('stuck', 'int', 0)], 'cars');
+defineComponent('race', 'laps through the #gates in name order (the first is the line), after a countdown of count seconds: no car moves before Go. Engine-set: t call time place total times over; end=EVENT when the player finishes',
+  [f('laps', 'int', 3), f('gates', 'str', 'gate'), f('count', 'int', 3), f('end', 'str', 'finish'), f('t', 'int', 0), f('call', 'str', ''), f('time', 'fx', 0), f('place', 'int', 0), f('total', 'fx', 0), f('times', 'str', ''), f('over', 'int', 0)], 'cars');
+defineComponent('eye', '3D view: a camera at this entity plus the offset, looking at it; ignored headless. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys go by it (up: away). drag=1: a drag or right stick turns it. wall=1: comes closer rather than behind a solid',
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
 defineComponent('light', '3D: point light at the middle of the entity, reaching range. WebGPU; the 32 nearest the view (sky lamps: more)',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
@@ -87,8 +92,8 @@ defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and
   [f('idle', 'str', 'idle'), f('run', 'str', 'run'), f('jump', 'str', 'jump')], '3d');
 defineComponent('particles', '2D: small squares from the middle of the box, rate a second and/or count at once on EVENT. angle: degrees, 0 right, 90 down',
   [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white')], 'view');
-defineComponent('anim', '2D: the sprite image is FRAMES pictures side by side, shown in turn. idle=N: the first N while still, the rest while moving. face: 1 right, -1 left (drawn mirrored); the engine sets it from vel x',
-  [f('frames', 'int'), f('fps', 'int', 8), f('idle', 'int', 0), f('face', 'int', 1)], 'view');
+defineComponent('anim', '2D: the sprite image is FRAMES pictures side by side (cols to a row), shown in turn. idle=N: the first N while still, the rest while moving. face: 1 right, -1 left (drawn mirrored); the engine sets it from vel x. clips play from: guide view',
+  [f('frames', 'int'), f('fps', 'int', 8), f('idle', 'int', 0), f('face', 'int', 1), f('cols', 'int', 0), f('clips', 'str', ''), f('play', 'str', ''), f('from', 'int', 0)], 'view');
 defineComponent('label','text drawn above the entity in 2D; _ is a space. In 3D only with pin', [f('text', 'str'), f('color', 'str', 'white')], 'view');
 defineComponent('tally', 'a number that counts: n changes by `by` each time the event is emitted (a score; n=3 by=-1: lives). A label on the same entity shows n where it has %. then=EVENT: emitted when n reaches hit (lives at 0: then=dead)',
   [f('event', 'str'), f('n', 'int', 0), f('by', 'int', 1), f('hit', 'int', 0), f('then', 'str', '')], 'levels');
@@ -105,6 +110,10 @@ defineComponent('button', 'a click or tap on its box, or pressing `key`, emits e
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',
   [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
 defineComponent('camera', '2D view: follows this entity, shows w x h units; ignored headless', [f('w', 'fx'), f('h', 'fx')], 'view');
+
+/** The engine's own definitions, as they were before any script ran: a script that defines a component of the
+ *  same name (an old game's `car`) replaces it, and the engine's systems for that name then leave it to the script. */
+export const BUILTIN = new Map(registry);
 
 export class World {
   tick = 0;

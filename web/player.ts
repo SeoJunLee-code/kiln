@@ -9,7 +9,7 @@ import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsOf } from '../src/physics.ts';
 import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
-import { frameOf, hash, parseInput, step, tileRows } from '../src/sim.ts';
+import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 /*play*/import { registry } from '../src/world.ts';/*/play*/
@@ -136,6 +136,9 @@ try {
   if (cfg.parent !== false) await import('../src/kin.ts');
   // Nor does one without `timer`, `when` or `reset:` carry those.
   if (cfg.rules !== false) await import('../src/rules.ts');
+  if (cfg.clips !== false) await import('../src/clips.ts');
+  // Nor does one without `car` or `race` carry driving.
+  if (cfg.car !== false) await import('../src/car.ts');
   if (cfg.round !== false) await import('../src/round.ts');
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
@@ -388,7 +391,9 @@ try {
         g.beginPath();
         g.rect(x, y, w, h);
         g.clip();
-        g.drawImage(im!, x - frameOf(world, id) * w, y, Math.max(1, an.frames as number) * w, h);
+        // A sheet of rows has `cols` frames to a row, read left to right and then down.
+        const all = Math.max(1, an.frames as number), cols = Math.min(all, (an.cols as number) || all), f = frameOf(world, id);
+        g.drawImage(im!, x - (f % cols) * w, y - Math.floor(f / cols) * h, cols * w, Math.ceil(all / cols) * h);
       } else if (im) g.drawImage(im, x, y, w, h);
       else {
         // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
@@ -424,8 +429,7 @@ try {
       g.font = `600 ${Math.max(11, u * 0.42)}px ui-monospace, Consolas, monospace`;
       g.textAlign = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
       g.textBaseline = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
-      const tm = world.get(id, 'timer'), shown = world.get(id, 'tally')?.n ?? (tm ? Math.ceil(((tm.left as number) < 0 ? Math.round(((tm.seconds as number) * world.hz) / ONE) : (tm.left as number)) / world.hz) : '%');
-      g.fillText((l.text as string).replace(/_/g, ' ').replace('%', `${shown}`), x + w / 2, mid ? y + h / 2 : y - 3);
+      g.fillText(labelText(world, id), x + w / 2, mid ? y + h / 2 : y - 3);
     }
   };
 

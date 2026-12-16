@@ -78,11 +78,13 @@ node ${cli} check game.kiln
 node ${cli} solve game.kiln --out game.input
 node ${cli} test game.kiln --input game.input --view
 node ${cli} done .
-node ${cli} play game.kiln
-node ${cli} build game.kiln --out dist
+node ${cli} play .
+node ${cli} build . --out dist
 \`\`\`
 
 ## Rules
+
+- The game starts in the scene \`kiln.json\` names (\`{"start": "game.kiln"}\`); \`play .\`, \`build .\` and \`done .\` start there. Add a title or menu scene? Name it there.
 
 - Game logic goes in components and triggers first; write a script only when they cannot express the rule.
 - In scripts: fixed-point numbers only, no \`Math.random\` or clocks, state lives in components.
@@ -95,6 +97,7 @@ export function newGame(dir: string): string[] {
   mkdirSync(dir, { recursive: true });
   const files: Record<string, string> = {
     'game.kiln': SCENE,
+    'kiln.json': '{"start": "game.kiln"}\n',
     'AGENTS.md': agents(CLI),
     'CLAUDE.md': '@AGENTS.md\n',
     '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: 'node', args: [CLI, 'mcp'] } } }, null, 2) + '\n',
