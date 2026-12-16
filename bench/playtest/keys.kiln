@@ -1,0 +1,48 @@
+# A level with one fault put in on purpose, to measure what kiln playtest finds:
+#   softlock  key b removes key a, and only key a opens the door to the exit. Take b
+#             first and no input can win any more, though the game goes on.
+world hz=60
+
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+  sprite @
+prefab coin
+  box 0.5 0.5
+  trigger hero coin despawn-self
+  sprite o gold
+prefab keya
+  box 0.5 0.5
+  trigger hero keya despawn-self+despawn:door
+  sprite a gold
+prefab keyb
+  box 0.5 0.5
+  trigger hero keyb despawn-self+despawn:keya
+  sprite b orange
+prefab door
+  box 1 1
+  solid
+  sprite D sienna
+prefab exit
+  box 0.8 0.8
+  trigger hero win
+  sprite E limegreen
+
+entity map
+  pos 0 0
+  tiles spawn=@:hero,o:coin,a:keya,b:keyb,D:door,E:exit
+    ############
+    #@...o...a.#
+    #.########.#
+    #......b...#
+    ##########D#
+    #E.........#
+    ############
+
+entity score
+  pos 1 7
+  label Coins:_% gold
+  tally coin
+
+expect event win by 1800

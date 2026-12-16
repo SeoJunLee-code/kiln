@@ -1,0 +1,390 @@
+{
+ "date": "2026-12-16",
+ "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz x4, node v24.22.3, one thread",
+ "runsPerPolicy": 250,
+ "rows": [
+  {
+   "scene": "bench/playtest/planted.kiln",
+   "plays": 1000,
+   "ticks": 1672818,
+   "lookahead": 8391600,
+   "playMs": 22946,
+   "searchMs": 166,
+   "wallMs": 23278,
+   "cpuMs": 24469,
+   "stepsPerSec": 441809,
+   "playedTicksPerSec": 73434,
+   "cpuSecPer1000Plays": 24.5,
+   "tokens": 0,
+   "findings": [
+    {
+     "kind": "escape",
+     "key": "escape hero",
+     "tick": 1435,
+     "policy": "random",
+     "seed": 1,
+     "plays": 262,
+     "alike": 0,
+     "lines": 2,
+     "from": 83,
+     "repro": true
+    },
+    {
+     "kind": "resource",
+     "key": "resource score",
+     "tick": 565,
+     "policy": "random",
+     "seed": 4,
+     "plays": 127,
+     "alike": 0,
+     "lines": 13,
+     "from": 35,
+     "repro": true
+    }
+   ],
+   "repro": "2/2",
+   "replayed": "383/383",
+   "policies": [
+    {
+     "name": "random",
+     "plays": 250,
+     "found": 74,
+     "alike": 0,
+     "cells": 625,
+     "ends": 248
+    },
+    {
+     "name": "explorer",
+     "plays": 250,
+     "found": 115,
+     "alike": 0,
+     "cells": 908,
+     "ends": 249
+    },
+    {
+     "name": "survivor",
+     "plays": 250,
+     "found": 137,
+     "alike": 0,
+     "cells": 1761,
+     "ends": 201
+    },
+    {
+     "name": "exploit",
+     "plays": 250,
+     "found": 57,
+     "alike": 0,
+     "cells": 991,
+     "ends": 241
+    }
+   ]
+  },
+  {
+   "scene": "bench/playtest/keys.kiln",
+   "plays": 1000,
+   "ticks": 1598977,
+   "lookahead": 7296890,
+   "playMs": 19043,
+   "searchMs": 323,
+   "wallMs": 22305,
+   "cpuMs": 23091,
+   "stepsPerSec": 475219,
+   "playedTicksPerSec": 85418,
+   "cpuSecPer1000Plays": 23.1,
+   "tokens": 0,
+   "findings": [
+    {
+     "kind": "softlock",
+     "key": "softlock hero",
+     "tick": 1271,
+     "policy": "random",
+     "seed": 4,
+     "plays": 2,
+     "alike": 372,
+     "lines": 2,
+     "from": 81,
+     "repro": true
+    }
+   ],
+   "repro": "1/1",
+   "replayed": "2/2",
+   "policies": [
+    {
+     "name": "random",
+     "plays": 250,
+     "found": 2,
+     "alike": 79,
+     "cells": 33,
+     "ends": 242
+    },
+    {
+     "name": "explorer",
+     "plays": 250,
+     "found": 0,
+     "alike": 117,
+     "cells": 33,
+     "ends": 239
+    },
+    {
+     "name": "survivor",
+     "plays": 250,
+     "found": 0,
+     "alike": 113,
+     "cells": 33,
+     "ends": 137
+    },
+    {
+     "name": "exploit",
+     "plays": 250,
+     "found": 0,
+     "alike": 63,
+     "cells": 33,
+     "ends": 227
+    }
+   ]
+  },
+  {
+   "scene": "examples/quest.kiln",
+   "plays": 1000,
+   "ticks": 1507810,
+   "lookahead": 8244450,
+   "playMs": 25804,
+   "searchMs": 54,
+   "wallMs": 25831,
+   "cpuMs": 25923,
+   "stepsPerSec": 378729,
+   "playedTicksPerSec": 58556,
+   "cpuSecPer1000Plays": 25.9,
+   "tokens": 0,
+   "findings": [
+    {
+     "kind": "deadend",
+     "key": "deadend hero",
+     "tick": 439,
+     "policy": "random",
+     "seed": 12,
+     "plays": 249,
+     "alike": 0,
+     "lines": 2,
+     "from": 29,
+     "repro": true
+    }
+   ],
+   "repro": "1/1",
+   "replayed": "249/249",
+   "policies": [
+    {
+     "name": "random",
+     "plays": 250,
+     "found": 65,
+     "alike": 0,
+     "cells": 38,
+     "ends": 223
+    },
+    {
+     "name": "explorer",
+     "plays": 250,
+     "found": 110,
+     "alike": 0,
+     "cells": 56,
+     "ends": 188
+    },
+    {
+     "name": "survivor",
+     "plays": 250,
+     "found": 4,
+     "alike": 0,
+     "cells": 56,
+     "ends": 205
+    },
+    {
+     "name": "exploit",
+     "plays": 250,
+     "found": 70,
+     "alike": 0,
+     "cells": 44,
+     "ends": 203
+    }
+   ]
+  },
+  {
+   "scene": "examples/gauntlet.kiln",
+   "plays": 1000,
+   "ticks": 582237,
+   "lookahead": 3909400,
+   "playMs": 15635,
+   "searchMs": 41,
+   "wallMs": 15662,
+   "cpuMs": 15736,
+   "stepsPerSec": 288038,
+   "playedTicksPerSec": 37337,
+   "cpuSecPer1000Plays": 15.7,
+   "tokens": 0,
+   "findings": [
+    {
+     "kind": "deadend",
+     "key": "deadend hero",
+     "tick": 591,
+     "policy": "random",
+     "seed": 1,
+     "plays": 663,
+     "alike": 0,
+     "lines": 1,
+     "from": 37,
+     "repro": true
+    }
+   ],
+   "repro": "1/1",
+   "replayed": "663/663",
+   "policies": [
+    {
+     "name": "random",
+     "plays": 250,
+     "found": 233,
+     "alike": 0,
+     "cells": 27,
+     "ends": 217
+    },
+    {
+     "name": "explorer",
+     "plays": 250,
+     "found": 184,
+     "alike": 0,
+     "cells": 35,
+     "ends": 171
+    },
+    {
+     "name": "survivor",
+     "plays": 250,
+     "found": 34,
+     "alike": 0,
+     "cells": 40,
+     "ends": 230
+    },
+    {
+     "name": "exploit",
+     "plays": 250,
+     "found": 212,
+     "alike": 0,
+     "cells": 39,
+     "ends": 189
+    }
+   ]
+  },
+  {
+   "scene": "examples/platformer.kiln",
+   "plays": 1000,
+   "ticks": 300000,
+   "lookahead": 2002860,
+   "playMs": 5835,
+   "searchMs": 31,
+   "wallMs": 5842,
+   "cpuMs": 6021,
+   "stepsPerSec": 396766,
+   "playedTicksPerSec": 51688,
+   "cpuSecPer1000Plays": 6,
+   "tokens": 0,
+   "findings": [
+    {
+     "kind": "escape",
+     "key": "escape hero",
+     "tick": 247,
+     "policy": "random",
+     "seed": 1,
+     "plays": 778,
+     "alike": 0,
+     "lines": 1,
+     "from": 11,
+     "repro": true
+    }
+   ],
+   "repro": "1/1",
+   "replayed": "778/778",
+   "policies": [
+    {
+     "name": "random",
+     "plays": 250,
+     "found": 177,
+     "alike": 0,
+     "cells": 5982,
+     "ends": 249
+    },
+    {
+     "name": "explorer",
+     "plays": 250,
+     "found": 205,
+     "alike": 0,
+     "cells": 4510,
+     "ends": 247
+    },
+    {
+     "name": "survivor",
+     "plays": 250,
+     "found": 214,
+     "alike": 0,
+     "cells": 3930,
+     "ends": 248
+    },
+    {
+     "name": "exploit",
+     "plays": 250,
+     "found": 182,
+     "alike": 0,
+     "cells": 6656,
+     "ends": 198
+    }
+   ]
+  },
+  {
+   "scene": "examples/dungeon.kiln",
+   "plays": 1000,
+   "ticks": 509227,
+   "lookahead": 2213990,
+   "playMs": 5670,
+   "searchMs": 30,
+   "wallMs": 5672,
+   "cpuMs": 5750,
+   "stepsPerSec": 482836,
+   "playedTicksPerSec": 90288,
+   "cpuSecPer1000Plays": 5.7,
+   "tokens": 0,
+   "findings": [],
+   "repro": "0/0",
+   "replayed": "0/0",
+   "policies": [
+    {
+     "name": "random",
+     "plays": 250,
+     "found": 0,
+     "alike": 0,
+     "cells": 24,
+     "ends": 216
+    },
+    {
+     "name": "explorer",
+     "plays": 250,
+     "found": 0,
+     "alike": 0,
+     "cells": 24,
+     "ends": 227
+    },
+    {
+     "name": "survivor",
+     "plays": 250,
+     "found": 0,
+     "alike": 0,
+     "cells": 24,
+     "ends": 151
+    },
+    {
+     "name": "exploit",
+     "plays": 250,
+     "found": 0,
+     "alike": 0,
+     "cells": 24,
+     "ends": 198
+    }
+   ]
+  }
+ ]
+}
