@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000500.png and shot-002900.png show the title 'Lap Race' and 'Press Enter'; that play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 with Up held from 1300 ms: shot-001500 and shot-003000 show a big 3 and then 2 in front of the 3D red car, both cars in the same place, 0 km/h; shot-004500 shows 'Go' at 24 km/h, so the car only moved after Go."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 1 shot-007000 and shot-010000: holding Up the speed reaches 122 km/h and stays there while the camera follows the car round the bend; the screen shows Lap 1/3, a running time (3.0, 6.0), a place (2nd/1st) and km/h."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 1: Up released at 10000 ms (race time 6.0, 122 km/h); shot-011000 shows 9 km/h and shot-012500 shows 0 km/h, stopped within about 2.5 s."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 7 shot-004400: Left held for 1 s at rest and the car's heading and view are unchanged at 0 km/h. Play 2 shot-012500/014000: moving with Left, the car and camera swing left; in play 11 a short Right tap at speed put a cone that was off to the right straight in front of the car (shot-004800)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 7 shot-006000: after holding Down from rest the start line is farther ahead and the speed reads 36 km/h, so the car went backwards."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 1 shot-011000/012500: running into the corner wall at 122 km/h drops the car to 9 and then 0 km/h, still on the track side. Play 3 shot-028000 to shot-064000: the car scrapes along the wall at about 35-54 km/h, never goes through it, and keeps going round."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Top speed on the road is 122 km/h (play 1 shot-007000). On the rough ground it tops out at 54 km/h (play 3 shot-048000, play 10 shot-012900), about 44%."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 11 shot-004800 shows a cone right in front of the car; shot-005200 shows a cone flying through the air to the right. The knocked cones lie in the same spots at race times 4.7, 30.7, 54.7 and 67.6 s (shot-008000, -034000, -058000, -070900)."
+    },
+    "10": {
+      "v": "fail",
+      "why": "Plays 1 and 5 (shot-007100 to -008300) cleared the gap and landed, but play 4 with the same inputs had the car falling through empty sky at 267 km/h from race 4.7 to 13.7 s (shot-008000 to -017000). It only came back around 17 s: 1 failure in 3 top-speed tries."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 9: the car leaves the ramp at 80 km/h and falls short (shot-009000, race 5.7), is seen in the gap at 6.7 s (shot-010000), and stands before the ramp at 0 km/h at 7.7 s (shot-011000)."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Play 5 shot-007500 shows the blue car going over the ramp, but in play 12 I parked at the start with a shot every second from race 36.7 to 75.7 s and it never came round; play 11 didn't show it either."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "I never got the cars to touch; the steer into the blue car at Go in play 10 missed (shot-004100/004800)."
+    },
+    "14": {
+      "v": "pass",
+      "why": "Play 10: crossed the line forwards (shot-004800, line behind), reversed back across it (shot-007300, line in front again), then crossed forwards (shot-010000); the screen still reads Lap 1/3."
+    },
+    "15": {
+      "v": "pass",
+      "why": "Play 3: after a full lap round the track, shot-068000 (race 62.0) shows Lap 2/3."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "My only way round (hugging the wall) takes about 60 s a lap, so three laps don't fit in one 180 s play (play 3 was still on Lap 2/3 at 119.9 s); I never saw the Finished panel and didn't make ten tries."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Play 6 shot-010000 and play 3 shot-068000 show at least 8 cones, and several left bends appear (play 1 shot-010000, play 3 shot-048000), but I couldn't clearly confirm a right-hand corner."
+    }
+  },
+  "plays": 12
+}

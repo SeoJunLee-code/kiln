@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-001000.png: empty 40x30 board with grid lines, ten buttons (Play, Step, Clear, Random, Slower, Faster, Undo, Glider, Blinker, Block), Generation 0, Alive 0, Speed 5; no errors printed. White squares partly cover the labels, but they can be read."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Plays 2 and 3 shots 800-2400: after moving the pointer to cell 0,0, cell 39,29 and the Step button, the panel still says Cell -,- and Step looks the same. Cell C,R only changes on a click (play 4 shot-000600 shows 39,29 after a click)."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shot-002000.png: cell 5,5 green and Alive 1; shot-002400.png: dead again and Alive 0."
+    },
+    "4": {
+      "v": "fail",
+      "why": "Play 2 shot-003200.png and play 3 shot-004200.png: dragging across ten cells (moves every 40 ms, then every 120 ms) flipped only the first cell, Alive 1. The drag back flipped only its starting cell (play 2 shot-004000, Alive 2)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-004300: Blinker button highlighted; shot-004800: three cells in a row starting at clicked cell 20,20, highlight gone; shot-005200: second click added one cell only (Alive 6)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-005600: line upright, Generation 1; shot-006000: horizontal again, Generation 2."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-005000: Block of 4 cells after Clear; shot-005800: Generation 1, Play button back, 'Stable' shown and the run stopped (still gen 1 at shot-006500)."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3: glider stamped at the bottom right with Speed 30 (shot-007800); shot-008200 shows it split across the bottom and top edges, shot-008600 shows it at the top left, Alive 5 in every shot, about 30 gens/s (gen 18 to gen 30 in 0.4 s)."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 8200-9500: button reads Pause; clicking Step while running gave no extra generation (gen 45 at 9.5 s, in line with 30/s); after clicking Pause the count stays at 50 (shots 9900, 10500)."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 3: Faster at 30 stays 30 (shot-010900); Slower gives 10, 5, 2, 1, then stays 1 (shots 11200-12000). The rate at 1 is about 1/s (gen 51 to 53 over 2 s), at 30 about 30/s, and at 5 about 5/s in play 4. Speeds 2 and 10 were not timed."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 4 shot-004100 and play 5 shot-001500 (separate starts): first Random gives Alive 380 both times with the same picture."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 4: three flips (Alive 3), Clear empties the board (shot-001900), first Undo brings back the three cells (shot-002300), then Undo removes them one at a time: 2, 1, 0 (shots 2700, 3100, 3500)."
+    },
+    "13": {
+      "v": "fail",
+      "why": "Play 2 shot-007200 and play 5 shots 8400/9300: Glider selected (highlighted), Escape pressed, then a board click still stamped a full glider (Alive 5) instead of flipping one cell."
+    },
+    "14": {
+      "v": "fail",
+      "why": "Play 5: C did nothing (shot-002200 still random), Z started the run (shot-002800 shows Pause, gen 1), N did nothing while running, R cleared the board instead of filling it (shot-005400); only Space toggled Play/Pause. Minus and plus could not be sent by the play tool."
+    }
+  },
+  "plays": 5
+}

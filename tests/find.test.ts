@@ -2,6 +2,7 @@
 // src/parts/). Same sketch, same bytes; checks the engine adds; errors with a line; the repair.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,6 +17,10 @@ import { topicText } from '../src/guide.ts';
 
 const CASES = new URL('../bench/find/cases/', import.meta.url);
 const sketch = (name: string): string => readFileSync(new URL(`${name}.sketch`, CASES), 'utf8');
+/** One hash of a game's files (names and bytes, in name order): what "the same game" means. */
+const digest = (files: Record<string, string>): string => createHash('sha256').update(Object.keys(files).sort().map((k) => `${k}\n${files[k]}`).join('\0')).digest('hex').slice(0, 16);
+/** Change only with a reason in the commit: a new value means find makes a different game. */
+const BYTES = { hills: 'b5d66404ea76a0b8', runner: '06d0c41a40b607a0' };
 
 test('holes: ranges, steps and choices', () => {
   const a = parseHole('?20..45', 'h1', 1, 'scene');
@@ -41,6 +46,27 @@ test('rules: an error names its line', () => {
 test('a sketch with a title, a start and a pause key gets the engine\'s own checks', () => {
   const sk = parseSketch(sketch('hills'), 'hills.sketch');
   assert.deepEqual(sk.checks.filter((c) => c.name.startsWith('auto-')).map((c) => c.name), ['auto-title', 'auto-start', 'auto-pause']);
+});
+
+test('rules: a pause keeps an every timer where it was (sealed S3, row 10: a pickup never came after a pause)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    // 50 ticks played, 100 paused, 14 more: 64 ticks of play, so a 1 s timer has fired once
+    const sk = 'world hz=60\nentity hero: pos 1 1; box 1 1; sprite color=#fff\ngame\n  var n\n  start enter\n  pause p\n  every 1: n += 1\n  title "T" "Enter"\n'
+      + 'check paused: 1 enter; 51 p; 151 p; at 165 game.vars.n == 1\n';
+    const r = await find(sk, { file: join(dir, 'p.sketch'), out: dir });
+    assert.ok(r.ok, r.text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('rules: each takes a condition like any rule (each if COND: ...), as guide find says (S6 trial hit this)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const sk = 'world hz=60\nentity hero: pos 1 1; box 1 1; sprite color=#fff\ngame\n  var n on=1\n  start enter\n  each if on == 1: n += 1\n  press z: on = 0\n  title "T" "Enter"\n'
+      + 'check gated: 1 enter; 11 z; at 60 game.vars.n == @20; at 20 game.vars.n > 5\n';
+    const r = await find(sk, { file: join(dir, 'e.sketch'), out: dir });
+    assert.ok(r.ok, r.text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('levels: the same arguments give the same text; a maze has its hero and exit', () => {
@@ -75,6 +101,26 @@ test('find: the platformer finds a way to the flag (a solve check)', async () =>
     const r = await find(sketch('hills'), { file, out: dir });
     assert.ok(r.ok, r.text);
     assert.ok(r.rows.find((x) => x.name === 'goal')?.ok);
+    assert.equal(digest(r.files), BYTES.hills, 'the same sketch gives the same game on every machine');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('find: the runner passes its checks and gives the same bytes on every machine', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const r = await find(sketch('runner'), { file: join(dir, 'runner.sketch'), out: dir });
+    assert.ok(r.ok, r.text);
+    assert.equal(digest(r.files), BYTES.runner);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('find: a scene error is said before any search (a misspelt world setting)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    const r = await find(sketch('hills').replace('gravity=', 'gravty='), { file: join(dir, 'hills.sketch'), out: dir });
+    assert.equal(r.ok, false);
+    assert.equal(r.evals, 0);
+    assert.match(r.text, /K103 .*'gravty'/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

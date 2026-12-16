@@ -1,0 +1,111 @@
+world hz=60 gravity=0,0
+use ./game.ts
+
+entity bg
+  pos 0 0
+  box 16 9
+  sprite color=#1b2a41
+  camera 16 9
+
+entity game
+  game
+
+entity hero
+  pos 2 4
+  box 0.6 0.6
+  sprite color=white
+
+prefab bar
+  box 1 3
+  sprite color=#d9534f
+prefab sweeper
+  box 0.8 1.5
+  sprite color=#f0ad4e
+prefab coin
+  box 0.5 0.5
+  sprite color=gold
+
+entity th1
+  like bar
+  pos -10 0
+  item 0
+entity th2
+  like bar
+  pos -10 0
+  item 0
+entity th3
+  like coin
+  pos -10 0
+  item 2
+entity th4
+  like sweeper
+  pos -10 0
+  item 1
+entity th5
+  like bar
+  pos -10 0
+  item 0
+entity th6
+  like coin
+  pos -10 0
+  item 2
+entity th7
+  like bar
+  pos -10 0
+  item 0
+entity th8
+  like sweeper
+  pos -10 0
+  item 1
+entity th9
+  like coin
+  pos -10 0
+  item 2
+entity th10
+  like bar
+  pos -10 0
+  item 0
+entity th11
+  like bar
+  pos -10 0
+  item 0
+entity th12
+  like sweeper
+  pos -10 0
+  item 1
+
+entity t1
+  pin center 0 -2
+  label x
+entity t2
+  pin center 0 0
+  label x
+entity t3
+  pin center 0 2
+  label x
+entity d1
+  pin top-left 0.3 0.3
+  label x
+entity d2
+  pin top-right -0.3 0.3
+  label x
+entity o1
+  pin center 0 -2.5
+  label x
+entity o2
+  pin center 0 -1
+  label x
+entity o3
+  pin center 0 0.2
+  label x
+entity o4
+  pin center 0 1.4
+  label x
+entity o5
+  pin center 0 2.6
+  label x
+entity o6
+  pin center 0 3.8
+  label x
+
+expect at 1 game.game.mode == 0

@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000300.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play (play 1's shot-000000 was a blank white frame during startup)."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500→004500→008500: obstacles move right to left, player falls from y400 to the floor and stays there, distance 2→21→48 m, 'Coins: 0'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 026500/026800/027100/027700: player rises 43, 64, then 126 px per step (faster over time) and rests at the ceiling unharmed through shot 028500; play 3 shots 008900→009200 show it falling after release."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Ceiling bar in play 1 shot-001500, floating bar in play 1 shot-004500, floor bar in play 1 shot-015900, coins in play 1 shot-008500, and a red bar moving up and down (y377→y199) in play 7 shots 022300/022800."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 5 shot-008900: two of the three low coins gone and 'Coins: 2'; shot-009300: all three gone and 'Coins: 3'."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shots 012000 and 015900 are identical (scrolling stopped) with 'Run over', Distance 70 m, Coins 0, Best 70 m, 'New best', after touching a floor bar."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 shot-026500: new run at 2 m with Coins 0; shot-031900: run ended at 16 m, panel shows Best: 70 m and no 'New best'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 2: two runs with no input both ended at 70 m against the same floor bar (shots 012500 and 025500 match play 1's shot-015900)."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 3 shots 010200 and 014800 are identical with 'Paused' and 59 m; after P again, shots 015300/015800 show 61 m then 64 m, carrying on from the same layout."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Farthest reached was 225 m (play 11 shot-030900) after 7 plays that each pushed one run further; never saw 500 m or a background colour change. Scrolling sped up from about 278 px/s (play 2, 8 s) to about 380 px/s (play 10, 28 s)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 11 shots 029200 and 030900 are identical: the player touches a red moving bar and the panel shows 'Run over', 225 m, Coins 3, Best 225 m, 'New best'."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Across more than 5 runs (plays 1, 2, 5-11) up to 225 m, every obstacle left a wide gap, for example floor bar top 348 against ceiling bar bottom 202 at different x in play 5 shot-017000; no gap was too small for the player."
+    }
+  },
+  "plays": 11
+}

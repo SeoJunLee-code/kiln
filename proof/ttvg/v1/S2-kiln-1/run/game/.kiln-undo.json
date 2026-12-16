@@ -1,0 +1,1 @@
+{"files":[{"path":"main.demo.input","content":"2 a down\n4 a up\n5 enter down\n6 enter up\n3500 enter down\n3501 enter up\nexpect at 250 game.game.mode == 1\nexpect at 2000 car.racer.laps == 2\nexpect at 2700 game.game.mode == 3\nexpect at 2700 car.racer.laps == 3\nexpect at 2700 ai.racer.laps == 3\nexpect at 3700 game.game.mode == 0\n"}]}

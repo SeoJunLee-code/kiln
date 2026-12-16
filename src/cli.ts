@@ -1,11 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
 
 const HELP = `kiln <command> [scene] [options]
   check SCENE|DIR        parse and validate only; says the edition (lite, standard) the game needs,
                          by axis, and why. --edition lite|standard: needing more is an error
-  run SCENE              run headless, print state hash
+  run SCENE|DIR          run headless, print state hash. A folder: the scene the game starts in,
+                         the one kiln.json names ({"start": "title.kiln"}), else the folder's first
   test SCENE|DIR         run and evaluate the scene's expect lines (exit 1 on failure);
                          with a folder: every scene in it, each with its NAME.input if present,
                          and once more for each NAME.CASE.input (an input with its own expect lines)
@@ -55,7 +56,7 @@ const HELP = `kiln <command> [scene] [options]
   guide [TOPIC]          print the manual, sized for an agent to read in one call;
                          with TOPIC: a part only some games need (the guide lists them)
   mcp                    serve these commands as one MCP tool over stdio
-  play SCENE             open the scene in a browser (--port N, default 5207; --input FILE replays it);
+  play SCENE|DIR         open the scene (a folder: the one it starts in, kiln.json) in a browser (--port N, default 5207; --input FILE replays it);
                          step through it tick by tick and look into its entities. A saved change
                          to the game's files runs the input so far again on the new code, goes on
                          at the same tick and says the first tick that differs
@@ -69,6 +70,17 @@ const HELP = `kiln <command> [scene] [options]
   find SKETCH            the game a sketch stands for: holes (?3..6) filled by search until every check
                          passes; writes the game, an input per check and NAME.found, the evidence
                          (--out DIR, default the sketch's folder; --seed S; --evals N). guide find
+  branch SCENE --at T    the Time Machine: play to tick T (with --input FILE, else NAME.input), save the
+                         world there and run each --try from that one state: an input file, set:LINES
+                         (TICK ENTITY COMP values, ; between lines) or policy:NAME[:SEED]; says where each
+                         first differs from the trunk (tick, fields) and how far apart they end (--ticks N,
+                         --out DIR writes a policy branch's input)
+  playtest SCENE         players without a model: policies random, explorer, survivor, exploit
+                         (--policies a,b; --runs N each, default 25; --seed S; --ticks N) watched for an
+                         escape from the level, a score past what the level pays, a player removed with
+                         nothing ending the game, and goals no input can meet (softlock, by solve); each
+                         finding cut down to its fewest key lines and played twice more (--out DIR writes
+                         them as regression inputs, --json FILE the numbers)
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   prove DIR CHECKS.ts    judge the game by a spec's screen checks, written once per spec as a module that
                          sees only keys, clicks and the screen: pass with the play that shows it, fail with
@@ -76,6 +88,14 @@ const HELP = `kiln <command> [scene] [options]
                          ROW.json plays one again; --rows 1,2; --size WxH, default 960x540; --json;
                          --page v1|v2: the player page modelled, v2 (default) as it is now, v1 as it was
                          before 2026-12-09, for games made and judged with it)
+  trial DIR --plan P.json --out OUT
+                         a tester's plan (the TTVG play box's: keys and clicks at ms, shots at ms)
+                         played by the engine as the player page plays it, without the clock: a line
+                         per shot (the text on the screen, the colour covering most of it, the hash),
+                         pictures drawn by the player page at those ticks; "every": N adds a line every
+                         N ms; an event {"t", "seek": {"see": RE, "avoid": RE, "keys": [..]}} finds a
+                         play after which the text shows (later times count from there). OUT/plan.json
+                         replays it in real time, OUT/evidence.json with prove --replay (--no-pictures)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
@@ -86,7 +106,7 @@ const HELP = `kiln <command> [scene] [options]
   import SRC --out DIR   a project of another engine (Godot 4) as a Kiln game: scenes, images, a stub
                          per script, IMPORT.md (what moved, what is close, what did not); checks it
                          (--px N: source units per cell; --from godot; --json)
-  build SCENE --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
+  build SCENE|DIR --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
                          --panel keeps the developer's side panel, which ?panel also shows), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
   desktop SCENE --out FILE
@@ -117,6 +137,12 @@ process.removeAllListeners('warning');
 process.on('warning', (w) => { if (w.name !== 'ExperimentalWarning') console.error(`${w.name}: ${w.message}`); });
 
 const [cmd, ...rest] = process.argv.slice(2);
+// play, build, desktop and look open one scene; given the game folder, the one it starts in
+// (kiln.json {"start": "title.kiln"}, else the folder's first: gamemap.ts startScene).
+if (['play', 'build', 'desktop', 'look'].includes(cmd) && rest[0] && !rest[0].startsWith('--') && existsSync(rest[0]) && statSync(rest[0]).isDirectory()) {
+  const { sceneOf } = await import('./gamemap.ts');
+  try { rest[0] = sceneOf(rest[0]); } catch (e) { console.log(`E K001 ${(e as Error).message}`); process.exit(2); }
+}
 if (cmd === 'mcp') {
   await import('./mcp.ts');
 } else if (cmd === 'relay') {
@@ -219,6 +245,24 @@ if (cmd === 'mcp') {
   // A game from a sketch with holes, found by search (src/find.ts, docs/FIND-2026-12-09.ko.md).
   const { findCommand } = await import('./find.ts');
   const r = await findCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'trial') {
+  // A tester's plan played without the clock, with seek (src/trial.ts, proof/ttvg/trial-2026-12-16).
+  const { trialCommand } = await import('./trial.ts');
+  const r = await trialCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'branch' && rest[0]) {
+  // The Time Machine: one saved tick, several ways on, where each first parts (src/branch.ts).
+  const { branchCommand } = await import('./branch.ts');
+  const r = await branchCommand(rest);
+  process.stdout.write(r.text);
+  process.exitCode = r.code;
+} else if (cmd === 'playtest' && rest[0]) {
+  // Players without a model: policies, detectors, cut-down inputs (src/playtest.ts).
+  const { playtestCommand } = await import('./playtest.ts');
+  const r = await playtestCommand(rest);
   process.stdout.write(r.text);
   process.exitCode = r.code;
 } else if (cmd === 'prove') {

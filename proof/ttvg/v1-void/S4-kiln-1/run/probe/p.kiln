@@ -1,0 +1,4 @@
+world hz=60
+use ./p.ts
+entity g
+  pos 0 0

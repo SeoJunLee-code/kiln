@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-001900.png: no errors or warnings, but the board is cut off at the bottom (about 23 of 30 rows show) and the panel is cut off at the right, showing only 'Gen', 'Aliv', 'Cell', 'Spe' with no numbers. The ten buttons can't be seen, only a scrap of one 'G' button in the corner."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Play 2 shot-000800/001500: the value after 'Cell' is off-screen, and row 29 is below the visible area, so 39,29 can't be reached or shown. No full button can be hovered."
+    },
+    "3": {
+      "v": "unsure",
+      "why": "Play 2 shot-001500.png: a click turns the cell green, but the Alive count is off-screen, so 'Alive 1' / 'Alive 0' can't be seen."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "Play 3 shot-001900/003900: a drag over 10 cells, sent as sparse move events, lit only 4 cells at the move points, and the drag back cleared them except 2. It is unclear whether that is the game or my sparse moves."
+    },
+    "5": {
+      "v": "fail",
+      "why": "Plays 1-3: the Blinker button is outside the visible window and can't be clicked."
+    },
+    "6": {
+      "v": "fail",
+      "why": "Plays 1-3: the Step button is off-screen and the Generation number is cut off, so it can't be done or read."
+    },
+    "7": {
+      "v": "fail",
+      "why": "The Block, Clear and Play buttons are off-screen, and the 'Stable' text would be in the cut-off panel area."
+    },
+    "8": {
+      "v": "fail",
+      "why": "The Glider and Faster buttons are off-screen, the bottom rows of the board can't be seen, and the Alive count is cut off."
+    },
+    "9": {
+      "v": "fail",
+      "why": "The Play/Pause and Step buttons are off-screen, so their label and behaviour can't be seen."
+    },
+    "10": {
+      "v": "fail",
+      "why": "The Slower/Faster buttons are off-screen and the speed value is cut off after 'Spe' (play 1 shot-001900)."
+    },
+    "11": {
+      "v": "fail",
+      "why": "Play 2 shot-003500: R fills the board, but the Alive count is cut off and the Random button is off-screen, so the number can't be checked."
+    },
+    "12": {
+      "v": "fail",
+      "why": "The Clear and Undo buttons are off-screen. Z after C restored a board (play 2 shot-008900), but the flips-by-button sequence can't be done."
+    },
+    "13": {
+      "v": "fail",
+      "why": "The Glider button is off-screen, so it can't be selected."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "Play 2: R, Space, C and Z visibly act on the board (shots 003500-008900), but the Generation, Alive and speed readouts are cut off, so the results of checks 6, 7 and 12 can't be confirmed."
+    }
+  },
+  "plays": 3
+}

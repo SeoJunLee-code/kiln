@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 16">
+<!-- A crate in four frames of 16x16: whole, cracked, splitting, in pieces. -->
+<rect x="1" y="1" width="14" height="14" fill="#b07a3c"/><path d="M1 1 L15 15 M15 1 L1 15" stroke="#6b4423" stroke-width="2"/>
+<g transform="translate(16 0)"><rect x="1" y="1" width="14" height="14" fill="#b07a3c"/><path d="M1 1 L15 15 M15 1 L1 15" stroke="#6b4423" stroke-width="2"/><path d="M8 1 L6 7 L9 10" stroke="#2c1a0c" fill="none"/></g>
+<g transform="translate(32 0)"><rect x="1" y="2" width="6" height="13" fill="#b07a3c"/><rect x="9" y="1" width="6" height="14" fill="#b07a3c"/><path d="M1 8 L7 8 M9 6 L15 9" stroke="#6b4423" stroke-width="2"/></g>
+<g transform="translate(48 0)"><rect x="0" y="11" width="5" height="4" fill="#b07a3c"/><rect x="6" y="12" width="4" height="3" fill="#8a5a2b"/><rect x="11" y="10" width="5" height="5" fill="#b07a3c"/></g>
+</svg>

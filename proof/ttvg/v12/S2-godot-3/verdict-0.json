@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000500: title 'Lap Race' and 'Press Enter'; no errors or warnings printed."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 002500/003200/004200/006000: '3', '2', '1', 'Go' over the 3D scene behind the red car; with Up held, speed stays 0 km/h and both cars stay put until Go."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 1 shots 006000-011000: speed rises 49 to 121 to a steady 122 km/h, the camera follows behind, and the HUD shows Lap 1/3, a running time (1.0, 2.5, 4.0, 6.0), 2nd/1st and km/h."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 7 shots 016500/020000: after Up was released at 80 km/h on the road, the car is at 0 km/h within about 3.5 s (play 1 also: 122 to 3 km/h in 2 s)."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-004300: Left held at rest, the view is unchanged at 0 km/h. Moving, Left turns the car and camera (play 9 shots 004300-004900, play 2 015500) and Right turns it too (play 2 shot-017000)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 2 shot-006400 and play 7 shot-013500: Down from rest gives 36 km/h with the start line now ahead of the car, so it went backwards."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 shots 014200 to 015500 to 017000: hits the outer wall at 122 km/h, is slowed to 64 km/h and turned along the road on the track side, then speeds back up to 122."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 5 shots 060000/076000 and play 4 shot-014300: on the rough strip with Up held, speed tops out at about 54 km/h (23-33 at times) against 122 on the road, under half."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 7 shots 005600 to 006800: the cone in the middle of the road is knocked to the left and tipped; shots 020000 and 079500 show it in the same spot 60 s later, after the AI had lapped (not checked after a lap of my own)."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 2 shot-011300: airborne off the ramp at 122 km/h over the gap; shot-012700 (race 9.4): driving on beyond the gap at 122 km/h, no reset."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 3 shots 020000/021000: about 36 km/h up the ramp, then falling into the gap (only sky visible); shot-022000 one second later: standing before the ramp at 0 km/h."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 1 shot-009000: AI car on the ramp; play 8 shot-044000 (race 40.7): the AI comes round again on the road toward the ramp while the player sits parked."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 10 shots 005900 to 006300: the red car hits the blue car's rear corner; the blue car is shoved right and turned at an angle, the red car is pushed left, and neither passes through."
+    },
+    "14": {
+      "v": "pass",
+      "why": "Play 7 shots 013500/016500: after driving past the line, reversing back over it and crossing forward again, the HUD still reads Lap 1/3 (reverse-crossing variant, not a full turn-round)."
+    },
+    "15": {
+      "v": "pass",
+      "why": "Play 5 shot-076000 and shot-119900: after a full lap holding Up and riding the walls, the HUD reads Lap 2/3."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "Play 6 shot-174000 shows Lap 3/3 at race time 170.7; the 180 s play limit ends before the third lap, so I never saw the Finished panel (tried 2 full-length plays)."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Play 4 and 5 shots show left corners (race 6-12, 24.7, 48.7) and right corners (15-17, 32.7), at least 5 in both directions; cones seen at many spots but six not counted at the start in one picture."
+    }
+  },
+  "plays": 10
+}

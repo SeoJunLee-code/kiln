@@ -1,0 +1,105 @@
+world hz=60 gravity=0,0 seed=7
+use ./life.ts
+
+prefab cell
+  box 0.37 0.37
+  sprite color=#1b1f27
+  tag cell
+
+entity cam
+  pos 10 6
+  box 0.01 0.01
+  camera 20 12
+
+entity bg
+  pos 0 0
+  box 16 12
+  sprite color=#4a5160
+
+entity cell0
+  like cell
+  pos 0.015 0.015
+
+entity game
+  pos 0 0
+  box 0.01 0.01
+  game
+
+entity b_play
+  pos 16.5 0.3
+  box 1.6 0.8
+  sprite color=#456
+  label Play
+  button e_play key=space
+entity b_step
+  pos 18.2 0.3
+  box 1.6 0.8
+  sprite color=#456
+  label Step
+  button e_step key=n
+entity b_clear
+  pos 16.5 1.2
+  box 1.6 0.8
+  sprite color=#456
+  label Clear
+  button e_clear key=c
+entity b_random
+  pos 18.2 1.2
+  box 1.6 0.8
+  sprite color=#456
+  label Random
+  button e_random key=r
+entity b_slower
+  pos 16.5 2.1
+  box 1.6 0.8
+  sprite color=#456
+  label Slower
+  button e_slower key=minus
+entity b_faster
+  pos 18.2 2.1
+  box 1.6 0.8
+  sprite color=#456
+  label Faster
+  button e_faster key=plus
+entity b_undo
+  pos 16.5 3.0
+  box 1.6 0.8
+  sprite color=#456
+  label Undo
+  button e_undo key=z
+entity b_glider
+  pos 18.2 3.0
+  box 1.6 0.8
+  sprite color=#456
+  label Glider
+  button e_glider
+entity b_blinker
+  pos 16.5 3.9
+  box 1.6 0.8
+  sprite color=#456
+  label Blinker
+  button e_blinker
+entity b_block
+  pos 18.2 3.9
+  box 1.6 0.8
+  sprite color=#456
+  label Block
+  button e_block
+
+expect at 1 t_gen.label.text == Generation_0
+
+entity t_gen
+  pos 18.1 6.2
+  label Generation_0
+entity t_alive
+  pos 18.1 7.0
+  label Alive_0
+entity t_cell
+  pos 18.1 7.8
+  label Cell_-
+entity t_speed
+  pos 18.1 8.6
+  label Speed_5
+entity t_stable
+  pos 18.1 9.4
+  label _

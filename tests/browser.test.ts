@@ -72,16 +72,39 @@ test('browser: WebGPU is the 3D renderer when the browser has it, and draws what
 
 // Checks take their pictures from a texture. This one covers what a player sees instead:
 // the WebGPU canvas itself has to show that same frame.
-const noCanvas = process.platform === 'linux' && 'presenting a WebGPU canvas loses the device under software rendering on Linux';
-test('browser: the WebGPU canvas shows the frame that checks read', { skip: skip || noCanvas }, async () => {
+// Under Chrome's software adapter (SwiftShader) presenting to a WebGPU canvas loses the device: on
+// ubuntu-latest from the start, and on GitHub's Windows image since Chrome 159 (20261213.340) gave it
+// that adapter; Chrome 158 there gave none, so this test fell back to WebGL2 (spikes/RESULTS.md;
+// `node spikes/webgpu/probe.ts canvas` shows it without the engine). There is no canvas to check then.
+// Only that is let off: a software adapter, and the page saying the device was lost.
+type Adapter = { fallback?: boolean; architecture?: string; browser?: string } | null;
+const presentLost = async (page: { errors(): string[] }, adapter: Adapter, error: unknown): Promise<string | false> => {
+  if (!adapter?.fallback) return false;
+  for (let i = 0; i < 20 && !page.errors().some((e) => e.includes('webgpu: device lost')); i++) await new Promise((ok) => setTimeout(ok, 50));
+  const lost = page.errors().some((e) => e.includes('webgpu: device lost')) || /Instance reference no longer exists/.test(String(error));
+  return lost && `presenting a WebGPU canvas lost the device on the software adapter (${adapter.architecture}, ${adapter.browser})`;
+};
+test('browser: the WebGPU canvas shows the frame that checks read', { skip }, async (t) => {
+  // Which adapter, asked in a page that presents nothing: once a canvas has lost the device, its page may get none.
+  const probe = await openPlayer(ex('arena3d.kiln'), { browser, closePage: true });
+  const adapter = await probe.page.eval<Adapter>(`navigator.gpu?.requestAdapter().then((a) => a && {
+    fallback: a.info?.isFallbackAdapter ?? a.isFallbackAdapter, architecture: a.info?.architecture,
+    browser: /(Chrome|Edg)\\/[\\d.]+/.exec(navigator.userAgent)?.[0] }) ?? null`).finally(() => probe.close());
   const player = await openPlayer(ex('arena3d.kiln'), { inputFile: ex('arena3d.input'), browser, onscreen: true, query: 'renderer=webgpu' });
   try {
-    const shots = await player.page.eval<{ renderer: string; canvas: string; read: string }>(`(async () => {
-      const first = await kiln.shot();
-      kiln.runTo(120);
-      const canvas = document.getElementById('view3d').toDataURL('image/png');
-      return { renderer: first.renderer, canvas, read: (await kiln.shot()).png };
-    })()`);
+    let shots: { renderer: string; canvas: string; read: string };
+    try {
+      shots = await player.page.eval(`(async () => {
+        const first = await kiln.shot();
+        kiln.runTo(120);
+        const canvas = document.getElementById('view3d').toDataURL('image/png');
+        return { renderer: first.renderer, canvas, read: (await kiln.shot()).png };
+      })()`);
+    } catch (error) {
+      const why = await presentLost(player.page, adapter, error);
+      if (why) return t.skip(why);
+      throw new Error(`${error} (adapter ${JSON.stringify(adapter)}; page errors ${JSON.stringify(player.page.errors())})`);
+    }
     if (shots.renderer !== 'webgpu') return; // no WebGPU here
     const png = (url: string) => decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
     const d = compare(png(shots.canvas), png(shots.read));
@@ -729,6 +752,48 @@ test('browser: an animated sprite shows the frame of its tick, mirrored when it 
   } finally { await player.close(); }
 });
 
+test('browser: a sheet of rows shows the frame its clip names, the same as headless', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { frameOf, step } = await import('../src/sim.ts');
+  const { parseScene } = await import('../src/scene.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-clips-'));
+  // Two rows of three: red green blue over yellow magenta cyan.
+  writeFileSync(join(dir, 'sheet.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">
+<rect x="0" y="0" width="10" height="10" fill="#ff0000"/><rect x="10" y="0" width="10" height="10" fill="#00ff00"/><rect x="20" y="0" width="10" height="10" fill="#0000ff"/>
+<rect x="0" y="10" width="10" height="10" fill="#ffff00"/><rect x="10" y="10" width="10" height="10" fill="#ff00ff"/><rect x="20" y="10" width="10" height="10" fill="#00ffff"/></svg>`);
+  const scene = 'world hz=60\nentity hero\n  pos 5 0\n  box 2 2\n  vel\n  ctrl 2\n  sprite @ white sheet.svg\n  anim 6 fps=10 cols=3 clips=idle:4,run:5;1;3*2\nentity floor\n  pos 0 2\n  box 12 1\n  solid\n';
+  writeFileSync(join(dir, 's.kiln'), scene);
+  writeFileSync(join(dir, 's.input'), '10 right down\n60 right up\n');
+  const ticks = [0, 10, 16, 22, 28, 34, 70];
+  // What the headless run shows at those ticks.
+  const w = parseScene(scene).world, want: number[] = [];
+  for (let t = 0; t <= 70; t++) { if (ticks.includes(t)) want.push(frameOf(w, 0)); step(w, (await import('../src/sim.ts')).parseInput('10 right down\n60 right up\n')); }
+  assert.deepEqual(want, [4, 4, 5, 1, 3, 3, 4]);
+  const player = await openPlayer(join(dir, 's.kiln'), { inputFile: join(dir, 's.input'), browser, query: 'paused' });
+  try {
+    const shots = await player.page.eval<string[]>(`(async () => {
+      const out = [];
+      for (const t of ${JSON.stringify(ticks)}) { kiln.runTo(t); out.push((await kiln.shot()).png); }
+      return out;
+    })()`);
+    const COLORS = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255]];
+    // The one frame color that covers the most pixels.
+    const shown = (url: string): number => {
+      const p = decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+      const n = COLORS.map(([r, g, b]) => {
+        let k = 0;
+        for (let i = 0; i < p.rgba.length; i += 4) if (Math.abs(p.rgba[i] - r) < 8 && Math.abs(p.rgba[i + 1] - g) < 8 && Math.abs(p.rgba[i + 2] - b) < 8) k++;
+        return k;
+      });
+      assert.equal(n.filter((k) => k > 100).length, 1, `one frame shows: ${n}`);
+      return n.indexOf(Math.max(...n));
+    };
+    assert.deepEqual(shots.map(shown), want);
+  } finally { await player.close(); }
+});
+
 test('browser: a built game with navigation walks the same way as headless', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
@@ -1222,4 +1287,22 @@ test('browser: over a turned 3D view the arrow keys go by it, are recorded as wo
     })()`);
     assert.equal(log, '0 up down\n3 up up');
   } finally { await flat.close(); }
+});
+
+test('browser: a car steers itself, so its turned eye leaves the arrow keys as they are (S2 v1.2: an eye turned 270 made Left drive the car)', { skip }, async () => {
+  const scene = 'world hz=60 gravity=0,20,0\nentity ground\n  pos -20 0 -20\n  box 40 1 40\n  solid\nentity car\n  pos 0 -0.6 0\n  box 1 0.6 1\n  vel\n  body\n  car dir=270\n  eye 0 -3 6\n';
+  const player = await openPlayer(sceneFile(scene), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ log: string; x: number }>(`(async () => {
+      await kiln.shot();
+      kiln.runTo(1);
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      kiln.runTo(40);
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' }));
+      return { log: kiln.inputLog(), x: kiln.world.get(kiln.world.ids.get('car'), 'pos').x };
+    })()`);
+    assert.equal(r.log, '1 up down\n40 up up');
+    assert.ok(r.x < -0.5 * 65536, `Up drove the car where it faces (-x): x ${r.x / 65536}`);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
 });

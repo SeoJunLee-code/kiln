@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Plain start (play 1) printed 'E which scene starts the game? give --scene NAME.kiln' and showed nothing; main.kiln and game.kiln gave 'E K001 cannot read scene'. Only with --scene title.kiln did o2/shot-000000.png show 'Lap Race' and 'Press Enter' with no errors."
+    },
+    "2": {
+      "v": "pass",
+      "why": "o2 shots 003500, 004500 and 005300 (title.kiln play) show '2', '1' and 'Go' over the 3D track behind the blue car, with both cars still while Up was held. Defect: in o2 the Up held from the countdown was never taken after Go and the car stayed at 0 km/h."
+    },
+    "3": {
+      "v": "pass",
+      "why": "With Up pressed after Go, q2/shot-009000 shows 94 km/h and q11/shot-007200 shows 94 km/h at another moment (same cap). The camera follows behind the car, and 'Lap 1/3', a running time, '2nd' and the speed are shown."
+    },
+    "4": {
+      "v": "unsure",
+      "why": "q11: keys released at 94 km/h (shot 007200), then 53 and 16 km/h, then 0 km/h at 008700 and still 0 at 012400. But the car hit the other car and scraped a wall on the way, so this is not a clean coast to a stop."
+    },
+    "5": {
+      "v": "pass",
+      "why": "q3/shot-006200: holding Left at rest left the view unchanged from the start. Moving, Left (shot 008100) and then Right (shot 008900) each turned the car, and the camera turned with it."
+    },
+    "6": {
+      "v": "pass",
+      "why": "q2/shot-019000 shows 24 km/h with the car backing away from the wall under Down. In q5 (shot 013000), holding Down from the respawn point backed the car to the start line."
+    },
+    "7": {
+      "v": "pass",
+      "why": "q7/shot-012000: the car is pinned against the corner wall at 5 km/h. At shot 014000 it has been turned aside along the next wall and is moving at 45 km/h, still on the track side."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Speed on the road peaks at 94 km/h (q2/shot-009000). In the rough strip by the wall it holds at 45 km/h with Up held (q2/shot-011000, q7/shot-010600, q8 shots), about half."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "Cones get knocked and pushed along and lie tipped over (q7/shot-015900, q8/shot-020000), but I did not check that a moved cone was still in place a lap later."
+    },
+    "10": {
+      "v": "unsure",
+      "why": "Every time I drove onto the ramp (q4, q6, q8) the car was at 45 km/h or less and dropped into the gap. The start-to-ramp run is short and I never cleared the gap at top speed."
+    },
+    "11": {
+      "v": "pass",
+      "why": "q4: moving at 45 km/h near the ramp (shot 009000), in the gap at 0 km/h (shot 010000), then at shot 010500 standing still at 0 km/h back by the ramp, about a second later. q6 shows the same."
+    },
+    "12": {
+      "v": "pass",
+      "why": "The computer car is on the ramp at q4/shot-006600 and q7/shot-006600, drives away round the track, and is back at the start line in q8/shot-050000. It went round with no input from me."
+    },
+    "13": {
+      "v": "pass",
+      "why": "q11/shot-007700: the red car and the blue car are touching side by side with the blue car slowed from 94 to 53 km/h, and neither passes through the other. Play 1 (o2/shot-015900) shows them touching too."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "q10: after reversing about 3.5 s from the start and then driving forward, the lap read 'Lap 1/3' throughout (shots 011000 to 016500). But I could not confirm from the pictures that the car crossed the line backwards and then forwards."
+    },
+    "15": {
+      "v": "pass",
+      "why": "q8/shot-065900 shows 'Lap 2/3' after one wall-following lap (Up held, short Right taps); it already read 'Lap 2/3' at q8/shot-052500 (47.8 s)."
+    },
+    "16": {
+      "v": "pass",
+      "why": "q9/shot-165000: 'Finished', 'Place 2nd' (the computer car finished first and was waiting at the line), 'Total 153.4', laps 44.9 + 51.0 + 57.4 = 153.3, the 0.1 gap is rounding. After Enter, q9/shot-172000 shows the title."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "I saw right corners (start area) and left corners (q7 shots 012000 to 014000), and five to seven cones at once (o2/shot-003500, q4/shot-008000). The camera hid too much to count four corners and six cones on one lap."
+    }
+  },
+  "plays": 14
+}

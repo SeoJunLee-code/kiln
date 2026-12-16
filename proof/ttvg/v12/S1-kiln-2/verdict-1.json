@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 1 shot-000000.png: 'Thrust Runner', 'Best 0', 'Press Enter'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shot-002500/004500.png: player resting on the floor, obstacles moving left between shots, Distance 76 m then 189 m, Coins 0."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 2 shots 1600/2200: player rose 27px in the first 0.6s of holding and 95px in the next 0.6s, and fell after release (shot 3400). Shot 17000 (second run, Space held): player at the ceiling and the run continued."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 1 shots 2500/4500/5500 show floating, ceiling and floor bars plus coins; play 2 shots 2200->2800 show a red '!' obstacle moving from y=190 to y=237."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4 shot-013600.png: after a 300ms Space tap the floor-level coin is gone (it is still visible in the no-pickup run, shot 3600) and Coins reads 1."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 1 shot-008000.png: hit a floor bar; panel shows Run over, Distance 339, Coins 0, Best 339, New best; shot-015900 is unchanged, so scrolling stopped."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 3 shot-010300.png: new run at 15 m with 0 coins; shot-030000.png: a shorter run ended at 226 m with Best 339 and no New best."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 3 shots 8500 and 19000: two runs with no input both ended at 339 m against the same floor bar, with identical screens."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 11 shots 3200 and 8000: 'Paused' with the distance held at 129 m and nothing moved over 5s; shot 8250 continued from the same layout, and shot 15900 ends at 339 m on the same bar as unpaused runs."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 8 shot-020000.png shows a green background after 507 m; play 10 shot-015000.png shows purple at 1094 m (blue at the start). Objects there move about 330px/s versus about 170px/s early on. Took about 6 tries to pass 500 m and 9 to pass 1000 m."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 2 shot-009500.png: touching a red moving obstacle ended the run with Run over, Distance 171, Coins 0, Best 171, New best."
+    },
+    "12": {
+      "v": "pass",
+      "why": "In about 20 runs across plays 1-11 (for example play 10 up to 1178 m), every obstacle was a single bar or mover with large open space; I never saw a wall without a gap."
+    }
+  },
+  "plays": 11
+}

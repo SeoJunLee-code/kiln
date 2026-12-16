@@ -1,0 +1,101 @@
+# Thrust runner: hold Space to rise, P pauses, Enter starts.
+world hz=60 gravity=0,0 seed=1
+use ./run.ts
+
+entity cam
+  pos 15 7
+  box 1 1
+  camera 30 14
+
+entity bg
+  pos 0 0
+  box 30 14
+  sprite color=#1b2a41
+
+entity ceil
+  pos 0 0
+  box 30 1
+  sprite color=#888888
+
+entity floor
+  pos 0 13
+  box 30 1
+  sprite color=#888888
+
+entity game
+  pos 0 0
+  box 1 1
+  game
+
+entity hero
+  pos 4 6
+  box 1 1
+  sprite glyph=@ color=white
+
+prefab barp
+  ob
+  box 1.5 3
+  sprite glyph=# color=#d0453a
+
+prefab coinp
+  box 0.8 0.8
+  sprite glyph=o color=gold
+
+entity ob0
+  like barp
+  pos 100 0
+entity ob1
+  like barp
+  pos 100 0
+entity ob2
+  like barp
+  pos 100 0
+entity ob3
+  like barp
+  pos 100 0
+entity ob4
+  like barp
+  pos 100 0
+entity ob5
+  like barp
+  pos 100 0
+entity coin0
+  like coinp
+  pos 100 0
+entity coin1
+  like coinp
+  pos 100 0
+entity coin2
+  like coinp
+  pos 100 0
+entity coin3
+  like coinp
+  pos 100 0
+entity coin4
+  like coinp
+  pos 100 0
+entity coin5
+  like coinp
+  pos 100 0
+
+entity hud
+  pin top-left 0.5 0.3
+  label x
+
+entity t1
+  pin center 0 -2
+  label x
+entity t2
+  pin center 0 -0.8
+  label x
+entity t3
+  pin center 0 0.4
+  label x
+entity t4
+  pin center 0 1.6
+  label x
+entity t5
+  pin center 0 2.8
+  label x
+
+expect at 1 game.game.mode == 0

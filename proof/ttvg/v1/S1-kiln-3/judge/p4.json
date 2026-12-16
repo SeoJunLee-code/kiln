@@ -1,0 +1,12 @@
+{"end": 10000, "shots": [2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 5900, 6100, 6600, 7200, 7600, 8000, 8500, 9000, 9500, 9900],
+ "events": [{"t": 500, "press": "Enter", "ms": 100},
+  {"t": 1500, "down": "Space"}, {"t": 1750, "up": "Space"},
+  {"t": 2000, "press": "Space", "ms": 110}, {"t": 2300, "press": "Space", "ms": 110}, {"t": 2600, "press": "Space", "ms": 110},
+  {"t": 2900, "press": "Space", "ms": 110}, {"t": 3200, "press": "Space", "ms": 110}, {"t": 3500, "press": "Space", "ms": 110},
+  {"t": 3800, "press": "Space", "ms": 110}, {"t": 4100, "press": "Space", "ms": 110}, {"t": 4400, "press": "Space", "ms": 110},
+  {"t": 4700, "press": "Space", "ms": 110}, {"t": 5000, "press": "Space", "ms": 110}, {"t": 5300, "press": "Space", "ms": 110},
+  {"t": 5600, "press": "Space", "ms": 110},
+  {"t": 5900, "press": "P", "ms": 150}, {"t": 7000, "press": "P", "ms": 150},
+  {"t": 7300, "press": "Space", "ms": 110}, {"t": 7600, "press": "Space", "ms": 110}, {"t": 7900, "press": "Space", "ms": 110},
+  {"t": 8200, "press": "Space", "ms": 110}, {"t": 8500, "press": "Space", "ms": 110}, {"t": 8800, "press": "Space", "ms": 110},
+  {"t": 9100, "press": "Space", "ms": 110}, {"t": 9400, "press": "Space", "ms": 110}, {"t": 9700, "press": "Space", "ms": 110}]}

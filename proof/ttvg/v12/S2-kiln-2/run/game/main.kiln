@@ -1,0 +1,13 @@
+# Entry scene: hands over to the title screen at once.
+entity a
+  pos 0 0
+  box 1 1
+  trigger b boot action=load:title.kiln
+
+entity b
+  pos 0 0
+  box 1 1
+  vel
+  ctrl 0
+
+expect event boot by 10

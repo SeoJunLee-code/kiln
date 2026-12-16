@@ -1,0 +1,151 @@
+world hz=60 gravity=0,0
+use ./life.ts
+
+expect at 5 alivel.label.text == Alive_0
+
+entity cam
+  pos 28 15
+  box 1 1
+  camera 58 31
+
+entity bg
+  pos -0.1 -0.1
+  box 40.2 30.2
+  sprite color=#555555
+
+entity game
+  game
+
+prefab cell
+  box 0.92 0.92
+  sprite color=#1b1b24
+  button cell
+
+entity board
+  pos 0 0
+  tiles spawn=o:cell
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+    oooooooooooooooooooooooooooooooooooooooo
+
+entity play
+  pos 41 0.5
+  box 7 1.6
+  sprite color=#2a6
+  label Play
+  button play key=a
+
+entity step
+  pos 41 2.4
+  box 7 1.6
+  sprite color=#357
+  label Step
+  button step key=b
+
+entity clear
+  pos 41 4.3
+  box 7 1.6
+  sprite color=#357
+  label Clear
+  button clear
+
+entity random
+  pos 41 6.2
+  box 7 1.6
+  sprite color=#357
+  label Random
+  button random
+
+entity slower
+  pos 41 8.1
+  box 3.4 1.6
+  sprite color=#357
+  label Slower
+  button slower
+
+entity faster
+  pos 44.6 8.1
+  box 3.4 1.6
+  sprite color=#357
+  label Faster
+  button faster
+
+entity undo
+  pos 41 10
+  box 7 1.6
+  sprite color=#a63
+  label Undo
+  button undo key=enter
+
+entity glider
+  pos 41 12
+  box 7 1.6
+  sprite color=#535
+  label Glider
+  button glider
+
+entity blinker
+  pos 41 13.9
+  box 7 1.6
+  sprite color=#535
+  label Blinker
+  button blinker
+
+entity block
+  pos 41 15.8
+  box 7 1.6
+  sprite color=#535
+  label Block
+  button block
+
+entity genl
+  pos 41 19
+  box 1 1
+  label Generation_0
+
+entity alivel
+  pos 41 20.5
+  box 1 1
+  label Alive_0
+
+entity celll
+  pos 41 22
+  box 1 1
+  label Cell_-,-
+
+entity speedl
+  pos 41 23.5
+  box 1 1
+  label Speed_5
+
+entity stablel
+  pos 41 25
+  box 1 1
+  label x

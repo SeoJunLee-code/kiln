@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "fail",
+      "why": "Play 1 shot-001000.png: panel shows ten buttons, Generation 0, Alive 0, Speed 5/s and no errors, but the board's top ~5 rows are above the screen (play 3: click at y=170 is row 17; board spans about y=-69..336), so the 40x30 board is not fully shown."
+    },
+    "2": {
+      "v": "fail",
+      "why": "Plays 2, 4 and 5 (e.g. play 5 shot-000500/001500.png): after many pointer moves over the board corners and over Play, the panel stays at 'Cell -' and no button changes look; Cell only updates on click, and row 0 is off screen."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 4 shot-001700.png: cell 20,17 alive, 'Alive 1'; shot-002100.png: dead again, 'Alive 0'."
+    },
+    "4": {
+      "v": "fail",
+      "why": "Play 4 shot-003100.png and play 5 shot-002600.png: dragging across cols 5-14 of row 20 lit only cell 5 ('Alive 1'); the drag back lit cell 14 instead of clearing (play 4 shot-004100.png, 'Alive 2')."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 4: shot-004500.png Blinker button orange; shot-004900.png three cells in a row starting at clicked 10,25, mark gone; shot-005300.png second click flipped only cell 30,10 (Alive 5->6)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 4 shot-005700.png vertical line, Generation 1; shot-006100.png horizontal again, 'Generation 2'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 5 shot-003400.png 2x2 block, Alive 4; shot-004600.png after Play shows button back to 'Play', Generation 1, 'Stable'."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Play 5 at Speed 30/s: shot-006500.png glider wrapping from right edge to col 0 at bottom; shots 007100-009100 show it coming down from the top-left and moving diagonally, 'Alive 5' in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 6 shots 003600/003900/004400: button reads 'Pause', two Step clicks left Generation at 2; play 5 shots 009400/010000 after clicking Pause both show Generation 90 and 'Play'."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 6: Slower x4 gives 'Speed 1/s' (shot-001400), Faster x5 gives 2,5,10,30,30 (shots 004700-005500); measured 1/s (gen 1->2 over 1s), 10/s (19->29), 5/s (30->35), 2/s (36->38), and play 5 30/s (9->27 in 0.6s)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Plays 8a and 8b (separate starts) shot-000700.png: Random gives 'Alive 401' and identical pictures both times."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 6 shots 010100-011100: 3 cells, Clear empties, then Undo gives 3, 2, 1, 0 cells in turn."
+    },
+    "13": {
+      "v": "fail",
+      "why": "Play 6 shot-011800.png and play 7 shot-006000.png: after selecting Glider and pressing Escape, the board click still stamped a glider (Alive +5)."
+    },
+    "14": {
+      "v": "fail",
+      "why": "Play 7: R did nothing (shot-000400.png, Alive 0), N twice left Generation 0 (shots 001450/001750), C didn't clear (shot-002400.png, Alive 7), Z did nothing; only Space worked (shot-003200.png). Minus/plus can't be pressed with the play tool."
+    }
+  },
+  "plays": 9
+}

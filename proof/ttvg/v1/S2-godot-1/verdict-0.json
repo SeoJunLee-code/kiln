@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-001000.png: title 'Lap Race' and 'Press Enter'; no errors or warnings printed in any play."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shot-001500/002600/003200.png show 3, 2, 1 over the 3D track behind the red car with both cars still at 0 km/h; shot-004800.png shows Go as the blue computer car pulls away."
+    },
+    "3": {
+      "v": "fail",
+      "why": "Plays 1-4: holding Up before or after Go (shots up to 94900 in play 4) keeps the car at 0 km/h with the view unchanged. The HUD shows Lap 1/3, a running time, a place and a speed, but the car never speeds up."
+    },
+    "4": {
+      "v": "pass",
+      "why": "With no key held the car stays at rest at 0 km/h (play 1 shot-019500.png). It never moved, so this holds only trivially."
+    },
+    "5": {
+      "v": "fail",
+      "why": "Play 3 shot-020500/022500.png: Up with Left, then Up with Right, leaves the car still at 0 km/h with the view unchanged, so no turning while moving could be shown."
+    },
+    "6": {
+      "v": "fail",
+      "why": "Play 3 shot-008500.png: after 2.5 s of holding Down the car is still at 0 km/h in the same spot; it does not reverse."
+    },
+    "7": {
+      "v": "fail",
+      "why": "The car cannot be driven (plays 1-4, always 0 km/h), so it can't be driven into a wall."
+    },
+    "8": {
+      "v": "fail",
+      "why": "The car cannot be driven onto the rough ground (plays 1-4, always 0 km/h)."
+    },
+    "9": {
+      "v": "fail",
+      "why": "The car never moves, so it can't hit a cone; no cones are visible from the start (play 1 shots)."
+    },
+    "10": {
+      "v": "fail",
+      "why": "The car never moves, so it can't reach the ramp (plays 1-4)."
+    },
+    "11": {
+      "v": "fail",
+      "why": "The car never moves, so it can't reach the ramp (plays 1-4)."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "Play 4: the blue car drives off after Go and is seen far ahead at shot-094900.png, but the camera is stuck behind the parked player car, so its lap and ramp jump couldn't be watched."
+    },
+    "13": {
+      "v": "fail",
+      "why": "The player car cannot be driven into the other car (plays 1-4, always 0 km/h)."
+    },
+    "14": {
+      "v": "unsure",
+      "why": "The turn-round manoeuvre couldn't be done because the car never moves. The lap stays at Lap 1/3 only because nothing happened (play 3 shot-025900.png)."
+    },
+    "15": {
+      "v": "fail",
+      "why": "No lap can be driven; after 90 s with Up held, play 4 shot-094900.png still shows Lap 1/3 at 0 km/h. Tried 4 plays."
+    },
+    "16": {
+      "v": "fail",
+      "why": "The race can't be finished because the player car never moves (4 plays); no Finished panel was reached."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "The track can't be driven to count corners; only the start straight is visible and no cones show on it (play 1 shots)."
+    }
+  },
+  "plays": 4
+}

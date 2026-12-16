@@ -1,0 +1,300 @@
+{
+  "spec": "S2",
+  "engine": "kiln",
+  "rep": 1,
+  "seed": "40c5bab3",
+  "kiln": "4fe5e59",
+  "godot": "",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 624,
+        "usd": 1.4493701000000003,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/build-0.jsonl",
+        "turns": 58,
+        "failures": 6,
+        "modelSeconds": 575,
+        "toolSeconds": 52,
+        "secondsBy": {
+          "kiln look": 41,
+          "kiln synctest": 4,
+          "kiln apply": 3,
+          "kiln done": 1,
+          "kiln run": 1,
+          "kiln fuzz": 1,
+          "kiln test": 1
+        }
+      },
+      "judge": {
+        "seconds": 191,
+        "usd": 0.3846752,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "shot-000000.png of play 1: title 'Lap Race' and 'Press Enter' over the 3D track; play box printed no errors or warnings."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shot-002300.png shows '2' and shot-004300.png 'Go' as 3D text ahead of the blue car; the red car is in the same place from 1500 to 4300 ms while Up was held."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Plays 1, 2 and 4: Lap 1/3, the time, the place and the speed are shown, but with Up held after Go the player car stays on the line at 'Speed 0' (e.g. play 4 shot-017000.png, Time 12.0)."
+            },
+            "4": {
+              "v": "fail",
+              "why": "The car never moved (Speed 0 in every shot of 4 plays), so slowing to a stop could not be shown."
+            },
+            "5": {
+              "v": "fail",
+              "why": "The player car could not be made to move in 4 plays, so turning while moving could not be shown."
+            },
+            "6": {
+              "v": "fail",
+              "why": "Play 3 shot-009900.png: after holding Down for 2 s the car is still on the line, Speed 0."
+            },
+            "7": {
+              "v": "fail",
+              "why": "The player car never moved in 4 plays, so it could not reach a wall."
+            },
+            "8": {
+              "v": "fail",
+              "why": "The player car never moved in 4 plays, so it could not drive on the rough ground."
+            },
+            "9": {
+              "v": "fail",
+              "why": "The player car never moved, so it could not hit a cone; the only cone moved was pushed by the computer car (play 4 shot-039900.png)."
+            },
+            "10": {
+              "v": "fail",
+              "why": "The player car never moved, so it could not take the ramp."
+            },
+            "11": {
+              "v": "fail",
+              "why": "The player car never moved, so it could not take the ramp slowly."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Play 1: the red car leaves after Go and is back at the line at Time 10.9 (shot-015900.png); play 4 shot-017000.png shows it on the yellow ramp at Time 12.0 and shot-039900.png shows it coming round again with no help."
+            },
+            "13": {
+              "v": "fail",
+              "why": "The player car could not be driven in 4 plays, so it could not be driven into the other car."
+            },
+            "14": {
+              "v": "fail",
+              "why": "The player car could not turn or move, so it could not cross the line backwards and then forwards."
+            },
+            "15": {
+              "v": "fail",
+              "why": "Lap stays 'Lap 1/3' because the player car never moves (4 plays, up to 35 s of race time)."
+            },
+            "16": {
+              "v": "fail",
+              "why": "The race cannot be finished because the player car never moves; tried 4 plays with Up, Down, W and a click first."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "The camera never left the start straight, so I could not count corners; only a few cones are visible ahead (play 1 shot-000000.png)."
+            }
+          },
+          "plays": 4
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 70,
+        "usd": 0.21896310000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/build-1.jsonl",
+        "turns": 20,
+        "failures": 3,
+        "modelSeconds": 69,
+        "toolSeconds": 1,
+        "secondsBy": {}
+      },
+      "judge": {
+        "seconds": 687,
+        "usd": 1.5656830000000002,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 1 (o5) shot-000000.png: 'Lap Race' title and 'Press Enter'; started with --scene main.kiln and the play box printed no errors or warnings (without --scene the harness asked which scene starts the game)."
+            },
+            "2": {
+              "v": "pass",
+              "why": "o5 shots 001500/002600/004300: '3', '2', 'Go' drawn in the 3D scene behind the blue car while Up was held from 1300 ms; Speed 0 and both cars unmoved until Go (shot-005300 shows Speed 34 after Go)."
+            },
+            "3": {
+              "v": "pass",
+              "why": "o5 shot-006500 Speed 121, shot-008000 Speed 160 (o17 also stays at 160) with the camera behind the car down the track; HUD shows 'Lap 1/3', a running 'Time 3.0', '1st'/'2nd' and Speed."
+            },
+            "4": {
+              "v": "pass",
+              "why": "o10 (play 6): Up held for 0.9 s then released; shot-006000 Speed 67, shot-007500 Speed 0 and it stays 0 (shots 009000, 011000)."
+            },
+            "5": {
+              "v": "pass",
+              "why": "o7 shot-006400: Left held at rest, Speed 0, view unchanged. o15 shot-006200: after Left while moving, car and camera turned left; shot-007700: after Right, turned right across the ramp."
+            },
+            "6": {
+              "v": "pass",
+              "why": "o16 shot-006500: Down held from rest, Speed 26, the car has backed over the start line and the camera is behind the rear wall; o8 shot-013500 also reverses away from a wall."
+            },
+            "7": {
+              "v": "pass",
+              "why": "o5 shot-010000 / o9 shot-010000: after hitting the wall at speed the car is stopped and turned, still on the track side; o8 shot-015500: after reversing it drives on at Speed 122. It does stop dead against corners while Up is held."
+            },
+            "8": {
+              "v": "unsure",
+              "why": "o15 shots 006200/006800 show the car on grass at Speed 56 then 62 with Up held, and o18 shot-007000 shows 70 on grass, against 160 on the road; this fits a half-speed limit, but the speed may still have been rising."
+            },
+            "9": {
+              "v": "unsure",
+              "why": "Cones get pushed and tilted (o9 shot-007000 a cone knocked onto the ramp; o15 shot-006200 a tilted cone) and stay put a few seconds later (o11 shot-013000), but I never completed a lap to check they stay where they stopped."
+            },
+            "10": {
+              "v": "pass",
+              "why": "o9 (play 4) shot-007000: car in the air over the gap with sky below at Speed 160; shot-007400: landed on the road past the gap with its shadow under it."
+            },
+            "11": {
+              "v": "pass",
+              "why": "o11 (play 7) shot-010800 crawling onto the ramp at Speed 5, shot-011400 falling with only sky in view, shot-012300 (about a second later) standing before the ramp at Speed 0."
+            },
+            "12": {
+              "v": "pass",
+              "why": "o16 (play 12): player parked at the start; shot-027000 (race 22.0 s) the red car is on the ramp again after a lap, and shot-062900 it is back on the start straight; it also jumped the ramp in o9 shot-007000."
+            },
+            "13": {
+              "v": "pass",
+              "why": "o18 shot-005600/005900: blue car steered into the red car right after Go; they touch side to side with no overlap, then separate (shot-006600)."
+            },
+            "14": {
+              "v": "pass",
+              "why": "o16: reversed over the start line (shot-006500, camera behind the start wall) then drove forward back over it; shot-009000 and later still read 'Lap 1/3'."
+            },
+            "15": {
+              "v": "unsure",
+              "why": "About 6 driving attempts (o7, o8, o12, o13, o14, o19) never completed a lap; the car kept hitting the outer wall at the corners after the jump. Fewer than ten tries, so not shown either way."
+            },
+            "16": {
+              "v": "unsure",
+              "why": "Could not finish three laps in my attempts, so the Finished panel and lap times were never seen."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "Well over six cones visible at the start (o18 shot-005600, o5 shot-000000), but every corner I reached (o12, o8, o19) turned right; no left corner was seen."
+            }
+          },
+          "plays": 15
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 28,
+        "usd": 0.12803959999999998,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/build-2.jsonl",
+        "turns": 16,
+        "failures": 1,
+        "modelSeconds": 27,
+        "toolSeconds": 1,
+        "secondsBy": {
+          "kiln test": 1
+        }
+      },
+      "judge": {
+        "seconds": 407,
+        "usd": 0.9739485999999998,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out11/S2-kiln-1/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "fail",
+              "why": "Play 20 command without --scene: the play box printed 'E which scene starts the game? give --scene NAME.kiln' and stopped. With --scene main.kiln, o20 shot-000000.png shows 'Lap Race' and 'Press Enter' with no errors, but the game does not start the ordinary way."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 20 shots 1500/2600/4300 (o20): 3, 2, Go shown in 3D over the scene behind the blue car while Up was held; both cars stay put, Speed 0, Time 0.0."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Plays 20, 21, 22, 25, 26: ArrowUp held after Go for 2-10 s, Speed stays 0 and the car never moves (e.g. o26 shot-016000.png after 10 s of Up). The HUD (Lap 1/3, Time, place, Speed) is shown."
+            },
+            "4": {
+              "v": "fail",
+              "why": "The car could not be brought up to speed with Up, and its motion under other keys was erratic (play 23 shots 6600-7500 go from Speed 61 to 4 to 0 with keys still held), so a normal slow-down with no key held could not be seen."
+            },
+            "5": {
+              "v": "fail",
+              "why": "Play 23 shot-005400.png and play 21 shot-011000.png: pressing ArrowLeft at rest gave Speed 15 / Speed 41 and the car turned and moved, so the car turns and moves from rest."
+            },
+            "6": {
+              "v": "fail",
+              "why": "Play 24 shot-007000.png: ArrowDown held from rest for 2 s, Speed 0, car did not move. Reversing only came later, under other keys."
+            },
+            "7": {
+              "v": "fail",
+              "why": "Up does not drive the car, so it cannot be driven into a wall at speed with the arrow keys (plays 20-26)."
+            },
+            "8": {
+              "v": "fail",
+              "why": "Up does not drive the car, so top speed on the road and on the grass cannot be compared with the arrow keys."
+            },
+            "9": {
+              "v": "fail",
+              "why": "Up does not work, so a cone cannot be hit on purpose. In play 21 shot-012000/015900 the car stopped against a cone that hardly moved."
+            },
+            "10": {
+              "v": "fail",
+              "why": "The car cannot be driven to the ramp at top speed with the arrow keys (Up does nothing, plays 20-26)."
+            },
+            "11": {
+              "v": "fail",
+              "why": "The car cannot be driven onto the ramp in a controlled way with the arrow keys."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Play 23 shot-007000.png shows the red computer car on the ramp. In play 20 and play 26 (shot-016000.png) it is back at the start line about 11 s after Go, having gone round without help."
+            },
+            "13": {
+              "v": "fail",
+              "why": "The player car cannot be steered into the other car with the arrow keys because Up does not move it."
+            },
+            "14": {
+              "v": "unsure",
+              "why": "In play 22 the car ended up behind the line and the lap still read Lap 1/3 (shot-011000/014000), but the full turn-round, back-and-forward move could not be done with the broken controls."
+            },
+            "15": {
+              "v": "fail",
+              "why": "No lap could be completed: Up never moved the car in 5 plays (20, 21, 22, 25, 26), and the lap stayed Lap 1/3 throughout."
+            },
+            "16": {
+              "v": "fail",
+              "why": "The race cannot be finished with the arrow keys because Up does not accelerate the car. Finished panel never seen."
+            },
+            "17": {
+              "v": "unsure",
+              "why": "From the start view (o20 shot-000000.png) about 5-6 cones and a turn ahead are visible, but the full loop could never be driven to count four corners in both directions."
+            }
+          },
+          "plays": 7
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

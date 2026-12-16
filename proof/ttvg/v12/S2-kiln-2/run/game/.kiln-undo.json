@@ -1,0 +1,1 @@
+{"files":[{"path":"main.kiln","content":"# Entry scene: hands over to the title screen at once.\nentity a\n  pos 0 0\n  box 1 1\n  trigger b boot action=load:title.kiln\n\nentity b\n  pos 0 0\n  box 1 1\n\nexpect event boot by 10\n"}]}

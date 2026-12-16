@@ -1,0 +1,95 @@
+world hz=60
+use ./life.ts
+
+expect at 0 game.game.gen == 0
+expect at 0 game.game.running == 0
+
+entity cam
+  pos 26 15
+  box 0.1 0.1
+  camera 52 30
+
+entity bg
+  pos 0 0
+  box 40 30
+  sprite color=#0b0f14
+
+entity game
+  game
+
+entity play
+  pos 41 0.5
+  box 4.4 1.6
+  sprite color=#2d6a4f
+  label Play
+  button play key=a
+entity step
+  pos 45.6 0.5
+  box 4.4 1.6
+  sprite color=#35506b
+  label Step
+  button step
+entity clear
+  pos 41 2.5
+  box 4.4 1.6
+  sprite color=#35506b
+  label Clear
+  button clear
+entity random
+  pos 45.6 2.5
+  box 4.4 1.6
+  sprite color=#35506b
+  label Random
+  button random
+entity slower
+  pos 41 4.5
+  box 4.4 1.6
+  sprite color=#35506b
+  label Slower
+  button slower
+entity faster
+  pos 45.6 4.5
+  box 4.4 1.6
+  sprite color=#35506b
+  label Faster
+  button faster
+entity undo
+  pos 41 6.5
+  box 9 1.6
+  sprite color=#6b3535
+  label Undo
+  button undo
+entity glider
+  pos 41 9
+  box 9 1.6
+  sprite color=#35506b
+  label Glider
+  button glider
+entity blinker
+  pos 41 11
+  box 9 1.6
+  sprite color=#35506b
+  label Blinker
+  button blinker
+entity block
+  pos 41 13
+  box 9 1.6
+  sprite color=#35506b
+  label Block
+  button block
+
+entity genl
+  pos 41 16
+  label Generation_0
+entity alivel
+  pos 41 18
+  label Alive_0
+entity celll
+  pos 41 20
+  label Cell_-,-
+entity speedl
+  pos 41 22
+  label Speed_5
+entity stablel
+  pos 41 24
+  label _

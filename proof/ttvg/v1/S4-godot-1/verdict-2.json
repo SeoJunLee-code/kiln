@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "o1/shot-001000.png: empty 40x30 board with grid lines, panel with Play, Step, Clear, Random, Slower, Faster, Undo, Glider, Blinker, Block, 'Generation 0', 'Alive 0', 'Speed 5/s'; play printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "zA shot-001300 shows 'Cell 0,0' at the top-left cell and shot-001800 'Cell 39,29' at the bottom-right; in shot-002300 the pointer is over Play, which is visibly lighter, and Cell shows '-,-'."
+    },
+    "3": {
+      "v": "pass",
+      "why": "zA shot-002800: cell 10,5 green, 'Alive 1'; shot-003300 after a second click: cell dark, 'Alive 0'."
+    },
+    "4": {
+      "v": "pass",
+      "why": "zA shot-004300: ten cells in row 8 alive after the drag, 'Alive 10'; shot-005300 after dragging back from a live cell: all dead, 'Alive 0'."
+    },
+    "5": {
+      "v": "pass",
+      "why": "zA shot-005700: Blinker button marked; shot-006300: three horizontal cells starting at the clicked cell 20,15, 'Alive 3', mark gone; shot-006800: second click added a single cell only (Alive 4)."
+    },
+    "6": {
+      "v": "pass",
+      "why": "zA shot-007300: blinker vertical, 'Generation 1'; shot-007800: horizontal again, 'Generation 2'."
+    },
+    "7": {
+      "v": "pass",
+      "why": "zB shot-001250: block stamped, 'Alive 4'; shot-001700 running ('Pause'); shot-003000: stopped by itself, button back to 'Play', 'Stable' shown, Generation 1."
+    },
+    "8": {
+      "v": "pass",
+      "why": "zB shot-004900 glider near the bottom-right at 'Speed 30/s'; shot-005300 it is split across the bottom-right and bottom-left edges; shot-005600 it is in the top-left corner; then it keeps moving diagonally (shots 005900-007000), 'Alive 5' in every shot."
+    },
+    "9": {
+      "v": "pass",
+      "why": "zB shots 005300-007000 show 'Pause' on the play button while running; Step clicked at 6300 gave no extra jump (gen 35 at 6200 to 41 at 6400, the normal 30/s rate); after the Pause click, shot-007300 and shot-008300 both show Generation 63."
+    },
+    "10": {
+      "v": "pass",
+      "why": "zC shot-001350: three Slower clicks give 'Speed 1/s'; zB shot-004900: three Faster clicks give 'Speed 30/s' (no further). Rates seen: 1/s gen 1 to 2 by shot-004500, 2/s gen 2 to 6 over 2 s, 5/s 6 to 16 over 2 s, 10/s 16 to 36 over 2 s (zC), 30/s about 9 generations per 300 ms (zB)."
+    },
+    "11": {
+      "v": "pass",
+      "why": "y1/shot-001500 (R key on a fresh start) and y2/shot-001500 (Random button on another fresh start) both show 'Alive 368' and an identical board picture."
+    },
+    "12": {
+      "v": "pass",
+      "why": "zC shot-012650 empty after flips and Clear; Undo presses: shot-013050 three flipped cells back (Alive 3), shot-013450 Alive 2, shot-013850 Alive 1, shot-014250 Alive 0."
+    },
+    "13": {
+      "v": "pass",
+      "why": "zA shot-008200: Glider marked; shot-008600 after Escape: mark gone; shot-009100: the board click flipped one cell only (cell 30,5, Alive 4), no glider."
+    },
+    "14": {
+      "v": "pass",
+      "why": "y1: N twice turns the blinker upright and back to Generation 2 (shots 003100, 003600); C then a Block stamp and Space stops by itself with 'Stable' (005600); C and Z x4 restore the board then remove the flips one by one (006600-007800); R and Space work (012200, 015900). The harness has no minus/plus keys, so those could not be pressed; checks 6, 7 and 12 do not need them."
+    }
+  },
+  "plays": 9
+}

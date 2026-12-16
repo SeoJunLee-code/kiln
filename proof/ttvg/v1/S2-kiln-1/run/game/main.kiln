@@ -1,0 +1,158 @@
+# Lap race: a 3D car game. Arrow keys drive, Enter starts. All rules live in race.ts.
+world hz=60 gravity=0,0
+use ./race.ts
+entity sky
+  sky #8ecbf0 light=1 fog=120
+
+entity game
+  game
+
+entity car
+  pos 10 -0.5 6
+  box 1 0.5 1.6
+  rot 0 axis=y
+  eye 0 -3.2 7 turn=0
+  racer
+  sprite color=royalblue
+
+entity ai
+  pos 8 -0.5 8
+  box 1 0.5 1.6
+  rot 0 axis=y
+  racer ai=1
+  sprite color=crimson
+
+entity pnose
+  pos 10 -0.7 5
+  box 0.4 0.3 0.4
+  sprite color=yellow
+
+entity anose
+  pos 8 -0.7 7
+  box 0.4 0.3 0.4
+  sprite color=yellow
+
+entity cone1
+  pos 15 -0.7 6
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone2
+  pos 36 -0.7 9
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone3
+  pos 45 -0.7 11.5
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone4
+  pos 48 -0.7 13.5
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone5
+  pos 40 -0.7 16
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone6
+  pos 36 -0.7 19
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone7
+  pos 31 -0.7 22.5
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone8
+  pos 34 -0.7 25.5
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone9
+  pos 24 -0.7 28
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone10
+  pos 14 -0.7 31
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone11
+  pos 10 -0.7 20
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+entity cone12
+  pos 7 -0.7 14
+  box 0.5 0.7 0.5
+  rot 0 axis=x
+  cone
+  sprite color=orangered
+
+entity ttl
+  pin top 0 2.5
+  label Lap_Race gold
+entity hint
+  pin center 0 1
+  label Press_Enter white
+entity count
+  pin center 0 -2
+  label _ yellow
+entity hlap
+  pin top-left 0.3 0.3
+  label _ white
+entity htime
+  pin top 0 0.3
+  label _ white
+entity hplace
+  pin top-right -0.3 0.3
+  label _ white
+entity hspeed
+  pin bottom-right -0.3 -0.5
+  label _ white
+entity panel
+  pin center 0 60
+  box 9 8
+  sprite color=#1b2a49
+entity fin1
+  pin center 0 -3
+  label _ gold
+entity fin2
+  pin center 0 -2
+  label _ white
+entity fin3
+  pin center 0 -1
+  label _ white
+entity fin4
+  pin center 0 0.2
+  label _ white
+entity fin5
+  pin center 0 1
+  label _ white
+entity fin6
+  pin center 0 1.8
+  label _ white
+entity fin7
+  pin center 0 3
+  label _ gray
+
+expect at 1 game.game.mode == 0
+expect at 300 game.game.mode == 2
+expect at 1 car.racer.sp == 0
+expect at 250 car.racer.sp == 0

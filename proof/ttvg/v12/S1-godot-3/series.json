@@ -1,0 +1,165 @@
+{
+  "spec": "S1",
+  "engine": "godot",
+  "rep": 3,
+  "seed": "40c5bab3",
+  "kiln": "6fa7b87",
+  "godot": "4.7.2",
+  "protocol": "v1",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 784,
+        "usd": 0.34500070000000005,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-3/build-0.jsonl",
+        "turns": 29,
+        "failures": 15,
+        "modelSeconds": 100,
+        "toolSeconds": 332,
+        "secondsBy": {
+          "shell sed": 130,
+          "shell godot": 120,
+          "shell timeout": 81,
+          "shell rm": 1
+        }
+      },
+      "judge": {
+        "seconds": 293,
+        "usd": 0.8795714,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-3/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 2 shot-000700.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; no errors or warnings printed (shot-000000 of play 1 was a blank white frame while loading)."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 shot-001500/003000.png: bars move left between shots, player falls to the floor and rests there, Distance 2 m -> 9 m, Coins: 0."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 2 shot-001500/001700/002400.png: holding Space the player rises (y≈298->210) and rests at the ceiling at 2400 unharmed; pause shot 003000 shows it has dropped to y≈151 after release. Acceleration is hard to confirm because the rise looked close to a steady speed."
+            },
+            "4": {
+              "v": "pass",
+              "why": "Floor bar and floating bar in play 1 shot-003000.png; ceiling bar in play 3 shot-006900.png; red obstacle at the top (play 3 shot-005100) and later at the floor (shot-006900), so it moves up and down; coins in every play."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 4 shot-004300.png Coins: 0 with a coin row beside the player; shot-004800.png Coins: 1 and the touched coin is gone."
+            },
+            "6": {
+              "v": "pass",
+              "why": "Play 1 shot-004500 and 006000.png are identical (scrolling stopped) after hitting a floor bar: 'Run over', Distance 11 m, Coins 0, Best 11 m, 'New best', 'Press Enter'."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 5: after a 31 m run, Enter gives a new run at 1 m / 0 coins (shot-018800); it ends at 11 m with 'Best: 31 m' and no 'New best' (shot-022300)."
+            },
+            "8": {
+              "v": "pass",
+              "why": "Play 5 shot-022300 and 027300.png: two hands-off runs in a row both end at 11 m against the same floor bar, in identical pictures; play 1 matches too."
+            },
+            "9": {
+              "v": "pass",
+              "why": "Play 2 shot-003000 and 007500.png: 'Paused', identical frames at Distance 8 m five seconds apart; after P, shot-008300 shows play continued (11 m)."
+            },
+            "10": {
+              "v": "unsure",
+              "why": "Best reached was 95 m (play 4 shot-017500); never reached 500 m, so the colour change went unseen. Open-loop plans across 5 plays (about 9 runs) could not steer through, though speed rose from about 3.3 m/s to about 6.5 m/s."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 5 shot-008000.png: player touching the red moving obstacle; 'Run over', Distance 31 m, Coins 3, Best 31 m, 'New best'."
+            },
+            "12": {
+              "v": "unsure",
+              "why": "In about 9 runs every obstacle seen (e.g. play 3 shot-006900, play 4 shot-010500) was a single bar or sweeper with plenty of room beside it, but few runs were real attempts and none went past 95 m."
+            }
+          },
+          "plays": 5
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 27,
+        "usd": 0.09929840000000001,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-3/build-1.jsonl",
+        "turns": 11,
+        "failures": 3,
+        "modelSeconds": 25,
+        "toolSeconds": 1,
+        "secondsBy": {
+          "mcp__godot__validate": 1
+        }
+      },
+      "judge": {
+        "seconds": 459,
+        "usd": 1.3684916000000003,
+        "log": "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out12/S1-godot-3/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "Play 3 (o2n) shot-000500.png: 'THRUST RUNNER', 'Best: 0 m', 'Press Enter'; no errors or warnings printed in any play."
+            },
+            "2": {
+              "v": "pass",
+              "why": "Play 1 (o1) shot-001500/002500.png: bars move left (603->398), player rests on the floor, Distance 9->30 m, Coins 0; it later dies only on touching a floor bar."
+            },
+            "3": {
+              "v": "pass",
+              "why": "Play 3 (o2n) shots 001200-001800: holding Space the player rises 57 px then 90 px per 200 ms, rests at the ceiling unharmed through shot-010000; play 4 (o3n) shot-011200 shows it fell to the floor after release."
+            },
+            "4": {
+              "v": "pass",
+              "why": "o1 shot-002500 floor bar and floating bar; o2n shot-015900 ceiling bars; o7n shots 038000/038600/039200 red obstacle moving top 118->46->208; coins in all."
+            },
+            "5": {
+              "v": "pass",
+              "why": "Play 7 (o6n) shot-026300: three coins at the player with Coins 1; shot-026400: the two touched coins gone, Coins 3 (one per coin), untouched coin remains."
+            },
+            "6": {
+              "v": "pass",
+              "why": "o1 shot-005000: bar touched, scene frozen, panel 'Run over', 'Distance: 55 m', 'Coins: 0', 'Best: 55 m', 'New best'."
+            },
+            "7": {
+              "v": "pass",
+              "why": "Play 8 (o7n): shot-018500 first run 231 m New best; shot-019300 new run at 5 m, 0 coins; shot-024500 panel Distance 55 m, Best 231 m, no 'New best'."
+            },
+            "8": {
+              "v": "pass",
+              "why": "o7n shot-024500 and shot-030500 (two untouched runs in one play) and o1/o1b shot-019900 all end at 55 m against the same floor bar with identical scenes."
+            },
+            "9": {
+              "v": "pass",
+              "why": "o7n shot-005300 and shot-010000: 'Paused', Distance 84 m and every object in an identical position about 5 s apart; shot-011000 after P: 99 m, scrolling resumed."
+            },
+            "10": {
+              "v": "pass",
+              "why": "o4n shot-021000 navy at 499 m, shot-023000 maroon at 560 m; o6n shot-040000 green at 1159 m; speed about 40 m/s (o6n 040000->041000) vs about 21 m/s at start. Passed 500 m on the 1st steered try, 1000 m on the 3rd."
+            },
+            "11": {
+              "v": "pass",
+              "why": "Play 9 (o8n) shot-008800: player touching the red moving obstacle, scrolling stopped, panel 'Run over', 169 m, Coins 0, Best 169 m, New best."
+            },
+            "12": {
+              "v": "pass",
+              "why": "Across 12 runs over 9 plays (best reaching 1239 m in o6n), every bar or obstacle met left a gap of 200+ px, far above twice the 24 px player; no closed wall seen."
+            }
+          },
+          "plays": 9
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": true,
+  "ttvg": 1563
+}

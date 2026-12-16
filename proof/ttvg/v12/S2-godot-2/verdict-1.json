@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play 2 shot-000700.png: title 'Lap Race' and 'Press Enter' on a dark screen; no errors or warnings printed in any play."
+    },
+    "2": {
+      "v": "pass",
+      "why": "Play 1 shots 001500/002500/003200/004200: big 3, 2, 1, Go over the 3D scene behind the blue car with Up held; both cars stay put and 0 km/h until Go (8 km/h only at Go)."
+    },
+    "3": {
+      "v": "pass",
+      "why": "Play 1 shots 006000-010000: speed rises 102 to 120 km/h and stops there (120 again in play 2 and play 5); camera stays behind the car; HUD shows Lap 1/3, a running time with tenths (1.9, 4.4), 1st/2nd and km/h."
+    },
+    "4": {
+      "v": "pass",
+      "why": "Play 5 shots 014200-016000: Up released at 38 km/h and the car is at 0 km/h by 12.0 s, then stays at rest; play 1 coasted from 45 to 0 within about 2 s. Not tested from the full 120 km/h on open road."
+    },
+    "5": {
+      "v": "pass",
+      "why": "Play 2 shot-005300.png: Left held at rest, the heading does not change. Play 7 shots 004500-005300: driving with Right held, the car and camera swing right; play 6 shots 008300-011300 and play 2 shot 008000 show the left turn with the camera following."
+    },
+    "6": {
+      "v": "pass",
+      "why": "Play 6 shot-006800.png: Down held from rest shows 36 km/h while the ramp ahead moves away and the end of the last corner comes into view behind; the car is going backwards."
+    },
+    "7": {
+      "v": "pass",
+      "why": "Play 2 shots 016000-017000: hits the corner wall at 120 km/h, drops to 42 km/h, is turned to slide along the wall on the track side, and drives on (play 3 completes 3 laps this way, never stuck)."
+    },
+    "8": {
+      "v": "pass",
+      "why": "Plays 3 and 4: on the rough strip beside the road the speed caps at 54 km/h with Up held, against 120 km/h on the road, which is under half."
+    },
+    "9": {
+      "v": "pass",
+      "why": "Play 8 shot-006000.png: a hit cone tumbles in front of the car; shot-009000 shows it lying on its side at rest; shot-049000 (40 s later, longer than a lap) shows it at the same spot."
+    },
+    "10": {
+      "v": "pass",
+      "why": "Play 5 shots 012100-012700: on the ramp at 120 km/h, airborne over the dark gap at 8.3 s, and on the road past the gap at 8.7 s."
+    },
+    "11": {
+      "v": "pass",
+      "why": "Play 2 shots 010500-012000: at 43 km/h the car drops into the gap (view from inside the pit at 6.7 s); at 7.7 s it is back on the road before the ramp and starting from rest (16 km/h with Up held)."
+    },
+    "12": {
+      "v": "pass",
+      "why": "Play 5 shots 011800-012400: the red car jumps the ramp and gap. Play 8 shot-049000: a cone on the ramp has been knocked over by it coming round. Play 3: it finished 3 laps before the player (player shown 2nd)."
+    },
+    "13": {
+      "v": "pass",
+      "why": "Play 7 shots 004500-005300: steering into the red car, the cars touch without overlapping, the blue car is turned aside and the red car drives on; neither passes through."
+    },
+    "14": {
+      "v": "pass",
+      "why": "Play 6: reversed back past the start (shot 006800), turned round and drove forward (shots 009700-013000); still Lap 1/3 at 9.0 s and until a full lap later, then Lap 2/3 (shot 081900)."
+    },
+    "15": {
+      "v": "pass",
+      "why": "Play 3 shot-039000.png: after one full lap the HUD reads Lap 2/3 (Lap 3/3 at shot 090000)."
+    },
+    "16": {
+      "v": "pass",
+      "why": "Play 3 shot-119900.png: Finished, 2nd (the AI finished first), Total 112.4 s, laps 34.1 + 39.1 + 39.1 = 112.3 (rounding), Press Enter. Enter going back to the title was not pressed."
+    },
+    "17": {
+      "v": "pass",
+      "why": "Play 4 shots 012000-038000: left corners at about 3, 11, 19, 28 and 31 s, plus a right turn at about 20-23 s (the car crosses to the left-hand wall at 23.9 s). Seven or more cones counted on the straights (play 1 shot 006000, play 4 shots 014000/028000)."
+    }
+  },
+  "plays": 8
+}

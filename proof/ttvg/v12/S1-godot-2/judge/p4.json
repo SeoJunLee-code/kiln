@@ -1,0 +1,10 @@
+{"end": 15500, "shots": [5900, 6500, 7000, 7500, 8000, 8500, 9000, 9500, 10000, 10500, 11000, 11500, 12000, 12500, 13000, 13500, 14000, 14500, 15400],
+"events": [{"t":1000,"press":"Enter","ms":100},{"t":1100,"down":"Space"},{"t":5500,"up":"Space"},{"t":6000,"press":"Enter","ms":100},
+{"t":6100,"press":"Space","ms":130},{"t":6400,"press":"Space","ms":130},{"t":6700,"press":"Space","ms":130},{"t":7000,"press":"Space","ms":130},
+{"t":7300,"press":"Space","ms":130},{"t":7600,"press":"Space","ms":130},{"t":7900,"press":"Space","ms":130},{"t":8200,"press":"Space","ms":130},
+{"t":8500,"press":"Space","ms":130},{"t":8800,"press":"Space","ms":130},{"t":9100,"press":"Space","ms":130},{"t":9400,"press":"Space","ms":130},
+{"t":9700,"press":"Space","ms":130},{"t":10000,"press":"Space","ms":130},{"t":10300,"press":"Space","ms":130},{"t":10600,"press":"Space","ms":130},
+{"t":10900,"press":"Space","ms":130},{"t":11200,"press":"Space","ms":130},{"t":11500,"press":"Space","ms":130},{"t":11800,"press":"Space","ms":130},
+{"t":12100,"press":"Space","ms":130},{"t":12400,"press":"Space","ms":130},{"t":12700,"press":"Space","ms":130},{"t":13000,"press":"Space","ms":130},
+{"t":13300,"press":"Space","ms":130},{"t":13600,"press":"Space","ms":130},{"t":13900,"press":"Space","ms":130},{"t":14200,"press":"Space","ms":130},
+{"t":14500,"press":"Space","ms":130},{"t":14800,"press":"Space","ms":130},{"t":15100,"press":"Space","ms":130}]}

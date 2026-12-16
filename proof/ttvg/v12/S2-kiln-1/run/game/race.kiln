@@ -1,0 +1,193 @@
+world hz=60 gravity=0,30,0
+use ./race.ts
+
+expect at 100 game.race.phase == 0
+expect at 100 player.car.sp == 0
+expect at 200 game.race.phase == 1
+expect at 2400 rival.car.done == 1
+
+entity game
+  race
+
+entity player
+  pos 6 -0.6 25
+  vel
+  box 1 0.6 1
+  body
+  car
+  eye 0 -5 7 fov=60 turn=270
+  sprite color=dodgerblue
+entity rival
+  pos 6 -0.6 28
+  vel
+  box 1 0.6 1
+  body
+  car
+  sprite color=crimson
+entity nosep
+  pos 6 -0.6 25
+  box 0.4 0.3 0.4
+  sprite color=white
+entity noser
+  pos 6 -0.6 28
+  box 0.4 0.3 0.4
+  sprite color=yellow
+
+entity floora
+  pos 0 0 0
+  box 27 1 32
+  solid
+  sprite color=#5b6b3a
+entity floorb
+  pos 32 0 0
+  box 12 1 32
+  solid
+  sprite color=#5b6b3a
+entity floorc
+  pos 27 0 0
+  box 5 1 23
+  solid
+  sprite color=#5b6b3a
+
+entity roadb
+  pos 2 -0.05 24
+  box 40 0.05 6
+  sprite color=#444444
+entity roadr
+  pos 36 -0.05 10
+  box 6 0.05 20
+  sprite color=#444444
+entity roadt1
+  pos 20 -0.05 10
+  box 22 0.05 6
+  sprite color=#444444
+entity roadv
+  pos 20 -0.05 2
+  box 6 0.05 14
+  sprite color=#444444
+entity roadtop
+  pos 2 -0.05 2
+  box 24 0.05 6
+  sprite color=#444444
+entity roadl
+  pos 2 -0.05 2
+  box 6 0.05 28
+  sprite color=#444444
+entity startline
+  pos 10 -0.06 24
+  box 1 0.06 6
+  sprite color=white
+entity ramp
+  pos 22 -0.4 24
+  box 4 0.4 6
+  sprite color=orange
+
+prefab cone
+  box 0.6 0.9 0.6
+  vel
+  body
+  cone
+  rot 0 axis=x
+  sprite color=orangered
+entity cone1
+  like cone
+  pos 14.2 -0.9 28.2
+entity cone2
+  like cone
+  pos 18.7 -0.9 25.2
+entity cone3
+  like cone
+  pos 38.2 -0.9 21.2
+entity cone4
+  like cone
+  pos 37.0 -0.9 14.0
+entity cone5
+  like cone
+  pos 30.2 -0.9 12.2
+entity cone6
+  like cone
+  pos 24.2 -0.9 7.0
+entity cone7
+  like cone
+  pos 14.2 -0.9 3.2
+entity cone8
+  like cone
+  pos 5.2 -0.9 12.2
+entity cone9
+  like cone
+  pos 3.5 -0.9 20.0
+
+entity walls
+  pos 0 -1.5 0
+  tiles size=1 solid=# depth=1.5 plane=xz paint=#:#8a4b3a
+    ############################################
+    #..........................#################
+    #..........................#################
+    #..........................#################
+    #..........................#################
+    #..........................#################
+    #..........................#################
+    #..........................#################
+    #..........................#################
+    #........##########........................#
+    #........##########........................#
+    #........##########........................#
+    #........##########........................#
+    #........##########........................#
+    #........##########........................#
+    #........##########........................#
+    #........##########........................#
+    #........##########################........#
+    #........##########################........#
+    #........##########################........#
+    #........##########################........#
+    #........##########################........#
+    #........##########################........#
+    #..........................................#
+    #..........................................#
+    #..........................................#
+    #..........................................#
+    #..........................................#
+    #..........................................#
+    #..........................................#
+    #..........................................#
+    ############################################
+
+entity hudlap
+  pin top-left 0.3 0.3
+  label Lap_1/3
+entity hudtime
+  pin top 0 0.3
+  label 0.0
+entity hudplace
+  pin top-right -0.3 0.3
+  label 1st
+entity hudspeed
+  pin bottom-right -0.3 -0.3
+  label 0_km/h
+entity msg
+  pin center 0 -3
+  label 3
+entity pn0
+  pin center 0 -2.4
+  label _
+entity pn1
+  pin center 0 -1.6
+  label _
+entity pn2
+  pin center 0 -0.8
+  label _
+entity pn3
+  pin center 0 0
+  label _
+entity pn4
+  pin center 0 0.8
+  label _
+entity pn5
+  pin center 0 1.6
+  label _
+entity pn6
+  pin center 0 2.6
+  label _
+entity backrule
+  when back load:title.kiln

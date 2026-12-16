@@ -1,0 +1,3 @@
+import { spawnSync } from 'node:child_process'
+const r = spawnSync(process.execPath, ["/home/user/kiln/scripts/ttvg/playbox.ts", '--engine', 'kiln', '--game', "/tmp/claude-0/s/284237183121/scratchpad/ttvg/out/S1-kiln-2/judged-game", '--kiln', "/tmp/claude-0/s/284237183121/scratchpad/ttvg/engine", ...process.argv.slice(2)], { stdio: 'inherit' })
+process.exitCode = r.status ?? 2
