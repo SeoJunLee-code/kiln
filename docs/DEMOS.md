@@ -76,7 +76,7 @@ or reach a place at the far end.
 | Particles | gated in part (2D only, a drawing) | `CPUParticles2D` `Explosion` when an enemy dies (`enemy/enemy.tscn`: 32 dots of an image, added light) and a short trail on the bullet (`player/bullet.tscn`) |
 | Audio (samples, music, mixing) | gated in part (a sample per event, one looping track, two volumes) | `music.tscn` is an autoload that loops `music.ogg`; jump, shoot, coin, enemy hit and explosion sounds on `AudioStreamPlayer2D` (positional); the second jump plays at `pitch_scale = 1.5` (`player/player.gd`); `default_bus_layout.tres` |
 | UI (text, buttons, layout) | gated in part (labels, buttons, anchors, grids, wrap, focus, sliders, fields, scrolling, bars) | the pause menu (`gui/pause_menu.tscn`, `gui/pause_menu.gd`): a `ColorRect`, `CenterContainer` and `VBoxContainer` of buttons, focus on Resume, a fade in and out by tween; the coin counter (`gui/coins_counter.tscn`: a panel, a label and a spinning coin); a theme and font (`gui/theme.tres`) |
-| Gamepad | gated in part (standard layout, actions only) | `project.godot`: pad buttons and the left stick for move, jump, shoot and pause |
+| Gamepad | gated | `project.godot`: pad buttons and the left stick for move, jump, shoot and pause |
 | Touch | gated | four `TouchScreenButton`s held as actions: left, right, jump, fire (`player/player.tscn`) |
 
 **What it uses that has no row.**
@@ -241,10 +241,12 @@ does both, as the tables say.
 Rows the demos use and that are gated only in part, so the Lite gate is not closed
 by them yet: "Character walks up stairs; slopes", "Rotation", "Circle and polygon
 collision",
-"UI (text, buttons, layout)", "Gamepad" and "State carried between levels".
+"UI (text, buttons, layout)" and "State carried between levels".
 "Sprite animation" is gated in full since 2026-12-16: sheets of rows, named clips picked by
 the state or by an action, held frames, actions on a frame and at a clip's end. "Particles"
 is gated in full since 2026-12-16: colour and size over a dot's life, images, added light,
 bouncing off solids, and drawn in 3D. "Audio (samples, music, mixing)" is gated in full since
 2026-12-16: per-sample volume, pitch and bus, sound from where an entity is, music changed or
-stopped on an event with fades.
+stopped on an event with fades. "Gamepad" is gated in full since 2026-12-16: the stick and
+triggers as analog input with a dead zone, actions remapped to buttons and axes while the game
+runs, rumble on events, a pad per player, and pad buttons for the page's pause and restart.

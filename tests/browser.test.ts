@@ -243,6 +243,58 @@ test('browser: a gamepad becomes input: d-pad, stick past half way, buttons a an
   } finally { await player.close(); }
 });
 
+test('browser: a pad in full: the stick and a trigger as analog input, a remapped button, rumble, Start pausing', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-pad-'));
+  const scene = `world hz=60
+entity hero
+  pos 0 0
+  box 1 1
+  vel
+  ctrl 6
+  pad map=a:2,pause:9 rumble=coin:0.7:0.25
+  sprite color=#ffffff
+entity coin
+  pos 2 0
+  box 1 1
+  trigger hero coin despawn-self
+  sprite color=#ffff00
+`;
+  writeFileSync(join(dir, 'pad.kiln'), scene);
+  const player = await openPlayer(join(dir, 'pad.kiln'), { browser });
+  try {
+    const got = await player.page.eval<{ log: string; felt: unknown[]; paused: number; x: number; hash: string; tick: number }>(`(() => {
+      const felt = [];
+      const pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+        vibrationActuator: { playEffect: (kind, o) => { felt.push([kind, o.duration, o.strongMagnitude]); return Promise.resolve('complete'); } } };
+      navigator.getGamepads = () => [pad];
+      let paused = 0;
+      document.getElementById('pause').addEventListener('click', () => paused++);
+      kiln.runTo(1);
+      pad.axes[0] = 0.4;                                   // past the dead zone, under half way: a slow walk, no key
+      kiln.runTo(4);
+      pad.buttons[7].value = 0.6;                          // the right trigger
+      pad.buttons[2].pressed = true;                       // X, which the map makes a
+      kiln.runTo(8);
+      pad.buttons[2].pressed = false;
+      pad.buttons[0].pressed = true;                       // A is nothing now
+      pad.axes[0] = 1;
+      kiln.runTo(60);
+      pad.buttons[9].pressed = true;                       // Start: the page's pause, not enter
+      kiln.runTo(61);
+      // Asked now: unpaused by Start, the page's own loop goes on from here.
+      return { log: kiln.inputLog(), felt, paused, x: kiln.world.get(0, 'vel').x, hash: kiln.hash(), tick: kiln.world.tick };
+    })()`);
+    assert.equal(got.log, ['1 pad 0.25 0 0 0', '4 pad 0.25 0 0 0.5', '4 a down', '8 pad 1 0 0 0.5', '8 a up', '8 right down'].join('\n'));
+    assert.deepEqual(got.felt, [['dual-rumble', 250, 0.7]], 'the coin rumbled once');
+    assert.equal(got.paused, 1);
+    assert.equal(got.x, 6 * 65536);
+    // What the pad did replays headless to the hash the player reached.
+    const { run } = await import('../src/run.ts');
+    assert.equal(got.tick, 61);
+    assert.equal(got.hash, run(scene, { input: `${got.log}\n`, ticks: 61 }).hash);
+  } finally { await player.close(); }
+});
+
 test('browser: a scene with sound plays its samples on their events and loops its music', { skip }, async () => {
   const player = await openPlayer(ex('level1.kiln'), { inputFile: ex('level1.input'), browser });
   try {

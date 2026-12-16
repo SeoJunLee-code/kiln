@@ -33,6 +33,27 @@ export function earlier(before: string, sceneFile: string): { scene: string; rea
 }
 
 /**
+ * The engine as it was at the git revision `before`, when the game lives in the engine's own
+ * repository: the files under src/ and web/ at that revision. Anything else (a scene file, a game
+ * in a repository of its own, a file git does not hold such as a backend's package) is read
+ * from the engine as it is.
+ */
+export function engineAt(before: string, sceneFile: string, root = ROOT): ((rel: string) => Buffer | null) | undefined {
+  if (/\.kiln$/.test(before) && existsSync(before)) return undefined;
+  const top = (dir: string): string | null => { try { return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+  const repo = top(root);
+  if (!repo || repo !== top(dirname(resolve(sceneFile)))) return undefined;
+  const kept = new Map<string, Buffer | null>();
+  return (rel) => {
+    if (!/^(src|web)\//.test(rel) || rel.split(/[\\/]/).includes('..')) return null;
+    if (!kept.has(rel)) {
+      try { kept.set(rel, execFileSync('git', ['-C', root, 'show', `${before}:./${rel}`], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 })); } catch { kept.set(rel, null); }
+    }
+    return kept.get(rel)!;
+  };
+}
+
+/**
  * Serve the web player for one scene. There is no build step: engine and game
  * `.ts` files are type-stripped on request and loaded by the browser as modules.
  *   /            player page
@@ -48,14 +69,19 @@ export function earlier(before: string, sceneFile: string): { scene: string; rea
  *                a changed script and the scripts it imports afresh
  * With `before` (a scene file, or a git revision of this one):
  *   /compare     the two side by side (web/compare.html)
- *   /before/...  the same pages and files as above, for the game as it was
+ *   /before/...  the same pages and files as above, for the game as it was; for a revision of a
+ *                game inside the engine's repository, with the engine's src/ and web/ as they were
+ *                (engineAt), so a change to the engine is compared as well as one to the game
+ * `opts.engine` is the engine's folder (the one this file is in unless a test says otherwise).
  */
-export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean } = {}): Promise<{ port: number; close: () => void }> {
+export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string } = {}): Promise<{ port: number; close: () => void }> {
+  const root = opts.engine ?? ROOT;
   const gameDir = resolve(dirname(sceneFile));
   const scenes = readdirSync(gameDir).filter((f) => f.endsWith('.kiln')).sort();
   const config = JSON.stringify({ scene: basename(sceneFile), input: !!inputFile, scenes, ...opts.watch && { watch: true } });
 
   const old = before === undefined ? undefined : earlier(before, sceneFile);
+  const oldEngine = before === undefined ? undefined : engineAt(before, sceneFile, root);
   // A game asset is a file beside the scene, or one a model there names (see sidecars).
   const asset = (rel: string, read: (name: string) => Buffer | null): boolean => ASSETS.test(rel)
     || readdirSync(gameDir).some((f) => /\.(gltf|glb)$/i.test(f) && ASSETS.test(f) && sidecars(read(f)).files.includes(rel));
@@ -138,7 +164,7 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
     if (req.method === 'POST') return path === '/save' ? save(req, res) : send(res, 404, 'text/plain', 'not found');
     if (opts.watch && path === '/changes') return changes(req, res);
     if (opts.watch) path = path.replace(/^\/v\/\d+(?=\/game\/)/, '');
-    if (old && path === '/compare') return file(res, ROOT, 'web/compare.html');
+    if (old && path === '/compare') return file(res, root, 'web/compare.html');
     if (old && path.startsWith('/before/')) {
       path = path.slice(7);
       if (path === '/config.json') return send(res, 200, 'application/json', JSON.stringify({ scene: old.scene, input: !!inputFile, scenes: [old.scene] }));
@@ -148,11 +174,13 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
         const data = old.read(rel);
         return data ? typed(res, rel, data) : send(res, 404, 'text/plain', `not found: ${rel}`);
       }
+      const was = oldEngine?.(path === '/' ? 'web/index.html' : path.startsWith('/engine/') ? path.slice(8) : '');
+      if (was) return typed(res, path === '/' ? 'index.html' : path, was);
     }
-    if (path === '/') return file(res, ROOT, 'web/index.html');
+    if (path === '/') return file(res, root, 'web/index.html');
     if (path === '/config.json') return send(res, 200, 'application/json', config);
     if (path === '/input' && inputFile) return file(res, dirname(resolve(inputFile)), basename(inputFile));
-    if (path.startsWith('/engine/')) return file(res, ROOT, path.slice(8));
+    if (path.startsWith('/engine/')) return file(res, root, path.slice(8));
     if (path.startsWith('/game/')) {
       // A model's levels of detail (`sky lod`) and compressed images (`sky vram`) are made from it when asked for, as
       // `build` writes them, and kept while it stays the same.

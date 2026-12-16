@@ -115,3 +115,20 @@ test('scripts/evidence.ts writes a record from real check output, and kiln evide
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Frame time held by CI (PARITY "Profiler"): each CI job measures frames in a headless browser
+// (bench/ciframes.ts) and its evidence record keeps them, as a record of that machine.
+test('frames: the record keeps each scene\'s frame times, and the CI job measures and passes them', () => {
+  const frames = JSON.stringify({ ciframes: 1, seconds: 4, browser: 'Chrome/1', gpu: 'soft', scenes: [{ scene: 'proof/lite/game/level3', query: '', frames: 240, frameMedian: 16.7, frameP99: 17, cpuMedian: 0.5, cpuP99: 1.1, cpuMean: 0.52 }] });
+  const e = make({ commit: 'c', os: 'linux', frames });
+  assert.deepEqual(e.frames, { browser: 'Chrome/1', gpu: 'soft', seconds: 4, scenes: { 'proof/lite/game/level3': { frames: 240, frameMedian: 16.7, frameP99: 17, cpuMedian: 0.5, cpuP99: 1.1 } } });
+  assert.equal(e.gates.performance.verdict, 'recorded');
+  assert.match(e.gates.performance.why, /level3 0\.5 ms \(p99 1\.1\)/);
+  assert.deepEqual(problems(e), []);
+  // No browser, or no run: null, and the check says what it did without them.
+  assert.equal(make({ commit: 'c', os: 'linux', frames: JSON.stringify({ ciframes: 1, seconds: 4, scenes: [], skipped: 'no Chrome' }) }).frames, null);
+  assert.equal(make({ commit: 'c', os: 'linux' }).gates.performance.verdict, 'absent');
+  const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.match(ci, /node bench\/ciframes\.ts > frames\.json/);
+  assert.match(ci, /--frames frames\.json/);
+});

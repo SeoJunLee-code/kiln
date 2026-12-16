@@ -27,6 +27,16 @@ export function parseInput(text: string, file = 'input'): InputScript {
     // An input may carry expect lines of its own (run.ts reads them); they press no keys.
     if (!tok[0] || tok[0] === 'expect') return;
     const err = (msg: string, hint?: string) => diags.push({ code: 'K200', file, line: i + 1, msg, hint });
+    // A pad's stick and triggers (the part `pad`, src/pad.ts): `TICK [N:]pad SX SY LT RT`, each -1..1 as the page
+    // quantised it after the dead zone, kept as ~N,SX,SY,LT,RT in units of 1/65536.
+    /*pad*/
+    const pad = /^(?:([1-9]\d?):)?pad$/.exec(tok[1] ?? '');
+    if (pad) {
+      const v = tok.slice(2).map(Number);
+      if (tok.length !== 6 || !/^\d+$/.test(tok[0]) || v.some((n) => !(Math.abs(n) <= 1))) return err(`expected 'TICK pad SX SY LT RT', each -1 to 1`);
+      tok.splice(1, 5, `~${pad[1] ?? 1},${v.map((n) => Math.round(n * 65536))}`, 'down');
+    } else
+    /*/pad*/
     // Where the pointer is, in world units: `TICK pointer X Y` (kept as @X,Y in units of 1/65536).
     if (tok[1] === 'pointer' && tok.length === 4) {
       const x = Number(tok[2]), y = Number(tok[3]);
@@ -1389,6 +1399,14 @@ export function step(w: World, script?: InputScript): void {
   const pressed = script?.get(w.tick);
   if (pressed) for (const [action, down] of pressed) {
     if (action[0] === '@') { const [x, y] = action.slice(1).split(','); w.pointer = { x: +x | 0, y: +y | 0 }; continue; }
+    // A pad's analog values go to the pad of that player (src/pad.ts): state, saved and hashed with it.
+    /*pad*/
+    if (action[0] === '~') {
+      const [p, ...v] = action.slice(1).split(',').map(Number);
+      for (const id of w.query('pad')) { const c = w.get(id, 'pad')!; if (c.player === p) [c.sx, c.sy, c.lt, c.rt] = v; }
+      continue;
+    }
+    /*/pad*/
     if (down) (fresh ??= []).push(action);
     if (action[3] === ':') continue;
     if (down) w.pressed.add(action);
@@ -1416,6 +1434,16 @@ export function step(w: World, script?: InputScript): void {
       if (held(w, 'up', p) && grounded) VY[vr] = -jump;
     } else if (!w.gy || br < 0) VY[vr] = o * walk;
     // A body under gravity with no jump walks: its fall is gravity's, not the keys'.
+    // The stick of this player's pad (src/pad.ts) walks as far as it is pushed: along an axis it is off its rest, the speed
+    // is that share of `speed` (a key's or the stick's press past half way still jumps and is held as before).
+    /*pad*/
+    for (const id of w.query('pad')) {
+      const g = w.get(id, 'pad')!, sx = g.sx as number, sy = g.sy as number;
+      if (g.player !== p) continue;
+      if (sx) VX[vr] = mul(sx, speed);
+      if (sy && (plane === 'xz' || (!(jump > 0) && (!w.gy || br < 0)))) (plane === 'xz' ? VZ : VY)[vr] = mul(sy, speed);
+    }
+    /*/pad*/
   }
 
   for (let n = 0, ids = find(w, PACE); n < ids.length; n++) {
