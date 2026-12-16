@@ -97,7 +97,8 @@
     {
       "title": "Lane 2-2: trial in TTVG v1.3, judge answers saved per check",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSeBrg9s7QCTfCkTiE"
     },
     {
       "title": "Kiln hub 3 (Fable)",
