@@ -224,19 +224,32 @@ function soundsOf(c: Record<string, unknown>): Map<string, number> {
 
 // ---- 3D ----
 
+// The boxes of a tile map depend only on its entity, place and tiles fields; maps rarely change, and
+// building them again every frame was most of the cost of a 3D screen. Kept by those values, so a map
+// that does change is built again.
+const tileBoxes = new Map<string, Box3[]>();
+function tileSolids(world: World, m: number): Box3[] {
+  const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!;
+  const key = JSON.stringify([m, p.x, p.y, p.z, t]);
+  const known = tileBoxes.get(key);
+  if (known) return known;
+  const solids: Box3[] = [], size = u(t.size), flat = t.plane === 'xz';
+  tileRows(t).forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) {
+      if (row[c] === '.') continue;
+      const s = flat ? [size, u(t.depth), size] : [size, size, u(t.depth)];
+      const at = [u(p.x) + c * size, u(p.y) + (flat ? 0 : r * size), u(p.z) + (flat ? r * size : 0)];
+      solids.push({ id: -1 - (m * 1e6 + r * 1000 + c), c: at.map((v, i) => v + s[i] / 2), half: s.map((v) => v / 2), color: css(paintOf(t.paint as string).get(row[c])?.[0] || ((t.solid as string).includes(row[c]) ? '#59616e' : '#7a8494')) });
+    }
+  });
+  if (tileBoxes.size > 256) tileBoxes.clear();
+  tileBoxes.set(key, solids);
+  return solids;
+}
+
 function three(world: World, eyeId: number, view: View, scr: Screen): void {
   const solids: Box3[] = [];
-  for (const m of world.query('tiles', 'pos')) {
-    const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!, size = u(t.size), flat = t.plane === 'xz';
-    tileRows(t).forEach((row, r) => {
-      for (let c = 0; c < row.length; c++) {
-        if (row[c] === '.') continue;
-        const s = flat ? [size, u(t.depth), size] : [size, size, u(t.depth)];
-        const at = [u(p.x) + c * size, u(p.y) + (flat ? 0 : r * size), u(p.z) + (flat ? r * size : 0)];
-        solids.push({ id: -1 - (m * 1e6 + r * 1000 + c), c: at.map((v, i) => v + s[i] / 2), half: s.map((v) => v / 2), color: css(paintOf(t.paint as string).get(row[c])?.[0] || ((t.solid as string).includes(row[c]) ? '#59616e' : '#7a8494')) });
-      }
-    });
-  }
+  for (const m of world.query('tiles', 'pos')) for (const b of tileSolids(world, m)) solids.push(b);
   const middle = (id: number): number[] => {
     const p = world.get(id, 'pos')!, b = world.get(id, 'box');
     return [u(p.x) + u(b?.w) / 2, u(p.y) + u(b?.h) / 2, u(p.z) + u(b?.d) / 2];
@@ -279,19 +292,21 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
   for (const b of solids) {
     // Eight corners, turned about the middle, y flipped, projected; the item is their screen box.
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, front = 0;
+    // Scalars, not arrays: this runs for every box of every frame (same arithmetic, same order).
+    const c0 = b.c[0], c1 = b.c[1], c2 = b.c[2], h0 = b.half[0], h1 = b.half[1], h2 = b.half[2];
     for (let k = 0; k < 8; k++) {
-      let v = [(k & 1 ? 1 : -1) * b.half[0], (k & 2 ? 1 : -1) * b.half[1], (k & 4 ? 1 : -1) * b.half[2]];
-      if (b.q) v = rotate(b.q, v);
-      const w = [b.c[0] + v[0], -(b.c[1] + v[1]), b.c[2] + v[2]];
-      const cx = vp[0] * w[0] + vp[4] * w[1] + vp[8] * w[2] + vp[12], cy = vp[1] * w[0] + vp[5] * w[1] + vp[9] * w[2] + vp[13], cw = vp[3] * w[0] + vp[7] * w[1] + vp[11] * w[2] + vp[15];
+      let v0 = (k & 1 ? 1 : -1) * h0, v1 = (k & 2 ? 1 : -1) * h1, v2 = (k & 4 ? 1 : -1) * h2;
+      if (b.q) [v0, v1, v2] = rotate(b.q, [v0, v1, v2]);
+      const w0 = c0 + v0, w1 = -(c1 + v1), w2 = c2 + v2;
+      const cx = vp[0] * w0 + vp[4] * w1 + vp[8] * w2 + vp[12], cy = vp[1] * w0 + vp[5] * w1 + vp[9] * w2 + vp[13], cw = vp[3] * w0 + vp[7] * w1 + vp[11] * w2 + vp[15];
       if (cw <= 0.1) continue;
       front++;
       const sx = ((cx / cw + 1) / 2) * view.width, sy = ((1 - cy / cw) / 2) * view.height;
       x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
     }
     if (!front) continue;
-    const depth = Math.hypot(b.c[0] - eyeSim[0], b.c[1] - eyeSim[1], b.c[2] - eyeSim[2]);
-    if (depth > fog + Math.hypot(...b.half)) continue;
+    const depth = Math.hypot(c0 - eyeSim[0], c1 - eyeSim[1], c2 - eyeSim[2]);
+    if (depth > fog + Math.hypot(h0, h1, h2)) continue;
     // A box partly behind the eye covers whatever of the screen its front corners reach, and past the edges.
     if (front < 8) { x0 = Math.min(x0, 0); y0 = Math.min(y0, 0); x1 = Math.max(x1, view.width); y1 = Math.max(y1, view.height); }
     const cx0 = Math.max(0, x0), cy0 = Math.max(0, y0), cx1 = Math.min(view.width, x1), cy1 = Math.min(view.height, y1);
@@ -351,14 +366,18 @@ export function at(s: Screen, x: number, y: number): Item | undefined {
  */
 export function hit(s: Screen, x: number, y: number): { item: Item; t: number; normal: number[]; lit: number[]; shadowed: number[] } | undefined {
   if (s.mode !== '3d' || !s.camera || !s.solids) return undefined;
-  const ray = rayOf(s, x, y);
+  const ix = indexOf(s), ray = rayOf(s, x, y);
   let best: Box3 | undefined, bestT = Infinity, bestN: number[] = [0, 1, 0];
-  for (const b of s.solids) {
+  const onScreen = x >= 0 && y >= 0 && x <= s.width && y <= s.height;
+  const list = onScreen ? ix.solids : s.solids, rect = ix.rect;
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
     if (b.color === 'transparent') continue;
+    if (onScreen && (x < rect[4 * i] || x > rect[4 * i + 1] || y < rect[4 * i + 2] || y > rect[4 * i + 3])) continue;
     const r = hitBox(b, ray[0], ray[1]);
     if (r !== undefined && r.t < bestT) { bestT = r.t; best = b; bestN = r.n; }
   }
-  const item = best && s.items.find((it) => it.id === best!.id && it.depth !== undefined);
+  const item = best && ix.item.get(best.id);
   if (!item || !best) return undefined;
   const n = [bestN[0], -bestN[1], bestN[2]], sun = norm([0.45, 0.8, 0.4]), fill = Math.max(dot(n, norm([-0.5, 0.2, -0.6])), 0);
   const base = rgbOf(best.color).map((c) => c / 255), sky = s.sky ?? [0.078, 0.086, 0.102, 1];
@@ -378,9 +397,38 @@ function inside(it: Item, x: number, y: number): boolean {
   return Math.abs(rx) <= it.w / 2 && Math.abs(ry) <= it.h / 2;
 }
 
+/**
+ * What `hit` needs of a 3D screen, worked out once per screen: the inverse camera, each box's item
+ * (the first with a depth, as before), and the boxes a ray through a pixel on the screen can be the
+ * nearest hit of. A box with an item is tried only where its screen rectangle (all eight corners'
+ * projections, or the whole screen when some are behind the eye) covers the pixel, give or take a
+ * pixel: a hit point projects to that pixel and lies inside the rectangle. A box with no item is off
+ * the screen or behind the eye, which no such ray reaches, or faded out by the fog: those stay, since
+ * a faded box in front still hides what is behind it. The answers are the ones the full scan gives.
+ */
+interface Index { inv: Float64Array; item: Map<number, Item>; solids: Box3[]; rect: Float64Array }
+const indexes = new WeakMap<Screen, Index>();
+function indexOf(s: Screen): Index {
+  let ix = indexes.get(s);
+  if (ix) return ix;
+  const item = new Map<number, Item>();
+  for (const it of s.items) if (it.depth !== undefined && !item.has(it.id)) item.set(it.id, it);
+  const e = s.camera!.eye, eye = [e[0], -e[1], e[2]], fog = s.fog ?? 60;
+  const solids = s.solids!.filter((b) => item.has(b.id) || Math.hypot(b.c[0] - eye[0], b.c[1] - eye[1], b.c[2] - eye[2]) > fog + Math.hypot(...b.half));
+  // Each candidate's rectangle (x0, x1, y0, y1), a pixel wider all round; a faded box's covers all.
+  const rect = new Float64Array(solids.length * 4);
+  solids.forEach((b, i) => {
+    const it = item.get(b.id);
+    rect.set(it ? [it.x - 1, it.x + it.w + 1, it.y - 1, it.y + it.h + 1] : [-Infinity, Infinity, -Infinity, Infinity], 4 * i);
+  });
+  ix = { inv: invert(s.camera!.vp), item, solids, rect };
+  indexes.set(s, ix);
+  return ix;
+}
+
 /** A ray from the eye through a pixel, in simulation coordinates (y down). */
 function rayOf(s: Screen, x: number, y: number): [number[], number[]] {
-  const inv = invert(s.camera!.vp), nx = (x / s.width) * 2 - 1, ny = 1 - (y / s.height) * 2;
+  const inv = indexOf(s).inv, nx = (x / s.width) * 2 - 1, ny = 1 - (y / s.height) * 2;
   const p = (z: number): number[] => {
     const v = [nx, ny, z, 1], o = [0, 0, 0, 0];
     for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[r] += inv[k * 4 + r] * v[k];
