@@ -79,7 +79,7 @@
     {
       "title": "CI: Windows WebGPU canvas test on the new runner image",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSvW8gyuxtQUZRgN5f"
     },
     {
@@ -97,6 +97,11 @@
     {
       "title": "Lane 2-2: trial in TTVG v1.3, judge answers saved per check",
       "kind": "core",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln hub 3 (Fable)",
+      "kind": "hub",
       "state": "queued"
     }
   ]
