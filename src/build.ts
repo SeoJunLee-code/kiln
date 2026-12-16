@@ -92,12 +92,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, the hook of crossfades (`pose`) in the step and the player. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|pose)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, the hook of crossfades (`pose`) in the step and the player, vertex colours (`gltf`) in the renderer. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|pose|gltf)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|pose)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|pose|gltf)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
