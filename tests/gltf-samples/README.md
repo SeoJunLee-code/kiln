@@ -25,3 +25,26 @@ out. The files are byte for byte as published. `tests/gltfsamples.test.ts` reads
 | `TextureLinearInterpolationTest.glb` | glTF-Binary | 13,468 | emissive textures, a masked material |
 | `AnimatedMorphCube.glb` | glTF-Binary | 6,752 | morph animation (not supported: a warning) |
 | `Unicode❤♻Test.glb` | glTF-Binary | 5,488 | a file name that is not ASCII |
+
+## Reference pictures (2026-12-16)
+
+`scripts/images.ts` draws each model alone (`look MODEL`, WebGPU; tick 15, a quarter second in, if
+it has an animation, else tick 0) and on the reference environment (Linux CI) fails when a picture
+drifts from its reference in `tests/images/gltf/` (more than 0.2% of pixels off by more than 8 of
+255). `tests/gltfsamples.test.ts` holds one reference to each model.
+
+A reference only says the picture has not changed. Whether it is *right* was judged once, by an
+agent that had not written the code, against Khronos's own screenshot of each model
+(`Models/NAME/screenshot/`, first frame for animated ones). Camera, background and light differ
+by design; geometry, colours, texture orientation and material were judged.
+
+| Model | Against Khronos's picture |
+|---|---|
+| BoxVertexColors | **differs**: vertex colours are not drawn (a grey box; K315 says so) |
+| MeshPrimitiveModes | **differs**: points, lines, line loops and line strips are not drawn (K315 says so) |
+| SimpleMaterial | **differs**: the half-metal gold reads as dull khaki. `look MODEL` has no environment light, so a metal shows only the sun |
+| SimpleMorph, AnimatedMorphCube | match at the tick drawn, but morph targets are ignored (K315), so the shape never changes as it should |
+| the other 13 | match: shape, colours, which corner and label is where, text not mirrored |
+
+So 13 of 18 are right within tolerance of a reference; the five above wait for vertex colours,
+points and lines, morph targets and environment light in `look MODEL`.
