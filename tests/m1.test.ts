@@ -715,6 +715,15 @@ test('sound: check says what will not be heard, and a run does not depend on it'
   assert.match(bad, /^W K325 scene sound on 'audio' uses 'b.txt', which is not a .wav, .mp3 or .ogg file$/m);
   assert.match(bad, /^W K325 scene sound on 'audio' uses 'song.flac'/m);
   assert.match(bad, /^W K327 scene 'more' has 'sound', but 'audio' has one already and only the first is used/m);
+  // A sample's own volume, pitch, spread, bus and place; tracks and buses.
+  assert.doesNotMatch(await check(scene('entity audio\n  sound coin:coin.wav@0.5^1.5~0.1#ui! tracks=coin:boss.ogg fade=1 buses=ui:0.5\n')), /K32\d/);
+  const odd = await check(scene('entity audio\n  sound coin:a.wav^x,coin:b.wav^0,coin:c.wav#sfx tracks=coin,cion:- buses=ui\n'));
+  assert.match(odd, /^W K325 scene sound on 'audio' has 'coin:a.wav\^x', which is not EVENT:FILE, so it plays nothing/m);
+  assert.match(odd, /^W K325 scene sound on 'audio' has 'coin:b.wav\^0', whose pitch is 0/m);
+  assert.match(odd, /^W K325 scene sound on 'audio' sends 'c.wav' to bus 'sfx', which buses= does not name/m);
+  assert.match(odd, /^W K325 scene sound on 'audio' has track 'coin', which is not EVENT:FILE or EVENT:-/m);
+  assert.match(odd, /^W K326 scene sound on 'audio' changes the music on 'cion', which nothing in the scene emits/m);
+  assert.match(odd, /^W K325 scene sound on 'audio' has bus 'ui', which is not NAME:VOL/m);
   // A script may emit anything, so with one the event is not doubted.
   assert.doesNotMatch(await check(`use ./x.ts\n${scene('entity audio\n  sound boom:a.wav\n')}`), /K326/);
   // A file that is not next to the scene is the warning images get.
