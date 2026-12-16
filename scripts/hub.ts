@@ -1,0 +1,64 @@
+// The hub's worker registry (.claude/hub/workers.json), which the create_session hook enforces
+// (.claude/hooks/hub-dispatch.cjs): at most `max` active workers, effort fixed by kind of work.
+//
+//   node scripts/hub.ts list
+//   node scripts/hub.ts queue "TITLE" --kind core|verify|feature|research|mechanical [--lane L]
+//   node scripts/hub.ts active|pause|done "TITLE" [--id SESSION]
+//   node scripts/hub.ts id "TITLE" SESSION        record the session id after create_session
+//   node scripts/hub.ts next                       the first queued or paused worker to start next
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { EFFORT } = require('../.claude/hooks/hub-rules.cjs') as { EFFORT: Record<string, string> };
+
+export type Worker = { title: string; kind: string; lane?: string; state: 'queued' | 'active' | 'paused' | 'done'; id?: string };
+export type Registry = { max: number; workers: Worker[] };
+
+const FILE = resolve(dirname(fileURLToPath(import.meta.url)), '..', '.claude', 'hub', 'workers.json');
+
+export const load = (file = FILE): Registry => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { max: 5, workers: [] });
+const save = (r: Registry, file = FILE) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify(r, null, 2) + '\n'); };
+
+export function apply(r: Registry, cmd: string, title: string, opts: Record<string, string>): Registry {
+  const ws = r.workers.slice();
+  const i = ws.findIndex((w) => w.title === title);
+  if (cmd === 'queue') {
+    if (!EFFORT[opts.kind]) throw new Error(`--kind must be one of ${Object.keys(EFFORT).join(', ')}`);
+    if (i >= 0 && ws[i].state !== 'done') throw new Error(`"${title}" is already ${ws[i].state}`);
+    ws.push({ title, kind: opts.kind, lane: opts.lane, state: 'queued' });
+    return { ...r, workers: ws };
+  }
+  if (i < 0) throw new Error(`no worker "${title}"`);
+  const w = { ...ws[i] };
+  if (cmd === 'id') w.id = opts.id;
+  else if (cmd === 'pause' || cmd === 'done' || cmd === 'active') {
+    if (cmd === 'active' && w.state !== 'active' && ws.filter((x) => x.state === 'active').length >= r.max) throw new Error(`max ${r.max} active`);
+    w.state = cmd === 'pause' ? 'paused' : cmd;
+  } else throw new Error(`unknown command ${cmd}`);
+  if (opts.id) w.id = opts.id;
+  ws[i] = w;
+  return { ...r, workers: ws };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [cmd = 'list', title = '', ...rest] = process.argv.slice(2);
+  const opts: Record<string, string> = {};
+  for (let k = 0; k < rest.length; k++) if (rest[k].startsWith('--')) opts[rest[k].slice(2)] = rest[++k];
+  if (cmd === 'id') opts.id = rest[0];
+  const r = load();
+  if (cmd === 'list' || cmd === 'next') {
+    const act = r.workers.filter((w) => w.state === 'active').length;
+    if (cmd === 'next') {
+      const n = r.workers.find((w) => w.state === 'paused') ?? r.workers.find((w) => w.state === 'queued');
+      console.log(n ? `${n.state} ${n.title} (${n.kind}, effort ${EFFORT[n.kind]})${act >= r.max ? ` — but ${act}/${r.max} active` : ''}` : 'nothing waiting');
+    } else {
+      console.log(`active ${act}/${r.max}`);
+      for (const w of r.workers.filter((x) => x.state !== 'done')) console.log(`${w.state.padEnd(7)} ${w.kind.padEnd(10)} ${EFFORT[w.kind].padEnd(6)} ${w.title}${w.id ? ` ${w.id}` : ''}`);
+    }
+  } else {
+    try { save(apply(r, cmd, title, opts)); console.log('ok'); } catch (e) { console.error(String((e as Error).message)); process.exit(1); }
+  }
+}
