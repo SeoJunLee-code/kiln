@@ -2,6 +2,7 @@
 // Karis's "Real Shading in Unreal Engine 4" and Khronos glTF-IBL-Sampler).
 //
 //   node scripts/envmap.ts studio OUT.png    a lit room made here (soft boxes in a grey room)
+//   node scripts/envmap.ts viewer OUT.png    the same, light, for looking at one model (`look MODEL`)
 //   node scripts/envmap.ts IN.hdr OUT.png    a Radiance .hdr picture (equirectangular)
 //
 // The light from every direction is filtered on the CPU, once, into one PNG that a scene names
@@ -45,6 +46,15 @@ export const studio: Light = ([x, y, z]) => {
   const az = (Math.atan2(x, -z) * 180) / Math.PI, el = (Math.asin(Math.max(-1, Math.min(1, y))) * 180) / Math.PI;
   for (const [a, e, da, de, light] of panels) if (Math.abs(((az - a + 540) % 360) - 180) < da && Math.abs(el - e) < de) return light;
   return y > 0 ? [0.3, 0.31, 0.33] : [0.14 + 0.04 * y, 0.13 + 0.04 * y, 0.12 + 0.04 * y];
+};
+
+/** A light room for looking at one model (`look MODEL`): the studio's soft boxes, brighter, in walls that run from dim at the horizon to white overhead, and a white card low in front, so a mirror facing the camera of `look MODEL` shows light to dark. */
+export const viewer: Light = ([x, y, z]) => {
+  const panels: [number, number, number, number, number[]][] = [[30, 70, 40, 12, [12, 12, 12]], [-70, 20, 14, 14, [9, 8.5, 8]], [110, 15, 5, 30, [7, 7.5, 8]], [-155, -20, 6, 5, [6, 6, 6]]];
+  const az = (Math.atan2(x, -z) * 180) / Math.PI, el = (Math.asin(Math.max(-1, Math.min(1, y))) * 180) / Math.PI;
+  for (const [a, e, da, de, light] of panels) if (Math.abs(((az - a + 540) % 360) - 180) < da && Math.abs(el - e) < de) return light;
+  const w = y > 0 ? 0.2 + 0.9 * y : 0.2 + 0.25 * y;
+  return [w, w, w * 1.03];
 };
 
 /** A Radiance .hdr (RGBE, flat or run-length rows) as linear light. */
@@ -138,8 +148,8 @@ export const decode = (rgba: Uint8Array, x: number, y: number): number[] => {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [from, to] = process.argv.slice(2);
-  if (!from || !to) { console.error('usage: node scripts/envmap.ts studio|IN.hdr OUT.png'); process.exit(1); }
-  const src = from === 'studio' ? sample(studio, 512, 256) : readHdr(readFileSync(from));
+  if (!from || !to) { console.error('usage: node scripts/envmap.ts studio|viewer|IN.hdr OUT.png'); process.exit(1); }
+  const src = from === 'studio' || from === 'viewer' ? sample(from === 'studio' ? studio : viewer, 512, 256) : readHdr(readFileSync(from));
   if (src.w < WIDTH || src.h < WIDTH / 2) throw new Error(`${from} is ${src.w}x${src.h}; it needs at least ${WIDTH}x${WIDTH / 2}`);
   writeFileSync(to, encodePng({ width: WIDTH, height: HEIGHT, rgba: prefilter(src) }));
   if (decodePng(readFileSync(to)).width !== WIDTH) throw new Error('the PNG did not read back');

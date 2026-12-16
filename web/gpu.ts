@@ -594,13 +594,13 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (data.length) meshes.set(name, [upload(withUv(data), PLAIN)]);
       fresh = 0;
     },
-    async environment(png: Uint8Array) {
+    async environment(png: Uint8Array, show = true) {
       const bitmap = await createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
       const texture = device.createTexture({ size: [bitmap.width, bitmap.height], format: 'rgba8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST | TEX.RENDER_ATTACHMENT });
       device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
       envView = texture.createView();
       hasEnv = 1;
-      backdrop = (await import('./sky.ts')).makeBackdrop(device, mainDesc, groups[0], MAIN, format);
+      if (show) backdrop = (await import('./sky.ts')).makeBackdrop(device, mainDesc, groups[0], MAIN, format);
       if (boundTo) bindMain();
     },
     more: () => post?.more(),

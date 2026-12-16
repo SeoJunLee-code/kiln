@@ -263,7 +263,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
       meshAsked.add(sky.env as string);
-      loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
+      loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b, sky.backdrop !== 0)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
     }
     // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
     // upscaling), the sun's cascades, clustered lamps, culling on the GPU.
