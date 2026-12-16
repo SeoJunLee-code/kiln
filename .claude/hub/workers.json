@@ -19,14 +19,14 @@
       "title": "Lane 2: cut verification time (S1 judge 3,581s)",
       "kind": "core",
       "lane": "2",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPtuJatibtAc7Qj76F"
     },
     {
       "title": "Lane 5: Standard 3D features (rows in part to full)",
       "kind": "core",
       "lane": "5a",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnT2NMWTmGUcSVMRTZq"
     },
     {
@@ -69,6 +69,18 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnQjcyoqRRaB1M1gXZN"
+    },
+    {
+      "title": "Lane 5a-2: Standard 3D (WebGL2 turns, clip blend, IK, morph)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnR7CG6q28VeVxuBCsC"
+    },
+    {
+      "title": "CI: Windows WebGPU canvas test on the new runner image",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSvW8gyuxtQUZRgN5f"
     }
   ]
 }
