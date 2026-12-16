@@ -33,7 +33,7 @@
       "title": "Promo: devlog channel research + TTS video pilot",
       "kind": "research",
       "lane": "promo",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSvQgGxURGPWnEzjDz"
     },
     {
@@ -91,7 +91,8 @@
     {
       "title": "Lane 4-2: Lite gate (particles #176, audio, remaining rows, Godot demos)",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPUCzpqMbd8VGr7Xkm"
     },
     {
       "title": "Lane 2-2: trial in TTVG v1.3, judge answers saved per check",
