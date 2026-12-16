@@ -395,6 +395,12 @@ function steer(w: World): void {
   SIG[0] = undefined;
   aims.clear();
   const ids = find(w, WALKERS), of = WALKERS.cols;
+  // Each walker's speed along the floor before this tick's steering, for avoidance.
+  if (WAS.length < 2 * ids.length) WAS = new Float64Array(4 * ids.length);
+  for (let k = 0; k < ids.length; k++) {
+    const vel = of[2][k]!;
+    WAS[2 * k] = (vel.x as number) / ONE; WAS[2 * k + 1] = (vel[AXIS[of[0][k]!.plane === 'xz' ? 2 : 1]] as number) / ONE;
+  }
   for (let k = 0; k < ids.length; k++) {
     const id = ids[k], n = of[0][k]!, p = of[1][k]!, vel = of[2][k]!, b = of[3][k];
     if (!b) continue;
@@ -417,7 +423,8 @@ function steer(w: World): void {
     // shut): it looks again, and for two seconds what can move is in its way like what cannot.
     if (n.on && ((cu !== n.nx && !vel.x) || (cv !== n.ny && !vel[AXIS[v]]))) { n.on = 0; n.wary = 2 * w.hz; }
     else if (n.wary) n.wary = (n.wary as number) - 1;
-    if (n.on && cu === n.nx && cv === n.ny) n.on = 0;
+    // One that avoids others is pushed off its way by them, and seldom put on the middle of a cell: it looks again every tick.
+    if (n.on && ((cu === n.nx && cv === n.ny) || (n.avoid as number) > 0)) n.on = 0;
     let wu = n.nx as number, wv = n.ny as number;
     if (!n.on) {
       ground ??= still(w);
@@ -475,9 +482,229 @@ function steer(w: World): void {
     }
 
     const mu = wu - cu, mv = wv - cv, speed = n.speed as number;
+    if ((n.avoid as number) > 0) {
+      // Straight at it, at full speed until the last tick: avoidance works with the speed it is meant to go.
+      const fu = mu / ONE, fv = mv / ONE, d = Math.sqrt(fu * fu + fv * fv), go = d > 0 ? Math.min(speed / ONE, d * w.hz) / d : 0;
+      vel.x = Math.round(fu * go * ONE) | 0;
+      vel[AXIS[v]] = Math.round(fv * go * ONE) | 0;
+      continue;
+    }
     const most = mu && mv ? Math.floor((speed * DIAGONAL) / ONE) : speed;
     vel.x = Math.max(-most, Math.min(most, mu * w.hz)) | 0;
     vel[AXIS[v]] = Math.max(-most, Math.min(most, mv * w.hz)) | 0;
+  }
+  avoidAll(w, ids, of, WAS);
+}
+let WAS = new Float64Array(64);
+
+// Avoidance: walkers with `avoid` keep clear of each other by optimal reciprocal collision avoidance
+// (ORCA, van den Berg et al. 2011, as in the RVO2 library Godot uses). Each tick every walker has the
+// velocity its path asks for; avoidance changes that, as little as it can, to one that touches no other
+// walker within TAU seconds if both keep their velocities, each taking half the change (a walker without
+// `avoid` does not give way: one that avoids it takes all of it). Everything is from the velocities of
+// the tick before and is written only when all are worked out, so the order of walkers does not count.
+// Doubles with + - * / and sqrt only: those round the same way on every machine.
+
+/** Seconds ahead a walker looks, and how many of the nearest it heeds. */
+const TAU = 1, NEAREST = 10, EPS = 1e-9;
+/** Per walker this tick: centre and speed along the floor (the speed before this tick's steering), radius, top speed, whether it gives way. */
+let AU = new Float64Array(64), AV = new Float64Array(64), VU = new Float64Array(64), VV = new Float64Array(64), AR = new Float64Array(64), AS = new Float64Array(64);
+let OUT_U = new Float64Array(64), OUT_V = new Float64Array(64), BUCKET = new Int32Array(64), ORDER = new Int32Array(64);
+// The lines of one walker's constraints, and those made for the third program: point, direction.
+let LPU = new Float64Array(64), LPV = new Float64Array(64), LDU = new Float64Array(64), LDV = new Float64Array(64);
+let PPU = new Float64Array(64), PPV = new Float64Array(64), PDU = new Float64Array(64), PDV = new Float64Array(64);
+const NEAR = new Int32Array(NEAREST), NEAR_D = new Float64Array(NEAREST);
+/** The result of the programs below. */
+let RU = 0, RV = 0;
+
+function grow(n: number): void {
+  if (n <= AU.length) return;
+  let m = AU.length;
+  while (m < n) m *= 2;
+  const f = (): Float64Array => new Float64Array(m);
+  AU = f(); AV = f(); VU = f(); VV = f(); AR = f(); AS = f(); OUT_U = f(); OUT_V = f();
+  BUCKET = new Int32Array(m); ORDER = new Int32Array(m);
+}
+function growLines(n: number): void {
+  if (n <= LPU.length) return;
+  const m = 2 * n, f = (): Float64Array => new Float64Array(m);
+  LPU = f(); LPV = f(); LDU = f(); LDV = f(); PPU = f(); PPV = f(); PDU = f(); PDV = f();
+}
+
+/**
+ * The velocity nearest `ou, ov` (or furthest along it, `dir`) on line `no`, within `radius` of no speed and on the
+ * allowed side of the lines before it; false when there is none. Lines are (point, direction) in the four arrays.
+ */
+function program1(pu: Float64Array, pv: Float64Array, du: Float64Array, dv: Float64Array, no: number, radius: number, ou: number, ov: number, dir: boolean): boolean {
+  const dot = pu[no] * du[no] + pv[no] * dv[no];
+  const disc = dot * dot + radius * radius - (pu[no] * pu[no] + pv[no] * pv[no]);
+  if (disc < 0) return false;
+  const root = Math.sqrt(disc);
+  let tl = -dot - root, tr = -dot + root;
+  for (let i = 0; i < no; i++) {
+    const den = du[no] * dv[i] - dv[no] * du[i];
+    const num = du[i] * (pv[no] - pv[i]) - dv[i] * (pu[no] - pu[i]);
+    if (Math.abs(den) <= EPS) {
+      if (num < 0) return false;
+      continue;
+    }
+    const t = num / den;
+    if (den >= 0) { if (t < tr) tr = t; } else if (t > tl) tl = t;
+    if (tl > tr) return false;
+  }
+  let t: number;
+  if (dir) t = ou * du[no] + ov * dv[no] > 0 ? tr : tl;
+  else {
+    t = du[no] * (ou - pu[no]) + dv[no] * (ov - pv[no]);
+    if (t < tl) t = tl; else if (t > tr) t = tr;
+  }
+  RU = pu[no] + t * du[no]; RV = pv[no] + t * dv[no];
+  return true;
+}
+
+/** The velocity nearest `ou, ov` on the allowed side of the first `n` lines: the number of lines met, `n` when all were. */
+function program2(pu: Float64Array, pv: Float64Array, du: Float64Array, dv: Float64Array, n: number, radius: number, ou: number, ov: number, dir: boolean): number {
+  const len2 = ou * ou + ov * ov;
+  if (dir) { RU = ou * radius; RV = ov * radius; }
+  else if (len2 > radius * radius) { const l = Math.sqrt(len2); RU = (ou / l) * radius; RV = (ov / l) * radius; }
+  else { RU = ou; RV = ov; }
+  for (let i = 0; i < n; i++) {
+    if (du[i] * (pv[i] - RV) - dv[i] * (pu[i] - RU) > 0) {
+      const ku = RU, kv = RV;
+      if (!program1(pu, pv, du, dv, i, radius, ou, ov, dir)) { RU = ku; RV = kv; return i; }
+    }
+  }
+  return n;
+}
+
+/** When no velocity meets every line: the one that breaks the worst of them least, from line `begin` on. */
+function program3(n: number, begin: number, radius: number): void {
+  let distance = 0;
+  for (let i = begin; i < n; i++) {
+    if (LDU[i] * (LPV[i] - RV) - LDV[i] * (LPU[i] - RU) <= distance) continue;
+    let m = 0;
+    for (let j = 0; j < i; j++) {
+      const det = LDU[i] * LDV[j] - LDV[i] * LDU[j];
+      if (Math.abs(det) <= EPS) {
+        // Parallel: the same way, nothing new; opposite, half way between.
+        if (LDU[i] * LDU[j] + LDV[i] * LDV[j] > 0) continue;
+        PPU[m] = 0.5 * (LPU[i] + LPU[j]); PPV[m] = 0.5 * (LPV[i] + LPV[j]);
+      } else {
+        const s = (LDU[j] * (LPV[i] - LPV[j]) - LDV[j] * (LPU[i] - LPU[j])) / det;
+        PPU[m] = LPU[i] + s * LDU[i]; PPV[m] = LPV[i] + s * LDV[i];
+      }
+      const eu = LDU[j] - LDU[i], ev = LDV[j] - LDV[i], l = Math.sqrt(eu * eu + ev * ev);
+      PDU[m] = eu / l; PDV[m] = ev / l;
+      m++;
+    }
+    const ku = RU, kv = RV;
+    if (program2(PPU, PPV, PDU, PDV, m, radius, -LDV[i], LDU[i], true) < m) { RU = ku; RV = kv; }
+    distance = LDU[i] * (LPV[i] - RV) - LDV[i] * (LPU[i] - RU);
+  }
+}
+
+/**
+ * Walkers `ids` (the step's list) have their path's velocity in `vel`; `was` holds their velocity before steering,
+ * two numbers each. Those with `avoid` get a velocity that keeps clear of the others.
+ */
+function avoidAll(w: World, ids: number[], of: (Comp | undefined)[][], was: Float64Array): void {
+  const n = ids.length, hz = w.hz;
+  grow(n);
+  let reach = 0, any = false;
+  for (let k = 0; k < n; k++) {
+    const nv = of[0][k]!, p = of[1][k]!, b = of[3][k], v = nv.plane === 'xz' ? 2 : 1;
+    AU[k] = middle(p, b, 0) / ONE; AV[k] = middle(p, b, v) / ONE;
+    VU[k] = was[2 * k]; VV[k] = was[2 * k + 1];
+    const r = (nv.avoid as number) / ONE;
+    AR[k] = r > 0 ? r : Math.max((b?.w as number | undefined) ?? 0, (b?.[SIZE[v]] as number | undefined) ?? 0) / (2 * ONE);
+    AS[k] = (nv.speed as number) / ONE;
+    if (r > 0) any = true;
+    const far = AS[k] * TAU + AR[k];
+    if (far > reach) reach = far;
+  }
+  if (!any) return;
+  // Into square buckets of twice the furthest any walker looks: a walker's neighbours are in its bucket or the eight round it.
+  const size = 2 * reach || 1;
+  for (let k = 0; k < n; k++) {
+    const bu = Math.floor(AU[k] / size), bv = Math.floor(AV[k] / size);
+    BUCKET[k] = key(bu, bv); ORDER[k] = k;
+  }
+  const order = ORDER.subarray(0, n).sort((a, c) => BUCKET[a] - BUCKET[c] || a - c);
+  const firstOf = (bk: number): number => {
+    let lo = 0, hi = n;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (BUCKET[order[mid]] < bk) lo = mid + 1; else hi = mid; }
+    return lo;
+  };
+  const dt = 1 / hz;
+  for (let k = 0; k < n; k++) {
+    const nv = of[0][k]!, vel = of[2][k]!, v = nv.plane === 'xz' ? 2 : 1;
+    const pu = (vel.x as number) / ONE, pv = (vel[AXIS[v]] as number) / ONE;
+    OUT_U[k] = pu; OUT_V[k] = pv;
+    if (!((nv.avoid as number) > 0) || !of[3][k]) continue;
+    // The nearest others, up to NEAREST, nearest first (ties to the lower place in the list).
+    let near = 0;
+    const bu = Math.floor(AU[k] / size), bv = Math.floor(AV[k] / size);
+    for (let du = -1; du <= 1; du++) for (let dv = -1; dv <= 1; dv++) {
+      const bk = key(bu + du, bv + dv);
+      for (let i = firstOf(bk); i < n && BUCKET[order[i]] === bk; i++) {
+        const o = order[i];
+        if (o === k || !of[3][o] || (of[0][o]!.plane === 'xz') !== (v === 2)) continue;
+        const ru = AU[o] - AU[k], rv = AV[o] - AV[k], d2 = ru * ru + rv * rv;
+        const range = (AS[k] + AS[o]) * TAU + AR[k] + AR[o];
+        if (d2 >= range * range) continue;
+        let at = near < NEAREST ? near++ : NEAREST;
+        if (at === NEAREST && (d2 > NEAR_D[NEAREST - 1] || (d2 === NEAR_D[NEAREST - 1] && o > NEAR[NEAREST - 1]))) continue;
+        if (at === NEAREST) at = NEAREST - 1;
+        while (at > 0 && (NEAR_D[at - 1] > d2 || (NEAR_D[at - 1] === d2 && NEAR[at - 1] > o))) { NEAR_D[at] = NEAR_D[at - 1]; NEAR[at] = NEAR[at - 1]; at--; }
+        NEAR_D[at] = d2; NEAR[at] = o;
+      }
+    }
+    growLines(near);
+    for (let j = 0; j < near; j++) {
+      const o = NEAR[j];
+      const ru = AU[o] - AU[k], rv = AV[o] - AV[k];
+      const vu = VU[k] - VU[o], vv = VV[k] - VV[o];
+      const d2 = ru * ru + rv * rv, cr = AR[k] + AR[o], cr2 = cr * cr;
+      let dirU: number, dirV: number, uu: number, uv: number;
+      if (d2 > cr2) {
+        // Not touching: the velocity obstacle is a cone cut off by a circle TAU seconds ahead.
+        let wu = vu - ru / TAU, wv = vv - rv / TAU;
+        // Head on, the cone is the same on both sides and the least change only slows the two down until they
+        // stand face to face. Then each keeps to its right: w is turned a little that way, the same for both.
+        const d = Math.sqrt(d2), cross = ru * wv - rv * wu, wl0 = Math.sqrt(wu * wu + wv * wv);
+        if (Math.abs(cross) <= 0.01 * d * wl0) { wu += (rv / d) * 0.05 * wl0; wv -= (ru / d) * 0.05 * wl0; }
+        const wl2 = wu * wu + wv * wv, dot1 = wu * ru + wv * rv;
+        if (dot1 < 0 && dot1 * dot1 > cr2 * wl2) {
+          const wl = Math.sqrt(wl2), xu = wu / wl, xv = wv / wl;
+          dirU = xv; dirV = -xu;
+          uu = (cr / TAU - wl) * xu; uv = (cr / TAU - wl) * xv;
+        } else {
+          const leg = Math.sqrt(d2 - cr2);
+          if (ru * wv - rv * wu > 0) { dirU = (ru * leg - rv * cr) / d2; dirV = (ru * cr + rv * leg) / d2; }
+          else { dirU = -(ru * leg + rv * cr) / d2; dirV = -(-ru * cr + rv * leg) / d2; }
+          const dot2 = vu * dirU + vv * dirV;
+          uu = dot2 * dirU - vu; uv = dot2 * dirV - vv;
+        }
+      } else {
+        // Already touching: apart within one tick.
+        const wu = vu - ru / dt, wv = vv - rv / dt, wl = Math.sqrt(wu * wu + wv * wv) || 1, xu = wu / wl, xv = wv / wl;
+        dirU = xv; dirV = -xu;
+        uu = (cr / dt - wl) * xu; uv = (cr / dt - wl) * xv;
+      }
+      // Each gives way by half; one whose other does not avoid gives way by all of it.
+      const share = (of[0][o]!.avoid as number) > 0 ? 0.5 : 1;
+      LPU[j] = VU[k] + share * uu; LPV[j] = VV[k] + share * uv; LDU[j] = dirU; LDV[j] = dirV;
+    }
+    const met = program2(LPU, LPV, LDU, LDV, near, AS[k], pu, pv, false);
+    if (met < near) program3(near, met, AS[k]);
+    OUT_U[k] = RU; OUT_V[k] = RV;
+  }
+  for (let k = 0; k < n; k++) {
+    const nv = of[0][k]!, vel = of[2][k]!;
+    if (!((nv.avoid as number) > 0) || !of[3][k]) continue;
+    const most = nv.speed as number, ax = AXIS[nv.plane === 'xz' ? 2 : 1];
+    vel.x = Math.max(-most, Math.min(most, Math.round(OUT_U[k] * ONE))) | 0;
+    vel[ax] = Math.max(-most, Math.min(most, Math.round(OUT_V[k] * ONE))) | 0;
   }
 }
 
