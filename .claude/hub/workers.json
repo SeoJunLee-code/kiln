@@ -67,19 +67,19 @@
     {
       "title": "Kiln hub 2 (Fable)",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQjcyoqRRaB1M1gXZN"
     },
     {
       "title": "Lane 5a-2: Standard 3D (WebGL2 turns, clip blend, IK, morph)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR7CG6q28VeVxuBCsC"
     },
     {
       "title": "CI: Windows WebGPU canvas test on the new runner image",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSvW8gyuxtQUZRgN5f"
     },
     {
@@ -97,7 +97,20 @@
     {
       "title": "Lane 2-2: trial in TTVG v1.3, judge answers saved per check",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSeBrg9s7QCTfCkTiE"
+    },
+    {
+      "title": "Kiln hub 3 (Fable)",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnQpNxr21TYtKfYURtk"
+    },
+    {
+      "title": "Lane 5a-3: Standard 3D (weighted blend, IK, morph, shadows, post)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSix741Xzhbxm9WFoi"
     }
   ]
 }
