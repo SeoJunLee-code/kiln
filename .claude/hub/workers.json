@@ -109,7 +109,7 @@
     {
       "title": "Lane 5a-3: Standard 3D (weighted blend, IK, morph, shadows, post)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSix741Xzhbxm9WFoi"
     },
     {
@@ -122,6 +122,12 @@
       "kind": "feature",
       "state": "active",
       "id": "session_013tULnTDTqf7KDcrMqsSCSc"
+    },
+    {
+      "title": "Lane 5a-4: Standard 3D (morph, glTF extensions, spot and point shadows, post)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnTCJ9b34mXqgoWHazn"
     }
   ]
 }
