@@ -99,9 +99,11 @@ test('browser: in the 3D view an entity is chosen by clicking it, the nearest fi
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       const at = (fx, fy) => { const b = view.getBoundingClientRect(); view.dispatchEvent(new PointerEvent('pointerdown', { clientX: b.left + b.width * fx, clientY: b.top + b.height * fy, bubbles: true })); return pick.value }
       ;(async () => {
-        await frame()
+        // The 3D view picks from the last frame it drew: wait for one (a slow renderer may take a while to start).
+        for (let i = 0; i < 300 && !pick.value; i++) { await frame(); at(0.5, 0.5) }
+        if (!pick.value) return done(['no 3D frame', view.hidden ? 'hidden' : 'shown'])
         // The eye looks at the middle of its own entity: the middle of the view is the hero, then the floor behind it.
-        done([at(0.5, 0.5), at(0.5, 0.5), at(0.5, 0.5), at(0.5, 0.02)])
+        done([pick.value, at(0.5, 0.5), at(0.5, 0.5), at(0.5, 0.02)])
       })()
     })`)
     // The top edge of the view is sky: nothing is there, and what was chosen stays.
