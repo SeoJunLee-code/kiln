@@ -83,7 +83,7 @@ const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b
 const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
 // `import('./x.ts')`: a part the player fetches only when a scene needs it.
 const LAZY = /(import\(')(\.\.?\/[^']+)\.ts'/g;
-// What a component is for, said in world.ts for `guide`: a running game never reads it.
+// What a component is for, said in world.ts (and pose.ts) for `guide`: a running game never reads it.
 const DOC = /^(defineComponent\('[\w-]+',\s*)'(?:[^'\\\n]|\\.)*'/gm;
 // What only `play` and `check` use, marked in the engine source by /*play*/ ... /*/play*/: the
 // panel of `play` and the changes made from it (web/player.ts), and what src/scene.ts keeps for
@@ -92,12 +92,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, the hook of crossfades (`pose`) in the step and the player. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|pose)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|pose|nav)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|pose)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|pose|nav)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -112,9 +112,11 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
  *   shapes  rigid bodies shaped by a model (src/shapes.ts, with the OBJ reader): some scene has `rigid hull` or `rigid mesh`
- *   nav   path finding: some scene or script has `nav`
+ *   nav   path finding: some scene or script has `nav`, `navcost` or `navlink` (src/nav.ts, and their
+ *         components in world.ts, marked)
  *   parent  what one entity carries (src/kin.ts): some scene or script has `parent`
- *   pose  crossfades between clips (src/pose.ts): some scene's clip has fade= (or a fifth value), or a script names `fade`
+ *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
+ *         has `ik`, or a script names `fade`, `mix` or `ik`
  *   net   network play: some scene's world has players=2 or more
  *   particles  some scene or script has `particles`
  *   round  outlines that are not boxes: some scene or script has `round` or `poly`
@@ -137,7 +139,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
 const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
-const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly']];
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
 
@@ -170,7 +172,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
-  if (script ? /\bfade\b/.test(code) : /^\s+clip\b(.*\sfade=|(\s+[^\s=]+){5})/m.test(code)) found.push('pose');
+  if (script ? /\b(fade|mix)\b|['"`]ik['"`]/.test(code) : /^[ \t]+(clip\b(.*[ \t](fade|mix)=|([ \t]+[^\s=]+){5})|ik[ \t])/m.test(code)) found.push('pose');
   return found;
 }
 
@@ -238,7 +240,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       seen.add(dep);
       todo.push(dep);
     }
-    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((rel === 'src/world.ts' ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
+    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((/^src\/(world|pose)\.ts$/.test(rel) ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
   }
 
   for (const name of backends) {

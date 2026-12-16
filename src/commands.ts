@@ -668,6 +668,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // A model is read the way the player will read it, so what it would lose shows up here.
       const isModel = (id: number): boolean => /\.(gltf|glb)$/i.test((s.world.get(id, 'sprite')?.mesh as string) ?? '');
       for (const id of s.world.query('clip')) if (!isModel(id)) warnings.push({ code: 'K315', file, line: s.at.get(`${id} clip`) ?? 0, msg: `'clip' on '${s.world.names[id]}' needs a glTF mesh` });
+      for (const id of s.world.query('ik')) {
+        const k = s.world.get(id, 'ik')!, at = s.at.get(`${id} ik`) ?? 0, name = s.world.names[id];
+        if (!s.world.has(id, 'clip')) warnings.push({ code: 'K315', file, line: at, msg: `'ik' on '${name}' needs a clip on a glTF mesh` });
+        if (!s.world.ids.has(k.to as string)) warnings.push({ code: 'K315', file, line: at, msg: `'ik' on '${name}' reaches for '${k.to}', which is not an entity` });
+      }
       if (a.scene === undefined) for (const id of s.world.query('sprite')) {
         const mesh = s.world.get(id, 'sprite')!.mesh as string, at = join(dirname(file), mesh);
         if (!isModel(id) || !existsSync(at)) continue;
@@ -679,7 +684,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
           const model = await loadGltf(new Uint8Array(readFileSync(at)), async (uri) => new Uint8Array(readFileSync(join(dirname(at), uri))));
           for (const w of model.warnings) said(`mesh '${mesh}': ${w}`);
           const clip = s.world.get(id, 'clip')?.name as string | undefined, has = model.clips.map((c) => c.name);
-          if (clip !== undefined && !has.includes(clip)) said(`mesh '${mesh}' has no animation '${clip}' (it has: ${has.join(', ') || 'none'})`);
+          const mix = s.world.get(id, 'clip')?.mix as string | undefined, bone = s.world.get(id, 'ik')?.bone as string | undefined;
+          for (const c of [clip, mix]) if (c && !has.includes(c)) said(`mesh '${mesh}' has no animation '${c}' (it has: ${has.join(', ') || 'none'})`);
+          if (bone !== undefined && !model.rig.nodes.some((n) => n.name === bone)) said(`mesh '${mesh}' has no node '${bone}' for ik (it has: ${model.rig.nodes.map((n) => n.name).filter(Boolean).join(', ') || 'none'})`);
         } catch (e) { said(`mesh '${mesh}' cannot be read: ${(e as Error).message}`); }
       }
       for (const d of warnings) out.push(fmtWarn(d));

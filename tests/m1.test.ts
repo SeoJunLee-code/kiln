@@ -516,7 +516,7 @@ test('eye turn/drag/wall and sky fog: parsed, written back, defaults left out; f
 
 test('guide 3d: the view, lamps, sky and a third-person character, with an example that checks', async () => {
   const core = (await command('guide', {})).text;
-  assert.match(core, /^3d: quat eye light sky clip face {2}-- /m);
+  assert.match(core, /^3d: quat eye light sky clip face ik {2}-- /m);
   assert.match(core, /^prefab NAME .*tiles spawn= or like NAME$/m);
   const t = (await command('guide', { topic: '3d' })).text;
   for (const said of [/\beye\b/, /sky #0b1230 light=0\.3/, /^ {2}face$/m, /^ {2}clip idle fade=0\.2$/m, /mesh=hero\.glb/, /K341/]) assert.match(t, said);
