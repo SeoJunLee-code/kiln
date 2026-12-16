@@ -1,0 +1,27 @@
+{
+  "id": "week01-card",
+  "title": { "en": "Kiln week 1 in numbers", "ko": "Kiln 1주차 숫자" },
+  "size": "card",
+  "lang": "en",
+  "voice": { "engine": "kokoro" },
+  "tag": "WEEK 1 · 2026-12-16",
+  "corner": "D-31 to Godot level (2027-01-16)",
+  "post": {
+    "en": "Kiln devlog #1, D-31 to Godot level. Same AI, same specs:\nGame of Life editor: Kiln 4.07× faster than Godot\nEndless runner: Godot wins (0.27×)\n3D car race: Kiln 0/3, Godot 1/3\nEvery number is from a file in the repo.\nhttps://github.com/SeoJunLee-code/kiln",
+    "ko": "Kiln 개발 일지 #1, Godot 수준까지 D-31. 같은 AI, 같은 명세:\n생명 게임 편집기: Kiln이 Godot보다 4.07배 빠름\n러너: Godot 승 (0.27배)\n3D 자동차 경주: Kiln 0/3, Godot 1/3\n숫자는 모두 저장소 파일에서.\nhttps://github.com/SeoJunLee-code/kiln"
+  },
+  "scenes": [
+    {
+      "visual": { "kind": "tiles", "title": "Same AI, Kiln vs Godot: week 1", "tiles": [
+        { "label": "Game of Life editor", "value": "4.07×", "tone": "win", "note": "Kiln 5:18 vs Godot 21:34 median, 3/3 each" },
+        { "label": "Endless runner", "value": "0.27×", "tone": "loss", "note": "Godot wins: 17:24 vs 64:25; Kiln 2/3" },
+        { "label": "3D car race", "value": "0/3", "tone": "loss", "note": "Godot 1/3 · no verdict yet" },
+        { "label": "Scoreboard vs Godot", "value": "23/63", "note": "rows gated in full; 27 in part, 7 work untested, 5 missing" },
+        { "label": "Days left", "value": "D-31", "color": "kiln", "note": "goal: Godot level by 2027-01-16" },
+        { "label": "Agent spend, December", "value": "$157.91", "note": "to 2026-12-10, scripts/ledger.ts" }
+      ], "note": "TTVG v1.2 2026-12-10 (proof/ttvg/RESULT-2026-12-10-v12.ko.md) · docs/PARITY.md 2026-12-09 · github.com/SeoJunLee-code/kiln" },
+      "say": { "en": [], "ko": [] },
+      "min": 3
+    }
+  ]
+}

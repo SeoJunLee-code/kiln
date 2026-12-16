@@ -21,7 +21,8 @@ export interface Need { axis: Axis; edition: Edition; what: string; line: number
  *   - a physics backend (megabytes a Lite game must not carry),
  *   - more than one player (network sessions),
  *   - a glTF model (drawn only by the WebGPU renderer),
- *   - `rot` in a scene drawn in 3D (the WebGL2 renderer, which is Lite's, does not turn boxes).
+ *   - `rot` in a scene drawn in 3D. Set when the WebGL2 renderer (Lite's) did not turn boxes; it has since
+ *     2026-12-16, so moving turning in 3D (and `quat`) to Lite is open, and would move `orrery3d` and `crane3d` with it.
  *   - `sky bloom`, `sky ao`, `sky taa` (glow, occlusion and temporal upscaling are pass chains of the WebGPU renderer only),
  *     `sky cascades` (the WebGPU renderer's sun shadow in several maps), `sky lamps` (its clustered lighting),
  *     `sky cull` (its culling on the GPU), `sky lod` (models' levels of detail), `sky vram` (their compressed images).

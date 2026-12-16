@@ -240,5 +240,7 @@ does both, as the tables say.
 
 Rows the demos use and that are gated only in part, so the Lite gate is not closed
 by them yet: "Character walks up stairs; slopes", "Rotation", "Circle and polygon
-collision", "Sprite animation", "Particles", "Audio (samples, music, mixing)",
+collision", "Particles", "Audio (samples, music, mixing)",
 "UI (text, buttons, layout)", "Gamepad" and "State carried between levels".
+"Sprite animation" is gated in full since 2026-12-16: sheets of rows, named clips picked by
+the state or by an action, held frames, actions on a frame and at a clip's end.

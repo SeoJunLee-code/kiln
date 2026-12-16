@@ -754,6 +754,48 @@ test('browser: an animated sprite shows the frame of its tick, mirrored when it 
   } finally { await player.close(); }
 });
 
+test('browser: a sheet of rows shows the frame its clip names, the same as headless', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { frameOf, step } = await import('../src/sim.ts');
+  const { parseScene } = await import('../src/scene.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-clips-'));
+  // Two rows of three: red green blue over yellow magenta cyan.
+  writeFileSync(join(dir, 'sheet.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">
+<rect x="0" y="0" width="10" height="10" fill="#ff0000"/><rect x="10" y="0" width="10" height="10" fill="#00ff00"/><rect x="20" y="0" width="10" height="10" fill="#0000ff"/>
+<rect x="0" y="10" width="10" height="10" fill="#ffff00"/><rect x="10" y="10" width="10" height="10" fill="#ff00ff"/><rect x="20" y="10" width="10" height="10" fill="#00ffff"/></svg>`);
+  const scene = 'world hz=60\nentity hero\n  pos 5 0\n  box 2 2\n  vel\n  ctrl 2\n  sprite @ white sheet.svg\n  anim 6 fps=10 cols=3 clips=idle:4,run:5;1;3*2\nentity floor\n  pos 0 2\n  box 12 1\n  solid\n';
+  writeFileSync(join(dir, 's.kiln'), scene);
+  writeFileSync(join(dir, 's.input'), '10 right down\n60 right up\n');
+  const ticks = [0, 10, 16, 22, 28, 34, 70];
+  // What the headless run shows at those ticks.
+  const w = parseScene(scene).world, want: number[] = [];
+  for (let t = 0; t <= 70; t++) { if (ticks.includes(t)) want.push(frameOf(w, 0)); step(w, (await import('../src/sim.ts')).parseInput('10 right down\n60 right up\n')); }
+  assert.deepEqual(want, [4, 4, 5, 1, 3, 3, 4]);
+  const player = await openPlayer(join(dir, 's.kiln'), { inputFile: join(dir, 's.input'), browser, query: 'paused' });
+  try {
+    const shots = await player.page.eval<string[]>(`(async () => {
+      const out = [];
+      for (const t of ${JSON.stringify(ticks)}) { kiln.runTo(t); out.push((await kiln.shot()).png); }
+      return out;
+    })()`);
+    const COLORS = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255]];
+    // The one frame color that covers the most pixels.
+    const shown = (url: string): number => {
+      const p = decodePng(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+      const n = COLORS.map(([r, g, b]) => {
+        let k = 0;
+        for (let i = 0; i < p.rgba.length; i += 4) if (Math.abs(p.rgba[i] - r) < 8 && Math.abs(p.rgba[i + 1] - g) < 8 && Math.abs(p.rgba[i + 2] - b) < 8) k++;
+        return k;
+      });
+      assert.equal(n.filter((k) => k > 100).length, 1, `one frame shows: ${n}`);
+      return n.indexOf(Math.max(...n));
+    };
+    assert.deepEqual(shots.map(shown), want);
+  } finally { await player.close(); }
+});
+
 test('browser: a built game with navigation walks the same way as headless', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
@@ -1247,4 +1289,22 @@ test('browser: over a turned 3D view the arrow keys go by it, are recorded as wo
     })()`);
     assert.equal(log, '0 up down\n3 up up');
   } finally { await flat.close(); }
+});
+
+test('browser: a car steers itself, so its turned eye leaves the arrow keys as they are (S2 v1.2: an eye turned 270 made Left drive the car)', { skip }, async () => {
+  const scene = 'world hz=60 gravity=0,20,0\nentity ground\n  pos -20 0 -20\n  box 40 1 40\n  solid\nentity car\n  pos 0 -0.6 0\n  box 1 0.6 1\n  vel\n  body\n  car dir=270\n  eye 0 -3 6\n';
+  const player = await openPlayer(sceneFile(scene), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ log: string; x: number }>(`(async () => {
+      await kiln.shot();
+      kiln.runTo(1);
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      kiln.runTo(40);
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' }));
+      return { log: kiln.inputLog(), x: kiln.world.get(kiln.world.ids.get('car'), 'pos').x };
+    })()`);
+    assert.equal(r.log, '1 up down\n40 up up');
+    assert.ok(r.x < -0.5 * 65536, `Up drove the car where it faces (-x): x ${r.x / 65536}`);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
 });
