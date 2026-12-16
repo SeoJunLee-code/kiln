@@ -66,4 +66,5 @@ Kiln 허브를 이어받아. 이전 허브 세션: <이전 ID>
   - low: 재실행, 원장, 파일 옮기기, 이름 바꾸기(mechanical)
   - 허브 자신은 medium.
 - **절차**: `node scripts/hub.ts queue "제목" --kind KIND` → `create_session`(같은 제목, `model: "opus"`, 그 effort) → `node scripts/hub.ts id "제목" SESSION_ID`. 끝나면 `done`, 멈추면 `pause`. 훅(`.claude/hooks/hub-dispatch.cjs`)이 대기열에 없는 제목, 한도 초과, effort 불일치를 막는다. 후임 허브를 열 때도 같은 절차(kind `hub`: `model: "fable"`, effort medium).
+- 대기(멈춤) 지시는 `send_message`의 `priority: "now"`(또는 `interrupt_session` 뒤 `send_message`)로 보낸다. 기본값으로 보내면 작업자가 하던 턴이 끝난 뒤에야 읽는다(2026-12-16: ⑥·⑤b가 40분 늦게 멈췄고 그 사이 ⑥은 스스로 후임을 열었다). 작업자는 후임 세션을 직접 열지 않는다: 문맥이 차면 남은 일을 PR 본문에 적고 허브에 보고한다.
 - 대기 중인 작업자는 세션을 지우지 않는다. 재개는 `send_message`로 "이어 가라" + `hub.ts active`.

@@ -140,10 +140,16 @@ as it can. Not for side-view jumping. Scripts retarget with w.get(id,'nav').to.`
 Input files name other players' actions 2:left, 3:a; scripts read w.on('left', 2). So run,
 test and replay work on a network game without a network. Playing: open the game on each
 machine with ?net (the relay of \`play\` itself) or ?net=ws://HOST:8787/relay after
-"kiln relay"; &room=NAME separates games. The first to join is player 1.
+"kiln relay"; &room=NAME separates games, &room=* takes any open room for as many players
+(or makes one). The first to join is player 1. Lobby: GET /relay/rooms lists rooms as JSON
+(room, players, joined, started). A tab whose connection drops comes back to its seat when
+loaded again within 30 s: it replays the room's inputs from the start and catches up. While
+a player is away the others play on and the relay says that player holds nothing; after
+the grace time the game is over.
 Peers send only inputs and roll back (src/net.ts), so scripts must keep what matters in the
-world, never in variables: synctest finds what is not (it goes back and runs again). Taps on buttons are not sent. No lobby, no rejoin, no hiding of
-state from a cheating peer; solve only presses for player 1.`,
+world, never in variables: synctest finds what is not (it goes back and runs again). Taps on
+buttons are not sent. No authoritative server, no hiding of state from a cheating peer;
+solve only presses for player 1.`,
   },
   view: {
     about: 'turning, parents, animation, cameras, labels',
