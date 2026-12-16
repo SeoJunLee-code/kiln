@@ -73,6 +73,8 @@ function setAlong(v: Vals, a: number, x: number): void {
 }
 /** `x` as an int32, held at the largest one either way instead of wrapping (and so never −2³¹, whose negation wraps). */
 const most = (x: number): number => (x > 2147483647 ? 2147483647 : x < -2147483647 ? -2147483647 : x | 0);
+/** Whether `most(v + 0)` leaves v as it is: a whole number an int32 holds, but −2³¹. (A script may write a fraction, or nothing.) */
+const int32 = (v: number): boolean => (v | 0) === v && v !== -2147483648;
 
 // A tick should need no new memory: its lists and arrays are kept here and filled again.
 // step() never runs inside itself, so one set serves every world, none of it is state, and
@@ -1211,9 +1213,9 @@ function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], siz
 /*crowd*/
 /** This tick's gravity for a body that takes it in the move stage (`late`): as the pass in `step` gives it with gravity on y alone. */
 function fall(VX: Col, VY: Col, VZ: Col, r: number): void {
-  if (VX[r] === -2147483648) VX[r] = -2147483647;
+  if (!int32(VX[r])) VX[r] = most(VX[r] + 0);
   VY[r] = most(VY[r] + lateGy);
-  if (VZ[r] === -2147483648) VZ[r] = -2147483647;
+  if (!int32(VZ[r])) VZ[r] = most(VZ[r] + 0);
 }
 /*/crowd*/
 
@@ -1504,10 +1506,11 @@ export function step(w: World, script?: InputScript): void {
     // A speed is an int32 too: under a strong gravity it goes no faster than that holds, rather than
     // wrapping round to as fast the other way (gravity 32000 did so about a second into a fall).
     const r = BODY.r[0][n];
-    // (Along an axis without gravity only −2³¹ changes, to the largest `most` gives; nothing else is written.)
-    if (gx || VX[r] === -2147483648) VX[r] = most(VX[r] + gx);
-    if (gy || VY[r] === -2147483648) VY[r] = most(VY[r] + gy);
-    if (gz || VZ[r] === -2147483648) VZ[r] = most(VZ[r] + gz);
+    // (Along an axis without gravity only what is not `int32` changes: −2³¹ to the largest `most` gives, a fraction
+    // to the whole number towards 0, nothing to 0, as when every speed was written; nothing else is written.)
+    if (gx || !int32(VX[r])) VX[r] = most(VX[r] + gx);
+    if (gy || !int32(VY[r])) VY[r] = most(VY[r] + gy);
+    if (gz || !int32(VZ[r])) VZ[r] = most(VZ[r] + gz);
   }
 
   /*play*/probe.at?.('gravity');/*/play*/
