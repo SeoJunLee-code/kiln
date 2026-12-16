@@ -272,7 +272,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // stick. What was swung while `drag` was off is forgotten, so that turning it on later does
     // not jump. The keys go by where the view stands at the tick itself.
     const deg = turn + (e.drag ? swung : (swung = 0)), a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-    quarter = Math.round(((u(e.turn) || 0) + swung) / 90);
+    // Only what the keys walk along the ground's axes (ctrl, drive) walks by the view. A car steers
+    // itself, and a script reads the keys as pressed: turned, Left drove a car forward (S2 2026-12-10).
+    quarter = !world.has(eyeId, 'car') && (world.comps.get('ctrl')?.size || world.comps.get('drive')?.size) ? Math.round(((u(e.turn) || 0) + swung) / 90) : 0;
     const off = [ex * cos + ez * sin, ey, ez * cos - ex * sin];
     // wall: the camera stops a tenth short of the first solid box between the entity and where it
     // would be (boxes as they stand unturned; one the entity's middle is inside does not count).

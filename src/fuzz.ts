@@ -44,7 +44,8 @@ export function stream(seed: number, n: number): () => number {
 export function keysOf(text: string, file: string, scripts = ''): { moves: string[][]; taps: string[]; players: number } {
   const w = parseScene(text, file).world;
   const ctrls = w.query('ctrl').map((id) => w.get(id, 'ctrl')!);
-  const drives = w.query('drive').map((id) => w.get(id, 'drive')!);
+  // A car is driven as a rolled ball is: the arrows held one or two at a time.
+  const drives = [...w.query('drive').map((id) => w.get(id, 'drive')!), ...w.query('car').map(() => ({ plane: 'xz' }))];
   const named = (k: string): boolean => new RegExp(`['"\`]${k}['"\`]`).test(scripts);
   const keyed = w.query('button').map((id) => w.get(id, 'button')!.key as string);
   const jumper = ctrls.some((c) => (c.jump as number) > 0), ground = ctrls.some((c) => c.plane === 'xz') || drives.some((d) => d.plane !== 'xy');

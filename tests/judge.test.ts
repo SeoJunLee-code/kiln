@@ -59,20 +59,26 @@ test('judge: the archive walk takes counted game folders only', () => {
   }
 })
 
-test('judge: the first scene is the one the agent said, then level1, then the only one', () => {
+test('judge: the first scene is the one kiln.json names, then the one the agent said, then level1, then the one play opens', () => {
   const root = folder({
     'menu/menu.kiln': '', 'menu/level1.kiln': '',
     'log.jsonl': `${JSON.stringify({ type: 'assistant' })}\n${JSON.stringify({ type: 'result', result: 'Start it:\n`node src/cli.ts play <path to>/game/menu.kiln`' })}\n`,
     'documented/main.kiln': '', 'documented/level1.kiln': '', 'documented/README.md': 'Run `node src/cli.ts play game/main.kiln`.',
     'one/game.kiln': '',
     'none/a.kiln': '', 'none/b.kiln': '',
+    'declared/title.kiln': '', 'declared/race.kiln': '', 'declared/kiln.json': '{"start": "race.kiln"}',
+    'wrong/a.kiln': '', 'wrong/kiln.json': '{"start": "b.kiln"}',
   })
   try {
     assert.equal(firstScene(join(root, 'menu'), join(root, 'log.jsonl')), 'menu.kiln')
     assert.equal(firstScene(join(root, 'menu')), 'level1.kiln')
     assert.equal(firstScene(join(root, 'documented')), 'main.kiln')
     assert.equal(firstScene(join(root, 'one')), 'game.kiln')
-    assert.equal(firstScene(join(root, 'none'), join(root, 'log.jsonl')), undefined)
+    // No one said: the scene `kiln play DIR` opens.
+    assert.equal(firstScene(join(root, 'none'), join(root, 'log.jsonl')), 'a.kiln')
+    // kiln.json says, whatever the agent said; one that names no scene settles nothing.
+    assert.equal(firstScene(join(root, 'declared'), join(root, 'log.jsonl')), 'race.kiln')
+    assert.equal(firstScene(join(root, 'wrong')), undefined)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -100,6 +106,7 @@ test('judge: preflight says which results would not start, without opening a win
     'holdout/H3/kiln-2/game/level1.kiln': 'world hz=60\nentity a\n  pos 0\n',
     'holdout/H3/kiln-3/game/a.kiln': good,
     'holdout/H3/kiln-3/game/b.kiln': good,
+    'holdout/H3/kiln-3/game/kiln.json': '{"start": "c.kiln"}',
     'holdout/H3/godot-file-1/game/project.godot': '',
     'holdout/H3/godot-file-2/game/main.tscn': '',
   })

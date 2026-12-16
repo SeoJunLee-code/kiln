@@ -117,6 +117,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   particles  some scene or script has `particles`
  *   round  outlines that are not boxes: some scene or script has `round` or `poly`
  *   rules  `timer`, `when` and the action `reset:`: some scene or script names one
+ *   car   driving (src/car.ts): some scene or script has `car` or `race`, or a label shows {NAME.comp.field}
  *   clips  named clips of an `anim` sheet (src/clips.ts): some scene's anim names a clip, or something does anim:CLIP, or a script names clips
  *   post  glow or occlusion in the WebGPU renderer (web/post.ts): some scene's sky has bloom=, ao= or taa=, or a script names one
  *   env   the environment map drawn as the backdrop (web/sky.ts): some scene's sky has env=, or a script names 'env'
@@ -131,10 +132,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
-const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['round', 'round|poly']];
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
 
@@ -156,6 +157,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script) try { code = squeeze(stripTypeScriptTypes(text)); } catch { /* `check` says what is wrong */ }
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
+  if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
   if (script ? /['"`]env['"`]/.test(code) : /^\s+sky\b.*\senv=\S/m.test(code)) found.push('env');
@@ -245,7 +247,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   }
 
   put('index.html', readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js'));
-  put('config.json', JSON.stringify({ scene: basename(sceneFile), input: false, built: true, scenes, nav: parts.has('nav'), parent: parts.has('parent'), rules: parts.has('rules'), clips: parts.has('clips'), round: parts.has('round'), particles: parts.has('particles'), panel: !!opts.panel }));
+  put('config.json', JSON.stringify({ scene: basename(sceneFile), input: false, built: true, scenes, nav: parts.has('nav'), parent: parts.has('parent'), rules: parts.has('rules'), clips: parts.has('clips'), car: parts.has('car'), round: parts.has('round'), particles: parts.has('particles'), panel: !!opts.panel }));
   parts.delete('rigid'); // it is the backend's other half, not a part of its own
 
   // The manifest (ROADMAP N4): every published file with its SHA-256, and where it came from

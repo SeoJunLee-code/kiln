@@ -31,7 +31,7 @@ test('edition: what makes a scene Standard, and what does not', () => {
   assert.equal(editionOf(BOX), 'lite');
   assert.equal(editionOf(`${BOX}  rot 30 spin=90\n`), 'lite', 'turning in 2D is Lite');
   assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  sprite mesh=gem.obj\n`), 'lite', '3D with an OBJ mesh is Lite');
-  assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  rot 30\n`), 'standard', 'WebGL2 does not turn boxes in 3D');
+  assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  rot 30\n`), 'standard', 'turning in 3D is Standard');
   assert.equal(editionOf(`${BOX}  quat 0 0 0 1\n`), 'standard');
   assert.equal(editionOf(`${BOX}  sprite mesh=crate.glb\n`), 'standard');
   assert.equal(editionOf(`${BOX}  sprite mesh=totem.GLTF\n`), 'standard');
@@ -227,14 +227,15 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // room they had (docs/EDITIONS.md). With main's parents (src/kin.ts, the hook in every build) merged in: 2D 89,938
 // (gzip 33,952), 2D with particles and sound 93,005, 3D 135,543 (gzip 51,900), Standard with every part 4,641,494:
 // raised again by the same rule.
-// 2026-12-16 (particles over a dot's life, as images, bouncing off solids, and in a 3D view; the part `particles`
-// grew by about 3,300 bytes): see docs/EDITIONS.md for the numbers and the budgets.
-const BUDGET = { lite2d: 96_800, lite3d: 135_800, standard: 4_650_000 };
+// 2026-12-16 (`car` and `race`, TTVG S2): their fields, the step's calls into the part and the label's hook in every build, and
+// in 3D the eye that turns the keys only for ctrl and drive. With clips and parents: 2D 91,160 (gzip 34,316), 3D 136,856
+// (gzip 52,305). Raised by what it cost, with the room the budgets had.
+const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_650_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
 // 2026-12-09: +1,000 gzip (2D and 3D; CI measured 33,607 for 2D) and +2,300 bytes (2D and 3D) for the player (keys by name, the pointer and mouse button, a click held for a tick): input every game can read.
-const GZIP = { lite2d: 34_150, lite3d: 52_100 };
+const GZIP = { lite2d: 34_650, lite3d: 52_650 };
 
 // Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
 const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';
@@ -343,7 +344,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
   assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/clips.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/clips.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
   assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
   // The player without that code still parses.

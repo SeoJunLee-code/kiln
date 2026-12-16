@@ -12,3 +12,4 @@ out/
 .cache/
 .claude/worktrees/
 proof/prove/bench.json
+__pycache__/
