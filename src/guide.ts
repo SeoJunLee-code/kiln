@@ -107,7 +107,7 @@ length=0 is the distance at the start. Joined bodies do not collide with each ot
 Scripts may change motor, power, min, max, or drop the component.`,
   },
   nav: {
-    about: 'enemies and others that find their way',
+    about: 'enemies, others finding a way',
     text: `nav TO speed [reach] walks an entity with pos, box and vel to TO (a name or #tag, the
 nearest one), around solid entities that stand still and solid tiles:
   entity wolf
@@ -127,7 +127,10 @@ speed it leaves the ground at, as ctrl jump), jumps onto ledges and over gaps; i
 over the cells it can stand in with arcs flown as the engine moves it.
 mesh=1: a navigation mesh. Ways are cut straight (any angle, not 8 directions), and on a
 3D floor under gravity (plane=xz, a body) it walks floors at any height: up stairs and
-poly slopes as high as its body step, over bridges and under them.`,
+poly slopes as high as its body step, over bridges and under them. With pos and box:
+navcost K: mesh walkers count its cells K times (3 kept off, 0.5 kept to, 0 never).
+navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (teleports,
+lifts, ladders): its way may go through it.`,
   },
   net: {
     about: 'two or more playing over a network',
