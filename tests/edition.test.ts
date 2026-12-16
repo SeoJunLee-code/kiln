@@ -433,6 +433,23 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(quiet.engineBytes <= BUDGET.lite2d && quiet.engineGzip <= GZIP.lite2d + 1_300, `2D Lite with stay is ${quiet.engineBytes} bytes (gzip ${quiet.engineGzip})`);
   assert.ok(kept.engineBytes - built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln').engineBytes < 3_400, 'the part stay');
 
+  // Menus (src/ui.ts: grids, wrapped text, focus, sliders, fields, themes) are the part `ui`, and the light and dark edge of a
+  // control under the pointer or held down is the part `hover` (marked in the player), which a button brings alone.
+  assert.deepEqual(['grid', 'in menu', 'wrap 3', 'focus', 'slider', 'field', 'theme hover=red'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), Array(7).fill(['ui', 'hover']));
+  assert.deepEqual([usedParts('a.kiln', 'entity a\n  button go\n'), usedParts('a.ts', "w.add(id, 'focus', {})"), usedParts('a.kiln', 'entity a\n  label in_the_grid\n')], [['hover'], ['ui', 'hover'], []]);
+  assert.ok(!flat.parts.includes('ui') && !flat.written.includes('engine/src/ui.js') && !/ui\.js|hov\b|strokeRect/.test(player), 'a game without them carries none of it');
+  const tapped = built(game(['title.kiln']), 'title.kiln'), tappedPlayer = readFileSync(join(tapped.out, 'engine/web/player.js'), 'utf8');
+  assert.ok(tapped.parts.join() === 'hover' && /hov\b/.test(tappedPlayer) && !/ui\.js|\/\*\/?(ui|hover)\*\//.test(tappedPlayer), `a button: ${tapped.parts}`);
+  const menu = built(game([], { 'm.kiln': 'entity m\n  pin center\n  grid\nentity a\n  in m\n  box 4 1\n  label Go\n  button go\n  focus\n' }), 'm.kiln');
+  const uiJs = readFileSync(join(menu.out, 'engine/src/ui.js'), 'utf8'), menuPlayer = readFileSync(join(menu.out, 'engine/web/player.js'), 'utf8'), menuSim = readFileSync(join(menu.out, 'engine/src/sim.js'), 'utf8');
+  assert.deepEqual(menu.parts, ['hover', 'ui']);
+  assert.ok(/ui\.js'\)/.test(menuPlayer) && /ui\.step/.test(menuSim) && !/ui\.step/.test(readFileSync(join(flat.out, 'engine/src/sim.js'), 'utf8')) && uiJs.includes("defineComponent('grid',''"));
+  for (const f of [uiJs, menuPlayer, menuSim, tappedPlayer]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
+  // 2026-12-16: `hover` is 880 bytes (2D with a button 91,613 against 90,733), `ui` with it 13,596 (2D 104,329, gzip 39,220):
+  // above the 2D budget, which is for a game without parts; the Standard build of the examples (none has a menu) carries `hover` only.
+  assert.ok(tapped.engineBytes - flat.engineBytes < 1_000, `the part hover is ${tapped.engineBytes - flat.engineBytes} bytes`);
+  assert.ok(menu.engineBytes - flat.engineBytes < 14_000, `the parts ui and hover are ${menu.engineBytes - flat.engineBytes} bytes`);
+
   // Samples and music are a part too: a scene with `sound` brings it, and its files go along.
   const loud = built(game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']), 'level1.kiln');
   assert.deepEqual([loud.parts, loud.web], [['audio'], ['audio.js', 'player.js']]);
@@ -521,7 +538,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'hover', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
