@@ -290,7 +290,7 @@ there. M mutes. Nothing in the game can read sound: headless runs and solve skip
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
   },
   pad: {
-    about: 'gamepads: stick, remapping, rumble',
+    about: 'gamepads',
     text: `Without a pad line a pad works as the arrows and keys: the d-pad or left stick past half way,
 A is a, B is b, Start is enter. With one, the pad is the game's to set:
 entity hero
