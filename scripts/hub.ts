@@ -50,7 +50,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (cmd === 'id') opts.id = rest[0];
   const r = load();
   if (cmd === 'list' || cmd === 'next') {
-    const act = r.workers.filter((w) => w.state === 'active').length;
+    const act = r.workers.filter((w) => w.state === 'active' && w.kind !== 'hub').length;
     if (cmd === 'next') {
       const n = r.workers.find((w) => w.state === 'paused') ?? r.workers.find((w) => w.state === 'queued');
       console.log(n ? `${n.state} ${n.title} (${n.kind}, effort ${EFFORT[n.kind]})${act >= r.max ? ` — but ${act}/${r.max} active` : ''}` : 'nothing waiting');
