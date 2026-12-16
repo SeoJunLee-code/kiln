@@ -65,6 +65,8 @@ defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the bo
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
 defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes. Collides like rot',
   [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('w', 'fx', 65536), f('sx', 'fx', 0), f('sy', 'fx', 0), f('sz', 'fx', 0)], '3d', ['drawing', 'standard']);
+defineComponent('parent', 'carried by entity `to`: its middle x y z from that one\'s, in its turned axes; turns with it, then by its own rot',
+  [f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)], 'view');
 defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder or cone (the last three stand along y). damp, spin: share of speed and of turning lost each second. ccd=1: never passes through a thin wall however fast',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);
 defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints)',

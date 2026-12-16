@@ -156,6 +156,16 @@ test('gltf samples: check, play and build take every one, with a file name that 
   for (const n of names) assert.ok(written.includes(`game/${n}`), n);
 });
 
+test('gltf samples: every one has its reference picture, and only those', () => {
+  // scripts/images.ts draws each sample alone in WebGPU (tick 15 if it moves, else 0) and, on the
+  // reference environment (Linux CI), fails when a picture drifts from tests/images/gltf.
+  const refs = readdirSync(fileURLToPath(new URL('./images/gltf/', import.meta.url)));
+  const moving = Object.entries(SAMPLES).filter(([, s]) => s[2].length).map(([n]) => n);
+  assert.deepEqual(refs.sort(), Object.keys(SAMPLES).map((n) => `${n.replace(/\.\w+$/, '')}@${moving.includes(n) ? 15 : 0}.webgpu.png`).sort());
+  // A sample is drawn where it is, not as a blank frame: each picture is a PNG of some size.
+  for (const r of refs) assert.ok(readFileSync(fileURLToPath(new URL(`./images/gltf/${r}`, import.meta.url))).length > 2000, r);
+});
+
 test('look MODEL: a model alone is drawn, with the files it names and its animation, and what it loses is said', { skip: findChrome() ? false : 'no Chrome or Edge on this machine' }, async () => {
   const browser = await launch({ args: GPU_SWITCHES });
   try {
