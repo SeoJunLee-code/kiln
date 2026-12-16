@@ -17,7 +17,7 @@ export interface View3 {
    * `keep` (the player's frame loop): the picture on the page stands, and nothing is drawn, when
    * it would be drawn from just what it was drawn from last time.
    */
-  draw(world: World, eyeId: number, along?: number, keep?: boolean): void;
+  draw(world: World, eyeId: number, along?: number, keep?: boolean, dots?: Box3[]): void;
   /** The action an arrow key stands for while the view is turned: up goes away from the camera. */
   key(action: string): string;
   /**
@@ -166,7 +166,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // How near walls have pulled the camera (1: not at all), and when the last frame was drawn.
   let pull = 1, then = 0;
 
-  const draw = (world: World, eyeId: number, along = 1, keep?: boolean): void => {
+  const draw = (world: World, eyeId: number, along = 1, keep?: boolean, dots?: Box3[]): void => {
     const u = (n: number): number => n / ONE, [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // Models load with those once the sky asks for them; one loaded before is loaded again.
     const want = (sky?.lod ? 1 : 0)/*vram*/ | (sky?.vram ? 2 : 0)/*/vram*/;
@@ -243,6 +243,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       boxes[tiles + i] = x;
     }
     if (boxes.length !== tiles + ids.length) { boxes.length = tiles + ids.length; same = false; }
+    // What only the picture has (particles) goes last, and is new each frame.
+    if (dots?.length) { boxes.push(...dots); same = false; }
     // The middle of an entity as it is drawn: of its box, or its pos when it has none.
     const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);

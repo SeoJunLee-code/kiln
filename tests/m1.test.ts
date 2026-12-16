@@ -815,6 +815,6 @@ test('particles: a drawing, with warnings for the lines that would show nothing'
   assert.match(await check('particles'), /^W K332 scene particles on 'a' have neither rate= nor on=/m);
   assert.match(await check('particles rate=5 size=0'), /^W K332 /m);
   assert.match(await check('particles on=hitt', 'entity t\n  pos 3 0\n  box 1 1\n  trigger a hit\n'), /^W K326 scene particles on 'a' burst on 'hitt'/m);
-  assert.match(await check('particles rate=5', 'entity cam\n  pos 0 0\n  eye 0 -8 9\n'), /^W K323 scene 'a' has 'particles'/m);
+
   assert.match(await command('check', { scene: 'entity a\n  particles rate=5\n' }).then((r) => r.text), /^W K310 scene 'a' has 'particles' but no 'pos'/m);
 });
