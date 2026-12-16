@@ -55,7 +55,7 @@ export function summarize(r: Pick<Run, 'frame' | 'cpu'>): Summary {
 // Put around the player's frame callback from outside, so the player measured is the one
 // that ships. `end` is a tick short of the level's load: the level starts over there
 // instead of leaving the page, which makes a loop of real play as long as the recording.
-const hook = (end: number): string => `(() => {
+export const hook = (end: number): string => `(() => {
   const raf = window.requestAnimationFrame.bind(window), N = 1 << 21;
   const at = new Float64Array(N), cpu = new Float32Array(N);
   let n = 0, on = false, resets = 0;
@@ -134,7 +134,7 @@ const summaryFile = arg('summary');
 if (summaryFile) {
   const r = JSON.parse(gunzipSync(readFileSync(summaryFile)).toString('utf8')) as Run;
   console.log(`${r.config} ${row(r)}`);
-} else if (process.argv[1]?.endsWith('frames.ts')) {
+} else if (/(^|[\\/])frames\.ts$/.test(process.argv[1] ?? '')) {
   // Where each level's recorded play ends: the tick of its load, from a headless run.
   const ends = new Map<string, number>();
   for (const level of LEVELS) {
