@@ -24,6 +24,7 @@
 // before the threads take over, the search goes on alone; found after (or any error in a thread), it is searched
 // again from the start in this thread.
 import { availableParallelism } from 'node:os';
+import { PerformanceObserver } from 'node:perf_hooks';
 import { MessageChannel, Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { MessagePort } from 'node:worker_threads';
 import type { Expect } from './expect.ts';
@@ -41,6 +42,20 @@ const WINDOW = 96, HELD_MOST = 8192;
 const MOVE_SLACK = 6;
 /** Fields per child in a thread's answer (see `expand`). */
 const CH = 10;
+
+/** A hash of a state's key (`b[off, off + n)`), 31 bits and never 0: see `lazy`. */
+const hashKey = (b: Uint8Array, off: number, n: number): number => {
+  let h = n | 0;
+  for (let i = off, end = off + n; i < end; i++) h = Math.imul(h ^ b[i], 0x5bd1e995) ^ (h >>> 15);
+  return (h & 0x7fffffff) | 1;
+};
+
+/**
+ * Which children a thread keeps without their worlds (see `lazy`): those whose state is likely seen (`some`, as
+ * `solve` does), none (bench/solvecost.ts --lazy none: as before 2026-12-17), or all (tests: each new one is made again).
+ */
+type Lazy = 'some' | 'none' | 'all';
+export const handTest: { lazy: Lazy } = { lazy: 'some' };
 
 /** Why the threads cannot search this scene as one thread would: one thread searches it instead. */
 class Fallback extends Error {}
@@ -125,15 +140,15 @@ export function unpack(p: Packed, like: World): World {
 
 type Plain = Omit<SolveOptions, 'mods'>;
 type ToHand =
-  | { t: 'init'; text: string; modsText: string; file: string; opts: Plain; timely: boolean }
+  | { t: 'init'; text: string; modsText: string; file: string; opts: Plain; timely: boolean; known: Int32Array; lazy: Lazy }
   | { t: 'adopt'; items: unknown[] }
   | { t: 'x'; ids: number[]; hurry: number[] }
   | { t: 'drop'; ids: number[] }
   | { t: 'mv'; ids: number[]; to: number[] };
 /** One flush of answers: per node [id, children, extra], per child CH numbers (see `expand`); key bytes in `kb`. */
-interface Answers { t: 'r'; g: number; nums: Float64Array; kb: Uint8Array; extra: string[][][]; whys: { text: string; note?: string }[]; geo: (string | number)[]; busy: number; packMs: number; cpu: number; idle: number; moved: number }
+interface Answers { t: 'r'; g: number; nums: Float64Array; kb: Uint8Array; extra: string[][][]; whys: { text: string; note?: string }[]; geo: (string | number)[]; busy: number; packMs: number; cpu: number; idle: number; moved: number; gc: number; lazy: number; redone: number }
 type FromHand =
-  | { t: 'ready'; g: number; key: Uint8Array }
+  | { t: 'ready'; g: number; key: Uint8Array; cpu: number }
   | Answers
   | { t: 'bounce'; g: number; ids: number[] }
   | { t: 'err'; why: string };
@@ -155,6 +170,7 @@ interface M {
 /** No id: a child no thread keeps (gone, or the end of the search). Ids of nodes this thread handed over are below it, the threads' above. */
 const NONE = 0;
 
+const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
 const less = (a: M, b: M): boolean => a.f < b.f || (a.f === b.f && a.seq < b.seq);
 
 /**
@@ -166,7 +182,7 @@ const less = (a: M, b: M): boolean => a.f < b.f || (a.f === b.f && a.seq < b.seq
 export const solveThreadsFor = (): number => Math.max(1, Math.min(8, availableParallelism()));
 
 /** What a search over threads did, for the bench (bench/solvecost.ts --threads). */
-export interface ThreadProfile { threads?: number; handedAt?: { ms: number; states: number }; deep?: number; again?: boolean; waitMs: number; commitMs: number; busyMs: number[]; packMs: number[]; cpuMs: number[]; idleMs: number[]; moved: number; messages: number; fallback?: string }
+export interface ThreadProfile { threads?: number; handedAt?: { ms: number; states: number }; deep?: number; again?: boolean; waitMs: number; commitMs: number; busyMs: number[]; packMs: number[]; cpuMs: number[]; idleMs: number[]; moved: number; messages: number; fallback?: string; readyCpuMs?: number[]; gcMs?: number[]; lazy?: number; redone?: number }
 
 // A thread is started with what this process was (as by default), less what only its own first script reads
 // (`node --input-type=module -e ...`, which a thread refuses).
@@ -184,6 +200,8 @@ class Pool {
   gen = 0;
   /** Each thread's key of the start of this search, once it is ready. */
   keys: (Uint8Array | undefined)[] = [];
+  /** Each thread's CPU (ms) when it was ready: its start, for the bench. */
+  readyCpu: number[] = [];
   stopped = false;
   /** Why a thread failed, if one did. */
   failed?: string;
@@ -198,7 +216,7 @@ class Pool {
       w.on('message', (m: FromHand) => {
         if (m.t === 'err') this.failed ??= m.why;
         if (m.t !== 'err' && m.g !== this.gen) return;
-        if (m.t === 'ready') this.keys[i] = m.key;
+        if (m.t === 'ready') { this.keys[i] = m.key; this.readyCpu[i] = m.cpu; }
         for (const h of this.handlers) h(i, m);
       });
       w.on('error', (e: Error) => { this.failed ??= e.message; for (const h of this.handlers) h(i, { t: 'err', why: e.message }); });
@@ -208,6 +226,7 @@ class Pool {
   }
   post(i: number, m: ToHand, transfer: ArrayBuffer[] = []): void { this.hands[i].postMessage(m, transfer); }
   timely = false;
+  known = new Int32Array(0);
   init(text: string, modsText: string, opts: SolveOptions & { file: string }, timely: boolean): void {
     const { mods: _m, ...plain } = opts;
     this.timely = timely;
@@ -215,7 +234,11 @@ class Pool {
     Atomics.store(this.ready, 1, 0);
     this.gen++;
     this.keys = new Array(this.n).fill(undefined);
-    for (let i = 0; i < this.n; i++) this.post(i, { t: 'init', text, modsText, file: opts.file, opts: plain, timely });
+    // (The states this thread has found new, by hash: see `lazy`. Half full at most.)
+    let size = 1 << 12;
+    while (size < 2 * ((opts.maxStates ?? 200000) + 1) && size < 1 << 22) size *= 2;
+    this.known = new Int32Array(new SharedArrayBuffer(4 * size));
+    for (let i = 0; i < this.n; i++) this.post(i, { t: 'init', text, modsText, file: opts.file, opts: plain, timely, known: this.known, lazy: handTest.lazy });
   }
   stop(): void { this.stopped = true; for (const w of this.hands) void w.terminate(); }
 }
@@ -336,7 +359,7 @@ const declared = (s: Schema): number => (registry.get(s.name)?.fields.length ?? 
  * so far (see Guard), which the threads' fields are held to.
  */
 async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string, number>, prof?: ThreadProfile): Promise<{ ok: true; r: SolveResult } | { ok: 'again'; states: number }> {
-  const T = pool.n, { p, timely, began, before } = s;
+  const T = pool.n, { p, timely, began, before } = s, known = pool.known;
   const { goals, limit, lastRead, maxStates, choices, seen, st, cutBy, expects } = p;
   let bad: string | undefined = pool.failed;
   const saw = (k: string, h: number): void => {
@@ -348,7 +371,7 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
   // Answers, as they come.
   const inflight = new Map<number, M>();
   let waitFor: M | null = null, wake: (() => void) | undefined;
-  const busy = new Array(T).fill(0), packMs = new Array(T).fill(0), cpu = new Array(T).fill(0), idle = new Array(T).fill(0);
+  const busy = new Array(T).fill(0), packMs = new Array(T).fill(0), cpu = new Array(T).fill(0), idle = new Array(T).fill(0), gcMs = new Array(T).fill(0), lazy = new Array(T).fill(0), redone = new Array(T).fill(0);
   const keys = pool.keys;
   let messages = 0, moved = 0, allReady: (() => void) | undefined;
   pool.handlers = [(i, m) => {
@@ -356,7 +379,7 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
     if (m.t === 'err') { bad ??= m.why; wake?.(); allReady?.(); return; }
     if (m.t === 'ready') { if (!keys.includes(undefined)) allReady?.(); return; }
     if (m.t === 'bounce') { bounced(m.ids); return; }
-    busy[i] = m.busy; packMs[i] = m.packMs; cpu[i] = m.cpu; idle[i] = m.idle; moved += m.moved;
+    busy[i] = m.busy; packMs[i] = m.packMs; cpu[i] = m.cpu; idle[i] = m.idle; gcMs[i] = m.gc; lazy[i] = m.lazy; redone[i] = m.redone; moved += m.moved;
     for (let g = 0; g < m.geo.length; g += 2) saw(m.geo[g] as string, m.geo[g + 1] as number);
     const nums = m.nums;
     for (let at = 0; at < nums.length;) {
@@ -525,6 +548,8 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
       }
       const id = nums[c0 + 7];
       if (!seen.addBytes(a.kb, nums[c0 + 2], nums[c0 + 3])) { if (id !== NONE) drops[owner].push(id); continue; }
+      // Told to the threads: a child they make with this state from now on is seen when its turn comes.
+      if (seen.size * 2 <= known.length) { const h = hashKey(a.kb, nums[c0 + 2], nums[c0 + 3]); let j = h & (known.length - 1); while (known[j]) j = (j + 1) & (known.length - 1); Atomics.store(known, j, h); }
       const c: M = { parent: n, keys: j < choices.length ? choices[j] : ex![j - choices.length], done: nums[c0 + 4], depth: n.depth + 1, f: 0, seq: cseq, tick: nums[c0 + 6], owner, id, sent: false, skip: false, hurried: false };
       if (c.done === goals) {
         const settle = nums[c0 + 8];
@@ -548,7 +573,7 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
       push(c);
     }
   }
-  if (prof) { prof.waitMs += waitMs; prof.commitMs += performance.now() - tc - waitMs; prof.busyMs = busy; prof.packMs = packMs; prof.cpuMs = cpu; prof.idleMs = idle; prof.moved += moved; prof.messages += messages; }
+  if (prof) { prof.waitMs += waitMs; prof.commitMs += performance.now() - tc - waitMs; prof.busyMs = busy; prof.packMs = packMs; prof.cpuMs = cpu; prof.idleMs = idle; prof.gcMs = gcMs; prof.readyCpuMs = pool.readyCpu; prof.lazy = sum(lazy); prof.redone = sum(redone); prof.moved += moved; prof.messages += messages; }
   if (bad) throw new Fallback(bad);
 
   // The nodes the end tells of, made again from the start as one thread made them (or as it had them).
@@ -566,7 +591,11 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
 
 // ---- a thread's side ----
 
-interface HandNode { w: World; ex: Expect[]; keys: string[]; depth: number }
+/**
+ * A node a thread keeps. `up`: its world is not kept, but made again from its parent's (`up`) and its keys when it is
+ * asked for (see `lazy`); `w` and `ex` are then null.
+ */
+interface HandNode { w: World | null; ex: Expect[] | null; keys: string[]; depth: number; up?: { w: World; ex: Expect[] } }
 
 if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) {
   const { index, n: T, ready, peers, ports } = workerData as { index: number; n: number; ready: Int32Array; peers: number[]; ports: MessagePort[] };
@@ -596,6 +625,9 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
 
   // Answers not yet sent.
   let nums = new Float64Array(4096), nn = 0, kb = new Uint8Array(1 << 16), kn = 0;
+  // GC pauses in this thread, for the bench.
+  let gcMs = 0;
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) gcMs += e.duration; }).observe({ entryTypes: ['gc'] });
   let extra: string[][][] = [], whys: { text: string; note?: string }[] = [], busy = 0, packMs = 0, moved = 0, last = performance.now(), held = 0, idle = 0, idleFrom = 0;
   const num = (v: number): void => {
     if (nn === nums.length) { const b = new Float64Array(nums.length * 2); b.set(nums); nums = b; }
@@ -604,10 +636,45 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
   const send = (): void => {
     if (!nn && !geo.length) return;
     const cpu = process.threadCpuUsage();
-    const a: Answers = { t: 'r', g: gen, nums: nums.slice(0, nn), kb: kb.slice(0, kn), extra, whys, geo, busy, packMs, cpu: (cpu.user + cpu.system) / 1000, idle, moved };
+    const a: Answers = { t: 'r', g: gen, nums: nums.slice(0, nn), kb: kb.slice(0, kn), extra, whys, geo, busy, packMs, cpu: (cpu.user + cpu.system) / 1000, idle, moved, gc: gcMs, lazy: lazies, redone };
     parentPort!.postMessage(a, [a.nums.buffer, a.kb.buffer]);
     nn = 0; kn = 0; extra = []; whys = []; geo = []; moved = 0; held = 0;
     last = performance.now();
+  };
+  // Children whose state is seen, or likely to be when its turn comes: one the search has taken as new (`known`, by a
+  // hash of its key, 31 bits: the first thread puts each in as it takes it, so it was taken before any child made from
+  // then on), or one this thread made before (`met`: in the order of the search, mostly). Their worlds would be kept only
+  // to be dropped: such a child keeps its parent's world and its keys instead, and is made again if it is new after
+  // all (`real`). A world kept until this thread hears is copied by every young-generation collection on the way, and
+  // promoted: with a world kept for every child, 4 threads copied 4 times the bytes one thread does (dodge, 15,000
+  // states, 2026-12-17). What is said back is the same. (Not a table of what the threads made, shared: a child another
+  // thread made first is as often new here, as the order of the search goes, and made again: 6,000 of 15,000 states.)
+  let met = new Int32Array(1 << 16), metN = 0, known = new Int32Array(1), mode: Lazy = 'some', lazies = 0, redone = 0;
+  const lazy = (b: Uint8Array, off: number, n: number): boolean => {
+    if (mode !== 'some') return mode === 'all';
+    const h = hashKey(b, off, n);
+    let mask = known.length - 1, j = h & mask;
+    for (let e = Atomics.load(known, j); e; e = Atomics.load(known, (j = (j + 1) & mask))) if (e === h) return true;
+    mask = met.length - 1; j = h & mask;
+    for (let e = met[j]; e; e = met[(j = (j + 1) & mask)]) if (e === h) return true;
+    met[j] = h;
+    if (++metN * 2 > met.length) {
+      const more = new Int32Array(met.length * 2);
+      mask = more.length - 1;
+      for (let i = 0; i < met.length; i++) { const e = met[i]; if (!e) continue; let k = e & mask; while (more[k]) k = (k + 1) & mask; more[k] = e; }
+      met = more;
+    }
+    return false;
+  };
+  /** The node with its world, made again if it was not kept (the same world: the step is deterministic). */
+  const real = (n: HandNode): HandNode & { w: World; ex: Expect[] } => {
+    if (n.up) {
+      const w = cloneWorld(n.up.w), ex = n.up.ex.map((e) => ({ ...e }));
+      P!.advance(w, ex, n.keys);
+      n.w = w; n.ex = ex; n.up = undefined;
+      redone++;
+    }
+    return n as HandNode & { w: World; ex: Expect[] };
   };
   const fail = (e: unknown): void => {
     parentPort!.postMessage({ t: 'err', why: String((e as Error)?.message ?? e) } satisfies FromHand);
@@ -616,9 +683,8 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
 
   /** Goes on from node `id`: per child (in the order of the node's options) CH numbers. */
   const expand = (id: number): void => {
-    const p = P!, n = store.get(id)!;
+    const t0 = performance.now(), p = P!, n = real(store.get(id)!);
     store.delete(id);
-    const t0 = performance.now();
     const node = { w: n.w, ex: n.ex, parent: null, keys: n.keys, done: 0, depth: n.depth, f: 0, seq: 0 };
     const os = p.options(node);
     num(id); num(os.length);
@@ -651,7 +717,10 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
       }
       const f = kept ? p.rank(c) : 0;
       const cid = kept ? newId() : NONE;
-      if (kept) store.set(cid, { w: c.w, ex: c.ex, keys, depth: c.depth });
+      if (kept) {
+        if (lazy(kb, off, len)) { store.set(cid, { w: null, ex: null, keys, depth: c.depth, up: n }); lazies++; }
+        else store.set(cid, { w: c.w, ex: c.ex, keys, depth: c.depth });
+      }
       num(1); num(-1); num(off); num(len); num(c.done); num(f); num(c.w.tick); num(cid); num(settle); num(loaded);
     }
     if (grown()) throw new Fallback(ADDED);
@@ -699,10 +768,31 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
   };
   for (const port of peer.values()) port.on('message', (m: { g: number; items: unknown[] }) => { if (m.g === gen) { try { arrive(m.items); } catch (e) { fail(e); } } });
 
+  /** Worlds to other threads, at once (before any node waiting here). */
+  const give = (ids: number[], to: number[]): void => {
+    const t0 = performance.now(), by = new Map<number, unknown[]>();
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i], kept = store.get(id);
+      if (!kept) continue;
+      const node = real(kept), packed = pack(node.w);
+      let items = by.get(to[i]);
+      if (!items) by.set(to[i], (items = []));
+      if (!packed) { items.push(id, null, null, null); continue; }
+      store.delete(id);
+      items.push(id, packed, node.ex, [node.keys, node.depth]);
+      moved++;
+    }
+    for (const [k, items] of by) {
+      const bufs = items.filter((x): x is Packed => !!x && typeof x === 'object' && 'b' in (x as object)).map((x) => x.b);
+      peer.get(k)!.postMessage({ g: gen, items }, bufs);
+    }
+    packMs += performance.now() - t0;
+  };
+
   parentPort!.on('message', (m: ToHand): void => {
     if (m.t === 'init') {
       gen++;
-      store.clear(); urgent = []; normal = []; queued = new Set(); parked = new Set(); nomove = new Set(); geoSeen.clear(); geo = []; nextId = 0;
+      store.clear(); urgent = []; normal = []; queued = new Set(); parked = new Set(); nomove = new Set(); geoSeen.clear(); geo = []; nextId = 0; met = new Int32Array(1 << 16); metN = 0; known = m.known; mode = m.lazy; lazies = 0; redone = 0;
       void (async () => {
         try {
           if (!mods) mods = (await import('./load.ts')).loadMods(m.modsText, m.file);
@@ -715,7 +805,8 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
           p.key(root);
           const key = p.seen.b.slice(0, p.seen.n);
           p.seen.n = 0;
-          parentPort!.postMessage({ t: 'ready', g: gen, key } satisfies FromHand);
+          const cpu = process.threadCpuUsage();
+          parentPort!.postMessage({ t: 'ready', g: gen, key, cpu: (cpu.user + cpu.system) / 1000 } satisfies FromHand);
           Atomics.add(ready, 0, 1);
           idleFrom = performance.now(); idle = 0;
         } catch (e) { fail(e); }
@@ -724,27 +815,7 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
     }
     if (m.t === 'drop') { for (const id of m.ids) store.delete(id); return; }
     if (m.t === 'adopt') { try { arrive(m.items); } catch (e) { fail(e); } return; }
-    if (m.t === 'mv') {
-      // Worlds to other threads, at once (before any node waiting here).
-      const t0 = performance.now(), by = new Map<number, unknown[]>();
-      for (let i = 0; i < m.ids.length; i++) {
-        const id = m.ids[i], node = store.get(id);
-        if (!node) continue;
-        const packed = pack(node.w);
-        let items = by.get(m.to[i]);
-        if (!items) by.set(m.to[i], (items = []));
-        if (!packed) { items.push(id, null, null, null); continue; }
-        store.delete(id);
-        items.push(id, packed, node.ex, [node.keys, node.depth]);
-        moved++;
-      }
-      for (const [to, items] of by) {
-        const bufs = items.filter((x): x is Packed => !!x && typeof x === 'object' && 'b' in (x as object)).map((x) => x.b);
-        peer.get(to)!.postMessage({ g: gen, items }, bufs);
-      }
-      packMs += performance.now() - t0;
-      return;
-    }
+    if (m.t === 'mv') { try { give(m.ids, m.to); } catch (e) { fail(e); } return; }
     for (const id of m.ids) { queued.add(id); normal.push(id); }
     for (const id of m.hurry) if (queued.has(id)) { urgent.push(id); parked.delete(id); }
     wakeUp();

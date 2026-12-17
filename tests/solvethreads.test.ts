@@ -13,7 +13,7 @@ import { parseScene } from '../src/scene.ts';
 import { step } from '../src/sim.ts';
 import { cloneWorld, solve } from '../src/solve.ts';
 import type { SolveOptions } from '../src/solve.ts';
-import { pack, solveThreads, unpack } from '../src/solvethreads.ts';
+import { handTest, pack, solveThreads, unpack } from '../src/solvethreads.ts';
 import type { ThreadProfile } from '../src/solvethreads.ts';
 import { serialize } from '../src/scene.ts';
 
@@ -46,6 +46,27 @@ test('solve threads, one search: dodge to 3,000 states says the same with 1, 2 a
   assert.ok(prof.handedAt && prof.handedAt.states < 3000, JSON.stringify(prof.handedAt));
   assert.ok(prof.moved > 0, 'worlds moved between threads');
   assert.deepEqual(shared, solve(text, opts));
+});
+
+test('solve threads, one search: a child kept without its world and made again when it is new says what one thread says', { timeout: 120000 }, async () => {
+  const { text, opts } = await options(DODGE, { stepTicks: 20, maxStates: 3000 });
+  const alone = solve(text, opts);
+  try {
+    for (const lazy of ['all', 'none', 'some'] as const) {
+      handTest.lazy = lazy;
+      const prof = profile();
+      assert.deepEqual(await solveThreads(text, opts, 4, text, 0, prof), alone, lazy);
+      assert.equal(prof.fallback, undefined);
+      assert.ok(prof.handedAt, lazy);
+      const taken = alone.states - prof.handedAt!.states;
+      // All: each child that turns out new is made again when it is gone on from or moved (most of the states the
+      // threads took: not those still waiting at the end).
+      if (lazy === 'all') assert.ok(prof.redone! > taken / 2 && prof.lazy! > prof.redone!, JSON.stringify([prof.lazy, prof.redone, taken]));
+      if (lazy === 'none') assert.equal(prof.lazy, 0);
+      // Some (as solve does): most children whose state is seen, and few made again.
+      if (lazy === 'some') assert.ok(prof.lazy! > taken && prof.redone! < taken / 10, JSON.stringify([prof.lazy, prof.redone, taken]));
+    }
+  } finally { handTest.lazy = 'some'; }
 });
 
 test('solve threads, one search: ferry is solved with the same input and states, the threads taking it from its first node', { timeout: 120000 }, async () => {
