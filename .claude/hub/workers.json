@@ -271,19 +271,20 @@
     {
       "title": "Kiln hub 8 (Fable)",
       "kind": "hub",
-      "state": "queued",
+      "state": "done",
       "id": "session_013tULnPoikjvXF4qqGC1ffc"
     },
     {
       "title": "Lane 1-3: S2 3D driving lap (can the game count a lap, can the judge drive one), find the cause and fix",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPsQ1R4JkjVrqqzrf7"
     },
     {
       "title": "Kiln hub 9 (Fable)",
       "kind": "hub",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPrVBuiw2bcwWx8HsD"
     }
   ]
 }

@@ -70,7 +70,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const player = await openPlayer(file, { query: `renderer=${renderer}`, browser, closePage: true });
     try {
       const measure = (all: boolean): Promise<Row | string> => player.page.eval<Row | string>(`(async () => {
-        const m = await import('/engine/web/view3.ts');
+        const m = await import('./engine/web/view3.ts');
         let view = window.benchView;
         if (!view) {
           const canvas = document.createElement('canvas');
@@ -83,7 +83,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         }
         if (view.name !== '${renderer}') return 'asked for ${renderer}, got ' + view.name;
         const w = kiln.world, eye = w.query('eye', 'pos')[0], stats = view.stats;
-        const sim = ${STEP} && await import('/engine/src/sim.ts');
+        const sim = ${STEP} && await import('./engine/src/sim.ts');
         stats.all = ${all};
         const N = ${FRAMES};
         const build = [], render = [], frame = [];

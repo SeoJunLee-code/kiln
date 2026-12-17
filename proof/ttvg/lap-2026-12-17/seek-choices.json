@@ -1,0 +1,3 @@
+{"end": 6000, "shots": [5900], "every": 1000,
+ "events": [{"t": 1000, "press": "Enter", "ms": 100},
+  {"t": 4700, "seek": {"see": "Lap 2/3", "keys": ["ArrowUp"], "choices": [["ArrowUp"],["ArrowUp","ArrowLeft"],["ArrowUp","ArrowRight"],[],["ArrowDown"],["ArrowDown","ArrowLeft"],["ArrowDown","ArrowRight"]], "within": 120000}}]}

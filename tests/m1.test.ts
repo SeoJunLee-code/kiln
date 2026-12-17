@@ -125,6 +125,40 @@ test('serve: strips types from engine and game files and refuses paths outside t
   }
 });
 
+test('mount: scenes share one server under /p/N/, keep its connections, and are gone when closed', { timeout: 20000 }, async () => {
+  const { closeShared, mount } = await import('../src/serve.ts');
+  const { request, Agent } = await import('node:http');
+  const seen: number[] = [];
+  const a = await mount(ex('patrol.kiln'), ex('patrol.input'), { onConnection: (c) => seen.push(c.port) });
+  const b = await mount(ex('maze.kiln'), undefined);
+  // One connection, kept open, for every request of both scenes.
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  const get = (p: string): Promise<{ status: number; text: string }> => new Promise((ok, fail) => {
+    request({ host: '127.0.0.1', port: a.port, path: p, agent }, (r) => { let t = ''; r.setEncoding('utf8'); r.on('data', (c) => { t += c; }); r.on('end', () => ok({ status: r.statusCode!, text: t })); }).on('error', fail).end();
+  });
+  try {
+    assert.equal(a.port, b.port);
+    assert.notEqual(a.base, b.base);
+    assert.match(a.base, /^\/p\/\d+\/$/);
+    assert.match((await get(a.base)).text, /<title>Kiln player<\/title>/);
+    assert.deepEqual([JSON.parse((await get(`${a.base}config.json`)).text).scene, JSON.parse((await get(`${b.base}config.json?x`)).text).scene], ['patrol.kiln', 'maze.kiln']);
+    assert.match((await get(`${a.base}input`)).text, /^0 down down/);
+    assert.equal((await get(`${b.base}input`)).status, 404);
+    assert.match((await get(`${a.base}engine/src/world.ts`)).text, /export /);
+    assert.equal((await get(`${a.base}game/..%2fpackage.json`)).status, 403);
+    assert.equal((await get('/config.json')).status, 404, 'nothing is served outside a scene');
+    assert.equal((await get('/relay/rooms')).text, '[]', 'the relay is at the root');
+    b.close();
+    assert.equal((await get(`${b.base}config.json`)).status, 404);
+    assert.equal((await get(`${a.base}config.json`)).status, 200);
+    assert.equal(seen.length, 1, `connections: ${seen.length}`);
+  } finally {
+    a.close();
+    agent.destroy();
+    await closeShared();
+  }
+});
+
 test('platformer example: passes, and missing the first jump is explained', async () => {
   const ok = await command('test', { file: ex('platformer.kiln'), inputFile: ex('platformer.input') });
   assert.equal(ok.code, 0, ok.text);
