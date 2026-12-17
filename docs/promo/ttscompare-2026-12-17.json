@@ -1,0 +1,177 @@
+{
+ "asr": "sherpa-onnx-whisper-small",
+ "asr_ko": "sherpa-onnx-zipformer-korean-2024-06-24",
+ "cpus": 4,
+ "results": [
+  {
+   "engine": "kokoro",
+   "voice": "am_michael",
+   "lang": "en",
+   "cer": 0.0,
+   "audio_s": 20.0,
+   "synth_s": 7.5,
+   "rtf": 0.373,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of Life Editor, Kiln was four times faster than Godot.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week, we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "kokoro",
+   "voice": "af_heart",
+   "lang": "en",
+   "cer": 0.0,
+   "audio_s": 18.1,
+   "synth_s": 11.8,
+   "rtf": 0.652,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of life editor, Kiln was four times faster than Godot.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week, we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "piper",
+   "voice": null,
+   "lang": "en",
+   "cer": 0.008,
+   "audio_s": 17.3,
+   "synth_s": 4.6,
+   "rtf": 0.265,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of life editor, Kyln was four times faster than Gadot.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "espeak",
+   "voice": "en-us",
+   "lang": "en",
+   "cer": 0.004,
+   "audio_s": 20.8,
+   "synth_s": 0.1,
+   "rtf": 0.003,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the game of life editor, kill was 4 times faster than Godot.",
+    "On the 3D car race, it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "supertonic3",
+   "voice": "M1",
+   "lang": "en",
+   "cer": 0.0,
+   "audio_s": 23.9,
+   "synth_s": 7.6,
+   "rtf": 0.317,
+   "heard": [
+    "The same AI built the same game from the same spec.",
+    "On the Game of Life editor, Kiln was four times faster than Godot.",
+    "On the 3D car race it failed all three times.",
+    "The judge took too long to check the game.",
+    "Next week we fix how the engine picks the first scene.",
+    "Every number in this video comes from a record in the repository."
+   ]
+  },
+  {
+   "engine": "supertonic3",
+   "voice": "M1",
+   "lang": "ko",
+   "cer": 0.082,
+   "audio_s": 25.9,
+   "synth_s": 8.6,
+   "rtf": 0.331,
+   "heard": [
+    "같은 AI가 같은 명세로 게임을 만들었습니다.",
+    "생명 게임 편집기에서 킬르는 고도보다 립에 빨랐습니다.",
+    "MD 자동차 경주에서는 3번 모두 실패했습니다.",
+    "판정의 걸린 시간이 문제였습니다.",
+    "다음 주에는 시작 장면을 고르는 규칙을 고맙니다.",
+    "이 영상의 숫자는 모두 저장소에 있는 기록에서 왔습니다."
+   ]
+  },
+  {
+   "engine": "supertonic3",
+   "voice": "F1",
+   "lang": "ko",
+   "cer": 0.074,
+   "audio_s": 25.9,
+   "synth_s": 8.4,
+   "rtf": 0.326,
+   "heard": [
+    "같은 AI가 같은 명세로 게임을 만들었습니다.",
+    "생명 게임 편집기에서 킬르는 고도보다 립에 빨랐습니다.",
+    "삼D 자동차 경주에서는 3번 모두 실패했습니다.",
+    "판정에 걸린 시간이 문제였습니다.",
+    "다음 주에는 시작 장면을 고르는 규칙을 고집니다.",
+    "이 영상의 숫자는 모두 저장소에 있는 기록에서 왔습니다."
+   ]
+  },
+  {
+   "engine": "supertonic2",
+   "voice": "M1",
+   "lang": "ko",
+   "cer": 0.041,
+   "audio_s": 25.6,
+   "synth_s": 3.5,
+   "rtf": 0.137,
+   "heard": [
+    "같은 AI가 같은 명세로 게임을 만들었습니다.",
+    "생명 게임 편집기에서 킬르는 고도보다 내 배 빨랐습니다.",
+    "3D 자동차 경주에서는 3번, 모두 실패했습니다.",
+    "판정에 걸린 시간이 문제였습니다.",
+    "다음 주에는 시작 장면을 고르는 규칙을 고집니다.",
+    "이 영상의 숫자는 모두 저장소에 있는 기록에서 왔습니다."
+   ]
+  },
+  {
+   "engine": "mimic3",
+   "voice": null,
+   "lang": "ko",
+   "cer": 0.287,
+   "audio_s": 19.7,
+   "synth_s": 2.3,
+   "rtf": 0.119,
+   "heard": [
+    "하여튼 기 가격 같은 영수로 게임을 만들었습니다.",
+    "되면 게임은 편집기에서  키우는 고도 보다 뇌 빠졌습니다.",
+    "참대 자동차 경제 사는 세 번 모두 실패했습니다.",
+    "한정에 걸린 시간이 문제였습니다.",
+    "다음주에는 시절 장면을 고르는 길측을 고집니다.",
+    "이 영상요 숙자는 모두 저장수에 있는 기록에 속았습니다."
+   ]
+  },
+  {
+   "engine": "espeak",
+   "voice": "ko",
+   "lang": "ko",
+   "cer": 0.959,
+   "audio_s": 25.8,
+   "synth_s": 0.1,
+   "rtf": 0.003,
+   "heard": [
+    "까 자 여 15분 아 시트니까",
+    "역 그 입 그 역에서 그 로봇이 레바가",
+    "높고",
+    "구하 지금까지 너 스텝",
+    "아 지금 역도 있고 국도",
+    "럭스 아 뭐 여자 옷 입 으로 아 스페인자"
+   ]
+  }
+ ]
+}

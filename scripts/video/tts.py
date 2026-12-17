@@ -46,6 +46,9 @@ def fetch(engines):
     os.makedirs(ROOT, exist_ok=True)
     for e in engines or MODELS:
         if e in SUPERTONIC:
+            # huggingface_hub fetches through the Xet store (cas-server.xethub.hf.co) when hf_xet is
+            # installed; that host is not open here, the plain LFS path (us.aws.cdn.hf.co) is.
+            os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
             from supertonic.loader import download_model, has_all_onnx_modules
 
             d = os.path.join(ROOT, SUPERTONIC[e])
@@ -83,7 +86,20 @@ class Supertonic:
 
         style = self.tts.get_voice_style(voice or "M1")
         wav, _ = self.tts.synthesize(text, voice_style=style, speed=speed, lang=lang or ("ko" if hangul(text) else "en"))
-        return types.SimpleNamespace(samples=wav[0], sample_rate=self.tts.sample_rate)
+        return types.SimpleNamespace(samples=trim(wav[0], self.tts.sample_rate), sample_rate=self.tts.sample_rate)
+
+
+def trim(samples, rate, keep=0.06, floor=1e-3):
+    """Cut the silence Supertonic leaves at both ends (about 0.4-0.7 s, measured 2026-12-17: the
+    subtitles showed half a second before the voice), keeping `keep` seconds so no sound is cut."""
+    import numpy as np
+
+    a = np.asarray(samples, dtype=np.float32)
+    loud = np.nonzero(np.abs(a) > floor)[0]
+    if len(loud) == 0:
+        return a
+    pad = int(keep * rate)
+    return a[max(0, loud[0] - pad):min(len(a), loud[-1] + 1 + pad)]
 
 
 def engine(e):
