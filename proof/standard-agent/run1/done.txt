@@ -1,0 +1,7 @@
+ok   check: edition=standard warnings=0
+ok   expects: every scene (6) has some
+ok   test: scenes=6 cases=6 passed=12 failed=0
+ok   loads: 8 load: lines, all there
+ok   play-through: game.kiln>level1.kiln>level2.kiln>level3.kiln>win.kiln
+ok   spec: every key, shown text and mouse use /home/user/kiln-runs/standard-agent/runs/standard-agent-1/SPEC.md names is in the game
+ok done scenes=6 first=game.kiln (no one has looked at the screen yet: look, or a person)

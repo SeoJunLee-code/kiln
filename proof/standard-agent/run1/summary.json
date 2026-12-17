@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-17",
+  "spec": "standard-agent",
+  "class": "3d-physics",
+  "setup": "kiln",
+  "engine": "engine-b1d63f9",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "usd": 1.1691932999999999,
+  "turns": 74,
+  "output": 51681,
+  "seconds": 461,
+  "failures": 9,
+  "done": true,
+  "judge": null,
+  "steps": [
+    {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "usd": 1.1691932999999999,
+      "done": true
+    }
+  ]
+}

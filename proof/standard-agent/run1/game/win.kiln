@@ -1,0 +1,17 @@
+# End screen: the gems of the whole game.
+entity name
+  pin top 0 2.5
+  label You_win gold
+entity gems
+  pin center
+  label Gems:_%
+  tally gem n=12
+  keep tally
+entity lives
+  pin bottom 0 -2
+  label Lives:_%
+  tally fell n=3 by=-1
+  keep tally
+
+expect at 30 gems.tally.n == 12
+expect at 30 lives.tally.n == 3

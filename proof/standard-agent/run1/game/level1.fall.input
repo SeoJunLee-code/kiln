@@ -1,0 +1,11 @@
+# D: collect a gem, then walk off the end of the second platform: one life lost, back at the start, gem back.
+expect event fell by 400
+expect at 400 lives.tally.n == 2
+expect at 400 gems.tally.n == 0
+expect at 400 hero.pos.z == 1
+expect at 400 hero.pos.y == -1.6
+expect count gem == 1 at 400
+1 up down
+41 a down
+43 a up
+150 up up
