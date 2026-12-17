@@ -7,6 +7,7 @@ const HELP = `kiln <command> [scene] [options]
                          by axis, and why. --edition lite|standard: needing more is an error
   run SCENE|DIR          run headless, print state hash. A folder: the scene the game starts in,
                          the one kiln.json names ({"start": "title.kiln"}), else the folder's first
+                         (--threads K: many movers in a tick split over K threads, node only; the same hash)
   test SCENE|DIR         run and evaluate the scene's expect lines (exit 1 on failure);
                          with a folder: every scene in it, each with its NAME.input if present,
                          and once more for each NAME.CASE.input (an input with its own expect lines)

@@ -4,6 +4,7 @@ import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
 import type { Table } from './store.ts';
+/*play*/import { mem, sab } from './store.ts';/*/play*/
 import type { Vals, World } from './world.ts';
 /*crowd*/import { boxEnd, boxMoves, boxReady, rested } from './kernel.ts';/*/crowd*/
 
@@ -258,7 +259,7 @@ function again(w: World, q: Ask): number[] {
   if (q.tabs) for (let i = 0; i < q.tabs.length; i++) {
     const t = w.comps.get(q.tabs[i]);
     let r = q.r[i];
-    if (!r || r.length < out.length) r = q.r[i] = new Int32Array(Math.max(16, 2 * out.length));
+    if (!r || r.length < out.length/*play*/ || mem.shared && !(r.buffer instanceof SharedArrayBuffer)/*/play*/) r = q.r[i] = /*play*/mem.shared ? sab(Int32Array, Math.max(16, 2 * out.length)) : /*/play*/new Int32Array(Math.max(16, 2 * out.length));
     // (Under 2048 the kernel is not used unless asked for, and then reads `r`: NaN says the rows are not in step.)
     /*crowd*/if (q.alk && out.length >= 2048) {
       let k = out.length && t ? t.at(out[0]) : -1, none = true;

@@ -31,6 +31,7 @@ import { FOUND, gather, reach, stopped } from './sim.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
 import { changes } from './store.ts';
 import type { Table } from './store.ts';
+/*play*/import { mem, sab } from './store.ts';/*/play*/
 import type { World } from './world.ts';
 
 type Col = Int32Array | Float64Array | any[];
@@ -136,7 +137,7 @@ export function boxReady(w: World, index: SolidIndex, k: number, C: Col[], mt: (
     && w.gx === kGx && w.gy === kGy && w.gz === kGz && w.hz === kHz && nBig === kNBig;
   for (let i = 0; same && i < 5; i++) same = mt[i] === kTabs[i] && (mt[i] ? mt[i]!.writes : -1) === kWrites[i];
   for (let e = 0; same && e < nBig * 8; e++) same = BIG[e] === kBig[e];
-  if (UNTIL.length < count) { UNTIL = new Int32Array(Math.max(64, 2 * count)); some = false; }
+  if (UNTIL.length < count/*play*/ || mem.shared && !(UNTIL.buffer instanceof SharedArrayBuffer)/*/play*/) { UNTIL = /*play*/mem.shared ? sab(Int32Array, Math.max(64, 2 * count)) : /*/play*/new Int32Array(Math.max(64, 2 * count)); some = false; }
   else if (!same && some) { UNTIL.fill(0); some = false; }
   stable = same; sliding = same && slides;
   // Still along z: kept from the last tick while nothing could have given a mover a speed along z; else looked at
@@ -401,6 +402,7 @@ export function boxMoves(w: World, from: number, ids: number[], rows: Int32Array
   const flatZ = zFlat;
   // Every mover without a box, not solid, rows in step, still along z: one run over the columns (`freeRun`).
   if (from === 0 && noBox && noSolid && inP && inV && flatZ && (!late || noBody)) {
+    /*play*/if (lanes.run && lanes.run(0, 0, ids.length, lc(), SHARE, khz, tick, +mo, 0, oP, oV) >= 0) { miss += lanes.miss; return ids.length; }/*/play*/
     freeRun(px, py, vxs, vys, ids.length, oP, oV, mo);
     return ids.length;
   }
@@ -410,6 +412,10 @@ export function boxMoves(w: World, from: number, ids: number[], rows: Int32Array
     const pr = inP ? n + oP : R0_[n], vr = inV ? n + oV : R1_[n];
     // A run of sliders and flyers: in a loop of its own (`coast`).
     if (until[n] !== 0 && (slide || fly)) {
+      /*play*/if (lanes.run) {
+        const m = lanes.run(1, n, ids.length, lc(), SHARE, khz, tick, +mo | +slide << 1 | +fly << 2 | +(late && !noBody) << 3 | +flatZ << 4, gy, inP ? oP : NaN, inV ? oV : NaN);
+        if (m > n) { miss += lanes.miss; n = m - 1; continue; }
+      }/*/play*/
       const m = coast(n, ids.length, tick, slide, fly, late && !noBody, gy, flatZ, inP ? oP : NaN, inV ? oV : NaN);
       if (m > n) { miss += coastMiss; n = m - 1; continue; }
     }
@@ -517,6 +523,22 @@ function coast(n0: number, end: number, tick: number, slide: boolean, fly: boole
   coastMiss = misses;
   return n;
 }
+
+/*play*/
+/**
+ * Threads that share the runs of `freeRun` (job 0) and `coast` (job 1): src/lanes.ts sets `run` for `run --threads K`
+ * (node only); unset otherwise, and a built game does not carry it. `run` moves the places from n0 as that loop would,
+ * split over the threads, and gives the place where the loop would have stopped, or -1 where it moved nothing (a run
+ * too short to be worth it, or a column not in shared memory); `miss` is then the memo's misses. The columns go in
+ * `lc()`: pos x y z, vel x y z, UNTIL, then the rows of pos, vel and body by place (MOVERS.r).
+ */
+export const lanes: { run?: (job: number, n0: number, end: number, C: Int32Array[], S: Int8Array, hz: number, tick: number, flags: number, gy: number, oP: number, oV: number) => number; miss: number } = { miss: 0 };
+const LC: Int32Array[] = [];
+const lc = (): Int32Array[] => {
+  LC[0] = PX; LC[1] = PY; LC[2] = PZ; LC[3] = VX; LC[4] = VY; LC[5] = VZ; LC[6] = UNTIL; LC[7] = R0; LC[8] = R1; LC[9] = R4;
+  return LC;
+};
+/*/play*/
 
 // How many ticks ahead `flight` looks at most.
 const FLY = 32;

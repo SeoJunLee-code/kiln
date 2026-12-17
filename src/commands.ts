@@ -146,7 +146,7 @@ export interface CmdArgs {
   rewind?: number;
   /** profile: write a Chrome Trace Event file here (also taken from out) */
   trace?: string;
-  /** solve, fuzz: threads to use (default: solve one per way, fuzz one per 100 runs, up to the cores free); 1 = one after another in this thread */
+  /** run, test: threads that move many entities in a tick (src/lanes.ts; 1 or none: one thread). solve, fuzz: threads to use (default: solve one per way, fuzz one per 100 runs, up to the cores free); 1 = one after another in this thread */
   threads?: number;
   /** solve: states each way of a scene tried several ways gets in its first round, doubled each round (default 2000); 0 = shares of the clock instead */
   rounds?: number;
@@ -421,6 +421,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   const out: string[] = [];
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
+  // run, test --threads K: the kernel's plain runs over K threads (src/lanes.ts), the same hash; then one thread again.
+  if ((cmd === 'run' || cmd === 'test') && (a.threads ?? 1) > 1) {
+    const { stopThreads, useThreads } = await import('./lanes.ts');
+    await useThreads(a.threads!);
+    try { return await command(cmd, { ...a, threads: undefined }); } finally { await stopThreads(); }
+  }
   if (cmd === 'guide') {
     if (a.topic === undefined) return { text: guideText(), code: 0 };
     // Several topics in one call (script,ui,recipes/pong): one answer, not a call each.
