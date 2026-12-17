@@ -128,6 +128,186 @@
         },
         "cut": false,
         "priced": "result"
+      },
+      "judge": {
+        "seconds": 541,
+        "usd": 1.5577994000000002,
+        "log": "/home/user/kiln/proof/ttvg/v13-s2-2026-12-17/S2-kiln-2/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "play r1 shot-000000.png: title 'Lap Race Kiln' and 'Press Enter'; play box printed no errors or warnings"
+            },
+            "2": {
+              "v": "pass",
+              "why": "play r1 shot-002600/003600/004600 show '3','2','1' over the 3D track behind the blue car; trial u2 with Up held stays 0 km/h until 'Go' (u1 shot-005000), then speeds up"
+            },
+            "3": {
+              "v": "pass",
+              "why": "real-time play r2: Up held, 3 km/h at Go (shot-004500) rising to a steady top of 12 km/h (shot-007000), camera behind the car following it; HUD shows Lap 1/3, running time, place and km/h"
+            },
+            "4": {
+              "v": "pass",
+              "why": "trial u5: Up released at 6 km/h (shot-006400), speed falls to 0 km/h by t=7750 (shot-008000), about 1.4 s"
+            },
+            "5": {
+              "v": "pass",
+              "why": "trial u5: Left at rest after Go leaves the view unchanged (shot-004700 vs shot-005500, 0 km/h); moving, Left (shot-012700, 013200) and Right (shot-014700) swing the heading and camera each way"
+            },
+            "6": {
+              "v": "pass",
+              "why": "trial u5: Down held from rest gives -1 to -6 km/h and the car backs away (shot-010500 vs shot-009500)"
+            },
+            "7": {
+              "v": "pass",
+              "why": "trial u8: hitting the corner wall at 12 km/h drops speed to 1 km/h; shot-008000 shows the car turned along the wall on the track side, then it drives on to 7 km/h"
+            },
+            "8": {
+              "v": "pass",
+              "why": "trial u4: 12 km/h top on the road (shot-007000), 6 km/h with Up held on the green ground (shot-012000)"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "trial u1 shot-011000: a cone knocked into the air, tumbling; no lap could be completed, so whether it stays put a lap later was not seen"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "in 4 hand plans (u4, u7, u8, u10) the player car never lined up on the ramp; no jump by the player car was seen"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "the player car never reached the ramp or gap in my plays, so the drop and the reset were not seen"
+            },
+            "12": {
+              "v": "pass",
+              "why": "trial u8 shot-010000: red car airborne over the ramp; trial u9 (player idle): red car comes back from behind into the start straight (shot-040000) and keeps going round (shot-060000, 100000)"
+            },
+            "13": {
+              "v": "pass",
+              "why": "trial u1 shot-007000: cars side by side and touching, the player blocked; trial u9: the red car shoves the idle player car to new places with no overlap (shot-040000/060000/100000)"
+            },
+            "14": {
+              "v": "pass",
+              "why": "trial u5: forward over the start, reversed back behind the start lines (shot-010500), forward again; HUD stays 'Lap 1/3'"
+            },
+            "15": {
+              "v": "fail",
+              "why": "never saw 'Lap 2/3': an engine search of 12,491 plays (u3) and a 180 s search with Up held (u6) found none, and 5 hand-driven tries stalled near the first corner"
+            },
+            "16": {
+              "v": "fail",
+              "why": "no lap could be completed in more than ten tries (two engine searches of thousands of plays plus 5 hand plans), so 'Finished' was never reached"
+            },
+            "17": {
+              "v": "unsure",
+              "why": "without a full lap only the start straight and first right corner were seen (u4 shot-007000) and at most 2-3 cones; could not count corners or six cones"
+            }
+          },
+          "plays": 13
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 263,
+        "usd": 0.36784379999999994,
+        "log": "/home/user/kiln/proof/ttvg/v13-s2-2026-12-17/S2-kiln-2/build-2.jsonl",
+        "turns": 33,
+        "failures": 2,
+        "modelSeconds": 126,
+        "toolSeconds": 136,
+        "secondsBy": {
+          "kiln solve": 120,
+          "kiln run": 9,
+          "kiln done": 3,
+          "kiln test": 2,
+          "kiln apply": 1,
+          "kiln look": 1
+        },
+        "cut": false,
+        "priced": "result"
+      },
+      "judge": {
+        "seconds": 495,
+        "usd": 1.6587231999999998,
+        "log": "/home/user/kiln/proof/ttvg/v13-s2-2026-12-17/S2-kiln-2/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "play p1 (o1), shot-000000.png: title 'Lap Race Kiln' and 'Press Enter'; errors and warnings: none"
+            },
+            "2": {
+              "v": "pass",
+              "why": "play p1 (o1), shots 2600/3600/4600/5600: '3','2','1','Go' shown over the 3D view behind the blue car; speed 0 km/h and timer 0.0 s with Up held until Go"
+            },
+            "3": {
+              "v": "pass",
+              "why": "play p1 (o1) shots 5600/7000: speed rises 3,7,10 km/h and holds at 10 with Up held; camera stays behind the moving car; Lap 1/3, running time, place and km/h shown"
+            },
+            "4": {
+              "v": "pass",
+              "why": "play e3: Up released at 9500 at 10 km/h; speed falls 9,8,6,5,4,3,1,0, at rest by 11500"
+            },
+            "5": {
+              "v": "pass",
+              "why": "play e3: shot-005600 after Left at rest shows the unchanged start view; while moving, shot-013300 (Right) and shot-014000 (Left) show the view turned each way with the camera behind the car"
+            },
+            "6": {
+              "v": "pass",
+              "why": "play e3: Down from rest gives -2,-4,-5 km/h; shot-006900 shows the car has backed off the start"
+            },
+            "7": {
+              "v": "pass",
+              "why": "play e6: hitting the outer wall at 10 km/h drops speed to 1 km/h; shot-008000 shows the car turned along the wall on the track side, driving on at 5 km/h"
+            },
+            "8": {
+              "v": "pass",
+              "why": "play e2 shots 8500/11000: on the green ground the speed holds at 5 km/h with Up held, against 10 km/h on the road"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "cones knocked and tumbling (e8 shot-006800 cone in the air, e4 shot-012000 cone tipped), but I never got a lap round to see them stay"
+            },
+            "10": {
+              "v": "pass",
+              "why": "play e13: from before the ramp the car reaches 10 km/h, the screen goes mostly gap-brown at 15500-15750, and shot-016000 shows the gap behind the car on the far road, still at 10 km/h"
+            },
+            "11": {
+              "v": "pass",
+              "why": "plays e11/e12/e13: at 5 km/h the car drops into the dark gap (e11 shot-013500); about 1.2 s later it is at 0 km/h and driving on goes over the ramp, so it was put before the ramp (camera inside a wall in the first respawn view)"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "red car seen only on the first straight and corner (e9 shot-007800, e10 shot-008500); could not watch it take the ramp or finish a lap"
+            },
+            "13": {
+              "v": "pass",
+              "why": "play e15 shots 5900/6300: the blue car steered into the red car; both stop against each other, red car turned aside, neither passes through"
+            },
+            "14": {
+              "v": "unsure",
+              "why": "e3 reversed past the start and drove forward with Lap 1/3 still shown, but the line was not visible, so the crossing is not confirmed"
+            },
+            "15": {
+              "v": "unsure",
+              "why": "about 14 driving plays never got past the ramp after the second corner, and a seek for 'Lap 2/3' (13010 tries) failed; Lap 2/3 never seen, but not ten fair full-lap tries"
+            },
+            "16": {
+              "v": "unsure",
+              "why": "never completed a lap, so the Finished panel was never seen"
+            },
+            "17": {
+              "v": "unsure",
+              "why": "saw only the first right corner, a turn after straight 2 and 3-4 cones before the ramp; could not cover the whole loop"
+            }
+          },
+          "plays": 17
+        },
+        "errors": 0
       }
     }
   ],

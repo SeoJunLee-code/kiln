@@ -19,7 +19,7 @@ entity player
   box 1.2 0.6 1.2
   vel
   body step=0.3
-  car top=12 turn=150 road=road low=3 back=spot dir=0
+  car top=10 turn=170 road=road low=3 back=spot dir=0
   rot 0 axis=y
   eye 0 -2.5 4 wall=1
   sprite color=dodgerblue
@@ -120,49 +120,49 @@ entity walls
 entity cone1
   pos 4.8 -0.8 24
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity cone2
   pos 7 -0.8 18
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity cone3
   pos 5 -0.8 12
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity cone4
   pos 30 -0.8 5
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity cone5
   pos 35 -0.8 10
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity cone6
   pos 28 -0.8 17
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity cone7
   pos 21 -0.8 26
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity cone8
   pos 14 -0.8 34
   box 0.6 0.8 0.6
-  rigid cone
+  rigid cone friction=1 damp=1.5 spin=3
   sprite color=orange
 
 entity gate1
