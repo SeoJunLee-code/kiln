@@ -43,7 +43,7 @@ not about z (K352) or spinning (K353). The 3D view draws round as a disc
 and a poly as a prism.`,
   },
   cars: {
-    about: 'driving: a car, laps, a countdown, a HUD',
+    about: 'driving, laps, a HUD',
     text: `car on a mover is driven: Up speeds up, Down brakes then reverses, Left/Right steer while
 it moves. It slows by itself, keeps to top (off the #road: top*off), turns its rot (axis=y) and
 its eye with it. Walls stop it and turn it aside; a rigid it meets (a cone) is knocked away.
@@ -88,14 +88,14 @@ What it does not write stays exact. Or add a push: w.add(id, 'impulse', { x, y, 
 with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
-ccd=1 for bullets.
+ccd=1 for bullets. 2D (no eye): bodies stay on x/y, rot turned.
 A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
 roll on it as drawn, and so do movers.
 A physics scene saved as text mid-run does not continue exactly: rerun it.
 Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
   },
   joints: {
-    about: 'hinges, sliders, ropes and springs between bodies',
+    about: 'hinges, sliders, ropes, springs',
     text: `Joints: "joint KIND TO [x y z]" on a rigid ties it to another entity (rigid, solid or mover)
 or to world. x y z is where it holds, from this centre, as placed at the start.
   joint hinge world 0 0.5 axis=z       a pendulum; min= max= limit the angle in degrees
@@ -114,7 +114,7 @@ Broken: the backend drops it, the component goes, the event (default snap; a b: 
 is emitted once, for when/tally.`,
   },
   nav: {
-    about: 'enemies, others finding a way',
+    about: 'finding a way',
     text: `nav TO speed [reach] walks an entity with pos, box and vel to TO (a name or #tag, the
 nearest one), around solid entities that stand still and solid tiles:
   entity wolf
@@ -140,7 +140,7 @@ navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (tel
 lifts, ladders): its way may go through it.`,
   },
   net: {
-    about: 'two or more playing over a network',
+    about: 'network play',
     text: `world players=2 (to 64) and ctrl ... player=N, one entity per player:
   world players=2
   entity red
@@ -227,10 +227,15 @@ does, and both reach the same hash. Check a value with: expect at N score.tally.
 global: the entity goes on into every later scene, whole (a hud, music).
 save tally on=EVENT: written to disk at EVENT (default load); every scene with this
 entity starts from it, also on a new start of the game.
-stay on one entity: a load: of this scene later goes back to it as it was left.`,
+stay on one entity: a load: of this scene later goes back to it as it was left.
+One input for the whole game: a line scene NAME.kiln ends the part before it, and what
+follows is played in NAME when the game loads it, ticks from 0 there. A scene line
+before any input names the first scene. test START --input game.input --follow plays it
+to the end; E K137 if a part's scene is not the one loaded, or parts are left over.
+play's copied input is in this form, and play --input replays it.`,
   },
   rules: {
-    about: 'lives, a countdown, starting again: rules without a script',
+    about: 'lives, countdowns, restarts without a script',
     text: `An event is a name. A trigger, a button, a timer or a tally emits one; a when acts on it.
 Falling costs a life; three lives, then the game-over scene; 60 seconds a try:
 entity pit
@@ -273,7 +278,8 @@ entity score
 A click or tap on a button's box emits its event and does its action; key=a lets the a
 key (Z, Space, a pad's A) press it too; key=c, key=escape, key=1: that key. A button with
 pos instead of pin is in the world.
-A press is input, so it is recorded and replays headless. In an input file:
+Grids, focus, sliders, text fields: guide menus. A press is input, so it is recorded and
+replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
 solve taps buttons too, also ones a script spawns later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
@@ -281,6 +287,36 @@ unpinned labels and buttons are not drawn there.
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
 moves); w.on('mouse') while its button is down: hover, drag, the cell under it. Input file:
 30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up`,
+  },
+  menus: {
+    about: 'layout, focus, sliders, fields',
+    text: `A grid lays out what is in it; only the grid has pin or pos. Grids nest.
+entity menu
+  pin center
+  grid cols=1 show=3      a column, three rows shown at a time (a scroll bar)
+  box 6 1
+entity play
+  in menu
+  box 4 1.2
+  label Play
+  font 0.6 title.ttf      text size; the file is optional
+  button play
+  focus                   arrows move it, enter or a presses
+entity vol
+  in menu
+  box 4 1.2
+  label Volume:_%
+  slider max=10 event=vol  click, drag, or left right with focus
+entity name
+  in menu
+  box 4 1.2
+  label your_name         shown while the field is empty
+  field event=named max=12  focus it, type; enter emits named
+A life bar: tally, box and meter max=5. A label without a box wraps with wrap 6.
+Controls are lighter hovered, darker held, outlined with focus (theme: colours).
+Focus, n, text are state: expect at 60 vol.slider.n == 3. Input file:
+14 down down              moves the focus (tab: next, shift+tab back)
+20 vol=7 tap              a drag; name=Ada tap: typing; menu=2 tap: scroll`,
   },
   audio: {
     about: 'samples on events, music',
@@ -469,7 +505,7 @@ COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
-       opens. --before REV|OLD.kiln (also run): first tick it differs there
+       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it

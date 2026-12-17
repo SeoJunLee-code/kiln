@@ -1,0 +1,10 @@
+{
+  "hero": "hero",
+  "gems": "gems.tally.n",
+  "lives": "lives.tally.n",
+  "title": "game.kiln",
+  "levels": ["level1.kiln", "level2.kiln", "level3.kiln"],
+  "end": "win.kiln",
+  "gameover": "gameover.kiln",
+  "inputs": { "B": "game.input", "C": "level1.closed.input", "D": "level1.fall.input", "G": "level1.lose.input" }
+}

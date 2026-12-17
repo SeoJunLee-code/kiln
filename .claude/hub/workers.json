@@ -151,19 +151,19 @@
     {
       "title": "Lane 5a-5: Standard 3D (budget 4,660,000, #196, byte estimates for glTF extensions, shadows, post)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnToo5GuPnsprmwm3mr"
     },
     {
       "title": "Lane 4-3: Lite gate (merge #205 #206, UI rest, 3D camera, editor, Godot demos)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQERZFPdSEXCrmmCdR"
     },
     {
       "title": "Lane 6-5: Standard proof (third-person 60fps in CI, proof spec item 3 and judge tests)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSfBPPdNmApHc1N5w5"
     },
     {
@@ -175,8 +175,63 @@
     {
       "title": "Kiln hub 5 (Fable)",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTc3txNPFV933vQPMv"
+    },
+    {
+      "title": "Lane 5a-6: Standard 3D parts (gltfx, spot, shade, grade/dof/fog; one PR each)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSpEqeUvVcG8i9SEQk"
+    },
+    {
+      "title": "Verify #214: parallel simulation in one world (charter six items)",
+      "kind": "verify",
+      "state": "active",
+      "id": "session_013tULnRdoWJfFWH1xHvDqBD"
+    },
+    {
+      "title": "Lane 1-2: TTVG S2 re-measure (v1.3 judging, ledger)",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Promo video: English and Korean versions (Korean voice model)",
+      "kind": "research",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln website with sponsor list, sponsor notice and list in README (bank transfer, no GitHub Sponsors)",
+      "kind": "research",
+      "state": "queued"
+    },
+    {
+      "title": "3D rotation as an optional part inside the 3D Lite budget (or report bytes)",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Workflows: remove pull_request_target from triage and gallery",
+      "kind": "mechanical",
+      "state": "queued"
+    },
+    {
+      "title": "Lane 6-6: Standard proof (merge #210 #213, one recorded input across scenes)",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnSHYPZAKMQaWhCqVyZ"
+    },
+    {
+      "title": "Lane 4-4: Lite gate (merge #222 #215 #216, dodge solve CI flake, Lite rows left)",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnS2G7VZBymJbP6QjBY"
+    },
+    {
+      "title": "Kiln hub 6 (Fable)",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnQyTuqUz3HwNN2dhVE"
     }
   ]
 }
