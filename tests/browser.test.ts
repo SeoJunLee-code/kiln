@@ -536,6 +536,111 @@ entity go
   } finally { await title.close(); }
 });
 
+test('browser: a grid lays out a menu; hover, press and focus show; keys, a slider, a field and the wheel are input that replays', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-menu-'));
+  // A column of four controls in a pinned grid that shows three rows at a time; play has the focus.
+  const scene = `entity menu
+  pin center
+  grid cols=1 gap=0.2 pad=0.3 show=3
+  box 6 1
+  sprite color=#202430
+entity play
+  in menu
+  box 4 1.2
+  sprite color=#008080
+  button play
+  focus
+entity vol
+  in menu
+  box 4 1.2
+  sprite color=#800080
+  slider max=10 event=vol
+entity name
+  in menu
+  box 4 1.2
+  label your_name
+  field event=named max=8
+entity quit
+  in menu
+  box 4 1.2
+  sprite color=#808000
+  button quit
+entity life
+  pin top-left 0.5 0.5
+  box 4 0.5
+  tally hit n=3
+  meter max=4 color=#00ff00
+`;
+  writeFileSync(join(dir, 'm.kiln'), scene);
+  for (const [width, height] of [[960, 600], [420, 800]]) {
+    const player = await openPlayer(join(dir, 'm.kiln'), { browser, width, height });
+    try {
+      const r = await player.page.eval<Record<string, any>>(`(async () => {
+        const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, u = Math.min(cw, ch) / 12;
+        const dpr = devicePixelRatio || 1, g = view.getContext('2d'), box = view.getBoundingClientRect();
+        const color = (x, y) => [...g.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].slice(0, 3).join();
+        const on = (type, x, y, more = {}) => view.dispatchEvent(new (type === 'wheel' ? WheelEvent : PointerEvent)(type, { bubbles: true, clientX: box.left + x, clientY: box.top + y, ...more }));
+        const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+        // The grid is 6 x 4.6 units in the middle of the view; its cells 4 x 1.2, one unit in, 0.3 down, 1.4 apart.
+        const left = (cw - 6 * u) / 2, top = (ch - 4.6 * u) / 2, cell = (row) => [left + u, top + (0.3 + 1.4 * row) * u];
+        const mid = (row) => [cell(row)[0] + 2 * u, cell(row)[1] + 0.6 * u];
+        const out = {};
+        kiln.runTo(0);
+        out.at0 = [0, 1, 2].map((i) => color(cell(i)[0] + 3.8 * u, mid(i)[1] - 0.3 * u));
+        out.below = color(cw / 2, top + 4.6 * u + 0.5 * u);
+        out.ring = color(cell(0)[0] - 3, mid(0)[1]);
+        // The life bar: three quarters of its box.
+        out.life = [color(0.5 * u + 2.9 * u, 0.75 * u), color(0.5 * u + 3.1 * u, 0.75 * u)];
+        // Under the pointer: a light edge; held down: a dark one; the middle keeps its colour.
+        on('pointermove', ...mid(0)); kiln.runTo(0);
+        out.hover = [color(cell(0)[0] + 1, mid(0)[1]), color(...mid(0))];
+        on('pointermove', ...mid(1)); kiln.runTo(0);
+        out.off = color(cell(0)[0] + 1, mid(0)[1]);
+        // Down to the slider; a press 70% along it; the field clicked, then typed into; down to quit, which scrolls into sight.
+        key('ArrowDown'); kiln.runTo(2);
+        out.focus2 = kiln.world.query('focus').map((i) => kiln.world.names[i]);
+        on('pointerdown', cell(1)[0] + 0.7 * 4 * u, mid(1)[1]);
+        kiln.runTo(2);
+        out.pressed = color(cell(1)[0] + 1, mid(1)[1] - 0.3 * u);
+        dispatchEvent(new PointerEvent('pointerup')); kiln.runTo(4);
+        on('pointerdown', ...mid(2)); dispatchEvent(new PointerEvent('pointerup')); kiln.runTo(6);
+        key('H'); key('i'); kiln.runTo(8);
+        key('ArrowDown'); kiln.runTo(10);
+        out.scrolled = [color(...mid(2)), kiln.world.get(kiln.world.ids.get('menu'), 'grid').top];
+        // The wheel over the grid scrolls it back.
+        on('wheel', ...mid(1), { deltaY: -100 }); kiln.runTo(12);
+        const w = kiln.world, id = (n) => w.ids.get(n);
+        out.state = [w.get(id('vol'), 'slider').n / 65536, w.get(id('name'), 'field').text, w.get(id('menu'), 'grid').top, w.query('focus').map((i) => w.names[i])];
+        out.log = kiln.inputLog();
+        out.hash = kiln.hash();
+        return out;
+      })()`);
+      const where = `${width}x${height}`;
+      assert.deepEqual(r.at0, ['0,128,128', '128,0,128', '58,64,75'], where);
+      assert.equal(r.below, '20,22,26', `${where}: quit is scrolled out of sight`);
+      assert.equal(r.ring, '240,192,64', `${where}: play has the focus`);
+      assert.deepEqual(r.life, ['0,255,0', '215,219,226'], `${where}: the meter`);
+      const sum = (c: string): number => c.split(',').reduce((a, b) => a + +b, 0);
+      assert.ok(sum(r.hover[0]) > sum('0,128,128') + 100 && r.hover[1] === '0,128,128', `${where}: hover ${r.hover}`);
+      assert.equal(r.off, '0,128,128', where);
+      assert.ok(sum(r.pressed) < sum('128,0,128') - 60, `${where}: pressed ${r.pressed}`);
+      assert.deepEqual(r.focus2, ['vol'], where);
+      assert.deepEqual(r.scrolled, ['128,128,0', 1], where);
+      assert.deepEqual(r.state, [7, 'Hi', 0, ['quit']], where);
+      assert.match(r.log, /^2 vol=7 tap$/m, where);
+      assert.match(r.log, /^4 name tap\n6 name=H tap\n6 name=Hi tap$/m, where);
+      assert.match(r.log, /^10 menu=0 tap$/m, where);
+      const replay = run(scene, { input: `${r.log}\n`, ticks: 12 });
+      assert.equal(r.hash, replay.hash, where);
+      assert.deepEqual(replay.world.events.map((e) => `${e.tick} ${e.name}`), ['3 vol'], where);
+    } finally { await player.close(); }
+  }
+});
+
 test('mcp: look answers with a line of text and the picture itself', { skip }, async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
   try {
@@ -981,6 +1086,39 @@ test('browser: a built 2D game plays rigid bodies kept on the plane, as headless
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.
+// 2026-12-17: a game that turns boxes is built with round.ts only where something meets one as turned (build.ts
+// `turnedMet`). Each example that turns one, built alone with its recorded input, reaches the hash headless does.
+test('browser: each example that turns a box, built alone, replays to the same hash as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { loadBackend, physicsOf } = await import('../src/physics.ts');
+  const { copyFileSync, existsSync, readdirSync } = await import('node:fs');
+  const rapier = existsSync(ex('../backends/rapier/node_modules'));
+  let without = 0;
+  for (const line of readFileSync(ex('HASHES'), 'utf8').trim().split('\n')) {
+    const [, scene, tick, hash] = /^(\S+) tick=(\d+) hash=(\w+)/.exec(line)!;
+    const text = readFileSync(ex(scene), 'utf8');
+    if (!/^\s+(rot|quat)\s/m.test(text) || (physicsOf(text) && !rapier)) continue;
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+    for (const f of readdirSync(ex('.'))) if (f === scene || (/\.(glb|gltf|svg|obj|wav|ts)$/.test(f) && text.includes(f))) copyFileSync(ex(f), join(dir, f));
+    const parts = build(join(dir, scene), out).parts;
+    if (!parts.includes('round')) without++;
+    const input = ex(scene.replace(/\.kiln$/, '.input'));
+    if (existsSync(input)) {
+      writeFileSync(join(out, 'input'), readFileSync(input));
+      writeFileSync(join(out, 'config.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(out, 'config.json'), 'utf8')), input: true }));
+    }
+    const site = await host(out);
+    try {
+      if (physicsOf(text)) await loadBackend(physicsOf(text), scene, text);
+      const page = await browser.open(`${site.url}?paused&offscreen`, { width: 640, height: 400 });
+      const got = await page.eval<string>(`(async () => { for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20)); return kiln.runTo(${tick}); })()`);
+      assert.equal(got, hash, `${scene} built with ${parts.join(',') || 'no parts'}`);
+      assert.deepEqual(page.errors(), [], scene);
+    } finally { site.close(); }
+  }
+  assert.ok(without >= 1, 'some example that turns a box is built without round');
+});
+
 test('browser: Lite games built without the parts they do not use reach the same hash', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
@@ -1244,7 +1382,7 @@ entity post
 `;
   writeFileSync(join(dir, 'pill.kiln'), text);
   const b = build(join(dir, 'pill.kiln'), out);
-  assert.deepEqual(b.parts, ['capsule', 'round']);
+  assert.deepEqual(b.parts, ['capsule', 'round', 'turned']);
   const site = await host(out);
   try {
     const page = await browser.open(`${site.url}?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });
