@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { classify, PROMPT } from '../scripts/agentrun.ts';
 import { contract, HERO, kept, main, SPEC } from '../proof/standard-agent/run.ts';
+import { copy, edit, judge, type Names } from '../proof/standard-agent/judge.ts';
 
 const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const text = readFileSync(SPEC, 'utf8');
@@ -104,4 +105,36 @@ test('standard agent run 1: the recorded inputs end where the spec says, and eac
   // Three lives lost is game over; the exit with 3 gems of 4 stays shut.
   assert.match(play('level1.kiln', 'level1.lose.input'), /load=gameover\.kiln$/);
   assert.doesNotMatch(play('level1.kiln', 'level1.closed.input'), /load=/);
+});
+
+// The spec's own checks, measured by proof/standard-agent/judge.ts from runs of the game, not from
+// its expects (JUDGE.md "Not done"): B carried to the end, C touching the shut exit, D every gem
+// back, G a fresh level 1 after game over, and spec item 3 (P) a pit in every level. Run 1 is
+// held to what it does: it fails B (the end screen writes 12 itself) and P in level 3 (a closed
+// floor). Each check is also shown to turn: a change to a copy makes it pass or fail.
+const NAMES = JSON.parse(readFileSync(root('proof/standard-agent/run1/judge.json'), 'utf8')) as Names;
+const verdicts = (game: string, only?: string): Record<string, boolean> => Object.fromEntries(judge(game, NAMES, only).map((v) => [v.check, v.ok]));
+
+test('standard agent run 1, judged by the spec: B and the level 3 pit fail, C, D, G and the other pits pass', () => {
+  assert.deepEqual(verdicts(RUN1), { B: false, C: true, D: true, G: true, 'P level1.kiln': true, 'P level2.kiln': true, 'P level3.kiln': false });
+});
+
+test('standard agent judge: what run 1 lacks, put in a copy, passes', () => {
+  const dir = copy(RUN1);
+  edit(dir, 'win.kiln', 'tally gem n=12', 'tally gem');
+  // A one-cell hole in level 3's floor at x 3, z 7, away from the winning path, over a fall.
+  edit(dir, 'level3.kiln', 'entity floor\n  pos 0 0 0\n  box 15 1 9\n', 'entity floor\n  pos 0 0 0\n  box 15 1 7\n');
+  writeFileSync(join(dir, 'level3.kiln'), readFileSync(join(dir, 'level3.kiln'), 'utf8') + '\n' +
+    ['0 0 8|15 1 1', '0 0 7|3 1 1', '4 0 7|11 1 1'].map((s, i) => `entity floor${i}\n  pos ${s.split('|')[0]}\n  box ${s.split('|')[1]}\n  solid\n`).join('') +
+    'entity pit\n  pos -60 9 -80\n  box 120 1 120\n  trigger hero fell\n');
+  assert.deepEqual(verdicts(dir, 'BP'), { B: true, 'P level1.kiln': true, 'P level2.kiln': true, 'P level3.kiln': true });
+});
+
+test('standard agent judge: C, D and G fail when what they measure is taken out of a copy', () => {
+  const dir = copy(RUN1);
+  // The hero stops walking before it reaches the door; it still has its three gems.
+  edit(dir, 'level1.closed.input', '500 up up', '332 up up');
+  edit(dir, 'level1.kiln', 'when fell reset:all', 'when fell reset:hero');
+  edit(dir, 'gameover.kiln', 'load:level1.kiln', 'load:level2.kiln');
+  assert.deepEqual(verdicts(dir, 'CDG'), { C: false, D: false, G: false });
 });
