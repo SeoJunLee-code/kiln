@@ -279,6 +279,11 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnPsQ1R4JkjVrqqzrf7"
+    },
+    {
+      "title": "Kiln hub 9 (Fable)",
+      "kind": "hub",
+      "state": "queued"
     }
   ]
 }
