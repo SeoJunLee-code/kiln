@@ -138,8 +138,9 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   widgets  tabs and their pages, lists (pop-ups and trees too), tweens, nine-slice images and rich text
  *         (src/widgets.ts, and its hooks in src/ui.ts, the step and the player, marked): some scene or script has `tabs`,
  *         `page`, `list`, `tween`, `slice` or `rich`. It brings the part `ui`.
- *   chain  not a module: tweens one after another (src/widgets.ts and src/scene.ts, marked): some entity of a scene has
- *         more than one `tween` line, or a tween line has `with=` or `more=`. It brings the part `widgets`.
+ *   chain  not a module: tweens one after another (src/widgets.ts and src/scene.ts, marked): some entity or prefab of a
+ *         scene has more than one `tween` line, or a tween line has `with=` or `more=`, or a script names `tween` and
+ *         `more` or `with`. It brings the part `widgets`.
  *   caret not a module: a field's caret and selection (src/ui.ts, marked): some scene or script has `field`
  *   hover not a module: a control's light edge under the pointer and dark one held down (web/player.ts, marked): some
  *         scene or script has `button`, or the part `ui`
@@ -287,7 +288,10 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /\.shadow\b|\bshadow\s*[:=]/.test(code) : /^[ \t]+light\b([^\n]*[ \t]shadow=|([ \t]+(?!#(?![\w-]))[^\s=]+){6})/m.test(code)) found.push('shade');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
-  if (!script && (/^\s+tween\b.*\s(with|more)=/m.test(code) || code.split(/^(?=\S)/m).some((e) => (e.match(/^\s+tween(\s|$)/gm)?.length ?? 0) > 1))) found.push('chain');
+  // A chain: an entity or prefab with more than one tween line (an entity that is `like` a prefab takes the prefab's tween
+  // lines only when it has none of its own, so a prefab's count is the one), or a tween with with= or more=. A script
+  // that names tween and more or with may make one: it brings the part too.
+  if (script ? /['"`]tween['"`]/.test(code) && /\b(more|with)\b/.test(code) : /^\s+tween\b.*\s(with|more)=/m.test(code) || code.split(/^(?=\S)/m).some((e) => (e.match(/^\s+tween(\s|$)/gm)?.length ?? 0) > 1)) found.push('chain');
   if (found.includes('widgets') && !found.includes('ui')) found.push('ui');
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');

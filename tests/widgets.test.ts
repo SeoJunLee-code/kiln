@@ -213,9 +213,55 @@ test('widgets: a build carries the part only with its use, and a menu without it
   // function the chain calls too).
   assert.ok(field.engineBytes - menu.engineBytes < 1_400, `caret is ${field.engineBytes - menu.engineBytes} bytes`);
   assert.ok(lst.engineBytes - menu.engineBytes < 12_500, `widgets is ${lst.engineBytes - menu.engineBytes} bytes`);
-  // A chain (more than one tween line) brings the part chain; one tween does not. 2026-12-17: 1,414 bytes over one tween.
+  // A chain (more than one tween line) brings the part chain; one tween does not. 2026-12-17: 1,540 bytes over one tween
+  // (1,414 before an entity like a prefab took all its tween lines).
   const one = built('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 3 1\n'), two = built('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 3 1\n  tween pos.y 3 1 with=1\n');
   assert.deepEqual([one.parts, two.parts], [['hover', 'ui', 'widgets'], ['chain', 'hover', 'ui', 'widgets']]);
   assert.ok(!/'more'|checks\.again/.test(one.js('src/widgets.js') + one.js('src/scene.js')) && /checks\.again/.test(two.js('src/scene.js')));
-  assert.ok(two.engineBytes - one.engineBytes < 1_500, `chain is ${two.engineBytes - one.engineBytes} bytes`);
+  assert.ok(two.engineBytes - one.engineBytes < 1_620, `chain is ${two.engineBytes - one.engineBytes} bytes`);
+});
+
+test('widgets: a chain from a prefab, by like or spawned, or made by a script brings the part, and the built engine reaches the headless hash', async () => {
+  const { build } = await import('../src/build.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { pathToFileURL } = await import('node:url');
+  const built = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-wc-')), out = mkdtempSync(join(tmpdir(), 'kiln-wc-'));
+    for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+    return { ...build(join(dir, 'm.kiln'), out), out };
+  };
+  // An entity like a prefab with two tween lines takes both (it has none of its own), as one spawned from it does.
+  const scene = `prefab slide
+  box 1 1
+  tween pos.x 2 0.5 linear event=a
+  tween pos.y 2 0.5 linear with=1 event=b
+entity m
+  pos 0 0
+  like slide
+entity map
+  pos 0 4
+  tiles
+    .s
+`.replace('  tiles\n', '  tiles spawn=s:slide\n');
+  const like = built({ 'm.kiln': scene });
+  assert.ok(like.parts.includes('chain'), `${like.parts}`);
+  const r = run(scene, { ticks: 40 });
+  const m = r.world.get(r.world.ids.get('m')!, 'pos')!, s = r.world.get(r.world.ids.get('slide')!, 'pos')!;
+  assert.deepEqual([m.x, m.y, s.x, s.y].map((v) => v / ONE), [2, 2, 2, 2]);
+  assert.deepEqual(r.world.events.map((e) => `${e.tick} ${e.name} ${e.a}`), ['30 a m', '30 b m', '30 a slide', '30 b slide']);
+  // The built engine, run here as the player runs it, ends on the same hash.
+  const at = (f: string) => import(pathToFileURL(join(like.out, `engine/src/${f}`)).href);
+  await at('widgets.js');
+  const [sc, sim] = [await at('scene.js'), await at('sim.js')], w = sc.parseScene(scene, 'm.kiln').world;
+  while (w.tick < 40) sim.step(w);
+  assert.equal(sim.hash(w), r.hash);
+  // An entity with a tween of its own keeps it and takes none of the prefab's: no chain, the same in a build without one.
+  const own = run(scene.replace('  like slide\n', '  tween pos.x 1\n  like slide\n'), { ticks: 70 }).world, mo = own.get(own.ids.get('m')!, 'tween')!;
+  assert.deepEqual([mo.more, own.get(own.ids.get('m')!, 'pos')!.x / ONE], ['', 1]);
+  // A script that names tween and more (or with) may make a chain: it brings the part; one that names tween alone does not.
+  const script = (code: string): string[] => built({ 'm.kiln': 'use ./s.ts\nentity m\n  pos 0 0\n  box 1 1\n', 's.ts': `export default (k) => { ${code} };\n` }).parts;
+  assert.ok(script("k.system((w) => { if (w.tick === 1) w.add(w.ids.get('m'), 'tween', { what: 'pos.x', to: 65536, more: 'pos.y:1:1' }); });").includes('chain'));
+  assert.ok(!script("k.system((w) => { if (w.tick === 1) w.add(w.ids.get('m'), 'tween', { what: 'pos.x', to: 65536 }); });").includes('chain'));
 });

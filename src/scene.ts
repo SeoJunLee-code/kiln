@@ -429,7 +429,10 @@ export function parseScene(text: string, file = 'scene'): Scene {
   for (const [id, name, line] of likes) {
     const from = prefabs.get(name);
     if (!from) { const m = meant(name, prefabs.keys()); err('K110', line, `unknown prefab '${name}'`, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix); }
-    else for (const l of from) if (!world.has(id, l.tok[0])) addComp(id, l.tok, l.line);
+    // An entity's own lines win over the prefab's; but an entity without a tween takes all the prefab's tween lines, a
+    // chain (the part `chain`), as a spawned one does.
+    else /*chain*/if (!world.has(id, 'tween')) for (const l of from) { if (l.tok[0] === 'tween' || !world.has(id, l.tok[0])) addComp(id, l.tok, l.line); }
+    else /*/chain*/for (const l of from) if (!world.has(id, l.tok[0])) addComp(id, l.tok, l.line);
   }
   for (const [mapId, t, line] of tileLines) {
     if (!t.rows) { err('K105', line, `'tiles' has no rows`, 'put the rows under it, each indented 4 spaces'); continue; }
