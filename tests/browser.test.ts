@@ -536,6 +536,111 @@ entity go
   } finally { await title.close(); }
 });
 
+test('browser: a grid lays out a menu; hover, press and focus show; keys, a slider, a field and the wheel are input that replays', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-menu-'));
+  // A column of four controls in a pinned grid that shows three rows at a time; play has the focus.
+  const scene = `entity menu
+  pin center
+  grid cols=1 gap=0.2 pad=0.3 show=3
+  box 6 1
+  sprite color=#202430
+entity play
+  in menu
+  box 4 1.2
+  sprite color=#008080
+  button play
+  focus
+entity vol
+  in menu
+  box 4 1.2
+  sprite color=#800080
+  slider max=10 event=vol
+entity name
+  in menu
+  box 4 1.2
+  label your_name
+  field event=named max=8
+entity quit
+  in menu
+  box 4 1.2
+  sprite color=#808000
+  button quit
+entity life
+  pin top-left 0.5 0.5
+  box 4 0.5
+  tally hit n=3
+  meter max=4 color=#00ff00
+`;
+  writeFileSync(join(dir, 'm.kiln'), scene);
+  for (const [width, height] of [[960, 600], [420, 800]]) {
+    const player = await openPlayer(join(dir, 'm.kiln'), { browser, width, height });
+    try {
+      const r = await player.page.eval<Record<string, any>>(`(async () => {
+        const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, u = Math.min(cw, ch) / 12;
+        const dpr = devicePixelRatio || 1, g = view.getContext('2d'), box = view.getBoundingClientRect();
+        const color = (x, y) => [...g.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].slice(0, 3).join();
+        const on = (type, x, y, more = {}) => view.dispatchEvent(new (type === 'wheel' ? WheelEvent : PointerEvent)(type, { bubbles: true, clientX: box.left + x, clientY: box.top + y, ...more }));
+        const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+        // The grid is 6 x 4.6 units in the middle of the view; its cells 4 x 1.2, one unit in, 0.3 down, 1.4 apart.
+        const left = (cw - 6 * u) / 2, top = (ch - 4.6 * u) / 2, cell = (row) => [left + u, top + (0.3 + 1.4 * row) * u];
+        const mid = (row) => [cell(row)[0] + 2 * u, cell(row)[1] + 0.6 * u];
+        const out = {};
+        kiln.runTo(0);
+        out.at0 = [0, 1, 2].map((i) => color(cell(i)[0] + 3.8 * u, mid(i)[1] - 0.3 * u));
+        out.below = color(cw / 2, top + 4.6 * u + 0.5 * u);
+        out.ring = color(cell(0)[0] - 3, mid(0)[1]);
+        // The life bar: three quarters of its box.
+        out.life = [color(0.5 * u + 2.9 * u, 0.75 * u), color(0.5 * u + 3.1 * u, 0.75 * u)];
+        // Under the pointer: a light edge; held down: a dark one; the middle keeps its colour.
+        on('pointermove', ...mid(0)); kiln.runTo(0);
+        out.hover = [color(cell(0)[0] + 1, mid(0)[1]), color(...mid(0))];
+        on('pointermove', ...mid(1)); kiln.runTo(0);
+        out.off = color(cell(0)[0] + 1, mid(0)[1]);
+        // Down to the slider; a press 70% along it; the field clicked, then typed into; down to quit, which scrolls into sight.
+        key('ArrowDown'); kiln.runTo(2);
+        out.focus2 = kiln.world.query('focus').map((i) => kiln.world.names[i]);
+        on('pointerdown', cell(1)[0] + 0.7 * 4 * u, mid(1)[1]);
+        kiln.runTo(2);
+        out.pressed = color(cell(1)[0] + 1, mid(1)[1] - 0.3 * u);
+        dispatchEvent(new PointerEvent('pointerup')); kiln.runTo(4);
+        on('pointerdown', ...mid(2)); dispatchEvent(new PointerEvent('pointerup')); kiln.runTo(6);
+        key('H'); key('i'); kiln.runTo(8);
+        key('ArrowDown'); kiln.runTo(10);
+        out.scrolled = [color(...mid(2)), kiln.world.get(kiln.world.ids.get('menu'), 'grid').top];
+        // The wheel over the grid scrolls it back.
+        on('wheel', ...mid(1), { deltaY: -100 }); kiln.runTo(12);
+        const w = kiln.world, id = (n) => w.ids.get(n);
+        out.state = [w.get(id('vol'), 'slider').n / 65536, w.get(id('name'), 'field').text, w.get(id('menu'), 'grid').top, w.query('focus').map((i) => w.names[i])];
+        out.log = kiln.inputLog();
+        out.hash = kiln.hash();
+        return out;
+      })()`);
+      const where = `${width}x${height}`;
+      assert.deepEqual(r.at0, ['0,128,128', '128,0,128', '58,64,75'], where);
+      assert.equal(r.below, '20,22,26', `${where}: quit is scrolled out of sight`);
+      assert.equal(r.ring, '240,192,64', `${where}: play has the focus`);
+      assert.deepEqual(r.life, ['0,255,0', '215,219,226'], `${where}: the meter`);
+      const sum = (c: string): number => c.split(',').reduce((a, b) => a + +b, 0);
+      assert.ok(sum(r.hover[0]) > sum('0,128,128') + 100 && r.hover[1] === '0,128,128', `${where}: hover ${r.hover}`);
+      assert.equal(r.off, '0,128,128', where);
+      assert.ok(sum(r.pressed) < sum('128,0,128') - 60, `${where}: pressed ${r.pressed}`);
+      assert.deepEqual(r.focus2, ['vol'], where);
+      assert.deepEqual(r.scrolled, ['128,128,0', 1], where);
+      assert.deepEqual(r.state, [7, 'Hi', 0, ['quit']], where);
+      assert.match(r.log, /^2 vol=7 tap$/m, where);
+      assert.match(r.log, /^4 name tap\n6 name=H tap\n6 name=Hi tap$/m, where);
+      assert.match(r.log, /^10 menu=0 tap$/m, where);
+      const replay = run(scene, { input: `${r.log}\n`, ticks: 12 });
+      assert.equal(r.hash, replay.hash, where);
+      assert.deepEqual(replay.world.events.map((e) => `${e.tick} ${e.name}`), ['3 vol'], where);
+    } finally { await player.close(); }
+  }
+});
+
 test('mcp: look answers with a line of text and the picture itself', { skip }, async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
   try {
@@ -609,6 +714,47 @@ test('browser: the next level starts with what the last one kept, at the same ha
     await player.page.eval('kiln.reset()');
     assert.equal(await player.page.eval<number>(score), 2);
   } finally { await player.close(); }
+});
+
+test('browser: one input across scenes replays to the --follow hash, and a recording goes on after a load', { skip }, async () => {
+  // The example game without its per-scene inputs, and one input for all of it (tests/segments.test.ts).
+  const { copyFileSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-seg-'));
+  for (const f of ['title.kiln', 'level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']) copyFileSync(ex(f), join(dir, f));
+  const own = (s: string): string => readFileSync(ex(`${s}.input`), 'utf8');
+  writeFileSync(join(dir, 'game.input'), `${own('title')}scene level1.kiln\n${own('level1')}scene level2.kiln\n${own('level2')}`);
+  const reach = async (page: { eval<T>(js: string): Promise<T> }, scene: string): Promise<void> => {
+    let ready = false;
+    for (let i = 0; i < 150 && !ready; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try { ready = await page.eval<boolean>(`location.search.includes("scene=${scene}") && typeof kiln === "object"`); } catch { /* the page is navigating */ }
+    }
+    assert.ok(ready, `${scene} did not open`);
+  };
+  const replay = await openPlayer(join(dir, 'title.kiln'), { inputFile: join(dir, 'game.input'), browser });
+  try {
+    await replay.page.eval('kiln.runTo(20)');
+    await reach(replay.page, 'level1.kiln');
+    assert.match(await replay.page.eval<string>('location.search'), /&seg=1\b/);
+    await reach(replay.page, 'level2.kiln');
+    assert.match(await replay.page.eval<string>('location.search'), /&seg=2\b/);
+    assert.equal(await replay.page.eval<string>('kiln.runTo(600)'), '0cdb16a2');
+  } finally { await replay.close(); }
+  // Live: a key on the title loads level 1, and the log there holds the title's part, then `scene level1.kiln`.
+  const live = await openPlayer(join(dir, 'title.kiln'), { browser });
+  try {
+    const key = (type: string, k: string, code: string): Promise<unknown> => live.page.eval(`dispatchEvent(new KeyboardEvent('${type}', { key: '${k}', code: '${code}' }))`);
+    await key('keydown', 'z', 'KeyZ');
+    await live.page.eval('kiln.runTo(kiln.world.tick + 3)');
+    await key('keyup', 'z', 'KeyZ');
+    await live.page.eval('kiln.runTo(kiln.world.tick + 30)');
+    await reach(live.page, 'level1.kiln');
+    await key('keydown', 'ArrowRight', 'ArrowRight');
+    await live.page.eval('kiln.runTo(kiln.world.tick + 10)');
+    const log = await live.page.eval<string>('kiln.inputLog()');
+    // Z is the action a and the key z; its release came after the load, in the fade, and is not kept.
+    assert.match(log, /^0 a down\n0 z down\nscene level1\.kiln\n\d+ right down$/, log);
+  } finally { await live.close(); }
 });
 
 test('browser: a scene left with stay is gone back to as it was, globals go on, and saves stay on disk, as headless', { skip }, async () => {
@@ -913,9 +1059,68 @@ test('browser: a built folder plays rigid bodies shaped by their models and a jo
   } finally { site.close(); }
 });
 
+test('browser: a built 2D game plays rigid bodies kept on the plane, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { existsSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  if (!existsSync(ex('../backends/rapier/node_modules'))) return; // the optional backend is not installed
+  const scene = fileURLToPath(new URL('fixtures/flat/room.kiln', import.meta.url)), text = readFileSync(scene, 'utf8');
+  const out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  // The part that keeps bodies on the plane goes with a 2D game that has physics, and the 3D view does not.
+  const made = build(scene, out);
+  assert.ok(made.parts.includes('flat') && !made.parts.includes('3d'), made.parts.join(' '));
+  assert.ok(existsSync(join(out, 'engine/src/flat.js')));
+  const site = await host(out);
+  try {
+    await loadBackend('rapier', scene, text);
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=room.kiln`, { width: 960, height: 600 });
+    const got = await page.eval<{ hash: string }>(PLAY);
+    assert.equal(got.hash, run(text, { ticks: 90 }).hash);
+    assert.deepEqual(page.errors(), []);
+  } finally { site.close(); }
+});
+
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.
+// 2026-12-17: a game that turns boxes is built with turnbox.ts only where something meets one as turned (build.ts
+// `turnedMet`), and with round.ts only where something is round or a polygon. Each example that turns one, built alone
+// with its recorded input, reaches the hash headless does.
+test('browser: each example that turns a box, built alone, replays to the same hash as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { loadBackend, physicsOf } = await import('../src/physics.ts');
+  const { copyFileSync, existsSync, readdirSync } = await import('node:fs');
+  const rapier = existsSync(ex('../backends/rapier/node_modules'));
+  let without = 0, alone = 0;
+  for (const line of readFileSync(ex('HASHES'), 'utf8').trim().split('\n')) {
+    const [, scene, tick, hash] = /^(\S+) tick=(\d+) hash=(\w+)/.exec(line)!;
+    const text = readFileSync(ex(scene), 'utf8');
+    if (!/^\s+(rot|quat)\s/m.test(text) || (physicsOf(text) && !rapier)) continue;
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+    for (const f of readdirSync(ex('.'))) if (f === scene || (/\.(glb|gltf|svg|obj|wav|ts)$/.test(f) && text.includes(f))) copyFileSync(ex(f), join(dir, f));
+    const parts = build(join(dir, scene), out).parts;
+    if (!parts.includes('turnbox')) without++;
+    else if (!parts.includes('round')) alone++;
+    const input = ex(scene.replace(/\.kiln$/, '.input'));
+    if (existsSync(input)) {
+      writeFileSync(join(out, 'input'), readFileSync(input));
+      writeFileSync(join(out, 'config.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(out, 'config.json'), 'utf8')), input: true }));
+    }
+    const site = await host(out);
+    try {
+      if (physicsOf(text)) await loadBackend(physicsOf(text), scene, text);
+      const page = await browser.open(`${site.url}?paused&offscreen`, { width: 640, height: 400 });
+      const got = await page.eval<string>(`(async () => { for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20)); return kiln.runTo(${tick}); })()`);
+      assert.equal(got, hash, `${scene} built with ${parts.join(',') || 'no parts'}`);
+      assert.deepEqual(page.errors(), [], scene);
+    } finally { site.close(); }
+  }
+  assert.ok(without >= 1 && alone >= 1, `examples that turn a box built without turnbox: ${without}; with turnbox and without round: ${alone}`);
+});
+
 test('browser: Lite games built without the parts they do not use reach the same hash', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
@@ -1121,7 +1326,7 @@ entity ramp
   writeFileSync(join(dir, 'ramp.kiln'), text);
   const b = build(join(dir, 'ramp.kiln'), out);
   // Before, only 'round' brought the part, and this build stopped on its first tick.
-  assert.deepEqual(b.parts, ['round']);
+  assert.deepEqual(b.parts, ['round', 'turnbox']);
   assert.ok(b.written.includes('engine/src/round.js'));
   const site = await host(out);
   try {
@@ -1179,7 +1384,7 @@ entity post
 `;
   writeFileSync(join(dir, 'pill.kiln'), text);
   const b = build(join(dir, 'pill.kiln'), out);
-  assert.deepEqual(b.parts, ['capsule', 'round']);
+  assert.deepEqual(b.parts, ['capsule', 'round', 'turnbox', 'turned']);
   const site = await host(out);
   try {
     const page = await browser.open(`${site.url}?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });
