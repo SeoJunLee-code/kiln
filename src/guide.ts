@@ -12,9 +12,9 @@ import { FIND_GUIDE } from './parts/findguide.ts';
 export const TOPICS: Record<string, { about: string; text: string }> = {
   find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
   shapes: {
-    about: 'slopes, circles, bouncing and rolling',
-    text: `An outline that is not the box, for blocking, triggers and reach in x and y (z stays the box):
-  round                  the circle inside the box; give it a square box
+    about: 'slopes, circles, capsules, bouncing',
+    text: `An outline that is not the box, for blocking, triggers and reach in x and y:
+  round                  the circle inside the box; in a box that is not square a capsule
   poly 0,2,4,0,4,2       a polygon: corners x,y from pos, inside the box, no spaces
 entity ramp              a slope up to the right, 4 across and 2 high
   pos 4 6
@@ -23,23 +23,24 @@ entity ramp              a slope up to the right, 4 across and 2 high
   solid
 A poly is the outline of a solid, a trigger, a mover (vel), a crate (push) or a rigid
 body. It may bend inwards (an L, a U).
-A solid of any outline that moves pushes what is in its way and carries what stands on
-it (body ride names it). What it cannot push stops it (a pacer turns back).
-poly turned: a solid, trigger, mover or crate stands as rot or quat turns it. In 3D rot 20
-axis=x makes a ramp along z, axis=y a slanted wall. Spinning, it sweeps and carries movers.
+A moving solid of any outline pushes what is in its way, carries what stands on it.
+rot or quat turns what is met: a box, a capsule, a poly's corners (about z). A mover keeps
+its box unless it says poly turned. In 3D rot 20 axis=x: a ramp along z. Spinning, a box
+sweeps and carries movers.
 Walking a slope: body step=0.25 climbs slopes and ledges up to that high in a
 tick, and going down slopes and ledges no deeper it stays on the ground (grounded stays 1).
 Without step a slope stops a body like a wall. Where gravity does not pull along it, a mover
 the keys walk (ctrl) goes on along a slanted wall; something round, round a corner too.
 bounce 0.7 gives a mover back 0.7 of its speed off whatever stops it; bounce alone, all of it.
 A box comes back along the axis it hit. Something round leaves at the true angle of the
-corner, circle or slope it met. Under gravity it stays down once it lands slower than two
-ticks of gravity. round + bounce 0 rolls: off corners and circles, and down a
+corner, circle or slope it met. Landing slower than two
+ticks of gravity, it stays down. round + bounce 0 rolls: off corners and circles, and down a
 slope, faster every tick; friction 6 takes 6 a second off it, to rest where that is enough.
-A rigid body has its own rigid bounce= friction= (guide physics).
+A rigid body has rigid bounce= friction= (guide physics).
 check warns of a poly with no inside or out of its box (K338), bounce or friction
-on a rigid (K339), and a body without step at a slope (K340). The 3D view
-draws round as a disc through the box and a poly as a prism.`,
+on a rigid (K339), a body without step at a slope (K340), a capsule or poly turned
+not about z (K352) or spinning (K353). The 3D view draws round as a disc
+and a poly as a prism.`,
   },
   cars: {
     about: 'driving, laps, a HUD',
@@ -89,7 +90,7 @@ drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
 ccd=1 for bullets.
 A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
-roll on it as drawn; movers only with poly turned (check warns).
+roll on it as drawn, and so do movers.
 A physics scene saved as text mid-run does not continue exactly: rerun it.
 Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
   },
@@ -157,13 +158,17 @@ a player is away the others play on and the relay says that player holds nothing
 the grace time the game is over.
 Peers send only inputs and roll back (src/net.ts), so scripts must keep what matters in the
 world, never in variables: synctest finds what is not (it goes back and runs again). Taps on
-buttons are not sent. No authoritative server, no hiding of state from a cheating peer;
+buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
+game itself at the world's rate and decides every tick; an input that comes after its tick
+ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
+differs, or that comes back, is given the server's state (with physics=rapier: its decisions
+from the start). Measured to 64 players (bench/NET.md). State is not hidden from a peer;
 solve only presses for player 1.`,
   },
   view: {
     about: 'turning, parents, animation, cameras, labels',
-    text: `None of these change collision, triggers or solve: they see the unturned box
-(but for rot with poly turned: guide shapes). A mover turned so meets everything as it stands
+    text: `Parents, animation and cameras change no collision; rot and quat do (a mover's
+only with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
 parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
 tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
@@ -183,7 +188,7 @@ bounces); on=EVENT: when the event names this entity (trigger or toucher), or no
 It changes no collision or solve; see it with look.
 sprite mesh=NAME.obj (.gltf, .glb) draws the box as that model, fitted to it.
 rot 20 axis=x|y|z turns what is drawn; quat a rigid body's (guide physics);
-poly turned: solids, triggers, movers meet it turned (guide shapes).
+Solids and triggers are met turned; movers with poly turned (guide shapes).
 Dusk lets lamps show: one sky line per scene,
   sky #0b1230 light=0.3   colour behind all, daylight
 and a light on what glows: light color=orange range=6 (the 32 nearest; sky

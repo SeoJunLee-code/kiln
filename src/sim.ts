@@ -366,12 +366,15 @@ export const round: {
   mesh?: (w: World, id: number, asked: Set<string>, to: { addMesh(name: string, obj: string): void }) => string | undefined;
 } = {};
 
+/** Whether a scene has outlines that are not boxes as written: something round, a poly, or a box a rot or quat turns. */
+export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size || w.comps.get('rot')?.size || w.comps.get('quat')?.size);
+
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` (its outline
  * in x and y is the circle inside its box) or a `poly` (the polygon its corners name).
  */
 export function meets(w: World, a: number, b: number): boolean {
-  if (round.meets && (w.comps.get('round')?.size || w.comps.get('poly')?.size)) return round.meets(w, a, b);
+  if (round.meets && outlined(w)) return round.meets(w, a, b);
   return overlap(w.get(a, 'pos')!, w.get(a, 'box')!, w.get(b, 'pos')!, w.get(b, 'box')!);
 }
 
@@ -621,7 +624,7 @@ function current(w: World, q: Ask, old: SolidIndex | undefined, loose?: boolean)
       const i = kept ? live[k] : k;
       const pr = rows[0][i], br = rows[1][i], r = index.box[i];
       t[0] = PX[pr]; t[1] = PY[pr]; t[2] = PZ[pr]; t[3] = BW[br]; t[4] = BH[br]; t[5] = BD[br];
-      if (rows[2][i] >= 0) round.grow?.(w, ids[i], t, loose);
+      if (shaped) round.grow?.(w, ids[i], t, loose);
       if (r[0] === t[0] && r[1] === t[1] && r[2] === t[2] && r[3] === t[3] && r[4] === t[4] && r[5] === t[5]) continue;
       /*play*/probe.n.moved++;/*/play*/
       // One in `big` stays there. Another leaves the cells it was in for those it has come to.
@@ -1287,9 +1290,9 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     // Swept test per axis: a solid anywhere along the path stops the mover, however fast it is.
     const size = SIZE;
     size[0] = BW[br]; size[1] = BH[br]; size[2] = BD[br];
-    // One that stands turned (`poly turned`) goes as the box that holds it so: that is what is swept,
+    // One that stands turned (`poly turned`, a turned capsule or polygon) goes as the box that holds it so: that is what is swept,
     // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
-    const held = rows[7][n] >= 0 ? boxOf(w, id, HELD, true) : undefined;
+    const held = shaped ? boxOf(w, id, HELD, true) : undefined;
     if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
     // The body's row, or -1; what it rides is read and written in its column (BR), whether it stood on ground in BG.
     const bo = rows[4][n], body = bo >= 0;
@@ -1577,8 +1580,8 @@ export function step(w: World, script?: InputScript): void {
   const index = (lastIndex = current(w, SOLID, lastIndex));
   const maps = find(w, MAPS);
   now.w = w; now.index = index; now.maps = maps;
-  shaped = !!(w.comps.get('round')?.size || w.comps.get('poly')?.size);
-  if (shaped && !round.stop) throw missing("'round' or 'poly'");
+  shaped = outlined(w);
+  if (shaped && !round.stop) throw missing("'round', 'poly', 'rot' or 'quat'");
   // A solid that spins where it stands sweeps aside what it turns into, as one that moves pushes.
   if (shaped) slid = round.spun!(w, SLID, slid);
   /*play*/probe.n.solids += index.ids.length; probe.at?.('index');/*/play*/

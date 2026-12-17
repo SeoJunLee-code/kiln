@@ -371,12 +371,18 @@ test('3D view: the mesh of an outline is a prism through the box, faces outwards
   assert.deepEqual(corners(made(['poly 0,0,2,0,2,2']).obj).pts, ['0.000,0.000', '0.500,0.000', '0.500,1.000']);
   // Corners named the other way round give the same solid.
   assert.equal(corners(made(['poly 4,2,4,0,0,2']).obj).inwards, 0);
-  // A circle is as wide as the shorter side of its box, in the middle: here from 0.25 to 0.75 across.
+  // Round in a box that is not square is a capsule (2026-12-16): it fills the box, its ends half circles as wide as the
+  // shorter side; in a square box, a circle.
   const disc = corners(made(['round']).obj);
   assert.equal(disc.inwards, 0);
   const xs = disc.pts.map((p) => +p.split(',')[0]), ys = disc.pts.map((p) => +p.split(',')[1]);
-  assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [0.25, 0.75, 0, 1]);
+  assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [0, 1, 0, 1]);
   assert.equal(disc.pts.length, 32);
+  // Its rim is straight between the ends: every point is half the short side from the segment between the two middles.
+  for (const p of disc.pts) {
+    const [x, y] = p.split(',').map(Number), mx = Math.min(Math.max(x, 0.25), 0.75);
+    assert.ok(Math.abs(Math.hypot((x - mx) * 4, (y - 0.5) * 2) - 1) < 0.002, p);
+  }
   // Each outline and each box shape has a name of its own; a plain box, and a poly that is not one, have none.
   assert.notEqual(made(['round']).name, made(['round'], [2, 2, 2]).name);
   assert.notEqual(ramp.name, made(['poly 0,2,4,0,4,2'], [4, 4, 1]).name);
@@ -445,8 +451,9 @@ test('poly turned: a solid is met as its rot turns it, also where it leaves its 
   near(s.y + 1, top(6.5), 'feet on the turned plank', 0.0005);
   assert.ok(s.y + 1 <= top(6.5) + 0.00002, 'not inside it');
   assert.deepEqual([s.grounded, s.ride], [1, 'plank']);
-  // Without poly turned, and without rot, it is the box as written: the crate lands at y = 3.
-  for (const more of [['rot 30'], ['poly turned'], []]) assert.equal(watch(GRAVITY + ent('crate', 6.5, 0, 1, 1, ['vel', 'body']) + plank(more), 'crate', 120)[120].y, 3, more.join());
+  // Without rot it is the box as written: the crate lands at y = 3. Since 2026-12-16 rot alone turns it as poly turned did.
+  for (const more of [['poly turned'], []]) assert.equal(watch(GRAVITY + ent('crate', 6.5, 0, 1, 1, ['vel', 'body']) + plank(more), 'crate', 120)[120].y, 3, more.join());
+  assert.equal(watch(GRAVITY + ent('crate', 6.5, 0, 1, 1, ['vel', 'body']) + plank(['rot 30']), 'crate', 120)[120].y, s.y, 'rot alone');
   // Where the turned plank is not, nothing is: under its raised left end a mover passes that the box would stop.
   const under = (more: string[]): number => watch(ent('fly', -3, 4, 0.4, 0.4, ['vel 3 0']) + plank(more), 'fly', 200)[200].x;
   assert.equal(under([]), -0.4);
@@ -493,8 +500,8 @@ test('poly turned in 3D: a ramp turned about x is walked along z, a wall turned 
     assert.deepEqual([x.grounded, x.vz, x.x], [1, 2, 1]);
   }
   assert.ok(Math.min(...on.map((x) => x.y)) < 0.6, 'it climbed a unit and a half');
-  // Without poly turned the slab is its box, 0.5 high: a step of 0.25 does not get over it.
-  assert.equal(watch(G3 + ent3('hero', [1, 2, 0], [1, 1, 1], ['vel 0 0 2', 'body step=0.25']) + floor + ramp.replace('  poly turned\n', ''), 'hero', 400)[400].z, 3);
+  // Without poly turned the slab is turned all the same (2026-12-16): walked the same way to the same place.
+  assert.deepEqual(watch(G3 + ent3('hero', [1, 2, 0], [1, 1, 1], ['vel 0 0 2', 'body step=0.25']) + floor + ramp.replace('  poly turned\n', ''), 'hero', 400)[400], s[400]);
   // A wall in the floor plan, turned 45 degrees about y: the keys walk the hero along it. Its box would stop him at x = 4.
   const wall = ent3('wall', [5, 0, 3], [6, 3, 1], ['solid', 'rot 45 axis=y', 'poly turned']);
   const hero = ent3('hero', [0, 2, 3], [1, 1, 1], ['vel', 'body', 'ctrl 4 plane=xz']);
@@ -505,7 +512,8 @@ test('poly turned in 3D: a ramp turned about x is walked along z, a wall turned 
   near(Math.abs(w[met + 30].z - w[met].z), 1, 'z in half a second', 0.02);
   assert.ok(w.every((x) => x.grounded === 1 || x.tick < 10) && w[200].x > 9, 'and past its end');
   const plain = watch(G3 + hero + floor + wall.replace('  poly turned\n', ''), 'hero', 200, '0 right down\n')[200];
-  assert.deepEqual([plain.x, plain.z], [4, 3]);
+  // Without poly turned the same (2026-12-16): the wall is met turned.
+  assert.deepEqual([plain.x, plain.z], [w[200].x, w[200].z]);
   // A ball with bounce 0 rolls down a ramp turned about x: along z, faster each tick, as on a slope in x and y.
   const roll = watch(G3 + ent3('orb', [1, -1, 5], [1, 1, 1], ['round', 'vel', 'body', 'bounce 0']) + ent3('floor', [-5, 6, -20], [30, 1, 80], ['solid'])
     + ent3('ramp', [0, 2, 2], [3, 0.5, 8], ['solid', 'rot -20 axis=x', 'poly turned']), 'orb', 60);
@@ -528,7 +536,7 @@ test('3D: a poly lies in x and y; along z it is met as its box, and only where t
   near(s.find((x) => x.x >= 2)!.y + 1, 2 - (s.find((x) => x.x >= 2)!.x + 1) / 2, 'feet on the ramp, 3 along', 0.001);
 });
 
-test('check: poly turned needs rot or quat on a solid (pushed too), a mover or what a trigger meets, not rigid; K334 leaves a turned solid with it alone', async () => {
+test('check: poly turned needs rot or quat on a solid (pushed too), a mover or what a trigger meets, not rigid; a turned solid needs no K334 now', async () => {
   const says = async (scene: string, code: string): Promise<string[]> => (await command('check', { scene })).text.split('\n').filter((l) => l.startsWith(`W ${code} `));
   const slab = (more: string[]): string => ent3('slab', [0, 0, 0], [3, 0.5, 6], more);
   assert.deepEqual(await says(slab(['solid', 'rot 20 axis=x', 'poly turned']), 'K338'), []);
@@ -543,12 +551,9 @@ test('check: poly turned needs rot or quat on a solid (pushed too), a mover or w
   assert.deepEqual(await says(slab(['vel 1 0 0', 'rot 20', 'poly turned']), 'K338'), []);
   assert.deepEqual(await says(slab(['solid', 'push', 'rot 20', 'poly turned']), 'K338'), []);
   assert.match((await says('world physics=rapier\n' + slab(['rigid', 'rot 20', 'poly turned']), 'K338'))[0], /'slab' is rigid \(that turns by itself\)/);
-  // With a physics backend a turned solid is turned for rigid bodies only, unless it says poly turned, with rot or with quat.
+  // A solid that a rot or quat turns is met as turned by movers too (2026-12-16), so check no longer warns (K334 retired).
   const world = 'world gravity=0,20 physics=rapier\n', hero = ent3('hero', [0, -2, 0], [1, 1, 1], ['vel', 'body', 'ctrl 3 plane=xz']);
-  assert.match((await says(world + hero + slab(['solid', 'rot 20 axis=x']), 'K334'))[0], /^W K334 scene 'slab' is a turned solid.*\(hint: add poly turned to 'slab': movers then meet it as its rot turns it/);
-  assert.deepEqual(await says(world + hero + slab(['solid', 'rot 20 axis=x', 'poly turned']), 'K334'), []);
-  assert.deepEqual(await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848', 'poly turned']), 'K334'), []);
-  assert.match((await says(world + hero + slab(['solid', 'quat 0.1736 0 0 0.9848']), 'K334'))[0], /hint: add poly turned to 'slab': movers then meet it as its quat turns it/);
+  for (const turn of ['rot 20 axis=x', 'quat 0.1736 0 0 0.9848']) assert.deepEqual(await says(world + hero + slab(['solid', turn]), 'K334'), []);
 });
 
 test('guide and build: the outlines are a topic of their own, friction with them; a turned solid brings the part', async () => {

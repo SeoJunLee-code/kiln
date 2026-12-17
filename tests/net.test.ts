@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
-import { Session } from '../src/net.ts';
+import { Authority, Session } from '../src/net.ts';
 import type { Message } from '../src/net.ts';
 import { loadBackend } from '../src/physics.ts';
 import { relay } from '../src/relay.ts';
@@ -103,6 +103,93 @@ test('net: a peer too far ahead waits, and a state that drifts is reported', () 
   // One peer's world is changed behind its back: the hashes stop agreeing.
   const sessions = play(SCENE, 200, 3, (round, s) => { if (round === 70) s[1].world.seed++; });
   assert.ok(sessions.some((s) => s.desync !== null), 'nobody noticed');
+});
+
+/**
+ * Three peers and an authoritative server over a network that delays each message by up to
+ * `lag` rounds. The server runs one tick a round. `meddle` may stop a peer (it then neither
+ * runs nor sends) or change its world.
+ */
+function served(scene: string, rounds: number, lag: number, meddle?: (round: number, sessions: Session[], stopped: Set<number>, held: number[]) => void) {
+  const server = new Authority(parseScene(scene).world);
+  const sessions = [1, 2, 3].map((player) => new Session(parseScene(scene).world, { player, players: 3, server: true }));
+  const random = dice(5), held = [0, 0, 0], stopped = new Set<number>();
+  // Each way between the server (-1) and a peer keeps its order, as on a socket.
+  const mail: { due: number; to: number; from: number; m: Message }[] = [], last = new Map<string, number>();
+  const post = (round: number, from: number, to: number, m: Message | null): void => {
+    if (!m) return;
+    const due = Math.max(last.get(`${from} ${to}`) ?? 0, round + Math.floor(random() * (lag + 1)));
+    last.set(`${from} ${to}`, due);
+    mail.push({ due, to, from, m });
+  };
+  for (let round = 0; round < rounds + 4 * lag + 60; round++) {
+    for (let i = mail.findIndex((x) => x.due <= round); i >= 0; i = mail.findIndex((x) => x.due <= round)) {
+      const [x] = mail.splice(i, 1);
+      if (x.to >= 0) sessions[x.to].receive(x.m);
+      else for (const back of server.receive(x.from + 1, x.m)) post(round, -1, x.from, back);
+    }
+    if (server.world.tick < rounds) {
+      const decision = server.step();
+      for (let to = 0; to < 3; to++) post(round, -1, to, decision);
+    }
+    sessions.forEach((s, i) => {
+      if (stopped.has(i)) return;
+      if (round < rounds && random() < 0.1) held[i] = Math.floor(random() * 16);
+      // What a page does each frame (web/netplay.ts): ticks at once while behind the server.
+      for (let n = 0, more = true; more && n < 120; n++) {
+        if (s.world.tick >= rounds) { s.settle(); more = false; } else { post(round, i, -1, s.local(held[i])); more = s.advance() && s.catching; }
+        post(round, i, -1, s.check());
+      }
+    });
+    meddle?.(round, sessions, stopped, held);
+  }
+  return { server, sessions };
+}
+
+test('net: with an authoritative server a peer that stops stalls nobody, a wrong state is put right, and all end at the server state', () => {
+  let away = 0;
+  const { server, sessions } = served(SCENE, 400, 3, (round, s, stopped, held) => {
+    held[2] = 1;
+    if (round === 100) stopped.add(2);
+    if (round === 200) { away = s[0].world.tick; stopped.delete(2); }
+    // Peer 2's world goes wrong for good: rolling back no longer reaches a tick before it.
+    if (round >= 250 && round < 265) s[1].world.seed = 999;
+  });
+  // While player 3 sent nothing the others ran on: the server said it held nothing.
+  assert.ok(away > 180, `player 1 was at ${away} when player 3 came back`);
+  const text = server.inputText();
+  assert.match(text, /^\d+ 3:left up$/m);
+  assert.ok(sessions[1].resyncs >= 1, 'the wrong state was not put right');
+  assert.equal(sessions[0].resyncs, 0);
+  assert.ok(sessions[0].rollbacks > 10, `only ${sessions[0].rollbacks} rollbacks: the test did not test`);
+  for (const s of sessions) assert.deepEqual([s.world.tick, s.confirmed >= 400, s.desync, hash(s.world)], [400, true, null, hash(server.world)]);
+  assert.equal(sessions[0].inputText(), text);
+  assert.equal(sessions[2].inputText(), text);
+  assert.equal(run(SCENE, { input: text, ticks: 400 }).hash, hash(server.world));
+});
+
+test('net: the server takes only what is its own: not another player, not a tick already run, not a second word', () => {
+  const server = new Authority(parseScene(SCENE).world);
+  // The transport says who sent a message; what the message says of itself does not count.
+  server.receive(2, { p: 1, t: 2, k: 1 });
+  server.receive(1, { p: 1, t: 3, k: 2 });
+  server.receive(1, { p: 1, t: 3, k: 8 });
+  for (const bad of [{ t: 4, k: 999 }, { t: 4.5, k: 1 }, { t: 1e6, k: 1 }]) server.receive(1, bad as Message);
+  assert.deepEqual([server.receive(0, { t: 4, k: 1 }), server.receive(4, { t: 4, k: 1 }), server.receive(1, { t: 30, h: 'nope' })], [[], [], []]);
+  for (let i = 0; i < 5; i++) server.step();
+  server.receive(1, { t: 4, k: 4 });
+  server.step();
+  assert.equal(server.inputText(), '2 2:left down\n3 right down\n3 2:left up\n4 right up\n');
+  // A peer's late input lost to the server is taken back on the peer too.
+  const peer = new Session(parseScene(SCENE).world, { player: 1, players: 3, server: true });
+  peer.local(4);
+  peer.advance();
+  peer.advance();
+  peer.advance();
+  for (const t of [0, 1, 2]) peer.receive({ t, d: t === 2 ? [2, 1] : undefined });
+  peer.settle();
+  assert.equal(peer.inputText(), '2 2:left down\n');
+  assert.deepEqual([peer.world.tick, peer.rollbacks], [3, 1]);
 });
 
 const root = fileURLToPath(new URL('..', import.meta.url));

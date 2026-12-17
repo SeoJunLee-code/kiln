@@ -59,8 +59,8 @@ test('quat: a ramp turned by quat is walked as the same ramp turned by rot, its 
     near(byQuat[t].y, byRot[t].y, `tick ${t}: y by quat and by rot`, 0.0002);
     assert.deepEqual([byQuat[t].z, byQuat[t].ride], [byRot[t].z, byRot[t].ride], `tick ${t}`);
   }
-  // Without poly turned the slab is its box, 0.4 high: a step of 0.3 does not get over it.
-  assert.equal(watch(RAMP(`quat ${q.join(' ')}`).replace('  poly turned\n', ''), ['hero'], 240, '0 down down\n').hero[240].z, 2.2);
+  // Without poly turned the slab is turned all the same (2026-12-16): the same walk.
+  assert.deepEqual(watch(RAMP(`quat ${q.join(' ')}`).replace('  poly turned\n', ''), ['hero'], 240, '0 down down\n').hero[240], byQuat[240]);
 });
 
 test('quat: a plank turned about two axes at once is walked over and never entered', () => {
@@ -111,14 +111,15 @@ test('poly turned on a trigger: met as rot or quat turns it, where its box is no
   const blade = (more: string[]): string => ent('blade', 4, 4, 6, 0.4, ['trigger hero cut', ...more]);
   const first = (scene: string, event: string): number | undefined => watch(scene, ['hero'], 200).hero.find((x) => x.events.includes(event))?.tick;
   assert.equal(first(HERO + blade(['rot 45', 'poly turned']), 'cut'), 87);
-  // As its box (y 4 to 4.4) it is never touched: without poly turned, or without rot.
-  for (const more of [['rot 45'], ['poly turned'], []]) assert.equal(first(HERO + blade(more), 'cut'), undefined, more.join());
+  // As its box (y 4 to 4.4) it is never touched: without rot. With rot alone it is turned (2026-12-16).
+  for (const more of [['poly turned'], []]) assert.equal(first(HERO + blade(more), 'cut'), undefined, more.join());
+  assert.equal(first(HERO + blade(['rot 45']), 'cut'), 87);
   // The same blade lying in x and z, turned 45 degrees about y by quat: its near side is x + z = 11.2 - 0.2 √2,
   // which the hero's far right corner (x + 0.5, z 2.8) reaches at x = 7.6172: tick 153.
   const q = quatOf(45, 0, 1, 0).map((v) => v.toFixed(6)).join(' ');
   const flat = (more: string[]): string => ent3('hero', [0, -0.5, 2.3], [0.5, 0.5, 0.5], ['vel 3 0 0']) + ent3('blade', [4, -0.5, 4], [6, 0.4, 0.4], ['trigger hero cut', ...more]);
   assert.equal(first(flat([`quat ${q}`, 'poly turned']), 'cut'), 153);
-  assert.equal(first(flat([`quat ${q}`]), 'cut'), undefined);
+  assert.equal(first(flat([`quat ${q}`]), 'cut'), 153);
   // A fan 4 by 0.2 about (14, 2.1) spinning at 90 a second: it reaches the hero as it sweeps by, each time anew.
   // Its box (y 2 to 2.2) never does. When, is worked here in floats from its angle and the hero's place.
   const meets = (x: number, a: number): boolean => {
@@ -135,7 +136,8 @@ test('poly turned on a trigger: met as rot or quat turns it, where its box is no
   }).hero;
   assert.deepEqual(touched, [231, 272]);
   assert.deepEqual(s.filter((x) => x.events.includes('blown')).map((x) => x.tick), touched);
-  assert.equal(watch(fan([]), ['hero'], 300).hero.find((x) => x.events.includes('blown')), undefined);
+  // Without poly turned the same since 2026-12-16 (before: its box, which never reaches the hero).
+  assert.deepEqual(watch(fan([]), ['hero'], 300).hero.filter((x) => x.events.includes('blown')).map((x) => x.tick), touched);
 });
 
 test('moving solid: a bar turned 45 degrees about y, by quat or by rot, pushes what is ahead of it by its turned outline', () => {
@@ -281,10 +283,11 @@ test('poly turned on a pushed crate: it is shoved by its point and stops with it
   const from = s.crate.findIndex((x) => x.x !== 4);
   assert.ok(from > 0);
   for (let t = from; t <= 300; t++) near(s.hero[t].x + 1, s.crate[t].x + 0.5 - Math.SQRT1_2, `tick ${t}: hero on the point`, 0.0002);
-  for (const more of [[], ['rot 45']]) {
-    const box = watch(shove(more), ['hero', 'crate'], 300);
-    assert.deepEqual([box.hero[300].x, box.crate[300].x], [8, 9], more.join());
-  }
+  const box = watch(shove([]), ['hero', 'crate'], 300);
+  assert.deepEqual([box.hero[300].x, box.crate[300].x], [8, 9]);
+  // A crate that is pushed and a rot turns, without poly turned, is turned all the same (2026-12-16).
+  const rotOnly = watch(shove(['rot 45']), ['hero', 'crate'], 300);
+  assert.deepEqual([rotOnly.hero[300].x, rotOnly.crate[300].x], [s.hero[300].x, s.crate[300].x]);
 });
 
 test('poly turned on a body: a square that spins as it lies on the floor rises onto its corners and is never in the floor', () => {
@@ -325,8 +328,9 @@ test('poly turned on a spinning solid: it sweeps a mover it turns into out of it
   // Swept to the bar's end and out of its reach: the second turn does not touch it.
   assert.ok(Math.hypot(s[240].x - 5, s[240].y - 2.6) > 1, `swept to ${s[240].x}, ${s[240].y}`);
   assert.deepEqual([s[480].x, s[480].y], [s[240].x, s[240].y]);
-  // As its box (y 3.8 to 4.2) the bar never reaches the puck.
-  assert.ok(watch(SWEEP([]), ['puck'], 240).puck.every((x) => x.x === 5 && x.y === 2.6));
+  // Without poly turned the spinning bar is turned all the same (2026-12-16): it sweeps the puck the same way.
+  const plain = watch(SWEEP([]), ['puck'], 240).puck[240];
+  assert.deepEqual([plain.x, plain.y], [s[240].x, s[240].y]);
   // With a wall at x = 5.6 the sweep pushes the puck up to it and along it, never into it: x stays at most 5.6 - 0.5 = 5.1.
   const walled = watch(SWEEP(['poly turned'], ent('right', 5.6, 0, 1, 6, ['solid'])), ['puck'], 240).puck;
   assert.ok(walled.every((x) => x.x <= 5.1), `in the wall: ${Math.max(...walled.map((x) => x.x))}`);
@@ -347,7 +351,9 @@ test('3D: a beam that spins about y sweeps a body along the floor, which goes on
     assert.deepEqual([x.y, x.grounded, x.ride], [-1, 1, 'floor'], `tick ${x.tick}`);
   }
   assert.ok(Math.hypot(s[240].x - 7, s[240].z - 4.6) > 1, `swept to ${s[240].x}, ${s[240].z}`);
-  assert.ok(watch(BEAM([]), ['man'], 240).man.every((x) => x.x === 7 && x.z === 4.6 && x.y === -1));
+  // Without poly turned the same (2026-12-16).
+  const plain = watch(BEAM([]), ['man'], 240).man[240];
+  assert.deepEqual([plain.x, plain.z], [s[240].x, s[240].z]);
 });
 
 test('poly turned on movers, crates and sweeps: the same state twice, pinned so that every OS must agree', () => {

@@ -25,7 +25,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
-Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-16 it has 63 rows: **33 gated in full, 17 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 46 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
+Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-16 it has 63 rows: **38 gated in full, 12 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **5 that are not there**. All 46 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
 | Works today | Not yet |
 |---|---|
@@ -34,7 +34,7 @@ Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, cor
 | Rotation as fixed-point state: an angle (`rot`) or a quaternion (`quat`), drawn in 2D and by WebGPU | Parent-child transforms |
 | Rigid bodies (box, ball, capsule, cylinder, cone) and joints (fixed, ball, hinge, slider, rope, spring) through an optional backend, Rapier's deterministic build: same hash on Linux, macOS and Windows, they block and shove the character, and `solve` searches through them | 2D rigid bodies |
 | Path finding on a grid (`nav`): movers walk around what is solid | Navigation meshes, avoidance between movers |
-| Network play by rollback (`world players=2`), with a relay; `synctest`: each tick, go back a few ticks and run again, and say the first tick that comes out different (state a rollback would lose) | Lobbies, rejoining, authoritative servers |
+| Network play by rollback (`world players=2`, to 64), with a relay, a lobby and rejoining, or an authoritative server that runs the game (`kiln relay --scene`); `synctest`: each tick, go back a few ticks and run again, and say the first tick that comes out different (state a rollback would lose) | State hidden from a cheating peer |
 | 2D: sprites and sprite-sheet animation, a color or an image per tile character, labels, buttons, entities pinned to the screen; 2D particles, drawn the same on every replay | Layout containers, text input |
 | Sound files on events and one looping music track | Positional sound, fades |
 | Keyboard, touch and gamepad | Remapping, analog values |
