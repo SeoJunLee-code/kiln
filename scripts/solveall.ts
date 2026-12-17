@@ -5,6 +5,7 @@
 //   node scripts/solveall.ts              every example, the default budget (45 s each)
 //   node scripts/solveall.ts cave maze    only these
 //   node scripts/solveall.ts --budget 10  seconds per example
+//   node scripts/solveall.ts --threads 4  as `solve --threads 4` (the input and states do not depend on it)
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cpus } from 'node:os';
@@ -14,6 +15,8 @@ const dir = fileURLToPath(new URL('../examples/', import.meta.url));
 const args = process.argv.slice(2);
 const at = args.indexOf('--budget');
 const budget = at >= 0 ? Number(args.splice(at, 2)[1]) : undefined;
+const th = args.indexOf('--threads');
+const threads = th >= 0 ? Number(args.splice(th, 2)[1]) : undefined;
 const only = new Set(args);
 const names = readdirSync(dir)
   .filter((f) => f.endsWith('.kiln'))
@@ -28,7 +31,7 @@ console.log('|---|---|---|---|---|---|');
 let solved = 0;
 for (const name of names) {
   const t0 = performance.now();
-  const r = await command('solve', { file: dir + name + '.kiln', ...(budget ? { budget } : {}) });
+  const r = await command('solve', { file: dir + name + '.kiln', ...(budget ? { budget } : {}), ...(threads ? { threads } : {}) });
   const s = ((performance.now() - t0) / 1000).toFixed(1);
   const last = r.text.trim().split('\n').at(-1) ?? '';
   const won = /^ok solved tick=(\d+) states=(\d+)/.exec(last);
