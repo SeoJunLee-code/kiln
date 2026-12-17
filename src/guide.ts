@@ -342,6 +342,7 @@ entity panel
   sprite image=panel.png
   slice 12                corners: 12 pixels of the image, kept as they are
   tween pin.dx -3 0.5 out on=open  slides in when open is emitted
+  tween pin.dy 1 0.2 event=in      then down (a chain)
 entity link
   pin bottom-left
   label [b]More[/b]_[url=more]here[/url]

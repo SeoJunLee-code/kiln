@@ -5,11 +5,12 @@
 // pop-up open and a tween's place are components, set by input lines (`TICK NAME=VALUE tap`, what a click records)
 // and by the step, so a replay ends on the same hash. A tween eases in whole numbers (fx), alike on every machine.
 // Drawing reads the world, never writes it.
-import { ONE } from './fx.ts';
+import { ONE/*chain*/, fmtFx, parseFx/*/chain*/ } from './fx.ts';
+/*chain*/import { checks } from './scene.ts';/*/chain*/
 import { labelText, ui } from './sim.ts';
 import { ext, linesOf, plain } from './ui.ts';
 import { defineComponent, registry } from './world.ts';
-import type { Vals, World } from './world.ts';
+import type { Comp, Field, Vals, World } from './world.ts';
 
 defineComponent('tabs', 'pages (entities with page NAME, in scene order) shown one at a time, their titles on its box; n the one shown. A click, or left right with focus, changes it and emits event (b: the title)',
   [{ name: 'n', type: 'int', def: 0 }, { name: 'event', type: 'str', def: '' }], 'widgets');
@@ -18,9 +19,10 @@ defineComponent('page', 'drawn, with what is in it, only while its tabs shows it
 defineComponent('list', 'items a|b|c in rows over its box (show N from top); n the one picked by a click or up down with focus, emitting event (b: the item). -item: a child (a tree, shut=1,4). pop=1: a pop-up, open=1 while open',
   [{ name: 'items', type: 'str', def: '' }, { name: 'n', type: 'int', def: 0 }, { name: 'event', type: 'str', def: '' }, { name: 'show', type: 'int', def: 0 }, { name: 'top', type: 'int', def: 0 },
     { name: 'pop', type: 'int', def: 0 }, { name: 'open', type: 'int', def: 0 }, { name: 'shut', type: 'str', def: '' }], 'widgets');
-defineComponent('tween', 'eases what (pos.x) to `to` over time seconds after wait. ease in out inout linear, curve quad cubic back. on=EVENT: starts on it. loop N: back again (-1: always). Ends emitting event. t: ticks (-1: not begun)',
+defineComponent('tween', 'eases what (pos.x) to `to` over time seconds after wait. ease in out inout linear, curve quad cubic back. on=EVENT: starts on it. loop N: back again (-1: always). Ends emitting event. t: ticks (-1: not begun)'/*chain*/ + '. More tween lines: each after the one before (with=1: along with it), loop runs them all again'/*/chain*/,
   [{ name: 'what', type: 'str' }, { name: 'to', type: 'fx', def: 0 }, { name: 'time', type: 'fx', def: ONE }, { name: 'ease', type: 'str', def: 'inout' }, { name: 'curve', type: 'str', def: 'quad' },
-    { name: 'wait', type: 'fx', def: 0 }, { name: 'on', type: 'str', def: '' }, { name: 'loop', type: 'int', def: 0 }, { name: 'event', type: 'str', def: '' }, { name: 't', type: 'int', def: -1 }, { name: 'from', type: 'fx', def: 0 }], 'widgets');
+    { name: 'wait', type: 'fx', def: 0 }, { name: 'on', type: 'str', def: '' }, { name: 'loop', type: 'int', def: 0 }, { name: 'event', type: 'str', def: '' }, { name: 't', type: 'int', def: -1 }, { name: 'from', type: 'fx', def: 0 }/*chain*/,
+    { name: 'with', type: 'int', def: 0 }, { name: 'more', type: 'str', def: '', hide: true }/*/chain*/], 'widgets');
 defineComponent('slice', 'its sprite image in nine: corners l t r b pixels of the image (-1: as l) kept, the rest stretched',
   [{ name: 'l', type: 'int', def: 8 }, { name: 't', type: 'int', def: -1 }, { name: 'r', type: 'int', def: -1 }, { name: 'b', type: 'int', def: -1 }], 'widgets');
 defineComponent('rich', 'its label in BBCode: [b] [i] [u] [color=C] [url=NAME]; a click on a link emits event (b: NAME)',
@@ -161,34 +163,92 @@ const curve = (c: string, p: number): number => {
 export const ease = (how: string, c: string, p: number): number =>
   how === 'in' ? curve(c, p) : how === 'out' ? ONE - curve(c, ONE - p) : how === 'inout' ? (p < ONE / 2 ? Math.floor(curve(c, 2 * p) / 2) : ONE - Math.floor(curve(c, 2 * (ONE - p)) / 2)) : p;
 
+/** Ticks a tween waits, and lasts (at least one). */
+const span = (w: World, tw: Vals): number[] => [Math.round((tw.wait * w.hz) / ONE), Math.max(1, Math.round((tw.time * w.hz) / ONE))];
+/** Whether an event of that name was emitted this tick. */
+const heard = (w: World, on: string): boolean | void => {
+  for (let i = w.events.length; on && i-- && w.events[i].tick === w.tick;) if (w.events[i].name === on) return true;
+};
+
+/** A tween a tick on: its field moved, if the entity has it as a number; at its end it emits its event. True then. */
+function move(w: World, id: number, tw: Vals): boolean | void {
+  const [c, f] = String(tw.what).split('.'), v: Vals | undefined = w.get(id, c), [wait, dur] = span(w, tw), k = tw.t - wait;
+  const whole = registry.get(c)?.fields.find((x) => x.name === f)?.type === 'int';
+  if (k >= dur) return;
+  tw.t++;
+  if (k < 0 || typeof v?.[f] !== 'number') return;
+  // From where the field is as it begins; at the end of its first tick a tick's way along, at its last there.
+  if (!k) tw.from = whole ? v[f] * ONE : v[f];
+  const x = tw.from + Math.floor(((tw.to - tw.from) * ease(tw.ease, tw.curve, Math.floor(((k + 1) * ONE) / dur))) / ONE);
+  v[f] = whole ? Math.round(x / ONE) : x;
+  if (k + 1 < dur) return;
+  emit(w, tw.event, id);
+  return true;
+}
+
+/*chain*/
+// ---- Chains: more than one tween line on an entity (the part `chain`) ----
+// The lines after the first are kept on the first, in `more` (each line's fields, : between them, | between lines),
+// with their own t and from: state, so they are saved, hashed and replayed like the rest.
+const FIELDS = (): Field[] => registry.get('tween')!.fields.slice(0, -1);
+/** The lines after the first, read. */
+export const steps = (tw: Vals): Vals[] => (tw.more ? String(tw.more).split('|') : []).map((s) => {
+  const p = s.split(':'), o: Vals = {};
+  FIELDS().forEach((fd, i) => { o[fd.name] = p[i] === undefined ? fd.def : fd.type === 'str' ? p[i] : fd.type === 'fx' ? parseFx(p[i]) ?? 0 : +p[i] || 0; });
+  return o;
+});
+const keep = (s: Vals): string => FIELDS().map((fd) => (fd.type === 'fx' ? fmtFx(s[fd.name]) : s[fd.name])).join(':');
+
+/** A second tween line on an entity (src/scene.ts): the one just read goes after those it has. */
+checks.again = (w: World, id: number, was: Comp): void => {
+  const s = w.read(id, 'tween');
+  if (s) was.more = [was.more, keep(s)].filter(Boolean).join('|');
+  w.add(id, 'tween', was);
+};
+
+/**
+ * A chain a tick on. Its lines run one after another, a line with with=1 along with the one before it; the first
+ * line's on= starts it all again and its loop runs it all again (-1: always). Each line emits its event at its end.
+ */
+function chain(w: World, id: number, tw: Vals): void {
+  const s = [tw, ...steps(tw)], done = (x: Vals): boolean => x.t >= span(w, x)[0] + span(w, x)[1];
+  if (heard(w, tw.on)) for (const x of s) x.t = -1;
+  else if (tw.t < 0 && tw.on) return;
+  for (let n = 0; n < 2; n++) {
+    let a = s.findIndex((x) => !done(x));
+    if (a < 0) {
+      if (!tw.loop) break;
+      if (tw.loop > 0) tw.loop--;
+      for (const x of s) x.t = -1;
+      continue;
+    }
+    while (a && s[a].with) a--;
+    for (let i = a; i === a || s[i]?.with; i++) {
+      if (s[i].t < 0) s[i].t = 0;
+      move(w, id, s[i]);
+    }
+    break;
+  }
+  tw.more = s.slice(1).map(keep).join('|');
+}
+/*/chain*/
+
 /** The step's end (sim.ts): each tween moves its field a tick on, starts on its event, and at its end emits one. */
 ui.tick = (w: World): void => {
   for (const id of w.query('tween')) {
-    const tw: Vals = w.get(id, 'tween')!, [c, f] = String(tw.what).split('.'), v: Vals | undefined = w.get(id, c);
-    if (!v || typeof v[f] !== 'number') continue;
-    let heard = false;
-    for (let i = w.events.length - 1; tw.on && i >= 0 && w.events[i].tick === w.tick && !heard; i--) heard = w.events[i].name === tw.on;
-    if (heard) tw.t = 0;
+    const tw: Vals = w.get(id, 'tween')!, [c, f] = String(tw.what).split('.');
+    /*chain*/if (tw.more) { chain(w, id, tw); continue; }/*/chain*/
+    if (typeof w.get(id, c)?.[f] !== 'number') continue;
+    if (heard(w, tw.on)) tw.t = 0;
     else if (tw.t < 0) {
       if (tw.on) continue;
       tw.t = 0;
     }
-    const wait = Math.round((tw.wait * w.hz) / ONE), dur = Math.max(1, Math.round((tw.time * w.hz) / ONE)), k = tw.t - wait;
-    const whole = registry.get(c)?.fields.find((x) => x.name === f)?.type === 'int';
-    if (k >= dur) continue;
-    tw.t++;
-    if (k < 0) continue;
-    // From where the field is as it begins; at the end of its first tick a tick's way along, at its last there.
-    if (!k) tw.from = whole ? v[f] * ONE : v[f];
-    const x = tw.from + Math.floor(((tw.to - tw.from) * ease(tw.ease, tw.curve, Math.floor(((k + 1) * ONE) / dur))) / ONE);
-    v[f] = whole ? Math.round(x / ONE) : x;
-    if (k + 1 < dur) continue;
-    emit(w, tw.event, id);
     // Back again: from where it is, to where it began.
-    if (tw.loop) {
+    if (move(w, id, tw) && tw.loop) {
       if (tw.loop > 0) tw.loop--;
       tw.to = tw.from;
-      tw.t = wait;
+      tw.t = span(w, tw)[0];
     }
   }
 };

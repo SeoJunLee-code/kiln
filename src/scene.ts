@@ -137,8 +137,8 @@ function lev(a: string, b: string): number {
 /** One action of a trigger, button, timer or `when`, and of an `anim` clip (actions are joined with +). */
 export const ACTION = /^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-]*|load:[\w.-]+\.kiln|emit:[A-Za-z_][\w-]*|reset:(all|#?[A-Za-z_][\w-]*)|anim:([A-Za-z_][\w-]*)?)$/;
 
-/** Filled in by src/clips.ts: what is wrong with clips, which only it reads. */
-export const checks: { clips?: (text: string) => string | undefined } = {};
+/** Filled in by src/clips.ts: what is wrong with clips, which only it reads; and by src/widgets.ts, what a second tween line does. */
+export const checks: { clips?: (text: string) => string | undefined; again?: (w: World, id: number, was: Comp) => void } = {};
 
 /** Closest candidate within edit distance 2, as a "did you mean" hint. */
 export function suggest(word: string, candidates: Iterable<string>): string | undefined {
@@ -332,6 +332,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
   function addComp(id: number, tok: string[], line: number): void {
     const def = registry.get(tok[0]);
     if (!def) { const m = meant(tok[0], registry.keys()); return err('K102', line, `unknown component '${tok[0]}'`, m.hint, m.fix); }
+    // A second tween line goes after the first (src/widgets.ts, the part `chain`): read alone, then kept on the first.
+    /*chain*/const was = def.name === 'tween' && checks.again && world.read(id, def.name);
+    if (was) { world.drop(id, def.name); addComp(id, tok, line); return checks.again!(world, id, was); }/*/chain*/
     if (world.has(id, def.name)) return err('K101', line, `duplicate component '${def.name}' on '${world.names[id]}'`);
 
     const data: Vals = {};

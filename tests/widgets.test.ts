@@ -7,7 +7,7 @@ import { usedParts } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { run } from '../src/run.ts';
-import { parseScene } from '../src/scene.ts';
+import { parseScene, serialize } from '../src/scene.ts';
 import { layout, next, sizeOf, span, CW } from '../src/ui.ts';
 import { ease, hid, nine, rows, runs } from '../src/widgets.ts';
 
@@ -126,6 +126,36 @@ entity b
   assert.equal(r.hash, run(S, { input: '1 b tap\n70 b tap\n', ticks: 120 }).hash);
 });
 
+test('widgets: tween lines chain, one after another or with=1 along with the one before, loop all again, and replay', async () => {
+  const S = `entity m
+  pos 0 0
+  box 1 1
+  tween pos.x 2 0.5 linear on=go loop=1 event=a
+  tween pos.y 2 0.5 linear event=b
+  tween pos.x 0 0.25 linear with=1 event=c
+entity b
+  pin top
+  box 1 1
+  button go
+`;
+  const at = (t: number) => { const p = run(S, { input: '5 b tap\n', ticks: t }).world, q = p.get(p.ids.get('m')!, 'pos')!; return [q.x / ONE, q.y / ONE]; };
+  // Nothing before go (tick 6); the first line by 35; then the next two at once, the shorter ending first (x back at 0
+  // by 50, y half way); then all again from 66.
+  assert.deepEqual([at(5), at(20), at(35), at(50), at(65), at(80), at(95), at(125)], [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2], [1, 2], [2, 2], [0, 2]]);
+  const r = run(S, { input: '5 b tap\n', ticks: 200 });
+  assert.deepEqual(r.world.events.filter((e) => e.name !== 'go').map((e) => `${e.tick} ${e.name}`), ['35 a', '50 c', '65 b', '95 a', '110 c', '125 b']);
+  // The chain is state: saved half way, the rest runs from it to the same hash; a single tween saves as it did.
+  const half = run(S, { input: '5 b tap\n', ticks: 55 }).world;
+  assert.match(serialize(half), /^ {2}tween pos\.x 2 0\.5 linear quad 0 go 1 a 30 0 0 pos\.y:2:0\.5:linear:quad:0::0:b:20:0:0\|pos\.x:0:0\.25:linear:quad:0::0:c:15:2:1$/m);
+  assert.equal(run(serialize(half), { ticks: 145 }).hash, r.hash);
+  // Without with=1 and a second line, nothing of the chain: no `more`, no `with`.
+  assert.match(serialize(run('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 2\n', { ticks: 70 }).world), /^ {2}tween pos\.x 2 1 inout quad 0 t=60$/m);
+  // A line after the first whose field is not there warns as the first does.
+  const warn = (await command('check', { scene: 'entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 2\n  tween vel.y 3\n' })).text;
+  assert.match(warn, /^W K366 scene tween on 'm' moves 'vel\.y'/m);
+  assert.deepEqual([usedParts('a.kiln', 'entity a\n  tween pos.x 1\n  tween pos.y 1\n'), usedParts('a.kiln', 'entity a\n  tween pos.x 1\nentity b\n  tween pos.y 1\n')], [['widgets', 'chain', 'ui', 'hover'], ['widgets', 'ui', 'hover']]);
+});
+
 test('widgets: nine-slice keeps the corners and stretches the rest; rich text is runs, measured without its tags', () => {
   const q = nine(30, 30, [10, 10, 10, 10], 0, 0, 100, 50);
   assert.equal(q.length, 9);
@@ -179,7 +209,13 @@ test('widgets: a build carries the part only with its use, and a menu without it
   assert.deepEqual([menu.parts, lst.parts, field.parts], [['hover', 'ui'], ['hover', 'ui', 'widgets'], ['caret', 'hover', 'ui']]);
   assert.ok(!menu.written.includes('engine/src/widgets.js') && lst.written.includes('engine/src/widgets.js'));
   assert.ok(!/\bext\.\w+\?\.|span\(fd|ui\.tick/.test(menu.js('src/ui.js') + menu.js('src/sim.js')) && /ui\.tick/.test(lst.js('src/sim.js')) && /span\(fd/.test(field.js('src/ui.js')));
-  // 2026-12-17: the caret is 1,268 bytes, the part widgets 12,137 over a menu.
+  // 2026-12-17: the caret is 1,268 bytes, the part widgets 12,137 over a menu (12,301 since chains: a tween's step is a
+  // function the chain calls too).
   assert.ok(field.engineBytes - menu.engineBytes < 1_400, `caret is ${field.engineBytes - menu.engineBytes} bytes`);
   assert.ok(lst.engineBytes - menu.engineBytes < 12_500, `widgets is ${lst.engineBytes - menu.engineBytes} bytes`);
+  // A chain (more than one tween line) brings the part chain; one tween does not. 2026-12-17: 1,414 bytes over one tween.
+  const one = built('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 3 1\n'), two = built('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 3 1\n  tween pos.y 3 1 with=1\n');
+  assert.deepEqual([one.parts, two.parts], [['hover', 'ui', 'widgets'], ['chain', 'hover', 'ui', 'widgets']]);
+  assert.ok(!/'more'|checks\.again/.test(one.js('src/widgets.js') + one.js('src/scene.js')) && /checks\.again/.test(two.js('src/scene.js')));
+  assert.ok(two.engineBytes - one.engineBytes < 1_500, `chain is ${two.engineBytes - one.engineBytes} bytes`);
 });
