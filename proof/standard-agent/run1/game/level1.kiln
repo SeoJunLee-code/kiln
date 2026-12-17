@@ -1,0 +1,112 @@
+# Level 1: teaches jumping. Gaps, a higher platform, a short stair.
+world hz=60 gravity=0,30
+
+prefab player
+  box 0.8 1.6 0.8
+  vel
+  body
+  ctrl 5 9 xz
+  eye 0 -9 6.5
+  rot 0 axis=y
+  face
+  sprite mesh=hero.glb
+  clip idle fade=0.2
+prefab gem
+  box 0.5 0.5 0.5
+  tag gem
+  trigger hero gem despawn-self
+  sprite color=gold
+prefab gate
+  box 2 3 2.4
+  solid
+  sprite color=crimson
+prefab exit
+  box 0.8 1 0.8
+  trigger hero win load:level2.kiln
+  sprite color=limegreen
+prefab slab
+  solid
+  sprite color=seagreen
+
+entity skyline
+  sky #8fb8e8 light=1
+
+entity start
+  like slab
+  pos -2 0 -2
+  box 4 1 5
+entity p1
+  like slab
+  pos -2 0 -9
+  box 4 1 5
+entity p2
+  like slab
+  pos -2 0 -16
+  box 4 1 5
+entity p3
+  like slab
+  pos -2 -1 -20
+  box 4 2 4
+entity p4
+  like slab
+  pos -2 -2 -23
+  box 4 3 3
+entity p5
+  like slab
+  pos -2 -2 -30
+  box 4 3 5
+
+entity hero
+  like player
+  pos -0.4 -1.6 1
+
+entity g1
+  like gem
+  pos -0.25 -1.7 -6.25
+entity g2
+  like gem
+  pos -0.25 -1.7 -13.75
+entity g3
+  like gem
+  pos -0.25 -2.7 -18.25
+entity g4
+  like gem
+  pos -0.25 -3.7 -21.75
+
+entity door
+  like gate
+  pos -1 -5 -29.2
+entity way
+  like exit
+  pos -0.4 -3 -28.4
+
+entity pit
+  pos -60 9 -80
+  box 120 1 120
+  trigger hero fell
+entity opener
+  tally gem hit=4 then=open
+entity unlock
+  when open despawn:door
+entity again
+  when fell reset:all
+entity over
+  when dead load:gameover.kiln
+
+entity gems
+  pin top-left 0.3 0.3
+  label Gems:_%
+  tally gem
+  keep tally
+entity lives
+  pin top-right -0.3 0.3
+  label Lives:_%
+  tally fell n=3 by=-1 then=dead
+  keep tally
+entity lvl
+  pin top 0 0.3
+  label Level_1
+
+expect event win by 3000
+expect at 340 gems.tally.n == 4
+expect at 340 lives.tally.n == 3

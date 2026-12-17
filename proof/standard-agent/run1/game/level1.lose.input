@@ -1,0 +1,6 @@
+# G: walk off the edge three times: Game over shows, Enter starts level 1 again with 3 lives and no gems (follow).
+expect event dead by 600
+expect count fell == 3 at 600
+expect at 277 lives.tally.n == 0
+expect event load by 600
+1 up down
