@@ -153,7 +153,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
-  THINGS.also = ['pos', 'box', 'quat', 'rot', 'sprite', 'solid', 'clip', 'poly', 'round'/*pose*/, 'ik'/*/pose*/];
+  THINGS.also = ['pos', 'box', 'quat', 'rot', 'sprite', 'solid', 'clip', 'poly', 'round', 'trigger'/*pose*/, 'ik'/*/pose*/];
   // For a frame between two ticks: the numbers a thing had at the tick before the last one seen
   // (`a`) and at that one (`b`), by entity id (-1: the eye's own; -2 - id: a thing that has a
   // `quat`, so that one which gains or loses it starts anew). `n`: which of the ticks seen
@@ -250,12 +250,13 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     };
     // The middle of an entity as it is drawn: of its box, or its pos when it has none.
     const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
-    const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD/*pose*/, IK/*/pose*/] = THINGS.cols;
+    const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD, TR/*pose*/, IK/*/pose*/] = THINGS.cols;
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i], r = at(id, P[i]!, B[i], Q[i], R[i]), sp = SP[i], color = sp?.color ?? 'white', wall = !!SO[i], clip = CL[i];
       let x = r.x;
       if (!x) { x = r.x = { p: [], s: [], color: WHITE }; same = false; }
-      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, S[k]); }
+      // A trigger without a sprite is not seen: its box has no size.
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, TR[i] && !sp ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
         for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);

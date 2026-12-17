@@ -113,11 +113,23 @@ try {
   try { saved = localStorage.getItem(disk) ?? ''; } catch { /* storage refused: nothing was saved */ }/*/stay*/
   // What the scene before this one handed over (see `keep`); a restart starts from it again.
   const handed = asked.get('keep')/*stay*/ ?? (saved || null)/*/stay*/;
-  if (other) Object.assign(cfg, { scene: other, input: false });
+  // One input across scenes (`scene NAME.kiln` lines split it, src/commands.ts segments): the part replayed
+  // here (&seg=N), and what was recorded in the scenes before this one, carried over in sessionStorage.
+  /*play*/const seg = Number(asked.get('seg') ?? -1), REC = `kiln rec ${GAME}`;
+  let before = '', segd = false;
+  try { if (!other) sessionStorage.removeItem(REC); before = sessionStorage.getItem(REC) ?? ''; } catch { /* storage refused */ }
+  const segOf = (t: string | null): string | null => {
+    if (t === null || !(segd = /^\s*scene\s/m.test(t))) return t;
+    const parts = t.split(/^\s*scene\s+\S+\s*(?:#.*)?$/m);
+    // A scene line before any input names the first scene (as the headless run reads it).
+    if (!parts[0].replace(/#.*$/gm, '').trim()) parts.shift();
+    return parts[Math.max(seg, 0)] ?? '';
+  };/*/play*/
+  if (other) Object.assign(cfg, { scene: other, input: false/*play*/ || seg >= 0/*/play*/ });
   const sceneRes = await fetch(new URL(cfg.scene, GAME));
   if (!sceneRes.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
   let sceneText = await sceneRes.text();
-  const replay: string | null = cfg.input ? await (await fetch('input')).text() : null;
+  const replay: string | null = /*play*/segOf(/*/play*/cfg.input ? await (await fetch('input')).text() : null/*play*/)/*/play*/;
   // A reload (`play`) imports them again from another base.
   let mouse = false;
   const scripts = async (text: string, base: URL): Promise<Mods> => {
@@ -147,6 +159,8 @@ try {
   // Nor does one without `car` or `race` carry driving.
   if (cfg.car !== false) await import('../src/car.ts');
   if (cfg.round !== false) await import('../src/round.ts');
+  // Boxes a rot or quat turns that something meets as turned, in a game with nothing round and no polygon (round.ts brings it).
+  /*turned*/else if (cfg.turnbox) await import('../src/turnbox.ts');/*/turned*/
   // Grids, wrapped text, focus, sliders, fields and the looks of controls (src/ui.ts): only a build with the part `ui` keeps these lines.
   /*ui*/const ui = await import('../src/ui.ts');
   let L = new Map<number, number[]>();/*/ui*/
@@ -218,12 +232,14 @@ try {
       if (ev.name === 'load' && !leaving) {
         leaving = true;
         // Taken now, at the tick the scene ends, as the headless run does; the game goes on a moment longer.
+        /*play*/try { sessionStorage.setItem(REC, before + log.filter((l) => parseInt(l) < world.tick).map((l) => `${l}\n`).join('') + `scene ${ev.a}\n`); } catch { /* storage refused */ }
+        const on = !segd ? '' : `&seg=${Math.max(seg, 0) + 1}`;/*/play*/
         const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
         // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
         /*mix*/sounds?.leave(0.5);/*/mix*/
         setTimeout(() => {
           /*mix*/const m = sounds?.music();/*/mix*/
-          location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
+          location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*play*/ + on/*/play*//*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
         }, 600);
       }
     }
@@ -715,7 +731,7 @@ try {
   $('restart').onclick = () => void (net || reset());
   $('pause').onclick = () => void (paused = !paused);
   $('mute').onclick = () => void sounds?.mute((muted = !muted));
-  $('copy').onclick = () => navigator.clipboard.writeText(log.join('\n') + '\n');
+  $('copy').onclick = () => navigator.clipboard.writeText(/*play*/before + /*/play*/log.join('\n') + '\n');
 
   // Fixed-step loop: wall-clock time only decides how many ticks to run, never what a tick does.
   // A frame drawn between ticks shows the share of the next tick that has gone by.
@@ -756,7 +772,7 @@ try {
       seek,
       /** Step synchronously until the given tick (ignores pause). */
       runTo: (t: number) => { paused = true; pads(); while (world.tick < t) tick(); draw(); hud(); return hash(world); },
-      inputLog: () => log.join('\n'),
+      inputLog: () => /*play*/before + /*/play*/log.join('\n'),
       beeps: () => beeps,
       /** Sound files started so far, once they have all arrived. */
       sounds: async () => { await Promise.all(loading); return sounds?.played ?? []; },

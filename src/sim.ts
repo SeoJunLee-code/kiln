@@ -345,7 +345,7 @@ function pairKey(a: string, b: string): string {
   return key;
 }
 
-/** Filled in by round.ts when a game that has something `round` or a `poly` loads it. */
+/** Filled in by turnbox.ts (boxes a rot or quat turns) and round.ts (circles and polygons, built on it) when a game loads them. */
 export const round: {
   meets?: (w: World, a: number, b: number, near?: boolean) => boolean;
   /** Where the mover `id`, going `way` along `a` towards `to`, stops for `r`: by the outlines the two have. */
@@ -370,9 +370,9 @@ export const round: {
 
 /**
  * Whether a scene has outlines that are not boxes as written: something round, a poly, or a box a rot or quat turns that
- * something meets as turned (2026-12-17). round.ts meets a turned box as turned only where it stands still or is carried (no
+ * something meets as turned (2026-12-17). turnbox.ts meets a turned box as turned only where it stands still or is carried (no
  * vel, not rigid), and only what is solid, a trigger, or what a trigger looks for (by name or #tag) is met at all. A box
- * turned for show, that nothing meets, goes as its box: the step is then the same with or without round.ts, and a game
+ * turned for show, that nothing meets, goes as its box: the step is then the same with or without turnbox.ts, and a game
  * built without it (src/build.ts `turnedMet`, which reads the folder for the same) never needs it.
  */
 export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT)) || turnedMet(w, find(w, QUAT))/*/turned*/);
