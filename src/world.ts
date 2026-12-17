@@ -137,6 +137,14 @@ defineComponent('camera', '2D view: follows this entity, shows w x h units; igno
  *  same name (an old game's `car`) replaces it, and the engine's systems for that name then leave it to the script. */
 export const BUILTIN = new Map(registry);
 
+/*play*/
+/** Whether the ids come in rising order (a loop, not `every`: a search asks this many times a tick, and a callback is an object each time). */
+function rising(ids: number[]): boolean {
+  for (let i = 1; i < ids.length; i++) if (!(ids[i - 1] < ids[i])) return false;
+  return true;
+}
+/*/play*/
+
 export class World {
   tick = 0;
   hz = 60;
@@ -257,7 +265,7 @@ export class World {
     }
     // The tools (a search asks on every tick of every run it tries) skip the sort when the ids came
     // in order, as they mostly do. A built game sorts every time, and carries fewer bytes.
-    /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
+    /*play*/if (rising(out)) return out;/*/play*/
     return out.sort((a, b) => a - b);
   }
 
@@ -267,7 +275,7 @@ export class World {
       const t = ref.slice(1), out: number[] = [];
       const tags = this.comps.get('tag'), names = tags?.cols[tags.schema.at.get('name')!];
       if (tags && names) for (let r = 0; r < tags.n; r++) if (names[r] === t && tags.ids[r] >= 0) out.push(tags.ids[r]);
-      /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
+      /*play*/if (rising(out)) return out;/*/play*/
       return out.sort((a, b) => a - b);
     }
     const id = this.ids.get(ref);

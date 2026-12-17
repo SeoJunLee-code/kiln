@@ -139,10 +139,10 @@ const DRIFTS: Vals[] = [], SLID: number[] = [];
 let partK = 0, partHz = 1;
 /*crowd*/
 // With many movers, `part` goes without tickShare's two divisions: with v = q*hz + r (0 <= r < hz), the share
-// is q and that of r, which SHARE holds (0 or 1, filled each tick); q comes of a product with 1/hz, off by at most
-// one and put right. A fraction, or a second of more than 1024 ticks, goes the long way. Both ways end alike.
-let partInv = 1, shared = false;
-const SHARE = new Int8Array(1024);
+// is q and that of r, which SHARE holds (0 or 1); q comes of a product with 1/hz, off by at most one and put right.
+// A fraction, or a second of more than 1024 ticks, goes the long way. Both ways end alike. SHARES keeps the SHARE of
+// each tick of a second of `shareHz` ticks, filled the first time that tick comes: a search steps the same ticks again and again.
+let partInv = 1, shared = false, shareHz = 0, SHARE = new Int8Array(1024), SHARES: Int8Array[] = [];
 /*/crowd*/
 /** Which tick of a second of `hz` the ticks that follow are. */
 function setPart(k: number, hz: number): void {
@@ -151,7 +151,10 @@ function setPart(k: number, hz: number): void {
   /*crowd*/if (partInv !== 1 / hz) partInv = 1 / hz;
   shared = hz <= SHARE.length;
   /*play*/if (probe.scan) shared = false;/*/play*/
-  if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);/*/crowd*/
+  if (shared) {
+    if (shareHz !== hz) { shareHz = hz; SHARES = []; }
+    if (!(SHARE = SHARES[k])) { SHARE = SHARES[k] = new Int8Array(1024); for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz); }
+  }/*/crowd*/
 }
 /** The share of a per-second amount that the tick being stepped takes. */
 const part = (v: number): number => {
@@ -1044,10 +1047,10 @@ export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void; po
 /** Filled in by nav.ts when a game that uses `nav` loads it. */
 export const nav: { run?: (w: World, ids: number[]) => void } = {};
 
-// The triggers as an index. Of what they look for: the target each names (`of`) and each of those once
-// (`refs`), as of the world and the count of its changes they were read at.
+// The triggers as an index. Of what they look for: the target each names (`of`, in the order of the index) and
+// each of those once (`refs`), which follow from `of` alone.
 let trigIndex: SolidIndex | undefined;
-const SOUGHT = { of: [] as string[], refs: [] as string[], once: new Set<string>(), world: undefined as World | undefined, version: -1 };
+const SOUGHT = { of: [] as string[], refs: [] as string[], once: new Set<string>() };
 // The pairs found touching in a tick: for each trigger (by its place in the index) the first, then each one's next and its target.
 let FIRST = new Int32Array(16);
 const SEEK: Col[] = [NONE, NONE, NONE, NONE, NONE, NONE];
@@ -1107,7 +1110,8 @@ function meet(w: World): void {
   const index = (trigIndex = current(w, TRIGGER, trigIndex, true)), ids = index.ids, n = ids.length, S = SOUGHT;
   // The trigger's own fields, by the rows of the index's question (the same entities in the same order).
   const tt = TRIGGER.t[3], tr = TRIGGER.r[3], TG = rd(tt, T_TARGET), EV = rd(tt, T_EVENT), AC = rd(tt, T_ACTION);
-  let known = S.world === w && S.version === w.version && S.of.length === n;
+  // The same targets as last time, in whatever world (a search's copies of one have the same): `refs` stands.
+  let known = S.of.length === n;
   for (let i = 0; known && i < n; i++) known = S.of[i] === TG[tr[i]];
   if (!known) {
     S.once.clear();
@@ -1117,7 +1121,6 @@ function meet(w: World): void {
       if (!S.once.has(ref)) { S.once.add(ref); S.refs.push(ref); }
     }
     trim(S.of, n);
-    S.world = w; S.version = w.version;
   }
   /*play*/probe.n.triggers += n;/*/play*/
   // Where each thing waited for is: pos x y z and box w h d, read by `seek` at its rows.
@@ -1125,7 +1128,7 @@ function meet(w: World): void {
   SEEK[0] = rd(pt, X); SEEK[1] = rd(pt, Y); SEEK[2] = rd(pt, Z); SEEK[3] = rd(bt, W_); SEEK[4] = rd(bt, H_); SEEK[5] = rd(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
   if (FIRST.length < n) FIRST = new Int32Array(2 * n);
-  FIRST.fill(-1, 0, n);
+  for (let i = 0; i < n; i++) FIRST[i] = -1;
   let pairs = 0;
   for (let k = 0; k < S.refs.length; k++) {
     const ref = S.refs[k];

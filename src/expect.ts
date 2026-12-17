@@ -2,6 +2,8 @@ import { fmtFx, parseFx } from './fx.ts';
 import { KilnFail, meant } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
 import { meets } from './sim.ts';
+/*play*/import { changes } from './store.ts';
+import type { Table } from './store.ts';/*/play*/
 import { registry } from './world.ts';
 import type { World } from './world.ts';
 
@@ -92,22 +94,49 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
 /** Last tick the run must reach to decide every expectation. */
 export const lastTick = (es: Expect[]): number => es.reduce((m, e) => (Number.isFinite(e.by) ? Math.max(m, e.by) : m), 0);
 
+/*play*/
+// The tables `gap` reads, and whether anything has a rot or quat, kept while the world and who is in each of its tables
+// stay the same (src/store.ts `changes`, as sim.ts `find` keeps an answer): the tools ask it of every pair on every tick.
+const GT = { w: undefined as World | undefined, n: -1, v: -1, pos: undefined as Table | undefined, box: undefined as Table | undefined, poly: undefined as Table | undefined, turns: 0 };
+/*/play*/
+
 /** Free distance between two boxes summed over the axes; -1 when they overlap, null when either has no pos+box. */
 export function gap(w: World, a: number, b: number): number | null {
+  /*play*/
+  if (GT.w !== w || GT.n !== changes.n || GT.v !== w.version) {
+    const c = w.comps;
+    GT.w = w; GT.n = changes.n; GT.v = w.version; GT.pos = c.get('pos'); GT.box = c.get('box'); GT.poly = c.get('poly'); GT.turns = c.get('rot')?.size || c.get('quat')?.size || 0;
+  }
+  /*/play*/
   // By columns (src/store.ts): a search asks this of every world it makes, and makes no object for it.
-  const pt = w.comps.get('pos'), bt = w.comps.get('box');
+  const pt = /*play*/GT.pos ?? /*/play*/w.comps.get('pos'), bt = /*play*/GT.box ?? /*/play*/w.comps.get('box');
   const ar = pt ? pt.at(a) : -1, br = pt ? pt.at(b) : -1, as = bt ? bt.at(a) : -1, bs = bt ? bt.at(b) : -1;
   if (ar < 0 || br < 0 || as < 0 || bs < 0) return null;
-  const P = pt!.cols, B = bt!.cols, polys = w.comps.get('poly');
-  // One that stands turned (poly turned, or a box a rot or quat turns) can reach out of its box as written: ask its outline first.
-  if (((polys && polys.size && (polys.get(a)?.pts === 'turned' || polys.get(b)?.pts === 'turned')) || w.comps.get('rot')?.size || w.comps.get('quat')?.size) && meets(w, a, b)) return -1;
+  const P = pt!.cols, B = bt!.cols, polys = /*play*/GT.poly ?? /*/play*/w.comps.get('poly');
   const ax = P[0][ar] as number, ay = P[1][ar] as number, az = P[2][ar] as number, bx = P[0][br] as number, by = P[1][br] as number, bz = P[2][br] as number;
   const aw = B[0][as] as number, ah = B[1][as] as number, ad = B[2][as] as number, bw = B[0][bs] as number, bh = B[1][bs] as number, bd = B[2][bs] as number;
+  // One that stands turned (poly turned, or a box a rot or quat turns) can reach out of its box as written: ask its outline first.
+  // (The tools first see whether the two are too far apart for that: a search asks this of every pair on every tick.)
+  if (((polys && polys.size && (polys.get(a)?.pts === 'turned' || polys.get(b)?.pts === 'turned')) || /*play*/GT.turns || /*/play*/w.comps.get('rot')?.size || w.comps.get('quat')?.size)/*play*/ && (polys?.has(a) || polys?.has(b) || !far(ax, aw, bx, bw, ay, ah, by, bh, az, ad, bz, bd))/*/play*/ && meets(w, a, b)) return -1;
   // Boxes that overlap around circles that do not are as near as can be without touching.
   if (ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by && az < bz + bd && az + ad > bz) return meets(w, a, b) ? -1 : 1;
   // Summed over x, y and z.
   return Math.max(0, ax - bx - bw, bx - ax - aw) + Math.max(0, ay - by - bh, by - ay - ah) + Math.max(0, az - bz - bd, bz - az - ad);
 }
+
+/*play*/
+/**
+ * Whether two boxes (corner and size along x, y and z) lie too far apart to meet however a rot or quat turns either.
+ * A box, a capsule or `poly turned`, turned about its middle any way, stays within its middle and the sum of its sides
+ * (doubled, as here; the box that holds it, turnbox.ts `grow`, is a unit or two more): two whose middles lie further
+ * apart along some axis than both sums and 8 units do not meet. Not for a polygon by its corners, which may reach
+ * further. What is not a number answers false. Only ever "no" where `meets` says no, so `gap` answers the same.
+ */
+function far(ax: number, aw: number, bx: number, bw: number, ay: number, ah: number, by: number, bh: number, az: number, ad: number, bz: number, bd: number): boolean {
+  const r = 8 + Math.abs(aw) + Math.abs(ah) + Math.abs(ad) + Math.abs(bw) + Math.abs(bh) + Math.abs(bd);
+  return Math.abs(2 * ax + aw - 2 * bx - bw) > r || Math.abs(2 * ay + ah - 2 * by - bh) > r || Math.abs(2 * az + ad - 2 * bz - bd) > r;
+}
+/*/play*/
 
 const where = (w: World, ref: string): string => {
   const p = w.match(ref).map((id) => w.get(id, 'pos')).find(Boolean);
