@@ -230,22 +230,34 @@ export const turnsBox = (block: string): boolean => /^\s+(rot|quat)(\s|$)/m.test
  * entity a prefab makes is met by any trigger. A box turned only for show (orrery3d's planets) does not bring the part.
  */
 export function turnedMet(files: [file: string, text: string][]): boolean {
+  const r = turnedRead(files);
+  return r.any || r.blocks.some(r.met);
+}
+
+/**
+ * The reading `turnedMet` makes of a game: `any`, a script may turn anything something meets; `met`, whether one block
+ * of a scene (an entity or prefab, as `turnsBox` takes it) is a turned box met as turned. src/edition.ts asks `met` of
+ * each block that turns a box in 3D, so the edition and the build draw the line in the same place.
+ */
+export function turnedRead(files: [file: string, text: string][]): { any: boolean; blocks: string[]; met: (block: string) => boolean } {
   const scripts = files.filter(([f]) => f.endsWith('.ts')).map(([f, t]) => codeOf(f, t)).join('\n');
   const named = (n: string): boolean => new RegExp(`['"\`](${n})['"\`]`).test(scripts);
   const blocks = files.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => t.split(/^(?=\S)/m));
   const has = (b: string, c: string): boolean => new RegExp(`^\\s+(${c})(\\s|$)`, 'm').test(b);
   const anyMet = named('solid|trigger|tag');
-  if (named('rot|quat') && (anyMet || blocks.some((b) => has(b, 'solid|trigger')))) return true;
+  const any = named('rot|quat') && (anyMet || blocks.some((b) => has(b, 'solid|trigger')));
   const targets = new Set(blocks.flatMap((b) => [...b.matchAll(/^\s+trigger\s+(.*)$/gm)].map((m) => {
     const t = m[1].trim().split(/\s+/);
     return (t.find((x) => x.startsWith('target=')) ?? t.find((x) => !x.includes('=')) ?? '').replace(/^target=/, '');
   })));
-  return blocks.some((b) => {
-    if (!turnsBox(b) || (has(b, 'vel') && !named('vel')) || (has(b, 'rigid') && !named('rigid'))) return false;
+  return { any, blocks, met: (b) => {
+    if (!turnsBox(b)) return false;
+    if (any) return true;
+    if ((has(b, 'vel') && !named('vel')) || (has(b, 'rigid') && !named('rigid'))) return false;
     if (anyMet || has(b, 'solid|trigger')) return true;
     const head = /^(entity|prefab)\s+(\S+)/.exec(b), tag = /^\s+tag\s+(?:name=)?(\S+)/m.exec(b)?.[1];
     return (head?.[1] === 'prefab' ? targets.size > 0 : targets.has(head?.[2] ?? '')) || (tag !== undefined && targets.has(`#${tag}`));
-  });
+  } };
 }
 
 /**

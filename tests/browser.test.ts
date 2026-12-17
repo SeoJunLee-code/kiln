@@ -314,7 +314,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
 
     // What comes out, rendered to a buffer instead of a speaker: the peak of each stretch of time.
     const mix = (c: string, act = ''): Promise<number[]> => player.page.eval<number[]>(`(async () => {
-      const { makeSounds } = await import('/engine/web/audio.ts');
+      const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(1, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), ${c});
       await s.ready;
@@ -340,7 +340,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.match(player.page.errors().join('\n'), /sound nope\.wav: 404/);
     // Each sample its own volume, pitch, bus and place; a stereo buffer, the peak of each side.
     const two = (c: string, act: string, from = 'null'): Promise<number[]> => player.page.eval<number[]>(`(async () => {
-      const { makeSounds } = await import('/engine/web/audio.ts');
+      const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(2, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), ${c}, ${from});
       await s.ready;
@@ -364,7 +364,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.ok(Math.abs(bus[0] * 2 - l1) <= 2, `bus ui at 0.5 halves it: ${bus[0]}`);
     // A spread of pitch is drawn from the tick: the same tick plays at the same rate, another tick at another.
     const rates = await player.page.eval<number[]>(`(async () => {
-      const { makeSounds } = await import('/engine/web/audio.ts');
+      const { makeSounds } = await import('./engine/web/audio.ts');
       const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: 'coin:coin.wav^1.5~0.2', music: '', vol: 65536, mvol: 65536 });
       await s.ready;
       for (const t of [3, 3, 4]) s.play('coin', t);
@@ -379,7 +379,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.deepEqual([cut[3], cut[4]], [0, 0], 'over:- stops it');
     // fade=1: the music comes in over a second, and goes over a second from the event at 1.5 s.
     const faded = await player.page.eval<number[]>(`(async () => {
-      const { makeSounds } = await import('/engine/web/audio.ts');
+      const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(1, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, tracks: 'over:-', fade: 65536 });
       await s.ready;
@@ -392,7 +392,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     const swapped = await music(", tracks: 'boss:coin.wav'", "s.play('boss');");
     assert.ok(swapped[0] > 20 && swapped[4] > 20 && swapped[3] > 20, `boss swaps the track to coin.wav, which loops: ${swapped}`);
     const where = await player.page.eval<number[]>(`(async () => {
-      const { makeSounds } = await import('/engine/web/audio.ts');
+      const { makeSounds } = await import('./engine/web/audio.ts');
       const go = async (from) => { const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, fade: 32768 }, from); await s.ready; return s.music().at; };
       return [await go({ file: 'tune.wav', at: 1.25 }), await go({ file: 'other.wav', at: 1.25 }), await go(null)];
     })()`);
