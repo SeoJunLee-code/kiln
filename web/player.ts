@@ -159,6 +159,8 @@ try {
   // Nor does one without `car` or `race` carry driving.
   if (cfg.car !== false) await import('../src/car.ts');
   if (cfg.round !== false) await import('../src/round.ts');
+  // Boxes a rot or quat turns that something meets as turned, in a game with nothing round and no polygon (round.ts brings it).
+  /*turned*/else if (cfg.turnbox) await import('../src/turnbox.ts');/*/turned*/
   // Grids, wrapped text, focus, sliders, fields and the looks of controls (src/ui.ts): only a build with the part `ui` keeps these lines.
   /*ui*/const ui = await import('../src/ui.ts');
   let L = new Map<number, number[]>();/*/ui*/
