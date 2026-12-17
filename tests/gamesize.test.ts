@@ -18,7 +18,7 @@ const PARTS: Record<string, string> = {
   fence3d: '3d post', gallery3d: '3d env gltf turnbox turned', glow3d: '3d gltf post', lamps3d: '3d gltf', lanterns3d: '3d cluster',
   mill3d: '3d round turnbox turned', nook3d: '3d post', orchard3d: '3d cull', orrery3d: '3d turnbox turned', quarry3d: '3d gltf rapier round turnbox turned',
   reach3d: '3d gltf pose turned', rig3d: '3d gltf pose', roll3d: '3d rapier rules turnbox turned', tumble3d: '3d gltf rapier turned',
-  'proof/standard': '3d gltf nav rapier rules turnbox turned',
+  'proof/standard': '3d gltf hover nav rapier rules turnbox turned',
 };
 
 test('gamesize: each Standard game carries only its own parts, and one without a physics backend stays small', { skip: rapier ? false : 'the optional backend is not installed' }, () => {

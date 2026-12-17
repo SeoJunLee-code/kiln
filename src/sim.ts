@@ -1033,6 +1033,8 @@ const missing = (what: string): Error => new Error(`${what} is used but its part
 /** Filled in by car.ts when a game that uses `car` or `race` loads it: before gravity, and after the move. */
 export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
 
+/*ui*//** Filled in by ui.ts, in a game with a button, a grid, a focus, a slider or a field: what input sets and the focus. */
+export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined } = {};/*/ui*/
 /** Filled in by kin.ts when a game that uses `parent` loads it; `pose` by pose.ts, for `clip fade=`. */
 export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void; pose?: (w: World) => void } = {};
 
@@ -1633,6 +1635,7 @@ export function step(w: World, script?: InputScript): void {
   if (w.met.length) w.met = [];
   trim(DOOMED, 0);
   trim(RESETS, 0);
+  /*ui*/if (fresh) ui.step?.(w, fresh);/*/ui*/
   if (fresh) for (let n = 0, ids = find(w, BUTTON); n < ids.length; n++) {
     const id = ids[n];
     const b: Vals = w.get(id, 'button')!, name = w.names[id]!;
@@ -1702,7 +1705,7 @@ export const labels: { fill?: (w: World, text: string) => string } = {};
  */
 export function labelText(w: World, id: number): string {
   const l: Vals = w.get(id, 'label')!, tm: Vals | undefined = w.get(id, 'timer');
-  const shown = w.get(id, 'tally')?.n ?? (tm ? Math.ceil((tm.left < 0 ? Math.round((tm.seconds * w.hz) / ONE) : tm.left) / w.hz) : '%');
+  const shown = w.get(id, 'tally')?.n ?? /*ui*/ui.shown?.(w, id) ?? /*/ui*/(tm ? Math.ceil((tm.left < 0 ? Math.round((tm.seconds * w.hz) / ONE) : tm.left) / w.hz) : '%');
   const text = l.text as string, fill = labels.fill && text.includes('{') ? labels.fill(w, text) : text;
   return fill.replace(/_/g, ' ').replace('%', `${shown}`);
 }
