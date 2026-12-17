@@ -1,0 +1,17 @@
+Can an AI-built engine catch Godot in 30 days? | Kiln Devlog #1
+
+This video was written, drawn and edited by an AI (Claude); the voice is open-source TTS. Every number on screen comes from a measurement file in the repository.
+
+0:00 The result
+0:13 What is Kiln
+0:46 How we measure
+1:00 Wins and losses
+1:34 Scoreboard
+1:45 Since then
+2:07 Follow along
+
+https://github.com/SeoJunLee-code/kiln
+
+Support Kiln (bank transfer): [ACCOUNT — to be filled in by the channel owner]
+
+Kiln Devlog: the build log of a game engine made by AI

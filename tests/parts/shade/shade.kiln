@@ -1,0 +1,62 @@
+# The test game of the part `shade` (src/build.ts): lamps that cast shadows, `light shadow=1`.
+# A lantern that shines all round stands between crates (its own box does not hide it: its maps
+# start beyond it), and a spot tipped towards the back wall throws a pillar's shadow onto it. A
+# lamp that does not ask casts none. It names cone=, so it brings `spot` as well. WebGPU draws it;
+# the WebGL2 fallback has the sun alone.
+world hz=60
+
+entity cam
+  pos 0 -1 1
+  eye 0 -7 9
+
+entity ground
+  pos -8 0 -6
+  box 16 0.5 12
+  solid
+  sprite color=silver
+
+entity wall
+  pos -8 -6 -6.5
+  box 16 6 0.5
+  solid
+  sprite color=silver
+
+entity lantern
+  pos -3.65 -1.85 0.35
+  box 0.3 0.3 0.3
+  light orange range=7 power=2.5 shadow=1
+  sprite color=orange
+
+entity crate_a
+  pos -5.6 -1.2 -0.6
+  box 1.2 1.2 1.2
+  solid
+  sprite color=tan
+entity crate_b
+  pos -2.4 -2 1.2
+  box 0.8 2 0.8
+  solid
+  sprite color=tan
+entity crate_c
+  pos -3.9 -0.8 -2.4
+  box 1 0.8 1
+  solid
+  sprite color=tan
+
+entity pillar
+  pos 3.6 -3 -3
+  box 0.6 3 0.6
+  solid
+  sprite color=tan
+
+entity spot
+  pos 4 -5 1.5
+  quat -0.3 0 0 0.954
+  light white range=10 power=3 cone=50 soft=0.3 shadow=1
+
+entity plain
+  pos 1 -1.5 3
+  light deepskyblue range=3 power=1.5
+
+entity night
+  sky #0a0c10 light=0.15

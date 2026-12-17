@@ -137,9 +137,33 @@ export function seen(pl: number[], b: Box3): boolean {
  */
 export interface Stats { drawn: number; shadow: number; culled: number; bytes: number; cpu: number; gpu: number; time?: boolean; all?: boolean; frames?: number; step?: number; fake?: number }
 
-/** A point light, in the simulation's axes; the color already carries its power. */
-export interface Lamp { p: number[]; color: number[]; range: number }
+/**
+ * A point light, in the simulation's axes; the color already carries its power. `a`: a spot's cone
+ * (`light cone=`, the part `spot`; aimOf). `cast`: it throws shadows (`light shadow=1`, the part
+ * `shade`), past `r` from its middle (its own box's half diagonal); `k`: where web/shade.ts put
+ * them this frame (0 none, n + 1 six faces from layer n, -(n + 1) one).
+ */
+export interface Lamp { p: number[]; color: number[]; range: number; a?: number[]; cast?: number; r?: number; k?: number }
 export const MAX_LAMPS = 32;
+/*spot*/
+/**
+ * A spot's cone as the shader reads it (web/gpu.ts `reach`): its way, down (+y) as the turn `q`
+ * (x, y, z, w) turns it, in the GPU's axes (y up), times k, then the cosine of half of `cone`
+ * (degrees across) times k, where k = 1 / (cos of the inner half - cos of the half), the inner
+ * cone being (1 - soft) of it. So dot(way from the lamp, a.xyz) - a.w is 0 on the cone's edge
+ * and 1 where the soft edge ends. Not a spot (cone 0): 0, 0, 0, -1, which lights all round.
+ */
+export function aimOf(q: number[], cone: number, soft: number): number[] {
+  const l = Math.hypot(...q) || 1, [x, y, z, w] = q.map((c) => c / l);
+  return aimAt([2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], cone, soft);
+}
+/** The same for a spot shining along `d`, a unit way in the simulation's axes (y down): a model's own spot (the part `gltfx`). */
+export function aimAt(d: number[], cone: number, soft: number): number[] {
+  if (!(cone > 0)) return [0, 0, 0, -1];
+  const h = (Math.min(cone, 179) * Math.PI) / 360, c = Math.cos(h), k = 1 / Math.max(Math.cos(h * (1 - Math.min(Math.max(soft, 0), 1))) - c, 1e-4);
+  return [d[0] * k, -d[1] * k, d[2] * k, c * k];
+}
+/*/spot*/
 
 /**
  * The 4x4 that takes the unit cube to a box: scaled to its size, turned about its centre,
@@ -185,6 +209,8 @@ export interface Renderer3 {
   cascades?(part: typeof import('./cascade.ts')): void;
   /** Clustered lighting (`sky lamps`, the part web/cluster.ts): from then on the lamps are put in cells of the view and a pixel adds those of its cell; a frame whose sky[9] is above 0 lights with that many (at most 1024), nearest what the camera looks at, otherwise with as many as before. Only WebGPU has it. */
   clusters?(part: typeof import('./cluster.ts')): void;
+  /** Lamps' shadows (`light shadow=1`, the part web/shade.ts): from then on the lamps that ask cast shadows, at most CASTERS, nearest what the camera looks at. Only WebGPU has them. */
+  shade?(part: typeof import('./shade.ts')): void;
   /** GPU culling (`sky cull`, the part web/cull.ts): from then on every box's instance is sent when the boxes change, and a compute pass picks those the camera and the sun's maps take each frame, drawn by indirect draws. Not while temporal upscaling is on. Only WebGPU has it. */
   cull?(part: typeof import('./cull.ts')): void;
   /** True while a picture that stands would still change if drawn again (temporal upscaling settling after the camera stops). */
