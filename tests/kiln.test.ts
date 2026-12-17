@@ -22,6 +22,19 @@ test('fx: arithmetic matches exact results', () => {
   assert.throws(() => div(ONE, 0));
 });
 
+test('fx: fmtFx writes what the shortest toFixed that reads back gives (the tools work it out another way)', () => {
+  const loop = (a: number): string => {
+    for (let d = 0; d <= 5; d++) { const s = String(+(a / ONE).toFixed(d)); if (fx(Number(s)) === a) return s; }
+    return String(a / ONE);
+  };
+  let seed = 12345, bad = '';
+  const vals = [0, -0, 1, -1, 32768, -32768, ONE / 2, -ONE / 2, 2 ** 31 - 1, -(2 ** 31), 2 ** 31, 0.5, -1.25, NaN];
+  for (let a = -100000; a <= 100000; a++) vals.push(a);
+  for (let i = 0; i < 100000; i++) { seed = (Math.imul(seed, 1103515245) + 12345) | 0; vals.push(seed, seed >> 8, seed >> 16); }
+  for (const a of vals) if (fmtFx(a) !== loop(a)) { bad = `${a}: ${fmtFx(a)} against ${loop(a)}`; break; }
+  assert.equal(bad, '');
+});
+
 test('fx: text round-trips for every representable step', () => {
   for (const v of [0, 1, -1, 65535, 65537, fx(4.6), fx(-0.1), fx(123.456), 2 ** 31 - 1, -(2 ** 31)]) {
     assert.equal(parseFx(fmtFx(v)), v, `value ${v} via '${fmtFx(v)}'`);

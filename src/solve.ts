@@ -37,6 +37,127 @@ export function cloneWorld(w: World): World {
 // undefined when it is not held (no physics, or dropped from the cache).
 interface Node { w: World; ex: Expect[]; parent: Node | null; keys: string[]; done: number; depth: number; f: number; seq: number; phys?: SavedLink | null }
 
+/** The decimal digits of each number below 10,000, as bytes packed into an int, the first in the lowest byte. */
+const DIGITS = new Int32Array(10000);
+for (let v = 0; v < 10000; v++) { const t = String(v); let d = 0; for (let i = t.length - 1; i >= 0; i--) d = (d << 8) | t.charCodeAt(i); DIGITS[v] = d; }
+
+/**
+ * The states a search has seen, each by its key: the text a state is told apart by (see `key` in
+ * `search`). The text is not made as a string: it is written as bytes into one buffer (a character
+ * below 255 as one byte, any other as 255 and its two bytes, so two texts are equal exactly when
+ * their bytes are), and a key that is new is kept in one arena, found again by a hash of its bytes.
+ * The hash only says where to look: two keys are one state when all their bytes are the same.
+ */
+class Seen {
+  /** The key being written: `n` bytes, then zeros to the end of its last 4-byte word. */
+  b = new Uint8Array(4096);
+  n = 0;
+  /** How many keys are kept. */
+  size = 0;
+  private words = new Int32Array(this.b.buffer);
+  private arena = new Int32Array(1 << 16);
+  private top = 0;
+  private at = new Int32Array(1024);
+  private len = new Int32Array(1024);
+  private hash = new Int32Array(1024);
+  private slots = new Int32Array(2048).fill(-1);
+
+  /** Room for `k` more bytes. */
+  room(k: number): void {
+    if (this.n + k + 4 <= this.b.length) return;
+    let cap = this.b.length * 2;
+    while (this.n + k + 4 > cap) cap *= 2;
+    const b = new Uint8Array(cap);
+    b.set(this.b.subarray(0, this.n));
+    this.b = b;
+    this.words = new Int32Array(b.buffer);
+  }
+
+  ch(c: number): void {
+    this.room(3);
+    if (c < 255) this.b[this.n++] = c;
+    else { this.b[this.n++] = 255; this.b[this.n++] = c >> 8; this.b[this.n++] = c & 255; }
+  }
+
+  str(s: string): void {
+    this.room(3 * s.length);
+    const b = this.b;
+    let n = this.n;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 255) b[n++] = c;
+      else { b[n++] = 255; b[n++] = c >> 8; b[n++] = c & 255; }
+    }
+    this.n = n;
+  }
+
+  /** A whole number as `String` writes it (-0 as 0). */
+  int(v: number): void {
+    this.room(12);
+    const b = this.b;
+    let n = this.n;
+    if (v < 0) { b[n++] = 45; v = -v; }
+    if (v < 10000) {
+      const d = DIGITS[v];
+      // The digits of a number below 10,000, packed four to an int from the first: as many as it has.
+      b[n++] = d & 255;
+      if (v >= 10) { b[n++] = (d >> 8) & 255; if (v >= 100) { b[n++] = (d >> 16) & 255; if (v >= 1000) b[n++] = d >>> 24; } }
+    } else {
+      let e = n + 5;
+      for (let p = 100000; p <= v; p *= 10) e++;
+      n = e;
+      do { const q = Math.floor(v / 10); b[--e] = 48 + v - q * 10; v = q; } while (v > 0);
+    }
+    this.n = n;
+  }
+
+  /** Any value as `',' + v` writes it after the comma. */
+  val(v: unknown): void {
+    if (typeof v === 'number' && (v | 0) === v) this.int(v);
+    else this.str(typeof v === 'string' ? v : '' + v);
+  }
+
+  /** Keeps the key just written, if it is new; whether it was. The next key is written from the start. */
+  add(): boolean {
+    const n = this.n, w = (n + 3) >> 2, words = this.words, b = this.b;
+    this.n = 0;
+    for (let i = n; i < w * 4; i++) b[i] = 0;
+    let h = n | 0;
+    for (let i = 0; i < w; i++) { h = Math.imul(h ^ words[i], 0x5bd1e995); h ^= h >>> 13; }
+    const slots = this.slots, mask = slots.length - 1, arena = this.arena;
+    let s = h & mask;
+    for (let e = slots[s]; e >= 0; e = slots[(s = (s + 1) & mask)]) {
+      if (this.hash[e] !== h || this.len[e] !== n) continue;
+      const a = this.at[e];
+      let i = 0;
+      while (i < w && arena[a + i] === words[i]) i++;
+      if (i === w) return false;
+    }
+    const e = this.size++;
+    if (e === this.at.length) {
+      const grow = (x: Int32Array): Int32Array => { const y = new Int32Array(x.length * 2); y.set(x); return y; };
+      this.at = grow(this.at); this.len = grow(this.len); this.hash = grow(this.hash);
+    }
+    if (this.top + w > this.arena.length) {
+      let cap = this.arena.length * 2;
+      while (this.top + w > cap) cap *= 2;
+      const y = new Int32Array(cap);
+      y.set(this.arena.subarray(0, this.top));
+      this.arena = y;
+    }
+    this.arena.set(words.subarray(0, w), this.top);
+    this.at[e] = this.top; this.len[e] = n; this.hash[e] = h;
+    this.top += w;
+    slots[s] = e;
+    if (this.size * 2 > slots.length) {
+      const more = new Int32Array(slots.length * 2).fill(-1), m = more.length - 1;
+      for (let i = 0; i < this.size; i++) { let j = this.hash[i] & m; while (more[j] >= 0) j = (j + 1) & m; more[j] = i; }
+      this.slots = more;
+    }
+    return true;
+  }
+}
+
 /** How many bytes of physics snapshots a search keeps before it drops the oldest. */
 const PHYSICS_CACHE = 256 * 1024 * 1024;
 
@@ -332,15 +453,17 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     if (!b || b.length !== fields.length) fxCols.set(comp, (b = fields.map((f) => fx.has(f))));
     return b;
   };
-  const key = (n: Node): string => {
-    let s = '';
-    for (let i = 0; i < n.ex.length; i++) if (told[i]) s += n.ex[i].ok === undefined ? '?' : +n.ex[i].ok!;
+  // The key of a state, written into `seen` (see Seen): the same text a string made of these parts in this order would be.
+  const seen = new Seen();
+  const key = (n: Node): void => {
+    const K = seen;
+    for (let i = 0; i < n.ex.length; i++) if (told[i]) { const ok = n.ex[i].ok; if (ok === undefined) K.ch(63); else K.val(+ok!); }
     // When it matters (see `timely` below): the same place at another tick is another state.
-    if (timely) for (let i = 0; i < n.ex.length; i++) if (early[i] && n.ex[i].ok === undefined) { s += `@${n.w.tick}`; break; }
-    if (n.w.gx !== world.gx || n.w.gy !== world.gy || n.w.gz !== world.gz) s += `g${n.w.gx},${n.w.gy},${n.w.gz}`;
-    for (const id of walls0) if (n.w.names[id] == null) s += `-${id}`;
+    if (timely) for (let i = 0; i < n.ex.length; i++) if (early[i] && n.ex[i].ok === undefined) { K.ch(64); K.val(n.w.tick); break; }
+    if (n.w.gx !== world.gx || n.w.gy !== world.gy || n.w.gz !== world.gz) { K.ch(103); K.val(n.w.gx); K.ch(44); K.val(n.w.gy); K.ch(44); K.val(n.w.gz); }
+    for (const id of walls0) if (n.w.names[id] == null) { K.ch(45); K.val(id); }
     // Held or not is the same world, but only one of the two can press a button's key next.
-    for (const k of keyed) if (n.w.pressed.has(k as string)) s += `^${k}`;
+    for (const k of keyed) if (n.w.pressed.has(k as string)) { K.ch(94); K.str(`${k}`); }
     // The component maps and their fixed-point fields once per state, not once per entity.
     const w = n.w, names = w.names, tiles = w.comps.get('tiles');
     let c = 0;
@@ -349,16 +472,23 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
       const name = names[id];
       // Maps never change.
       if (name == null || tiles?.has(id) || (still.has(id) && asWritten(w, id))) continue;
-      s += '|' + name;
+      K.ch(124); K.val(name);
       for (let j = 0; j < c; j++) {
         const t = keyMaps[j], r = t.at(id);
         if (r < 0) continue;
         const fx = keyFx[j], cols = t.cols;
         // Each field's column at the entity's row; fixed-point ones to 1/64 of a unit.
-        for (let k = 0; k < cols.length; k++) { const col = cols[k]; if (col === undefined) continue; const v = col[r]; s += ',' + (fx !== undefined && fx[k] ? (v as number) >> 10 : v); }
+        for (let k = 0; k < cols.length; k++) {
+          const col = cols[k];
+          if (col === undefined) continue;
+          K.ch(44);
+          // (By the kind of column: one place that reads all three kinds is slow.)
+          if (col instanceof Int32Array) K.int(fx !== undefined && fx[k] ? col[r] >> 10 : col[r]);
+          else if (col instanceof Float64Array) { const v = col[r]; if (fx !== undefined && fx[k]) K.int(v >> 10); else K.val(v); }
+          else { const v = col[r]; if (fx !== undefined && fx[k]) K.int((v as number) >> 10); else K.val(v); }
+        }
       }
     }
-    return s;
   };
 
   // Distance still to cover for the nearest open goal, in fixed-point units.
@@ -1090,7 +1220,8 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   evalTick(world, expects);
   let seq = 0;
   const root: Node = { w: world, ex: expects, parent: null, keys: [], done: count(expects), depth: 0, f: 0, seq: seq++, phys: physics ? null : undefined };
-  const seen = new Set([key(root)]);
+  key(root);
+  seen.add();
   push(root);
   // The first run that met every goal and then failed a line that reads a later tick, and that line.
   const near: { n: Node; why: Expect }[] = [];
@@ -1121,14 +1252,13 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
       const c: Node = { w: cloneWorld(n.w), ex: n.ex.map((e) => ({ ...e })), parent: n, keys, done: 0, depth: n.depth + 1, f: 0, seq: seq++ };
       if (physics) restoreLink(c.w, physicsAt(n));
       const alive = advance(c.w, c.ex, keys);
-      const k = alive ? key(c) : '';
-      const fresh = alive && !seen.has(k);
+      if (alive) key(c);
+      const fresh = alive && seen.add();
       if (physics) {
         if (fresh) keep(c, saveLink(c.w));
         freeLink(c.w);
       }
       if (!fresh) continue;
-      seen.add(k);
       c.done = count(c.ex);
       if (c.done === goals) {
         if (settled(c)) { goal = c; break; }
