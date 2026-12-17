@@ -22,6 +22,8 @@ export interface Inspected {
   /** the 3D view, and the things under a point of it, nearest first (web/view3.ts `pick`) */
   canvas3?: HTMLCanvasElement;
   pick?: (x: number, y: number) => number[];
+  /** the point (x, z) of the level y = AT of the world under a point of the 3D view (web/view3.ts `ground`) */
+  ground?: (x: number, y: number, at: number) => number[] | undefined;
   /** the scene file's name and its text as the page read it (what a save is written over) */
   scene: string;
   text: string;
@@ -87,7 +89,7 @@ export function inspect(of: Inspected): () => void {
       button('copy-entity', 'Copy', 'Make a copy of this entity beside it', () => made(chosen)),
       button('delete-entity', 'Delete', 'Take this entity out', () => { if (of.world().ids.has(chosen)) record([`${chosen} -entity`]); }),
       make('label', { htmlFor: 'paint', style: 'align-self:center' }, 'paint'), brush),
-    make('pre', { className: 'open' }, 'drag an entity in the 2D view to move it'),
+    make('pre', { className: 'open' }, 'drag an entity to move it (in 3D along the floor)'),
     list, make('div', { className: 'row' }, save), note);
   document.querySelector('aside h2:nth-of-type(2)')!.before(section);
 
@@ -211,74 +213,90 @@ export function inspect(of: Inspected): () => void {
     const [x, y, wd, h] = of.rect(id);
     return e.offsetX >= x && e.offsetX < x + wd && e.offsetY >= y && e.offsetY < y + h;
   };
-  // What a press in the 2D view is doing until it is let go: moving an entity (the point of it
-  // held, where it was, the tick) or painting cells (the lines so far). Until then the world shows
-  // it unrecorded; let go, it is made at that tick as one change.
-  let held: { name: string; grab: number[]; x: number; y: number; at: string[]; tick: number; moved: boolean; hits: number[] } | undefined;
+  // A view the hand works in: its canvas, the plane of its tile maps and the two axes a drag moves
+  // along, the point of the world under a point of it (in 3D on the level y = AT: an entity moves
+  // along the level of its top, a map is painted on its own), and the things under that point.
+  interface Hand { cv: HTMLCanvasElement; plane: string; ax: string[]; at: (e: PointerEvent, h: number) => number[] | undefined; hits: (e: PointerEvent) => number[] }
+  // What a press is doing until it is let go: moving an entity (the point of it held, the level,
+  // where it was, the tick) or painting cells (the lines so far). Until then the world shows it
+  // unrecorded; let go, it is made at that tick as one change.
+  let held: { name: string; grab: number[]; h: number; x: number; y: number; at: string[]; tick: number; moved: boolean; hits: number[] } | undefined;
   let stroke: { cells: string[]; tick: number } | undefined;
-  const cellAt = (e: PointerEvent): string | undefined => {
-    const w = of.world(), m = of.spot?.(e.offsetX, e.offsetY);
-    if (!m) return;
+  const cellAt = (v: Hand, e: PointerEvent): string | undefined => {
+    const w = of.world();
     for (const id of w.query('tiles', 'pos').reverse()) {
-      const t = w.get(id, 'tiles')!, p = w.get(id, 'pos')!, size = (t.size as number) / ONE;
-      if (t.plane !== 'xy') continue;
-      const col = Math.floor((m[0] - (p.x as number) / ONE) / size), row = Math.floor((m[1] - (p.y as number) / ONE) / size);
+      const t = w.get(id, 'tiles')!, p = w.get(id, 'pos')!, size = (t.size as number) / ONE, m = v.at(e, (p.y as number) / ONE);
+      if (t.plane !== v.plane || !m) continue;
+      const col = Math.floor((m[0] - (p.x as number) / ONE) / size), row = Math.floor((m[1] - (p[v.ax[1]] as number) / ONE) / size);
       const rows = (t.rows as string).split('\n');
       if (row >= 0 && col >= 0 && col < (rows[row]?.length ?? 0)) return rows[row][col] === brush.value ? '' : `${w.names[id]} tile ${col},${row}=${brush.value}`;
     }
   };
-  const dab = (e: PointerEvent): void => {
-    const cell = cellAt(e), w = of.world();
+  const dab = (v: Hand, e: PointerEvent): void => {
+    const cell = cellAt(v, e), w = of.world();
     if (!cell || !stroke || stroke.cells.includes(cell)) return;
     const p = parseSets(`${w.tick} ${cell}`, 'change');
     if (!p.diags.length && !applySets(w, p.sets, 'change').length) stroke.cells.push(cell);
   };
-  const grabbed = (e: PointerEvent): void => {
-    try { of.canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the page made up */ }
-  };
-  of.canvas.addEventListener('pointerdown', (e) => {
-    const w = of.world();
-    if (e.button) return;
-    if (brush.value.trim() && of.spot) {
-      stroke = { cells: [], tick: w.tick };
-      grabbed(e);
-      return dab(e);
-    }
-    const hits = w.query('box').filter((id) => (w.has(id, 'pos') || w.has(id, 'pin')) && under(e, id)).reverse();
-    // A press on the one chosen may be the start of a drag: only a click (let go where it was) goes to the one under it.
-    const on = hits.some((id) => w.names[id] === chosen);
-    if (!on) take(hits);
-    const id = w.ids.get(chosen), p = id === undefined ? undefined : w.get(id, 'pos');
-    if (!of.spot || id === undefined || !p || w.has(id, 'pin') || !w.has(id, 'box') || !under(e, id)) return;
-    const m = of.spot(e.offsetX, e.offsetY);
-    held = { name: chosen, grab: [m[0] - (p.x as number) / ONE, m[1] - (p.y as number) / ONE], x: e.offsetX, y: e.offsetY, at: [], tick: w.tick, moved: false, hits: on ? hits : [] };
-    grabbed(e);
-  });
-  of.canvas.addEventListener('pointermove', (e) => {
-    if (stroke) return dab(e);
-    if (!held || !of.spot) return;
-    if (!held.moved && Math.hypot(e.offsetX - held.x, e.offsetY - held.y) < 4) return;
-    held.moved = true;
-    const w = of.world(), id = w.ids.get(held.name), p = id === undefined ? undefined : w.get(id, 'pos');
-    if (!p) return;
-    const m = of.spot(e.offsetX, e.offsetY);
-    held.at = [snap(m[0] - held.grab[0]), snap(m[1] - held.grab[1])];
-    p.x = Math.round(+held.at[0] * ONE);
-    p.y = Math.round(+held.at[1] * ONE);
-    w.version++;
-  });
   const letGo = (): void => {
     const was = held ?? stroke, tick = of.world().tick, touched = held?.moved || !!stroke?.cells.length;
-    const lines = stroke ? stroke.cells : held?.at.length ? [`${held.name} pos x=${held.at[0]} y=${held.at[1]}`] : [];
+    const lines = stroke ? stroke.cells : held?.at.length ? [`${held.name} pos ${held.at.join(' ')}`] : [];
     if (held && !held.moved) take(held.hits);
     held = stroke = undefined;
     // What the world showed meanwhile was not recorded: when a tick went by, or the change could
     // not be made, the run is made again from what is.
     if (was && touched && ((lines.length && !record(lines)) || was.tick !== tick)) again();
   };
-  of.canvas.addEventListener('pointerup', letGo);
-  of.canvas.addEventListener('pointercancel', letGo);
-  of.canvas3?.addEventListener('pointerdown', (e) => take(of.pick?.(e.offsetX, e.offsetY) ?? []));
+  const hand = (v: Hand): void => {
+    v.cv.addEventListener('pointerdown', (e) => {
+      const w = of.world();
+      if (e.button) return;
+      const grabbed = (): void => {
+        try { v.cv.setPointerCapture(e.pointerId); } catch { /* a pointer the page made up */ }
+      };
+      if (brush.value.trim()) {
+        stroke = { cells: [], tick: w.tick };
+        grabbed();
+        return dab(v, e);
+      }
+      const hits = v.hits(e);
+      // A press on the one chosen may be the start of a drag: only a click (let go where it was) goes to the one under it.
+      const on = hits.some((id) => w.names[id] === chosen);
+      if (!on) take(hits);
+      const id = w.ids.get(chosen), p = id === undefined ? undefined : w.get(id, 'pos');
+      if (id === undefined || !p || w.has(id, 'pin') || !w.has(id, 'box') || !hits.includes(id)) return;
+      const h = (p.y as number) / ONE, m = v.at(e, h);
+      if (!m) return;
+      held = { name: chosen, grab: v.ax.map((k, i) => m[i] - (p[k] as number) / ONE), h, x: e.offsetX, y: e.offsetY, at: [], tick: w.tick, moved: false, hits: on ? hits : [] };
+      grabbed();
+    });
+    v.cv.addEventListener('pointermove', (e) => {
+      if (stroke) return dab(v, e);
+      if (!held) return;
+      if (!held.moved && Math.hypot(e.offsetX - held.x, e.offsetY - held.y) < 4) return;
+      const w = of.world(), id = w.ids.get(held.name), p = id === undefined ? undefined : w.get(id, 'pos'), m = v.at(e, held.h);
+      if (!p || !m) return;
+      held.moved = true;
+      held.at = v.ax.map((k, i) => {
+        const to = snap(m[i] - held!.grab[i]);
+        p[k] = Math.round(+to * ONE);
+        return `${k}=${to}`;
+      });
+      w.version++;
+    });
+    v.cv.addEventListener('pointerup', letGo);
+    v.cv.addEventListener('pointercancel', letGo);
+  };
+  if (of.spot) {
+    const spot = of.spot;
+    hand({
+      cv: of.canvas, plane: 'xy', ax: ['x', 'y'], at: (e) => spot(e.offsetX, e.offsetY),
+      hits: (e) => { const w = of.world(); return w.query('box').filter((id) => (w.has(id, 'pos') || w.has(id, 'pin')) && under(e, id)).reverse(); },
+    });
+  } else of.canvas.addEventListener('pointerdown', (e) => { const w = of.world(); take(w.query('box').filter((id) => (w.has(id, 'pos') || w.has(id, 'pin')) && under(e, id)).reverse()); });
+  const ground = of.ground, cv3 = of.canvas3;
+  if (cv3 && ground) hand({ cv: cv3, plane: 'xz', ax: ['x', 'z'], at: (e, h) => ground(e.offsetX, e.offsetY, h), hits: (e) => of.pick?.(e.offsetX, e.offsetY) ?? [] });
+  else cv3?.addEventListener('pointerdown', (e) => take(of.pick?.(e.offsetX, e.offsetY) ?? []));
 
   const draw = (): void => {
     const w = of.world();
