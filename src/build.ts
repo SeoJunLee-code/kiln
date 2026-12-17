@@ -94,12 +94,14 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The definitions of components in world.ts that
+// only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and two marks that are not parts: `look`
+// (eye light sky clip face; with `3d`) and `body` (rigid joint impulse force drive; with a physics backend). A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|look|rules)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|look|rules)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -301,6 +303,11 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
+  // The marks that are not parts, so a game's parts read the same: the definitions of 3D components (`look`) and of
+  // rigid bodies (`body`), carried by a game that names one of them.
+  const marks = new Set(parts);
+  if (parts.has('3d') || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](eye|light|sky|clip|face)['"`]/ : /^\s+(eye|light|sky|clip|face)(\s|$)/m).test(codeOf(f, t)))) marks.add('look');
+  if (parts.has('rigid') || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](rigid|joint|impulse|force|drive)['"`]/ : /^\s+(rigid|joint|impulse|force|drive)(\s|$)/m).test(codeOf(f, t)))) marks.add('body');
 
   // Engine: what the player imports, found by following imports after types are stripped;
   // of the parts it fetches later, only the ones this game uses. Engine files go out
@@ -308,7 +315,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const todo = ['web/player.ts'], seen = new Set(todo);
   while (todo.length) {
     const rel = todo.pop()!;
-    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')), parts);
+    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')), marks);
     for (const m of [...js.matchAll(IMPORT), ...js.matchAll(LAZY)]) {
       const dep = posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
       if (seen.has(dep) || (dep in PARTS && !parts.has(PARTS[dep]))) continue;
