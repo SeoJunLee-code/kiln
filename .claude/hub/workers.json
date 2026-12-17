@@ -5,7 +5,7 @@
       "title": "Verify #153 B3 kernel (worker)",
       "kind": "verify",
       "lane": "verify",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQJAXhsWLmSZsbCbWy"
     },
     {
@@ -91,7 +91,7 @@
     {
       "title": "Lane 4-2: Lite gate (particles #176, audio, remaining rows, Godot demos)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPUCzpqMbd8VGr7Xkm"
     },
     {
@@ -152,6 +152,12 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnToo5GuPnsprmwm3mr"
+    },
+    {
+      "title": "Lane 4-3: Lite gate (merge #205 #206, UI rest, 3D camera, editor, Godot demos)",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnQERZFPdSEXCrmmCdR"
     }
   ]
 }
