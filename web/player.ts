@@ -312,10 +312,10 @@ try {
 
   // Where the pointer is over the canvas and whether it is down: a control's look (part `hover`). 0, 1 over it, 2 held
   // down: by the pointer, by its key, or by enter with the focus.
-  /*hover*/const hov = { x: -1, y: -1, down: false };
-  const stateOf = (id: number, r: number[]): number => {
-    const on = r[2] > 0 && hov.x >= r[0] && hov.x < r[0] + r[2] && hov.y >= r[1] && hov.y < r[1] + r[3], k = world.get(id, 'button')?.key as string;
-    return (on && hov.down) || (k && world.pressed.has(k)) || (world.has(id, 'focus') && world.pressed.has('enter')) ? 2 : +on;
+  /*hover*/let hx = -1, hy = -1, hd = 0;
+  const stateOf = (id: number, [x, y, w, h]: number[]): number => {
+    const on = w > 0 && hx >= x && hx < x + w && hy >= y && hy < y + h, k = world.get(id, 'button')?.key as string;
+    return (on && hd) || (k && world.pressed.has(k)) || (world.has(id, 'focus') && world.pressed.has('enter')) ? 2 : +on;
   };/*/hover*/
 
   // Gamepads in the standard layout: the d-pad or the left stick past half way, button 0 is a
@@ -497,7 +497,8 @@ try {
       if (!s || world.get(id, 'theme')?.[s > 1 ? 'press' : 'hover']) continue;
       g.lineWidth = s + 1;
       g.strokeStyle = s > 1 ? '#0008' : '#fff9';
-      g.strokeRect(r[0] + s / 2 + 0.5, r[1] + s / 2 + 0.5, r[2] - s - 1, r[3] - s - 1);
+      const d = s / 2 + 0.5;
+      g.strokeRect(r[0] + d, r[1] + d, r[2] - 2 * d, r[3] - 2 * d);
     }/*/hover*/
     /*ui*/ui.over(g, world, rect);/*/ui*/
   };
@@ -671,10 +672,11 @@ try {
       if (e.offsetX >= x && e.offsetX < x + w && e.offsetY >= y && e.offsetY < y + h) { wake(); press(`tap:${world.names[id]}`, true); }
     }
   });
-  /*hover*/canvas.addEventListener('pointermove', (e) => Object.assign(hov, { x: e.offsetX, y: e.offsetY }));
-  canvas.addEventListener('pointerdown', (e) => Object.assign(hov, { x: e.offsetX, y: e.offsetY, down: true }));
-  canvas.addEventListener('pointerleave', () => { hov.x = -1; });
-  addEventListener('pointerup', () => { hov.down = false; });/*/hover*/
+  /*hover*/const at = (e: PointerEvent, d = hd) => { hx = e.offsetX; hy = e.offsetY; hd = d; };
+  canvas.addEventListener('pointermove', (e) => at(e));
+  canvas.addEventListener('pointerdown', (e) => at(e, 1));
+  canvas.addEventListener('pointerleave', () => { hx = -1; });
+  addEventListener('pointerup', () => { hd = 0; });/*/hover*/
   /*ui*/ui.hook(canvas, () => world, rect, press, wake);/*/ui*/
   // Touch controls: shown where the main pointer is a finger (or with ?pad=1 to try them).
   const pad = $('pad');
