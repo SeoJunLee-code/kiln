@@ -264,6 +264,11 @@
       "title": "Lane 4-5: Lite gate rows left (UI rest, all row, Godot 2D demo)",
       "kind": "feature",
       "state": "queued"
+    },
+    {
+      "title": "Kiln hub 8 (Fable)",
+      "kind": "hub",
+      "state": "queued"
     }
   ]
 }
