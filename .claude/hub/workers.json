@@ -232,6 +232,11 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnQyTuqUz3HwNN2dhVE"
+    },
+    {
+      "title": "Lane 2-3: dodge solve under 5 s in full, 15,000 states under 3 s (same answer, measured)",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
