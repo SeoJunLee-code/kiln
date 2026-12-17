@@ -1,0 +1,330 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "tests/parts/gltfx/make.ts"
+ },
+ "extensionsUsed": [
+  "KHR_mesh_quantization",
+  "EXT_texture_webp",
+  "KHR_texture_transform",
+  "KHR_materials_unlit",
+  "KHR_materials_emissive_strength",
+  "KHR_lights_punctual"
+ ],
+ "extensionsRequired": [
+  "KHR_mesh_quantization"
+ ],
+ "extensions": {
+  "KHR_lights_punctual": {
+   "lights": [
+    {
+     "name": "bulb",
+     "type": "point",
+     "color": [
+      1,
+      0.2,
+      0.1
+     ],
+     "intensity": 9
+    },
+    {
+     "name": "spot",
+     "type": "spot",
+     "color": [
+      0.2,
+      1,
+      0.3
+     ],
+     "intensity": 2,
+     "range": 4,
+     "spot": {
+      "innerConeAngle": 0.2,
+      "outerConeAngle": 0.5
+     }
+    },
+    {
+     "name": "sun",
+     "type": "directional",
+     "intensity": 0.5
+    }
+   ]
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1,
+    2,
+    4,
+    5
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "floor",
+   "mesh": 0,
+   "scale": [
+    0.01,
+    0.01,
+    0.01
+   ]
+  },
+  {
+   "name": "wall",
+   "mesh": 1
+  },
+  {
+   "name": "arm",
+   "translation": [
+    0,
+    1,
+    0
+   ],
+   "rotation": [
+    0,
+    0.7071067811865476,
+    0,
+    0.7071067811865476
+   ],
+   "children": [
+    3
+   ]
+  },
+  {
+   "name": "bulb",
+   "translation": [
+    1,
+    0,
+    0
+   ],
+   "extensions": {
+    "KHR_lights_punctual": {
+     "light": 0
+    }
+   }
+  },
+  {
+   "name": "spot",
+   "translation": [
+    1,
+    2,
+    1
+   ],
+   "extensions": {
+    "KHR_lights_punctual": {
+     "light": 1
+    }
+   }
+  },
+  {
+   "name": "sun",
+   "translation": [
+    -1,
+    0,
+    -1
+   ],
+   "extensions": {
+    "KHR_lights_punctual": {
+     "light": 2
+    }
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "floor",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "wall",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 4
+     },
+     "indices": 3,
+     "material": 1
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "tiles",
+   "doubleSided": true,
+   "pbrMetallicRoughness": {
+    "metallicFactor": 0,
+    "roughnessFactor": 0.8,
+    "baseColorTexture": {
+     "index": 0,
+     "extensions": {
+      "KHR_texture_transform": {
+       "offset": [
+        0.25,
+        0.5
+       ],
+       "rotation": 1.5707963267948966,
+       "scale": [
+        2,
+        3
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "glass",
+   "doubleSided": true,
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.2,
+     0.6,
+     1,
+     1
+    ],
+    "metallicFactor": 0
+   },
+   "emissiveFactor": [
+    1,
+    0.5,
+    0.25
+   ],
+   "extensions": {
+    "KHR_materials_unlit": {},
+    "KHR_materials_emissive_strength": {
+     "emissiveStrength": 4
+    }
+   }
+  }
+ ],
+ "textures": [
+  {
+   "source": 1,
+   "sampler": 0,
+   "extensions": {
+    "EXT_texture_webp": {
+     "source": 0
+    }
+   }
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9728
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/webp",
+   "uri": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4TB8AAAAvAUAAAB8gEEjeHzqN+RcQFPwf3fxHZA/gBgwR/Q8BAA=="
+  },
+  {
+   "mimeType": "image/png",
+   "uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DA8J+BkYHh////DAAe9gT9Ce00PgAAAABJRU5ErkJggg=="
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5122,
+   "count": 4,
+   "type": "VEC3",
+   "min": [
+    -100,
+    0,
+    -100
+   ],
+   "max": [
+    100,
+    0,
+    100
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5120,
+   "normalized": true,
+   "count": 4,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5121,
+   "normalized": true,
+   "count": 4,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 6,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 4,
+   "type": "VEC3",
+   "min": [
+    -0.5,
+    0,
+    0
+   ],
+   "max": [
+    0.5,
+    2,
+    0
+   ]
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 32,
+   "byteStride": 8
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 32,
+   "byteLength": 16,
+   "byteStride": 4
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 48,
+   "byteLength": 16,
+   "byteStride": 4
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 64,
+   "byteLength": 12
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 76,
+   "byteLength": 48
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 124,
+   "uri": "data:application/octet-stream;base64,nP8AAJz/AABkAAAAnP8AAJz/AABkAAAAZAAAAGQAAAAAfwAAAH8AAAB/AAAAfwAAAAAAAP8AAAAA/wAA//8AAAAAAgABAAEAAgADAAAAAL8AAAAAAAAAAAAAAD8AAAAAAAAAAAAAAL8AAABAAAAAAAAAAD8AAABAAAAAAA=="
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 // What a real Standard game ships (scripts/gamesize.ts): each example built alone carries only the parts it uses,
 // so a part one game needs (vertex colours, point and line models, post effects, a physics backend) does not
-// reach the others. The Standard budget in tests/edition.test.ts holds the examples folder built whole.
+// reach the others. The Standard budget in tests/edition.test.ts holds the examples folder built whole. The test game of
+// an optional part (tests/parts) is held the same way.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { existsSync } from 'node:fs';
@@ -16,6 +17,8 @@ const PARTS: Record<string, string> = {
   mill3d: '3d round', nook3d: '3d post', orchard3d: '3d cull', orrery3d: '3d round', quarry3d: '3d gltf rapier round',
   reach3d: '3d gltf pose round', rig3d: '3d gltf pose', roll3d: '3d rapier round rules', tumble3d: '3d gltf rapier round',
   'proof/standard': '3d gltf nav rapier round rules',
+  // The test game of an optional part (tests/parts/NAME), built alone: the part comes with it and goes nowhere else.
+  'parts/gltfx': '3d gltf gltfx',
 };
 
 test('gamesize: each Standard game carries only its own parts, and one without a physics backend stays small', { skip: rapier ? false : 'the optional backend is not installed' }, () => {

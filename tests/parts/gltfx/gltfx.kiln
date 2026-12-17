@@ -1,0 +1,24 @@
+# The test game of the part `gltfx` (src/build.ts): a model that uses the glTF extensions the part reads
+# (lit.gltf, written by make.ts): quantized vertices, a WebP texture moved and turned by its transform, a
+# wall drawn without light (its emissive strength is read, but unlit draws the base colour alone), and three
+# lights of its own that become lamps where the model's box is. WebGPU draws the model and the lamps; the
+# WebGL2 fallback shows the model's box and has the sun alone.
+world hz=60
+
+entity cam
+  pos 0 -1.5 0
+  eye 0 -3 6
+
+entity ground
+  pos -6 0 -6
+  box 12 0.5 12
+  solid
+  sprite color=dimgray
+
+entity lit
+  pos -2 -4.05 -2
+  box 4 4 4
+  sprite mesh=lit.gltf
+
+entity night
+  sky #0c0e12 light=0.25

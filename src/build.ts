@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { GLTFX } from '../web/gltf.ts';
 import { lodOf } from './lod.ts';
 import { vramOf } from './vram.ts';
 import { physicsOf } from './physics.ts';
@@ -49,12 +50,13 @@ function modelJson(bytes: Uint8Array | null): any {
   } catch { return null; }
 }
 
-/** The parts a model file brings: the glTF reader, its decoder of compressed views when the model says it uses them (`extensionsUsed`), vertex colours (`tint`) and points and lines (`lines`) when some primitive has them. */
+/** The parts a model file brings: the glTF reader, its decoder of compressed views when the model says it uses them (`extensionsUsed`), vertex colours (`tint`) and points and lines (`lines`) when some primitive has them, the other extensions it reads (`gltfx`, GLTFX) when the model says it uses one. */
 export function modelParts(bytes: Uint8Array | null): string[] {
   const json = modelJson(bytes), used = json?.extensionsUsed;
   const prims: any[] = Array.isArray(json?.meshes) ? json.meshes.flatMap((m: any) => (Array.isArray(m?.primitives) ? m.primitives : [])) : [];
   return ['gltf', ...(Array.isArray(used) && used.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression') ? ['meshopt'] : []),
-    ...(prims.some((p) => p?.attributes?.COLOR_0 !== undefined) ? ['tint'] : []), ...(prims.some((p) => (p?.mode ?? 4) < 4) ? ['lines'] : [])];
+    ...(prims.some((p) => p?.attributes?.COLOR_0 !== undefined) ? ['tint'] : []), ...(prims.some((p) => (p?.mode ?? 4) < 4) ? ['lines'] : []),
+    ...(Array.isArray(used) && used.some((e) => GLTFX.test(e)) ? ['gltfx'] : [])];
 }
 
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
@@ -94,12 +96,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|gltfx)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|gltfx)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -114,6 +116,9 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   tint  not a module: vertex colours in the glTF reader and the renderer (marked): some model file has COLOR_0
  *   lines  not a module: points and lines drawn as small solids in the glTF reader (marked): some model file has a
  *         primitive of mode 0 to 3
+ *   gltfx  not a module: the glTF extensions EXT_texture_webp, KHR_mesh_quantization, KHR_materials_emissive_strength,
+ *         KHR_materials_unlit, KHR_texture_transform and KHR_lights_punctual in the glTF reader, the renderer and the 3D
+ *         view (marked): some model file says it uses one (`extensionsUsed`)
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
  *   shapes  rigid bodies shaped by a model (src/shapes.ts, with the OBJ reader): some scene has `rigid hull` or `rigid mesh`

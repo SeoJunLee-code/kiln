@@ -1,7 +1,7 @@
 // The 3D view of the player: what a scene with an `eye` is drawn from, and the renderer,
 // model reader and mesh files that takes. It is a part of its own so that a 2D game
 // carries none of it.
-import type { Model } from './gltf.ts';
+import type { Light, Model } from './gltf.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
@@ -65,6 +65,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   };
   // What models load with, once the sky asks: 1 their levels of detail (`sky lod`), 2 their compressed images (`sky vram`).
   let drawn: unknown[] = [], extra = 0;
+  /*gltfx*/// The lights models bring (KHR_lights_punctual, web/gltf.ts), by the model's path.
+  const glows = new Map<string, Light[]>();/*/gltfx*/
   const isModel = (path: string): boolean => /\.(gltf|glb)$/i.test(path);
   const bytesOf = async (url: URL): Promise<Uint8Array> => {
     const r = await fetch(url);
@@ -82,6 +84,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       /*vram*/const family = /*play*/query.get('vram') ?? /*/play*/renderer.vram;
       if (extra & 2 && family) await bytesOf(new URL(`${path}.${family}`, game)).then((b) => reader.addVram(model, b, family), () => {});/*/vram*/
       for (const w of model.warnings) console.warn(`${path}: ${w}`);
+      /*gltfx*/if (model.lights?.length) glows.set(path, model.lights);/*/gltfx*/
       await renderer.addModel?.(path, model);
       drawn = [];
     } catch (e) {
@@ -271,6 +274,13 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const l: Vals = world.get(id, 'light')!;
       return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range) };
     });
+    // A model's own lights go where its box puts them, turned with it (v + w t + c x t, t = 2 c x v, c the turn's axis),
+    // and reach as far as its largest side times their share.
+    /*gltfx*/for (let i = tiles; i < tiles + ids.length; i++) for (const l of glows.get(boxes[i].mesh!) ?? []) {
+      const b = boxes[i], v = l.p.map((c, a) => (c - 0.5) * b.s[a]), [qx, qy, qz, qw] = b.q ?? [0, 0, 0, 1], n = Math.hypot(qx, qy, qz, qw) || 1, c = [qx / n, qy / n, qz / n];
+      const x = (a: number[], d: number[]): number[] => [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]], t = x(c, v).map((k) => 2 * k), ct = x(c, t);
+      lamps.push({ p: v.map((k, a) => b.p[a] + b.s[a] / 2 + k + (qw / n) * t[a] + ct[a]), color: l.color, range: l.range * Math.max(...b.s) });
+    }/*/gltfx*/
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
       meshAsked.add(sky.env as string);
