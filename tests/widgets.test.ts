@@ -30,6 +30,27 @@ test('widgets: a field types at its caret, moves it with left and right, and sel
   assert.equal(run(S, { input, ticks: 20 }).hash, run(S, { input, ticks: 20 }).hash);
 });
 
+test('widgets: NAME@N puts a field\'s caret (a click, Home, End), with shift it selects; a paste is typing; lines=N types new lines', async () => {
+  const S = 'entity f\n  pin center\n  box 4 1\n  field event=go max=12 edit=1\n  focus\n';
+  // A click at 2; shift+End selects to the end; Home drops it; a paste of XY at the start; at 3, shift+5 selects bc, a paste of Z takes it.
+  const input = '1 f=abcdef tap\n2 f@2 tap\n3 shift down\n3 f@6 tap\n4 shift up\n5 f@0 tap\n6 f=XYabcdef tap\n7 f@3 tap\n8 shift down\n8 f@5 tap\n9 shift up\n10 f=XYaZdef tap\n11 f@99 tap\n';
+  const at = (t: number) => { const w = run(S, { input, ticks: t }).world, f = w.get(w.ids.get('f')!, 'field')!; return [f.text, f.at, f.sel]; };
+  assert.deepEqual([3, 4, 6, 7, 9, 11, 12].map(at), [['abcdef', 2, -1], ['abcdef', 6, 2], ['abcdef', 0, -1], ['XYabcdef', 2, -1], ['XYabcdef', 5, 3], ['XYaZdef', 4, -1], ['XYaZdef', 7, -1]]);
+  assert.equal(run(S, { input, ticks: 12 }).hash, run(S, { input, ticks: 12 }).hash);
+  // A place on something that is not there, or on a field without edit, is an error.
+  assert.throws(() => run(S, { input: '1 g@1 tap\n', ticks: 3 }), /K201 input:1 input places a caret in 'g'/);
+  assert.throws(() => run(S.replace(' edit=1', ''), { input: '1 f=ab tap\n2 f@1 tap\n', ticks: 3 }), /K201 input:2 input places a caret in 'f', which is not a field with edit=1/);
+  // lines=3: | is a new line. Enter emits nothing; at 4 (after c) a new line typed; up from the second line goes to the first (the player's f@1).
+  const M = 'entity f\n  pin center\n  box 6 2\n  field event=go max=40 lines=3\n  focus\n';
+  const mi = `1 f=ab|cdef tap\n${keys(2, 'enter')}4 f@4 tap\n5 f=ab|c|def tap\n6 f@1 tap\n`;
+  const m = (t: number) => { const r = run(M, { input: mi, ticks: t }), f = r.world.get(r.world.ids.get('f')!, 'field')!; return [f.text, f.at, r.world.events.length]; };
+  assert.deepEqual([2, 4, 5, 6, 7].map(m), [['ab|cdef', 7, 0], ['ab|cdef', 7, 0], ['ab|cdef', 4, 0], ['ab|c|def', 5, 0], ['ab|c|def', 1, 0]]);
+  // The line of a character: its number, start and end (before its |); a one-line field has one, | and all.
+  const { line } = await import('../src/ui.ts');
+  assert.deepEqual([line({ lines: 3 }, 'ab|c|def', 4), line({ lines: 3 }, 'ab|c|def', 7), line({ lines: 3 }, '|ab', 0), line({ lines: 1 }, 'ab|c', 3)], [[1, 3, 4], [2, 5, 8], [0, 0, 0], [0, 0, 4]]);
+  assert.equal(run(M, { input: mi, ticks: 8 }).hash, run(M, { input: mi, ticks: 8 }).hash);
+});
+
 test('widgets: tabs show one page at a time, with what is in it; left right and taps change it', () => {
   const S = `entity t
   pin top
@@ -174,6 +195,9 @@ test('widgets: nine-slice keeps the corners and stretches the rest; rich text is
 test('widgets: the part widgets brings ui, a field the caret; check warns of widgets that do nothing', async () => {
   assert.deepEqual(['tabs', 'page t A', 'list items=a', 'tween pos.x 1', 'slice 4', 'rich'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), Array(6).fill(['widgets', 'ui', 'hover']));
   assert.deepEqual([usedParts('a.kiln', 'entity a\n  field\n'), usedParts('a.kiln', 'entity a\n  grid\n')], [['ui', 'caret', 'hover'], ['ui', 'hover']]);
+  // edit=1 or lines= brings the part edit; edit=0 does not; a script that names 'field' and edit or lines may set them.
+  assert.deepEqual(['field edit=1', 'field lines=3 max=40', 'field edit=0', 'field max=4'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`).includes('edit')), [true, true, false, false]);
+  assert.deepEqual([usedParts('a.ts', "w.add(id, 'field', {}); w.get(id, 'field').edit = 1;"), usedParts('a.ts', "w.get(id, 'field')")].map((p) => p.includes('edit')), [true, false]);
   const warn = (await command('check', { scene: 'entity p\n  pin center\n  box 1 1\n  page tt A\nentity t\n  pin top\n  box 1 1\n  tabs\nentity m\n  pos 0 0\n  box 1 1\n  tween vel.x 3\nentity l\n  pin top\n  box 1 1\n  list\nentity s\n  pin top\n  box 1 1\n  slice 4\n' })).text;
   for (const code of ['K366', 'K367', 'K368']) assert.match(warn, new RegExp(`^W ${code} `, 'm'), code);
   assert.match(warn, /^W K367 scene 'p' is a page of 'tt', which is not an entity with 'tabs'/m);
@@ -264,4 +288,26 @@ entity map
   const script = (code: string): string[] => built({ 'm.kiln': 'use ./s.ts\nentity m\n  pos 0 0\n  box 1 1\n', 's.ts': `export default (k) => { ${code} };\n` }).parts;
   assert.ok(script("k.system((w) => { if (w.tick === 1) w.add(w.ids.get('m'), 'tween', { what: 'pos.x', to: 65536, more: 'pos.y:1:1' }); });").includes('chain'));
   assert.ok(!script("k.system((w) => { if (w.tick === 1) w.add(w.ids.get('m'), 'tween', { what: 'pos.x', to: 65536 }); });").includes('chain'));
+});
+
+test('widgets: a field with edit=1 or lines= carries the part edit, one without it is built as before', async () => {
+  const { build } = await import('../src/build.ts');
+  const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { execFileSync } = await import('node:child_process');
+  const built = (scene: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-ed-')), out = mkdtempSync(join(tmpdir(), 'kiln-eo-'));
+    writeFileSync(join(dir, 'm.kiln'), scene);
+    const b = build(join(dir, 'm.kiln'), out);
+    for (const f of b.written.filter((x) => x.endsWith('.js'))) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(out, f), 'utf8'), stdio: ['pipe', 'pipe', 'pipe'] });
+    return { ...b, ui: readFileSync(join(out, 'engine/src/ui.js'), 'utf8') };
+  };
+  const field = built('entity m\n  pin center\n  box 4 1\n  field\n  focus\n');
+  const edit = built('entity m\n  pin center\n  box 4 1\n  field edit=1\n  focus\n');
+  const lines = built('entity m\n  pin center\n  box 6 2\n  field lines=3 max=60\n  focus\n');
+  assert.deepEqual([field.parts, edit.parts, lines.parts], [['caret', 'hover', 'ui'], ['caret', 'edit', 'hover', 'ui'], ['caret', 'edit', 'hover', 'ui']]);
+  assert.ok(!/function keyed|'lines'/.test(field.ui) && /function keyed/.test(edit.ui) && lines.engineBytes === edit.engineBytes);
+  // 2026-12-17: edit is 3,092 bytes over a field without it.
+  assert.ok(edit.engineBytes - field.engineBytes < 3_250, `edit is ${edit.engineBytes - field.engineBytes} bytes`);
 });

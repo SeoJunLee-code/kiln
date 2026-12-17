@@ -1,14 +1,14 @@
 // kiln trial: a tester's plan (the TTVG play box's) played by the engine without the clock,
 // seek, the replayable plan and evidence, and pictures from the player page.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findChrome } from '../src/chrome.ts';
-import { replay } from '../src/prove.ts';
-import { timeline, trial, trialCommand } from '../src/trial.ts';
+import { Game, Player, replay } from '../src/prove.ts';
+import { SEEK_TRIES, seek, timeline, trial, trialCommand } from '../src/trial.ts';
 import type { Plan } from '../src/trial.ts';
 
 // A runner made by an agent in TTVG v1.2 (S1, Kiln 3): Space lifts the figure, bars end the run.
@@ -55,6 +55,98 @@ test('trial: seek finds a play past a distance, drops plays that end the run, an
   // Unreachable: said, with how far the longest play went, and the plan stops there.
   const no = await trial(GAME, { end: 3000, shots: [2000], events: [{ t: 1000, press: 'Enter' }, { t: 1200, seek: { see: 'never shown', avoid: 'Run over', keys: ['Space'], within: 3000 } }] }, out(), { pictures: false });
   assert.match(no.lines.join('\n'), /NOT SEEN \(not found within 3000 ms; the longest play lasted to \d+ ms\)[^]*plan stopped after the seek/);
+});
+
+// A square loop: four gates, four corners, a countdown of one second. Holding Up runs the car nose
+// first into the north wall, where it stops (src/car.ts: stopped both ways) and one key at a time
+// cannot turn it again. Spread over places alone (seek before 2026-12-17), the beam never made a
+// lap here: 3000 plays, nor the whole 30 s (11,500 plays). Kept by race progress it finds one.
+const RING = `world hz=60 gravity=0,30
+prefab wall
+  solid
+  sprite color=#b33
+entity floor
+  pos -1 0 -1
+  box 26 1 26
+  solid
+  sprite color=#555
+entity wallN
+  like wall
+  pos -1 -1.5 -1
+  box 26 1.5 1
+entity wallS
+  like wall
+  pos -1 -1.5 24
+  box 26 1.5 1
+entity wallW
+  like wall
+  pos -1 -1.5 0
+  box 1 1.5 24
+entity wallE
+  like wall
+  pos 24 -1.5 0
+  box 1 1.5 24
+entity island
+  like wall
+  pos 6 -1.5 6
+  box 12 1.5 12
+entity player
+  pos 2.4 -0.6 17
+  box 1.2 0.6 1.2
+  vel
+  car top=12 turn=150 dir=0
+  eye 0 -2.5 5
+  sprite color=dodgerblue
+entity race
+  race laps=2 gates=gate count=1 end=finish
+entity gate1
+  pos 0 -3 14
+  box 6 3 1
+  tag gate
+entity gate2
+  pos 12 -3 0
+  box 1 3 6
+  tag gate
+entity gate3
+  pos 18 -3 12
+  box 6 3 1
+  tag gate
+entity gate4
+  pos 12 -3 18
+  box 1 3 6
+  tag gate
+entity hud
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/2
+`;
+const ring = (): string => { const d = out(); writeFileSync(join(d, 'race.kiln'), RING); writeFileSync(join(d, 'kiln.json'), '{"start":"race.kiln"}'); return d; };
+
+test('trial: in a race, seek keeps the plays furthest on and makes a lap; the same seek gives the same play twice; one not found says the furthest play', async () => {
+  const game = ring();
+  const plan = (tries: number): Plan => ({ end: 2000, shots: [], events: [{ t: 1000, seek: { see: 'Lap 2/2', keys: ['ArrowUp', 'ArrowLeft', 'ArrowRight'], within: 30000, tries } }] });
+  const a = await trial(game, plan(3000), out(), { pictures: false }), b = await trial(game, plan(3000), out(), { pictures: false });
+  const said = a.lines.find((l) => l.startsWith('seek '))!;
+  assert.match(said, /^seek "Lap 2\/2" from t=1000: seen at \d+ ms \(found after \d+ plays\)/);
+  assert.equal(b.lines.find((l) => l.startsWith('seek ')), said);
+  assert.equal(b.evidence.end.hash, a.evidence.end.hash);
+  assert.deepEqual(b.plan, a.plan);
+  // Too few plays: the count ends it (said so), with the furthest play, and the plan stops there.
+  const no = await trial(game, plan(200), out(), { pictures: false });
+  assert.match(no.lines.join('\n'), /NOT SEEN \(not found in 200 plays \(the limit, "tries"\); the furthest play: lap 1, gate \d, at \d+ ms, "Lap 1\/2"[^]*plan stopped after the seek/);
+});
+
+test('trial: seek starts from the keys held, its count is the default budget, and the safety clock says the result depends on the machine', async () => {
+  assert.equal(SEEK_TRIES, 10000);
+  const p = Player.open(await Game.open(ring()));
+  p.wait(1.2);
+  // The first play holds its choice from the keys really held (none here), so Left is pressed.
+  const left = seek(p, { see: 'never', keys: [], choices: [['ArrowLeft']], within: 250 });
+  assert.deepEqual(left.player.evidence().acts.map((x) => `${x.e} ${'key' in x ? x.key : ''}`), ['down ArrowLeft']);
+  left.player.dispose();
+  const stopped = seek(p, { see: 'never', keys: ['ArrowUp'] }, 0);
+  assert.equal(stopped.found, false);
+  assert.match(stopped.why, /^stopped by the safety clock \(0 s\) after 0 plays, before the 10000 plays it may try: the result depends on this machine; the furthest play: lap 1/);
+  stopped.player.dispose(); p.dispose();
 });
 
 test('trial command: usage and plan errors are said, not thrown', async () => {

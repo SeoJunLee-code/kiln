@@ -51,7 +51,7 @@ These exist so that two editions do not become two incompatible engines, which i
 
 1. **Each edition contains the one below it.** A Lite game is a Standard game. Moving up changes nothing in the game's files.
 2. **The same input gives the same state hash in every edition.**
-3. **The edition is worked out, not declared.** `check` reports it per axis. A ceiling can be given (`--edition lite`); a feature above it is then an error with a code.
+3. **The edition is worked out, not declared.** `check` reports it per axis. A ceiling can be given (`--edition lite`); a feature above it is then an error with a code. `build --edition lite|standard` (2026-12-17) runs a game under a named edition: it carries every part of that edition, not only the game's (`standard` is the whole engine; which parts are Standard's is `STANDARD_PARTS` in `src/build.ts`), and `tests/editionrun.test.ts` holds every example and proof demo to its headless hash so.
 4. **A game ships only what it uses.** `build` already copies the Rapier backend only for scenes that name it. The same rule extends to renderer features and loaders.
 5. **Each edition has budgets** (below).
 6. **Lite features draw on both renderers. Standard features need WebGPU.** The frozen WebGL2 renderer is Lite's renderer for machines without WebGPU.

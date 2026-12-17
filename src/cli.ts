@@ -99,7 +99,11 @@ const HELP = `kiln <command> [scene] [options]
                          per shot (the text on the screen, the colour covering most of it, the hash),
                          pictures drawn by the player page at those ticks; "every": N adds a line every
                          N ms; an event {"t", "seek": {"see": RE, "avoid": RE, "keys": [..]}} finds a
-                         play after which the text shows (later times count from there). OUT/plan.json
+                         play after which the text shows (later times count from there): each step
+                         holds one key or none ("choices": [[keys held together], ..] instead), "width"
+                         plays kept a step (24), "tries" plays at most (10000: the count ends it, the
+                         same on any machine). A race keeps the plays furthest on; elsewhere the search
+                         has no idea of progress, so NOT SEEN is not evidence about the game. OUT/plan.json
                          replays it in real time, OUT/evidence.json with prove --replay (--no-pictures)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
@@ -113,7 +117,9 @@ const HELP = `kiln <command> [scene] [options]
                          per script, IMPORT.md (what moved, what is close, what did not); checks it
                          (--px N: source units per cell; --from godot; --json)
   build SCENE|DIR --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
-                         --panel keeps the developer's side panel, which ?panel also shows), and
+                         --panel keeps the developer's side panel, which ?panel also shows;
+                         --edition lite|standard carries every part of that edition, not only the
+                         game's: standard is the whole engine, lite refuses a Standard game), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
   desktop SCENE --out FILE
                          one executable that runs the game in a window of the installed
@@ -199,9 +205,11 @@ if (cmd === 'mcp') {
 } else if (cmd === 'build' && rest[0] && !rest[0].startsWith('--')) {
   const out = rest.includes('--out') ? rest[rest.indexOf('--out') + 1] : undefined;
   if (!out) { console.log('E K002 build needs --out DIR'); process.exit(2); }
+  const edition = rest.includes('--edition') ? rest[rest.indexOf('--edition') + 1] : undefined;
+  if (edition !== undefined && edition !== 'lite' && edition !== 'standard') { console.log('E K002 edition must be one of: lite standard'); process.exit(2); }
   const { build } = await import('./build.ts');
   try {
-    const b = build(rest[0], out, { panel: rest.includes('--panel') });
+    const b = build(rest[0], out, { panel: rest.includes('--panel'), edition });
     if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
     console.log(`ok built files=${b.written.length} engine_bytes=${b.engineBytes} engine_gzip=${b.engineGzip} parts=${b.parts.join(',') || 'none'} manifest=${b.manifest} out=${out}`);
   } catch (e) {
