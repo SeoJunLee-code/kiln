@@ -16,8 +16,13 @@ import { hook, summarize } from './frames.ts';
 
 export const CIFRAMES = 1;
 const at = (rel: string): string => fileURLToPath(new URL(`../${rel}`, import.meta.url));
-/** The scenes measured: the Lite proof game's largest level, and a 3D example drawn with WebGL2 (every CI OS has it; WebGPU it does not). */
-export const SCENES = [{ scene: 'proof/lite/game/level3', query: '' }, { scene: 'examples/arena3d', query: '?renderer=webgl2' }];
+/**
+ * The scenes measured: the Lite proof game's largest level, a 3D example, and the three levels of
+ * the Standard proof game (the third-person demo of docs/PARITY.md "Gates → Standard": skinned
+ * glTF, rapier, lights, nav), the 3D ones drawn with WebGL2 (every CI OS has it; WebGPU it does not).
+ */
+export const STANDARD = ['level1', 'level2', 'level3'].map((l) => `proof/standard/game/${l}`);
+export const SCENES = [{ scene: 'proof/lite/game/level3', query: '' }, { scene: 'examples/arena3d', query: '?renderer=webgl2' }, ...STANDARD.map((scene) => ({ scene, query: '?renderer=webgl2' }))];
 
 export interface SceneFrames { scene: string; query: string; frames: number; frameMedian: number; frameP99: number; cpuMedian: number; cpuP99: number; cpuMean: number }
 export interface CiFrames { ciframes: number; seconds: number; browser?: string; gpu?: string; scenes: SceneFrames[]; skipped?: string }
