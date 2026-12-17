@@ -115,7 +115,7 @@
     {
       "title": "Lane 5b-3: Standard simulation (2D rigid bodies, parallel simulation)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTydRLjUdZ2WDRk1NZ"
     },
     {
@@ -165,6 +165,12 @@
       "kind": "feature",
       "state": "active",
       "id": "session_013tULnSfBPPdNmApHc1N5w5"
+    },
+    {
+      "title": "Lane 5b-4: Standard simulation (merge #211, parallel simulation in one world)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnTn78VQoXxYx5F8v9y"
     }
   ]
 }
