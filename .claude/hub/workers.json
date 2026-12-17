@@ -193,7 +193,7 @@
     {
       "title": "Lane 1-2: TTVG S2 re-measure (v1.3 judging, ledger)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRjAiHcEJ3qnnpHmam"
     },
     {
@@ -211,13 +211,13 @@
     {
       "title": "3D rotation as an optional part inside the 3D Lite budget (or report bytes)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSormT3L2zZwjJ5cUj"
     },
     {
       "title": "Workflows: remove pull_request_target from triage and gallery",
       "kind": "mechanical",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQvkDBHWwsbAjS1pqH"
     },
     {
@@ -265,13 +265,25 @@
     {
       "title": "Lane 4-5: Lite gate rows left (UI rest, all row, Godot 2D demo)",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPwezjQnFMS2otVJpc"
     },
     {
       "title": "Kiln hub 8 (Fable)",
       "kind": "hub",
       "state": "queued",
       "id": "session_013tULnPoikjvXF4qqGC1ffc"
+    },
+    {
+      "title": "Lane 1-3: S2 3D driving lap (can the game count a lap, can the judge drive one), find the cause and fix",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnPsQ1R4JkjVrqqzrf7"
+    },
+    {
+      "title": "Kiln hub 9 (Fable)",
+      "kind": "hub",
+      "state": "queued"
     }
   ]
 }
