@@ -243,7 +243,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // and what is marked `pad` in world.ts, sim.ts and the player, 4,492 bytes, only with a `pad`; every build 118 bytes fewer
 // (one place drops what lies ahead after a rewind). 2D 90,615 (gzip 34,217), 2D with particles and sound 94,150 (gzip 36,099),
 // with `pad` too 98,642, 3D 136,247 (gzip 52,231). The budgets stay.
-const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_650_000 };
+// 2026-12-17 (glTF vertex colours, points and lines): both are parts, `tint` and `lines`, brought only by a model that
+// has them (src/build.ts `modelParts`): Standard 4,649,472 → 4,649,448, a game with a model (rig3d) 157,738 → 157,689.
+// Standard's budget 4,650,000 → 4,660,000 by the user's decision of 2026-12-16 (room for the rest of ⑤a); 2D and 3D stay.
+const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_660_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
@@ -442,15 +445,15 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // A field brings its caret too (`caret`, marked in src/ui.ts, 2026-12-17).
   assert.deepEqual(['grid', 'in menu', 'wrap 3', 'focus', 'slider', 'field', 'theme hover=red'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), [...Array(5).fill(['ui', 'hover']), ['ui', 'caret', 'hover'], ['ui', 'hover']]);
   assert.deepEqual([usedParts('a.kiln', 'entity a\n  button go\n'), usedParts('a.ts', "w.add(id, 'focus', {})"), usedParts('a.kiln', 'entity a\n  label in_the_grid\n')], [['hover'], ['ui', 'hover'], []]);
-  assert.ok(!flat.parts.includes('ui') && !flat.written.includes('engine/src/ui.js') && !/ui\.js|hov\b|strokeRect/.test(player), 'a game without them carries none of it');
+  assert.ok(!flat.parts.includes('ui') && !flat.written.includes('engine/src/ui.js') && !/ui\.js|\bhx\b|strokeRect/.test(player), 'a game without them carries none of it');
   const tapped = built(game(['title.kiln']), 'title.kiln'), tappedPlayer = readFileSync(join(tapped.out, 'engine/web/player.js'), 'utf8');
-  assert.ok(tapped.parts.join() === 'hover' && /hov\b/.test(tappedPlayer) && !/ui\.js|\/\*\/?(ui|hover)\*\//.test(tappedPlayer), `a button: ${tapped.parts}`);
+  assert.ok(tapped.parts.join() === 'hover' && /\bhx\b/.test(tappedPlayer) && !/ui\.js|\/\*\/?(ui|hover)\*\//.test(tappedPlayer), `a button: ${tapped.parts}`);
   const menu = built(game([], { 'm.kiln': 'entity m\n  pin center\n  grid\nentity a\n  in m\n  box 4 1\n  label Go\n  button go\n  focus\n' }), 'm.kiln');
   const uiJs = readFileSync(join(menu.out, 'engine/src/ui.js'), 'utf8'), menuPlayer = readFileSync(join(menu.out, 'engine/web/player.js'), 'utf8'), menuSim = readFileSync(join(menu.out, 'engine/src/sim.js'), 'utf8');
   assert.deepEqual(menu.parts, ['hover', 'ui']);
   assert.ok(/ui\.js'\)/.test(menuPlayer) && /ui\.step/.test(menuSim) && !/ui\.step/.test(readFileSync(join(flat.out, 'engine/src/sim.js'), 'utf8')) && uiJs.includes("defineComponent('grid',''"));
   for (const f of [uiJs, menuPlayer, menuSim, tappedPlayer]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
-  // 2026-12-16: `hover` is 880 bytes (2D with a button 91,613 against 90,733), `ui` with it 13,596 (2D 104,329, gzip 39,220):
+  // 2026-12-16: `hover` was 880 bytes (797 after 2026-12-17) (2D with a button 91,613 against 90,733), `ui` with it 13,596 (2D 104,329, gzip 39,220):
   // above the 2D budget, which is for a game without parts; the Standard build of the examples (none has a menu) carries `hover` only.
   assert.ok(tapped.engineBytes - flat.engineBytes < 1_000, `the part hover is ${tapped.engineBytes - flat.engineBytes} bytes`);
   assert.ok(menu.engineBytes - flat.engineBytes < 14_000, `the parts ui and hover are ${menu.engineBytes - flat.engineBytes} bytes`);
@@ -567,6 +570,9 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([packed.parts.includes('meshopt'), packed.web.includes('meshopt.js'), has(packed, 'gltf.js', "import('./meshopt.js')")], [true, true, true]);
   for (const b of [solid, studio, field, depot]) assert.deepEqual([b.parts.includes('meshopt'), b.web.includes('meshopt.js'), b.web.includes('gltf.js') && has(b, 'gltf.js', 'meshopt')], [false, false, false], 'no model with compressed views');
   for (const f of ['gltf.js', 'meshopt.js']) run(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(packed.out, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
+  // Vertex colours (`tint`) and points and lines (`lines`) are left out of a game whose models have none.
+  assert.deepEqual([packed.parts.includes('tint'), packed.parts.includes('lines'), has(packed, 'gltf.js', 'COLOR_0'), has(packed, 'gltf.js', 'thicken'), has(packed, 'gpu.js', 'tint')], [false, false, false, false, false]);
+  for (const f of ['gltf.js', 'gpu.js']) run(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(packed.out, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
