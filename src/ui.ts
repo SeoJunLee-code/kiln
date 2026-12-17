@@ -20,7 +20,7 @@ defineComponent('focus', 'this control has the keys: arrows move the focus (in a
 defineComponent('slider', 'n from min to max in steps of by (0: any): a click or drag along its box, left right with focus. A change emits event. Its label shows n at %',
   [{ name: 'min', type: 'fx', def: 0 }, { name: 'max', type: 'fx', def: 10 * ONE }, { name: 'by', type: 'fx', def: ONE }, { name: 'n', type: 'fx', def: 0 }, { name: 'event', type: 'str', def: '' }], 'menus');
 defineComponent('field', 'text typed with focus (a click gives it), max long, _ a space; enter emits event. Its label shows while empty. Caret: at (-1: the end), selected from sel (-1: none)',
-  [{ name: 'event', type: 'str', def: '' }, { name: 'max', type: 'int', def: 16 }, { name: 'text', type: 'str', def: '' }/*caret*/, { name: 'at', type: 'int', def: -1 }, { name: 'sel', type: 'int', def: -1 }/*/caret*/], 'menus');
+  [{ name: 'event', type: 'str', def: '' }, { name: 'max', type: 'int', def: 16 }, { name: 'text', type: 'str', def: '' }/*caret*/, { name: 'at', type: 'int', def: -1 }, { name: 'sel', type: 'int', def: -1 }/*/caret*//*edit*/, { name: 'edit', type: 'int', def: 0 }, { name: 'lines', type: 'int', def: 1 }/*/edit*/], 'menus');
 defineComponent('font', 'its label size units high, in file (.ttf .otf .woff2 beside the scene)',
   [{ name: 'size', type: 'fx', def: 27525 }, { name: 'file', type: 'str', def: '' }], 'menus');
 defineComponent('meter', 'its box filled n/max of the way, n its tally (life)',
@@ -208,9 +208,10 @@ ui.step = (w: World, fresh: string[]): void => {
   for (let i = 0, n = fresh.length; i < n; i++) {
     const k = fresh[i];
     if (k.startsWith('tap:')) {
-      const eq = k.indexOf('='), id = w.ids.get(eq < 0 ? k.slice(4) : k.slice(4, eq));
+      const eq = k.indexOf('=')/*edit*/, to = /^tap:([\w-]+)@(\d+)$/.exec(k)/*/edit*/, id = w.ids.get(/*edit*/to ? to[1] : /*/edit*/eq < 0 ? k.slice(4) : k.slice(4, eq));
       if (id === undefined) continue;
       if (eq > 0) set(w, id, k.slice(eq + 1));
+      /*edit*/if (to) place(w, id, +to[2]);/*/edit*/
       /*widgets*/ext.set?.(w, id, eq < 0 ? '' : k.slice(eq + 1));/*/widgets*/
       if ((f !== undefined || w.has(id, 'field')) && control(w, id) && id !== f) f = move(w, f, id);
       continue;
@@ -230,7 +231,7 @@ ui.step = (w: World, fresh: string[]): void => {
     }
     else if (k === 'enter' || k === 'a') {
       if (w.has(f, 'button')) fresh.push(`tap:${w.names[f]}`);
-      else if (fd?.event && k === 'enter') w.events.push({ tick: w.tick, name: fd.event, a: w.names[f]!, b: '' });
+      else if (fd?.event && k === 'enter'/*edit*/ && !(fd.lines > 1)/*/edit*/) w.events.push({ tick: w.tick, name: fd.event, a: w.names[f]!, b: '' });
     } else {
       const to = next(w, f, k);
       if (to !== undefined && to !== f) f = move(w, f, to);
@@ -336,6 +337,8 @@ export function over(g: CanvasRenderingContext2D, w: World, rect: Rect): void {
       g.textBaseline = 'middle';
       const t = (fd.text as string).replace(/_/g, ' ');
       let bar = w.has(id, 'focus') ? '|' : '';
+      /*edit*/if (fd.lines > 1) many(g, w, id, fd, t, bar, r);
+      else {/*/edit*/
       /*caret*/if (bar) {
         // The selection behind the text, the caret a line where it is.
         const [a, b, c] = span(fd, t.length), at = (i: number): number => x + u * 0.2 + g.measureText(t.slice(0, i)).width;
@@ -346,6 +349,7 @@ export function over(g: CanvasRenderingContext2D, w: World, rect: Rect): void {
         bar = '';
       }/*/caret*/
       g.fillText(t + bar, x + u * 0.2, y + rh / 2);
+      /*edit*/}/*/edit*/
     }
     if (w.has(id, 'focus')) {
       g.lineWidth = 2;
@@ -387,7 +391,7 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
     const w = world();
     Object.assign(pointer, { x: e.offsetX, y: e.offsetY, down: true, drag: -1 });
     for (const id of w.query('slider')) if (inside(rect(id), e.offsetX, e.offsetY)) { pointer.drag = id; set(id, along(w, id, rect(id), e.offsetX)); return; }
-    for (const id of w.query('field')) if (inside(rect(id), e.offsetX, e.offsetY)) { wake(); press(`tap:${w.names[id]}`, true); return; }
+    for (const id of w.query('field')) if (inside(rect(id), e.offsetX, e.offsetY)) { wake(); press(`tap:${w.names[id]}`/*edit*/ + hit(canvas.getContext('2d')!, w, id, rect(id), e.offsetX, e.offsetY)/*/edit*/, true); return; }
     const g = scrolled(e.offsetX, e.offsetY);
     if (g !== undefined && !controls(w).some((id) => inside(rect(id), e.offsetX, e.offsetY))) Object.assign(pointer, { drag: g, from: e.offsetY, top: cells(w, g).top });
   });
@@ -412,6 +416,21 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
     e.preventDefault();
     scroll(g, cells(world(), g).top + Math.sign(e.deltaY));
   }, { passive: false });
+  /*edit*/
+  // Copy, cut and paste in a field with edit: the page's clipboard. A cut is a Delete of the selection, a paste is typed a
+  // character at a time: recorded as typing is, so a replay needs no clipboard.
+  for (const k of ['copy', 'cut', 'paste']) document.addEventListener(k, (e) => {
+    const w = world(), f = w.query('focus', 'field')[0], fd: Vals | undefined = w.get(f, 'field'), p = (e as ClipboardEvent).clipboardData!;
+    if (!ed(fd) || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
+    e.preventDefault();
+    wake();
+    const [t, a, b] = now(w, fd!), many = fd!.lines > 1;
+    if (k > 'p') for (const c of p.getData('text').replace(/\r?\n/g, many ? '|' : ' ').replace(/\s/g, ' ')) key(w, c, press);
+    else if (a < b) {
+      p.setData('text/plain', t.slice(a, b).replace(/_/g, ' ').replace(/\|/g, many ? '\n' : '|'));
+      if (k > 'cp') key(w, 'Delete', press);
+    }
+  });/*/edit*/
 }
 
 /**
@@ -420,6 +439,7 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
  */
 export function type(w: World, e: KeyboardEvent, press: Press): boolean {
   const f = w.query('focus', 'field')[0];
+  /*edit*/if (f !== undefined && keyed(w, f, e, press)) return true;/*/edit*/
   if (f === undefined || e.ctrlKey || e.metaKey || e.altKey || !(e.key.length === 1 || e.key === 'Backspace'/*caret*/ || e.key === 'Delete'/*/caret*/)) return false;
   e.preventDefault();
   const fd: Vals = w.get(f, 'field')!, again = pointer.typed[0] === w.tick, was = again ? pointer.typed[1] : (fd.text as string), key = e.key === ' ' || e.key === '#' ? '_' : e.key;
@@ -437,3 +457,90 @@ export function type(w: World, e: KeyboardEvent, press: Press): boolean {
   if (text !== was) press(`tap:${w.names[f]}=${text}`, true);
   return true;
 }
+
+/*edit*/
+/** `NAME@N`, a field with edit: its caret to character N (a click, Home, End, up or down in the player); with shift held it selects from where it was. */
+function place(w: World, id: number, n: number): void {
+  const fd: Vals | undefined = w.get(id, 'field'), len = (fd?.text as string)?.length;
+  if (!fd) return;
+  fd.sel = w.pressed.has('shift') ? (fd.sel < 0 ? span(fd, len)[2] : fd.sel) : -1;
+  fd.at = Math.min(n, len);
+}
+
+/** The line character c is on in text t (with lines > 1, | starts a new one): its number, start and end (before its |). */
+export const line = (fd: Vals, t: string, c: number): number[] => {
+  const e = t.indexOf('|', c);
+  return fd.lines > 1 ? [t.slice(0, c).split('|').length - 1, c && t.lastIndexOf('|', c - 1) + 1, e < 0 ? t.length : e] : [0, 0, t.length];
+};
+
+/** Whether a field has edit (lines > 1 has it too). */
+const ed = (fd?: Vals): boolean => fd?.edit || fd?.lines > 1;
+
+/** A field's text, its selection a to b and its caret, as typed so far this tick (the step has not yet seen it). */
+const now = (w: World, fd: Vals): [string, number, number, number] => {
+  const p = pointer.typed, c = p[2];
+  return (p[0] === w.tick ? [p[1], c, c, c] : [fd.text, ...span(fd, (fd.text as string).length)]) as never;
+};
+
+/** A key typed as if pressed: a character, or Delete. */
+const key = (w: World, k: string, press: Press): boolean => type(w, { key: k, preventDefault() {} } as KeyboardEvent, press);
+
+/** The caret to n, recorded as `NAME@N tap` (the step selects with shift held). */
+function to(w: World, f: number, press: Press, t: string, n: number): string {
+  pointer.typed = [w.tick, t, n];
+  press(`tap:${w.names[f]}@${n}`, true);
+  return '';
+}
+
+/**
+ * The keys of a field with edit that the player makes input: Home and End to the start and end of the caret's line;
+ * with lines > 1 up and down to the line before or after (past the first or last, the focus moves) and enter a new
+ * line (|, typed). Ctrl or Cmd with C, X or V are the page's copy, cut and paste (`hook`). True when it took the key.
+ */
+function keyed(w: World, f: number, e: KeyboardEvent, press: Press): boolean {
+  const fd: Vals = w.get(f, 'field')!, [t, , , c] = now(w, fd), [, a, end] = line(fd, t, c), k = e.key, many = fd.lines > 1;
+  if (!ed(fd) || e.altKey) return false;
+  if (e.ctrlKey || e.metaKey) return /^[cxv]$/i.test(k);
+  const o = !many ? 0 : k === 'ArrowUp' && a ? line(fd, t, a - 1) : k === 'ArrowDown' && end < t.length ? line(fd, t, end + 1) : 0;
+  if (many && k === 'Enter') return key(w, '|', press);
+  if (k === 'Home' || k === 'End') to(w, f, press, t, k < 'F' ? end : a);
+  else if (o) to(w, f, press, t, Math.min(o[1] + c - a, o[2]));
+  else return false;
+  e.preventDefault();
+  return true;
+}
+
+/** A field's lines as drawn in its box r, the caret's in sight: [where it starts in the text, its text, the y of its middle, the line height] each. */
+const shown = (g: CanvasRenderingContext2D, w: World, id: number, fd: Vals, t: string, c: number, [, y, , rh, u]: number[]): [number, string, number, number][] => {
+  const n = Math.max(1, fd.lines), lh = (font(g, w, id, u) * LH) / 0.42, top = Math.max(0, line(fd, t, c)[0] - n + 1);
+  let s = 0;
+  return (n > 1 ? t.split('|') : [t]).map((row, l): [number, string, number, number] => [s, row, y + rh / 2 + (l - top - (n - 1) / 2) * lh, (s += row.length + 1) && lh]).slice(top, top + n);
+};
+
+/** Where a click at px, py in a field's box r puts its caret: `@N`, or nothing when that is where it is and nothing is selected. */
+function hit(g: CanvasRenderingContext2D, w: World, id: number, r: number[], px: number, py: number): string {
+  const fd: Vals = w.get(id, 'field')!, [t, a, b, c] = now(w, fd), d = (q: number): number => Math.abs(q - py);
+  if (!ed(fd)) return '';
+  const [s, row] = shown(g, w, id, fd, t, c, r).reduce((p, q) => (d(q[2]) < d(p[2]) ? q : p));
+  let n = 0;
+  for (let i = 0, x = Infinity; i <= row.length; i++) {
+    const dx = Math.abs(r[0] + r[4] * 0.2 + g.measureText(row.slice(0, i)).width - px);
+    if (dx < x) { x = dx; n = i; }
+  }
+  return a === b && s + n === c ? '' : to(w, id, () => {}, t, s + n) + `@${s + n}`;
+}
+
+/** A field of lines, drawn: the selection behind its lines, the caret a line where it is. */
+function many(g: CanvasRenderingContext2D, w: World, id: number, fd: Vals, t: string, bar: string, r: number[]): void {
+  const [a, b, c] = span(fd, t.length), x = r[0] + r[4] * 0.2;
+  for (const [s, row, ly, lh] of shown(g, w, id, fd, t, c, r)) {
+    const at = (i: number): number => x + g.measureText(row.slice(0, Math.max(0, i - s))).width;
+    if (bar) {
+      g.fillStyle = '#3d6fb0';
+      g.fillRect(at(a), ly - lh / 2, at(b) - at(a), lh);
+      g.fillStyle = '#d7dbe2';
+      if (c >= s && c <= s + row.length) g.fillRect(at(c), ly - lh / 2, 2, lh);
+    }
+    g.fillText(row, x, ly);
+  }
+}/*/edit*/
