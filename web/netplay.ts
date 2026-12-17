@@ -2,7 +2,9 @@
 // (src/net.ts) drive the ticks. Fetched only when the page is opened with ?net.
 //
 // The relay's token is kept in sessionStorage, so a tab whose connection dropped comes back
-// to its seat when it is loaded again within the relay's grace time.
+// to its seat when it is loaded again within the relay's grace time. A relay that runs the
+// game itself (`kiln relay --scene`) says so when the game starts: the Session then predicts
+// and takes that server's word, and its state when this tab joins late or goes wrong.
 import { Session, maskOf } from '../src/net.ts';
 import type { World } from '../src/world.ts';
 
@@ -40,7 +42,10 @@ export function join(at: string, room: string, players: number, world: () => Wor
       if (socket !== s) return;
       const m = JSON.parse(e.data as string);
       if (m.you) { me = m.you; keep({ room: m.room, token: m.token }); told = `player ${me} of ${players} in room ${m.room}, waiting for the others`; }
-      else if (m.start) { session = new Session(world(), { player: me, players }); told = `player ${me} of ${players}`; }
+      else if (m.start) {
+        session = new Session(world(), { player: me, players, server: m.server === true });
+        told = `player ${me} of ${players}${m.server ? ', server' : ''}`;
+      }
       else if (m.away) told = `player ${me} of ${players}; player ${m.away} is away and holds nothing until back`;
       else if (m.back) told = `player ${me} of ${players}; player ${m.back} is back`;
       else if (m.left) { told = `player ${m.left} left; the game is over`; session = null; keep(null); }

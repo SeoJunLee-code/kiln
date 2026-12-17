@@ -157,7 +157,11 @@ a player is away the others play on and the relay says that player holds nothing
 the grace time the game is over.
 Peers send only inputs and roll back (src/net.ts), so scripts must keep what matters in the
 world, never in variables: synctest finds what is not (it goes back and runs again). Taps on
-buttons are not sent. No authoritative server, no hiding of state from a cheating peer;
+buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
+game itself at the world's rate and decides every tick; an input that comes after its tick
+ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
+differs, or that comes back, is given the server's state (with physics=rapier: its decisions
+from the start). Measured to 64 players (bench/NET.md). State is not hidden from a peer;
 solve only presses for player 1.`,
   },
   view: {
