@@ -888,6 +888,31 @@ test('browser: a built folder plays a physics scene and a glTF scene from a plai
   } finally { site.close(); }
 });
 
+test('browser: a built folder plays rigid bodies shaped by their models and a joint that breaks, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { existsSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  if (!existsSync(ex('../backends/rapier/node_modules'))) return; // the optional backend is not installed
+  const scene = fileURLToPath(new URL('fixtures/shapes/bridge.kiln', import.meta.url)), text = readFileSync(scene, 'utf8');
+  const out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  // The part that reads models for shapes goes with it, and only with a game that has such a body.
+  assert.ok(build(scene, out).parts.includes('shapes'));
+  assert.ok(existsSync(join(out, 'engine/src/shapes.js')) && existsSync(join(out, 'game/bowl.obj')));
+  const site = await host(out);
+  try {
+    await loadBackend('rapier', scene, text);
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=bridge.kiln`, { width: 960, height: 600 });
+    const got = await page.eval<{ hash: string }>(PLAY);
+    const want = run(text, { ticks: 90 });
+    assert.ok(want.world.events.some((e) => e.name === 'snap'), 'the rope did not snap by tick 90');
+    assert.equal(got.hash, want.hash);
+    assert.deepEqual(page.errors(), []);
+  } finally { site.close(); }
+});
+
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.
