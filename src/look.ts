@@ -1,14 +1,15 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve } from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
 import { sidecars } from './build.ts';
 import { lastClose, launch } from './chrome.ts';
 import type { Browser, Closed, OpenTimes, Page } from './chrome.ts';
 import { changedBox, crop, decodePng, encodePng, shrink, summarize } from './png.ts';
 import type { Picture } from './png.ts';
 import { serve } from './serve.ts';
-import type { Served } from './serve.ts';
+import type { Conn, Served } from './serve.ts';
 
 // Switches that let a headless browser draw with a GPU or, without one, in software.
 // Measured in spikes/RESULTS.md; the Vulkan switch breaks adapter lookup on Windows.
@@ -198,9 +199,109 @@ export interface StartDiag {
   /** How the browser closed before this call ended (in this process). */
   lastClose?: Closed;
   stderr?: string;
+  /** A failure's message, first line. */
+  error?: string;
+  /** What the page's Network domain said (netTrace). */
+  net?: NetTrace;
+  /** The TCP connections the server accepted, in order (at most 100). */
+  sockets?: Conn[];
+  /** The server's port, and whether an earlier openPlayer server of this process had it. */
+  port?: number;
+  portReused?: boolean;
 }
 
+/**
+ * One request as the page's Network domain saw it, times in ms from the page's first Network
+ * event: url (path only), when it was sent, its initiator (type:file), whether its extra info
+ * came, its response (status, connection id, reused, remote port, `at`, and response.timing:
+ * `req` the request time, the rest Chrome's offsets from it), data chunks, when it finished or
+ * how it failed, served from cache, priority changes.
+ */
+export interface NetReq {
+  url: string; sent: number; init: string; extra?: boolean;
+  resp?: { status: number; conn: number; reused: boolean; port: number; at: number; timing?: Record<string, number> };
+  data: number; done?: number; failed?: string; cache?: boolean; prio?: string;
+}
+/** `first`: ms after openPlayer began that the first Network event came (harness time); `dropped`: requests past the cap of 200. */
+export interface NetTrace { first?: number; reqs: NetReq[]; dropped: number }
+
 const round = (x: number): number => Math.round(x);
+const tenth = (x: number): number => Math.round(x * 10) / 10;
+const pathOf = (url: string): string => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.pathname : url.slice(0, 40); } catch { return url.slice(0, 40); } };
+
+/** A recorder of a page's Network events (chrome.ts open `network`), bounded to 200 requests; `stop` ends the recording. */
+export function netTrace(began: number): { trace: NetTrace; on: (method: string, params: any) => void; stop: () => void } {
+  const trace: NetTrace = { reqs: [], dropped: 0 }, by = new Map<string, NetReq>();
+  let t0: number | undefined, live = true;
+  const ms = (ts: unknown): number => typeof ts === 'number' ? tenth(((ts - (t0 ??= ts)) * 1000)) : -1;
+  const on = (method: string, p: any): void => {
+    if (!live || !p) return;
+    if (method === 'Network.requestWillBeSent') {
+      if (t0 === undefined) trace.first = round(performance.now() - began);
+      if (by.has(p.requestId)) return; // a redirect: the first request is kept
+      if (trace.reqs.length >= 200) { trace.dropped++; return; }
+      const i = p.initiator ?? {}, from = i.url ?? i.stack?.callFrames?.[0]?.url;
+      const r: NetReq = { url: pathOf(String(p.request?.url ?? '')), sent: ms(p.timestamp), init: `${i.type ?? '?'}${from ? `:${pathOf(from).split('/').pop()}` : ''}`, data: 0 };
+      by.set(p.requestId, r);
+      trace.reqs.push(r);
+      return;
+    }
+    const r = by.get(p.requestId);
+    if (!r) return;
+    if (method === 'Network.requestWillBeSentExtraInfo') r.extra = true;
+    else if (method === 'Network.responseReceived') {
+      const s = p.response ?? {}, t = s.timing;
+      let timing: Record<string, number> | undefined;
+      if (t) {
+        timing = { req: ms(t.requestTime) };
+        for (const k of ['proxyStart', 'proxyEnd', 'dnsStart', 'dnsEnd', 'connectStart', 'connectEnd', 'sslStart', 'sslEnd', 'sendStart', 'sendEnd', 'receiveHeadersEnd']) if (typeof t[k] === 'number' && t[k] >= 0) timing[k] = tenth(t[k]);
+      }
+      r.resp = { status: s.status, conn: s.connectionId, reused: !!s.connectionReused, port: s.remotePort, at: ms(p.timestamp), timing };
+    } else if (method === 'Network.dataReceived') r.data++;
+    else if (method === 'Network.loadingFinished') r.done = ms(p.timestamp);
+    else if (method === 'Network.loadingFailed') { r.done = ms(p.timestamp); r.failed = `${p.errorText ?? 'failed'}${p.canceled ? ' canceled' : ''}${p.blockedReason ? ` blocked:${p.blockedReason}` : ''}`; }
+    else if (method === 'Network.requestServedFromCache') r.cache = true;
+    else if (method === 'Network.resourceChangedPriority') r.prio = `${p.newPriority}@${ms(p.timestamp)}`;
+  };
+  return { trace, on, stop: () => { live = false; } };
+}
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+let graph: string[] | undefined;
+/**
+ * The modules the player page loads before its own code runs: web/player.ts and what it imports
+ * statically, and so on (not `import type`, not import()), as paths under the engine folder.
+ * Read from the files once per process.
+ */
+export function staticGraph(entry = 'web/player.ts', root = ROOT): string[] {
+  if (graph && entry === 'web/player.ts' && root === ROOT) return graph;
+  const seen = new Set<string>(), todo = [entry];
+  while (todo.length) {
+    const rel = todo.pop()!;
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    let text: string;
+    try { text = readFileSync(join(root, rel), 'utf8'); } catch { continue; }
+    for (const m of text.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s*)?['"](\.{1,2}\/[^'"]+)['"]/gm)) todo.push(posix.normalize(posix.join(posix.dirname(rel), m[1])));
+  }
+  const all = [...seen];
+  if (entry === 'web/player.ts' && root === ROOT) graph = all;
+  return all;
+}
+
+/** What the net trace says, in short, for the times line: requests sent, finished, failed, pending; distinct connections; responses on a reused one. */
+function netSummary(n: NetTrace): { first?: number; sent: number; done: number; failed: number; pending: number; conns: number; reused: number; dropped: number } {
+  const r = n.reqs;
+  return {
+    first: n.first, sent: r.length, done: r.filter((q) => q.done !== undefined && !q.failed).length, failed: r.filter((q) => q.failed).length,
+    pending: r.filter((q) => q.done === undefined).length, conns: new Set(r.flatMap((q) => q.resp ? [q.resp.conn] : [])).size,
+    reused: r.filter((q) => q.resp?.reused).length, dropped: n.dropped,
+  };
+}
+
+const STEPS = ['created', 'attached', 'enabled', 'navigated', 'loaded'] as const;
+/** The last step of `open` that was passed, or 'none'. */
+const reached = (o: Readonly<OpenTimes>): string => [...STEPS].reverse().find((k) => o[k] >= 0) ?? 'none';
 
 /**
  * The lines added under a failed start's message, each `player-start:` first, at most about
@@ -210,7 +311,7 @@ export function startReport(d: StartDiag): string {
   const s = d.stages, p = d.poll, g = p?.diag, lines: string[] = [];
   const at = (x?: number): string => x === undefined ? '-' : String(round(x));
   lines.push(`stages ms: served=${at(s.served)} launched=${at(s.launched)} opened=${at(s.opened)} polled=${at(s.polled)} total=${round(d.total)} seq=${d.seq}${d.borrowed ? ' borrowed' : ' own'} scene=${d.scene}${d.query ? ` query=${d.query}` : ''}`);
-  if (d.page) lines.push(`open ms: ${Object.entries(d.page).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+  if (d.page) lines.push(`open ms: ${Object.entries(d.page).map(([k, v]) => `${k}=${v}`).join(' ')} reached=${reached(d.page)}`);
   if (p?.ticks !== undefined) {
     lines.push(`poll: ticks=${p.ticks} maxGap=${p.maxGap} page t0=${p.t0} t1=${p.t1} visibility=${p.visibility} readyState=${p.readyState} kiln=${p.ready} domInteractive=${p.nav?.domInteractive ?? '-'} loadEventEnd=${p.nav?.loadEventEnd ?? '-'}`);
     const res = [...(p.resources ?? [])].sort((a, b) => a[2] - b[2]);
@@ -231,11 +332,37 @@ export function startReport(d: StartDiag): string {
     lines.push(`server: ${r.length} requests; slowest ${slow.map((q) => `${q.path.slice(0, 40)} ${rel(q.received)}+${round(q.ended! - q.received)} ${q.status}`).join(', ') || 'none'}`);
     if (open.length) lines.push(`server not ended: ${open.slice(0, 5).map((q) => `${q.path.slice(0, 40)} @${rel(q.received)}`).join(', ')}${open.length > 5 ? ` +${open.length - 5}` : ''}`);
   }
+  if (d.net) lines.push(...netLines(d));
+  if (d.sockets) {
+    const rel = (x: number): number => round(x - d.began);
+    lines.push(`sockets: ${d.sockets.length}; ${d.sockets.slice(0, 10).map((c) => `:${c.port} @${rel(c.accepted)} req=${c.requests} bytes=${c.bytes} ${c.closed === undefined ? 'open' : `closed@${rel(c.closed)}`}`).join(', ') || 'none'}${d.sockets.length > 10 ? ` +${d.sockets.length - 10}` : ''}`);
+  }
+  if (d.port !== undefined) lines.push(`port: ${d.port} reused=${d.portReused ? 'yes' : 'no'}`);
   lines.push(`previous browser close: ${d.lastClose ? `${d.lastClose.how} ${d.lastClose.ms}ms (Browser.close ${d.lastClose.answered ? 'answered' : 'failed'} at ${d.lastClose.asked}ms)` : 'none'}`);
-  if (d.stderr) lines.push(`chrome stderr: ${d.stderr.slice(-600).replace(/\s*\n\s*/g, ' | ')}`);
+  if (d.stderr) lines.push(`chrome stderr: ${d.stderr.slice(-500).replace(/\s*\n\s*/g, ' | ')}`);
   let text = lines.map((l) => `player-start: ${l}`).join('\n');
-  if (text.length > 3000) text = `${text.slice(0, 2990)}…`;
+  if (text.length > 4000) text = `${text.slice(0, 3990)}…`;
   return text;
+}
+
+/** The net: lines of a failed start's report: what Chrome asked for and did not finish, the page's static modules it never asked for, and the connections. */
+function netLines(d: StartDiag): string[] {
+  const n = d.net!, s = netSummary(n), lines: string[] = [];
+  const name = (u: string): string => u.replace(/^\/engine\//, '').slice(-36);
+  const got = (q: NetReq): string => [q.extra && 'extra', q.cache && 'cache', q.resp && `resp ${q.resp.status} c${q.resp.conn}${q.resp.reused ? ' reused' : ''} @${q.resp.at}`, q.data && `data ${q.data}`, q.prio && `prio ${q.prio}`].filter(Boolean).join(' ') || 'nothing';
+  lines.push(`net: first event @${s.first ?? '-'}ms; ${s.sent} requests, ${s.done} finished, ${s.failed} failed, ${s.pending} pending${s.dropped ? `, ${s.dropped} not kept` : ''}`);
+  const pending = n.reqs.filter((q) => q.done === undefined || q.failed);
+  if (pending.length) lines.push(`net not finished: ${pending.slice(0, 6).map((q) => `${name(q.url)} sent@${q.sent} by ${q.init} got ${got(q)}${q.failed ? ` FAILED ${q.failed}` : ''}`).join('; ')}${pending.length > 6 ? ` +${pending.length - 6}` : ''}`);
+  const asked = new Set(n.reqs.map((q) => q.url)), served = new Set((d.requests ?? []).map((q) => q.path.split('?')[0]));
+  const mods = staticGraph(), missing = mods.filter((m) => !asked.has(`/engine/${m}`));
+  lines.push(`net graph: ${mods.length} static modules of web/player.ts; ${missing.length ? `never sent: ${missing.slice(0, 8).map((m) => `${m}${served.has(`/engine/${m}`) ? ' (server got it)' : ''}`).join(', ')}` : 'all sent'}`);
+  const conns = new Map<number, { n: number; reused: number; port: number }>();
+  for (const q of n.reqs) if (q.resp) { const c = conns.get(q.resp.conn) ?? { n: 0, reused: 0, port: q.resp.port }; c.n++; if (q.resp.reused) c.reused++; conns.set(q.resp.conn, c); }
+  lines.push(`net conns: ${[...conns].slice(0, 10).map(([id, c]) => `c${id} x${c.n} (reused ${c.reused})`).join(', ') || 'none'}${conns.size > 10 ? ` +${conns.size - 10}` : ''}`);
+  // Response timings of the last few answered requests: where Chrome's time went on each.
+  const timed = n.reqs.filter((q) => q.resp?.timing).slice(-4);
+  if (timed.length) lines.push(`net timing: ${timed.map((q) => `${name(q.url)} ${Object.entries(q.resp!.timing!).map(([k, v]) => `${k}=${v}`).join(' ')}`).join('; ')}`);
+  return lines;
 }
 
 /** The KILN_PLAYER_TIMES line of one openPlayer call. */
@@ -246,10 +373,15 @@ export function startLine(d: StartDiag): string {
     ticks: d.poll?.ticks, maxGap: d.poll?.maxGap, kilnReadyAt: d.ok ? d.stages.polled : undefined, pageReady: d.ok ? d.poll?.t1 : undefined,
     firstRaf: g?.firstRaf, canvas: g?.canvas.map((c) => [c.type, c.at, c.ms]), gpu: g?.gpu.map((c) => [c.call, c.at, c.ms, c.ok]),
     longtaskMax: g ? Math.max(0, ...g.longtasks.map((t) => t.ms)) : undefined, loopMax: d.loop?.max, lastClose: d.lastClose,
+    reached: d.page ? reached(d.page) : undefined, error: d.error,
+    net: d.net ? netSummary(d.net) : undefined, sockets: d.sockets?.length, port: d.port, portReused: d.portReused,
+    neverSent: !d.ok && d.net ? staticGraph().filter((m) => !d.net!.reqs.some((q) => q.url === `/engine/${m}`)) : undefined,
   });
 }
 
 let starts = 0;
+/** The ports of the servers earlier openPlayer calls of this process started. */
+const ports = new Set<number>();
 
 /**
  * Open the scene in the real player, in a headless browser, stopped at tick 0.
@@ -262,12 +394,13 @@ let starts = 0;
  */
 export async function openPlayer(sceneFile: string, options: LookOptions = {}): Promise<Player> {
   const began = performance.now(), since = (): number => round(performance.now() - began);
-  const requests: Served[] = [];
+  const requests: Served[] = [], sockets: Conn[] = [], net = netTrace(began);
   const diag: StartDiag = { ok: false, scene: basename(sceneFile), query: options.query ?? '', seq: ++starts, borrowed: !!options.browser, stages: {}, total: 0, began };
   const loop = monitorEventLoopDelay({ resolution: 10 });
   loop.enable();
   const measured = (): StartDiag => {
     loop.disable();
+    net.stop();
     diag.total = since();
     diag.loop = { max: round(loop.max / 1e6), mean: round(loop.mean / 1e6) };
     return diag;
@@ -278,18 +411,27 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
   };
   let server: { port: number; close: () => void };
   try {
-    server = await serve(sceneFile, options.inputFile, 0, undefined, { watch: options.watch, onRequest: (r) => { if (requests.length < 500) requests.push(r); } });
+    server = await serve(sceneFile, options.inputFile, 0, undefined, {
+      watch: options.watch,
+      onRequest: (r) => { if (requests.length < 500) requests.push(r); },
+      onConnection: (c) => { if (sockets.length < 100) sockets.push(c); },
+    });
   } catch (e) {
     measured(); record();
     throw e;
   }
   diag.stages.served = since();
   diag.requests = requests;
+  diag.sockets = sockets;
+  diag.port = server.port;
+  diag.portReused = ports.has(server.port);
+  ports.add(server.port);
   diag.lastClose = lastClose();
   let browser: Browser;
   try {
     browser = options.browser ?? await launch({ args: GPU_SWITCHES });
   } catch (e) {
+    diag.error = (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
     server.close(); measured(); record();
     throw e;
   }
@@ -304,10 +446,12 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
   try {
     // Pictures come from a texture, so WebGPU is not asked to show anything unless the caller wants that.
     const url = `http://127.0.0.1:${server.port}/?paused${options.onscreen ? '' : '&offscreen'}${options.query ? `&${options.query}` : ''}`;
-    const page = await browser.open(url, { width: options.width ?? 960, height: options.height ?? 600 }, { init: START_PROBE });
+    // The open steps and the Network events are kept as they come, so an open that fails says how far it got.
+    diag.page = { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 };
+    diag.net = net.trace;
+    const page = await browser.open(url, { width: options.width ?? 960, height: options.height ?? 600 }, { init: START_PROBE, network: net.on, opened: diag.page as OpenTimes });
     opened = page;
     diag.stages.opened = since();
-    diag.page = page.opened;
     const state = await page.eval<PollState>(POLL);
     diag.stages.polled = since();
     diag.poll = state;
@@ -319,6 +463,7 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
     // The message's first line is what it was; what was measured goes under it.
     measured();
     diag.stderr = browser.stderr?.();
+    diag.error = (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
     if (e instanceof Error) e.message += `\n${startReport(diag)}`;
     await close();
     throw e;

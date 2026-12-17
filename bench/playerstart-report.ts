@@ -38,7 +38,7 @@ function blocks(text: string, into: Map<string, string[]>): void {
   }
 }
 
-const all = { ready: [] as number[], raf: [] as number[], canvas: [] as number[], adapter: [] as number[] };
+const all = { ready: [] as number[], raf: [] as number[], canvas: [] as number[], adapter: [] as number[], sockets: [] as number[], portReused: 0, portReusedFailed: 0 };
 for (const [name, fs] of [...shards].sort()) {
   const starts: any[] = [], errors: any[] = [], loops: string[] = [], said = new Map<string, string[]>();
   let info: any;
@@ -62,17 +62,27 @@ for (const [name, fs] of [...shards].sort()) {
   const canvas = ok.map((r) => Math.max(0, ...(r.canvas ?? []).map((c: any[]) => c[2]))), adapter = ok.flatMap((r) => (r.gpu ?? []).filter((g: any[]) => g[0] === 'requestAdapter' && g[2] != null).map((g: any[]) => g[2]));
   console.log(`successes: kilnReadyAt ${dist(ready)}\n           firstRaf ${dist(raf)}\n           max getContext ms ${dist(canvas)}\n           requestAdapter ms ${dist(adapter)}`);
   all.ready.push(...ready); all.raf.push(...raf); all.canvas.push(...canvas); all.adapter.push(...adapter);
+  // Connections: TCP sockets the server accepted per start, Chrome's distinct connection ids and responses on a reused one; ports an earlier start had.
+  const traced = starts.filter((r) => r.net);
+  if (traced.length) {
+    const reusedPort = starts.filter((r) => r.portReused);
+    console.log(`connections: sockets/start ${dist(traced.map((r) => r.sockets))}\n             chrome conns/start ok ${dist(ok.filter((r) => r.net).map((r) => r.net.conns))}; failed ${failed.filter((r) => r.net).map((r) => r.net.conns).join(' ') || '-'}\n             reused responses/start ok ${dist(ok.filter((r) => r.net).map((r) => r.net.reused))}; failed ${failed.filter((r) => r.net).map((r) => r.net.reused).join(' ') || '-'}`);
+    console.log(`port reused: ${reusedPort.length} starts, ${reusedPort.filter((r) => !r.ok).length} failed (of ${failed.length} failures)`);
+    all.sockets.push(...traced.map((r) => r.sockets)); all.portReused += reusedPort.length; all.portReusedFailed += reusedPort.filter((r) => !r.ok).length;
+  }
   for (const r of failed) {
     const s = r.stages ?? {}, p = r.page ?? {};
     const held = `served ${s.served ?? '-'}, open ${s.opened != null ? s.opened - (s.launched ?? s.served) : '-'}, poll ${s.polled != null && s.opened != null ? s.polled - s.opened : '-'}`;
     console.log(`  FAIL ${r.scene}${r.query ? `?${r.query}` : ''} seq=${r.seq} ${r.borrowed ? 'borrowed' : 'own'} total=${r.total}: ${held}`);
     console.log(`    page open ms: ${Object.entries(p).map(([k, v]) => `${k}=${v}`).join(' ') || '-'}; poll ticks=${r.ticks ?? '-'} maxGap=${r.maxGap ?? '-'}; firstRaf=${r.firstRaf ?? '-'} longtaskMax=${r.longtaskMax ?? '-'} loopMax=${r.loopMax ?? '-'}`);
     console.log(`    canvas: ${(r.canvas ?? []).map((c: any[]) => `${c[0]}@${c[1]}+${c[2]}`).join(' ') || 'none'}; gpu: ${(r.gpu ?? []).map((g: any[]) => `${g[0]}@${g[1]}+${g[2] ?? 'pending'}${g[3] === false ? ' fail' : ''}`).join(' ') || 'none'}`);
-    console.log(`    lastClose: ${r.lastClose ? `${r.lastClose.how} ${r.lastClose.ms}ms answered=${r.lastClose.answered}` : 'none'}`);
+    console.log(`    lastClose: ${r.lastClose ? `${r.lastClose.how} ${r.lastClose.ms}ms answered=${r.lastClose.answered}` : 'none'}; open reached=${r.reached ?? '-'}; error: ${r.error ?? '-'}`);
+    if (r.net) console.log(`    net: ${Object.entries(r.net).map(([k, v]) => `${k}=${v}`).join(' ')}; never sent: ${r.neverSent?.join(' ') || 'none'}; sockets=${r.sockets ?? '-'} port=${r.port ?? '-'} reused=${r.portReused ? 'yes' : 'no'}`);
     const lines = said.get(`${r.seq}|${r.total}`) ?? [];
-    for (const l of lines.filter((x) => /^(poll:|resources|server|page:|chrome stderr)/.test(x))) console.log(`    ${l.slice(0, 400)}`);
+    for (const l of lines.filter((x) => /^(poll:|resources|server|page:|chrome stderr|net|sockets|port:)/.test(x))) console.log(`    ${l.slice(0, 600)}`);
     if (!lines.length) console.log('    (no player-start: lines found for it in the shard\'s jsonl or logs)');
   }
   for (const e of errors.filter((x) => !/player-start:/.test(x.message))) console.log(`  ERROR #${e.n} ${e.item} after ${e.ms} ms: ${e.message.split('\n')[0].slice(0, 300)}`);
 }
 console.log(`\n== all successes: kilnReadyAt ${dist(all.ready)}; firstRaf ${dist(all.raf)}; max getContext ms ${dist(all.canvas)}; requestAdapter ms ${dist(all.adapter)}`);
+if (all.sockets.length) console.log(`== all starts: sockets/start ${dist(all.sockets)}; port reused ${all.portReused} starts, ${all.portReusedFailed} of them failed`);

@@ -23,19 +23,24 @@ jobs:
       fail-fast: false
       matrix:
         # bench/playerstart.ts: on Windows CI an open in a shared browser takes about 0.25 s
-        # ("every example replays…": 46 opens in 10.8 s), so about 4000 fill 20 min; a burnt
-        # machine is slower, a browser per open about three times slower. --minutes stops a
-        # shard in time to upload what it has. loop: the two test files as CI runs them.
+        # ("every example replays…": 46 opens in 10.8 s), so about 4000 fill 20 min; a browser
+        # per open is about three times slower. --minutes stops a shard in time to upload what
+        # it has. The first run (24k starts) had 3 "did not start" failures, all the same: the
+        # page's static module graph stopped short of src/store.ts (never requested). This run
+        # concentrates on the shared-browser modes, with the page's Network events and the
+        # server's TCP connections recorded. Dropped: 3 threads burning the CPU (0 failures in
+        # 5000 starts) and the two browser test files in a loop (0 failures in 2520 starts)
+        # measured nothing new.
         include:
-          - { shard: close-a, kind: bench, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-b, kind: bench, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-c, kind: bench, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-burn3-a, kind: bench, mode: shared-close, burn: 3, opens: 2500 }
-          - { shard: close-burn3-b, kind: bench, mode: shared-close, burn: 3, opens: 2500 }
-          - { shard: keep, kind: bench, mode: shared-keep, burn: 0, opens: 4000 }
-          - { shard: own, kind: bench, mode: own, burn: 0, opens: 1500 }
-          - { shard: loop-a, kind: loop, loops: 10 }
-          - { shard: loop-b, kind: loop, loops: 10 }
+          - { shard: close-a, mode: shared-close, burn: 0, opens: 4000 }
+          - { shard: close-b, mode: shared-close, burn: 0, opens: 4000 }
+          - { shard: close-c, mode: shared-close, burn: 0, opens: 4000 }
+          - { shard: close-d, mode: shared-close, burn: 0, opens: 4000 }
+          - { shard: close-e, mode: shared-close, burn: 0, opens: 4000 }
+          - { shard: close-f, mode: shared-close, burn: 0, opens: 4000 }
+          - { shard: close-g, mode: shared-close, burn: 0, opens: 4000 }
+          - { shard: keep, mode: shared-keep, burn: 0, opens: 4000 }
+          - { shard: own, mode: own, burn: 0, opens: 1500 }
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -50,7 +55,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           & {
-            "shard ${{ matrix.shard }} kind=${{ matrix.kind }} mode=${{ matrix.mode }} burn=${{ matrix.burn }}"
+            "shard ${{ matrix.shard }} mode=${{ matrix.mode }} burn=${{ matrix.burn }}"
             "logical processors: $env:NUMBER_OF_PROCESSORS"
             Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed
             Get-CimInstance Win32_ComputerSystem | Format-List TotalPhysicalMemory, Model
@@ -61,24 +66,8 @@ jobs:
             "node: $(node --version)"
           } *>&1 | Tee-Object -FilePath out/runner.txt
       - name: Stress the player start
-        if: matrix.kind == 'bench'
         shell: bash
         run: node bench/playerstart.ts --opens ${{ matrix.opens }} --mode ${{ matrix.mode }} --burn ${{ matrix.burn }} --minutes 26 --out out/playerstart.jsonl 2>&1 | tee out/console.log
-      - name: The browser test files, as CI runs them, in a loop
-        if: matrix.kind == 'loop'
-        shell: bash
-        run: |
-          set +e +o pipefail
-          export KILN_PLAYER_TIMES=out/times.jsonl
-          for i in $(seq 1 ${{ matrix.loops }}); do
-            if [ "$SECONDS" -gt 1560 ]; then echo "stopped before loop $i at $SECONDS s"; break; fi
-            began=$SECONDS
-            node --test --test-concurrency=1 tests/browser.test.ts tests/screen.test.ts > "out/tests-$i.log" 2>&1
-            code=$?
-            echo "iter=$i exit=$code seconds=$((SECONDS - began))" | tee -a out/loops.txt
-            grep -E '✖|^not ok|player-start:' "out/tests-$i.log" | head -60
-          done
-          exit 0
       - name: Report
         if: always()
         shell: bash

@@ -57,6 +57,14 @@ export interface OpenTimes { created: number; attached: number; enabled: number;
 export interface OpenOptions {
   /** Script source run in each new document of the page before its own scripts (Page.addScriptToEvaluateOnNewDocument). */
   init?: string;
+  /**
+   * Handed every Network event of the page (Network.enable is sent before Page.navigate, so the
+   * page's own document and scripts are seen): for a page that is slow to start, what was asked
+   * for and what came back. Unset, the Network domain is not enabled.
+   */
+  network?: (method: string, params: any) => void;
+  /** Filled in as `open` passes its steps (the page's `opened` once it returns), so a caller sees how far an open that failed got. */
+  opened?: OpenTimes;
 }
 
 /**
@@ -196,7 +204,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     get closed() { return ended; },
     stderr: () => seen.slice(-1500),
     async open(url, size = { width: 800, height: 600 }, options = {}) {
-      const began = performance.now(), opened: OpenTimes = { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 };
+      const began = performance.now(), opened: OpenTimes = Object.assign(options.opened ?? {} as OpenTimes, { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 });
       const at = (): number => Math.round(performance.now() - began);
       const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
       opened.created = at();
@@ -209,6 +217,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const listener = (method: string, params: any, session: string | undefined): void => {
         if (session !== sessionId) return;
         if (method === 'Page.loadEventFired') loaded();
+        if (options.network && method.startsWith('Network.')) options.network(method, params);
         if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails?.exception?.description ?? params.exceptionDetails?.text ?? 'exception');
         if (method === 'Runtime.consoleAPICalled' && params.type === 'error') errors.push(params.args.map((a: any) => a.value ?? a.description ?? '').join(' '));
       };
@@ -226,6 +235,8 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         await send('Runtime.enable', {}, sessionId);
         if (size) await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false }, sessionId);
         if (options.init) await send('Page.addScriptToEvaluateOnNewDocument', { source: options.init }, sessionId);
+        // Response bodies are not wanted: the buffers Chrome keeps for them are kept small.
+        if (options.network) await send('Network.enable', { maxTotalBufferSize: 1 << 20, maxResourceBufferSize: 1 << 18 }, sessionId);
         opened.enabled = at();
         await send('Page.navigate', { url }, sessionId);
         opened.navigated = at();

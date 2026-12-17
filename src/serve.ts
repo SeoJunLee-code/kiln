@@ -16,7 +16,9 @@ const TYPES: Record<string, string> = {
   wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg',
 };
 /** One request to `serve`, as `onRequest` sees it: times are performance.now(); `status` -1 is a connection closed before the answer was sent. */
-export interface Served { path: string; received: number; ended?: number; status?: number }
+export interface Served { path: string; received: number; ended?: number; status?: number; /** The client's port: which connection it came on. */ port?: number }
+/** One TCP connection to `serve`, as `onConnection` sees it: times are performance.now(); `bytes` is what the client sent on it so far. */
+export interface Conn { port: number; accepted: number; requests: number; readonly bytes: number; closed?: number }
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -78,9 +80,11 @@ export function engineAt(before: string, sceneFile: string, root = ROOT): ((rel:
  * `opts.engine` is the engine's folder (the one this file is in unless a test says otherwise).
  * `opts.onRequest` is handed each request as it comes, and the server fills in `ended` and
  * `status` when its answer is sent (or the connection closes first): a log of what was served
- * and when, for a page that is slow to start (openPlayer). Unset, nothing is recorded.
+ * and when, for a page that is slow to start (openPlayer). `opts.onConnection` is handed each TCP
+ * connection as it is accepted, and its requests and close are counted on it: whether a browser
+ * that never asked for a file had a connection open. Unset, nothing is recorded.
  */
-export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void } = {}): Promise<{ port: number; close: () => void }> {
+export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void; onConnection?: (c: Conn) => void } = {}): Promise<{ port: number; close: () => void }> {
   const root = opts.engine ?? ROOT;
   const gameDir = resolve(dirname(sceneFile));
   const scenes = readdirSync(gameDir).filter((f) => f.endsWith('.kiln')).sort();
@@ -166,8 +170,10 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
   const unwatch = (): void => { watcher?.close(); watcher = undefined; clearTimeout(quiet); };
 
   const server = createServer((req, res) => {
+    const conn = conns?.get(req.socket);
+    if (conn) conn.requests++;
     if (opts.onRequest) {
-      const r: Served = { path: req.url ?? '/', received: performance.now() };
+      const r: Served = { path: req.url ?? '/', received: performance.now(), port: req.socket.remotePort };
       opts.onRequest(r);
       res.once('close', () => { r.ended = performance.now(); r.status = res.writableFinished ? res.statusCode : -1; });
     }
@@ -209,6 +215,16 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
     }
     send(res, 404, 'text/plain', 'not found');
   });
+  const conns = opts.onConnection ? new WeakMap<import('node:net').Socket, Conn>() : undefined;
+  if (opts.onConnection) {
+    const told = opts.onConnection;
+    server.on('connection', (socket) => {
+      const c: Conn = { port: socket.remotePort ?? -1, accepted: performance.now(), requests: 0, get bytes() { return socket.bytesRead; } };
+      conns!.set(socket, c);
+      socket.once('close', () => { c.closed = performance.now(); });
+      told(c);
+    });
+  }
   // Two tabs of this server can play together: web/netplay.ts joins here.
   const drop = attachRelay(server);
   return new Promise((ok, fail) => {
