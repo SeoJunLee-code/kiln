@@ -1,4 +1,4 @@
-# Lose: the same walk, then Defend ten times. Down two cells, right eleven, up two, then walk into the opponent: three lines, a fight.
+# Lose: the same walk, then Defend ten times (the focus moved right once, to Defend). Down two cells, right eleven, up two, then walk into the opponent: three lines, a fight.
 0 down down
 16 down up
 16 right down
@@ -11,26 +11,28 @@
 150 a up
 160 a down
 165 a up
-180 b down
-185 b up
-210 b down
-215 b up
-240 b down
-245 b up
-270 b down
-275 b up
-300 b down
-305 b up
-330 b down
-335 b up
-360 b down
-365 b up
-390 b down
-395 b up
-420 b down
-425 b up
-450 b down
-455 b up
+178 right down
+179 right up
+180 a down
+185 a up
+210 a down
+215 a up
+240 a down
+245 a up
+270 a down
+275 a up
+300 a down
+305 a up
+330 a down
+335 a up
+360 a down
+365 a up
+390 a down
+395 a up
+420 a down
+425 a up
+450 a down
+455 a up
 expect event fight by 180
 expect count won == 0 at 600
 expect event lost by 500

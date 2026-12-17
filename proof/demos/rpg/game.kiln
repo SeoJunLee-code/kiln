@@ -32,23 +32,29 @@ prefab hero
   vel
   ctrl 0
   walker
-  sprite glyph=@ color=#f2e6c9
+  sprite glyph=@ color=#f2e6c9 image=hero.svg
+  anim 6 fps=4 clips=idle:0-1,bump:2;3@12!anim:,hit:4;5;4;5@8!anim:
   particles on=bump count=6 speed=2 life=0.25 color=#f2e6c9
 
 prefab key
   box 1 1
   solid
-  talk lines=A_small_iron_key_lies_in_the_grass.|It_opens_nothing_here.
+  talk lines=A_small_iron_key_lies_in_the_grass,_half_hidden_by_the_moss._Somebody_dropped_it_long_ago.|It_opens_nothing_here._You_leave_it_where_it_was.
   sprite glyph=k color=gold
 
 prefab rival
   box 1 1
   solid
-  talk lines=Stop_there,_traveller.|This_road_belongs_to_me.|Turn_back_or_fight! fight=1
-  sprite glyph=O color=#e0624f
+  talk lines=Stop_there,_traveller._Nobody_walks_past_this_tree_without_asking_me_first.|This_road_belongs_to_me,_and_so_does_everything_that_comes_along_it.|Turn_back_now,_or_stay_and_fight! fight=1
+  sprite glyph=O color=#e0624f image=rival.svg
+  anim 6 fps=4 clips=idle:0-1,bump:2;3@12!anim:,hit:4;5;4;5@8!anim:
 
+# The dialogue box: lines wrapped in it, shown while there is one (rules.ts colours it).
 entity say
-  pin bottom 0 -0.4
+  pin bottom 0 -0.2
+  box 12 2.6
+  wrap 11
+  sprite color=transparent
   label _
 
 # The fade to black between the map and the fight (Godot's AnimationPlayer): a tween takes dusk
@@ -80,34 +86,38 @@ entity champ
   box 2 2
   fighter side=0 life=10 max=10 damage=2 armor=1 defend=1
   label Hero
-  sprite glyph=@ color=#f2e6c9
+  sprite glyph=@ color=#f2e6c9 image=hero.svg
+  anim 6 fps=4 clips=idle:0-1,bump:2;3@12!anim:,hit:4;5;4;5@8!anim:
   particles on=hit count=10 speed=3 life=0.3 color=#ff5a3c
 
+# Life bars: a meter fills its box as far as its tally, which rules.ts keeps at the fighter's life.
 entity champbar
   pos 2 15
   box 4 0.4
-  lifebar of=champ full=4
-  label 10/10
-  sprite color=#5cc35c
+  lifebar of=champ
+  tally life n=10
+  meter max=10 color=#5cc35c
+  label %/10
 
 entity foe
   pos 11 16
   box 2 2
   fighter side=1 life=7 max=7 damage=3 armor=0
   label Opponent
-  sprite glyph=O color=#e0624f
+  sprite glyph=O color=#e0624f image=rival.svg
+  anim 6 fps=4 clips=idle:0-1,bump:2;3@12!anim:,hit:4;5;4;5@8!anim:
   particles on=hit count=10 speed=3 life=0.3 color=#ff5a3c
 
 entity foebar
   pos 10 15
   box 4 0.4
-  lifebar of=foe full=4
-  label 7/7
-  sprite color=#5cc35c
+  lifebar of=foe
+  tally life n=7
+  meter max=7 color=#5cc35c
+  label %/7
 
-entity menu
-  pos 8 20
-  label Z:_Attack___X:_Defend___Enter:_Flee
+# Attack, Defend and Flee: rules.ts makes them for the fight, buttons in a grid (cols=3) at the
+# bottom of the arena, the focus on Attack. Arrows move the focus, Enter or Z presses, a click too.
 
 # ---- goals: talk to the opponent, then win the fight without losing ----
 expect event talk by 1800

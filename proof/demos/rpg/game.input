@@ -23,12 +23,12 @@
 expect event talk by 130
 expect event fight by 180
 # the fade: black when the last line is read and a quarter second on, then light again over as long
-expect at 167 dusk.sprite.alpha == 47
-expect at 175 dusk.sprite.alpha == 100
-expect at 175 view.pos.y == 0
-expect at 176 dawn.sprite.alpha == 93
-expect at 176 view.pos.y == 12
-expect at 190 dawn.sprite.alpha == 0
+expect at 167 dusk.sprite.alpha == 40
+expect at 176 dusk.sprite.alpha == 100
+expect at 176 view.pos.y == 0
+expect at 177 dawn.sprite.alpha == 93
+expect at 177 view.pos.y == 12
+expect at 191 dawn.sprite.alpha == 0
 expect at 200 champ.fighter.life == 8
 expect event won by 280
 expect count lost == 0 at 400
