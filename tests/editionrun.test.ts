@@ -118,7 +118,7 @@ test('edition: every example and demo scene reaches its headless hash built alon
   }
   const built = performance.now();
 
-  // Four pages at a time, as many as the cores CI runs on; a page is closed once it has answered.
+  // Two pages at a time, so that the frame-time tests running beside this file keep their machine; a page is closed once it has answered.
   const site = await host(plays);
   const wrong: string[] = [];
   try {
@@ -134,7 +134,7 @@ test('edition: every example and demo scene reaches its headless hash built alon
         } finally { await page.close(); }
       }
     };
-    await Promise.all(Array.from({ length: 4 }, worker));
+    await Promise.all([worker(), worker()]);
   } finally { site.close(); }
   assert.deepEqual(wrong, []);
   // What was played, so a change that leaves examples out shows: 46 examples and 11 demo scenes on 2026-12-17.
