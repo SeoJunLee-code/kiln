@@ -25,6 +25,10 @@
 //   leaves little trail) and blends in this frame's samples by how near they fall (after Karis,
 //   "High Quality Temporal Supersampling", SIGGRAPH 2014, in light squashed by 1 / (1 + brightest
 //   channel) so a lone bright sample does not flicker). Glow and `tone` then read that frame.
+// - Depth of field (`dof`, the part dof, marked): `dof` blurs the light (after `taa`) by how far each point
+//   is from the focus (`sky dof dofrange dofblur`), into `focus`, which the glow and `tone` read instead.
+// - Colour grading (`sky bright contrast sat vignette`, the part grade, marked): `tone` grades the colour it
+//   writes, after tone mapping and the gamma. Either part turns this one on by itself.
 //
 // The main shader is the renderer's own (`MAIN` in web/gpu.ts) with its two last lines changed,
 // so the two cannot drift: metallic-roughness materials leave the tone mapping to `tone`, and
@@ -51,6 +55,12 @@ const POST = (neutral: string) => `
 @group(0) @binding(3) var<uniform> glow: vec4f;
 @group(0) @binding(4) var o: texture_2d<f32>;
 @group(0) @binding(5) var m: texture_2d<f32>;
+/*grade*/@group(0) @binding(6) var<uniform> g: vec4f;
+fn grade(c: vec3f, uv: vec2f) -> vec3f {
+  let b = (c * g.x - 0.5) * g.y + 0.5;
+  let d = uv - 0.5;
+  return clamp(mix(vec3f(dot(b, vec3f(0.2126, 0.7152, 0.0722))), b, g.z) * (1.0 - g.w * dot(d, d) * 2.0), vec3f(0.0), vec3f(1.0));
+}/*/grade*/
 struct Out { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> Out {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
@@ -75,7 +85,9 @@ fn four(t: texture_2d<f32>, uv: vec2f, d: f32) -> vec3f {
 @fragment fn tone(f: Out) -> @location(0) vec4f {
   let h = textureSample(a, s, f.uv);
   let c = h.rgb * (1.0 - textureSample(m, s, f.uv).r * (1.0 - textureSample(o, s, f.uv).r)) + textureSample(b, s, f.uv).rgb * glow.x / ${LEVELS}.0;
-  return vec4f(pow(mix(min(c, vec3f(1.0)), neutral(c), h.a), vec3f(1.0 / 2.2)), 1.0);
+  var x = pow(mix(min(c, vec3f(1.0)), neutral(c), h.a), vec3f(1.0 / 2.2));
+  /*grade*/x = grade(x, f.uv);/*/grade*/
+  return vec4f(x, 1.0);
 }`;
 
 // The occlusion's own shaders: they read the main pass's depth, which is multisampled (its first sample).
@@ -182,6 +194,48 @@ fn squash(c: vec4f) -> vec4f { return vec4f(c.rgb / (1.0 + max(c.r, max(c.g, c.b
   return vec4f(c.rgb / max(1.0 - max(c.r, max(c.g, c.b)), 0.001), c.a);
 }`;
 
+/*dof*/
+// Depth of field's shader (`sky dof`, the part dof). `a`: the light (after `taa`, if any); `d`: the main pass's depth;
+// `u`: focus distance, range, most blur (pixels).
+//   `fn near(`: a point's distance ahead (as `z(` above) and its blur: none within `range` of the focus, growing to the most
+//     at twice that (`coc`, below).
+//   `fn dof(`: 24 samples over a disc of the most blur, evenly by area (r = sqrt(k)); each counts where its own blur
+//     reaches this pixel, and one further off than this pixel only as far as this pixel's blur reaches too (so a sharp
+//     thing in front keeps its edge and does not take on the blur behind it).
+const FOCUS = `
+@group(0) @binding(0) var a: texture_2d<f32>;
+@group(0) @binding(1) var d: texture_depth_multisampled_2d;
+@group(0) @binding(2) var s: sampler;
+@group(0) @binding(3) var<uniform> u: vec4f;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
+}
+fn near(uv: vec2f) -> vec2f {
+  let size = vec2i(textureDimensions(d));
+  let z = 20.0 / (200.0 - textureLoad(d, clamp(vec2i(uv * vec2f(size)), vec2i(0), size - 1), 0) * 199.9);
+  return vec2f(u.z * clamp(abs(z - u.x) / u.y - 1.0, 0.0, 1.0), z);
+}
+@fragment fn dof(@builtin(position) f: vec4f) -> @location(0) vec4f {
+  let out = vec2f(textureDimensions(a));
+  let uv = f.xy / out;
+  let c = near(uv);
+  var sum = textureSampleLevel(a, s, uv, 0.0); var weight = 1.0;
+  for (var i = 0; i < 24; i++) {
+    let k = sqrt((f32(i) + 0.5) / 24.0) * u.z;
+    let angle = f32(i) * 2.3999;
+    let q = uv + vec2f(cos(angle), sin(angle)) * k / out;
+    let e = near(q);
+    let w = clamp(select(e.x, min(e.x, c.x), e.y > c.y) - k + 1.0, 0.0, 1.0);
+    sum += textureSampleLevel(a, s, q, 0.0) * w; weight += w;
+  }
+  return sum / weight;
+}`;
+
+/** How far out of focus a point at distance `z` ahead is, in pixels of blur (its circle of confusion), as `near(` in the
+ * shader: none within `range` of `focus`, then growing evenly to `blur` at twice `range` and that beyond. For tests. */
+export const coc = (z: number, focus: number, range: number, blur: number): number => blur * Math.min(Math.max(Math.abs(z - focus) / range - 1, 0), 1);
+/*/dof*/
+
 /** a * b, 4x4 matrices by columns. */
 const mul = (a: ArrayLike<number>, b: ArrayLike<number>): number[] => Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[k * 4 + (i & 3)] * b[(i & ~3) + k], 0));
 
@@ -207,6 +261,18 @@ export const halton = (n: number, b: number): number => {
 };
 const PHASES = 8;
 
+/*grade*/
+/** What `grade(` in `tone` does to a tone-mapped colour `c` (0..1, after the gamma) at `uv` (0..1 across the frame), for the
+ * sky's `g` = [bright, contrast, sat, vignette]: times bright; away from mid grey by contrast; from its luminance (Rec. 709)
+ * by sat; darker towards the corners by vignette (by the square of the distance from the middle: a corner times 1 - vignette,
+ * the middle of a side 1 - vignette / 2); then cut to 0..1. The shader's own maths, for tests. */
+export const grade = (c: number[], uv: number[], g: number[]): number[] => {
+  const b = c.map((x) => (x * g[0] - 0.5) * g[1] + 0.5);
+  const l = b[0] * 0.2126 + b[1] * 0.7152 + b[2] * 0.0722, d = uv.map((x) => x - 0.5);
+  return b.map((x) => Math.min(Math.max((l + (x - l) * g[2]) * (1 - g[3] * (d[0] * d[0] + d[1] * d[1]) * 2), 0), 1));
+};
+/*/grade*/
+
 /**
  * The main shader as `post` draws with it: linear light out, tone mapping left to the pass `tone`.
  * `ao`: also the share of the light that is ambient, at location 1, for `tone` to occlude.
@@ -226,13 +292,13 @@ export function linearMain(main: string, ao = false, motion = false): string {
     `let l = ${light};\n  return Lit(vec4f(${out}, ${alpha}.0)${ao ? `, vec4f(dot(${ambient} * (1.0 - fog), Y) / max(dot(l, Y), 0.0001))` : ''}${motion ? ', vec4f((f.now.xy / f.now.w - f.was.xy / f.was.w) * vec2f(0.5, -0.5), 0.0, 1.0)' : ''});`;
   const both = ao || motion;
   // (A built game's shaders have no indentation: src/squeeze.ts, `/*shader*/`.)
-  swap(/let c = pow\(neutral\(linear\), vec3f\(1\.0 \/ 2\.2\)\);\n\s*return vec4f\(mix\(c, frame\.sky\.rgb, fog\), 1\.0\);/, both
-    ? lit('mix(linear, pow(frame.sky.rgb, vec3f(2.2)), fog)', 'l', 1, 'ambient * frame.sky.a')
-    : 'return vec4f(mix(linear, pow(frame.sky.rgb, vec3f(2.2)), fog), 1.0);');
+  swap(/let c = pow\(neutral\(linear\), vec3f\(1\.0 \/ 2\.2\)\);\n\s*return vec4f\(mix\(c, haze, fog\), 1\.0\);/, both
+    ? lit('mix(linear, pow(haze, vec3f(2.2)), fog)', 'l', 1, 'ambient * frame.sky.a')
+    : 'return vec4f(mix(linear, pow(haze, vec3f(2.2)), fog), 1.0);');
   // The plain material's light is not linear: its share (of its constant term) is taken before the gamma.
-  swap('return vec4f(mix(c, frame.sky.rgb, fog), 1.0);', both
-    ? lit('mix(c, frame.sky.rgb, fog)', 'pow(l, vec3f(2.2))', 0, 'f.color * 0.30 * frame.sky.a')
-    : 'return vec4f(pow(mix(c, frame.sky.rgb, fog), vec3f(2.2)), 0.0);');
+  swap('return vec4f(mix(c, haze, fog), 1.0);', both
+    ? lit('mix(c, haze, fog)', 'pow(l, vec3f(2.2))', 0, 'f.color * 0.30 * frame.sky.a')
+    : 'return vec4f(pow(mix(c, haze, fog), vec3f(2.2)), 0.0);');
   // The plain material's constant term, said above.
   if (ao) swap('vec3f(0.30 + 0.66 * sun', 'vec3f(0.30 + 0.66 * sun');
   if (both) {
@@ -256,10 +322,12 @@ export function linearMain(main: string, ao = false, motion = false): string {
  * resolves the ambient share into `share`, with `taa` how far each pixel's surface moved into `motion`. `tone` reads `u1`, `o2` and `share` either way: without
  * that effect the texture has no kind and nothing writes it, and `run` binds a stand-in. `taa` writes `t`, which has no kind either: the part keeps it from frame to frame.
  */
-export function postPasses(passes: Pass[], glow = true, ao = false, taa = false): Pass[] {
+export function postPasses(passes: Pass[], glow = true, ao = false, taa = false/*dof*/, dof = false/*/dof*/): Pass[] {
   const out = passes.map((p) => ({ ...p, writes: p.writes.flatMap((t) => (t !== 'frame' ? [t] : ['hdr', ...(ao ? ['ambient', 'share'] : []), ...(taa ? ['moved', 'motion'] : [])])) }));
-  const light = taa ? 't' : 'hdr';
+  let light = taa ? 't' : 'hdr';
   if (taa) out.push({ name: 'taa', reads: ['hdr', 'depth', 'motion'], writes: ['t'] });
+  // Depth of field blurs the light (after `taa`) into `focus`, which the glow and `tone` then read.
+  /*dof*/if (dof) out.push({ name: 'dof', reads: [light, 'depth'], writes: [(light = 'focus')] });/*/dof*/
   if (glow) {
     out.push({ name: 'bright', reads: [light], writes: ['d1'] });
     for (let k = 2; k <= LEVELS; k++) out.push({ name: `down${k}`, reads: [`d${k - 1}`], writes: [`d${k}`] });
@@ -276,7 +344,7 @@ export function postPasses(passes: Pass[], glow = true, ao = false, taa = false)
  * the occlusion is at half of that (the ambient share, multisampled as the main pass and resolved,
  * at all of it; with `taa` the motion too), the glow at half of the whole frame and less.
  */
-export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow = true, ao = false, share = 1, taa = false): Map<string, Kind> {
+export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow = true, ao = false, share = 1, taa = false/*dof*/, dof = false/*/dof*/): Map<string, Kind> {
   const out = new Map(kinds);
   const sw = Math.max(1, Math.round(w * share)), sh = Math.max(1, Math.round(h * share));
   out.set('color', { ...out.get('color')!, w: sw, h: sh, format: HDR });
@@ -292,6 +360,7 @@ export function postKinds(kinds: Map<string, Kind>, w: number, h: number, glow =
     out.set('ambient', { ...out.get('color')!, format: AO }); out.set('share', half(0, AO, sw, sh));
   }
   if (taa) { out.set('moved', { ...out.get('color')!, format: MOTION }); out.set('motion', half(0, MOTION, sw, sh)); }
+  /*dof*/if (dof) out.set('focus', half(0, HDR));/*/dof*/
   return out;
 }
 
@@ -316,6 +385,10 @@ export function makePost(device: any, desc: any, code: string, format: string, f
   const usage = (globalThis as any).GPUBufferUsage.UNIFORM | (globalThis as any).GPUBufferUsage.COPY_DST;
   const TEX = (globalThis as any).GPUTextureUsage;
   const glowBuffer = device.createBuffer({ size: 16, usage }), aoBuffer = device.createBuffer({ size: 16, usage }), taaBuffer = device.createBuffer({ size: 80, usage });
+  // Depth of field (`sky dof dofrange dofblur`, the part dof), from sky[16..18].
+  /*dof*/pipes.dof = pipe(device.createShaderModule({ code: FOCUS }), 'dof', HDR);
+  const dofBuffer = device.createBuffer({ size: 16, usage });
+  let focus = false;/*/dof*/
   // Stand-ins for an effect that is off: no glow (black), no occlusion (white).
   const pixel = (v: number): any => {
     const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST });
@@ -341,6 +414,9 @@ export function makePost(device: any, desc: any, code: string, format: string, f
   const boxes = new WeakMap<object, { n: number; was: Float32Array; now: Float32Array }>();
   let priors = new Float32Array(256 * 16), priorBuffer: any, built = 0, stir = false, stirred = true;
   let glow = false, ao = false, taa = 0, all = new Map<string, Pass>();
+  // Colour grading (`sky bright contrast sat vignette`, the part grade), from sky[11..14]: in `tone`, on even when no other effect is.
+  /*grade*/let graded = false;
+  const gradeBuffer = device.createBuffer({ size: 16, usage });/*/grade*/
   // Temporal upscaling: the share drawn (each way), the size drawn at, the two frames it keeps
   // (`t` is the one written last), frames since they were last thrown away, the camera before.
   // `calm`: frames since the camera or a box last moved.
@@ -361,9 +437,11 @@ export function makePost(device: any, desc: any, code: string, format: string, f
       ao = sky[5] > 0;
       taa = sky[6] > 0 ? Math.min(Math.max(sky[6], 0.25), 1) : 0;
       held = sky;
-      all = new Map(postPasses([], true, true, !!taa).map((p) => [p.name, p]));
+      /*grade*/graded = [1, 1, 1, 0].some((d, i) => (sky[11 + i] ?? d) !== d);/*/grade*/
+      /*dof*/focus = sky[16] > 0;/*/dof*/
+      all = new Map(postPasses([], true, true, !!taa/*dof*/, focus/*/dof*/).map((p) => [p.name, p]));
       move();
-      return glow || ao || taa ? self : undefined;
+      return glow || ao || taa/*grade*/ || graded/*/grade*//*dof*/ || focus/*/dof*/ ? self : undefined;
     },
     /** The share of the page's pixels the canvas takes for a graphics step's `scale`: with temporal upscaling all of them, the main pass drawing the share. */
     scale(scale: number): number {
@@ -371,12 +449,12 @@ export function makePost(device: any, desc: any, code: string, format: string, f
       return taa ? 1 : scale;
     },
     /** Which effects the textures were planned for. */
-    get key(): string { return `${glow}${ao}${taa}${share}`; },
+    get key(): string { return `${glow}${ao}${taa}${share}`/*dof*/ + focus/*/dof*/; },
     /** The main pass keeps its depth only for the occlusion and the upscaling to read. */
-    get keep(): string { return ao || taa ? 'store' : 'discard'; },
-    passes: (passes: Pass[]): Pass[] => postPasses(passes, glow, ao, !!taa),
+    get keep(): string { return ao || taa/*dof*/ || focus/*/dof*/ ? 'store' : 'discard'; },
+    passes: (passes: Pass[]): Pass[] => postPasses(passes, glow, ao, !!taa/*dof*/, focus/*/dof*/),
     kinds(kinds: Map<string, Kind>, w: number, h: number): Map<string, Kind> {
-      const out = postKinds(kinds, w, h, glow, ao, share, !!taa);
+      const out = postKinds(kinds, w, h, glow, ao, share, !!taa/*dof*/, focus/*/dof*/);
       drawn = [out.get('hdr')!.w, out.get('hdr')!.h];
       kept.forEach((t) => t.destroy());
       kept = taa ? [0, 1].map(() => device.createTexture({ size: [w, h], format: HDR, usage: TEX.RENDER_ATTACHMENT | TEX.TEXTURE_BINDING })) : [];
@@ -452,7 +530,10 @@ export function makePost(device: any, desc: any, code: string, format: string, f
         before = vp;
         frames++;
         move();
-      } else if (kind === 'ao') {
+      }/*dof*/ else if (kind === 'dof') {
+        device.queue.writeBuffer(dofBuffer, 0, new Float32Array([sky[16], Math.max(sky[17], 0.01), sky[18], 0]));
+        bound = [bound[0], view('depth'), sampler, { buffer: dofBuffer }];
+      }/*/dof*/ else if (kind === 'ao') {
         device.queue.writeBuffer(aoBuffer, 0, new Float32Array([sky[5], 1 / Math.tan((fovDeg * Math.PI) / 360), 0, 0]));
         bound = [view('depth'), { buffer: aoBuffer }];
       } else if (kind === 'blur') bound = [view('depth'), , view('o1')];
@@ -461,6 +542,8 @@ export function makePost(device: any, desc: any, code: string, format: string, f
         if (kind === 'tone') {
           device.queue.writeBuffer(glowBuffer, 0, new Float32Array([sky[4], 0, 0, 0]));
           bound = [bound[0], bound[1], sampler, { buffer: glowBuffer }, view('o2'), view('share')];
+          /*grade*/device.queue.writeBuffer(gradeBuffer, 0, new Float32Array([1, 1, 1, 0].map((d, i) => sky[11 + i] ?? d)));
+          bound[6] = { buffer: gradeBuffer };/*/grade*/
         }
       }
       const out = p.writes[0];

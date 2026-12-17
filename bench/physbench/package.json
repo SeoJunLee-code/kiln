@@ -1,0 +1,11 @@
+{
+  "name": "kiln-physbench",
+  "private": true,
+  "description": "Physics throughput benchmark: Box2D v3 (native/WASM), Rapier 2D, Kiln. See SCENES.md.",
+  "type": "module",
+  "devDependencies": {
+    "@dimforge/rapier2d-compat": "0.21.0",
+    "@dimforge/rapier2d-deterministic-compat": "0.21.0",
+    "box2d3-wasm": "7.0.1"
+  }
+}

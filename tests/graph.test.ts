@@ -142,8 +142,8 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
   const out = linearMain(main);
   // Metallic-roughness materials leave tone mapping to the pass `tone`; the plain material is written in linear light with alpha 0.
   assert.doesNotMatch(out, /pow\(neutral\(linear\)/);
-  assert.match(out, /return vec4f\(mix\(linear, pow\(frame\.sky\.rgb, vec3f\(2\.2\)\), fog\), 1\.0\);/);
-  assert.match(out, /return vec4f\(pow\(mix\(c, frame\.sky\.rgb, fog\), vec3f\(2\.2\)\), 0\.0\);/);
+  assert.match(out, /return vec4f\(mix\(linear, pow\(haze, vec3f\(2\.2\)\), fog\), 1\.0\);/);
+  assert.match(out, /return vec4f\(pow\(mix\(c, haze, fog\), vec3f\(2\.2\)\), 0\.0\);/);
   // Temporal upscaling moves the samples by frame.count.zw (0 without it).
   assert.match(out, /o\.clip = vec4f\(o\.clip\.xy \+ frame\.count\.zw \* o\.clip\.w, o\.clip\.zw\);/);
   assert.throws(() => linearMain(main.replace('neutral(linear)', 'linear')), /no longer has/);
@@ -153,8 +153,8 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
   const ao = linearMain(main, true);
   assert.match(ao, /front: bool\) -> Lit \{/);
   assert.match(ao, /struct Lit \{ @location\(0\) light: vec4f, @location\(1\) ambient: vec4f \}/);
-  assert.match(ao, /let l = mix\(linear, pow\(frame\.sky\.rgb, vec3f\(2\.2\)\), fog\);\n  return Lit\(vec4f\(l, 1\.0\), vec4f\(dot\(ambient \* frame\.sky\.a \* \(1\.0 - fog\), Y\)/);
-  assert.match(ao, /let l = mix\(c, frame\.sky\.rgb, fog\);\n  return Lit\(vec4f\(pow\(l, vec3f\(2\.2\)\), 0\.0\), vec4f\(dot\(f\.color \* 0\.30 \* frame\.sky\.a/);
+  assert.match(ao, /let l = mix\(linear, pow\(haze, vec3f\(2\.2\)\), fog\);\n  return Lit\(vec4f\(l, 1\.0\), vec4f\(dot\(ambient \* frame\.sky\.a \* \(1\.0 - fog\), Y\)/);
+  assert.match(ao, /let l = mix\(c, haze, fog\);\n  return Lit\(vec4f\(pow\(l, vec3f\(2\.2\)\), 0\.0\), vec4f\(dot\(f\.color \* 0\.30 \* frame\.sky\.a/);
   assert.doesNotMatch(ao, /-> @location\(0\) vec4f \{\n  let base/);
   assert.throws(() => linearMain(main.replace('vec3f(0.30 + ', 'vec3f(0.25 + '), true), /no longer has/);
   // With the motion (temporal upscaling) each end also returns how far the surface moved on screen, after the ambient share
@@ -168,4 +168,23 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
     assert.match(moved, /o\.now = o\.clip;\n  o\.was = frame\.was \* \(mat4x4f\(v\.p0, v\.p1, v\.p2, v\.p3\) \* vec4f\(v\.pos, 1\.0\)\);\n  o\.clip = vec4f\(o\.clip\.xy \+ frame\.count\.zw/);
   }
   assert.doesNotMatch(linearMain(main, true), /motion|frame\.was/);
+});
+
+test('graph: depth of field (sky dof, the part dof) blurs the light into `focus` after taa, before the glow and tone', async () => {
+  const { postPasses, postKinds } = await import('../web/post.ts');
+  const own = [{ name: 'shadow', reads: [], writes: ['shadow'] }, { name: 'main', reads: ['shadow'], writes: ['color', 'depth', 'frame'] }];
+  const base = new Map([['shadow', K(2048, 'depth32float')], ['color', K(640, 'bgra8unorm', 4)], ['depth', K(640, 'depth24plus', 4)]]);
+  // Alone: the main pass, dof reading its light and depth, tone reading what dof wrote.
+  const alone = postPasses(own, false, false, false, true);
+  assert.deepEqual(alone.slice(2), [{ name: 'dof', reads: ['hdr', 'depth'], writes: ['focus'] }, { name: 'tone', reads: ['focus', 'u1', 'o2', 'share'], writes: ['frame'] }]);
+  const kinds = postKinds(base, 640, 480, false, false, 1, false, true);
+  assert.deepEqual(plan(alone, ['frame'], kinds).order, ['shadow', 'main', 'dof', 'tone']);
+  assert.deepEqual(kinds.get('focus'), { w: 640, h: 480, format: 'rgba16float', samples: 1 });
+  // With glow and temporal upscaling: taa, then dof on its whole frame, then the glow chain from dof's light.
+  const all = postPasses(own, true, false, true, true);
+  const p = plan(all, ['frame'], postKinds(base, 640, 480, true, false, 0.5, true, true));
+  assert.deepEqual(p.order, ['shadow', 'main', 'taa', 'dof', 'bright', 'down2', 'down3', 'down4', 'up3', 'up2', 'up1', 'tone']);
+  assert.deepEqual([all.find((x) => x.name === 'dof')!.reads, all.find((x) => x.name === 'bright')!.reads], [['t', 'depth'], ['focus']]);
+  // Without it nothing changes: no pass, no texture.
+  assert.ok(!postPasses(own, true, true, true).some((x) => x.name === 'dof') && !postKinds(base, 640, 480).has('focus'));
 });

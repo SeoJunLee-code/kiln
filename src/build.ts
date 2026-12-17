@@ -50,13 +50,14 @@ function modelJson(bytes: Uint8Array | null): any {
   } catch { return null; }
 }
 
-/** The parts a model file brings: the glTF reader, its decoder of compressed views when the model says it uses them (`extensionsUsed`), vertex colours (`tint`) and points and lines (`lines`) when some primitive has them, the other extensions it reads (`gltfx`, GLTFX) when the model says it uses one. */
+/** The parts a model file brings: the glTF reader, its decoder of compressed views when the model says it uses them (`extensionsUsed`), vertex colours (`tint`) and points and lines (`lines`) when some primitive has them, the other extensions it reads (`gltfx`, GLTFX) when the model says it uses one, and spot lights' cones (`spot`) when it has a punctual light of type spot. */
 export function modelParts(bytes: Uint8Array | null): string[] {
   const json = modelJson(bytes), used = json?.extensionsUsed;
   const prims: any[] = Array.isArray(json?.meshes) ? json.meshes.flatMap((m: any) => (Array.isArray(m?.primitives) ? m.primitives : [])) : [];
   return ['gltf', ...(Array.isArray(used) && used.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression') ? ['meshopt'] : []),
     ...(prims.some((p) => p?.attributes?.COLOR_0 !== undefined) ? ['tint'] : []), ...(prims.some((p) => (p?.mode ?? 4) < 4) ? ['lines'] : []),
-    ...(Array.isArray(used) && used.some((e) => GLTFX.test(e)) ? ['gltfx'] : [])];
+    ...(Array.isArray(used) && used.some((e) => GLTFX.test(e)) ? ['gltfx'] : []),
+    ...(Array.isArray(used) && used.includes('KHR_lights_punctual') && [json.extensions?.KHR_lights_punctual?.lights].flat().some((l: any) => l?.type === 'spot') ? ['spot'] : [])];
 }
 
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
@@ -96,14 +97,16 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. The definitions of components in world.ts that
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
-// which is not a part: a game with a physics backend or that names one of them carries it. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|rules|arm|caret|widgets|gltfx)\*\/([^]*?)\/\*\/\1\*\//g;
+// which is not a part: a game with a physics backend or that names one of them carries it. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|widgets|gltfx|grade|fog|dof)\*\/([^]*?)\/\*\/\1\*\//g;
+// A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
+const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
-  const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
+  const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|rules|arm|caret|widgets|gltfx)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|widgets|gltfx|grade|fog|dof)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -154,10 +157,11 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   round  circles and polygons by their corners (src/round.ts): some scene or script has `round` or `poly`
  *   turnbox  boxes a `rot` or `quat` turns, met as turned (src/turnbox.ts, which round.ts builds on): a game with the part
  *         round, or one where such a box is met as turned (`turnedMet`: something solid, a trigger or what one looks
- *         for, that does not move by itself). A game with turned boxes and nothing round carries it without round.ts
+ *         for, that does not move by itself). A game with turned boxes and nothing round carries it without round.ts.
+ *         A light that a `rot` or `quat` only aims (a spot, with no box and no `like`) is no turned box (`turnsBox`)
  *   turned not a module: what in src/sim.ts and the player (marked) asks whether something meets a box a `rot` or `quat`
  *         turns as turned (without it the step meets every such box as its box, as it does where nothing meets one),
- *         and loads turnbox.ts alone: some scene or script has `rot` or `quat`
+ *         and loads turnbox.ts alone: some script names `rot` or `quat`, or some scene turns a box (`turnsBox`)
  *   capsule not a module: what in src/round.ts and the player (marked) meets a capsule and a polygon its `rot`
  *         turns, by parts: some scene has `round` on a box that is not square or `poly` with corners and `rot`,
  *         or a script names 'round' or 'poly'
@@ -165,10 +169,21 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   car   driving (src/car.ts): some scene or script has `car` or `race`, or a label shows {NAME.comp.field}
  *   clips  named clips of an `anim` sheet (src/clips.ts): some scene's anim names a clip, or something does anim:CLIP, or a script names clips
  *   post  glow or occlusion in the WebGPU renderer (web/post.ts): some scene's sky has bloom=, ao= or taa=, or a script names one
+ *   grade  not a module: colour grading and vignette in post's `tone` (marked in web/post.ts, web/view3.ts, world.ts; it brings
+ *         post): some scene's sky has bright=, contrast=, sat= or vignette=, or a script names one
+ *   fog   not a module: height fog with sun scatter in the WebGPU renderer (marked in web/gpu.ts, web/view3.ts, world.ts):
+ *         some scene's sky has fogheight= above 0, or a script names 'fogheight'
+ *   dof   not a module: depth of field, a pass of post (marked in web/post.ts, web/view3.ts, world.ts; it brings post):
+ *         some scene's sky has dof= above 0, or a script names 'dof'
  *   env   the environment map drawn as the backdrop (web/sky.ts): some scene's sky has env=, or a script names 'env'
  *   cascade  cascaded sun shadows (web/cascade.ts): some scene's sky has cascades= above 1, or a script names 'cascades'
  *   cluster  clustered lighting (web/cluster.ts): some scene's sky has lamps= above 0, or a script names 'lamps'
  *   cull  GPU culling (web/cull.ts): some scene's sky has cull= above 0, or a script names 'cull'
+ *   spot  not a module: spot lights, a light's cone= and soft= (marked in world.ts, web/mesh.ts, web/gpu.ts, web/cluster.ts and
+ *         web/view3.ts, and a model's spot in web/gltf.ts): some scene's light has cone= (or a fourth value), a script names a
+ *         field cone (.cone, cone: or cone=), or a model file has a KHR_lights_punctual light of type spot
+ *   shade  lamps' shadows (web/shade.ts, and its hooks marked in world.ts, web/gpu.ts, web/cluster.ts and web/view3.ts): some
+ *         scene's light has shadow= (or a sixth value), or a script names a field shadow (.shadow, shadow: or shadow=)
  *   lod   not a module: each model's levels of detail go with it as a `.lod` file (src/lod.ts): some scene's sky has lod= above 0, or a script names 'lod'
  *   vram  not a module: each model's images go with it compressed, a `.bc` and an `.etc2` file (src/vram.ts): some scene's sky has vram= above 0, or a script names 'vram'
  *   crowd  not a module: the step's faster ways through many movers, many moving solids and many events (src/sim.ts,
@@ -177,7 +192,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['pad', 'pad']];
@@ -196,6 +211,13 @@ function codeOf(file: string, text: string): string {
   if (!file.endsWith('.ts')) return text;
   try { return squeeze(stripTypeScriptTypes(text)); } catch { return text; /* `check` says what is wrong */ }
 }
+
+/**
+ * Whether a scene's entity or prefab (its block of lines) is a box that a `rot` or `quat` turns. A light with no box
+ * and no `like` that one turns is only aimed (a spot, the part `spot`): it has no outline, so nothing meets it and it
+ * brings neither `turned` nor `turnbox`.
+ */
+export const turnsBox = (block: string): boolean => /^\s+(rot|quat)(\s|$)/m.test(block) && !(/^\s+light(\s|$)/m.test(block) && !/^\s+(box|like)(\s|$)/m.test(block));
 
 /**
  * Whether a game's folder (its scenes and scripts, by name and text) has a box that a `rot` or `quat` turns and that
@@ -217,7 +239,7 @@ export function turnedMet(files: [file: string, text: string][]): boolean {
     return (t.find((x) => x.startsWith('target=')) ?? t.find((x) => !x.includes('=')) ?? '').replace(/^target=/, '');
   })));
   return blocks.some((b) => {
-    if (!has(b, 'rot|quat') || (has(b, 'vel') && !named('vel')) || (has(b, 'rigid') && !named('rigid'))) return false;
+    if (!turnsBox(b) || (has(b, 'vel') && !named('vel')) || (has(b, 'rigid') && !named('rigid'))) return false;
     if (anyMet || has(b, 'solid|trigger')) return true;
     const head = /^(entity|prefab)\s+(\S+)/.exec(b), tag = /^\s+tag\s+(?:name=)?(\S+)/m.exec(b)?.[1];
     return (head?.[1] === 'prefab' ? targets.size > 0 : targets.has(head?.[2] ?? '')) || (tag !== undefined && targets.has(`#${tag}`));
@@ -239,10 +261,16 @@ export function usedParts(file: string, text: string): string[] {
   if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
+  if (script ? /['"`](bright|contrast|sat|vignette)['"`]/.test(code) : /^\s+sky\b.*\s(bright|contrast|sat|vignette)=/m.test(code)) found.push('grade');
+  if (script ? /['"`]fogheight['"`]/.test(code) : /^\s+sky\b.*\sfogheight=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('fog');
+  if (script ? /['"`]dof['"`]/.test(code) : /^\s+sky\b.*\sdof=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('dof');
+  if ((found.includes('grade') || found.includes('dof')) && !found.includes('post')) found.push('post');
   if (script ? /['"`]env['"`]/.test(code) : /^\s+sky\b.*\senv=\S/m.test(code)) found.push('env');
   if (script ? /['"`]cascades['"`]/.test(code) : /^\s+sky\b.*\scascades=0*([2-9]|[1-9]\d)/m.test(code)) found.push('cascade');
   if (script ? /['"`]lamps['"`]/.test(code) : /^\s+sky\b.*\slamps=0*[1-9]/m.test(code)) found.push('cluster');
   if (script ? /['"`]cull['"`]/.test(code) : /^\s+sky\b.*\scull=0*[1-9]/m.test(code)) found.push('cull');
+  if (script ? /\.cone\b|\bcone\s*[:=]/.test(code) : /^[ \t]+light\b([^\n]*[ \t]cone=|([ \t]+(?!#(?![\w-]))[^\s=]+){4})/m.test(code)) found.push('spot');
+  if (script ? /\.shadow\b|\bshadow\s*[:=]/.test(code) : /^[ \t]+light\b([^\n]*[ \t]shadow=|([ \t]+(?!#(?![\w-]))[^\s=]+){6})/m.test(code)) found.push('shade');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (found.includes('widgets') && !found.includes('ui')) found.push('ui');
@@ -308,7 +336,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // A box that a rot or quat turns: the step's test of whether something meets one so (`turned`), turnbox.ts where
   // something does (round.ts builds on it, so it comes with that too), and round.ts's capsules where a script may turn a
   // polygon.
-  const turns = texts.filter(([f, t]) => (f.endsWith('.ts') ? /['"`](rot|quat)['"`]/ : /^\s+(rot|quat)(\s|$)/m).test(codeOf(f, t)));
+  const turns = texts.filter(([f, t]) => (f.endsWith('.ts') ? /['"`](rot|quat)['"`]/.test(codeOf(f, t)) : t.split(/^(?=\S)/m).some(turnsBox)));
   if (turns.length) parts.add('turned');
   if (parts.has('round') || turnedMet(texts)) parts.add('turnbox');
   if (parts.has('round') && turns.some(([f]) => f.endsWith('.ts'))) parts.add('capsule');

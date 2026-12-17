@@ -113,6 +113,12 @@
     2,
     1
    ],
+   "rotation": [
+    -0.3826834323650898,
+    0,
+    0,
+    0.9238795325112867
+   ],
    "extensions": {
     "KHR_lights_punctual": {
      "light": 1

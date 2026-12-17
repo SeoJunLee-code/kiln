@@ -1,0 +1,53 @@
+# The part dof (tests/parts): depth of field, a pass of post, WebGPU only. A row of crates going
+# away from the camera; the one about 8 ahead is sharp, nearer and further ones blur.
+world hz=60
+
+entity viewer
+  pos 0 -1 6
+  box 0.5 0.5 0.5
+  eye 0 -1.5 4
+
+entity day
+  sky #9fb4c8 dof=8 dofrange=1.5 dofblur=8
+
+entity floor
+  pos -12 0 -30
+  box 24 1 40
+  solid
+  sprite color=lightgray
+
+entity c0
+  pos -2.0 -1 8
+  box 1 1 1
+  solid
+  sprite color=red
+
+entity c1
+  pos -1.2 -1 4
+  box 1 1 1
+  solid
+  sprite color=gold
+
+entity c2
+  pos -0.3999999999999999 -1 0
+  box 1 1 1
+  solid
+  sprite color=green
+
+entity c3
+  pos 0.40000000000000036 -1 -4
+  box 1 1 1
+  solid
+  sprite color=royalblue
+
+entity c4
+  pos 1.2000000000000002 -1 -8
+  box 1 1 1
+  solid
+  sprite color=plum
+
+entity c5
+  pos 2.0 -1 -12
+  box 1 1 1
+  solid
+  sprite color=orange

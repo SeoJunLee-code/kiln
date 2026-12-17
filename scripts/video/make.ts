@@ -41,7 +41,8 @@ function speak(ep: Episode, out: string): Record<string, number> {
   const dir = join(out, 'tts'), lines = narration(ep);
   if (lines.length === 0) return {};
   const job = { engine: ep.voice.engine, voice: ep.voice.voice, speed: ep.voice.speed ?? 1, lang: ep.lang, lines };
-  const sum = createHash('sha1').update(JSON.stringify(job)).digest('hex');
+  // tts.py is part of the key: a change in how lines are spoken or trimmed speaks them again.
+  const sum = createHash('sha1').update(JSON.stringify(job)).update(readFileSync(join(HERE, 'tts.py'))).digest('hex');
   mkdirSync(dir, { recursive: true });
   const stamp = join(dir, 'job.sha1');
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === sum && existsSync(join(dir, 'durations.json'))) {
@@ -118,6 +119,9 @@ async function shoot(ep: Episode, out: string): Promise<Record<string, string[]>
   return urls;
 }
 
+/** Left empty on purpose: the account is filled in by the channel owner before upload. */
+const SUPPORT_SLOT = { en: '[ACCOUNT — to be filled in by the channel owner]', ko: '[계좌 정보 — 채널 운영자가 넣을 자리]' };
+
 function description(ep: Episode, tl: Timeline, lang: Lang): string {
   const ko = lang === 'ko';
   return [
@@ -130,6 +134,11 @@ function description(ep: Episode, tl: Timeline, lang: Lang): string {
     chapters(ep, tl),
     '',
     'https://github.com/SeoJunLee-code/kiln',
+    '',
+    // Support is by bank transfer (user decision 2026-12-17); the channel owner fills in the account.
+    ko ? `후원(계좌 이체): ${SUPPORT_SLOT.ko}` : `Support Kiln (bank transfer): ${SUPPORT_SLOT.en}`,
+    '',
+    ko ? 'Kiln Devlog: AI가 만드는 게임 엔진의 개발 일지' : 'Kiln Devlog: the build log of a game engine made by AI',
     '',
   ].join('\n');
 }

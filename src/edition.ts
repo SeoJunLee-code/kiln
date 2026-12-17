@@ -25,7 +25,8 @@ export interface Need { axis: Axis; edition: Edition; what: string; line: number
  *     2026-12-16, so moving turning in 3D (and `quat`) to Lite is open, and would move `orrery3d` and `crane3d` with it.
  *   - `sky bloom`, `sky ao`, `sky taa` (glow, occlusion and temporal upscaling are pass chains of the WebGPU renderer only),
  *     `sky cascades` (the WebGPU renderer's sun shadow in several maps), `sky lamps` (its clustered lighting),
- *     `sky cull` (its culling on the GPU), `sky lod` (models' levels of detail), `sky vram` (their compressed images).
+ *     `sky cull` (its culling on the GPU), `sky lod` (models' levels of detail), `sky vram` (their compressed images),
+ *     `sky bright contrast sat vignette` (grading in its pass `tone`), `sky fogheight` (its height fog), `sky dof` (its pass of depth of field).
  */
 export function needs(scene: Scene): Need[] {
   const w = scene.world, out: Need[] = [];
@@ -39,7 +40,10 @@ export function needs(scene: Scene): Need[] {
     if (/\.(gltf|glb)$/i.test(w.get(id, 'sprite')!.mesh as string)) add('drawing', 'standard', 'a glTF mesh', `${id} sprite`);
   }
   if (w.query('eye').length) for (const id of w.query('rot')) add('drawing', 'standard', `'rot' in a 3D scene`, `${id} rot`);
-  for (const id of w.query('sky')) for (const f of ['bloom', 'ao', 'taa', 'cascades', 'lamps', 'cull', 'lod', 'vram']) if (w.get(id, 'sky')![f]) add('drawing', 'standard', `sky ${f}`, `${id} sky`);
+  for (const id of w.query('sky')) for (const f of ['bloom', 'ao', 'taa', 'cascades', 'lamps', 'cull', 'lod', 'vram', 'vignette', 'fogheight', 'dof', 'bright', 'contrast', 'sat']) {
+    const v = w.get(id, 'sky')![f];
+    if (/^(bright|contrast|sat)$/.test(f) ? v !== 65536 : v) add('drawing', 'standard', `sky ${f}`, `${id} sky`);
+  }
   return out.sort((a, b) => a.line - b.line || (a.what < b.what ? -1 : a.what > b.what ? 1 : 0));
 }
 
