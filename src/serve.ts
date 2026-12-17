@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, watch, writeFileSync } from 'node:fs';
 import type { FSWatcher } from 'node:fs';
 import { createServer } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, resolve, sep } from 'node:path';
 import { ASSETS, SIDE, sidecars } from './build.ts';
@@ -85,6 +86,44 @@ export function engineAt(before: string, sceneFile: string, root = ROOT): ((rel:
  * that never asked for a file had a connection open. Unset, nothing is recorded.
  */
 export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void; onConnection?: (c: Conn) => void } = {}): Promise<{ port: number; close: () => void }> {
+  let at = -1;
+  const site = sceneSite(sceneFile, inputFile, before, opts, () => at);
+  const conns = opts.onConnection ? counted(opts.onConnection) : undefined;
+  const server = createServer((req, res) => { conns?.request(req); site.handle(req, res, req.url ?? '/'); });
+  conns?.attach(server);
+  // Two tabs of this server can play together: web/netplay.ts joins here.
+  const drop = attachRelay(server);
+  return new Promise((ok, fail) => {
+    server.once('error', fail);
+    server.listen(port, '127.0.0.1', () => {
+      at = (server.address() as import('node:net').AddressInfo).port;
+      ok({ port: at, close: () => { site.close(); drop(); server.close(); server.closeAllConnections(); } });
+    });
+  });
+}
+
+/** Each TCP connection a server accepts, handed to `told` with its requests and close counted on it (serve's `onConnection`). */
+function counted(told: (c: Conn) => void): { attach: (server: Server) => void; request: (req: IncomingMessage) => void } {
+  const conns = new WeakMap<import('node:net').Socket, Conn>();
+  return {
+    attach: (server) => server.on('connection', (socket) => {
+      const c: Conn = { port: socket.remotePort ?? -1, accepted: performance.now(), requests: 0, get bytes() { return socket.bytesRead; } };
+      conns.set(socket, c);
+      socket.once('close', () => { c.closed = performance.now(); });
+      told(c);
+    }),
+    request: (req) => { const c = conns.get(req.socket); if (c) c.requests++; },
+  };
+}
+
+/**
+ * The pages and files of one scene, as `serve` answers them (see there), for a server that
+ * hands it each request: `path` is the request's path and query as this scene sees them (the
+ * server's own prefix, if it has one, taken off). `port` is the server's, once it listens: a
+ * save is taken only from a page of that server. `close` ends its event streams and stops
+ * watching the folder.
+ */
+export function sceneSite(sceneFile: string, inputFile: string | undefined, before: string | undefined, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void }, port: () => number): { handle: (req: IncomingMessage, res: ServerResponse, path: string) => void; close: () => void } {
   const root = opts.engine ?? ROOT;
   const gameDir = resolve(dirname(sceneFile));
   const scenes = readdirSync(gameDir).filter((f) => f.endsWith('.kiln')).sort();
@@ -125,7 +164,7 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
   // of any other site could post here too, and the browser says whose page it is (Origin).
   // The page sends the text it read beside the new one, so a file changed since is not overwritten.
   const save = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): void => {
-    const port = (server.address() as import('node:net').AddressInfo).port, ours = [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
+    const ours = [`http://localhost:${port()}`, `http://127.0.0.1:${port()}`];
     if (!ours.includes(String(req.headers.origin)) || !ours.includes(`http://${req.headers.host}`) || !/^application\/json/.test(String(req.headers['content-type']))) {
       return send(res, 403, 'text/plain', 'E K006 save: only the page this server opened may write a scene');
     }
@@ -169,15 +208,13 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
   };
   const unwatch = (): void => { watcher?.close(); watcher = undefined; clearTimeout(quiet); };
 
-  const server = createServer((req, res) => {
-    const conn = conns?.get(req.socket);
-    if (conn) conn.requests++;
+  const handle = (req: IncomingMessage, res: ServerResponse, url: string): void => {
     if (opts.onRequest) {
-      const r: Served = { path: req.url ?? '/', received: performance.now(), port: req.socket.remotePort };
+      const r: Served = { path: url, received: performance.now(), port: req.socket.remotePort };
       opts.onRequest(r);
       res.once('close', () => { r.ended = performance.now(); r.status = res.writableFinished ? res.statusCode : -1; });
     }
-    let path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    let path = decodeURIComponent(new URL(url, 'http://x').pathname);
     if (req.method === 'POST') return path === '/save' ? save(req, res) : send(res, 404, 'text/plain', 'not found');
     if (opts.watch && path === '/changes') return changes(req, res);
     if (opts.watch) path = path.replace(/^\/v\/\d+(?=\/game\/)/, '');
@@ -214,21 +251,80 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
       return file(res, gameDir, path.slice(6));
     }
     send(res, 404, 'text/plain', 'not found');
+  };
+  // A page still listening for changes is told no more: its stream ends with the site.
+  return { handle, close: () => { unwatch(); for (const p of pages) p.end(); pages.clear(); } };
+}
+
+/** A scene's pages on the server openPlayer's pages share (mount). */
+type Site = ReturnType<typeof sceneSite>;
+/** That server, started when first asked for; one per process. */
+let shared: Promise<{ server: Server; port: number; sites: Map<number, Site>; told: Set<(c: Conn) => void>; drop: () => void }> | undefined;
+let mounts = 0;
+
+/**
+ * The pages of one scene on a server shared by every caller in this process, under `base`
+ * (/p/N/: the routes of `serve` below it; the relay at /relay). A browser that opens one page
+ * after another keeps its connections to the one server, where a server of its own for each
+ * page (serve) made it open new ones every time: thousands in a test run, which a Windows
+ * machine can run out of. The server keeps idle connections a minute and never keeps the
+ * process alive. `close` takes the scene off (its paths are then not found); the connections
+ * stay, for the next. Each mount has a number of its own, never used again: the player keys
+ * what it keeps in the origin's storage by its game's address (web/player.ts `kiln ${GAME}`,
+ * GAME = /p/N/game/), so a page never finds what an earlier one kept. The relay is shared too.
+ * `opts.onConnection` is handed every connection the server accepts while the mount is there,
+ * whichever page it is for.
+ */
+export async function mount(sceneFile: string, inputFile: string | undefined, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void; onConnection?: (c: Conn) => void } = {}): Promise<{ port: number; base: string; close: () => void }> {
+  const s = await (shared ??= startShared().catch((e) => { shared = undefined; throw e; }));
+  const site = sceneSite(sceneFile, inputFile, undefined, opts, () => s.port), n = ++mounts, told = opts.onConnection;
+  s.sites.set(n, site);
+  if (told) s.told.add(told);
+  let gone = false;
+  return { port: s.port, base: `/p/${n}/`, close: () => {
+    if (gone) return;
+    gone = true;
+    s.sites.delete(n);
+    if (told) s.told.delete(told);
+    site.close();
+  } };
+}
+
+/** Close the shared server of mount and every connection to it (a test's end); the next mount starts another. */
+export async function closeShared(): Promise<void> {
+  const was = shared;
+  shared = undefined;
+  const s = await was?.catch(() => undefined);
+  if (!s) return;
+  for (const site of s.sites.values()) site.close();
+  s.sites.clear();
+  s.drop();
+  s.server.close();
+  s.server.closeAllConnections();
+}
+
+function startShared(): Promise<{ server: Server; port: number; sites: Map<number, Site>; told: Set<(c: Conn) => void>; drop: () => void }> {
+  const sites = new Map<number, Site>(), told = new Set<(c: Conn) => void>();
+  const conns = counted((c) => { for (const f of told) f(c); });
+  const server = createServer((req, res) => {
+    conns.request(req);
+    const m = /^\/p\/(\d+)(\/.*)$/s.exec(req.url ?? '/'), site = m && sites.get(Number(m[1]));
+    if (!site) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return void res.end('not found');
+    }
+    site.handle(req, res, m![2]);
   });
-  const conns = opts.onConnection ? new WeakMap<import('node:net').Socket, Conn>() : undefined;
-  if (opts.onConnection) {
-    const told = opts.onConnection;
-    server.on('connection', (socket) => {
-      const c: Conn = { port: socket.remotePort ?? -1, accepted: performance.now(), requests: 0, get bytes() { return socket.bytesRead; } };
-      conns!.set(socket, c);
-      socket.once('close', () => { c.closed = performance.now(); });
-      told(c);
-    });
-  }
-  // Two tabs of this server can play together: web/netplay.ts joins here.
+  // A browser's idle connections are kept for its next page, which may come a while later.
+  server.keepAliveTimeout = 60_000;
+  conns.attach(server);
+  server.on('connection', (socket) => socket.unref());
   const drop = attachRelay(server);
   return new Promise((ok, fail) => {
     server.once('error', fail);
-    server.listen(port, '127.0.0.1', () => ok({ port: (server.address() as import('node:net').AddressInfo).port, close: () => { unwatch(); drop(); server.close(); server.closeAllConnections(); } }));
+    server.listen(0, '127.0.0.1', () => {
+      server.unref();
+      ok({ server, port: (server.address() as import('node:net').AddressInfo).port, sites, told, drop });
+    });
   });
 }
