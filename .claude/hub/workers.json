@@ -230,7 +230,8 @@
     {
       "title": "Kiln hub 6 (Fable)",
       "kind": "hub",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQyTuqUz3HwNN2dhVE"
     }
   ]
 }
