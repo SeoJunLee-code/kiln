@@ -76,9 +76,10 @@ export interface Rig {
 /**
  * A light of the model's own (KHR_lights_punctual, the part `gltfx`): where its node puts it at rest, in the unit cube
  * the model is fitted to (y down, as `fill` writes vertices); its colour with its power as a lamp's (web/mesh.ts `Lamp`);
- * how far it reaches, as a share of the model's largest side.
+ * how far it reaches, as a share of the model's largest side. A spot's (the part `spot`): `d` the way it shines in that
+ * cube (y down, not of length 1), `cone` and `soft` as `light cone= soft=` (web/mesh.ts `aimAt`).
  */
-export interface Light { p: number[]; color: number[]; range: number }
+export interface Light { p: number[]; color: number[]; range: number; d?: number[]; cone?: number; soft?: number }
 export interface Model {
   parts: Part[];
   materials: Material[];
@@ -494,15 +495,19 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
   const model: Model = { parts, materials, textures, images, triangles, size, warnings, clips, rig, poses: (make, write) => posesOf(model, make, write) };
   // KHR_lights_punctual: the lights of the scene's nodes, where the rest pose puts them. A light of intensity I (candela)
   // and range R becomes a lamp that agrees with I/d^2 at half its reach, d = R/2: power 64 I / (9 R^2); without a
-  // range it reaches (8/3) sqrt(I), where that power is 1. A spot light is a point light (no cone yet); a directional
-  // light (lux) is a lamp at its node of power I that reaches twice across the model.
+  // range it reaches (8/3) sqrt(I), where that power is 1. A spot light shines down its node's -z, turned as the rest
+  // pose turns it, across twice its outer angle, fading from its inner one (soft = 1 - inner / outer); without the part
+  // `spot`, which such a model brings, it is a point light. A directional light (lux) is a lamp at its node of power I
+  // that reaches twice across the model.
   /*gltfx*/const kinds = json.extensions?.KHR_lights_punctual?.lights ?? [], top = Math.max(...size) || 1;
   model.lights = drawn.flatMap((i) => {
     const l = kinds[json.nodes[i].extensions?.KHR_lights_punctual?.light], at = rest[i];
     if (!l) return [];
     const I = l.intensity ?? 1, sun = l.type === 'directional', r = sun ? 2 * top : l.range > 0 ? l.range : (8 / 3) * Math.sqrt(I), k = sun ? I : (64 * I) / (9 * r * r);
-    if (l.type !== 'point') warn(sun ? 'a directional light is drawn as a lamp at its node that reaches twice across the model' : 'a spot light is drawn as a point light, without its cone');
-    return [{ p: [0, 1, 2].map((a) => { const u = size[a] ? (at[12 + a] - rig.lo[a]) / size[a] : at[12 + a] - rig.lo[a]; return a === 1 ? 1 - u : u; }), color: (l.color ?? [1, 1, 1]).map((c: number) => c * k), range: r / top }];
+    if (sun) warn('a directional light is drawn as a lamp at its node that reaches twice across the model');
+    /*spot*/const s = l.type === 'spot' && { outerConeAngle: Math.PI / 4, innerConeAngle: 0, ...l.spot };/*/spot*/
+    return [{ p: [0, 1, 2].map((a) => { const u = size[a] ? (at[12 + a] - rig.lo[a]) / size[a] : at[12 + a] - rig.lo[a]; return a === 1 ? 1 - u : u; }), color: (l.color ?? [1, 1, 1]).map((c: number) => c * k), range: r / top/*spot*/,
+      ...(s && { d: [0, 1, 2].map((a) => ((a === 1 ? 1 : -1) * at[8 + a]) / (size[a] || 1)), cone: (s.outerConeAngle * 360) / Math.PI, soft: 1 - s.innerConeAngle / s.outerConeAngle })/*/spot*/ }];
   });/*/gltfx*/
   return model;
 }

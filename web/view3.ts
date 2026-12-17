@@ -3,6 +3,7 @@
 // carries none of it.
 import type { Light, Model } from './gltf.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
+/*spot*/import { aimAt, aimOf } from './mesh.ts';/*/spot*/
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
 import { ask, find, round, tileRows } from '../src/sim.ts';
@@ -61,7 +62,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const meshAsked = new Set<string>();
   // The parts the sky has asked for (`use`), by the renderer's method that takes each.
   const asked = new Set<string>();
-  const use = (on: unknown, k: 'bloom' | 'cascades' | 'clusters' | 'cull', get: () => Promise<any>): void => {
+  const use = (on: unknown, k: 'bloom' | 'cascades' | 'clusters' | 'cull' | 'shade', get: () => Promise<any>): void => {
     if (on && renderer[k] && !asked.has(k)) {
       asked.add(k);
       loading.push(part(get()).then((m) => { if (m) renderer[k]!(m); drawn = []; }));
@@ -286,16 +287,20 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // What only the picture has (particles) goes last, and is new each frame.
     if (dots?.length) { boxes.push(...dots); same = false; }
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
+    // A spot (`light cone=`, the part `spot`) shines down as its rot or quat turns it (into OUT, by `mid`). One that casts
+    // shadows (`light shadow=1`, the part `shade`) casts them from beyond its own box (S, by `mid`).
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
       const l: Vals = world.get(id, 'light')!;
-      return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range) };
+      return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range)/*spot*/, a: aimOf(world.has(id, 'quat') ? OUT.slice(3, 7) : [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos : k === NOW[4] ? Math.sin : () => 0)((OUT[3] * Math.PI) / 360)), u(l.cone), u(l.soft))/*/spot*//*shade*/, cast: l.shadow, r: Math.hypot(...S) / 2/*/shade*/ };
     });
     // A model's own lights go where its box puts them, turned with it (v + w t + c x t, t = 2 c x v, c the turn's axis),
-    // and reach as far as its largest side times their share.
+    // and reach as far as its largest side times their share. A spot's way (the part `spot`) is stretched with the box and turned the same.
     /*gltfx*/for (let i = tiles; i < tiles + ids.length; i++) for (const l of glows.get(boxes[i].mesh!) ?? []) {
       const b = boxes[i], v = l.p.map((c, a) => (c - 0.5) * b.s[a]), [qx, qy, qz, qw] = b.q ?? [0, 0, 0, 1], n = Math.hypot(qx, qy, qz, qw) || 1, c = [qx / n, qy / n, qz / n];
-      const x = (a: number[], d: number[]): number[] => [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]], t = x(c, v).map((k) => 2 * k), ct = x(c, t);
-      lamps.push({ p: v.map((k, a) => b.p[a] + b.s[a] / 2 + k + (qw / n) * t[a] + ct[a]), color: l.color, range: l.range * Math.max(...b.s) });
+      const x = (a: number[], d: number[]): number[] => [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]];
+      const turn = (d: number[]): number[] => { const t = x(c, d).map((k) => 2 * k), ct = x(c, t); return d.map((k, a) => k + (qw / n) * t[a] + ct[a]); };
+      /*spot*/const w = l.d && turn(l.d.map((k, a) => k * b.s[a])), m = w ? Math.hypot(...w) || 1 : 1;/*/spot*/
+      lamps.push({ p: turn(v).map((k, a) => b.p[a] + b.s[a] / 2 + k), color: l.color, range: l.range * Math.max(...b.s)/*spot*/, a: w ? aimAt(w.map((k) => k / m), l.cone!, l.soft!) : [0, 0, 0, -1]/*/spot*/ });
     }/*/gltfx*/
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
@@ -304,10 +309,13 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     }
     // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
     // upscaling), the sun's cascades, clustered lamps, culling on the GPU.
-    use(sky?.bloom || sky?.ao || sky?.taa, 'bloom', () => import('./post.ts'));
+    // Grading (the part grade): bright, contrast, sat, vignette, neutral where a sky added by a script lacks them.
+    /*grade*/const grade = ['bright', 'contrast', 'sat', 'vignette'].map((k, i) => (sky?.[k] === undefined ? +(i < 3) : u(sky[k] as number)));/*/grade*/
+    use(sky?.bloom || sky?.ao || sky?.taa/*grade*/ || grade.some((v, i) => v !== +(i < 3))/*/grade*//*dof*/ || sky?.dof/*/dof*/, 'bloom', () => import('./post.ts'));
     use((sky?.cascades as number) > 1, 'cascades', () => import('./cascade.ts'));
     use(sky?.lamps, 'clusters', () => import('./cluster.ts'));
     use(sky?.cull, 'cull', () => import('./cull.ts'));
+    /*shade*/use(lamps.some((l) => l.cast), 'shade', () => import('./shade.ts'));/*/shade*/
     // The eye's turn and offset go from tick to tick as things do. More than a quarter turn in
     // a tick, or the eye on another entity, is a cut. (A script may have added the eye without the newer fields.)
     NOW[0] = u(e.turn) || 0; NOW[1] = u(e.x); NOW[2] = u(e.y); NOW[3] = u(e.z); NOW[4] = eyeId;
@@ -332,11 +340,15 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
     const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, hold) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
+    // What the parts grade, fog and dof read, each at its own place after the 11 above (sky[11..14], sky[15], sky[16..18]), so one part's numbers do not move with another's.
+    /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/
+    /*fog*/if (sky) lit[15] = u(sky.fogheight);/*/fog*/
+    /*dof*/if (sky) Object.assign(lit, { 16: u(sky.dof), 17: u((sky.dofrange as number) ?? 2 * ONE), 18: sky.dofblur ?? 6 });/*/dof*/
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).
     /*play*/cam = [eye, target, e.fov]; seen = ids;/*/play*/
-    const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range])];
+    const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range/*spot*/, ...l.a!/*/spot*//*shade*/, l.cast!/*/shade*/])];
     if (keep && same && !renderer.more?.() && by.length === drawn.length && by.every((x, i) => x === drawn[i])) return;
     drawn = by;
     /*play*/if (renderer.stats) renderer.stats.frames = (renderer.stats.frames ?? 0) + 1;/*/play*/

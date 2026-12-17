@@ -12,7 +12,8 @@
 //   wall   a 1 x 2 upright square at z = 0, drawn without light (KHR_materials_unlit) and glowing 4 times its emissive
 //          colour (KHR_materials_emissive_strength)
 //   bulb   a red point light of 9 candela, one unit along x of a node at y = 1 turned a quarter about y: at (0, 1, -1)
-//   spot   a green spot light of 2 candela reaching 4, at (1, 2, 1)
+//   spot   a green spot light of 2 candela reaching 4, at (1, 2, 1), its node turned -45 degrees about x: it shines down
+//          and to -z, (0, -1, -1) / sqrt 2, 1 radian across (outer angle 0.5), fading from 0.2 off its way
 //   sun    a white directional light of 0.5 lux, at (-1, 0, -1)
 // (KHR_lights_punctual.) The box of it all is x -1..1, y 0..2, z -1..1.
 import { writeFileSync } from 'node:fs';
@@ -54,7 +55,7 @@ export function gltfx(): string {
       { name: 'wall', mesh: 1 },
       { name: 'arm', translation: [0, 1, 0], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], children: [3] },
       { name: 'bulb', translation: [1, 0, 0], extensions: { KHR_lights_punctual: { light: 0 } } },
-      { name: 'spot', translation: [1, 2, 1], extensions: { KHR_lights_punctual: { light: 1 } } },
+      { name: 'spot', translation: [1, 2, 1], rotation: [-Math.sin(Math.PI / 8), 0, 0, Math.cos(Math.PI / 8)], extensions: { KHR_lights_punctual: { light: 1 } } },
       { name: 'sun', translation: [-1, 0, -1], extensions: { KHR_lights_punctual: { light: 2 } } },
     ],
     meshes: [

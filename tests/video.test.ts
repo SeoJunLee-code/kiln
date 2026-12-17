@@ -1,7 +1,7 @@
 // scripts/video/timeline.ts: scene and sentence timing from narration lengths, and the
 // subtitle and chapter files made from it. No TTS, browser or ffmpeg needed.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { GAP, LEAD, at, chapters, narration, place, postLength, respell, srt } from '../scripts/video/timeline.ts';
 import type { Episode } from '../scripts/video/timeline.ts';
@@ -52,16 +52,22 @@ test('a missing translation or audio line is an error, not a silent gap', () => 
 test('the episode files in the repository have matching sentence lists and known visuals', () => {
   const kinds = /^\s{2}(\w+)\(v, t/gm, stage = readFileSync(new URL('../scripts/video/stage.js', import.meta.url), 'utf8');
   const known = new Set([...stage.matchAll(kinds)].map((m) => m[1]));
-  for (const name of ['ep01', 'short01', 'week01-card']) {
+  const names = readdirSync(new URL('../scripts/video/episodes/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
+  for (const name of ['ep01', 'ep01-ko', 'short01', 'week01-card']) assert.ok(names.includes(name), name);
+  for (const name of names) {
     const e = JSON.parse(readFileSync(new URL(`../scripts/video/episodes/${name}.json`, import.meta.url), 'utf8')) as Episode;
     assert.ok(narration(e).length > 0 || e.size === 'card', name);
     for (const s of e.scenes) assert.ok(known.has(s.visual.kind), `${name}: visual ${s.visual.kind}`);
+    // Every scene is narrated in the language the episode is spoken in (a missing list would be silent).
+    if (e.size !== 'card') for (const [i, s] of e.scenes.entries()) assert.ok((s.say[e.lang] ?? []).length > 0, `${name}: scene ${i} has no ${e.lang} narration`);
   }
 });
 
 test('respelling is per spoken language and finds words next to Korean particles', () => {
   const ko: Episode = { ...ep, lang: 'ko', respell: { en: { Kiln: 'Kiln' }, ko: { Kiln: '킬른', Godot: '고도' } }, scenes: [{ visual: { kind: 'title' }, say: { en: ['x'], ko: ['Kiln은 Godot보다'] } }] };
   assert.equal(narration(ko)[0].text, '킬른은 고도보다');
+  assert.equal(respell('중앙값 5분 18초, 끝', { '5분 18초': '오 분 십팔 초' }), '중앙값 오 분 십팔 초, 끝');
+  assert.equal(respell('Kilns 3D3', { Kiln: '킬른', '3D': '쓰리디' }), 'Kilns 3D3');
 });
 
 test('X post length: a link is 23, Hangul counts double', () => {
