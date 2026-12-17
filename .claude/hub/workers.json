@@ -183,6 +183,12 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnSpEqeUvVcG8i9SEQk"
+    },
+    {
+      "title": "Verify #214: parallel simulation in one world (charter six items)",
+      "kind": "verify",
+      "state": "active",
+      "id": "session_013tULnRdoWJfFWH1xHvDqBD"
     }
   ]
 }
