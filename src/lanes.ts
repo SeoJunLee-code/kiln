@@ -28,8 +28,10 @@ export const MOST = 256;
 /**
  * The shortest run that is split by default: under it, the wait for the threads costs more than they save. Measured
  * 2026-12-17 (bench/crowd.ts --least N, 4 cores; PR #214): a higher bar (8,192 to 65,536) loses the gain of `fall` at
- * 30,000 to 100,000 movers and of `drift` from 4,000, and does not end the loss at fewer, which is mostly the shared
- * columns themselves (threads on with nothing split: `fall` and `floor3d` 5 to 15% slower than one thread).
+ * 30,000 to 100,000 movers and of `drift` from 4,000. The cost of this bar is `fall` with fewer movers: at 4 threads,
+ * 4,000 / 10,000 / 20,000 movers run 120 / 85 / 34% slower than one thread (verifier, PR #214). That loss is the wait
+ * and wake of each split, not the shared columns: with a bar of 65,536 it is gone. (Threads on with nothing split
+ * measured 5 to 15% slower for `fall` and `floor3d` on a loaded machine.) A separate bar for `coast` is left open.
  */
 export const LEAST = 2048;
 
