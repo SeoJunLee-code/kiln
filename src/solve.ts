@@ -37,6 +37,10 @@ export function cloneWorld(w: World): World {
 // undefined when it is not held (no physics, or dropped from the cache).
 interface Node { w: World; ex: Expect[]; parent: Node | null; keys: string[]; done: number; depth: number; f: number; seq: number; phys?: SavedLink | null }
 
+/** The decimal digits of each number below 10,000, as bytes packed into an int, the first in the lowest byte. */
+const DIGITS = new Int32Array(10000);
+for (let v = 0; v < 10000; v++) { const t = String(v); let d = 0; for (let i = t.length - 1; i >= 0; i--) d = (d << 8) | t.charCodeAt(i); DIGITS[v] = d; }
+
 /**
  * The states a search has seen, each by its key: the text a state is told apart by (see `key` in
  * `search`). The text is not made as a string: it is written as bytes into one buffer (a character
@@ -91,10 +95,20 @@ class Seen {
   int(v: number): void {
     this.room(12);
     const b = this.b;
-    if (v < 0) { b[this.n++] = 45; v = -v; }
-    let p = 1;
-    while (p * 10 <= v) p *= 10;
-    for (; p >= 1; p /= 10) { const d = Math.floor(v / p); b[this.n++] = 48 + d; v -= d * p; }
+    let n = this.n;
+    if (v < 0) { b[n++] = 45; v = -v; }
+    if (v < 10000) {
+      const d = DIGITS[v];
+      // The digits of a number below 10,000, packed four to an int from the first: as many as it has.
+      b[n++] = d & 255;
+      if (v >= 10) { b[n++] = (d >> 8) & 255; if (v >= 100) { b[n++] = (d >> 16) & 255; if (v >= 1000) b[n++] = d >>> 24; } }
+    } else {
+      let e = n + 5;
+      for (let p = 100000; p <= v; p *= 10) e++;
+      n = e;
+      do { const q = Math.floor(v / 10); b[--e] = 48 + v - q * 10; v = q; } while (v > 0);
+    }
+    this.n = n;
   }
 
   /** Any value as `',' + v` writes it after the comma. */
@@ -449,9 +463,11 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
         for (let k = 0; k < cols.length; k++) {
           const col = cols[k];
           if (col === undefined) continue;
-          const v = col[r];
           K.ch(44);
-          if (fx !== undefined && fx[k]) K.int((v as number) >> 10); else K.val(v);
+          // (By the kind of column: one place that reads all three kinds is slow.)
+          if (col instanceof Int32Array) K.int(fx !== undefined && fx[k] ? col[r] >> 10 : col[r]);
+          else if (col instanceof Float64Array) { const v = col[r]; if (fx !== undefined && fx[k]) K.int(v >> 10); else K.val(v); }
+          else { const v = col[r]; if (fx !== undefined && fx[k]) K.int((v as number) >> 10); else K.val(v); }
         }
       }
     }
