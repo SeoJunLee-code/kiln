@@ -394,6 +394,13 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(solid.engineBytes <= BUDGET.lite3d, `3D Lite engine is ${solid.engineBytes} bytes, budget ${BUDGET.lite3d}`);
   assert.ok(solid.engineGzip <= GZIP.lite3d, `3D Lite engine sends ${solid.engineGzip} bytes gzipped, budget ${GZIP.lite3d}`);
+  // The camera's arm (2026-12-17): keeping clear of walls, easing, pointer lock and the keys' walk by a view turned off a quarter
+  // are the part `arm` (web/arm.ts and what is marked /*arm*/), brought by an eye that names them.
+  const arm = (line: string): boolean => usedParts('a.kiln', `entity a\n  pos 0 0 0\n  ${line}\n`).includes('arm');
+  assert.deepEqual(['eye 0 -3 6', 'eye 0 -3 6 turn=90', 'eye 0 -3 6 drag=0', 'eye 0 -3 6 turn=45', 'eye 0 -3 6 wall=1', 'eye 0 -3 6 drag=2', 'eye 0 -3 6 ease=0.5'].map(arm), [false, false, false, true, true, true, true]);
+  const mist = built(game(['mist3d.kiln']), 'mist3d.kiln');
+  assert.ok(mist.parts.includes('arm') && mist.written.includes('engine/web/arm.js') && !solid.written.includes('engine/web/arm.js'), `mist3d: ${mist.parts}`);
+  assert.deepEqual([solid, mist].map((b) => /requestPointerLock|walk /.test(readFileSync(join(b.out, 'engine/web/view3.js'), 'utf8') + readFileSync(join(b.out, 'engine/web/player.js'), 'utf8'))), [false, true]);
 
   const sparks = built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln');
   assert.ok(!sparks.written.includes('engine/web/particles.js'), 'no particles, no particle part');
@@ -553,7 +560,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'arm', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 

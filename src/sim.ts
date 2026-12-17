@@ -38,11 +38,12 @@ export function parseInput(text: string, file = 'input'): InputScript {
       tok.splice(1, 5, `~${pad[1] ?? 1},${v.map((n) => Math.round(n * 65536))}`, 'down');
     } else
     /*/pad*/
-    // Where the pointer is, in world units: `TICK pointer X Y` (kept as @X,Y in units of 1/65536).
-    if (tok[1] === 'pointer' && tok.length === 4) {
+    // Where the pointer is, in world units: `TICK pointer X Y` (kept as @X,Y in units of 1/65536). The part `arm`: the
+    // way the arrow keys walk the ground by a 3D view turned off a quarter, `TICK walk X Z` (^X,Z, the eye's wx and wz).
+    if ((tok[1] === 'pointer'/*arm*/ || tok[1] === 'walk'/*/arm*/) && tok.length === 4) {
       const x = Number(tok[2]), y = Number(tok[3]);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return err(`expected 'TICK pointer X Y' with numbers`);
-      tok.splice(1, 3, `@${Math.round(x * 65536)},${Math.round(y * 65536)}`, 'down');
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return err(`expected 'TICK ${tok[1]} X Y' with numbers`);
+      tok.splice(1, 3, `${/*arm*/tok[1] === 'walk' ? '^' : /*/arm*/'@'}${Math.round(x * 65536)},${Math.round(y * 65536)}`, 'down');
     } else if (tok.length !== 3 || !/^\d+$/.test(tok[0])) return err(`expected 'TICK ACTION down|up', 'TICK BUTTON tap' or 'TICK pointer X Y'`);
     // A click or tap on a button is input too, written with the button's entity name.
     else if (tok[2] === 'tap') tok.splice(1, 2, `tap:${tok[1]}`, 'down');
@@ -127,6 +128,7 @@ export const ask = (...comps: string[]): Ask => {
   return q;
 };
 export const ANIMS = ask('anim');
+/*arm*/const EYES = ask('eye');/*/arm*/
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
@@ -1452,6 +1454,7 @@ export function step(w: World, script?: InputScript): void {
       continue;
     }
     /*/pad*/
+    /*arm*/if (action[0] === '^') { const [x, z] = action.slice(1).split(','); for (const id of w.query('eye')) Object.assign(w.get(id, 'eye')!, { wx: +x, wz: +z }); continue; }/*/arm*/
     if (down) (fresh ??= []).push(action);
     if (action[3] === ':') continue;
     if (down) w.pressed.add(action);
@@ -1479,6 +1482,9 @@ export function step(w: World, script?: InputScript): void {
       if (held(w, 'up', p) && grounded) VY[vr] = -jump;
     } else if (!w.gy || br < 0) VY[vr] = o * walk;
     // A body under gravity with no jump walks: its fall is gravity's, not the keys'.
+    // Player 1's keys held over a 3D view turned off a quarter walk the way `walk` says (the part `arm`).
+    /*arm*/const e = w.get(find(w, EYES)[0], 'eye');
+    if (p === 1 && plane === 'xz' && (e?.wx || e?.wz)) { VX[vr] = mul(e!.wx, speed); VZ[vr] = mul(e!.wz, speed); }/*/arm*/
     // The stick of this player's pad (src/pad.ts) walks as far as it is pushed: along an axis it is off its rest, the speed
     // is that share of `speed` (a key's or the stick's press past half way still jumps and is held as before).
     /*pad*/

@@ -35,7 +35,7 @@ const cellKey = (map: number, index: number): number => -(map * 1048576 + index)
 // Asked every tick, so each answer is kept until somebody gains or loses a component (`find`).
 // A loop here may give or take one while it reads its list (a new body's vel and quat, an
 // impulse once spent): the list in hand stays as it was until the same question is asked again.
-const JOINTS = ask('joint'), BOXES = ask('pos', 'box'), MAPS = ask('tiles', 'pos'), FORCES = ask('force'), DRIVES = ask('drive'), IMPULSES = ask('impulse');
+const JOINTS = ask('joint'), BOXES = ask('pos', 'box'), MAPS = ask('tiles', 'pos'), FORCES = ask('force'), DRIVES = ask('drive'), EYES = ask('eye'), IMPULSES = ask('impulse');
 
 const SC: [number, number] = [0, 0];
 const put4 = (to: number[], x: number, y: number, z: number, w: number): number[] => { to[0] = x; to[1] = y; to[2] = z; to[3] = w; return to; };
@@ -450,9 +450,12 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     const id = ids[n];
     if (kinds.get(id) !== 'dynamic') continue;
     const d = w.get(id, 'drive')!, pl = d.player as number, v = w.get(id, 'vel')!;
-    const along = (w.on('right', pl) ? 1 : 0) - (w.on('left', pl) ? 1 : 0), across = (w.on('down', pl) ? 1 : 0) - (w.on('up', pl) ? 1 : 0);
-    if (!along && !across) continue;
+    let along = (w.on('right', pl) ? 1 : 0) - (w.on('left', pl) ? 1 : 0), across = (w.on('down', pl) ? 1 : 0) - (w.on('up', pl) ? 1 : 0);
     const top = d.top as number, flat = d.plane !== 'xy', f = num(d, 'power') / w.hz;
+    // Player 1's keys held over a 3D view turned off a quarter push the way `walk` says (the part `arm`, as ctrl in src/sim.ts).
+    const e = w.get(find(w, EYES)[0], 'eye');
+    if (pl === 1 && flat && (e?.wx || e?.wz)) { along = num(e!, 'wx'); across = num(e!, 'wz'); }
+    if (!along && !across) continue;
     const vx = v.x as number, vo = (flat ? v.z : v.y) as number;
     const px = along && !(top && vx * along >= top) ? along * f : 0, po = across && !(top && vo * across >= top) ? across * f : 0;
     if (!px && !po) continue;
