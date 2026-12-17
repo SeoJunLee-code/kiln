@@ -1,0 +1,47 @@
+# The part fog (tests/parts): height fog with sun scatter, WebGPU only. Pillars far off stand
+# in fog that is thick on the ground and thin above (fogheight=2); looking towards the sun it glows.
+world hz=60
+
+entity viewer
+  pos 0 -1 6
+  box 0.5 0.5 0.5
+  eye 0 -2 6
+
+entity day
+  sky #b8c4d0 fog=25 fogheight=2
+
+entity floor
+  pos -12 0 -30
+  box 24 1 40
+  solid
+  sprite color=lightgray
+
+entity p0
+  pos -8 -8 -4
+  box 1 8 1
+  solid
+  sprite color=tomato
+
+entity p1
+  pos -4 -8 -9
+  box 1 8 1
+  solid
+  sprite color=wheat
+
+entity p2
+  pos 0 -8 -14
+  box 1 8 1
+  solid
+  sprite color=teal
+
+entity p3
+  pos 4 -8 -19
+  box 1 8 1
+  solid
+  sprite color=orange
+
+entity p4
+  pos 8 -8 -24
+  box 1 8 1
+  solid
+  sprite color=plum
