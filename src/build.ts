@@ -93,11 +93,11 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|shapes)\*\/([^]*?)\/\*\/\1\*\//g;
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|shapes)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -131,7 +131,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         bounces it off solids, and draws the dots in a 3D view: some scene's particles have to=, grow=, image=, add=
  *         or hit=, or a script names 'particles' (it may set them), or a game with particles has the part 3d
  *   round  outlines that are not boxes: some scene or script has `round`, `poly`, `rot` or `quat`
- *   shapes  not a module: what in src/round.ts and the player (marked) meets a capsule and a polygon its `rot`
+ *   capsule not a module: what in src/round.ts and the player (marked) meets a capsule and a polygon its `rot`
  *         turns, by parts: some scene has `round` on a box that is not square or `poly` with corners and `rot`,
  *         or a script names 'round' or 'poly'
  *   rules  `timer`, `when` and the action `reset:`: some scene or script names one
@@ -186,7 +186,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
-  if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('shapes');
+  if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('capsule');
   if (script ? found.includes('particles') : /^\s+particles\b.*\s(to|grow|image|add|hit)=/m.test(code)) found.push('sparks');
   if (script ? found.includes('audio') : /^\s+sound\b.*(:[\w./-]+[@^~#!]|\s(tracks|buses|fade)=)/m.test(code)) found.push('mix');
   if (script ? /\b(fade|mix)\b|['"`]ik['"`]/.test(code) : /^[ \t]+(clip\b(.*[ \t](fade|mix)=|([ \t]+[^\s=]+){5})|ik[ \t])/m.test(code)) found.push('pose');

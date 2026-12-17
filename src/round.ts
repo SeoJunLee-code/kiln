@@ -543,11 +543,11 @@ function stop3(w: World, id: number, o: number, op: Comp | undefined, rr: boolea
  * it. True when `id` stands turned; `loose` as for `turnedBox`.
  */
 function grow(w: World, id: number, r: Block, loose?: boolean): boolean {
-  /*shapes*/if (fresh(w, id, true)) {
+  /*capsule*/if (fresh(w, id, true)) {
     if (cut2(w, id, PT, false, !!loose) < 0) return false;
     r[0] += KX; r[1] += KY; r[3] = KW; r[4] = KH;
     return true;
-  }/*/shapes*/
+  }/*/capsule*/
   const pl = polyOf(w, id);
   if (!pl || pl.pts !== 'turned') return false;
   if (quatBox(w, id, loose)) {
@@ -571,7 +571,7 @@ function outline(w: World, id: number, pl: Comp | undefined): number[] | undefin
   return c.length ? c : undefined;
 }
 
-/*shapes*/// Shapes met as parts (2026-12-16): a capsule (`round` on a box that is not square: a circle at
+/*capsule*/// Shapes met as parts (2026-12-16): a capsule (`round` on a box that is not square: a circle at
 // each end of its longer side and the box between them) and a polygon written by its corners
 // that its `rot` turns about z, the way Godot turns a CollisionPolygon2D and a CapsuleShape2D
 // with their node. When one of the two that meet is such a shape, both are cut into parts:
@@ -786,7 +786,7 @@ function partsMeet(na: number, ax: number, ay: number, nb: number, bx: number, b
   }
   return false;
 }
-/*/shapes*/
+/*/capsule*/
 
 /**
  * Does the polygon `c` overlap the box from (x0, y0) to (x1, y1)? All doubled, the box from
@@ -841,15 +841,15 @@ function inside(pts: string, at: Block, o: Block): boolean {
 function meets(w: World, a: number, b: number, near?: boolean): boolean {
   // `near` false: the caller saw that their own boxes are apart. Only one that stands turned reaches out of its box.
   if (near === false) {
-    if (polyOf(w, a)?.pts !== 'turned' && polyOf(w, b)?.pts !== 'turned'/*shapes*/ && !fresh(w, a, true) && !fresh(w, b, true)/*/shapes*/) return false;
+    if (polyOf(w, a)?.pts !== 'turned' && polyOf(w, b)?.pts !== 'turned'/*capsule*/ && !fresh(w, a, true) && !fresh(w, b, true)/*/capsule*/) return false;
   }
   const ta = hold(w, a, HA), tb = hold(w, b, HB);
   for (let i = 0; i < 3; i++) if (!(HA[i] < HB[i] + HB[i + 3] && HA[i] + HA[i + 3] > HB[i])) return false;
-  /*shapes*/if (fresh(w, a) || fresh(w, b)) {
+  /*capsule*/if (fresh(w, a) || fresh(w, b)) {
     const n1 = cut2(w, a, PM, false, true), x1 = 2 * (at(w.get(a, 'pos')!, 0) + KX), y1 = 2 * (at(w.get(a, 'pos')!, 1) + KY);
     const n2 = cut2(w, b, PO, false, true), x2 = 2 * (at(w.get(b, 'pos')!, 0) + KX), y2 = 2 * (at(w.get(b, 'pos')!, 1) + KY);
     if (n1 >= 0 && n2 >= 0) return partsMeet(n1, x1, y1, n2, x2, y2);
-  }/*/shapes*/
+  }/*/capsule*/
   if ((ta && !turnedMeets(w, a, HB)) || (tb && !turnedMeets(w, b, HA))) return false;
   const apoly = polyOf(w, a), bpoly = polyOf(w, b);
   if ((apoly && !ta && !inside(apoly.pts as string, HA, HB)) || (bpoly && !tb && !inside(bpoly.pts as string, HB, HA))) return false;
@@ -1089,10 +1089,10 @@ function lifts(w: World, id: number, o: number): boolean {
 function stop(id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number {
   const w = now.w, o = r[6], rounds = w.comps.get('round');
   if (o === skip) return to;
-  /*shapes*/if (fresh(w, id) || (o >= 0 && fresh(w, o))) {
+  /*capsule*/if (fresh(w, id) || (o >= 0 && fresh(w, o))) {
     const t = partStop(w, id, o, to, way, cur, size, a, r);
     if (t === t) return t;
-  }/*/shapes*/
+  }/*/capsule*/
   const op = o >= 0 ? polyOf(w, o) : undefined;
   // A mover that stands turned against what is round, a polygon or turned, the two not across the same axis: in 3D.
   if (o >= 0 && polyOf(w, id)?.pts === 'turned' && (op || rounds?.has(o)) && !rounds?.has(id)) {
@@ -1259,7 +1259,7 @@ function mesh(w: World, id: number, asked: Set<string>, to: { addMesh(name: stri
   const rim: number[] = [];
   // A capsule's rim: each half of the circle moved out to its end of the longer side.
   const k = Math.min(bw, bh), out1 = (v: number): number => Math.sign(Math.round(v * 1e6));
-  if (disc) for (let i = 0; i < 32; i++) { const cs = Math.cos((i * Math.PI) / 16), sn = Math.sin((i * Math.PI) / 16); rim.push(bw + k * cs/*shapes*/ + out1(cs) * (bw - k)/*/shapes*/, bh + k * sn/*shapes*/ + out1(sn) * (bh - k)/*/shapes*/); }
+  if (disc) for (let i = 0; i < 32; i++) { const cs = Math.cos((i * Math.PI) / 16), sn = Math.sin((i * Math.PI) / 16); rim.push(bw + k * cs/*capsule*/ + out1(cs) * (bw - k)/*/capsule*/, bh + k * sn/*capsule*/ + out1(sn) * (bh - k)/*/capsule*/); }
   // A polygon that bends inwards is a prism for each of its pieces, with no wall where it was cut.
   const out: string[] = [], faces: string[] = [];
   let base = 0;

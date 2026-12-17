@@ -1142,7 +1142,7 @@ entity ramp
   } finally { site.close(); }
 });
 
-test('browser: a built game with a capsule and a turned polygon carries the part shapes, draws them so and plays as headless does', { skip }, async () => {
+test('browser: a built game with a capsule and a turned polygon carries the part capsule, draws them so and plays as headless does', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
   const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
@@ -1179,7 +1179,7 @@ entity post
 `;
   writeFileSync(join(dir, 'pill.kiln'), text);
   const b = build(join(dir, 'pill.kiln'), out);
-  assert.deepEqual(b.parts, ['round', 'shapes']);
+  assert.deepEqual(b.parts, ['capsule', 'round']);
   const site = await host(out);
   try {
     const page = await browser.open(`${site.url}?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });

@@ -1,4 +1,4 @@
-// Capsules and turned polygons (2026-12-16, the part `shapes`): `round` on a box that is not square is a capsule
+// Capsules and turned polygons (2026-12-16, the part `capsule`): `round` on a box that is not square is a capsule
 // (Godot's CapsuleShape2D: a circle at each end of the longer side and the box between them), and a polygon written
 // by its corners turns with its `rot` about z (a CollisionPolygon2D turned with its node). Both are met exactly,
 // by movers, by what is in a mover's way and by triggers. Stops worked by hand below.
