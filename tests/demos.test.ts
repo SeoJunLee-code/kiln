@@ -10,13 +10,18 @@ import { command } from '../src/commands.ts';
 const dir = (d: string): string => fileURLToPath(new URL(`../proof/demos/${d}`, import.meta.url));
 
 // Per demo: the scenes `solve` must win, how it is asked, and the `test` lines with their final hash.
-const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; budget?: number }; lines: string[] }[] = [
+const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxStates?: number; budget?: number }; found?: string; lines: string[] }[] = [
   {
     name: 'dodge',
     play: ['play.kiln'],
     // The win is a timer event: nothing leads the search there, so it goes breadth first, and
     // 20-tick holds keep the states at each depth few enough to reach tick 1320 (47,410 states).
-    solve: { stepTicks: 20, budget: 90 },
+    // Bounded by a count of states, not by the clock: a loaded macOS runner reaches about 500 a
+    // second, under half what a quiet machine does, and ran out of 90 s at 44,780. The 300 s is
+    // only a guard against a hang; the answer is the same on every machine.
+    solve: { stepTicks: 20, maxStates: 80000, budget: 300 },
+    // So the bound is no looser than the clock was: the search takes the same states to the same answer.
+    found: '320 down down\n340 down up\n640 right down\n660 right up\n860 left down\n880 left up\n1000 right down\n1020 right up\n1080 right down\n1100 right up\n1300 left down\n1320 left up\nok solved tick=1320 states=47410',
     lines: [
       'over.kiln ok tick=1 hash=9a889bd7 passed=1 failed=0 load=play.kiln',
       'play.kiln ok tick=1320 hash=2aad0af1 passed=2 failed=0 load=win.kiln',
@@ -67,12 +72,14 @@ for (const d of DEMOS) {
   });
 
   for (const scene of d.play) {
-    test(`demo ${d.name}: solve wins ${scene} from nothing`, { timeout: 120000 }, async () => {
+    // The test waits out the solve's own clock guard and a little more.
+    test(`demo ${d.name}: solve wins ${scene} from nothing`, { timeout: Math.max(120000, ((d.solve.budget ?? 0) + 30) * 1000) }, async () => {
       const file = `${dir(d.name)}/${scene}`;
       assert.ok(existsSync(file));
       const r = await command('solve', { file, ...d.solve });
       const last = r.text.trim().split('\n').at(-1) ?? '';
       assert.ok(r.code === 0 && last.startsWith('ok solved '), last);
+      if (d.found) assert.equal(r.text.trim(), d.found);
     });
   }
 }

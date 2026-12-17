@@ -77,8 +77,13 @@ defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the bo
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
 defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes. Collides like rot',
   [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('w', 'fx', 65536), f('sx', 'fx', 0), f('sy', 'fx', 0), f('sz', 'fx', 0)], '3d', ['drawing', 'standard']);
+// Only a game that names them (or has the part) carries these: `parent`, `body` (or a physics backend), `car`, `rules`
+// (src/build.ts, MARKED). The 3D ones stay in every build: a 3D scene opened in a build without `3d` still runs, drawn in 2D.
+/*parent*/
 defineComponent('parent', 'carried by entity `to`: its middle x y z from that one\'s, in its turned axes; turns with it, then by its own rot',
   [f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)], 'view');
+/*/parent*/
+/*body*/
 defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder, cone (the three stand along y), hull (of its sprite mesh), mesh (its triangles; stands still). damp, spin: share of speed, of turning lost a second. ccd=1: never passes a thin wall',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);
 defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints). break: lets go above that load, emits event',
@@ -87,11 +92,14 @@ defineComponent('impulse', 'on a rigid: one shove (mass x speed), then removed. 
 defineComponent('force', 'on a rigid: a push every tick; ox oy oz as for impulse', [f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('ox', 'fx', 0), f('oy', 'fx', 0), f('oz', 'fx', 0)], 'physics', ['physics', 'standard']);
 defineComponent('drive', 'on a rigid: the keys push it (a ball that is rolled, not placed). power: the force. plane=xz: up/down along z; xy: along y. top: no push beyond this speed (0: none). Pair with rigid damp= so it slows by itself',
   [f('power', 'fx'), f('plane', 'str', 'xz'), f('top', 'fx', 0), f('player', 'int', 1)], 'physics', ['physics', 'standard']);
+/*/body*/
+/*car*/
 defineComponent('car', 'driven: up speeds up, down brakes then reverses, left/right steer while it moves; slows by itself, never past top (off the #road: top*off). Needs pos vel box (body for ramps). path=x,z;x,z;..: the computer drives it through those points (or TAG: those entities by name). eye follows its heading. Engine-set: dir speed lap gate fin place times',
   [f('top', 'fx', 12 * 65536), f('accel', 'fx', 8 * 65536), f('brake', 'fx', 20 * 65536), f('turn', 'fx', 100 * 65536), f('road', 'str', ''), f('off', 'fx', 32768), f('low', 'fx', 0), f('back', 'str', ''), f('path', 'str', ''), f('player', 'int', 1),
     f('dir', 'fx', 0), f('speed', 'fx', 0), f('lap', 'int', 1), f('gate', 'int', 1), f('mark', 'int', 0), f('fin', 'int', 0), f('place', 'int', 1), f('times', 'str', ''), f('aim', 'int', 0), f('down', 'int', 0), f('stuck', 'int', 0)], 'cars');
 defineComponent('race', 'laps through the #gates in name order (the first is the line), after a countdown of count seconds: no car moves before Go. Engine-set: t call time place total times over; end=EVENT when the player finishes',
   [f('laps', 'int', 3), f('gates', 'str', 'gate'), f('count', 'int', 3), f('end', 'str', 'finish'), f('t', 'int', 0), f('call', 'str', ''), f('time', 'fx', 0), f('place', 'int', 0), f('total', 'fx', 0), f('times', 'str', ''), f('over', 'int', 0)], 'cars');
+/*/car*/
 defineComponent('eye', '3D camera at this entity plus the offset, looking at it. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys follow (up: away). drag=1: a drag or right stick turns it. wall=1: stays before solids',
   [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
 // cone and soft are the part `spot`, shadow the part `shade` (src/build.ts, MARKED): a game that names none of them carries neither.
@@ -110,10 +118,12 @@ defineComponent('anim', '2D: the sprite image is FRAMES pictures side by side (c
 defineComponent('label','text drawn above the entity in 2D; _ is a space. In 3D only with pin', [f('text', 'str'), f('color', 'str', 'white')], 'view');
 defineComponent('tally', 'a number that counts: n changes by `by` each time the event is emitted (a score; n=3 by=-1: lives). A label on the same entity shows n where it has %. then=EVENT: emitted when n reaches hit (lives at 0: then=dead)',
   [f('event', 'str'), f('n', 'int', 0), f('by', 'int', 1), f('hit', 'int', 0), f('then', 'str', '')], 'levels');
+/*rules*/
 defineComponent('timer', 'counts seconds down, then emits event and does action (as trigger). loop=1: again and again. A label on the same entity shows the seconds left where it has %. left (ticks) is set by the engine; on=0 holds it',
   [f('seconds', 'fx'), f('event', 'str'), f('action', 'str', 'none'), f('loop', 'int', 0), f('left', 'int', -1), f('on', 'int', 1)], 'rules');
 defineComponent('when', 'does action each time event is emitted, by anything: a trigger, a button, a timer, a tally, a script. action as trigger, also emit:EVENT and reset:REF',
   [f('event', 'str'), f('action', 'str')], 'rules');
+/*/rules*/
 defineComponent('keep', 'what: component names joined by commas. When a load: opens this scene, this entity takes them from the entity of the same name in the scene that was left, if that one keeps them too',
   [f('what', 'str')], 'levels');
 defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is emitted; after FILE: @VOL ^PITCH ~SPREAD #BUS, ! from where the entity is. music loops. vol, mvol: 0..1. tracks: EVENT:FILE (or -) changes the music; fade: seconds. buses: NAME:VOL. Browser only, never state the game reads',

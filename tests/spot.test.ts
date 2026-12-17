@@ -10,7 +10,7 @@ import { command } from '../src/commands.ts';
 import { parseScene, serialize } from '../src/scene.ts';
 import { aimOf, frameOf } from '../web/mesh.ts';
 import { bin } from '../web/cluster.ts';
-import { build, usedParts } from '../src/build.ts';
+import { build, turnedMet, turnsBox, usedParts } from '../src/build.ts';
 
 const ONE = 65536;
 const near = (a: number[], b: number[], eps = 1e-3): void => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < eps, `${a} is not ${b}`));
@@ -85,6 +85,10 @@ test('spot: the part comes with a scene or script that names a cone, and a game 
   assert.deepEqual(usedParts('a.ts', "export default (w) => { w.get(1, 'light').cone = 30; };"), ['spot']);
   assert.deepEqual(usedParts('a.ts', "export default (w) => { w.add(1, 'light', { color: 'red', cone: 30 }); };"), ['spot']);
   assert.deepEqual(usedParts('a.ts', "export default (w) => { w.add(1, 'rigid', { shape: 'cone' }); };"), []);
+  // A rot or quat that only aims a light with no box and no like turns no box: no `turned`, no `turnbox` (main's #217 and
+  // #222 rule, folded with this one in build.ts `turnsBox`); a light on a turned box is a turned box like any other.
+  assert.deepEqual(['  light red cone=30\n  rot 30 axis=x\n', '  quat 0.2 0 0 0.98\n  light red cone=30\n', '  light red cone=30\n  rot 30\n  box 1 1 1\n', '  like lamp\n  light red\n  rot 30\n', '  box 1 1 1\n  rot 30\n'].map((b) => turnsBox(`entity a\n${b}`)), [false, false, true, true, true]);
+  assert.deepEqual([turnedMet([['a.kiln', 'entity a\n  light red cone=30\n  rot 30 axis=x\n  trigger b\nentity b\n']]), turnedMet([['a.kiln', 'entity a\n  light red\n  box 1 1 1\n  rot 30\n  solid\n']])], [false, true]);
   const built = (dir: string, scene: string) => {
     const out = mkdtempSync(join(tmpdir(), 'kiln-spot-'));
     const b = build(join(dir, scene), out);

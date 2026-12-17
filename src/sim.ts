@@ -343,7 +343,7 @@ function pairKey(a: string, b: string): string {
   return key;
 }
 
-/** Filled in by round.ts when a game that has something `round` or a `poly` loads it. */
+/** Filled in by turnbox.ts (boxes a rot or quat turns) and round.ts (circles and polygons, built on it) when a game loads them. */
 export const round: {
   meets?: (w: World, a: number, b: number, near?: boolean) => boolean;
   /** Where the mover `id`, going `way` along `a` towards `to`, stops for `r`: by the outlines the two have. */
@@ -366,15 +366,35 @@ export const round: {
   mesh?: (w: World, id: number, asked: Set<string>, to: { addMesh(name: string, obj: string): void }) => string | undefined;
 } = {};
 
-/** Whether a scene has outlines that are not boxes as written: something round, a poly, or a box a rot or quat turns. */
-export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size || w.comps.get('rot')?.size || w.comps.get('quat')?.size);
-
+/**
+ * Whether a scene has outlines that are not boxes as written: something round, a poly, or a box a rot or quat turns that
+ * something meets as turned (2026-12-17). turnbox.ts meets a turned box as turned only where it stands still or is carried (no
+ * vel, not rigid), and only what is solid, a trigger, or what a trigger looks for (by name or #tag) is met at all. A box
+ * turned for show, that nothing meets, goes as its box: the step is then the same with or without turnbox.ts, and a game
+ * built without it (src/build.ts `turnedMet`, which reads the folder for the same) never needs it.
+ */
+export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT)) || turnedMet(w, find(w, QUAT))/*/turned*/);
+/*turned*/
+function turnedMet(w: World, ids: number[]): boolean {
+  for (let n = 0; n < ids.length; n++) {
+    const id = ids[n], tag: string | undefined = w.get(id, 'tag')?.name;
+    if (w.has(id, 'vel') || w.has(id, 'rigid')) continue;
+    if (w.has(id, 'solid') || w.has(id, 'trigger')) return true;
+    for (let i = 0, ts = find(w, TRIGGER); i < ts.length; i++) {
+      const ref: string = w.get(ts[i], 'trigger')!.target;
+      if (ref === w.names[id] || (ref[0] === '#' && ref.length - 1 === tag?.length && ref.endsWith(tag))) return true;
+    }
+  }
+  return false;
+}
+/*/turned*/
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` (its outline
- * in x and y is the circle inside its box) or a `poly` (the polygon its corners name).
+ * in x and y is the circle inside its box) or a `poly` (the polygon its corners name), or
+ * a `rot` or `quat` turns one (an expect asks this of any two: met as turned whatever they are).
  */
 export function meets(w: World, a: number, b: number): boolean {
-  if (round.meets && outlined(w)) return round.meets(w, a, b);
+  if (round.meets && (outlined(w)/*turned*/ || w.comps.get('rot')?.size || w.comps.get('quat')?.size/*/turned*/)) return round.meets(w, a, b);
   return overlap(w.get(a, 'pos')!, w.get(a, 'box')!, w.get(b, 'pos')!, w.get(b, 'box')!);
 }
 
@@ -1013,6 +1033,8 @@ const missing = (what: string): Error => new Error(`${what} is used but its part
 /** Filled in by car.ts when a game that uses `car` or `race` loads it: before gravity, and after the move. */
 export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
 
+/*ui*//** Filled in by ui.ts, in a game with a button, a grid, a focus, a slider or a field: what input sets and the focus. */
+export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined } = {};/*/ui*/
 /** Filled in by kin.ts when a game that uses `parent` loads it; `pose` by pose.ts, for `clip fade=`. */
 export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void; pose?: (w: World) => void } = {};
 
@@ -1613,6 +1635,7 @@ export function step(w: World, script?: InputScript): void {
   if (w.met.length) w.met = [];
   trim(DOOMED, 0);
   trim(RESETS, 0);
+  /*ui*/if (fresh) ui.step?.(w, fresh);/*/ui*/
   if (fresh) for (let n = 0, ids = find(w, BUTTON); n < ids.length; n++) {
     const id = ids[n];
     const b: Vals = w.get(id, 'button')!, name = w.names[id]!;
@@ -1682,7 +1705,7 @@ export const labels: { fill?: (w: World, text: string) => string } = {};
  */
 export function labelText(w: World, id: number): string {
   const l: Vals = w.get(id, 'label')!, tm: Vals | undefined = w.get(id, 'timer');
-  const shown = w.get(id, 'tally')?.n ?? (tm ? Math.ceil((tm.left < 0 ? Math.round((tm.seconds * w.hz) / ONE) : tm.left) / w.hz) : '%');
+  const shown = w.get(id, 'tally')?.n ?? /*ui*/ui.shown?.(w, id) ?? /*/ui*/(tm ? Math.ceil((tm.left < 0 ? Math.round((tm.seconds * w.hz) / ONE) : tm.left) / w.hz) : '%');
   const text = l.text as string, fill = labels.fill && text.includes('{') ? labels.fill(w, text) : text;
   return fill.replace(/_/g, ' ').replace('%', `${shown}`);
 }

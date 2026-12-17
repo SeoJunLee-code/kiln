@@ -13,6 +13,7 @@ import './round.ts';
 import './rules.ts';
 import './car.ts';
 import './clips.ts';
+import './ui.ts';
 import { arrive, back, more, saves, stored, write } from './stay.ts';
 
 export interface RunResult {
@@ -26,6 +27,7 @@ export interface RunResult {
   /** the file the expects came from: the scene, or an input file that carries its own */
   from: string;
 }
+const CONTROLS = ['button', 'slider', 'field'];
 export interface Mods { pre: System[]; post: System[] }
 
 /**
@@ -88,18 +90,20 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   const scripted = world.pre.length + world.post.length > 0;
   const tapLine = (tick: number, name: string): number => own!.input.split(/\r?\n/).findIndex((l) => {
     const t = l.replace(/#.*$/, '').trim().split(/\s+/);
-    return +t[0] === tick && t[1] === name && t[2] === 'tap';
+    return +t[0] === tick && (t[1] === name || t[1]?.startsWith(`${name}=`)) && t[2] === 'tap';
   }) + 1;
-  const notButton = (tick: number, name: string, then?: number): KilnFail => {
+  const notButton = (tick: number, name: string, then?: number, set = false): KilnFail => {
     if (world.physics) freeLink(world);
-    const buttons = world.query('button').map((id) => world.names[id]!), at = then === undefined ? '' : ` at tick ${then}`;
-    return new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: tapLine(tick, name), msg: `input taps '${name}'${at}, which is not an entity with 'button'${at && ' then'}`, hint: suggest(name, buttons) ?? (buttons.length ? `buttons: ${buttons.join(' ')}` : `the scene has no button${at}`) }]);
+    const buttons = CONTROLS.flatMap((c) => world.query(c)).map((id) => world.names[id]!), at = then === undefined ? '' : ` at tick ${then}`;
+    return new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: tapLine(tick, name), msg: `input taps '${name}'${at}, which is not an entity with 'button'${at && ' then'}${set ? " to set: no 'slider', 'field' or 'grid'" : ''}`, hint: suggest(name, buttons) ?? (buttons.length ? `buttons: ${buttons.join(' ')}` : `the scene has no button${at}`) }]);
   };
   const later = new Map<number, string[]>();
   for (const [tick, actions] of script ?? []) for (const [action] of actions) {
-    const name = action[3] === ':' ? action.slice(4) : '', ids = name ? world.match(name) : [];
-    if (!name || (scripted ? ids.length : ids.some((id) => world.has(id, 'button')))) continue;
-    if (!scripted) throw notButton(tick, name);
+    // NAME=VALUE sets a slider, a field or a grid's scroll (src/ui.ts).
+    const set = action.indexOf('='), name = action[3] === ':' ? action.slice(4, set < 0 ? undefined : set) : '', ids = name ? world.match(name) : [];
+    if (!name || (scripted ? ids.length : ids.some((id) => (set < 0 ? CONTROLS : ['slider', 'field', 'grid']).some((c) => world.has(id, c))))) continue;
+    if (scripted && set > 0) continue;
+    if (!scripted) throw notButton(tick, name, undefined, set > 0);
     if (!later.has(tick)) later.set(tick, []);
     later.get(tick)!.push(name);
   }

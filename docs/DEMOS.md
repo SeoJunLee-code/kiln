@@ -75,7 +75,7 @@ or reach a place at the far end.
 | Per-tile color and image | gated | all tiles come from one atlas, `level/tiles.webp`, with flipped and transposed alternatives of each tile (`level/tileset.tres`) |
 | Particles | gated in part (2D only, a drawing) | `CPUParticles2D` `Explosion` when an enemy dies (`enemy/enemy.tscn`: 32 dots of an image, added light) and a short trail on the bullet (`player/bullet.tscn`) |
 | Audio (samples, music, mixing) | gated in part (a sample per event, one looping track, two volumes) | `music.tscn` is an autoload that loops `music.ogg`; jump, shoot, coin, enemy hit and explosion sounds on `AudioStreamPlayer2D` (positional); the second jump plays at `pitch_scale = 1.5` (`player/player.gd`); `default_bus_layout.tres` |
-| UI (text, buttons, layout) | gated in part (labels, buttons, nine screen anchors) | the pause menu (`gui/pause_menu.tscn`, `gui/pause_menu.gd`): a `ColorRect`, `CenterContainer` and `VBoxContainer` of buttons, focus on Resume, a fade in and out by tween; the coin counter (`gui/coins_counter.tscn`: a panel, a label and a spinning coin); a theme and font (`gui/theme.tres`) |
+| UI (text, buttons, layout) | gated in part (labels, buttons, anchors, grids, wrap, focus, sliders, fields, scrolling, bars) | the pause menu (`gui/pause_menu.tscn`, `gui/pause_menu.gd`): a `ColorRect`, `CenterContainer` and `VBoxContainer` of buttons, focus on Resume, a fade in and out by tween; the coin counter (`gui/coins_counter.tscn`: a panel, a label and a spinning coin); a theme and font (`gui/theme.tres`) |
 | Gamepad | gated | `project.godot`: pad buttons and the left stick for move, jump, shoot and pause |
 | Touch | gated | four `TouchScreenButton`s held as actions: left, right, jump, fire (`player/player.tscn`) |
 
@@ -145,7 +145,7 @@ places come from the seeded `w.rand`, so a run is the same every time.
 | Sprite animation | gated in part (one row of frames) | `AnimatedSprite2D` with named clips of two frames each, from separate PNGs: `right` and `up` for the player (`player.tscn`, picked and mirrored in `player.gd`); `fly`, `swim` and `walk` for a creep, one picked at random (`mob.gd`) |
 | Particles | gated in part (2D only, a drawing) | `GPUParticles2D` `Trail` on the player (`player.tscn`): ten copies of the player's own image that fade (a colour ramp) and shrink (a scale curve) |
 | Audio (samples, music, mixing) | gated in part (a sample per event, one looping track, two volumes) | the music starts with each new game and stops at game over; `gameover.wav` at game over (`main.gd`, `main.tscn`) |
-| UI (text, buttons, layout) | gated in part (labels, buttons, nine screen anchors) | `hud.tscn`, `hud.gd`: the score label, a message label of two lines that is shown and hidden by a `Timer`, and the Start button with the `start_game` action (Enter, Space) as its shortcut |
+| UI (text, buttons, layout) | gated in part (labels, buttons, anchors, grids, wrap, focus, sliders, fields, scrolling, bars) | `hud.tscn`, `hud.gd`: the score label, a message label of two lines that is shown and hidden by a `Timer`, and the Start button with the `start_game` action (Enter, Space) as its shortcut |
 
 **What it uses that has no row.**
 
@@ -201,7 +201,7 @@ reaching 0. Four Attacks win it.
 | Box collision, swept movement | gated | blocking, but by cell and not by shape: `request_move` in `grid_movement/grid/grid.gd` refuses a cell that holds an obstacle tile or a pawn. No collision shapes |
 | Per-tile color and image | gated | atlas tile sets with many tiles each: path edges, corners and noisy variants (`grid_movement/grid/tiles/pathways.tres`), ground (`ground_tileset.tres`), obstacles (`grid_tileset.tres`), and layers drawn over each other |
 | Sprite animation | gated in part (one row of frames) | `AnimatedSprite2D` with clips `idle` and `bump` (`grid_movement/pawns/character.tscn`, `anim_player.tres`, `anim_opponent.tres`, played in `walker.gd`); `AnimationPlayer` clips driven by an `AnimationTree` state machine: `walk`, `bump`, `idle` on the map and `take_damage` in the fight (`combat/combatants/sprites/sprite.tscn`, `combat/combatants/combatant.gd`) |
-| UI (text, buttons, layout) | gated in part (labels, buttons, nine screen anchors) | the dialogue box (`dialogue/interface/interface.tscn`, `interface.gd`): panels, two `RichTextLabel`s with centred text, a Next button with focus; the fight screen (`combat/combat.tscn`, `combat/interface/ui.gd`): Attack, Defend and Flee in a `GridContainer` with keyboard focus, and per fighter a name and a `ProgressBar` of life in an `HBoxContainer` (`combat/interface/info.tscn`); a theme of textured panels and the font at five sizes (`theme/theme.tres`) |
+| UI (text, buttons, layout) | gated in part (labels, buttons, anchors, grids, wrap, focus, sliders, fields, scrolling, bars) | the dialogue box (`dialogue/interface/interface.tscn`, `interface.gd`): panels, two `RichTextLabel`s with centred text, a Next button with focus; the fight screen (`combat/combat.tscn`, `combat/interface/ui.gd`): Attack, Defend and Flee in a `GridContainer` with keyboard focus, and per fighter a name and a `ProgressBar` of life in an `HBoxContainer` (`combat/interface/info.tscn`); a theme of textured panels and the font at five sizes (`theme/theme.tres`) |
 | State carried between levels | gated | `game.gd` swaps the map and the fight screen: the map is taken out of the tree and put back as it was, so the player stands where it stood; the fight's winner picks the line shown afterwards. Kiln: `stay` on the map scene goes back to it as it was left, `keep` and `global` carry what the fight decided |
 
 **What it uses that has no row.**
@@ -220,9 +220,9 @@ only into the scene a `load:` opens, so either the fight lives in the same scene
 the map or the player's place is kept by hand through both scenes. Dialogues of
 several lines (a chain of `when` and labels, or a script). The fight's arithmetic,
 where damage depends on armor that Defend changes, needs a script; `tally` can only
-add a fixed amount. A bar of life, text that wraps in a box, focus that moves
-between buttons (or a key for each of the three buttons), a fade and a font of
-its own are not in Kiln's UI.
+add a fixed amount. A fade is not in Kiln's UI; a bar of life (`meter`), text that
+wraps in a box (`wrap`), focus that moves between buttons (`focus` in a `grid`) and a
+font of its own (`font`) are, since 2026-12-16.
 
 ## What the reading settled
 

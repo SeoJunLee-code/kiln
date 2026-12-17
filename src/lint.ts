@@ -6,6 +6,7 @@ import { fmtFx, parseFx } from './fx.ts';
 import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 import './stay.ts';
+import './ui.ts';
 import { samplesOf } from '../web/audio.ts';
 import { padError } from './pad.ts';
 
@@ -42,6 +43,11 @@ const NEEDS: Record<string, string[]> = {
   force: ['rigid'],
   poly: ['pos', 'box'],
   bounce: ['pos', 'vel', 'box'],
+  slider: ['box'],
+  field: ['box'],
+  wrap: ['label'],
+  font: ['label'],
+  meter: ['tally', 'box'],
 };
 
 /**
@@ -53,7 +59,7 @@ const NEEDS: Record<string, string[]> = {
 /** Every event name the scene's own lines can emit. */
 function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
-  for (const comp of ['trigger', 'button', 'timer', 'nav']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
+  for (const comp of ['trigger', 'button', 'timer', 'nav', 'slider', 'field']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
   // A joint that may break says so when it does.
   for (const c of w.comps.get('joint')?.values() ?? []) if (c.break) out.add(c.event as string);
@@ -63,6 +69,29 @@ function emitted(w: Scene['world']): Set<string> {
     for (const a of (c.action as string).split('+')) if (a.startsWith('emit:')) out.add(a.slice(5));
   }
   return out;
+}
+
+/** What in a menu (src/ui.ts) is written so that it does nothing, or not what it seems to. */
+function menus(w: Scene['world'], id: number, name: string, warn: (code: string, msg: string, hint?: string) => void, exists?: (name: string) => boolean): void {
+  const file = w.get(id, 'font')?.file as string;
+  if (file && exists && !exists(file)) warn('K365', `font on '${name}' is '${file}', which is not next to the scene, so its label is in the usual font`);
+  const cell = w.get(id, 'in'), gr = w.get(id, 'grid'), sl = w.get(id, 'slider');
+  if (cell) {
+    const g = w.ids.get(cell.grid as string);
+    if (g === undefined || !w.has(g, 'grid')) warn('K360', `'${name}' is in '${cell.grid}', which is not an entity with 'grid', so it is not drawn`, suggest(cell.grid as string, w.query('grid').map((i) => w.names[i]!)) ?? `add grid to '${cell.grid}'`);
+    else if (g === id) warn('K360', `'${name}' is in itself, so it is not drawn`);
+    if (w.has(id, 'pin') || w.has(id, 'pos')) warn('K361', `'${name}' is in grid '${cell.grid}' and has ${w.has(id, 'pin') ? 'pin' : 'pos'}: the grid places it`, `drop ${w.has(id, 'pin') ? 'pin' : 'pos'} from '${name}'`);
+  }
+  if (gr) {
+    if (!w.query('in').some((i) => w.get(i, 'in')!.grid === name)) warn('K362', `grid '${name}' has no cells: no entity has 'in ${name}'`, `add 'in ${name}' to the entities it lays out`);
+    if (!cell && !w.has(id, 'pin') && !w.has(id, 'pos')) warn('K310', `'${name}' has 'grid' but no 'pin' or 'pos', so it is nowhere`, `add pin center to '${name}'`);
+    if ((gr.cols as number) < 1 || (gr.show as number) < 0) warn('K363', `grid on '${name}' has cols=${gr.cols} show=${gr.show}: cols is at least 1 and show is 0 (all rows) or more`);
+  }
+  if (sl && ((sl.max as number) <= (sl.min as number) || (sl.by as number) < 0)) warn('K363', `slider on '${name}' has min=${fmtFx(sl.min as number)} max=${fmtFx(sl.max as number)} by=${fmtFx(sl.by as number)}: max must be above min and by 0 or more`);
+  if (w.has(id, 'focus')) {
+    if (!['button', 'slider', 'field'].some((c) => w.has(id, c))) warn('K364', `'${name}' has 'focus' but is not a button, slider or field, so keys do nothing with it`, `give focus to a control`);
+    else if (w.query('focus')[0] !== id) warn('K364', `'${name}' has 'focus', but '${w.names[w.query('focus')[0]]}' has it already and only one keeps it`, 'put focus on one control');
+  }
 }
 
 /** The engine's own components (scripts define theirs later, when a scene loads them). */
@@ -79,8 +108,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (twin) warn('K343', `'${name}' has the name of prefab '${name}' but is not like it, so it has none of the prefab's components`, `add 'like ${name}' under entity '${name}'`);
     for (const [comp, needs] of Object.entries(NEEDS)) {
       if (!w.has(id, comp)) continue;
-      // A pinned entity has its place on the screen instead of pos. A spot is aimed by its turn, box or none.
-      const missing = needs.filter((n) => !w.has(id, n) && !(n === 'pos' && w.has(id, 'pin')) && !(n === 'box' && (comp === 'rot' || comp === 'quat') && (w.get(id, 'light')?.cone as number) > 0));
+      // A pinned entity has its place on the screen instead of pos, and a cell of a grid its place in the grid. A spot is
+      // aimed by its turn, box or none.
+      const missing = needs.filter((n) => !w.has(id, n) && !(n === 'pos' && (w.has(id, 'pin') || w.has(id, 'in'))) && !(n === 'box' && (comp === 'rot' || comp === 'quat') && (w.get(id, 'light')?.cone as number) > 0));
       // What is missing may be what the writer thought the prefab of the same name gave.
       const like = twin && missing.every((m) => twin.some((l) => l.tok[0] === m || (m === 'pos' && l.tok[0] === 'pin')));
       if (missing.length) warn('K310', `'${name}' has '${comp}' but no ${missing.map((m) => `'${m}'`).join(' or ')}, so it does nothing`, like ? `add 'like ${name}' under entity '${name}': prefab '${name}' has ${missing.join(', ').replace('pos', 'pin')}` : `add ${missing.join(', ')} to '${name}'`);
@@ -225,14 +255,15 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `button on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
       }
       if (bt.key && !INPUTS.includes(bt.key as string)) warn('K328', `button on '${name}' has key=${bt.key}, which is not an input action or key, so no key presses it`, suggest(bt.key as string, INPUTS) ?? 'valid: left right up down a b enter, or a key: c..z 0..9 escape space tab shift backspace delete minus plus');
-      if (!pn && !w.has(id, 'pos')) warn('K310', `'${name}' has 'button' but no 'pos' or 'pin', so it is nowhere to click`, `add pin center to '${name}'`);
+      if (!pn && !w.has(id, 'pos') && !w.has(id, 'in')) warn('K310', `'${name}' has 'button' but no 'pos' or 'pin', so it is nowhere to click`, `add pin center to '${name}'`);
     }
     if (pn) {
       if (!PLACES.includes(pn.where as string)) warn('K329', `pin on '${name}' has where=${pn.where}, which is not a place on the screen, so it is drawn in the centre`, suggest(pn.where as string, PLACES) ?? `valid: ${PLACES.join(' ')}`);
       if (w.has(id, 'pos')) warn('K330', `'${name}' has 'pin' and 'pos': it is drawn where pin says, while collisions and triggers still use pos`, `drop pos from '${name}', or drop pin`);
-      if (!w.has(id, 'box') && !w.has(id, 'label')) warn('K310', `'${name}' has 'pin' but no 'box' or 'label', so there is nothing to draw`);
+      if (!w.has(id, 'box') && !w.has(id, 'label') && !w.has(id, 'grid')) warn('K310', `'${name}' has 'pin' but no 'box' or 'label', so there is nothing to draw`);
     }
-    if (w.has(id, 'label') && !pn && w.query('eye').length) warn('K331', `'${name}' has 'label' but no 'pin', and the scene is drawn in 3D, where only pinned text shows`, `add pin top-left (or another place on the screen) to '${name}'`);
+    menus(w, id, name, warn, exists);
+    if (w.has(id, 'label') && !pn && !w.has(id, 'in') && w.query('eye').length) warn('K331', `'${name}' has 'label' but no 'pin', and the scene is drawn in 3D, where only pinned text shows`, `add pin top-left (or another place on the screen) to '${name}'`);
     const so = w.get(id, 'sound');
     if (so) {
       if (id !== w.query('sound')[0]) warn('K327', `'${name}' has 'sound', but '${w.names[w.query('sound')[0]]}' has one already and only the first is used`, 'put every EVENT:FILE pair on one sound line');

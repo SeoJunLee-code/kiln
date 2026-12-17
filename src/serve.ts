@@ -10,7 +10,7 @@ import { attachRelay } from './relay.ts';
 import { fileURLToPath } from 'node:url';
 
 const TYPES: Record<string, string> = {
-  html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', svg: 'image/svg+xml',
+  html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2',
   gltf: 'model/gltf+json', glb: 'model/gltf-binary', bin: 'application/octet-stream',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
   wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg',
