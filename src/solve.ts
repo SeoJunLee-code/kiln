@@ -35,7 +35,7 @@ export function cloneWorld(w: World): World {
 
 // `phys` is the physics backend's state at this node: null before physics has started,
 // undefined when it is not held (no physics, or dropped from the cache).
-interface Node { w: World; ex: Expect[]; parent: Node | null; keys: string[]; done: number; depth: number; f: number; seq: number; phys?: SavedLink | null }
+export interface Node { w: World; ex: Expect[]; parent: Node | null; keys: string[]; done: number; depth: number; f: number; seq: number; phys?: SavedLink | null }
 
 /** The decimal digits of each number below 10,000, as bytes packed into an int, the first in the lowest byte. */
 const DIGITS = new Int32Array(10000);
@@ -115,6 +115,15 @@ class Seen {
   val(v: unknown): void {
     if (typeof v === 'number' && (v | 0) === v) this.int(v);
     else this.str(typeof v === 'string' ? v : '' + v);
+  }
+
+  /** Keeps the key whose bytes are `src[off, off + len)` (written in another thread, src/solvethreads.ts), if it is new; whether it was. */
+  addBytes(src: Uint8Array, off: number, len: number): boolean {
+    this.n = 0;
+    this.room(len);
+    this.b.set(src.subarray(off, off + len));
+    this.n = len;
+    return this.add();
   }
 
   /** Keeps the key just written, if it is new; whether it was. The next key is written from the start. */
@@ -333,13 +342,31 @@ export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
 const lab = new World(), labCell = lab.spawn('cell'), labWall = lab.spawn('wall');
 const labPos = lab.add(labCell, 'pos', { x: 0, y: 0, z: 0 }), labBox = lab.add(labCell, 'box', { w: 0, h: 0, d: 0 });
 const SHAPE = ['pos', 'box', 'solid', 'round', 'poly', 'rot', 'quat'], AXES = ['x', 'y', 'z'], SIZES = ['w', 'h', 'd'];
+// What a field is made from (see `guard` in `prepare`): the outline of each wall, crate and pacing floor, and how it paces.
+const GEO = [...SHAPE, 'pace'];
 
 /**
- * One way of searching a scene. `timely`, `began` and `before` are for the second pass a scene
- * with `at` lines may need (see where the search ends): the tick is then part of a state, the
- * clock is the first pass's, and the states of the first pass are counted with this one's.
+ * Told, by a search spread over threads, of each field a thread makes or finds again: its key and a hash of what
+ * the asking world has that the field is made from (src/solvethreads.ts). `saw` throws when two worlds differ there.
  */
-function search(sceneText: string, opts: SolveOptions, timely = false, began = performance.now(), before = 0): SolveResult {
+export interface Guard { saw(key: string, geo: number, kept: boolean): void }
+
+/**
+ * A search that a caller may stop between nodes to go on with elsewhere (src/solvethreads.ts): when `now(timely, heap)` says so
+ * at the top of the search's loop, the search puts what it has in `state` and returns `CUT`.
+ */
+export interface Cut { now(timely: boolean, heap: Node[]): boolean; state?: Cutoff }
+export interface Cutoff { p: Prep; heap: Node[]; seq: number; root: Node; best: Node; bestF: number; near: { n: Node; why: Expect }[]; holds: boolean; timely: boolean; began: number; before: number }
+export const CUT: SolveResult = { ok: false, input: '', tick: 0, states: 0, note: 'cut' };
+
+/**
+ * What a search of a scene works with, made from the scene alone: its key choices, how a node goes
+ * on (`advance`), its key (`key`, into `seen`), its order (`rank`), what `test` would say once
+ * the keys are let go (`after`). The same in every thread that makes it, so a node can be gone on
+ * from in any of them (src/solvethreads.ts). `timely`: the tick is part of a state (see where the
+ * search ends). A scene with nothing to solve gives its failure instead.
+ */
+export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard }, timely: boolean) {
   const { world, expects: raw } = parseScene(sceneText, opts.file);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }
   const parsed = parseExpects(raw, world, opts.file);
@@ -731,12 +758,35 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     const y = w.get(id, 'pos')!.y as number;
     return y < span.hi && y + (w.get(id, 'box')!.h as number) > span.lo;
   });
+  // A field is kept by its walls and where it leads to, and made from the first world that asks for it: a wall a script
+  // moved, or a crate somewhere else in the same cell, is not told apart. One thread asks in the order of the search;
+  // threads that share a search out (src/solvethreads.ts) each in their own. Their fields are the same as long as
+  // every world that asks for one has what it is made from where the first had it: `guard` is told that, as a hash.
+  const guard = opts.guard;
+  const geo = (w: World, to: number, walls: number[]): number => {
+    let a = to | 0, b = 0x2545f491 ^ to;
+    const mix = (v: number): void => { a = Math.imul(a ^ v, 0x5bd1e995); a ^= a >>> 15; b = Math.imul(b + v, 0x27d4eb2d); b ^= b >>> 13; };
+    const ids = rise ? [...walls, to, ...w.query('solid', 'pace', 'pos', 'box'), ...stones(w)] : [...walls, to];
+    for (const id of ids) {
+      mix(id);
+      for (const c of GEO) {
+        const t = w.comps.get(c), r = t ? t.at(id) : -1;
+        if (r < 0) { mix(-1); continue; }
+        for (const col of t!.cols) {
+          const v = col?.[r];
+          if (typeof v === 'number') { mix(v | 0); mix((v * 4096) | 0); } else if (typeof v === 'string') { mix(v.length); for (let i = 0; i < v.length; i++) mix(v.charCodeAt(i)); } else mix(v === undefined ? -2 : v === null ? -3 : v === true ? -4 : v === false ? -5 : -6);
+        }
+      }
+    }
+    return (a >>> 0) + (b & 0x1fffff) * 2 ** 32;
+  };
   /** Steps from every cell to the cell of `to`; null when `to` is walled in or off the map. */
   const field = (w: World, to: number, walls: number[], sig: string): Int32Array | null => {
     const start = cellOf(w, to);
     if (!grid || start < 0) return null;
     const k = `${sig}|${start}`;
     const had = fields.get(k);
+    if (guard) guard.saw(k, geo(w, to, walls), had !== undefined);
     if (had !== undefined) return had;
     let out: Int32Array | null = null;
     if (rise) {
@@ -1099,40 +1149,12 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   const left = (n: Node): number => n.ex.reduce((s, e) => s + (e.kind === 'gone' && !e.ok ? Math.min(n.w.match(e.a).length, 63) : 0), 0);
   const rank = (n: Node): number => (goals - n.done) * 2 ** 36 + left(n) * 2 ** 29 + heuristic(n) + n.depth * 2048;
 
-  const heap: Node[] = [];
-  const less = (a: Node, b: Node): boolean => a.f < b.f || (a.f === b.f && a.seq < b.seq);
-  const push = (n: Node): void => {
-    let i = heap.push(n) - 1;
-    while (i > 0) {
-      const up = (i - 1) >> 1;
-      if (!less(heap[i], heap[up])) break;
-      [heap[i], heap[up]] = [heap[up], heap[i]];
-      i = up;
-    }
-  };
-  const pop = (): Node => {
-    const top = heap[0], last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
-      for (let i = 0; ;) {
-        const l = 2 * i + 1, r = l + 1;
-        let m = i;
-        if (l < heap.length && less(heap[l], heap[m])) m = l;
-        if (r < heap.length && less(heap[r], heap[m])) m = r;
-        if (m === i) break;
-        [heap[i], heap[m]] = [heap[m], heap[i]];
-        i = m;
-      }
-    }
-    return top;
-  };
-
   // Physics scenes. A backend's state is too large to keep at every node, so snapshots
   // live in a cache with a byte budget. A node whose snapshot was dropped gets it back by
   // restoring the nearest ancestor that still has one and running the inputs between
   // them again; a restored snapshot continues exactly, so that gives the same state.
   const physics = !!world.physics, held: Node[] = [];
-  let heldBytes = 0, resimulated = 0;
+  let heldBytes = 0;
   const keep = (n: Node, saved: SavedLink | null): void => {
     n.phys = saved;
     if (!saved) return;
@@ -1146,7 +1168,8 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   };
   // How many runs each `at` or `count` line ended, to say so when nothing is found.
   const cutBy = new Map<string, number>();
-  let cutEarly = false;
+  // Whether a line that reads a tick before the goals run out ended a run; steps simulated again (physics).
+  const st = { cutEarly: false, resimulated: 0 };
   /** Advance a copy of a node's world by one key choice. Returns false if a `never` broke, or a line that reads this tick is false. */
   const advance =(w: World, ex: Expect[], keys: string[]): boolean => {
     // A button answers a key going down, not one held, so the search says which went down, as the input it writes will.
@@ -1159,7 +1182,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
       evalTick(w, ex);
       const broke = ex.findIndex((e) => e.ok === false);
       if (broke >= 0) {
-        if (reads(ex[broke]) && told[broke]) { cutBy.set(ex[broke].text, (cutBy.get(ex[broke].text) ?? 0) + 1); if (ex[broke].by < limit) cutEarly = true; }
+        if (reads(ex[broke]) && told[broke]) { cutBy.set(ex[broke].text, (cutBy.get(ex[broke].text) ?? 0) + 1); if (ex[broke].by < limit) st.cutEarly = true; }
         return false;
       }
       let over = false;
@@ -1181,7 +1204,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     restoreLink(w, from.phys);
     const ex = from.ex.map((e) => ({ ...e }));
     for (const p of path) advance(w, ex, p.keys);
-    resimulated += path.length;
+    st.resimulated += path.length;
     const saved = saveLink(w);
     freeLink(w);
     keep(n, saved);
@@ -1216,8 +1239,48 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     finish(ex, w, load);
     return ex.find((e) => e.ok === false) ?? null;
   };
-
   evalTick(world, expects);
+  return { world, expects, goals, limit, lastRead, stepTicks, maxStates, taps, isTap, choices, told, reads, options, count, key, seen, rank, advance, after, walledIn, physics, physicsAt, keep, cutBy, st, fail };
+}
+export type Prep = Exclude<ReturnType<typeof prepare>, SolveResult>;
+
+/**
+ * One way of searching a scene. `timely`, `began` and `before` are for the second pass a scene
+ * with `at` lines may need (see where the search ends): the tick is then part of a state, the
+ * clock is the first pass's, and the states of the first pass are counted with this one's.
+ */
+function search(sceneText: string, opts: SolveOptions & { guard?: Guard }, timely = false, began = performance.now(), before = 0, cut?: Cut): SolveResult {
+  const p = prepare(sceneText, opts, timely);
+  if ('ok' in p) return p;
+  const { world, expects, goals, limit, lastRead, maxStates, options, count, key, seen, rank, advance, after, physics, physicsAt, keep, isTap, st } = p;
+  const heap: Node[] = [];
+  const less = (a: Node, b: Node): boolean => a.f < b.f || (a.f === b.f && a.seq < b.seq);
+  const push = (n: Node): void => {
+    let i = heap.push(n) - 1;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (!less(heap[i], heap[up])) break;
+      [heap[i], heap[up]] = [heap[up], heap[i]];
+      i = up;
+    }
+  };
+  const pop = (): Node => {
+    const top = heap[0], last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < heap.length && less(heap[l], heap[m])) m = l;
+        if (r < heap.length && less(heap[r], heap[m])) m = r;
+        if (m === i) break;
+        [heap[i], heap[m]] = [heap[m], heap[i]];
+        i = m;
+      }
+    }
+    return top;
+  };
+
   let seq = 0;
   const root: Node = { w: world, ex: expects, parent: null, keys: [], done: count(expects), depth: 0, f: 0, seq: seq++, phys: physics ? null : undefined };
   key(root);
@@ -1243,6 +1306,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   const deadline = opts.budgetMs ? began + opts.budgetMs : Infinity;
   let late = false;
   search: while (heap.length && !goal && seen.size <= maxStates) {
+    if (cut && cut.now(timely, heap)) { cut.state = { p, heap, seq, root, best, bestF, near, holds, timely, began, before }; return CUT; }
     if (performance.now() > deadline) { late = true; break; }
     const n = pop();
     // A run that has met the goals goes on only for the lines that read a later tick.
@@ -1271,10 +1335,27 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     }
   }
 
+  return conclude(p, { root, goal, best, bestF, near, holds, late }, seen.size + before, () => search(sceneText, opts, true, began, seen.size + before, cut), timely, opts);
+}
+
+/** `search`, which `cut` may stop between nodes (see Cut). `opts` as `solveTry` gives it: one hold, its states. */
+export const searchCut = (sceneText: string, opts: SolveOptions & { guard?: Guard }, cut: Cut, timely = false, began = performance.now(), before = 0): SolveResult => search(sceneText, opts, timely, began, before, cut);
+
+/** A node as `conclude` reads it: its world and lines when it is told of (best, near), the keys of the way to it. */
+export interface Ended { w: World; ex: Expect[]; parent: Ended | null; keys: string[]; done: number }
+
+/**
+ * What a search that has stopped says: the answer (`goal`), or else the furthest attempt
+ * (`best`, or `near`: met every goal and then failed a later line). `again`: the second pass
+ * with the tick in a state (see below), when this one may need it.
+ */
+export function conclude<R>(p: Prep, s: { root: Ended; goal: Ended | null; best: Ended; bestF: number; near: { n: Ended; why: Expect }[]; holds: boolean; late: boolean }, states: number, again: () => R, timely: boolean, opts: SolveOptions): SolveResult | R {
+  const { goals, limit, lastRead, maxStates, stepTicks, taps, isTap, cutBy, walledIn, fail, physics, st, seen } = p;
+  const { root, goal, best, bestF, near, holds, late } = s;
   // Walk back to the root and write key changes as an input script.
-  const script = (end: Node, heldTo = 0): string => {
-    const path: Node[] = [];
-    for (let n: Node | null = end; n && n.parent; n = n.parent) path.unshift(n);
+  const script = (end: Ended, heldTo = 0): string => {
+    const path: Ended[] = [];
+    for (let n: Ended | null = end; n && n.parent; n = n.parent) path.unshift(n);
     const lines: string[] = [];
     let held: string[] = [], t = root.w.tick;
     for (const n of path) {
@@ -1289,7 +1370,6 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     return lines.join('\n') + (lines.length ? '\n' : '');
   };
 
-  const states = seen.size + before;
   if (!goal) {
     const end = late ? 'time' : seen.size > maxStates ? 'states' : 'none';
     // Two runs that come to the same place are one state, whichever tick each is at: that is what
@@ -1297,7 +1377,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     // hero.pos.y > 5`), which the run that came first may fail and one that came later, or that
     // waited, pass. So when such a line has ended runs and nothing was found, the scene is
     // searched once more with the tick as part of a state for as long as such a line is open.
-    if (!timely && cutEarly && !late) return search(sceneText, opts, true, began, states);
+    if (!timely && st.cutEarly && !late) return again();
     const gaveUp = late ? `gave up after ${Math.round(opts.budgetMs! / 1000)} s (${states} states; --budget SECONDS for longer, --step N for coarser moves)` : seen.size > maxStates ? `gave up after ${maxStates} states` : '';
     // Lines that read a tick and ended runs: the one that ended most is named, since it may be why nothing was found.
     const worst = [...cutBy].sort((a, b) => b[1] - a[1])[0];
@@ -1311,7 +1391,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
     return { ...fail(`${gaveUp || `no input reaches the goals by tick ${limit}`}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}${walledIn(best.w, open)}${cut}`, best.w.tick, states), input: script(best), end, met: best.done, far: bestF };
   }
 
-  return { ok: true, input: script(goal, holds ? lastRead : 0), tick: goal.w.tick, states, note: '', ...(physics ? { resimulated } : {}) };
+  return { ok: true, input: script(goal, holds ? lastRead : 0), tick: goal.w.tick, states, note: '', ...(physics ? { resimulated: st.resimulated } : {}) };
 }
 
 /**
