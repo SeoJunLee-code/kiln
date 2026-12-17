@@ -7,6 +7,7 @@ import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 import './stay.ts';
 import { samplesOf } from '../web/audio.ts';
+import { padError } from './pad.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
@@ -54,6 +55,8 @@ function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
   for (const comp of ['trigger', 'button', 'timer', 'nav']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
+  // A joint that may break says so when it does.
+  for (const c of w.comps.get('joint')?.values() ?? []) if (c.break) out.add(c.event as string);
   // A race says go, each lap, and its end (car.ts).
   for (const c of w.comps.get('race')?.values() ?? []) for (const e of ['go', 'lap', c.end as string]) out.add(e);
   for (const comp of ['trigger', 'button', 'timer', 'when']) for (const c of w.comps.get(comp)?.values() ?? []) {
@@ -176,7 +179,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `${comp} on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
       }
       if (comp === 'when' && !scene.uses.length && !emitted(w).has(c.event as string)) {
-        warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, emit:');
+        warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, joint break=, emit:');
       }
     }
     const rb = w.has(id, 'round') ? w.get(id, 'box') : undefined;
@@ -258,6 +261,18 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (!file) continue;
         if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);
         else if (exists && !exists(file)) warn('K312', `sound on '${name}' uses '${file}', which is not next to the scene`);
+      }
+    }
+    const pd = w.get(id, 'pad');
+    if (pd) {
+      const why = padError(pd as { map: string; dead: number; rumble: string; player: number }, INPUTS);
+      if (why) warn('K350', `pad on '${name}': ${why}, so the pad does not do what it says`, 'e.g. pad map=a:2,pause:9 dead=0.25 rumble=hit:0.8:0.3');
+      else if (!scene.uses.length) {
+        const heard = emitted(w);
+        for (const e of String(pd.rumble).split(',').filter(Boolean)) {
+          const event = e.split(':')[0];
+          if (!heard.has(event)) warn('K351', `pad on '${name}' rumbles on '${event}', which nothing in the scene emits`, suggest(event, heard));
+        }
       }
     }
     const tl = w.get(id, 'tiles');

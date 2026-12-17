@@ -29,7 +29,8 @@ const HELP = `kiln <command> [scene] [options]
                          breaks, and a game that is not the same twice; --case N prints run N's input
                          and tests it
   profile SCENE [INPUT]  play it (with INPUT, else its NAME.input) and time each stage of a tick, with
-                         what each tick did (solids, index questions, trigger pairs, bytes allocated);
+                         what each tick did (solids, index questions, trigger pairs, bytes allocated),
+                         the game's script functions by time and the functions that make bytes;
                          --ticks N (default: as long as test plays it, or to the input's last tick if
                          later, else 600); --trace FILE writes Chrome Trace Event JSON (open it in
                          ui.perfetto.dev). Times are this machine's
@@ -60,7 +61,9 @@ const HELP = `kiln <command> [scene] [options]
                          step through it tick by tick and look into its entities. A saved change
                          to the game's files runs the input so far again on the new code, goes on
                          at the same tick and says the first tick that differs
-                         (--before OLD.kiln|GITREV: the game as it was beside the game as it is)
+                         (--before OLD.kiln|GITREV: the game as it was beside the game as it is;
+                         a GITREV of a game inside the kiln repository runs kiln's src/ and web/
+                         as they were too)
   migrate FILE           a scene written in an older grammar (kiln N) in the current one
                          (printed; --write replaces the file)
   gen RULES.ts           levels from seeds and rules (a module exporting level(seed), the text of a scene),

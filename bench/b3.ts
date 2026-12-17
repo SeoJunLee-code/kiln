@@ -5,7 +5,7 @@
 //   2. W1 (`bench/abw.ts`) against A (a main worktree): no scene more than 1.05x slower at any size, and the
 //      collision scenes (fall, floor3d, round, dense, mixed) at 100k at least `--want` times faster (3 to start).
 //      Every row must end on one hash on both sides, or the row says the hashes differ (then a reason must be written).
-//   node bench/b3.ts [--a DIR | --ref origin/main] [--runs 5] [--rounds 5] [--n 1000000] [--core 2] [--want 3]
+//   node bench/b3.ts [--a DIR [--crowd-a] | --ref origin/main] [--runs 5] [--rounds 5] [--n 1000000] [--core 2] [--want 3]
 //                    [--skip-crowd] [--skip-abw] [--json FILE]
 // Numbers from a shared cloud machine are preliminary (bench/PROTOCOL.md).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -33,23 +33,26 @@ function crowdOnce(root: string, kind: string): { ms: number; hash: string } {
   return { ms: Number(row[3]), hash: row[6] };
 }
 
+let A = opt('--a');
 if (!a.includes('--skip-crowd')) {
-  console.log(`## 1. crowd ${n}: ${runs} fresh processes per scene, ${core ? `core ${core}` : 'not pinned'}\n`);
-  console.log('| scene | runs ms/tick | median | under 16.6 | hash |\n|---|---|---|---|---|');
+  // With --crowd-a, A (the same main worktree) runs too, in turns with B, so a machine that changes speed touches both alike.
+  const withA = a.includes('--crowd-a') && A;
+  console.log(`## 1. crowd ${n}: ${runs} fresh processes per scene, ${core ? `core ${core}` : 'not pinned'}${withA ? `, in turns with A ${A}` : ''}\n`);
+  console.log(`| scene | runs ms/tick | median | under 16.6 | hash |${withA ? ' A runs | A median | A hash | B/A |' : ''}\n|---|---|---|---|---|${withA ? '---|---|---|---|' : ''}`);
   const crowd: Record<string, unknown> = {};
   for (const kind of ['drift', 'fall']) {
-    const rs: { ms: number; hash: string }[] = [];
-    for (let r = 0; r < runs; r++) rs.push(crowdOnce(here, kind));
+    const rs: { ms: number; hash: string }[] = [], as: { ms: number; hash: string }[] = [];
+    for (let r = 0; r < runs; r++) { if (withA) as.push(crowdOnce(A!, kind)); rs.push(crowdOnce(here, kind)); }
     const m = med(rs.map((x) => x.ms)), hashes = [...new Set(rs.map((x) => x.hash))];
     if (m >= 1000 / 60 || hashes.length > 1) failed = true;
-    crowd[kind] = { runs: rs.map((x) => x.ms), median: m, hash: hashes.join(' ') };
-    console.log(`| ${kind} | ${rs.map((x) => x.ms.toFixed(1)).join(' ')} | **${m.toFixed(1)}** | ${m < 1000 / 60 ? 'yes' : 'no'} | ${hashes.length === 1 ? hashes[0] : `DIFFERS ${hashes.join(' ')}`} |`);
+    const am = withA ? med(as.map((x) => x.ms)) : NaN, ah = [...new Set(as.map((x) => x.hash))];
+    crowd[kind] = { runs: rs.map((x) => x.ms), median: m, hash: hashes.join(' '), ...(withA ? { aRuns: as.map((x) => x.ms), aMedian: am, aHash: ah.join(' ') } : {}) };
+    console.log(`| ${kind} | ${rs.map((x) => x.ms.toFixed(1)).join(' ')} | **${m.toFixed(1)}** | ${m < 1000 / 60 ? 'yes' : 'no'} | ${hashes.length === 1 ? hashes[0] : `DIFFERS ${hashes.join(' ')}`} |${withA ? ` ${as.map((x) => x.ms.toFixed(1)).join(' ')} | ${am.toFixed(1)} | ${ah.join(' ')} | ${(m / am).toFixed(2)} |` : ''}`);
   }
   out.crowd = crowd;
 }
 
 if (!a.includes('--skip-abw')) {
-  let A = opt('--a');
   if (!A) {
     A = mkdtempSync(join(tmpdir(), 'kiln-b3-'));
     execFileSync('git', ['worktree', 'add', '--detach', A, opt('--ref') ?? 'origin/main'], { cwd: here, stdio: 'ignore' });

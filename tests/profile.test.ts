@@ -2,12 +2,14 @@
 // must not change a game, the marks name the stages STAGES lists, and a built game has none of it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { SCENES as FRAME_SCENES, ciframes } from '../bench/ciframes.ts';
 import { build } from '../src/build.ts';
+import { findChrome } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
 import { loadMods } from '../src/load.ts';
 import { loadBackend } from '../src/physics.ts';
@@ -96,6 +98,35 @@ test('profile: the command says stages, counts, bytes and the hash run gives', a
   assert.match((await command('profile', { file: ex('maze.kiln'), input: '0 right down\nexpect at 90 player.pos.x > 0\n' })).text, /^ok profile ticks=90 tick=90 /m);
 });
 
+// A game with two systems: one spends its time in a loop, the other makes a new
+// array every tick. The profile names both by function, file and line, and the run still hashes as run's.
+test('profile: the game\'s functions by time, and the functions that make bytes, each by file and line', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-profile-'));
+  writeFileSync(join(dir, 'game.ts'), [
+    "export default (k: any): void => {",
+    "  let kept: number[] = [];",
+    "  function slowSum(n: number): number { let s = 0; for (let i = 0; i < n; i++) s = (s + i * i) % 1000003; return s; }",
+    "  k.system(function busy(w: any) { if (slowSum(20000) < 0) w.tick = -1; });",
+    "  k.system(function hoard() { kept = new Array(64).fill(0).map((x, i) => x + i); });",
+    "};",
+    "",
+  ].join('\n'));
+  writeFileSync(join(dir, 'a.kiln'), 'use ./game.ts\nworld hz=60\nentity a\n  pos 0 0\n  box 1 1\n');
+  const r = await command('profile', { file: join(dir, 'a.kiln'), ticks: 300 });
+  assert.equal(r.code, 0, r.text);
+  const scripts = /^scripts ms\/tick [^:]*: (.*)$/m.exec(r.text)![1];
+  // busy (with slowSum, which V8 may fold into it) takes the time; hoard is too quick to be sure of a sample.
+  const [, total, self] = /^busy game\.ts:4 ([\d.e-]+) \(([\d.e-]+)\)/.exec(scripts) ?? [];
+  assert.ok(+total > 0 && +self <= +total, scripts);
+  assert.match(scripts, /; \d+% of the run$/);
+  const memory = /^memory: heap [\d.]+ MB in use after the run; bytes\/tick made by: (.*) \(sampled\)$/m.exec(r.text)![1];
+  // 64 numbers and the array the map makes: some hundreds of bytes a tick, from hoard's line.
+  const [, hoard] = /hoard game\.ts:5 (\d+)/.exec(memory)!;
+  assert.ok(+hoard >= 200, memory);
+  const [, ticks, h] = /^ok profile ticks=(\d+) tick=\d+ hash=([0-9a-f]{8})$/m.exec(r.text)!;
+  assert.match((await command('run', { file: join(dir, 'a.kiln'), ticks: +ticks })).text, new RegExp(`hash=${h}\\b`));
+});
+
 test('profile: --trace writes Chrome Trace Event JSON with a span for each tick and its stages', async () => {
   const out = join(mkdtempSync(join(tmpdir(), 'kiln-trace-')), 'trace.json');
   const r = await command('profile', { file: ex('bounce.kiln'), ticks: 50, trace: out });
@@ -136,4 +167,16 @@ test('profile: a built game carries no stage marks', () => {
   const files = build(join(body, 'tumble3d.kiln'), out3).written.filter((f) => /^engine\/src\/.*\.js$/.test(f));
   assert.ok(files.includes('engine/src/rigid.js'), files.join(' '));
   for (const f of files) assert.doesNotMatch(readFileSync(join(out3, f), 'utf8'), /probe|STAGES/, f);
+});
+
+// The frame times CI keeps: a short run of bench/ciframes.ts in a headless browser measures every
+// scene it names, each with frames and the work in them.
+test('ciframes: a 2D and a 3D scene each give frame times in a headless browser', { skip: findChrome() ? false : 'no Chrome or Edge on this machine', timeout: 120000 }, async () => {
+  const r = await ciframes(1);
+  assert.equal(r.skipped, undefined);
+  assert.deepEqual(r.scenes.map((s) => s.scene), FRAME_SCENES.map((s) => s.scene));
+  for (const s of r.scenes) {
+    assert.ok(s.frames >= 10, JSON.stringify(s));
+    assert.ok(s.cpuMedian > 0 && s.cpuP99 >= s.cpuMedian && s.frameMedian > 0, JSON.stringify(s));
+  }
 });
