@@ -205,7 +205,7 @@
     {
       "title": "Kiln website with sponsor list, sponsor notice and list in README (bank transfer, no GitHub Sponsors)",
       "kind": "research",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQT3pnr8rxRU7o9f6b"
     },
     {
@@ -217,7 +217,8 @@
     {
       "title": "Workflows: remove pull_request_target from triage and gallery",
       "kind": "mechanical",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQvkDBHWwsbAjS1pqH"
     },
     {
       "title": "Lane 6-6: Standard proof (merge #210 #213, one recorded input across scenes)",
