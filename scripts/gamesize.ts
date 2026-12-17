@@ -15,7 +15,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const GAMES = ['avenue3d', 'boulders3d', 'crane3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'reach3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 /** The example files a scene needs: those it names, and what the scenes and scripts it names name in turn. */
-function needs(scene: string): string[] {
+export function needs(scene: string): string[] {
   const files = readdirSync(join(ROOT, 'examples')).filter((f) => !f.startsWith('.'));
   const seen = new Set([scene]), todo = [scene];
   while (todo.length) {
