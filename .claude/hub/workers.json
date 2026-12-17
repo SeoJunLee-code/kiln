@@ -181,7 +181,7 @@
     {
       "title": "Lane 5a-6: Standard 3D parts (gltfx, spot, shade, grade/dof/fog; one PR each)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSpEqeUvVcG8i9SEQk"
     },
     {
@@ -211,7 +211,8 @@
     {
       "title": "3D rotation as an optional part inside the 3D Lite budget (or report bytes)",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSormT3L2zZwjJ5cUj"
     },
     {
       "title": "Workflows: remove pull_request_target from triage and gallery",
@@ -251,7 +252,7 @@
     {
       "title": "Kiln hub 7 (Fable)",
       "kind": "hub",
-      "state": "queued",
+      "state": "done",
       "id": "session_013tULnS7wvU36jzkXbmozPR"
     },
     {
@@ -268,7 +269,8 @@
     {
       "title": "Kiln hub 8 (Fable)",
       "kind": "hub",
-      "state": "queued"
+      "state": "queued",
+      "id": "session_013tULnPoikjvXF4qqGC1ffc"
     }
   ]
 }
