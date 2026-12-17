@@ -76,9 +76,9 @@ entity c
 const PAGE = `
 window.L = {
   async run(text, key, ticks, warm, far) {
-    const { parseScene } = await import('/engine/src/scene.ts');
-    const { step } = await import('/engine/src/sim.ts');
-    const m = await import('/engine/web/view3.ts');
+    const { parseScene } = await import('./engine/src/scene.ts');
+    const { step } = await import('./engine/src/sim.ts');
+    const m = await import('./engine/web/view3.ts');
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px';
     document.body.append(canvas);
