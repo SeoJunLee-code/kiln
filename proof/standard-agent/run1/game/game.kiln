@@ -1,0 +1,14 @@
+# Title screen: Enter starts level 1.
+entity name
+  pin top 0 2.5
+  label Sky_Garden gold
+
+entity start
+  pin center
+  box 6 1.4
+  sprite color=teal
+  label Press_Enter
+  button start load:level1.kiln key=enter
+
+expect event start by 60
+expect event load by 60

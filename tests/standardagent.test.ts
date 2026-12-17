@@ -3,7 +3,8 @@
 // over, PROOF.md), and the run script's dry run gives the agent what proof/lite's agent got and
 // spends nothing. No game is needed: the run has not been made.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -72,4 +73,35 @@ test('standard agent run: what each run built is kept in the repository, in the 
   assert.deepEqual(kept(runs, home), [join(home, 'run2'), join(home, 'run3')]);
   assert.equal(readFileSync(join(home, 'run3', 'game', 'game.kiln'), 'utf8'), 'entity standard-agent-2\n');
   assert.ok(existsSync(join(home, 'run2', 'log.jsonl')));
+});
+
+// Run 1 as kept (proof/standard-agent/run1, judged in JUDGE.md). The game's own expects are thin
+// (JUDGE.md "Thin expects"), so these hold the parts the spec asks for: each is taken out of a
+// copy of the level, and the recorded input must then fail where it passed.
+const RUN1 = root('proof/standard-agent/run1/game');
+const scene = (name: string): string => readFileSync(join(RUN1, name), 'utf8');
+const without = (text: string, entity: string): string => text.replace(new RegExp(`^entity ${entity}\\n(  .*\\n|\\s*\\n)*`, 'm'), '');
+const play = (name: string, input: string, text = scene(name)): string => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-run1-'));
+  writeFileSync(join(dir, name), text);
+  for (const f of ['hero.glb', input]) copyFileSync(join(RUN1, f), join(dir, f));
+  return execFileSync(process.execPath, [root('src/cli.ts'), 'run', join(dir, name), '--input', join(dir, input)], { encoding: 'utf8' }).trim().split('\n').at(-1)!;
+};
+
+test('standard agent run 1: the hero is the skinned hero.glb, level 2 has a moving lift and a rigid crate, level 3 an enemy that paths', () => {
+  for (const l of ['level1.kiln', 'level2.kiln', 'level3.kiln']) assert.match(scene(l), /sprite mesh=hero\.glb/, l);
+  const lift = /^  pace z (-?[\d.]+) (-?[\d.]+) /m.exec(scene('level2.kiln'));
+  assert.ok(lift && Math.abs(+lift[2] - +lift[1]) >= 4, 'a lift that travels at least 4');
+  assert.match(scene('level2.kiln'), /^entity crate\n(  .*\n)*  rigid box/m);
+  assert.match(scene('level3.kiln'), /^  nav hero /m);
+});
+
+test('standard agent run 1: the recorded inputs end where the spec says, and each part they lean on is needed', () => {
+  assert.match(play('level2.kiln', 'level2.input'), /load=level3\.kiln$/);
+  // Without the crate the ledge is out of reach; without the lift the gap is a fall.
+  assert.doesNotMatch(play('level2.kiln', 'level2.input', without(scene('level2.kiln'), 'crate')), /load=level3/);
+  assert.match(play('level2.kiln', 'level2.input', without(scene('level2.kiln'), 'lift')), /load=gameover\.kiln$/);
+  // Three lives lost is game over; the exit with 3 gems of 4 stays shut.
+  assert.match(play('level1.kiln', 'level1.lose.input'), /load=gameover\.kiln$/);
+  assert.doesNotMatch(play('level1.kiln', 'level1.closed.input'), /load=/);
 });

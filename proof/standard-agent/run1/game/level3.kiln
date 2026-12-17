@@ -1,0 +1,121 @@
+# Level 3: a walled garden at dusk. Lamps light it; a warden walks around the walls towards the hero.
+world hz=60 gravity=0,30
+
+prefab player
+  box 0.8 1.6 0.8
+  vel
+  body
+  ctrl 5 9 xz
+  eye 0 -9 6.5
+  rot 0 axis=y
+  face
+  sprite mesh=hero.glb
+  clip idle fade=0.2
+prefab gem
+  box 0.5 0.5 0.5
+  tag gem
+  trigger hero gem despawn-self
+  sprite color=gold
+prefab lamp
+  box 0.3 0.3 0.3
+  light orange range=7 power=1.5
+  sprite color=orange
+
+entity dusk
+  sky #1a1535 light=0.3 fog=40
+
+entity floor
+  pos 0 0 0
+  box 15 1 9
+  solid
+  sprite color=darkolivegreen
+
+entity garden
+  pos 0 -3 0
+  tiles plane=xz depth=3 paint=#:forestgreen
+    ###############
+    #.....#.......#
+    #.....#.......#
+    #.....#.......#
+    #...#.#...#...#
+    #.....#.......#
+    #.............#
+    #.............#
+    ###############
+
+entity hero
+  like player
+  pos 1.1 -1.6 1.1
+
+entity warden
+  pos 12.1 -1.2 1.1
+  box 0.8 1.2 0.8
+  vel
+  nav hero 2.5 0.8 plane=xz cell=1 event=bitten
+  sprite color=crimson
+
+entity lamp1
+  like lamp
+  pos 3.5 -2.5 2.5
+entity lamp2
+  like lamp
+  pos 10.5 -2.5 3.0
+entity lamp3
+  like lamp
+  pos 6.5 -2.5 6.5
+entity lamp4
+  like lamp
+  pos 12.5 -2.5 6.0
+
+entity g1
+  like gem
+  pos 3.75 -1.7 1.75
+entity g2
+  like gem
+  pos 1.75 -1.7 4.75
+entity g3
+  like gem
+  pos 10.25 -1.7 4.75
+entity g4
+  like gem
+  pos 8.75 -1.7 6.75
+
+entity door
+  pos 12.4 -3 6.2
+  box 1.8 3 1.6
+  solid
+  sprite color=crimson
+entity way
+  pos 13.1 -1 6.6
+  box 0.8 1 0.8
+  trigger hero win load:win.kiln
+  sprite color=limegreen
+
+entity opener
+  tally gem hit=4 then=open
+entity unlock
+  when open despawn:door
+entity bite
+  when bitten emit:fell
+entity again
+  when fell reset:all
+entity over
+  when dead load:gameover.kiln
+
+entity gems
+  pin top-left 0.3 0.3
+  label Gems:_%
+  tally gem n=8
+  keep tally
+entity lives
+  pin top-right -0.3 0.3
+  label Lives:_%
+  tally fell n=3 by=-1 then=dead
+  keep tally
+entity lvl
+  pin top 0 0.3
+  label Level_3
+
+expect event win by 3000
+expect at 340 gems.tally.n == 12
+expect at 340 lives.tally.n == 3
