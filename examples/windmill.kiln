@@ -1,5 +1,5 @@
 # Rotation in 2D. The sails turn (spin, degrees per second), the crates are set at an angle.
-# Turning is drawn but does not change collision: a turned box still blocks as its unturned box.
+# A turned box is met as turned, as it is drawn: the crate blocks the miller along its slanted sides.
 world hz=60 gravity=0,0
 
 entity miller

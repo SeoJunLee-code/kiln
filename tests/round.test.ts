@@ -85,13 +85,18 @@ test('round: a ball under gravity lands on a floor, rests and rides it', () => {
   assert.deepEqual([fmtFx(w.get(0, 'pos')!.y as number), b.grounded, b.ride], ['3', 1, 'floor']);
 });
 
-test('round: check says when the box is not square, and only games with something round carry the part', async () => {
+test('round: check says when a capsule or a polygon is turned in a way it is not met, and only games with something round carry the part', async () => {
   const { build } = await import('../src/build.ts');
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  assert.match((await command('check', { scene: ent('a', 0, 0, 2, 1, ['round']) })).text, /^W K337 scene 'a' is round in a box that is not square/m);
-  assert.doesNotMatch((await command('check', { scene: ent('a', 0, 0, 1, 1, ['round']) })).text, /K337/);
+  // A box that is not square is a capsule (2026-12-16): no warning. Turned about x or y, or by quat, it is met unturned (K352);
+  // spinning as a solid, it is met as it stands but sweeps nothing (K353).
+  assert.doesNotMatch((await command('check', { scene: ent('a', 0, 0, 2, 1, ['round', 'rot 30']) })).text, /K3(37|52|53)/);
+  assert.match((await command('check', { scene: ent('a', 0, 0, 2, 1, ['round', 'rot 30 axis=x']) })).text, /^W K352 scene 'a' is a capsule turned by rot axis=x/m);
+  assert.match((await command('check', { scene: ent('a', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'quat sz=10']) })).text, /^W K352 scene 'a' is a polygon by its corners turned by quat/m);
+  assert.match((await command('check', { scene: ent('a', 0, 0, 4, 2, ['poly 0,2,4,0,4,2', 'solid', 'rot spin=30']) })).text, /^W K353 scene 'a' spins/m);
+  assert.doesNotMatch((await command('check', { scene: ent('a', 0, 0, 4, 2, ['poly turned', 'solid', 'rot spin=30']) })).text, /K353/);
   const dir = mkdtempSync(join(tmpdir(), 'kiln-round-'));
   const game = (text: string): { parts: string[]; written: string[] } => {
     writeFileSync(join(dir, 'game.kiln'), text);

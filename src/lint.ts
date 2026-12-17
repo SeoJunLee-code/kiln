@@ -182,8 +182,11 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, joint break=, emit:');
       }
     }
-    const rb = w.has(id, 'round') ? w.get(id, 'box') : undefined;
-    if (rb && rb.w !== rb.h) warn('K337', `'${name}' is round in a box that is not square: the circle is as wide as the shorter side, in the middle`, 'give it a square box');
+    // A capsule (round in a box that is not square) or a polygon by its corners turns with a rot about z only (2026-12-16).
+    const rb = w.has(id, 'round') ? w.get(id, 'box') : undefined, cp = !!(rb && rb.w !== rb.h) || (w.get(id, 'poly')?.pts ?? 'turned') !== 'turned';
+    const ro = w.get(id, 'rot');
+    if (cp && (w.has(id, 'quat') || (ro && ro.axis !== 'z' && (ro.angle || ro.spin)))) warn('K352', `'${name}' is ${rb ? 'a capsule' : 'a polygon by its corners'} turned by ${ro ? `rot axis=${ro.axis}` : 'quat'}: movers and triggers meet it unturned; only a rot about z turns it`, 'for a slab turned in 3D: a box with poly turned');
+    else if (cp && ro?.spin && w.has(id, 'solid')) warn('K353', `'${name}' spins: it is met as it stands each tick, but does not sweep aside what it turns into or carry round what stands on it`, 'for a turnstile or a turntable: a box with poly turned');
     // A polygon that is not one, or reaches out of the box that finds it.
     const pl = w.get(id, 'poly'), pb = w.get(id, 'box');
     if (pl && pb) {
@@ -215,12 +218,6 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (w.has(id, 'friction') && w.has(id, 'rigid')) warn('K339', `'${name}' has friction and rigid: a rigid body is slowed by its own rigid friction= and damp=`, `drop friction from '${name}'`);
     const tal = w.get(id, 'tally');
     if (tal && tal.then && !tal.by) warn('K336', `tally on '${name}' has then=${tal.then} but by=0, so n never reaches ${tal.hit}`);
-    // A wall that stands turned is turned for rigid bodies only.
-    if (w.physics && w.has(id, 'solid') && !w.has(id, 'vel') && !w.has(id, 'push') && (w.has(id, 'quat') || (w.get(id, 'rot')?.angle ?? 0) !== 0)
-      && pl?.pts !== 'turned'
-      && w.query('pos', 'vel', 'box').some((m) => !w.has(m, 'rigid') && !w.has(m, 'solid'))) {
-      warn('K334', `'${name}' is a turned solid: rigid bodies meet it as turned, but movers (ctrl, pace, body) still meet its unturned box`, `add poly turned to '${name}': movers then meet it as its ${w.has(id, 'quat') ? 'quat' : 'rot'} turns it (a ramp: give the mover body step=H)`);
-    }
     const bt = w.get(id, 'button'), pn = w.get(id, 'pin');
     if (bt) {
       for (const a of (bt.action as string).split('+')) {
