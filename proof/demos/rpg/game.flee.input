@@ -1,4 +1,4 @@
-# Flee after one exchange, then fight again and win. Down two cells, right eleven, up two, then walk into the opponent: three lines, a fight.
+# Flee after one exchange (the focus moved right twice, to Flee), then fight again and win. Down two cells, right eleven, up two, then walk into the opponent: three lines, a fight.
 0 down down
 16 down up
 16 right down
@@ -13,6 +13,10 @@
 165 a up
 180 a down
 185 a up
+200 right down
+202 right up
+204 right down
+206 right up
 210 enter down
 215 enter up
 # the down key moves away and back: (13,5), then up into the opponent again
@@ -26,14 +30,14 @@
 285 a up
 290 a down
 295 a up
+# the fight again: the focus is back on Attack; the last attack is a click on it
 310 a down
 315 a up
 340 a down
 345 a up
 370 a down
 375 a up
-400 a down
-405 a up
+400 attack tap
 expect event fled by 220
 expect at 220 view.pos.y == 0
 expect at 220 hero.pos.x == 13

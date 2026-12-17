@@ -252,3 +252,41 @@ bouncing off solids, and drawn in 3D. "Audio (samples, music, mixing)" is gated 
 stopped on an event with fades. "Gamepad" is gated in full since 2026-12-16: the stick and
 triggers as analog input with a dead zone, actions remapped to buttons and axes while the game
 runs, rumble on events, a pad per player, and pad buttons for the page's pause and restart.
+
+## The rebuilds against Kiln's parts (2026-12-17)
+
+What each README left out on 2026-12-05, read again against the parts Kiln has on 2026-12-17
+(`guide view`, `guide audio`, `guide menus`, `guide shapes`). Where the part is there, the
+rebuild now uses it. The byte figures are estimates of an optional part (a game that does not
+use it carries none of it), read from the code the part would touch; nothing was built.
+
+| Demo | Left out on 2026-12-05 | Now |
+|---|---|---|
+| Platformer | named clips from a sheet | used: the robot (`idle`, `run`, `jump`, `fall`, picked by the state), the crawler (`walk`), the coin (`spin`) |
+| Platformer | pitched and positional sound, music | used: the second jump at pitch 1.5, the shot, the coin and the blast heard from where they happen, music that goes on across levels (`fade`) |
+| Platformer | particles drawn with an image | used: sparks (`image=spark.svg`, `to`, `grow`) on a coin and a kill, a fading trail on the bullet |
+| Platformer | the crawler's capsule, the coin's and the bullet's circles | used: `round` (a capsule on the crawler's box, which is wider than tall) |
+| Platformer | the tile set's pictures | used: `paint=#:grass.svg` and two more blocks |
+| Platformer | one-way platforms | **missing**: no part. A one-way solid blocks only what falls onto its top face; it touches the mover's sweep in `src/sim.ts`, the fast path in `src/kernel.ts` (which must step aside when a one-way solid is near) and solid tile characters. About 450 bytes (300 to 700) |
+| Platformer | a camera held inside the level | **missing**: `camera` only follows. Limits (or "held to the scene's bounds", which the 2D player already works out) clamp the view's corner in `web/player.ts` and in `look`: about 150 to 250 bytes |
+| Platformer | a parallax background | **missing**: no part. A factor by which a background entity follows the view, in the 2D player's drawing: about 150 to 300 bytes |
+| Platformer | the pause menu | **missing**: no pause a game can call (the page's own pause is not the game's). Holding the step while buttons still answer: about 300 to 500 bytes |
+| Platformer | a platform on a path over two axes; crawlers that turn at a ledge | not a missing part: a script can do both (`rules.ts` already moves the bullets). The rebuild keeps `pace` |
+| Dodge the Creeps | capsules | the part is there and was tried, but held back: `play.kiln` is the workload of the solve speed goal, and with capsules `solve` needs 59,172 states instead of 47,410 and 123 s instead of 49 s. Circles, as before (README) |
+| Dodge the Creeps | named clips, a clip picked at random | the part is there and was tried, but held back for the same benchmark: clips are stepped in every state of the search (45 to 62 s against 33 s). One two-frame animation and three still pictures, as before |
+| Dodge the Creeps | the trail of fading, shrinking copies of the player | used: `particles speed=0 grow=0.3 image=trail.svg` |
+| Dodge the Creeps | music that stops on an event | used: `tracks=hit:-` |
+| Dodge the Creeps | Start with Enter and Space | used: the Start button has the `focus` (Enter or the action `a`, which is Space) |
+| Dodge the Creeps | the message in large type on two lines | used: `font 1` and `wrap 8` |
+| Dodge the Creeps | starting again in the same scene | not a missing part: a script and `when ... reset:` could; the rebuild keeps its Game Over scene |
+| 2D Role Playing Game | buttons with keyboard focus | used: Attack, Defend and Flee in a `grid cols=3`, made by `rules.ts` for the fight with the focus on Attack |
+| 2D Role Playing Game | text that wraps in a box, a Next button | used: `wrap` in a pinned box, a Next button with the focus while lines are shown |
+| 2D Role Playing Game | life `ProgressBar`s | used: `meter` with a `tally` |
+| 2D Role Playing Game | clips `idle`, `bump`, `take_damage` | used: sheets with `idle`, `bump` and `hit`; `bump` and `hit` play once and end with `anim:` |
+| 2D Role Playing Game | a fade to black | **missing**: a sprite has no opacity, so nothing can fade. An opacity on `sprite` that `tween` can ease, drawn by both 2D renderers: about 100 to 250 bytes |
+| 2D Role Playing Game | the font and the textured theme | not a missing part: `font` takes a file and `slice` a panel picture; the rebuild makes neither |
+
+The gaps that stop a rebuild from matching its demo are four parts, all small: one-way
+platforms, a camera held inside the level, a parallax background, and an opacity to fade. A
+pause a game can call is the fifth, for the Platformer's pause menu. Split screen and
+fullscreen keys are left out of the Platformer, as before.

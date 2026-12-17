@@ -145,8 +145,6 @@ try {
     }
     return mods;
   };
-  let mods = await scripts(sceneText, GAME);
-
   await loadBackend(physicsOf(sceneText), cfg.scene);
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
@@ -175,6 +173,9 @@ try {
     turn: (k) => (canvas3.hidden ? k : view3!.key(k)), stick: (x, y, ms) => void (view3 && !canvas3.hidden && view3.stick(x, y, ms)),
   });
   /*/pad*/
+  // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
+  // script loads): a state is written out, and hashed, in the order components were defined.
+  let mods = await scripts(sceneText, GAME);
 
   /*arm*/let aimed = '';/*/arm*/
   const reset = (): void => {
