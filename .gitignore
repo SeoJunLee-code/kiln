@@ -13,3 +13,5 @@ out/
 .claude/worktrees/
 proof/prove/bench.json
 __pycache__/
+bench/physbench/.deps/
+bench/physbench/node_modules/
