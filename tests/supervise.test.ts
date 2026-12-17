@@ -303,6 +303,118 @@ test('browser: a value is changed at a tick, kept through a rewind, undone, and 
   } finally { server.close() }
 })
 
+// By hand, in the panel at a tick: the hero dragged to a new place, a copy of it made beside it, a
+// new entity made, the wall taken out (undone, and again), cells of the map painted by a click and
+// a drag. A rewind makes them all again; saving writes them into the scene's lines.
+test('browser: an entity is dragged, copied, made and deleted, and tiles are painted, kept through a rewind, undone, and saved into the scene', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-place-'))
+  const scene = 'world gravity=0,0\nentity hero\n  pos 1 1\n  vel 2 0\n  box 1 1   # the one that moves\nentity wall\n  pos 9 1\n  box 1 1\n  solid\nentity map\n  pos 0 4\n  tiles\n    #.......\n    ........\n'
+  writeFileSync(join(dir, 'a.kiln'), scene)
+  const server = await serve(join(dir, 'a.kiln'), undefined, 0)
+  try {
+    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused`, { width: 1000, height: 640 })
+    const out = await page.eval<Record<string, string | number | boolean | string[]>>(`new Promise((done) => {
+      const $ = (id) => document.getElementById(id)
+      const poll = async () => {
+        if ($('error').textContent) return done({ err: $('error').textContent })
+        if (!window.kiln || !$('new-entity')) return setTimeout(poll, 30)
+        try { await steps() } catch (e) { done({ err: [e.stack, $('changed').textContent, $('changes').textContent].join(' | ') }) }
+      }
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const view = $('view'), box = () => view.getBoundingClientRect()
+      const send = (type, x, y) => view.dispatchEvent(new PointerEvent(type, { clientX: box().left + x, clientY: box().top + y, bubbles: true, isPrimary: true }))
+      const click = (x, y) => { send('pointerdown', x, y); send('pointerup', x, y) }
+      const n = () => $('changes').children.length
+      const world = () => kiln.world, id = (name) => world().ids.get(name)
+      const x = (name) => world().get(id(name), 'pos').x / 65536
+      const state = () => [kiln.hash(), [...world().ids.keys()].sort().join(), world().get(id('map'), 'tiles').rows]
+      // The first point of the view that chooses this entity.
+      const find = (name) => {
+        for (let y = 3; y < box().height; y += 6) for (let x = 3; x < box().width; x += 6) { click(x, y); if ($('entity').value === name) return [x, y] }
+        return null
+      }
+      const steps = async () => {
+        await frame()
+        kiln.seek(30)
+        await frame()
+        const at = find('hero')
+        if (!at) return done({ err: 'the hero is not found in the view' })
+        // Dragged right by 60 pixels: it is there now, and a tick later it has gone on from there.
+        send('pointerdown', at[0], at[1]); send('pointermove', at[0] + 30, at[1]); send('pointermove', at[0] + 60, at[1]); send('pointerup', at[0] + 60, at[1])
+        const dragged = $('changes').textContent, x30 = x('hero')
+        kiln.seek(60)
+        const x60 = x('hero')
+        $('copy-entity').click()
+        const copied = [$('entity').value, x('hero2')]
+        $('new-entity').click()
+        const made = $('entity').value
+        const pick = $('entity'); pick.value = 'wall'; pick.dispatchEvent(new Event('change'))
+        $('delete-entity').click()
+        const gone = id('wall') === undefined
+        $('changes').lastChild.querySelector('button').click()
+        const back = id('wall') !== undefined && kiln.world.tick === 60
+        pick.value = 'wall'; pick.dispatchEvent(new Event('change'))
+        $('delete-entity').click()
+        // Painting: a click on a cell, then a drag over the cells beside it, each one change.
+        $('paint').value = '#'
+        const rows = world().get(id('map'), 'tiles').rows
+        let cell = null
+        for (let y = box().height - 3; y > 0 && n() < 5; y -= 6) for (let x = 3; x < box().width && n() < 5; x += 6) { click(x, y); if (n() === 5) cell = [x, y] }
+        if (!cell) return done({ err: 'no cell painted' })
+        // From that cell, along its row to the right: the one painted already is not painted again.
+        send('pointerdown', cell[0], cell[1])
+        for (let d = 6; d <= 150; d += 6) send('pointermove', cell[0] + d, cell[1])
+        send('pointerup', cell[0] + 150, cell[1])
+        $('paint').value = ''
+        const painted = world().get(id('map'), 'tiles').rows
+        const listed = [...$('changes').children].map((c) => c.textContent.slice(1))
+        const now = state()
+        kiln.seek(10); kiln.seek(60)
+        const again = state()
+        $('save').click()
+        for (const end = Date.now() + 10000; Date.now() < end && !/^saved/.test($('changed').textContent);) await new Promise((r) => setTimeout(r, 30))
+        done({ dragged, x30, x60, copied, made, gone, back, rows, painted, listed, kept: JSON.stringify(now) === JSON.stringify(again), saved: $('changed').textContent, err: $('error').textContent })
+      }
+      poll()
+    })`)
+    assert.equal(out.err, '', String(out.err))
+    // The drag: one change at tick 30 that puts the hero further right; 30 ticks at 2 a second later it is 1 further.
+    const drag = /^30 hero pos x=(\S+) y=(\S+)$/.exec((out.listed as string[])[0])
+    assert.ok(drag, `listed ${out.listed}`)
+    assert.equal(out.x30, +drag[1])
+    assert.ok(+drag[1] > 1.5, `dragged to ${drag[1]}`)
+    assert.equal(out.x60, out.x30 + 1)
+    // The copy beside the hero, and a new one, chosen once made; the wall taken out, back when that is undone.
+    assert.deepEqual(out.copied, ['hero2', (out.x60 as number) + 1])
+    assert.equal(out.made, 'thing2')
+    assert.equal(out.gone, true)
+    assert.equal(out.back, true)
+    const listed = out.listed as string[]
+    assert.equal(listed[1], `60 hero2 +entity hero; 60 hero2 pos x=${(out.x60 as number) + 1}`)
+    const make = /^60 thing2 \+entity; 60 thing2 pos (\S+) (\S+); 60 thing2 box 1 1$/.exec(listed[2])
+    assert.ok(make, listed[2])
+    assert.equal(listed[3], '60 wall -entity')
+    const click = /^60 map tile (\d+),(\d+)=#$/.exec(listed[4]), stroke = listed[5]?.split('; ')
+    assert.ok(click, listed[4])
+    assert.ok(stroke && stroke.length >= 2 && stroke.every((l) => /^60 map tile \d+,\d+=#$/.test(l)), listed[5])
+    assert.equal(listed.length, 6)
+    // The map as painted at tick 60 is the map the lines say.
+    const cells = [listed[4], ...stroke].map((l) => /tile (\d+),(\d+)/.exec(l)!.slice(1).map(Number))
+    const rows = (out.rows as string).split('\n').map((r) => [...r])
+    for (const [c, r] of cells) rows[r][c] = '#'
+    assert.equal(out.painted, rows.map((r) => r.join('')).join('\n'))
+    assert.notEqual(out.painted, out.rows)
+    assert.equal(out.kept, true, 'a rewind makes every change again')
+    assert.match(String(out.saved), /^saved a\.kiln lines=\d+/)
+    assert.deepEqual(page.errors(), [])
+    // The scene file: the hero starts where it was put, the wall is gone, the map painted, the two made at the end.
+    const x = drag[1], y = drag[2], h2 = (out.x60 as number) + 1
+    assert.equal(readFileSync(join(dir, 'a.kiln'), 'utf8'),
+      `world gravity=0,0\nentity hero\n  pos ${x} ${y}\n  vel 2 0\n  box 1 1   # the one that moves\nentity map\n  pos 0 4\n  tiles\n${rows.map((r) => `    ${r.join('')}\n`).join('')}` +
+      `entity hero2\n  pos ${h2} ${y}\n  vel 2\n  box 1 1\nentity thing2\n  pos ${make[1]} ${make[2]}\n  box 1 1\n`)
+  } finally { server.close() }
+})
+
 test('play: only the served page may save, only over a scene of the game, and not over a file changed since', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-save-'))
   writeFileSync(join(dir, 'a.kiln'), 'entity a\n  pos 0 0\n')

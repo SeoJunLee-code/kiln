@@ -26,14 +26,14 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-16, 63 rows: **33 gated in full, 17 gated in part, 7 works,
+Counted on 2026-12-16, 63 rows: **34 gated in full, 16 gated in part, 7 works,
 5 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
-| Lite | 12 | 6 | 0 | 1 | 0 | 19 |
+| Lite | 13 | 5 | 0 | 1 | 0 | 19 |
 | Standard | 5 | 7 | 1 | 2 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
@@ -161,7 +161,7 @@ Neither engine was built for this; these rows are why Kiln exists.
 
 | Feature | Edition | Godot | Unity | Unreal | Kiln | Check |
 |---|---|---|---|---|---|---|
-| Editor for people | Lite | yes | yes | yes | **gated** (values only: in `play` a value of an entity is changed at a tick and saved into the scene's lines; nothing is placed or moved by hand, made or deleted, and no tiles are painted) | `tests/supervise.test.ts`, in a browser: a value changed at a tick is kept through a rewind, undone, and saved into the scene; only the served page may save, only over a scene of the game, and not over a file changed since. `tests/set.test.ts`: the same as `set` and `save` from the command line and over MCP |
+| Editor for people | Lite | yes | yes | yes | **gated** | `tests/supervise.test.ts`, in a browser: a value changed at a tick is kept through a rewind, undone, and saved into the scene; by hand at a tick (2026-12-16), the hero dragged in the 2D view to a new place and going on from there, a copy of it made beside it (Copy), a new entity with a place and a box (New), the wall taken out (Delete, undone and again), a cell of a tile map painted by a click and a row of cells by a drag, all kept through a rewind and saved into the scene's lines (the entity's `pos`, the wall's lines gone, the map's rows, the two made at the end); only the served page may save, only over a scene of the game, and not over a file changed since. `tests/set.test.ts`: the same as `set` and `save` from the command line and over MCP, with `+entity [FROM]`, `-entity` and `tile COL,ROW=CHAR` lines (a painted cell blocks at once; a name taken, nothing to copy, a cell off the map and a character that spawns are errors). In 3D an entity is not dragged (made, copied, deleted and changed by its values there); a cell painted in a game with a rigid-body backend does not change the backend's walls until the scene is saved and read again |
 | Tools for the person who supervises: step through, look into, before and after | Lite | yes | yes | yes | **gated** | `tests/supervise.test.ts`, in a browser: `play` steps one or ten ticks back and forward, to the states the headless run has, with a replay or with what was played live; an entity chosen by name or by a click (in 2D the topmost box, in 3D the nearest box the ray from the eye goes through; a click again takes the one under or behind it) shows its components as scene text, with what the step changed marked; `play --before OLD.kiln` or `--before GITREV` runs the game as it was beside the game as it is and lists what differs by entity and component. A built game carries none of it (`tests/edition.test.ts`). A value can be changed there (the row above). With `--before GITREV` and a game inside the kiln repository, the side before runs kiln's `src/` and `web/` as they were at that revision, so a change to the engine is compared too; a game in a repository of its own runs the engine as it is on both sides. In 3D a click tests boxes as they stand unturned |
 | Profiler | Standard | yes | yes | yes | **gated** | `tests/profile.test.ts`: `profile` gives each stage's time and counts, the bytes and the hash `run` gives, and a run measured this way hashes as one that is not, tick by tick; `--trace` writes Chrome Trace Event JSON; the game's script functions by time (with what they call and in their own lines) and every function by the bytes it makes, each by file and line, from V8's sampling profilers over one more run that must hash the same; in a headless browser `bench/ciframes.ts` times the frames of a 2D and a 3D scene. `tests/evidence.test.ts`: each CI job runs it and its evidence record keeps the frame times (a record of that machine, not compared across machines). `tests/frames.test.ts`: the GPU clock in both 3D renderers. A built game carries none of it |
 | Web export | all | yes | yes | no | **gated** | build test; live demo. Every build writes `manifest.json` (each file's SHA-256, and its origin and licence where known); the same input gives the same bytes, and CI compares the manifest hashes of three builds across Linux, macOS and Windows (`tests/manifest.test.ts`, job `same-build`) |
