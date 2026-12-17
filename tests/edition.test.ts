@@ -440,6 +440,22 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(quiet.engineBytes <= BUDGET.lite2d && quiet.engineGzip <= GZIP.lite2d + 1_300, `2D Lite with stay is ${quiet.engineBytes} bytes (gzip ${quiet.engineGzip})`);
   assert.ok(kept.engineBytes - built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln').engineBytes < 3_400, 'the part stay');
 
+  // Menus (src/ui.ts: grids, wrapped text, focus, sliders, fields, themes) are the part `ui`, and the light and dark edge of a
+  // control under the pointer or held down is the part `hover` (marked in the player), which a button brings alone.
+  assert.deepEqual(['grid', 'in menu', 'wrap 3', 'focus', 'slider', 'field', 'theme hover=red'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), Array(7).fill(['ui', 'hover']));
+  assert.deepEqual([usedParts('a.kiln', 'entity a\n  button go\n'), usedParts('a.ts', "w.add(id, 'focus', {})"), usedParts('a.kiln', 'entity a\n  label in_the_grid\n')], [['hover'], ['ui', 'hover'], []]);
+  assert.ok(!flat.parts.includes('ui') && !flat.written.includes('engine/src/ui.js') && !/ui\.js|\bhx\b|strokeRect/.test(player), 'a game without them carries none of it');
+  const tapped = built(game(['title.kiln']), 'title.kiln'), tappedPlayer = readFileSync(join(tapped.out, 'engine/web/player.js'), 'utf8');
+  assert.ok(tapped.parts.join() === 'hover' && /\bhx\b/.test(tappedPlayer) && !/ui\.js|\/\*\/?(ui|hover)\*\//.test(tappedPlayer), `a button: ${tapped.parts}`);
+  const menu = built(game([], { 'm.kiln': 'entity m\n  pin center\n  grid\nentity a\n  in m\n  box 4 1\n  label Go\n  button go\n  focus\n' }), 'm.kiln');
+  const uiJs = readFileSync(join(menu.out, 'engine/src/ui.js'), 'utf8'), menuPlayer = readFileSync(join(menu.out, 'engine/web/player.js'), 'utf8'), menuSim = readFileSync(join(menu.out, 'engine/src/sim.js'), 'utf8');
+  assert.deepEqual(menu.parts, ['hover', 'ui']);
+  assert.ok(/ui\.js'\)/.test(menuPlayer) && /ui\.step/.test(menuSim) && !/ui\.step/.test(readFileSync(join(flat.out, 'engine/src/sim.js'), 'utf8')) && uiJs.includes("defineComponent('grid',''"));
+  for (const f of [uiJs, menuPlayer, menuSim, tappedPlayer]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
+  // 2026-12-16: `hover` was 880 bytes (797 after 2026-12-17) (2D with a button 91,613 against 90,733), `ui` with it 13,596 (2D 104,329, gzip 39,220):
+  // above the 2D budget, which is for a game without parts; the Standard build of the examples (none has a menu) carries `hover` only.
+  assert.ok(tapped.engineBytes - flat.engineBytes < 1_000, `the part hover is ${tapped.engineBytes - flat.engineBytes} bytes`);
+  assert.ok(menu.engineBytes - flat.engineBytes < 14_000, `the parts ui and hover are ${menu.engineBytes - flat.engineBytes} bytes`);
   // Capsules (`round` on a box that is not square) and polygons by their corners that a `rot` turns are the part `capsule`
   // (2026-12-16): what in src/round.ts and the player (marked) cuts an outline into circles, boxes and convex pieces. A game
   // with circles, boxes, `poly turned` and unturned polygons carries round.js without it. 2026-12-16: the part is 6,394
@@ -559,8 +575,56 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'hover', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'turned', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
+});
+
+// 2026-12-17: a box that rot or quat turns brings round.ts only where something meets it as turned (sim.ts `outlined`,
+// build.ts `turnedMet`): it stands still or is carried and is solid, a trigger, or what a trigger looks for. Since #206 every
+// game that turned a box carried the part; reach3d (a reed turned for show) and tumble3d (rigid bodies, the backend's) do not.
+test('build: a box turned for show does not bring round; one something meets as turned does', async () => {
+  const { build, turnedMet } = await import('../src/build.ts');
+  const { parseScene } = await import('../src/scene.ts');
+  const { outlined } = await import('../src/sim.ts');
+  const { copyFileSync, existsSync } = await import('node:fs');
+  const head = 'world hz=60 gravity=0,30\nentity pilot\n  pos 0 -2 0\n  box 1 2 1\n  vel\n  body\n  ctrl 5 0 xz\n  eye 0 -7 9\nentity floor\n  pos -5 0 -5\n  box 20 1 20\n  solid\n';
+  const turned = (lines: string, name = 'slab'): string => `entity ${name}\n  pos 4 -1 1\n  box 2 0.4 1.6\n  ${lines.trim().split('\n').join('\n  ')}\n`;
+  const cases: [scene: string, script: string, round: boolean][] = [
+    [turned('rot 25 axis=y') + turned('quat sx=40 sy=70', 'tumbler') + turned('rot spin=120 axis=y', 'top'), '', false],
+    [turned('rot 25 axis=y\nsolid'), '', true],
+    [turned('quat sy=180\ntrigger pilot got'), '', true],
+    [turned('rot 25 axis=y') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger slab hit\n', '', true],
+    [turned('rot 25 axis=y\ntag plank') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger #plank hit\n', '', true],
+    [turned('rot 25 axis=y') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger pilot hit\n', '', false],
+    [turned('rot 25 axis=y\nsolid\nvel'), '', false],
+    [turned('rot 25 axis=y\nsolid\nvel'), "export const pre = (w) => w.remove(1, 'vel');", true],
+    [turned('quat 0.2 0.1 0 0.97\nsolid\nrigid'), '', false],
+    ['', "export const pre = (w) => w.add(0, 'rot', { angle: 30 });", true],
+    [turned('rot 25 axis=y'), "export const pre = (w) => w.add(2, 'solid', {});", true],
+  ];
+  const got = cases.map(([scene, script]) => turnedMet([['a.kiln', head + scene], ...(script ? [['a.ts', script] as [string, string]] : [])]));
+  assert.deepEqual(got, cases.map((c) => c[2]));
+  // The step reads the same from the world: round.ts is asked only where the folder brings it.
+  assert.deepEqual(cases.filter(([, s]) => !s).map(([scene]) => outlined(parseScene(head + scene).world)), cases.filter(([, s]) => !s).map((c) => c[2]));
+
+  // Built, with the 3D renderer: the box turned for show goes without src/round.js, and the turned solid brings it.
+  const make = (text: string): { parts: string[]; engineBytes: number } => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
+    writeFileSync(join(dir, 'a.kiln'), text);
+    return build(join(dir, 'a.kiln'), mkdtempSync(join(tmpdir(), 'kiln-out-')));
+  };
+  const show = make(head + cases[0][0]), met = make(head + cases[1][0]);
+  assert.deepEqual([show.parts, met.parts], [['3d', 'turned'], ['3d', 'round', 'turned']]);
+  assert.ok(met.engineBytes - show.engineBytes > 25_000, `round is ${met.engineBytes - show.engineBytes} bytes`);
+  const example = (scene: string, files: string[]): string[] => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
+    for (const f of [scene, ...files]) copyFileSync(root(`examples/${f}`), join(dir, f));
+    return build(join(dir, scene), mkdtempSync(join(tmpdir(), 'kiln-out-'))).parts;
+  };
+  assert.ok(!example('reach3d.kiln', ['bend.glb']).includes('round'), 'reach3d turns a reed nothing meets');
+  // orrery3d's gem is a trigger a quat spins: it is met turned, so the game keeps the part.
+  assert.ok(example('orrery3d.kiln', []).includes('round'));
+  if (existsSync(root('backends/rapier/node_modules'))) assert.ok(!example('tumble3d.kiln', ['crate.glb', 'ball.glb']).includes('round'), 'tumble3d turns only rigid bodies');
 });
 
 test('build: a part named only in a script comment is not shipped; one named in code or a scene is', async () => {
