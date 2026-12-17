@@ -83,6 +83,19 @@ test('solve threads, one search: every example searched by threads from its firs
   assert.ok(shared >= names.length / 2, `shared ${shared} of ${names.length}; one thread: ${[...why].map(([n, w]) => `${n}: ${w}`).join('; ')}`);
 });
 
+test('solve threads, one search: a line that reads an early tick sends it round again with the tick in a state, and the threads take both passes', { timeout: 120000 }, async () => {
+  // At tick 90 the hero must be past x 6, beyond the wall: the first pass ends with no answer and runs cut by that
+  // line, so the search goes round again with the tick in a state (src/solve.ts conclude), both passes counted.
+  const scene = 'world hz=60 gravity=0,0\nentity hero\n  pos 1 1\n  vel\n  box 0.8 0.8\n  ctrl 4\nentity wall\n  pos 3 0\n  box 1 4\n  solid\n' +
+    'entity flag\n  pos 8 1\n  box 1 1\nexpect reach hero flag by 400\nexpect at 90 hero.pos.x > 6\n';
+  const opts = { file: root('examples/early.kiln'), maxStates: 20000 };
+  const alone = solve(scene, opts), prof = profile();
+  assert.ok(alone.states > 20000, `both passes counted: ${alone.states}`);
+  assert.deepEqual(await solveThreads(scene, opts, 3, scene, -1, prof), alone);
+  assert.equal(prof.again, true);
+  assert.equal(prof.fallback, undefined);
+});
+
 test('solve threads: a world packed in one thread and unpacked goes on as a copy of it does', async () => {
   const { text, opts } = await options(DODGE);
   const w = parseScene(text, DODGE).world;

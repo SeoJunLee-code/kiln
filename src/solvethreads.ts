@@ -166,7 +166,7 @@ const less = (a: M, b: M): boolean => a.f < b.f || (a.f === b.f && a.seq < b.seq
 export const solveThreadsFor = (): number => Math.max(1, Math.min(8, availableParallelism()));
 
 /** What a search over threads did, for the bench (bench/solvecost.ts --threads). */
-export interface ThreadProfile { threads?: number; handedAt?: { ms: number; states: number }; deep?: number; waitMs: number; commitMs: number; busyMs: number[]; packMs: number[]; cpuMs: number[]; idleMs: number[]; moved: number; messages: number; fallback?: string }
+export interface ThreadProfile { threads?: number; handedAt?: { ms: number; states: number }; deep?: number; again?: boolean; waitMs: number; commitMs: number; busyMs: number[]; packMs: number[]; cpuMs: number[]; idleMs: number[]; moved: number; messages: number; fallback?: string }
 
 // A thread is started with what this process was (as by default), less what only its own first script reads
 // (`node --input-type=module -e ...`, which a thread refuses).
@@ -274,7 +274,7 @@ export async function solveThreads(text: string, opts: SolveOptions & { file: st
   const cut: Cut = {
     now(timely, heap, seq) {
       // (The second pass is a search of its own.)
-      if (timely !== second) { second = timely; deep = 0; seen = 0; lastSeq = 0; }
+      if (timely !== second) { second = timely; deep = 0; seen = 0; lastSeq = 0; if (prof) prof.again = true; }
       deep += ((heap.length && heap[0].seq >= lastSeq ? 1 : 0) - deep) / Math.min(++seen, 256);
       lastSeq = seq;
       if (prof) prof.deep = deep;
