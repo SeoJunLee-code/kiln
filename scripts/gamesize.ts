@@ -41,7 +41,7 @@ const measure = (game: string, dir: string, scene: string): Size => {
   } finally { rmSync(out, { recursive: true, force: true }); }
 };
 
-/** Every Standard game built alone, and the Standard proof game (proof/standard/game). */
+/** Every Standard game built alone, the Standard proof game (proof/standard/game), and the test game of each optional part (tests/parts/NAME, as `parts/NAME`). */
 export function sizes(): Size[] {
   const rows = GAMES.map((g) => {
     const dir = mkdtempSync(join(tmpdir(), 'kiln-size-'));
@@ -57,6 +57,14 @@ export function sizes(): Size[] {
       cpSync(proof, dir, { recursive: true });
       const scene = readdirSync(dir).filter((f) => f.endsWith('.kiln')).sort()[0];
       if (scene) rows.push(measure('proof/standard', dir, scene));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+  const parts = join(ROOT, 'tests/parts');
+  for (const name of existsSync(parts) ? readdirSync(parts).sort() : []) {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-size-'));
+    try {
+      cpSync(join(parts, name), dir, { recursive: true });
+      rows.push(measure(`parts/${name}`, dir, `${name}.kiln`));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
   return rows;
