@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiln — a game engine for AI agents</title>
+<meta name="description" content="Kiln is an open-source game engine whose primary user is an AI agent. What it is, where it stands, and how to support it.">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" hreflang="ko" href="ko/">
+</head>
+<body>
+<main>
+<header class="top">
+<a class="brand" href="./">Kiln</a>
+<nav aria-label="Language"><a href="./" aria-current="page" lang="en">English</a><a href="ko/" lang="ko" hreflang="ko">한국어</a></nav>
+</header>
+
+<h1>Kiln</h1>
+<p class="lede">An open-source game engine whose primary user is an AI agent, not a person in a GUI editor.</p>
+
+<ul class="links">
+<li><a class="primary" href="../">Play the examples in your browser</a></li>
+<li><a href="../progress/">Progress</a></li>
+<li><a href="https://github.com/SeoJunLee-code/kiln">GitHub</a></li>
+<li><a href="#support">Support Kiln</a></li>
+</ul>
+
+<p>Game engines assume a human looking at an editor window. An agent using them pays for that: verbose scene files, results it can only check by looking at pixels, and runs that differ every time. Kiln is designed the other way round.</p>
+<ul>
+<li><strong>Everything is text.</strong> Scenes are short, diffable files. There is no required editor.</li>
+<li><strong>Deterministic core.</strong> Fixed tick, fixed-point math, fixed system order. The same scene and input give the same state hash; CI checks this on Linux, macOS and Windows.</li>
+<li><strong>Headless verification.</strong> <code>kiln test</code> runs a scene without a window and checks <code>expect</code> lines written in the scene itself.</li>
+<li><strong>Machine-readable errors.</strong> Every error has a code, a <code>file:line</code> and a hint, and all errors are reported in one pass.</li>
+<li><strong>The engine can play its own levels.</strong> <code>kiln solve</code> searches for an input that meets a scene's goals, so a level is shown to be finishable without anyone playing it.</li>
+<li><strong>One MCP tool.</strong> An agent connects over MCP and gets the whole engine as a single tool.</li>
+</ul>
+
+<h2 id="status">Where it stands</h2>
+<p>Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.</p>
+<p>Every feature is held against Godot and Unity on a scoreboard, and a feature counts only when a check in CI fails if it breaks. Counted on 2026-12-17, it had 63 rows: 40 gated in full, 12 gated in part, 7 that work but have no check, and 3 that are not there. The current counts are on the <a href="../progress/">progress page</a>.</p>
+<p>The plan is two editions over one shared core: <strong>Lite</strong> (runs without WebGPU, no dependencies) and <strong>Standard</strong> (an integrated GPU with WebGPU), with one scene format and the same agent tools in both. No human has play-tested a game made with Kiln yet.</p>
+<p class="src">Sources: <a href="https://github.com/SeoJunLee-code/kiln/blob/main/README.md">README.md</a>, <a href="https://github.com/SeoJunLee-code/kiln/blob/main/docs/PARITY.md">docs/PARITY.md</a>, <a href="https://github.com/SeoJunLee-code/kiln/blob/main/ROADMAP.md">ROADMAP.md</a>.</p>
+
+<h3>Measured against Godot: wins and losses</h3>
+<p>On 2026-12-10 the same AI model built the same three game specs on Kiln and on Godot, three times each, and an independent AI judge checked every result. The time counted is from the spec to a game the judge passes.</p>
+<table>
+<thead><tr><th>Spec</th><th>Kiln</th><th>Godot</th></tr></thead>
+<tbody>
+<tr><td>Game of Life editor</td><td class="num">3/3 passed<br>median 5:18</td><td class="num">3/3 passed<br>median 21:34</td></tr>
+<tr><td>Runner</td><td class="num">2/3 passed<br>median 64:25</td><td class="num">3/3 passed<br>median 17:24</td></tr>
+<tr><td>3D car race</td><td class="num">0/3 passed</td><td class="num">1/3 passed</td></tr>
+</tbody>
+</table>
+<p>Kiln was about four times faster on the editor, Godot was well ahead on the runner, and Kiln lost the 3D race. Parts that race needed were added later, but it has not been measured again.</p>
+<p class="src">Source: <a href="https://github.com/SeoJunLee-code/kiln/blob/main/proof/ttvg/RESULT-2026-12-10-v12.ko.md">proof/ttvg/RESULT-2026-12-10-v12.ko.md</a> (Korean), protocol in <a href="https://github.com/SeoJunLee-code/kiln/blob/main/proof/ttvg/PROTOCOL.ko.md">proof/ttvg/PROTOCOL.ko.md</a>.</p>
+
+<h2 id="support">Support Kiln</h2>
+<p>Kiln is free and open source. If you want to help its development, you can support it by bank transfer to the account below.</p>
+<!-- kiln:support:start -->
+<p class="wait">The account details have not been filled in yet. Please do not send anything until they are here.</p>
+<dl class="account">
+<div><dt>Bank</dt><dd class="empty">Not filled in yet</dd></div>
+<div><dt>Account holder</dt><dd class="empty">Not filled in yet</dd></div>
+<div><dt>Account number</dt><dd class="empty">Not filled in yet</dd></div>
+</dl>
+<h3>What donations are used for</h3>
+<p class="empty">Not filled in yet</p>
+<!-- kiln:support:end -->
+<p class="muted">Sponsors are listed only in the form they agreed to (a name, a nickname, or not at all). Amounts are not published.</p>
+
+<h2 id="sponsors">Sponsors</h2>
+<!-- kiln:sponsors:start -->
+<p class="none">No sponsors yet.</p>
+<!-- kiln:sponsors:end -->
+
+<h2 id="more">More</h2>
+<ul>
+<li><a href="../">Live demo</a>: the examples, built from the repository by <code>kiln build</code>. It has on-screen buttons on a phone.</li>
+<li><a href="../progress/">Progress</a>: the scoreboard, the roadmap, what outside people have done, and games made with Kiln.</li>
+<li><a href="https://github.com/SeoJunLee-code/kiln">Source on GitHub</a>, with <a href="https://github.com/SeoJunLee-code/kiln/blob/main/CONTRIBUTING.md">how to contribute</a>.</li>
+<li>Videos: the devlog is called <strong>Kiln Devlog</strong>.</li>
+</ul>
+
+<footer>Kiln is dual-licensed under <a href="https://github.com/SeoJunLee-code/kiln/blob/main/LICENSE-MIT">MIT</a> or <a href="https://github.com/SeoJunLee-code/kiln/blob/main/LICENSE-APACHE">Apache-2.0</a>, at your option. This page has no scripts and no tracking. The support and sponsor sections are generated from <code>website/sponsors.json</code> by <code>scripts/sponsors.ts</code>.</footer>
+</main>
+</body>
+</html>
