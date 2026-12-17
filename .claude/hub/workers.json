@@ -151,7 +151,7 @@
     {
       "title": "Lane 5a-5: Standard 3D (budget 4,660,000, #196, byte estimates for glTF extensions, shadows, post)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnToo5GuPnsprmwm3mr"
     },
     {
@@ -177,6 +177,12 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnTc3txNPFV933vQPMv"
+    },
+    {
+      "title": "Lane 5a-6: Standard 3D parts (gltfx, spot, shade, grade/dof/fog; one PR each)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSpEqeUvVcG8i9SEQk"
     }
   ]
 }
