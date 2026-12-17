@@ -1,7 +1,7 @@
 import { fmtFx, parseFx } from './fx.ts';
 import { KilnFail, meant } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
-import { meets } from './sim.ts';
+import { meets, round } from './sim.ts';
 import { registry } from './world.ts';
 import type { World } from './world.ts';
 
@@ -100,7 +100,8 @@ export function gap(w: World, a: number, b: number): number | null {
   if (ar < 0 || br < 0 || as < 0 || bs < 0) return null;
   const P = pt!.cols, B = bt!.cols, polys = w.comps.get('poly');
   // One that stands turned (poly turned, or a box a rot or quat turns) can reach out of its box as written: ask its outline first.
-  if (((polys && polys.size && (polys.get(a)?.pts === 'turned' || polys.get(b)?.pts === 'turned')) || w.comps.get('rot')?.size || w.comps.get('quat')?.size) && meets(w, a, b)) return -1;
+  // Not when both surely stand as their boxes (round.ts asBox): an expect asks this every tick.
+  if (((polys && polys.size && (polys.get(a)?.pts === 'turned' || polys.get(b)?.pts === 'turned')) || ((w.comps.get('rot')?.size || w.comps.get('quat')?.size) && !round.still!(w, a, b))) && meets(w, a, b)) return -1;
   const ax = P[0][ar] as number, ay = P[1][ar] as number, az = P[2][ar] as number, bx = P[0][br] as number, by = P[1][br] as number, bz = P[2][br] as number;
   const aw = B[0][as] as number, ah = B[1][as] as number, ad = B[2][as] as number, bw = B[0][bs] as number, bh = B[1][bs] as number, bd = B[2][bs] as number;
   // Boxes that overlap around circles that do not are as near as can be without touching.

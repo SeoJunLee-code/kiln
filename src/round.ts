@@ -10,6 +10,7 @@
 // `quat` is worked out with sums, products and quotients of whole numbers that may outgrow
 // 2^53: those round the same way on every machine too, and its stops keep a unit clear.)
 import { fdiv, isqrt, parseFx, sinCos24, tickShare } from './fx.ts';
+import { schemaOf } from './store.ts';
 import { ask, find, now, reach, reindex, round, spinQuat, stopped } from './sim.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
@@ -538,11 +539,41 @@ function stop3(w: World, id: number, o: number, op: Comp | undefined, rr: boolea
   return t;
 }
 
+// Columns by field (src/store.ts), read without making a view: `asBox` is asked several million
+// times in a search, and a world copied for each state makes its views afresh.
+const R_ANGLE = schemaOf('rot').at.get('angle')!, B_W = schemaOf('box').at.get('w')!, B_H = schemaOf('box').at.get('h')!;
+
+/**
+ * Whether `id` surely stands as its own box, so `grow` need look no further. `grow` is asked of
+ * every mover and every pair a trigger or an expect meets each tick wherever a scene has outlines,
+ * and this is the usual answer (#206 made it 1.4 times slower to reach). Only a `rot` at an angle
+ * or a `quat` turns anything (`fresh` with `turned`, `turnedBox`, `quatBox`), and a round one
+ * without a `poly` stands turned only as a capsule, which a square box is not.
+ */
+function asBox(w: World, id: number): boolean {
+  const c = w.comps;
+  if (c.get('round')?.has(id) && !c.get('poly')?.has(id) && square(w, id)) return true;
+  const rt = c.get('rot'), rr = rt ? rt.at(id) : -1;
+  return (rr < 0 || !rt!.read(R_ANGLE)[rr]) && !c.get('quat')?.has(id);
+}
+
+/** Whether the box of `id` is square in x and y (or it has none): round on it is a circle, not a capsule. */
+function square(w: World, id: number): boolean {
+  const bt = w.comps.get('box'), br = bt ? bt.at(id) : -1;
+  return br < 0 || bt!.read(B_W)[br] === bt!.read(B_H)[br];
+}
+
+/** Whether `id` is met as its box or the circle in it, as `meets` asks: no `poly`, not a capsule, not turned. */
+function plain(w: World, id: number): boolean {
+  return asBox(w, id) && !w.comps.get('poly')?.has(id) && (!w.comps.get('round')?.has(id) || square(w, id));
+}
+
 /**
  * In the index a turned solid has the box that holds it turned, so that what comes near it finds
  * it. True when `id` stands turned; `loose` as for `turnedBox`.
  */
 function grow(w: World, id: number, r: Block, loose?: boolean): boolean {
+  if (asBox(w, id)) return false;
   /*capsule*/if (fresh(w, id, true)) {
     if (cut2(w, id, PT, false, !!loose) < 0) return false;
     r[0] += KX; r[1] += KY; r[3] = KW; r[4] = KH;
@@ -813,9 +844,14 @@ const HA: Block = [0, 0, 0, 0, 0, 0, 0], HB: Block = [0, 0, 0, 0, 0, 0, 0];
 
 /** Fills `r` with the box of `id`: its own, or the one that holds it as it stands turned (true then). */
 function hold(w: World, id: number, r: Block): boolean {
+  boxIn(w, id, r);
+  return grow(w, id, r, true);
+}
+
+/** Fills `r` with the box of `id`, its own. */
+function boxIn(w: World, id: number, r: Block): void {
   const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
   for (let i = 0; i < 3; i++) { r[i] = at(p, i); r[i + 3] = side(b, i); }
-  return grow(w, id, r, true);
 }
 
 /** Does `id`, which stands turned, overlap the box `r`? (Along the axis `rot` turns it about, `meets` has seen that it does.) */
@@ -840,18 +876,22 @@ function inside(pts: string, at: Block, o: Block): boolean {
  */
 function meets(w: World, a: number, b: number, near?: boolean): boolean {
   // `near` false: the caller saw that their own boxes are apart. Only one that stands turned reaches out of its box.
+  // Two that are plain (the usual pair an expect or a trigger asks about) skip the questions about turns and parts.
+  const simple = plain(w, a) && plain(w, b);
   if (near === false) {
+    if (simple) return false;
     if (polyOf(w, a)?.pts !== 'turned' && polyOf(w, b)?.pts !== 'turned'/*capsule*/ && !fresh(w, a, true) && !fresh(w, b, true)/*/capsule*/) return false;
   }
-  const ta = hold(w, a, HA), tb = hold(w, b, HB);
+  const ta = !simple && hold(w, a, HA), tb = !simple && hold(w, b, HB);
+  if (simple) { boxIn(w, a, HA); boxIn(w, b, HB); }
   for (let i = 0; i < 3; i++) if (!(HA[i] < HB[i] + HB[i + 3] && HA[i] + HA[i + 3] > HB[i])) return false;
-  /*capsule*/if (fresh(w, a) || fresh(w, b)) {
+  /*capsule*/if (!simple && (fresh(w, a) || fresh(w, b))) {
     const n1 = cut2(w, a, PM, false, true), x1 = 2 * (at(w.get(a, 'pos')!, 0) + KX), y1 = 2 * (at(w.get(a, 'pos')!, 1) + KY);
     const n2 = cut2(w, b, PO, false, true), x2 = 2 * (at(w.get(b, 'pos')!, 0) + KX), y2 = 2 * (at(w.get(b, 'pos')!, 1) + KY);
     if (n1 >= 0 && n2 >= 0) return partsMeet(n1, x1, y1, n2, x2, y2);
   }/*/capsule*/
   if ((ta && !turnedMeets(w, a, HB)) || (tb && !turnedMeets(w, b, HA))) return false;
-  const apoly = polyOf(w, a), bpoly = polyOf(w, b);
+  const apoly = simple ? undefined : polyOf(w, a), bpoly = simple ? undefined : polyOf(w, b);
   if ((apoly && !ta && !inside(apoly.pts as string, HA, HB)) || (bpoly && !tb && !inside(bpoly.pts as string, HB, HA))) return false;
   const ar = w.has(a, 'round'), br = w.has(b, 'round');
   if (!ar && !br) return true;
@@ -1423,6 +1463,7 @@ round.stop = stop;
 round.turn = turn;
 round.slide = slide;
 round.grow = grow;
+round.still = (w: World, a: number, b = a): boolean => asBox(w, a) && (a === b || asBox(w, b));
 round.mesh = mesh;
 round.pushed = pushed;
 round.spun = spun;

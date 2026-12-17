@@ -354,6 +354,8 @@ export const round: {
   slide?: (id: number, cur: number[], size: number[], a: number, to: number, free: number) => number;
   /** Makes `r`, the box of `id` in an index, the box its outline fills when it stands turned: a solid, or with `loose` anything. */
   grow?: (w: World, id: number, r: Block, loose?: boolean) => void;
+  /** True when `a` and `b` (or `a` alone) surely stand as their own boxes, so their outlines do not reach out of them (`grow` leaves `r` as it is). */
+  still?: (w: World, a: number, b?: number) => boolean;
   /** Moves `cur`, the mover `id`, ahead of the `n` solids in `ids` (not plain boxes) that moved into it this tick; not of the one named `ride`. */
   pushed?: (id: number, cur: number[], size: number[], ids: number[], n: number, ride: string | undefined, k: number) => void;
   /** Adds to the `n` solids in `ids` those that stand turned and spin where they are: how many there then are. */
@@ -1312,7 +1314,8 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     size[0] = BW[br]; size[1] = BH[br]; size[2] = BD[br];
     // One that stands turned (`poly turned`, a turned capsule or polygon) goes as the box that holds it so: that is what is swept,
     // and what it meets is then asked by its outline. `held`: how far that box's corner is from its own.
-    const held = shaped ? boxOf(w, id, HELD, true) : undefined;
+    // Not asked of one that surely stands as its box (round.ts asBox): most movers, every tick.
+    const held = shaped && !round.still!(w, id) ? boxOf(w, id, HELD, true) : undefined;
     if (held) for (let a = 0; a < 3; a++) { held[a] -= cur[a]; cur[a] += held[a]; size[a] = held[a + 3]; }
     // The body's row, or -1; what it rides is read and written in its column (BR), whether it stood on ground in BG.
     const bo = rows[4][n], body = bo >= 0;
