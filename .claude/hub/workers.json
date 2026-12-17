@@ -157,7 +157,7 @@
     {
       "title": "Lane 4-3: Lite gate (merge #205 #206, UI rest, 3D camera, editor, Godot demos)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQERZFPdSEXCrmmCdR"
     },
     {
@@ -220,6 +220,12 @@
       "kind": "feature",
       "state": "active",
       "id": "session_013tULnSHYPZAKMQaWhCqVyZ"
+    },
+    {
+      "title": "Lane 4-4: Lite gate (merge #222 #215 #216, dodge solve CI flake, Lite rows left)",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnS2G7VZBymJbP6QjBY"
     }
   ]
 }
