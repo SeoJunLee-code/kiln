@@ -347,7 +347,9 @@ entity link
   label [b]More[/b]_[url=more]here[/url]
   rich event=link
 Picked items, tabs, a tween's place are state: expect at 30 level.list.n == 2. Input file:
-5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap`,
+5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap
+field edit=1: a click, Home, End place the caret (name@3 tap; shift selects), copy cut paste
+(recorded as typing). lines=3 too: three lines, enter types one (| in text), up down move.`,
   },
   audio: {
     about: 'samples on events, music',
