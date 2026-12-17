@@ -26,13 +26,13 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-17, 63 rows: **40 gated in full, 12 gated in part, 7 works,
+Counted on 2026-12-17, 63 rows: **41 gated in full, 12 gated in part, 6 works,
 3 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
-| all | 16 | 4 | 6 | 0 | 0 | 26 |
+| all | 17 | 4 | 5 | 0 | 0 | 26 |
 | Lite | 17 | 1 | 0 | 1 | 0 | 19 |
 | Standard | 7 | 7 | 1 | 0 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
@@ -77,7 +77,7 @@ best. The agent-first rows belong to the core and hold in both.
 | A feature above a given ceiling (`--edition`) is an error | all | **gated** | K140 with the line of every use, also for entities spawned from a prefab; at or under the ceiling the output is unchanged |
 | A game ships only the parts it uses | all | **gated** | `tests/edition.test.ts`: a 2D game is built with the player alone, a 3D one adds the two renderers, a model file adds the glTF reader, a physics scene adds the backend. Decided from what the game folder holds; a part a scene asks for and the build lacks is a page error |
 | Exported size within a byte budget, per edition | all | **gated** | engine bytes of a built game: 2D Lite 94,600, 3D Lite 137,200, Standard (the examples, every part they use) 4,660,000 (raised from 4,650,000 by the user's decision of 2026-12-16), and what a 2D and a 3D Lite game send gzipped 34,650 and 52,650 (`tests/edition.test.ts`). Measured on 2026-12-04: 79,325 / 118,279 / 4,573,530 bytes, gzip 27,771 / 41,940. The Lite budgets were raised to what PR #37 measured (drawing between ticks, culling, the solid index kept across ticks); every change and what it cost is in [`EDITIONS.md`](EDITIONS.md), "Where the line falls today" |
-| A game of a lower edition reaches the same hash under a higher one | all | works | browser test: a 2D and a 3D Lite game built without the parts they do not use reach the headless hash (two scenes, 90 ticks, nothing pressed). Not every example, and there is no way yet to run one game under a named edition |
+| A game of a lower edition reaches the same hash under a higher one | all | **gated** | `tests/editionrun.test.ts`: every example (46) is built as its own game with only the parts it uses and under Standard (`build --edition standard`: every part, the whole engine), and every scene of the three proof demos (11) so and under Lite (`--edition lite`: every Lite part); each build replays its recorded input in Chrome to the headless hash (examples/HASHES, or a headless run of the demo scene), 125 pages, and each edition's parts hold the one's below. `--edition lite` refuses a Standard game with why. Not checked: the examples played under Lite (it lies between the two that are), games outside examples/ and proof/demos, and a build with a part's mark but not its module or the reverse |
 | Lite features drawn by both renderers | Lite | **gated** | the reference images shared by WebGL2 and WebGPU |
 | Allocation per tick in the simulation path: Lite no more than measured, Standard none | all | **gated** (the engine's own tick; not physics, nav, network or what a script asks for) | On the reference PC a tick that changes nothing allocates about 1 byte and a played tick 20 to 65 in the Lite examples (`bench/alloc.ts`; 5 to 11 KB before), and 100,000 entities add nothing (`bench/CROWD.md`). `tests/alloc.test.ts` holds ceilings over four examples and over 10,000 moving entities. Rigid bodies at rest and a mover against them allocate nothing since 2026-12-05 (`tumble3d` in the test; about 19,000 bytes a tick before); a body that keeps moving costs about 200 bytes a tick inside the Rapier bindings (`quarry3d` held under 1,000); `nav` and the network snapshots allocate; `w.query` in a script builds a new list |
 | Parallel simulation reaches the serial hash | Standard | **gated** (headless only, opt-in `run --threads K`: the kernel's plain runs of movers, not the rest of the tick; the browser stays on one thread) | `tests/lanes.test.ts` on three OSes: `drift` and `fall` over 1, 2 and 4 threads give the one-thread hash every 30 ticks at 2,047, 2,048, 2,049 and 5,003 movers (2,048: the fewest the kernel takes; counts K does not divide), and that the threads moved them; five W1 scenes and two worlds stepped in turn over 3 threads; `run --threads K` prints the same line. Measured in `bench/crowd.ts --threads K` (src/lanes.ts) |
@@ -183,7 +183,7 @@ Runs without WebGPU and with no dependencies. Bars: Godot for 2D features, Unity
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | `all`: 16 in full, 3 in part, 6 works. Lite: 17 in full, 1 in part, 1 none (frame rate on a phone) | the rows the three demos use, gated in full |
+| Rows | `all`: 17 in full, 4 in part, 5 works. Lite: 17 in full, 1 in part, 1 none (frame rate on a phone) | the rows the three demos use, gated in full |
 | Three Godot 2D demos | named on 2026-11-28: 2D Platformer, Dodge the Creeps, 2D Role Playing Game (from `godot-demo-projects`). Read on 2026-12-05 ([`DEMOS.md`](DEMOS.md)): where each is, the licence of its code and of its assets, the rows each uses and what a rebuild lacks. Circles and polygons, and particles, are used, so both `Lite?` rows are now Lite. Rebuilt with new assets on 2026-12-05 in [`proof/demos`](../proof/demos): each passes its expects, needs nothing above Lite and is won by `solve` (Dodge the Creeps with 20-tick holds), its hashes pinned in `tests/demos.test.ts`; each README lists what it leaves out | what the rebuilds left out for want of a part (one-way platforms, a camera held inside the level, named clips, sound with pitch and place, text that wraps, focus between buttons: [`DEMOS.md`](DEMOS.md)); a person playing them |
 | Budgets | bytes gated in CI; memory after loading and time to the first frame measured on the reference PC ([`proof/lite/START.md`](../proof/lite/START.md)) | a limit for memory and first frame; a measurement on the reference phone |
 | Proof game | Gem Vault ([`proof/lite`](../proof/lite)): built by an agent, kept passing by `tests/proof.test.ts`, far above 60 fps on the PC with and without the GPU | a run on the reference phone |
