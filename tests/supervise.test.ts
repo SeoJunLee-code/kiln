@@ -97,7 +97,7 @@ test('browser: in the 3D view an entity is chosen by clicking it, the nearest fi
     const out = await player.page.eval<string[]>(`new Promise((done) => {
       const pick = document.getElementById('entity'), view = document.getElementById('view3d')
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const at = (fx, fy) => { const b = view.getBoundingClientRect(); view.dispatchEvent(new PointerEvent('pointerdown', { clientX: b.left + b.width * fx, clientY: b.top + b.height * fy, bubbles: true })); return pick.value }
+      const at = (fx, fy) => { const b = view.getBoundingClientRect(); for (const type of ['pointerdown', 'pointerup']) view.dispatchEvent(new PointerEvent(type, { clientX: b.left + b.width * fx, clientY: b.top + b.height * fy, bubbles: true })); return pick.value }
       ;(async () => {
         // The 3D view picks from the last frame it drew: wait for one (a slow renderer may take a while to start).
         for (let i = 0; i < 300 && !pick.value; i++) { await frame(); at(0.5, 0.5) }
@@ -412,6 +412,89 @@ test('browser: an entity is dragged, copied, made and deleted, and tiles are pai
     assert.equal(readFileSync(join(dir, 'a.kiln'), 'utf8'),
       `world gravity=0,0\nentity hero\n  pos ${x} ${y}\n  vel 2 0\n  box 1 1   # the one that moves\nentity map\n  pos 0 4\n  tiles\n${rows.map((r) => `    ${r.join('')}\n`).join('')}` +
       `entity hero2\n  pos ${h2} ${y}\n  vel 2\n  box 1 1\nentity thing2\n  pos ${make[1]} ${make[2]}\n  box 1 1\n`)
+  } finally { server.close() }
+})
+
+test('browser: in the 3D view an entity is dragged along the floor and a floor plan is painted, kept through a rewind, and saved into the scene', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-place3-'))
+  // The eye is on an entity of its own that has no box, so it stays put while the hero is moved, and looks at the hero's middle.
+  const scene = 'world hz=60 gravity=0,0\nentity cam\n  pos 0.5 -0.5 0.5\n  eye 0 -8 6\nentity hero\n  pos 0 -1 0\n  box 1 1 1\nentity map\n  pos -4 0 -4\n  tiles plane=xz\n    ........\n    ........\n    ........\n    ........\n    ........\n    ........\n    ........\n    ........\n'
+  writeFileSync(join(dir, 'a.kiln'), scene)
+  const server = await serve(join(dir, 'a.kiln'), undefined, 0)
+  try {
+    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused&offscreen`, { width: 1000, height: 640 })
+    const out = await page.eval<Record<string, string | number | boolean | string[]>>(`new Promise((done) => {
+      const $ = (id) => document.getElementById(id)
+      const poll = async () => {
+        if ($('error').textContent) return done({ err: $('error').textContent })
+        if (!window.kiln || !$('new-entity')) return setTimeout(poll, 30)
+        try { await steps() } catch (e) { done({ err: [e.stack, $('changed').textContent, $('changes').textContent].join(' | ') }) }
+      }
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const view = $('view3d'), box = () => view.getBoundingClientRect()
+      const send = (type, x, y) => view.dispatchEvent(new PointerEvent(type, { clientX: box().left + x, clientY: box().top + y, bubbles: true, isPrimary: true }))
+      const click = (x, y) => { send('pointerdown', x, y); send('pointerup', x, y) }
+      const n = () => $('changes').children.length
+      const world = () => kiln.world, id = (name) => world().ids.get(name)
+      const pos = (name) => { const p = world().get(id(name), 'pos'); return [p.x / 65536, p.y / 65536, p.z / 65536] }
+      const state = () => [kiln.hash(), world().get(id('map'), 'tiles').rows]
+      const steps = async () => {
+        // The middle of the view, once it is laid out.
+        let mid = [0, 0]
+        // The 3D view picks from the last frame it drew: wait for one.
+        for (const end = Date.now() + 30000; Date.now() < end && $('entity').value !== 'hero';) { await frame(); mid = [box().width / 2, box().height / 2]; click(mid[0], mid[1]) }
+        if ($('entity').value !== 'hero') return done({ err: 'no 3D frame: ' + (view.hidden ? 'hidden' : 'shown') + ', chose ' + $('entity').value })
+        kiln.seek(20)
+        // Dragged right by 80 pixels: along x on the level of its top, not up or down, nor nearer.
+        send('pointerdown', mid[0], mid[1]); send('pointermove', mid[0] + 40, mid[1]); send('pointermove', mid[0] + 80, mid[1]); send('pointerup', mid[0] + 80, mid[1])
+        const dragged = pos('hero')
+        // Painting: a click on a cell of the floor in front of the hero, then a drag to the right along its row.
+        $('paint').value = '#'
+        const rows = world().get(id('map'), 'tiles').rows
+        let cell = null
+        for (let y = mid[1] + 30; y < box().height && !cell; y += 10) { click(mid[0] - 100, y); if (n() === 2) cell = [mid[0] - 100, y] }
+        if (!cell) return done({ err: 'no cell painted' })
+        send('pointerdown', cell[0], cell[1])
+        for (let d = 10; d <= 200; d += 10) send('pointermove', cell[0] + d, cell[1])
+        send('pointerup', cell[0] + 200, cell[1])
+        $('paint').value = ''
+        const painted = world().get(id('map'), 'tiles').rows
+        const listed = [...$('changes').children].map((c) => c.textContent.slice(1))
+        const now = state()
+        kiln.seek(5); kiln.seek(20)
+        const again = state()
+        // The floor drawn again from the painted map: a frame takes it.
+        await frame()
+        $('save').click()
+        for (const end = Date.now() + 10000; Date.now() < end && !/^saved/.test($('changed').textContent);) await new Promise((r) => setTimeout(r, 30))
+        done({ dragged, rows, painted, listed, kept: JSON.stringify(now) === JSON.stringify(again), saved: $('changed').textContent, err: $('error').textContent })
+      }
+      poll()
+    })`)
+    assert.equal(out.err, '', String(out.err))
+    const listed = out.listed as string[]
+    const drag = /^20 hero pos x=(\S+) z=(\S+)$/.exec(listed[0])
+    assert.ok(drag, `listed ${listed}`)
+    assert.deepEqual(out.dragged, [+drag[1], -1, +drag[2]])
+    assert.ok(+drag[1] > 0.5, `dragged to x=${drag[1]}`)
+    assert.equal(+drag[2], 0, 'a drag across the view keeps the depth')
+    const click = /^20 map tile (\d+),(\d+)=#$/.exec(listed[1]), stroke = listed[2]?.split('; ')
+    assert.ok(click, listed[1])
+    // In front of the hero (the eye is on the +z side), and the stroke along the same row, to the right.
+    assert.ok(+click[2] >= 4, `row ${click[2]}`)
+    assert.ok(stroke && stroke.length >= 2 && stroke.every((l) => l.startsWith(`20 map tile `) && l.endsWith(`,${click[2]}=#`)), listed[2])
+    const cols = [click[1], ...stroke.map((l) => /tile (\d+),/.exec(l)![1])].map(Number)
+    assert.deepEqual(cols, [...cols].sort((a, b) => a - b), 'left to right')
+    assert.equal(listed.length, 3)
+    const rows = (out.rows as string).split('\n').map((r) => [...r])
+    for (const c of cols) rows[+click[2]][c] = '#'
+    assert.equal(out.painted, rows.map((r) => r.join('')).join('\n'))
+    assert.equal(out.kept, true, 'a rewind makes every change again')
+    assert.match(String(out.saved), /^saved a\.kiln lines=\d+/)
+    assert.deepEqual(page.errors(), [])
+    // The scene file: the hero where it was put (a z of 0 is not written), the floor painted.
+    assert.equal(readFileSync(join(dir, 'a.kiln'), 'utf8'),
+      scene.replace('pos 0 -1 0', `pos ${drag[1]} -1`).replace(/(    \.{8}\n){8}/, rows.map((r) => `    ${r.join('')}\n`).join('')))
   } finally { server.close() }
 })
 
