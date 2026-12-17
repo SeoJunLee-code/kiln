@@ -1295,6 +1295,31 @@ function moveCols(mt: (Table | undefined)[]): Col[] {
   return C;
 }
 
+/*crowd*/
+/** Whether a mover at p going d (its box's sides summed, and room for the box it is held in turned, in m) is whole and stays clear of the world's edge. */
+const clear = (p: number, d: number, m: number): boolean => (p | 0) === p && (d | 0) === d && Math.abs(p) + Math.abs(d) + m < EDGE;
+
+/**
+ * The move of mover n where nothing can stop it (`moveAll`: no solid, no map, no backend, nothing that moves solid or spins,
+ * and it is no body and no `poly`): as the general way moves it, by its share of its speed, then friction. True when done;
+ * false, having changed nothing, when it is not whole or comes near the world's edge, where the box it is held in turned
+ * would decide (`held`), and the general way takes it. A turned box stays within its middle and its sides (expect.ts `far`).
+ */
+function glide(C: Col[], rows: Int32Array[], n: number): boolean {
+  const pr = rows[0][n], vr = rows[1][n], br = rows[2][n], VX = C[3], VY = C[4], VZ = C[5];
+  const x = C[0][pr], y = C[1][pr], z = C[2][pr], dx = part(VX[vr]), dy = part(VY[vr]), dz = part(VZ[vr]);
+  const m = 64 + Math.abs(C[6][br]) + Math.abs(C[7][br]) + Math.abs(C[8][br]);
+  if (!(clear(x, dx, m) && clear(y, dy, m) && clear(z, dz, m))) return false;
+  const fr = rows[5][n];
+  if (fr >= 0) {
+    const vx = VX[vr], vy = VY[vr], vz = VZ[vr], l = isqrt(vx * vx + vy * vy + vz * vz), k = Math.max(0, l - part(C[12][fr]));
+    if (l) { VX[vr] = ((vx * k) / l) | 0; VY[vr] = ((vy * k) / l) | 0; VZ[vr] = ((vz * k) / l) | 0; }
+  }
+  C[0][pr] = x + dx; C[1][pr] = y + dy; C[2][pr] = z + dz;
+  return true;
+}
+/*/crowd*/
+
 /** The tripwire after the move stage (a function of its own, so the stage stays small enough for V8 to inline `part` into it). */
 function widened(pt: Table | undefined, vt: Table | undefined, PX: Col, PY: Col, PZ: Col, VX: Col, VY: Col, VZ: Col): void {
   if (colOf(pt, X) !== PX || colOf(pt, Y) !== PY || colOf(pt, Z) !== PZ || colOf(vt, X) !== VX || colOf(vt, Y) !== VY || colOf(vt, Z) !== VZ) throw new Error('a position or speed column was widened during the move stage');
@@ -1320,12 +1345,14 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   // (`probe.kernel` false: every mover the general way, for tests that hold the two alike; true: the kernel however few
   // there are. With fewer than 2048 movers its setup for the tick costs more than it saves.)
   const fast = !w.physics && !maps.length && !DRIFTS.length && !slid && (ids.length >= 2048/*play*/ || probe.kernel === true/*/play*/) /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN, shaped);/*/crowd*/
+  /*crowd*/const open = !w.physics && !maps.length && !index.ids.length && !DRIFTS.length && !slid;/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     /*crowd*/if (fast && (n = boxMoves(w, n, ids, rows, C, index)) === ids.length) break;/*/crowd*/
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
     if (w.physics && rows[8][n] >= 0) continue;
     if (rows[3][n] >= 0) continue;
+    /*crowd*/if (open && rows[4][n] < 0 && rows[7][n] < 0 && rows[2][n] >= 0 && glide(C, rows, n)) continue;/*/crowd*/
     const pr = rows[0][n], vr = rows[1][n], br = rows[2][n];
     /*crowd*/if (late && rows[4][n] >= 0) fall(VX, VY, VZ, vr);/*/crowd*/
     const cur = CUR, d = D;
