@@ -373,7 +373,12 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([solo(''), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  sprite mesh=bend.glb\n  clip bend mix=wave w=1\n'), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  ik bone=high to=lantern\n')].map((p) => p.includes('pose')), [false, true, true]);
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
   const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
-  assert.ok(defs.length > 30 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
+  assert.ok(defs.length > 20 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
+  // A component the game does not name is not defined in it (src/world.ts, marked); one it names is, without its part's module.
+  // The 3D ones stay in every build (a 3D scene in a build without `3d` still runs).
+  const defines = (b: { out: string }, n: string): boolean => readFileSync(join(b.out, 'engine/src/world.js'), 'utf8').includes(`defineComponent('${n}'`);
+  const named = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  impulse\n' }), 'a.kiln');
+  assert.deepEqual([['eye', 'rigid', 'timer', 'car', 'parent'].map((n) => defines(flat, n)), defines(named, 'force'), named.parts, named.web], [[true, false, false, false, false], true, [], ['player.js']]);
   // The components of path finding go with the part `nav`: a game without it does not carry them, one with it does,
   // and a scene that names only a navlink or a navcost brings the part.
   const navDefs = (dir: string) => [...readFileSync(join(dir, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('(nav\w*)'/gm)].map((m) => m[1]);

@@ -150,6 +150,7 @@ export function suggest(word: string, candidates: Iterable<string>): string | un
   return best && `did you mean '${best}'?`;
 }
 
+/*play*/
 /**
  * The one candidate a misspelt name can have meant, or nothing when that is not certain: the
  * nearest is one edit away (two for a name of five letters or more) and no other is as near.
@@ -165,12 +166,16 @@ export function only(word: string, candidates: Iterable<string>): string | undef
   return best !== undefined && !tie && (bd === 1 || word.length >= 5) ? best : undefined;
 }
 
+/*/play*/
 /** A diagnostic's hint and, when the name could only have meant one thing, its fix. */
 export function meant(word: string, candidates: Iterable<string>): { hint?: string; fix?: { from: string; to: string } } {
-  const list = [...candidates], to = only(word, list);
-  return { hint: suggest(word, list), fix: to === undefined ? undefined : { from: word, to } };
+  const list = [...candidates];
+  // A built game shows the hint: only `check` and `apply` use the fix.
+  /*play*/ const to = only(word, list); if (to !== undefined) return { hint: suggest(word, list), fix: { from: word, to } }; /*/play*/
+  return { hint: suggest(word, list) };
 }
 
+/*play*/
 // Where a name starts and ends on a scene line: `vell x=1`, `vel vx=1`, `like hero`, `spawn=o:coin`, `at 60 ball.pos.y`.
 const edge = (c: string | undefined): boolean => c === undefined || /[\s.=:,]/.test(c);
 
@@ -207,6 +212,7 @@ export function fixes(diags: Diag[], file: string, text: string, path = file): {
   }
   return edits;
 }
+/*/play*/
 
 const NAME = /^[A-Za-z_][\w-]*$/;
 const sig = (c: CompDef): string =>

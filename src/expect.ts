@@ -155,6 +155,7 @@ export function evalTick(w: World, es: Expect[]): void {
   }
 }
 
+/*play*/
 /**
  * Resolve whatever is still open at the end of the run. `load` names the scene this one
  * loaded, which ended it: nothing more can happen in it, so its event counts are final,
@@ -172,3 +173,4 @@ export function finish(es: Expect[], w?: World, load?: string): void {
     else if (e.kind !== 'never' && w && load !== undefined && !e.note.includes('scene ended')) e.note = `${e.note ? e.note + '; ' : ''}scene ended at tick ${w.tick} (load ${load})`;
   }
 }
+/*/play*/
