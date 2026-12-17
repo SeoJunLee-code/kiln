@@ -276,8 +276,9 @@ try {
   const exact = [0, 0, 0];
   const place = (id: number): number[] => {
     const v = (c: string, f: string): number => ((world.get(id, c)?.[f] as number) ?? 0) / ONE;
-    const r = world.get(id, 'rot');
-    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
+    const r = world.get(id, 'rot'), q = world.get(id, 'quat');
+    // A rigid body of a 2D scene turns about z only: its quaternion is that angle.
+    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = q ? Math.atan2(v('quat', 'z'), v('quat', 'w')) * 114.59 : r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
     // What is pinned to the screen is where its pin says.
     if (world !== seenWorld || world.has(id, 'pin')) return exact;
     let e = past.get(id);

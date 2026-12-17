@@ -17,8 +17,8 @@ out. The files are byte for byte as published. `tests/gltfsamples.test.ts` reads
 | `AnimatedTriangle.gltf` | glTF-Embedded | 2,182 | a turning node |
 | `MultipleScenes.gltf` | glTF-Embedded | 2,075 | two scenes; `scene` names the second |
 | `Cameras.gltf` | glTF-Embedded | 1,691 | cameras in the file (Kiln's `eye` decides the view) |
-| `MeshPrimitiveModes.gltf` | glTF-Embedded | 4,374 | points, lines, strips, fans |
-| `BoxVertexColors.glb` | glTF-Binary | 1,924 | vertex colours (not supported: a warning) |
+| `MeshPrimitiveModes.gltf` | glTF-Embedded | 4,374 | points, lines, strips, fans (points and lines drawn as small solids) |
+| `BoxVertexColors.glb` | glTF-Binary | 1,924 | vertex colours |
 | `InterpolationTest.glb` | glTF-Binary | 7,952 | step, linear and cubic keys |
 | `TextureCoordinateTest.glb` | glTF-Binary | 14,232 | which way texture coordinates run |
 | `TextureEncodingTest.glb` | glTF-Binary | 21,612 | eight textures, two wrap modes |
@@ -41,10 +41,12 @@ by design; geometry, colours, texture orientation and material were judged.
 
 | Model | Against Khronos's picture |
 |---|---|
-| BoxVertexColors | **differs**: vertex colours are not drawn (a grey box; K315 says so) |
-| MeshPrimitiveModes | **differs**: points, lines, line loops and line strips are not drawn (K315 says so) |
 | SimpleMaterial | match (2026-12-16, with the light room): a polished pale gold that reflects the room and a card; paler than Khronos's orange gold (mean sRGB 199,180,132 against 167,130,58). Before, with only the sun, it read as dull khaki (127,116,80) |
-| the other 14 | match: shape, colours, which corner and label is where, text not mirrored. SimpleMorph and AnimatedMorphCube were judged while their morph targets were still dropped (their first frames have the targets at weight 0); the targets now move the vertices, and the new pictures (a quarter second in) were checked against the file's weights and keys, not against a screenshot (`tests/gltfsamples.test.ts` checks SimpleMorph's moving corner at 0, ½, 1 and 2 s) |
+| the other 17 | match: shape, colours, which corner and label is where, text not mirrored. SimpleMorph and AnimatedMorphCube were judged while their morph targets were still dropped (their first frames have the targets at weight 0); the targets now move the vertices, and the new pictures (a quarter second in) were judged again on 2026-12-16 by an agent that had not written the code, against Khronos's screenshots and the file's weights (SimpleMorph's corner measured at about (0.73, 0.75) where (0.75, 0.75) is due; the cube about 6% flatter) (`tests/gltfsamples.test.ts` checks SimpleMorph's moving corner at 0, ½, 1 and 2 s) |
 
-So 16 of 18 are right within tolerance of a reference; the two above wait for vertex colours,
-and points and lines.
+So all 18 are right within tolerance of a reference. BoxVertexColors and MeshPrimitiveModes were redrawn on
+2026-12-16 when vertex colours, points and lines came in, and judged by an agent that had not written the code
+against Khronos's screenshots: each corner's colour is its position (an RGB cube, the black corner hidden), and
+the 7 points, the 6 lines, the closed loop and the open strip are all there and in place. Points and
+lines are small solids (an octahedron, a three-sided tube) 1/150 of the model across, not one pixel wide as Godot
+draws them.
