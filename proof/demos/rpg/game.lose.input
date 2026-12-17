@@ -31,7 +31,7 @@
 425 b up
 450 b down
 455 b up
-expect event fight by 170
+expect event fight by 180
 expect count won == 0 at 600
 expect event lost by 500
 expect at 600 champ.fighter.life == 0

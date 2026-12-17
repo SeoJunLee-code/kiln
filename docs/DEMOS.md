@@ -96,12 +96,14 @@ or reach a place at the far end.
 A mover that follows a path over two axes (`pace` takes one axis). The tuned jump:
 `ctrl` sets the walking speed at once and jumps only from the ground, so a double
 jump, a jump cut and acceleration need a script or new `ctrl` fields. Walkers that
-turn at a ledge (`pace` turns at fixed points). A camera held inside the level's
-bounds (`camera` only follows). Named clips from a sheet with several rows.
-Particles drawn with an image. Pitched and positional sound. A parallax background,
-a pause and split screen have no Kiln part; the rebuild can leave the last two out,
+turn at a ledge (`pace` turns at fixed points). Named clips from a sheet with several rows.
+Particles drawn with an image. Pitched and positional sound. A pause and split screen
+have no Kiln part; the rebuild can leave them out,
 and the wind shader too. Shooting needs a script (`w.spawn`): no component makes
 entities while a game runs. Every row above is still gated only in part or not Lite.
+Since 2026-12-17 a camera is held inside the level (`camera W H limit=1`, the part
+`limit`) and a sprite moves by a share of the camera's motion (`sprite parallax=N`, the
+part `parallax`), so the rebuild has both (one layer of clouds, not four).
 
 ## Dodge the Creeps
 
@@ -220,7 +222,8 @@ only into the scene a `load:` opens, so either the fight lives in the same scene
 the map or the player's place is kept by hand through both scenes. Dialogues of
 several lines (a chain of `when` and labels, or a script). The fight's arithmetic,
 where damage depends on armor that Defend changes, needs a script; `tally` can only
-add a fixed amount. A fade is not in Kiln's UI; a bar of life (`meter`), text that
+add a fixed amount. A fade is a tween on a sprite's opacity (`sprite alpha=`, the
+part `alpha`, since 2026-12-17); a bar of life (`meter`), text that
 wraps in a box (`wrap`), focus that moves between buttons (`focus` in a `grid`) and a
 font of its own (`font`) are, since 2026-12-16.
 

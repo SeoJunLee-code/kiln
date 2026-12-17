@@ -39,8 +39,12 @@ The game is won when the opponent's life reaches 0 (event `won`). Four attacks d
 - **Turn queue**: with only two fighters it is a plain alternation, and the player goes first.
 - **Dialogue box**: Kiln has no text that wraps in a box and no Next button. Lines are
   short and shown one at a time.
-- **Fade to black, the wind-sway shader, the font and the textured theme**: Kiln's UI has
-  none of these, so they are left out. The screen cuts straight to the fight.
+- **Fade to black**: when the last line is read the screen darkens over a quarter second
+  (`dusk`, a black box pinned over the view, `tween sprite.alpha 100 0.25 on=dim`), the
+  camera goes to the arena, and it lightens over as long (`dawn`, on `fight`). The fight
+  starts a quarter second later than it did without the fade (`rules.ts` mode 3).
+- **The wind-sway shader, the font and the textured theme**: Kiln's UI has none of these,
+  so they are left out.
 - **Animations** (`idle`, `walk`, `bump`, `take_damage`) and decoration sprites: the slide
   and particle bursts on `bump` and `hit` stand in for them. The art is coloured cells and glyphs.
 - **Tile layers**: there is one tile map, with a colour for each character.
@@ -57,7 +61,7 @@ licence (Apache-2.0 or MIT, see `LICENSE`).
 ```
 node src/cli.ts check proof/demos/rpg --edition lite   # ok, edition=lite, warnings=0
 node src/cli.ts test proof/demos/rpg                   # game.input and the three cases pass
-node src/cli.ts solve proof/demos/rpg/game.kiln        # ok solved tick=205 states=21317 (about 25 s)
+node src/cli.ts solve proof/demos/rpg/game.kiln        # ok solved tick=215 states=20556 (about 18 s)
 node src/cli.ts done proof/demos/rpg
 ```
 

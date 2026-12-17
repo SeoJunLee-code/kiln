@@ -46,10 +46,13 @@ and the level changes are components.
 - **Slope details** (`floor_stop_on_slope`, constant speed on slopes) are
   whatever `body step` does.
 - **Look and sound**: glyphs and Kiln colours, no sprite sheets or named clips
-  (Kiln animates one row of frames only), no parallax background, no wind
-  shader, no additive light. Particles are plain squares (on a coin and a
+  (Kiln animates one row of frames only), no wind shader, no additive light.
+  The parallax background is one layer of three faint clouds (`sprite alpha=30
+  parallax=40`: they move at 40% of the camera's motion) in levels 1 and 3, not
+  Godot's four layers of pictures; they are drawn over the tile map, not behind it. Particles are plain squares (on a coin and a
   kill). No music or sound effects (no pitched or positional sound).
-- **The camera** follows the robot but is not held inside the level's bounds.
+- **The camera** follows the robot and is held inside the level (`camera 14 8
+  limit=1`: what the scene spans at its start), as Godot's `limit_*` hold it.
 - **Left out**: the pause menu, split screen, fullscreen keys, touch buttons.
 
 ## Assets and licence

@@ -37,7 +37,7 @@
 expect event fled by 220
 expect at 220 view.pos.y == 0
 expect at 220 hero.pos.x == 13
-expect count fight == 2 at 300
+expect count fight == 2 at 320
 expect event won by 420
 expect count lost == 0 at 500
 expect at 500 champ.fighter.life == 4
