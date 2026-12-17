@@ -30,6 +30,8 @@ export interface BodyDesc {
   spinDamp?: number;
   /** Full continuous collision detection for a fast dynamic body. */
   ccd?: boolean;
+  /** A body of a 2D scene: it turns about z only (src/flat.ts). */
+  flat?: boolean;
   /**
    * Instead of `shape`: the body is these pieces together, each the hull of its points
    * (x, y, z from the centre, one after another). A polygon through the depth of its box.
@@ -158,6 +160,8 @@ export interface Link {
   tied?: number[];
   /** Where each mover was sent last tick, as the backend holds it, so that the next tick need not ask. Not saved. */
   placed: Map<number, Float32Array>;
+  /** Whether the bodies are kept on the x/y plane (src/flat.ts): decided at the first tick, and again after a restore. Not saved. */
+  flat?: boolean;
   /** `seen` in fixed-point, as it was written into the components. Not saved. */
   fixed: Map<number, Int32Array>;
   /** Each kinematic body's corner and size when it was last sent, in fixed-point: unchanged, it is held where it is. Not saved. */

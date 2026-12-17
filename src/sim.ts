@@ -366,15 +366,35 @@ export const round: {
   mesh?: (w: World, id: number, asked: Set<string>, to: { addMesh(name: string, obj: string): void }) => string | undefined;
 } = {};
 
-/** Whether a scene has outlines that are not boxes as written: something round, a poly, or a box a rot or quat turns. */
-export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size || w.comps.get('rot')?.size || w.comps.get('quat')?.size);
-
+/**
+ * Whether a scene has outlines that are not boxes as written: something round, a poly, or a box a rot or quat turns that
+ * something meets as turned (2026-12-17). round.ts meets a turned box as turned only where it stands still or is carried (no
+ * vel, not rigid), and only what is solid, a trigger, or what a trigger looks for (by name or #tag) is met at all. A box
+ * turned for show, that nothing meets, goes as its box: the step is then the same with or without round.ts, and a game
+ * built without it (src/build.ts `turnedMet`, which reads the folder for the same) never needs it.
+ */
+export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT)) || turnedMet(w, find(w, QUAT))/*/turned*/);
+/*turned*/
+function turnedMet(w: World, ids: number[]): boolean {
+  for (let n = 0; n < ids.length; n++) {
+    const id = ids[n], tag: string | undefined = w.get(id, 'tag')?.name;
+    if (w.has(id, 'vel') || w.has(id, 'rigid')) continue;
+    if (w.has(id, 'solid') || w.has(id, 'trigger')) return true;
+    for (let i = 0, ts = find(w, TRIGGER); i < ts.length; i++) {
+      const ref: string = w.get(ts[i], 'trigger')!.target;
+      if (ref === w.names[id] || (ref[0] === '#' && ref.length - 1 === tag?.length && ref.endsWith(tag))) return true;
+    }
+  }
+  return false;
+}
+/*/turned*/
 /**
  * Do two entities with pos and box overlap? As boxes, unless one is `round` (its outline
- * in x and y is the circle inside its box) or a `poly` (the polygon its corners name).
+ * in x and y is the circle inside its box) or a `poly` (the polygon its corners name), or
+ * a `rot` or `quat` turns one (an expect asks this of any two: met as turned whatever they are).
  */
 export function meets(w: World, a: number, b: number): boolean {
-  if (round.meets && outlined(w)) return round.meets(w, a, b);
+  if (round.meets && (outlined(w)/*turned*/ || w.comps.get('rot')?.size || w.comps.get('quat')?.size/*/turned*/)) return round.meets(w, a, b);
   return overlap(w.get(a, 'pos')!, w.get(a, 'box')!, w.get(b, 'pos')!, w.get(b, 'box')!);
 }
 
