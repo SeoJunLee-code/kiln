@@ -171,8 +171,8 @@ solve only presses for player 1.`,
 only with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
 parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
-tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
-2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
+tank's turn. Chains work. Gone with tank. Placed, not moved: no vel or body (K344).
+2D shows rot about z only; 3D: guide 3d. Check the picture with look.
 Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
 anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
 Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
@@ -347,7 +347,10 @@ entity link
   label [b]More[/b]_[url=more]here[/url]
   rich event=link
 Picked items, tabs, a tween's place are state: expect at 30 level.list.n == 2. Input file:
-5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap`,
+5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap
+2D sprite alpha=N: opacity in percent, which a tween eases: a black box pinned over
+the view with tween sprite.alpha 100 0.3 on=EVENT is a fade to black. sprite
+parallax=N: drawn moved by N% of the camera's motion (a far layer; 0 stays put).`,
   },
   audio: {
     about: 'samples on events, music',

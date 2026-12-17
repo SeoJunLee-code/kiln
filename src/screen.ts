@@ -42,6 +42,8 @@ export interface Item {
   pinned?: boolean;
   /** 3D: distance from the eye to the item's middle. */
   depth?: number;
+  /** 2D: its sprite's opacity (0..1) when not whole (`sprite alpha=`); one at 0 is not listed. */
+  alpha?: number;
   /** Turned (2D, degrees about its middle); x, y, w, h are then its unturned box. */
   turn?: number;
   /** 2D: the item's place in the draw order (later covers earlier). */
@@ -124,7 +126,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
   if (use3) three(world, eyeId, view, scr);
   if (use3 && !hud) return scr;
 
-  let scale = 1, ox = 0, oy = 0;
+  let scale = 1, ox = 0, oy = 0, px = 0, py = 0;
   if (!hud) {
     let vw = bounds.w, vh = bounds.h, vx = bounds.x, vy = bounds.y;
     const cam = world.query('camera', 'pos')[0];
@@ -133,7 +135,14 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
       vw = u(c.w); vh = u(c.h);
       vx = u(p.x) + u(cb?.w) / 2 - vw / 2;
       vy = u(p.y) + u(cb?.h) / 2 - vh / 2;
+      // Held inside the level (player.ts, the part `limit`).
+      if (c.limit) {
+        const [l, t, r, b] = c.limit == 1 ? [bounds.x + 0.5, bounds.y + 0.5, bounds.x + bounds.w - 0.5, bounds.y + bounds.h - 0.5] : String(c.limit).split(',').map(Number);
+        vx = Math.max(l, Math.min(vx, r - vw));
+        vy = Math.max(t, Math.min(vy, b - vh));
+      }
     }
+    px = vx; py = vy;
     scale = Math.min(cw / vw, ch / vh);
     ox = (cw - vw * scale) / 2 - vx * scale;
     oy = (ch - vh * scale) / 2 - vy * scale;
@@ -155,7 +164,9 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
   }
   const rect = (id: number): number[] => {
     const where = world.get(id, 'pin')?.where as string | undefined, p = world.get(id, 'pos'), b = world.get(id, 'box');
-    if (where === undefined) return [u(p?.x) * scale + ox, u(p?.y) * scale + oy, u(b?.w) * scale, u(b?.h) * scale, scale];
+    // A sprite's parallax moves it by a share of where the view's top left is (player.ts, the part `parallax`).
+    const k = 1 - ((world.get(id, 'sprite')?.parallax as number) ?? 100) / 100;
+    if (where === undefined) return [(u(p?.x) + k * px) * scale + ox, (u(p?.y) + k * py) * scale + oy, u(b?.w) * scale, u(b?.h) * scale, scale];
     const un = Math.min(cw, ch) / 12, w = u(b?.w) * un, h = u(b?.h) * un, pin = world.get(id, 'pin')!;
     const side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
     return [(cw - w) * side('left', 'right') + u(pin.dx) * un, (ch - h) * side('top', 'bottom') + u(pin.dy) * un, w, h, un];
@@ -163,7 +174,8 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
   const placed = (id: number): boolean => world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
   const layer = (id: number): number => (world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
   for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
-    const sp = world.get(id, 'sprite'), [x, y, w, h, un] = rect(id), r = world.get(id, 'rot');
+    const sp = world.get(id, 'sprite'), [x, y, w, h, un] = rect(id), r = world.get(id, 'rot'), alpha = ((sp?.alpha as number) ?? 100) / 100;
+    if (alpha <= 0) continue;
     const color = (sp?.color as string) ?? 'white', button = world.has(id, 'button');
     const fill = (world.has(id, 'solid') || button) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color;
     const turn = r && r.axis === 'z' ? u(r.angle) : 0;
@@ -176,6 +188,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     if (button) it.button = true;
     if (world.has(id, 'pin')) it.pinned = true;
     if (turn) it.turn = turn;
+    if (alpha < 1) it.alpha = alpha;
     if (kind === 'poly') {
       // Its corners are from its pos, in its units; the item is their bounding box.
       let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
