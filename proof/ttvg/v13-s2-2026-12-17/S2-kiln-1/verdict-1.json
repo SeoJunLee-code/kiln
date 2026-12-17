@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play r1 shot-000000.png: title 'Lap Race' and 'Press Enter'; play box printed 'errors and warnings: none'"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play r3 (Up held from t=3000): shot-002600/003500/004300 show 3, 2, 1 over the 3D scene behind the blue car at 0 km/h with the orange car unmoved; cars move only after Go"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play r3: with Up held, speed goes 10 km/h (shot-006000) to 12 km/h (trial s3 shots 7000/8000, top speed); camera stays behind the car; HUD shows Lap 1/3, running time, 2nd, km/h"
+    },
+    "4": {
+      "v": "pass",
+      "why": "trial s8: Up released at 12000 at 6 km/h; 4 km/h at 12500, 1 at 13000, 0 at 13500, and shot-014000 at 0 km/h"
+    },
+    "5": {
+      "v": "pass",
+      "why": "trial s8 shot-004900 vs shot-005900: Left held at rest, car and view unchanged; moving, Right (shot-008000) and Left (shot-010000) each turn the car and the camera with it"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial s8: Down held from rest gives -3 km/h; shot-016000 vs shot-018000 the car has moved backwards"
+    },
+    "7": {
+      "v": "pass",
+      "why": "trial s5 shot-009000: hitting the corner wall at 12 km/h slowed the car to 4 km/h and turned it along the wall on the track side; it then drove on to the ramp at 12 km/h"
+    },
+    "8": {
+      "v": "pass",
+      "why": "trial s8 shot-012000: with Up held, the car on the brown ground shows 6 km/h, against 12 km/h on the road (shot-008000)"
+    },
+    "9": {
+      "v": "unsure",
+      "why": "trial s2 shot-009000: a cone is knocked up and tumbling, but with no lap completed I could not see it a lap later"
+    },
+    "10": {
+      "v": "pass",
+      "why": "trial s7 shot-013500: at 11-12 km/h the car is in the air over the dark gap; shot-013800 it has landed on the far road"
+    },
+    "11": {
+      "v": "pass",
+      "why": "trial s5: at 6 km/h the car falls into the gap (shot-011000, all dark); shot-012000, about 1 s later, it is back on the road before the ramp at ~1 km/h with Up held"
+    },
+    "12": {
+      "v": "unsure",
+      "why": "r1 shot-006000 shows the orange car driving off down the road, but the camera follows the player and I never saw it take the ramp or come round"
+    },
+    "13": {
+      "v": "unsure",
+      "why": "trial s13 shot-005400/006100: steering at the other car at Go brought the cars close but showed no clear push"
+    },
+    "14": {
+      "v": "unsure",
+      "why": "trial s14 shot-008800: reversing from the grid hit a wall right behind it; the lap stayed Lap 1/3, but I could not tell if the line was crossed"
+    },
+    "15": {
+      "v": "unsure",
+      "why": "no lap completed: two engine seeks for 'Lap 2/3' (~64,000 plays) and my own plans only got just past the ramp, still on Lap 1/3"
+    },
+    "16": {
+      "v": "unsure",
+      "why": "no lap completed, so the Finished panel was never reached"
+    },
+    "17": {
+      "v": "unsure",
+      "why": "saw a corner after the start and a right-hand corner after the ramp (s5 shot-015000), and about 5 cones, but without a full lap I could not count four corners or six cones"
+    }
+  },
+  "plays": 14
+}

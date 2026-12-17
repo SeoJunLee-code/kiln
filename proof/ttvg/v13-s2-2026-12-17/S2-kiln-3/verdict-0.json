@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play box r0 shot-000500: 'Lap Race' and 'Press Enter'; play box printed errors and warnings: none"
+    },
+    "2": {
+      "v": "pass",
+      "why": "trial 1 shot-002200/003200/004200: 3,2,1 shown over the 3D scene behind the blue car with Up held; Speed 0 and red car unmoved until Go (shot-005200)"
+    },
+    "3": {
+      "v": "pass",
+      "why": "trial 2: holding Up after Go, speed rose 3,6,9,12 and held at 12; shot-007600 camera behind and following the car; HUD shows Lap 1/3, running time, place, Speed"
+    },
+    "4": {
+      "v": "pass",
+      "why": "trial 2: Up released at Speed 7 (t=12000); Speed fell 5,4,2,1,0 by t=13250 and stayed at 0"
+    },
+    "5": {
+      "v": "pass",
+      "why": "trial 2 shot-005900: Left held 1 s at rest, view unchanged; Right while moving (trial 2 shot-007600) and Left while moving (trial 8 shot-008900) turned the car and camera each way"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial 8: Down held from rest, Speed -3 then -6; shot-006000 shows the car backing down the start straight"
+    },
+    "7": {
+      "v": "pass",
+      "why": "trial 5: hit walls at Speed 12, dropped to 7 then 3, changed direction (shot-009600 to shot-012000) and drove on back up to Speed 12; never inside a wall"
+    },
+    "8": {
+      "v": "pass",
+      "why": "trial 2: top speed 12 on the road (shot-007600) vs Speed 6 held on the yellow rough ground (shot-011000)"
+    },
+    "9": {
+      "v": "unsure",
+      "why": "trial 2 shot-008200/009000: a cone was knocked up and tumbled, but I could not finish a lap, so I never saw whether it stays where it stopped"
+    },
+    "10": {
+      "v": "pass",
+      "why": "trial 9: at Speed 12 off the ramp, shot-009400 shows the car in the air over the black gap; shot-010000 shows it landed on the road beyond"
+    },
+    "11": {
+      "v": "pass",
+      "why": "trial 10: took the ramp at Speed 5 and dropped into the gap (shot-010600, t=10500); at t=11500 (shot-011500) it stood still before the ramp, about 1 s later"
+    },
+    "12": {
+      "v": "unsure",
+      "why": "trial 6: the red car came round to the start from behind at about 19 s (shot-024000) and drove on (shot-029000), but I never saw it take the ramp, and later it seemed stuck against my parked car"
+    },
+    "13": {
+      "v": "pass",
+      "why": "trial 7 shot-005500: the blue car drove into the red car, speed fell, and the cars touched side by side with no overlap; trial 6: the parked player car was shoved forward by the red car"
+    },
+    "14": {
+      "v": "unsure",
+      "why": "trial 9: after reversing back over the start into the gap and later crossing it forwards, the HUD still read Lap 1/3 (shot-010000); but I reversed rather than turning round, and the lap counter never went up in any play, so this proves nothing"
+    },
+    "15": {
+      "v": "fail",
+      "why": "Lap 2/3 never reached in 7 hand-driven tries (trials 1,2,4,5,7 twice,12), all stuck between walls and the grey block near the first corner, nor in two engine searches of 32326 and 17990 plays"
+    },
+    "16": {
+      "v": "fail",
+      "why": "No lap could be completed (see check 15), so the race could not be finished and Finished was never seen"
+    },
+    "17": {
+      "v": "unsure",
+      "why": "No full lap was possible, so corners could not be counted; only about 4-5 cones were seen near the start (trial 1 shot-003200, trial 5 shot-006500)"
+    }
+  },
+  "plays": 18
+}

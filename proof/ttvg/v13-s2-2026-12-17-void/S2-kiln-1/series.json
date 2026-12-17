@@ -1,0 +1,114 @@
+{
+  "spec": "S2",
+  "engine": "kiln",
+  "rep": 1,
+  "seed": "40c5bab3",
+  "kiln": "12cb1aa",
+  "godot": "",
+  "protocol": "v1.3",
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 546,
+        "usd": 1.2384708999999996,
+        "log": "/home/user/kiln/proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/build-0.jsonl",
+        "turns": 80,
+        "failures": 4,
+        "modelSeconds": 400,
+        "toolSeconds": 152,
+        "secondsBy": {
+          "kiln solve": 120,
+          "kiln run": 19,
+          "kiln apply": 5,
+          "kiln look": 4,
+          "kiln done": 2,
+          "kiln test": 1
+        },
+        "cut": false,
+        "priced": "result"
+      },
+      "judge": {
+        "seconds": 16,
+        "usd": 0.10489,
+        "log": "/home/user/kiln/proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "2": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "3": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "4": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "5": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "6": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "7": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "8": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "10": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "11": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "13": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "14": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "15": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "16": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            },
+            "17": {
+              "v": "unsure",
+              "why": "no answer for this check"
+            }
+          }
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": false,
+  "ttvg": null
+}

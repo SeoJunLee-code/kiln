@@ -1,0 +1,37 @@
+# Finish panel
+entity race
+  race laps=3 gates=gate
+  keep race
+
+entity player
+  pos 0 0 0
+  vel
+  box 1 1 1
+  car
+  keep car
+
+entity panel
+  pin center 0 -2
+  box 12 6
+  sprite color=#223
+
+entity title
+  pin center 0 -3.5
+  label Finished
+
+entity info
+  pin center 0 -2
+  label Place_{player.car.place:th}___Total_{race.race.total:1}_s
+
+entity laps
+  pin center 0 -0.5
+  label Lap_times_{race.race.times}
+
+expect event back by 40
+
+entity back
+  pin bottom 0 -2
+  box 5 1.2
+  sprite color=teal
+  label Press_Enter
+  button back load:title.kiln key=enter
