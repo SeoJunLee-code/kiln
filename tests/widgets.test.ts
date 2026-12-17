@@ -147,6 +147,20 @@ entity b
   assert.equal(r.hash, run(S, { input: '1 b tap\n70 b tap\n', ticks: 120 }).hash);
 });
 
+test('widgets: a tween (and a chain) hears its event from a script system before the tick as from one after it', async () => {
+  const { step } = await import('../src/sim.ts');
+  // In the step from tick 9 to 10 the pre system emits before the tick is counted on (its event says 9), the post one
+  // after (10). Either way the tween starts in that step, as a `when` would: a tick's way along at 10, there at 39.
+  const S = 'entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 6 0.5 linear on=go event=there\n';
+  for (const when of ['pre', 'post'] as const) for (const scene of [S, `${S}  tween pos.y 2 0.5 linear\n`]) {
+    const w = parseScene(scene).world, xs: number[] = [];
+    w[when].push((v) => { if (v.tick === (when === 'pre' ? 9 : 10)) v.emit('go'); });
+    while (w.tick < 50) { step(w); xs.push(w.get(w.ids.get('m')!, 'pos')!.x); }
+    assert.deepEqual([xs[8], xs[9], xs[24], xs[38], xs[39]].map((x) => Math.round((x * 10) / ONE) / 10), [0, 0.2, 3.2, 6, 6], `${when} ${scene.length}`);
+    assert.deepEqual(w.events.filter((e) => e.name === 'there').map((e) => e.tick), [39]);
+  }
+});
+
 test('widgets: tween lines chain, one after another or with=1 along with the one before, loop all again, and replay', async () => {
   const S = `entity m
   pos 0 0

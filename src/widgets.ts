@@ -165,9 +165,11 @@ export const ease = (how: string, c: string, p: number): number =>
 
 /** Ticks a tween waits, and lasts (at least one). */
 const span = (w: World, tw: Vals): number[] => [Math.round((tw.wait * w.hz) / ONE), Math.max(1, Math.round((tw.time * w.hz) / ONE))];
-/** Whether an event of that name was emitted this tick. */
+// Where this step's events begin (sim.ts): a script system before the tick emits with the tick before, yet it is this step's.
+let from = 0;
+/** Whether an event of that name was emitted this step, as a tally or a `when` hears it. */
 const heard = (w: World, on: string): boolean | void => {
-  for (let i = w.events.length; on && i-- && w.events[i].tick === w.tick;) if (w.events[i].name === on) return true;
+  for (let i = from; on && i < w.events.length; i++) if (w.events[i].name === on) return true;
 };
 
 /** A tween a tick on: its field moved, if the entity has it as a number; at its end it emits its event. True then. */
@@ -233,8 +235,9 @@ function chain(w: World, id: number, tw: Vals): void {
 }
 /*/chain*/
 
-/** The step's end (sim.ts): each tween moves its field a tick on, starts on its event, and at its end emits one. */
-ui.tick = (w: World): void => {
+/** The step's end (sim.ts; at: where its events begin): each tween moves its field a tick on, starts on its event, and at its end emits one. */
+ui.tick = (w: World, at: number): void => {
+  from = at;
   for (const id of w.query('tween')) {
     const tw: Vals = w.get(id, 'tween')!, [c, f] = String(tw.what).split('.');
     /*chain*/if (tw.more) { chain(w, id, tw); continue; }/*/chain*/
