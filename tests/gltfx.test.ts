@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build, modelParts } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { buildModel, loadGltf } from '../web/gltf.ts';
+import { aimAt } from '../web/mesh.ts';
 import type { Model } from '../web/gltf.ts';
 import { gltfx } from './parts/gltfx/make.ts';
 
@@ -29,8 +30,8 @@ test('gltfx: the test model is what make.ts writes', () => {
 
 test('gltfx: each extension read against hand-worked values', async () => {
   const m = await lit();
-  // Nothing is said lost: only that the spot has no cone yet and the directional light is a lamp.
-  assert.deepEqual(m.warnings, ['a spot light is drawn as a point light, without its cone', 'a directional light is drawn as a lamp at its node that reaches twice across the model']);
+  // Nothing is said lost: only that the directional light is a lamp.
+  assert.deepEqual(m.warnings, ['a directional light is drawn as a lamp at its node that reaches twice across the model']);
   // KHR_mesh_quantization: 16-bit positions scaled by their node (0.01), byte normals and uv as fractions.
   const floor = m.rig.pieces[0];
   assert.deepEqual([...floor.position], [-100, 0, -100, 100, 0, -100, -100, 0, 100, 100, 0, 100]);
@@ -53,6 +54,14 @@ test('gltfx: each extension read against hand-worked values', async () => {
   near(lights.map((l) => l.p).flat(), [0.5, 0.5, 0, 1, 0, 1, 0, 1, 0], 'places');
   near(lights.map((l) => l.color).flat(), [1, 0.2, 0.1, 0.2 * 8 / 9, 8 / 9, 0.3 * 8 / 9, 0.5, 0.5, 0.5], 'colours');
   near(lights.map((l) => l.range), [4, 2, 2], 'reach');
+  // The spot (the part `spot`): its node turned -45 degrees about x takes -z to (0, -1, -1) / sqrt 2; in the cube (side 2,
+  // y down) (0, 1, -1) / (2 sqrt 2). Outer angle 0.5 rad: 1 rad across, 180 / pi degrees; inner 0.2: soft 1 - 0.2 / 0.5.
+  near(lights[1].d!, [0, Math.SQRT1_2 / 2, -Math.SQRT1_2 / 2], 'way');
+  near([lights[1].cone!, lights[1].soft!], [180 / Math.PI, 0.6], 'cone');
+  assert.deepEqual([lights[0].d, lights[2].d], [undefined, undefined]);
+  // As the GPU reads it (y up), from a box that stretches it alike: k = 1 / (cos 0.2 - cos 0.5), the cone's edge cos 0.5.
+  const k = 1 / (Math.cos(0.2) - Math.cos(0.5));
+  near(aimAt([0, Math.SQRT1_2, -Math.SQRT1_2], lights[1].cone!, lights[1].soft!), [0, -Math.SQRT1_2 * k, -Math.SQRT1_2 * k, Math.cos(0.5) * k], 'aim');
 });
 
 test('gltfx: required extensions load; a WebP-only texture; textures with different transforms are said', () => {
@@ -79,12 +88,12 @@ test('gltfx: required extensions load; a WebP-only texture; textures with differ
 
 test('gltfx: a model that uses one brings the part, and a game without it carries none of it', async () => {
   const only = (e: string): Uint8Array => new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, extensionsUsed: [e] }));
-  assert.deepEqual(modelParts(readFileSync(here('lit.gltf'))), ['gltf', 'gltfx']);
+  assert.deepEqual(modelParts(readFileSync(here('lit.gltf'))), ['gltf', 'gltfx', 'spot']);
   for (const e of ['EXT_texture_webp', 'KHR_mesh_quantization', 'KHR_materials_emissive_strength', 'KHR_materials_unlit', 'KHR_texture_transform', 'KHR_lights_punctual']) assert.deepEqual(modelParts(only(e)), ['gltf', 'gltfx'], e);
   assert.deepEqual(modelParts(only('KHR_materials_clearcoat')), ['gltf']);
 
   const out = mkdtempSync(join(tmpdir(), 'kiln-gltfx-')), b = build(here('gltfx.kiln'), out);
-  assert.deepEqual(b.parts, ['3d', 'gltf', 'gltfx']);
+  assert.deepEqual(b.parts, ['3d', 'gltf', 'gltfx', 'spot']);
   // The same game with a model that names no extension: the reader, the renderer and the 3D view without the part.
   const dir = mkdtempSync(join(tmpdir(), 'kiln-gltfx-plain-')), plain = JSON.parse(readFileSync(here('lit.gltf'), 'utf8'));
   delete plain.extensionsUsed;
@@ -97,7 +106,16 @@ test('gltfx: a model that uses one brings the part, and a game without it carrie
   const marks: [string, string][] = [['gltf.js', 'GLTFX'], ['gltf.js', 'KHR_lights_punctual'], ['gltf.js', 'KHR_texture_transform'], ['gltf.js', 'EXT_texture_webp'], ['gltf.js', 'emissiveStrength'], ['gpu.js', 'kind.y'], ['gpu.js', 'unlit'], ['view3.js', 'glows']];
   assert.deepEqual(marks.map(([f, s]) => has(out, f, s)), marks.map(() => true));
   assert.deepEqual(marks.map(([f, s]) => has(bare, f, s)), marks.map(() => false));
-  for (const o of [out, bare]) for (const f of ['gltf.js', 'gpu.js', 'view3.js']) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(o, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
+  // With its lights all round (no spot), the part without the spot's cone, which is marked inside it.
+  const pointy = mkdtempSync(join(tmpdir(), 'kiln-gltfx-point-')), points = JSON.parse(readFileSync(here('lit.gltf'), 'utf8'));
+  points.extensions.KHR_lights_punctual.lights[1].type = 'point';
+  writeFileSync(join(pointy, 'lit.gltf'), JSON.stringify(points));
+  writeFileSync(join(pointy, 'gltfx.kiln'), readFileSync(here('gltfx.kiln')));
+  const round = mkdtempSync(join(tmpdir(), 'kiln-gltfx-out-')), d = build(join(pointy, 'gltfx.kiln'), round);
+  assert.deepEqual(d.parts, ['3d', 'gltf', 'gltfx']);
+  assert.deepEqual([has(out, 'gltf.js', 'outerConeAngle'), has(out, 'view3.js', 'aimAt'), has(round, 'gltf.js', 'outerConeAngle'), has(round, 'view3.js', 'aimAt'), has(round, 'view3.js', 'glows')], [true, true, false, false, true]);
+  assert.ok(c.engineBytes < d.engineBytes && d.engineBytes < b.engineBytes, `${c.engineBytes}, ${d.engineBytes}, ${b.engineBytes}`);
+  for (const o of [out, bare, round]) for (const f of ['gltf.js', 'gpu.js', 'view3.js']) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(o, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
   assert.ok(c.engineBytes < b.engineBytes, `${c.engineBytes} against ${b.engineBytes}`);
 
   // A built reader without the part reads such a model as a reader without these extensions would, and says so.
@@ -111,7 +129,6 @@ test('gltfx: a model that uses one brings the part, and a game without it carrie
 test('gltfx: check no longer reports these extensions as lost', async () => {
   const said = (await command('check', { file: here('gltfx.kiln') })).text.split('\n').filter((l) => /K315/.test(l));
   assert.deepEqual(said.map((l) => l.replace(/^W K315 \S+ /, '')), [
-    "mesh 'lit.gltf': a spot light is drawn as a point light, without its cone",
     "mesh 'lit.gltf': a directional light is drawn as a lamp at its node that reaches twice across the model",
   ]);
 });

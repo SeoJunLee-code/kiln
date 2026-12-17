@@ -119,8 +119,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (twin) warn('K343', `'${name}' has the name of prefab '${name}' but is not like it, so it has none of the prefab's components`, `add 'like ${name}' under entity '${name}'`);
     for (const [comp, needs] of Object.entries(NEEDS)) {
       if (!w.has(id, comp)) continue;
-      // A pinned entity has its place on the screen instead of pos, and a cell of a grid its place in the grid.
-      const missing = needs.filter((n) => !w.has(id, n) && !(n === 'pos' && (w.has(id, 'pin') || w.has(id, 'in'))));
+      // A pinned entity has its place on the screen instead of pos, and a cell of a grid its place in the grid. A spot is
+      // aimed by its turn, box or none.
+      const missing = needs.filter((n) => !w.has(id, n) && !(n === 'pos' && (w.has(id, 'pin') || w.has(id, 'in'))) && !(n === 'box' && (comp === 'rot' || comp === 'quat') && (w.get(id, 'light')?.cone as number) > 0));
       // What is missing may be what the writer thought the prefab of the same name gave.
       const like = twin && missing.every((m) => twin.some((l) => l.tok[0] === m || (m === 'pos' && l.tok[0] === 'pin')));
       if (missing.length) warn('K310', `'${name}' has '${comp}' but no ${missing.map((m) => `'${m}'`).join(' or ')}, so it does nothing`, like ? `add 'like ${name}' under entity '${name}': prefab '${name}' has ${missing.join(', ').replace('pos', 'pin')}` : `add ${missing.join(', ')} to '${name}'`);
@@ -338,6 +339,13 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       const q = w.get(id, 'quat');
       if (q && (q.sx || q.sy || q.sz)) warn('K344', `'${name}' is turned as '${to}' turns, so the spin of its quat is lost`, `give '${name}' its own turn as rot spin=N axis=x|y|z`);
     }
+    const li = w.get(id, 'light');
+    if (li) {
+      const cone = li.cone as number, soft = li.soft as number;
+      if (cone < 0 || cone >= 180 * 65536 || soft < 0 || soft > 65536 || (li.shadow !== 0 && li.shadow !== 1)) {
+        warn('K354', `light on '${name}' has cone=${fmtFx(cone)} soft=${fmtFx(soft)} shadow=${li.shadow}: cone is a spot's width in degrees, 0 (none) to below 180; soft the share of it that fades, 0 to 1; shadow 0 or 1`, 'e.g. light white range=8 cone=40 soft=0.3 shadow=1');
+      }
+    }
     if (w.has(id, 'sky') && !w.query('eye').length) warn('K341', `'sky' on '${name}' does nothing: only the 3D view has one, and nothing has 'eye'`);
     if (w.has(id, 'sky') && (w.get(id, 'sky')!.fog as number) <= 0) warn('K342', `'sky' on '${name}' has fog ${fmtFx(w.get(id, 'sky')!.fog as number)}, which fades everything, however near; it is a distance`, `fog=60 is the usual day, fog=12 a thick mist`);
     if (w.has(id, 'ctrl') && w.get(id, 'ctrl')!.plane === 'xz' && !w.query('eye').length) {
@@ -345,6 +353,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
   });
 
+  // Shadows are cast by the four lamps nearest what the camera looks at (web/shade.ts CASTERS): more ask, some never cast.
+  const casting = w.query('light').filter((id) => w.get(id, 'light')!.shadow === 1).length;
+  if (casting > 4) warn('K354', `${casting} lights have shadow=1, but only the 4 nearest what the eye looks at cast shadows in a frame`, 'keep shadow=1 for the lamps that matter');
   // A prefab nothing takes makes nothing. (One whose name an entity has was told above.)
   for (const p of scene.prefabs?.keys() ?? []) {
     if (scene.took!.some((t) => t[1] === p) || w.ids.has(p)) continue;

@@ -26,8 +26,9 @@ const clamp = (x: number, top: number): number => Math.min(Math.max(Math.floor(x
  * The frame's lamps in cells. `lamps` in the world's coordinates (y down); `vp` the camera's
  * matrix (column-major, the GPU's coordinates, y up), whose fourth row gives the distance from the
  * eye; `far` where the slices end (the fog's reach); `cap` the most lamps (the ones nearest
- * `target` count). Returns the lamps as the shader reads them (position, range, color, 8 floats
- * each), each cell's first entry and count in `picks`, the scale of the slices, and `picks`.
+ * `target` count). Returns the lamps as the shader reads them (position, range, color and where its
+ * shadow is, 8 floats each; 12 with a spot's cone, the part `spot`, as web/gpu.ts packs the frame's),
+ * each cell's first entry and count in `picks`, the scale of the slices, and `picks`.
  * A cell holds a lamp when the box around the lamp's ball, seen from the camera, overlaps the
  * cell; a little more round each edge, so that a pixel the GPU puts in the next cell over is still lit.
  */
@@ -35,11 +36,11 @@ export function bin(lamps: Lamp[], vp: ArrayLike<number>, far: number, cap: numb
   const off = (l: Lamp): number => Math.hypot(l.p[0] - target[0], l.p[1] - target[1], l.p[2] - target[2]);
   const used = lamps.length > cap ? [...lamps].sort((a, b) => off(a) - off(b)).slice(0, cap) : lamps;
   const [X, Y, Z] = GRID, scale = Z / Math.log(Math.max(far, NEAR * 2) / NEAR);
-  const lights = new Float32Array(Math.max(used.length, 1) * 8), cells = new Uint32Array(X * Y * Z * 2);
+  const lights = new Float32Array(Math.max(used.length, 1) * 8/*spot*/ * 1.5/*/spot*/), cells = new Uint32Array(X * Y * Z * 2);
   const spans: number[][] = [];
   used.forEach((l, n) => {
     const p = [l.p[0], -l.p[1], l.p[2]], r = l.range;
-    lights.set([...p, r, ...l.color, 0], n * 8);
+    lights.set([...p, r, ...l.color, /*shade*/l.k ||/*/shade*/ 0/*spot*/, ...(l.a ?? [0, 0, 0, -1])/*/spot*/], n * 8/*spot*/ * 1.5/*/spot*/);
     const w = (q: number[]): number => vp[3] * q[0] + vp[7] * q[1] + vp[11] * q[2] + vp[15];
     const near = w(p) - r, farthest = w(p) + r;
     if (farthest <= 0) return;

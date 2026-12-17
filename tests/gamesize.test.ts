@@ -21,7 +21,8 @@ const PARTS: Record<string, string> = {
   reach3d: '3d gltf pose turned', rig3d: '3d gltf pose', roll3d: '3d rapier rules turnbox turned', tumble3d: '3d gltf rapier turned',
   'proof/standard': '3d gltf hover nav rapier rules turnbox turned',
   // The test game of an optional part (tests/parts/NAME), built alone: the part comes with it and goes nowhere else.
-  'parts/gltfx': '3d gltf gltfx',
+  'parts/gltfx': '3d gltf gltfx spot',
+  'parts/shade': '3d shade spot', 'parts/spot': '3d spot',
 };
 
 test('gamesize: each Standard game carries only its own parts, and one without a physics backend stays small', { skip: rapier ? false : 'the optional backend is not installed' }, () => {
