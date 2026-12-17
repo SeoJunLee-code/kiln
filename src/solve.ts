@@ -247,6 +247,9 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   // `a` and `b` do nothing to the engine's own movement (except the 3D jump above), so they are
   // tried only when something reads them: a script that names one, or a button with that key.
   const keyed = world.query('button').map((id) => world.get(id, 'button')!.key);
+  const waited = new Set([...parsed.filter((e) => e.kind === 'event' || e.kind === 'count').map((e) => e.a), ...world.query('when').map((id) => world.get(id, 'when')!.event as string), ...world.query('tally').map((id) => world.get(id, 'tally')!.event as string)]);
+  // A field says its event on enter: the search types into it (below) and presses enter.
+  if (world.query('field').some((id) => waited.has(world.get(id, 'field')!.event as string))) keyed.push('enter');
   const extra = ['a', 'b', 'enter'].filter((k) => !(ground && jumper && k === 'a') && (keyed.includes(k) || new RegExp(`['"\`]${k}['"\`]`).test(opts.scripts ?? '')));
   const moves = [...choices];
   for (const k of extra) choices.push(...moves.map((m) => [...m, k]));
@@ -256,13 +259,27 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   // the scene began with), so with one the buttons are looked for in each world the search reaches,
   // under whatever name the script gave them: a run makes the same names every time, and `test`
   // checks such a tap at its tick. (Not a name an input line cannot hold: one with a space or `#`.)
-  const waited = new Set([...parsed.filter((e) => e.kind === 'event' || e.kind === 'count').map((e) => e.a), ...world.query('when').map((id) => world.get(id, 'when')!.event as string), ...world.query('tally').map((id) => world.get(id, 'tally')!.event as string)]);
   const scripted = world.pre.length + world.post.length > 0;
   const tappable = (w: World, id: number): boolean => {
     const b = w.get(id, 'button');
     return !!b && /^[^\s#]+$/.test(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted);
   };
-  const tapped = world.query('button').filter((id) => tappable(world, id)), taps = tapped.length > 0 || scripted;
+  const tapped = world.query('button').filter((id) => tappable(world, id));
+  // A control whose event something waits for is set, as a drag, a click or typing would (`TICK NAME=VALUE tap`,
+  // src/ui.ts and src/widgets.ts): a slider to its least, middle and most, a field to a letter, a tab or an item of a
+  // list (the first 8) picked, a link of rich text followed.
+  const sets: string[] = [];
+  for (const id of new Set(['slider', 'field', 'tabs', 'list', 'rich'].flatMap((c) => world.query(c)))) {
+    const name = world.names[id]!, set = (v: string | number): void => { sets.push(`tap:${name}=${v}`); };
+    if (!/^[^\s#]+$/.test(name)) continue;
+    const sl = world.get(id, 'slider'), fd = world.get(id, 'field'), tb = world.get(id, 'tabs'), ls = world.get(id, 'list'), rc = world.get(id, 'rich');
+    if (sl && waited.has(sl.event as string)) for (const v of [sl.min, ((sl.min as number) + (sl.max as number)) / 2, sl.max]) set(fmtFx(Math.round(v as number)));
+    if (fd && waited.has(fd.event as string)) set('a');
+    if (tb && waited.has(tb.event as string)) for (let i = 0; i < Math.min(8, world.query('page').filter((p) => world.get(p, 'page')!.tabs === name).length); i++) set(i);
+    if (ls && waited.has(ls.event as string)) for (let i = 0; i < Math.min(8, String(ls.items).split('|').length); i++) set(i);
+    if (rc && waited.has(rc.event as string)) for (const m of String(world.get(id, 'label')?.text).matchAll(/\[url=([^\]\s#]+)\]/g)) set(m[1]);
+  }
+  const taps = tapped.length > 0 || sets.length > 0 || scripted;
   const isTap = (k: string): boolean => k[3] === ':';
   /** What a node may do next: the key choices, and each button still there tapped, with the keys let go and with them held as they are. */
   const options = (n: Node): string[][] => {
@@ -273,6 +290,7 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
       out.push([`tap:${n.w.names[id]}`]);
       if (held.length) out.push([...held, `tap:${n.w.names[id]}`]);
     }
+    for (const s of sets) out.push([s]);
     return out;
   };
 

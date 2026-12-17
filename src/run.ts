@@ -14,6 +14,7 @@ import './rules.ts';
 import './car.ts';
 import './clips.ts';
 import './ui.ts';
+import './widgets.ts';
 import { arrive, back, more, saves, stored, write } from './stay.ts';
 
 export interface RunResult {
@@ -27,7 +28,7 @@ export interface RunResult {
   /** the file the expects came from: the scene, or an input file that carries its own */
   from: string;
 }
-const CONTROLS = ['button', 'slider', 'field'];
+const CONTROLS = ['button', 'slider', 'field', 'tabs', 'list'];
 export interface Mods { pre: System[]; post: System[] }
 
 /**
@@ -101,7 +102,7 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   for (const [tick, actions] of script ?? []) for (const [action] of actions) {
     // NAME=VALUE sets a slider, a field or a grid's scroll (src/ui.ts).
     const set = action.indexOf('='), name = action[3] === ':' ? action.slice(4, set < 0 ? undefined : set) : '', ids = name ? world.match(name) : [];
-    if (!name || (scripted ? ids.length : ids.some((id) => (set < 0 ? CONTROLS : ['slider', 'field', 'grid']).some((c) => world.has(id, c))))) continue;
+    if (!name || (scripted ? ids.length : ids.some((id) => (set < 0 ? CONTROLS : ['slider', 'field', 'grid', 'tabs', 'list', 'rich']).some((c) => world.has(id, c))))) continue;
     if (scripted && set > 0) continue;
     if (!scripted) throw notButton(tick, name, undefined, set > 0);
     if (!later.has(tick)) later.set(tick, []);

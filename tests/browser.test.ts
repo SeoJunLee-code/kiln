@@ -641,6 +641,116 @@ entity life
   }
 });
 
+test('browser: tabs, a list, a tree, a pop-up, a caret, a link, a nine-slice panel and a tween are drawn, and clicks and keys replay', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-widgets-'));
+  // A 30 pixel image: red corners 10 pixels, blue edges, a green middle.
+  writeFileSync(join(dir, 'panel.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><rect width="30" height="30" fill="#0000ff"/><rect x="10" y="10" width="10" height="10" fill="#00ff00"/>'
+    + [[0, 0], [20, 0], [0, 20], [20, 20]].map(([x, y]) => `<rect x="${x}" y="${y}" width="10" height="10" fill="#ff0000"/>`).join('') + '</svg>');
+  const scene = `entity tabs
+  pin top
+  box 8 1
+  tabs event=tab
+entity a
+  pin center
+  box 3 1
+  sprite color=#800000
+  page tabs Red
+entity b
+  pin center
+  box 3 1
+  sprite color=#008000
+  page tabs Green
+entity lst
+  pin left 0.5 0
+  box 4 3
+  list items=Fruit|-Apple|-Pear|Veg event=pick
+entity pop
+  pin top-right -0.5 1.5
+  box 4 1
+  list items=Easy|Hard|Mad pop=1 event=level
+entity f
+  pin bottom-left 0.5 -0.5
+  box 4 1
+  field max=8
+entity link
+  pin top-left 0.5 1.5
+  box 3 1
+  label [url=more]more[/url]
+  rich event=link
+entity panel
+  pin bottom
+  box 6 3
+  sprite image=panel.svg
+  slice 10
+entity slide
+  pin bottom-right -0.5 -0.5
+  box 1 1
+  sprite color=#0000ff
+  tween pin.dx -3 1 linear on=tab
+`;
+  writeFileSync(join(dir, 'w.kiln'), scene);
+  const player = await openPlayer(join(dir, 'w.kiln'), { browser, width: 960, height: 600 });
+  try {
+    const r = await player.page.eval<Record<string, any>>(`(async () => {
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, u = Math.min(cw, ch) / 12;
+      const dpr = devicePixelRatio || 1, g = view.getContext('2d'), box = view.getBoundingClientRect();
+      const color = (x, y) => [...g.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].slice(0, 3).join();
+      const click = (x, y) => { view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: box.left + x, clientY: box.top + y })); dispatchEvent(new PointerEvent('pointerup')); };
+      const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+      const out = {};
+      for (let i = 0; i < 50 && !document.querySelector('img') && !(kiln.world && 1); i++) await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 300));
+      kiln.runTo(0);
+      // The panel (6 x 3 units at the bottom): its corner as the image's, 20 pixels in its middle, not a stretched corner.
+      const px = (cw - 6 * u) / 2, py = ch - 3 * u;
+      out.panel = [color(px + 3, py + 3), color(px + 20, py + 20), color(px + 3, py + 1.5 * u)];
+      out.page0 = color(cw / 2, ch / 2);
+      // The second tab shows the green page and starts the tween.
+      click(cw / 2 + 2 * u, u / 2); kiln.runTo(2);
+      out.page1 = color(cw / 2, ch / 2);
+      // The tree: a click on Veg (the fourth row of four in 3 units) picks it; on Fruit's arrow shuts it.
+      const ly = (ch - 3 * u) / 2, row = 0.75 * u;
+      click(0.5 * u + 2 * u, ly + 3.5 * row); kiln.runTo(4);
+      click(0.5 * u + 0.2 * u, ly + 0.5 * row); kiln.runTo(6);
+      out.tree = color(0.5 * u + 2 * u, ly + 1.5 * row);
+      // The pop-up: a click opens it under its box, a click on Mad picks it and shuts it.
+      const ox = cw - 4.5 * u, oy = 1.5 * u;
+      click(ox + 2 * u, oy + u / 2); kiln.runTo(8);
+      out.open = kiln.world.get(kiln.world.ids.get('pop'), 'list').open;
+      click(ox + 2 * u, oy + 3.5 * u); kiln.runTo(10);
+      // The field: clicked, a c typed, left, b typed: abc.
+      click(2.5 * u, ch - 1 * u); kiln.runTo(12);
+      key('a'); key('c'); kiln.runTo(14);
+      key('ArrowLeft'); kiln.runTo(16);
+      key('b'); kiln.runTo(18);
+      // The link in the middle of its box.
+      click(2 * u, 2 * u); kiln.runTo(20);
+      // The tween: the square has gone 3 units left a second after the tab.
+      kiln.runTo(70);
+      out.slid = [color(cw - u, ch - u), color(cw - 4 * u, ch - u)];
+      const w = kiln.world, id = (n) => w.ids.get(n);
+      out.state = [w.get(id('tabs'), 'tabs').n, w.get(id('lst'), 'list').n, w.get(id('lst'), 'list').shut, w.get(id('pop'), 'list').n, w.get(id('pop'), 'list').open, w.get(id('f'), 'field').text, w.get(id('f'), 'field').at];
+      out.events = w.events.map((e) => e.name + ' ' + e.b);
+      out.log = kiln.inputLog();
+      out.hash = kiln.hash();
+      return out;
+    })()`);
+    assert.deepEqual(r.panel, ['255,0,0', '0,255,0', '0,0,255'], 'nine-slice: a corner, the middle, an edge');
+    assert.deepEqual([r.page0, r.page1], ['128,0,0', '0,128,0'], 'the tab shows its page alone');
+    assert.deepEqual(r.state, [1, 3, '0', 2, 0, 'abc', 2]);
+    assert.deepEqual(r.events, ['tab Green', 'pick Veg', 'level Mad', 'link more']);
+    assert.notEqual(r.tree, '61,111,176', 'Veg moved up a row when Fruit shut');
+    assert.deepEqual(r.slid, ['20,22,26', '0,0,255'], 'the tween moved the square');
+    assert.equal(r.open, 1);
+    const replay = run(scene, { input: `${r.log}\n`, ticks: 70 });
+    assert.equal(r.hash, replay.hash, r.log);
+  } finally { await player.close(); }
+});
+
 test('mcp: look answers with a line of text and the picture itself', { skip }, async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
   try {
@@ -1865,6 +1975,102 @@ test('browser: over a turned 3D view the arrow keys go by it, are recorded as wo
     })()`);
     assert.equal(log, '0 up down\n3 up up');
   } finally { await flat.close(); }
+});
+
+// The camera's arm in full (2026-12-17, the part `arm`): keys by a view turned off a quarter, pointer lock,
+// the right stick, a turned wall. (Where the arm stands, ease and ceilings: tests/arm.test.ts.)
+test('browser: over a view turned 45 degrees the arrow keys walk the way it faces, recorded as `walk` and replayed headless to the same hash', { skip }, async () => {
+  const { run } = await import('../src/run.ts');
+  const scene = POSTED.replace('eye 0 -1.5 6', 'eye 0 -1.5 6 turn=45');
+  const player = await openPlayer(sceneFile(scene), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ renderer: string; log: string; x: number; z: number; hash: string }>(`(async () => {
+      const key = (type, key) => dispatchEvent(new KeyboardEvent(type, { key }));
+      const w = () => kiln.world, hero = () => w().get(w().ids.get('hero'), 'pos');
+      const { renderer } = await kiln.shot();
+      kiln.runTo(1);
+      key('keydown', 'ArrowUp');
+      kiln.runTo(30);
+      key('keyup', 'ArrowUp');
+      kiln.runTo(32);
+      return { renderer, log: kiln.inputLog(), x: hero().x, z: hero().z, hash: kiln.hash() };
+    })()`);
+    if (r.renderer !== 'webgl2') return;
+    // turn=45: the camera is between +z and +x, so up (away from it) is between -z and -x.
+    assert.ok(r.x < -1 * 65536 && Math.abs(r.x - r.z) < 0.02 * 65536, `ArrowUp at turn=45 walked to x ${r.x / 65536} z ${r.z / 65536}`);
+    assert.equal(r.log, ['1 left down', '1 walk -0.71 -0.71', '30 left up', '30 walk 0 0'].join('\n'));
+    assert.equal(run(scene, { input: `${r.log}\n`, ticks: 32 }).hash, r.hash);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
+for (const renderer of RENDERERS) test(`browser: eye drag=2 locks the pointer with a press on the view, and the pointer then swings it with no button held (${renderer})`, { skip }, async () => {
+  // A stand-in for the browser's pointer lock, which a page without a person at it is not given.
+  const lock = `HTMLCanvasElement.prototype.requestPointerLock = function () { window.locked = this; }; Object.defineProperty(document, 'pointerLockElement', { get: () => window.locked ?? null })`;
+  const view = `document.getElementById('view3d')`, move = `${view}.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 0, movementX: -270 }))`;
+  const press = `${view}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`, eye = `w.get(id('hero'), 'eye')`;
+  const shots = await picturesOf(sceneFile(POSTED), renderer, [lock, `${eye}.drag = 1; ${press}; ${move}`, `${eye}.drag = 2`, `${press}; ${move}`, `${eye}.drag = 0; ${eye}.turn = 90 * 65536`]);
+  if (!shots) return;
+  const [still, unlocked, two, locked, t90] = shots;
+  assert.equal(compare(still, unlocked).changed, 0, 'drag=1 locked the pointer');
+  assert.equal(compare(still, two).changed, 0);
+  assert.ok(compare(still, t90).changed > 0.05);
+  assert.ok(compare(locked, t90).changed < 0.001, `a locked pointer moved 270 pixels did not swing the view 90 degrees (${compare(locked, t90).changed})`);
+});
+
+test('browser: eye drag=1 lets the right stick swing the view; without drag it does not', { skip }, async () => {
+  const player = await openPlayer(sceneFile(POSTED), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ renderer: string; pngs: string[] }>(`(async () => {
+      const w = kiln.world, eye = w.get(w.ids.get('hero'), 'eye'), pngs = [];
+      const pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+      navigator.getGamepads = () => [pad];
+      const held = async (x) => { pad.axes[2] = x; await new Promise((k) => setTimeout(k, 300)); pad.axes[2] = 0; await new Promise((k) => setTimeout(k, 50)); };
+      const { renderer, png } = await kiln.shot();
+      pngs.push(png);
+      await held(1);
+      pngs.push((await kiln.shot()).png);
+      eye.drag = 1;
+      await held(1);
+      pngs.push((await kiln.shot()).png);
+      return { renderer, pngs };
+    })()`);
+    if (r.renderer !== 'webgl2') return;
+    const [still, off, on] = r.pngs.map(pictureOf);
+    assert.equal(compare(still, off).changed, 0, 'the stick swung a view without drag');
+    assert.ok(compare(still, on).changed > 0.01, `the right stick did not swing the view: ${compare(still, on).changed}`);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
+for (const renderer of RENDERERS) test(`browser: eye wall=1 meets a solid turned by its quat as it stands (${renderer})`, { skip }, async () => {
+  // Thin in x and long in z, off to the side: unturned it stands beside the line from the camera to the hero;
+  // a quarter turn lays it across that line.
+  const scene = `world hz=60
+entity floor
+  pos -8 0 -8
+  box 16 1 16
+  sprite color=#808080
+entity hero
+  pos 0 -1 0
+  box 1 1 1
+  eye 0 -1 6 wall=1
+  sprite color=#0000ff
+entity wall
+  pos 3.75 -6 -3
+  box 0.5 6 13
+  quat 0 0.7071068 0 0.7071068
+  solid
+  sprite color=#808080
+`;
+  const eye = `w.get(id('hero'), 'eye')`;
+  const shots = await picturesOf(sceneFile(scene), renderer, ['', `${eye}.wall = 0`, `w.drop(id('wall'), 'quat'); ${eye}.wall = 1`]);
+  if (!shots) return;
+  const blue = shots.map((p) => lead(p, 2));
+  assert.ok(blue[1] < 0.001, `wall=0: the turned wall should hide the hero, which shows in ${blue[1].toFixed(4)}`);
+  assert.ok(blue[0] > 0.02, `wall=1: the camera did not come in front of the turned wall; the hero shows in ${blue[0].toFixed(4)}`);
+  // Unturned it is beside the line: the camera stays out, as with no wall in the way.
+  assert.ok(blue[2] > 0.001 && blue[2] < blue[0], `unturned: the hero shows in ${blue[2].toFixed(4)}`);
 });
 
 test('browser: a car steers itself, so its turned eye leaves the arrow keys as they are (S2 v1.2: an eye turned 270 made Left drive the car)', { skip }, async () => {

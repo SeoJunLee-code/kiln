@@ -78,6 +78,18 @@ type Col = Int32Array | Float64Array | unknown[];
 
 const EMPTY = new Int32Array(0);
 
+/*play*/
+/**
+ * Number columns in shared memory, for the threads that move many entities in one tick (src/lanes.ts, `run --threads`,
+ * node only). Off unless asked for; a built game never carries it. `sab`: an array of `like`'s kind with n places there.
+ */
+export const mem = { shared: false };
+export const sab = <T extends Int32Array | Float64Array>(like: T | Int32ArrayConstructor, n: number): T => {
+  const C = (typeof like === 'function' ? like : like.constructor) as Int32ArrayConstructor;
+  return new C(new SharedArrayBuffer(n * C.BYTES_PER_ELEMENT)) as unknown as T;
+};
+/*/play*/
+
 /** Counts every change of who is in any table, of any world: an answer kept as of this count still holds (`sim.ts` find). */
 export const changes = { n: 0 };
 
@@ -134,7 +146,7 @@ export class Table {
   private ownCol(k: number): void {
     if (k > 30 ? this.lent : this.shared & (1 << k)) {
       const c = this.cols[k];
-      if (c !== undefined) this.cols[k] = c.slice() as Col;
+      if (c !== undefined) this.cols[k] = /*play*/mem.shared && !Array.isArray(c) ? ((m: Int32Array) => (m.set(c as Int32Array), m))(sab(c, c.length)) : /*/play*/c.slice() as Col;
       if (k <= 30) this.shared &= ~(1 << k);
     }
   }
@@ -157,7 +169,7 @@ export class Table {
     if (this.lent) { if (k > 30) this.own(); else this.ownCol(k); }
     let c = this.cols[k];
     if (c === undefined) {
-      c = this.schema.num[k] ? new Int32Array(this.ids.length) : new Array(this.ids.length).fill(undefined);
+      c = this.schema.num[k] ? /*play*/mem.shared ? sab(Int32Array, this.ids.length) : /*/play*/new Int32Array(this.ids.length) : new Array(this.ids.length).fill(undefined);
       for (let i = this.cols.length; i < k; i++) if (this.cols[i] === undefined) this.cols[i] = undefined as never;
       this.cols[k] = c;
     }
@@ -228,7 +240,7 @@ export class Table {
     for (let k = 0; k < this.cols.length; k++) {
       const c = this.cols[k];
       if (c instanceof Int32Array || c instanceof Float64Array) {
-        const m = new (c.constructor as Int32ArrayConstructor)(cap);
+        const m = /*play*/mem.shared ? sab(c, cap) : /*/play*/new (c.constructor as Int32ArrayConstructor)(cap);
         m.set(c.subarray(0, this.n));
         this.cols[k] = m;
         if (k <= 30) this.shared &= ~(1 << k);
