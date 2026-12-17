@@ -26,15 +26,15 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-17, 63 rows: **40 gated in full, 11 gated in part, 7 works,
-4 none**, and one row that is a number (platforms). By the edition column of
+Counted on 2026-12-17, 63 rows: **40 gated in full, 12 gated in part, 7 works,
+3 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 16 | 4 | 6 | 0 | 0 | 26 |
 | Lite | 17 | 1 | 0 | 1 | 0 | 19 |
-| Standard | 7 | 6 | 1 | 1 | 1 | 16 |
+| Standard | 7 | 7 | 1 | 0 | 1 | 16 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
@@ -80,7 +80,7 @@ best. The agent-first rows belong to the core and hold in both.
 | A game of a lower edition reaches the same hash under a higher one | all | works | browser test: a 2D and a 3D Lite game built without the parts they do not use reach the headless hash (two scenes, 90 ticks, nothing pressed). Not every example, and there is no way yet to run one game under a named edition |
 | Lite features drawn by both renderers | Lite | **gated** | the reference images shared by WebGL2 and WebGPU |
 | Allocation per tick in the simulation path: Lite no more than measured, Standard none | all | **gated** (the engine's own tick; not physics, nav, network or what a script asks for) | On the reference PC a tick that changes nothing allocates about 1 byte and a played tick 20 to 65 in the Lite examples (`bench/alloc.ts`; 5 to 11 KB before), and 100,000 entities add nothing (`bench/CROWD.md`). `tests/alloc.test.ts` holds ceilings over four examples and over 10,000 moving entities. Rigid bodies at rest and a mover against them allocate nothing since 2026-12-05 (`tumble3d` in the test; about 19,000 bytes a tick before); a body that keeps moving costs about 200 bytes a tick inside the Rapier bindings (`quarry3d` held under 1,000); `nav` and the network snapshots allocate; `w.query` in a script builds a new list |
-| Parallel simulation reaches the serial hash | Standard | none | no parallel code yet |
+| Parallel simulation reaches the serial hash | Standard | **gated** (headless only, opt-in `run --threads K`: the kernel's plain runs of movers, not the rest of the tick; the browser stays on one thread) | `tests/lanes.test.ts` on three OSes: `drift` and `fall` over 1, 2 and 4 threads give the one-thread hash every 30 ticks at 2,047, 2,048, 2,049 and 5,003 movers (2,048: the fewest the kernel takes; counts K does not divide), and that the threads moved them; five W1 scenes and two worlds stepped in turn over 3 threads; `run --threads K` prints the same line. Measured in `bench/crowd.ts --threads K` (src/lanes.ts) |
 | `check` reports the edition per axis (drawing, physics, world, network) | all | **gated** | one line per axis above Lite; `nav` sets world, `players=` sets network. The scenes drawn only by WebGPU must be exactly those whose drawing is Standard |
 | Budgets per edition: exported bytes, memory, time to first frame | all | works (Lite, bytes gated; the other two measured on the PC) | bytes are gated in the row above. Memory after loading and time to the first frame: [`proof/lite/START.md`](../proof/lite/START.md) (`bench/start.ts`), reference PC only, no phone, no limit set |
 | A proof game per edition, built by an agent, at 60 fps on that edition's reference machine | all | works (Lite, on the PC; no phone) | `proof/lite`: spec, game and run record; tests replay it headless and in a browser. Frame rate measured on the reference PC by the protocol ([`proof/lite/FPS.md`](../proof/lite/FPS.md), 24 runs of 60 s): 1% low never under 247 fps without a frame cap, with the GPU or with it turned off, and no frame over 16.67 ms on the display. Not measured on a phone; with the page's CPU slowed 4x, one run of three had a 1% low of 52 fps. CI cannot check time; it holds a frame of the largest level to 90 Canvas 2D calls (`tests/proof.test.ts`). Standard: a reference game of three levels ([`proof/standard`](../proof/standard/PLAN.ko.md)) is won headless from the title to the end by `tests/standard.test.ts`, but it was written by an engine session and not by an isolated agent, its character was not made in another tool, and its frame rate has not been measured |
@@ -197,7 +197,7 @@ Runs at 60 fps on an integrated GPU with WebGPU. Bars: Godot for 3D features, Un
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | 7 in full, 6 in part, 1 works, 1 none (parallel simulation), and platforms | the parts each row names in brackets, and the row at none |
+| Rows | 7 in full, 7 in part, 1 works, no row at none, and platforms | the parts each row names in brackets (parallel simulation: in part since 2026-12-17, headless and opt-in) |
 | glTF sample scenes within image tolerance of their references | 18 Khronos sample models load with what each holds and are held to reference pictures like the examples (`tests/gltfsamples.test.ts`, `tests/images/gltf`, 2026-12-16); all 18 right against Khronos's own screenshots (SimpleMaterial paler gold than theirs) | none drawn wrong; points and lines are small solids, not one pixel wide ([`README`](../tests/gltf-samples/README.md)) |
 | A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) on the reference PC (its character is made in Blender since 2026-12-16: [`proof/standard/blender/hero.py`](../proof/standard/blender/hero.py)). Each CI job records the three levels' frame times in headless Chrome with WebGL2 (`bench/ciframes.ts`, evidence record) and holds the engine's work inside a 60 fps frame (`tests/profile.test.ts`); on software GL (SwiftShader, 2026-12-17) that work is about 1 ms, but frames come every 34 ms, and without the 80×80 fall trigger, which 3D draws as a box though it has no sprite, every 16.7 ms |
 | Budgets | bytes gated (4,660,000 for the examples' build, the user's decision of 2026-12-16) | allocation per tick: none is the Standard budget; rigid bodies at rest allocate nothing, one that keeps moving about 200 bytes a tick inside the Rapier bindings, and network snapshots allocate (`nav` walkers planning at every cell: 23 bytes a tick, held under the same ceiling as the rest since 2026-12-16, `tests/alloc.test.ts`); memory and first frame not measured |
