@@ -189,6 +189,31 @@
       "kind": "verify",
       "state": "active",
       "id": "session_013tULnRdoWJfFWH1xHvDqBD"
+    },
+    {
+      "title": "Lane 1-2: TTVG S2 re-measure (v1.3 judging, ledger)",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Promo video: English and Korean versions (Korean voice model)",
+      "kind": "research",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln website with sponsor list, GitHub Sponsors list in README",
+      "kind": "research",
+      "state": "queued"
+    },
+    {
+      "title": "3D rotation as an optional part inside the 3D Lite budget (or report bytes)",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Workflows: remove pull_request_target from triage and gallery",
+      "kind": "mechanical",
+      "state": "queued"
     }
   ]
 }
