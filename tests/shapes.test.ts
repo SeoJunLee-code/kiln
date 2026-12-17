@@ -335,7 +335,7 @@ test('check: K338 for a poly that is not one, has no inside or is out of its box
 test('guide shapes: what it shows checks clean, and what it says of the engine holds', async () => {
   const t = await command('guide', { topic: 'shapes' });
   assert.equal(t.code, 0);
-  assert.match(t.text, /^KILN GUIDE: shapes {2}\(slopes, circles, bouncing and rolling\)$/m);
+  assert.match(t.text, /^KILN GUIDE: shapes {2}\(slopes, circles, capsules, bouncing\)$/m);
   // The ramp it shows is a real scene, and a body with the step it names walks it without a warning.
   const ramp = t.text.slice(t.text.indexOf('entity ramp'), t.text.indexOf('A poly is the outline')).replace(/ {2,}a slope.*$/m, '');
   const walker = GRAVITY + ent('hero', 0, 7, 1, 1, ['vel', 'body step=0.25', 'ctrl 4']) + ramp;

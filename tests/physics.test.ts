@@ -562,10 +562,9 @@ test('physics: a solid that is not rigid is its poly to rigid bodies too', { ski
   freeLink(rolled.world); freeLink(stays);
 });
 
-test('physics: check says that movers do not see the turn of a solid', { skip }, async () => {
+test('physics: movers see the turn of a solid as rigid bodies do, and check says nothing of it (K334 retired 2026-12-16)', { skip }, async () => {
   const scene = 'world gravity=0,20 physics=rapier\nentity ramp\n  pos 0 0 0\n  box 4 1 4\n  solid\n  rot 20 axis=x\nentity hero\n  pos 0 -1 0\n  vel\n  box 1 1 1\n  ctrl 3\n';
-  assert.match((await command('check', { scene })).text, /^W K334 scene 'ramp' is a turned solid/m);
-  assert.doesNotMatch((await command('check', { scene: scene.replace(/entity hero[^]*$/, BALL) })).text, /K334/);
+  assert.doesNotMatch((await command('check', { scene })).text, /K334/);
 });
 
 test('physics: damp slows a body by itself; without it the body keeps its speed', { skip }, () => {

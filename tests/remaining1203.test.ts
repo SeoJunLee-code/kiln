@@ -188,10 +188,10 @@ test('turntable: a solid that stands turned and spins about y takes its rider ro
   near(off(121), [-2, 0], 'half a turn');
   near(off(241), [2, 0], 'all the way round, where it began');
   assert.equal(t[241][2], 'table');
-  // (Before: it stood at (2, 0) while the table turned under it. A table that is only drawn
-  // turned, with no `poly turned`, is still met as its box and carries nothing round.)
-  const plain = track(TABLE(''), ['hero.pos.x', 'hero.pos.z'], 120);
-  assert.equal(plain[120], '4.6,2.6');
+  // (Before: it stood at (2, 0) while the table turned under it.) Since 2026-12-16 a table with no `poly turned`
+  // that a rot turns is met turned all the same, and carries its rider round the same way.
+  const plain = track(TABLE(''), ['hero.pos.x', 'hero.pos.z', 'hero.body.ride'], 241).map((s) => s.split(','));
+  assert.deepEqual(plain[241], t[241]);
 });
 
 // --- a zone that stands turned ---
@@ -207,9 +207,10 @@ test('trigger: a zone with rot and poly turned is met as it stands turned', () =
   assert.equal(heard(1.6, 1.6), 'hit', 'its other end');
   assert.equal(heard(8, 4.75), '', 'in the box as written, off the strip (before: hit)');
   assert.equal(heard(2, 7), '', 'beside it');
-  // Without poly turned, and without rot, it is the box as written.
-  for (const more of ['  rot 45\n', '  poly turned\n', '']) {
+  // Without rot it is the box as written; with rot alone (2026-12-16) it is turned as with poly turned.
+  for (const more of ['  poly turned\n', '']) {
     assert.equal(heard(8, 4.75, more), 'hit', more);
     assert.equal(heard(7.5, 7.5, more), '', more);
   }
+  assert.deepEqual([heard(8, 4.75, '  rot 45\n'), heard(7.5, 7.5, '  rot 45\n')], ['', 'hit']);
 });

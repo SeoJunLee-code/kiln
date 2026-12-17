@@ -267,7 +267,7 @@ example-title check=ok edition=lite warnings=0 tick=11 hash=c66f1a6f expects=2/2
 example-tumble3d check=ok edition=standard warnings=0 tick=600 hash=14a9b8c2 expects=1/1
 example-turnstile check=ok edition=lite warnings=0 tick=420 hash=d4edaa74 expects=9/9
 example-vault check=ok edition=lite warnings=0 tick=900 hash=789cf99b expects=1/1
-example-windmill check=ok edition=lite warnings=0 tick=300 hash=dda423f2 expects=2/2
+example-windmill check=ok edition=lite warnings=0 tick=300 hash=fac3c1bd expects=2/2
 platformer-00~format check=ok edition=lite warnings=0 tick=600 hash=20f7519d expects=1/2
 platformer-00~add-far check=ok edition=lite warnings=0 tick=600 hash=8e9ba75e expects=1/2
 platformer-01~rename check=ok edition=lite warnings=0 tick=500 hash=7d0ece31 expects=0/2
@@ -821,7 +821,7 @@ example-vault~format check=ok edition=lite warnings=0 tick=900 hash=789cf99b exp
 example-vault~add-far check=ok edition=lite warnings=0 tick=900 hash=6591acb1 expects=1/1
 example-vault~add-rule check=ok edition=lite warnings=0 tick=900 hash=63487e59 expects=2/2
 example-vault~rename check=ok edition=lite warnings=0 tick=900 hash=138bf0fb expects=1/1
-example-windmill~format check=ok edition=lite warnings=0 tick=300 hash=dda423f2 expects=2/2
-example-windmill~add-far check=ok edition=lite warnings=0 tick=300 hash=b386c4b4 expects=2/2
-example-windmill~add-rule check=ok edition=lite warnings=0 tick=300 hash=639ae98d expects=3/3
-example-windmill~rename check=ok edition=lite warnings=0 tick=300 hash=61f39e7e expects=2/2
+example-windmill~format check=ok edition=lite warnings=0 tick=300 hash=fac3c1bd expects=2/2
+example-windmill~add-far check=ok edition=lite warnings=0 tick=300 hash=f8ef15fb expects=2/2
+example-windmill~add-rule check=ok edition=lite warnings=0 tick=300 hash=bc4f48a4 expects=3/3
+example-windmill~rename check=ok edition=lite warnings=0 tick=300 hash=27bb66d1 expects=2/2

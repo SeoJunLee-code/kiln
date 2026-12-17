@@ -445,7 +445,8 @@ try {
         let gx = w / 2, gy = h / 2;
         if (world.has(id, 'round')) {
           g.beginPath();
-          g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
+          // On a box that is not square: a capsule (the part capsule).
+          /*capsule*/w !== h ? g.roundRect(x, y, w, h, Math.min(w, h) / 2) : /*/capsule*/g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
           g.fill();
         } else if (n > 5 && !(n % 2) && !c.some(isNaN)) {
           g.beginPath();
