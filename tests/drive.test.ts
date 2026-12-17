@@ -82,7 +82,7 @@ test('car (S2 lines 1, 2): it turns only while it moves, both ways; the model an
   // The page turns the arrow keys by the view only for what walks by them (ctrl, drive): a car's
   // eye turns with it, and Up must stay Up (S2 v1.2: an eye turned 270 made Left drive the car).
   const view3 = readFileSync(fileURLToPath(new URL('../web/view3.ts', import.meta.url)), 'utf8');
-  assert.match(view3, /quarter = !world\.has\(eyeId, 'car'\) && \(world\.comps\.get\('ctrl'\)\?\.size \|\| world\.comps\.get\('drive'\)\?\.size\)/);
+  assert.match(view3, /face = !world\.has\(eyeId, 'car'\) && \(world\.comps\.get\('ctrl'\)\?\.size \|\| world\.comps\.get\('drive'\)\?\.size\)/);
 });
 
 test('car (S2 line 4): off the road its top speed is half', () => {
