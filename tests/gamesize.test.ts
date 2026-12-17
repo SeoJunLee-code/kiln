@@ -13,7 +13,7 @@ const rapier = existsSync(fileURLToPath(new URL('../backends/rapier/node_modules
 const PARTS: Record<string, string> = {
   avenue3d: '3d cascade', boulders3d: '3d cull gltf lod', crane3d: '3d parent round', depot3d: '3d gltf vram', diamond3d: '3d round',
   fence3d: '3d post', gallery3d: '3d env gltf round', glow3d: '3d gltf post', lamps3d: '3d gltf', lanterns3d: '3d cluster',
-  mill3d: '3d round', nook3d: '3d post', orchard3d: '3d cull', orrery3d: '3d round', quarry3d: '3d gltf rapier round',
+  mill3d: '3d arm round', nook3d: '3d post', orchard3d: '3d cull', orrery3d: '3d round', quarry3d: '3d gltf rapier round',
   reach3d: '3d gltf pose round', rig3d: '3d gltf pose', roll3d: '3d rapier round rules', tumble3d: '3d gltf rapier round',
   'proof/standard': '3d gltf nav rapier round rules',
 };
