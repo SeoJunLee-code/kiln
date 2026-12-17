@@ -52,6 +52,27 @@ test('chrome: a call still waiting when its page closes fails then, not at the t
   }
 });
 
+test('chrome: a call that does not answer says what it ran and what else waited; open says when each step was done', { skip }, async () => {
+  // What a slow player start is read from (openPlayer): the steps of `open`, a script run in the
+  // page before its own, the browser's stderr, and how the browser closed.
+  const browser = await launch({ timeout: 2000, start: 60000 });
+  try {
+    const page = await browser.open('data:text/html,<p>ready</p>', undefined, { init: 'window.__early = typeof document;' });
+    assert.equal(await page.eval('window.__early'), 'object');
+    const o = page.opened;
+    assert.ok(o.created >= 0 && o.created <= o.attached && o.attached <= o.enabled && o.enabled <= o.navigated && o.navigated <= o.loaded, JSON.stringify(o));
+    const other = page.eval('new Promise(() => {})').catch((e: Error) => e.message);
+    const late = await page.eval('new Promise(() => { /* never */ })').then(() => '', (e: Error) => e.message);
+    assert.match(late, /^Runtime\.evaluate did not answer in 2000ms \(expression "new Promise\(\(\) => \{ \/\* never \*\/ \}\)"; page age \d+ms; in flight: /);
+    assert.match(await other, /did not answer in 2000ms/);
+    assert.equal(typeof browser.stderr(), 'string');
+    assert.ok(browser.stderr().length <= 1500);
+  } finally {
+    await browser.close();
+  }
+  assert.ok(browser.closed && /^(exit|kill)$/.test(browser.closed.how) && browser.closed.ms >= 0, JSON.stringify(browser.closed));
+});
+
 test('chrome: a browser that does not start in its limit is stopped, and the process that asked can end', { skip }, async () => {
   // Another process, because what is checked is that it exits by itself. Before, the browser it
   // had started went on running, and so did it: node --test waited on such a file for six hours.

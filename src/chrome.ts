@@ -48,12 +48,34 @@ export interface Page {
   send(method: string, params?: object): Promise<any>;
   /** Close this page (tab). The browser stays open. */
   close(): Promise<void>;
+  /** Milliseconds from the start of `open` to each of its steps: for a page that is slow to start, which step was. */
+  readonly opened: Readonly<OpenTimes>;
 }
+
+export interface OpenTimes { created: number; attached: number; enabled: number; navigated: number; loaded: number }
+
+export interface OpenOptions {
+  /** Script source run in each new document of the page before its own scripts (Page.addScriptToEvaluateOnNewDocument). */
+  init?: string;
+}
+
+/**
+ * How a browser's `close` ended: it exited by itself, or was killed after 3 s; `ms` in all, of
+ * which `asked` waiting on Browser.close (`answered` false: it failed or timed out instead).
+ */
+export interface Closed { how: 'exit' | 'kill'; ms: number; asked: number; answered: boolean }
+let lastClosed: Closed | undefined;
+/** How the last browser this process closed ended, if one was. */
+export const lastClose = (): Closed | undefined => lastClosed;
 
 export interface Browser {
   /** `size: null` leaves the page at the size of its window (a browser with a window only). */
-  open(url: string, size?: { width: number; height: number } | null): Promise<Page>;
+  open(url: string, size?: { width: number; height: number } | null, options?: OpenOptions): Promise<Page>;
   close(): Promise<void>;
+  /** The end of what the browser printed to stderr (about the last 1500 characters). */
+  stderr(): string;
+  /** Set once `close` is done: how it ended. */
+  readonly closed?: Closed;
 }
 
 export interface LaunchOptions {
@@ -95,13 +117,17 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     throw e;
   };
 
+  // What the browser prints is kept only at its end: it is read on in the browser's lifetime (the
+  // pipe must not fill), and before it was all kept, for as long as the browser ran.
+  let seen = '', listening = false;
   const endpoint = await new Promise<string>((ok, fail) => {
-    let seen = '';
     const timer = setTimeout(() => fail(new Error(`browser did not start in ${start}ms: ${seen.slice(-300)}`)), start);
     child.stderr.on('data', (chunk: Buffer) => {
       seen += chunk.toString('utf8');
+      if (seen.length > 8000) seen = seen.slice(-4000);
+      if (listening) return;
       const found = /DevTools listening on (ws:\/\/\S+)/.exec(seen);
-      if (found) { clearTimeout(timer); ok(found[1]); }
+      if (found) { listening = true; clearTimeout(timer); ok(found[1]); }
     });
     child.once('exit', (code) => { clearTimeout(timer); fail(new Error(`browser exited with ${code}: ${seen.slice(-300)}`)); });
   }).catch(abandon);
@@ -115,7 +141,9 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   }).catch((e) => { socket.close(); return abandon(e); });
 
   let nextId = 1;
-  const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void; session?: string }>();
+  const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void; session?: string; method: string; at: number }>();
+  // When each page's `open` began, by its session: a call that does not answer says how old its page was.
+  const born = new Map<string, number>();
   const listeners = new Set<(method: string, params: any, session: string | undefined) => void>();
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(String(event.data));
@@ -140,19 +168,41 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   const send = (method: string, params: object = {}, sessionId?: string): Promise<any> =>
     new Promise((ok, fail) => {
       const id = nextId++;
-      const timer = setTimeout(() => { waiting.delete(id); fail(new Error(`${method} did not answer in ${timeout}ms`)); }, timeout);
+      const timer = setTimeout(() => { waiting.delete(id); fail(new Error(`${method} did not answer in ${timeout}ms${unanswered(method, params, sessionId)}`)); }, timeout);
       waiting.set(id, {
         ok: (v) => { clearTimeout(timer); ok(v); },
         fail: (e) => { clearTimeout(timer); fail(e); },
         session: sessionId,
+        method,
+        at: performance.now(),
       });
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
 
+  // What a call that did not answer was doing: the expression it ran, how old its page was, and
+  // what else was waiting on the browser then (the timed-out call is already out of `waiting`).
+  const unanswered = (method: string, params: any, sessionId?: string): string => {
+    const now = performance.now(), said: string[] = [];
+    if (method === 'Runtime.evaluate' && typeof params?.expression === 'string') said.push(`expression ${JSON.stringify(params.expression.replace(/\s+/g, ' ').trim().slice(0, 100))}`);
+    const from = sessionId === undefined ? undefined : born.get(sessionId);
+    if (from !== undefined) said.push(`page age ${Math.round(now - from)}ms`);
+    const others = [...waiting.values()];
+    said.push(`in flight: ${others.slice(0, 6).map((w) => `${w.method} ${Math.round(now - w.at)}ms`).join(', ') || 'nothing else'}${others.length > 6 ? ` +${others.length - 6}` : ''}`);
+    return ` (${said.join('; ')})`;
+  };
+
+  let ended: Closed | undefined;
   return {
-    async open(url, size = { width: 800, height: 600 }) {
+    get closed() { return ended; },
+    stderr: () => seen.slice(-1500),
+    async open(url, size = { width: 800, height: 600 }, options = {}) {
+      const began = performance.now(), opened: OpenTimes = { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 };
+      const at = (): number => Math.round(performance.now() - began);
       const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+      opened.created = at();
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      opened.attached = at();
+      born.set(sessionId, began);
       const errors: string[] = [];
       let loaded: () => void = () => {};
       const load = new Promise<void>((ok) => { loaded = ok; });
@@ -168,19 +218,24 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         if (closed) return;
         closed = true;
         listeners.delete(listener);
+        born.delete(sessionId);
         try { await send('Target.closeTarget', { targetId }); } catch { /* the browser is gone */ }
       };
       try {
         await send('Page.enable', {}, sessionId);
         await send('Runtime.enable', {}, sessionId);
         if (size) await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false }, sessionId);
+        if (options.init) await send('Page.addScriptToEvaluateOnNewDocument', { source: options.init }, sessionId);
+        opened.enabled = at();
         await send('Page.navigate', { url }, sessionId);
+        opened.navigated = at();
         // The load event is the one wait no protocol call bounds: on a busy machine it once
         // never came and a test sat for over ten minutes. It gets the same limit as a call.
         let timer: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([load, new Promise<never>((_, fail) => {
           timer = setTimeout(() => fail(new Error(`${url} did not load in ${timeout}ms`)), timeout);
         })]).finally(() => clearTimeout(timer));
+        opened.loaded = at();
       } catch (e) {
         await closePage();
         throw e;
@@ -201,11 +256,17 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         },
         errors: () => errors.slice(),
         send: call,
+        opened,
       };
     },
     async close() {
-      try { await send('Browser.close'); } catch { /* already gone */ }
-      await new Promise<void>((ok) => { if (child.exitCode !== null) ok(); else { child.once('exit', () => ok()); setTimeout(() => { child.kill(); ok(); }, 3000); } });
+      const began = performance.now();
+      let how: Closed['how'] | undefined;
+      let answered = true;
+      try { await send('Browser.close'); } catch { answered = false; /* already gone */ }
+      const asked = Math.round(performance.now() - began);
+      await new Promise<void>((ok) => { if (child.exitCode !== null) { how = 'exit'; ok(); } else { child.once('exit', () => { how ??= 'exit'; ok(); }); setTimeout(() => { how ??= 'kill'; child.kill(); ok(); }, 3000); } });
+      ended = lastClosed = { how: how ?? 'exit', ms: Math.round(performance.now() - began), asked, answered };
       // The browser can hold the profile open for a moment after it exits.
       try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder left behind is harmless */ }
     },

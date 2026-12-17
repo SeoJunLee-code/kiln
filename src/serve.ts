@@ -15,6 +15,9 @@ const TYPES: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
   wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg',
 };
+/** One request to `serve`, as `onRequest` sees it: times are performance.now(); `status` -1 is a connection closed before the answer was sent. */
+export interface Served { path: string; received: number; ended?: number; status?: number }
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The game as it was: the folder of another scene file, or this game at a git revision. */
@@ -73,8 +76,11 @@ export function engineAt(before: string, sceneFile: string, root = ROOT): ((rel:
  *                game inside the engine's repository, with the engine's src/ and web/ as they were
  *                (engineAt), so a change to the engine is compared as well as one to the game
  * `opts.engine` is the engine's folder (the one this file is in unless a test says otherwise).
+ * `opts.onRequest` is handed each request as it comes, and the server fills in `ended` and
+ * `status` when its answer is sent (or the connection closes first): a log of what was served
+ * and when, for a page that is slow to start (openPlayer). Unset, nothing is recorded.
  */
-export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string } = {}): Promise<{ port: number; close: () => void }> {
+export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void } = {}): Promise<{ port: number; close: () => void }> {
   const root = opts.engine ?? ROOT;
   const gameDir = resolve(dirname(sceneFile));
   const scenes = readdirSync(gameDir).filter((f) => f.endsWith('.kiln')).sort();
@@ -160,6 +166,11 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
   const unwatch = (): void => { watcher?.close(); watcher = undefined; clearTimeout(quiet); };
 
   const server = createServer((req, res) => {
+    if (opts.onRequest) {
+      const r: Served = { path: req.url ?? '/', received: performance.now() };
+      opts.onRequest(r);
+      res.once('close', () => { r.ended = performance.now(); r.status = res.writableFinished ? res.statusCode : -1; });
+    }
     let path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
     if (req.method === 'POST') return path === '/save' ? save(req, res) : send(res, 404, 'text/plain', 'not found');
     if (opts.watch && path === '/changes') return changes(req, res);
