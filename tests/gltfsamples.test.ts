@@ -186,8 +186,16 @@ test('gltf samples: check, play and build take every one, with a file name that 
     assert.equal(r.status, 200);
     assert.deepEqual(new Uint8Array(await r.arrayBuffer()), bytes('Unicode❤♻Test.glb'));
   } finally { server.close(); }
-  const { written } = build(join(game, 'all.kiln'), join(game, 'out'));
+  const { written, parts } = build(join(game, 'all.kiln'), join(game, 'out'));
   for (const n of names) assert.ok(written.includes(`game/${n}`), n);
+  // Vertex colours (BoxVertexColors) and points and lines (MeshPrimitiveModes) are parts: only a model that has them brings them.
+  assert.deepEqual([parts.includes('tint'), parts.includes('lines')], [true, true]);
+  const { modelParts } = await import('../src/build.ts');
+  assert.deepEqual(['BoxVertexColors.glb', 'MeshPrimitiveModes.gltf', 'Triangle.gltf'].map((n) => modelParts(bytes(n))), [['gltf', 'tint'], ['gltf', 'lines'], ['gltf']]);
+  for (const f of ['web/gltf.js', 'web/gpu.js']) {
+    const js = readFileSync(join(game, 'out/engine', f), 'utf8');
+    assert.ok(!/\/\*\/?(tint|lines)\*\//.test(js) && js.includes('tint') && (f === 'web/gpu.js' || js.includes('thicken')), f);
+  }
 });
 
 test('gltf samples: every one has its reference picture, and only those', () => {
