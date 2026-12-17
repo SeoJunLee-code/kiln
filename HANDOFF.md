@@ -23,7 +23,8 @@
   3. **CI 흔들림 남은 갈래**(#236 본문 "Not checked"): 자기 브라우저 경로 `ERR_NO_BUFFER_SPACE`, 러너 이미지 20261213.340.1의 Chrome 시작·`Page.navigate` 정지(36개 중 6개), ciframes 30초.
   4. **UI 행**: 긴 줄 줄바꿈, 입력칸 휠·드래그 스크롤, 드래그 선택. 데모는 사람이 해 봐야 한다.
 - **사용자 답 대기**: ① `src/flat.ts` 잠들지 않는 몸체 ② 충돌 회전을 Lite part로 ③ 판정 안내 고침(v1.4, `proof/ttvg/lap-2026-12-17/RESULT.ko.md` 6절 c) ④ 영상 다음 ⑤ #214 coast 분할. 사용자 몫: 노트북 `bench/frames.ts`, 계좌 정보.
-- **확인 안 함**: 작업자 PR의 내용(보고·CI·순번만 봄), #241 병합 뒤 main CI.
+- **#241 뒤 main `a4fc1d2`**: Ubuntu test가 한 번 "browser did not start in 30000ms"로 실패, 재실행 한 번에 녹색(job 154726665041). Ubuntu에서는 처음이다. 러너 탓인지 스레드 solve 시험이 코어를 다 써서인지(Lane 2-3 가설) **가르지 않았다**: CI 흔들림 후임이 먼저 볼 것.
+- **확인 안 함**: 작업자 PR의 내용(보고·CI·순번만 봄).
 
 ## 다음 일
 
