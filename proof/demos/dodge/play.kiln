@@ -27,8 +27,9 @@ entity creep0
   tag creep
   creep
 
-# A circle (Godot's is a capsule standing up: see the README). Clips: run (mirrored going left), up, down.
-# The trail: fading, shrinking copies of the player's picture left where it was.
+# A circle (Godot's is a capsule standing up) with one two-frame animation: this scene is the
+# workload of the solve speed benchmark, so nothing here adds to what a state costs (README).
+# The trail: fading, shrinking copies of the player's picture left where it was (drawn only).
 entity player
   pos 5.4 8.4
   vel
@@ -37,7 +38,7 @@ entity player
   ctrl 10
   trigger #creep hit load:over.kiln
   sprite glyph=@ color=gold image=player.svg
-  anim 6 fps=8 clips=idle:2,run:0-1,up:2-3,down:4-5
+  anim 2 fps=8 idle=0
   particles rate=20 life=0.4 speed=0 size=1.2 grow=0.3 image=trail.svg
 
 entity score
@@ -48,7 +49,6 @@ entity score
 entity message
   pin center
   label Get_Ready
-  font 1
   timer 2 ready despawn-self
 
 # The goal for solve (Godot's demo has none): 2 seconds of Get Ready, then 20 of creeps.

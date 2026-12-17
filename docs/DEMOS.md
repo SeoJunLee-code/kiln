@@ -272,8 +272,8 @@ use it carries none of it), read from the code the part would touch; nothing was
 | Platformer | a parallax background | **missing**: no part. A factor by which a background entity follows the view, in the 2D player's drawing: about 150 to 300 bytes |
 | Platformer | the pause menu | **missing**: no pause a game can call (the page's own pause is not the game's). Holding the step while buttons still answer: about 300 to 500 bytes |
 | Platformer | a platform on a path over two axes; crawlers that turn at a ledge | not a missing part: a script can do both (`rules.ts` already moves the bullets). The rebuild keeps `pace` |
-| Dodge the Creeps | capsules | the part is there and was tried, but not kept: with capsules `solve` needs 59,172 states instead of 47,410 and 123 s instead of 49 s, and this scene is the benchmark of the solve speed goal. Circles, as before (README) |
-| Dodge the Creeps | named clips, an animation picked at random | used: the player's `run`, `up` and `down` picked by the state; a creep's `fly`, `swim` or `walk` picked at random by `rules.ts` (a sheet each: named clips on every creep made each state of the search cost more) |
+| Dodge the Creeps | capsules | the part is there and was tried, but held back: `play.kiln` is the workload of the solve speed goal, and with capsules `solve` needs 59,172 states instead of 47,410 and 123 s instead of 49 s. Circles, as before (README) |
+| Dodge the Creeps | named clips, a clip picked at random | the part is there and was tried, but held back for the same benchmark: clips are stepped in every state of the search (45 to 62 s against 33 s). One two-frame animation and three still pictures, as before |
 | Dodge the Creeps | the trail of fading, shrinking copies of the player | used: `particles speed=0 grow=0.3 image=trail.svg` |
 | Dodge the Creeps | music that stops on an event | used: `tracks=hit:-` |
 | Dodge the Creeps | Start with Enter and Space | used: the Start button has the `focus` (Enter or the action `a`, which is Space) |

@@ -8,42 +8,29 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const put = (name: string, data: string | Uint8Array): void => writeFileSync(join(here, name), data);
 
-// The player, seen from above: a round critter with two feet, in a frame of 32 x 32 (its box is
-// 1.2 x 1.2 units). Six frames side by side, three clips of two:
-// `run` (facing right; mirrored when it goes left), `up` and `down` (Godot's `walk` and `up`, with
-// `up` turned over when the player goes down).
-const W = 32, H = 32;
+// The player, seen from above: a round critter with two feet, two frames side by side.
 const feet = (dy: number): string =>
-  `<ellipse cx="${W / 2 - 5}" cy="${H / 2 - 7 + dy}" rx="4" ry="3" fill="#1d3557"/><ellipse cx="${W / 2 - 5}" cy="${H / 2 + 7 - dy}" rx="4" ry="3" fill="#1d3557"/>`;
-const body = (dy: number): string =>
-  `${feet(dy)}<circle cx="${W / 2}" cy="${H / 2}" r="11" fill="#f1c453"/>` +
-  `<circle cx="${W / 2 + 6}" cy="${H / 2 - 4}" r="2.5" fill="#1d3557"/><circle cx="${W / 2 + 6}" cy="${H / 2 + 4}" r="2.5" fill="#1d3557"/>`;
-// Frame `i` of the sheet, the critter turned `deg` degrees (0 faces right, -90 up, 90 down).
-const critter = (i: number, deg: number, dy: number): string =>
-  `<g transform="translate(${i * W} 0) rotate(${deg} ${W / 2} ${H / 2})">${body(dy)}</g>`;
-const frames = [critter(0, 0, 0), critter(1, 0, 2), critter(2, -90, 0), critter(3, -90, 2), critter(4, 90, 0), critter(5, 90, 2)];
-put('player.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${6 * W} ${H}">${frames.join('')}</svg>\n`);
-// The trail: one frame of the player (facing up), drawn by the particles as fading, shrinking copies.
-put('trail.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${critter(0, -90, 0)}</svg>\n`);
+  `<ellipse cx="11" cy="${9 + dy}" rx="4" ry="3" fill="#1d3557"/><ellipse cx="11" cy="${23 - dy}" rx="4" ry="3" fill="#1d3557"/>`;
+const critter = (x: number, dy: number): string =>
+  `<g transform="translate(${x} 0)">${feet(dy)}<circle cx="16" cy="16" r="11" fill="#f1c453"/>` +
+  `<circle cx="22" cy="12" r="2.5" fill="#1d3557"/><circle cx="22" cy="20" r="2.5" fill="#1d3557"/></g>`;
+put('player.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32">${critter(0, 0)}${critter(32, 2)}</svg>\n`);
+// The trail: one frame of the player, drawn by the particles as fading, shrinking copies of it.
+put('trail.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${critter(0, 0)}</svg>\n`);
 
-// The creeps, three sheets of two frames: `fly.svg`, `swim.svg` and `walk.svg` (Godot's three clips). A creep's
-// box is 1.4 x 1.4 units (a circle), so a frame is 36 x 36, the body 36 x 26 across its middle.
-// Each faces right (the way it flies) and is the same above and below its middle, so turning it to
-// its heading draws it right.
-const CW = 36, CH = 36, eyes = '<circle cx="29" cy="10" r="1.8" fill="#fff"/><circle cx="29" cy="16" r="1.8" fill="#fff"/>';
-const creep = (i: number, body: string): string => `<g transform="translate(${(i % 2) * CW} 5)">${body}${eyes}</g>`;
-const wing = (up: number): string => `<path d="M12 ${1 + up} L20 10 L12 10 Z M12 ${25 - up} L20 16 L12 16 Z" fill="#8ecae6"/>`;
-const fish = (dy: number): string => `<path d="M2 ${4 + dy} L11 13 L2 ${22 - dy} Z" fill="#2a9d8f"/>`;
-const legs = (d: number): string => `<path d="M${9 + d} 3 L13 8 M18 2 L18 7 M${27 - d} 3 L23 8 M${9 + d} 23 L13 18 M18 24 L18 19 M${27 - d} 23 L23 18" stroke="#3d2c2e" stroke-width="2"/>`;
-const creeps = [
-  creep(0, `${wing(0)}<ellipse cx="20" cy="13" rx="13" ry="6" fill="#e63946"/>`),
-  creep(1, `${wing(5)}<ellipse cx="20" cy="13" rx="13" ry="6" fill="#e63946"/>`),
-  creep(2, `${fish(0)}<ellipse cx="21" cy="13" rx="12" ry="9" fill="#52b788"/>`),
-  creep(3, `${fish(4)}<ellipse cx="21" cy="13" rx="12" ry="9" fill="#52b788"/>`),
-  creep(4, `${legs(0)}<ellipse cx="18" cy="13" rx="13" ry="8" fill="#9b5de5"/>`),
-  creep(5, `${legs(3)}<ellipse cx="18" cy="13" rx="13" ry="8" fill="#9b5de5"/>`),
+// Three creeps, each facing right (the way it flies) and the same above and below its middle,
+// so turning it to its heading draws it right.
+const creeps: [string, string][] = [
+  // a flyer: body and two wings
+  ['creep1.svg', `<path d="M10 2 L18 13 L10 13 Z M10 30 L18 19 L10 19 Z" fill="#8ecae6"/><ellipse cx="17" cy="16" rx="12" ry="6" fill="#e63946"/>`],
+  // a swimmer: a fish with a tail
+  ['creep2.svg', `<path d="M2 6 L10 16 L2 26 Z" fill="#2a9d8f"/><ellipse cx="18" cy="16" rx="12" ry="9" fill="#52b788"/>`],
+  // a walker: a beetle with six legs
+  ['creep3.svg', `<path d="M8 6 L12 10 M16 4 L16 9 M24 6 L20 10 M8 26 L12 22 M16 28 L16 23 M24 26 L20 22" stroke="#3d2c2e" stroke-width="2"/><ellipse cx="16" cy="16" rx="12" ry="8" fill="#9b5de5"/>`],
 ];
-['fly', 'swim', 'walk'].forEach((name, i) => put(`${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${2 * CW} ${CH}">${creeps[2 * i]}${creeps[2 * i + 1]}</svg>\n`));
+for (const [name, body] of creeps) {
+  put(name, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${body}<circle cx="25" cy="13" r="1.8" fill="#fff"/><circle cx="25" cy="19" r="1.8" fill="#fff"/></svg>\n`);
+}
 
 // Sounds: 8 kHz, 8-bit mono PCM .wav, a few kilobytes each.
 const RATE = 8000;

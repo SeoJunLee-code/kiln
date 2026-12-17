@@ -24,7 +24,7 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
     found: '320 down down\n340 down up\n640 right down\n660 right up\n860 left down\n880 left up\n1000 right down\n1020 right up\n1080 right down\n1100 right up\n1300 left down\n1320 left up\nok solved tick=1320 states=47410',
     lines: [
       'over.kiln ok tick=1 hash=c798d821 passed=1 failed=0 load=play.kiln',
-      'play.kiln ok tick=1320 hash=1f15ed4f passed=2 failed=0 load=win.kiln',
+      'play.kiln ok tick=1320 hash=bc4e8c8c passed=2 failed=0 load=win.kiln',
       'title.kiln ok tick=1 hash=baec8955 passed=1 failed=0 load=play.kiln',
       'title.space.input ok tick=1 hash=1619a322 passed=1 failed=0 load=play.kiln',
       'win.kiln ok tick=1 hash=b2230655 passed=1 failed=0 load=play.kiln',
