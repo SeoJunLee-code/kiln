@@ -444,15 +444,16 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // (2026-12-16): what in src/round.ts and the player (marked) cuts an outline into circles, boxes and convex pieces. A game
   // with circles, boxes, `poly turned` and unturned polygons carries round.js without it. 2026-12-16: the part is 6,394
   // bytes (gzip 2,201): 126,867 with it against 120,473 for a game with a ball; the 2D build without outlines is 90,719.
+  // 2026-12-17: 6,597, with what joins round.ts to turnbox.ts (the hooks it fills in `ext`).
   assert.deepEqual(['box 2 2\n  round', 'box 2 1\n  round', 'box 2 1\n  poly 0,0,2,0,0,1\n  rot 30', 'box 2 1\n  poly turned\n  rot 30', 'box 2 1\n  poly 0,0,2,0,0,1\nentity b\n  rot 30']
     .map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), [['round'], ['round', 'capsule'], ['round', 'capsule'], ['round'], ['round']]);
   const ball = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  vel 1 0\nentity b\n  pos 3 0\n  box 1 1\n  round\n' }), 'a.kiln');
   const pill = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  vel 1 0\nentity b\n  pos 3 0\n  box 2 1\n  round\n' }), 'a.kiln');
   const js = (b: typeof ball, f: string): string => readFileSync(join(b.out, `engine/${f}`), 'utf8');
-  assert.deepEqual([ball.parts, pill.parts], [['round'], ['capsule', 'round']]);
-  assert.deepEqual([/partStop|roundRect|capsule\*/.test(js(ball, 'src/round.js') + js(ball, 'web/player.js')), /partStop/.test(js(pill, 'src/round.js')), /roundRect/.test(js(pill, 'web/player.js'))], [false, true, true]);
+  assert.deepEqual([ball.parts, pill.parts], [['round', 'turnbox'], ['capsule', 'round', 'turnbox']]);
+  assert.deepEqual([/partStop|roundRect|capsule\*/.test(js(ball, 'src/round.js') + js(ball, 'src/turnbox.js') + js(ball, 'web/player.js')), /partStop/.test(js(pill, 'src/round.js')), /roundRect/.test(js(pill, 'web/player.js'))], [false, true, true]);
   assert.ok(!/roundRect/.test(player), 'a game without outlines does not carry it either');
-  for (const b of [ball, pill]) for (const f of ['src/round.js', 'web/player.js']) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: js(b, f), stdio: ['pipe', 'pipe', 'pipe'] });
+  for (const b of [ball, pill]) for (const f of ['src/round.js', 'src/turnbox.js', 'web/player.js']) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: js(b, f), stdio: ['pipe', 'pipe', 'pipe'] });
   assert.ok(pill.engineBytes - ball.engineBytes < 6_600, `the part capsule is ${pill.engineBytes - ball.engineBytes} bytes`);
   // Not the part `shapes` (rigid bodies shaped by a model): the two once shared the name, and a capsule carried the OBJ reader.
   assert.ok(!existsSync(join(pill.out, 'engine/src/shapes.js')), 'a capsule does not bring src/shapes.ts');
@@ -559,7 +560,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'turned', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'turnbox', 'turned', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
 });
 
@@ -591,24 +592,51 @@ test('build: a box turned for show does not bring round; one something meets as 
   // The step reads the same from the world: round.ts is asked only where the folder brings it.
   assert.deepEqual(cases.filter(([, s]) => !s).map(([scene]) => outlined(parseScene(head + scene).world)), cases.filter(([, s]) => !s).map((c) => c[2]));
 
-  // Built, with the 3D renderer: the box turned for show goes without src/round.js, and the turned solid brings it.
+  // Built, with the 3D renderer: the box turned for show goes without src/turnbox.js, and the turned solid brings it
+  // (without src/round.js: nothing is round, 2026-12-17).
   const make = (text: string): { parts: string[]; engineBytes: number } => {
     const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
     writeFileSync(join(dir, 'a.kiln'), text);
     return build(join(dir, 'a.kiln'), mkdtempSync(join(tmpdir(), 'kiln-out-')));
   };
   const show = make(head + cases[0][0]), met = make(head + cases[1][0]);
-  assert.deepEqual([show.parts, met.parts], [['3d', 'turned'], ['3d', 'round', 'turned']]);
-  assert.ok(met.engineBytes - show.engineBytes > 25_000, `round is ${met.engineBytes - show.engineBytes} bytes`);
+  assert.deepEqual([show.parts, met.parts], [['3d', 'turned'], ['3d', 'turnbox', 'turned']]);
+  assert.ok(met.engineBytes - show.engineBytes > 20_000, `turnbox is ${met.engineBytes - show.engineBytes} bytes`);
   const example = (scene: string, files: string[]): string[] => {
     const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
     for (const f of [scene, ...files]) copyFileSync(root(`examples/${f}`), join(dir, f));
     return build(join(dir, scene), mkdtempSync(join(tmpdir(), 'kiln-out-'))).parts;
   };
-  assert.ok(!example('reach3d.kiln', ['bend.glb']).includes('round'), 'reach3d turns a reed nothing meets');
+  assert.ok(!example('reach3d.kiln', ['bend.glb']).includes('turnbox'), 'reach3d turns a reed nothing meets');
   // orrery3d's gem is a trigger a quat spins: it is met turned, so the game keeps the part.
-  assert.ok(example('orrery3d.kiln', []).includes('round'));
-  if (existsSync(root('backends/rapier/node_modules'))) assert.ok(!example('tumble3d.kiln', ['crate.glb', 'ball.glb']).includes('round'), 'tumble3d turns only rigid bodies');
+  assert.ok(example('orrery3d.kiln', []).includes('turnbox'));
+  if (existsSync(root('backends/rapier/node_modules'))) assert.ok(!example('tumble3d.kiln', ['crate.glb', 'ball.glb']).includes('turnbox'), 'tumble3d turns only rigid bodies');
+});
+
+// 2026-12-17: turned boxes are src/turnbox.ts, apart from circles and polygons (src/round.ts, which builds on it). A game
+// whose turned boxes are met but that has nothing round and no polygon carries turnbox.js alone: crane3d and orrery3d (a
+// gem a quat spins, a trigger), gallery3d (a solid crate rot 25), roll3d (a solid ramp rot -20; its balls are rigid). One
+// with a round ball as well carries both. Before, all of them carried round.js (about 30,000 bytes).
+test('build: turned boxes without anything round carry turnbox.js, not round.js', async () => {
+  const { build } = await import('../src/build.ts');
+  const { copyFileSync, existsSync } = await import('node:fs');
+  const make = (files: string[], extra: Record<string, string> = {}): { parts: string[]; written: string[]; engineBytes: number } => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
+    for (const f of files) copyFileSync(root(`examples/${f}`), join(dir, f));
+    for (const [f, text] of Object.entries(extra)) writeFileSync(join(dir, f), text);
+    return build(join(dir, files[0] ?? Object.keys(extra)[0]), mkdtempSync(join(tmpdir(), 'kiln-out-')));
+  };
+  const games: [string, string[]][] = [['crane3d.kiln', ['gem.obj']], ['orrery3d.kiln', ['gem.obj', 'spire.obj']], ['gallery3d.kiln', ['studio.env.png', 'crate.glb']]];
+  if (existsSync(root('backends/rapier/node_modules'))) games.push(['roll3d.kiln', []]);
+  for (const [scene, files] of games) {
+    const b = make([scene, ...files]);
+    assert.deepEqual([b.parts.includes('round'), b.written.includes('engine/src/round.js'), b.written.includes('engine/src/turnbox.js')], [false, false, true], `${scene}: ${b.parts}`);
+  }
+  const head = 'world hz=60 gravity=0,30\nentity pilot\n  pos 0 -2 0\n  box 1 2 1\n  vel\n  body\n  ctrl 5 0 xz\n  eye 0 -7 9\nentity slab\n  pos 4 -1 1\n  box 2 0.4 1.6\n  rot 25 axis=y\n  solid\n';
+  const alone = make([], { 'a.kiln': head }), ball = make([], { 'a.kiln': head + 'entity ball\n  pos 8 -1 0\n  box 1 1 1\n  round\n  solid\n' });
+  assert.deepEqual([alone.parts, ball.parts], [['3d', 'turnbox', 'turned'], ['3d', 'round', 'turnbox', 'turned']]);
+  assert.deepEqual(['src/round.js', 'src/turnbox.js'].map((f) => [alone, ball].map((b) => b.written.includes(`engine/${f}`))), [[false, true], [true, true]]);
+  assert.ok(ball.engineBytes - alone.engineBytes > 6_000, `round on turnbox is ${ball.engineBytes - alone.engineBytes} bytes`);
 });
 
 test('build: a part named only in a script comment is not shipped; one named in code or a scene is', async () => {

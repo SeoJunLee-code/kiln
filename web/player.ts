@@ -147,6 +147,8 @@ try {
   // Nor does one without `car` or `race` carry driving.
   if (cfg.car !== false) await import('../src/car.ts');
   if (cfg.round !== false) await import('../src/round.ts');
+  // Boxes a rot or quat turns that something meets as turned, in a game with nothing round and no polygon (round.ts brings it).
+  /*turned*/else if (cfg.turnbox) await import('../src/turnbox.ts');/*/turned*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.

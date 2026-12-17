@@ -916,14 +916,15 @@ test('browser: a built folder plays rigid bodies shaped by their models and a jo
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.
-// 2026-12-17: a game that turns boxes is built with round.ts only where something meets one as turned (build.ts
-// `turnedMet`). Each example that turns one, built alone with its recorded input, reaches the hash headless does.
+// 2026-12-17: a game that turns boxes is built with turnbox.ts only where something meets one as turned (build.ts
+// `turnedMet`), and with round.ts only where something is round or a polygon. Each example that turns one, built alone
+// with its recorded input, reaches the hash headless does.
 test('browser: each example that turns a box, built alone, replays to the same hash as headless', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { loadBackend, physicsOf } = await import('../src/physics.ts');
   const { copyFileSync, existsSync, readdirSync } = await import('node:fs');
   const rapier = existsSync(ex('../backends/rapier/node_modules'));
-  let without = 0;
+  let without = 0, alone = 0;
   for (const line of readFileSync(ex('HASHES'), 'utf8').trim().split('\n')) {
     const [, scene, tick, hash] = /^(\S+) tick=(\d+) hash=(\w+)/.exec(line)!;
     const text = readFileSync(ex(scene), 'utf8');
@@ -931,7 +932,8 @@ test('browser: each example that turns a box, built alone, replays to the same h
     const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
     for (const f of readdirSync(ex('.'))) if (f === scene || (/\.(glb|gltf|svg|obj|wav|ts)$/.test(f) && text.includes(f))) copyFileSync(ex(f), join(dir, f));
     const parts = build(join(dir, scene), out).parts;
-    if (!parts.includes('round')) without++;
+    if (!parts.includes('turnbox')) without++;
+    else if (!parts.includes('round')) alone++;
     const input = ex(scene.replace(/\.kiln$/, '.input'));
     if (existsSync(input)) {
       writeFileSync(join(out, 'input'), readFileSync(input));
@@ -946,7 +948,7 @@ test('browser: each example that turns a box, built alone, replays to the same h
       assert.deepEqual(page.errors(), [], scene);
     } finally { site.close(); }
   }
-  assert.ok(without >= 1, 'some example that turns a box is built without round');
+  assert.ok(without >= 1 && alone >= 1, `examples that turn a box built without turnbox: ${without}; with turnbox and without round: ${alone}`);
 });
 
 test('browser: Lite games built without the parts they do not use reach the same hash', { skip }, async () => {
@@ -1154,7 +1156,7 @@ entity ramp
   writeFileSync(join(dir, 'ramp.kiln'), text);
   const b = build(join(dir, 'ramp.kiln'), out);
   // Before, only 'round' brought the part, and this build stopped on its first tick.
-  assert.deepEqual(b.parts, ['round']);
+  assert.deepEqual(b.parts, ['round', 'turnbox']);
   assert.ok(b.written.includes('engine/src/round.js'));
   const site = await host(out);
   try {
@@ -1212,7 +1214,7 @@ entity post
 `;
   writeFileSync(join(dir, 'pill.kiln'), text);
   const b = build(join(dir, 'pill.kiln'), out);
-  assert.deepEqual(b.parts, ['capsule', 'round', 'turned']);
+  assert.deepEqual(b.parts, ['capsule', 'round', 'turnbox', 'turned']);
   const site = await host(out);
   try {
     const page = await browser.open(`${site.url}?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });
