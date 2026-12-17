@@ -237,6 +237,11 @@
       "title": "Lane 2-3: dodge solve under 5 s in full, 15,000 states under 3 s (same answer, measured)",
       "kind": "core",
       "state": "queued"
+    },
+    {
+      "title": "Lane 2-4: physics and simulation throughput benchmark beside Box2D v3 and Rapier (report)",
+      "kind": "feature",
+      "state": "queued"
     }
   ]
 }
