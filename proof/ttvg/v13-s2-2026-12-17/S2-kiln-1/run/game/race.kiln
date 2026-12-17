@@ -1,0 +1,205 @@
+# Lap race: L-shaped loop, 6 corners (5 right, 1 left), ramp and gap on the top straight
+world hz=60 gravity=0,30 physics=rapier
+
+prefab roadpiece
+  tag road
+  sprite color=#555
+
+prefab wall
+  solid
+  sprite color=#b33
+
+entity floor1
+  pos -1 0 -1
+  box 19 1 44
+  solid
+  sprite color=#6b5a3a
+entity floor2
+  pos 21.5 0 -1
+  box 25.5 1 44
+  solid
+  sprite color=#6b5a3a
+
+entity floorB
+  pos 18 0 11
+  box 3.5 1 32
+  solid
+  sprite color=#6b5a3a
+
+entity road1
+  like roadpiece
+  pos 3 -0.05 3
+  box 15 0.05 6
+entity road1b
+  like roadpiece
+  pos 22 -0.05 3
+  box 21 0.05 6
+entity road2
+  like roadpiece
+  pos 37 -0.05 3
+  box 6 0.05 22
+entity road3
+  like roadpiece
+  pos 21 -0.05 19
+  box 22 0.05 6
+entity road4
+  like roadpiece
+  pos 21 -0.05 19
+  box 6 0.05 20
+entity road5
+  like roadpiece
+  pos 3 -0.05 33
+  box 24 0.05 6
+entity road6
+  like roadpiece
+  pos 3 -0.05 3
+  box 6 0.05 36
+
+entity wallN
+  like wall
+  pos -1 -1.5 -1
+  box 48 1.5 2
+entity wallE
+  like wall
+  pos 45 -1.5 1
+  box 2 1.5 28
+entity wallCD
+  like wall
+  pos 29 -1.5 27
+  box 16 1.5 2
+entity wallDE
+  like wall
+  pos 29 -1.5 29
+  box 2 1.5 14
+entity wallS
+  like wall
+  pos -1 -1.5 41
+  box 32 1.5 2
+entity wallW
+  like wall
+  pos -1 -1.5 1
+  box 2 1.5 40
+entity island1
+  like wall
+  pos 11 -1.5 11
+  box 24 1.5 6
+entity island2
+  like wall
+  pos 11 -1.5 17
+  box 8 1.5 14
+
+entity ramp
+  pos 14 -1 3
+  box 4 1 6
+  poly 0,1,4,0,4,1
+  solid
+  sprite color=peru
+
+entity spot
+  pos 10 -0.6 5.4
+  box 0.5 0.5 0.5
+  rot 90 axis=y
+
+entity player
+  pos 3.6 -0.6 35
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=12 turn=150 road=road low=3 back=spot dir=0
+  rot 0 axis=y
+  eye 0 -2.5 5
+  sprite color=dodgerblue
+
+entity rival
+  pos 3.6 -0.6 38
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=11 road=road low=3 back=spot dir=0 player=0 path=4,30;6,12;9,6;14,6;30,6;38.5,7.5;40,12;38.5,20.5;30,22;25.5,23.5;24,28;22.5,34.5;14,36;7,34.5;6,28
+  rot 0 axis=y
+  sprite color=orange
+
+entity race
+  race laps=3 gates=gate count=3 end=finish
+  keep race
+
+entity gate1
+  pos 3 -3 28
+  box 6 3 1
+  tag gate
+entity gate2
+  pos 30 -3 3
+  box 1 3 6
+  tag gate
+entity gate3
+  pos 37 -3 14
+  box 6 3 1
+  tag gate
+entity gate4
+  pos 30 -3 19
+  box 1 3 6
+  tag gate
+entity gate5
+  pos 21 -3 29
+  box 6 3 1
+  tag gate
+entity gate6
+  pos 14 -3 33
+  box 1 3 6
+  tag gate
+
+expect at 20 player.car.speed == 0
+expect event go by 200
+expect event lap by 1100
+expect reach player gate5 by 1000
+
+entity hud
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/3___{race.race.time:1}_s___{player.car.place:th}___{player.car.speed:0}_km/h
+
+entity call
+  pin center
+  label {race.race.call}
+
+entity over
+  when finish load:finished.kiln
+
+entity cone1
+  like cone
+  pos 11 -0.8 4.2
+entity cone2
+  like cone
+  pos 32 -0.8 7.5
+entity cone3
+  like cone
+  pos 36 -0.8 4.2
+entity cone4
+  like cone
+  pos 37.6 -0.8 12
+entity cone5
+  like cone
+  pos 42.2 -0.8 17
+entity cone6
+  like cone
+  pos 32 -0.8 24.2
+entity cone7
+  like cone
+  pos 22 -0.8 28
+entity cone8
+  like cone
+  pos 25 -0.8 31
+entity cone9
+  like cone
+  pos 12 -0.8 37
+entity cone10
+  like cone
+  pos 3.5 -0.8 20
+entity cone11
+  like cone
+  pos 8.2 -0.8 13
+
+prefab cone
+  box 0.6 0.8 0.6
+  rigid shape=cone
+  tag cone
+  sprite color=orangered
