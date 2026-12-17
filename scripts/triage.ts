@@ -92,6 +92,14 @@ function main(): void {
   const pr = ghJson<any>(['api', `repos/${repo}/pulls/${n}`]);
   const files = ghList<any>(`repos/${repo}/pulls/${n}/files`, 300).map((f) => f.filename as string);
   const t = triage({ files, body: pr.body ?? '', association: pr.author_association ?? '' });
+  if (args.includes('--report')) {
+    // Read-only mode for the `pull_request` workflow: print what would be labelled, write nothing.
+    const labels = [...t.areas, ...(t.needsMaintainer ? ['needs-maintainer'] : []), ...(t.needsInfo ? ['needs-info'] : [])];
+    console.log(`labels: ${labels.join(', ') || '(none)'}`);
+    const text = comment(t);
+    if (text) console.log(text);
+    return;
+  }
 
   const want = new Set<string>(t.areas);
   if (t.needsMaintainer) want.add('needs-maintainer');
