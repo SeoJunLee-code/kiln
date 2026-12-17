@@ -40,8 +40,10 @@ The game is won when the opponent's life reaches 0 (event `won`). Four attacks d
 - **Defend**: the reading does not give the amount. Here it adds 1 armor until your next
   turn, so the opponent hits for 1 instead of 2.
 - **Turn queue**: with only two fighters it is a plain alternation, and the player goes first.
-- **Fade to black**: Kiln cannot fade a picture (a sprite has no opacity to tween). The screen
-  cuts straight to the fight.
+- **Fade to black**: when the last line is read the screen darkens over a quarter second
+  (`dusk`, a black box pinned over the view, `tween sprite.alpha 100 0.25 on=dim`), the
+  camera goes to the arena, and it lightens over as long (`dawn`, on `fight`). The fight
+  starts a quarter second later than it would without the fade (`rules.ts` mode 3).
 - **The wind-sway shader, the font and the textured theme**: no shader in Lite; the rebuild
   keeps Kiln's own font and plain panels (`font` and `slice` could take files, none are made).
 - **The walk clip** of the fighters and the decoration sprites: the pawns slide from cell to
@@ -63,7 +65,7 @@ is under the repository's licence (Apache-2.0 or MIT, see `LICENSE`).
 ```
 node src/cli.ts check proof/demos/rpg --edition lite   # ok, edition=lite, warnings=0
 node src/cli.ts test proof/demos/rpg                   # game.input and the three cases pass
-node src/cli.ts solve proof/demos/rpg/game.kiln        # ok solved tick=200 states=12154 (about 6 s)
+node src/cli.ts solve proof/demos/rpg/game.kiln        # ok solved tick=215 states=16152 (about 4 s)
 node src/cli.ts done proof/demos/rpg
 ```
 

@@ -40,6 +40,16 @@ entity map
     ###############^^^################
     ##################################
 
+# Far clouds (Godot's ParallaxBackground): faint, and moved by 40% of the camera's motion.
+entity cloud1
+  pos 2 1.4
+  box 3 0.8
+  sprite color=white alpha=30 parallax=40
+entity cloud2
+  pos 8 2.2
+  box 4 0.8
+  sprite color=white alpha=30 parallax=40
+
 # the slanted platform: from the floor up to the top of the block
 entity ramp
   pos 6 7
@@ -55,7 +65,7 @@ entity hero
   body step=0.25
   ctrl 4.7 11.3
   robot
-  camera 14 8
+  camera 14 8 limit=1
   sprite glyph=@ color=lightsteelblue image=robot.svg
   anim 8 fps=10 clips=idle:0*6;1,run:2-5,jump:6,fall:7
 

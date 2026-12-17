@@ -51,10 +51,11 @@ and the level changes are components.
 - **The goal** is the one DEMOS.md suggests: all 21 coins, then the flag.
 - **One-way platforms**: Kiln has none (no part yet). Every platform is solid
   from all sides.
-- **The camera** follows the robot but is not held inside the level's bounds
-  (Godot's `limit_*`): `camera` has no limits yet.
-- **The parallax background**: Kiln has no parallax part; the background is
-  plain.
+- **The camera** follows the robot and is held inside the level (`camera 14 8
+  limit=1`: what the scene spans at its start), as Godot's `limit_*` hold it.
+- **The parallax background** is one layer of faint clouds (`sprite alpha=30
+  parallax=40`: they move at 40% of the camera's motion) in levels 1 and 3, not
+  Godot's four layers of pictures; they are drawn over the tile map, not behind it.
 - **The platform on a path over two axes**: `pace` moves along one axis, so
   there is one platform along x (the ferry) and one along y (the lift). A script
   could move one along a path; the rebuild keeps `pace`.

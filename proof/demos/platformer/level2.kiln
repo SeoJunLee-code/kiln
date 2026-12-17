@@ -48,7 +48,7 @@ entity hero
   body
   ctrl 4.7 11.3
   robot
-  camera 14 8
+  camera 14 8 limit=1
   sprite glyph=@ color=lightsteelblue image=robot.svg
   anim 8 fps=10 clips=idle:0*6;1,run:2-5,jump:6,fall:7
 

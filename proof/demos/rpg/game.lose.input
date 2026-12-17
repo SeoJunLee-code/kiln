@@ -11,8 +11,8 @@
 150 a up
 160 a down
 165 a up
-176 right down
-178 right up
+178 right down
+179 right up
 180 a down
 185 a up
 210 a down
@@ -33,7 +33,7 @@
 425 a up
 450 a down
 455 a up
-expect event fight by 170
+expect event fight by 180
 expect count won == 0 at 600
 expect event lost by 500
 expect at 600 champ.fighter.life == 0

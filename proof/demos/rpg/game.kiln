@@ -57,6 +57,20 @@ entity say
   sprite color=transparent
   label _
 
+# The fade to black between the map and the fight (Godot's AnimationPlayer): a tween takes dusk
+# to black over a quarter second when the last line is read (dim); then the camera goes to the
+# arena (rules.ts) and dawn, black at that tick, lightens.
+entity dusk
+  pin center
+  box 40 40
+  sprite color=black alpha=0
+  tween sprite.alpha 100 0.25 linear on=dim
+entity dawn
+  pin center
+  box 40 40
+  sprite color=black alpha=0
+  tween sprite.alpha 0 0.25 linear on=fight
+
 # ---- the arena ----
 entity floor
   pos 0 12

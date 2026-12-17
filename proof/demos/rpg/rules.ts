@@ -11,7 +11,7 @@
 // back to the map afterwards, so the map is still as it was.
 export default (k) => {
   const ONE = k.ONE;
-  k.component('rpg', 'game state: mode 0 map, 1 dialogue, 2 fight; arena: y of the fight screen', [
+  k.component('rpg', 'game state: mode 0 map, 1 dialogue, 2 fight, 3 fading to the fight; arena: y of the fight screen', [
     { name: 'mode', type: 'int', def: 0 },
     { name: 'talker', type: 'int', def: -1 },
     { name: 'line', type: 'int', def: 0 },
@@ -204,8 +204,17 @@ export default (k) => {
       text(w, 'say', '');
       drop(w, 'next');
       if (!talk.fight) { g.mode = 0; g.talker = -1; lock(w); return; }
-      // The fight: fresh life on both sides, the camera to the arena, the player's turn, the focus on Attack.
+      // The fight: first the screen fades to black (dusk, a tween on dim) for a quarter second (mode 3).
+      g.mode = 3; g.wait = 0;
+    } else if (g.mode === 3) {
+      // Emitted here, after the move, so that the tweens hear it (they look at the events of the tick's end).
+      if (g.wait++ === 0) w.emit('dim');
+      if (g.wait <= w.hz / 4) return;
+      // Then fresh life on both sides, the camera to the arena, the player's turn, the focus on Attack;
+      // dawn, black at this tick, lightens on fight.
       g.mode = 2; g.turn = 0; g.wait = 0;
+      w.get(w.ids.get('dusk'), 'sprite').alpha = 0;
+      w.get(w.ids.get('dawn'), 'sprite').alpha = 100;
       for (const id of w.query('fighter')) { const f = w.get(id, 'fighter'); f.life = f.max; f.guard = 0; }
       w.get(w.ids.get('view'), 'pos').y = g.arena * ONE;
       const grid = w.spawn('actions');

@@ -35,10 +35,10 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
     play: ['game.kiln'],
     solve: { budget: 90 },
     lines: [
-      'game.kiln ok tick=400 hash=2c394e7f passed=10 failed=0',
-      'game.flee.input ok tick=500 hash=66f6b58e passed=7 failed=0',
-      'game.key.input ok tick=200 hash=95a8c13e passed=6 failed=0',
-      'game.lose.input ok tick=600 hash=cbb0cd7a passed=8 failed=0',
+      'game.kiln ok tick=400 hash=df95fa2f passed=16 failed=0',
+      'game.flee.input ok tick=500 hash=87a28660 passed=7 failed=0',
+      'game.key.input ok tick=200 hash=89b3a520 passed=6 failed=0',
+      'game.lose.input ok tick=600 hash=7f7884e2 passed=8 failed=0',
     ],
   },
   {
@@ -47,9 +47,9 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
     solve: { budget: 90 },
     lines: [
       'end.kiln ok tick=1 hash=060981f2 passed=1 failed=0',
-      'level1.kiln ok tick=365 hash=0157408e passed=4 failed=0 load=level2.kiln',
-      'level2.kiln ok tick=451 hash=18af271a passed=5 failed=0 load=level3.kiln',
-      'level3.kiln ok tick=342 hash=74afb8cc passed=5 failed=0 load=end.kiln',
+      'level1.kiln ok tick=365 hash=c57face4 passed=4 failed=0 load=level2.kiln',
+      'level2.kiln ok tick=451 hash=e9049d9d passed=5 failed=0 load=level3.kiln',
+      'level3.kiln ok tick=342 hash=96978285 passed=5 failed=0 load=end.kiln',
       'test_gun.kiln ok tick=90 hash=34c88ec4 passed=4 failed=0',
       'test_gun.hurt.input ok tick=150 hash=d27b536f passed=4 failed=0',
       'test_jump.kiln ok tick=120 hash=e394b4c8 passed=2 failed=0',
