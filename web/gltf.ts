@@ -393,23 +393,25 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
       const pos = accessor(prim.attributes.POSITION);
       const values = (name: string): Float64Array => (prim.attributes[name] === undefined ? new Float64Array(0) : accessor(prim.attributes[name]).data);
       const list = prim.indices === undefined ? Float64Array.from({ length: pos.count }, (_, i) => i) : accessor(prim.indices).data;
-      // RGB or RGBA, floats or fractions (the accessor scales those): alpha 1 where there is none.
-      const rgb = prim.attributes.COLOR_0 === undefined ? null : accessor(prim.attributes.COLOR_0);
-      const color = rgb ? Float64Array.from({ length: rgb.count * 4 }, (_, i) => (i % 4 < rgb.size ? rgb.data[(i >> 2) * rgb.size + (i % 4)] : 1)) : new Float64Array(0);
+      // RGB or RGBA, floats or fractions (the accessor scales those): alpha 1 where there is none. Only a game with a
+      // model that has them carries this (the part `tint`, src/build.ts).
+      /*tint*/const rgb = prim.attributes.COLOR_0 === undefined ? null : accessor(prim.attributes.COLOR_0);
+      const color = rgb ? Float64Array.from({ length: rgb.count * 4 }, (_, i) => (i % 4 < rgb.size ? rgb.data[(i >> 2) * rgb.size + (i % 4)] : 1)) : new Float64Array(0);/*/tint*/
       if (prim.attributes.JOINTS_1 !== undefined) warn('only the first four joints of a vertex are used');
       const joints = values('JOINTS_0'), weights = values('WEIGHTS_0');
       const skin = node.skin !== undefined && skins[node.skin] && joints.length && weights.length ? node.skin : -1;
       // Every mode of triangles becomes a list of them; points and lines wait for the model's size (`thicken`).
       const tris: number[] = [];
-      if (mode < 4) for (const i of list) { if (i < pos.count) tris.push(i); }
-      else if (mode === 4) for (let i = 0; i + 2 < list.length; i += 3) tris.push(list[i], list[i + 1], list[i + 2]);
+      // Points and lines: only a game with a model that has them carries this (the part `lines`).
+      /*lines*/if (mode < 4) for (const i of list) { if (i < pos.count) tris.push(i); }
+      else /*/lines*/if (mode === 4) for (let i = 0; i + 2 < list.length; i += 3) tris.push(list[i], list[i + 1], list[i + 2]);
       else if (mode === 5) for (let i = 0; i + 2 < list.length; i++) tris.push(list[i], list[i + 1 + (i % 2)], list[i + 2 - (i % 2)]);
       else for (let i = 1; i + 1 < list.length; i++) tris.push(list[0], list[i], list[i + 1]);
       // The mirrored y below turns triangles inside out, and so does a mirroring transform:
       // two corners are swapped once for each, here, so posing does not have to.
       const corners = mode < 4 ? tris : wind(tris, pos.count, skin < 0 && normalMatrix(rest[index]).det < 0);
       const targets = (prim.targets ?? []).map((t: any) => ({ position: t.POSITION === undefined ? new Float64Array(0) : accessor(t.POSITION).data, normal: t.NORMAL === undefined ? new Float64Array(0) : accessor(t.NORMAL).data }));
-      pieces.push({ node: index, skin, part: prim.material ?? plain, at: 0, position: pos.data, normal: values('NORMAL'), uv: values('TEXCOORD_0'), joints, weights, color, mode, targets, corners });
+      pieces.push({ node: index, skin, part: prim.material ?? plain, at: 0, position: pos.data, normal: values('NORMAL'), uv: values('TEXCOORD_0'), joints, weights, /*tint*/color, /*/tint*/mode, targets, corners });
     }
   }
   const rig: Rig = { nodes, order, skins, pieces, lo: [0, 0, 0] };
@@ -422,7 +424,7 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
   }
   const size = [0, 1, 2].map((a) => (hi[a] > lo[a] ? hi[a] - lo[a] : 0));
   // Points and lines are drawn as solids 1/150 of the model across (points twice that), in their node's units.
-  for (const p of pieces) if (p.mode < 4) thicken(p, Math.max(...size, 1e-9) / 150 / (p.skin < 0 ? Math.cbrt(Math.abs(normalMatrix(rest[p.node]).det)) || 1 : 1), p.skin < 0 && normalMatrix(rest[p.node]).det < 0);
+  /*lines*/for (const p of pieces) if (p.mode < 4) thicken(p, Math.max(...size, 1e-9) / 150 / (p.skin < 0 ? Math.cbrt(Math.abs(normalMatrix(rest[p.node]).det)) || 1 : 1), p.skin < 0 && normalMatrix(rest[p.node]).det < 0);/*/lines*/
   for (const p of pieces) {
     p.at = count.get(p.part) ?? 0;
     count.set(p.part, p.at + p.corners.length);
@@ -433,10 +435,10 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
   rig.lo = size.map((x, a) => (x ? lo[a] : lo[a] - 0.5));
   const parts: Part[] = used.map((material) => ({ data: new Float32Array(count.get(material)! * 8), material }));
   fill(rig, size, rest, parts.map((p) => p.data));
-  for (const p of pieces) if (p.color.length) {
+  /*tint*/for (const p of pieces) if (p.color.length) {
     const tint = (parts[p.part].tint ??= new Uint16Array(parts[p.part].data.length / 2).fill(65535));
     p.corners.forEach((c, k) => { for (let a = 0; a < 4; a++) tint[(p.at + k) * 4 + a] = Math.round(Math.min(1, Math.max(0, p.color[c * 4 + a])) * 65535); });
-  }
+  }/*/tint*/
   const triangles = parts.reduce((n, p) => n + p.data.length / 24, 0);
 
   const clips: Clip[] = (json.animations ?? []).map((a: any, i: number): Clip => {
@@ -467,7 +469,7 @@ const wind = (tris: number[], n: number, mirrored: boolean): number[] => {
   return corners;
 };
 
-/**
+/*lines*//**
  * Points and lines as small solids, `h` across in their node's units: a point an octahedron (2h),
  * a segment a three-sided tube. Their vertices are made from the file's, and take its uv, colour,
  * joints and morph targets; the normals are the faces' own.
@@ -497,14 +499,14 @@ function thicken(p: Piece, h: number, mirrored: boolean): void {
       for (let k = 0; k < 3; k++) { const j = (k + 1) % 3; tris.push(A[k], B[j], B[k], A[k], A[j], B[j]); }
     }
   }
-  const pick = (a: Float64Array, k: number): Float64Array => (a.length ? Float64Array.from({ length: src.length * k }, (_, i) => a[src[(i / k) | 0] * k + (i % k)]) : a);
+  const pick = (a: Float64Array, k: number): Float64Array => (a?.length ? Float64Array.from({ length: src.length * k }, (_, i) => a[src[(i / k) | 0] * k + (i % k)]) : a);
   p.position = pick(p.position, 3).map((x, i) => x + off[i]);
   p.normal = new Float64Array(0);
   p.uv = pick(p.uv, 2); p.joints = pick(p.joints, 4); p.weights = pick(p.weights, 4); p.color = pick(p.color, 4);
   p.targets = p.targets.map((t) => ({ position: pick(t.position, 3), normal: new Float64Array(0) }));
   p.corners = wind(tris, src.length, mirrored);
   p.mode = 4;
-}
+}/*/lines*/
 
 /** Where each node is in the model's own space, in a pose (or at rest). */
 function worldMatrices(nodes: Node[], order: number[], pose: Map<number, Partial<Node>> | null): Mat[] {

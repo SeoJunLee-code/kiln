@@ -49,10 +49,12 @@ function modelJson(bytes: Uint8Array | null): any {
   } catch { return null; }
 }
 
-/** The parts a model file brings: the glTF reader, and its decoder of compressed views when the model says it uses them (`extensionsUsed`). */
+/** The parts a model file brings: the glTF reader, its decoder of compressed views when the model says it uses them (`extensionsUsed`), vertex colours (`tint`) and points and lines (`lines`) when some primitive has them. */
 export function modelParts(bytes: Uint8Array | null): string[] {
-  const used = modelJson(bytes)?.extensionsUsed;
-  return ['gltf', ...(Array.isArray(used) && used.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression') ? ['meshopt'] : [])];
+  const json = modelJson(bytes), used = json?.extensionsUsed;
+  const prims: any[] = Array.isArray(json?.meshes) ? json.meshes.flatMap((m: any) => (Array.isArray(m?.primitives) ? m.primitives : [])) : [];
+  return ['gltf', ...(Array.isArray(used) && used.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression') ? ['meshopt'] : []),
+    ...(prims.some((p) => p?.attributes?.COLOR_0 !== undefined) ? ['tint'] : []), ...(prims.some((p) => (p?.mode ?? 4) < 4) ? ['lines'] : [])];
 }
 
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
@@ -92,12 +94,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player. Vertex colours (`gltf`) in the renderer. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|gltf)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|tint|lines)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|gltf)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|tint|lines)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -109,6 +111,9 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   3d    the 3D view and the two renderers: some scene or script has `eye`
  *   gltf  the glTF reader: a model file is in the game folder
  *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
+ *   tint  not a module: vertex colours in the glTF reader and the renderer (marked): some model file has COLOR_0
+ *   lines  not a module: points and lines drawn as small solids in the glTF reader (marked): some model file has a
+ *         primitive of mode 0 to 3
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
  *   shapes  rigid bodies shaped by a model (src/shapes.ts, with the OBJ reader): some scene has `rigid hull` or `rigid mesh`

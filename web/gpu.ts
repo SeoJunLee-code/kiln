@@ -33,7 +33,7 @@ struct Frame { vp: mat4x4f, light: array<mat4x4f, 4>, eye: vec4f, sun: vec4f, sk
 struct Vertex {
   @location(0) pos: vec3f, @location(1) normal: vec3f,
   @location(2) m0: vec4f, @location(3) m1: vec4f, @location(4) m2: vec4f, @location(5) m3: vec4f,
-  @location(6) color: vec4f, @location(7) uv: vec2f,/*gltf*/ @location(12) tint: vec4f,/*/gltf*/
+  @location(6) color: vec4f, @location(7) uv: vec2f,/*tint*/ @location(12) tint: vec4f,/*/tint*/
 };`;
 
 const DEPTH = /*shader*/ `${FRAME}
@@ -126,7 +126,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   o.world = world.xyz;
   o.shadow = frame.light[0] * world;
   o.clip = frame.vp * world;
-  o.color = v.color.rgb/*gltf*/ * pow(v.tint.rgb, vec3f(1.0 / 2.2))/*/gltf*/;
+  o.color = v.color.rgb/*tint*/ * pow(v.tint.rgb, vec3f(1.0 / 2.2))/*/tint*/;
   o.uv = v.uv;
   return o;
 }
@@ -252,7 +252,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     device.queue.writeBuffer(buffer, 0, data);
     return { buffer, count: data.length / 8, material, frame: 0, seen: [], dark: [], first: 0, band };
   };
-  /*gltf*/// The vertex colours of a mesh without any (glTF's COLOR_0, `tint`): white, as many as the largest mesh has vertices.
+  /*tint*/// The vertex colours of a mesh without any (glTF's COLOR_0, `tint`): white, as many as the largest mesh has vertices.
   let white: any;
   const plain = (n: number): any => {
     if (!white || white.size < n * 8) {
@@ -261,7 +261,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       white.unmap();
     }
     return white;
-  };/*/gltf*/
+  };/*/tint*/
   /** Position + normal triangles (the cube, OBJ meshes) with a zero uv added. */
   const withUv = (data: Float32Array): Float32Array => {
     const out = new Float32Array((data.length / 6) * 8);
@@ -282,7 +282,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       arrayStride: INSTANCE_FLOATS * 4, stepMode: 'instance',
       attributes: [0, 1, 2, 3, 4].map((i) => ({ shaderLocation: 2 + i, offset: i * 16, format: 'float32x4' })),
     },
-    /*gltf*/{ arrayStride: 8, attributes: [{ shaderLocation: 12, offset: 0, format: 'unorm16x4' }] },/*/gltf*/
+    /*tint*/{ arrayStride: 8, attributes: [{ shaderLocation: 12, offset: 0, format: 'unorm16x4' }] },/*/tint*/
   ];
   const depthModule = device.createShaderModule({ code: DEPTH }), mainModule = device.createShaderModule({ code: MAIN });
   const shadowDesc = {
@@ -532,7 +532,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         if (!n) continue;
         if (shaded) pass.setBindGroup(1, mesh.material);
         pass.setVertexBuffer(0, mesh.buffer);
-        /*gltf*/pass.setVertexBuffer(2, mesh.tint ?? plain(mesh.count));/*/gltf*/
+        /*tint*/pass.setVertexBuffer(2, mesh.tint ?? plain(mesh.count));/*/tint*/
         g ? sift!.draw(pass, mesh, shaded) : pass.draw(mesh.count, n, 0, mesh.first);
       }
     };
@@ -658,14 +658,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       }));
       const parts = model.parts.filter((p) => p.data.length).map((p) => {
         const mesh = upload(p.data, materials[p.material], p.band);
-        /*gltf*/if (p.tint) device.queue.writeBuffer((mesh.tint = device.createBuffer({ size: p.tint.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST })), 0, p.tint);/*/gltf*/
+        /*tint*/if (p.tint) device.queue.writeBuffer((mesh.tint = device.createBuffer({ size: p.tint.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST })), 0, p.tint);/*/tint*/
         return mesh;
       });
       if (!parts.length) return;
       meshes.set(name, parts);
       fresh = 0;
       if (model.clips.length) moving.set(name, model.poses(
-        () => parts.map((p) => ({ ...upload(new Float32Array(p.count * 8), p.material)/*gltf*/, tint: p.tint/*/gltf*/ })),
+        () => parts.map((p) => ({ ...upload(new Float32Array(p.count * 8), p.material)/*tint*/, tint: p.tint/*/tint*/ })),
         (into, data) => into.forEach((mesh, i) => device.queue.writeBuffer(mesh.buffer, 0, data[i])),
       ));
     },
