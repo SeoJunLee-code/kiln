@@ -75,23 +75,23 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   physics: {
     about: 'bodies that fall, tumble, collide',
     text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
-Shape: rigid box|ball|capsule|cylinder|cone (box gives the size; the last three stand along
-y with radius w/2), or its poly. solid entities and tiles are fixed colliders. Movers (pos+vel+box, such as the ctrl
-character) stop at a body, shove it by their weight, and can stand and ride on it.
-A body that hits a mover moves it a little, more the heavier the body (a mover weighs its
-box's volume); one that a force keeps pushing takes the mover along, never through a solid.
-pos, vel, quat of a rigid show the backend's, rounded. A script moves a body
-by writing them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz
-its spin. What it does not write stays exact. Or add a push:
-w.add(id, 'impulse', { x, y, z }), through the centre of mass; with ox oy oz it lands that
-far from the centre and turns the body too. 3D only.
+Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
+the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
+bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
+(pos+vel+box, such as the ctrl character) stop at a body, shove it by their weight, and can
+stand and ride on it. A body that hits a mover moves it by their weights (a mover weighs its
+box's volume), never through a solid.
+pos, vel, quat of a rigid show the backend's, rounded. A script moves a body by writing
+them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz its spin.
+What it does not write stays exact. Or add a push: w.add(id, 'impulse', { x, y, z });
+with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
-rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (a ball
-that comes to rest by itself); 0, the default, never slows in the air. ccd=1 for bullets.
+rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
+ccd=1 for bullets.
 A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
 roll on it as drawn; movers only with poly turned (check warns).
 A physics scene saved as text mid-run does not continue exactly: rerun it.
-Joints (hinge, slider, rope, spring, weld): guide joints.`,
+Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
   },
   joints: {
     about: 'hinges, sliders, ropes, springs',
@@ -104,7 +104,13 @@ or to world. x y z is where it holds, from this centre, as placed at the start.
   joint rope world 0 3                 joint spring world 0 3 stiff=40 damp=2
 rope, spring: from this centre to the other's (or, with world, this one's) moved by x y z;
 length=0 is the distance at the start. Joined bodies do not collide with each other.
-Scripts may change motor, power, min, max, or drop the component.`,
+Scripts may change motor, power, min, max, break, or drop the component.
+  joint ball world 0 -0.5 0 break=60 event=snapped    lets go when it holds more than 60
+The load is what holds the body up: its mass times (change of speed - gravity) less contact
+pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density 1 under
+gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
+Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
+is emitted once, for when/tally.`,
   },
   nav: {
     about: 'finding a way',

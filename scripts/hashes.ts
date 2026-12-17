@@ -19,7 +19,7 @@ for (const f of readdirSync(dir).filter((x) => x.endsWith('.kiln')).sort()) {
   const scene = readFileSync(dir + f, 'utf8');
   const inputFile = dir + f.replace(/\.kiln$/, '.input');
   const input = existsSync(inputFile) ? readFileSync(inputFile, 'utf8') : undefined;
-  await loadBackend(physicsOf(scene), f);
+  await loadBackend(physicsOf(scene), dir + f, scene);
   const r = run(scene, { input, file: f, mods: await loadMods(scene, dir + f) });
   lines.push(`${f} tick=${r.world.tick} hash=${r.hash} expects=${r.ok ? 'pass' : 'FAIL'}`);
 }

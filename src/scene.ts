@@ -386,6 +386,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
     if (def.name === 'joint' && !bad) {
       if (!JOINTS.includes(data.kind)) { err('K104', line, `joint kind must be one of ${JOINTS.join(', ')}, got '${data.kind}'`); bad = true; }
       else if (!['x', 'y', 'z'].includes(data.axis)) { err('K104', line, `joint axis must be x, y or z, got '${data.axis}'`); bad = true; }
+      // What follows is only for writing a scene: a built game's scenes were checked, and every build carries this file.
+      /*play*/ else if (data.break < 0 || !/^[A-Za-z_][\w-]*$/.test(data.event)) { err('K104', line, `joint break must be 0 (never) or more and event a name, got ${fmtFx(data.break)} and '${data.event}'`, 'e.g. joint rope world break=60 event=snapped'); bad = true; } /*/play*/
     }
     if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane) || data.cell < 4096 || data.avoid < 0)) {
       err('K104', line, `nav plane must be xy or xz, cell at least 1/16, avoid not below 0`, 'e.g. nav hero 3 plane=xz avoid=0.4');
@@ -469,6 +471,13 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }).join('')).join('\n');
     t.spawn = '';
   }
+  // A body shaped by its model needs one to be shaped by (only for writing a scene, as above).
+  /*play*/ for (const id of world.query('rigid')) {
+    const shape = world.get(id, 'rigid')!.shape;
+    if ((shape === 'hull' || shape === 'mesh') && !world.get(id, 'sprite')?.mesh) {
+      err('K105', at.get(`${id} rigid`) ?? 0, `rigid shape=${shape} on '${world.names[id]}' needs a model: sprite mesh=FILE (.obj, .gltf or .glb)`);
+    }
+  } /*/play*/
   // What a parent carries stands where it holds it from the first tick on (src/kin.ts).
   held.carry?.(world, 1);
   const scene: Scene = { world, expects, uses, at };

@@ -644,7 +644,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
 
   try {
     const mods = await loadMods(text, file);
-    await loadBackend(physicsOf(text), file);
+    await loadBackend(physicsOf(text), file, text);
     if (cmd === 'schema') return a.focus ? pickSchema(schemaText(), a.focus) : { text: schemaText(), code: 0 };
     if (cmd === 'profile') {
       if (a.ticks === 0) return out.push('E K002 profile needs at least one tick'), done(2);
@@ -928,7 +928,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (paths.length) { out.push(...samples, ...(last ? [last] : [])); samples.length = 0; last = ''; }
       out.push(`scene ${path.at(-1)} tick=${r.world.tick} hash=${r.hash} passed=${r.expects.length} load=${r.load}`);
       const t = readFileSync(next, 'utf8'), m = await loadMods(t, next);
-      await loadBackend(physicsOf(t), next);
+      await loadBackend(physicsOf(t), next, t);
       r = run(t, { input: existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, file: next, inputFile: nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
       report(r, next);
       path.push(basename(next));
