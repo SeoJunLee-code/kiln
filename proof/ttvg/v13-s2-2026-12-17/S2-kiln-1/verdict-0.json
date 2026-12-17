@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 10 (play box) shot-000500: title 'Lap Race' and 'Press Enter'; play box printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1 shots 2200-4600 (Up held): 3,2,1 shown on the car in the 3D scene, 0 km/h, cars still; play 2 shot-004900 shows Go."
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 4/5: speed rises from 0 to 12 km/h and holds; HUD shows Lap 1/3, running time, 2nd, km/h; camera stays behind the car (play 5 shot-007700)."
+    },
+    "4": {
+      "v": "pass",
+      "why": "play 2: Up released at 12000 at 6 km/h, speed 0 by 13250; shot-014000 shows 0 km/h."
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 2: Left held at rest, shot-005900 view identical to shot-004900 at 0 km/h; moving, Right (play 5 shot-007700) and Left (play 4 shot-007000) turn the car and camera."
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 2: Down held from rest gives -3 km/h; shot-018000 shows the car moved back."
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 7: hit the wall at 12 km/h, dropped to 5, was turned along the wall on the track side (shot-016000, shot-017500) and drove on at 6 km/h."
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 4: 12 km/h on road (shot-007000), 6 km/h with Up held on rough ground (shot-009000)."
+    },
+    "9": {
+      "v": "unsure",
+      "why": "Cones knocked and tumbling (play 2 shot-008000, play 10 shot-007000), but I never completed a lap to see them stay put."
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 6: at 11-12 km/h the car is airborne over the gap in shot-013500 and on the road beyond in shot-014000."
+    },
+    "11": {
+      "v": "pass",
+      "why": "play 5/6: at 6 km/h the car fell into the gap (shot-011000 black) and about 1 s later stood on the road before the ramp (shot-012000)."
+    },
+    "12": {
+      "v": "unsure",
+      "why": "The other car was seen beyond the gap after the ramp (play 5 shot-010000), but the camera follows the player, so I could not watch a full lap."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "play 13 shot-005700: the cars touch, but it is not clear whether they push or overlap."
+    },
+    "14": {
+      "v": "pass",
+      "why": "play 12: forward through the start gate, reversed back through it, then forward again; still Lap 1/3 (shot-011000, shot-012500)."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "Never reached Lap 2/3: a 28491-play seek (play 3) and manual attempts (plays 4-9) got stuck after the second corner."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "Never completed a lap, so the finish panel was never seen."
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Only two right corners and about 5 cones seen (play 2 shot-008000); never saw the full loop."
+    }
+  },
+  "plays": 13
+}
