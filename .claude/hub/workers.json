@@ -241,7 +241,7 @@
     {
       "title": "Lane 2-3: dodge solve under 5 s in full, 15,000 states under 3 s (same answer, measured)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTwjpm6APn7M3MMNWY"
     },
     {
@@ -259,13 +259,13 @@
     {
       "title": "CI flake: Windows 'the player did not start' (look.ts openPlayer) and ciframes Chrome 30 s timeout, measure the cause",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnU4rCtntUDvZeNuQnT"
     },
     {
       "title": "Lane 4-5: Lite gate rows left (UI rest, all row, Godot 2D demo)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPwezjQnFMS2otVJpc"
     },
     {
