@@ -10,8 +10,13 @@
 //   it, the state hash), and `every` gives such a line every N ms without a picture;
 // - seek: an event that asks the engine to find a play, from that moment, after which a text
 //   shows (and, if asked, during which another never shows): `{"t": 1200, "seek": {"see": "1000 m",
-//   "avoid": "Run over", "keys": ["Space"]}}`. The engine tries plays of those keys, held or
-//   not in steps; the plan goes on from the moment it found (later times count from there);
+//   "avoid": "Run over", "keys": ["Space"]}}`. The engine tries plays made of steps (`step` ms,
+//   default 250), each holding one of `keys` or none (`choices`: the keys held together in each
+//   step instead, e.g. [["ArrowUp"], ["ArrowUp", "ArrowLeft"]]), keeping `width` plays a step (24)
+//   and trying at most `tries` plays (10000) up to `within` ms (120000); the count ends it, so the
+//   same seek finds the same play on any machine. In a race it keeps the plays furthest on; in any
+//   other game it has no idea of progress, so NOT SEEN is about the plays tried, not about the
+//   game. The plan goes on from the moment it found (later times count from there);
 // - replay: OUT/plan.json is the play with every key spelled out, for the play box as it is
 //   (real time, a real browser), and OUT/evidence.json is the play as `kiln prove --replay` and
 //   `kiln run --input` play it again, with the state hash of each scene's part.
@@ -23,9 +28,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ONE } from './fx.ts';
+import { ordered, ours, progress, raceOf } from './car.ts';
 import { Game, Player } from './prove.ts';
 import { hash } from './sim.ts';
 import type { Evidence, Seen } from './prove.ts';
+import type { World } from './world.ts';
 
 export const WIDTH = 960, HEIGHT = 540;
 /** Game time a plan may cover (the play box allows 180000: a person's three minutes). */
@@ -48,7 +55,7 @@ export interface Seek {
   least?: number;
   /** Text that must never show on the way (a play where it shows is dropped). */
   avoid?: string;
-  /** Keys a play may hold, one at a time, or none (plan key names). */
+  /** Keys a play may hold: each choice holds one of them, or none (plan key names). Keys held before the seek that no choice names stay held. */
   keys: string[];
   /** Or the choices in full: each the keys held together for one step ([] is none). */
   choices?: string[][];
@@ -58,7 +65,7 @@ export interface Seek {
   within?: number;
   /** Plays kept each step (default 24). */
   width?: number;
-  /** Plays tried at most (default 40000). */
+  /** Plays tried at most (default SEEK_TRIES, 10000): what ends a search, the same on any machine. */
   tries?: number;
 }
 export type PlanEvent =
@@ -127,62 +134,101 @@ export function lineOf(s: Seen): string {
 
 interface SeekOut { player: Player; found: boolean; tried: number; why: string }
 
+/** Plays tried at most when a seek does not say (`tries`): the count, not the clock, ends a search. */
+export const SEEK_TRIES = 10000;
+/** Of the plays kept each step in a race, the share kept for being furthest on (the rest spread over places). */
+const AHEAD = 3 / 4;
+
+/** The player's car and how far it is in the race (src/car.ts progress, what places use), or undefined
+ *  without a race or a player's car. */
+function playerProgress(w: World): { key: number[]; lap: number; gate: number } | undefined {
+  const race = raceOf(w), id = race ? ours(w).find((c) => { const v = w.get(c, 'car')!; return v.player === 1 && !v.path; }) : undefined;
+  if (!race || id === undefined) return undefined;
+  const c = w.get(id, 'car')!;
+  return { key: progress(w, ordered(w, race.gates as string), id), lap: c.lap as number, gate: c.gate as number };
+}
+
+/** a before b, item by item (race progress keys: smaller is further on). */
+const before = (a: number[], b: number[]): number => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+
 /**
  * A beam over plays: each step every kept play tries each choice for `step` ms; a play where
- * `avoid` shows is dropped, one where `see` shows is the answer. Plays are told apart by where the
- * keys move things (read from the state: it only steers which plays are kept, the answer is read
- * from the screen), and when there are more than `width` the kept ones are spread over those
- * places. Bounded by counts (`tries`, `within`), so the same seek gives the same play anywhere;
- * a wall-clock cap (`cap` s) only stops a search that would not end, and says so.
+ * `avoid` shows is dropped, one where `see` shows is the answer. A choice holds one key of `keys`
+ * or none (`choices` gives the keys held together instead); keys held before the seek that no
+ * choice names stay held. Plays are told apart by where the keys move things (read from the
+ * state: it only steers which plays are kept, the answer is read from the screen). When there are
+ * more than `width`, the kept ones are spread over those places; in a game with a `race` and a
+ * player's car, three quarters of them are instead the plays furthest on in the race (lap, gate,
+ * how near the next gate: the key places use, src/car.ts progress), and a play that is not
+ * found reports the furthest one. Without a race the search has no idea of progress: NOT SEEN says
+ * which plays were tried, nothing about the game. Bounded by counts (`tries`, default SEEK_TRIES,
+ * and `within`), so the same seek gives the same play anywhere; the wall-clock cap (`cap` s) is a
+ * safety stop only, and a result it ends says it depends on this machine.
  */
 export function seek(from: Player, s: Seek, cap = 120): SeekOut {
   const t0 = performance.now(), see = new RegExp(s.see), avoid = s.avoid ? new RegExp(s.avoid) : undefined;
   const choices = (s.choices ?? [[], ...s.keys.map((k) => [k])]).map((c) => c.map((k) => KEY[k]));
-  const stepMs = s.step ?? 250, horizon = from.ms + (s.within ?? 120000), width = s.width ?? 24, maxTries = s.tries ?? 40000;
+  const named = [...new Set(choices.flat())];
+  const stepMs = s.step ?? 250, horizon = from.ms + (s.within ?? 120000), width = s.width ?? 24, maxTries = s.tries ?? SEEK_TRIES;
   const lines = (x: Seen): string[] => x.read().split('\n');
   const sees = (x: Seen): boolean => lines(x).some((l) => { const m = see.exec(l); return !!m && (s.least === undefined || Number(m[1]) >= s.least); });
   const dies = (x: Seen): boolean => !!avoid && lines(x).some((l) => avoid.test(l));
   if (sees(from.screen())) return { player: from.fork(), found: true, tried: 0, why: 'shows already' };
   const moved = from.keyed(choices);
   const place = (p: Player): number[] => moved.flatMap((id) => { const q = p.world.get(id, 'pos'); return q ? [Math.round((q.y as number) * 4 / ONE), Math.round((q.x as number) * 4 / ONE), Math.round(((q.z as number) ?? 0) * 4 / ONE)] : [0, 0, 0]; });
-  let front: { p: Player; held: string[] }[] = [{ p: from.fork(), held: [...choices[0]] }], tried = 0, late = false, best = front[0].p.fork(), bestMs = from.ms;
+  const race = !!playerProgress(from.world), ahead = (p: Player): number[] => playerProgress(p.world)!.key;
+  type Kept = { p: Player; at: number[]; k: string; ahead?: number[] };
+  let front: Kept[] = [{ p: from.fork(), at: [], k: '' }], tried = 0, late = false;
+  // The answer when none is found: the play furthest on in the race, else the one that lasted longest.
+  let best = from.fork(), bestMs = from.ms, bestKey = race ? ahead(from) : [];
+  const better = (q: Player, key: number[]): boolean => { const d = race ? before(key, bestKey) : 0; return d < 0 || (d === 0 && q.ms > bestMs); };
+  const keepBest = (q: Player, key: number[]): void => { best.dispose(); best = q.fork(); bestMs = q.ms; bestKey = key; };
   const done = (r: SeekOut): SeekOut => { for (const f of front) f.p.dispose(); if (r.player !== best) best.dispose(); return r; };
+  const furthest = (): string => {
+    if (!race) return `the longest play lasted to ${Math.round(bestMs)} ms`;
+    const pr = playerProgress(best.world)!;
+    return `the furthest play: lap ${pr.lap}, gate ${pr.gate}, at ${Math.round(bestMs)} ms, ${lineOf(best.screen())}`;
+  };
   while (front.length) {
-    const next: { p: Player; held: string[]; at: number[]; k: string }[] = [], keys = new Set<string>();
+    const next: Kept[] = [], keys = new Set<string>();
     for (const f of front) {
       for (let ci = 0; ci < choices.length; ci++) {
         if (tried >= maxTries) break;
-        if (performance.now() - t0 > cap * 1000) { for (const x of next) x.p.dispose(); return done({ player: best, found: false, tried, why: `stopped at the ${cap} s safety cap after ${tried} plays; the longest play lasted to ${Math.round(bestMs)} ms` }); }
+        if (performance.now() - t0 > cap * 1000) { for (const x of next) x.p.dispose(); return done({ player: best, found: false, tried, why: `stopped by the safety clock (${cap} s) after ${tried} plays, before the ${maxTries} plays it may try: the result depends on this machine; ${furthest()}` }); }
         const q = f.p.fork(); tried++;
-        for (const k of f.held) if (!choices[ci].includes(k)) q.keyUp(k);
-        for (const k of choices[ci]) if (!f.held.includes(k)) q.keyDown(k);
+        for (const k of named) if (!choices[ci].includes(k)) q.keyUp(k);
+        for (const k of choices[ci]) q.keyDown(k);
         const end = q.ms + stepMs - 1e-6;
         let hit = false, dead = false;
         while (q.ms < end) { q.frame(); const x = q.screen(); if (sees(x)) { hit = true; break; } if (dies(x)) { dead = true; break; } }
         if (hit) { for (const x of next) x.p.dispose(); return done({ player: q, found: true, tried, why: `found after ${tried} plays` }); }
-        if (!dead && q.ms >= horizon) { late = true; if (q.ms > bestMs) { best.dispose(); best = q; bestMs = q.ms; } else q.dispose(); continue; }
         if (dead) { q.dispose(); continue; }
+        const key = race ? ahead(q) : [];
+        if (q.ms >= horizon) { late = true; if (better(q, key)) keepBest(q, key); q.dispose(); continue; }
         const at = place(q), k = `${at.join(',')}|${ci}`;
         if (keys.has(k)) { q.dispose(); continue; }
         keys.add(k);
-        next.push({ p: q, held: choices[ci], at, k });
+        if (race && better(q, key)) keepBest(q, key);
+        next.push({ p: q, at, k, ahead: race ? key : undefined });
       }
     }
     for (const f of front) f.p.dispose();
-    if (next.length && next[0].p.ms > bestMs) { best.dispose(); best = next[0].p.fork(); bestMs = next[0].p.ms; }
+    if (!race && next.length && next[0].p.ms > bestMs) keepBest(next[0].p, []);
     let keep = next;
     if (next.length > width) {
-      next.sort((a, b) => { for (let i = 0; i < a.at.length; i++) if (a.at[i] !== b.at[i]) return a.at[i] - b.at[i]; return a.k < b.k ? -1 : 1; });
-      const pick = new Set<number>();
-      for (let i = 0; i < width; i++) pick.add(Math.round((i * (next.length - 1)) / (width - 1)));
-      keep = next.filter((_, i) => pick.has(i));
-      next.forEach((x, i) => { if (!pick.has(i)) x.p.dispose(); });
+      // In a race the furthest on first, then (and without a race, all) spread over places in place order.
+      const chosen = new Set<Kept>(race ? [...next].sort((a, b) => before(a.ahead!, b.ahead!) || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0)).slice(0, Math.round(width * AHEAD)) : []);
+      const rest = next.filter((x) => !chosen.has(x)), room = width - chosen.size;
+      rest.sort((a, b) => { for (let i = 0; i < a.at.length; i++) if (a.at[i] !== b.at[i]) return a.at[i] - b.at[i]; return a.k < b.k ? -1 : 1; });
+      for (let i = 0; i < room; i++) chosen.add(rest[room === 1 ? 0 : Math.round((i * (rest.length - 1)) / (room - 1))]);
+      keep = [...chosen];
+      next.forEach((x) => { if (!chosen.has(x)) x.p.dispose(); });
     }
     front = keep;
     if (tried >= maxTries) break;
   }
-  const why = tried >= maxTries ? `not found in ${tried} plays (the limit)` : late ? `not found within ${s.within ?? 120000} ms` : `not found: every play tried (${tried}) showed ${s.avoid} first`;
-  return done({ player: best, found: false, tried, why: `${why}; the longest play lasted to ${Math.round(bestMs)} ms` });
+  const why = tried >= maxTries ? `not found in ${tried} plays (the limit, "tries")` : late ? `not found within ${s.within ?? 120000} ms` : `not found: every play tried (${tried}) showed ${s.avoid} first`;
+  return done({ player: best, found: false, tried, why: `${why}; ${furthest()}` });
 }
 
 export interface Shot { t: number; ms: number; tick: number; segment: number; hash: string; line: string; file?: string; page?: string; renderer?: string }
