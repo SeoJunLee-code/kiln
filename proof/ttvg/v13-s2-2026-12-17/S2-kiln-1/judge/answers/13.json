@@ -1,1 +1,1 @@
-{"v":"unsure","why":"trial s13 (Up+Right at Go toward the orange car): shot-005400 shows the cars close but shot-006100 shows no clear contact or push; I did not get a clear collision"}
+{"v": "pass", "why": "play 4 shot-009600: with Up held, the player car is held at 0 km/h side by side against the orange AI car, and the two do not overlap. Play 9 shot-007100: reversing into the AI car stops the player at 0 km/h with the cars touching but not passing through"}

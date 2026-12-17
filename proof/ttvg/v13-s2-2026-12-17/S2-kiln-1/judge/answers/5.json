@@ -1,1 +1,1 @@
-{"v":"pass","why":"trial s8: Left held 5000-5800 at rest, shot-004900 and shot-005900 show the car and view unchanged at 0 km/h; moving, Right (7500-8500) gives the rotated view in shot-008000 and Left (9000-10000) another rotated view in shot-010000, camera turning with the car"}
+{"v": "pass", "why": "play 2: Left held 1 s at rest: shot-004900 and shot-006100 show the same view (0 km/h). Moving, Left (shot-017500) swung the car and view to the left, and then Right (shot-019000) swung them to the right"}

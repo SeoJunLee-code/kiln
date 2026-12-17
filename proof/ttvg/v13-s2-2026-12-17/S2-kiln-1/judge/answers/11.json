@@ -1,1 +1,1 @@
-{"v":"pass","why":"trial s5: car reached the ramp at 6 km/h (shot-010000), shot-011000 car down in the dark gap, shot-012000 (about 1 s later) car back on the road just before the ramp at ~1 km/h (Up held), facing the ramp"}
+{"v": "pass", "why": "play 5: took the ramp at 9 km/h (shot-012600); the car dropped into the dark gap at about t=13300 (shot-014100 all dark, 0 km/h); at about t=14300 it stood at 0 km/h on the road before the ramp (shot-014600 shows the ramp ahead)"}

@@ -206,6 +206,108 @@
         },
         "errors": 0
       }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 636,
+        "usd": 0.439188,
+        "log": "/home/user/kiln/proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/build-2.jsonl",
+        "turns": 50,
+        "failures": 9,
+        "modelSeconds": 134,
+        "toolSeconds": 505,
+        "secondsBy": {
+          "kiln solve": 490,
+          "kiln run": 5,
+          "kiln apply": 5,
+          "kiln look": 2,
+          "kiln done": 1,
+          "kiln test": 1,
+          "Read": 1
+        },
+        "cut": false,
+        "priced": "result"
+      },
+      "judge": {
+        "seconds": 438,
+        "usd": 1.3273507999999998,
+        "log": "/home/user/kiln/proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "play 1 shot-000000.png: title Lap Race and Press Enter; errors and warnings: none"
+            },
+            "2": {
+              "v": "pass",
+              "why": "play 1 shots 2300/3300/4300: 3,2,1 over the 3D scene with Up held, the picture is the same each time at 0 km/h; shot-005000 shows Go and 3 km/h"
+            },
+            "3": {
+              "v": "pass",
+              "why": "play 1: the speed rose 3->7->11->12 km/h and held at 12; shot-007000 shows Lap 1/3, 2.4 s, 1st, 12 km/h with the view following the car"
+            },
+            "4": {
+              "v": "pass",
+              "why": "play 2: with keys released at 12 km/h the speed fell 8,6,3,1,0 within about 2.5 s; shot-011900 shows the car at rest"
+            },
+            "5": {
+              "v": "pass",
+              "why": "play 2: Left held at rest left the view unchanged (shot-004900 vs shot-006100); moving, Left (shot-017500) and Right (shot-019000) turned the car and the view"
+            },
+            "6": {
+              "v": "pass",
+              "why": "play 2: Down held from rest gave -4/-6 km/h, and shot-015000 shows the car backed up to the start building"
+            },
+            "7": {
+              "v": "pass",
+              "why": "play 7: a wall hit at 11 km/h dropped the speed to 4, then the car carried on along the road at 6->11 km/h; play 2 also drove on after a wall contact"
+            },
+            "8": {
+              "v": "pass",
+              "why": "play 9: 12 km/h on the road, 5-6 km/h on the rough ground (shot-014000) with Up held"
+            },
+            "9": {
+              "v": "unsure",
+              "why": "play 1 shot-009000 shows a hit cone tumbling in the air, but with no completed lap I could not check where it was a lap later"
+            },
+            "10": {
+              "v": "pass",
+              "why": "play 6 shot-016000: the car is in the air over the dark gap; shot-016300: landed on the road beyond it"
+            },
+            "11": {
+              "v": "pass",
+              "why": "play 5: slow over the ramp, the car fell into the dark gap (shot-014100), and about 1 s later it stood at 0 km/h before the ramp (shot-014600)"
+            },
+            "12": {
+              "v": "unsure",
+              "why": "the camera follows only the player; I never saw the AI car take the ramp or complete a lap"
+            },
+            "13": {
+              "v": "pass",
+              "why": "play 4 shot-009600 and play 9 shot-007100: the player car is held at 0 km/h against the AI car, and the two never overlap"
+            },
+            "14": {
+              "v": "unsure",
+              "why": "reversing was blocked by the AI car (plays 9 and 10) and the U-turn try hit a wall (play 11); I never saw the line crossed"
+            },
+            "15": {
+              "v": "unsure",
+              "why": "Lap 2/3 never reached: a 26840-play engine seek (play 3) found none and my hand-driven plans (plays 4-8) stopped after the ramp and the next corner"
+            },
+            "16": {
+              "v": "unsure",
+              "why": "I never finished a lap, so I never saw the Finished panel"
+            },
+            "17": {
+              "v": "unsure",
+              "why": "I saw only two right corners and 3-4 cones (play 1 shot-007000), not the whole loop"
+            }
+          },
+          "plays": 11
+        },
+        "errors": 0
+      }
     }
   ],
   "interventions": [],

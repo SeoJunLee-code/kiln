@@ -1,1 +1,1 @@
-{"v":"pass","why":"play r3: Up held, speed 0->10 (6000)->12 km/h at 7000 and 8000 (top speed), camera behind car following it; HUD shows Lap 1/3, running time 1.3 s.., 2nd, km/h"}
+{"v": "pass", "why": "play 1: the speed rose 3->7->11->12 km/h and held at 12; shot-007000 shows HUD Lap 1/3, 2.4 s, 1st, 12 km/h, with the view moving along with the blue car"}

@@ -148,7 +148,10 @@ entity gate6
   box 1 3 6
   tag gate
 
-expect event lap by 1500
+expect at 20 player.car.speed == 0
+expect event go by 200
+expect event lap by 1100
+expect reach player gate5 by 1000
 
 entity hud
   pin top-left 0.3 0.3

@@ -1,1 +1,1 @@
-{"end":13000,"shots":[6500,7800,10500],"events":[{"t":1000,"down":"Enter"},{"t":1100,"up":"Enter"},{"t":4800,"down":"ArrowDown"},{"t":7800,"up":"ArrowDown"},{"t":7900,"down":"ArrowUp"}]}
+{"end":20000,"shots":[6600,8100,9500,11000,14000,17000,19900],"events":[{"t":1000,"down":"Enter"},{"t":1100,"up":"Enter"},{"t":4600,"down":"ArrowUp"},{"t":5800,"down":"ArrowLeft"},{"t":8000,"up":"ArrowLeft"},{"t":11000,"up":"ArrowUp"},{"t":11000,"down":"ArrowDown"},{"t":11800,"up":"ArrowDown"},{"t":12000,"down":"ArrowUp"},{"t":12000,"down":"ArrowLeft"},{"t":14000,"up":"ArrowLeft"}]}

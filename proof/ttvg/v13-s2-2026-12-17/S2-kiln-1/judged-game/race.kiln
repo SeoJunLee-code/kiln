@@ -105,17 +105,17 @@ entity player
   box 1.2 0.6 1.2
   vel
   body step=0.3
-  car top=12 road=road low=3 back=spot dir=0
+  car top=12 turn=150 road=road low=3 back=spot dir=0
   rot 0 axis=y
   eye 0 -2.5 5
   sprite color=dodgerblue
 
 entity rival
-  pos 6.8 -0.6 35
+  pos 3.6 -0.6 38
   box 1.2 0.6 1.2
   vel
   body step=0.3
-  car top=11 road=road low=3 back=spot dir=0 player=0 path=6,12;9,6;14,6;30,6;38.5,7.5;40,12;38.5,20.5;30,22;25.5,23.5;24,28;22.5,34.5;14,36;7,34.5;6,28
+  car top=11 road=road low=3 back=spot dir=0 player=0 path=4,30;6,12;9,6;14,6;30,6;38.5,7.5;40,12;38.5,20.5;30,22;25.5,23.5;24,28;22.5,34.5;14,36;7,34.5;6,28
   rot 0 axis=y
   sprite color=orange
 
@@ -150,8 +150,8 @@ entity gate6
 
 expect at 20 player.car.speed == 0
 expect event go by 200
-expect event lap by 2500
-expect event finish by 2500
+expect event lap by 1100
+expect reach player gate5 by 1000
 
 entity hud
   pin top-left 0.3 0.3

@@ -18,67 +18,37 @@
    "key": "Enter"
   },
   {
-   "t": 4799.999999999998,
-   "e": "down",
-   "key": "ArrowUp"
-  },
-  {
-   "t": 7400.0000000000455,
-   "e": "down",
-   "key": "ArrowRight"
-  },
-  {
-   "t": 7650.00000000005,
-   "e": "up",
-   "key": "ArrowRight"
-  },
-  {
-   "t": 14899.999999999816,
-   "e": "down",
-   "key": "ArrowRight"
-  },
-  {
-   "t": 15599.99999999979,
-   "e": "up",
-   "key": "ArrowRight"
-  },
-  {
-   "t": 18499.999999999916,
-   "e": "up",
-   "key": "ArrowUp"
-  },
-  {
-   "t": 18599.999999999924,
+   "t": 4599.9999999999945,
    "e": "down",
    "key": "ArrowDown"
   },
   {
-   "t": 19599.999999999996,
-   "e": "down",
-   "key": "ArrowLeft"
-  },
-  {
-   "t": 20000.000000000025,
+   "t": 7100.00000000004,
    "e": "up",
    "key": "ArrowDown"
   },
   {
-   "t": 20000.000000000025,
-   "e": "up",
-   "key": "ArrowLeft"
-  },
-  {
-   "t": 20100.000000000033,
+   "t": 7600.000000000049,
    "e": "down",
    "key": "ArrowUp"
   },
   {
-   "t": 20100.000000000033,
+   "t": 10799.999999999965,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 11049.999999999956,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 11499.99999999994,
    "e": "down",
    "key": "ArrowRight"
   },
   {
-   "t": 20500.000000000062,
+   "t": 11649.999999999935,
    "e": "up",
    "key": "ArrowRight"
   }
@@ -92,17 +62,17 @@
   },
   {
    "scene": "race.kiln",
-   "input": "191 up down\n347 right down\n362 right up\n797 right down\n839 right up\n1013 up up\n1019 down down\n1079 left down\n1103 down up\n1103 left up\n1109 up down\n1109 right down\n1133 right up\n",
-   "ticks": 1943,
-   "hash": "169e4dd3"
+   "input": "179 down down\n329 down up\n359 up down\n551 left down\n566 left up\n593 right down\n602 right up\n",
+   "ticks": 863,
+   "hash": "803c38dd"
   }
  ],
  "end": {
-  "ms": 34000.00000000078,
-  "tick": 1943,
-  "hash": "169e4dd3",
+  "ms": 15999.999999999776,
+  "tick": 863,
+  "hash": "803c38dd",
   "texts": [
-   "Lap 1/3   29.4 s   2nd   0 km/h"
+   "Lap 1/3   11.4 s   2nd   0 km/h"
   ]
  }
 }

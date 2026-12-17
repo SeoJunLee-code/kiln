@@ -1,1 +1,1 @@
-{"v":"pass","why":"trial s5: car hit the corner wall at 12 km/h, shot-009000 shows it slowed to 4 km/h and turned to run along the wall on the track side; it then drove on to the ramp (shot-012000/014000 at 12 km/h)"}
+{"v": "pass", "why": "play 7: hitting the wall at 11-12 km/h dropped the speed to 4 (wall-coloured frames), then the car went on along the road at 6, 8, 10, 11 km/h. In play 5 shot-018500 the car stops at a wall with the road still on its side, and in play 2 it drove on after a wall contact (shot-017500 -> shot-019000)"}
