@@ -1,6 +1,6 @@
 // The gallery of games made with Kiln: one JSON file per game in gallery/entries/.
 //   node scripts/gallery.ts --check                     validate every entry in the folder
-//   node scripts/gallery.ts --pr N [--repo o/r] [--merge]   decide if a pull request may be merged by the bot
+//   node scripts/gallery.ts --pr N [--repo o/r] [--merge|--report]   decide if a pull request may be merged by the bot
 //
 // A pull request is merged by the bot only when it is nothing but entries (at most five files,
 // added, or changed by the person whose entry it already was) and every entry passes `validateEntry`.
@@ -195,7 +195,7 @@ function main(): number {
     });
     if (verdict.action !== 'eligible') {
       console.log(`${verdict.action}: ${verdict.reasons.join(' | ')}`);
-      if (!verdict.comment) return 0;
+      if (!verdict.comment || args.includes('--report')) return 0;
       stickyComment(
         repo,
         n,
@@ -212,7 +212,7 @@ function main(): number {
     }
     return 0;
   }
-  console.error('usage: node scripts/gallery.ts --check | --pr N [--repo o/r] [--merge]');
+  console.error('usage: node scripts/gallery.ts --check | --pr N [--repo o/r] [--merge|--report]');
   return 2;
 }
 

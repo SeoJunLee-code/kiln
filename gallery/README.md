@@ -19,11 +19,11 @@ Made a game with Kiln? Put it on the [progress page](https://seojunlee-code.gith
 
 3. Open a pull request with only that file. `node scripts/gallery.ts --check` runs the same check the bot runs.
 
-If the file passes, a bot merges it within a minute and the site shows it after the next daily build. Nobody has to read it, so the rules are strict:
+If the file passes, the bot marks the check green, a maintainer merges it, and the site shows it after the next daily build. The rules are strict so that check is enough:
 
 - Exactly these seven keys. Plain text only: no `<` or `>`, title up to 60 characters, description up to 200.
 - `github` must be the account that opens the pull request, and `repo` must be a repository of that account.
 - `url` must be https on `github.io`, `itch.io`, `pages.dev`, `netlify.app` or `vercel.app`.
 - At most five files in the pull request, and nothing outside `gallery/entries/`. You can change or update only your own entry.
 
-A pull request that breaks a rule is not rejected: the bot says which rule, and a maintainer reads it. To take your game down, open a pull request that deletes your file: the bot does not merge deletions, so a maintainer does it. A link that turns out to be unsafe or not yours is removed by a maintainer without notice.
+A pull request that breaks a rule is not rejected: the bot lists the broken rule in its job log, and a maintainer reads it. To take your game down, open a pull request that deletes your file: a maintainer merges it. A link that turns out to be unsafe or not yours is removed by a maintainer without notice.

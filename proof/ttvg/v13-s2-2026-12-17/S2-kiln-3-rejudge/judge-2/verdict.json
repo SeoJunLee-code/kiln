@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 (play box) shot-000000.png: title 'Lap Race' and 'Press Enter'; no errors or warnings printed"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1 (play box) shots 1500-5200: '3', '1', 'Go' drawn in the 3D scene on the blue player car; Speed 0 and both cars unmoved until Go"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 14 (play box) shot-005500.png Speed 9 just after Go with Up held; trial p7 shot-007600.png camera behind the car along the road, 'Lap 1/3', running '3.0 s', '1st', 'Speed 12' (top speed holds at 12)"
+    },
+    "4": {
+      "v": "pass",
+      "why": "trial p8: after releasing Up at speed 5 the readout fell 5,4,3,2,1,0 within about 1.3 s; shot-009000.png Speed 0"
+    },
+    "5": {
+      "v": "pass",
+      "why": "trial p8 shot-005400.png: after Left at rest the view is identical to the start; p7 shot-007600 (Right) and p12 shot-008500 (Left) show car and camera turned each way while moving"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial p4 shot-008500.png: from rest, holding Down backs the car away from the wall at Speed -6"
+    },
+    "7": {
+      "v": "pass",
+      "why": "trial p11 shot-007800.png: glancing wall hit at 12 slowed the car to 2 and rotated it away on the track side; it then drove on at 6"
+    },
+    "8": {
+      "v": "pass",
+      "why": "trial p7 shot-008600.png: on the olive rough strip with Up held, Speed 6 vs 12 on the road"
+    },
+    "9": {
+      "v": "unsure",
+      "why": "trial p12 shot-008500.png shows a cone knocked over, but no lap was completed so I could not check it a lap later"
+    },
+    "10": {
+      "v": "unsure",
+      "why": "I never found the ramp in my drives (p7, p11, p12, p16)"
+    },
+    "11": {
+      "v": "unsure",
+      "why": "I never found the ramp or gap"
+    },
+    "12": {
+      "v": "unsure",
+      "why": "trial p9: red car came round past the start by itself at about 20 s and 37 s (shot-025000, shot-042000), but I never saw it take the ramp"
+    },
+    "13": {
+      "v": "pass",
+      "why": "trial p9 shot-025000/042000: red car pressed against the blue car without overlap; by shot-110000 the idle blue car had been pushed forward"
+    },
+    "14": {
+      "v": "unsure",
+      "why": "I could not find the line, and no lap ever counted"
+    },
+    "15": {
+      "v": "unsure",
+      "why": "no play reached Lap 2/3, by hand or in three seek searches (p5, p10, p15); I did not make ten person-style tries"
+    },
+    "16": {
+      "v": "unsure",
+      "why": "I never completed a lap, so never saw a Finished panel"
+    },
+    "17": {
+      "v": "unsure",
+      "why": "I saw a right corner and a left turn and about five cones at the start, but never a full lap to count them all"
+    }
+  },
+  "plays": 16
+}

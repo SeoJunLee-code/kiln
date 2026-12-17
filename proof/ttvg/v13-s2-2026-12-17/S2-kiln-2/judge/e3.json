@@ -1,0 +1,7 @@
+{"end": 18000, "shots": [4900, 5600, 6900, 9500, 12500, 13300, 14000, 14700], "every": 250,
+ "events": [{"t": 1000, "press": "Enter", "ms": 100},
+ {"t": 5000, "down": "ArrowLeft"}, {"t": 5600, "up": "ArrowLeft"},
+ {"t": 5700, "down": "ArrowDown"}, {"t": 6900, "up": "ArrowDown"},
+ {"t": 7400, "down": "ArrowUp"}, {"t": 9500, "up": "ArrowUp"},
+ {"t": 12000, "down": "ArrowUp"}, {"t": 12800, "down": "ArrowRight"}, {"t": 13300, "up": "ArrowRight"},
+ {"t": 13500, "down": "ArrowLeft"}, {"t": 14000, "up": "ArrowLeft"}, {"t": 14700, "up": "ArrowUp"}]}

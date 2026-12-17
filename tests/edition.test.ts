@@ -10,11 +10,14 @@ import { vramOf } from '../src/vram.ts';
 import { parseScene, schemaText } from '../src/scene.ts';
 
 const root = (p: string): string => new URL(`../${p}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
-const editionOf = (text: string): string => lowest(needs(parseScene(text)));
+const editionOf = (text: string): string => lowest(needs(parseScene(text), text));
 const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
+/** What check calls a `rot` or `quat` on a box met turned (src/edition.ts). */
+const MET = (c: string): string => `'${c}' on a box met turned (solid, a trigger, its target, round or poly: part turnbox, ~19 KB over the Lite 3D budget)`;
 
 // The edition of every example, written down so that a change in where the line falls is a
-// change someone made on purpose. Standard here is exactly: Rapier, glTF, or turning in 3D.
+// change someone made on purpose. Standard here is: Rapier, glTF, the WebGPU renderer's passes, or a box turned in 3D
+// that something meets turned (2026-12-17: turned for show is Lite).
 const STANDARD = ['avenue3d', 'boulders3d', 'crane3d', 'depot3d', 'diamond3d', 'fence3d', 'gallery3d', 'glow3d', 'lamps3d', 'lanterns3d', 'mill3d', 'nook3d', 'orchard3d', 'orrery3d', 'quarry3d', 'reach3d', 'rig3d', 'roll3d', 'tumble3d'];
 
 test('edition: each example needs the edition written here', async () => {
@@ -31,8 +34,10 @@ test('edition: what makes a scene Standard, and what does not', () => {
   assert.equal(editionOf(BOX), 'lite');
   assert.equal(editionOf(`${BOX}  rot 30 spin=90\n`), 'lite', 'turning in 2D is Lite');
   assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  sprite mesh=gem.obj\n`), 'lite', '3D with an OBJ mesh is Lite');
-  assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  rot 30\n`), 'standard', 'turning in 3D is Standard');
-  assert.equal(editionOf(`${BOX}  quat 0 0 0 1\n`), 'standard');
+  assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  rot 30\n`), 'lite', 'turning in 3D for show is Lite (part turned)');
+  assert.equal(editionOf(`${BOX}  quat 0 0 0 1\n`), 'lite');
+  assert.equal(editionOf(`${BOX}  eye 0 -8 9\n  rot 30\n  solid\n`), 'standard', 'a turned box met turned in 3D is Standard (part turnbox)');
+  assert.equal(editionOf(`${BOX}  quat 0 0 0 1\n  trigger b hit\n`), 'standard');
   assert.equal(editionOf(`${BOX}  sprite mesh=crate.glb\n`), 'standard');
   assert.equal(editionOf(`${BOX}  sprite mesh=totem.GLTF\n`), 'standard');
   assert.equal(editionOf(`world physics=rapier\n${BOX}`), 'standard');
@@ -53,22 +58,22 @@ test('edition: check says why, with the line of each kind of use', async () => {
 });
 
 test('edition: the axes are separate, so a game can be Lite in drawing and Standard in physics', () => {
-  const list = needs(parseScene(`${BOX}  rigid\n  rot 30\n`));
+  const list = needs(parseScene(`${BOX}  rigid\n  rot 30\n`), `${BOX}  rigid\n  rot 30\n`);
   assert.deepEqual(axes(list), { drawing: 'lite', physics: 'standard', world: 'lite', network: 'lite' });
   assert.deepEqual(why(list), [`physics standard: 'rigid' (line 4)`]);
-  assert.deepEqual(axes(needs(parseScene(`${BOX}  quat 0 0 0 1\n`))), { drawing: 'standard', physics: 'lite', world: 'lite', network: 'lite' });
+  assert.deepEqual(axes(needs(parseScene(`${BOX}  quat 0 0 0 1\n  solid\n`), `${BOX}  quat 0 0 0 1\n  solid\n`)), { drawing: 'standard', physics: 'lite', world: 'lite', network: 'lite' });
   assert.deepEqual(axes([]), { drawing: 'lite', physics: 'lite', world: 'lite', network: 'lite' });
 });
 
 test('edition: a use above the ceiling is an error with its line; at or under it, nothing changes', async () => {
-  const scene = `${BOX}  quat 0 0 0 1\nentity b\n  pos 3 0\n  box 1 1\n  quat 0 0 0 1\n  sprite mesh=crate.glb\nexpect at 1 a.pos.x == 0\n`;
+  const scene = `${BOX}  quat 0 0 0 1\n  solid\nentity b\n  pos 3 0\n  box 1 1\n  quat 0 0 0 1\n  sprite mesh=crate.glb\nexpect at 1 a.pos.x == 0\n`;
   const lite = await command('check', { scene, edition: 'lite' });
   assert.equal(lite.code, 2);
+  // a's quat is met turned (solid); b's is for show, so only its mesh is above Lite.
   assert.deepEqual(lite.text.trimEnd().split('\n'), [
-    `E K140 scene:4 'quat' needs drawing standard; the ceiling is lite`,
-    `E K140 scene:8 'quat' needs drawing standard; the ceiling is lite`,
-    `E K140 scene:9 a glTF mesh needs drawing standard; the ceiling is lite`,
-    'fail errors=3',
+    `E K140 scene:4 ${MET('quat')} needs drawing standard; the ceiling is lite`,
+    `E K140 scene:10 a glTF mesh needs drawing standard; the ceiling is lite`,
+    'fail errors=2',
   ]);
   const open = await command('check', { scene });
   assert.equal((await command('check', { scene, edition: 'standard' })).text, open.text);
@@ -79,27 +84,27 @@ test('edition: a use above the ceiling is an error with its line; at or under it
 });
 
 test('edition: an entity spawned from a prefab points at the prefab line', async () => {
-  const scene = 'prefab ball\n  box 1 1\n  quat 0 0 0 1\nentity map\n  pos 0 0\n  tiles spawn=o:ball\n    o.o\n';
+  const scene = 'prefab ball\n  box 1 1\n  quat 0 0 0 1\n  solid\nentity map\n  pos 0 0\n  tiles spawn=o:ball\n    o.o\n';
   const r = await command('check', { scene, edition: 'lite' });
-  assert.match(r.text, /^E K140 scene:3 'quat' needs drawing standard/m);
+  assert.match(r.text, /^E K140 scene:3 'quat' on a box met turned .* needs drawing standard/m);
   assert.match(r.text, /^fail errors=2$/m);
 });
 
 test('edition: a folder is a game, and needs the largest edition of its scenes', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-edition-'));
   writeFileSync(join(dir, 'one.kiln'), `${BOX}expect at 1 a.pos.x == 0\n`);
-  writeFileSync(join(dir, 'two.kiln'), `${BOX}  quat 0 0 0 1\nexpect at 1 a.pos.x == 0\n`);
+  writeFileSync(join(dir, 'two.kiln'), `${BOX}  quat 0 0 0 1\n  solid\nexpect at 1 a.pos.x == 0\n`);
   const r = await command('check', { file: dir });
   assert.equal(r.code, 0, r.text);
   assert.deepEqual(r.text.trimEnd().split('\n'), [
     'one.kiln ok entities=1 expects=1 scripts=0 edition=lite warnings=0',
-    `two.kiln drawing standard: 'quat' (line 4)`,
+    `two.kiln drawing standard: ${MET('quat')} (line 4)`,
     'two.kiln ok entities=1 expects=1 scripts=0 edition=standard warnings=0',
     'ok scenes=2 passed=2 failed=0 edition=standard',
   ]);
   const capped = await command('check', { file: dir, edition: 'lite' });
   assert.equal(capped.code, 2);
-  assert.match(capped.text, /^two\.kiln E K140 .*two\.kiln:4 'quat' needs drawing standard; the ceiling is lite$/m);
+  assert.match(capped.text, /^two\.kiln E K140 .*two\.kiln:4 'quat' on a box met turned .* needs drawing standard; the ceiling is lite$/m);
   assert.match(capped.text, /^fail scenes=2 passed=1 failed=1$/m);
 });
 
@@ -694,4 +699,69 @@ test('build: a part named only in a script comment is not shipped; one named in 
   assert.deepEqual(usedParts('shade.ts', `export default (k) => k.system('post', (w) => w.set(0, 'sky', 'ao', 1));\n`), ['post']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  sky env=studio.env.png\n`), ['env']);
   assert.deepEqual(usedParts('glow.ts', `export default (k) => k.system('post', (w) => w.set(0, 'sky', 'bloom', 1));\n`), ['post']);
+});
+
+// 2026-12-17: turning in 3D (`quat`, and `rot` in a scene with an eye) is Lite where it needs only the part `turned`: a box
+// turned for show (arena3d with a spinner: 132,935 bytes against 132,363 without, budget 137,200). A turned box that
+// something meets turned (solid, a trigger or what one looks for) needs the part `turnbox` as well (156,305 on arena3d,
+// 19,105 over the budget), so it stays Standard, and `check --edition lite` says why. Edition and build read the game
+// the same way (build.ts `turnedRead`).
+test('edition: turning in 3D for show is Lite and fits the Lite 3D budget; a turned box met turned is Standard', async () => {
+  const { build, turnedMet } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { copyFileSync } = await import('node:fs');
+  const arena = readFileSync(root('examples/arena3d.kiln'), 'utf8');
+  const make = (scene: string): { dir: string; b: { parts: string[]; engineBytes: number; engineGzip: number } } => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-rot3d-'));
+    for (const f of ['gem.obj', 'spire.obj']) copyFileSync(root(`examples/${f}`), join(dir, f));
+    writeFileSync(join(dir, 'arena3d.kiln'), scene);
+    return { dir, b: build(join(dir, 'arena3d.kiln'), mkdtempSync(join(tmpdir(), 'kiln-out-'))) };
+  };
+  const entity = (lines: string): string => `entity spinner\n  pos 2 -3 2\n  box 1 1 1\n  ${lines.split('\n').join('\n  ')}\n  sprite color=orchid\n`;
+  const base = make(arena).b;
+  for (const turn of ['quat sx=40 sy=70 sz=15', 'quat 0.25882 0 0 0.96593', 'rot spin=120 axis=y']) {
+    const scene = arena + entity(turn), { dir, b } = make(scene);
+    const r = await command('check', { file: join(dir, 'arena3d.kiln'), edition: 'lite' });
+    assert.equal(r.code, 0, `${turn}:\n${r.text}`);
+    assert.match(r.text, / edition=lite /);
+    assert.deepEqual([base.parts, b.parts], [['3d'], ['3d', 'turned']], turn);
+    assert.ok(b.engineBytes <= BUDGET.lite3d && b.engineGzip <= GZIP.lite3d, `${turn}: ${b.engineBytes} bytes (gzip ${b.engineGzip}), budget ${BUDGET.lite3d} (${GZIP.lite3d})`);
+    assert.ok(b.engineBytes - base.engineBytes < 1_000, `${turn}: the part turned is ${b.engineBytes - base.engineBytes} bytes`);
+  }
+  // Met turned: Standard, with why, and the build carries turnbox (over the Lite 3D budget).
+  for (const [turn, line] of [['quat 0.25882 0 0 0.96593\nsolid', 'quat'], ['quat sy=90\ntrigger hero hit', 'quat'], ['rot 25 axis=y\nsolid', 'rot']]) {
+    const scene = arena + entity(turn), { dir, b } = make(scene);
+    const r = await command('check', { file: join(dir, 'arena3d.kiln'), edition: 'lite' });
+    assert.equal(r.code, 2, `${turn}:\n${r.text}`);
+    assert.deepEqual(r.text.trimEnd().split('\n'), [`E K140 ${join(dir, 'arena3d.kiln')}:${arena.split('\n').length + 3} ${MET(line)} needs drawing standard; the ceiling is lite`, 'fail errors=1'], turn);
+    assert.deepEqual(b.parts, ['3d', 'turnbox', 'turned'], turn);
+    assert.ok(b.engineBytes > BUDGET.lite3d, `${turn}: ${b.engineBytes} bytes`);
+  }
+  // What a trigger looks for, by name: the spinner is met turned though it is neither solid nor a trigger.
+  const target = arena + entity('rot spin=120 axis=y') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger spinner hit\n';
+  assert.equal(editionOf(target), 'standard');
+  assert.equal(turnedMet([['a.kiln', target]]), true);
+
+  // The same line as the build on the table of build.ts's cases: drawing is Lite exactly where turnbox does not come (a rigid
+  // body is Standard in physics all the same).
+  const head = 'world hz=60 gravity=0,30\nentity pilot\n  pos 0 -2 0\n  box 1 2 1\n  vel\n  body\n  ctrl 5 0 xz\n  eye 0 -7 9\nentity floor\n  pos -5 0 -5\n  box 20 1 20\n  solid\n';
+  const slab = (lines: string, name = 'slab'): string => `entity ${name}\n  pos 4 -1 1\n  box 2 0.4 1.6\n  ${lines.split('\n').join('\n  ')}\n`;
+  for (const s of [slab('rot 25 axis=y') + slab('quat sx=40 sy=70', 'tumbler'), slab('rot 25 axis=y\nsolid'), slab('quat sy=180\ntrigger pilot got'),
+    slab('rot 25 axis=y\ntag plank') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger #plank hit\n', slab('rot 25 axis=y\nsolid\nvel'), slab('quat 0.2 0.1 0 0.97\nsolid\nrigid')]) {
+    assert.equal(axes(needs(parseScene(head + s), head + s)).drawing, turnedMet([['a.kiln', head + s]]) ? 'standard' : 'lite', s);
+  }
+  // A script that names the turned box's way to be met is read too: check reads the scene's scripts as build reads the folder.
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-rot3d-'));
+  writeFileSync(join(dir, 'a.kiln'), `use ./a.ts\n${head}${slab('rot 25 axis=y\nsolid\nvel')}`);
+  writeFileSync(join(dir, 'a.ts'), "export default (k) => k.system((w) => w.remove(2, 'vel'));\n");
+  assert.match((await command('check', { file: join(dir, 'a.kiln'), edition: 'lite' })).text, /^E K140 .*'rot' on a box met turned/m);
+
+  // Deterministic: the spinner turns, and the same run gives the same state hash (written down, so the three systems agree).
+  const spin = arena + entity('quat sx=40 sy=70 sz=15');
+  const one = run(spin, { ticks: 240 }), two = run(spin, { ticks: 240 });
+  const id = one.world.ids.get('spinner')!;
+  assert.notEqual(one.world.get(id, 'quat')!.w, 65536, 'the spinner turned');
+  assert.equal(one.hash, two.hash);
+  // Written down on Linux (2026-12-17); CI runs this on the three systems. A change to arena3d changes these on purpose.
+  assert.deepEqual([one.hash, ['x', 'y', 'z', 'w'].map((k) => one.world.get(id, 'quat')![k])], ['ebb0c58a', [8806, 15409, 3300, -63001]]);
 });
