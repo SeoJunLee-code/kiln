@@ -141,7 +141,19 @@ test('gltf: strides, index widths, normalized integers, strips and fans', () => 
   }
   const strip = build(5, null), fan = build(6, [0, 1, 3, 2]);
   assert.deepEqual([strip.triangles, fan.triangles, insideOut(strip), insideOut(fan)], [2, 2, 0, 0]);
-  assert.deepEqual(build(1, null).warnings, ['points and lines are not drawn', 'has no triangles to draw']);
+  // Points and lines are small solids: a point an octahedron (8 triangles), a segment a three-sided
+  // tube (6). LINES pairs the four corners, LINE_LOOP closes them, LINE_STRIP does not. Every face looks
+  // away from the point or segment it is made round.
+  const [points, lines, loop, run] = [0, 1, 2, 3].map((mode) => build(mode, null));
+  assert.deepEqual([points, lines, loop, run].map((m) => [m.triangles, m.warnings]), [[32, []], [12, []], [24, []], [18, []]]);
+  for (const m of [points, lines, loop, run]) {
+    const d = m.parts[0].data, ends = [0, 1, 2, 3].map((k) => [k & 1, 1 - (k >> 1), 0.5]);
+    for (let t = 0; t < d.length; t += 24) {
+      const mid = [0, 1, 2].map((a) => (d[t + a] + d[t + 8 + a] + d[t + 16 + a]) / 3);
+      const near = ends.reduce((x, y) => (Math.hypot(...y.map((v, a) => v - mid[a])) < Math.hypot(...x.map((v, a) => v - mid[a])) ? y : x));
+      assert.ok([0, 1, 2].reduce((s, a) => s + (mid[a] - near[a]) * d[t + 3 + a], 0) > 0, `mode of ${m.triangles} triangles: face ${t / 24} looks inward`);
+    }
+  }
 });
 
 test('gltf: materials keep their factors and textures, and what is left out is said', () => {
