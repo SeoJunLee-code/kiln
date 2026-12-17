@@ -9,7 +9,7 @@ import type { Kind } from '../bench/crowd.ts';
 import { MAKE } from '../bench/workloads.ts';
 import { command } from '../src/commands.ts';
 import { lanes } from '../src/kernel.ts';
-import { stopThreads, useThreads } from '../src/lanes.ts';
+import { stopThreads, tally, useThreads } from '../src/lanes.ts';
 import { hash, step } from '../src/sim.ts';
 import { mem } from '../src/store.ts';
 import type { World } from '../src/world.ts';
@@ -21,10 +21,11 @@ function play(make: () => World, ticks: number, every = 30): { hashes: string[];
   const w = make(), hashes: string[] = [];
   let split = 0;
   const run = lanes.run;
-  if (run) lanes.run = (job, n0, ...rest) => { const m = run(job, n0, ...rest); if (m > n0) split += m - n0; return m; };
+  const count: typeof run = run && ((job, n0, ...rest) => { const m = run(job, n0, ...rest); if (m > n0) split += m - n0; return m; });
+  lanes.run = count;
   try {
     for (let t = 1; t <= ticks; t++) { step(w); if (t % every === 0) hashes.push(hash(w)); }
-  } finally { lanes.run = run; }
+  } finally { if (lanes.run === count) lanes.run = run; } // a thread that failed has taken the hook off
   return { hashes, split };
 }
 
@@ -59,7 +60,12 @@ test('lanes: two worlds stepped in turn (columns posted again each time) and the
   const one = make(), seen: string[] = [];
   for (let t = 1; t <= 120; t++) { for (const w of one) step(w); if (t % 20 === 0) seen.push(...one.map(hash)); }
   await useThreads(3, 1);
-  scenes.forEach((s, i) => assert.deepEqual(play(() => MAKE[s](3001), 120).hashes, serial[i], s));
+  for (const [i, s] of scenes.entries()) {
+    const r = play(() => MAKE[s](3001), 120);
+    assert.deepEqual(r.hashes, serial[i], s);
+    // The scenes with runs of plain movers did go over the threads (agents and sparse have none of 2,048 here).
+    if (s !== 'agents' && s !== 'sparse') assert.ok(r.split > 0, `${s}: ${r.split} places split`);
+  }
   const two = make(), got: string[] = [];
   let split = 0;
   const run = lanes.run!;
@@ -83,12 +89,52 @@ test('lanes: run --threads K prints the hash of one thread, and leaves one threa
   for (let i = 0; i < 2301; i++) lines.push(`entity m${i}\n  pos ${rnd(299)}.${rnd(9)} ${rnd(55)}\n  box 0.8 0.8\n  vel ${rnd(9) - 4} 0\n  body`);
   const file = join(mkdtempSync(join(tmpdir(), 'kiln-lanes-')), 'fall.kiln');
   writeFileSync(file, lines.join('\n') + '\n');
-  const one = await command('run', { file, ticks: 150 });
-  for (const threads of [1, 2, 4]) {
-    const r = await command('run', { file, ticks: 150, threads });
-    assert.equal(r.text, one.text, `--threads ${threads}`);
-    assert.equal(lanes.run, undefined);
-    assert.equal(mem.shared, false);
+  writeFileSync(file.replace(/kiln$/, 'input'), '');
+  for (const cmd of ['run', 'test']) {
+    const one = await command(cmd, { file, ticks: 150 });
+    for (const threads of [1, 2, 4]) {
+      const before = tally.places;
+      const r = await command(cmd, { file, ticks: 150, threads });
+      assert.equal(r.text, one.text, `${cmd} --threads ${threads}`);
+      assert.equal(r.code, one.code);
+      // The threads did move them (runs of falling and sliding bodies from 2,048 on).
+      if (threads > 1) assert.ok(tally.places - before > 0, `${cmd} --threads ${threads}: ${tally.places - before} places split`);
+      assert.equal(lanes.run, undefined);
+      assert.equal(mem.shared, false);
+    }
+    if (cmd === 'run') assert.match(one.text, /hash=/);
   }
-  assert.match(one.text, /hash=/);
+  // Not a number of threads: an error, and nothing run (2^32 - 1 was cut to -1 by |0 and gave another hash).
+  for (const threads of [4294967295, 0, -2, 2.5, NaN, 257, 1e10]) {
+    const r = await command('run', { file, ticks: 150, threads });
+    assert.equal(r.code, 2, `--threads ${threads}`);
+    assert.match(r.text, /^E K002 threads must be a whole number from 1 to 256/, `--threads ${threads}`);
+    assert.equal(lanes.run, undefined);
+  }
+  await assert.rejects(useThreads(4294967295), RangeError);
+});
+
+test('lanes: a thread that fails ends the tick with an error, not a wait for ever, and leaves one thread', async () => {
+  await stopThreads();
+  const serial = play(() => crowd(3001, 'drift'), 60).hashes;
+  // A share that throws (FAIL), a thread that ends without a word (the wait gives up), one that fails at start.
+  for (const fault of [{ how: 'throw', job: 5 }, { how: 'exit', job: 5 }, { how: 'start' }] as const) {
+    const t0 = Date.now();
+    const started = useThreads(3, 1, { patience: 300, fault });
+    if (fault.how === 'start') await assert.rejects(started, /at start/);
+    else {
+      await started;
+      assert.ok(lanes.run);
+      assert.throws(() => play(() => crowd(3001, 'drift'), 60), fault.how === 'throw' ? /thread 1 failed/ : /no thread finished its share in 300 ms/);
+    }
+    assert.ok(Date.now() - t0 < 10000, `${fault.how}: ${Date.now() - t0} ms`);
+    assert.equal(lanes.run, undefined, fault.how);
+    assert.equal(mem.shared, false, fault.how);
+    await stopThreads();
+    // One thread after it, and threads again after that.
+    assert.deepEqual(play(() => crowd(3001, 'drift'), 60).hashes, serial, fault.how);
+    await useThreads(2, 1);
+    assert.deepEqual(play(() => crowd(3001, 'drift'), 60).hashes, serial, `${fault.how}: threads again`);
+    await stopThreads();
+  }
 });

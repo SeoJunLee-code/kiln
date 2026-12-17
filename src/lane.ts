@@ -9,7 +9,7 @@ import { isMainThread, parentPort, receiveMessageOnPort, workerData } from 'node
 import type { MessagePort } from 'node:worker_threads';
 
 /** The control block's places (an Int32Array over a SharedArrayBuffer). */
-export const GEN = 0, DONE = 1, JOB = 2, N0 = 3, END = 4, HZ = 5, TICK = 6, FLAGS = 7, OP = 8, OV = 9, EPOCH = 10, BIND = 11, MISS = 12, LANES = 13, STOP = 14;
+export const GEN = 0, DONE = 1, JOB = 2, N0 = 3, END = 4, HZ = 5, TICK = 6, FLAGS = 7, OP = 8, OV = 9, EPOCH = 10, BIND = 11, MISS = 12, LANES = 13, STOP = 14, FAIL = 15;
 /** FLAGS: the memo is on; (coast) a body takes gravity here; all stand still along z; rows of pos, vel in step. */
 export const MO = 1, LATE = 8, FLATZ = 16, INP = 32, INV = 64;
 
@@ -117,13 +117,17 @@ export function coastRange(a: number, b: number, tick: number, flags: number, gy
 /** Share j of K of the places [n0, end): its first place. */
 export const cut = (n0: number, end: number, j: number, k: number): number => n0 + Math.floor(((end - n0) * j) / k);
 
+/** For tests only (tests/lanes.test.ts): lane 1 fails at start, or at its job `job` by throwing or by ending at once. */
+export type Fault = { how: 'start' | 'throw' | 'exit'; job?: number };
+
 // How many times a thread looks for the next job before it sleeps until woken (a tick can ask more than once).
 const SPIN = 20000;
 
 if (!isMainThread && workerData?.lane) {
-  const { ct, f, ss, port, lane } = workerData as { ct: SharedArrayBuffer; f: SharedArrayBuffer; ss: SharedArrayBuffer; port: MessagePort; lane: number };
+  const { ct, f, ss, port, lane, fault } = workerData as { ct: SharedArrayBuffer; f: SharedArrayBuffer; ss: SharedArrayBuffer; port: MessagePort; lane: number; fault?: Fault };
   const CT = new Int32Array(ct), F = new Float64Array(f), SS = new Int8Array(ss);
-  let gen = Atomics.load(CT, GEN), bound = -1, cols: Int32Array[] = [];
+  let gen = Atomics.load(CT, GEN), bound = -1, cols: Int32Array[] = [], jobs = 0;
+  if (fault?.how === 'start') throw new Error(`lane ${lane}: a fault asked for by a test, at start`);
   parentPort!.postMessage('ready');
   for (;;) {
     let g = Atomics.load(CT, GEN);
@@ -131,16 +135,28 @@ if (!isMainThread && workerData?.lane) {
     while (g === gen) { Atomics.wait(CT, GEN, gen); g = Atomics.load(CT, GEN); }
     gen = g;
     if (CT[STOP]) break;
-    // The columns grew, or are other columns: the main thread posted them before it asked (receiveMessageOnPort).
-    while (bound !== CT[BIND]) {
-      const m = receiveMessageOnPort(port);
-      if (m) { bound = m.message.gen; cols = m.message.cols; }
+    // A test's fault: ending at once says nothing (as running out of memory would); throwing is caught below.
+    const faulty = fault !== undefined && ++jobs === fault.job;
+    if (faulty && fault.how === 'exit') process.exit(3);
+    // A share that throws ends this thread, but first says so in FAIL: the main thread is blocked in its wait for
+    // DONE and sees no event until it returns, so it looks at FAIL there and stops waiting (src/lanes.ts).
+    try {
+      if (faulty) throw new Error(`lane ${lane}: a fault asked for by a test, at job ${jobs}`);
+      // The columns grew, or are other columns: the main thread posted them before it asked (receiveMessageOnPort).
+      while (bound !== CT[BIND]) {
+        const m = receiveMessageOnPort(port);
+        if (m) { bound = m.message.gen; cols = m.message.cols; }
+      }
+      const job = CT[JOB], n0 = CT[N0], end = CT[END], k = CT[LANES], rate = CT[HZ];
+      bind(cols, SS, rate);
+      const a = cut(n0, end, lane, k), b = cut(n0, end, lane + 1, k), flags = CT[FLAGS];
+      const misses = job === 0 ? free(a, b, CT[OP], CT[OV], (flags & MO) !== 0, CT[EPOCH]) : coastRange(a, b, CT[TICK], flags, F[0], CT[OP], CT[OV], CT[EPOCH]);
+      if (misses) Atomics.add(CT, MISS, misses);
+    } catch (e) {
+      Atomics.store(CT, FAIL, lane);
+      Atomics.notify(CT, DONE);
+      throw e;
     }
-    const job = CT[JOB], n0 = CT[N0], end = CT[END], k = CT[LANES], rate = CT[HZ];
-    bind(cols, SS, rate);
-    const a = cut(n0, end, lane, k), b = cut(n0, end, lane + 1, k), flags = CT[FLAGS];
-    const misses = job === 0 ? free(a, b, CT[OP], CT[OV], (flags & MO) !== 0, CT[EPOCH]) : coastRange(a, b, CT[TICK], flags, F[0], CT[OP], CT[OV], CT[EPOCH]);
-    if (misses) Atomics.add(CT, MISS, misses);
     Atomics.add(CT, DONE, 1);
     Atomics.notify(CT, DONE);
   }
