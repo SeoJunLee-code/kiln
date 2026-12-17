@@ -122,6 +122,20 @@ test('standard agent run 1, judged by the spec: B and the level 3 pit fail, C, D
 test('standard agent judge: what run 1 lacks, put in a copy, passes', () => {
   const dir = copy(RUN1);
   edit(dir, 'win.kiln', 'tally gem n=12', 'tally gem');
+  // Carried now, but still played with one input per scene: not one recording.
+  assert.deepEqual(verdicts(dir, 'B'), { B: false });
+  assert.match(judge(dir, NAMES, 'B')[0].note, /not one recording: game\.input, then level1\.input, level2\.input, level3\.input, win\.input by --follow/);
+  // The same inputs joined into one, as the player's copy gives it: `scene NAME` before each scene's part.
+  const scenes = [NAMES.title, ...NAMES.levels, NAMES.end], inputs = (f: string): string => readFileSync(join(dir, f.replace(/\.kiln$/, '.input')), 'utf8');
+  writeFileSync(join(dir, NAMES.inputs.B), scenes.map((f, i) => `${i ? `scene ${f}\n` : ''}${inputs(f)}`).join(''));
+  assert.match(judge(dir, NAMES, 'B')[0].note, /one recorded input, 5 part\(s\)/);
+  // A part left over, or one for a scene the game does not load there, is no way to the end.
+  const good = readFileSync(join(dir, NAMES.inputs.B), 'utf8');
+  writeFileSync(join(dir, NAMES.inputs.B), `${good}scene ${NAMES.end}\n`);
+  assert.deepEqual(verdicts(dir, 'B'), { B: false });
+  writeFileSync(join(dir, NAMES.inputs.B), good.replace(`scene ${NAMES.levels[1]}`, `scene ${NAMES.levels[2]}`));
+  assert.match(judge(dir, NAMES, 'B')[0].note, /E K137 /);
+  writeFileSync(join(dir, NAMES.inputs.B), good);
   // A one-cell hole in level 3's floor at x 3, z 7, away from the winning path, over a fall.
   edit(dir, 'level3.kiln', 'entity floor\n  pos 0 0 0\n  box 15 1 9\n', 'entity floor\n  pos 0 0 0\n  box 15 1 7\n');
   writeFileSync(join(dir, 'level3.kiln'), readFileSync(join(dir, 'level3.kiln'), 'utf8') + '\n' +

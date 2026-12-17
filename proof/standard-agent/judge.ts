@@ -1,7 +1,8 @@
 // Spec-side checks of a kept Standard proof run (proof/standard-agent/runN), measured from the
 // game's scenes and runs, not from its own expects. They hold what JUDGE.md (run 1) found thin:
-//   B  title to end in one command, no life lost, 12 gems shown, and the 12 carried, not written
-//      into the end screen; whether it is one recording or one input per scene is reported;
+//   B  title to end in one command from one recorded input (its `scene NAME.kiln` lines split it
+//      per scene; not one NAME.input per scene), no life lost, 12 gems shown, and the 12 carried,
+//      not written into the end screen;
 //   C  with 3 gems of 4 the hero touches the exit or what shuts it, and nothing loads;
 //   D  after a fall: one life less, the hero at the start, every gem of the level back, after at
 //      least one gem was taken;
@@ -17,6 +18,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync, cpSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { segments } from '../../src/commands.ts';
 
 const CLI = fileURLToPath(new URL('../../src/cli.ts', import.meta.url));
 
@@ -81,9 +83,13 @@ export function judge(game: string, n: Names, only = 'BCDGP'): Verdict[] {
     const lost = s.some((x) => +x.v[n.lives] < 3);
     const alone = samples(kiln(game, ['run', n.end, '--ticks', '30', '--watch', watch]));
     const carried = alone.at(-1)?.v[n.gems] !== '12';
-    const inputs = [n.title, ...n.levels, n.end].filter((f) => existsSync(join(game, f.replace(/\.kiln$/, '.input'))));
-    const ok = path === want && /^ok /m.test(r) && end?.v[n.gems] === '12' && !lost && carried;
-    out.push({ check: 'B', ok, note: `path ${path || 'none'}; end gems ${end?.v[n.gems]} lives ${end?.v[n.lives]}; a life lost: ${lost}; the end screen alone shows ${alone.at(-1)?.v[n.gems]} gems (${carried ? 'carried' : 'written into it, not carried'}); played with ${inputs.length} input file(s)` });
+    // One recording: the B input holds every scene's part (test --follow then reads no NAME.input),
+    // or no scene after the first has a NAME.input of its own that --follow would take.
+    const parts = segments(readFileSync(join(game, n.inputs.B), 'utf8'));
+    const own = [...n.levels, n.end].map((f) => f.replace(/\.kiln$/, '.input')).filter((f) => existsSync(join(game, f)));
+    const one = Array.isArray(parts) || !own.length;
+    const ok = path === want && /^ok /m.test(r) && end?.v[n.gems] === '12' && !lost && carried && one;
+    out.push({ check: 'B', ok, note: `path ${path || 'none'}; end gems ${end?.v[n.gems]} lives ${end?.v[n.lives]}; a life lost: ${lost}; the end screen alone shows ${alone.at(-1)?.v[n.gems]} gems (${carried ? 'carried' : 'written into it, not carried'}); ${Array.isArray(parts) ? `one recorded input, ${parts.length} part(s)` : one ? 'one input, the later scenes with none' : `not one recording: ${n.inputs.B}, then ${own.join(', ')} by --follow`}${/^E /m.test(r) ? `; ${r.split('\n').find((l) => l.startsWith('E '))}` : ''}` });
   }
 
   const [l1] = n.levels, scene1 = boxes(text(l1));
