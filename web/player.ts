@@ -174,6 +174,7 @@ try {
   });
   /*/pad*/
 
+  /*arm*/let aimed = '';/*/arm*/
   const reset = (): void => {
     if (world) freeLink(world);
     const s = parseScene(/*stay*/stay.back(/*/stay*/sceneText/*stay*/, cfg.scene, handed ?? '')/*/stay*/, cfg.scene);
@@ -188,6 +189,7 @@ try {
     log = [];
     ahead = 0;
     held.clear();
+    /*arm*/aimed = 'walk 0 0';/*/arm*/
     tuned = world.query('sound').length > 0;
     padWas = {};
     /*pad*/gp.clear();/*/pad*/
@@ -281,7 +283,22 @@ try {
     }
     if (!script.has(at)) script.set(at, []);
     script.get(at)!.push([action, down]);
+    /*arm*/aim();/*/arm*/
   };
+  /*arm*/
+  // Over a 3D view turned off a quarter the arrow keys held walk by it (web/view3.ts `walk`, the part `arm`):
+  // the way is recorded as `TICK walk X Z` when it changes, by a key or by the view swinging, and replays as played.
+  const aim = (): void => {
+    const line = replay === null && !canvas3.hidden ? view3?.walk?.((k) => turned.has(k)) : undefined;
+    if (!line || line === aimed) return;
+    aimed = line;
+    cut();
+    // A second way in the same tick comes after the first, here and in a replay: the last one walks.
+    const t = world.tick;
+    log.push(`${t} ${line}`);
+    script.set(t, [...(script.get(t) ?? []), ...parseInput(`${t} ${line}`).get(t)!]);
+  };
+  /*/arm*/
 
   // The 2D view as last drawn: its size, the pixels of one unit, and where the world's origin is.
   let cw = 1, ch = 1, scale = 1, ox = 0, oy = 0;
@@ -350,6 +367,7 @@ try {
   };
   /*/pad*/
   const pads = (ms = 0): void => {
+    /*arm*/aim();/*/arm*/
     /*pad*/if (world.query('pad').length) return gp.frame(ms);/*/pad*/
     const now: Record<string, boolean> = {};
     for (const p of navigator.getGamepads?.() ?? []) {

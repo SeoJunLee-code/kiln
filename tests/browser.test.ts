@@ -1867,6 +1867,102 @@ test('browser: over a turned 3D view the arrow keys go by it, are recorded as wo
   } finally { await flat.close(); }
 });
 
+// The camera's arm in full (2026-12-17, the part `arm`): keys by a view turned off a quarter, pointer lock,
+// the right stick, a turned wall. (Where the arm stands, ease and ceilings: tests/arm.test.ts.)
+test('browser: over a view turned 45 degrees the arrow keys walk the way it faces, recorded as `walk` and replayed headless to the same hash', { skip }, async () => {
+  const { run } = await import('../src/run.ts');
+  const scene = POSTED.replace('eye 0 -1.5 6', 'eye 0 -1.5 6 turn=45');
+  const player = await openPlayer(sceneFile(scene), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ renderer: string; log: string; x: number; z: number; hash: string }>(`(async () => {
+      const key = (type, key) => dispatchEvent(new KeyboardEvent(type, { key }));
+      const w = () => kiln.world, hero = () => w().get(w().ids.get('hero'), 'pos');
+      const { renderer } = await kiln.shot();
+      kiln.runTo(1);
+      key('keydown', 'ArrowUp');
+      kiln.runTo(30);
+      key('keyup', 'ArrowUp');
+      kiln.runTo(32);
+      return { renderer, log: kiln.inputLog(), x: hero().x, z: hero().z, hash: kiln.hash() };
+    })()`);
+    if (r.renderer !== 'webgl2') return;
+    // turn=45: the camera is between +z and +x, so up (away from it) is between -z and -x.
+    assert.ok(r.x < -1 * 65536 && Math.abs(r.x - r.z) < 0.02 * 65536, `ArrowUp at turn=45 walked to x ${r.x / 65536} z ${r.z / 65536}`);
+    assert.equal(r.log, ['1 left down', '1 walk -0.71 -0.71', '30 left up', '30 walk 0 0'].join('\n'));
+    assert.equal(run(scene, { input: `${r.log}\n`, ticks: 32 }).hash, r.hash);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
+for (const renderer of RENDERERS) test(`browser: eye drag=2 locks the pointer with a press on the view, and the pointer then swings it with no button held (${renderer})`, { skip }, async () => {
+  // A stand-in for the browser's pointer lock, which a page without a person at it is not given.
+  const lock = `HTMLCanvasElement.prototype.requestPointerLock = function () { window.locked = this; }; Object.defineProperty(document, 'pointerLockElement', { get: () => window.locked ?? null })`;
+  const view = `document.getElementById('view3d')`, move = `${view}.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 0, movementX: -270 }))`;
+  const press = `${view}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`, eye = `w.get(id('hero'), 'eye')`;
+  const shots = await picturesOf(sceneFile(POSTED), renderer, [lock, `${eye}.drag = 1; ${press}; ${move}`, `${eye}.drag = 2`, `${press}; ${move}`, `${eye}.drag = 0; ${eye}.turn = 90 * 65536`]);
+  if (!shots) return;
+  const [still, unlocked, two, locked, t90] = shots;
+  assert.equal(compare(still, unlocked).changed, 0, 'drag=1 locked the pointer');
+  assert.equal(compare(still, two).changed, 0);
+  assert.ok(compare(still, t90).changed > 0.05);
+  assert.ok(compare(locked, t90).changed < 0.001, `a locked pointer moved 270 pixels did not swing the view 90 degrees (${compare(locked, t90).changed})`);
+});
+
+test('browser: eye drag=1 lets the right stick swing the view; without drag it does not', { skip }, async () => {
+  const player = await openPlayer(sceneFile(POSTED), { browser, query: 'renderer=webgl2' });
+  try {
+    const r = await player.page.eval<{ renderer: string; pngs: string[] }>(`(async () => {
+      const w = kiln.world, eye = w.get(w.ids.get('hero'), 'eye'), pngs = [];
+      const pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+      navigator.getGamepads = () => [pad];
+      const held = async (x) => { pad.axes[2] = x; await new Promise((k) => setTimeout(k, 300)); pad.axes[2] = 0; await new Promise((k) => setTimeout(k, 50)); };
+      const { renderer, png } = await kiln.shot();
+      pngs.push(png);
+      await held(1);
+      pngs.push((await kiln.shot()).png);
+      eye.drag = 1;
+      await held(1);
+      pngs.push((await kiln.shot()).png);
+      return { renderer, pngs };
+    })()`);
+    if (r.renderer !== 'webgl2') return;
+    const [still, off, on] = r.pngs.map(pictureOf);
+    assert.equal(compare(still, off).changed, 0, 'the stick swung a view without drag');
+    assert.ok(compare(still, on).changed > 0.01, `the right stick did not swing the view: ${compare(still, on).changed}`);
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
+for (const renderer of RENDERERS) test(`browser: eye wall=1 meets a solid turned by its quat as it stands (${renderer})`, { skip }, async () => {
+  // Thin in x and long in z, off to the side: unturned it stands beside the line from the camera to the hero;
+  // a quarter turn lays it across that line.
+  const scene = `world hz=60
+entity floor
+  pos -8 0 -8
+  box 16 1 16
+  sprite color=#808080
+entity hero
+  pos 0 -1 0
+  box 1 1 1
+  eye 0 -1 6 wall=1
+  sprite color=#0000ff
+entity wall
+  pos 3.75 -6 -3
+  box 0.5 6 13
+  quat 0 0.7071068 0 0.7071068
+  solid
+  sprite color=#808080
+`;
+  const eye = `w.get(id('hero'), 'eye')`;
+  const shots = await picturesOf(sceneFile(scene), renderer, ['', `${eye}.wall = 0`, `w.drop(id('wall'), 'quat'); ${eye}.wall = 1`]);
+  if (!shots) return;
+  const blue = shots.map((p) => lead(p, 2));
+  assert.ok(blue[1] < 0.001, `wall=0: the turned wall should hide the hero, which shows in ${blue[1].toFixed(4)}`);
+  assert.ok(blue[0] > 0.02, `wall=1: the camera did not come in front of the turned wall; the hero shows in ${blue[0].toFixed(4)}`);
+  // Unturned it is beside the line: the camera stays out, as with no wall in the way.
+  assert.ok(blue[2] > 0.001 && blue[2] < blue[0], `unturned: the hero shows in ${blue[2].toFixed(4)}`);
+});
+
 test('browser: a car steers itself, so its turned eye leaves the arrow keys as they are (S2 v1.2: an eye turned 270 made Left drive the car)', { skip }, async () => {
   const scene = 'world hz=60 gravity=0,20,0\nentity ground\n  pos -20 0 -20\n  box 40 1 40\n  solid\nentity car\n  pos 0 -0.6 0\n  box 1 0.6 1\n  vel\n  body\n  car dir=270\n  eye 0 -3 6\n';
   const player = await openPlayer(sceneFile(scene), { browser, query: 'renderer=webgl2' });
