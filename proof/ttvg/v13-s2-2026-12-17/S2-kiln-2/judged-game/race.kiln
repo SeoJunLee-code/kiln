@@ -4,22 +4,24 @@ entity race
   race laps=3 gates=gate count=3 end=finish
   keep race
 
-expect at 400 cone1.pos.z != 24
-expect at 900 player.car.lap == 2
-expect at 900 rival.car.lap == 1
+expect at 400 cone2.pos.z == 18
+expect event lap by 1000
+expect at 1000 player.car.lap == 2
+expect at 1700 player.car.lap == 3
+expect event finish by 2500
 expect at 10 player.car.speed == 0
 
 entity finishRule
   when finish load:finished.kiln
 
 entity player
-  pos 4.6 -0.6 33
+  pos 5.4 -0.6 31
   box 1.2 0.6 1.2
   vel
   body step=0.3
-  car top=12 road=road low=3 back=spot dir=0
+  car top=12 turn=150 road=road low=3 back=spot dir=0
   rot 0 axis=y
-  eye 0 -3 6
+  eye 0 -2.5 4 wall=1
   sprite color=dodgerblue
 
 entity rival
@@ -67,7 +69,7 @@ entity ramp
   sprite color=peru
 
 entity roadmap
-  pos 0 0 0
+  pos 0 -0.05 0
   tag road
   tiles size=2 plane=xz paint=r:dimgray
     .....................
