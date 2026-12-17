@@ -252,12 +252,14 @@ test('guide: the core and its topics cover every component and command, and each
   // 6,310 since find (2026-12-09): one line naming `guide find`, the sketch the engine completes.
   // 6,480 since the start scene and driving (2026-12-16, TTVG S2): a game of several scenes names the one
   // it starts in (kiln.json; three S2 games of three could not be started without it), and one line names `guide cars`.
-  assert.ok(own.length > 5000 && own.length < 6480, `core guide is ${own.length} characters`);
+  // 6,510 since one input across scenes (2026-12-17, Standard proof check B): where the one-file
+  // form is described is named on the --follow line (the form itself is in guide levels).
+  assert.ok(own.length > 5000 && own.length < 6510, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(own.length < 6480, `guide is ${own.length} characters`);
+  assert.ok(own.length < 6510, `guide is ${own.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {
