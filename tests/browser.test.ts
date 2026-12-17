@@ -716,6 +716,47 @@ test('browser: the next level starts with what the last one kept, at the same ha
   } finally { await player.close(); }
 });
 
+test('browser: one input across scenes replays to the --follow hash, and a recording goes on after a load', { skip }, async () => {
+  // The example game without its per-scene inputs, and one input for all of it (tests/segments.test.ts).
+  const { copyFileSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-seg-'));
+  for (const f of ['title.kiln', 'level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']) copyFileSync(ex(f), join(dir, f));
+  const own = (s: string): string => readFileSync(ex(`${s}.input`), 'utf8');
+  writeFileSync(join(dir, 'game.input'), `${own('title')}scene level1.kiln\n${own('level1')}scene level2.kiln\n${own('level2')}`);
+  const reach = async (page: { eval<T>(js: string): Promise<T> }, scene: string): Promise<void> => {
+    let ready = false;
+    for (let i = 0; i < 150 && !ready; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try { ready = await page.eval<boolean>(`location.search.includes("scene=${scene}") && typeof kiln === "object"`); } catch { /* the page is navigating */ }
+    }
+    assert.ok(ready, `${scene} did not open`);
+  };
+  const replay = await openPlayer(join(dir, 'title.kiln'), { inputFile: join(dir, 'game.input'), browser });
+  try {
+    await replay.page.eval('kiln.runTo(20)');
+    await reach(replay.page, 'level1.kiln');
+    assert.match(await replay.page.eval<string>('location.search'), /&seg=1\b/);
+    await reach(replay.page, 'level2.kiln');
+    assert.match(await replay.page.eval<string>('location.search'), /&seg=2\b/);
+    assert.equal(await replay.page.eval<string>('kiln.runTo(600)'), '0cdb16a2');
+  } finally { await replay.close(); }
+  // Live: a key on the title loads level 1, and the log there holds the title's part, then `scene level1.kiln`.
+  const live = await openPlayer(join(dir, 'title.kiln'), { browser });
+  try {
+    const key = (type: string, k: string, code: string): Promise<unknown> => live.page.eval(`dispatchEvent(new KeyboardEvent('${type}', { key: '${k}', code: '${code}' }))`);
+    await key('keydown', 'z', 'KeyZ');
+    await live.page.eval('kiln.runTo(kiln.world.tick + 3)');
+    await key('keyup', 'z', 'KeyZ');
+    await live.page.eval('kiln.runTo(kiln.world.tick + 30)');
+    await reach(live.page, 'level1.kiln');
+    await key('keydown', 'ArrowRight', 'ArrowRight');
+    await live.page.eval('kiln.runTo(kiln.world.tick + 10)');
+    const log = await live.page.eval<string>('kiln.inputLog()');
+    // Z is the action a and the key z; its release came after the load, in the fade, and is not kept.
+    assert.match(log, /^0 a down\n0 z down\nscene level1\.kiln\n\d+ right down$/, log);
+  } finally { await live.close(); }
+});
+
 test('browser: a scene left with stay is gone back to as it was, globals go on, and saves stay on disk, as headless', { skip }, async () => {
   const { run } = await import('../src/run.ts');
   const town = 'world hz=10\nentity hero\n  pos 0 0\n  box 1 1\n  vel 2 0\n  keep pos\n  stay\nentity coin\n  pos 3 0\n  box 1 1\n  trigger hero coin despawn-self\n'

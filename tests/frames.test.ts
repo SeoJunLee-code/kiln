@@ -681,6 +681,25 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
   } finally { await player.close(); }
 });
 
+// A trigger without a sprite (a pit to fall into) is not seen in 3D; a wall without a sprite is.
+test('browser 3D (webgl2): a trigger without a sprite is not drawn, a solid without one is', { skip }, async () => {
+  const player = await openPlayer(ex('orrery3d.kiln'), { browser, query: 'renderer=webgl2', width: 320, height: 200 });
+  try {
+    const base = 'world hz=60 gravity=0,0\nentity hero\n  pos 0 -1 0\n  box 1 1 1\n  eye 0 -6 8\n  sprite @ gold\n';
+    const r = await player.page.eval<Record<string, unknown> | string>(`(async () => {${PAGE3}
+      const view = await T.view('t');
+      if (view.name !== 'webgl2') return 'no webgl2';
+      const pic = async (text) => T.pic(view, await T.world(${JSON.stringify(base)} + text));
+      const none = await pic(''), pit = await pic('entity pit\\n  pos -4 1 -4\\n  box 8 1 8\\n  trigger hero fell\\n');
+      const wall = await pic('entity wall\\n  pos -4 1 -4\\n  box 8 1 8\\n  solid\\n');
+      return { 'a spriteless trigger changes no pixel': T.diff(none, pit), 'a spriteless solid is drawn': T.diff(none, wall) > 1000 ? 0 : T.diff(none, wall) };
+    })()`);
+    if (typeof r === 'string') return;
+    zeros(r, 'spriteless trigger');
+    assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
+});
+
 // N10: the WebGPU renderer draws at the step of STEPS the GPU's clock asks for (web/mesh.ts
 // `tune`). A fake clock (stats.fake) stands in for the GPU's, each picture read being one reading.
 // A page pictures are checked on (?offscreen) stays at the best whatever the clock says.
