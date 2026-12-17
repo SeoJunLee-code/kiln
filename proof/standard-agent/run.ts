@@ -7,6 +7,10 @@
 //   node proof/standard-agent/run.ts --go            the real runs: they cost money (owner's decision)
 //        [--rev REV] [--out DIR] [--repeat 3] [--models sonnet:medium] [--budget 8] [--timeout 3600]
 //
+// After the runs, each run's game/ and its log are copied into this repository, as
+// proof/standard-agent/runN/ (the next free N), so that what was built can be judged later: the
+// first run of 2026-12-16 was left in a scratch folder and lost.
+//
 // What a run is given, and nothing more:
 // - a new folder holding SPEC.md and game/, where game/ is what `kiln new` writes (a starter scene,
 //   kiln.json, AGENTS.md, CLAUDE.md, .mcp.json) plus the one file the spec hands over, hero.glb;
@@ -17,7 +21,7 @@
 //   (`--setting-sources ""`), nobody to ask (agentrun's argv).
 // The rapier backend is installed in the copy (npm ci): the spec's crate needs Standard physics.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +69,24 @@ export async function main(argv: string[], log: (s: string) => void = console.lo
   execFileSync(process.execPath, [join(engine, 'src', 'cli.ts'), 'new', fresh], { stdio: 'inherit' });
   const file = join(out, 'contract.json');
   writeFileSync(file, JSON.stringify(contract(opts), null, 2) + '\n');
-  return agentrun(['--contract', file], log);
+  const code = await agentrun(['--contract', file], log);
+  for (const at of kept(join(out, 'runs'), join(ROOT, 'proof', 'standard-agent'))) log(`kept ${at}`);
+  return code;
+}
+
+/** Each run folder's game/ (and its log, if there is one) copied to HOME/runN, the next free N; the places written. */
+export function kept(runs: string, home: string): string[] {
+  const done: string[] = [];
+  for (const r of existsSync(runs) ? readdirSync(runs).sort() : []) {
+    if (!existsSync(join(runs, r, 'game'))) continue;
+    let n = 1;
+    while (existsSync(join(home, `run${n}`))) n++;
+    const to = join(home, `run${n}`);
+    cpSync(join(runs, r, 'game'), join(to, 'game'), { recursive: true });
+    for (const f of readdirSync(join(runs, r))) if (f !== 'game' && !f.startsWith('.')) cpSync(join(runs, r, f), join(to, f), { recursive: true });
+    done.push(to);
+  }
+  return done;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

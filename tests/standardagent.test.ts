@@ -3,11 +3,13 @@
 // over, PROOF.md), and the run script's dry run gives the agent what proof/lite's agent got and
 // spends nothing. No game is needed: the run has not been made.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { classify, PROMPT } from '../scripts/agentrun.ts';
-import { contract, HERO, main, SPEC } from '../proof/standard-agent/run.ts';
+import { contract, HERO, kept, main, SPEC } from '../proof/standard-agent/run.ts';
 
 const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const text = readFileSync(SPEC, 'utf8');
@@ -56,4 +58,18 @@ test('standard agent run: without --go it only says what would run (agentrun --d
   assert.match(out, /--tools Read,Write,Edit,Glob --allowedTools mcp__kiln__kiln/);
   assert.match(out, /--setting-sources "" --strict-mcp-config/);
   assert.ok(!existsSync('/nonexistent/standard-agent'), 'a dry run made the folder');
+});
+
+test('standard agent run: what each run built is kept in the repository, in the next free runN', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-kept-')), runs = join(dir, 'runs'), home = join(dir, 'home');
+  for (const r of ['standard-agent-1', 'standard-agent-2']) {
+    mkdirSync(join(runs, r, 'game'), { recursive: true });
+    writeFileSync(join(runs, r, 'game', 'game.kiln'), `entity ${r}\n`);
+    writeFileSync(join(runs, r, 'log.jsonl'), '{}\n');
+  }
+  mkdirSync(join(runs, 'standard-agent-3'));
+  mkdirSync(join(home, 'run1'), { recursive: true });
+  assert.deepEqual(kept(runs, home), [join(home, 'run2'), join(home, 'run3')]);
+  assert.equal(readFileSync(join(home, 'run3', 'game', 'game.kiln'), 'utf8'), 'entity standard-agent-2\n');
+  assert.ok(existsSync(join(home, 'run2', 'log.jsonl')));
 });
