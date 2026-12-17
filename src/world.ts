@@ -72,7 +72,7 @@ defineComponent('trigger', 'emits event when target (entity name or #tag) starts
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
 // alpha and parallax (2D) are the parts `alpha` and `parallax`: a game that names neither carries neither field. They are
-// explained in `guide widgets` (a tween fades a sprite), not in the core's line for sprite.
+// explained in `guide ui` (a tween fades a sprite), not in the core's line for sprite.
 defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image (2D): svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
   [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')/*alpha*/, f('alpha', 'int', 100)/*/alpha*//*parallax*/, f('parallax', 'int', 100)/*/parallax*/]);
 /*play*/for (const x of registry.get('sprite')!.fields) if (x.name === 'alpha' || x.name === 'parallax') x.hide = true;/*/play*/

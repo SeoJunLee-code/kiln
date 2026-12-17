@@ -751,6 +751,86 @@ entity slide
   } finally { await player.close(); }
 });
 
+test('browser: a click places a field\'s caret, Home End and shift select, copy cut paste, lines=3 types and moves by lines, and it replays', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-text-'));
+  const scene = `entity f
+  pin top
+  box 6 1
+  field max=20 event=named edit=1
+entity m
+  pin center
+  box 6 2
+  field max=40 lines=3 event=named
+`;
+  writeFileSync(join(dir, 't.kiln'), scene);
+  const player = await openPlayer(join(dir, 't.kiln'), { browser, width: 960, height: 600 });
+  try {
+    const r = await player.page.eval<Record<string, any>>(`(async () => {
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, u = Math.min(cw, ch) / 12;
+      const dpr = devicePixelRatio || 1, g = view.getContext('2d'), box = view.getBoundingClientRect();
+      const click = (x, y) => { view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: box.left + x, clientY: box.top + y })); dispatchEvent(new PointerEvent('pointerup')); };
+      const key = (k, shift) => {
+        if (shift) dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }));
+        dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: !!shift })); dispatchEvent(new KeyboardEvent('keyup', { key: k }));
+        if (shift) dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }));
+      };
+      const clip = (type, text) => { const d = new DataTransfer(); if (text) d.setData('text/plain', text); document.dispatchEvent(new ClipboardEvent(type, { clipboardData: d, bubbles: true, cancelable: true })); return d.getData('text/plain'); };
+      let t = 0;
+      const tick = () => kiln.runTo(t += 2);
+      const field = (n) => { const fd = kiln.world.get(kiln.world.ids.get(n), 'field'); return [fd.text, fd.at, fd.sel]; };
+      const out = { steps: [] };
+      kiln.runTo(0);
+      // A character's width as the field draws it (src/ui.ts font: 0.42 units high, monospace).
+      g.font = '600 ' + Math.max(11, u * 0.42) + 'px ui-monospace, Consolas, monospace';
+      const chw = g.measureText('a').width, fx = (cw - 6 * u) / 2 + u * 0.2;
+      // The one-line field: clicked (empty: it only takes the focus), typed into; a click between b and c puts the caret there.
+      click(fx + u, u / 2); tick();
+      for (const k of 'abcdef') key(k);
+      tick();
+      click(fx + 2 * chw + 1, u / 2); tick(); out.steps.push(field('f'));
+      key('End', true); tick(); out.steps.push(field('f'));
+      key('Home'); tick(); key('End', true); tick();
+      out.copied = clip('copy');
+      key('End'); tick();
+      clip('paste', 'X Y\\nZ'); tick(); out.steps.push(field('f'));
+      click(fx + 6 * chw + 1, u / 2); tick(); key('End', true); tick();
+      out.cut = clip('cut'); tick(); out.steps.push(field('f'));
+      // The field of three lines: enter types a new line; up and down move by lines, at the same column or the line's end.
+      const my = (ch - 2 * u) / 2;
+      click(fx + u, my + u); tick();
+      for (const k of ['a', 'b', 'Enter', 'c', 'd']) key(k);
+      tick(); out.steps.push(field('m'));
+      key('ArrowUp'); tick(); key('X'); tick(); out.steps.push(field('m'));
+      key('ArrowDown'); tick(); key('Y'); tick(); out.steps.push(field('m'));
+      // A click on the first line (0.6 units above the middle line of three), after a.
+      click(fx + chw + 1, my + u - 0.6 * u); tick(); out.steps.push(field('m'));
+      clip('paste', 'p\\nq'); tick(); out.steps.push(field('m'));
+      // Both lines are drawn: light pixels in the middle of each.
+      const lit = (y) => { const d = g.getImageData(Math.round(fx * dpr), Math.round(y * dpr), Math.round(4 * u * dpr), 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 180) n++; return n; };
+      out.lit = [lit(my + 0.4 * u), lit(my + u), lit(my + 1.6 * u)];
+      out.events = kiln.world.events.map((e) => e.name);
+      out.ticks = t;
+      out.log = kiln.inputLog();
+      out.hash = kiln.hash();
+      return out;
+    })()`);
+    assert.deepEqual(r.steps, [['abcdef', 2, -1], ['abcdef', 6, 2], ['abcdefX_Y_Z', 11, -1], ['abcdef', 6, -1],
+      ['ab|cd', 5, -1], ['abX|cd', 3, -1], ['abX|cdY', 7, -1], ['abX|cdY', 1, -1], ['ap|qbX|cdY', 4, -1]], r.log);
+    assert.deepEqual([r.copied, r.cut], ['abcdef', 'X Y Z']);
+    assert.ok(r.lit[0] > 0 && r.lit[1] > 0, `lines drawn: ${r.lit}`);
+    assert.deepEqual(r.events, [], 'enter in a field of lines emits nothing');
+    assert.match(r.log, /^\d+ f@2 tap$/m);
+    assert.match(r.log, /^\d+ m=ab\|cd tap$/m);
+    assert.match(r.log, /^\d+ f=abcdefX_Y_Z tap$/m);
+    const replay = run(scene, { input: `${r.log}\n`, ticks: r.ticks });
+    assert.equal(r.hash, replay.hash, r.log);
+  } finally { await player.close(); }
+});
+
 test('mcp: look answers with a line of text and the picture itself', { skip }, async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
   try {

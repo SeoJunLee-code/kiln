@@ -283,7 +283,10 @@ In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn ov
 unpinned labels and buttons are not drawn there.
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
 moves); w.on('mouse') while its button is down: hover, drag, the cell under it. Input file:
-30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up`,
+30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up
+2D sprite alpha=N: opacity in percent, which a tween eases: a black box pinned over
+the view with tween sprite.alpha 100 0.3 on=EVENT is a fade to black. sprite
+parallax=N: drawn moved by N% of the camera's motion (a far layer; 0 stays put).`,
   },
   menus: {
     about: 'layout, focus',
@@ -348,9 +351,8 @@ entity link
   rich event=link
 Picked items, tabs, a tween's place are state: expect at 30 level.list.n == 2. Input file:
 5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap
-2D sprite alpha=N: opacity in percent, which a tween eases: a black box pinned over
-the view with tween sprite.alpha 100 0.3 on=EVENT is a fade to black. sprite
-parallax=N: drawn moved by N% of the camera's motion (a far layer; 0 stays put).`,
+field edit=1: a click, Home, End place the caret (name@3 tap; shift selects), copy cut paste
+(recorded as typing). lines=3 too: three lines, enter types one (| in text), up down move.`,
   },
   audio: {
     about: 'samples on events, music',
