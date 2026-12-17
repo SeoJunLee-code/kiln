@@ -11,6 +11,11 @@
 // shared-keep: one browser, pages left open (as browser.test.ts), a new browser every 90 opens
 // so the tabs stay as many as one test file leaves; own: a browser per open. --burn starts K
 // threads that spin for the whole run, to see whether a starved machine starts slower.
+// TCP table: a bench:"tcp" line (bench/tcpstate.ts: counts by state, TIME_WAIT, loopback, distinct
+// local ports in the dynamic range) at the start, every 200 opens, right after each failure and at
+// the end; `seq` is the opens so far (each item opens the player once, so it is src/look.ts's start
+// seq of the last open). The first one also has the dynamic port range, excluded ranges and Tcpip
+// registry values. Windows and Linux only; a sample that fails is a line with `error`.
 // Always exits 0: the files are what is judged.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir, totalmem } from 'node:os';
@@ -23,6 +28,7 @@ import type { Browser } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
 import type { LookOptions } from '../src/look.ts';
 import { Game } from '../src/prove.ts';
+import { tcpEnv, tcpSample } from './tcpstate.ts';
 
 const { values: a } = parseArgs({ options: {
   opens: { type: 'string', default: '400' }, mode: { type: 'string', default: 'shared-close' },
@@ -84,6 +90,14 @@ console.log(`playerstart: ${mode} burn=${burn} opens=${opens} items=${items.leng
 
 const began = Date.now();
 let failures = 0, done = 0;
+const env = tcpEnv();
+const tcp = (why: string, seq: number, extra?: object): void => {
+  const s = tcpSample(env.dynamic);
+  appendFileSync(out, `${JSON.stringify({ bench: 'tcp', why, seq, s: Math.round((Date.now() - began) / 100) / 10, ...extra, ...s })}\n`);
+  if (s.error && why !== 'fail') console.log(`playerstart: tcp sample failed: ${s.error}`);
+};
+tcp('start', 0, { env });
+console.log(`playerstart: tcp ${JSON.stringify(env)}`);
 for (; done < opens; done++) {
   if (minutes && Date.now() - began > minutes * 60000) { console.log(`playerstart: stopped at ${minutes} min`); break; }
   const item = items[done % items.length];
@@ -97,11 +111,14 @@ for (; done < opens; done++) {
     const message = e instanceof Error ? e.message : String(e);
     console.log(`FAIL #${done + 1} ${item.name} after ${Math.round(performance.now() - t)} ms:\n${message}\n`);
     note({ error: { n: done + 1, item: item.name, ms: Math.round(performance.now() - t), message } });
+    tcp('fail', done + 1);
     // A shared browser that no longer opens a page is replaced, so one crash does not fail the rest.
     if (browser) try { const p = await browser.open('about:blank'); await p.eval('1'); await p.close(); } catch { console.log('playerstart: the browser no longer answers; a new one'); await fresh().catch(() => {}); }
   }
+  if ((done + 1) % 200 === 0) tcp('every', done + 1);
   if ((done + 1) % 25 === 0) console.log(`playerstart: ${done + 1}/${opens} failures=${failures} ${Math.round((Date.now() - began) / 1000)} s`);
 }
+tcp('end', done);
 await browser?.close().catch(() => {});
 await Promise.all(workers.map((w) => w.terminate()));
 

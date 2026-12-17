@@ -6,7 +6,8 @@
 //
 // Files read in each shard: *.jsonl (src/look.ts startLine per openPlayer call, and the
 // bench/playerstart.ts info/error/summary lines), loops.txt (one `iter=I exit=E seconds=S` per
-// test-file loop) and *.log (consoles: the player-start: lines of failures the jsonl lacks).
+// test-file loop), the bench:"tcp" lines (bench/tcpstate.ts: the TCP table every 200 opens and
+// after each failure) and *.log (consoles: the player-start: lines of failures the jsonl lacks).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
@@ -38,9 +39,11 @@ function blocks(text: string, into: Map<string, string[]>): void {
   }
 }
 
+const tcpLine = (t: any): string => `TimeWait ${t.timeWait} (loopback ${t.timeWaitLoop}), total ${t.total} (loopback ${t.loop}), dynamic ports in use ${t.dynPorts}/${t.dynSize}`;
+
 const all = { ready: [] as number[], raf: [] as number[], canvas: [] as number[], adapter: [] as number[], sockets: [] as number[], portReused: 0, portReusedFailed: 0 };
 for (const [name, fs] of [...shards].sort()) {
-  const starts: any[] = [], errors: any[] = [], loops: string[] = [], said = new Map<string, string[]>();
+  const starts: any[] = [], errors: any[] = [], tcp: any[] = [], loops: string[] = [], said = new Map<string, string[]>();
   let info: any;
   for (const f of fs) {
     const text = readFileSync(f, 'utf8');
@@ -48,7 +51,8 @@ for (const [name, fs] of [...shards].sort()) {
       for (const l of text.split('\n')) {
         if (!l.trim()) continue;
         let r: any; try { r = JSON.parse(l); } catch { continue; }
-        if (r.bench) { if (r.info) info = r.info; if (r.error) { errors.push(r.error); blocks(r.error.message, said); } } else starts.push(r);
+        if (r.bench === 'tcp') tcp.push(r);
+        else if (r.bench) { if (r.info) info = r.info; if (r.error) { errors.push(r.error); blocks(r.error.message, said); } } else starts.push(r);
       }
     } else if (/loops\.txt$/.test(f)) loops.push(...text.split('\n').filter((l) => l.startsWith('iter=')));
     else if (/\.(log|txt)$/.test(f)) blocks(text, said);
@@ -70,6 +74,22 @@ for (const [name, fs] of [...shards].sort()) {
     console.log(`port reused: ${reusedPort.length} starts, ${reusedPort.filter((r) => !r.ok).length} failed (of ${failed.length} failures)`);
     all.sockets.push(...traced.map((r) => r.sockets)); all.portReused += reusedPort.length; all.portReusedFailed += reusedPort.filter((r) => !r.ok).length;
   }
+  tcp.sort((x, y) => x.seq - y.seq || x.s - y.s);
+  const counted = tcp.filter((t) => !t.error);
+  /** The first sample at or after a failure's seq: the one taken right after it. */
+  const tcpAt = (seq: number): string => {
+    const t = tcp.find((x) => x.seq >= seq);
+    if (!t) return 'tcp after: none';
+    if (t.error) return `tcp after (seq ${t.seq}, ${t.why}): error ${t.error}`;
+    return `tcp after (seq ${t.seq}, ${t.why}, ${t.ms} ms): ${tcpLine(t)}; states ${Object.entries(t.states).map(([k, v]) => `${k}=${v}`).join(' ')}`;
+  };
+  if (tcp.length) {
+    const env = tcp.find((t) => t.env)?.env;
+    if (env) console.log(`tcp env: dynamic ${env.dynamic ? `${env.dynamic.start}+${env.dynamic.count}` : '-'}; excluded ${env.excluded ? `${env.excluded.ranges} ranges ${env.excluded.ports} ports (${env.excluded.inDynamic} in dynamic, ${env.excluded.administered} administered)` : '-'}; registry ${Object.entries(env.registry ?? {}).map(([k, v]) => `${k}=${v}`).join(' ') || 'none set'}${env.errors ? `; errors: ${env.errors.join('; ')}` : ''}`);
+    const mm = (xs: number[]): string => `min=${q(xs, 0)} med=${q(xs, 0.5)} max=${q(xs, 1)}`;
+    console.log(`tcp samples ${tcp.length} (${tcp.length - counted.length} failed; sample ms ${mm(tcp.map((t) => t.ms))}): total ${mm(counted.map((t) => t.total))}; TimeWait ${mm(counted.map((t) => t.timeWait))}; loopback TimeWait ${mm(counted.map((t) => t.timeWaitLoop))}; dynamic ports in use ${mm(counted.map((t) => t.dynPorts))} of ${counted[0]?.dynSize ?? '-'}`);
+    console.log(`  TimeWait/total by seq: ${tcp.map((t) => `${t.seq}${t.why === 'fail' ? '!' : ''}:${t.error ? 'err' : `${t.timeWait}/${t.total}`}`).join(' ')}`);
+  }
   for (const r of failed) {
     const s = r.stages ?? {}, p = r.page ?? {};
     const held = `served ${s.served ?? '-'}, open ${s.opened != null ? s.opened - (s.launched ?? s.served) : '-'}, poll ${s.polled != null && s.opened != null ? s.polled - s.opened : '-'}`;
@@ -81,8 +101,12 @@ for (const [name, fs] of [...shards].sort()) {
     const lines = said.get(`${r.seq}|${r.total}`) ?? [];
     for (const l of lines.filter((x) => /^(poll:|resources|server|page:|chrome stderr|net|sockets|port:)/.test(x))) console.log(`    ${l.slice(0, 600)}`);
     if (!lines.length) console.log('    (no player-start: lines found for it in the shard\'s jsonl or logs)');
+    if (tcp.length) console.log(`    ${tcpAt(r.seq)}`);
   }
-  for (const e of errors.filter((x) => !/player-start:/.test(x.message))) console.log(`  ERROR #${e.n} ${e.item} after ${e.ms} ms: ${e.message.split('\n')[0].slice(0, 300)}`);
+  for (const e of errors.filter((x) => !/player-start:/.test(x.message))) {
+    console.log(`  ERROR #${e.n} ${e.item} after ${e.ms} ms: ${e.message.split('\n')[0].slice(0, 300)}`);
+    if (tcp.length) console.log(`    ${tcpAt(e.n)}`);
+  }
 }
 console.log(`\n== all successes: kilnReadyAt ${dist(all.ready)}; firstRaf ${dist(all.raf)}; max getContext ms ${dist(all.canvas)}; requestAdapter ms ${dist(all.adapter)}`);
 if (all.sockets.length) console.log(`== all starts: sockets/start ${dist(all.sockets)}; port reused ${all.portReused} starts, ${all.portReusedFailed} of them failed`);

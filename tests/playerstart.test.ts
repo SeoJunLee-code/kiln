@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startLine, startReport } from '../src/look.ts';
 import type { StartDiag } from '../src/look.ts';
+import { countConns, parseConns, parseDynamicPort, parseExcluded, parseProcNet, parseReg } from '../bench/tcpstate.ts';
 
 const failed = (): StartDiag => ({
   ok: false, scene: 'arena3d.kiln', query: 'renderer=webgpu', seq: 7, borrowed: true, began: 1000, total: 15400,
@@ -82,4 +83,23 @@ test('player start: the times line is one JSON object with the stages and the pa
   assert.equal(JSON.parse(startLine({ ...failed(), page: { created: 20, attached: 25, enabled: -1, navigated: -1, loaded: -1 } })).reached, 'attached');
   const ok = startLine({ ...failed(), ok: true });
   assert.equal(JSON.parse(ok).kilnReadyAt, 15390);
+});
+
+// bench/tcpstate.ts reads Windows' TCP table and port settings from text as these tools print it.
+test('the TCP table and port settings are read from Get-NetTCPConnection, netsh, reg and /proc', () => {
+  const dyn = parseDynamicPort('\r\nProtocol tcp Dynamic Port Range\r\n---------------------------------\r\nStart Port      : 49152\r\nNumber of Ports : 16384\r\n');
+  assert.deepEqual(dyn, { start: 49152, count: 16384 });
+  const ex = parseExcluded('\r\nProtocol tcp Port Exclusion Ranges\r\n\r\nStart Port    End Port\r\n----------    --------\r\n      5357        5357\r\n     50000       50059     *\r\n\r\n* - Administered port exclusions.\r\n', dyn);
+  assert.deepEqual(ex, { ranges: 2, ports: 61, inDynamic: 60, administered: 1 });
+  assert.deepEqual(parseReg('\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\r\n    NV Hostname    REG_SZ    runner\r\n    TcpTimedWaitDelay    REG_DWORD    0x1e\r\n    EnableICMPRedirect    REG_DWORD    0x1\r\n'), { TcpTimedWaitDelay: 30 });
+  const conns = parseConns([
+    'Listen 127.0.0.1 51000 0.0.0.0 0', 'TimeWait 127.0.0.1 51001 127.0.0.1 51000', 'TimeWait 127.0.0.1 51002 127.0.0.1 51000',
+    'Established 10.1.0.4 49700 13.107.4.50 443', 'TimeWait 10.1.0.4 49701 13.107.4.50 443', 'Bound :: 49700 :: 0', '', 'garbage',
+  ].join('\r\n'));
+  assert.equal(conns.length, 6);
+  assert.deepEqual(countConns(conns, dyn), {
+    total: 6, states: { Listen: 1, TimeWait: 3, Established: 1, Bound: 1 }, timeWait: 3, timeWaitLoop: 2, loop: 3, dynPorts: 5, dynSize: 16384,
+  });
+  const proc = parseProcNet('  sl  local_address rem_address   st tx_queue\n   0: 0100007F:AD31 00000000:0000 0A 00000000:00000000\n   1: 0100007F:C350 0100007F:AD31 06 00000000:00000000\n');
+  assert.deepEqual(proc[1], { state: 'TimeWait', local: '127.0.0.1', lport: 50000, remote: '127.0.0.1', rport: 44337 });
 });
