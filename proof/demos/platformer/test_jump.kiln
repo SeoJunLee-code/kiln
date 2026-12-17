@@ -24,7 +24,8 @@ entity hero
   body
   ctrl 4.7 11.3
   robot
-  sprite glyph=@ color=lightsteelblue
+  sprite glyph=@ color=lightsteelblue image=robot.svg
+  anim 8 fps=10 clips=idle:0*6;1,run:2-5,jump:6,fall:7
 
 entity star
   pos 4.75 6.5

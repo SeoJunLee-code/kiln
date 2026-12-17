@@ -137,8 +137,8 @@ function lev(a: string, b: string): number {
 /** One action of a trigger, button, timer or `when`, and of an `anim` clip (actions are joined with +). */
 export const ACTION = /^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-]*|load:[\w.-]+\.kiln|emit:[A-Za-z_][\w-]*|reset:(all|#?[A-Za-z_][\w-]*)|anim:([A-Za-z_][\w-]*)?)$/;
 
-/** Filled in by src/clips.ts: what is wrong with clips, which only it reads. */
-export const checks: { clips?: (text: string) => string | undefined } = {};
+/** Filled in by src/clips.ts: what is wrong with clips, which only it reads; and by src/widgets.ts, what a second tween line does. */
+export const checks: { clips?: (text: string) => string | undefined; again?: (w: World, id: number, was: Comp) => void } = {};
 
 /** Closest candidate within edit distance 2, as a "did you mean" hint. */
 export function suggest(word: string, candidates: Iterable<string>): string | undefined {
@@ -332,6 +332,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
   function addComp(id: number, tok: string[], line: number): void {
     const def = registry.get(tok[0]);
     if (!def) { const m = meant(tok[0], registry.keys()); return err('K102', line, `unknown component '${tok[0]}'`, m.hint, m.fix); }
+    // A second tween line goes after the first (src/widgets.ts, the part `chain`): read alone, then kept on the first.
+    /*chain*/const was = def.name === 'tween' && checks.again && world.read(id, def.name);
+    if (was) { world.drop(id, def.name); addComp(id, tok, line); return checks.again!(world, id, was); }/*/chain*/
     if (world.has(id, def.name)) return err('K101', line, `duplicate component '${def.name}' on '${world.names[id]}'`);
 
     const data: Vals = {};
@@ -348,7 +351,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
         continue;
       } else field = def.fields[n++];
       if (!field) { err('K107', line, `too many values for '${def.name}'`, `usage: ${sig(def)}`); bad = true; break; }
-      if (field.type === 'str') data[field.name] = val;
+      if (field.type === 'str') data[field.name] = unquote(val);
       else {
         const v = field.type === 'fx' ? parseFx(val) : /^-?\d+$/.test(val) ? +val : null;
         if (v === null) { err('K104', line, `'${val}' is not a valid ${field.type === 'fx' ? 'number' : 'integer'} for ${def.name}.${field.name}`); bad = true; }
@@ -426,7 +429,10 @@ export function parseScene(text: string, file = 'scene'): Scene {
   for (const [id, name, line] of likes) {
     const from = prefabs.get(name);
     if (!from) { const m = meant(name, prefabs.keys()); err('K110', line, `unknown prefab '${name}'`, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix); }
-    else for (const l of from) if (!world.has(id, l.tok[0])) addComp(id, l.tok, l.line);
+    // An entity's own lines win over the prefab's; but an entity without a tween takes all the prefab's tween lines, a
+    // chain (the part `chain`), as a spawned one does.
+    else /*chain*/if (!world.has(id, 'tween')) for (const l of from) { if (l.tok[0] === 'tween' || !world.has(id, l.tok[0])) addComp(id, l.tok, l.line); }
+    else /*/chain*/for (const l of from) if (!world.has(id, l.tok[0])) addComp(id, l.tok, l.line);
   }
   for (const [mapId, t, line] of tileLines) {
     if (!t.rows) { err('K105', line, `'tiles' has no rows`, 'put the rows under it, each indented 4 spaces'); continue; }
@@ -493,6 +499,21 @@ export function parseScene(text: string, file = 'scene'): Scene {
   return scene;
 }
 
+// A text value the line would split (a space), cut (a comment's #) or take for another field
+// (`text=…` in a positional place) is written in quotes with those characters as %XX: the
+// laps `10.7 10.1` are "10.7%2010.1". Only a quoted token with an escape in it is read this way,
+// so what a scene author writes means what it did. Other values are written as they are.
+const QUOTED = /^"[^"\s]*%[0-9A-Fa-f]{2}[^"\s]*"$/;
+function unquote(v: string): string {
+  if (!QUOTED.test(v)) return v;
+  try { return decodeURIComponent(v.slice(1, -1)); } catch { return v; }
+}
+function quote(def: CompDef, v: string, named: boolean): string {
+  const awkward = /\s/.test(v) || QUOTED.test(v) || (def.name !== 'tiles' && /(?<!=)#(?![\w-])/.test((named ? '=' : ' ') + v)) ||
+    (!named && def.fields.some((f) => v.startsWith(`${f.name}=`)));
+  return awkward ? `"${v.replace(/[%"#=\s]/g, encodeURIComponent)}"` : v;
+}
+
 /** One component as its scene line. */
 export function compLine(def: CompDef, c: Comp): string {
   // A field a script left out when it added the component reads as its default.
@@ -502,9 +523,9 @@ export function compLine(def: CompDef, c: Comp): string {
   while (end > 0 && def.fields[end - 1].def !== undefined && of(def.fields[end - 1]) === def.fields[end - 1].def) end--;
   // Positional until the first empty string, then name=value for what is not default.
   const gap = vals.findIndex((v, i) => i < end && v === '');
-  const parts = gap < 0 ? vals.slice(0, end) : [
-    ...vals.slice(0, gap),
-    ...def.fields.slice(gap, end).filter((fd) => of(fd) !== fd.def).map((fd) => `${fd.name}=${vals[def.fields.indexOf(fd)]}`),
+  const parts = gap < 0 ? vals.slice(0, end).map((v) => quote(def, v, false)) : [
+    ...vals.slice(0, gap).map((v) => quote(def, v, false)),
+    ...def.fields.slice(gap, end).filter((fd) => of(fd) !== fd.def).map((fd) => `${fd.name}=${quote(def, vals[def.fields.indexOf(fd)], true)}`),
   ];
   return `  ${[def.name, ...parts].join(' ')}`;
 }
@@ -566,7 +587,7 @@ export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = 
 
 /*play*/
 /** Compact component reference meant to be pasted into an agent's context. */
-/** Every component; or, given a topic, only its components ('' = the ones without a topic). Fields the engine keeps for itself (`hide`) are left out. A built game does not carry this. */
+/** Every component; or, given a topic, only its components ('' = the ones without a topic). Fields the engine keeps for itself, or that a topic explains instead (`hide`: sprite alpha and parallax, guide ui), are left out. A built game does not carry this. */
 export function schemaText(topic?: string): string {
   return [...registry.values()].filter((c) => topic === undefined || (c.topic ?? '') === topic).map((c) => `${sig({ ...c, fields: c.fields.filter((f) => !f.hide) })}  -- ${c.needs ? `[${c.needs[1]}] ` : ''}${c.doc}`).join('\n') + '\n';
 }

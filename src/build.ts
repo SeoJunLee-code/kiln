@@ -9,6 +9,9 @@ import { lodOf } from './lod.ts';
 import { vramOf } from './vram.ts';
 import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
+import { lowest, needs, why } from './edition.ts';
+import { parseScene } from './scene.ts';
+import type { Edition } from './world.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** The files made from a model file (`sky lod`, `sky vram`), by their extension after the model's name: `play` serves them, `build` writes them. */
@@ -83,6 +86,22 @@ export function credits(text: string): Map<string, { source: string; license?: s
 export type ManifestFile = { path: string; bytes: number; sha256: string; source?: string; license?: string };
 export const MANIFEST = 'manifest.json';
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
+// The gzip size of a file by its SHA-256, kept for the process: one engine file is the same in many builds (the
+// physics backend, 4.5 MB, took 190 ms to compress at level 9 each time).
+const GZIPPED = new Map<string, number>();
+// An engine file squeezed, by its text: most builds in one process (tests, scripts/gamesize.ts) squeeze the same files.
+const SQUEEZED = new Map<string, string>();
+const squeezed = (js: string): string => {
+  let out = SQUEEZED.get(js);
+  if (out === undefined) SQUEEZED.set(js, (out = squeeze(js)));
+  return out;
+};
+const gzipped = (data: string | Buffer): number => {
+  const key = sha256(data);
+  let n = GZIPPED.get(key);
+  if (n === undefined) GZIPPED.set(key, (n = gzipSync(data, { level: 9 }).length));
+  return n;
+};
 
 // A static host serves `.ts` with a non-script type, so built files are `.js` and say so in their imports.
 const IMPORT = /((?:from|import)\s+')(\.\.?\/[^']+)\.ts'/g;
@@ -99,14 +118,14 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
-// which is not a part: a game with a physics backend or that names one of them carries it. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|widgets|gltfx|grade|fog|dof)\*\/([^]*?)\/\*\/\1\*\//g;
+// which is not a part: a game with a physics backend or that names one of them carries it. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. The 2D camera held inside the level (`limit`), a sprite's opacity (`alpha`) and its parallax (`parallax`) in world.ts and the player. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax)\*\/([^]*?)\/\*\/\1\*\//g;
 // A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
 const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|widgets|gltfx|grade|fog|dof)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -138,7 +157,12 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   widgets  tabs and their pages, lists (pop-ups and trees too), tweens, nine-slice images and rich text
  *         (src/widgets.ts, and its hooks in src/ui.ts, the step and the player, marked): some scene or script has `tabs`,
  *         `page`, `list`, `tween`, `slice` or `rich`. It brings the part `ui`.
+ *   chain  not a module: tweens one after another (src/widgets.ts and src/scene.ts, marked): some entity or prefab of a
+ *         scene has more than one `tween` line, or a tween line has `with=` or `more=`, or a script names `tween` and
+ *         `more` or `with`. It brings the part `widgets`.
  *   caret not a module: a field's caret and selection (src/ui.ts, marked): some scene or script has `field`
+ *   edit  not a module: a click that places a field's caret, Home and End, copy cut and paste, fields of several lines
+ *         (src/ui.ts, marked): some scene's field has edit= or lines=, or a script that names 'field' names edit or lines
  *   hover not a module: a control's light edge under the pointer and dark one held down (web/player.ts, marked): some
  *         scene or script has `button`, or the part `ui`
  *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
@@ -189,6 +213,12 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   crowd  not a module: the step's faster ways through many movers, many moving solids and many events (src/sim.ts,
  *         marked; without them a tick ends the same, only slower): some scene has more than 64 entities with vel, or
  *         more than 16 that are solid and have vel, or more than 16 timers, whens and tallies together, or a script names 'crowd'
+ *   limit  not a module: the 2D camera held inside the level (world.ts and web/player.ts, marked): some scene's camera
+ *         has limit=, or a script names 'camera' and limit
+ *   alpha  not a module: a sprite's opacity in 2D (marked as limit): some scene's sprite has alpha=, a tween eases
+ *         sprite.alpha, or a script names alpha
+ *   parallax  not a module: a sprite moved by a share of the 2D camera's motion (marked as limit): some scene's sprite
+ *         has parallax=, or a script names parallax
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
@@ -198,6 +228,20 @@ const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d'
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['pad', 'pad']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
+
+/**
+ * Every part a build can carry: the modules above, the marks (MARKED), the levels of detail beside each model (`lod`)
+ * and the physics backend (`rapier`). `build --edition standard` carries all of them, the whole engine.
+ */
+export const EVERY: string[] = [...new Set([...Object.values(PARTS).filter((p) => p !== 'play only'), ...MARKED.source.slice(5, MARKED.source.indexOf(')')).split('|'), 'lod', ...Object.keys(BACKEND_FILES)])].sort();
+/**
+ * The parts only a Standard game brings, by what brings them (src/edition.ts `needs`): a physics backend and its side
+ * (rigid bodies, shapes, bodies on a plane, their definitions), a glTF model and what its reader does, the sky fields of
+ * the WebGPU renderer that `needs` names (post, grade, fog, dof, cascades, lamps, cull, lod, vram), `light` (spot,
+ * shade), more than one player (net), and the components marked [standard]: nav, and clip fades and ik (pose).
+ * Every other part is Lite's: `build --edition lite` carries them all.
+ */
+export const STANDARD_PARTS: string[] = ['rapier', 'rigid', 'body', 'shapes', 'flat', 'gltf', 'meshopt', 'tint', 'lines', 'gltfx', 'post', 'grade', 'fog', 'dof', 'cascade', 'cluster', 'cull', 'lod', 'vram', 'spot', 'shade', 'net', 'nav', 'pose'];
 
 /** More than 64 entities in a scene that move, or 16 that are solid and move, or more than 16 timers, whens and tallies: see `crowd` above. */
 function crowded(scene: string): boolean {
@@ -285,9 +329,18 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /\.shadow\b|\bshadow\s*[:=]/.test(code) : /^[ \t]+light\b([^\n]*[ \t]shadow=|([ \t]+(?!#(?![\w-]))[^\s=]+){6})/m.test(code)) found.push('shade');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
+  // A chain: an entity or prefab with more than one tween line (an entity that is `like` a prefab takes the prefab's tween
+  // lines only when it has none of its own, so a prefab's count is the one), or a tween with with= or more=. A script
+  // that names tween and more or with may make one: it brings the part too.
+  if (script ? /['"`]tween['"`]/.test(code) && /\b(more|with)\b/.test(code) : /^\s+tween\b.*\s(with|more)=/m.test(code) || code.split(/^(?=\S)/m).some((e) => (e.match(/^\s+tween(\s|$)/gm)?.length ?? 0) > 1)) found.push('chain');
+  if (found.includes('caret') && (script ? /\b(edit|lines)\b/ : /^\s+field\b.*\s(edit=(?!0*(\s|$))|lines=)/m).test(code)) found.push('edit');
   if (found.includes('widgets') && !found.includes('ui')) found.push('ui');
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
+  // The 2D view's three small parts (2026-12-17): the camera held inside the level, a sprite's opacity, its parallax.
+  if (script ? /['"`]camera['"`]/.test(code) && /\blimit\b/.test(code) : /^\s+camera\b.*\slimit=/m.test(code)) found.push('limit');
+  if (script ? /\balpha\b/.test(code) : /^\s+sprite\b.*\salpha=|\bsprite\.alpha\b/m.test(code)) found.push('alpha');
+  if (script ? /\bparallax\b/.test(code) : /^\s+sprite\b.*\sparallax=/m.test(code)) found.push('parallax');
   if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('capsule');
   // The camera's arm: an eye that keeps clear of walls, eases, is dragged, or stands turned off a quarter (the keys walk by it).
   if (script ? /['"`]eye['"`]/.test(code) && /\b(wall|ease|drag|turn)\b/.test(code) : (code.match(/^\s+eye\b.*/gm) ?? []).some((l) => /\s(wall|ease|drag)=(?!0*(\.0*)?(\s|$))/.test(l) || Number(/\sturn=(\S+)/.exec(l)?.[1] ?? 0) % 90 !== 0)) found.push('arm');
@@ -304,7 +357,7 @@ export function usedParts(file: string, text: string): string[] {
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -313,7 +366,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
     written.push(rel);
-    if (rel.startsWith('engine/')) { engineBytes += Buffer.byteLength(data); engineGzip += gzipSync(data, { level: 9 }).length; }
+    if (rel.startsWith('engine/')) { engineBytes += Buffer.byteLength(data); engineGzip += gzipped(data); }
   };
 
   const gameDir = dirname(resolve(sceneFile));
@@ -355,6 +408,16 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
 
   // A scene that names a physics backend ships it, and the engine's side of it.
   const backends = new Set(scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8'))).filter((n) => n in BACKEND_FILES));
+  // Under a named edition (docs/EDITIONS.md rule 1, a game of a lower edition runs under a higher one): the game's own
+  // parts and every part of that edition. Lite refuses a game that needs Standard, as `check --edition lite` does.
+  if (opts.edition) {
+    const scripts = texts.filter(([f]) => f.endsWith('.ts'));
+    if (opts.edition === 'lite') for (const [f, t] of texts) {
+      const list = f.endsWith('.kiln') ? needs(parseScene(t, f), t, scripts) : [];
+      if (lowest(list) !== 'lite') throw new Error(`${f} needs Standard (${why(list).join('; ')}); the edition is lite`);
+    }
+    for (const p of EVERY) if (opts.edition === 'standard' || !STANDARD_PARTS.includes(p)) (p in BACKEND_FILES ? backends : parts).add(p);
+  }
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
@@ -376,11 +439,11 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       seen.add(dep);
       todo.push(dep);
     }
-    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((/^src\/(world|pose|stay|ui)\.ts$/.test(rel) ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
+    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeezed((/^src\/(world|pose|stay|ui)\.ts$/.test(rel) ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
   }
 
   for (const name of backends) {
-    put(`engine/backends/${name}/index.js`, squeeze(toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8'))));
+    put(`engine/backends/${name}/index.js`, squeezed(toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8'))));
     for (const rel of BACKEND_FILES[name]) {
       const from = join(ROOT, 'backends', name, rel);
       if (!existsSync(from)) throw new Error(`physics backend '${name}' is not installed (install it once: npm ci --prefix backends/${name})`);

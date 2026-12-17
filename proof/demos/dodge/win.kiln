@@ -13,15 +13,20 @@ entity score
   tally point
   keep tally
 
+# Large type in lines at most 8 units wide, as Godot's message label wraps.
 entity message
   pin center 0 -2
   label You_survived!
+  font 1
+  wrap 8
 
 entity start
   pin bottom 0 -2
   box 4 1.4
   sprite color=#2a2a2a
   label Start
-  button start load:play.kiln key=enter
+  button start load:play.kiln
+  # The focus: Enter or Space (the action a) presses it, as Godot's start_game action.
+  focus
 
 expect event start by 10

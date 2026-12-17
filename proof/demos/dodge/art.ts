@@ -15,6 +15,8 @@ const critter = (x: number, dy: number): string =>
   `<g transform="translate(${x} 0)">${feet(dy)}<circle cx="16" cy="16" r="11" fill="#f1c453"/>` +
   `<circle cx="22" cy="12" r="2.5" fill="#1d3557"/><circle cx="22" cy="20" r="2.5" fill="#1d3557"/></g>`;
 put('player.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32">${critter(0, 0)}${critter(32, 2)}</svg>\n`);
+// The trail: one frame of the player, drawn by the particles as fading, shrinking copies of it.
+put('trail.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${critter(0, 0)}</svg>\n`);
 
 // Three creeps, each facing right (the way it flies) and the same above and below its middle,
 // so turning it to its heading draws it right.

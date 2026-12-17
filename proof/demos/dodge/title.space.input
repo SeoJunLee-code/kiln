@@ -1,0 +1,4 @@
+# Space (the action a) presses the Start button too: it has the focus.
+0 a down
+2 a up
+expect event start by 10

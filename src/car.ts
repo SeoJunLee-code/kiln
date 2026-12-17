@@ -17,7 +17,7 @@ import type { Vals, World } from './world.ts';
 const MEANT = new Map<number, [number, number]>();
 
 /** The entities a tag names, in name order with numbers as numbers (gate2 before gate10). */
-function ordered(w: World, tag: string): number[] {
+export function ordered(w: World, tag: string): number[] {
   const key = (id: number): string => w.names[id]!.replace(/\d+/g, (d) => d.padStart(10, '0'));
   return w.match(`#${tag}`).filter((id) => w.has(id, 'pos') && w.has(id, 'box')).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a - b));
 }
@@ -51,10 +51,10 @@ const tenthsAt = (at: number, hz: number): number => Math.floor((at * 10) / hz);
 const shownTenths = (t: number): string => `${Math.floor(t / 10)}.${t % 10}`;
 
 /** The cars, unless a script of the game defined a `car` of its own (games made before 2026-12-16 did): then they are the script's. */
-const ours = (w: World): number[] => (registry.get('car') === BUILTIN.get('car') ? w.query('car', 'pos', 'vel', 'box') : []);
+export const ours = (w: World): number[] => (registry.get('car') === BUILTIN.get('car') ? w.query('car', 'pos', 'vel', 'box') : []);
 
 /** The race of the world, if it has one: the first entity with `race`. */
-function raceOf(w: World): Vals | undefined {
+export function raceOf(w: World): Vals | undefined {
   if (registry.get('race') !== BUILTIN.get('race')) return undefined;
   const ids = w.query('race');
   return ids.length ? w.get(ids[0], 'race') : undefined;
@@ -222,6 +222,16 @@ function apart(w: World, cars: number[]): void {
   }
 }
 
+/** How far car `id` is in the race, compared item by item, smaller ahead: finished first, by when; then
+ *  by lap, gate, and how near the next gate is (Manhattan, x and z). What places are worked out from, and what
+ *  src/trial.ts seek keeps the plays furthest on by. */
+export function progress(w: World, gates: number[], id: number): number[] {
+  const c: Vals = w.get(id, 'car')!, n = gates.length;
+  if (c.fin) return [0, c.fin, 0, 0];
+  const [mx, mz] = middle(w, id), [gx, gz] = n ? middle(w, gates[c.gate % n]) : [mx, mz];
+  return [1, -c.lap, -(c.gate % n === 0 ? n : c.gate), Math.abs(gx - mx) + Math.abs(gz - mz)];
+}
+
 /** Gates in order, laps, places, and the player's finish. */
 function laps(w: World, race: Vals, cars: number[]): void {
   const gates = ordered(w, race.gates), n = gates.length, start = race.count * w.hz, at = race.t - 1 - start;
@@ -240,13 +250,7 @@ function laps(w: World, race: Vals, cars: number[]): void {
     else c.lap++;
   }
   // Places: finished first, by when; then by lap, gate, and how near the next gate is.
-  const progress = (id: number): number[] => {
-    const c: Vals = w.get(id, 'car')!;
-    if (c.fin) return [0, c.fin, 0, 0];
-    const [mx, mz] = middle(w, id), [gx, gz] = n ? middle(w, gates[c.gate % n]) : [mx, mz];
-    return [1, -c.lap, -(c.gate % n === 0 ? n : c.gate), Math.abs(gx - mx) + Math.abs(gz - mz)];
-  };
-  const keys = new Map(cars.map((id) => [id, progress(id)]));
+  const keys = new Map(cars.map((id) => [id, progress(w, gates, id)]));
   const before = (a: number, b: number): boolean => { const x = keys.get(a)!, y = keys.get(b)!; for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] < y[i]; return a < b; };
   for (const id of cars) w.get(id, 'car')!.place = 1 + cars.filter((o) => o !== id && before(o, id)).length;
   if (race.over) return;

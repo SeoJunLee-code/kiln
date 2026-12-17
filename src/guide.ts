@@ -171,8 +171,8 @@ solve only presses for player 1.`,
 only with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
 parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
-tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
-2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
+tank's turn. Chains work. Gone with tank. Placed, not moved: no vel or body (K344).
+2D shows rot about z only; 3D: guide 3d. Check the picture with look.
 Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
 anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
 Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
@@ -283,7 +283,10 @@ In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn ov
 unpinned labels and buttons are not drawn there.
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
 moves); w.on('mouse') while its button is down: hover, drag, the cell under it. Input file:
-30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up`,
+30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up
+2D sprite alpha=N: opacity in percent, which a tween eases: a black box pinned over
+the view with tween sprite.alpha 100 0.3 on=EVENT is a fade to black. sprite
+parallax=N: drawn moved by N% of the camera's motion (a far layer; 0 stays put).`,
   },
   menus: {
     about: 'layout, focus',
@@ -322,7 +325,7 @@ A field: left right move its caret, with shift they select. More controls: guide
 entity tabs
   pin top
   box 8 1
-  tabs event=tab          click a tab, or left right with focus
+  tabs event=tab          click, or left right
 entity sound
   pin center
   grid
@@ -330,24 +333,27 @@ entity sound
 entity level
   pin bottom
   box 5 1
-  list items=Easy|Hard|Mad event=level pop=1   a drop-down; without pop=1 rows in the box
+  list items=Easy|Hard|Mad event=level pop=1   drop-down; else rows
   label %                 the item picked
 entity tree
   pin left
   box 4 3
-  list items=Fruit|-Apple|-Pear|Veg   -item: under the one above; left shuts, right opens
+  list items=Fruit|-Apple|-Pear|Veg   -item: a child; left right shut, open
 entity panel
   pin right
   box 4 3
   sprite image=panel.png
-  slice 12                corners: 12 pixels of the image, kept as they are
+  slice 12                corners of 12 pixels kept as they are
   tween pin.dx -3 0.5 out on=open  slides in when open is emitted
+  tween pin.dy 1 0.2 event=in      then down (a chain)
 entity link
   pin bottom-left
   label [b]More[/b]_[url=more]here[/url]
   rich event=link
 Picked items, tabs, a tween's place are state: expect at 30 level.list.n == 2. Input file:
-5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap`,
+5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (toggles)   15 link=more tap
+field edit=1: a click, Home, End place the caret (name@3 tap; shift selects), copy cut paste
+(recorded as typing). lines=3 too: three lines, enter types one (| in text), up down move.`,
   },
   audio: {
     about: 'samples on events, music',
