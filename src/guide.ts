@@ -322,7 +322,7 @@ A field: left right move its caret, with shift they select. More controls: guide
 entity tabs
   pin top
   box 8 1
-  tabs event=tab          click a tab, or left right with focus
+  tabs event=tab          click, or left right
 entity sound
   pin center
   grid
@@ -330,24 +330,25 @@ entity sound
 entity level
   pin bottom
   box 5 1
-  list items=Easy|Hard|Mad event=level pop=1   a drop-down; without pop=1 rows in the box
+  list items=Easy|Hard|Mad event=level pop=1   drop-down; else rows
   label %                 the item picked
 entity tree
   pin left
   box 4 3
-  list items=Fruit|-Apple|-Pear|Veg   -item: under the one above; left shuts, right opens
+  list items=Fruit|-Apple|-Pear|Veg   -item: a child; left right shut, open
 entity panel
   pin right
   box 4 3
   sprite image=panel.png
-  slice 12                corners: 12 pixels of the image, kept as they are
+  slice 12                corners of 12 pixels kept as they are
   tween pin.dx -3 0.5 out on=open  slides in when open is emitted
+  tween pin.dy 1 0.2 event=in      then down (a chain)
 entity link
   pin bottom-left
   label [b]More[/b]_[url=more]here[/url]
   rich event=link
 Picked items, tabs, a tween's place are state: expect at 30 level.list.n == 2. Input file:
-5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap
+5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (toggles)   15 link=more tap
 field edit=1: a click, Home, End place the caret (name@3 tap; shift selects), copy cut paste
 (recorded as typing). lines=3 too: three lines, enter types one (| in text), up down move.`,
   },
