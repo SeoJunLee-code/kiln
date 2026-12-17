@@ -5,9 +5,9 @@
 # the report job prints the same).
 name: playerstart
 
+# Run by hand only (Actions → playerstart → Run workflow): about 9 Windows jobs × 30 min. Kept for
+# measuring a change to how the player starts (PR #236 measured the fix with it: 0 of 31,993).
 on:
-  push:
-    branches: [claude/ci-flake-player-start]
   workflow_dispatch:
 
 permissions:
