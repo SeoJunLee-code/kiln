@@ -10,8 +10,9 @@ entity screen
   camera 12 18
   sprite color=#3d5a6c
 
+# The music stops when a creep hits (Godot's $Music.stop()), and the game-over sound plays.
 entity audio
-  sound on=hit:gameover.wav music=music.wav vol=0.8 mvol=0.4
+  sound on=hit:gameover.wav music=music.wav vol=0.8 mvol=0.4 tracks=hit:-
 
 entity spawner
   spawner
@@ -26,6 +27,8 @@ entity creep0
   tag creep
   creep
 
+# A circle (Godot's is a capsule standing up: see the README). Clips: run (mirrored going left), up, down.
+# The trail: fading, shrinking copies of the player's picture left where it was.
 entity player
   pos 5.4 8.4
   vel
@@ -34,8 +37,8 @@ entity player
   ctrl 10
   trigger #creep hit load:over.kiln
   sprite glyph=@ color=gold image=player.svg
-  anim 2 fps=8 idle=0
-  particles rate=30 life=0.3 speed=0.5 size=0.3 color=#f1c45380
+  anim 6 fps=8 clips=idle:2,run:0-1,up:2-3,down:4-5
+  particles rate=20 life=0.4 speed=0 size=1.2 grow=0.3 image=trail.svg
 
 entity score
   pin top
@@ -45,6 +48,7 @@ entity score
 entity message
   pin center
   label Get_Ready
+  font 1
   timer 2 ready despawn-self
 
 # The goal for solve (Godot's demo has none): 2 seconds of Get Ready, then 20 of creeps.
