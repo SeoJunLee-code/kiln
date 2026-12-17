@@ -217,7 +217,7 @@
     {
       "title": "Workflows: remove pull_request_target from triage and gallery",
       "kind": "mechanical",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQvkDBHWwsbAjS1pqH"
     },
     {
@@ -265,7 +265,8 @@
     {
       "title": "Lane 4-5: Lite gate rows left (UI rest, all row, Godot 2D demo)",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPwezjQnFMS2otVJpc"
     },
     {
       "title": "Kiln hub 8 (Fable)",
