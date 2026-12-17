@@ -30,6 +30,8 @@ export interface BodyDesc {
   spinDamp?: number;
   /** Full continuous collision detection for a fast dynamic body. */
   ccd?: boolean;
+  /** A body of a 2D scene: it moves along x and y only and turns about z only. */
+  flat?: boolean;
   /**
    * Instead of `shape`: the body is these pieces together, each the hull of its points
    * (x, y, z from the centre, one after another). A polygon through the depth of its box.
@@ -158,6 +160,8 @@ export interface Link {
   tied?: number[];
   /** Where each mover was sent last tick, as the backend holds it, so that the next tick need not ask. Not saved. */
   placed: Map<number, Float32Array>;
+  /** The scene is drawn in 2D, so its bodies stay on the x/y plane (src/flat.ts); decided when physics starts. */
+  flat?: boolean;
   /** `seen` in fixed-point, as it was written into the components. Not saved. */
   fixed: Map<number, Int32Array>;
   /** Each kinematic body's corner and size when it was last sent, in fixed-point: unchanged, it is held where it is. Not saved. */
@@ -165,7 +169,7 @@ export interface Link {
 }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
 export interface Tie { made: unknown[]; drive: unknown[]; to: number | null }
-export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie> }
+export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie>; flat?: boolean }
 
 function backendOf(w: World): Backend {
   const backend = loaded.get(w.physics);
@@ -191,11 +195,11 @@ export const physicsHash = (w: World): string => {
 export function saveLink(w: World): SavedLink | null {
   const link = w.link as Link | undefined;
   if (!link) return null;
-  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints) };
+  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints), flat: link.flat };
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), flat: saved.flat, seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {
