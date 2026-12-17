@@ -8,14 +8,17 @@ stepped tick by tick (the same path as `kiln look`).
 
 ```
 pip install sherpa-onnx==1.12.40          # 2.x left out the espeak-ng frontend the models need
-python3 scripts/video/tts.py fetch        # models from github.com/k2-fsa/sherpa-onnx releases (~530 MB)
-node scripts/video/make.ts scripts/video/episodes/ep01.json            # -> out/video/ep01/
+python3 scripts/video/tts.py fetch        # models from github.com/k2-fsa/sherpa-onnx releases (~530 MB); Supertonic from huggingface.co
+node scripts/video/make.ts scripts/video/episodes/ep01.json            # -> out/video/ep01/ (English edition)
+node scripts/video/make.ts scripts/video/episodes/ep01-ko.json         # -> out/video/ep01-ko/ (Korean edition)
 node scripts/video/make.ts scripts/video/episodes/ep01.json --still 12 # one frame, to check a layout
 node scripts/video/make.ts scripts/video/episodes/short01.json --burn ko  # Korean captions drawn in
 node scripts/video/make.ts scripts/video/episodes/short01.json --size square  # X clip, 1080x1080
 node scripts/video/make.ts scripts/video/episodes/week01-card.json  # X picture: week01-card.png
 node scripts/video/make.ts scripts/video/episodes/ep01.json --lang ko  # spoken in Korean (voices.ko)
 python3 scripts/video/ttscompare.py WHISPER_DIR   # TTS engines measured by what Whisper hears back
+python3 scripts/video/ttscompare.py WHISPER_DIR --check out/video/ep01   # English narration
+python3 scripts/video/ttscompare.py ZIPFORMER_KO_DIR --check out/video/ep01-ko   # Korean: Whisper small drops Korean syllables
 ```
 
 Needs ffmpeg and Chrome (`KILN_CHROME`, as for `kiln look`). Output goes to `out/video/<id>/`
@@ -37,3 +40,7 @@ Visuals (`visual.kind`): `title`, `stat` (a counting number), `bars`, `grid` (pa
 
 The plan these serve (series, script template, rules, sponsorship) is
 [`docs/PROMO-2026-12-16.ko.md`](../../docs/PROMO-2026-12-16.ko.md).
+
+The two editions of an episode are two files with the same scenes, each written in its own language
+(`ep01.json`, `ep01-ko.json`): not a translation track. The Korean ASR for `--check` is
+`sherpa-onnx-zipformer-korean-2024-06-24` from the sherpa-onnx `asr-models` release.

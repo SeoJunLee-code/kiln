@@ -89,7 +89,9 @@ export function narration(ep: Episode): { id: string; text: string }[] {
 
 export function respell(text: string, map: Record<string, string> = {}): string {
   let t = text;
-  for (const [from, to] of Object.entries(map)) t = t.replace(new RegExp(`\\b${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), to);
+  // Edges are checked against Latin letters and digits only, so a Korean particle may follow
+  // ('Kiln은') and a key may end in Hangul ('5분 18초,').
+  for (const [from, to] of Object.entries(map)) t = t.replace(new RegExp(`(?<![A-Za-z0-9_])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'g'), to);
   return t;
 }
 
