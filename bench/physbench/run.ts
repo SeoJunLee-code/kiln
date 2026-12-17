@@ -128,7 +128,9 @@ for (let r = 0; r < repeats; r++) {
       } else if (p.status === 0) {
         try { rec = JSON.parse(p.stdout.trim().split('\n').pop()!); } catch { rec = null; }
       }
-      if (rec) {
+      if (rec && rec.ported === false) {
+        if (r === 0) { emit({ type: 'unported', case: c.id, engine: e.name, missing: rec.missing }); console.log(`r0 ${c.id} ${e.name} not ported: ${String(rec.missing).slice(0, 120)}`); }
+      } else if (rec) {
         emit({ type: 'run', case: c.id, repeat: r, wallMs: wall, load1: os.loadavg()[0], ...rec });
         console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] r${r} ${c.id.padEnd(14)} ${e.name.padEnd(13)} ${rec.msPerStep.toFixed(3)} ms/step  hash ${rec.hash}`);
       } else {
