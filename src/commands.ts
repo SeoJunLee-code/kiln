@@ -770,7 +770,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const so = { file, mods, stepTicks: a.stepTicks, maxStates: a.maxStates, scripts, budgetMs: (a.budget ?? BUDGET_S) * 1000, rounds: (a.rounds ?? SOLVE_ROUNDS) || undefined };
       // A scene tried one way has that search shared out over threads instead, once it has gone on for a while
       // (src/solvethreads.ts); the answer and every line are the same, so nothing says how many.
-      const ways = solvePlan(from, so).tries.length, threads = ways > 1 ? threadsFor(ways, a.threads) : a.threads ?? solveThreadsFor(), said = ways > 1 ? ` threads=${threads}` : '';
+      const ways = solvePlan(from, so).tries.length, threads = ways > 1 ? threadsFor(ways, a.threads) : a.threads === undefined ? solveThreadsFor() : Math.max(1, Math.min(64, Math.floor(a.threads) || 1)), said = ways > 1 ? ` threads=${threads}` : '';
       const s = ways > 1 ? await solveInThreads(from, so, threads, text) : await solveThreads(from, so, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
       const joined = s.input ? lead + s.input : s.input;
       if (!s.ok) {
