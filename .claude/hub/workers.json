@@ -271,7 +271,7 @@
     {
       "title": "Kiln hub 8 (Fable)",
       "kind": "hub",
-      "state": "queued",
+      "state": "done",
       "id": "session_013tULnPoikjvXF4qqGC1ffc"
     },
     {
@@ -283,7 +283,8 @@
     {
       "title": "Kiln hub 9 (Fable)",
       "kind": "hub",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPrVBuiw2bcwWx8HsD"
     }
   ]
 }
