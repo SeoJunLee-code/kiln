@@ -5,7 +5,9 @@ import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
 import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
+import './stay.ts';
 import { samplesOf } from '../web/audio.ts';
+import { padError } from './pad.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
@@ -53,6 +55,8 @@ function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
   for (const comp of ['trigger', 'button', 'timer', 'nav']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
+  // A joint that may break says so when it does.
+  for (const c of w.comps.get('joint')?.values() ?? []) if (c.break) out.add(c.event as string);
   // A race says go, each lap, and its end (car.ts).
   for (const c of w.comps.get('race')?.values() ?? []) for (const e of ['go', 'lap', c.end as string]) out.add(e);
   for (const comp of ['trigger', 'button', 'timer', 'when']) for (const c of w.comps.get(comp)?.values() ?? []) {
@@ -158,6 +162,13 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     for (const k of String(w.get(id, 'keep')?.what ?? '').split(',').filter(Boolean)) {
       if (!w.has(id, k) || k === 'tiles') warn('K324', `'${name}' keeps '${k}', ${k === 'tiles' ? 'which cannot be carried to another scene' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing is carried`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
     }
+    // What `save` writes, and whether anything ever makes it write (src/stay.ts).
+    const sv = w.get(id, 'save');
+    for (const k of String(sv?.what ?? '').split(',').filter(Boolean)) {
+      if (!w.has(id, k) || k === 'tiles') warn('K346', `'${name}' saves '${k}', ${k === 'tiles' ? 'which cannot be saved' : registry.has(k) ? `but has no '${k}'` : 'which is not a component'}, so nothing of it is saved`, k === 'tiles' ? undefined : registry.has(k) ? `add ${k} to '${name}'` : suggest(k, registry.keys()));
+    }
+    if (sv && !scene.uses.length && !emitted(w).has(sv.on as string)) warn('K346', `save on '${name}' writes on event '${sv.on}', which nothing in the scene emits, so it never saves`, suggest(sv.on as string, emitted(w)) ?? 'on=load saves as a load: leaves the scene');
+    if (w.has(id, 'stay') && w.physics) warn('K347', `'${name}' has 'stay', but a physics backend's state is not kept with the scene, so going back starts its bodies anew`, 'leave out physics= or stay');
     // What a timer or a `when` acts on, and whether anything can ever make a `when` act.
     for (const comp of ['timer', 'when']) {
       const c = w.get(id, comp);
@@ -168,7 +179,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `${comp} on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
       }
       if (comp === 'when' && !scene.uses.length && !emitted(w).has(c.event as string)) {
-        warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, emit:');
+        warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, joint break=, emit:');
       }
     }
     const rb = w.has(id, 'round') ? w.get(id, 'box') : undefined;
@@ -250,6 +261,18 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (!file) continue;
         if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);
         else if (exists && !exists(file)) warn('K312', `sound on '${name}' uses '${file}', which is not next to the scene`);
+      }
+    }
+    const pd = w.get(id, 'pad');
+    if (pd) {
+      const why = padError(pd as { map: string; dead: number; rumble: string; player: number }, INPUTS);
+      if (why) warn('K350', `pad on '${name}': ${why}, so the pad does not do what it says`, 'e.g. pad map=a:2,pause:9 dead=0.25 rumble=hit:0.8:0.3');
+      else if (!scene.uses.length) {
+        const heard = emitted(w);
+        for (const e of String(pd.rumble).split(',').filter(Boolean)) {
+          const event = e.split(':')[0];
+          if (!heard.has(event)) warn('K351', `pad on '${name}' rumbles on '${event}', which nothing in the scene emits`, suggest(event, heard));
+        }
       }
     }
     const tl = w.get(id, 'tiles');

@@ -243,6 +243,58 @@ test('browser: a gamepad becomes input: d-pad, stick past half way, buttons a an
   } finally { await player.close(); }
 });
 
+test('browser: a pad in full: the stick and a trigger as analog input, a remapped button, rumble, Start pausing', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-pad-'));
+  const scene = `world hz=60
+entity hero
+  pos 0 0
+  box 1 1
+  vel
+  ctrl 6
+  pad map=a:2,pause:9 rumble=coin:0.7:0.25
+  sprite color=#ffffff
+entity coin
+  pos 2 0
+  box 1 1
+  trigger hero coin despawn-self
+  sprite color=#ffff00
+`;
+  writeFileSync(join(dir, 'pad.kiln'), scene);
+  const player = await openPlayer(join(dir, 'pad.kiln'), { browser });
+  try {
+    const got = await player.page.eval<{ log: string; felt: unknown[]; paused: number; x: number; hash: string; tick: number }>(`(() => {
+      const felt = [];
+      const pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+        vibrationActuator: { playEffect: (kind, o) => { felt.push([kind, o.duration, o.strongMagnitude]); return Promise.resolve('complete'); } } };
+      navigator.getGamepads = () => [pad];
+      let paused = 0;
+      document.getElementById('pause').addEventListener('click', () => paused++);
+      kiln.runTo(1);
+      pad.axes[0] = 0.4;                                   // past the dead zone, under half way: a slow walk, no key
+      kiln.runTo(4);
+      pad.buttons[7].value = 0.6;                          // the right trigger
+      pad.buttons[2].pressed = true;                       // X, which the map makes a
+      kiln.runTo(8);
+      pad.buttons[2].pressed = false;
+      pad.buttons[0].pressed = true;                       // A is nothing now
+      pad.axes[0] = 1;
+      kiln.runTo(60);
+      pad.buttons[9].pressed = true;                       // Start: the page's pause, not enter
+      kiln.runTo(61);
+      // Asked now: unpaused by Start, the page's own loop goes on from here.
+      return { log: kiln.inputLog(), felt, paused, x: kiln.world.get(0, 'vel').x, hash: kiln.hash(), tick: kiln.world.tick };
+    })()`);
+    assert.equal(got.log, ['1 pad 0.25 0 0 0', '4 pad 0.25 0 0 0.5', '4 a down', '8 pad 1 0 0 0.5', '8 a up', '8 right down'].join('\n'));
+    assert.deepEqual(got.felt, [['dual-rumble', 250, 0.7]], 'the coin rumbled once');
+    assert.equal(got.paused, 1);
+    assert.equal(got.x, 6 * 65536);
+    // What the pad did replays headless to the hash the player reached.
+    const { run } = await import('../src/run.ts');
+    assert.equal(got.tick, 61);
+    assert.equal(got.hash, run(scene, { input: `${got.log}\n`, ticks: 61 }).hash);
+  } finally { await player.close(); }
+});
+
 test('browser: a scene with sound plays its samples on their events and loops its music', { skip }, async () => {
   const player = await openPlayer(ex('level1.kiln'), { inputFile: ex('level1.input'), browser });
   try {
@@ -559,6 +611,47 @@ test('browser: the next level starts with what the last one kept, at the same ha
   } finally { await player.close(); }
 });
 
+test('browser: a scene left with stay is gone back to as it was, globals go on, and saves stay on disk, as headless', { skip }, async () => {
+  const { run } = await import('../src/run.ts');
+  const town = 'world hz=10\nentity hero\n  pos 0 0\n  box 1 1\n  vel 2 0\n  keep pos\n  stay\nentity coin\n  pos 3 0\n  box 1 1\n  trigger hero coin despawn-self\n'
+    + 'entity door\n  pos 6 0\n  box 1 1\n  trigger hero door load:cave.kiln\nentity hud\n  tally coin\n  global\nentity best\n  tally coin\n  save tally on=coin\n';
+  const cave = 'world hz=10\nentity hero\n  pos 0 5\n  box 1 1\n  vel 0 0\nentity out\n  pos 0 5\n  box 1 1\n  trigger hero out load:town.kiln\n';
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-stay-'));
+  writeFileSync(join(dir, 'town.kiln'), town);
+  writeFileSync(join(dir, 'cave.kiln'), cave);
+  const one = run(town, { file: 'town.kiln', ticks: 100 }), two = run(cave, { file: 'cave.kiln', ticks: 10, kept: one.kept });
+  const back = run(town, { file: 'town.kiln', ticks: 4, kept: two.kept });
+  const player = await openPlayer(join(dir, 'town.kiln'), { browser });
+  const reach = async (scene: string): Promise<void> => {
+    let ready = false;
+    for (let i = 0; i < 100 && !ready; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try { ready = await player.page.eval<boolean>(`location.search.includes("scene=${scene}") && typeof kiln === "object"`); } catch { /* the page is navigating */ }
+    }
+    assert.ok(ready, `${scene} did not open`);
+  };
+  const n = (name: string): Promise<number> => player.page.eval<number>(`kiln.world.get(kiln.world.ids.get("${name}"), "tally").n`);
+  try {
+    await player.page.eval('kiln.runTo(100)');
+    await reach('cave.kiln');
+    assert.equal(new URLSearchParams(await player.page.eval<string>('location.search')).get('keep'), one.kept);
+    // The cave loads the town again on its own; the town opens as it was left, and a restart there starts from that too.
+    await reach('town.kiln');
+    assert.equal(new URLSearchParams(await player.page.eval<string>('location.search')).get('keep'), two.kept);
+    // The page plays on its own here, so the reset and the look are one evaluation: no tick comes between them.
+    assert.deepEqual(await player.page.eval<[number, boolean]>('kiln.reset(), [kiln.world.tick, kiln.world.ids.has("coin")]'), [26, false]);
+    assert.equal(await player.page.eval<string>('kiln.runTo(30)'), back.hash);
+    assert.equal(await n('hud'), 1);
+    // The best score was written to disk; a new start of the game (no hand-over) reads it back, and nothing else.
+    assert.equal(await player.page.eval<string>(`localStorage.getItem("kiln " + new URL("game/", location.href))`), one.saves);
+    await player.page.eval('location.search = "?scene=town.kiln&again=1"');
+    await reach('town.kiln&again=1');
+    const tally = (name: string): string => `kiln.world.get(kiln.world.ids.get("${name}"), "tally").n`;
+    assert.deepEqual(await player.page.eval<[number, number, boolean]>(`kiln.reset(), [${tally('best')}, ${tally('hud')}, kiln.world.ids.has("coin")]`), [1, 0, true]);
+    assert.equal(await player.page.eval<string>('kiln.runTo(4)'), run(town, { file: 'town.kiln', ticks: 4, kept: one.saves }).hash);
+  } finally { await player.close(); }
+});
+
 // Replay reload (borrow 41): a file saved while `play` runs plays the input so far again on the
 // new code, goes on at the same tick, and says the first tick that differs, as `kiln diff` does.
 test('browser: a saved change runs the input again on the new code at the same tick and names the first tick that differs', { skip }, async () => {
@@ -792,6 +885,31 @@ test('browser: a built folder plays a physics scene and a glTF scene from a plai
       assert.equal(got.hash, run(readFileSync(ex(scene), 'utf8'), { ticks: 90 }).hash, scene);
       assert.deepEqual(page.errors(), [], scene);
     }
+  } finally { site.close(); }
+});
+
+test('browser: a built folder plays rigid bodies shaped by their models and a joint that breaks, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { existsSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  if (!existsSync(ex('../backends/rapier/node_modules'))) return; // the optional backend is not installed
+  const scene = fileURLToPath(new URL('fixtures/shapes/bridge.kiln', import.meta.url)), text = readFileSync(scene, 'utf8');
+  const out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  // The part that reads models for shapes goes with it, and only with a game that has such a body.
+  assert.ok(build(scene, out).parts.includes('shapes'));
+  assert.ok(existsSync(join(out, 'engine/src/shapes.js')) && existsSync(join(out, 'game/bowl.obj')));
+  const site = await host(out);
+  try {
+    await loadBackend('rapier', scene, text);
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=bridge.kiln`, { width: 960, height: 600 });
+    const got = await page.eval<{ hash: string }>(PLAY);
+    const want = run(text, { ticks: 90 });
+    assert.ok(want.world.events.some((e) => e.name === 'snap'), 'the rope did not snap by tick 90');
+    assert.equal(got.hash, want.hash);
+    assert.deepEqual(page.errors(), []);
   } finally { site.close(); }
 });
 

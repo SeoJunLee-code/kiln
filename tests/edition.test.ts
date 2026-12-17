@@ -239,6 +239,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-16 (audio in full: each sample's volume, pitch, spread, bus and place, tracks on events, fades, the track handed
 // over): that code is marked `mix` in web/audio.ts and the player. 2D 91,013 (gzip 34,268), 2D with particles and sound
 // 94,548 (gzip 36,150), with `mix` too 98,053, 3D 136,604 (gzip 52,257). The budgets stay.
+// 2026-12-16 (gamepads in full, the part `pad`: analog stick and triggers, remapping, rumble, a pad per player): src/pad.ts
+// and what is marked `pad` in world.ts, sim.ts and the player, 4,492 bytes, only with a `pad`; every build 118 bytes fewer
+// (one place drops what lies ahead after a rewind). 2D 90,615 (gzip 34,217), 2D with particles and sound 94,150 (gzip 36,099),
+// with `pad` too 98,642, 3D 136,247 (gzip 52,231). The budgets stay.
 const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_650_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
@@ -417,6 +421,22 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   // Particles in a 3D view are drawn by it too.
   assert.ok(built(game(['arena3d.kiln', 'gem.obj'], { 'dots.kiln': 'entity tap\n  pos 0 0\n  particles rate=5\n' }), 'arena3d.kiln').parts.includes('sparks'));
 
+  // Saves, globals and going back to a scene left (`save`, `global`, `stay`) are the part `stay`: src/stay.js and the
+  // player's hooks into it (marked), which a game without them does not carry.
+  assert.deepEqual(['save tally', 'global', 'stay'].map((c) => usedParts('a.kiln', `entity a\n  tally coin\n  ${c}\n`)), [['stay'], ['stay'], ['stay']]);
+  assert.deepEqual(usedParts('a.ts', `export const pre = (w) => w.add(0, 'save', { what: 'pos' });`), ['stay']);
+  assert.ok(!flat.parts.includes('stay') && !flat.written.includes('engine/src/stay.js') && !/stay\.|localStorage/.test(player), 'a game without them carries none of it');
+  const kept = built(game(['level1.kiln'], { 'level2.kiln': readFileSync(root('examples/level2.kiln'), 'utf8').replace('  keep tally\n', '  keep tally\n  save tally on=win\n  global\n') }), 'level1.kiln');
+  const stayJs = readFileSync(join(kept.out, 'engine/src/stay.js'), 'utf8'), stayPlayer = readFileSync(join(kept.out, 'engine/web/player.js'), 'utf8');
+  assert.ok(kept.parts.includes('stay') && /localStorage/.test(stayPlayer) && /stay\.js'\)/.test(stayPlayer) && !/\/\*\/?stay\*\//.test(stayPlayer), `with them: ${kept.parts}`);
+  for (const f of [stayJs, stayPlayer]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
+  assert.ok(stayJs.includes("defineComponent('save',''"), 'its components go without their words too');
+  // 2026-12-16: the part is 3,094 bytes (gzip 1,326): 2D with it 93,767 (gzip 35,520) against 90,673 (34,194) without,
+  // inside the 2D byte budget; its transfer is above the 2D gzip budget, which is for a game without parts. The budgets stay.
+  const quiet = built(game([], { 'a.kiln': 'entity hud\n  tally coin\n  global\n' }), 'a.kiln');
+  assert.ok(quiet.engineBytes <= BUDGET.lite2d && quiet.engineGzip <= GZIP.lite2d + 1_300, `2D Lite with stay is ${quiet.engineBytes} bytes (gzip ${quiet.engineGzip})`);
+  assert.ok(kept.engineBytes - built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln').engineBytes < 3_400, 'the part stay');
+
   // Samples and music are a part too: a scene with `sound` brings it, and its files go along.
   const loud = built(game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']), 'level1.kiln');
   assert.deepEqual([loud.parts, loud.web], [['audio'], ['audio.js', 'player.js']]);
@@ -443,6 +463,17 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(full.parts.includes('mix') && [/noise/, /StereoPanner/, /linearRamp/, /playbackRate/, /buses/].every((re) => re.test(fullAudio)) && /music\(\)/.test(fullPlayer) && /\.leave\(/.test(fullPlayer) && /\.place\(/.test(fullPlayer) && !/\/\*\/?mix/.test(fullAudio + fullPlayer));
   assert.ok(full.engineBytes - dots.engineBytes < 3700, `the part mix is ${full.engineBytes - dots.engineBytes} bytes (2D with particles, sound and mix: ${full.engineBytes})`);
   for (const f of [plainAudio, plainPlayer, fullAudio, fullPlayer]) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
+
+  // Gamepads in full (analog values, remapping, rumble, a pad per player, the page's buttons) are the part `pad`:
+  // src/pad.ts, and what is marked in world.ts, sim.ts and the player. A game without a `pad` carries none of it.
+  const padless = ['player.js', 'sim.js', 'world.js'].map((f) => readFileSync(join(dots.out, `engine/${f === 'player.js' ? 'web' : 'src'}/${f}`), 'utf8'));
+  assert.ok(!dots.parts.includes('pad') && !dots.written.includes('engine/src/pad.js') && !/makePad|rumble|'~'|\/\*\/?pad/.test(padless.join('')), 'no pad, no pad part');
+  const padded = mixed('', { 'pad.kiln': 'entity hero\n  pos 1 1\n  box 1 1\n  vel\n  ctrl 4\n  pad map=a:2,pause:9 rumble=coin:0.8:0.3\n' });
+  const withPad = ['web/player.js', 'src/sim.js', 'src/world.js', 'src/pad.js'].map((f) => readFileSync(join(padded.out, `engine/${f}`), 'utf8'));
+  assert.ok(padded.parts.includes('pad') && /makePad/.test(withPad[0]) && /'~'/.test(withPad[1]) && /'pad'/.test(withPad[2]) && /dual-rumble/.test(withPad[3]) && !/\/\*\/?pad/.test(withPad.join('')));
+  assert.ok(mixed('', { 'p.ts': `export default (k) => k.system('post', (w) => { for (const id of w.query('pad')) w.get(id, 'pad').map = 'a:3'; });\n` }).parts.includes('pad'), 'a script that names pad');
+  assert.ok(padded.engineBytes - dots.engineBytes < 4600, `the part pad is ${padded.engineBytes - dots.engineBytes} bytes (2D with particles, sound and pad: ${padded.engineBytes})`);
+  for (const f of withPad) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
 
   // A script can add `eye` while the game runs, so naming it in a script is enough; a model file is enough for the reader.
   const scripted = built(game(['maze.kiln', 'crate.glb'], { 'cam.ts': `export default (k) => k.system('post', (w) => w.add(0, 'eye', { x: 0, y: 0, z: 0, fov: 55 }));\n` }), 'maze.kiln');

@@ -75,23 +75,23 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   physics: {
     about: 'bodies that fall, tumble, collide',
     text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
-Shape: rigid box|ball|capsule|cylinder|cone (box gives the size; the last three stand along
-y with radius w/2), or its poly. solid entities and tiles are fixed colliders. Movers (pos+vel+box, such as the ctrl
-character) stop at a body, shove it by their weight, and can stand and ride on it.
-A body that hits a mover moves it a little, more the heavier the body (a mover weighs its
-box's volume); one that a force keeps pushing takes the mover along, never through a solid.
-pos, vel, quat of a rigid show the backend's, rounded. A script moves a body
-by writing them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz
-its spin. What it does not write stays exact. Or add a push:
-w.add(id, 'impulse', { x, y, z }), through the centre of mass; with ox oy oz it lands that
-far from the centre and turns the body too. 3D only.
+Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
+the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
+bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
+(pos+vel+box, such as the ctrl character) stop at a body, shove it by their weight, and can
+stand and ride on it. A body that hits a mover moves it by their weights (a mover weighs its
+box's volume), never through a solid.
+pos, vel, quat of a rigid show the backend's, rounded. A script moves a body by writing
+them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz its spin.
+What it does not write stays exact. Or add a push: w.add(id, 'impulse', { x, y, z });
+with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
-rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (a ball
-that comes to rest by itself); 0, the default, never slows in the air. ccd=1 for bullets.
+rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
+ccd=1 for bullets.
 A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
 roll on it as drawn; movers only with poly turned (check warns).
 A physics scene saved as text mid-run does not continue exactly: rerun it.
-Joints (hinge, slider, rope, spring, weld): guide joints.`,
+Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
   },
   joints: {
     about: 'hinges, sliders, ropes and springs between bodies',
@@ -104,7 +104,13 @@ or to world. x y z is where it holds, from this centre, as placed at the start.
   joint rope world 0 3                 joint spring world 0 3 stiff=40 damp=2
 rope, spring: from this centre to the other's (or, with world, this one's) moved by x y z;
 length=0 is the distance at the start. Joined bodies do not collide with each other.
-Scripts may change motor, power, min, max, or drop the component.`,
+Scripts may change motor, power, min, max, break, or drop the component.
+  joint ball world 0 -0.5 0 break=60 event=snapped    lets go when it holds more than 60
+The load is what holds the body up: its mass times (change of speed - gravity) less contact
+pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density 1 under
+gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
+Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
+is emitted once, for when/tally.`,
   },
   nav: {
     about: 'enemies, others finding a way',
@@ -201,7 +207,7 @@ clip run mix=walk w=0.3: 30% of walk over run.
 check warns of a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
   },
   levels: {
-    about: 'a score or lives, kept across scenes',
+    about: 'kept across scenes',
     text: `A value that lasts is a component, and tally is the ready-made one:
 entity score
   pos 7 0.9
@@ -212,7 +218,11 @@ Put the same entity, with the same keep line, in the scene that load: opens. The
 starts with the n it had when the first scene ended (the tick of the load event), not
 with what its own file says. keep takes any components, a script's own too: keep tally,bag.
 A scene run by itself starts from its file. test --follow carries values as the player
-does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2`,
+does, and both reach the same hash. Check a value with: expect at N score.tally.n == 2
+global: the entity goes on into every later scene, whole (a hud, music).
+save tally on=EVENT: written to disk at EVENT (default load); every scene with this
+entity starts from it, also on a new start of the game.
+stay on one entity: a load: of this scene later goes back to it as it was left.`,
   },
   rules: {
     about: 'lives, a countdown, starting again: rules without a script',
@@ -288,6 +298,33 @@ game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
 there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
+  },
+  pad: {
+    about: 'gamepads',
+    text: `Without a pad line a pad works as the arrows and keys: the d-pad or left stick past half way,
+A is a, B is b, Start is enter. With one, the pad is the game's to set:
+entity hero
+  pos 1 1
+  box 1 1
+  vel
+  ctrl 4
+  pad map=a:2,pause:9,restart:8 dead=0.25 rumble=hit:0.8:0.3,coin:0.2:0.05
+map: ACTION:SOURCE pairs. An action is left right up down a b enter, a key (c, escape, 1, ...) or
+mouse; pause, restart and mute press the page's buttons (never input). A source is button N
+(standard layout: 0 A, 1 B, 2 X, 3 Y, 8 Back, 9 Start, 12-15 d-pad), +N or -N axis N past half
+way, - nothing. What the map names keeps only what it gives; a button or axis way it uses is
+taken from the standard action that had it (pause:9 takes Start from enter).
+sx sy: the stick (axis N, -N turned round; sx:2,sy:3 is the right stick); lt rt: the triggers
+(button N's value). dead: the stick's dead zone, round, and each trigger's (default 0.2).
+The stick walks a ctrl of the same player at that share of its speed (along z with plane=xz;
+under a jump it walks, and up past half way still jumps). Scripts read w.get(id, 'pad').sx sy
+lt rt (fx, -1..1) and may set map, dead and rumble while the game runs.
+rumble: EVENT:STRONG:SECONDS[:WEAK], strengths 0..1, played on the pad when the event is emitted.
+player=2: the second pad, its actions 2:left ...; its stick walks ctrl player=2.
+Input file: the page writes the stick and triggers, after the dead zone and to hundredths, when
+they change:  12 pad 0.5 -0.25 0 1   (2:pad for player 2); headless runs replay them exactly.
+check warns of a map, dead, rumble or player it cannot read (K350) and a rumble on an event
+nothing emits (K351).`,
   },
   script: {
     about: 'the API of a use script',
