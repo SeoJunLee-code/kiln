@@ -60,9 +60,10 @@ test('cluster: lamps out of view are left out, and past the most, the ones neare
   // With room for two, the two nearest the target, in that order of the lamps given.
   const near = bin([lamp(9, 0), lamp(1, 0), lamp(5, 0), lamp(0, 2)], vp, e[3], 2, target);
   assert.equal(near.count, 2);
-  assert.deepEqual([near.lights[0], near.lights[8]], [1, 0]);
-  // A lamp is written as the shader reads it: position (y up), range, color.
-  assert.deepEqual([...near.lights.subarray(0, 8)], [1, 1, 0, 1, 1, 0, 0, 0]);
+  // A lamp is written as the shader reads it: position (y up), range, color, where its shadow is (the part `shade`; none),
+  // and its cone (the part `spot`, 12 numbers a lamp: one that lights all round, tests/spot.test.ts).
+  assert.deepEqual([near.lights[0], near.lights[12]], [1, 0]);
+  assert.deepEqual([...near.lights.subarray(0, 12)], [1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, -1]);
 });
 
 /** The renderer's shaders as written, and as `build` ships them (src/squeeze.ts takes the indentation out of a `shader` template). */

@@ -1,0 +1,38 @@
+# The test game of the part `spot` (src/build.ts): spot lights, `light cone=`. Three spots over a
+# floor at night: a narrow one with a hard edge straight down, a wide one with a soft edge turned
+# 35 degrees about z by its rot, and one a quat tips 45 degrees towards the back wall. WebGPU draws
+# them; the WebGL2 fallback has the sun alone.
+world hz=60
+
+entity cam
+  pos 0 -1 0
+  eye 0 -6 8
+
+entity ground
+  pos -8 0 -6
+  box 16 0.5 12
+  solid
+  sprite color=silver
+
+entity wall
+  pos -8 -6 -6.5
+  box 16 6 0.5
+  solid
+  sprite color=silver
+
+entity narrow
+  pos -4.5 -4 0
+  light white range=8 power=2 cone=25 soft=0
+
+entity wide
+  pos 0 -4 0
+  rot -35 axis=z
+  light gold range=8 power=2 cone=70 soft=0.6
+
+entity tipped
+  pos 4.5 -3 -2
+  quat -0.38268 0 0 0.92388
+  light deepskyblue range=8 power=2 cone=45
+
+entity night
+  sky #0a0c10 light=0.15

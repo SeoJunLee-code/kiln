@@ -7,6 +7,7 @@ import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 import './stay.ts';
 import './ui.ts';
+import './widgets.ts';
 import { samplesOf } from '../web/audio.ts';
 import { padError } from './pad.ts';
 
@@ -59,7 +60,7 @@ const NEEDS: Record<string, string[]> = {
 /** Every event name the scene's own lines can emit. */
 function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
-  for (const comp of ['trigger', 'button', 'timer', 'nav', 'slider', 'field']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
+  for (const comp of ['trigger', 'button', 'timer', 'nav', 'slider', 'field', 'tabs', 'list', 'tween', 'rich']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
   // A joint that may break says so when it does.
   for (const c of w.comps.get('joint')?.values() ?? []) if (c.break) out.add(c.event as string);
@@ -88,8 +89,18 @@ function menus(w: Scene['world'], id: number, name: string, warn: (code: string,
     if ((gr.cols as number) < 1 || (gr.show as number) < 0) warn('K363', `grid on '${name}' has cols=${gr.cols} show=${gr.show}: cols is at least 1 and show is 0 (all rows) or more`);
   }
   if (sl && ((sl.max as number) <= (sl.min as number) || (sl.by as number) < 0)) warn('K363', `slider on '${name}' has min=${fmtFx(sl.min as number)} max=${fmtFx(sl.max as number)} by=${fmtFx(sl.by as number)}: max must be above min and by 0 or more`);
+  // Tabs, lists, tweens and nine-slice images (src/widgets.ts).
+  const pg = w.get(id, 'page'), tw = w.get(id, 'tween'), ls = w.get(id, 'list');
+  if (pg && !w.has(w.ids.get(pg.tabs as string) ?? -1, 'tabs')) warn('K367', `'${name}' is a page of '${pg.tabs}', which is not an entity with 'tabs', so it is always drawn`, suggest(pg.tabs as string, w.query('tabs').map((i) => w.names[i]!)) ?? `add tabs to '${pg.tabs}'`);
+  if (w.has(id, 'tabs') && !w.query('page').some((i) => w.get(i, 'page')!.tabs === name)) warn('K367', `tabs '${name}' has no pages: no entity has 'page ${name}'`, `add 'page ${name} TITLE' to the entities it shows one at a time`);
+  if (tw) {
+    const [c, f] = String(tw.what).split('.'), v = w.get(id, c);
+    if (typeof v?.[f] !== 'number') warn('K366', `tween on '${name}' moves '${tw.what}', which is not a number '${name}' has, so it does nothing`, `name a component and its field that '${name}' has, as pos.x`);
+  }
+  if (ls && !ls.items) warn('K368', `list on '${name}' has no items`, `add items=first|second`);
+  if (w.has(id, 'slice') && !w.get(id, 'sprite')?.image) warn('K368', `'${name}' has 'slice' but no sprite image to cut in nine`, `add sprite image=panel.png to '${name}'`);
   if (w.has(id, 'focus')) {
-    if (!['button', 'slider', 'field'].some((c) => w.has(id, c))) warn('K364', `'${name}' has 'focus' but is not a button, slider or field, so keys do nothing with it`, `give focus to a control`);
+    if (!['button', 'slider', 'field', 'tabs', 'list'].some((c) => w.has(id, c))) warn('K364', `'${name}' has 'focus' but is not a button, slider, field, tabs or list, so keys do nothing with it`, `give focus to a control`);
     else if (w.query('focus')[0] !== id) warn('K364', `'${name}' has 'focus', but '${w.names[w.query('focus')[0]]}' has it already and only one keeps it`, 'put focus on one control');
   }
 }
@@ -108,8 +119,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (twin) warn('K343', `'${name}' has the name of prefab '${name}' but is not like it, so it has none of the prefab's components`, `add 'like ${name}' under entity '${name}'`);
     for (const [comp, needs] of Object.entries(NEEDS)) {
       if (!w.has(id, comp)) continue;
-      // A pinned entity has its place on the screen instead of pos, and a cell of a grid its place in the grid.
-      const missing = needs.filter((n) => !w.has(id, n) && !(n === 'pos' && (w.has(id, 'pin') || w.has(id, 'in'))));
+      // A pinned entity has its place on the screen instead of pos, and a cell of a grid its place in the grid. A spot is
+      // aimed by its turn, box or none.
+      const missing = needs.filter((n) => !w.has(id, n) && !(n === 'pos' && (w.has(id, 'pin') || w.has(id, 'in'))) && !(n === 'box' && (comp === 'rot' || comp === 'quat') && (w.get(id, 'light')?.cone as number) > 0));
       // What is missing may be what the writer thought the prefab of the same name gave.
       const like = twin && missing.every((m) => twin.some((l) => l.tok[0] === m || (m === 'pos' && l.tok[0] === 'pin')));
       if (missing.length) warn('K310', `'${name}' has '${comp}' but no ${missing.map((m) => `'${m}'`).join(' or ')}, so it does nothing`, like ? `add 'like ${name}' under entity '${name}': prefab '${name}' has ${missing.join(', ').replace('pos', 'pin')}` : `add ${missing.join(', ')} to '${name}'`);
@@ -327,6 +339,13 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       const q = w.get(id, 'quat');
       if (q && (q.sx || q.sy || q.sz)) warn('K344', `'${name}' is turned as '${to}' turns, so the spin of its quat is lost`, `give '${name}' its own turn as rot spin=N axis=x|y|z`);
     }
+    const li = w.get(id, 'light');
+    if (li) {
+      const cone = li.cone as number, soft = li.soft as number;
+      if (cone < 0 || cone >= 180 * 65536 || soft < 0 || soft > 65536 || (li.shadow !== 0 && li.shadow !== 1)) {
+        warn('K354', `light on '${name}' has cone=${fmtFx(cone)} soft=${fmtFx(soft)} shadow=${li.shadow}: cone is a spot's width in degrees, 0 (none) to below 180; soft the share of it that fades, 0 to 1; shadow 0 or 1`, 'e.g. light white range=8 cone=40 soft=0.3 shadow=1');
+      }
+    }
     if (w.has(id, 'sky') && !w.query('eye').length) warn('K341', `'sky' on '${name}' does nothing: only the 3D view has one, and nothing has 'eye'`);
     if (w.has(id, 'sky') && (w.get(id, 'sky')!.fog as number) <= 0) warn('K342', `'sky' on '${name}' has fog ${fmtFx(w.get(id, 'sky')!.fog as number)}, which fades everything, however near; it is a distance`, `fog=60 is the usual day, fog=12 a thick mist`);
     if (w.has(id, 'sky')) {
@@ -343,6 +362,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
   });
 
+  // Shadows are cast by the four lamps nearest what the camera looks at (web/shade.ts CASTERS): more ask, some never cast.
+  const casting = w.query('light').filter((id) => w.get(id, 'light')!.shadow === 1).length;
+  if (casting > 4) warn('K354', `${casting} lights have shadow=1, but only the 4 nearest what the eye looks at cast shadows in a frame`, 'keep shadow=1 for the lamps that matter');
   // A prefab nothing takes makes nothing. (One whose name an entity has was told above.)
   for (const p of scene.prefabs?.keys() ?? []) {
     if (scene.took!.some((t) => t[1] === p) || w.ids.has(p)) continue;
@@ -359,7 +381,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       warn('K319', `line ${i + 1}: '#' after '${m![1]}' starts a comment, so ${first.name} is empty`, `for the character '#' write ${first.name}=#; put a comment on its own line`);
     }
   });
-  if (!w.query('ctrl').length && !w.query('drive').length && !w.query('car').length && !w.query('button').length && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
+  if (!['ctrl', 'drive', 'car', 'button', 'slider', 'field', 'tabs', 'list'].some((c) => w.query(c).length) && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
     warn('K314', `nothing has 'ctrl', 'drive' or 'car', so input cannot affect the scene and solve has nothing to steer`);
   }
   if (!scene.expects.length) warn('K300', `no expect lines: nothing says what "working" means`, 'add e.g. expect reach hero exit by 600');

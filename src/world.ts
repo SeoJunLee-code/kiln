@@ -100,10 +100,11 @@ defineComponent('car', 'driven: up speeds up, down brakes then reverses, left/ri
 defineComponent('race', 'laps through the #gates in name order (the first is the line), after a countdown of count seconds: no car moves before Go. Engine-set: t call time place total times over; end=EVENT when the player finishes',
   [f('laps', 'int', 3), f('gates', 'str', 'gate'), f('count', 'int', 3), f('end', 'str', 'finish'), f('t', 'int', 0), f('call', 'str', ''), f('time', 'fx', 0), f('place', 'int', 0), f('total', 'fx', 0), f('times', 'str', ''), f('over', 'int', 0)], 'cars');
 /*/car*/
-defineComponent('eye', '3D camera at this entity plus the offset, looking at it. turn: degrees the offset turns (90: +z to +x); ctrl and drive keys follow (up: away). drag=1: a drag or right stick turns it. wall=1: stays before solids',
-  [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)], '3d');
-defineComponent('light', '3D: point light at the middle of the entity, reaching range',
-  [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)], '3d', ['drawing', 'standard']);
+defineComponent('eye', '3D camera at the entity + offset, facing it. turn: degrees (90: +z to +x); keys follow (up: away). drag=1: drag/right stick turns it, 2: pointer lock. wall=1: stays before solids, ease=D: slides in over D',
+  [f('x', 'fx'), f('y', 'fx'), f('z', 'fx'), f('fov', 'int', 55), f('turn', 'fx', 0), f('drag', 'int', 0), f('wall', 'int', 0)/*arm*/, f('ease', 'fx', 0), { name: 'wx', type: 'fx', def: 0, hide: true }, { name: 'wz', type: 'fx', def: 0, hide: true }/*/arm*/], '3d');
+// cone and soft are the part `spot`, shadow the part `shade` (src/build.ts, MARKED): a game that names none of them carries neither.
+defineComponent('light', '3D: point light at its middle, reaching range. cone=DEG: spot, down as rot turns; soft: fading share. shadow=1 casts (4 nearest)',
+  [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)/*spot*/, f('cone', 'fx', 0), f('soft', 'fx', 13107)/*/spot*//*shade*/, f('shadow', 'int', 0)/*/shade*/], '3d', ['drawing', 'standard']);
 defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG (backdrop=0 hides). WebGPU: bloom, ao, taa upscale, cascades 2-4, lamps N, cull=1 GPU, lod=N px LOD, vram=1 packed',
   [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('backdrop', 'int', 1), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)/*grade*/, f('bright', 'fx', 65536), f('contrast', 'fx', 65536), f('sat', 'fx', 65536), f('vignette', 'fx', 0)/*/grade*//*fog*/, f('fogheight', 'fx', 0)/*/fog*//*dof*/, f('dof', 'fx', 0), f('dofrange', 'fx', 2 * 65536), f('dofblur', 'int', 6)/*/dof*/], '3d');
 defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses. fade=S: blends a change over S s',

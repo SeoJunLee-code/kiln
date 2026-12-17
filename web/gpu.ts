@@ -15,6 +15,7 @@ import type { Post } from './post.ts';
 import type { cascades, makeLayers } from './cascade.ts';
 import type { makeClusters } from './cluster.ts';
 import type { makeCull } from './cull.ts';
+import type { makeShade } from './shade.ts';
 
 const SAMPLES = 4;
 // One instance: a 4x4 transform (object's unit cube -> world) and a color.
@@ -27,7 +28,7 @@ const PASSES = [
 ];
 
 const FRAME = /*shader*/ `
-struct Lamp { at: vec4f, color: vec4f };
+struct Lamp { at: vec4f, color: vec4f/*spot*/, aim: vec4f/*/spot*/ };
 struct Frame { vp: mat4x4f, light: array<mat4x4f, 4>, eye: vec4f, sun: vec4f, sky: vec4f, count: vec4f, far: vec4f, lamps: array<Lamp, ${MAX_LAMPS}> };
 @group(0) @binding(0) var<uniform> frame: Frame;
 struct Vertex {
@@ -42,7 +43,9 @@ const DEPTH = /*shader*/ `${FRAME}
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
-//   `struct Material { color: vec4f, emissive: vec4f,`: kind.x is 0 for the plain material and 1 for a metallic-roughness one.
+//   `struct Material { color: vec4f, emissive: vec4f,`: kind.x is 0 for the plain material and 1 for a metallic-roughness one;
+//     kind.y 1 for one drawn without light (KHR_materials_unlit, the part `gltfx`): its light is its albedo, then
+//     tone mapped and fogged as every other surface is.
 //     surface: metallic, roughness, alpha cutoff, normal scale. extra: occlusion strength, has a normal map.
 //   `const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);`: Light from all around, for metallic-roughness materials: a pale sky above, dark ground
 //     below. It stands in for an environment map, which there is not yet.
@@ -50,7 +53,10 @@ const DEPTH = /*shader*/ `${FRAME}
 //     rows 0-4 as surfaces of roughness 0, 0.25 ... 1 see it, row 5 as a matte one does. RGBM, range 8.
 //   `let ab = vec2f(-1.04, 1.04) * a + r.zw;`: Karis's fit of the split sum's second half: how much of the filtered light a
 //     surface sends back, for its f0, roughness and angle, without a lookup texture.
-//   `fn reach(lamp: Lamp, to: vec3f) -> vec3f {`: What a point light adds from direction l: its color, fading to nothing at its range.
+//   `fn reach(lamp: Lamp, to: vec3f) -> vec3f {`: What a point light adds from direction l: its color, fading to nothing at its range;
+//     a spot's (`spot`) to nothing at its cone's edge; less what its shadow (`shade`) hides.
+//   `fn shadowed(lamp: Lamp, to: vec3f) -> f32 {`: How much of a lamp reaches the point `to` from it, by the layer of web/shade.ts that holds
+//     it (k > 0: of six, the face the way from the lamp goes through; k < 0: one); the point is drawn a fiftieth nearer the lamp, against acne.
 //   `fn neutral(c: vec3f) -> vec3f {`: Khronos PBR Neutral tone mapping: light above 1 rolls off towards white instead of being
 //     cut, so a bright highlight keeps its hue; below about 0.76 colors pass as they are, less a small toe.
 //   `fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f`: Cook-Torrance: GGX distribution, Smith-Schlick visibility, Schlick Fresnel. What a
@@ -94,9 +100,20 @@ fn env(d: vec3f, k: f32) -> vec3f {
   let c = textureSampleLevel(envMap, envSampler, at / vec2f(128.0, 132.0), 0.0);
   return c.rgb * c.a * 8.0;
 }
-fn reach(lamp: Lamp, to: vec3f) -> vec3f {
+/*shade*/@group(0) @binding(5) var lampMap: texture_depth_2d_array;
+@group(0) @binding(6) var<uniform> lampViews: array<mat4x4f, 24>;
+fn shadowed(lamp: Lamp, to: vec3f) -> f32 {
+  let k = lamp.color.w; let a = abs(to);
+  if (k == 0.0) { return 1.0; }
+  let n = i32(abs(k)) - 1 + select(0, select(select(4 + i32(to.z > 0.0), 2 + i32(to.y > 0.0), a.y > a.z), i32(to.x > 0.0), a.x > max(a.y, a.z)), k > 0.0);
+  let s = lampViews[n] * vec4f(lamp.at.xyz - to * 0.98, 1.0);
+  let uv = s.xy / s.w * vec2f(0.5, -0.5) + 0.5;
+  if (s.w <= 0.0 || any(abs(uv - 0.5) > vec2f(0.5))) { return 1.0; }
+  return textureSampleCompareLevel(lampMap, shadowSampler, uv, n, s.z / s.w);
+}
+/*/shade*/fn reach(lamp: Lamp, to: vec3f) -> vec3f {
   let near = clamp(1.0 - dot(to, to) / (lamp.at.w * lamp.at.w), 0.0, 1.0);
-  return lamp.color.rgb * near * near;
+  return lamp.color.rgb * near * near/*spot*/ * clamp(dot(lamp.aim.xyz, -normalize(to)) - lamp.aim.w, 0.0, 1.0)/*/spot*//*shade*/ * shadowed(lamp, to)/*/shade*/;
 }
 fn neutral(c: vec3f) -> vec3f {
   let x = min(c.r, min(c.g, c.b));
@@ -204,7 +221,8 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
     let seen = mix(env(reflect(-v, m), k), env(reflect(-v, m), min(k + 1.0, 4.0)), lod - k);
     ambient = (diffuse * env(m, 5.0) + seen * (f0 * ab.x + ab.y)) * shade;
   }
-  let linear = direct + ambient * frame.sky.a + glow;
+  var linear = direct + ambient * frame.sky.a + glow;/*gltfx*/
+  if (material.kind.y > 0.0) { linear = albedo; }/*/gltfx*/
   let c = pow(neutral(linear), vec3f(1.0 / 2.2));
   return vec4f(mix(c, haze, fog), 1.0);
 }`;
@@ -313,7 +331,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // post effects (web/post.ts) can share them: the frame's, then a material's.
   const layout = (kinds: object[]): any => device.createBindGroupLayout({ entries: kinds.map((k, binding) => ({ binding, visibility: 3, ...k })) });
   const B = { buffer: {} }, T = { texture: {} }, S = { sampler: {} };
-  const groups = [layout([B, { texture: { sampleType: 'depth', viewDimension: '2d-array' } }, { sampler: { type: 'comparison' } }, T, S]), layout([B, S, T, T, T, T, T])];
+  // The frame's: its numbers, the sun's map and its sampler, the environment map and its, and (`shade`) the lamps' map and its matrices.
+  const groups = [layout([B, { texture: { sampleType: 'depth', viewDimension: '2d-array' } }, { sampler: { type: 'comparison' } }, T, S/*shade*/, { texture: { sampleType: 'depth', viewDimension: '2d-array' } }, B/*/shade*/]), layout([B, S, T, T, T, T, T])];
   const mainDesc = {
     layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
     vertex: { module: mainModule, entryPoint: 'vs', buffers },
@@ -384,9 +403,10 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const PLAIN = makeMaterial([1, 1, 1, 1], [WHITE, WHITE, FLAT, WHITE, WHITE], sampler('repeat', 'repeat', true));
   const box = [upload(withUv(cube()), PLAIN)];
 
+  // A lamp is 8 numbers (web/cluster.ts `bin`), 12 with a spot's cone (the part `spot`, web/mesh.ts `aimOf`).
   // After the lamps, the camera's matrix of the frame before, which only post effects read (`frame.was`).
   // The sun's matrices are four, one for each cascade (`sky cascades`; without it only the first is used), and `far` says where each ends.
-  const frame = new Float32Array(16 + 64 + 4 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8 + 16);
+  const frame = new Float32Array(16 + 64 + 4 + 4 + 4 + 4 + 4 + MAX_LAMPS * 8/*spot*/ * 1.5/*/spot*/ + 16);
   const frameBuffer = device.createBuffer({ size: frame.byteLength, usage: USAGE.UNIFORM | USAGE.COPY_DST });
   const shadowBind = device.createBindGroup({ layout: shadowPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: frameBuffer } }] });
   // How many cascades the frame draws (`sky cascades`, 1 without), once the part is loaded: `fits` works out
@@ -406,10 +426,12 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // The map as the backdrop (web/sky.ts, loaded with the map): draws into the main pass.
   let backdrop: ((pass: any, hdr?: Post) => void) | undefined;
   const envSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  /*shade*/// Lamps' shadows (web/shade.ts, `light shadow=1`), once the part is loaded: its map and matrices; until then a stand-in the shader never reads.
+  let shade: ReturnType<typeof makeShade> | undefined, lampMap = device.createTexture({ size: [1, 1], format: 'depth32float', usage: TEX.TEXTURE_BINDING }), lampViews = device.createBuffer({ size: 1536, usage: USAGE.UNIFORM });/*/shade*/
   const bindMain = (): void => {
     mainBind = device.createBindGroup({
       layout: groups[0],
-      entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView({ dimension: '2d-array' }) }, { binding: 2, resource: compare }, { binding: 3, resource: envView }, { binding: 4, resource: envSampler }],
+      entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView({ dimension: '2d-array' }) }, { binding: 2, resource: compare }, { binding: 3, resource: envView }, { binding: 4, resource: envSampler }/*shade*/, { binding: 5, resource: lampMap.createView({ dimension: '2d-array' }) }, { binding: 6, resource: { buffer: lampViews } }/*/shade*/],
     });
   };
   // The instances' buffer; GPU culling (web/cull.ts, `sky cull`, `sift` once the part is loaded) reads it in a compute pass.
@@ -487,7 +509,9 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     // A model's levels of detail (`sky lod`, sky[10] the pixels its surface may be off by): a box
     // takes the level whose band its squared distance times `lod` is in, a share of its squared size.
     const g = +(!!sift && !post?.taa/*play*/ && !stats.all/*/play*/), view = planes(vp), suns = lights.map(planes), lod = (Math.tan((fovDeg * Math.PI) / 360) * 2 * (sky[10] || 0) / h) ** 2;
-    if (fresh !== g + 1 || post?.stirred || /*play*/all !== stats.all || /*/play*/!g && (lod !== was || vp.some((x, i) => x !== frame[i]) || lights.some((m, n) => m.some((x, i) => x !== frame[16 + n * 16 + i])))) {
+    // What the lamps that cast shadows see (`shade`): a box in it is drawn into their maps, though neither the camera nor the sun takes it in.
+    /*shade*/const cast = (shade?.frame(lamps, target) ?? []).map(planes);/*/shade*/
+    if (fresh !== g + 1 || post?.stirred || /*play*/all !== stats.all || /*/play*/!g && (/*shade*/shade?.moved || /*/shade*/lod !== was || vp.some((x, i) => x !== frame[i]) || lights.some((m, n) => m.some((x, i) => x !== frame[16 + n * 16 + i])))) {
       fresh = g + 1;
       was = lod;
       /*play*/all = stats.all;
@@ -496,7 +520,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       frameNo++;
       let total = 0;
       for (const b of boxes) {
-        const v = /*play*/stats.all || /*/play*/g || seen(view, b), s = v || suns.some((l) => seen(l, b));
+        const v = /*play*/stats.all || /*/play*/g || seen(view, b), s = v || suns.some((l) => seen(l, b))/*shade*/ || cast.some((l) => seen(l, b))/*/shade*/;
         const t = lod * b.s.reduce((n, x, i) => n + (b.p[i] + x / 2 - eye[i]) ** 2, 0), r = b.s[0] ** 2 + b.s[1] ** 2 + b.s[2] ** 2;
         for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!, b.aim)) || (b.mesh && meshes.get(b.mesh)) || box) {
           if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
@@ -539,20 +563,21 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const near = lamps.length > MAX_LAMPS ? [...lamps].sort((x, y) => off(x) - off(y)).slice(0, MAX_LAMPS) : lamps;
     frame[92] = near.length;
     frame[93] = hasEnv;
-    near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, 0], 100 + i * 8));
+    near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, /*shade*/l.k ||/*/shade*/ 0/*spot*/, ...(l.a ?? [0, 0, 0, -1])/*/spot*/], 100 + i * 8/*spot*/ * 1.5/*/spot*/));
     device.queue.writeBuffer(frameBuffer, 0, frame);
 
     // The shadow map takes what is in view too: what of that lies outside the sun's box the GPU drops.
-    // With GPU culling a mesh draws the instances the compute pass picked for it.
-    const drawAll = (pass: any, shaded: boolean): void => {
+    // With GPU culling a mesh draws the instances the compute pass picked for it. A lamp's layer (`only`, its planes) takes the
+    // meshes some box of which it sees, each with all its instances.
+    const drawAll = (pass: any, shaded: boolean/*shade*/, only?: number[]/*/shade*/): void => {
       pass.setVertexBuffer(1, instanceBuffer);
       for (const mesh of order) {
         const n = mesh.seen.length + (shaded ? 0 : mesh.dark.length);
-        if (!n) continue;
+        if (!n/*shade*/ || only && !mesh.seen.some((b) => seen(only, b)) && !mesh.dark.some((b) => seen(only, b))/*/shade*/) continue;
         if (shaded) pass.setBindGroup(1, mesh.material);
         pass.setVertexBuffer(0, mesh.buffer);
         /*tint*/pass.setVertexBuffer(2, mesh.tint ?? plain(mesh.count));/*/tint*/
-        g ? sift!.draw(pass, mesh, shaded) : pass.draw(mesh.count, n, 0, mesh.first);
+        g/*shade*/ && !only/*/shade*/ ? sift!.draw(pass, mesh, shaded) : pass.draw(mesh.count, n, 0, mesh.first);
       }
     };
     /*play*/if (stats.fake !== undefined) tune(q, stats.fake);/*/play*/
@@ -564,6 +589,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     const encoder = device.createCommandEncoder();
     // Culling on the GPU is the frame's first pass, and the clock starts with it.
     if (g) sift!.run(encoder, [view, ...suns], [e[0], e[1], e[2], lod], clock?.set);
+    // The lamps' shadows (`shade`) are drawn next, off the clock.
+    /*shade*/shade?.run(encoder, (pass, n) => drawAll(pass, false, cast[n]));/*/shade*/
     passes.forEach((name, i) => {
       const shaded = name === 'main';
       // The clock reads from the start of the first pass to the end of the last (a pass between writes nothing: WebGPU refuses one that names neither end).
@@ -637,6 +664,12 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       fits = part.cascades;
       layered = part.makeLayers(device, shadowDesc, DEPTH, frameBuffer);
     },
+    /*shade*/shade(part) {
+      shade = part.makeShade(device, shadowDesc, DEPTH);
+      lampMap = shade.map;
+      lampViews = shade.buffer;
+      if (boundTo) bindMain();
+    },/*/shade*/
     async addModel(name: string, model: Model) {
       // Each image becomes a texture per color space it is used in: color and glow are sRGB, the rest are plain numbers.
       const made = new Map<string, Promise<any>>();
@@ -670,7 +703,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       const materials = await Promise.all(model.materials.map(async (m) => {
         const first = model.textures[[m.colorTex, m.surfaceTex, m.normalTex, m.occlusionTex, m.emissiveTex].find((t) => t >= 0) ?? -1];
         return makeMaterial(
-          [...m.color, ...m.emissive, 0, m.metallic, m.roughness, m.cutoff, m.normalScale, m.occlusionTex >= 0 ? m.occlusionStrength : 0, m.normalTex >= 0 ? 1 : 0, 0, 0, 1],
+          [...m.color, ...m.emissive, 0, m.metallic, m.roughness, m.cutoff, m.normalScale, m.occlusionTex >= 0 ? m.occlusionStrength : 0, m.normalTex >= 0 ? 1 : 0, 0, 0, 1/*gltfx*/, +!!m.unlit/*/gltfx*/],
           await Promise.all([view(m.colorTex, true, WHITE), view(m.surfaceTex, false, WHITE), view(m.normalTex, false, FLAT), view(m.occlusionTex, false, WHITE), view(m.emissiveTex, true, WHITE)]),
           sampler(first?.wrapS ?? 'repeat', first?.wrapT ?? 'repeat', first?.smooth ?? true),
         );

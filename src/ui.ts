@@ -19,8 +19,8 @@ defineComponent('wrap', 'its label in lines w units wide, broken at spaces', [{ 
 defineComponent('focus', 'this control has the keys: arrows move the focus (in a grid by cells), tab to the next, shift+tab back, enter or a press a button, left right a slider. A tap takes it', [], 'menus');
 defineComponent('slider', 'n from min to max in steps of by (0: any): a click or drag along its box, left right with focus. A change emits event. Its label shows n at %',
   [{ name: 'min', type: 'fx', def: 0 }, { name: 'max', type: 'fx', def: 10 * ONE }, { name: 'by', type: 'fx', def: ONE }, { name: 'n', type: 'fx', def: 0 }, { name: 'event', type: 'str', def: '' }], 'menus');
-defineComponent('field', 'text typed with focus (a click gives it), max long, _ a space; enter emits event. Its label shows while empty',
-  [{ name: 'event', type: 'str', def: '' }, { name: 'max', type: 'int', def: 16 }, { name: 'text', type: 'str', def: '' }], 'menus');
+defineComponent('field', 'text typed with focus (a click gives it), max long, _ a space; enter emits event. Its label shows while empty. Caret: at (-1: the end), selected from sel (-1: none)',
+  [{ name: 'event', type: 'str', def: '' }, { name: 'max', type: 'int', def: 16 }, { name: 'text', type: 'str', def: '' }/*caret*/, { name: 'at', type: 'int', def: -1 }, { name: 'sel', type: 'int', def: -1 }/*/caret*/], 'menus');
 defineComponent('font', 'its label size units high, in file (.ttf .otf .woff2 beside the scene)',
   [{ name: 'size', type: 'fx', def: 27525 }, { name: 'file', type: 'str', def: '' }], 'menus');
 defineComponent('meter', 'its box filled n/max of the way, n its tally (life)',
@@ -51,9 +51,16 @@ export function wrapText(text: string, cols: number): string[] {
 
 /** The lines an entity's label is drawn in. */
 export const linesOf = (w: World, id: number, text = labelText(w, id)): string[] => {
+  /*widgets*/if (w.has(id, 'rich')) text = plain(text);/*/widgets*/
   const wr: Vals | undefined = w.get(id, 'wrap');
   return wr ? wrapText(text, wr.w / ONE / CW / big(w, id)) : [text];
 };
+
+/*widgets*//** Rich text without its tags. */
+export const plain = (t: string): string => t.replace(/\[\/?(b|i|u|color|url)(=[^\]]*)?\]/g, '');
+
+/** Filled in by src/widgets.ts (the part `widgets`): what input sets on its controls, the keys they take, what a page hides. */
+export const ext: { set?: (w: World, id: number, v: string) => void; key?: (w: World, f: number, k: string) => boolean; hid?: (w: World, id: number) => boolean; shown?: (w: World, id: number) => string | undefined; hide?: (w: World, out: Map<number, number[]>) => void } = {};/*/widgets*/
 
 /** How much larger than the usual text an entity's font is. */
 const big = (w: World, id: number): number => (w.get(id, 'font')?.size as number ?? 27525) / 27525;
@@ -125,12 +132,13 @@ export function layout(w: World): Map<number, number[]> {
     out.set(g, [0, 0, gw, gh, 0, g]);
     put(g, 0, 0, 0, g, true);
   }
+  /*widgets*/ext.hide?.(w, out);/*/widgets*/
   return out;
 }
 
-const CONTROLS = ['button', 'slider', 'field'];
+const CONTROLS = ['button', 'slider', 'field'/*widgets*/, 'tabs', 'list'/*/widgets*/];
 const control = (w: World, id: number): boolean => CONTROLS.some((c) => w.has(id, c));
-const controls = (w: World): number[] => [...new Set(CONTROLS.flatMap((c) => w.query(c)))].sort((a, b) => a - b);
+const controls = (w: World): number[] => [...new Set(CONTROLS.flatMap((c) => w.query(c)))]/*widgets*/.filter((id) => !ext.hid?.(w, id))/*/widgets*/.sort((a, b) => a - b);
 
 /**
  * Where the focus goes from `f` on `key`: tab to the next control in scene order (with shift held, the one
@@ -185,7 +193,9 @@ function slide(w: World, id: number, x: number): void {
 function set(w: World, id: number, v: string): void {
   const f: Vals | undefined = w.get(id, 'field'), gr: Vals | undefined = w.get(id, 'grid');
   if (w.has(id, 'slider') && Number.isFinite(Number(v))) slide(w, id, Math.round(Number(v) * ONE));
+  /*caret*/const was = f?.text as string;/*/caret*/
   if (f) f.text = v.replace(/\s|#/g, '_').slice(0, Math.max(0, f.max));
+  /*caret*/if (f) caret(f, was);/*/caret*/
   if (gr && /^\d+$/.test(v)) { const c = cells(w, id); gr.top = Math.min(+v, Math.max(0, c.rows - (gr.show || c.rows))); }
 }
 
@@ -201,13 +211,23 @@ ui.step = (w: World, fresh: string[]): void => {
       const eq = k.indexOf('='), id = w.ids.get(eq < 0 ? k.slice(4) : k.slice(4, eq));
       if (id === undefined) continue;
       if (eq > 0) set(w, id, k.slice(eq + 1));
+      /*widgets*/ext.set?.(w, id, eq < 0 ? '' : k.slice(eq + 1));/*/widgets*/
       if ((f !== undefined || w.has(id, 'field')) && control(w, id) && id !== f) f = move(w, f, id);
       continue;
     }
     if (f === undefined || !w.ids.has(w.names[f] ?? '')) continue;
+    /*widgets*/if (ext.key?.(w, f, k)) continue;/*/widgets*/
     const s: Vals | undefined = w.get(f, 'slider'), fd: Vals | undefined = w.get(f, 'field'), side = k === 'left' ? -1 : k === 'right' ? 1 : 0;
     if (s && side) slide(w, f, s.n + side * (s.by > 0 ? s.by : Math.round((s.max - s.min) / 10)));
-    else if (fd && side) continue;
+    else if (fd && side) {
+      /*caret*/const n = (fd.text as string).length, [a, b, c] = span(fd, n), sh = w.pressed.has('shift');
+      if (!sh && a < b) fd.at = side < 0 ? a : b;
+      else {
+        if (sh && fd.sel < 0) fd.sel = c;
+        fd.at = Math.max(0, Math.min(n, c + side));
+      }
+      if (!sh) fd.sel = -1;/*/caret*/
+    }
     else if (k === 'enter' || k === 'a') {
       if (w.has(f, 'button')) fresh.push(`tap:${w.names[f]}`);
       else if (fd?.event && k === 'enter') w.events.push({ tick: w.tick, name: fd.event, a: w.names[f]!, b: '' });
@@ -219,14 +239,33 @@ ui.step = (w: World, fresh: string[]): void => {
 };
 
 /** What a slider's label shows at %: its n. */
-ui.shown = (w: World, id: number): string | undefined => (w.has(id, 'slider') ? fmtFx(w.get(id, 'slider')!.n as number) : undefined);
+ui.shown = (w: World, id: number): string | undefined => (w.has(id, 'slider') ? fmtFx(w.get(id, 'slider')!.n as number) : /*widgets*/ext.shown?.(w, id) ?? /*/widgets*/undefined);
+
+/*caret*/
+/** A field's selection from a to b (the same with none) and its caret c, in characters of a text n long. */
+export const span = (fd: Vals, n: number): number[] => {
+  const c = fd.at < 0 || fd.at > n ? n : fd.at, s = fd.sel < 0 || fd.sel > n ? c : fd.sel;
+  return [Math.min(c, s), Math.max(c, s), c];
+};
+
+/**
+ * Where the caret is once a field's text was set from `was`: after what was typed in place of the selection,
+ * where a backspace or delete took a character, or at the end when the text is not one such change of it.
+ */
+function caret(fd: Vals, was: string): void {
+  const now = fd.text as string, n = was.length, [a, b] = span(fd, n), tail = n - b;
+  fd.at = now.startsWith(was.slice(0, a)) && now.endsWith(was.slice(b)) && now.length >= a + tail ? now.length - tail
+    : a === b && a > 0 && now === was.slice(0, a - 1) + was.slice(a) ? a - 1
+    : a === b && now === was.slice(0, a) + was.slice(a + 1) ? a : -1;
+  fd.sel = -1;
+}/*/caret*/
 
 // ---- In the player: drawing and the pointer (web/player.ts calls these where it is marked `ui`). ----
 
 type Rect = (id: number) => number[];
 type Press = (key: string, down: boolean) => void;
 /** Where the pointer is on the 2D canvas, whether it is down, and what a drag holds. */
-export const pointer = { x: -1, y: -1, down: false, drag: -1, from: 0, top: 0, typed: [-1, ''] as [number, string] };
+export const pointer = { x: -1, y: -1, down: false, drag: -1, from: 0, top: 0, typed: [-1, '', 0] as [number, string, number] };
 const inside = (r: number[], x: number, y: number): boolean => r[2] > 0 && x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
 
 /** The fill of a control's box while it is hovered (`s` 1) or held (2, the player's part `hover` says which), when its theme names one. */
@@ -296,7 +335,17 @@ export function over(g: CanvasRenderingContext2D, w: World, rect: Rect): void {
       g.textAlign = 'left';
       g.textBaseline = 'middle';
       const t = (fd.text as string).replace(/_/g, ' ');
-      g.fillText(t + (w.has(id, 'focus') ? '|' : ''), x + u * 0.2, y + rh / 2);
+      let bar = w.has(id, 'focus') ? '|' : '';
+      /*caret*/if (bar) {
+        // The selection behind the text, the caret a line where it is.
+        const [a, b, c] = span(fd, t.length), at = (i: number): number => x + u * 0.2 + g.measureText(t.slice(0, i)).width;
+        g.fillStyle = '#3d6fb0';
+        g.fillRect(at(a), y + rh * 0.2, at(b) - at(a), rh * 0.6);
+        g.fillStyle = '#d7dbe2';
+        g.fillRect(at(c), y + rh * 0.2, 2, rh * 0.6);
+        bar = '';
+      }/*/caret*/
+      g.fillText(t + bar, x + u * 0.2, y + rh / 2);
     }
     if (w.has(id, 'focus')) {
       g.lineWidth = 2;
@@ -366,16 +415,25 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
 }
 
 /**
- * A key typed while a field has the focus goes into its text (Backspace takes one off), recorded as
+ * A key typed while a field has the focus goes into its text at its caret (Backspace takes one off, Delete the one after), recorded as
  * `TICK NAME=TEXT tap`; true when it did, so it is not also pressed as a key. Enter, tab and the arrows are keys.
  */
 export function type(w: World, e: KeyboardEvent, press: Press): boolean {
   const f = w.query('focus', 'field')[0];
-  if (f === undefined || e.ctrlKey || e.metaKey || e.altKey || !(e.key.length === 1 || e.key === 'Backspace')) return false;
+  if (f === undefined || e.ctrlKey || e.metaKey || e.altKey || !(e.key.length === 1 || e.key === 'Backspace'/*caret*/ || e.key === 'Delete'/*/caret*/)) return false;
   e.preventDefault();
-  const fd: Vals = w.get(f, 'field')!, was = pointer.typed[0] === w.tick ? pointer.typed[1] : (fd.text as string);
-  const text = (e.key === 'Backspace' ? was.slice(0, -1) : was + (e.key === ' ' || e.key === '#' ? '_' : e.key)).slice(0, Math.max(0, fd.max));
-  pointer.typed = [w.tick, text];
+  const fd: Vals = w.get(f, 'field')!, again = pointer.typed[0] === w.tick, was = again ? pointer.typed[1] : (fd.text as string), key = e.key === ' ' || e.key === '#' ? '_' : e.key;
+  let text = (e.key === 'Backspace' ? was.slice(0, -1) : was + key).slice(0, Math.max(0, fd.max)), c = 0;
+  /*caret*/
+  // At the caret, in place of the selection; a backspace takes the character before it, a delete the one after.
+  let [a, b] = again ? [pointer.typed[2], pointer.typed[2]] : span(fd, was.length);
+  if (a === b && e.key === 'Backspace') a = Math.max(0, a - 1);
+  if (a === b && e.key === 'Delete') b = Math.min(was.length, b + 1);
+  const put = key.length > 1 ? '' : key;
+  text = was.slice(0, a) + put + was.slice(b);
+  if (text.length > fd.max) return true;
+  c = a + put.length;/*/caret*/
+  pointer.typed = [w.tick, text, c];
   if (text !== was) press(`tap:${w.names[f]}=${text}`, true);
   return true;
 }

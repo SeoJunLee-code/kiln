@@ -23,6 +23,8 @@ export interface Material {
   /** Alpha below this is not drawn (alphaMode MASK); 0 draws everything. */
   cutoff: number;
   doubleSided: boolean;
+  /** Drawn without light, as its base colour (KHR_materials_unlit, the part `gltfx`). */
+  unlit?: boolean;
 }
 /** `packed`: the image compressed for the GPU (`sky vram`, `addVram`), each mip level in its family's block format. */
 export interface Image { mime: string; bytes: Uint8Array; packed?: { family: string; alpha: boolean; w: number; h: number; levels: Uint8Array[] } }
@@ -71,6 +73,13 @@ export interface Rig {
   /** The corner of the rest pose's box: posed frames are fitted to the same box, so they may reach outside it. */
   lo: number[];
 }
+/**
+ * A light of the model's own (KHR_lights_punctual, the part `gltfx`): where its node puts it at rest, in the unit cube
+ * the model is fitted to (y down, as `fill` writes vertices); its colour with its power as a lamp's (web/mesh.ts `Lamp`);
+ * how far it reaches, as a share of the model's largest side. A spot's (the part `spot`): `d` the way it shines in that
+ * cube (y down, not of length 1), `cone` and `soft` as `light cone= soft=` (web/mesh.ts `aimAt`).
+ */
+export interface Light { p: number[]; color: number[]; range: number; d?: number[]; cone?: number; soft?: number }
 export interface Model {
   parts: Part[];
   materials: Material[];
@@ -83,6 +92,8 @@ export interface Model {
   /** The animations, by name, for `poseModel`. */
   clips: Clip[];
   rig: Rig;
+  /** Its lights (the part `gltfx`), for the 3D view to add to the lamps where the model's box is. */
+  lights?: Light[];
   /**
    * The vertex buffers of the poses a renderer has on screen. It is a method so that the
    * renderers, which a game without models ships too, carry none of this.
@@ -163,6 +174,8 @@ const dataUri = (uri: string): Image | null => {
   return { mime: m[1], bytes };
 };
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+/*gltfx*//** The extensions the part `gltfx` reads (src/build.ts `modelParts` brings it for a model that uses one). */
+export const GLTFX = /^(EXT_texture_webp|KHR_mesh_quantization|KHR_materials_emissive_strength|KHR_materials_unlit|KHR_texture_transform|KHR_lights_punctual)$/;/*/gltfx*/
 
 /**
  * Read a model from the bytes of a .glb or .gltf file. `fetchFile` is asked for each file
@@ -289,10 +302,12 @@ export function addVram(model: Model, bytes: Uint8Array, family: string): void {
 export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): Model {
   const warnings: string[] = [];
   const warn = (w: string): void => { if (!warnings.includes(w)) warnings.push(w); };
-  // Compressed views (EXT_/KHR_meshopt_compression) are read, by loadGltf before this.
-  for (const e of json.extensionsRequired ?? []) /*meshopt*/if (!/^(EXT|KHR)_meshopt_compression$/.test(e))/*/meshopt*/ warn(`requires extension ${e}, which is not supported: the model may be wrong or empty`);
+  // Compressed views (EXT_/KHR_meshopt_compression) are read, by loadGltf before this; the extensions of GLTFX here.
+  for (const e of json.extensionsRequired ?? []) /*meshopt*/if (!/^(EXT|KHR)_meshopt_compression$/.test(e))/*/meshopt*//*gltfx*/if (!GLTFX.test(e))/*/gltfx*/ warn(`requires extension ${e}, which is not supported: the model may be wrong or empty`);
   // Extensions that say something about the file and change nothing in the picture.
-  for (const e of json.extensionsUsed ?? []) if (e !== 'GODOT_single_root' /*meshopt*/&& !/^(EXT|KHR)_meshopt_compression$/.test(e)/*/meshopt*/ && !(json.extensionsRequired ?? []).includes(e)) warn(`uses extension ${e}, which is ignored`);
+  for (const e of json.extensionsUsed ?? []) if (e !== 'GODOT_single_root' /*meshopt*/&& !/^(EXT|KHR)_meshopt_compression$/.test(e)/*/meshopt*//*gltfx*/ && !GLTFX.test(e)/*/gltfx*/ && !(json.extensionsRequired ?? []).includes(e)) warn(`uses extension ${e}, which is ignored`);
+  // EXT_texture_webp: a texture's WebP image is taken before the one it has for readers without WebP.
+  /*gltfx*/for (const t of json.textures ?? []) t.source = t.extensions?.EXT_texture_webp?.source ?? t.source;/*/gltfx*/
 
   /** An accessor's values as plain numbers, `size` per element. */
   const accessor = (index: number): { data: Float64Array; size: number; count: number } => {
@@ -339,6 +354,12 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
       cutoff: m.alphaMode === 'MASK' ? m.alphaCutoff ?? 0.5 : 0, doubleSided: !!m.doubleSided,
     };
   });
+  // KHR_materials_emissive_strength multiplies the emissive colour; KHR_materials_unlit draws the base colour as it is.
+  /*gltfx*/(json.materials ?? []).forEach((m: any, i: number) => {
+    const x = m.extensions ?? {}, k = x.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+    materials[i].emissive = materials[i].emissive.map((c) => c * k);
+    materials[i].unlit = !!x.KHR_materials_unlit;
+  });/*/gltfx*/
   // What a primitive without a material gets: the glTF default.
   const plain = materials.length;
   const wrap = (code: number | undefined): Wrap => (code === 33071 ? 'clamp-to-edge' : code === 33648 ? 'mirror-repeat' : 'repeat');
@@ -414,6 +435,22 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
       pieces.push({ node: index, skin, part: prim.material ?? plain, at: 0, position: pos.data, normal: values('NORMAL'), uv: values('TEXCOORD_0'), joints, weights, /*tint*/color, /*/tint*/mode, targets, corners });
     }
   }
+  // KHR_texture_transform: offset, rotation and scale are put into the vertices' uv (TEXCOORD_0), by the primitive's
+  // material: its base colour texture's, or else the first of its other textures that has one. Every texture of a
+  // material reads the same uv, so one whose transform is not that one is drawn with it all the same (a warning says so).
+  /*gltfx*/for (const p of pieces) {
+    const m = json.materials?.[p.part], k = m?.pbrMetallicRoughness;
+    const all = [k?.baseColorTexture, k?.metallicRoughnessTexture, m?.normalTexture, m?.occlusionTexture, m?.emissiveTexture].filter((t) => t?.index !== undefined).map((t) => t.extensions?.KHR_texture_transform ?? {});
+    const t = all.find((o) => o.offset || o.rotation || o.scale), key = (o: any): string => JSON.stringify([o.offset ?? [0, 0], o.rotation ?? 0, o.scale ?? [1, 1]]);
+    if (!t) continue;
+    if (all.some((o) => key(o) !== key(t))) warn('textures of one material have different KHR_texture_transform: the first is used for all');
+    const [ox, oy] = t.offset ?? [0, 0], [sx, sy] = t.scale ?? [1, 1], c = Math.cos(t.rotation ?? 0), s = Math.sin(t.rotation ?? 0);
+    for (let i = 0; i < p.uv.length; i += 2) {
+      const u = p.uv[i], v = p.uv[i + 1];
+      p.uv[i] = c * sx * u + s * sy * v + ox;
+      p.uv[i + 1] = c * sy * v - s * sx * u + oy;
+    }
+  }/*/gltfx*/
   const rig: Rig = { nodes, order, skins, pieces, lo: [0, 0, 0] };
 
   // Fit to the unit cube, the way an OBJ mesh is: the entity's box then gives the size.
@@ -456,6 +493,22 @@ export function buildModel(json: any, buffers: Uint8Array[], images: Image[]): M
   }
   if (!triangles) warn('has no triangles to draw');
   const model: Model = { parts, materials, textures, images, triangles, size, warnings, clips, rig, poses: (make, write) => posesOf(model, make, write) };
+  // KHR_lights_punctual: the lights of the scene's nodes, where the rest pose puts them. A light of intensity I (candela)
+  // and range R becomes a lamp that agrees with I/d^2 at half its reach, d = R/2: power 64 I / (9 R^2); without a
+  // range it reaches (8/3) sqrt(I), where that power is 1. A spot light shines down its node's -z, turned as the rest
+  // pose turns it, across twice its outer angle, fading from its inner one (soft = 1 - inner / outer); without the part
+  // `spot`, which such a model brings, it is a point light. A directional light (lux) is a lamp at its node of power I
+  // that reaches twice across the model.
+  /*gltfx*/const kinds = json.extensions?.KHR_lights_punctual?.lights ?? [], top = Math.max(...size) || 1;
+  model.lights = drawn.flatMap((i) => {
+    const l = kinds[json.nodes[i].extensions?.KHR_lights_punctual?.light], at = rest[i];
+    if (!l) return [];
+    const I = l.intensity ?? 1, sun = l.type === 'directional', r = sun ? 2 * top : l.range > 0 ? l.range : (8 / 3) * Math.sqrt(I), k = sun ? I : (64 * I) / (9 * r * r);
+    if (sun) warn('a directional light is drawn as a lamp at its node that reaches twice across the model');
+    /*spot*/const s = l.type === 'spot' && { outerConeAngle: Math.PI / 4, innerConeAngle: 0, ...l.spot };/*/spot*/
+    return [{ p: [0, 1, 2].map((a) => { const u = size[a] ? (at[12 + a] - rig.lo[a]) / size[a] : at[12 + a] - rig.lo[a]; return a === 1 ? 1 - u : u; }), color: (l.color ?? [1, 1, 1]).map((c: number) => c * k), range: r / top/*spot*/,
+      ...(s && { d: [0, 1, 2].map((a) => ((a === 1 ? 1 : -1) * at[8 + a]) / (size[a] || 1)), cone: (s.outerConeAngle * 360) / Math.PI, soft: 1 - s.innerConeAngle / s.outerConeAngle })/*/spot*/ }];
+  });/*/gltfx*/
   return model;
 }
 
