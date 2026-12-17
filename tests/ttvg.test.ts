@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
+import { BUILD_PROMPT, FIX_PROMPT, cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, roundPrompts, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
 import { godotAutoload, steps, timeline } from '../scripts/ttvg/playbox.ts'
 
 const SPEC = `# A spec\n\nintro\n\n---\n\n# Game\n\nDo things.\n\n---\n\n## Screen pass checks\n\n| # | Do | See |\n|---|---|---|\n| 1 | Start. | A title. |\n| 2 | Press Enter. | It runs. |\n| 3 | Press P. | Paused. |\n`
@@ -40,6 +40,19 @@ test('the spec splits into the agent text and the checks; the judge prompt holds
   assert.match(prompt, /Do things\./)
   assert.match(prompt, /\| 3 \| Press P\. \| Paused\. \|/)
   assert.doesNotMatch(prompt, /\{SPEC\}|\{CHECKS\}|\{PLAYBOX\}|\{WORK\}/)
+})
+
+test('every round sends the judge the judge prompt and the builder the build or fix prompt (series, v1.3)', () => {
+  // 2026-12-17: from #186 the series judge was sent the build prompt (a loop variable shadowed it) and stopped in 16 s with no answers.
+  const file = join(mkdtempSync(join(tmpdir(), 'ttvg-')), 'S9.md')
+  writeFileSync(file, SPEC)
+  const judge = judgePrompt(file, 'node play.mjs', '/work', { trial: 'node trial.mjs', answers: true })
+  for (const round of [0, 1, 2]) {
+    const p = roundPrompts('kiln', round, judge)
+    assert.equal(p.judge, judge)
+    assert.match(p.judge, /^You are an independent tester/)
+    assert.equal(p.build, round === 0 ? BUILD_PROMPT.kiln : FIX_PROMPT)
+  }
 })
 
 test('a verdict is the last JSON with checks; a missing or odd answer is unsure', () => {

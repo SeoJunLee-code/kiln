@@ -112,6 +112,11 @@ export const BUILD_PROMPT: Record<string, string> = {
 }
 export const FIX_PROMPT = 'The game in ./game was built from SPEC.md. An independent tester played it and found the checks in JUDGE-FEEDBACK.md not holding. Fix the game so that every check in SPEC.md holds, with the same engine and tools. Nobody will answer questions.'
 
+/** What one round of a series sends: the builder the build or fix prompt, the judge always the judge prompt (`judge`, judgePrompt filled in). Kept apart so one cannot shadow the other (2026-12-17: from #186 the series judge was sent the build prompt). */
+export function roundPrompts(engine: string, round: number, judge: string): { build: string, judge: string } {
+  return { build: round === 0 ? BUILD_PROMPT[engine] : FIX_PROMPT, judge }
+}
+
 /** What the fix round is told: failed and unsure checks, their Do/See text, the judge's reason. Nothing else. */
 export function feedback(checks: string, verdict: Verdict): string {
   const rows = new Map<string, string>()
@@ -286,7 +291,7 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
   const wrapper = wrapScript(join(ROOT, 'scripts', 'ttvg', 'playbox.ts'), `'--engine', '${engine}', '--game', ${JSON.stringify(judged)}, ${engine === 'godot' ? `'--godot', ${JSON.stringify(paths.godot)}` : `'--kiln', ${JSON.stringify(paths.kiln)}`}`)
   const trialWrap = kit.trial ? wrapScript(join(paths.kiln, 'src', 'cli.ts'), `'trial', ${JSON.stringify(judged)}`) : null
   const judgeAllowed = `Read,Write,${shell}(node play.mjs:*)${kit.trial ? `,${shell}(node trial.mjs:*)` : ''}`
-  const prompt = judgePrompt(specFile, 'node play.mjs', work, { trial: kit.trial ? 'node trial.mjs' : undefined, answers: kit.answers })
+  const judgeText = judgePrompt(specFile, 'node play.mjs', work, { trial: kit.trial ? 'node trial.mjs' : undefined, answers: kit.answers })
   const judgeMcp = join(dir, 'judge-mcp.json')
   if (dry) {
     console.log(`# ${spec} ${engine} ${rep}: ${count} checks\n# build (round 0), in ${run}: SPEC.md and an empty game/`)
@@ -308,8 +313,8 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
   for (let round = 0; round <= FIXES; round++) {
     let g = gate(BUILD.usd, monthSpent(month), seriesSpent(resolve(o.out)))
     if (!g.ok) { console.log(`stop before build ${round}: ${g.why}`); save(); return 1 }
-    const prompt = round === 0 ? BUILD_PROMPT[engine] : FIX_PROMPT
-    const b = await runClaude(claude, claudeArgs(prompt, BUILD.model, BUILD.effort, join(dir, 'mcp.json'), s.tools, s.allowed, BUILD.usd), run, join(dir, `build-${round}.jsonl`), BUILD.seconds, env)
+    const prompts = roundPrompts(engine, round, judgeText)
+    const b = await runClaude(claude, claudeArgs(prompts.build, BUILD.model, BUILD.effort, join(dir, 'mcp.json'), s.tools, s.allowed, BUILD.usd), run, join(dir, `build-${round}.jsonl`), BUILD.seconds, env)
     ledgerLine({ spec, setup: engine, engine: rec.kiln || engine, model: BUILD.model, effort: BUILD.effort, usd: b.usd, turns: b.turns, seconds: b.seconds, failures: b.failures, note: `ttvg ${spec}-${engine}-${rep} build ${round}`, source: `ttvg-${protocol}`, cut: b.cut, priced: b.priced })
     const { reply: _r, ...build } = b
     const r: Round = { round, build }
@@ -318,7 +323,7 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
     if (!g.ok) { console.log(`stop before judge ${round}: ${g.why}`); save(); return 1 }
     cpSync(join(run, 'game'), judged, { recursive: true, force: true })
     judgeFolder(work, wrapper, trialWrap)
-    const j = await runClaude(claude, claudeArgs(prompt, JUDGE.model, JUDGE.effort, judgeMcp, `Read,Write,${shell}`, judgeAllowed, JUDGE.usd), work, join(dir, `judge-${round}.jsonl`), JUDGE.seconds, env)
+    const j = await runClaude(claude, claudeArgs(prompts.judge, JUDGE.model, JUDGE.effort, judgeMcp, `Read,Write,${shell}`, judgeAllowed, JUDGE.usd), work, join(dir, `judge-${round}.jsonl`), JUDGE.seconds, env)
     ledgerLine({ spec, setup: `judge-${engine}${kit.trial ? '-trial' : ''}`, engine: rec.kiln || engine, model: JUDGE.model, effort: JUDGE.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `ttvg ${spec}-${engine}-${rep} judge ${round}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced })
     const verdict = parseVerdict(j.reply, count, kit.answers ? readAnswers(join(work, 'answers')) : {})
     writeFileSync(join(dir, `verdict-${round}.json`), `${JSON.stringify(verdict, null, 2)}\n`)
