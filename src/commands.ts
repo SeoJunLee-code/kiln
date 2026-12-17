@@ -640,6 +640,10 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   } catch (e) {
     return out.push(`E K001 cannot read file: ${(e as Error).message}`), done(2);
   }
+  // One input played across scenes: `scene NAME.kiln` lines split it; each part's ticks start at
+  // that scene's tick 0. Other parts' lines are blanked so line numbers stay the file's.
+  const parts = input !== undefined && /^\s*scene\s/m.test(input) ? segments(input) : undefined;
+  if (parts) input = parts.shift()!.text;
   if (a.ticks !== undefined && !(Number.isInteger(a.ticks) && a.ticks >= 0)) return out.push('E K002 ticks must be a non-negative integer'), done(2);
 
   try {
@@ -923,16 +927,19 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (path.length >= FOLLOW_MAX) return out.push(`E K132 still loading after ${FOLLOW_MAX} scenes: ${tally(path)}; last ${path.slice(-3).join(' > ')} (hint: a scene that loads itself with a kept value that always changes never ends)`), done(2);
       seen.set(state, path.length);
       const next = `${dirname(file)}/${r.load}`, nextInput = next.replace(/\.kiln$/, '.input');
+      const seg = parts?.shift();
+      if (seg && seg.scene !== r.load) return out.push(`E K133 the input goes on in '${seg.scene}', but ${path.at(-1)} loads '${r.load}'`), done(2);
       if (!existsSync(next)) return out.push(`E K001 ${path.at(-1)} loads '${r.load}', which is not next to it`), done(2);
       // Watched values of each scene come before the line that closes it, and go on in the next.
       if (paths.length) { out.push(...samples, ...(last ? [last] : [])); samples.length = 0; last = ''; }
       out.push(`scene ${path.at(-1)} tick=${r.world.tick} hash=${r.hash} passed=${r.expects.length} load=${r.load}`);
       const t = readFileSync(next, 'utf8'), m = await loadMods(t, next);
       await loadBackend(physicsOf(t), next, t);
-      r = run(t, { input: existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, file: next, inputFile: nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
+      r = run(t, { input: seg ? seg.text : parts ? undefined : existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, file: next, inputFile: seg ? a.inputFile : nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
       report(r, next);
       path.push(basename(next));
     }
+    if (parts?.length && r.ok) return out.push(`E K133 the input goes on in '${parts[0].scene}', but the game ended in ${path.at(-1)}`), done(2);
     if (round) out.push(round);
     if (paths.length) out.push(...samples, ...(last ? [last] : []));
     if (a.events) for (const ev of r.world.events) out.push(`event ${ev.tick} ${ev.name} ${ev.a} ${ev.b}`.trimEnd());
@@ -989,5 +996,15 @@ function previewDiff(base: string, copy: string): string[] {
     while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
     out.push(`diff ${name} line ${i + 1}`, ...a.slice(i, a.length - j).slice(0, 20).map((l) => `- ${l}`), ...b.slice(i, b.length - j).slice(0, 20).map((l) => `+ ${l}`));
   }
+  return out;
+}
+
+/** An input split at its `scene NAME` lines: the first part has no scene; each keeps the file's line numbers. */
+export function segments(text: string): { scene: string; text: string }[] {
+  const lines = text.split(/\r?\n/), out: { scene: string; text: string }[] = [];
+  let at = 0, scene = '';
+  const cut = (to: number): void => { out.push({ scene, text: lines.map((l, i) => (i >= at && i < to ? l : '')).join('\n') }); };
+  lines.forEach((l, i) => { const m = /^\s*scene\s+(\S+)\s*$/.exec(l); if (m) { cut(i); at = i + 1; scene = m[1]; } });
+  cut(lines.length);
   return out;
 }
