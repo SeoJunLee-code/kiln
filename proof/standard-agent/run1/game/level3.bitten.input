@@ -1,0 +1,12 @@
+# (Level 3 alone starts with 8 gems, as if carried from levels 1 and 2.)
+# F: take one gem, then stand still: the warden catches the hero, a life is lost, the gem is back.
+expect count gem == 1 at 100
+expect at 100 gems.tally.n == 9
+expect event bitten by 800
+expect count fell == 1 at 600
+expect at 600 lives.tally.n == 2
+expect at 600 gems.tally.n == 8
+expect at 600 hero.pos.x == 1.1
+expect at 600 hero.pos.z == 1.1
+1 right down
+26 right up

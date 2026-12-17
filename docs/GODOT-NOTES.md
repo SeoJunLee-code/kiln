@@ -79,8 +79,8 @@ backend how far it may go before a rigid body (`src/rigid.ts`, `sweep`).
   transform. In Kiln `describe` zeroed the rotation of everything not dynamic, so a ramp
   could not be a `solid`; the three H3 runs spent 5% of their script bytes fixing ramps in
   place ([`PRETEST-RESULT.ko.md`](../PRETEST-RESULT.ko.md)). Now `solid` + `quat` (or
-  `rot`) turns the fixed collider. The fixed-point core still sees the unturned box, and
-  `check` says so when a scene has both a turned solid and a mover (`K334`).
+  `rot`) turns the fixed collider. Since 2026-12-16 the fixed-point core meets the turned box
+  too (`K334`, which said it did not, is retired).
 - *Damping.* Godot's bodies lose 10% of their speed a second unless told otherwise.
   `rigid` gets `damp` and `spin`; the default stays 0 because changing it would change
   every physics hash. The guide names 0.1 as the usual value.

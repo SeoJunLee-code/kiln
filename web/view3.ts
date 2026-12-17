@@ -30,6 +30,8 @@ export interface View3 {
   stats?: Stats;
   /** Under `play`: the things whose boxes (unturned) are under a point of the view (CSS pixels from its top left), nearest first, as drawn last. */
   pick?(x: number, y: number): number[];
+  /** Under `play`: the point (x, z) where the ray from the eye through a point of the view meets the level y = Y, if ahead of the eye. */
+  ground?(x: number, y: number, at: number): number[] | undefined;
 }
 
 /**
@@ -327,13 +329,23 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   /*play*/
   // The ray from the eye through a point of the view, against each thing's box as drawn (y up, as
   // web/mesh.ts `frameOf` and `lookAt` turn them): the boxes it goes through, nearest first.
-  const pick = (px: number, py: number): number[] => {
-    if (!cam) return [];
+  const ray = (px: number, py: number): number[][] | undefined => {
+    if (!cam) return;
     const [eye, target, fov] = cam, w = canvas3.clientWidth, h = canvas3.clientHeight, t = Math.tan((fov * Math.PI) / 360);
     const e = [eye[0], -eye[1], eye[2]], f = unit([target[0] - e[0], -target[1] - e[1], target[2] - e[2]]);
     const r = unit(Math.abs(f[1]) > 0.99 ? [f[1], -f[0], 0] : [-f[2], 0, f[0]]);
     const up = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-    const nx = ((2 * px) / w - 1) * t * (w / h), ny = (1 - (2 * py) / h) * t, d = [0, 1, 2].map((k) => f[k] + r[k] * nx + up[k] * ny);
+    const nx = ((2 * px) / w - 1) * t * (w / h), ny = (1 - (2 * py) / h) * t;
+    return [e, [0, 1, 2].map((k) => f[k] + r[k] * nx + up[k] * ny)];
+  };
+  // The world's y grows down, the view's up: the level y = Y of the world is -Y in the view.
+  const ground = (px: number, py: number, at: number): number[] | undefined => {
+    const [e, d] = ray(px, py) ?? [], s = e && (-at - e[1]) / d[1];
+    if (s && s > 0 && isFinite(s)) return [e[0] + d[0] * s, e[2] + d[2] * s];
+  };
+  const pick = (px: number, py: number): number[] => {
+    const [e, d] = ray(px, py) ?? [];
+    if (!e) return [];
     const hits: [number, number][] = [];
     seen.forEach((id, i) => {
       const b = boxes[tiles + i];
@@ -349,5 +361,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, pick, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, pick, ground, /*/play*/read: renderer.read?.bind(renderer) };
 }

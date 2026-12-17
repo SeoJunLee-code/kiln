@@ -444,7 +444,8 @@ try {
         let gx = w / 2, gy = h / 2;
         if (world.has(id, 'round')) {
           g.beginPath();
-          g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
+          // On a box that is not square: a capsule (the part capsule).
+          /*capsule*/w !== h ? g.roundRect(x, y, w, h, Math.min(w, h) / 2) : /*/capsule*/g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
           g.fill();
         } else if (n > 5 && !(n % 2) && !c.some(isNaN)) {
           g.beginPath();
@@ -690,7 +691,7 @@ try {
   };
   requestAnimationFrame(frame);
 
-  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
+  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, spot: (x, y) => [(x - ox) / scale, (y - oy) / scale], canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], ground: (x, y, at) => view3?.ground?.(x, y, at), scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
 
   // For inspection and automated checks from the console.
   Object.assign(window, {

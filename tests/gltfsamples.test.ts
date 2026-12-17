@@ -36,8 +36,8 @@ const SAMPLES: Record<string, [number, number, string[], string[]]> = {
   'MultipleScenes.gltf': [2, 0, [], []],
   // A camera in a model is not part of how it looks: the scene's eye decides the view.
   'Cameras.gltf': [2, 0, [], []],
-  'MeshPrimitiveModes.gltf': [16, 0, [], ['points and lines are not drawn']],
-  'BoxVertexColors.glb': [12, 0, [], ['vertex colors are ignored']],
+  'MeshPrimitiveModes.gltf': [186, 0, [], []],
+  'BoxVertexColors.glb': [12, 0, [], []],
   'InterpolationTest.glb': [110, 1, ['Step Scale', 'Linear Scale', 'CubicSpline Scale', 'Step Rotation', 'CubicSpline Rotation', 'Linear Rotation', 'Step Translation', 'CubicSpline Translation', 'Linear Translation'], []],
   'TextureCoordinateTest.glb': [10, 1, [], []],
   'TextureEncodingTest.glb': [3844, 8, [], []],
@@ -60,12 +60,13 @@ test('gltf samples: the scene the file names is drawn, a mesh two nodes use is d
   assert.equal(scenes.scene, 1);
   assert.deepEqual(scenes.meshes.map((x: any) => scenes.accessors[x.primitives[0].indices].count / 3), [1, 2]);
   assert.equal((await load('MultipleScenes.gltf')).triangles, 2);
-  // Triangles counted from the file: a list gives n / 3, a strip or a fan n - 2; points and lines none.
+  // Triangles counted from the file: a list gives n / 3, a strip or a fan n - 2; a point 8 (an
+  // octahedron), and each segment 6 (a tube): n / 2 of them for LINES, n - 1 for a strip, n for a loop.
   const modes = json('MeshPrimitiveModes.gltf');
   let want = 0;
   for (const node of modes.nodes) for (const p of modes.meshes[node.mesh].primitives) {
     const n = p.indices === undefined ? modes.accessors[p.attributes.POSITION].count : modes.accessors[p.indices].count, mode = p.mode ?? 4;
-    want += mode === 4 ? n / 3 : mode === 5 || mode === 6 ? n - 2 : 0;
+    want += mode === 4 ? n / 3 : mode === 5 || mode === 6 ? n - 2 : mode === 0 ? 8 * n : 6 * (mode === 1 ? n / 2 : mode === 2 ? n : n - 1);
   }
   assert.equal((await load('MeshPrimitiveModes.gltf')).triangles, want);
   // A triangle with an index list and one without are the same triangle.
@@ -157,6 +158,17 @@ test('gltf samples: morph targets move vertices by the file\'s weights at rest a
   assert.notDeepEqual(shape(1), shape(0));
 });
 
+test('gltf samples: vertex colours go with each corner drawn, as 16-bit fractions', async () => {
+  // BoxVertexColors: a cube whose corners are red, green, blue, white and the rest; no texture, a white material.
+  const m = await load('BoxVertexColors.glb'), part = m.parts[0];
+  assert.equal(part.tint!.length, part.data.length / 2);
+  const rgb = new Set<string>();
+  for (let v = 0; v < part.tint!.length / 4; v++) rgb.add([0, 1, 2].map((a) => part.tint![v * 4 + a] / 65535).join());
+  assert.ok(rgb.size >= 6 && [...rgb].every((c) => /^[01](,[01]){2}$/.test(c)), [...rgb].join(' '));
+  // A model without them has none: the renderer gives it white.
+  assert.equal((await load('Triangle.gltf')).parts[0].tint, undefined);
+});
+
 test('gltf samples: check, play and build take every one, with a file name that is not ASCII', async () => {
   const game = mkdtempSync(join(tmpdir(), 'kiln-khronos-'));
   const names = Object.keys(SAMPLES);
@@ -174,8 +186,16 @@ test('gltf samples: check, play and build take every one, with a file name that 
     assert.equal(r.status, 200);
     assert.deepEqual(new Uint8Array(await r.arrayBuffer()), bytes('Unicode❤♻Test.glb'));
   } finally { server.close(); }
-  const { written } = build(join(game, 'all.kiln'), join(game, 'out'));
+  const { written, parts } = build(join(game, 'all.kiln'), join(game, 'out'));
   for (const n of names) assert.ok(written.includes(`game/${n}`), n);
+  // Vertex colours (BoxVertexColors) and points and lines (MeshPrimitiveModes) are parts: only a model that has them brings them.
+  assert.deepEqual([parts.includes('tint'), parts.includes('lines')], [true, true]);
+  const { modelParts } = await import('../src/build.ts');
+  assert.deepEqual(['BoxVertexColors.glb', 'MeshPrimitiveModes.gltf', 'Triangle.gltf'].map((n) => modelParts(bytes(n))), [['gltf', 'tint'], ['gltf', 'lines'], ['gltf']]);
+  for (const f of ['web/gltf.js', 'web/gpu.js']) {
+    const js = readFileSync(join(game, 'out/engine', f), 'utf8');
+    assert.ok(!/\/\*\/?(tint|lines)\*\//.test(js) && js.includes('tint') && (f === 'web/gpu.js' || js.includes('thicken')), f);
+  }
 });
 
 test('gltf samples: every one has its reference picture, and only those', () => {

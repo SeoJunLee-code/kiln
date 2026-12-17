@@ -1,0 +1,18 @@
+# C: three gems of four, then the exit: still in level 1.
+expect count gem == 3 at 600
+expect count load == 0 at 600
+expect never hero way
+1 up down
+41 a down
+43 a up
+124 a down
+126 a up
+197 a down
+199 a up
+244 a down
+246 a up
+248 left down
+262 left up
+290 a down
+292 a up
+500 up up

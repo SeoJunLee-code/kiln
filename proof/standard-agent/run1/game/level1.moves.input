@@ -1,0 +1,13 @@
+# H: idle while it stands, run while it walks, jump in the air, walking left turns it to face left.
+expect at 20 hero.clip.name == idle
+expect at 20 hero.rot.angle == 0
+expect at 40 hero.clip.name == run
+expect at 40 hero.rot.angle == -90
+expect at 65 hero.clip.name == idle
+expect at 90 hero.clip.name == jump
+expect at 90 hero.body.grounded == 0
+expect at 125 hero.clip.name == idle
+30 left down
+50 left up
+70 a down
+72 a up

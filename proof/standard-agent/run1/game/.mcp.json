@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "kiln": {
+      "command": "node",
+      "args": [
+        "/home/user/kiln-runs/standard-agent/engine-b1d63f9/src/cli.ts",
+        "mcp"
+      ]
+    }
+  }
+}

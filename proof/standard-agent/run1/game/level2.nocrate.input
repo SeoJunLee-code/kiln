@@ -1,0 +1,23 @@
+# E: never push the crate: the ledge stays out of reach.
+expect never hero ledgetop
+expect count win == 0 at 900
+expect at 900 hero.pos.y > -2
+1 up down
+41 a down
+43 a up
+100 up up
+255 up down
+291 up up
+530 right down
+548 right up
+548 up down
+640 a down
+642 a up
+680 a down
+682 a up
+720 a down
+722 a up
+760 a down
+762 a up
+800 a down
+802 a up
