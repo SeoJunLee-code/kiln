@@ -49,10 +49,12 @@ function modelJson(bytes: Uint8Array | null): any {
   } catch { return null; }
 }
 
-/** The parts a model file brings: the glTF reader, and its decoder of compressed views when the model says it uses them (`extensionsUsed`). */
+/** The parts a model file brings: the glTF reader, its decoder of compressed views when the model says it uses them (`extensionsUsed`), vertex colours (`tint`) and points and lines (`lines`) when some primitive has them. */
 export function modelParts(bytes: Uint8Array | null): string[] {
-  const used = modelJson(bytes)?.extensionsUsed;
-  return ['gltf', ...(Array.isArray(used) && used.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression') ? ['meshopt'] : [])];
+  const json = modelJson(bytes), used = json?.extensionsUsed;
+  const prims: any[] = Array.isArray(json?.meshes) ? json.meshes.flatMap((m: any) => (Array.isArray(m?.primitives) ? m.primitives : [])) : [];
+  return ['gltf', ...(Array.isArray(used) && used.some((e) => e === 'EXT_meshopt_compression' || e === 'KHR_meshopt_compression') ? ['meshopt'] : []),
+    ...(prims.some((p) => p?.attributes?.COLOR_0 !== undefined) ? ['tint'] : []), ...(prims.some((p) => (p?.mode ?? 4) < 4) ? ['lines'] : [])];
 }
 
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
@@ -92,12 +94,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -109,8 +111,12 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   3d    the 3D view and the two renderers: some scene or script has `eye`
  *   gltf  the glTF reader: a model file is in the game folder
  *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
+ *   tint  not a module: vertex colours in the glTF reader and the renderer (marked): some model file has COLOR_0
+ *   lines  not a module: points and lines drawn as small solids in the glTF reader (marked): some model file has a
+ *         primitive of mode 0 to 3
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
+ *   flat  rigid bodies kept on the x/y plane (src/flat.ts): some scene has a physics backend and nothing with `eye`
  *   shapes  rigid bodies shaped by a model (src/shapes.ts, with the OBJ reader): some scene has `rigid hull` or `rigid mesh`
  *   nav   path finding: some scene or script has `nav`, `navcost` or `navlink` (src/nav.ts, and their
  *         components in world.ts, marked)
@@ -150,7 +156,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly|rot|quat'], ['stay', 'global|save|stay'], ['pad', 'pad']];
@@ -176,6 +182,7 @@ export function usedParts(file: string, text: string): string[] {
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
   if (!script && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(code)) found.push('shapes');
+  if (!script && physicsOf(code) && !/^\s+eye(\s|$)/m.test(code)) found.push('flat');
   if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');

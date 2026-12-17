@@ -146,6 +146,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       if (b.damp) desc.setLinearDamping(b.damp);
       if (b.spinDamp) desc.setAngularDamping(b.spinDamp);
       if (b.ccd) desc.setCcdEnabled(true);
+      if (b.flat) desc.enabledRotations(false, false, true);
       const made = world.createRigidBody(desc);
       // The bouncier of two touching things decides: `bounce=0.8` then means what it says on any floor.
       for (const shape of collidersOf(b)) world.createCollider(shape.setDensity(b.density).setRestitution(b.bounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setFriction(b.friction), made);
