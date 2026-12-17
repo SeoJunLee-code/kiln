@@ -227,7 +227,12 @@ does, and both reach the same hash. Check a value with: expect at N score.tally.
 global: the entity goes on into every later scene, whole (a hud, music).
 save tally on=EVENT: written to disk at EVENT (default load); every scene with this
 entity starts from it, also on a new start of the game.
-stay on one entity: a load: of this scene later goes back to it as it was left.`,
+stay on one entity: a load: of this scene later goes back to it as it was left.
+One input for the whole game: a line scene NAME.kiln ends the part before it, and what
+follows is played in NAME when the game loads it, ticks from 0 there. A scene line
+before any input names the first scene. test START --input game.input --follow plays it
+to the end; E K137 if a part's scene is not the one loaded, or parts are left over.
+play's copied input is in this form, and play --input replays it.`,
   },
   rules: {
     about: 'lives, countdowns, restarts without a script',
@@ -500,7 +505,7 @@ COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
-       opens. --before REV|OLD.kiln (also run): first tick it differs there
+       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
 run    run without judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it

@@ -653,6 +653,15 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   } catch (e) {
     return out.push(`E K001 cannot read file: ${(e as Error).message}`), done(2);
   }
+  // One input played across scenes: `scene NAME.kiln` lines split it, and each part's ticks start at
+  // that scene's tick 0 (see segments). An input without them is one scene's, as it always was.
+  const parts = input === undefined ? undefined : segments(input);
+  if (typeof parts === 'string') return out.push(`E K137 ${a.inputFile ?? 'input'}:${parts}`), done(2);
+  if (parts) {
+    const head = parts.shift()!;
+    if (head.scene && head.scene !== basename(file)) return out.push(`E K137 the input starts in '${head.scene}' (line ${head.line}), but the run starts in ${basename(file)} (hint: the first scene line names the scene the input starts in; input before it is that scene's)`), done(2);
+    input = head.text;
+  }
   if (a.ticks !== undefined && !(Number.isInteger(a.ticks) && a.ticks >= 0)) return out.push('E K002 ticks must be a non-negative integer'), done(2);
 
   try {
@@ -928,7 +937,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     let round = '';
     while (a.follow && r.load !== undefined && r.ok) {
       if (a.scene !== undefined) return out.push('E K002 follow needs a scene file, not scene text'), done(2);
-      const state = JSON.stringify([r.load, r.kept]), first = seen.get(state);
+      // With one input across scenes, how much of it is left is part of the state: the same load
+      // with more of the input to play is not the same run again.
+      const state = JSON.stringify([r.load, r.kept, parts?.length ?? -1]), first = seen.get(state);
       // A game that starts again from its ending has been played through once it is back where it
       // was: that is its end, not a fault. One scene loading itself is an input that does not move on.
       if (first !== undefined && new Set(path.slice(first)).size > 1) { round = `round ${[...path.slice(first), r.load].join(' > ')}: back where it was, with the same input and kept state; followed once`; break; }
@@ -936,16 +947,22 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (path.length >= FOLLOW_MAX) return out.push(`E K132 still loading after ${FOLLOW_MAX} scenes: ${tally(path)}; last ${path.slice(-3).join(' > ')} (hint: a scene that loads itself with a kept value that always changes never ends)`), done(2);
       seen.set(state, path.length);
       const next = `${dirname(file)}/${r.load}`, nextInput = next.replace(/\.kiln$/, '.input');
+      // One input across scenes goes on in its next part, which must be for the scene loaded.
+      const seg = parts?.shift();
+      if (seg && seg.scene !== r.load) return out.push(`E K137 the input goes on in '${seg.scene}' (line ${seg.line}), but ${path.at(-1)} loads '${r.load}' at tick ${r.world.tick} (hint: the scene lines name, in order, each scene the game loads)`), done(2);
       if (!existsSync(next)) return out.push(`E K001 ${path.at(-1)} loads '${r.load}', which is not next to it`), done(2);
       // Watched values of each scene come before the line that closes it, and go on in the next.
       if (paths.length) { out.push(...samples, ...(last ? [last] : [])); samples.length = 0; last = ''; }
       out.push(`scene ${path.at(-1)} tick=${r.world.tick} hash=${r.hash} passed=${r.expects.length} load=${r.load}`);
       const t = readFileSync(next, 'utf8'), m = await loadMods(t, next);
       await loadBackend(physicsOf(t), next, t);
-      r = run(t, { input: existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, file: next, inputFile: nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
+      // A scene the one input does not reach (its parts all played) is played with no input, not its own NAME.input.
+      const own = parts ? seg?.text : existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined;
+      r = run(t, { input: own, file: next, inputFile: parts ? a.inputFile : nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
       report(r, next);
       path.push(basename(next));
     }
+    if (a.follow && parts?.length && r.ok) return out.push(`E K137 the input goes on in '${parts[0].scene}' (line ${parts[0].line}), but the game ended in ${path.at(-1)}${r.load ? ` (loads ${r.load}, ${round ? 'back where it was' : 'not followed'})` : ''} (hint: the scene before it does not load '${parts[0].scene}' with this input; play it in that scene with test --follow --watch)`), done(2);
     if (round) out.push(round);
     if (paths.length) out.push(...samples, ...(last ? [last] : []));
     if (a.events) for (const ev of r.world.events) out.push(`event ${ev.tick} ${ev.name} ${ev.a} ${ev.b}`.trimEnd());
@@ -1002,5 +1019,31 @@ function previewDiff(base: string, copy: string): string[] {
     while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
     out.push(`diff ${name} line ${i + 1}`, ...a.slice(i, a.length - j).slice(0, 20).map((l) => `- ${l}`), ...b.slice(i, b.length - j).slice(0, 20).map((l) => `+ ${l}`));
   }
+  return out;
+}
+
+/**
+ * One input for a game played through several scenes: a `scene NAME.kiln` line ends the part
+ * before it, and what follows is the input of the scene NAME that the game loads next, its ticks
+ * counted from that scene's tick 0. A scene line before any input names the scene the input starts
+ * in. Each part keeps the file's line numbers (the other parts' lines are blank). An input without
+ * scene lines gives undefined; a malformed scene line gives `LINE message`.
+ */
+export function segments(text: string): { scene: string; line: number; text: string }[] | string | undefined {
+  const lines = text.split(/\r?\n/), out: { scene: string; line: number; text: string }[] = [];
+  let at = 0, scene = '', line = 0, bad = '';
+  const cut = (to: number): void => { out.push({ scene, line, text: lines.map((l, i) => (i >= at && i < to ? l : '')).join('\n') }); };
+  lines.forEach((l, i) => {
+    const s = l.replace(/#.*$/, '').trim();
+    if (!/^scene\b/.test(s)) return;
+    const m = /^scene\s+(\S+\.kiln)$/.exec(s);
+    if (!m) { bad ||= `${i + 1} a scene line is 'scene NAME.kiln', got '${s}'`; return; }
+    // A scene line before any input names the first scene rather than ending an empty part.
+    if (line || lines.slice(0, i).some((x) => x.replace(/#.*$/, '').trim())) cut(i);
+    at = i + 1; scene = m[1]; line = i + 1;
+  });
+  if (bad) return bad;
+  if (!line) return undefined;
+  cut(lines.length);
   return out;
 }
