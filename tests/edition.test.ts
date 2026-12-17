@@ -559,8 +559,56 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');
-  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'vram']);
+  assert.deepEqual(all.parts, ['3d', 'audio', 'cascade', 'clips', 'cluster', 'cull', 'env', 'gltf', 'lod', 'meshopt', 'parent', 'pose', 'post', 'rapier', 'round', 'rules', 'turned', 'vram']);
   assert.ok(all.engineBytes <= BUDGET.standard, `Standard engine is ${all.engineBytes} bytes, budget ${BUDGET.standard}`);
+});
+
+// 2026-12-17: a box that rot or quat turns brings round.ts only where something meets it as turned (sim.ts `outlined`,
+// build.ts `turnedMet`): it stands still or is carried and is solid, a trigger, or what a trigger looks for. Since #206 every
+// game that turned a box carried the part; reach3d (a reed turned for show) and tumble3d (rigid bodies, the backend's) do not.
+test('build: a box turned for show does not bring round; one something meets as turned does', async () => {
+  const { build, turnedMet } = await import('../src/build.ts');
+  const { parseScene } = await import('../src/scene.ts');
+  const { outlined } = await import('../src/sim.ts');
+  const { copyFileSync, existsSync } = await import('node:fs');
+  const head = 'world hz=60 gravity=0,30\nentity pilot\n  pos 0 -2 0\n  box 1 2 1\n  vel\n  body\n  ctrl 5 0 xz\n  eye 0 -7 9\nentity floor\n  pos -5 0 -5\n  box 20 1 20\n  solid\n';
+  const turned = (lines: string, name = 'slab'): string => `entity ${name}\n  pos 4 -1 1\n  box 2 0.4 1.6\n  ${lines.trim().split('\n').join('\n  ')}\n`;
+  const cases: [scene: string, script: string, round: boolean][] = [
+    [turned('rot 25 axis=y') + turned('quat sx=40 sy=70', 'tumbler') + turned('rot spin=120 axis=y', 'top'), '', false],
+    [turned('rot 25 axis=y\nsolid'), '', true],
+    [turned('quat sy=180\ntrigger pilot got'), '', true],
+    [turned('rot 25 axis=y') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger slab hit\n', '', true],
+    [turned('rot 25 axis=y\ntag plank') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger #plank hit\n', '', true],
+    [turned('rot 25 axis=y') + 'entity gate\n  pos 9 -1 0\n  box 1 1 1\n  trigger pilot hit\n', '', false],
+    [turned('rot 25 axis=y\nsolid\nvel'), '', false],
+    [turned('rot 25 axis=y\nsolid\nvel'), "export const pre = (w) => w.remove(1, 'vel');", true],
+    [turned('quat 0.2 0.1 0 0.97\nsolid\nrigid'), '', false],
+    ['', "export const pre = (w) => w.add(0, 'rot', { angle: 30 });", true],
+    [turned('rot 25 axis=y'), "export const pre = (w) => w.add(2, 'solid', {});", true],
+  ];
+  const got = cases.map(([scene, script]) => turnedMet([['a.kiln', head + scene], ...(script ? [['a.ts', script] as [string, string]] : [])]));
+  assert.deepEqual(got, cases.map((c) => c[2]));
+  // The step reads the same from the world: round.ts is asked only where the folder brings it.
+  assert.deepEqual(cases.filter(([, s]) => !s).map(([scene]) => outlined(parseScene(head + scene).world)), cases.filter(([, s]) => !s).map((c) => c[2]));
+
+  // Built, with the 3D renderer: the box turned for show goes without src/round.js, and the turned solid brings it.
+  const make = (text: string): { parts: string[]; engineBytes: number } => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
+    writeFileSync(join(dir, 'a.kiln'), text);
+    return build(join(dir, 'a.kiln'), mkdtempSync(join(tmpdir(), 'kiln-out-')));
+  };
+  const show = make(head + cases[0][0]), met = make(head + cases[1][0]);
+  assert.deepEqual([show.parts, met.parts], [['3d', 'turned'], ['3d', 'round', 'turned']]);
+  assert.ok(met.engineBytes - show.engineBytes > 25_000, `round is ${met.engineBytes - show.engineBytes} bytes`);
+  const example = (scene: string, files: string[]): string[] => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-'));
+    for (const f of [scene, ...files]) copyFileSync(root(`examples/${f}`), join(dir, f));
+    return build(join(dir, scene), mkdtempSync(join(tmpdir(), 'kiln-out-'))).parts;
+  };
+  assert.ok(!example('reach3d.kiln', ['bend.glb']).includes('round'), 'reach3d turns a reed nothing meets');
+  // orrery3d's gem is a trigger a quat spins: it is met turned, so the game keeps the part.
+  assert.ok(example('orrery3d.kiln', []).includes('round'));
+  if (existsSync(root('backends/rapier/node_modules'))) assert.ok(!example('tumble3d.kiln', ['crate.glb', 'ball.glb']).includes('round'), 'tumble3d turns only rigid bodies');
 });
 
 test('build: a part named only in a script comment is not shipped; one named in code or a scene is', async () => {

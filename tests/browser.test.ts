@@ -940,6 +940,39 @@ test('browser: a built 2D game plays rigid bodies kept on the plane, as headless
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.
+// 2026-12-17: a game that turns boxes is built with round.ts only where something meets one as turned (build.ts
+// `turnedMet`). Each example that turns one, built alone with its recorded input, reaches the hash headless does.
+test('browser: each example that turns a box, built alone, replays to the same hash as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { loadBackend, physicsOf } = await import('../src/physics.ts');
+  const { copyFileSync, existsSync, readdirSync } = await import('node:fs');
+  const rapier = existsSync(ex('../backends/rapier/node_modules'));
+  let without = 0;
+  for (const line of readFileSync(ex('HASHES'), 'utf8').trim().split('\n')) {
+    const [, scene, tick, hash] = /^(\S+) tick=(\d+) hash=(\w+)/.exec(line)!;
+    const text = readFileSync(ex(scene), 'utf8');
+    if (!/^\s+(rot|quat)\s/m.test(text) || (physicsOf(text) && !rapier)) continue;
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+    for (const f of readdirSync(ex('.'))) if (f === scene || (/\.(glb|gltf|svg|obj|wav|ts)$/.test(f) && text.includes(f))) copyFileSync(ex(f), join(dir, f));
+    const parts = build(join(dir, scene), out).parts;
+    if (!parts.includes('round')) without++;
+    const input = ex(scene.replace(/\.kiln$/, '.input'));
+    if (existsSync(input)) {
+      writeFileSync(join(out, 'input'), readFileSync(input));
+      writeFileSync(join(out, 'config.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(out, 'config.json'), 'utf8')), input: true }));
+    }
+    const site = await host(out);
+    try {
+      if (physicsOf(text)) await loadBackend(physicsOf(text), scene, text);
+      const page = await browser.open(`${site.url}?paused&offscreen`, { width: 640, height: 400 });
+      const got = await page.eval<string>(`(async () => { for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20)); return kiln.runTo(${tick}); })()`);
+      assert.equal(got, hash, `${scene} built with ${parts.join(',') || 'no parts'}`);
+      assert.deepEqual(page.errors(), [], scene);
+    } finally { site.close(); }
+  }
+  assert.ok(without >= 1, 'some example that turns a box is built without round');
+});
+
 test('browser: Lite games built without the parts they do not use reach the same hash', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
@@ -1203,7 +1236,7 @@ entity post
 `;
   writeFileSync(join(dir, 'pill.kiln'), text);
   const b = build(join(dir, 'pill.kiln'), out);
-  assert.deepEqual(b.parts, ['capsule', 'round']);
+  assert.deepEqual(b.parts, ['capsule', 'round', 'turned']);
   const site = await host(out);
   try {
     const page = await browser.open(`${site.url}?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });
