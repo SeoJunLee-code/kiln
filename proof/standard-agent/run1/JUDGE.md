@@ -33,6 +33,22 @@ What the tests now hold (`tests/standardagent.test.ts`, "standard agent run 1"):
 
 Each of these fails if that part is taken out of a copy of the level.
 
+## The spec's checks, measured (2026-12-17, ⑥-5)
+
+`proof/standard-agent/judge.ts` measures B, C, D, G and spec item 3 (P) from runs of the game, not from its expects. Each run gets a `judge.json` that names its hero, counters and inputs (`run1/judge.json`, written by the judge). `node proof/standard-agent/judge.ts proof/standard-agent/run1` gives:
+
+| Check | Verdict | Measured |
+|---|---|---|
+| B | **fail** | `test game.kiln --follow` goes title, levels 1 to 3, end screen, with 12 gems and no life lost. But `win.kiln` played alone also shows 12: it writes `tally gem n=12` and does not carry the count. It is played with 5 input files, one per scene. |
+| C | pass | With 3 gems the hero touches the exit and its gate at tick 340, and nothing loads. |
+| D | pass | The fall comes at tick 177, after a gem was taken. Lives are 2 and gems 0, the hero is at the start, and 14 of 14 placed entities are back. |
+| G | pass | `gameover.kiln` loads `level1.kiln` with 3 lives and 0 gems. |
+| P, levels 1 and 2 | pass | The hero is put over a gap inside the level. It falls, loses 1 life and is back at the start. |
+| P, level 3 | **fail** | There is no empty space inside the footprint (x 0..15, z 0..9), so nothing can be fallen from. |
+
+Run 1 failing B and P is the expected result: the spec asks for them and the game's own expects did not hold them. `tests/standardagent.test.ts` keeps this verdict. It also checks that each check can flip. On a copy, a carried end count and a hole in level 3 make B and P pass. Taking out the hero's walk to the door, the reset of gems, or the load of level 1 makes C, D and G fail.
+
+**Open for the spec (user's call).** B asks for "one recorded input". `--follow` plays each scene with its own `NAME.input`, and Kiln has no way to record one input across scenes. So no Kiln game can meet those words. `judge.ts` reports how many input files were used and does not fail B on it.
+
 Not done:
-- Stronger checks the judge proposed are left for the spec: one recording for the whole run (B), the hero touching the shut door (C), the gems back after a fall (D), and lives 3 and gems 0 after a restart (G).
 - No person has looked at the screen.
