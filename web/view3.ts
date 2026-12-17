@@ -3,6 +3,7 @@
 // carries none of it.
 import type { Model } from './gltf.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
+/*spot*/import { aimOf } from './mesh.ts';/*/spot*/
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
 import { ask, find, round, tileRows } from '../src/sim.ts';
@@ -57,7 +58,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const meshAsked = new Set<string>();
   // The parts the sky has asked for (`use`), by the renderer's method that takes each.
   const asked = new Set<string>();
-  const use = (on: unknown, k: 'bloom' | 'cascades' | 'clusters' | 'cull', get: () => Promise<any>): void => {
+  const use = (on: unknown, k: 'bloom' | 'cascades' | 'clusters' | 'cull' | 'shade', get: () => Promise<any>): void => {
     if (on && renderer[k] && !asked.has(k)) {
       asked.add(k);
       loading.push(part(get()).then((m) => { if (m) renderer[k]!(m); drawn = []; }));
@@ -267,9 +268,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // What only the picture has (particles) goes last, and is new each frame.
     if (dots?.length) { boxes.push(...dots); same = false; }
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
+    // A spot (`light cone=`, the part `spot`) shines down as its rot or quat turns it (into OUT, by `mid`). One that casts
+    // shadows (`light shadow=1`, the part `shade`) casts them from beyond its own box (S, by `mid`).
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
       const l: Vals = world.get(id, 'light')!;
-      return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range) };
+      return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range)/*spot*/, a: aimOf(world.has(id, 'quat') ? OUT.slice(3, 7) : [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos : k === NOW[4] ? Math.sin : () => 0)((OUT[3] * Math.PI) / 360)), u(l.cone), u(l.soft))/*/spot*//*shade*/, cast: l.shadow, r: Math.hypot(...S) / 2/*/shade*/ };
     });
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
@@ -282,6 +285,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     use((sky?.cascades as number) > 1, 'cascades', () => import('./cascade.ts'));
     use(sky?.lamps, 'clusters', () => import('./cluster.ts'));
     use(sky?.cull, 'cull', () => import('./cull.ts'));
+    /*shade*/use(lamps.some((l) => l.cast), 'shade', () => import('./shade.ts'));/*/shade*/
     // The eye's turn and offset go from tick to tick as things do. More than a quarter turn in
     // a tick, or the eye on another entity, is a cut. (A script may have added the eye without the newer fields.)
     NOW[0] = u(e.turn) || 0; NOW[1] = u(e.x); NOW[2] = u(e.y); NOW[3] = u(e.z); NOW[4] = eyeId;
@@ -319,7 +323,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).
     /*play*/cam = [eye, target, e.fov]; seen = ids;/*/play*/
-    const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range])];
+    const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range/*spot*/, ...l.a!/*/spot*//*shade*/, l.cast!/*/shade*/])];
     if (keep && same && !renderer.more?.() && by.length === drawn.length && by.every((x, i) => x === drawn[i])) return;
     drawn = by;
     /*play*/if (renderer.stats) renderer.stats.frames = (renderer.stats.frames ?? 0) + 1;/*/play*/

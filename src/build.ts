@@ -94,12 +94,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|spot|shade)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|spot|shade)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -135,7 +135,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   sparks  not a module: what in web/particles.ts (marked) changes a dot over its life, draws it as an image or as light,
  *         bounces it off solids, and draws the dots in a 3D view: some scene's particles have to=, grow=, image=, add=
  *         or hit=, or a script names 'particles' (it may set them), or a game with particles has the part 3d
- *   round  outlines that are not boxes: some scene or script has `round`, `poly`, `rot` or `quat`
+ *   round  outlines that are not boxes: some scene or script has `round`, `poly`, `rot` or `quat` (not a scene whose only
+ *         `rot` or `quat` aim spots: on a light without a box or a `like`)
  *   capsule not a module: what in src/round.ts and the player (marked) meets a capsule and a polygon its `rot`
  *         turns, by parts: some scene has `round` on a box that is not square or `poly` with corners and `rot`,
  *         or a script names 'round' or 'poly'
@@ -147,6 +148,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   cascade  cascaded sun shadows (web/cascade.ts): some scene's sky has cascades= above 1, or a script names 'cascades'
  *   cluster  clustered lighting (web/cluster.ts): some scene's sky has lamps= above 0, or a script names 'lamps'
  *   cull  GPU culling (web/cull.ts): some scene's sky has cull= above 0, or a script names 'cull'
+ *   spot  not a module: spot lights, a light's cone= and soft= (marked in world.ts, web/mesh.ts, web/gpu.ts, web/cluster.ts and
+ *         web/view3.ts): some scene's light has cone= (or a fourth value), or a script names a field cone (.cone, cone: or cone=)
+ *   shade  lamps' shadows (web/shade.ts, and its hooks marked in world.ts, web/gpu.ts, web/cluster.ts and web/view3.ts): some
+ *         scene's light has shadow= (or a sixth value), or a script names a field shadow (.shadow, shadow: or shadow=)
  *   lod   not a module: each model's levels of detail go with it as a `.lod` file (src/lod.ts): some scene's sky has lod= above 0, or a script names 'lod'
  *   vram  not a module: each model's images go with it compressed, a `.bc` and an `.etc2` file (src/vram.ts): some scene's sky has vram= above 0, or a script names 'vram'
  *   crowd  not a module: the step's faster ways through many movers, many moving solids and many events (src/sim.ts,
@@ -155,7 +160,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly|rot|quat'], ['stay', 'global|save|stay'], ['pad', 'pad']];
@@ -188,9 +193,13 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]cascades['"`]/.test(code) : /^\s+sky\b.*\scascades=0*([2-9]|[1-9]\d)/m.test(code)) found.push('cascade');
   if (script ? /['"`]lamps['"`]/.test(code) : /^\s+sky\b.*\slamps=0*[1-9]/m.test(code)) found.push('cluster');
   if (script ? /['"`]cull['"`]/.test(code) : /^\s+sky\b.*\scull=0*[1-9]/m.test(code)) found.push('cull');
+  if (script ? /\.cone\b|\bcone\s*[:=]/.test(code) : /^[ \t]+light\b([^\n]*[ \t]cone=|([ \t]+(?!#(?![\w-]))[^\s=]+){4})/m.test(code)) found.push('spot');
+  if (script ? /\.shadow\b|\bshadow\s*[:=]/.test(code) : /^[ \t]+light\b([^\n]*[ \t]shadow=|([ \t]+(?!#(?![\w-]))[^\s=]+){6})/m.test(code)) found.push('shade');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
+  // A spot's turn alone (rot or quat on a light that has no box, `spot`) meets nothing, so it does not bring `round`.
+  if (!script && found.includes('round') && !code.split(/^(?=\S)/m).some((e) => /^\s+(round|poly)(\s|$)/m.test(e) || (/^\s+(rot|quat)(\s|$)/m.test(e) && !(/^\s+light(\s|$)/m.test(e) && !/^\s+(box|like)(\s|$)/m.test(e))))) found.splice(found.indexOf('round'), 1);
   if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('capsule');
   if (script ? found.includes('particles') : /^\s+particles\b.*\s(to|grow|image|add|hit)=/m.test(code)) found.push('sparks');
   if (script ? found.includes('audio') : /^\s+sound\b.*(:[\w./-]+[@^~#!]|\s(tracks|buses|fade)=)/m.test(code)) found.push('mix');

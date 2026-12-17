@@ -43,6 +43,8 @@ const CASES: [scene: string, tick: number, renderer?: string, own?: 'own'][] = [
 const SAMPLES = join(ROOT, 'tests', 'gltf-samples');
 const MODELS = readdirSync(SAMPLES).filter((f) => /\.(gltf|glb)$/.test(f)).sort();
 const MOVING = new Set(['AnimatedMorphCube.glb', 'AnimatedTriangle.gltf', 'InterpolationTest.glb', 'SimpleMorph.gltf', 'SimpleSkin.gltf']);
+// The test games of optional parts (tests/parts/NAME/NAME.kiln) that draw what only WebGPU has, each with its own reference in tests/images/parts.
+const PART_CASES: [part: string, tick: number][] = [['shade', 30], ['spot', 30]];
 
 // A pixel counts as changed when a channel moves by more than 8 of 255. A picture fails
 // when more than 0.2% of its pixels changed; across renderers, where edges are
@@ -54,12 +56,15 @@ const reference = process.platform === 'linux' && !!process.env.CI;
 mkdirSync(ACTUAL, { recursive: true });
 mkdirSync(join(REFERENCES, 'gltf'), { recursive: true });
 mkdirSync(join(ACTUAL, 'gltf'), { recursive: true });
+mkdirSync(join(REFERENCES, 'parts'), { recursive: true });
+mkdirSync(join(ACTUAL, 'parts'), { recursive: true });
 
 const browser = await launch({ args: GPU_SWITCHES });
 let failed = 0;
 try {
   const cases = [
     ...CASES.map(([scene, tick, renderer, own]) => ({ file: join(ROOT, 'examples', `${scene}.kiln`), name: `${scene}@${tick}.png`, tick, renderer, own, input: join(ROOT, 'examples', `${scene}.input`) })),
+    ...PART_CASES.map(([part, tick]) => ({ file: join(ROOT, 'tests', 'parts', part, `${part}.kiln`), name: `parts/${part}@${tick}.png`, tick, renderer: 'webgpu', own: 'own' as const, input: undefined })),
     ...MODELS.map((m) => { const tick = MOVING.has(m) ? 15 : 0; return { file: join(SAMPLES, m), name: `gltf/${m.replace(/\.\w+$/, '')}@${tick}.png`, tick, renderer: 'webgpu', own: 'own' as const, input: undefined }; }),
   ];
   for (const { file, name, tick, renderer, own, input } of cases) {
