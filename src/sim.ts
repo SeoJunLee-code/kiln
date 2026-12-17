@@ -518,7 +518,8 @@ function place(index: SolidIndex, i: number): void {
   span(index.box[i], index.ax);
   // Something that covers many cells (a floor, a wall) is cheaper to test every time.
   // Crates are kept there too: they move during the tick, and a cell entry would go stale.
-  if ((index.wide[i] = index.crate[i] || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
+  // So is every box of an index of a few (eight or fewer), as `probe.flat` puts them: a look over each costs less than the cells' lists.
+  if ((index.wide[i] = index.crate[i] /*crowd*/|| index.ids.length < 9 /*/crowd*/|| (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
   // `probe.flat`: the grid off, every box in `big` (KilnBench B2's ablation pair). Set it before the world is made.
   /*play*/if (probe.flat) { index.wide[i] = true; index.big.push(i); return; }/*/play*/
   index.gen++;
@@ -1088,6 +1089,7 @@ function parted(key: string): void {
 function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, br: number, pairs: number): number {
   const r = BOX_NOW, ids = index.ids, c = SEEK;
   r[0] = c[0][pr]; r[1] = c[1][pr]; r[2] = c[2][pr]; r[3] = c[3][br]; r[4] = c[4][br]; r[5] = c[5][br]; r[6] = o;
+  /*crowd*/if (apart(w, o, r)) return pairs;/*/crowd*/
   round.grow?.(w, o, r, true);
   for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
   for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
@@ -1099,6 +1101,21 @@ function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, b
   }
   return pairs;
 }
+
+/*crowd*/
+// The box that holds every box of the trigger index (`meet` fills it): its middle and its size along each axis, doubled.
+const UM = [0, 0, 0], US = [0, 0, 0];
+/**
+ * Whether the box `r` of `o`, as written, lies so far from every trigger that the box the index would hold it in cannot
+ * reach one: then `gather` would find none, and the turn of it need not be worked out. Whatever a `rot` or `quat` turns
+ * stays within its middle and half the sum of its sides, and the box that holds it so a unit or two more (expect.ts
+ * `far`); a `poly` by its corners may reach further and is never passed over. What is not a number answers false.
+ */
+function apart(w: World, o: number, r: Block): boolean {
+  const e = 8 + Math.abs(r[3]) + Math.abs(r[4]) + Math.abs(r[5]);
+  return (Math.abs(2 * r[0] + r[3] - UM[0]) > e + US[0] || Math.abs(2 * r[1] + r[4] - UM[1]) > e + US[1] || Math.abs(2 * r[2] + r[5] - UM[2]) > e + US[2]) && !w.comps.get('poly')?.has(o);
+}
+/*/crowd*/
 
 /**
  * Triggers and what they wait for. Not every trigger against every target: each thing waited
@@ -1127,6 +1144,11 @@ function meet(w: World): void {
   const pt = w.comps.get('pos'), bt = w.comps.get('box');
   SEEK[0] = rd(pt, X); SEEK[1] = rd(pt, Y); SEEK[2] = rd(pt, Z); SEEK[3] = rd(bt, W_); SEEK[4] = rd(bt, H_); SEEK[5] = rd(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
+  /*crowd*/for (let a = 0; a < 3; a++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) { const b = index.box[i], x = b[a], y = x + b[a + 3]; lo = Math.min(lo, x, y); hi = Math.max(hi, x, y); }
+    UM[a] = lo + hi; US[a] = hi - lo;
+  }/*/crowd*/
   if (FIRST.length < n) FIRST = new Int32Array(2 * n);
   for (let i = 0; i < n; i++) FIRST[i] = -1;
   let pairs = 0;
