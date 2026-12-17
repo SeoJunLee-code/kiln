@@ -44,7 +44,7 @@ const SAMPLES = join(ROOT, 'tests', 'gltf-samples');
 const MODELS = readdirSync(SAMPLES).filter((f) => /\.(gltf|glb)$/.test(f)).sort();
 const MOVING = new Set(['AnimatedMorphCube.glb', 'AnimatedTriangle.gltf', 'InterpolationTest.glb', 'SimpleMorph.gltf', 'SimpleSkin.gltf']);
 // The test games of optional parts (tests/parts/NAME/NAME.kiln) that draw what only WebGPU has, each with its own reference in tests/images/parts.
-const PART_CASES: [part: string, tick: number][] = [['shade', 30], ['spot', 30]];
+const PART_CASES: [part: string, tick: number][] = [['gltfx', 30], ['shade', 30], ['spot', 30]];
 
 // A pixel counts as changed when a channel moves by more than 8 of 255. A picture fails
 // when more than 0.2% of its pixels changed; across renderers, where edges are

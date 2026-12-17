@@ -2,7 +2,9 @@
 // (`drift`) and bodies that fall onto a floor and slide, each with a collision query
 // every tick (`fall`). Four more for the grids the solids and the triggers are kept in
 // (`statics`, `floor3d`, `coins`, `swarm`), each at a count of its own.
-//   node --min-semi-space-size=128 --max-semi-space-size=128 bench/crowd.ts [COUNT] [--write] [--only drift,fall] [--quick]
+//   node --min-semi-space-size=128 --max-semi-space-size=128 bench/crowd.ts [COUNT] [--write] [--only drift,fall] [--quick] [--threads K [--least N]]
+// --threads K: the kernel's plain runs over K threads (src/lanes.ts); the hash must be the one of one thread.
+// --least N: the shortest run that is split (default: the one `run --threads` uses).
 // --write updates CROWD.md. --only runs those scenes alone (and does not write); --quick skips the bytes
 // per tick (bench/b3.ts times many fresh processes of drift and fall at 10^6 this way). Numbers are from whatever machine runs this, one thread,
 // no rendering. tests/alloc.test.ts holds the allocation over a smaller crowd.
@@ -64,6 +66,9 @@ export function crowd(count: number, kind: Kind): World {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const count = Number(process.argv[2]) || 100000;
+  const threads = process.argv.includes('--threads') ? Number(process.argv[process.argv.indexOf('--threads') + 1]) : 1;
+  const least = process.argv.includes('--least') ? Number(process.argv[process.argv.indexOf('--least') + 1]) : undefined;
+  if (threads > 1) await (await import('../src/lanes.ts')).useThreads(threads, least);
   const measure = (kind: Kind, n: number, places: number): string => {
     const w = crowd(n, kind);
     for (let i = 0; i < 120; i++) step(w);
@@ -77,7 +82,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     return row;
   };
   const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') as Kind[] : undefined;
-  if (only) { for (const kind of only) console.log(JSON.stringify({ kind, row: measure(kind, count, 2) })); process.exit(0); }
+  if (only) { for (const kind of only) console.log(JSON.stringify({ kind, row: measure(kind, count, 3) })); process.exit(0); }
   const rows = (['drift', 'fall'] as const).map((kind) => measure(kind, count, 1));
   const asked = ([['statics', 10000], ['floor3d', 4000], ['coins', 10000], ['swarm', 4000]] as const).map(([kind, n]) => measure(kind, n, 2));
   const out = `# Many entities

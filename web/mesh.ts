@@ -154,10 +154,14 @@ export const MAX_LAMPS = 32;
  * and 1 where the soft edge ends. Not a spot (cone 0): 0, 0, 0, -1, which lights all round.
  */
 export function aimOf(q: number[], cone: number, soft: number): number[] {
+  const l = Math.hypot(...q) || 1, [x, y, z, w] = q.map((c) => c / l);
+  return aimAt([2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], cone, soft);
+}
+/** The same for a spot shining along `d`, a unit way in the simulation's axes (y down): a model's own spot (the part `gltfx`). */
+export function aimAt(d: number[], cone: number, soft: number): number[] {
   if (!(cone > 0)) return [0, 0, 0, -1];
-  const l = Math.hypot(...q) || 1, [x, y, z, w] = q.map((c) => c / l), h = (Math.min(cone, 179) * Math.PI) / 360, c = Math.cos(h);
-  const k = 1 / Math.max(Math.cos(h * (1 - Math.min(Math.max(soft, 0), 1))) - c, 1e-4);
-  return [2 * (x * y - z * w) * k, (2 * (x * x + z * z) - 1) * k, 2 * (y * z + x * w) * k, c * k];
+  const h = (Math.min(cone, 179) * Math.PI) / 360, c = Math.cos(h), k = 1 / Math.max(Math.cos(h * (1 - Math.min(Math.max(soft, 0), 1))) - c, 1e-4);
+  return [d[0] * k, -d[1] * k, d[2] * k, c * k];
 }
 /*/spot*/
 

@@ -43,7 +43,9 @@ const DEPTH = /*shader*/ `${FRAME}
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
-//   `struct Material { color: vec4f, emissive: vec4f,`: kind.x is 0 for the plain material and 1 for a metallic-roughness one.
+//   `struct Material { color: vec4f, emissive: vec4f,`: kind.x is 0 for the plain material and 1 for a metallic-roughness one;
+//     kind.y 1 for one drawn without light (KHR_materials_unlit, the part `gltfx`): its light is its albedo, then
+//     tone mapped and fogged as every other surface is.
 //     surface: metallic, roughness, alpha cutoff, normal scale. extra: occlusion strength, has a normal map.
 //   `const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);`: Light from all around, for metallic-roughness materials: a pale sky above, dark ground
 //     below. It stands in for an environment map, which there is not yet.
@@ -212,7 +214,8 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
     let seen = mix(env(reflect(-v, m), k), env(reflect(-v, m), min(k + 1.0, 4.0)), lod - k);
     ambient = (diffuse * env(m, 5.0) + seen * (f0 * ab.x + ab.y)) * shade;
   }
-  let linear = direct + ambient * frame.sky.a + glow;
+  var linear = direct + ambient * frame.sky.a + glow;/*gltfx*/
+  if (material.kind.y > 0.0) { linear = albedo; }/*/gltfx*/
   let c = pow(neutral(linear), vec3f(1.0 / 2.2));
   return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
 }`;
@@ -681,7 +684,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       const materials = await Promise.all(model.materials.map(async (m) => {
         const first = model.textures[[m.colorTex, m.surfaceTex, m.normalTex, m.occlusionTex, m.emissiveTex].find((t) => t >= 0) ?? -1];
         return makeMaterial(
-          [...m.color, ...m.emissive, 0, m.metallic, m.roughness, m.cutoff, m.normalScale, m.occlusionTex >= 0 ? m.occlusionStrength : 0, m.normalTex >= 0 ? 1 : 0, 0, 0, 1],
+          [...m.color, ...m.emissive, 0, m.metallic, m.roughness, m.cutoff, m.normalScale, m.occlusionTex >= 0 ? m.occlusionStrength : 0, m.normalTex >= 0 ? 1 : 0, 0, 0, 1/*gltfx*/, +!!m.unlit/*/gltfx*/],
           await Promise.all([view(m.colorTex, true, WHITE), view(m.surfaceTex, false, WHITE), view(m.normalTex, false, FLAT), view(m.occlusionTex, false, WHITE), view(m.emissiveTex, true, WHITE)]),
           sampler(first?.wrapS ?? 'repeat', first?.wrapT ?? 'repeat', first?.smooth ?? true),
         );

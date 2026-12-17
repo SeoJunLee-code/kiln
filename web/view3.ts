@@ -1,9 +1,9 @@
 // The 3D view of the player: what a scene with an `eye` is drawn from, and the renderer,
 // model reader and mesh files that takes. It is a part of its own so that a 2D game
 // carries none of it.
-import type { Model } from './gltf.ts';
+import type { Light, Model } from './gltf.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
-/*spot*/import { aimOf } from './mesh.ts';/*/spot*/
+/*spot*/import { aimAt, aimOf } from './mesh.ts';/*/spot*/
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
 import { ask, find, round, tileRows } from '../src/sim.ts';
@@ -26,6 +26,8 @@ export interface View3 {
    * view as a pointer drag does, where the eye has `drag`: half a turn a second at its full throw.
    */
   stick(x: number, y: number, ms: number): void;
+  /** The part `arm`: the input line of the way the arrow keys `held` walk, by the view as it stands (see `walk` below). */
+  walk?(held: (key: string) => boolean): string;
   read: Renderer3['read'];
   /** Under `play`: what the renderer's last frame took. */
   stats?: Stats;
@@ -51,6 +53,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   if (gl) made = gl.makeRenderer3(canvas3);
   if (!made) return null;
   const renderer = made;
+  // The camera's arm (web/arm.ts): only a build with the part `arm` keeps this line.
+  /*arm*/const arm = await part(import('./arm.ts'));/*/arm*/
 
   // Mesh files asked for so far. Each is fetched once and handed to the renderer when it
   // arrives; until then (or if it fails) the entity is drawn as its box. One that arrives
@@ -66,6 +70,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   };
   // What models load with, once the sky asks: 1 their levels of detail (`sky lod`), 2 their compressed images (`sky vram`).
   let drawn: unknown[] = [], extra = 0;
+  /*gltfx*/// The lights models bring (KHR_lights_punctual, web/gltf.ts), by the model's path.
+  const glows = new Map<string, Light[]>();/*/gltfx*/
   const isModel = (path: string): boolean => /\.(gltf|glb)$/i.test(path);
   const bytesOf = async (url: URL): Promise<Uint8Array> => {
     const r = await fetch(url);
@@ -83,6 +89,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       /*vram*/const family = /*play*/query.get('vram') ?? /*/play*/renderer.vram;
       if (extra & 2 && family) await bytesOf(new URL(`${path}.${family}`, game)).then((b) => reader.addVram(model, b, family), () => {});/*/vram*/
       for (const w of model.warnings) console.warn(`${path}: ${w}`);
+      /*gltfx*/if (model.lights?.length) glows.set(path, model.lights);/*/gltfx*/
       await renderer.addModel?.(path, model);
       drawn = [];
     } catch (e) {
@@ -118,12 +125,23 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   // How far a pointer drag has swung the view, in degrees. It belongs to the person looking, not
   // to the game: no picture of a tick has it, and the keys it turns are recorded as the actions they became.
   // Only a drag over the view counts (a canvas has a width, a touch button has none).
-  let swung = 0, quarter = 0;
-  addEventListener('pointermove', (ev) => { if (ev.buttons && (ev.target as HTMLCanvasElement).width) swung -= ev.movementX / 3; });
+  // With `drag=2` a press on the view locks the pointer to it (Escape lets go), and the pointer swings it with no button held.
+  // `face`: the degrees the view stands turned at the tick, where the keys walk by it.
+  let swung = 0, face = 0/*arm*/, lock = false/*/arm*/;
+  addEventListener('pointermove', (ev) => { if ((ev.buttons/*arm*/ || document.pointerLockElement === canvas3/*/arm*/) && (ev.target as HTMLCanvasElement).width) swung -= ev.movementX / 3; });
+  /*arm*/
+  canvas3.addEventListener('pointerdown', () => void (lock && Promise.resolve(canvas3.requestPointerLock?.()).catch(() => {})));
+  // The way the arrow keys held walk the ground, where the view stands off a quarter turn: `walk X Z`
+  // (src/sim.ts), recorded as input and so replayed headless as it was played; else `walk 0 0`.
+  const walk = (held: (k: string) => boolean): string => {
+    const x = +held('right') - +held('left'), o = +held('down') - +held('up'), a = (face * Math.PI) / 180, l = Math.hypot(x, o), r = (n: number): string => (n / l).toFixed(2);
+    return l && Math.abs(face / 90 - Math.round(face / 90)) > 0.01 ? `walk ${r(x * Math.cos(a) + o * Math.sin(a))} ${r(o * Math.cos(a) - x * Math.sin(a))}` : 'walk 0 0';
+  };
+  /*/arm*/
   // A stick swings it the same way, 180 degrees a second at its full throw; one at rest (within a fifth) does nothing.
   const stick = (x: number, _y: number, ms: number): void => { if (Math.abs(x) > 0.2) swung -= x * ms * 0.18; };
   const DIRS = ['up', 'left', 'down', 'right'];
-  const key = (action: string): string => { const i = DIRS.indexOf(action); return i < 0 ? action : DIRS[(i + quarter) & 3]; };
+  const key = (action: string): string => { const i = DIRS.indexOf(action); return i < 0 ? action : DIRS[(i + Math.round(face / 90)) & 3]; };
 
   // What a frame is drawn from, kept between frames. Tile boxes stand still: they are made once
   // and stay while nothing about a tile map changes (`laid`: what they were made from; `tiles`:
@@ -275,6 +293,15 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const l: Vals = world.get(id, 'light')!;
       return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range)/*spot*/, a: aimOf(world.has(id, 'quat') ? OUT.slice(3, 7) : [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos : k === NOW[4] ? Math.sin : () => 0)((OUT[3] * Math.PI) / 360)), u(l.cone), u(l.soft))/*/spot*//*shade*/, cast: l.shadow, r: Math.hypot(...S) / 2/*/shade*/ };
     });
+    // A model's own lights go where its box puts them, turned with it (v + w t + c x t, t = 2 c x v, c the turn's axis),
+    // and reach as far as its largest side times their share. A spot's way (the part `spot`) is stretched with the box and turned the same.
+    /*gltfx*/for (let i = tiles; i < tiles + ids.length; i++) for (const l of glows.get(boxes[i].mesh!) ?? []) {
+      const b = boxes[i], v = l.p.map((c, a) => (c - 0.5) * b.s[a]), [qx, qy, qz, qw] = b.q ?? [0, 0, 0, 1], n = Math.hypot(qx, qy, qz, qw) || 1, c = [qx / n, qy / n, qz / n];
+      const x = (a: number[], d: number[]): number[] => [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]];
+      const turn = (d: number[]): number[] => { const t = x(c, d).map((k) => 2 * k), ct = x(c, t); return d.map((k, a) => k + (qw / n) * t[a] + ct[a]); };
+      /*spot*/const w = l.d && turn(l.d.map((k, a) => k * b.s[a])), m = w ? Math.hypot(...w) || 1 : 1;/*/spot*/
+      lamps.push({ p: turn(v).map((k, a) => b.p[a] + b.s[a] / 2 + k), color: l.color, range: l.range * Math.max(...b.s)/*spot*/, a: w ? aimAt(w.map((k) => k / m), l.cone!, l.soft!) : [0, 0, 0, -1]/*/spot*/ });
+    }/*/gltfx*/
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
       meshAsked.add(sky.env as string);
@@ -298,28 +325,19 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const deg = turn + (e.drag ? swung : (swung = 0)), a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
     // Only what the keys walk along the ground's axes (ctrl, drive) walks by the view. A car steers
     // itself, and a script reads the keys as pressed: turned, Left drove a car forward (S2 2026-12-10).
-    quarter = !world.has(eyeId, 'car') && (world.comps.get('ctrl')?.size || world.comps.get('drive')?.size) ? Math.round(((u(e.turn) || 0) + swung) / 90) : 0;
+    face = !world.has(eyeId, 'car') && (world.comps.get('ctrl')?.size || world.comps.get('drive')?.size) ? (u(e.turn) || 0) + swung : 0;
+    /*arm*/lock = e.drag === 2;/*/arm*/
     const off = [ex * cos + ez * sin, ey, ez * cos - ex * sin];
-    // wall: the camera stops a tenth short of the first solid box between the entity and where it
-    // would be (boxes as they stand unturned; one the entity's middle is inside does not count).
-    // It keeps at least half its height: against a wall there is no room behind the entity, only above it.
-    let near = 1;
-    if (e.wall) for (const b of boxes) if (b.wall) {
-      let lo = 0, hi = near;
-      off.forEach((d, i) => {
-        // (0 / 0, a face in line with the middle on an axis the offset does not move along: 0.)
-        const x = (b.p[i] - target[i]) / d || 0, y = (b.p[i] + b.s[i] - target[i]) / d || 0;
-        lo = Math.max(lo, Math.min(x, y));
-        hi = Math.min(hi, Math.max(x, y));
-      });
-      if (lo > 0 && lo < hi) near = lo * 0.9;
-    }
+    // wall: the camera stops short of the first solid between the entity and where it would be,
+    // keeping at least some of its height (the part `arm`, web/arm.ts, brought by a scene whose eye has it).
+    let near = 1, hold = 0.5;
+    /*arm*/if (e.wall && arm) [near, hold] = arm.clear(boxes, target, off, u(e.ease ?? 0));/*/arm*/
     // Between ticks the camera comes in at once, so that it is never behind a wall, and goes
     // back out over about a fifth of a second. A picture of a tick has it where the tick puts it.
     const now = performance.now();
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
-    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
+    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, hold) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).
@@ -366,5 +384,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*play*/stats: renderer.stats, pick, ground, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, /*/play*/read: renderer.read?.bind(renderer) };
 }
