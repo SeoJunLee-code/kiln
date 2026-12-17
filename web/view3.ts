@@ -278,7 +278,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     }
     // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
     // upscaling), the sun's cascades, clustered lamps, culling on the GPU.
-    use(sky?.bloom || sky?.ao || sky?.taa, 'bloom', () => import('./post.ts'));
+    // Grading (the part grade): bright, contrast, sat, vignette, neutral where a sky added by a script lacks them.
+    /*grade*/const grade = ['bright', 'contrast', 'sat', 'vignette'].map((k, i) => (sky?.[k] === undefined ? +(i < 3) : u(sky[k] as number)));/*/grade*/
+    use(sky?.bloom || sky?.ao || sky?.taa/*grade*/ || grade.some((v, i) => v !== +(i < 3))/*/grade*//*dof*/ || sky?.dof/*/dof*/, 'bloom', () => import('./post.ts'));
     use((sky?.cascades as number) > 1, 'cascades', () => import('./cascade.ts'));
     use(sky?.lamps, 'clusters', () => import('./cluster.ts'));
     use(sky?.cull, 'cull', () => import('./cull.ts'));
@@ -315,6 +317,10 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
     const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, 0.5) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
+    // What the parts grade, fog and dof read, each at its own place after the 11 above (sky[11..14], sky[15], sky[16..18]), so one part's numbers do not move with another's.
+    /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/
+    /*fog*/if (sky) lit[15] = u(sky.fogheight);/*/fog*/
+    /*dof*/if (sky) Object.assign(lit, { 16: u(sky.dof), 17: u((sky.dofrange as number) ?? 2 * ONE), 18: sky.dofblur ?? 6 });/*/dof*/
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).

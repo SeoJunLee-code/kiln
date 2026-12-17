@@ -94,12 +94,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|grade|fog|dof)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|grade|fog|dof)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -143,6 +143,12 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   car   driving (src/car.ts): some scene or script has `car` or `race`, or a label shows {NAME.comp.field}
  *   clips  named clips of an `anim` sheet (src/clips.ts): some scene's anim names a clip, or something does anim:CLIP, or a script names clips
  *   post  glow or occlusion in the WebGPU renderer (web/post.ts): some scene's sky has bloom=, ao= or taa=, or a script names one
+ *   grade  not a module: colour grading and vignette in post's `tone` (marked in web/post.ts, web/view3.ts, world.ts; it brings
+ *         post): some scene's sky has bright=, contrast=, sat= or vignette=, or a script names one
+ *   fog   not a module: height fog with sun scatter in the WebGPU renderer (marked in web/gpu.ts, web/view3.ts, world.ts):
+ *         some scene's sky has fogheight= above 0, or a script names 'fogheight'
+ *   dof   not a module: depth of field, a pass of post (marked in web/post.ts, web/view3.ts, world.ts; it brings post):
+ *         some scene's sky has dof= above 0, or a script names 'dof'
  *   env   the environment map drawn as the backdrop (web/sky.ts): some scene's sky has env=, or a script names 'env'
  *   cascade  cascaded sun shadows (web/cascade.ts): some scene's sky has cascades= above 1, or a script names 'cascades'
  *   cluster  clustered lighting (web/cluster.ts): some scene's sky has lamps= above 0, or a script names 'lamps'
@@ -184,6 +190,10 @@ export function usedParts(file: string, text: string): string[] {
   if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
+  if (script ? /['"`](bright|contrast|sat|vignette)['"`]/.test(code) : /^\s+sky\b.*\s(bright|contrast|sat|vignette)=/m.test(code)) found.push('grade');
+  if (script ? /['"`]fogheight['"`]/.test(code) : /^\s+sky\b.*\sfogheight=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('fog');
+  if (script ? /['"`]dof['"`]/.test(code) : /^\s+sky\b.*\sdof=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('dof');
+  if ((found.includes('grade') || found.includes('dof')) && !found.includes('post')) found.push('post');
   if (script ? /['"`]env['"`]/.test(code) : /^\s+sky\b.*\senv=\S/m.test(code)) found.push('env');
   if (script ? /['"`]cascades['"`]/.test(code) : /^\s+sky\b.*\scascades=0*([2-9]|[1-9]\d)/m.test(code)) found.push('cascade');
   if (script ? /['"`]lamps['"`]/.test(code) : /^\s+sky\b.*\slamps=0*[1-9]/m.test(code)) found.push('cluster');

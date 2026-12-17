@@ -152,7 +152,14 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   } }
   lit *= 0.25;
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || s.z > 1.0) { lit = 1.0; }
-  let fog = clamp(distance(f.world, frame.eye.xyz) / frame.eye.w, 0.0, 0.6);
+  var fog = clamp(distance(f.world, frame.eye.xyz) / frame.eye.w, 0.0, 0.6);
+  var haze = frame.sky.rgb;
+  /*fog*/if (frame.far.w > 0.0) {
+    let d = f.world - frame.eye.xyz;
+    let k = d.y / frame.far.w;
+    fog = min(length(d) / frame.eye.w * exp(-frame.eye.y / frame.far.w) * select((1.0 - exp(-k)) / k, 1.0, abs(k) < 0.0001), 0.6);
+    haze += vec3f(1.0, 0.9, 0.7) * frame.sky.a * 0.5 * pow(max(dot(normalize(d), frame.sun.xyz), 0.0), 8.0);
+  }/*/fog*/
   if (material.kind.x == 0.0) {
     let sun = max(facing, 0.0) * lit;
     let fill = max(dot(n, normalize(vec3f(-0.5, 0.2, -0.6))), 0.0);
@@ -162,7 +169,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
       lamps += reach(frame.lamps[i], to) * max(dot(n, normalize(to)), 0.0);
     }
     let c = f.color * (vec3f(0.30 + 0.66 * sun + 0.12 * fill) * frame.sky.a + lamps);
-    return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
+    return vec4f(mix(c, haze, fog), 1.0);
   }
 
   if (base.a < material.surface.z) { discard; }
@@ -199,8 +206,18 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   }
   let linear = direct + ambient * frame.sky.a + glow;
   let c = pow(neutral(linear), vec3f(1.0 / 2.2));
-  return vec4f(mix(c, frame.sky.rgb, fog), 1.0);
+  return vec4f(mix(c, haze, fog), 1.0);
 }`;
+
+/*fog*/
+/** How much height fog (`sky fogheight`, the part fog) hides a point `at` seen from `eye` (both [x, height, z]), as the
+ * main shader works it out: the plain fog's distance over reach, times the mean density along the line of sight, where the
+ * density at height y is e^(-y / h) (1 at height 0); at most 0.6, as the plain fog. The shader's own maths, for tests. */
+export const heightFog = (eye: number[], at: number[], reach: number, h: number): number => {
+  const d = at.map((v, i) => v - eye[i]), k = d[1] / h;
+  return Math.min((Math.hypot(...d) / reach) * Math.exp(-eye[1] / h) * (Math.abs(k) < 0.0001 ? 1 : (1 - Math.exp(-k)) / k), 0.6);
+};
+/*/fog*/
 
 // Draws a texture's level into the next smaller one; run down the chain it makes the mipmaps.
 const SHRINK = /*shader*/ `
@@ -515,6 +532,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     frame.set(sun, 84);
     frame.set(sky, 88);
     for (let n = 0; n < 4; n++) frame[96 + n] = n < split - 1 ? far[n] : 1e9;
+    // Height fog (`sky fogheight`, the part fog): the height over which it thins by e, in far.w, which no cascade uses (0: plain fog).
+    /*fog*/frame[99] = sky[15] || 0;/*/fog*/
     // With more lights than there is room for, the ones nearest what the camera looks at count.
     const off = (l: Lamp): number => Math.hypot(...sub(l.p, target));
     const near = lamps.length > MAX_LAMPS ? [...lamps].sort((x, y) => off(x) - off(y)).slice(0, MAX_LAMPS) : lamps;
