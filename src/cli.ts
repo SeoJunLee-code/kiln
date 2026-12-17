@@ -104,7 +104,8 @@ const HELP = `kiln <command> [scene] [options]
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
                          a .glb or .gltf file: the model alone, playing its first animation
   relay                  pass the inputs of a network game between its players (--port N, default 8787;
-                         --host 0.0.0.0 to be reached from other machines). play has one built in
+                         --host 0.0.0.0 to be reached from other machines). play has one built in.
+                         --scene FILE|DIR: run each room's game here as an authoritative server
   new DIR                start a game: starter scene, agent instructions, MCP config
   import SRC --out DIR   a project of another engine (Godot 4) as a Kiln game: scenes, images, a stub
                          per script, IMPORT.md (what moved, what is close, what did not); checks it
@@ -153,11 +154,22 @@ if (cmd === 'mcp') {
   const flag = (name: string, other: string): string => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : other);
   const { relay } = await import('./relay.ts');
   try {
-    const host = flag('--host', '127.0.0.1');
-    const { port } = await relay(Number(flag('--port', '8787')), host);
-    console.log(`ok relay ws://${host}:${port}/relay`);
+    const host = flag('--host', '127.0.0.1'), file = flag('--scene', '');
+    // With a scene the relay runs each room's game itself, as an authoritative server.
+    let authority: { scene: string; mods: import('./run.ts').Mods } | undefined, players = 0;
+    if (file) {
+      const { readFileSync } = await import('node:fs'), { loadMods } = await import('./load.ts'), { parseScene } = await import('./scene.ts');
+      const scene = statSync(file).isDirectory() ? (await import('./gamemap.ts')).sceneOf(file) : file;
+      const text = readFileSync(scene, 'utf8');
+      players = parseScene(text, scene).world.players;
+      if (players < 2) throw new Error(`${scene} is a game for one: a server needs world players=N`);
+      authority = { scene: text, mods: await loadMods(text, scene) };
+    }
+    const { port } = await relay(Number(flag('--port', '8787')), host, { authority });
+    console.log(`ok relay ws://${host}:${port}/relay${authority ? ` (server of ${file}, ${players} players)` : ''}`);
   } catch (e) {
-    console.log(`E K004 ${(e as Error).message}`);
+    const said = (e as Error).message;
+    console.log(/^[EW] K\d{3} /.test(said) ? said : `E K004 ${said}`);
     process.exitCode = 2;
   }
 } else if (cmd === 'new' && rest[0] && !rest[0].startsWith('--')) {
