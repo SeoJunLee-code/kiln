@@ -199,7 +199,8 @@
     {
       "title": "Promo video: English and Korean versions (Korean voice model)",
       "kind": "research",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnS2LaXJ7ieeYBCxLmX"
     },
     {
       "title": "Kiln website with sponsor list, sponsor notice and list in README (bank transfer, no GitHub Sponsors)",
@@ -225,7 +226,7 @@
     {
       "title": "Lane 4-4: Lite gate (merge #222 #215 #216, dodge solve CI flake, Lite rows left)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnS2G7VZBymJbP6QjBY"
     },
     {
