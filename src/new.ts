@@ -89,6 +89,7 @@ node ${cli} build . --out dist
 - Game logic goes in components and triggers first; write a script only when they cannot express the rule.
 - In scripts: fixed-point numbers only, no \`Math.random\` or clocks, state lives in components.
 - A level is not done until \`solve\` or a recorded input proves it can be finished.
+- A game of several scenes can be played through by one input: \`scene NAME.kiln\` lines split it, and the lines after one are played in that scene when the game loads it, ticks from 0 there (\`guide levels\`). \`test game.kiln --input game.input --follow\` plays it to the end; \`play . --input game.input\` replays it, and \`play\`'s copied input is in this form.
 `;
 
 /** Create a game folder that an agent can start working in: a starter scene, instructions, and the MCP server wired up. */
