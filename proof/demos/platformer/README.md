@@ -7,12 +7,13 @@ flag loads the next level. After level 3 comes `end.kiln`. The coin count is
 kept across levels (`tally` + `keep`).
 
 Keys: left/right run, up jumps (press up again in the air for the second jump),
-`a` (Space, Z) fires.
+`a` (Space, Z) fires, down and up together drop through a one-way platform.
+Escape (or the II button in the corner) pauses; Resume (or Escape again) goes on.
 
 | Scene | What it holds |
 |---|---|
-| `level1.kiln` | the meadow: blocks, two floating platforms, one crawler |
-| `level2.kiln` | a ferry (`pace x`) over spikes, a crawler, a lift (`pace y`) up a shaft |
+| `level1.kiln` | the meadow: blocks, two floating one-way platforms (tiles `-`), one crawler |
+| `level2.kiln` | a one-way ferry (`pace x`) over spikes, a crawler, a lift (`pace y`) up a shaft |
 | `level3.kiln` | a slanted platform (`poly`, `body step`), a spike pit, a crawler in a tunnel too low to jump over: it has to be shot |
 | `end.kiln` | "You win" and the coin count |
 | `test_jump.kiln` | the double jump reaches a star one jump cannot (`.single`), and the jump cut (`.cut`) |
@@ -38,7 +39,14 @@ and the level changes are components.
   (`when hurt reset:hero`), so a level has something to avoid and the
   `expect never` lines mean something. The spikes and the gates are new.
 - **The goal** is the one DEMOS.md suggests: all 21 coins, then the flag.
-- **One-way platforms**: Kiln has none. Every platform is solid from all sides.
+- **One-way platforms** (`oneway`, since 2026-12-17): level 1's floating
+  platforms (one-way tiles, as Godot's `one_way` tiles) and level 2's ferry (as
+  Godot's moving platforms) are one-way. Level 2's lift stays solid: one-way, the
+  hero can jump up through it in the shaft and `solve` took 58,158 states (33 s)
+  instead of 33,366 (19 s). Level 1 now takes 35,866 states (was 7,045).
+- **The pause** (`pause`, since 2026-12-17): Escape pauses, as `game.gd` sets
+  `tree.paused`, and a Resume button (`menu`) is drawn only while paused. Godot's
+  menu also has the coin count, Split screen and Quit, and fades in by tween.
 - **The platform on a path over two axes**: `pace` moves along one axis, so
   there is one platform along x (the ferry) and one along y (the lift).
 - **Crawlers turn at fixed points** (`pace min max`), set at the ends of their
@@ -50,7 +58,7 @@ and the level changes are components.
   shader, no additive light. Particles are plain squares (on a coin and a
   kill). No music or sound effects (no pitched or positional sound).
 - **The camera** follows the robot but is not held inside the level's bounds.
-- **Left out**: the pause menu, split screen, fullscreen keys, touch buttons.
+- **Left out**: split screen, fullscreen keys, touch buttons.
 
 ## Assets and licence
 

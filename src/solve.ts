@@ -380,10 +380,13 @@ function search(sceneText: string, opts: SolveOptions, timely = false, began = p
   // the scene began with), so with one the buttons are looked for in each world the search reaches,
   // under whatever name the script gave them: a run makes the same names every time, and `test`
   // checks such a tap at its tick. (Not a name an input line cannot hold: one with a space or `#`.)
+  // A pause (the part `pause`) wins nothing that playing on does not, so a button that only pauses or resumes, and a
+  // pause menu's (heard only while paused), is left alone: tapped, each doubled the states (the Platformer, 2026-12-17).
   const scripted = world.pre.length + world.post.length > 0;
   const tappable = (w: World, id: number): boolean => {
     const b = w.get(id, 'button');
-    return !!b && /^[^\s#]+$/.test(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted);
+    return !!b && /^[^\s#]+$/.test(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted)
+      && b.action !== 'pause' && b.action !== 'resume' && !w.has(id, 'menu');
   };
   const tapped = world.query('button').filter((id) => tappable(world, id));
   // A control whose event something waits for is set, as a drag, a click or typing would (`TICK NAME=VALUE tap`,

@@ -100,13 +100,13 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
 // which is not a part: a game with a physics backend or that names one of them carries it. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|gltfx|grade|fog|dof)\*\/([^]*?)\/\*\/\1\*\//g;
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|gltfx|grade|fog|dof|oneway|pause)\*\/([^]*?)\/\*\/\1\*\//g;
 // A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
 const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|gltfx|grade|fog|dof)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|gltfx|grade|fog|dof|oneway|pause)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -191,6 +191,11 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   crowd  not a module: the step's faster ways through many movers, many moving solids and many events (src/sim.ts,
  *         marked; without them a tick ends the same, only slower): some scene has more than 64 entities with vel, or
  *         more than 16 that are solid and have vel, or more than 16 timers, whens and tallies together, or a script names 'crowd'
+ *   oneway  not a module: one-way platforms (the component `oneway`, marked in world.ts, the step and the kernel): some
+ *         scene has `oneway`, or a script names 'oneway'
+ *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
+ *         `paused`; marked in world.ts, scene.ts, the step and the player): some scene has `menu` or a trigger, button,
+ *         timer or when whose action is pause or resume, or a script names 'menu', 'pause', 'resume' or .paused
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
@@ -291,6 +296,8 @@ export function usedParts(file: string, text: string): string[] {
   if (found.includes('widgets') && !found.includes('ui')) found.push('ui');
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
+  if (script ? /['"`]oneway['"`]/.test(code) : /^\s+oneway(\s|$)/m.test(code)) found.push('oneway');
+  if (script ? /\.paused\b|['"`](menu|pause|resume)['"`]/.test(code) : /^\s+menu(\s|$)|^\s+(trigger|button|timer|when)\b.*[\s=+](pause|resume)(\s|\+|$)/m.test(code)) found.push('pause');
   if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('capsule');
   // The camera's arm: an eye that keeps clear of walls, eases, is dragged, or stands turned off a quarter (the keys walk by it).
   if (script ? /['"`]eye['"`]/.test(code) && /\b(wall|ease|drag|turn)\b/.test(code) : (code.match(/^\s+eye\b.*/gm) ?? []).some((l) => /\s(wall|ease|drag)=(?!0*(\.0*)?(\s|$))/.test(l) || Number(/\sturn=(\S+)/.exec(l)?.[1] ?? 0) % 90 !== 0)) found.push('arm');

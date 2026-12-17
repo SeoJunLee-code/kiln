@@ -92,14 +92,14 @@ or reach a place at the far end.
 - Two local players in split screen, two viewports over one world (`game_splitscreen.tscn`, `game_splitscreen.gd`).
 - Fullscreen on F11 or Alt+Enter (`game.gd`).
 
-**What a Kiln rebuild needs that Kiln does not have today.** One-way platforms.
-A mover that follows a path over two axes (`pace` takes one axis). The tuned jump:
+**What a Kiln rebuild needs that Kiln does not have today.** (One-way platforms
+and a pause have parts since 2026-12-17: `oneway` and `pause`.) A mover that follows a path over two axes (`pace` takes one axis). The tuned jump:
 `ctrl` sets the walking speed at once and jumps only from the ground, so a double
 jump, a jump cut and acceleration need a script or new `ctrl` fields. Walkers that
 turn at a ledge (`pace` turns at fixed points). A camera held inside the level's
 bounds (`camera` only follows). Named clips from a sheet with several rows.
-Particles drawn with an image. Pitched and positional sound. A parallax background,
-a pause and split screen have no Kiln part; the rebuild can leave the last two out,
+Particles drawn with an image. Pitched and positional sound. A parallax background
+and split screen have no Kiln part; the rebuild can leave split screen out,
 and the wind shader too. Shooting needs a script (`w.spawn`): no component makes
 entities while a game runs. Every row above is still gated only in part or not Lite.
 

@@ -1,5 +1,6 @@
 # Level 2, the lifts: ride the ferry over the spikes, get past the crawler,
 # take the lift up the shaft to the high hall. 7 coins open the gate.
+# The ferry is one-way, as Godot's moving platforms are (the lift stays solid: see README).
 world hz=60 gravity=0,33
 use ./rules.ts
 
@@ -50,6 +51,7 @@ entity ferry
   solid
   vel
   pace x 4 10 2
+  oneway
   sprite glyph== color=sienna
 
 # a lift that goes up and down the shaft, between the floor and the high hall
@@ -95,6 +97,20 @@ entity score
   label Coins:_%/21
   tally coin
   keep tally
+
+# Escape (or the II button) pauses: nothing moves until Resume (Escape again) goes on
+entity pause
+  pin top-right -0.3 0.3
+  box 0.8 0.8
+  label II
+  button paused pause key=escape
+entity resume
+  pin center
+  box 4 1.2
+  sprite color=teal
+  label Resume
+  button resumed resume key=escape
+  menu
 
 expect gone #coin by 2400
 expect event open by 2400

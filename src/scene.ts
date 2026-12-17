@@ -304,6 +304,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
           else if (k === 'overlaps') for (const o of v.split(',').filter(Boolean)) world.overlaps.add(o);
           else if (k === 'origin') world.origin = decodeURIComponent(v);
           else if (k === 'pointer') { const [x, y] = v.split(',').map(Number); world.pointer = { x: x | 0, y: y | 0 }; }
+          /*pause*/else if (k === 'paused') world.paused = 1;/*/pause*/
           else err('K103', line, `unknown state entry '${k}'`, 'valid: pressed, overlaps, origin, pointer');
         }
       } else if (tok[0] === 'use') {
@@ -405,7 +406,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }
     if (['trigger', 'button', 'timer', 'when'].includes(def.name) && !bad) {
       for (const act of data.action.split('+')) {
-        if (!ACTION.test(act)) {
+        if (!ACTION.test(act)/*pause*/ && act !== 'pause' && act !== 'resume'/*/pause*/) {
           err('K104', line, `unknown ${def.name} action '${act}'`, suggest(act, ['none', 'despawn-self', 'despawn-other', 'reset:all']) ?? 'valid: none, despawn-self, despawn-other, despawn:NAME, despawn:#tag, load:FILE.kiln, emit:EVENT, reset:NAME, reset:#tag, reset:all, anim:CLIP; join with +');
           bad = true;
         }
@@ -572,8 +573,8 @@ export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = 
       if (def.name === 'tiles') for (const r of c.rows.split('\n')) out.push(`    ${r}`);
     }
   });
-  if (w.pressed.size || w.overlaps.size || w.origin || w.pointer) {
-    out.push(`state${w.pressed.size ? ` pressed=${[...w.pressed].sort()}` : ''}${w.overlaps.size ? ` overlaps=${[...w.overlaps].sort()}` : ''}${w.origin ? ` origin=${encodeURIComponent(w.origin)}` : ''}${w.pointer ? ` pointer=${w.pointer.x},${w.pointer.y}` : ''}`);
+  if (w.pressed.size || w.overlaps.size || w.origin || w.pointer/*pause*/ || w.paused/*/pause*/) {
+    out.push(`state${w.pressed.size ? ` pressed=${[...w.pressed].sort()}` : ''}${w.overlaps.size ? ` overlaps=${[...w.overlaps].sort()}` : ''}${w.origin ? ` origin=${encodeURIComponent(w.origin)}` : ''}${w.pointer ? ` pointer=${w.pointer.x},${w.pointer.y}` : ''}`/*pause*/ + (w.paused ? ' paused=1' : '')/*/pause*/);
   }
   for (const e of expects) out.push(`expect ${e.text}`);
   return out.join('\n') + '\n';

@@ -45,9 +45,9 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
     solve: { budget: 90 },
     lines: [
       'end.kiln ok tick=1 hash=ef3abf86 passed=1 failed=0',
-      'level1.kiln ok tick=350 hash=77eaf5a0 passed=4 failed=0 load=level2.kiln',
-      'level2.kiln ok tick=451 hash=3914dbb9 passed=5 failed=0 load=level3.kiln',
-      'level3.kiln ok tick=342 hash=ed13bc1f passed=5 failed=0 load=end.kiln',
+      'level1.kiln ok tick=327 hash=fd04524a passed=4 failed=0 load=level2.kiln',
+      'level2.kiln ok tick=451 hash=1a18bcfc passed=5 failed=0 load=level3.kiln',
+      'level3.kiln ok tick=342 hash=1f5db844 passed=5 failed=0 load=end.kiln',
       'test_gun.kiln ok tick=90 hash=8cb009ce passed=4 failed=0',
       'test_gun.hurt.input ok tick=150 hash=65d4cf81 passed=4 failed=0',
       'test_jump.kiln ok tick=120 hash=ae9681c1 passed=2 failed=0',
