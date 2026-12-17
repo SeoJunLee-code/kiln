@@ -124,9 +124,9 @@ test('solve threads: a script that adds a field to a component keeps the search 
     // of this scene in one process need not agree, with threads or without.
     const run = (threads: number): unknown => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
       import { readFileSync } from 'node:fs';
-      import { loadMods } from ${JSON.stringify(root('src/load.ts'))};
-      import { solve } from ${JSON.stringify(root('src/solve.ts'))};
-      import { solveThreads } from ${JSON.stringify(root('src/solvethreads.ts'))};
+      import { loadMods } from ${JSON.stringify(new URL('../src/load.ts', import.meta.url).href)};
+      import { solve } from ${JSON.stringify(new URL('../src/solve.ts', import.meta.url).href)};
+      import { solveThreads } from ${JSON.stringify(new URL('../src/solvethreads.ts', import.meta.url).href)};
       const file = ${JSON.stringify(join(dir, 'maze.kiln'))}, text = readFileSync(file, 'utf8');
       const opts = { file, mods: await loadMods(text, file), scripts: readFileSync(${JSON.stringify(join(dir, 'mark.ts'))}, 'utf8') };
       const prof = { waitMs: 0, commitMs: 0, busyMs: [], packMs: [], cpuMs: [], idleMs: [], moved: 0, messages: 0 };
