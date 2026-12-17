@@ -1,0 +1,14 @@
+# Game over: Enter starts level 1 again (lives and gems start fresh from level1.kiln).
+entity name
+  pin top 0 2.5
+  label Game_over red
+
+entity again
+  pin center
+  box 6 1.4
+  sprite color=teal
+  label Press_Enter
+  button again load:level1.kiln key=enter
+
+expect event again by 60
+expect event load by 60
