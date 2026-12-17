@@ -115,6 +115,28 @@ expect gone #coin by 600
 - **Lite.** 증명 게임 Gem Vault를 에이전트가 사람 도움 없이 만들었고([proof/lite/RUN.md](proof/lite/RUN.md)), Windows 노트북 한 대에서 GPU가 있든 없든 60fps를 훨씬 넘습니다([proof/lite/FPS.md](proof/lite/FPS.md)). 남은 것: 게이트가 정한 Godot 2D 데모 셋을 다시 만들며 부품이 없어 뺀 것(2026-12-05에 새 에셋으로 다시 만들었고 각각 `solve`가 이김, [proof/demos](proof/demos); 읽은 것은 [docs/DEMOS.md](docs/DEMOS.md)), 휴대폰 측정, 메모리와 첫 화면 시간의 상한, Godot와의 보류 명세 비교의 판정(실행은 끝났고 화면 판정이 남음).
 - **Standard.** 증명 게임(3인칭 수집·점프, 세 레벨)의 참조 구현이 제목부터 끝까지 헤드리스로 돕니다([proof/standard](proof/standard/SPEC.md)). 남은 것: 에이전트가 명세로 만들기, 다른 도구에서 만든 캐릭터, 60fps 측정, 움직이는 강체·경로 찾기·네트워크의 틱당 할당 0(멈춘 강체는 0), 아직 없는 행(후처리, 2D 강체, 병렬 시뮬레이션).
 
+## 후원
+
+Kiln은 무료 오픈소스입니다. 후원은 계좌 이체로 받습니다(GitHub Sponsors는 열지 않았습니다). 계좌, 후원금을 쓰는 곳, 후원자 목록은 [Kiln 웹사이트](https://seojunlee-code.github.io/kiln/about/ko/)에도 있습니다.
+
+<!-- kiln:support:start -->
+계좌 정보를 아직 넣지 않았습니다. 여기에 올라오기 전에는 보내지 말아 주세요.
+
+- **은행:** _(아직 비어 있음)_
+- **예금주:** _(아직 비어 있음)_
+- **계좌번호:** _(아직 비어 있음)_
+
+**후원금을 쓰는 곳:** _(아직 비어 있음)_
+<!-- kiln:support:end -->
+
+후원자는 본인이 동의한 형태(이름, 닉네임, 또는 싣지 않음)로만 싣습니다. 금액은 공개하지 않습니다. 후원자를 싣는 절차: [docs/SPONSORS.md](docs/SPONSORS.md).
+
+## 후원자
+
+<!-- kiln:sponsors:start -->
+_아직 후원자가 없습니다._
+<!-- kiln:sponsors:end -->
+
 ## 기여
 
 이슈와 풀 리퀘스트를 환영합니다. [CONTRIBUTING.md](CONTRIBUTING.md)(영문)에 환경 설정, 풀 리퀘스트가 통과해야 할 검사, 이슈 난이도가 있고, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)가 엔진 구조를 설명합니다. [good first issue](https://github.com/SeoJunLee-code/kiln/labels/good%20first%20issue) 라벨이 붙은 이슈는 재현 방법과 완료 조건을 적어 두었습니다. 더 큰 미해결 문제는 [ROADMAP.md](ROADMAP.md)의 Engineering Challenges입니다. CI가 못 하는 것(휴대폰, 실제 게임패드, 다른 브라우저, 사람의 플레이)은 "Test result" 이슈 양식으로 알려 주세요. 이슈는 한국어로 써도 됩니다.

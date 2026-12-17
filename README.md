@@ -343,6 +343,28 @@ Where the two gates stand ([docs/PARITY.md](docs/PARITY.md), "Gates"):
 
 A scene can load a script with `use`, and a script is ordinary code that runs with your permissions. Treat a scene from someone else the way you would treat a program. `play` listens on localhost only, and both `play` and `build` take only game assets (scenes, scripts, images, meshes, sounds) from the scene's folder; other files there are not served or copied.
 
+## Support Kiln
+
+Kiln is free and open source. Support goes by bank transfer; there is no GitHub Sponsors page. The details, what donations are used for and the sponsor list are also on the [Kiln website](https://seojunlee-code.github.io/kiln/about/).
+
+<!-- kiln:support:start -->
+The account details have not been filled in yet. Please do not send anything until they are here.
+
+- **Bank:** _(Not filled in yet)_
+- **Account holder:** _(Not filled in yet)_
+- **Account number:** _(Not filled in yet)_
+
+**What donations are used for:** _(Not filled in yet)_
+<!-- kiln:support:end -->
+
+Sponsors are listed only in the form they agreed to (a name, a nickname, or not at all). Amounts are not published. How a sponsor is added: [docs/SPONSORS.md](docs/SPONSORS.md).
+
+## Sponsors
+
+<!-- kiln:sponsors:start -->
+_No sponsors yet._
+<!-- kiln:sponsors:end -->
+
 ## Contributing
 
 Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks a pull request must pass and how hard each kind of issue is; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the engine. Issues labelled [good first issue](https://github.com/SeoJunLee-code/kiln/labels/good%20first%20issue) each say how to reproduce the problem and what done looks like; larger open problems are the engineering challenges in [ROADMAP.md](ROADMAP.md). Things CI cannot run (a phone, a real gamepad, another browser, a person playing) are reported with the "Test result" issue form.

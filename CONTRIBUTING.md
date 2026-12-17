@@ -82,8 +82,8 @@ Tests live in `tests/` and use Node's built-in runner. A behaviour change needs 
 
 Two small workflows help; neither runs your code.
 
-- **triage** labels your pull request by the folders it touches (`area/...`), and leaves one note if the template is empty, the engine changed without a test, or files that run in CI or at install time changed (`needs-maintainer`: read line by line, so slower).
-- **gallery** merges a pull request on its own when it only adds your game to `gallery/entries/` and passes `node scripts/gallery.ts --check`. See [`gallery/README.md`](gallery/README.md).
+- **triage** reports in its job log the folders your pull request touches (`area/...`), and notes if the template is empty, the engine changed without a test, or files that run in CI or at install time changed (`needs-maintainer`: read line by line, so slower).
+- **gallery** checks a pull request that only adds your game to `gallery/entries/` with `node scripts/gallery.ts`; a maintainer then merges it. Neither bot writes to your pull request. See [`gallery/README.md`](gallery/README.md).
 
 The first time you send a pull request from a fork, GitHub makes a maintainer approve CI's first run. That is a GitHub rule, not a judgement of your change. Where the project stands, and what outside people have done, is on the [progress page](https://seojunlee-code.github.io/kiln/progress/).
 

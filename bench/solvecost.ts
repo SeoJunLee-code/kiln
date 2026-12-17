@@ -40,8 +40,8 @@ const sc = {
   ms, calls,
   /** Time an expression: `__sc.x(ID, performance.now(), expr)` (arguments are read left to right). */
   x<T>(i: number, t0: number, v: T): T { ms[i] += performance.now() - t0; calls[i]++; return v; },
-  /** Length of a state key, summed. */
-  kl(k: string): string { keyChars += k.length; return k; },
+  /** Length of a state key (its bytes, src/solve.ts Seen), summed. */
+  kl(n: number): void { keyChars += n; },
   /** End a span begun at t0. */
   add(i: number, t0: number): void { ms[i] += performance.now() - t0; calls[i]++; },
   /** Around a search step() call: the stages probe.at reports count only inside it. */
@@ -55,7 +55,7 @@ const STEPI = id('step');
 const I = {
   pop: id('heap pop'), push: id('heap push'), options: id('options(n)'), clone: id('cloneWorld'), tables: id('  cloneWorld: tables'),
   exclone: id('expect copy (ex.map)'), advance: id('advance (20 ticks)'), eval: id('evalTick'), gap: id('  evalTick: gap'), note: id('  evalTick: note string'),
-  key: id('state key'), has: id('seen.has'), addk: id('seen.add'), count: id('count(ex)'), rank: id('rank (heuristic)'), meet: id('    triggers: meet'), settle: id('    triggers: settle'),
+  key: id('state key'), has: id('seen.add (look up, keep)'), addk: id('fresh'), count: id('count(ex)'), rank: id('rank (heuristic)'), meet: id('    triggers: meet'), settle: id('    triggers: settle'),
 };
 
 type Patch = { file: string; find: string; repl: string; fine?: boolean };
@@ -75,9 +75,9 @@ const PATCHES: Patch[] = [
     find: '      if (!i && down.length) step(w, new Map([[w.tick, down.map((k): [string, boolean] => [k, true])]]));\n      else step(w);\n      evalTick(w, ex);\n',
     repl: `      { const __t = __sc.s0(); if (!i && down.length) step(w, new Map([[w.tick, down.map((k): [string, boolean] => [k, true])]]));\n      else step(w); __sc.s1(__t); }\n      __sc.x(${I.eval}, performance.now(), evalTick(w, ex));\n`,
   },
-  { file: 'src/solve.ts', find: "      const k = alive ? key(c) : '';", repl: `      const k = alive ? __sc.kl(__sc.x(${I.key}, performance.now(), key(c))) : '';` },
-  { file: 'src/solve.ts', find: '      const fresh = alive && !seen.has(k);', repl: `      const fresh = alive && !__sc.x(${I.has}, performance.now(), seen.has(k));` },
-  { file: 'src/solve.ts', find: '      seen.add(k);\n      c.done = count(c.ex);', repl: `      __sc.x(${I.addk}, performance.now(), seen.add(k));\n      c.done = __sc.x(${I.count}, performance.now(), count(c.ex));` },
+  { file: 'src/solve.ts', find: '      if (alive) key(c);\n', repl: `      if (alive) { __sc.x(${I.key}, performance.now(), key(c)); __sc.kl(seen.n); }\n` },
+  { file: 'src/solve.ts', find: '      const fresh = alive && seen.add();', repl: `      const fresh = alive && __sc.x(${I.has}, performance.now(), seen.add());\n      if (fresh) __sc.calls[${I.addk}]++;` },
+  { file: 'src/solve.ts', find: '      c.done = count(c.ex);', repl: `      c.done = __sc.x(${I.count}, performance.now(), count(c.ex));` },
   { file: 'src/solve.ts', find: '      c.f = rank(c);', repl: `      c.f = __sc.x(${I.rank}, performance.now(), rank(c));` },
   { file: 'src/solve.ts', find: '      push(c);\n    }\n  }\n', repl: `      __sc.x(${I.push}, performance.now(), push(c));\n    }\n  }\n` },
   // ---- src/expect.ts: inside evalTick (fine) ----
@@ -165,9 +165,9 @@ if (PLAIN) process.exit(0);
 
 const per = (v: number): string => ((v * 1000) / s.states).toFixed(1);
 const row = (name: string, v: number, n: number | string): string => `${name.padEnd(30)} ${v.toFixed(0).padStart(7)} ${((100 * v) / wall).toFixed(1).padStart(6)} ${per(v).padStart(8)} ${String(n).padStart(10)}`;
-console.log(`ticks stepped by the search=${ticks}  expanded(pop)=${calls[I.pop]}  children=${calls[I.clone]}  alive=${calls[I.key]}  fresh=${calls[I.addk]}  mean key length=${(keyChars / calls[I.key]).toFixed(0)} chars`);
+console.log(`ticks stepped by the search=${ticks}  expanded(pop)=${calls[I.pop]}  children=${calls[I.clone]}  alive=${calls[I.key]}  fresh=${calls[I.addk]}  mean key length=${(keyChars / calls[I.key]).toFixed(0)} bytes`);
 console.log(`${'stage'.padEnd(30)} ${'ms'.padStart(7)} ${'%'.padStart(6)} ${'µs/state'.padStart(8)} ${'calls'.padStart(10)}`);
-const top = ['heap pop', 'options(n)', 'cloneWorld', 'expect copy (ex.map)', 'advance (20 ticks)', 'state key', 'seen.has', 'seen.add', 'count(ex)', 'rank (heuristic)', 'heap push'];
+const top = ['heap pop', 'options(n)', 'cloneWorld', 'expect copy (ex.map)', 'advance (20 ticks)', 'state key', 'seen.add (look up, keep)', 'count(ex)', 'rank (heuristic)', 'heap push'];
 let measured = 0;
 for (const name of top) {
   const i = NAMES.indexOf(name);

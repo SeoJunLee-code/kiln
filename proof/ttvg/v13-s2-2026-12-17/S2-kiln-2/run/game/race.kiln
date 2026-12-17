@@ -1,0 +1,221 @@
+world hz=60 gravity=0,30,0 physics=rapier
+
+entity race
+  race laps=3 gates=gate count=3 end=finish
+  keep race
+
+expect at 400 cone2.pos.z == 18
+expect event lap by 1000
+expect at 1000 player.car.lap == 2
+expect at 1700 player.car.lap == 3
+expect event finish by 2500
+expect at 10 player.car.speed == 0
+
+entity finishRule
+  when finish load:finished.kiln
+
+entity player
+  pos 5.4 -0.6 31
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=10 turn=170 road=road low=3 back=spot dir=0
+  rot 0 axis=y
+  eye 0 -2.5 4 wall=1
+  sprite color=dodgerblue
+
+entity rival
+  pos 7 -0.6 35
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=9.5 road=road low=3 back=spot2 dir=0 player=0 path=6,20;6,6;18,6;28,6;36,6;36,18;22,18;22,34;6,34
+  rot 0 axis=y
+  sprite color=crimson
+
+entity spot
+  pos 11.5 -0.6 5
+  box 1.2 0.6 1.2
+  rot 90 axis=y
+
+entity spot2
+  pos 11 -0.6 4
+  box 1.2 0.6 1.2
+  rot 90 axis=y
+
+entity floorA
+  pos 0 0 0
+  box 20 1 12
+  solid
+  sprite color=darkgreen
+
+entity floorB
+  pos 23 0 0
+  box 19 1 12
+  solid
+  sprite color=darkgreen
+
+entity floorC
+  pos 0 0 12
+  box 42 1 28
+  solid
+  sprite color=darkgreen
+
+entity ramp
+  pos 16 -2 2
+  box 4 2 8
+  poly 0,2,4,0,4,2
+  solid
+  sprite color=peru
+
+entity roadmap
+  pos 0 -0.05 0
+  tag road
+  tiles size=2 plane=xz paint=r:dimgray
+    .....................
+    .....................
+    ..rrrrrrrrrrrrrrrrr..
+    ..rrrrrrrrrrrrrrrrr..
+    ..rr.............rr..
+    ..rr.............rr..
+    ..rr.............rr..
+    ..rr.............rr..
+    ..rr......rrrrrrrrr..
+    ..rr......rrrrrrrrr..
+    ..rr......rr.........
+    ..rr......rr.........
+    ..rr......rr.........
+    ..rr......rr.........
+    ..rr......rr.........
+    ..rr......rr.........
+    ..rrrrrrrrrr.........
+    ..rrrrrrrrrr.........
+    .....................
+    .....................
+
+entity walls
+  pos 0 -3 0
+  tiles size=2 plane=xz solid=# depth=3 paint=#:slategray
+    #####################
+    #...................#
+    #...................#
+    #...................#
+    #...................#
+    #....###########....#
+    #....###########....#
+    #....####...........#
+    #....####...........#
+    #....####...........#
+    #....####...........#
+    #....####....########
+    #....####....########
+    #....####....########
+    #....####....########
+    #............########
+    #............########
+    #............########
+    #............########
+    #####################
+
+entity cone1
+  pos 4.8 -0.8 24
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity cone2
+  pos 7 -0.8 18
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity cone3
+  pos 5 -0.8 12
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity cone4
+  pos 30 -0.8 5
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity cone5
+  pos 35 -0.8 10
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity cone6
+  pos 28 -0.8 17
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity cone7
+  pos 21 -0.8 26
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity cone8
+  pos 14 -0.8 34
+  box 0.6 0.8 0.6
+  rigid cone friction=1 damp=1.5 spin=3
+  sprite color=orange
+
+entity gate1
+  pos 2 -4 24
+  box 8 4 0.5
+  tag gate
+
+entity gate2
+  pos 10 -4 2
+  box 0.5 4 8
+  tag gate
+
+entity gate3
+  pos 28 -4 2
+  box 0.5 4 8
+  tag gate
+
+entity gate4
+  pos 32 -4 14
+  box 8 4 0.5
+  tag gate
+
+entity gate5
+  pos 26 -4 14
+  box 0.5 4 8
+  tag gate
+
+entity gate6
+  pos 18 -4 26
+  box 8 4 0.5
+  tag gate
+
+entity gate7
+  pos 14 -4 30
+  box 0.5 4 8
+  tag gate
+
+entity hudLap
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/3
+
+entity hudTime
+  pin top 0 0.3
+  label {race.race.time:1}_s
+
+entity hudPlace
+  pin top-right -0.3 0.3
+  label {player.car.place:th}
+
+entity hudSpeed
+  pin bottom-right -0.3 -0.3
+  label {player.car.speed:0}_km/h
+
+entity call
+  pin center
+  label {race.race.call}

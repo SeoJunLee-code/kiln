@@ -1,0 +1,4 @@
+# unused scratch scene
+entity note
+  pos 0 0
+expect at 0 note.pos.x == 0
