@@ -187,7 +187,7 @@
     {
       "title": "Verify #214: parallel simulation in one world (charter six items)",
       "kind": "verify",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRdoWJfFWH1xHvDqBD"
     },
     {
@@ -242,7 +242,8 @@
     {
       "title": "Lane 2-4: physics and simulation throughput benchmark beside Box2D v3 and Rapier (report)",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnU3f1uUA3zgDaYAgZ2"
     },
     {
       "title": "Kiln hub 7 (Fable)",
