@@ -57,6 +57,19 @@ const hashKey = (b: Uint8Array, off: number, n: number): number => {
 type Lazy = 'some' | 'none' | 'all';
 export const handTest: { lazy: Lazy } = { lazy: 'some' };
 
+/**
+ * The states the threads have made, by a hash of the key (`h`, 31 bits, never 0), with the first in the order of the
+ * search of the nodes that made one (`f` and `s - 1`: its rank and age; `j`: which of its children), shared by all
+ * threads (see `lazy`). `n[0]`: how many are kept; past half full, no more are put in.
+ */
+interface Made { h: Int32Array; f: Float64Array; s: Int32Array; j: Int32Array; n: Int32Array }
+const madeFor = (maxStates: number): Made => {
+  let size = 1 << 12;
+  while (size < 16 * (maxStates + 1) && size < 1 << 21) size *= 2;
+  const sab = (k: number): SharedArrayBuffer => new SharedArrayBuffer(k * size);
+  return { h: new Int32Array(sab(4)), f: new Float64Array(sab(8)), s: new Int32Array(sab(4)), j: new Int32Array(sab(4)), n: new Int32Array(new SharedArrayBuffer(4)) };
+};
+
 /** Why the threads cannot search this scene as one thread would: one thread searches it instead. */
 class Fallback extends Error {}
 
@@ -140,9 +153,9 @@ export function unpack(p: Packed, like: World): World {
 
 type Plain = Omit<SolveOptions, 'mods'>;
 type ToHand =
-  | { t: 'init'; text: string; modsText: string; file: string; opts: Plain; timely: boolean; known: Int32Array; lazy: Lazy }
+  | { t: 'init'; text: string; modsText: string; file: string; opts: Plain; timely: boolean; known: Int32Array; made: Made; lazy: Lazy }
   | { t: 'adopt'; items: unknown[] }
-  | { t: 'x'; ids: number[]; hurry: number[] }
+  | { t: 'x'; ids: number[]; at: Float64Array; hurry: number[] }
   | { t: 'drop'; ids: number[] }
   | { t: 'mv'; ids: number[]; to: number[] };
 /** One flush of answers: per node [id, children, extra], per child CH numbers (see `expand`); key bytes in `kb`. */
@@ -238,7 +251,8 @@ class Pool {
     let size = 1 << 12;
     while (size < 2 * ((opts.maxStates ?? 200000) + 1) && size < 1 << 22) size *= 2;
     this.known = new Int32Array(new SharedArrayBuffer(4 * size));
-    for (let i = 0; i < this.n; i++) this.post(i, { t: 'init', text, modsText, file: opts.file, opts: plain, timely, known: this.known, lazy: handTest.lazy });
+    const made = madeFor(opts.maxStates ?? 200000);
+    for (let i = 0; i < this.n; i++) this.post(i, { t: 'init', text, modsText, file: opts.file, opts: plain, timely, known: this.known, made, lazy: handTest.lazy });
   }
   stop(): void { this.stopped = true; for (const w of this.hands) void w.terminate(); }
 }
@@ -449,7 +463,13 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
     for (let i = 0; i < T; i++) {
       if (moves[i].length) { pool.post(i, { t: 'mv', ids: moves[i], to: movesTo[i] }); moves[i] = []; movesTo[i] = []; }
       if (drops[i].length) { pool.post(i, { t: 'drop', ids: drops[i] }); drops[i] = []; }
-      if (asks[i].length || hurries[i].length) { pool.post(i, { t: 'x', ids: asks[i], hurry: hurries[i] }); asks[i] = []; hurries[i] = []; }
+      if (asks[i].length || hurries[i].length) {
+        // (With each node, where it is in the order of the search: see `lazy`.)
+        const ids = asks[i], at = new Float64Array(2 * ids.length);
+        for (let k = 0; k < ids.length; k++) { const m = inflight.get(ids[k])!; at[2 * k] = m.f; at[2 * k + 1] = m.seq; }
+        pool.post(i, { t: 'x', ids, at, hurry: hurries[i] }, [at.buffer]);
+        asks[i] = []; hurries[i] = [];
+      }
     }
   };
   // A thread could not take a world (see pack): it is gone on from where it is, and no more are moved.
@@ -606,6 +626,8 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
   const newId = (): number => (++nextId) * T + index;
   // Waiting to be gone on from: those hurried first. `parked`: asked for before their world came; `nomove`: worlds that could not come.
   let urgent: number[] = [], normal: number[] = [], queued = new Set<number>(), parked = new Set<number>(), nomove = new Set<number>();
+  // Where each node asked for is in the order of the search: rank and age (see `lazy`).
+  const order = new Map<number, [number, number]>();
   // The schemas of the components this thread has met, with the fields each was declared with: one that has more (a
   // script added a field) has them in this thread's own order, and the search goes back to one thread.
   const fieldsOf = new Map<Schema, number>();
@@ -641,29 +663,40 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
     nn = 0; kn = 0; extra = []; whys = []; geo = []; moved = 0; held = 0;
     last = performance.now();
   };
-  // Children whose state is seen, or likely to be when its turn comes: one the search has taken as new (`known`, by a
-  // hash of its key, 31 bits: the first thread puts each in as it takes it, so it was taken before any child made from
-  // then on), or one this thread made before (`met`: in the order of the search, mostly). Their worlds would be kept only
-  // to be dropped: such a child keeps its parent's world and its keys instead, and is made again if it is new after
-  // all (`real`). A world kept until this thread hears is copied by every young-generation collection on the way, and
-  // promoted: with a world kept for every child, 4 threads copied 4 times the bytes one thread does (dodge, 15,000
-  // states, 2026-12-17). What is said back is the same. (Not a table of what the threads made, shared: a child another
-  // thread made first is as often new here, as the order of the search goes, and made again: 6,000 of 15,000 states.)
-  let met = new Int32Array(1 << 16), metN = 0, known = new Int32Array(1), mode: Lazy = 'some', lazies = 0, redone = 0;
-  const lazy = (b: Uint8Array, off: number, n: number): boolean => {
+  // Children whose state will be seen when its turn comes: one the search has taken as new (`known`, by a hash of its
+  // key: the first thread puts each in as it takes it, so before any child made from then on comes to its turn), or one
+  // that a node before this one in the order of the search made too (`made`, by any thread: rank, then age, then which
+  // child). A node before another is taken before it: both are out (given to a thread), so when the later one's turn
+  // comes the earlier one, first in the heap, has been taken, and with it that state. Their worlds would be kept only
+  // to be dropped: such a child keeps its parent's world and its keys instead, and is made again if it is new after all
+  // (`real`: two keys with one hash, or a thread that read the table as another wrote it). A world kept until this
+  // thread hears is copied by every young-generation collection on the way, and promoted: with a world kept for every
+  // child, 4 threads copied 4 times the bytes one thread does (dodge, 15,000 states, 2026-12-17). What is said back is
+  // the same. (Before, `met`: one this thread made before, by wall time: 31,700 children without worlds at 15,000
+  // states; with `made` 40,000, none made again.)
+  let known = new Int32Array(1), made: Made = madeFor(0), mode: Lazy = 'some', lazies = 0, redone = 0;
+  /** Whether child `j` of the node at `f`, `seq` in the order of the search, its key `b[off, off + n)`, will be seen. */
+  const lazy = (b: Uint8Array, off: number, n: number, f: number, seq: number, j: number): boolean => {
     if (mode !== 'some') return mode === 'all';
     const h = hashKey(b, off, n);
-    let mask = known.length - 1, j = h & mask;
-    for (let e = Atomics.load(known, j); e; e = Atomics.load(known, (j = (j + 1) & mask))) if (e === h) return true;
-    mask = met.length - 1; j = h & mask;
-    for (let e = met[j]; e; e = met[(j = (j + 1) & mask)]) if (e === h) return true;
-    met[j] = h;
-    if (++metN * 2 > met.length) {
-      const more = new Int32Array(met.length * 2);
-      mask = more.length - 1;
-      for (let i = 0; i < met.length; i++) { const e = met[i]; if (!e) continue; let k = e & mask; while (more[k]) k = (k + 1) & mask; more[k] = e; }
-      met = more;
+    let mask = known.length - 1, i = h & mask;
+    for (let e = Atomics.load(known, i); e; e = Atomics.load(known, (i = (i + 1) & mask))) if (e === h) return true;
+    const H = made.h, F = made.f, S = made.s, J = made.j;
+    mask = H.length - 1; i = h & mask;
+    for (;;) {
+      let e = Atomics.load(H, i);
+      if (e === 0) {
+        if (Atomics.load(made.n, 0) * 2 > H.length) return false;
+        e = Atomics.compareExchange(H, i, 0, h);
+        if (e === 0) { F[i] = f; J[i] = j; Atomics.store(S, i, seq + 1); Atomics.add(made.n, 0, 1); return false; }
+      }
+      if (e === h) break;
+      i = (i + 1) & mask;
     }
+    const s1 = Atomics.load(S, i) - 1, f1 = F[i];
+    // (Not yet written: as if this one were first.)
+    if (s1 >= 0 && (f1 < f || (f1 === f && (s1 < seq || (s1 === seq && J[i] < j))))) return true;
+    F[i] = f; J[i] = j; Atomics.store(S, i, seq + 1);
     return false;
   };
   /** The node with its world, made again if it was not kept (the same world: the step is deterministic). */
@@ -689,7 +722,11 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
     const os = p.options(node);
     num(id); num(os.length);
     if (os.length > p.choices.length) { num(extra.length); extra.push(os.slice(p.choices.length)); } else num(-1);
+    const at = order.get(id)!;
+    order.delete(id);
+    let cj = -1;
     for (const keys of os) {
+      cj++;
       const c = { w: cloneWorld(n.w), ex: n.ex.map((e) => ({ ...e })), parent: null, keys, done: 0, depth: n.depth + 1, f: 0, seq: 0 };
       const alive = p.advance(c.w, c.ex, keys);
       if (!alive) {
@@ -718,7 +755,7 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
       const f = kept ? p.rank(c) : 0;
       const cid = kept ? newId() : NONE;
       if (kept) {
-        if (lazy(kb, off, len)) { store.set(cid, { w: null, ex: null, keys, depth: c.depth, up: n }); lazies++; }
+        if (lazy(kb, off, len, at[0], at[1], cj)) { store.set(cid, { w: null, ex: null, keys, depth: c.depth, up: n }); lazies++; }
         else store.set(cid, { w: c.w, ex: c.ex, keys, depth: c.depth });
       }
       num(1); num(-1); num(off); num(len); num(c.done); num(f); num(c.w.tick); num(cid); num(settle); num(loaded);
@@ -778,7 +815,7 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
       let items = by.get(to[i]);
       if (!items) by.set(to[i], (items = []));
       if (!packed) { items.push(id, null, null, null); continue; }
-      store.delete(id);
+      store.delete(id); order.delete(id);
       items.push(id, packed, node.ex, [node.keys, node.depth]);
       moved++;
     }
@@ -792,7 +829,7 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
   parentPort!.on('message', (m: ToHand): void => {
     if (m.t === 'init') {
       gen++;
-      store.clear(); urgent = []; normal = []; queued = new Set(); parked = new Set(); nomove = new Set(); geoSeen.clear(); geo = []; nextId = 0; met = new Int32Array(1 << 16); metN = 0; known = m.known; mode = m.lazy; lazies = 0; redone = 0;
+      store.clear(); urgent = []; normal = []; queued = new Set(); parked = new Set(); nomove = new Set(); geoSeen.clear(); geo = []; nextId = 0; order.clear(); known = m.known; made = m.made; mode = m.lazy; lazies = 0; redone = 0;
       void (async () => {
         try {
           if (!mods) mods = (await import('./load.ts')).loadMods(m.modsText, m.file);
@@ -816,7 +853,7 @@ if (!isMainThread && (workerData as { solveHand?: boolean } | null)?.solveHand) 
     if (m.t === 'drop') { for (const id of m.ids) store.delete(id); return; }
     if (m.t === 'adopt') { try { arrive(m.items); } catch (e) { fail(e); } return; }
     if (m.t === 'mv') { try { give(m.ids, m.to); } catch (e) { fail(e); } return; }
-    for (const id of m.ids) { queued.add(id); normal.push(id); }
+    for (let k = 0; k < m.ids.length; k++) { const id = m.ids[k]; queued.add(id); normal.push(id); order.set(id, [m.at[2 * k], m.at[2 * k + 1]]); }
     for (const id of m.hurry) if (queued.has(id)) { urgent.push(id); parked.delete(id); }
     wakeUp();
   });
