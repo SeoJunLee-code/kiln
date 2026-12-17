@@ -1,0 +1,121 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 2999.999999999995,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5800.000000000016,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6800.000000000035,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7800.000000000053,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8300.000000000056,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8300.000000000056,
+   "e": "down",
+   "key": "ArrowDown"
+  },
+  {
+   "t": 9300.00000000002,
+   "e": "up",
+   "key": "ArrowDown"
+  },
+  {
+   "t": 9800.000000000002,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10299.999999999984,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10299.999999999984,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 10799.999999999965,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 10799.999999999965,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 11299.999999999947,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 14799.99999999982,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 15299.999999999802,
+   "e": "up",
+   "key": "ArrowRight"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "49c74137"
+  },
+  {
+   "scene": "race.kiln",
+   "input": "83 up down\n251 right down\n311 right up\n371 left down\n401 left up\n401 down down\n461 down up\n491 right down\n521 right up\n521 left down\n551 left up\n551 right down\n581 right up\n791 right down\n821 right up\n",
+   "ticks": 4601,
+   "hash": "7595c4d2"
+  }
+ ],
+ "end": {
+  "ms": 78299.9999999999,
+  "tick": 4601,
+  "hash": "7595c4d2",
+  "texts": [
+   "Lap 1/3",
+   "73.7 s",
+   "2nd",
+   "Speed 0"
+  ]
+ }
+}

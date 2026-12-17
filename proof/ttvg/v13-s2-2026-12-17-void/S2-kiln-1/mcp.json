@@ -1,0 +1,1 @@
+{"mcpServers":{"kiln":{"command":"/opt/node24/bin/node","args":["/home/user/kiln/src/cli.ts","mcp"]}}}

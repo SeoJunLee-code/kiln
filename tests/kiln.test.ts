@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ONE, div, fmtFx, fx, mul, parseFx } from '../src/fx.ts';
 import { run, view } from '../src/run.ts';
-import { KilnFail, parseScene, serialize } from '../src/scene.ts';
+import { KilnFail, kept, parseScene, serialize, take } from '../src/scene.ts';
 import { hash, parseInput, step } from '../src/sim.ts';
 
 const maze = readFileSync(new URL('../examples/maze.kiln', import.meta.url), 'utf8');
@@ -22,6 +22,19 @@ test('fx: arithmetic matches exact results', () => {
   assert.throws(() => div(ONE, 0));
 });
 
+test('fx: fmtFx writes what the shortest toFixed that reads back gives (the tools work it out another way)', () => {
+  const loop = (a: number): string => {
+    for (let d = 0; d <= 5; d++) { const s = String(+(a / ONE).toFixed(d)); if (fx(Number(s)) === a) return s; }
+    return String(a / ONE);
+  };
+  let seed = 12345, bad = '';
+  const vals = [0, -0, 1, -1, 32768, -32768, ONE / 2, -ONE / 2, 2 ** 31 - 1, -(2 ** 31), 2 ** 31, 0.5, -1.25, NaN];
+  for (let a = -100000; a <= 100000; a++) vals.push(a);
+  for (let i = 0; i < 100000; i++) { seed = (Math.imul(seed, 1103515245) + 12345) | 0; vals.push(seed, seed >> 8, seed >> 16); }
+  for (const a of vals) if (fmtFx(a) !== loop(a)) { bad = `${a}: ${fmtFx(a)} against ${loop(a)}`; break; }
+  assert.equal(bad, '');
+});
+
 test('fx: text round-trips for every representable step', () => {
   for (const v of [0, 1, -1, 65535, 65537, fx(4.6), fx(-0.1), fx(123.456), 2 ** 31 - 1, -(2 ** 31)]) {
     assert.equal(parseFx(fmtFx(v)), v, `value ${v} via '${fmtFx(v)}'`);
@@ -37,6 +50,37 @@ test('scene: serialize then parse is a fixed point', () => {
   const s2 = parseScene(a);
   assert.equal(serialize(s2.world, s2.expects), a);
   assert.equal(hash(s2.world), hash(s.world));
+});
+
+test('scene: a text value with spaces, #, = or quotes is handed on and saved whole; plain text is written as it is', () => {
+  // `race.times` holds the laps with spaces: the finish scene that keeps `race` had only the first.
+  const scene = 'world hz=60\nentity race\n  race laps=3\n  keep race\n';
+  const a = parseScene(scene, 'a.kiln').world;
+  const r = a.get(a.ids.get('race')!, 'race')!;
+  r.times = '10.7 10.1 10.0'; r.over = 1;
+  const b = parseScene(scene, 'b.kiln').world;
+  take(b, kept(a));
+  assert.equal(b.get(b.ids.get('race')!, 'race')!.times, '10.7 10.1 10.0');
+  assert.equal(b.get(b.ids.get('race')!, 'race')!.over, 1);
+  // serialize: parsing it back gives the same world, whatever the text holds.
+  const w = parseScene('entity a\n  label hi\nentity b\n  label hi color=red\n').world;
+  const odd = ['two words', 'a  b\tc\nd', 'x #y', '# z', 'color=red', 'say "%41" %', '"q%20"', 'end ', ' '];
+  for (const t of odd) {
+    w.get(w.ids.get('a')!, 'label')!.text = t;
+    w.get(w.ids.get('b')!, 'label')!.color = t;
+    const text = serialize(w), back = parseScene(text).world;
+    assert.equal(back.get(back.ids.get('a')!, 'label')!.text, t, text);
+    assert.equal(back.get(back.ids.get('b')!, 'label')!.color, t, text);
+    assert.equal(hash(back), hash(w));
+    assert.equal(serialize(back), text);
+  }
+  // What has none of those is written as before, and what a scene author writes reads as before.
+  w.get(w.ids.get('a')!, 'label')!.text = 'Score:_%';
+  w.get(w.ids.get('b')!, 'label')!.color = '#4caf50';
+  assert.match(serialize(w), /^ {2}label Score:_%$/m);
+  assert.match(serialize(w), /^ {2}label hi #4caf50$/m);
+  assert.equal(parseScene('entity a\n  label "hi"\n').world.get(0, 'label')!.text, '"hi"');
+  assert.equal(parseScene('entity a\n  label "two%20words"\n').world.get(0, 'label')!.text, 'two words');
 });
 
 test('scene: reports every error at once, with codes and hints', () => {

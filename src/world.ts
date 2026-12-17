@@ -106,7 +106,7 @@ defineComponent('eye', '3D camera at the entity + offset, facing it. turn: degre
 defineComponent('light', '3D: point light at its middle, reaching range. cone=DEG: spot, down as rot turns; soft: fading share. shadow=1 casts (4 nearest)',
   [f('color', 'str', 'white'), f('range', 'fx', 6 * 65536), f('power', 'fx', 65536)/*spot*/, f('cone', 'fx', 0), f('soft', 'fx', 13107)/*/spot*//*shade*/, f('shadow', 'int', 0)/*/shade*/], '3d', ['drawing', 'standard']);
 defineComponent('sky', '3D backdrop. light: day (0.2 night). fog: reach. env: PNG (backdrop=0 hides). WebGPU: bloom, ao, taa upscale, cascades 2-4, lamps N, cull=1 GPU, lod=N px LOD, vram=1 packed',
-  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('backdrop', 'int', 1), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)], '3d');
+  [f('color', 'str', '#14161a'), f('light', 'fx', 65536), f('fog', 'fx', 60 * 65536), f('env', 'str', ''), f('backdrop', 'int', 1), f('bloom', 'fx', 0), f('ao', 'fx', 0), f('taa', 'fx', 0), f('cascades', 'int', 0), f('lamps', 'int', 0), f('cull', 'int', 0), f('lod', 'int', 0), f('vram', 'int', 0)/*grade*/, f('bright', 'fx', 65536), f('contrast', 'fx', 65536), f('sat', 'fx', 65536), f('vignette', 'fx', 0)/*/grade*//*fog*/, f('fogheight', 'fx', 0)/*/fog*//*dof*/, f('dof', 'fx', 0), f('dofrange', 'fx', 2 * 65536), f('dofblur', 'int', 6)/*/dof*/], '3d');
 defineComponent('clip', '3D: play glTF animation NAME from tick FROM; speed<0 reverses. fade=S: blends a change over S s',
   [f('name', 'str'), f('speed', 'fx', 65536), f('from', 'int', 0), f('loop', 'int', 1)], '3d', ['drawing', 'standard']);
 defineComponent('face', '3D character: turns rot (axis=y) to where vel goes, and sets clip: idle, run, or jump (a body off the ground)',
@@ -137,6 +137,14 @@ defineComponent('camera', '2D view: follows this entity, shows w x h units; igno
 /** The engine's own definitions, as they were before any script ran: a script that defines a component of the
  *  same name (an old game's `car`) replaces it, and the engine's systems for that name then leave it to the script. */
 export const BUILTIN = new Map(registry);
+
+/*play*/
+/** Whether the ids come in rising order (a loop, not `every`: a search asks this many times a tick, and a callback is an object each time). */
+function rising(ids: number[]): boolean {
+  for (let i = 1; i < ids.length; i++) if (!(ids[i - 1] < ids[i])) return false;
+  return true;
+}
+/*/play*/
 
 export class World {
   tick = 0;
@@ -258,7 +266,7 @@ export class World {
     }
     // The tools (a search asks on every tick of every run it tries) skip the sort when the ids came
     // in order, as they mostly do. A built game sorts every time, and carries fewer bytes.
-    /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
+    /*play*/if (rising(out)) return out;/*/play*/
     return out.sort((a, b) => a - b);
   }
 
@@ -268,7 +276,7 @@ export class World {
       const t = ref.slice(1), out: number[] = [];
       const tags = this.comps.get('tag'), names = tags?.cols[tags.schema.at.get('name')!];
       if (tags && names) for (let r = 0; r < tags.n; r++) if (names[r] === t && tags.ids[r] >= 0) out.push(tags.ids[r]);
-      /*play*/if (out.every((id, i) => !i || out[i - 1] < id)) return out;/*/play*/
+      /*play*/if (rising(out)) return out;/*/play*/
       return out.sort((a, b) => a - b);
     }
     const id = this.ids.get(ref);

@@ -348,6 +348,15 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
     if (w.has(id, 'sky') && !w.query('eye').length) warn('K341', `'sky' on '${name}' does nothing: only the 3D view has one, and nothing has 'eye'`);
     if (w.has(id, 'sky') && (w.get(id, 'sky')!.fog as number) <= 0) warn('K342', `'sky' on '${name}' has fog ${fmtFx(w.get(id, 'sky')!.fog as number)}, which fades everything, however near; it is a distance`, `fog=60 is the usual day, fog=12 a thick mist`);
+    if (w.has(id, 'sky')) {
+      // The sky's post effects (parts grade, fog, dof): a value out of its range draws nothing sensible.
+      const k = w.get(id, 'sky')! as Record<string, number>, bad: string[] = [];
+      for (const g of ['bright', 'contrast', 'sat', 'vignette', 'fogheight', 'dof']) if (k[g] < 0) bad.push(`${g}=${fmtFx(k[g])}`);
+      if (k.vignette > 65536) bad.push(`vignette=${fmtFx(k.vignette)}`);
+      if (k.dof > 0 && k.dofrange <= 0) bad.push(`dofrange=${fmtFx(k.dofrange)}`);
+      if (k.dof > 0 && !(k.dofblur >= 1 && k.dofblur <= 16)) bad.push(`dofblur=${k.dofblur}`);
+      if (bad.length) warn('K348', `'sky' on '${name}' has ${bad.join(' ')}: bright, contrast, sat, fogheight and dof are not below 0, vignette is 0 to 1, dofrange is above 0 and dofblur 1 to 16 pixels`, 'sky bright=1.1 contrast=1.2 sat=0.8 vignette=0.4, fogheight=4, dof=8 dofrange=2 dofblur=6');
+    }
     if (w.has(id, 'ctrl') && w.get(id, 'ctrl')!.plane === 'xz' && !w.query('eye').length) {
       warn('K313', `'${name}' walks on the x/z plane but nothing has 'eye', so the player will draw it in 2D`, `add 'eye 0 -8 9' to '${name}'`);
     }

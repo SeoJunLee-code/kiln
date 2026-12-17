@@ -88,6 +88,21 @@ export const sab = <T extends Int32Array | Float64Array>(like: T | Int32ArrayCon
   const C = (typeof like === 'function' ? like : like.constructor) as Int32ArrayConstructor;
   return new C(new SharedArrayBuffer(n * C.BYTES_PER_ELEMENT)) as unknown as T;
 };
+// The tools copy tables by the hundred thousand (a search keeps a copy of a world per state, src/solve.ts), and V8 gives
+// a typed array of more than 64 bytes memory of its own outside the heap, which costs about a microsecond to get and to
+// give back. So there such a copy is cut from a block shared with others. A built game copies as it always did, and
+// carries none of this.
+let slab = new ArrayBuffer(0), slabAt = 0;
+const dup = <T extends Int32Array | Float64Array>(a: T): T => {
+  const bytes = a.byteLength;
+  if (bytes <= 64) return a.slice() as T;
+  if (slabAt + bytes > slab.byteLength) { slab = new ArrayBuffer(Math.max(1 << 16, bytes)); slabAt = 0; }
+  const b = new (a.constructor as Float64ArrayConstructor)(slab, slabAt, a.length) as T;
+  // (A Float64Array starts at a multiple of 8.)
+  slabAt += (bytes + 7) & ~7;
+  b.set(a as Float64Array);
+  return b;
+};
 /*/play*/
 
 /** Counts every change of who is in any table, of any world: an answer kept as of this count still holds (`sim.ts` find). */
@@ -146,7 +161,7 @@ export class Table {
   private ownCol(k: number): void {
     if (k > 30 ? this.lent : this.shared & (1 << k)) {
       const c = this.cols[k];
-      if (c !== undefined) this.cols[k] = /*play*/mem.shared && !Array.isArray(c) ? ((m: Int32Array) => (m.set(c as Int32Array), m))(sab(c, c.length)) : /*/play*/c.slice() as Col;
+      if (c !== undefined) this.cols[k] = /*play*/mem.shared && !Array.isArray(c) ? ((m: Int32Array) => (m.set(c as Int32Array), m))(sab(c, c.length)) : !Array.isArray(c) ? dup(c) : /*/play*/c.slice() as Col;
       if (k <= 30) this.shared &= ~(1 << k);
     }
   }
@@ -154,8 +169,8 @@ export class Table {
   /** `ids` and `row` made its own, before who is here changes. */
   ownIds(): void {
     if (!this.sharedIds) return;
-    this.ids = this.ids.slice();
-    this.row = this.row.slice();
+    this.ids = /*play*/dup(this.ids) ||/*/play*/ this.ids.slice();
+    this.row = /*play*/dup(this.row) ||/*/play*/ this.row.slice();
     this.sharedIds = false;
   }
 

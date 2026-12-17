@@ -13,6 +13,7 @@
 import { fdiv, isqrt, sinCos24, tickShare } from './fx.ts';
 import { ask, find, now, reach, reindex, round, spinQuat, stopped } from './sim.ts';
 import { schemaOf } from './store.ts';
+import type { Table } from './store.ts';
 import type { Block } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -432,7 +433,11 @@ const R_ANGLE = schemaOf('rot').at.get('angle')!, B_W = schemaOf('box').at.get('
  */
 function asBox(w: World, id: number): boolean {
   const c = w.comps;
-  if (c.get('round')?.has(id) && !c.get('poly')?.has(id) && square(w, id)) return true;
+  return (c.get('round')?.has(id) && !c.get('poly')?.has(id) && square(w, id)) || unturned(c, id);
+}
+
+/** Whether no `rot` at an angle and no `quat` turns `id`. */
+function unturned(c: Map<string, Table>, id: number): boolean {
   const rt = c.get('rot'), rr = rt ? rt.at(id) : -1;
   return (rr < 0 || !rt!.read(R_ANGLE)[rr]) && !c.get('quat')?.has(id);
 }
@@ -443,9 +448,10 @@ function square(w: World, id: number): boolean {
   return br < 0 || bt!.read(B_W)[br] === bt!.read(B_H)[br];
 }
 
-/** Whether `id` is met as its box or the circle in it, as `meets` asks: no `poly`, not a capsule, not turned. */
+/** Whether `id` is met as its box or the circle in it, as `meets` asks: no `poly`, not a capsule, not turned (a circle turned is itself). */
 function plain(w: World, id: number): boolean {
-  return asBox(w, id) && !w.comps.get('poly')?.has(id) && (!w.comps.get('round')?.has(id) || square(w, id));
+  const c = w.comps;
+  return !c.get('poly')?.has(id) && (c.get('round')?.has(id) ? square(w, id) : unturned(c, id));
 }
 
 /**
@@ -507,10 +513,13 @@ function hold(w: World, id: number, r: Block): boolean {
   return grow(w, id, r, true);
 }
 
-/** Fills `r` with the box of `id`, its own. */
+/**
+ * Fills `r` with the box of `id`, its own: from the columns (pos x y z and box w h d are columns 0 to 2), as `boxOf`
+ * reads them, not through views, which a world copied for each state of a search makes afresh.
+ */
 function boxIn(w: World, id: number, r: Block): void {
-  const p = w.get(id, 'pos')!, b = w.get(id, 'box')!;
-  for (let i = 0; i < 3; i++) { r[i] = at(p, i); r[i + 3] = side(b, i); }
+  const pt = w.comps.get('pos')!, bt = w.comps.get('box')!, pr = pt.at(id), br = bt.at(id);
+  for (let i = 0; i < 3; i++) { r[i] = pt.read(i)[pr] as number; r[i + 3] = bt.read(i)[br] as number; }
 }
 
 /** Does `id`, which stands turned, overlap the box `r`? (Along the axis `rot` turns it about, `meets` has seen that it does.) */

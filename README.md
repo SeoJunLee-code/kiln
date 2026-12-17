@@ -25,7 +25,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
-Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-17 it has 63 rows: **40 gated in full, 12 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **3 that are not there**. All 46 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
+Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-17 it has 64 rows: **41 gated in full, 12 gated in part** (the check is real, the feature is not yet level with its bar), **7 that work** but have no check, and **3 that are not there**. All 46 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
 | Works today | Not yet |
 |---|---|
@@ -342,6 +342,28 @@ Where the two gates stand ([docs/PARITY.md](docs/PARITY.md), "Gates"):
 ## Safety
 
 A scene can load a script with `use`, and a script is ordinary code that runs with your permissions. Treat a scene from someone else the way you would treat a program. `play` listens on localhost only, and both `play` and `build` take only game assets (scenes, scripts, images, meshes, sounds) from the scene's folder; other files there are not served or copied.
+
+## Support Kiln
+
+Kiln is free and open source. Support goes by bank transfer; there is no GitHub Sponsors page. The details, what donations are used for and the sponsor list are also on the [Kiln website](https://seojunlee-code.github.io/kiln/about/).
+
+<!-- kiln:support:start -->
+The account details have not been filled in yet. Please do not send anything until they are here.
+
+- **Bank:** _(Not filled in yet)_
+- **Account holder:** _(Not filled in yet)_
+- **Account number:** _(Not filled in yet)_
+
+**What donations are used for:** _(Not filled in yet)_
+<!-- kiln:support:end -->
+
+Sponsors are listed only in the form they agreed to (a name, a nickname, or not at all). Amounts are not published. How a sponsor is added: [docs/SPONSORS.md](docs/SPONSORS.md).
+
+## Sponsors
+
+<!-- kiln:sponsors:start -->
+_No sponsors yet._
+<!-- kiln:sponsors:end -->
 
 ## Contributing
 

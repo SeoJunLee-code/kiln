@@ -184,15 +184,14 @@ bounces); on=EVENT: when the event names this entity (trigger or toucher), or no
   },
   '3d': {
     about: 'lamps, sky, characters',
-    text: `An entity with eye draws in 3D, the camera at that offset looking at it; it
-changes no collision or solve (see it with look). sprite mesh=NAME.obj (.gltf,
-.glb): the box drawn as that model, fitted to it.
-rot 20 axis=x|y|z turns what is drawn; quat a rigid body's (guide physics);
-solids, triggers are met turned; movers need poly turned (guide shapes).
-Dusk lets lamps show: sky #0b1230 light=0.3 (colour, daylight),
-light orange range=6 on what glows (32 nearest; sky lamps=300: 300).
-Lamps are WebGPU's (standard); WebGL: sky, day.
-A character (glTF, clips idle run jump):
+    text: `An entity with eye draws in 3D (eye changes no collision or solve; look shows
+it). sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model, fitted.
+rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
+solids and triggers; movers need poly turned (guide shapes).
+Dusk shows lamps: sky #0b1230 light=0.3 (colour, daylight), light orange
+range=6 on what glows (32 nearest; sky lamps=300: 300). WebGPU (standard):
+lamps, grading, fogheight (thins up), dof=FOCUS; WebGL: sky, day.
+A character (glTF clips idle run jump):
 entity hero
   pos 0 -1.6 0
   box 0.8 1.6 0.8
@@ -204,11 +203,10 @@ entity hero
   face
   sprite mesh=hero.glb
   clip idle fade=0.2
-face turns rot to vel (8 ways; 0: +z, 90: +x) and sets the clip:
-idle standing, run moving, jump off the ground (idle=stand renames),
-fading over 0.2 s; a clip plays from the tick it was set.
+face turns rot to vel (8 ways; 0: +z, 90: +x), sets the clip (idle=stand
+renames), fading over 0.2 s; a clip plays from the tick it was set.
 clip run mix=walk w=0.3: 30% of walk over run.
-check warns of a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
+check: a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
   },
   levels: {
     about: 'kept across scenes',

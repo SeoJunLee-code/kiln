@@ -52,10 +52,23 @@ export function fmtFx(a: number): string {
   let s = FMT.get(a);
   if (s !== undefined) return s;
   if (FMT.size >= 1 << 16) FMT.clear();
-  FMT.set(a, (s = shortest(a)));
+  FMT.set(a, (s = quick(a) ?? shortest(a)));
   return s;
 }
 const FMT = new Map<number, string>();
+/**
+ * What the loop below gives, for a whole number, without making a string for each try: toFixed(d) of a / 65536 is
+ * n / 10^d with n the nearest whole number to |a| * 10^d / 65536 (the larger of two as near), signed; the sum is
+ * exact (under 2^53). That parses back to n / 10^d, the same number the division gives. Undefined: ask the loop.
+ */
+function quick(a: number): string | undefined {
+  if ((a | 0) !== a) return undefined;
+  for (let d = 0, p = 1, m = Math.abs(a); d <= 5; d++, p *= 10) {
+    const q = m * p, n = Math.floor(q / ONE) + (q % ONE >= ONE / 2 ? 1 : 0), v = (a < 0 ? -n : n) / p;
+    if (fx(v) === a) return String(v);
+  }
+  return undefined;
+}
 function shortest(a: number): string {
   /*/play*/
   for (let d = 0; d <= 5; d++) {

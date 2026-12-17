@@ -1,3 +1,4 @@
+import { turnedRead, turnsBox } from './build.ts';
 import type { Diag, Scene } from './scene.ts';
 import { registry } from './world.ts';
 import type { Axis, Edition } from './world.ts';
@@ -21,26 +22,48 @@ export interface Need { axis: Axis; edition: Edition; what: string; line: number
  *   - a physics backend (megabytes a Lite game must not carry),
  *   - more than one player (network sessions),
  *   - a glTF model (drawn only by the WebGPU renderer),
- *   - `rot` in a scene drawn in 3D. Set when the WebGL2 renderer (Lite's) did not turn boxes; it has since
- *     2026-12-16, so moving turning in 3D (and `quat`) to Lite is open, and would move `orrery3d` and `crane3d` with it.
+ *   - a box that `quat`, or `rot` in a scene drawn in 3D, turns and that something meets as turned (solid, a trigger, or
+ *     what a trigger looks for: build.ts `turnedRead`, read from the scene and its scripts). Such a game carries part
+ *     `turnbox` (src/turnbox.ts), measured on arena3d at 156,305 bytes, 19,105 over the Lite 3D budget. A box turned for
+ *     show only needs part `turned` (+572 bytes there) and is Lite (2026-12-17). `quat` still carries
+ *     ['drawing', 'standard'] in world.ts (the shipped definitions are unchanged); it is read here, not from the registry.
  *   - `sky bloom`, `sky ao`, `sky taa` (glow, occlusion and temporal upscaling are pass chains of the WebGPU renderer only),
  *     `sky cascades` (the WebGPU renderer's sun shadow in several maps), `sky lamps` (its clustered lighting),
- *     `sky cull` (its culling on the GPU), `sky lod` (models' levels of detail), `sky vram` (their compressed images).
+ *     `sky cull` (its culling on the GPU), `sky lod` (models' levels of detail), `sky vram` (their compressed images),
+ *     `sky bright contrast sat vignette` (grading in its pass `tone`), `sky fogheight` (its height fog), `sky dof` (its pass of depth of field).
  */
-export function needs(scene: Scene): Need[] {
+export function needs(scene: Scene, text: string, scripts: [file: string, text: string][] = []): Need[] {
   const w = scene.world, out: Need[] = [];
   const add = (axis: Axis, edition: Edition, what: string, key: string): void => void out.push({ axis, edition, what, line: scene.at.get(key) ?? 0 });
   if (w.physics) add('physics', 'standard', `physics=${w.physics}`, 'physics');
   if (w.players > 1) add('network', 'standard', `players=${w.players}`, 'players');
   for (const def of registry.values()) {
-    if (def.needs) for (const id of w.query(def.name)) add(def.needs[0], def.needs[1], `'${def.name}'`, `${id} ${def.name}`);
+    if (def.needs && def.name !== 'quat') for (const id of w.query(def.name)) add(def.needs[0], def.needs[1], `'${def.name}'`, `${id} ${def.name}`);
   }
   for (const id of w.query('sprite')) {
     if (/\.(gltf|glb)$/i.test(w.get(id, 'sprite')!.mesh as string)) add('drawing', 'standard', 'a glTF mesh', `${id} sprite`);
   }
-  if (w.query('eye').length) for (const id of w.query('rot')) add('drawing', 'standard', `'rot' in a 3D scene`, `${id} rot`);
-  for (const id of w.query('sky')) for (const f of ['bloom', 'ao', 'taa', 'cascades', 'lamps', 'cull', 'lod', 'vram']) if (w.get(id, 'sky')![f]) add('drawing', 'standard', `sky ${f}`, `${id} sky`);
+  const met = metAt(text, scripts);
+  for (const c of w.query('eye').length ? ['rot', 'quat'] : ['quat']) for (const id of w.query(c)) {
+    if (met(scene.at.get(`${id} ${c}`) ?? 0)) add('drawing', 'standard', `'${c}' on a box met turned (solid, a trigger, its target, round or poly: part turnbox, ~19 KB over the Lite 3D budget)`, `${id} ${c}`);
+  }
+  for (const id of w.query('sky')) for (const f of ['bloom', 'ao', 'taa', 'cascades', 'lamps', 'cull', 'lod', 'vram', 'vignette', 'fogheight', 'dof', 'bright', 'contrast', 'sat']) {
+    const v = w.get(id, 'sky')![f];
+    if (/^(bright|contrast|sat)$/.test(f) ? v !== 65536 : v) add('drawing', 'standard', `sky ${f}`, `${id} sky`);
+  }
   return out.sort((a, b) => a.line - b.line || (a.what < b.what ? -1 : a.what > b.what ? 1 : 0));
+}
+
+/**
+ * Whether the line `at` of a scene (its text) is in a block that is a box turned and met as turned: as build.ts reads it
+ * for turnbox, or a turned box that is `round` or a `poly` (met by its turned outline through round.ts, which brings
+ * turnbox too: diamond3d's crate).
+ */
+function metAt(text: string, scripts: [file: string, text: string][]): (at: number) => boolean {
+  const r = turnedRead([['scene.kiln', text], ...scripts]), ends: [end: number, met: boolean][] = [];
+  let line = 0;
+  for (const b of r.blocks) ends.push([line += b.split('\n').length - (b.endsWith('\n') ? 1 : 0), r.met(b) || (turnsBox(b) && /^\s+(round|poly)(\s|$)/m.test(b))]);
+  return (at) => ends.find(([end]) => at <= end)?.[1] ?? false;
 }
 
 /** The edition each axis needs. */

@@ -1,0 +1,48 @@
+line t=0 tick=1 hash=d96e4a90 "Lap Race Kiln" "Press Enter" "Arrows drive, Up Down Left Right" | most #14161a | 1 shapes
+line t=500 tick=30 hash=e5dff792 "Lap Race Kiln" "Press Enter" "Arrows drive, Up Down Left Right" | most #14161a | 1 shapes
+line t=1000 tick=60 hash=280b7607 "Lap Race Kiln" "Press Enter" "Arrows drive, Up Down Left Right" | most #14161a | 1 shapes
+line t=1500 tick=90 hash=a1e3acec "Lap Race Kiln" "Press Enter" "Arrows drive, Up Down Left Right" | most #14161a | 1 shapes
+line t=2000 tick=23 hash=b62c12f9 "Lap 1/3" "0.0 s" "2nd" "3" "0 km/h" | most #708090 | 205 shapes
+line t=2500 tick=53 hash=922623ca "Lap 1/3" "0.0 s" "2nd" "3" "0 km/h" | most #708090 | 205 shapes
+line t=3000 tick=83 hash=35f0e91d "Lap 1/3" "0.0 s" "2nd" "2" "0 km/h" | most #708090 | 205 shapes
+line t=3500 tick=113 hash=955e7139 "Lap 1/3" "0.0 s" "2nd" "2" "0 km/h" | most #708090 | 205 shapes
+line t=4000 tick=143 hash=0585b7f6 "Lap 1/3" "0.0 s" "2nd" "1" "0 km/h" | most #708090 | 205 shapes
+line t=4500 tick=173 hash=23045730 "Lap 1/3" "0.0 s" "2nd" "1" "0 km/h" | most #708090 | 205 shapes
+line t=5000 tick=203 hash=bf262fb3 "Lap 1/3" "0.4 s" "2nd" "Go" "2 km/h" | most #708090 | 204 shapes
+line t=5500 tick=233 hash=e6a8279e "Lap 1/3" "0.9 s" "2nd" "Go" "6 km/h" | most #708090 | 199 shapes
+line t=6000 tick=263 hash=4fe6bf92 "Lap 1/3" "1.4 s" "2nd" "10 km/h" | most #708090 | 167 shapes
+line t=6500 tick=293 hash=8e9ae896 "Lap 1/3" "1.9 s" "1st" "12 km/h" | most #d7dbe2 | 135 shapes
+line t=7000 tick=323 hash=3c8a6a38 "Lap 1/3" "2.4 s" "1st" "12 km/h" | most #708090 | 96 shapes
+line t=7500 tick=353 hash=4a51d733 "Lap 1/3" "2.9 s" "1st" "11 km/h" | most #708090 | 154 shapes
+line t=8000 tick=383 hash=7dc676fb "Lap 1/3" "3.4 s" "1st" "1 km/h" | most #708090 | 80 shapes
+line t=8500 tick=413 hash=efbe7a20 "Lap 1/3" "3.9 s" "1st" "4 km/h" | most #708090 | 124 shapes
+line t=9000 tick=443 hash=ce258dcf "Lap 1/3" "4.4 s" "1st" "8 km/h" | most #d7dbe2 | 171 shapes
+line t=9500 tick=473 hash=ea9a323d "Lap 1/3" "4.9 s" "1st" "12 km/h" | most #cd853f | 137 shapes
+line t=10000 tick=503 hash=a18d030c "Lap 1/3" "5.4 s" "1st" "12 km/h" | most #708090 | 95 shapes
+shot t=10500 tick=533 hash=bc4547f3 "Lap 1/3" "5.9 s" "1st" "11 km/h" | most #d7dbe2 | 74 shapes  shot-010500.png
+line t=11000 tick=563 hash=e78ac814 "Lap 1/3" "6.4 s" "1st" "11 km/h" | most #708090 | 57 shapes
+line t=11500 tick=593 hash=6267973d "Lap 1/3" "6.9 s" "2nd" "4 km/h" | most #708090 | 42 shapes
+shot t=12000 tick=623 hash=c0ed44a6 "Lap 1/3" "7.4 s" "2nd" "2 km/h" | most #708090 | 44 shapes  shot-012000.png
+line t=12500 tick=653 hash=94d53273 "Lap 1/3" "7.9 s" "2nd" "2 km/h" | most #708090 | 42 shapes
+line t=13000 tick=683 hash=f78fd4f6 "Lap 1/3" "8.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=13500 tick=713 hash=ae289774 "Lap 1/3" "8.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+shot t=14000 tick=743 hash=300e189f "Lap 1/3" "9.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes  shot-014000.png
+line t=14500 tick=773 hash=5066e6a0 "Lap 1/3" "9.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=15000 tick=803 hash=8c4314ce "Lap 1/3" "10.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=15500 tick=833 hash=391433e1 "Lap 1/3" "10.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+shot t=16000 tick=863 hash=47979bab "Lap 1/3" "11.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes  shot-016000.png
+line t=16500 tick=893 hash=0fd5c2d5 "Lap 1/3" "11.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=17000 tick=923 hash=1f4c3b2c "Lap 1/3" "12.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=17500 tick=953 hash=ba6f7e71 "Lap 1/3" "12.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+shot t=18000 tick=983 hash=5976843a "Lap 1/3" "13.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes  shot-018000.png
+line t=18500 tick=1013 hash=5a5efbf7 "Lap 1/3" "13.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=19000 tick=1043 hash=3f4c996c "Lap 1/3" "14.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=19500 tick=1073 hash=1d279034 "Lap 1/3" "14.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+shot t=20000 tick=1103 hash=9d2ed37b "Lap 1/3" "15.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes  shot-020000.png
+line t=20500 tick=1133 hash=388f3203 "Lap 1/3" "15.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=21000 tick=1163 hash=4eb82a21 "Lap 1/3" "16.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+line t=21500 tick=1193 hash=4f39e752 "Lap 1/3" "16.9 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+shot t=21900 tick=1217 hash=c0c21759 "Lap 1/3" "17.3 s" "2nd" "0 km/h" | most #708090 | 41 shapes  shot-021900.png
+line t=22000 tick=1223 hash=ccebf388 "Lap 1/3" "17.4 s" "2nd" "0 km/h" | most #708090 | 41 shapes
+errors and warnings: none
+ok trial game_ms=22000 machine_ms=6225 hash=ccebf388 pictures=7 -> t11/plan.json (the play box replays it), t11/evidence.json (kiln prove --replay)

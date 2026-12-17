@@ -1,0 +1,4 @@
+{"end": 8000, "shots": [5400, 5800, 6200, 6600, 7000], "every": 100,
+ "events": [{"t": 1000, "press": "Enter", "ms": 100},
+ {"t": 4800, "down": "ArrowUp"}, {"t": 4800, "down": "ArrowLeft"}, {"t": 5150, "up": "ArrowLeft"},
+ {"t": 5350, "down": "ArrowRight"}, {"t": 5650, "up": "ArrowRight"}, {"t": 8000, "up": "ArrowUp"}]}
