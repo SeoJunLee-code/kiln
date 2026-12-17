@@ -196,8 +196,13 @@ test('race (S2 lines 7-11): the recorded race wins three laps in order; the laps
   assert.equal(laps.length, 3);
   assert.equal(Math.round(laps.reduce((a, b) => a + b, 0) * 10), Math.round(n(race.total) * 10), `${race.times} add up to ${n(race.total)}`);
   assert.deepEqual(r.world.events.filter((e) => ['lap', 'finish', 'go'].includes(e.name)).map((e) => `${e.name}:${e.a}`).filter((e) => e !== 'lap:rival'), ['go:', 'lap:player', 'lap:player', 'lap:player', 'finish:player']);
+  // The finish scene keeps `race`: it is handed all three laps, not the first (a text value with spaces).
+  assert.equal(r.load, 'finished.kiln');
+  const fin = run(readFileSync(join(GAME, 'finished.kiln'), 'utf8'), { kept: r.kept, ticks: 1, file: 'finished.kiln' }).world;
+  assert.equal(fin.get(fin.ids.get('race')!, 'race')!.times, race.times);
+  assert.equal(labelText(fin, fin.ids.get('laps')!), `Laps ${race.times}`);
   // The same race to the bit on every OS CI runs (fixed-point driving; rapier for the cones).
-  assert.equal(run(scene, { input, ticks: 2400 }).hash, '8c539a84');
+  assert.equal(run(scene, { input, ticks: 2400 }).hash, 'd46363a0');
   // Nobody at the keys: the computer car finishes three laps by itself, slower than the recorded player.
   const alone = run(scene, { ticks: 3400 }).world, rival = car(alone, 'rival');
   assert.ok(rival.fin > 0, 'the computer car finished');
