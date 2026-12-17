@@ -1463,7 +1463,6 @@ round.stop = stop;
 round.turn = turn;
 round.slide = slide;
 round.grow = grow;
-round.still = (w: World, a: number, b = a): boolean => asBox(w, a) && (a === b || asBox(w, b));
 round.mesh = mesh;
 round.pushed = pushed;
 round.spun = spun;
