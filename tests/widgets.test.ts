@@ -1,0 +1,185 @@
+// Widgets (src/widgets.ts, and the caret of a field in src/ui.ts): a field's caret and selection, tabs and their pages,
+// lists, pop-ups and trees, tweens, nine-slice images and rich text. What changes the game is input and the step, and
+// replays to the same hash; drawing is tested as numbers.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { usedParts } from '../src/build.ts';
+import { command } from '../src/commands.ts';
+import { ONE } from '../src/fx.ts';
+import { run } from '../src/run.ts';
+import { parseScene } from '../src/scene.ts';
+import { layout, next, sizeOf, span, CW } from '../src/ui.ts';
+import { ease, hid, nine, rows, runs } from '../src/widgets.ts';
+
+const keys = (from: number, ...ks: string[]): string => ks.map((k, i) => (k.includes('=') || !/^[a-z]+$/.test(k) ? `${from + 2 * i} ${k} tap\n` : `${from + 2 * i} ${k} down\n${from + 2 * i + 1} ${k} up\n`)).join('');
+
+test('widgets: a field types at its caret, moves it with left and right, and selects with shift', () => {
+  const S = 'entity f\n  pin center\n  box 4 1\n  field event=go max=8\n  focus\n';
+  const input = `1 f=abcd tap\n${keys(2, 'left', 'left')}6 f=abXcd tap\n7 shift down\n${keys(8, 'left', 'left')}12 shift up\n13 f=aYcd tap\n14 f=aYd tap\n${keys(15, 'right')}17 f=aY tap\n`;
+  const at = (t: number) => { const w = run(S, { input, ticks: t }).world, f = w.get(w.ids.get('f')!, 'field')!; return [f.text, f.at, f.sel]; };
+  // Typed at the end; two to the left; X goes in between b and c, the caret after it.
+  assert.deepEqual([at(2), at(6), at(7)], [['abcd', 4, -1], ['abcd', 2, -1], ['abXcd', 3, -1]]);
+  // Shift held: the caret goes two to the left and the selection from where it was; what is typed takes the selection.
+  assert.deepEqual([at(12), at(14)], [['abXcd', 1, 3], ['aYcd', 2, -1]]);
+  // A delete takes the character after the caret; a backspace the one before, and the caret goes with it.
+  assert.deepEqual([at(15), at(18)], [['aYd', 2, -1], ['aY', 2, -1]]);
+  assert.deepEqual(span({ at: 1, sel: 3 }, 5), [1, 3, 1]);
+  // Without shift, left or right drops the selection at its side.
+  const drop = run(S, { input: `1 f=abcd tap\n2 shift down\n${keys(3, 'left', 'left')}7 shift up\n${keys(8, 'right')}`, ticks: 12 }).world;
+  assert.deepEqual([drop.get(drop.ids.get('f')!, 'field')!.at, drop.get(drop.ids.get('f')!, 'field')!.sel], [4, -1]);
+  assert.equal(run(S, { input, ticks: 20 }).hash, run(S, { input, ticks: 20 }).hash);
+});
+
+test('widgets: tabs show one page at a time, with what is in it; left right and taps change it', () => {
+  const S = `entity t
+  pin top
+  box 6 1
+  tabs event=tab
+  focus
+entity a
+  pin center
+  grid
+  page t Sound
+entity vol
+  in a
+  box 3 1
+  slider
+entity b
+  pin center
+  grid
+  page t Video
+entity full
+  in b
+  box 3 1
+  button full
+`;
+  const w = parseScene(S).world, id = (n: string): number => w.ids.get(n)!;
+  assert.deepEqual(['a', 'vol', 'b', 'full'].map((n) => hid(w, id(n))), [false, false, true, true]);
+  // The page not shown, and what is in it, are out of the layout; the focus skips them.
+  const l = layout(w);
+  assert.deepEqual([l.get(id('b')), l.get(id('full')), l.get(id('vol'))!.length], [[], [], 6]);
+  assert.deepEqual([next(w, id('t'), 'tab'), next(w, id('vol'), 'tab')].map((i) => w.names[i!]), ['vol', 't']);
+  const r = run(S, { input: `${keys(1, 'right', 'right', 'left')}9 t=1 tap\n`, ticks: 12 });
+  assert.deepEqual(r.world.events.map((e) => `${e.tick} ${e.name} ${e.b}`), ['2 tab Video', '6 tab Sound', '10 tab Video']);
+  const ok = run(`${S}  label %\nexpect at 3 t.tabs.n == 1\nexpect at 7 t.tabs.n == 0\n`, { input: keys(1, 'right', 'right', 'left'), ticks: 8 });
+  assert.ok(ok.ok, ok.expects.map((e) => `${e.text} ${e.ok} ${e.note ?? ''}`).join('\n'));
+});
+
+test('widgets: a list picks with up and down, a tree opens and shuts, a pop-up opens and picks', () => {
+  const S = `entity l
+  pin center
+  box 4 3
+  list items=Fruit|-Apple|-Pear|Veg|-Leek event=pick show=2
+  focus
+entity p
+  pin top
+  box 4 1
+  list items=Easy|Hard|Mad pop=1 event=level
+  label %
+`;
+  const sw = parseScene(S).world, all = rows(sw.get(sw.ids.get('l')!, 'list')!);
+  assert.deepEqual(all.map((x) => `${x.d}${x.s}`), ['0Fruit', '1Apple', '1Pear', '0Veg', '1Leek']);
+  assert.deepEqual(rows({ items: 'a|-b|--c|d', shut: '1' }).map((x) => x.s), ['a', 'b', 'd']);
+  // Down twice: Pear, the rows scroll to show it; left from a leaf goes up to its branch, left again shuts it,
+  // down: Veg (Fruit's children are hidden), right on Veg: nothing to open (it is open), a tap opens Fruit again.
+  const input = `${keys(1, 'down', 'down', 'left', 'left', 'down')}11 l=~0 tap\n12 l=4 tap\n`;
+  const at = (t: number) => { const w = run(S, { input, ticks: t }).world, l = w.get(w.ids.get('l')!, 'list')!; return [l.n, l.top, l.shut]; };
+  assert.deepEqual([at(4), at(6), at(8), at(10), at(12), at(13)], [[2, 1, ''], [0, 0, ''], [0, 0, '0'], [3, 0, '0'], [3, 0, ''], [4, 3, '']]);
+  const r = run(S, { input: `${input}14 p tap\n${keys(15, 'down', 'down', 'down', 'enter')}24 p tap\n25 p=0 tap\n`, ticks: 30 });
+  assert.deepEqual(r.world.events.map((e) => `${e.tick} ${e.name} ${e.b}`), ['2 pick Apple', '4 pick Pear', '6 pick Fruit', '10 pick Veg', '13 pick Leek', '16 level Hard', '18 level Mad', '26 level Easy']);
+  // The pop-up: a tap opens it, it takes the keys (down past its end stays), enter shuts it; a tap of an item picks it and shuts it.
+  const pop = (t: number) => { const w = run(S, { input: `${input}14 p tap\n${keys(15, 'down', 'down', 'down', 'enter')}24 p tap\n25 p=0 tap\n`, ticks: t }).world, l = w.get(w.ids.get('p')!, 'list')!; return [l.n, l.open]; };
+  assert.deepEqual([pop(15), pop(20), pop(22), pop(25), pop(27)], [[0, 1], [2, 1], [2, 0], [2, 1], [0, 0]]);
+  const shown = run(`${S}expect at 22 p.list.n == 2\n`, { input: `${input}14 p tap\n${keys(15, 'down', 'down', 'down')}`, ticks: 23 });
+  assert.ok(shown.ok);
+});
+
+test('widgets: a tween eases in whole numbers, waits for its event, goes back and forth, and says when it ends', () => {
+  assert.deepEqual([ease('in', 'quad', ONE / 2), ease('out', 'quad', ONE / 2), ease('inout', 'quad', ONE / 2), ease('inout', 'quad', ONE / 4), ease('linear', 'quad', 12345)], [16384, 49152, 32768, 8192, 12345]);
+  assert.deepEqual([ease('in', 'cubic', ONE / 2), ease('in', 'back', ONE / 4) < 0, ease('out', 'back', (3 * ONE) / 4) > ONE, ease('in', 'back', ONE)], [8192, true, true, ONE]);
+  const S = `entity m
+  pos 0 0
+  box 1 1
+  tween pos.x 6 1 in curve=linear event=there
+entity n
+  pos 0 0
+  box 1 1
+  tally hit
+  tween tally.n 10 0.5 out on=go loop=1 event=back
+entity b
+  pin top
+  box 1 1
+  button go
+`;
+  const at = (t: number, input = '') => { const w = run(S, { input, ticks: t }).world, g = (n: string, c: string, f: string) => w.get(w.ids.get(n)!, c)![f]; return [g('m', 'pos', 'x') / ONE, g('n', 'tally', 'n'), g('n', 'tween', 't')]; };
+  // Linear: half way at half the time, there at the end and no further.
+  assert.deepEqual([at(30)[0], at(60)[0], at(90)[0]], [3, 6, 6]);
+  // The tally waits for go; out on a quad is 3/4 of the way at half its time (rounded to a whole), then it comes back.
+  assert.deepEqual([at(20)[1], at(20)[2]], [0, -1]);
+  // Go at tick 2: a tick on, n is a tick's way along and t 1; at 17 out is well past half; there at 31, and back, eased
+  // the same way, by 61, where it stays.
+  assert.deepEqual(at(2, '1 b tap\n').slice(1), [1, 1]);
+  assert.deepEqual([17, 31, 47, 61, 90].map((t) => at(t, '1 b tap\n')[1]), [8, 10, 2, 0, 0]);
+  // Each end emits back; go again at 71 starts it again (its loop is spent: one way only).
+  const r = run(S, { input: '1 b tap\n70 b tap\n', ticks: 120 });
+  assert.deepEqual(r.world.events.filter((e) => e.name !== 'go').map((e) => `${e.tick} ${e.name}`), ['31 back', '60 there', '61 back', '100 back']);
+  assert.equal(r.hash, run(S, { input: '1 b tap\n70 b tap\n', ticks: 120 }).hash);
+});
+
+test('widgets: nine-slice keeps the corners and stretches the rest; rich text is runs, measured without its tags', () => {
+  const q = nine(30, 30, [10, 10, 10, 10], 0, 0, 100, 50);
+  assert.equal(q.length, 9);
+  assert.deepEqual([q[0], q[4], q[8]], [[0, 0, 10, 10, 0, 0, 10, 10], [10, 10, 10, 10, 10, 10, 80, 30], [20, 20, 10, 10, 90, 40, 10, 10]]);
+  // A box smaller than the corners: they shrink to fit; a margin of 0 leaves no piece.
+  assert.deepEqual(nine(30, 30, [10, 10, 10, 10], 0, 0, 10, 10)[0], [0, 0, 10, 10, 0, 0, 5, 5]);
+  assert.equal(nine(30, 30, [0, 10, 10, 10], 0, 0, 100, 50).length, 6);
+  assert.deepEqual(runs('a [b]b [i]c[/i][/b] [color=red]d [url=go home]e[/url][/color]').map((r) => [r.s, +r.b, +r.i, r.color, r.url]),
+    [['a ', 0, 0, '', ''], ['b ', 1, 0, '', ''], ['c', 1, 1, '', ''], [' ', 0, 0, '', ''], ['d ', 0, 0, 'red', ''], ['e', 0, 0, 'red', 'go_home']]);
+  const w = parseScene('entity t\n  pin center\n  label [b]Hi[/b]_[url=x]there[/url]\n  rich\n').world;
+  assert.equal(sizeOf(w, w.ids.get('t')!)[0].toFixed(3), (8 * CW + 0.4).toFixed(3));
+  const r = run(`${'entity t\n  pin center\n  label [url=more]more[/url]\n  rich event=link\n'}expect event link by 5\n`, { input: '2 t=more tap\n', ticks: 5 });
+  assert.deepEqual([r.ok, r.world.events.map((e) => `${e.name} ${e.a} ${e.b}`)], [true, ['link t more']]);
+});
+
+test('widgets: the part widgets brings ui, a field the caret; check warns of widgets that do nothing', async () => {
+  assert.deepEqual(['tabs', 'page t A', 'list items=a', 'tween pos.x 1', 'slice 4', 'rich'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), Array(6).fill(['widgets', 'ui', 'hover']));
+  assert.deepEqual([usedParts('a.kiln', 'entity a\n  field\n'), usedParts('a.kiln', 'entity a\n  grid\n')], [['ui', 'caret', 'hover'], ['ui', 'hover']]);
+  const warn = (await command('check', { scene: 'entity p\n  pin center\n  box 1 1\n  page tt A\nentity t\n  pin top\n  box 1 1\n  tabs\nentity m\n  pos 0 0\n  box 1 1\n  tween vel.x 3\nentity l\n  pin top\n  box 1 1\n  list\nentity s\n  pin top\n  box 1 1\n  slice 4\n' })).text;
+  for (const code of ['K366', 'K367', 'K368']) assert.match(warn, new RegExp(`^W ${code} `, 'm'), code);
+  assert.match(warn, /^W K367 scene 'p' is a page of 'tt', which is not an entity with 'tabs'/m);
+  assert.match(warn, /^W K366 scene tween on 'm' moves 'vel\.x'/m);
+  assert.doesNotMatch((await command('check', { scene: 'entity t\n  pin top\n  box 4 1\n  tabs event=tab\n  focus\nentity p\n  pos 0 0\n  box 1 1\n  page t A\n  tween pos.x 2 on=tab\nexpect event tab by 60\n' })).text, /^W K3(1|6)\d/m);
+});
+
+test('widgets: solve moves a slider, types into a field and presses enter, shows a tab, picks an item, follows a link', async () => {
+  const solved = async (scene: string): Promise<string> => (await command('solve', { scene })).text;
+  assert.match(await solved('entity s\n  pin center\n  box 4 1\n  slider max=10 event=vol\nexpect event vol by 30\n'), /^0 s=5 tap\nok solved/);
+  assert.match(await solved('entity f\n  pin center\n  box 4 1\n  field event=named\nexpect event named by 30\n'), /^0 f=a tap\n\d+ enter down\n(.*\n)?ok solved/);
+  assert.match(await solved('entity t\n  pin top\n  box 4 1\n  tabs event=tab\nentity a\n  pos 0 0\n  box 1 1\n  page t A\nentity b\n  pos 0 0\n  box 1 1\n  page t B\nexpect event tab by 30\n'), /^0 t=1 tap\nok solved/);
+  assert.match(await solved('entity l\n  pin top\n  box 4 2\n  list items=a|b|c event=pick\nexpect event pick by 30\n'), /^0 l=1 tap\nok solved/);
+  assert.match(await solved('entity t\n  pin top\n  label [url=go]Go[/url]\n  rich event=link\nexpect event link by 30\n'), /^0 t=go tap\nok solved/);
+});
+
+test('widgets: a build carries the part only with its use, and a menu without it does not grow by it', async () => {
+  const { build } = await import('../src/build.ts');
+  const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { execFileSync } = await import('node:child_process');
+  const built = (scene: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-wg-')), out = mkdtempSync(join(tmpdir(), 'kiln-wo-'));
+    writeFileSync(join(dir, 'm.kiln'), scene);
+    const b = build(join(dir, 'm.kiln'), out), js = (f: string): string => readFileSync(join(out, `engine/${f}`), 'utf8');
+    for (const f of b.written.filter((x) => x.endsWith('.js'))) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(out, f), 'utf8'), stdio: ['pipe', 'pipe', 'pipe'] });
+    return { ...b, js };
+  };
+  const menu = built('entity m\n  pin center\n  grid\nentity a\n  in m\n  box 4 1\n  button go\n  focus\n');
+  const lst = built('entity m\n  pin center\n  box 4 2\n  list items=a|b\n  focus\n');
+  const field = built('entity m\n  pin center\n  box 4 1\n  field\n  focus\n');
+  assert.deepEqual([menu.parts, lst.parts, field.parts], [['hover', 'ui'], ['hover', 'ui', 'widgets'], ['caret', 'hover', 'ui']]);
+  assert.ok(!menu.written.includes('engine/src/widgets.js') && lst.written.includes('engine/src/widgets.js'));
+  assert.ok(!/\bext\.\w+\?\.|span\(fd|ui\.tick/.test(menu.js('src/ui.js') + menu.js('src/sim.js')) && /ui\.tick/.test(lst.js('src/sim.js')) && /span\(fd/.test(field.js('src/ui.js')));
+  // 2026-12-17: the caret is 1,268 bytes, the part widgets 12,137 over a menu.
+  assert.ok(field.engineBytes - menu.engineBytes < 1_400, `caret is ${field.engineBytes - menu.engineBytes} bytes`);
+  assert.ok(lst.engineBytes - menu.engineBytes < 12_500, `widgets is ${lst.engineBytes - menu.engineBytes} bytes`);
+});

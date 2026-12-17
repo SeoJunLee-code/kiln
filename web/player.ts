@@ -150,6 +150,8 @@ try {
   // Grids, wrapped text, focus, sliders, fields and the looks of controls (src/ui.ts): only a build with the part `ui` keeps these lines.
   /*ui*/const ui = await import('../src/ui.ts');
   let L = new Map<number, number[]>();/*/ui*/
+  // Tabs, lists, pop-ups, trees, tweens, nine-slice images and rich text (src/widgets.ts): the part `widgets`.
+  /*widgets*/const wd = await import('../src/widgets.ts');/*/widgets*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
@@ -452,7 +454,7 @@ try {
         // A sheet of rows has `cols` frames to a row, read left to right and then down.
         const all = Math.max(1, an.frames as number), cols = Math.min(all, (an.cols as number) || all), f = frameOf(world, id);
         g.drawImage(im!, x - (f % cols) * w, y - Math.floor(f / cols) * h, cols * w, Math.ceil(all / cols) * h);
-      } else if (im) g.drawImage(im, x, y, w, h);
+      } else if (im) /*widgets*/wd.slice(g, world, id, im, x, y, w, h) || /*/widgets*/g.drawImage(im, x, y, w, h);
       else {
         // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
         // (check says K338). Its glyph goes in the middle of its corners: inside it, not on its slope.
@@ -482,6 +484,7 @@ try {
     dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
+      /*widgets*/if (wd.rich(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/
       // Above the box; inside it on a button; and a pinned label with no box sits at its place on the screen.
       const where = world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '', mid = where || world.has(id, 'button');
@@ -500,6 +503,7 @@ try {
       g.strokeRect(r[0] + s / 2 + 0.5, r[1] + s / 2 + 0.5, r[2] - s - 1, r[3] - s - 1);
     }/*/hover*/
     /*ui*/ui.over(g, world, rect);/*/ui*/
+    /*widgets*/wd.over(g, world, rect);/*/widgets*/
   };
 
   // To any tick, silently. Going back runs again from the start with the same input, which
@@ -675,6 +679,7 @@ try {
   canvas.addEventListener('pointerdown', (e) => Object.assign(hov, { x: e.offsetX, y: e.offsetY, down: true }));
   canvas.addEventListener('pointerleave', () => { hov.x = -1; });
   addEventListener('pointerup', () => { hov.down = false; });/*/hover*/
+  /*widgets*/wd.hook(canvas, () => world, rect, press, wake);/*/widgets*/
   /*ui*/ui.hook(canvas, () => world, rect, press, wake);/*/ui*/
   // Touch controls: shown where the main pointer is a finger (or with ?pad=1 to try them).
   const pad = $('pad');

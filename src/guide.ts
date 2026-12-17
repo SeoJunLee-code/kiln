@@ -74,7 +74,7 @@ entity over
 A title scene first? kiln.json {"start":"title.kiln"}.`,
   },
   physics: {
-    about: 'bodies that fall, tumble, collide',
+    about: 'falling, tumbling bodies',
     text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
@@ -166,7 +166,7 @@ from the start). Measured to 64 players (bench/NET.md). State is not hidden from
 solve only presses for player 1.`,
   },
   view: {
-    about: 'turning, parents, animation, cameras, labels',
+    about: 'turning, parents, animation, cameras',
     text: `Parents, animation and cameras change no collision; rot and quat do (a mover's
 only with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
@@ -183,7 +183,7 @@ Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=na
 bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
   },
   '3d': {
-    about: 'lamps, sky, animated characters',
+    about: 'lamps, sky, characters',
     text: `An entity with eye draws in 3D: the camera keeps that offset, looking at it.
 It changes no collision or solve; see it with look.
 sprite mesh=NAME.obj (.gltf, .glb) draws the box as that model, fitted to it.
@@ -230,7 +230,7 @@ entity starts from it, also on a new start of the game.
 stay on one entity: a load: of this scene later goes back to it as it was left.`,
   },
   rules: {
-    about: 'lives, countdowns, restarts without a script',
+    about: 'lives, countdowns, restarts',
     text: `An event is a name. A trigger, a button, a timer or a tally emits one; a when acts on it.
 Falling costs a life; three lives, then the game-over scene; 60 seconds a try:
 entity pit
@@ -284,7 +284,7 @@ moves); w.on('mouse') while its button is down: hover, drag, the cell under it. 
 30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up`,
   },
   menus: {
-    about: 'layout, focus, sliders, fields',
+    about: 'layout, focus',
     text: `A grid lays out what is in it; only the grid has pin or pos. Grids nest.
 entity menu
   pin center
@@ -311,7 +311,41 @@ A life bar: tally, box and meter max=5. A label without a box wraps with wrap 6.
 Controls are lighter hovered, darker held, outlined with focus (theme: colours).
 Focus, n, text are state: expect at 60 vol.slider.n == 3. Input file:
 14 down down              moves the focus (tab: next, shift+tab back)
-20 vol=7 tap              a drag; name=Ada tap: typing; menu=2 tap: scroll`,
+20 vol=7 tap              a drag; name=Ada tap: typing; menu=2 tap: scroll
+A field: left right move its caret, with shift they select. More controls: guide widgets.`,
+  },
+  widgets: {
+    about: 'tabs, lists, tweens',
+    text: `Tabs show one page at a time; a page is any entity (a grid shows its cells with it).
+entity tabs
+  pin top
+  box 8 1
+  tabs event=tab          click a tab, or left right with focus
+entity sound
+  pin center
+  grid
+  page tabs Sound         its title on the tab
+entity level
+  pin bottom
+  box 5 1
+  list items=Easy|Hard|Mad event=level pop=1   a drop-down; without pop=1 rows in the box
+  label %                 the item picked
+entity tree
+  pin left
+  box 4 3
+  list items=Fruit|-Apple|-Pear|Veg   -item: under the one above; left shuts, right opens
+entity panel
+  pin right
+  box 4 3
+  sprite image=panel.png
+  slice 12                corners: 12 pixels of the image, kept as they are
+  tween pin.dx -3 0.5 out on=open  slides in when open is emitted
+entity link
+  pin bottom-left
+  label [b]More[/b]_[url=more]here[/url]
+  rich event=link
+Picked items, tabs, a tween's place are state: expect at 30 level.list.n == 2. Input file:
+5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap`,
   },
   audio: {
     about: 'samples on events, music',

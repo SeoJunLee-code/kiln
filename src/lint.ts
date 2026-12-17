@@ -7,6 +7,7 @@ import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 import './stay.ts';
 import './ui.ts';
+import './widgets.ts';
 import { samplesOf } from '../web/audio.ts';
 import { padError } from './pad.ts';
 
@@ -59,7 +60,7 @@ const NEEDS: Record<string, string[]> = {
 /** Every event name the scene's own lines can emit. */
 function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
-  for (const comp of ['trigger', 'button', 'timer', 'nav', 'slider', 'field']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
+  for (const comp of ['trigger', 'button', 'timer', 'nav', 'slider', 'field', 'tabs', 'list', 'tween', 'rich']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
   // A joint that may break says so when it does.
   for (const c of w.comps.get('joint')?.values() ?? []) if (c.break) out.add(c.event as string);
@@ -88,8 +89,18 @@ function menus(w: Scene['world'], id: number, name: string, warn: (code: string,
     if ((gr.cols as number) < 1 || (gr.show as number) < 0) warn('K363', `grid on '${name}' has cols=${gr.cols} show=${gr.show}: cols is at least 1 and show is 0 (all rows) or more`);
   }
   if (sl && ((sl.max as number) <= (sl.min as number) || (sl.by as number) < 0)) warn('K363', `slider on '${name}' has min=${fmtFx(sl.min as number)} max=${fmtFx(sl.max as number)} by=${fmtFx(sl.by as number)}: max must be above min and by 0 or more`);
+  // Tabs, lists, tweens and nine-slice images (src/widgets.ts).
+  const pg = w.get(id, 'page'), tw = w.get(id, 'tween'), ls = w.get(id, 'list');
+  if (pg && !w.has(w.ids.get(pg.tabs as string) ?? -1, 'tabs')) warn('K367', `'${name}' is a page of '${pg.tabs}', which is not an entity with 'tabs', so it is always drawn`, suggest(pg.tabs as string, w.query('tabs').map((i) => w.names[i]!)) ?? `add tabs to '${pg.tabs}'`);
+  if (w.has(id, 'tabs') && !w.query('page').some((i) => w.get(i, 'page')!.tabs === name)) warn('K367', `tabs '${name}' has no pages: no entity has 'page ${name}'`, `add 'page ${name} TITLE' to the entities it shows one at a time`);
+  if (tw) {
+    const [c, f] = String(tw.what).split('.'), v = w.get(id, c);
+    if (typeof v?.[f] !== 'number') warn('K366', `tween on '${name}' moves '${tw.what}', which is not a number '${name}' has, so it does nothing`, `name a component and its field that '${name}' has, as pos.x`);
+  }
+  if (ls && !ls.items) warn('K368', `list on '${name}' has no items`, `add items=first|second`);
+  if (w.has(id, 'slice') && !w.get(id, 'sprite')?.image) warn('K368', `'${name}' has 'slice' but no sprite image to cut in nine`, `add sprite image=panel.png to '${name}'`);
   if (w.has(id, 'focus')) {
-    if (!['button', 'slider', 'field'].some((c) => w.has(id, c))) warn('K364', `'${name}' has 'focus' but is not a button, slider or field, so keys do nothing with it`, `give focus to a control`);
+    if (!['button', 'slider', 'field', 'tabs', 'list'].some((c) => w.has(id, c))) warn('K364', `'${name}' has 'focus' but is not a button, slider, field, tabs or list, so keys do nothing with it`, `give focus to a control`);
     else if (w.query('focus')[0] !== id) warn('K364', `'${name}' has 'focus', but '${w.names[w.query('focus')[0]]}' has it already and only one keeps it`, 'put focus on one control');
   }
 }
@@ -350,7 +361,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       warn('K319', `line ${i + 1}: '#' after '${m![1]}' starts a comment, so ${first.name} is empty`, `for the character '#' write ${first.name}=#; put a comment on its own line`);
     }
   });
-  if (!w.query('ctrl').length && !w.query('drive').length && !w.query('car').length && !w.query('button').length && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
+  if (!['ctrl', 'drive', 'car', 'button', 'slider', 'field', 'tabs', 'list'].some((c) => w.query(c).length) && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
     warn('K314', `nothing has 'ctrl', 'drive' or 'car', so input cannot affect the scene and solve has nothing to steer`);
   }
   if (!scene.expects.length) warn('K300', `no expect lines: nothing says what "working" means`, 'add e.g. expect reach hero exit by 600');
