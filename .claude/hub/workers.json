@@ -199,7 +199,7 @@
     {
       "title": "Promo video: English and Korean versions (Korean voice model)",
       "kind": "research",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnS2LaXJ7ieeYBCxLmX"
     },
     {
@@ -256,7 +256,8 @@
     {
       "title": "CI flake: Windows 'the player did not start' (look.ts openPlayer) and ciframes Chrome 30 s timeout, measure the cause",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnU4rCtntUDvZeNuQnT"
     },
     {
       "title": "Lane 4-5: Lite gate rows left (UI rest, all row, Godot 2D demo)",
