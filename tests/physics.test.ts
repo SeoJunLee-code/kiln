@@ -220,7 +220,8 @@ test('physics: a pushed crate (fixed-point) is stopped by a body too', { skip },
 
 test('physics: an impulse changes a body\'s speed once and is used up; a force keeps pushing', { skip }, async () => {
   // No gravity, so that the only changes of speed are the pushes. The ball's mass is 2 x 4/3 pi 0.5^3.
-  const scene = 'world physics=rapier\n' +
+  // A push along z: a 3D scene (with an eye), where a body is not kept on the x/y plane.
+  const scene = 'world physics=rapier\nentity view\n  pos 0 0 0\n  eye 0 -5 10\n' +
     'entity ball\n  pos 0 0 0\n  box 1 1 1\n  rigid ball 2\n  impulse 3 0 -1.5\n' +
     'entity crate\n  pos 5 0 0\n  box 1 1 1\n  rigid\n  force 0 -6 0\n' +
     'entity ghost\n  pos 9 0 0\n  box 1 1 1\n  impulse 1 0 0\n';
