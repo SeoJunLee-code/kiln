@@ -136,10 +136,10 @@ const DRIFTS: Vals[] = [], SLID: number[] = [];
 let partK = 0, partHz = 1;
 /*crowd*/
 // With many movers, `part` goes without tickShare's two divisions: with v = q*hz + r (0 <= r < hz), the share
-// is q and that of r, which SHARE holds (0 or 1, filled each tick); q comes of a product with 1/hz, off by at most
-// one and put right. A fraction, or a second of more than 1024 ticks, goes the long way. Both ways end alike.
-let partInv = 1, shared = false;
-const SHARE = new Int8Array(1024);
+// is q and that of r, which SHARE holds (0 or 1); q comes of a product with 1/hz, off by at most one and put right.
+// A fraction, or a second of more than 1024 ticks, goes the long way. Both ways end alike. SHARES keeps the SHARE of
+// each tick of a second of `shareHz` ticks, filled the first time that tick comes: a search steps the same ticks again and again.
+let partInv = 1, shared = false, shareHz = 0, SHARE = new Int8Array(1024), SHARES: Int8Array[] = [];
 /*/crowd*/
 /** Which tick of a second of `hz` the ticks that follow are. */
 function setPart(k: number, hz: number): void {
@@ -148,7 +148,10 @@ function setPart(k: number, hz: number): void {
   /*crowd*/if (partInv !== 1 / hz) partInv = 1 / hz;
   shared = hz <= SHARE.length;
   /*play*/if (probe.scan) shared = false;/*/play*/
-  if (shared) for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz);/*/crowd*/
+  if (shared) {
+    if (shareHz !== hz) { shareHz = hz; SHARES = []; }
+    if (!(SHARE = SHARES[k])) { SHARE = SHARES[k] = new Int8Array(1024); for (let r = 0; r < hz; r++) SHARE[r] = tickShare(r, k, hz); }
+  }/*/crowd*/
 }
 /** The share of a per-second amount that the tick being stepped takes. */
 const part = (v: number): number => {
