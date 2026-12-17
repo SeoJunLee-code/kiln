@@ -92,7 +92,7 @@ export class Game {
     if (checked.code === 2) g.problems = checked.text.split('\n').filter((l) => /^E /.test(l));
     for (const f of files) {
       const text = readFileSync(join(dir, f), 'utf8');
-      await loadBackend(physicsOf(text), f);
+      await loadBackend(physicsOf(text), f, text, async (p) => new Uint8Array(readFileSync(join(dir, p))));
       // The page sends the pointer and the mouse button only to a game whose scripts read them (v2).
       const mouse = [...text.matchAll(/^use\s+(\S+)\s*$/gm)].some((m) => { try { return /\bpointer\b|['"`]mouse['"`]/.test(readFileSync(join(dir, m[1]), 'utf8')); } catch { return false; } });
       g.scenes.set(f, { file: f, text, mods: await loadMods(text, join(dir, f)), mouse });

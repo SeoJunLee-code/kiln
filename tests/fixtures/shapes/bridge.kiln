@@ -1,0 +1,44 @@
+# Rigid bodies shaped by their models, and a joint that breaks (tests/rigidmesh.test.ts).
+# A plank (mass 2) hangs from a rope that lets go above 100; a heavy rock falls on it and
+# snaps it, and the bell hears it. Beside them a marble falls into a bowl of triangles and
+# a tetrahedron, dropped on its tip, tips over onto a face.
+world hz=60 gravity=0,30 physics=rapier
+
+entity floor
+  pos -10 10 -10
+  box 20 1 20
+  solid
+entity bowl
+  pos 6 8 -2
+  box 4 2 4
+  rigid mesh
+  sprite color=tan mesh=bowl.obj
+entity plank
+  pos -2 -0.25 -0.5
+  box 4 0.5 1
+  rigid
+  joint rope world 0 -4 0 length=4 break=100
+entity rock
+  pos -0.5 -12 -0.5
+  box 1 1 1
+  rigid density=3 bounce=0.2
+entity t
+  pos -8 4 -1
+  box 2 2 2
+  rigid hull
+  quat 1 0 0 0
+  sprite color=teal mesh=tetra.obj
+entity marble
+  pos 8.3 3 -0.5
+  box 1 1 1
+  rigid ball damp=1 spin=1
+entity bell
+  pos 20 0 0
+  box 1 1 1
+  when snap despawn-self
+entity eye
+  pos 0 0 0
+  box 1 1 1
+  eye 0 -6 24
+expect count snap == 1 at 300
+expect gone bell by 300

@@ -41,8 +41,10 @@ const quat = (q: number[]): { x: number; y: number; z: number; w: number } => ({
 /** A joint in Rapier's world and the keys of the two bodies it holds. */
 interface Held { handle: number; a: number; b: number }
 
-/** The colliders of a body: one for its shape, or one for each piece of its hull (a piece with no volume is left out). */
+/** The colliders of a body: one for its shape, its triangles, or one for each piece of its hull (a piece with no volume is left out). */
 function collidersOf(b: BodyDesc): any[] {
+  // Met from either side, as drawn: a bowl holds a ball whichever way its triangles were wound.
+  if (b.mesh) return [R.ColliderDesc.trimesh(new Float32Array(b.mesh.pts), new Uint32Array(b.mesh.tris))];
   const made = (b.hull ?? []).map((at) => R.ColliderDesc.convexHull(new Float32Array(at))).filter(Boolean);
   return made.length ? made : [colliderOf(b)];
 }
@@ -307,6 +309,21 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
         list[k] = t;
       }
       return list;
+    },
+    contacts(key: number, out: number[]): void {
+      const h = handles.get(key)!;
+      out[0] = out[1] = out[2] = 0;
+      for (let n = 0, pieces = raw.rbNumColliders(h); n < pieces; n++) {
+        const mine = raw.rbCollider(h, n);
+        // Every collider that touches it, of any body (a floor too), in the order Rapier keeps them.
+        const all: number[] = [];
+        world.narrowPhase.raw.contact_pairs_with(mine, (other: number) => { all.push(other); });
+        for (const other of all) {
+          sum[0] = sum[1] = sum[2] = 0;
+          world.narrowPhase.contactPair(mine, other, world.bodies, add);
+          out[0] += sum[0]; out[1] += sum[1]; out[2] += sum[2];
+        }
+      }
     },
     read(key: number, out: Float64Array): void {
       // Straight from Rapier's set into a buffer of ours: its body calls copy each into a new object or one passed in.
