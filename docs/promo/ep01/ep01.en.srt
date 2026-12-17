@@ -1,0 +1,107 @@
+1
+00:00:00,300 --> 00:00:04,375
+Same AI. Same game spec. Same independent judge.
+
+2
+00:00:04,625 --> 00:00:09,289
+Built on our engine, the game got verified four times faster than on Godot.
+
+3
+00:00:09,539 --> 00:00:13,421
+And on a 3D racing game, we lost. Zero out of three.
+
+4
+00:00:14,021 --> 00:00:19,845
+This is Kiln: an open-source game engine that AI agents build, and AI agents use.
+
+5
+00:00:20,095 --> 00:00:24,943
+The goal is Godot level by January sixteenth. That's thirty days from today.
+
+6
+00:00:25,743 --> 00:00:27,661
+A scene is a short text file.
+
+7
+00:00:27,911 --> 00:00:34,076
+And the simulation is deterministic: same input, same result, on Linux, macOS and Windows.
+
+8
+00:00:34,876 --> 00:00:37,464
+The engine can also play its own levels.
+
+9
+00:00:37,714 --> 00:00:43,503
+Here it searched one thousand nine hundred twenty-eight states and found a winning input in under a second.
+
+10
+00:00:43,753 --> 00:00:45,903
+Then the level's own checks all pass.
+
+11
+00:00:46,703 --> 00:00:49,837
+So how do we compare against Godot? We time it.
+
+12
+00:00:50,087 --> 00:00:57,878
+From a fixed spec to a playable game that an independent AI judge passes, with the same AI model on both engines.
+
+13
+00:00:58,128 --> 00:00:59,994
+And the losses get published too.
+
+14
+00:01:00,794 --> 00:01:07,673
+On a Game of Life editor, Kiln's median was five minutes eighteen seconds. Godot's was twenty-one minutes thirty-four.
+
+15
+00:01:07,923 --> 00:01:12,918
+Both engines passed three out of three, and Kiln passed on the first round every time.
+
+16
+00:01:13,718 --> 00:01:15,985
+On an endless runner, Godot won.
+
+17
+00:01:16,235 --> 00:01:20,983
+Kiln passed two of three, and judging a single Kiln run took almost an hour.
+
+18
+00:01:21,783 --> 00:01:26,584
+And the 3D car race: Kiln, zero for three. Godot, one for three.
+
+19
+00:01:26,834 --> 00:01:33,654
+Kiln couldn't tell which scene starts the game, and the AI had to write its own driving code. It steered the wrong way.
+
+20
+00:01:34,454 --> 00:01:37,956
+Our feature scoreboard against Godot has sixty-three rows.
+
+21
+00:01:38,206 --> 00:01:45,139
+As of today, forty are fully guarded by tests, twelve in part, seven work without a test, and three are still missing.
+
+22
+00:01:45,939 --> 00:01:53,047
+Since that run, both race failures have engine fixes: a file that names the start scene, and car and race parts.
+
+23
+00:01:53,297 --> 00:01:57,704
+But we haven't measured again. Until we do, the score stays zero out of three.
+
+24
+00:01:58,504 --> 00:02:02,315
+Every number in this video comes from a file in the repository.
+
+25
+00:02:02,565 --> 00:02:06,981
+Next up: the 3D race, run again. Win or lose, you'll see it here.
+
+26
+00:02:07,781 --> 00:02:15,501
+Kiln is open source. If you want to see whether an AI-built engine can catch Godot, star it on GitHub and follow along.
+
+27
+00:02:15,751 --> 00:02:17,439
+Links are in the description.

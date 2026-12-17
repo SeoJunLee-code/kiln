@@ -3,11 +3,12 @@
 listening test): each engine speaks the same sentences, Whisper transcribes them, and the
 character error rate (CER) against the script is reported with the synthesis speed.
 
-    python3 scripts/video/ttscompare.py WHISPER_DIR [OUT.json]
+    python3 scripts/video/ttscompare.py WHISPER_DIR [OUT.json] [--ko ZIPFORMER_KO_DIR]
     python3 scripts/video/ttscompare.py WHISPER_DIR --check out/video/ep01
         the lines of a made episode, each against its script (flags CER > 0.10)
 
-WHISPER_DIR: an unpacked sherpa-onnx Whisper model, e.g. sherpa-onnx-whisper-small from
+WHISPER_DIR: an unpacked sherpa-onnx Whisper model (or, for Korean, the transducer
+    sherpa-onnx-zipformer-korean-2024-06-24 from the same asr-models release), e.g. sherpa-onnx-whisper-small from
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models (multilingual).
 CER says whether the words come through. It says nothing about how natural the voice
 sounds: that still needs a person (or a MOS model) to listen.
@@ -105,7 +106,20 @@ def edits(a, b):
 
 
 def recogniser(d):
+    """Whisper (any language) or a transducer such as sherpa-onnx-zipformer-korean-2024-06-24.
+
+    Whisper small drops Korean syllables even on people speaking (2026-12-17: CER 0.09-0.27 on the
+    zipformer-korean model's own four recordings, where the zipformer reads 0.00-0.06), so Korean
+    narration is checked with the Korean zipformer.
+    """
     import sherpa_onnx
+
+    if any("joiner" in f for f in os.listdir(d)):
+        part = lambda p: next(os.path.join(d, f) for f in sorted(os.listdir(d)) if f.startswith(p) and f.endswith(".onnx") and ".int8." not in f)
+        asr = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=part("encoder"), decoder=part("decoder"), joiner=part("joiner"),
+            tokens=os.path.join(d, "tokens.txt"), num_threads=os.cpu_count() or 2)
+        return lambda lang: asr
 
     pick = lambda part: next(os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(f"{part}.int8.onnx"))
     tokens = next(os.path.join(d, f) for f in os.listdir(d) if f.endswith("tokens.txt"))
@@ -145,10 +159,18 @@ def check(asr_for, out):
 
 
 def main():
-    asr_for = recogniser(sys.argv[1])
-    if len(sys.argv) > 3 and sys.argv[2] == "--check":
-        sys.exit(1 if check(asr_for, sys.argv[3]) else 0)
-    out_file = sys.argv[2] if len(sys.argv) > 2 else None
+    args = sys.argv[1:]
+    ko_dir = None
+    if "--ko" in args:
+        i = args.index("--ko")
+        ko_dir = args[i + 1]
+        del args[i:i + 2]
+    base = recogniser(args[0])
+    ko = recogniser(ko_dir) if ko_dir else None
+    asr_for = lambda lang: ko(lang) if ko and lang == "ko" else base(lang)
+    if len(args) > 2 and args[1] == "--check":
+        sys.exit(1 if check(asr_for, args[2]) else 0)
+    out_file = args[1] if len(args) > 1 else None
     results = []
     tmp = tempfile.mkdtemp(prefix="ttscompare-")
     for engine, voice, lang in RUNS:
@@ -181,7 +203,7 @@ def main():
         results.append(r)
         print(f"{engine:7} {str(voice):10} {lang}  CER {r['cer']:.3f}  audio {r['audio_s']:5.1f}s  synth {r['synth_s']:5.1f}s  RTF {r['rtf']:.3f}", flush=True)
     if out_file:
-        json.dump({"asr": os.path.basename(os.path.normpath(sys.argv[1])), "cpus": os.cpu_count(), "results": results},
+        json.dump({"asr": os.path.basename(os.path.normpath(args[0])), "asr_ko": ko_dir and os.path.basename(os.path.normpath(ko_dir)), "cpus": os.cpu_count(), "results": results},
                   open(out_file, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
