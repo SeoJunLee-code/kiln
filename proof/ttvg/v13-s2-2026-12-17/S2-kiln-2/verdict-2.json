@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play p1 (o1), shot-000000.png: title 'Lap Race Kiln' and 'Press Enter'; errors and warnings: none"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play p1 (o1), shots 2600/3600/4600/5600: '3','2','1','Go' shown over the 3D view behind the blue car; speed 0 km/h and timer 0.0 s with Up held until Go"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play p1 (o1) shots 5600/7000: speed rises 3,7,10 km/h and holds at 10 with Up held; camera stays behind the moving car; Lap 1/3, running time, place and km/h shown"
+    },
+    "4": {
+      "v": "pass",
+      "why": "play e3: Up released at 9500 at 10 km/h; speed falls 9,8,6,5,4,3,1,0, at rest by 11500"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play e3: shot-005600 after Left at rest shows the unchanged start view; while moving, shot-013300 (Right) and shot-014000 (Left) show the view turned each way with the camera behind the car"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play e3: Down from rest gives -2,-4,-5 km/h; shot-006900 shows the car has backed off the start"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play e6: hitting the outer wall at 10 km/h drops speed to 1 km/h; shot-008000 shows the car turned along the wall on the track side, driving on at 5 km/h"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play e2 shots 8500/11000: on the green ground the speed holds at 5 km/h with Up held, against 10 km/h on the road"
+    },
+    "9": {
+      "v": "unsure",
+      "why": "cones knocked and tumbling (e8 shot-006800 cone in the air, e4 shot-012000 cone tipped), but I never got a lap round to see them stay"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play e13: from before the ramp the car reaches 10 km/h, the screen goes mostly gap-brown at 15500-15750, and shot-016000 shows the gap behind the car on the far road, still at 10 km/h"
+    },
+    "11": {
+      "v": "pass",
+      "why": "plays e11/e12/e13: at 5 km/h the car drops into the dark gap (e11 shot-013500); about 1.2 s later it is at 0 km/h and driving on goes over the ramp, so it was put before the ramp (camera inside a wall in the first respawn view)"
+    },
+    "12": {
+      "v": "unsure",
+      "why": "red car seen only on the first straight and corner (e9 shot-007800, e10 shot-008500); could not watch it take the ramp or finish a lap"
+    },
+    "13": {
+      "v": "pass",
+      "why": "play e15 shots 5900/6300: the blue car steered into the red car; both stop against each other, red car turned aside, neither passes through"
+    },
+    "14": {
+      "v": "unsure",
+      "why": "e3 reversed past the start and drove forward with Lap 1/3 still shown, but the line was not visible, so the crossing is not confirmed"
+    },
+    "15": {
+      "v": "unsure",
+      "why": "about 14 driving plays never got past the ramp after the second corner, and a seek for 'Lap 2/3' (13010 tries) failed; Lap 2/3 never seen, but not ten fair full-lap tries"
+    },
+    "16": {
+      "v": "unsure",
+      "why": "never completed a lap, so the Finished panel was never seen"
+    },
+    "17": {
+      "v": "unsure",
+      "why": "saw only the first right corner, a turn after straight 2 and 3-4 cones before the ramp; could not cover the whole loop"
+    }
+  },
+  "plays": 17
+}

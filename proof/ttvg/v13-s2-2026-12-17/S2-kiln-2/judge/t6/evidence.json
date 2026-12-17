@@ -1,0 +1,61 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 4699.999999999996,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5600.000000000013,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 5900.000000000018,
+   "e": "up",
+   "key": "ArrowLeft"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "471c64c2"
+  },
+  {
+   "scene": "race.kiln",
+   "input": "185 up down\n239 left down\n257 left up\n",
+   "ticks": 503,
+   "hash": "473afe32"
+  }
+ ],
+ "end": {
+  "ms": 9999.999999999995,
+  "tick": 503,
+  "hash": "473afe32",
+  "texts": [
+   "Lap 1/3",
+   "5.4 s",
+   "2nd",
+   "6 km/h"
+  ]
+ }
+}

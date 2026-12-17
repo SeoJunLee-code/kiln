@@ -1,0 +1,33 @@
+entity panel
+  pin center 0 -3
+  box 12 9
+  sprite color=#202030
+
+entity head
+  pin center 0 -3.5
+  label Finished gold
+
+entity place
+  pin center 0 -2
+  label Place:_{race.race.place:th}
+
+entity total
+  pin center 0 -0.8
+  label Total:_{race.race.total:1}_s
+
+entity laps
+  pin center 0 0.4
+  label Laps:_{race.race.times}
+
+entity back
+  pin center 0 3
+  box 8 1.2
+  sprite color=teal
+  label Enter_for_title
+  button back load:title2.kiln key=enter
+
+entity race
+  race laps=3 gates=none count=0 end=none over=1
+  keep race
+
+expect event back by 120

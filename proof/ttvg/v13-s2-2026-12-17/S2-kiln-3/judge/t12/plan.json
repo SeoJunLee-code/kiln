@@ -1,0 +1,1 @@
+{"end":11000,"shots":[7200,8200,9200,10200],"events":[{"t":1000,"down":"Enter"},{"t":1100,"up":"Enter"},{"t":6300,"down":"ArrowUp"},{"t":6600,"down":"ArrowRight"},{"t":6750,"up":"ArrowRight"}]}

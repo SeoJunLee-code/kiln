@@ -724,7 +724,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       }
       for (const d of warnings) out.push(fmtWarn(d));
       // The edition is worked out from what the scene uses. Over the ceiling, each use is an error.
-      const need = needs(s), above = a.edition ? over(need, a.edition as Edition, file) : [];
+      // A box turned in 3D is Standard only where something meets it turned; the scripts are read for that as build reads them.
+      const scripts: [string, string][] = a.scene === undefined ? s.uses.map((u) => [u, readFileSync(join(dirname(file), u), 'utf8')]) : [];
+      const need = needs(s, text, scripts), above = a.edition ? over(need, a.edition as Edition, file) : [];
       if (above.length) return out.push(...above.map(fmtDiag), `fail errors=${above.length}`), done(2);
       // Scripts are read before they run: what the second below does not reach is found too.
       if (s.uses.length && a.scene === undefined) {
