@@ -61,6 +61,11 @@ test('player start: a failure says which stage took the time, in at most about 4
   assert.match(text, /server not ended: \/engine\/web\/inspect\.ts @150/);
   assert.match(text, /previous browser close: kill 3001ms \(Browser\.close answered at 1ms\)/);
   assert.match(text, /chrome stderr: x+ \| \[ERROR:gpu\] lost/);
+  // On the server every openPlayer shares (mount): the connections it accepted during this start, and no port to be reused.
+  const shared = startReport({ ...failed(), shared: true, portReused: undefined });
+  assert.match(shared, /sockets: 2 new; :6001 @3/);
+  assert.match(shared, /port: 5000 shared$/m);
+  assert.equal(JSON.parse(startLine({ ...failed(), shared: true })).shared, true);
 });
 
 test('player start: the times line is one JSON object with the stages and the page probe', () => {

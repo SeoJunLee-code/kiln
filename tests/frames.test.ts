@@ -245,7 +245,7 @@ window.T = {
   views: {},
   async view(key) {
     if (this.views[key]) return this.views[key];
-    const m = await import('/engine/web/view3.ts');
+    const m = await import('./engine/web/view3.ts');
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px';
     document.body.append(canvas);
@@ -273,8 +273,8 @@ window.T = {
   // The picture of the tick as it is, by a view that never draws anything else.
   async exact(w) { return this.pic(await this.view('exact'), w); },
   diff(a, b) { if (a.length !== b.length) return -1; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; },
-  async world(text) { return (await import('/engine/src/scene.ts')).parseScene(text, 'test.kiln').world; },
-  async run(w, t) { const { step } = await import('/engine/src/sim.ts'); while (w.tick < t) step(w, new Map()); },
+  async world(text) { return (await import('./engine/src/scene.ts')).parseScene(text, 'test.kiln').world; },
+  async run(w, t) { const { step } = await import('./engine/src/sim.ts'); while (w.tick < t) step(w, new Map()); },
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),
 };`;
 
