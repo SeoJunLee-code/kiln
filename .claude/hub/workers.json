@@ -218,7 +218,7 @@
     {
       "title": "Lane 6-6: Standard proof (merge #210 #213, one recorded input across scenes)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSHYPZAKMQaWhCqVyZ"
     },
     {
@@ -236,11 +236,17 @@
     {
       "title": "Lane 2-3: dodge solve under 5 s in full, 15,000 states under 3 s (same answer, measured)",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnTwjpm6APn7M3MMNWY"
     },
     {
       "title": "Lane 2-4: physics and simulation throughput benchmark beside Box2D v3 and Rapier (report)",
       "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln hub 7 (Fable)",
+      "kind": "hub",
       "state": "queued"
     }
   ]
