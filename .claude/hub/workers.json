@@ -144,7 +144,7 @@
     {
       "title": "Lane 6-4: Standard proof (merge #200 #203 #202, judge proof run, 3D editor, 60fps demo)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRoSwGDoWU8YvxKxxF"
     },
     {
@@ -158,6 +158,12 @@
       "kind": "feature",
       "state": "active",
       "id": "session_013tULnQERZFPdSEXCrmmCdR"
+    },
+    {
+      "title": "Lane 6-5: Standard proof (third-person 60fps in CI, proof spec item 3 and judge tests)",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnSfBPPdNmApHc1N5w5"
     }
   ]
 }
