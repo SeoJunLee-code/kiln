@@ -205,7 +205,8 @@
     {
       "title": "Kiln website with sponsor list, sponsor notice and list in README (bank transfer, no GitHub Sponsors)",
       "kind": "research",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQT3pnr8rxRU7o9f6b"
     },
     {
       "title": "3D rotation as an optional part inside the 3D Lite budget (or report bytes)",
@@ -244,7 +245,7 @@
     {
       "title": "Lane 2-4: physics and simulation throughput benchmark beside Box2D v3 and Rapier (report)",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnU3f1uUA3zgDaYAgZ2"
     },
     {
