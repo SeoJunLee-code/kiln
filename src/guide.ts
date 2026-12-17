@@ -171,8 +171,8 @@ solve only presses for player 1.`,
 only with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
 parent tank 0 -1 0 (no pos needed): a turret on tank, whose own rot turns it after
-tank's turn. Chains work. Gone when tank goes. Placed, not moved: no vel or body (K344).
-2D shows rot about z only; a 3D view, its models and lights: guide 3d. Check the picture with look.
+tank's turn. Chains work. Gone with tank. Placed, not moved: no vel or body (K344).
+2D shows rot about z only; 3D: guide 3d. Check the picture with look.
 Animation (2D): frames side by side in one image, looking right: sprite image=walk.png + anim 4.
 anim 4 idle=1: frame 0 standing, 1..3 moving; from tick*fps/hz and the state; face mirrors it.
 Clips: anim 32 cols=8 clips=idle:0-3,run:8-15@12,jump:16,hit:24;25>emit:bang!anim:,die:28*3!despawn-self
@@ -283,7 +283,10 @@ In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn ov
 unpinned labels and buttons are not drawn there.
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
 moves); w.on('mouse') while its button is down: hover, drag, the cell under it. Input file:
-30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up`,
+30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up
+2D sprite alpha=N: opacity in percent, which a tween eases: a black box pinned over
+the view with tween sprite.alpha 100 0.3 on=EVENT is a fade to black. sprite
+parallax=N: drawn moved by N% of the camera's motion (a far layer; 0 stays put).`,
   },
   menus: {
     about: 'layout, focus',
