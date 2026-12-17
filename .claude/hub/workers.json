@@ -230,7 +230,7 @@
     {
       "title": "Kiln hub 6 (Fable)",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQyTuqUz3HwNN2dhVE"
     },
     {
@@ -247,6 +247,17 @@
     {
       "title": "Kiln hub 7 (Fable)",
       "kind": "hub",
+      "state": "queued",
+      "id": "session_013tULnS7wvU36jzkXbmozPR"
+    },
+    {
+      "title": "CI flake: Windows 'the player did not start' (look.ts openPlayer) and ciframes Chrome 30 s timeout, measure the cause",
+      "kind": "core",
+      "state": "queued"
+    },
+    {
+      "title": "Lane 4-5: Lite gate rows left (UI rest, all row, Godot 2D demo)",
+      "kind": "feature",
       "state": "queued"
     }
   ]
