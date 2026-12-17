@@ -324,7 +324,7 @@ export function makePost(device: any, desc: any, code: string, format: string, f
   };
   const stand = new Map([['u1', pixel(0)], ['o2', pixel(255)], ['share', pixel(0)]]);
   // The main pipeline, with or without the ambient share (k & 1) and the motion (k & 2) as more targets, made when first drawn with.
-  // With the motion it reads a third vertex buffer: each instance's matrix of the frame before.
+  // With the motion it reads one more vertex buffer: each instance's matrix of the frame before.
   // Another part may change the renderer's main pipeline after this one is made (clustered lighting,
   // web/cluster.ts, puts its shader in `desc.code`): then the pipelines are made again, from that.
   let mains: any[] = [], from = desc.vertex.module;
@@ -425,7 +425,7 @@ export function makePost(device: any, desc: any, code: string, format: string, f
     /** Some box moved at the last build of the instances (or they were never built for this): build them again. */
     get stirred(): boolean { return !!taa && stirred; },
     /** Into the main pass: the priors. */
-    bind(pass: any): void { if (taa) pass.setVertexBuffer(2, priorBuffer); },
+    bind(pass: any): void { if (taa) pass.setVertexBuffer(desc.vertex.buffers.length, priorBuffer); },
     /** The picture still settles: fewer frames than a round of sample places since the camera and the boxes stopped. */
     more: (): boolean => !!taa && calm < PHASES,
     get main(): any { return main(+ao + 2 * +!!taa); },

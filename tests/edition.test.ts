@@ -243,7 +243,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // and what is marked `pad` in world.ts, sim.ts and the player, 4,492 bytes, only with a `pad`; every build 118 bytes fewer
 // (one place drops what lies ahead after a rewind). 2D 90,615 (gzip 34,217), 2D with particles and sound 94,150 (gzip 36,099),
 // with `pad` too 98,642, 3D 136,247 (gzip 52,231). The budgets stay.
-const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_650_000 };
+// 2026-12-17 (glTF vertex colours, points and lines): both are parts, `tint` and `lines`, brought only by a model that
+// has them (src/build.ts `modelParts`): Standard 4,649,472 → 4,649,448, a game with a model (rig3d) 157,738 → 157,689.
+// Standard's budget 4,650,000 → 4,660,000 by the user's decision of 2026-12-16 (room for the rest of ⑤a); 2D and 3D stay.
+const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_660_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
@@ -437,6 +440,23 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(quiet.engineBytes <= BUDGET.lite2d && quiet.engineGzip <= GZIP.lite2d + 1_300, `2D Lite with stay is ${quiet.engineBytes} bytes (gzip ${quiet.engineGzip})`);
   assert.ok(kept.engineBytes - built(game(['level1.kiln', 'level2.kiln']), 'level1.kiln').engineBytes < 3_400, 'the part stay');
 
+  // Capsules (`round` on a box that is not square) and polygons by their corners that a `rot` turns are the part `capsule`
+  // (2026-12-16): what in src/round.ts and the player (marked) cuts an outline into circles, boxes and convex pieces. A game
+  // with circles, boxes, `poly turned` and unturned polygons carries round.js without it. 2026-12-16: the part is 6,394
+  // bytes (gzip 2,201): 126,867 with it against 120,473 for a game with a ball; the 2D build without outlines is 90,719.
+  assert.deepEqual(['box 2 2\n  round', 'box 2 1\n  round', 'box 2 1\n  poly 0,0,2,0,0,1\n  rot 30', 'box 2 1\n  poly turned\n  rot 30', 'box 2 1\n  poly 0,0,2,0,0,1\nentity b\n  rot 30']
+    .map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), [['round'], ['round', 'capsule'], ['round', 'capsule'], ['round'], ['round']]);
+  const ball = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  vel 1 0\nentity b\n  pos 3 0\n  box 1 1\n  round\n' }), 'a.kiln');
+  const pill = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  vel 1 0\nentity b\n  pos 3 0\n  box 2 1\n  round\n' }), 'a.kiln');
+  const js = (b: typeof ball, f: string): string => readFileSync(join(b.out, `engine/${f}`), 'utf8');
+  assert.deepEqual([ball.parts, pill.parts], [['round'], ['capsule', 'round']]);
+  assert.deepEqual([/partStop|roundRect|capsule\*/.test(js(ball, 'src/round.js') + js(ball, 'web/player.js')), /partStop/.test(js(pill, 'src/round.js')), /roundRect/.test(js(pill, 'web/player.js'))], [false, true, true]);
+  assert.ok(!/roundRect/.test(player), 'a game without outlines does not carry it either');
+  for (const b of [ball, pill]) for (const f of ['src/round.js', 'web/player.js']) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: js(b, f), stdio: ['pipe', 'pipe', 'pipe'] });
+  assert.ok(pill.engineBytes - ball.engineBytes < 6_600, `the part capsule is ${pill.engineBytes - ball.engineBytes} bytes`);
+  // Not the part `shapes` (rigid bodies shaped by a model): the two once shared the name, and a capsule carried the OBJ reader.
+  assert.ok(!existsSync(join(pill.out, 'engine/src/shapes.js')), 'a capsule does not bring src/shapes.ts');
+
   // Samples and music are a part too: a scene with `sound` brings it, and its files go along.
   const loud = built(game(['level1.kiln', 'level2.kiln', 'coin.wav', 'door.wav', 'tune.wav']), 'level1.kiln');
   assert.deepEqual([loud.parts, loud.web], [['audio'], ['audio.js', 'player.js']]);
@@ -533,6 +553,9 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([packed.parts.includes('meshopt'), packed.web.includes('meshopt.js'), has(packed, 'gltf.js', "import('./meshopt.js')")], [true, true, true]);
   for (const b of [solid, studio, field, depot]) assert.deepEqual([b.parts.includes('meshopt'), b.web.includes('meshopt.js'), b.web.includes('gltf.js') && has(b, 'gltf.js', 'meshopt')], [false, false, false], 'no model with compressed views');
   for (const f of ['gltf.js', 'meshopt.js']) run(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(packed.out, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
+  // Vertex colours (`tint`) and points and lines (`lines`) are left out of a game whose models have none.
+  assert.deepEqual([packed.parts.includes('tint'), packed.parts.includes('lines'), has(packed, 'gltf.js', 'COLOR_0'), has(packed, 'gltf.js', 'thicken'), has(packed, 'gpu.js', 'tint')], [false, false, false, false, false]);
+  for (const f of ['gltf.js', 'gpu.js']) run(process.execPath, ['--check', '--input-type=module'], { input: readFileSync(join(packed.out, `engine/web/${f}`)), stdio: ['pipe', 'pipe', 'pipe'] });
 
   if (!existsSync(root('backends/rapier/node_modules'))) return; // the optional backend is not installed
   const all = built(root('examples'), 'tumble3d.kiln');

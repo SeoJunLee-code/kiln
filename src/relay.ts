@@ -10,13 +10,23 @@
 // absent player holds nothing, tick by tick, as ordinary input messages, so every peer applies
 // the same inputs. When the grace time passes the player has left and the game is over.
 //
+// Authoritative server: given a scene (`kiln relay --scene FILE`), the relay runs each room's
+// game itself (Authority in net.ts) at the world's rate and is the source of truth: it decides
+// every tick's inputs, a late one counting as nothing held, and peers only predict. A peer that
+// comes back, or whose hash differs, gets the server's state instead of the room's history.
+//
 // WebSocket (RFC 6455) is written out here, as much of it as a browser needs for short
 // text messages, so that the engine has no dependency for it.
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { ACTIONS } from './sim.ts';
+import { Authority } from './net.ts';
+import type { Message } from './net.ts';
+import { loadBackend, physicsOf } from './physics.ts';
+import type { Mods } from './run.ts';
+import { parseScene } from './scene.ts';
+import { ACTIONS, hash } from './sim.ts';
 
 /** The longest message taken from a peer: inputs and hashes are far shorter. */
 const MOST = 4096;
@@ -35,25 +45,64 @@ interface Room {
   inputs: number[][];
   /** For each player, the first tick whose input has not been passed on. */
   next: number[];
+  /** With a scene: the server that runs the game, and what stops its clock. */
+  server?: Authority;
+  stop?: () => void;
 }
 
 export interface RelayOptions {
   /** How long, in milliseconds, a player whose connection dropped may take to come back. */
   grace?: number;
+  /** Run every room's game here, as an authoritative server: the scene and its scripts. */
+  authority?: { scene: string; mods?: Mods };
+  /** Calls `run` once a tick at `hz` until the function it returns is called. Tests bring their own. */
+  clock?: (run: () => void, hz: number) => () => void;
+  /** Counts what goes through, for measuring. */
+  meter?: Meter;
+  /** Told when a room's server starts, for measuring. */
+  started?: (room: string, server: Authority) => void;
 }
 
-/** One room as GET /relay/rooms lists it. */
-export interface RoomInfo { room: string; players: number; joined: number; started: boolean }
+/** WebSocket frames and their bytes (headers included) taken from peers and sent to them. */
+export interface Meter { in: number; inBytes: number; out: number; outBytes: number }
 
-function frame(socket: Duplex, opcode: number, data: Buffer): void {
+/**
+ * Calls `run` `hz` times a second by the wall clock, not by timer counts (a timer of 1000/60 ms
+ * fires 62.5 times a second): a late timer runs the ticks that are due, up to half a second's.
+ */
+export const everyTick = (run: () => void, hz: number): (() => void) => {
+  const start = performance.now();
+  let done = 0;
+  const timer = setInterval(() => {
+    const due = Math.floor(((performance.now() - start) * hz) / 1000);
+    if (due - done > hz / 2) done = due - Math.ceil(hz / 2);
+    while (done < due) { done++; run(); }
+  }, Math.max(1, Math.floor(500 / hz)));
+  return () => clearInterval(timer);
+};
+
+/** One room as GET /relay/rooms lists it; with a server, also its tick and state hash. */
+export interface RoomInfo { room: string; players: number; joined: number; started: boolean; tick?: number; hash?: string }
+
+function frame(socket: Duplex, opcode: number, data: Buffer, meter?: Meter): void {
   if (socket.destroyed) return;
-  const head = data.length < 126 ? Buffer.from([0x80 | opcode, data.length]) : Buffer.from([0x80 | opcode, 126, data.length >> 8, data.length & 255]);
+  let head: Buffer;
+  if (data.length < 126) head = Buffer.from([0x80 | opcode, data.length]);
+  else if (data.length < 65536) head = Buffer.from([0x80 | opcode, 126, data.length >> 8, data.length & 255]);
+  else {
+    // A server's state can be longer.
+    head = Buffer.alloc(10);
+    head[0] = 0x80 | opcode;
+    head[1] = 127;
+    head.writeBigUInt64BE(BigInt(data.length), 2);
+  }
+  if (meter) { meter.out++; meter.outBytes += head.length + data.length; }
   socket.write(Buffer.concat([head, data]));
 }
-const tell = (socket: Duplex, message: object): void => frame(socket, 1, Buffer.from(JSON.stringify(message)));
+const tell = (socket: Duplex, message: object, meter?: Meter): void => frame(socket, 1, Buffer.from(JSON.stringify(message)), meter);
 
 /** Call `text` for each message and `gone` once, when the connection ends or misbehaves. */
-function listen(socket: Duplex, first: Buffer, text: (s: string) => void, gone: () => void): void {
+function listen(socket: Duplex, first: Buffer, text: (s: string) => void, gone: () => void, meter?: Meter): void {
   let buffered = first, over = false;
   const end = (): void => {
     if (over) return;
@@ -76,6 +125,7 @@ function listen(socket: Duplex, first: Buffer, text: (s: string) => void, gone: 
       const mask = buffered.subarray(at, at + 4), data = Buffer.from(buffered.subarray(at + 4, at + 4 + length));
       for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
       buffered = buffered.subarray(at + 4 + length);
+      if (meter) { meter.in++; meter.inBytes += at + 4 + length; }
       if (opcode === 1) text(data.toString('utf8'));
       else if (opcode === 9) frame(socket, 10, data);
       else if (opcode !== 10) return end();
@@ -93,11 +143,14 @@ function listen(socket: Duplex, first: Buffer, text: (s: string) => void, gone: 
  * the list at GET /relay/rooms. Returns a function that drops every peer.
  */
 export function attachRelay(server: Server, options: RelayOptions = {}): () => void {
-  const grace = options.grace ?? 30_000;
+  const { grace = 30_000, authority, clock = everyTick, meter, started } = options;
+  // The scene is read once here, so that a bad one fails at the start.
+  const game = authority && parseScene(authority.scene).world;
+  const say = (socket: Duplex, message: object): void => tell(socket, message, meter);
   const rooms = new Map<string, Room>(), sockets = new Set<Duplex>();
   let made = 0;
   const open = (r: Room): boolean => !r.started && r.seats.length < r.players;
-  const send = (r: Room, message: object, but?: Seat): void => { for (const s of r.seats) if (s !== but && s.socket) tell(s.socket, message); };
+  const send = (r: Room, message: object, but?: Seat): void => { for (const s of r.seats) if (s !== but && s.socket) say(s.socket, message); };
   const pass = (r: Room, p: number, t: number, k: number, from?: Seat): void => {
     r.inputs[p - 1][t] = k;
     r.next[p - 1] = t + 1;
@@ -106,11 +159,13 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
   // A room that nobody is in, and nobody can come back to, is gone.
   const tidy = (r: Room): void => {
     if (r.seats.some((s) => s.socket) || (r.started && !r.over && r.seats.length)) return;
+    r.stop?.();
     for (const s of r.seats) clearTimeout(s.timer);
     if (rooms.get(r.name) === r) rooms.delete(r.name);
   };
   const end = (r: Room, seat: Seat): void => {
     r.over = true;
+    r.stop?.();
     for (const s of r.seats) clearTimeout(s.timer);
     send(r, { left: seat.player });
     tidy(r);
@@ -121,7 +176,9 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
   server.removeAllListeners('request');
   server.on('request', (req, res) => {
     if (req.method === 'GET' && new URL(req.url ?? '/', 'http://x').pathname === '/relay/rooms') {
-      const list: RoomInfo[] = [...rooms.values()].map((r) => ({ room: r.name, players: r.players, joined: r.seats.length, started: r.started }));
+      const list: RoomInfo[] = [...rooms.values()].map((r) => ({
+        room: r.name, players: r.players, joined: r.seats.length, started: r.started, ...(r.server ? { tick: r.server.world.tick, hash: hash(r.server.world) } : {}),
+      }));
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
       return void res.end(JSON.stringify(list));
     }
@@ -130,7 +187,8 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://x'), key = req.headers['sec-websocket-key'];
-    const players = Number(url.searchParams.get('players') ?? 2), asked = url.searchParams.get('room'), token = url.searchParams.get('token');
+    // A server's game says how many play.
+    const players = game ? game.players : Number(url.searchParams.get('players') ?? 2), asked = url.searchParams.get('room'), token = url.searchParams.get('token');
     if (url.pathname !== '/relay' || !key || (token === null && (!Number.isInteger(players) || players < 2 || players > 64))) return void socket.destroy();
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(key + GUID).digest('base64')}\r\n\r\n`);
     sockets.add(socket);
@@ -167,6 +225,10 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
       if (typeof m !== 'object' || m === null) return;
       // The relay says who a message is from, not the sender.
       const { t, k, h } = m as { t?: unknown; k?: unknown; h?: unknown };
+      if (mine.server) {
+        for (const back of mine.server.receive(me.player, m as Message)) say(socket, back);
+        return;
+      }
       if (!Number.isInteger(t) || (t as number) < 0) return;
       const tick = t as number;
       if (typeof h === 'string' && h.length <= 64) return send(mine, { p: me.player, t: tick, h }, me);
@@ -185,38 +247,54 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
         me.timer = setTimeout(() => end(mine, me), grace);
       }
       tidy(mine);
-    });
+    }, meter);
     if (token !== null && (!room || !seat)) {
-      tell(socket, { refused: 'no seat to come back to: wrong token, or the game is over' });
+      say(socket, { refused: 'no seat to come back to: wrong token, or the game is over' });
       return void socket.end();
     }
-    if (!room || !seat) return tell(socket, { full: true });
-    tell(socket, { you: seat.player, room: room.name, token: seat.token });
+    if (!room || !seat) return say(socket, { full: true });
+    say(socket, { you: seat.player, room: room.name, token: seat.token });
     if (token !== null) {
       if (!room.started) return;
-      tell(socket, { start: true });
+      if (room.server) {
+        say(socket, { start: true, server: true });
+        for (const m of room.server.state()) say(socket, m);
+        return send(room, { back: seat.player }, seat);
+      }
+      say(socket, { start: true });
       room.inputs.forEach((list, i) => {
         for (let t = 0; t < list.length;) {
           if (list[t] === undefined) { t++; continue; }
           const from = t, ks: number[] = [];
           while (list[t] !== undefined && ks.length < CHUNK) ks.push(list[t++]);
-          tell(socket, { p: i + 1, t: from, ks });
+          say(socket, { p: i + 1, t: from, ks });
         }
       });
       return send(room, { back: seat.player }, seat);
     }
     if (room.seats.length === room.players) {
       room.started = true;
-      send(room, { start: true });
+      if (!authority) return send(room, { start: true });
+      const world = parseScene(authority.scene).world, r = room;
+      if (authority.mods) { world.pre = authority.mods.pre; world.post = authority.mods.post; }
+      r.server = new Authority(world, { players: r.players });
+      started?.(r.name, r.server);
+      send(r, { start: true, server: true });
+      r.stop = clock(() => send(r, r.server!.step()), world.hz);
     }
   });
   return () => {
-    for (const r of rooms.values()) for (const s of r.seats) clearTimeout(s.timer);
+    for (const r of rooms.values()) {
+      r.stop?.();
+      for (const s of r.seats) clearTimeout(s.timer);
+    }
     for (const s of sockets) s.destroy();
   };
 }
 
-export function relay(port: number, host = '127.0.0.1', options: RelayOptions = {}): Promise<{ port: number; close: () => void }> {
+/** A relay on its own server. With `authority`, the physics backend its scene asks for is loaded first. */
+export async function relay(port: number, host = '127.0.0.1', options: RelayOptions = {}): Promise<{ port: number; close: () => void }> {
+  if (options.authority) await loadBackend(physicsOf(options.authority.scene));
   const server = createServer((_, res) => { res.writeHead(426); res.end('this is a Kiln relay: connect by WebSocket at /relay, list rooms at /relay/rooms'); });
   const drop = attachRelay(server, options);
   return new Promise((ok, fail) => {

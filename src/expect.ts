@@ -99,8 +99,8 @@ export function gap(w: World, a: number, b: number): number | null {
   const ar = pt ? pt.at(a) : -1, br = pt ? pt.at(b) : -1, as = bt ? bt.at(a) : -1, bs = bt ? bt.at(b) : -1;
   if (ar < 0 || br < 0 || as < 0 || bs < 0) return null;
   const P = pt!.cols, B = bt!.cols, polys = w.comps.get('poly');
-  // One that stands turned (poly turned) can reach out of its box as written: ask its outline first.
-  if (polys && polys.size && (polys.get(a)?.pts === 'turned' || polys.get(b)?.pts === 'turned') && meets(w, a, b)) return -1;
+  // One that stands turned (poly turned, or a box a rot or quat turns) can reach out of its box as written: ask its outline first.
+  if (((polys && polys.size && (polys.get(a)?.pts === 'turned' || polys.get(b)?.pts === 'turned')) || w.comps.get('rot')?.size || w.comps.get('quat')?.size) && meets(w, a, b)) return -1;
   const ax = P[0][ar] as number, ay = P[1][ar] as number, az = P[2][ar] as number, bx = P[0][br] as number, by = P[1][br] as number, bz = P[2][br] as number;
   const aw = B[0][as] as number, ah = B[1][as] as number, ad = B[2][as] as number, bw = B[0][bs] as number, bh = B[1][bs] as number, bd = B[2][bs] as number;
   // Boxes that overlap around circles that do not are as near as can be without touching.
