@@ -97,11 +97,11 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
 // which is not a part: a game with a physics backend or that names one of them carries it. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|rules|arm)\*\/([^]*?)\/\*\/\1\*\//g;
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|rules|arm|caret|widgets)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|rules|arm)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|parent|body|car|rules|arm|caret|widgets)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -127,6 +127,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         `global`, `save` or `stay`
  *   ui    grids, wrapped text, focus, sliders, fields, themes (src/ui.ts, and its hooks in the step and the player,
  *         marked): some scene or script has `grid`, `in`, `wrap`, `focus`, `slider`, `field`, `theme`, `font` or `meter`
+ *   widgets  tabs and their pages, lists (pop-ups and trees too), tweens, nine-slice images and rich text
+ *         (src/widgets.ts, and its hooks in src/ui.ts, the step and the player, marked): some scene or script has `tabs`,
+ *         `page`, `list`, `tween`, `slice` or `rich`. It brings the part `ui`.
+ *   caret not a module: a field's caret and selection (src/ui.ts, marked): some scene or script has `field`
  *   hover not a module: a control's light edge under the pointer and dark one held down (web/player.ts, marked): some
  *         scene or script has `button`, or the part `ui`
  *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
@@ -168,10 +172,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
-const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['pad', 'pad']];
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['pad', 'pad']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
 
@@ -236,6 +240,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]cull['"`]/.test(code) : /^\s+sky\b.*\scull=0*[1-9]/m.test(code)) found.push('cull');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
+  if (found.includes('widgets') && !found.includes('ui')) found.push('ui');
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('capsule');

@@ -641,6 +641,116 @@ entity life
   }
 });
 
+test('browser: tabs, a list, a tree, a pop-up, a caret, a link, a nine-slice panel and a tween are drawn, and clicks and keys replay', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-widgets-'));
+  // A 30 pixel image: red corners 10 pixels, blue edges, a green middle.
+  writeFileSync(join(dir, 'panel.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><rect width="30" height="30" fill="#0000ff"/><rect x="10" y="10" width="10" height="10" fill="#00ff00"/>'
+    + [[0, 0], [20, 0], [0, 20], [20, 20]].map(([x, y]) => `<rect x="${x}" y="${y}" width="10" height="10" fill="#ff0000"/>`).join('') + '</svg>');
+  const scene = `entity tabs
+  pin top
+  box 8 1
+  tabs event=tab
+entity a
+  pin center
+  box 3 1
+  sprite color=#800000
+  page tabs Red
+entity b
+  pin center
+  box 3 1
+  sprite color=#008000
+  page tabs Green
+entity lst
+  pin left 0.5 0
+  box 4 3
+  list items=Fruit|-Apple|-Pear|Veg event=pick
+entity pop
+  pin top-right -0.5 1.5
+  box 4 1
+  list items=Easy|Hard|Mad pop=1 event=level
+entity f
+  pin bottom-left 0.5 -0.5
+  box 4 1
+  field max=8
+entity link
+  pin top-left 0.5 1.5
+  box 3 1
+  label [url=more]more[/url]
+  rich event=link
+entity panel
+  pin bottom
+  box 6 3
+  sprite image=panel.svg
+  slice 10
+entity slide
+  pin bottom-right -0.5 -0.5
+  box 1 1
+  sprite color=#0000ff
+  tween pin.dx -3 1 linear on=tab
+`;
+  writeFileSync(join(dir, 'w.kiln'), scene);
+  const player = await openPlayer(join(dir, 'w.kiln'), { browser, width: 960, height: 600 });
+  try {
+    const r = await player.page.eval<Record<string, any>>(`(async () => {
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, u = Math.min(cw, ch) / 12;
+      const dpr = devicePixelRatio || 1, g = view.getContext('2d'), box = view.getBoundingClientRect();
+      const color = (x, y) => [...g.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].slice(0, 3).join();
+      const click = (x, y) => { view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: box.left + x, clientY: box.top + y })); dispatchEvent(new PointerEvent('pointerup')); };
+      const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+      const out = {};
+      for (let i = 0; i < 50 && !document.querySelector('img') && !(kiln.world && 1); i++) await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 300));
+      kiln.runTo(0);
+      // The panel (6 x 3 units at the bottom): its corner as the image's, 20 pixels in its middle, not a stretched corner.
+      const px = (cw - 6 * u) / 2, py = ch - 3 * u;
+      out.panel = [color(px + 3, py + 3), color(px + 20, py + 20), color(px + 3, py + 1.5 * u)];
+      out.page0 = color(cw / 2, ch / 2);
+      // The second tab shows the green page and starts the tween.
+      click(cw / 2 + 2 * u, u / 2); kiln.runTo(2);
+      out.page1 = color(cw / 2, ch / 2);
+      // The tree: a click on Veg (the fourth row of four in 3 units) picks it; on Fruit's arrow shuts it.
+      const ly = (ch - 3 * u) / 2, row = 0.75 * u;
+      click(0.5 * u + 2 * u, ly + 3.5 * row); kiln.runTo(4);
+      click(0.5 * u + 0.2 * u, ly + 0.5 * row); kiln.runTo(6);
+      out.tree = color(0.5 * u + 2 * u, ly + 1.5 * row);
+      // The pop-up: a click opens it under its box, a click on Mad picks it and shuts it.
+      const ox = cw - 4.5 * u, oy = 1.5 * u;
+      click(ox + 2 * u, oy + u / 2); kiln.runTo(8);
+      out.open = kiln.world.get(kiln.world.ids.get('pop'), 'list').open;
+      click(ox + 2 * u, oy + 3.5 * u); kiln.runTo(10);
+      // The field: clicked, a c typed, left, b typed: abc.
+      click(2.5 * u, ch - 1 * u); kiln.runTo(12);
+      key('a'); key('c'); kiln.runTo(14);
+      key('ArrowLeft'); kiln.runTo(16);
+      key('b'); kiln.runTo(18);
+      // The link in the middle of its box.
+      click(2 * u, 2 * u); kiln.runTo(20);
+      // The tween: the square has gone 3 units left a second after the tab.
+      kiln.runTo(70);
+      out.slid = [color(cw - u, ch - u), color(cw - 4 * u, ch - u)];
+      const w = kiln.world, id = (n) => w.ids.get(n);
+      out.state = [w.get(id('tabs'), 'tabs').n, w.get(id('lst'), 'list').n, w.get(id('lst'), 'list').shut, w.get(id('pop'), 'list').n, w.get(id('pop'), 'list').open, w.get(id('f'), 'field').text, w.get(id('f'), 'field').at];
+      out.events = w.events.map((e) => e.name + ' ' + e.b);
+      out.log = kiln.inputLog();
+      out.hash = kiln.hash();
+      return out;
+    })()`);
+    assert.deepEqual(r.panel, ['255,0,0', '0,255,0', '0,0,255'], 'nine-slice: a corner, the middle, an edge');
+    assert.deepEqual([r.page0, r.page1], ['128,0,0', '0,128,0'], 'the tab shows its page alone');
+    assert.deepEqual(r.state, [1, 3, '0', 2, 0, 'abc', 2]);
+    assert.deepEqual(r.events, ['tab Green', 'pick Veg', 'level Mad', 'link more']);
+    assert.notEqual(r.tree, '61,111,176', 'Veg moved up a row when Fruit shut');
+    assert.deepEqual(r.slid, ['20,22,26', '0,0,255'], 'the tween moved the square');
+    assert.equal(r.open, 1);
+    const replay = run(scene, { input: `${r.log}\n`, ticks: 70 });
+    assert.equal(r.hash, replay.hash, r.log);
+  } finally { await player.close(); }
+});
+
 test('mcp: look answers with a line of text and the picture itself', { skip }, async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
   try {

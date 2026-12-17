@@ -454,7 +454,8 @@ test('edition: a built game carries only the parts it uses, within the byte budg
 
   // Menus (src/ui.ts: grids, wrapped text, focus, sliders, fields, themes) are the part `ui`, and the light and dark edge of a
   // control under the pointer or held down is the part `hover` (marked in the player), which a button brings alone.
-  assert.deepEqual(['grid', 'in menu', 'wrap 3', 'focus', 'slider', 'field', 'theme hover=red'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), Array(7).fill(['ui', 'hover']));
+  // A field brings its caret too (`caret`, marked in src/ui.ts, 2026-12-17).
+  assert.deepEqual(['grid', 'in menu', 'wrap 3', 'focus', 'slider', 'field', 'theme hover=red'].map((c) => usedParts('a.kiln', `entity a\n  ${c}\n`)), [...Array(5).fill(['ui', 'hover']), ['ui', 'caret', 'hover'], ['ui', 'hover']]);
   assert.deepEqual([usedParts('a.kiln', 'entity a\n  button go\n'), usedParts('a.ts', "w.add(id, 'focus', {})"), usedParts('a.kiln', 'entity a\n  label in_the_grid\n')], [['hover'], ['ui', 'hover'], []]);
   assert.ok(!flat.parts.includes('ui') && !flat.written.includes('engine/src/ui.js') && !/ui\.js|\bhx\b|strokeRect/.test(player), 'a game without them carries none of it');
   const tapped = built(game(['title.kiln']), 'title.kiln'), tappedPlayer = readFileSync(join(tapped.out, 'engine/web/player.js'), 'utf8');
