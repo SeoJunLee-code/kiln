@@ -67,10 +67,15 @@ function spins(w: World, id: number): boolean {
 }
 
 /**
- * The shape of a body from its model (`rigid hull`, `rigid mesh`): set by src/shapes.ts, the part a build ships
- * only with a scene that has such a body (`models` loads it).
+ * Hooks for parts. `of`: the shape of a body from its model (`rigid hull`, `rigid mesh`), set by src/shapes.ts,
+ * the part a build ships only with a scene that has such a body (`models` loads it). `at`: called with the world
+ * and its link before each tick's bodies are brought in line, set by src/flat.ts, the part that keeps the bodies of
+ * a 2D scene on the x/y plane (a build ships it only with a 2D scene that has physics).
  */
-export const shaped: { of?: (w: World, id: number, half: number[]) => { pts: number[]; tris: Uint32Array } | undefined } = {};
+export const shaped: {
+  of?: (w: World, id: number, half: number[]) => { pts: number[]; tris: Uint32Array } | undefined;
+  at?: (w: World, link: Link) => void;
+} = {};
 
 /**
  * Read the models a scene's rigid bodies take their shape from (for loadBackend), beside the scene
@@ -90,6 +95,9 @@ export async function models(file: string, text?: string, read?: (path: string) 
   }
   // The part that reads them only for a scene that has such a body: a build ships it only then.
   if (text && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) await (await import('./shapes.ts')).loadShapes(text, file, read);
+  // The part for 2D for a scene with nothing that has `eye`; in node always, so that every way of running a scene runs it alike.
+  /*play*/await import('./flat.ts');/*/play*/
+  if (text && !/^\s+eye\b/m.test(text)) await import('./flat.ts');
 }
 
 function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
@@ -234,6 +242,7 @@ export function sync(w: World, backend: Backend | null): void {
   if (!link) {
     w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
   }
+  shaped.at?.(w, link);
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order.

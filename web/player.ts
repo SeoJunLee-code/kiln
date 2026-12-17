@@ -147,6 +147,9 @@ try {
   // Nor does one without `car` or `race` carry driving.
   if (cfg.car !== false) await import('../src/car.ts');
   if (cfg.round !== false) await import('../src/round.ts');
+  // Grids, wrapped text, focus, sliders, fields and the looks of controls (src/ui.ts): only a build with the part `ui` keeps these lines.
+  /*ui*/const ui = await import('../src/ui.ts');
+  let L = new Map<number, number[]>();/*/ui*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
@@ -293,8 +296,9 @@ try {
   const exact = [0, 0, 0];
   const place = (id: number): number[] => {
     const v = (c: string, f: string): number => ((world.get(id, c)?.[f] as number) ?? 0) / ONE;
-    const r = world.get(id, 'rot');
-    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
+    const r = world.get(id, 'rot'), q = world.get(id, 'quat');
+    // A rigid body of a 2D scene turns about z only: its quaternion is that angle.
+    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = q ? Math.atan2(v('quat', 'z'), v('quat', 'w')) * 114.59 : r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
     // What is pinned to the screen is where its pin says.
     if (world !== seenWorld || world.has(id, 'pin')) return exact;
     let e = past.get(id);
@@ -312,7 +316,10 @@ try {
   };
   /** Where an entity is on the screen as drawn: left, top, width, height, the pixels of one of its units, its turn in degrees. */
   const rect = (id: number): number[] => {
-    const n = (c: string, f: string): number => ((world.get(id, c)?.[f] as number) ?? 0) / ONE;
+    // A cell is where its grid puts it, from where the outer grid is drawn, which is as big as its cells (src/ui.ts).
+    /*ui*/const c = L.get(id);
+    if (c && c[5] !== id) { const r = rect(c[5]); return c.length ? [r[0] + c[0] * r[4], r[1] + c[1] * r[4], c[2] * r[4], c[3] * r[4], r[4], 0] : [0, 0, 0, 0, 1, 0]; }/*/ui*/
+    const n = (c: string, f: string): number => /*ui*/c === 'box' && L.has(id) ? L.get(id)![f === 'w' ? 2 : 3] : /*/ui*/((world.get(id, c)?.[f] as number) ?? 0) / ONE;
     const where = world.get(id, 'pin')?.where as string | undefined, [x, y, t] = place(id);
     if (where === undefined) return [x * scale + ox, y * scale + oy, n('box', 'w') * scale, n('box', 'h') * scale, scale, t];
     // A pinned entity is placed against the edges of the view, in units the camera does not change.
@@ -320,6 +327,14 @@ try {
     const side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
     return [(cw - w) * side('left', 'right') + n('pin', 'dx') * u, (ch - h) * side('top', 'bottom') + n('pin', 'dy') * u, w, h, u, t];
   };
+
+  // Where the pointer is over the canvas and whether it is down: a control's look (part `hover`). 0, 1 over it, 2 held
+  // down: by the pointer, by its key, or by enter with the focus.
+  /*hover*/let hx = -1, hy = -1, hd = 0;
+  const stateOf = (id: number, [x, y, w, h]: number[]): number => {
+    const on = w > 0 && hx >= x && hx < x + w && hy >= y && hy < y + h, k = world.get(id, 'button')?.key as string;
+    return (on && hd) || (k && world.pressed.has(k)) || (world.has(id, 'focus') && world.pressed.has('enter')) ? 2 : +on;
+  };/*/hover*/
 
   // Gamepads in the standard layout: the d-pad or the left stick past half way, button 0 is a
   // and button 1 is b. Asked once a frame; only a change is passed on, as a key would be.
@@ -372,6 +387,7 @@ try {
     canvas.style.zIndex = hud ? '1' : '';
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
+    /*ui*/L = ui.layout(world);/*/ui*/
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. After several ticks in one frame the way is taken in even steps.
     const gone = world === seenWorld ? world.tick - seenTick : -1;
@@ -427,12 +443,13 @@ try {
     }
     }
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
-    const placed = (id: number): boolean => world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
-    const layer = (id: number): number => (world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
+    const placed = (id: number): boolean => /*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
+    const layer = (id: number): number => /*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       g.fillStyle = (world.has(id, 'solid') || world.has(id, 'button')) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color;
+      /*ui*/ui.tint(g, world, id, stateOf(id, [x, y, w, h]));/*/ui*/
       const im = sp?.image ? image(sp.image as string) : null;
       // In 2D only a turn about z shows; it goes around the box's centre.
       const turn = deg * (Math.PI / 180);
@@ -484,6 +501,7 @@ try {
     dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
+      /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/
       // Above the box; inside it on a button; and a pinned label with no box sits at its place on the screen.
       const where = world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '', mid = where || world.has(id, 'button');
       g.fillStyle = l.color === 'white' ? '#d7dbe2' : (l.color as string);
@@ -492,6 +510,16 @@ try {
       g.textBaseline = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
       g.fillText(labelText(world, id), x + w / 2, mid ? y + h / 2 : y - 3);
     }
+    // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
+    /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c))) {
+      const r = rect(id), s = stateOf(id, r);
+      if (!s || world.get(id, 'theme')?.[s > 1 ? 'press' : 'hover']) continue;
+      g.lineWidth = s + 1;
+      g.strokeStyle = s > 1 ? '#0008' : '#fff9';
+      const d = s / 2 + 0.5;
+      g.strokeRect(r[0] + d, r[1] + d, r[2] - 2 * d, r[3] - 2 * d);
+    }/*/hover*/
+    /*ui*/ui.over(g, world, rect);/*/ui*/
   };
 
   // To any tick, silently. Going back runs again from the start with the same input, which
@@ -629,6 +657,7 @@ try {
   // With Shift a letter comes as a capital: the same key.
   const keyOf = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
   addEventListener('keydown', (e) => {
+    /*ui*/if (ui.type(world, e, press)) return wake();/*/ui*/
     if (e.repeat) return;
     wake();
     const a = KEYS[keyOf(e)], n = named(e.key);
@@ -662,6 +691,12 @@ try {
       if (e.offsetX >= x && e.offsetX < x + w && e.offsetY >= y && e.offsetY < y + h) { wake(); press(`tap:${world.names[id]}`, true); }
     }
   });
+  /*hover*/const at = (e: PointerEvent, d = hd) => { hx = e.offsetX; hy = e.offsetY; hd = d; };
+  canvas.addEventListener('pointermove', (e) => at(e));
+  canvas.addEventListener('pointerdown', (e) => at(e, 1));
+  canvas.addEventListener('pointerleave', () => { hx = -1; });
+  addEventListener('pointerup', () => { hd = 0; });/*/hover*/
+  /*ui*/ui.hook(canvas, () => world, rect, press, wake);/*/ui*/
   // Touch controls: shown where the main pointer is a finger (or with ?pad=1 to try them).
   const pad = $('pad');
   pad.hidden = !(matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('pad'));

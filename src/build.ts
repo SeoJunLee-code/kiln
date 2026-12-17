@@ -13,7 +13,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** The files made from a model file (`sky lod`, `sky vram`), by their extension after the model's name: `play` serves them, `build` writes them. */
 export const SIDE: Record<string, (file: string) => Uint8Array> = { lod: lodOf, bc: (f) => vramOf(f, 'bc'), etc2: (f) => vramOf(f, 'etc2') };
 /** What a game folder may contribute to a build. Anything else (dotfiles, notes, keys) stays out of the published folder. */
-export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|txt)$/i;
+export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|txt|ttf|otf|woff2?)$/i;
 
 // What a backend's adapter loads at run time, relative to backends/NAME: the engine itself and its license.
 const BACKEND_FILES: Record<string, string[]> = {
@@ -94,12 +94,12 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // What only a game with a part runs, marked by /*NAME*/ ... /*/NAME*/ with the part's name, where the code sits in a
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
-// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`shapes`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|arm)\*\/([^]*?)\/\*\/\1\*\//g;
+// the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. A game without the part does not carry it.
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|arm)\*\/([^]*?)\/\*\/\1\*\//g;
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = js.replace(PLAY, '').replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? body : ''));
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|pad|capsule|tint|lines|arm)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|turned|arm)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -116,12 +116,17 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         primitive of mode 0 to 3
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
+ *   flat  rigid bodies kept on the x/y plane (src/flat.ts): some scene has a physics backend and nothing with `eye`
  *   shapes  rigid bodies shaped by a model (src/shapes.ts, with the OBJ reader): some scene has `rigid hull` or `rigid mesh`
  *   nav   path finding: some scene or script has `nav`, `navcost` or `navlink` (src/nav.ts, and their
  *         components in world.ts, marked)
  *   parent  what one entity carries (src/kin.ts): some scene or script has `parent`
  *   stay  what outlives a scene beyond `keep` (src/stay.ts, and its hooks in the player, marked): some scene or script has
  *         `global`, `save` or `stay`
+ *   ui    grids, wrapped text, focus, sliders, fields, themes (src/ui.ts, and its hooks in the step and the player,
+ *         marked): some scene or script has `grid`, `in`, `wrap`, `focus`, `slider`, `field`, `theme`, `font` or `meter`
+ *   hover not a module: a control's light edge under the pointer and dark one held down (web/player.ts, marked): some
+ *         scene or script has `button`, or the part `ui`
  *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
  *         has `ik`, or a script names `fade`, `mix` or `ik`
  *   net   network play: some scene's world has players=2 or more
@@ -135,7 +140,11 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   sparks  not a module: what in web/particles.ts (marked) changes a dot over its life, draws it as an image or as light,
  *         bounces it off solids, and draws the dots in a 3D view: some scene's particles have to=, grow=, image=, add=
  *         or hit=, or a script names 'particles' (it may set them), or a game with particles has the part 3d
- *   round  outlines that are not boxes: some scene or script has `round`, `poly`, `rot` or `quat`
+ *   round  outlines that are not boxes: some scene or script has `round` or `poly`, or a box a `rot` or `quat` turns is
+ *         met as turned (`turnedMet`: something solid, a trigger or what one looks for, that does not move by itself)
+ *   turned not a module: what in src/sim.ts (marked) asks whether something meets a box a `rot` or `quat` turns as turned
+ *         (without it the step meets every such box as its box, as it does where nothing meets one): some scene or
+ *         script has `rot` or `quat`
  *   capsule not a module: what in src/round.ts and the player (marked) meets a capsule and a polygon its `rot`
  *         turns, by parts: some scene has `round` on a box that is not square or `poly` with corners and `rot`,
  *         or a script names 'round' or 'poly'
@@ -155,10 +164,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/audio.ts': 'audio', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
-const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly|rot|quat'], ['stay', 'global|save|stay'], ['pad', 'pad']];
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['pad', 'pad']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
 
@@ -169,6 +178,39 @@ function crowded(scene: string): boolean {
   return moving > 64 || solid > 16 || (scene.match(/^\s+(timer|when|tally)(\s|$)/gm)?.length ?? 0) > 16;
 }
 
+/** A script without its comments (a name in a comment brought a whole renderer before), strings kept; as written if it will not parse. */
+function codeOf(file: string, text: string): string {
+  if (!file.endsWith('.ts')) return text;
+  try { return squeeze(stripTypeScriptTypes(text)); } catch { return text; /* `check` says what is wrong */ }
+}
+
+/**
+ * Whether a game's folder (its scenes and scripts, by name and text) has a box that a `rot` or `quat` turns and that
+ * something meets as turned, so that it needs src/round.ts (2026-12-17). The step reads the same at every tick (sim.ts
+ * `outlined`): one that stands still or is carried (no `vel`, not `rigid`) and is solid, a trigger, or what some trigger
+ * looks for by name or #tag. Read on the safe side: a script that names 'vel' or 'rigid' may take them away, one that
+ * names 'solid', 'trigger' or 'tag' may make anything met, one that names 'rot' or 'quat' may turn anything, and an
+ * entity a prefab makes is met by any trigger. A box turned only for show (orrery3d's planets) does not bring the part.
+ */
+export function turnedMet(files: [file: string, text: string][]): boolean {
+  const scripts = files.filter(([f]) => f.endsWith('.ts')).map(([f, t]) => codeOf(f, t)).join('\n');
+  const named = (n: string): boolean => new RegExp(`['"\`](${n})['"\`]`).test(scripts);
+  const blocks = files.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => t.split(/^(?=\S)/m));
+  const has = (b: string, c: string): boolean => new RegExp(`^\\s+(${c})(\\s|$)`, 'm').test(b);
+  const anyMet = named('solid|trigger|tag');
+  if (named('rot|quat') && (anyMet || blocks.some((b) => has(b, 'solid|trigger')))) return true;
+  const targets = new Set(blocks.flatMap((b) => [...b.matchAll(/^\s+trigger\s+(.*)$/gm)].map((m) => {
+    const t = m[1].trim().split(/\s+/);
+    return (t.find((x) => x.startsWith('target=')) ?? t.find((x) => !x.includes('=')) ?? '').replace(/^target=/, '');
+  })));
+  return blocks.some((b) => {
+    if (!has(b, 'rot|quat') || (has(b, 'vel') && !named('vel')) || (has(b, 'rigid') && !named('rigid'))) return false;
+    if (anyMet || has(b, 'solid|trigger')) return true;
+    const head = /^(entity|prefab)\s+(\S+)/.exec(b), tag = /^\s+tag\s+(?:name=)?(\S+)/m.exec(b)?.[1];
+    return (head?.[1] === 'prefab' ? targets.size > 0 : targets.has(head?.[2] ?? '')) || (tag !== undefined && targets.has(`#${tag}`));
+  });
+}
+
 /**
  * The parts a scene or script names. A script is read without its comments (a name in a
  * comment brought a whole renderer before), strings kept; a script that will not parse is
@@ -176,11 +218,11 @@ function crowded(scene: string): boolean {
  */
 export function usedParts(file: string, text: string): string[] {
   const script = file.endsWith('.ts');
-  let code = text;
-  if (script) try { code = squeeze(stripTypeScriptTypes(text)); } catch { /* `check` says what is wrong */ }
+  const code = codeOf(file, text);
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
   if (!script && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(code)) found.push('shapes');
+  if (!script && physicsOf(code) && !/^\s+eye(\s|$)/m.test(code)) found.push('flat');
   if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
@@ -190,6 +232,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]cull['"`]/.test(code) : /^\s+sky\b.*\scull=0*[1-9]/m.test(code)) found.push('cull');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
+  if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('capsule');
   // The camera's arm: an eye that keeps clear of walls, eases, is dragged, or stands turned off a quarter (the keys walk by it).
@@ -223,6 +266,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const scenes: string[] = [];
   const skipped: string[] = [];
   const parts = new Set<string>();
+  const texts: [string, string][] = [];
   const copy = (rel: string): void => {
     if (written.includes(`game/${rel}`)) return;
     mkdirSync(dirname(join(outDir, 'game', rel)), { recursive: true });
@@ -235,7 +279,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     if (f === '.kiln-undo.json') continue; // apply's undo record: the folder's, not the game's
     if (!ASSETS.test(f)) { skipped.push(f); continue; }
     if (/\.(gltf|glb)$/i.test(f)) for (const p of modelParts(readFileSync(path))) parts.add(p);
-    if (/\.(kiln|ts)$/.test(f)) for (const p of usedParts(f, readFileSync(path, 'utf8'))) parts.add(p);
+    if (/\.(kiln|ts)$/.test(f)) { const text = readFileSync(path, 'utf8'); texts.push([f, text]); for (const p of usedParts(f, text)) parts.add(p); }
     if (f.endsWith('.kiln')) scenes.push(f);
     if (f.endsWith('.kiln') && /^world\b.*\splayers=([2-9]|[1-9]\d)\b/m.test(readFileSync(path, 'utf8'))) parts.add('net');
     if (f.endsWith('.ts')) put(`game/${f.replace(/\.ts$/, '.js')}`, toJs(readFileSync(path, 'utf8')));
@@ -246,6 +290,13 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // With levels of detail (`sky lod`) every model goes with its `.lod` (src/lod.ts), and with compressed images (`sky vram`)
   // with a `.bc` and an `.etc2` (src/vram.ts), made here: the player never simplifies or compresses.
   for (const f of written.filter((w) => /^game\/[^/]+\.(gltf|glb)$/i.test(w))) for (const [ext, make] of Object.entries(SIDE)) if (parts.has(ext === 'lod' ? 'lod' : 'vram')) put(`${f}.${ext}`, Buffer.from(make(join(gameDir, f.slice(5)))));
+
+  // A box that a rot or quat turns: the step's test of whether something meets one so (`turned`), round.ts where something
+  // does, and its capsules where a script may turn a polygon.
+  const turns = texts.filter(([f, t]) => (f.endsWith('.ts') ? /['"`](rot|quat)['"`]/ : /^\s+(rot|quat)(\s|$)/m).test(codeOf(f, t)));
+  if (turns.length) parts.add('turned');
+  if (!parts.has('round') && turnedMet(texts)) parts.add('round');
+  if (parts.has('round') && turns.some(([f]) => f.endsWith('.ts'))) parts.add('capsule');
 
   // A scene that names a physics backend ships it, and the engine's side of it.
   const backends = new Set(scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8'))).filter((n) => n in BACKEND_FILES));
@@ -266,7 +317,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       seen.add(dep);
       todo.push(dep);
     }
-    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((/^src\/(world|pose|stay)\.ts$/.test(rel) ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
+    put(`engine/${rel.replace(/\.ts$/, '.js')}`, squeeze((/^src\/(world|pose|stay|ui)\.ts$/.test(rel) ? js.replace(DOC, "$1''") : js).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
   }
 
   for (const name of backends) {
