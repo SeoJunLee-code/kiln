@@ -67,20 +67,15 @@ function spins(w: World, id: number): boolean {
 }
 
 /**
- * Rigid bodies of a 2D scene, kept on the x/y plane: set by src/flat.ts, the part a build ships only
- * with such a scene. `on`: whether a world is one; `thick`: a body as the backend gets it there;
- * `fix`: a body put back on the plane after a step (its centre, turn, speed and spin as `read` gives them).
+ * Hooks for parts. `of`: the shape of a body from its model (`rigid hull`, `rigid mesh`), set by src/shapes.ts,
+ * the part a build ships only with a scene that has such a body (`models` loads it). `at`: called with the world
+ * and its link before each tick's bodies are brought in line, set by src/flat.ts, the part that keeps the bodies of
+ * a 2D scene on the x/y plane (a build ships it only with a 2D scene that has physics).
  */
-export const plane: {
-  on?: (w: World) => boolean;
-  thick?: (d: BodyDesc) => void;
-  fix?: (world: Link['world'], id: number, out: Float64Array, p: Comp, b: Comp) => void;
+export const shaped: {
+  of?: (w: World, id: number, half: number[]) => { pts: number[]; tris: Uint32Array } | undefined;
+  at?: (w: World, link: Link) => void;
 } = {};
-/**
- * The shape of a body from its model (`rigid hull`, `rigid mesh`): set by src/shapes.ts, the part a build ships
- * only with a scene that has such a body (`models` loads it).
- */
-export const shaped: { of?: (w: World, id: number, half: number[]) => { pts: number[]; tris: Uint32Array } | undefined } = {};
 
 /**
  * Read the models a scene's rigid bodies take their shape from (for loadBackend), beside the scene
@@ -100,8 +95,9 @@ export async function models(file: string, text?: string, read?: (path: string) 
   }
   // The part that reads them only for a scene that has such a body: a build ships it only then.
   if (text && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) await (await import('./shapes.ts')).loadShapes(text, file, read);
-  // The part for 2D only for a scene drawn in 2D; headless always, so that every way of running a scene runs it alike.
-  if (typeof document !== 'object' || (text && !/^\s+eye(\s|$)/m.test(text))) await import('./flat.ts');
+  // The part for 2D for a scene with nothing that has `eye`; in node always, so that every way of running a scene runs it alike.
+  /*play*/await import('./flat.ts');/*/play*/
+  if (text && !/^\s+eye\b/m.test(text)) await import('./flat.ts');
 }
 
 function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
@@ -246,9 +242,8 @@ export function sync(w: World, backend: Backend | null): void {
   if (!link) {
     w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
   }
+  shaped.at?.(w, link);
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
-  // A scene drawn in 2D keeps its bodies on the x/y plane, turning about z only (src/flat.ts says which is one).
-  link.flat ??= !!plane.on?.(w);
 
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order.
   for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
@@ -297,12 +292,9 @@ export function sync(w: World, backend: Backend | null): void {
     if (kind === 'dynamic') {
       // A rigid body's motion is mirrored into these, so they have to exist.
       if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-      // It starts turned as its `rot` says, and from then on its turn is the backend's.
-      if (!w.has(id, 'quat')) { const t = turnOf(w, id, TURN); w.add(id, 'quat', { x: toFx(t[0]), y: toFx(t[1]), z: toFx(t[2]), w: toFx(t[3]), sx: 0, sy: 0, sz: 0 }); }
+      if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
     }
-    const d = describe(w, id, kind);
-    if (link.flat) plane.thick!(d);
-    world.addBody(id, d);
+    world.addBody(id, describe(w, id, kind));
     kinds.set(id, kind);
     link.order = undefined;
   }
@@ -310,7 +302,7 @@ export function sync(w: World, backend: Backend | null): void {
     const m = ids[n];
     if (maps.has(m)) continue;
     maps.add(m);
-    addTiles(w, world, m, link.flat);
+    addTiles(w, world, m);
   }
   jointSync(w, link);
 }
@@ -319,19 +311,17 @@ export function sync(w: World, backend: Backend | null): void {
  * A wall in the backend for each solid cell of tile map `m`. Apart from `sync`: a function made
  * inside it that used its names would make it keep them in an object of their own at every call.
  */
-function addTiles(w: World, world: Link['world'], m: number, deep?: boolean): void {
+function addTiles(w: World, world: Link['world'], m: number): void {
   const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, size = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz';
   (t.rows as string).split('\n').forEach((row, r) => {
     for (let c = 0; c < row.length; c++) {
       if (!(t.solid as string).includes(row[c])) continue;
       const x = num(p, 'x') + (c + 0.5) * size;
-      const d: BodyDesc = {
+      world.addBody(cellKey(m, r * 4096 + c), {
         kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
         half: flat ? [size / 2, depth / 2, size / 2] : [size / 2, size / 2, depth / 2],
         at: flat ? [x, num(p, 'y') + depth / 2, num(p, 'z') + (r + 0.5) * size] : [x, num(p, 'y') + (r + 0.5) * size, num(p, 'z') + depth / 2],
-      };
-      if (deep) plane.thick!(d);
-      world.addBody(cellKey(m, r * 4096 + c), d);
+      });
     }
   });
 }
@@ -528,9 +518,8 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     if (!out) seen.set(id, out = new Float64Array(13));
     if (!fx) fixed.set(id, fx = new Int32Array(13));
     world.read(id, out);
-    const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat')!, v = w.get(id, 'vel')!;
-    if (link.flat) plane.fix!(world, id, out, p, b);
     fixedOf(out, fx);
+    const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat')!, v = w.get(id, 'vel')!;
     p.x = (fx[0] - ((b.w as number) >> 1)) | 0; p.y = (fx[1] - ((b.h as number) >> 1)) | 0; p.z = (fx[2] - ((b.d as number) >> 1)) | 0;
     q.x = fx[3]; q.y = fx[4]; q.z = fx[5]; q.w = fx[6];
     v.x = fx[7]; v.y = fx[8]; v.z = fx[9];
