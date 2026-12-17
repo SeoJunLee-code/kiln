@@ -314,7 +314,7 @@ Controls are lighter hovered, darker held, outlined with focus (theme: colours).
 Focus, n, text are state: expect at 60 vol.slider.n == 3. Input file:
 14 down down              moves the focus (tab: next, shift+tab back)
 20 vol=7 tap              a drag; name=Ada tap: typing; menu=2 tap: scroll
-A field's caret: click, left right, Home End (name@3 tap); shift selects. guide widgets`,
+A field: left right move its caret, with shift they select. More controls: guide widgets.`,
   },
   widgets: {
     about: 'tabs, lists, tweens',
@@ -348,8 +348,8 @@ entity link
   rich event=link
 Picked items, tabs, a tween's place are state: expect at 30 level.list.n == 2. Input file:
 5 tabs=1 tap   9 level=2 tap   12 tree=~0 tap (opens or shuts)   15 link=more tap
-A field copies, cuts and pastes (recorded as typing). field lines=3: enter types a new line
-(| in its text), up and down move the caret by lines (name@N tap).`,
+field edit=1: a click, Home, End place the caret (name@3 tap; shift selects), copy cut paste
+(recorded as typing). lines=3 too: three lines, enter types one (| in text), up down move.`,
   },
   audio: {
     about: 'samples on events, music',

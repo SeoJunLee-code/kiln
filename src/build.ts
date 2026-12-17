@@ -100,13 +100,13 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
 // which is not a part: a game with a physics backend or that names one of them carries it. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|widgets|gltfx|grade|fog|dof)\*\/([^]*?)\/\*\/\1\*\//g;
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|gltfx|grade|fog|dof)\*\/([^]*?)\/\*\/\1\*\//g;
 // A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
 const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|widgets|gltfx|grade|fog|dof)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|arm|caret|edit|widgets|gltfx|grade|fog|dof)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -139,6 +139,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         (src/widgets.ts, and its hooks in src/ui.ts, the step and the player, marked): some scene or script has `tabs`,
  *         `page`, `list`, `tween`, `slice` or `rich`. It brings the part `ui`.
  *   caret not a module: a field's caret and selection (src/ui.ts, marked): some scene or script has `field`
+ *   edit  not a module: a click that places a field's caret, Home and End, copy cut and paste, fields of several lines
+ *         (src/ui.ts, marked): some scene's field has edit= or lines=, or a script that names 'field' names edit or lines
  *   hover not a module: a control's light edge under the pointer and dark one held down (web/player.ts, marked): some
  *         scene or script has `button`, or the part `ui`
  *   pose  crossfades, blends and reaches (src/pose.ts): some scene's clip has fade= or mix= (or a fifth value), or a scene
@@ -273,6 +275,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /\.shadow\b|\bshadow\s*[:=]/.test(code) : /^[ \t]+light\b([^\n]*[ \t]shadow=|([ \t]+(?!#(?![\w-]))[^\s=]+){6})/m.test(code)) found.push('shade');
   if (script ? /['"`]lod['"`]/.test(code) : /^\s+sky\b.*\slod=0*[1-9]/m.test(code)) found.push('lod');
   if (script ? /['"`]vram['"`]/.test(code) : /^\s+sky\b.*\svram=0*[1-9]/m.test(code)) found.push('vram');
+  if (found.includes('caret') && (script ? /\b(edit|lines)\b/ : /^\s+field\b.*\s(edit=(?!0*(\s|$))|lines=)/m).test(code)) found.push('edit');
   if (found.includes('widgets') && !found.includes('ui')) found.push('ui');
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');

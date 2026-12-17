@@ -102,6 +102,9 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   for (const [tick, actions] of script ?? []) for (const [action] of actions) {
     // NAME=VALUE sets a slider, a field or a grid's scroll, NAME@N a field's caret (src/ui.ts).
     const set = action.search(/[=@]/), name = action[3] === ':' ? action.slice(4, set < 0 ? undefined : set) : '', ids = name ? world.match(name) : [];
+    // NAME@N only a field with edit (or lines) takes.
+    const caret = name && action[set] === '@' ? (id: number): boolean => !!(world.get(id, 'field')?.edit || world.get(id, 'field')?.lines > 1) : undefined;
+    if (caret && !scripted && !ids.some(caret)) throw new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: tapLine(tick, name), msg: `input places a caret in '${name}', which is not a field with edit=1 or lines=`, hint: 'e.g. field edit=1' }]);
     if (!name || (scripted ? ids.length : ids.some((id) => (set < 0 ? CONTROLS : ['slider', 'field', 'grid', 'tabs', 'list', 'rich']).some((c) => world.has(id, c))))) continue;
     if (scripted && set > 0) continue;
     if (!scripted) throw notButton(tick, name, undefined, set > 0);

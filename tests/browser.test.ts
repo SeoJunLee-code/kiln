@@ -760,7 +760,7 @@ test('browser: a click places a field\'s caret, Home End and shift select, copy 
   const scene = `entity f
   pin top
   box 6 1
-  field max=20 event=named
+  field max=20 event=named edit=1
 entity m
   pin center
   box 6 2
