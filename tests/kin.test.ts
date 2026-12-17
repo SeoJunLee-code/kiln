@@ -10,6 +10,7 @@ import { lint } from '../src/lint.ts';
 import { restore, save } from '../src/net.ts';
 import { loadBackend } from '../src/physics.ts';
 import { parseScene } from '../src/scene.ts';
+import '../src/round.ts';
 import { hash, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 
