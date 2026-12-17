@@ -19,7 +19,10 @@ const HELP = `kiln <command> [scene] [options]
                          A 3D or rolled scene is tried with holds of 20, 10 and 5 ticks, in rounds of
                          --rounds N states each (default 2000, doubled each round; 0: shares of the
                          clock instead), side by side on --threads N (default: one per way, up to the
-                         cores free); the answer is the first success in that order, whatever the threads
+                         cores free); the answer is the first success in that order, whatever the threads.
+                         A scene tried one way (2D, or --step N) has its search shared out over --threads N
+                         (default: up to 4 of the cores free, once it has run 0.3 s; 1: one thread), with
+                         the same input, states and lines whatever the threads
   tune SCENE WHAT        find a value of WHAT (ENTITY.COMP.FIELD, e.g. ball.vel.y) between --min A and
                          --max B for which every expect passes (--solve: for which solve finds an input):
                          the middle of the widest stretch that passes, to --step S (default 0.01, 1 for

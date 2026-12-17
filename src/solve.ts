@@ -352,10 +352,10 @@ const GEO = [...SHAPE, 'pace'];
 export interface Guard { saw(key: string, geo: number, kept: boolean): void }
 
 /**
- * A search that a caller may stop between nodes to go on with elsewhere (src/solvethreads.ts): when `now(timely, heap)` says so
+ * A search that a caller may stop between nodes to go on with elsewhere (src/solvethreads.ts): when `now(timely, heap, seq)` says so
  * at the top of the search's loop, the search puts what it has in `state` and returns `CUT`.
  */
-export interface Cut { now(timely: boolean, heap: Node[]): boolean; state?: Cutoff }
+export interface Cut { now(timely: boolean, heap: Node[], seq: number): boolean; state?: Cutoff }
 export interface Cutoff { p: Prep; heap: Node[]; seq: number; root: Node; best: Node; bestF: number; near: { n: Node; why: Expect }[]; holds: boolean; timely: boolean; began: number; before: number }
 export const CUT: SolveResult = { ok: false, input: '', tick: 0, states: 0, note: 'cut' };
 
@@ -766,7 +766,8 @@ export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard 
   const geo = (w: World, to: number, walls: number[]): number => {
     let a = to | 0, b = 0x2545f491 ^ to;
     const mix = (v: number): void => { a = Math.imul(a ^ v, 0x5bd1e995); a ^= a >>> 15; b = Math.imul(b + v, 0x27d4eb2d); b ^= b >>> 13; };
-    const ids = rise ? [...walls, to, ...w.query('solid', 'pace', 'pos', 'box'), ...stones(w)] : [...walls, to];
+    // (Where `to` is matters only for its cell, which is in the key; with heights, also for the top of a cell with nothing under it.)
+    const ids = rise ? [...walls, to, ...w.query('solid', 'pace', 'pos', 'box'), ...stones(w)] : walls;
     for (const id of ids) {
       mix(id);
       for (const c of GEO) {
@@ -1306,7 +1307,7 @@ function search(sceneText: string, opts: SolveOptions & { guard?: Guard }, timel
   const deadline = opts.budgetMs ? began + opts.budgetMs : Infinity;
   let late = false;
   search: while (heap.length && !goal && seen.size <= maxStates) {
-    if (cut && cut.now(timely, heap)) { cut.state = { p, heap, seq, root, best, bestF, near, holds, timely, began, before }; return CUT; }
+    if (cut && cut.now(timely, heap, seq)) { cut.state = { p, heap, seq, root, best, bestF, near, holds, timely, began, before }; return CUT; }
     if (performance.now() > deadline) { late = true; break; }
     const n = pop();
     // A run that has met the goals goes on only for the lines that read a later tick.
