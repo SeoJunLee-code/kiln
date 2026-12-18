@@ -327,6 +327,11 @@
       "kind": "core",
       "state": "done",
       "id": "session_013tULnQRRbaycTyeG9MJkmL"
+    },
+    {
+      "title": "PR #273 헌장 검증 (물리 파이프라인)",
+      "kind": "verify",
+      "state": "active"
     }
   ]
 }

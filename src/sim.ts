@@ -118,13 +118,16 @@ interface Ask {
   stamp: number;
   /** The counts of changes of the tables of `also`, as of its columns, and the tables themselves. */
   av: number[]; at: (Table | undefined)[];
+  /** Its number, in the order asked: where its answers for other worlds are kept (`swap`). */
+  i: number;
 }
 /*play*/
 /** Every question asked with `ask`, wherever it was made: the cache check (`probe.check`) looks them all over. */
 const ASKS: Ask[] = [];
 /*/play*/
+let asked = 0;
 export const ask = (...comps: string[]): Ask => {
-  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [], at: [], al: [] };
+  const q: Ask = { comps, out: [], version: 0, cols: [], t: [], r: [], tv: [], ct: [], cv: [], stamp: -1, av: [], at: [], al: [], i: asked++ };
   /*play*/ASKS.push(q);/*/play*/
   return q;
 };
@@ -208,6 +211,9 @@ function trim(list: unknown[], n: number): void {
 
 /** The same ids as w.query, in the same order. Valid until the same question is asked again. */
 export function find(w: World, q: Ask): number[] {
+  // Only for a world stepped before: a new one (a copy the solver steps) is answered in place, as before, and keeps
+  // nothing aside; what was kept for the world it displaces is then older than that world's last answer, so it goes.
+  if (q.world !== w && q.world) { if (SEEN.has(w)) swap(w, q); else unkeep(q.world, q); }
   const out = q.out;
   // No table it reads has gained or lost an entity since this was last asked: the answer stands.
   // (Each table counts its own changes, src/store.ts: a change to who has some other component, a
@@ -227,6 +233,37 @@ export function find(w: World, q: Ask): number[] {
     return out;
   }
   return again(w, q);
+}
+
+/**
+ * Answers kept aside for other worlds: many worlds stepped in turn (bench --envs, a trainer's batch) each
+ * get their own answer back, not one found again for every world every tick. Each is checked as before.
+ */
+type Kept = Pick<Ask, 'out' | 'world' | 'version' | 'cols' | 't' | 'r' | 'tv' | 'al' | 'ct' | 'cv' | 'stamp' | 'av' | 'at'>;
+const KEPT = new WeakMap<World, Kept[]>();
+// The last two worlds looked up: stepped in turn, a world's answers go aside and the next one's come back.
+let keptW0: World | undefined, keptA0: Kept[] = [], keptW1: World | undefined, keptA1: Kept[] = [];
+function keptOf(w: World, q: Ask): Kept {
+  let list: Kept[];
+  if (w === keptW0) list = keptA0;
+  else if (w === keptW1) list = keptA1;
+  else {
+    list = KEPT.get(w) ?? [];
+    if (!list.length) KEPT.set(w, list);
+    keptW1 = keptW0; keptA1 = keptA0; keptW0 = w; keptA0 = list;
+  }
+  return list[q.i] ??= { out: [], world: undefined, version: 0, cols: [], t: [], r: [], tv: [], al: [], ct: [], cv: [], stamp: -1, av: [], at: [] };
+}
+/** Forget what was kept for `q` in `w`: it shares its lists with `q`, which is about to be answered for another world. */
+function unkeep(w: World, q: Ask): void {
+  const list = w === keptW0 ? keptA0 : w === keptW1 ? keptA1 : KEPT.get(w);
+  if (list && list[q.i]) list[q.i] = undefined!;
+}
+/** Put `q`'s answer aside for the world it was found in, and take up the one kept for `w` (fresh if none). */
+function swap(w: World, q: Ask): void {
+  const a = keptOf(q.world!, q), b = keptOf(w, q);
+  a.out = q.out; a.world = q.world; a.version = q.version; a.cols = q.cols; a.t = q.t; a.r = q.r; a.tv = q.tv; a.al = q.al; a.ct = q.ct; a.cv = q.cv; a.stamp = q.stamp; a.av = q.av; a.at = q.at;
+  q.out = b.out; q.world = b.world; q.version = b.version; q.cols = b.cols; q.t = b.t; q.r = b.r; q.tv = b.tv; q.al = b.al; q.ct = b.ct; q.cv = b.cv; q.stamp = b.stamp; q.av = b.av; q.at = b.at;
 }
 
 /** `find` when its answer has to be found again. */
@@ -382,10 +419,12 @@ export const round: {
 export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT)) || turnedMet(w, find(w, QUAT))/*/turned*/);
 /*turned*/
 function turnedMet(w: World, ids: number[]): boolean {
+  const vel = w.comps.get('vel'), rigid = w.comps.get('rigid');
   for (let n = 0; n < ids.length; n++) {
-    const id = ids[n], tag: string | undefined = w.get(id, 'tag')?.name;
-    if (w.has(id, 'vel') || w.has(id, 'rigid')) continue;
+    const id = ids[n];
+    if (vel?.has(id) || rigid?.has(id)) continue;
     if (w.has(id, 'solid') || w.has(id, 'trigger')) return true;
+    const tag: string | undefined = w.get(id, 'tag')?.name;
     for (let i = 0, ts = find(w, TRIGGER); i < ts.length; i++) {
       const ref: string = w.get(ts[i], 'trigger')!.target;
       if (ref === w.names[id] || (ref[0] === '#' && ref.length - 1 === tag?.length && ref.endsWith(tag))) return true;
@@ -606,19 +645,45 @@ export function buildIndex(w: World, solids: number[], into?: SolidIndex, loose?
   return index;
 }
 
-const MOVED_BY_STEP = ['vel', 'rigid', 'push', 'rot', 'quat', 'parent'];
-/** Finds the boxes of `index` that a step can move by itself: see `live`. */
+const MOVED_BY_STEP = ['vel', 'rigid', 'push', 'quat', 'parent'];
+/**
+ * Finds the boxes of `index` that a step can move by itself: see `live`. A `rot` turns in a step only by its
+ * spin, which nothing but a script or a tool changes (and then the index looks at every box): a wall that
+ * stands turned and does not spin stays out (the 360 slabs of a round wall are not looked at every tick).
+ */
 function lively(w: World, index: SolidIndex): void {
   const { ids, live } = index;
   let n = 0;
   for (let i = 0; i < ids.length; i++) {
-    for (let k = 0; k < MOVED_BY_STEP.length; k++) if (w.has(ids[i], MOVED_BY_STEP[k])) { live[n++] = i; break; }
+    let moves = !!w.get(ids[i], 'rot')?.spin;
+    for (let k = 0; !moves && k < MOVED_BY_STEP.length; k++) moves = w.has(ids[i], MOVED_BY_STEP[k]);
+    if (moves) live[n++] = i;
   }
   trim(live, n);
   index.liveAt = w.version;
 }
 
 let lastIndex: SolidIndex | undefined;
+/** Whether this tick's moving asks the solids' index: without physics, with outlines or solids that drift, or a mover that is not a rigid body or a solid. */
+function asksIndex(w: World): boolean {
+  if (!w.physics || shaped || DRIFTS.length) return true;
+  const ids = find(w, MOVERS), rows = MOVERS.r;
+  for (let n = 0; n < ids.length; n++) if (rows[8][n] < 0 && rows[3][n] < 0) return true;
+  return false;
+}
+/** Worlds stepped before (marked as a step ends), and the index of each one that came back after another world was stepped (bench --envs, a batch). */
+const SEEN = new WeakSet<World>(), INDEXES = new WeakMap<World, SolidIndex>();
+/**
+ * The solids' index of `w`. One world, or a world new to the step (a copy for a rollback), goes on from the last index,
+ * as before. A world that comes back after another one keeps an index of its own: many worlds stepped in turn would
+ * otherwise each move every box of the one index to where their own are, every tick. (`current` checks either way.)
+ */
+function solids(w: World): SolidIndex {
+  const own = INDEXES.get(w), back = !own && !!lastIndex && lastIndex.world !== w && SEEN.has(w);
+  const index = current(w, SOLID, own ?? (back ? undefined : lastIndex));
+  if (own || back) INDEXES.set(w, index);
+  return (lastIndex = index);
+}
 
 /** A solid was put somewhere else in the middle of a tick (what it had caught stopped it): the tick's index is told where it now is. */
 export function reindex(w: World): void { current(w, SOLID, now.index); }
@@ -949,7 +1014,7 @@ function drop(w: World, id: number): boolean {
   const p: Vals = w.get(id, 'pos')!, b: Vals | undefined = w.get(id, 'box');
   if (!b) return false;
   LO[0] = p.x; LO[1] = p.y + b.h; LO[2] = p.z; HI[0] = p.x + b.w; HI[1] = LO[1] + 1; HI[2] = p.z + b.d;
-  const hits = blockers(w, id, (lastIndex = current(w, SOLID, lastIndex)), find(w, MAPS), LO, HI, MOVE_HITS);
+  const hits = blockers(w, id, solids(w), find(w, MAPS), LO, HI, MOVE_HITS);
   if (!hits.length || hits.some((r) => !one(w, r))) return false;
   p.y += 1;
   return true;
@@ -1691,11 +1756,15 @@ export function step(w: World, script?: InputScript): void {
   // `probe.scan`: every mover looks at every one, as before the index was asked; and each tally and `when`
   // reads every event (`countHeard`). Tests hold the two ways alike.
   /*play*/if (probe.scan) nearDrifts = false;/*/play*/
-  const index = (lastIndex = current(w, SOLID, lastIndex));
-  const maps = find(w, MAPS);
-  now.w = w; now.index = index; now.maps = maps;
+  // Whether anything has an outline, asked of this world before its index is brought up to date: the index
+  // holds a turned solid's box as its outline fills it (`round.grow`), so it must not go by the world before.
   shaped = outlined(w);
   if (shaped && !round.stop) throw missing("'round', 'poly', 'rot' or 'quat'");
+  // Under physics with no mover the backend does not move (only rigid bodies and solids): nothing asks the index this
+  // tick, so it is not brought up to date (the last one is passed on unread; `current` checks it when next asked).
+  const index = !lastIndex || asksIndex(w) ? solids(w) : lastIndex;
+  const maps = find(w, MAPS);
+  now.w = w; now.index = index; now.maps = maps;
   // A solid that spins where it stands sweeps aside what it turns into, as one that moves pushes.
   if (shaped) slid = round.spun!(w, SLID, slid);
   /*play*/probe.n.solids += index.ids.length; probe.at?.('index');/*/play*/
@@ -1712,10 +1781,11 @@ export function step(w: World, script?: InputScript): void {
     const r = ROT.r[0][n];
     if (SP[r]) A[r] = wrapDeg(A[r] + part(SP[r]));
   }
-  for (let n = 0, ids = find(w, QUAT); n < ids.length; n++) {
+  for (let n = 0, ids = find(w, QUAT), rigid = w.physics ? w.comps.get('rigid') : undefined; n < ids.length; n++) {
     const id = ids[n];
+    // A rigid body's turn is the backend's (src/rigid.ts): asked first, before its component is.
+    if (rigid?.has(id)) continue;
     const q: Vals = w.get(id, 'quat')!;
-    if (w.physics && w.has(id, 'rigid')) continue;
     // (A turn of nothing leaves it as it is.)
     spinQuat(q, part(q.sx), part(q.sy), part(q.sz));
   }
@@ -1792,6 +1862,7 @@ export function step(w: World, script?: InputScript): void {
     from = end;
   }
   settle(w);
+  SEEN.add(w);
   /*pose*/kin.pose?.(w);/*/pose*/
   /*play*/probe.at?.('rules'); if (probe.check) checkFinds(w);/*/play*/
 }

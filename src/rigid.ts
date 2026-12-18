@@ -4,6 +4,8 @@
 import { ONE, sinCos24 } from './fx.ts';
 import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
 import { ask, find, round } from './sim.ts';
+import { KilnFail } from './scene.ts';
+import { changes } from './store.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
 import type { Comp, World } from './world.ts';
 
@@ -230,6 +232,19 @@ const out = new Float64Array(13), scratch = new Float64Array(13), scratchFx = ne
 /** The keys of `kinds` and of `joints`, made again only after one of them changed. */
 const orderOf = (link: Link): number[] => link.order ??= [...link.kinds.keys()];
 const tiedOf = (link: Link): number[] => link.tied ??= [...link.joints.keys()];
+/** The kinematic bodies' keys in order (a tick walks only those, not every body), made again with `order`. */
+function movingOf(link: Link): number[] {
+  const order = orderOf(link);
+  if (link.movingFor !== order) makeMoving(link, order);
+  return link.moving!;
+}
+// Apart from `movingOf`: a function made inside it that used `link` would make every call keep `link` in an object of its own.
+function makeMoving(link: Link, order: number[]): void {
+  const moving: number[] = [];
+  for (let i = 0; i < order.length; i++) if (link.kinds.get(order[i]) === 'kinematic') moving.push(order[i]);
+  link.moving = moving;
+  link.movingFor = order;
+}
 // What is handed to the backend each tick is written into these: it reads them at once and keeps nothing.
 const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC = [0, 0, 0], SPOT = [0, 0, 0], TURN = [0, 0, 0, 1];
 
@@ -243,10 +258,16 @@ export function sync(w: World, backend: Backend | null): void {
     w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
   }
   shaped.at?.(w, link);
+  // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0).
+  /*play*/if (link.world.planar && !link.flat) {
+    throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D (it has an eye, gravity along z, or something placed off z = 0)`, hint: 'use physics=rapier for a 3D scene' }]);
+  }/*/play*/
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 
-  // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order.
-  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+  // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order. Only when something
+  // could have changed which entity is which kind of body since the last time (`rescan`).
+  const scan = scanning = rescan(w, link);
+  if (scan) for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n], kind = kinds.get(id);
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
       world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);
@@ -259,6 +280,60 @@ export function sync(w: World, backend: Backend | null): void {
   // says, something (a script, usually) wrote to it since the last step, and the body follows:
   // that is how a body is put somewhere or given a speed. Parts nobody wrote keep their exact value.
   /*play*/if (probe.check) checkSeen(w, link);/*/play*/
+  // (A 2D backend is not carried by a built game yet, src/build.ts: neither is its mirror.)
+  /*play*/if (world.planarBlock) syncPlane(w, link);
+  else/*/play*/ syncBodies(w, link);
+  if (scan) for (let n = 0, ids = find(w, BOXES); n < ids.length; n++) {
+    const id = ids[n], kind = kindOf(w, id);
+    if (!kind || kinds.has(id)) continue;
+    if (kind === 'dynamic') {
+      // A rigid body's motion is mirrored into these, so they have to exist.
+      if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
+      if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+    }
+    world.addBody(id, describe(w, id, kind));
+    kinds.set(id, kind);
+    link.order = undefined;
+  }
+  for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
+    const m = ids[n];
+    if (maps.has(m)) continue;
+    maps.add(m);
+    addTiles(w, world, m);
+  }
+  jointSync(w, link);
+  link.scanned = stampOf(w, link.scanned ?? []);
+}
+
+/**
+ * What says whether an entity is a body, and which kind (`kindOf`): who has which component, in this world
+ * (its version) and in any (src/store.ts `changes`), and what scripts wrote to the components whose values
+ * count (a rigid body's shape; a solid's polygon, turn and spin). The engine's own loops write none of those.
+ */
+const KINDS = ['rigid', 'poly', 'quat', 'rot'];
+function stampOf(w: World, to: number[]): number[] {
+  to[0] = w.version; to[1] = changes.n;
+  for (let i = 0; i < KINDS.length; i++) to[i + 2] = w.comps.get(KINDS[i])?.writes ?? -1;
+  return to;
+}
+const NOW: number[] = [];
+/** What `rescan` said at the top of this tick's `sync`. */
+let scanning = true;
+/** Whether the bodies have to be looked over again: something that says which entity is which body changed since the last tick. */
+function rescan(w: World, link: Link): boolean {
+  const had = link.scanned;
+  if (!had /*play*/|| probe.scan/*/play*/) return true;
+  stampOf(w, NOW);
+  for (let i = 0; i < NOW.length; i++) if (NOW[i] !== had[i]) return true;
+  return false;
+}
+
+/**
+ * A 3D backend's bodies: one whose components no longer say what the backend says (a script wrote to them
+ * since the last step) is put where they say. A function of its own: kept small, it is optimized soon.
+ */
+function syncBodies(w: World, link: Link): void {
+  const { world, kinds, fixed } = link;
   for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n];
     if (kinds.get(id) !== 'dynamic') continue;
@@ -286,25 +361,6 @@ export function sync(w: World, backend: Backend | null): void {
     const vel = v && (v.x !== fx[7] || v.y !== fx[8] || v.z !== fx[9]) ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : null;
     if (at || rot || vel || spin) world.place(id, at, rot, vel, spin);
   }
-  for (let n = 0, ids = find(w, BOXES); n < ids.length; n++) {
-    const id = ids[n], kind = kindOf(w, id);
-    if (!kind || kinds.has(id)) continue;
-    if (kind === 'dynamic') {
-      // A rigid body's motion is mirrored into these, so they have to exist.
-      if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-      if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
-    }
-    world.addBody(id, describe(w, id, kind));
-    kinds.set(id, kind);
-    link.order = undefined;
-  }
-  for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
-    const m = ids[n];
-    if (maps.has(m)) continue;
-    maps.add(m);
-    addTiles(w, world, m);
-  }
-  jointSync(w, link);
 }
 
 /**
@@ -404,9 +460,8 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
  */
 export function advance(w: World, nudge: (id: number, a: number, want: number) => number): void {
   const link = w.link as Link, { world, kinds, seen, fixed, still, placed, held } = link;
-  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+  for (let n = 0, ids = movingOf(link); n < ids.length; n++) {
     const id = ids[n];
-    if (kinds.get(id) !== 'kinematic') continue;
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, half = HALF, at = AT, turned = turns(w, id);
     // Where it was sent last tick, in fixed-point: one that has not moved stays, and nothing is worked out in floats.
     let last = held.get(id);
@@ -500,9 +555,9 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // what the share amounts to in one tick; the body gets back what the mover did not take.
   // A mover that cannot give way (its back to a wall, its feet on the floor) takes nothing,
   // and the blow stays what the backend made of it.
-  for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
+  for (let n = 0, ids = movingOf(link); n < ids.length; n++) {
     const id = ids[n];
-    if (kinds.get(id) !== 'kinematic' || w.has(id, 'solid') || !w.has(id, 'vel')) continue;
+    if (w.has(id, 'solid') || !w.has(id, 'vel')) continue;
     const touched = world.touching(id);
     if (touched.length) pressed(w, world, id, touched, nudge);
   }
@@ -510,6 +565,14 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // The backend's result, rounded to fixed-point, becomes what the rest of the engine sees.
   // A body asleep now and at the last read has not moved since (whatever moves it wakes it
   // first), so its mirror already holds this and one question replaces four reads and the writing back.
+  /*play*/if (world.planarBlock) mirrorPlane(w, link);
+  else/*/play*/ mirrorBodies(w, link);
+  /*play*/if (probe.check) checkMirror(w, w.link as Link);/*/play*/
+}
+
+/** After a step, a 3D backend's result, rounded to fixed-point, into the components of every dynamic body (see `advance`). */
+function mirrorBodies(w: World, link: Link): void {
+  const { world, kinds, seen, fixed, still } = link;
   for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n];
     if (kinds.get(id) !== 'dynamic') continue;
@@ -528,8 +591,136 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     v.x = fx[7]; v.y = fx[8]; v.z = fx[9];
     q.sx = fx[10]; q.sy = fx[11]; q.sz = fx[12];
   }
-  /*play*/if (probe.check) checkMirror(w, w.link as Link);/*/play*/
 }
+
+/*play*/
+// ---- 2D backends (`planar`): the bodies' state in one block, the components written column by column ----
+//
+// A planar backend hands over every dynamic body's state after a step in one float32 block (8 values a
+// body). The mirror below writes it into the components' columns directly (src/store.ts): no call to the
+// backend and no view for each body. What it wrote is kept per body in fixed-point (`fx`), so that before
+// the next tick a body whose components no longer say that (a script wrote one) is put where they say.
+// Only what a 2D body has is mirrored: x, y, its turn about z (quaternion z, w), vx, vy and its spin about z.
+// Its z and the rest of its quaternion, speed and spin stay as they are (0 for the rest).
+
+/** Where the mirror keeps each dynamic body: built again when the bodies change (`link.order`). */
+export interface Plane {
+  order: number[];
+  ids: Int32Array; slots: Int32Array;
+  /** What was last written into each body's components: pos x, pos y, quat z, quat w, vel x, vel y, quat sz. */
+  fx: Int32Array;
+  /** Whether `fx` holds it (0: the body is new here, or the world was put back from a saved state). */
+  ok: Uint8Array;
+  /** Asleep at the last read, so its components already say what it is. */
+  asleep: Uint8Array;
+}
+const PF = 7;
+const half2 = new Float64Array(2);
+const Q_X = 0, Q_Y = 1, Q_Z = 2, Q_W = 3, Q_SX = 4, Q_SY = 5, Q_SZ = 6;
+const fxOf = (x: number): number => {
+  const r = Math.round(x * ONE);
+  return (r > 2147483647 ? 2147483647 : r < -2147483647 ? -2147483647 : r) | 0;
+};
+/** quaternion z and w of the turn (cos c, sin s), w not below 0: sqrt and division only, the same bits everywhere. */
+function halfOf(c: number, s: number): void {
+  if (c >= 0) { const w = Math.sqrt((1 + c) / 2); half2[0] = s / (2 * w); half2[1] = w; }
+  else { let z = Math.sqrt((1 - c) / 2); if (s < 0) z = -z; half2[0] = z; half2[1] = s / (2 * z); }
+}
+
+function planeOf(link: Link): Plane {
+  const order = orderOf(link), had = link.plane;
+  if (had && had.order === order) return had;
+  const { kinds, world } = link;
+  let n = 0;
+  for (let i = 0; i < order.length; i++) if (kinds.get(order[i]) === 'dynamic') n++;
+  const pl: Plane = { order, ids: new Int32Array(n), slots: new Int32Array(n), fx: new Int32Array(n * PF), ok: new Uint8Array(n), asleep: new Uint8Array(n) };
+  // What the old one knew of a body that is still here is kept.
+  const was = new Map<number, number>();
+  if (had) for (let i = 0; i < had.ids.length; i++) was.set(had.ids[i], i);
+  for (let i = 0, k = 0; i < order.length; i++) {
+    const id = order[i];
+    if (kinds.get(id) !== 'dynamic') continue;
+    pl.ids[k] = id; pl.slots[k] = world.slot!(id);
+    const j = was.get(id);
+    if (had && j !== undefined && had.ok[j]) { pl.ok[k] = 1; pl.asleep[k] = had.asleep[j]; pl.fx.set(had.fx.subarray(j * PF, j * PF + PF), k * PF); }
+    k++;
+  }
+  return link.plane = pl;
+}
+
+/** After a step: the block's state, in fixed-point, into the components of every body that moved or fell asleep. */
+function mirrorPlane(w: World, link: Link): void {
+  const pl = planeOf(link), { ids, slots, fx, ok, asleep } = pl;
+  if (!ids.length) return;
+  const blk = link.world.planarBlock!();
+  const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
+  const PX = pT.col(0) as Int32Array, PY = pT.col(1) as Int32Array, BW = bT.read(0) as Int32Array, BH = bT.read(1) as Int32Array;
+  const QX = qT.col(Q_X) as Int32Array, QY = qT.col(Q_Y) as Int32Array, QZ = qT.col(Q_Z) as Int32Array, QW = qT.col(Q_W) as Int32Array;
+  const SX = qT.col(Q_SX) as Int32Array, SY = qT.col(Q_SY) as Int32Array, SZ = qT.col(Q_SZ) as Int32Array;
+  const VX = vT.col(0) as Int32Array, VY = vT.col(1) as Int32Array, VZ = vT.col(2) as Int32Array;
+  const pRow = pT.row, bRow = bT.row, qRow = qT.row, vRow = vT.row;
+  for (let i = 0; i < ids.length; i++) {
+    const o = slots[i] * 8;
+    if (blk[o + 7] === 0) {
+      if (asleep[i] && ok[i]) continue;
+      asleep[i] = 1;
+    } else asleep[i] = 0;
+    const id = ids[i], rp = pRow[id], rb = bRow[id], rq = qRow[id], rv = vRow[id], f = i * PF;
+    halfOf(blk[o + 2], blk[o + 3]);
+    const x = (fxOf(blk[o]) - (BW[rb] >> 1)) | 0, y = (fxOf(blk[o + 1]) - (BH[rb] >> 1)) | 0;
+    const qz = fxOf(half2[0]), qw = fxOf(half2[1]), vx = fxOf(blk[o + 4]), vy = fxOf(blk[o + 5]), sz = fxOf(blk[o + 6] / DEG);
+    PX[rp] = fx[f] = x; PY[rp] = fx[f + 1] = y;
+    QX[rq] = 0; QY[rq] = 0; QZ[rq] = fx[f + 2] = qz; QW[rq] = fx[f + 3] = qw;
+    VX[rv] = fx[f + 4] = vx; VY[rv] = fx[f + 5] = vy; VZ[rv] = 0;
+    SX[rq] = 0; SY[rq] = 0; SZ[rq] = fx[f + 6] = sz;
+    ok[i] = 1;
+  }
+}
+
+/** Before the movers move: a body whose components no longer say what the mirror wrote is put where they say. */
+function syncPlane(w: World, link: Link): void {
+  const pl = planeOf(link), { ids, fx, ok } = pl, world = link.world;
+  if (!ids.length) return;
+  // Put back as the scene began (reset:), a body may have lost the mirrors it gained while running: it is at rest, unturned.
+  // (Only after who has which component changed: `rescan`, asked once at the top of `sync`.)
+  if (scanning) for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
+    if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+  }
+  const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
+  const PX = pT.read(0) as Int32Array, PY = pT.read(1) as Int32Array, PZ = pT.read(2) as Int32Array, BW = bT.read(0) as Int32Array, BH = bT.read(1) as Int32Array, BD = bT.read(2) as Int32Array;
+  const QZ = qT.read(Q_Z) as Int32Array, QW = qT.read(Q_W) as Int32Array, SZ = qT.read(Q_SZ) as Int32Array, VX = vT.read(0) as Int32Array, VY = vT.read(1) as Int32Array;
+  const pRow = pT.row, bRow = bT.row, qRow = qT.row, vRow = vT.row;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i], rp = pRow[id], rb = bRow[id], rq = qRow[id], rv = vRow[id], f = i * PF;
+    if (!ok[i]) {
+      // Not written by a mirror here yet: what the backend holds is what the components are compared with.
+      world.read(id, scratch);
+      fx[f] = (fxOf(scratch[0]) - (BW[rb] >> 1)) | 0; fx[f + 1] = (fxOf(scratch[1]) - (BH[rb] >> 1)) | 0;
+      fx[f + 2] = fxOf(scratch[5]); fx[f + 3] = fxOf(scratch[6]);
+      fx[f + 4] = fxOf(scratch[7]); fx[f + 5] = fxOf(scratch[8]); fx[f + 6] = fxOf(scratch[12] / DEG);
+      ok[i] = 1;
+    }
+    const moved = PX[rp] !== fx[f] || PY[rp] !== fx[f + 1], turned = QZ[rq] !== fx[f + 2] || QW[rq] !== fx[f + 3];
+    const sped = VX[rv] !== fx[f + 4] || VY[rv] !== fx[f + 5], spun = SZ[rq] !== fx[f + 6];
+    if (!(moved || turned || sped || spun)) continue;
+    const hw = BW[rb] >> 1, hh = BH[rb] >> 1, hd = BD[rb] >> 1;
+    let rot: number[] | null = null;
+    if (turned) {
+      const qz = QZ[rq] / ONE, qw = QW[rq] / ONE, n = Math.sqrt(qz * qz + qw * qw);
+      // A quaternion of length 0 is no direction at all: the body keeps the turn it has.
+      if (n > 0) rot = [0, 0, qz / n, qw / n];
+    }
+    world.place(id,
+      moved ? [(PX[rp] + hw) / ONE, (PY[rp] + hh) / ONE, (PZ[rp] + hd) / ONE] : null, rot,
+      sped ? [VX[rv] / ONE, VY[rv] / ONE, 0] : null, spun ? [0, 0, (SZ[rq] / ONE) * DEG] : null);
+    // Until the step after, what the components say is what the backend was told.
+    fx[f] = PX[rp]; fx[f + 1] = PY[rp]; fx[f + 2] = QZ[rq]; fx[f + 3] = QW[rq]; fx[f + 4] = VX[rv]; fx[f + 5] = VY[rv]; fx[f + 6] = SZ[rq];
+    pl.asleep[i] = 0;
+  }
+}
+/*/play*/
 
 /** Each joint's body's speed just before the step (x, y, z), while some joint may break. Filled and read within one tick: not saved. */
 const before = new Map<number, Float64Array>();
@@ -620,6 +811,15 @@ const mirrorError = (w: World, what: string): Error => new Error(`cache check fa
 
 /** What the last step read of each body (`seen`) is what the backend says now: nothing has moved it since. */
 function checkSeen(w: World, link: Link): void {
+  // A 2D backend's mirror: what it wrote of each body is what the backend holds now (nothing has moved it since).
+  const pl = link.plane;
+  if (pl && pl.order === link.order) for (let i = 0; i < pl.ids.length; i++) {
+    if (!pl.ok[i]) continue;
+    const id = pl.ids[i], b = w.get(id, 'box')!;
+    link.world.read(id, fresh);
+    const want = [(fxOf(fresh[0]) - ((b.w as number) >> 1)) | 0, (fxOf(fresh[1]) - ((b.h as number) >> 1)) | 0, fxOf(fresh[5]), fxOf(fresh[6]), fxOf(fresh[7]), fxOf(fresh[8]), fxOf(fresh[12] / DEG)];
+    for (let k = 0; k < PF; k++) if (pl.fx[i * PF + k] !== want[k]) throw mirrorError(w, `what the 2D mirror wrote of ${w.names[id]} is not what the backend holds (value ${k}: ${pl.fx[i * PF + k]}, backend ${want[k]})`);
+  }
   for (const [id, had] of link.seen) {
     if (link.kinds.get(id) !== 'dynamic') continue;
     link.world.read(id, fresh);

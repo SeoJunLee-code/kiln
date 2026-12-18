@@ -3,7 +3,7 @@
 // scenes of SCENES.md. Every run is a fresh process of the existing harnesses (kiln.ts, rapier.ts, box2d-wasm.ts,
 // .deps/box2d_bench); this file only schedules them and reduces their per-step times to p95.
 //
-//   node bench/physbench/backend.ts run [--repeats 5] [--out FILE] [--engines a,b] [--cases a,b]
+//   node bench/physbench/backend.ts run [--repeats 5] [--out FILE] [--engines a,b] [--cases a,b] [--base DIR]  (kiln-base: DIR's Kiln)
 //   node bench/physbench/backend.ts report FILE.jsonl            markdown report on stdout
 //   node bench/physbench/backend.ts gate [--out FILE]            one run per (candidate, case): hashes only (CI, every OS)
 //   node bench/physbench/backend.ts compare FILE.json...          exit 1 unless every file has the same hashes
@@ -44,12 +44,18 @@ const caseArgs = (c: Case) => [
 
 interface Engine { name: string; candidate: boolean; threads: number; cmd(c: Case): [string, string[]] }
 const NATIVE = join(HERE, '.deps/box2d_bench');
+const BASE = process.argv.includes('--base') ? process.argv[process.argv.indexOf('--base') + 1] : '';
 const ENGINES: Engine[] = [
   { name: 'kiln', candidate: false, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c)]] },
   { name: 'rapier-det', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'rapier.ts'), ...caseArgs(c), '--det']] },
   { name: 'box2d-wasm-t1', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'box2d-wasm.ts'), ...caseArgs(c), '--threads', '1']] },
   { name: 'box2d-wasm-t4', candidate: true, threads: 4, cmd: (c) => [NODE, [join(HERE, 'box2d-wasm.ts'), ...caseArgs(c), '--threads', '4']] },
   { name: 'box2d-native', candidate: false, threads: 1, cmd: (c) => [NATIVE, caseArgs(c)] },
+  // The new pipeline (docs/EXP-PHYSPIPE-2026-12-18.ko.md): Kiln's whole tick on the box2d backend and the 2D mirror.
+  { name: 'kiln-box2d', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'box2d']] },
+  { name: 'kiln-box2d-t4', candidate: true, threads: 4, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'box2d', '--threads', '4']] },
+  // Kiln as it was before (a checkout of the commit compared with, named by --base DIR): the baseline of a before/after run.
+  { name: 'kiln-base', candidate: false, threads: 1, cmd: (c) => [NODE, [join(BASE, 'bench/physbench/kiln.ts'), ...caseArgs(c)]] },
 ];
 
 export function pct(xs: number[], p: number) {
@@ -89,7 +95,7 @@ const pick = <T extends { id?: string; name?: string }>(xs: T[], key: string | u
 if (mode === 'run') {
   const repeats = Number(opt('--repeats') ?? 5);
   const out = opt('--out') ?? join(HERE, 'results', `backend-${new Date().toISOString().slice(0, 10)}.jsonl`);
-  const engines = pick(ENGINES, opt('--engines'), (e) => e.name).filter((e) => e.name !== 'box2d-native' || existsSync(NATIVE));
+  const engines = pick(ENGINES, opt('--engines'), (e) => e.name).filter((e) => (e.name !== 'box2d-native' || existsSync(NATIVE)) && (e.name !== 'kiln-base' || BASE));
   const cases = pick(CASES, opt('--cases'), (c) => c.id);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ ...machine(), repeats, engines: engines.map((e) => e.name), cases }) + '\n');
@@ -103,9 +109,10 @@ if (mode === 'run') {
 } else if (mode === 'gate') {
   const out = opt('--out') ?? join(HERE, 'results', `gate-${process.platform}.json`);
   const res: Record<string, string> = {};
-  for (const c of CASES) for (const e of ENGINES.filter((x) => x.candidate)) {
+  for (const c of CASES) for (const e of pick(ENGINES, opt('--engines'), (x) => x.name).filter((x) => x.candidate)) {
     const r = once(e, c);
     res[`${e.name}/${c.id}`] = r.ok ? (r as any).hash : `FAILED ${(r as any).status}: ${(r as any).err?.slice(-300)}`;
+    if (r.ok && (r as any).kilnHash) res[`${e.name}/${c.id}/kiln`] = (r as any).kilnHash; // Kiln's own fixed-point state hash
     console.error(`${e.name}/${c.id} ${res[`${e.name}/${c.id}`]}`);
   }
   mkdirSync(dirname(out), { recursive: true });
@@ -148,10 +155,11 @@ if (mode === 'run') {
     if (!same) bad++;
     console.log(`| ${k} | ${hs.join(' | ')} | ${same ? 'yes' : '**NO**'} |`);
   }
-  // 1 thread vs 4 threads (Box2D WASM) on every OS
-  for (const x of files) for (const c of CASES) {
-    const a = x.j.hashes[`box2d-wasm-t1/${c.id}`], b = x.j.hashes[`box2d-wasm-t4/${c.id}`];
-    if (a !== b) { bad++; console.log(`${x.j.platform} ${c.id}: box2d-wasm t1 ${a} != t4 ${b}`); }
+  // 1 thread vs 4 threads (Box2D WASM, and Kiln on box2d) on every OS
+  for (const x of files) for (const c of CASES) for (const [one, four] of [['box2d-wasm-t1', 'box2d-wasm-t4'], ['kiln-box2d', 'kiln-box2d-t4']]) {
+    const a = x.j.hashes[`${one}/${c.id}`], b = x.j.hashes[`${four}/${c.id}`];
+    if (a === undefined && b === undefined) continue;
+    if (a !== b) { bad++; console.log(`${x.j.platform} ${c.id}: ${one} ${a} != ${four} ${b}`); }
   }
   console.log(bad ? `\n${bad} mismatches` : '\nall hashes equal across files, and t1 = t4');
   process.exit(bad ? 1 : 0);
@@ -160,6 +168,8 @@ if (mode === 'run') {
   const m = lines[0];
   const runs = lines.filter((l) => l.type === 'run');
   const engines: string[] = m.engines;
+  // The reference: Kiln as it was (kiln-base) when the run has it, else the working tree's Kiln.
+  const REF = engines.includes('kiln-base') ? 'kiln-base' : 'kiln';
   const cell = (e: string, c: string) => runs.filter((r) => r.engine === e && r.case === c);
   const p95 = (e: string, c: string) => { const rs = cell(e, c).filter((r) => r.ok); return rs.length ? median(rs.map((r) => r.p95)) : NaN; };
   const fmt = (x: number) => (Number.isNaN(x) ? '—' : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
@@ -168,19 +178,19 @@ if (mode === 'run') {
   out.push('### p95 tick time (ms): median of per-process p95 [min–max]; (×) = Kiln p95 / this p95', '');
   out.push(`| scene | bodies | ${engines.join(' | ')} |`, `|---|---:|${engines.map(() => '---:').join('|')}|`);
   for (const c of m.cases as Case[]) {
-    const k = p95('kiln', c.id);
+    const k = p95(REF, c.id);
     const bodies = cell(engines[1] ?? 'kiln', c.id).find((r) => r.ok)?.bodies ?? '';
     out.push(`| ${c.id} | ${bodies} | ${engines.map((e) => {
       const rs = cell(e, c.id).filter((r) => r.ok).map((r) => r.p95);
       if (!rs.length) return '—';
       const v = median(rs);
-      return `${fmt(v)} [${fmt(Math.min(...rs))}–${fmt(Math.max(...rs))}]${e === 'kiln' ? '' : ` (${(k / v).toFixed(1)}×)`}`;
+      return `${fmt(v)} [${fmt(Math.min(...rs))}–${fmt(Math.max(...rs))}]${e === REF ? '' : ` (${(k / v).toFixed(1)}×)`}`;
     }).join(' | ')} |`);
   }
-  out.push('', '### Win check: every scene ≥ 10× faster than Kiln at p95 (1-thread value)', '');
+  out.push('', `### Win check: every scene ≥ 10× faster than ${REF} at p95 (1-thread value)`, '');
   out.push(`| engine | ${(m.cases as Case[]).map((c) => c.id).join(' | ')} | all ≥ 10× |`, `|---|${(m.cases as Case[]).map(() => '---:').join('|')}|---|`);
-  for (const e of engines.filter((x) => x !== 'kiln')) {
-    const xs = (m.cases as Case[]).map((c) => p95('kiln', c.id) / p95(e, c.id));
+  for (const e of engines.filter((x) => x !== REF)) {
+    const xs = (m.cases as Case[]).map((c) => p95(REF, c.id) / p95(e, c.id));
     out.push(`| ${e} | ${xs.map((x) => `${x.toFixed(1)}×`).join(' | ')} | ${xs.every((x) => x >= 10) ? 'yes' : 'no'} |`);
   }
   out.push('', '### Determinism on this machine: distinct final hashes over repeats (1 = all repeats equal)', '');
