@@ -4,7 +4,7 @@
 
 - **지금**: main `b0a5722` 이후(v0.1.0 포함, 태그는 아직 없음: 클라우드 세션은 태그를 push하지 못한다(403), 사용자가 GitHub Releases에서 `v0.1.0`을 `6929192`에 만든다). Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
 - **API 키**: 판정 Batch(#265)·사용성 측정(#266)·워크스페이스 헤더(#268) 병합. 첫 실행은 400(키가 워크스페이스에 묶이지 않음)으로 $0. 사용자가 secret `ANTHROPIC_WORKSPACE_ID`를 넣거나 워크스페이스 키로 바꾸면 Actions에서 judge(H3, $2)·agenteval($10)을 돌린다(작업자 세션의 auto mode는 dispatch를 막는다). 계획 `docs/APIKEY-2026-12-18.ko.md`.
-- **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합(사이트 #267 병합). 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐, 외부 공개는 짧은 보고. **남은 일**: 통과 조건을 CI로 강제(PR 본문 "통과 조건" 절 검사, 사이트 스크린숏·링크 검사), 자동 병합 뒤 되돌린 비율 기록, 아래 "결정 목록"을 하루 한 장으로.
+- **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합(사이트 #267 병합). 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐, 외부 공개는 짧은 보고. CI 검사 `prbody`(PR 본문 "통과 조건" 절, 사이트·README는 스크린숏·링크 항목)와 되돌린 비율 `node scripts/reverts.ts`(#270, 55개 중 0)가 지킨다.
 - **바로 할 일**: 아래 세션 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
@@ -17,6 +17,7 @@
 
 1. solve 5초 목표: 지금 구조로 안 닿음(상한 실험 둘 다 미달). 새 구조를 열지, 목표를 바꿀지.
 2. API 키: secret `ANTHROPIC_WORKSPACE_ID` 등록 또는 워크스페이스 키로 교체, 태그 `v0.1.0`을 Releases에서.
+3. `prbody` 검사를 저장소 필수 검사(ruleset)로 둘지. 지금은 실패해도 병합 버튼이 막히지 않는다.
 
 ## 이 파일을 쓰는 규칙
 
