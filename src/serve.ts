@@ -275,19 +275,50 @@ let mounts = 0;
  * `opts.onConnection` is handed every connection the server accepts while the mount is there,
  * whichever page it is for.
  */
-export async function mount(sceneFile: string, inputFile: string | undefined, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void; onConnection?: (c: Conn) => void } = {}): Promise<{ port: number; base: string; close: () => void }> {
+export async function mount(sceneFile: string, inputFile: string | undefined, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void; onConnection?: (c: Conn) => void } = {}): Promise<{ port: number; base: string; close: () => void; answer: (path: string) => Promise<Answer | undefined> }> {
   const s = await (shared ??= startShared().catch((e) => { shared = undefined; throw e; }));
   const site = sceneSite(sceneFile, inputFile, undefined, opts, () => s.port), n = ++mounts, told = opts.onConnection;
   s.sites.set(n, site);
   if (told) s.told.add(told);
   let gone = false;
-  return { port: s.port, base: `/p/${n}/`, close: () => {
+  return { port: s.port, base: `/p/${n}/`, answer: (path) => gone ? Promise.resolve(undefined) : answer(site, path), close: () => {
     if (gone) return;
     gone = true;
     s.sites.delete(n);
     if (told) s.told.delete(told);
     site.close();
   } };
+}
+
+/** What a site answered a GET with, in this process (mount's `answer`). */
+export interface Answer { status: number; headers: Record<string, string>; body: Buffer }
+
+/**
+ * A GET of one of a mount's paths (below its base), answered by the site without a connection:
+ * what the server would have sent for it. The browser driver hands the player's requests here
+ * (src/chrome.ts `open` serve), so a page's start opens no TCP connection: on Windows a fresh
+ * browser's six loopback connects failed, about one start in 5,000, with ERR_NO_BUFFER_SPACE
+ * (PR #236, #259). The change stream is left to the server (undefined): it never ends.
+ */
+function answer(site: Site, path: string): Promise<Answer | undefined> {
+  if (/^\/changes(\?|$)/.test(path)) return Promise.resolve(undefined);
+  return new Promise((ok) => {
+    let status = 200, headers: Record<string, string> = {}, closed: (() => void) | undefined;
+    const res = {
+      statusCode: 200, writableFinished: false,
+      writeHead(code: number, h: Record<string, string>) { status = res.statusCode = code; headers = h; return res; },
+      end(body?: string | Buffer) {
+        res.writableFinished = true;
+        ok({ status, headers, body: typeof body === 'string' ? Buffer.from(body, 'utf8') : body ?? Buffer.alloc(0) });
+        closed?.();
+      },
+      // Only the change stream writes before its end, and it is not asked for here.
+      write() { ok(undefined); return true; },
+      once(event: string, f: () => void) { if (event === 'close') closed = f; return res; },
+    };
+    const req = { method: 'GET', headers: {}, socket: { remotePort: undefined } };
+    try { site.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse, path); } catch { ok(undefined); }
+  });
 }
 
 /** Close the shared server of mount and every connection to it (a test's end); the next mount starts another. */

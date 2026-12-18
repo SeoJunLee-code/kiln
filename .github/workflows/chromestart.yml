@@ -1,0 +1,70 @@
+# "browser did not start in 30000ms" in CI: how long Chrome takes to start on a fresh runner.
+# Measurement only: every job ends green, and each job's log ends with its lines
+# (bench/chromestart.ts; KILN_LAUNCH_TIMES for the starts inside the test files).
+# cold: the machine's first starts. tests-cold: the first test files as CI ran them before
+# PR #259. tests-warm: the same after the warm-up step ci.yml now has. PR #259 measured with it:
+# the first start inside the tests took up to 22.1 s on Ubuntu and 6.6 s on Windows cold, at
+# most 0.5 s (one 2.9 s) warm.
+name: chromestart
+
+# Run by hand only (Actions → chromestart → Run workflow): 45 jobs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        shard: [a, b, c, d, e]
+        mode: [cold, tests-cold, tests-warm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Runner
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          uptime; nproc; cat /proc/loadavg || true
+          echo "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS-unset} DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS-unset}"
+          ls -la /run/dbus 2>&1 | head -5 || true
+          google-chrome --version || true
+          fc-list 2>/dev/null | wc -l || true
+          ls -la ~/.cache/fontconfig /var/cache/fontconfig 2>&1 | head -8 || true
+          systemctl list-jobs 2>&1 | head -20 || true
+      # The first launch on this machine, as the first test file to launch one sees it.
+      - name: Cold starts
+        if: matrix.mode == 'cold'
+        shell: bash
+        run: |
+          node bench/chromestart.ts --n 3 --verbose --out start-cold.jsonl
+          node bench/chromestart.ts --n 9 --together 3 --out start-cold.jsonl
+      # The first files of the test run, side by side as node --test runs them, with every start's
+      # times (KILN_LAUNCH_TIMES); tests-warm first warms the browser as ci.yml does.
+      - name: First test files
+        if: startsWith(matrix.mode, 'tests')
+        shell: bash
+        run: |
+          npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+          if [ "${{ matrix.mode }}" = tests-warm ]; then node bench/chromestart.ts --warm | tee start-warm.jsonl; fi
+          KILN_LAUNCH_TIMES=$PWD/start-tests.jsonl node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/a*.test.ts tests/b*.test.ts 2>&1 | tail -40 | tee tests.log || true
+          grep -E "browser did not start" tests.log || true
+      - name: After
+        if: always()
+        shell: bash
+        run: |
+          ls start-*.jsonl 2>/dev/null && cat start-*.jsonl | cut -c1-2000 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: start-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.shard }}
+          path: start-*.jsonl
+          if-no-files-found: ignore
