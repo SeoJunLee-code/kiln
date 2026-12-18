@@ -1,9 +1,11 @@
 // Box2D v3 WASM harness (npm box2d3-wasm 7.0.1, Emscripten build of Birch-san/box2d `wasm-main` =
 // upstream erincatto/box2d main 1b7aa84, i.e. v3.3 development, slightly newer than the v3.2.0 tag
 // used natively). Spec: SCENES.md. Same CLI as box2d_bench:
-//   node bench/physbench/box2d-wasm.ts --scene NAME [--base B] [--envs N] [--steps S] [--warm W] [--json] [--compat]
-// Default build is `deluxe` (wasm SIMD128 + pthreads; we use workerCount 1 and no task system, so it
-// runs single-threaded). --compat uses the no-SIMD/no-threads build.
+//   node bench/physbench/box2d-wasm.ts --scene NAME [--base B] [--envs N] [--steps S] [--warm W] [--json] [--compat] [--threads K]
+// Default build is `deluxe` (wasm SIMD128 + pthreads). With no --threads (or 1) we use workerCount 1 and
+// no task system, so it runs single-threaded. --threads K (K > 1, deluxe only) creates every world with
+// b2CreateThreadedWorld(def, TaskSystem(K)) and workerCount K: the build's enkiTS pool solves each step
+// over K threads. --compat uses the no-SIMD/no-threads build.
 // Scenes are written with the C API exactly as shared/benchmarks.c does; hash = FNV-1a 64 over float32
 // x, y, c, s per body in creation order (same as the native harness).
 
@@ -14,14 +16,18 @@ const compat = a.rest.includes('--compat');
 const variant = compat ? 'compat' : 'deluxe';
 const factory: any = (await import(`box2d3-wasm/${variant}`)).default;
 const B: any = await factory();
+const threadsArg = a.rest.indexOf('--threads');
+const threads = threadsArg >= 0 ? Number(a.rest[threadsArg + 1]) : 1;
+if (threads > 1 && compat) { process.stderr.write('box2d-wasm: --threads needs the deluxe build\n'); process.exit(2); }
+const tasks: any = threads > 1 ? new B.TaskSystem(threads) : null;
 const DYN = B.b2BodyType.b2_dynamicBody;
 const STATIC = B.b2BodyType.b2_staticBody;
 
 function newWorld(sleep: boolean) {
   const def = B.b2DefaultWorldDef();
   def.enableContinuous = true;
-  def.workerCount = 1;
-  const w = B.b2CreateWorld(def);
+  def.workerCount = threads;
+  const w = tasks ? B.b2CreateThreadedWorld(def, tasks) : B.b2CreateWorld(def);
   def.delete();
   if (!sleep) B.b2World_EnableSleeping(w, false);
   return w;
@@ -200,6 +206,70 @@ function tumbler(): Built {
   return { world, bodies, notes: '' };
 }
 
+// spinner (shared/benchmarks.c:413-512): closed chain loop of 360 points (friction 0.1), a rounded-box
+// spinner on a motor revolute joint, 6076 capsules/circles/squares. Points are rotated with Box2D's own
+// b2MakeRot/b2RotateVector (exported), so they are the C float32 values.
+function spinner(): Built {
+  const world = newWorld(true);
+  const bodies: any[] = [];
+  const ground = body(world, STATIC, 0, 0);
+  bodies.push(ground);
+  const PC = 360;
+  const q = B.b2MakeRot(Math.fround(Math.fround(-2 * Math.fround(Math.PI)) / PC));
+  let p = new B.b2Vec2(40, 0);
+  const points: { x: number; y: number }[] = [];
+  for (let i = 0; i < PC; i++) {
+    points.push({ x: p.x, y: Math.fround(p.y + 32) });
+    const np = B.b2RotateVector(q, p);
+    p.delete(); p = np;
+  }
+  p.delete(); q.delete();
+  const mat = B.b2DefaultSurfaceMaterial();
+  mat.friction = 0.1;
+  const cd = B.b2DefaultChainDef();
+  cd.SetPoints(points);
+  cd.isLoop = true;
+  cd.SetMaterials([mat]);
+  B.b2CreateChain(ground, cd);
+  cd.delete(); mat.delete();
+
+  const bd = B.b2DefaultBodyDef();
+  bd.type = DYN; bd.position.Set(0, 12); bd.enableSleep = false;
+  const sp = B.b2CreateBody(world, bd);
+  bd.delete();
+  const rb = B.b2MakeRoundedBox(0.4, 20, 0.2);
+  const sd0 = B.b2DefaultShapeDef(); sd0.material.friction = 0;
+  B.b2CreatePolygonShape(sp, sd0, rb);
+  sd0.delete(); rb.delete();
+  bodies.push(sp);
+  const jd = B.b2DefaultRevoluteJointDef();
+  jd.base.bodyIdA = ground; jd.base.bodyIdB = sp;
+  jd.base.localFrameA.p.Set(0, 12); // b2Body_GetLocalPoint(ground at origin, (0, 12))
+  jd.enableMotor = true; jd.motorSpeed = 5; jd.maxMotorTorque = 3.4028234663852886e38; // FLT_MAX
+  B.b2CreateRevoluteJoint(world, jd);
+  jd.delete();
+
+  const cap = new B.b2Capsule(); cap.center1.Set(-0.25, 0); cap.center2.Set(0.25, 0); cap.radius = 0.25;
+  const circ = new B.b2Circle(); circ.center.Set(0, 0); circ.radius = 0.35;
+  const sq = B.b2MakeSquare(0.35);
+  const sd = B.b2DefaultShapeDef();
+  sd.material.friction = 0.1; sd.material.restitution = 0.1; sd.density = 0.25;
+  const f = Math.fround;
+  let x = -23, y = 2;
+  for (let i = 0; i < 2 * 3038; i++) {
+    const id = body(world, DYN, x, y);
+    const r = i % 3;
+    if (r === 0) B.b2CreateCapsuleShape(id, sd, cap);
+    else if (r === 1) B.b2CreateCircleShape(id, sd, circ);
+    else B.b2CreatePolygonShape(id, sd, sq);
+    bodies.push(id);
+    x = f(x + 0.5);
+    if (x >= 23) { x = -23; y = f(y + 0.5); }
+  }
+  cap.delete(); circ.delete(); sq.delete(); sd.delete();
+  return { world, bodies, notes: '' };
+}
+
 function build(scene: string, base: number): Built {
   switch (scene) {
     case 'large_pyramid': case 'small': return pyramid(base);
@@ -207,6 +277,7 @@ function build(scene: string, base: number): Built {
     case 'joint_grid': return jointGrid();
     case 'smash': return smash();
     case 'tumbler': return tumbler();
+    case 'spinner': return spinner();
     default:
       process.stderr.write(`box2d-wasm: scene ${scene} not ported\n`);
       process.exit(3);
@@ -235,7 +306,7 @@ run('box2d-wasm', a, {
     }
     return h.hex();
   },
-  notes: `box2d3-wasm 7.0.1 ${variant}; Box2D main 1b7aa84 (v3.3-dev)`,
+  notes: `box2d3-wasm 7.0.1 ${variant}; Box2D main 1b7aa84 (v3.3-dev); threads ${threads}`,
   dispose() { for (const e of envs) B.b2DestroyWorld(e.world); },
-}, { version: '7.0.1', variant });
+}, { version: '7.0.1', variant, threads });
 process.exit(0);
