@@ -126,3 +126,19 @@ node bench/physbench/stages.ts report bench/physbench/results/stages-rapier-2026
 - `physics=box2d`는 2D 장면만(3D는 K104). `build`는 아직 싣지 않는다(오류로 알림): 브라우저용 compat 빌드 싣기는 다음 일.
 - 4스레드 풀은 Node와 cross-origin-isolated 페이지에서만.
 - small-e100의 p95는 시작 직후 틱(JIT 데우기, 첫 접촉)과 100개 월드가 함께 잠드는 틱이 정한다.
+
+## 7. 산출 보고
+
+지금 내보낼 자신이 있는 것 **8개** / 만든 것 **9개**:
+
+1. 감사 한 줄 형식 `scripts/audit.ts` — 있음.
+2. 틱 단계 분해 `bench/physbench/stages.ts`(`slow`, `--ticks`) — 있음.
+3. main과 번갈아 재기 `backend.ts --base`(`kiln-base`) — 있음.
+4. 2D Box2D 백엔드 `physics=box2d`(run·test·bench; 시험 7개, physgate 세 OS) — 있음. 빌드에는 아직 안 실림.
+5. 상태 블록 미러(mirrorPlane·syncPlane) — 있음(`probe.check`가 백엔드와 대조).
+6. sync의 rescan 도장 — 있음(Rapier 경로에도 적용, 시험 전부 통과).
+7. 월드별 질의 답·고체 색인 — 있음(`probe.check`의 캐시 검사가 그대로 확인).
+8. 큰 월드만 스레드(스냅샷으로 옮김) — 있음(1·4·4+PAR_MIN=1 해시 동일, physgate의 kiln-box2d-t4가 세 OS에서 옮겨진 월드를 돈다).
+9. 묻지 않는 틱의 색인 생략(`asksIndex`) — **덜 확실**: 새 불변식(물리 장면에서 이동체가 없으면 아무도 색인을 묻지 않는다)을 전용 시험 없이 전체 시험으로만 확인했다.
+
+10배 판정은 산출물이 아니라 결과다: 여섯 장면 모두 넘었지만 spinner·small-e100은 잡음 폭 안의 여유다(4절).
