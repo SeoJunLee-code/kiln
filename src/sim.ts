@@ -1666,7 +1666,7 @@ export function step(w: World, script?: InputScript): void {
   let slid = 0;
   trim(DRIFTS, 0);
   driftDy = 0;
-  /*oneway*/OWD.clear();/*/oneway*/
+  /*oneway*/if (OWD.size) OWD.clear();/*/oneway*/
   for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
