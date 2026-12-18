@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -65,6 +65,14 @@ export interface OpenOptions {
   network?: (method: string, params: any) => void;
   /** Filled in as `open` passes its steps (the page's `opened` once it returns), so a caller sees how far an open that failed got. */
   opened?: OpenTimes;
+  /**
+   * The page's GETs of URLs that start with `prefix` are answered by `answer` through the
+   * DevTools connection (Fetch domain), not over TCP. Undefined from `answer`, a failed answer
+   * or any other method goes to the network as usual. A fresh browser opened about six new
+   * loopback connections for the player's modules, and on Windows about one start in 5,000 had
+   * one of them fail (ERR_NO_BUFFER_SPACE; PR #236, #259).
+   */
+  serve?: { prefix: string; answer: (url: string) => Promise<{ status: number; headers: Record<string, string>; body: Buffer } | undefined> };
 }
 
 /**
@@ -84,6 +92,8 @@ export interface Browser {
   stderr(): string;
   /** Set once `close` is done: how it ended. */
   readonly closed?: Closed;
+  /** How long this browser took to start. */
+  readonly started: Started;
 }
 
 export interface LaunchOptions {
@@ -93,16 +103,16 @@ export interface LaunchOptions {
   window?: { width: number; height: number };
   /** Milliseconds to wait for the browser to start and for each protocol call. */
   timeout?: number;
-  /** Milliseconds to wait for the browser to start and take the connection, when that should differ from `timeout`. */
+  /**
+   * Milliseconds to wait for the browser to start and take the connection: by default `timeout`,
+   * but not under COLD_START.
+   */
   start?: number;
 }
 
-export async function launch(options: LaunchOptions = {}): Promise<Browser> {
-  const exe = findChrome();
-  if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
-  const timeout = options.timeout ?? 30000, start = options.start ?? timeout;
-  const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
-  const child = spawn(exe, [
+/** The switches `launch` starts the browser with (exported for bench/chromestart.ts). */
+export function launchArgs(options: LaunchOptions, profile: string): string[] {
+  return [
     ...(options.window ? [`--window-size=${options.window.width},${options.window.height}`, '--window-position=0,0'] : ['--headless=new']),
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars',
@@ -111,7 +121,30 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     ...(process.env.CI ? ['--no-sandbox'] : []),
     ...(options.args ?? []),
     'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ];
+}
+
+/**
+ * The least time a start is given. The first start of a browser on a machine reads it from a
+ * cold disk: on fresh GitHub runners (bench/chromestart.ts, PR #259) that took 4.0 to 20.6 s
+ * with nothing else running, against 0.1 to 0.6 s for every start after it, and with the test
+ * files starting side by side it went past the 30 s this used to be (CI, 2026-12-17). A start
+ * is not a protocol call: the calls keep `timeout`.
+ */
+export const COLD_START = 120000;
+
+/** How long the starts of this process took (ms from spawn): the first stderr byte, the DevTools line, the connection. */
+export interface Started { firstByte: number; listening: number; connected: number }
+const starts: Started[] = [];
+/** The starts of this process so far, oldest first. */
+export const launches = (): readonly Started[] => starts;
+
+export async function launch(options: LaunchOptions = {}): Promise<Browser> {
+  const exe = findChrome();
+  if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
+  const timeout = options.timeout ?? 30000, start = options.start ?? Math.max(timeout, COLD_START);
+  const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
+  const child = spawn(exe, launchArgs(options, profile), { stdio: ['ignore', 'ignore', 'pipe'] });
 
   // A browser that does not come up in time, or that cannot be reached, is stopped here. Left
   // running it kept this process alive for ever: its pipe and its handle hold the event loop,
@@ -127,15 +160,22 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
 
   // What the browser prints is kept only at its end: it is read on in the browser's lifetime (the
   // pipe must not fill), and before it was all kept, for as long as the browser ran.
-  let seen = '', listening = false;
+  // For a start that fails: when the first byte came, and the start of what was printed with the
+  // time each piece came (the end alone said only what Chrome was doing when the limit ran out).
+  let seen = '', listening = false, head = '', firstByte = -1, listenedAt = -1;
+  const spawned = performance.now();
+  const started = (): string => `first stderr byte ${firstByte < 0 ? 'never' : `at ${firstByte}ms`}; start: ${head.slice(0, 1200)}${seen.length > 1000 ? ` … end: ${seen.slice(-300)}` : ''}`;
   const endpoint = await new Promise<string>((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error(`browser did not start in ${start}ms: ${seen.slice(-300)}`)), start);
+    const timer = setTimeout(() => fail(new Error(`browser did not start in ${start}ms (${started()})`)), start);
     child.stderr.on('data', (chunk: Buffer) => {
+      const at = Math.round(performance.now() - spawned);
+      if (firstByte < 0) firstByte = at;
+      if (head.length < 1200) head += `[+${at}ms] ${chunk.toString('utf8')}`;
       seen += chunk.toString('utf8');
       if (seen.length > 8000) seen = seen.slice(-4000);
       if (listening) return;
       const found = /DevTools listening on (ws:\/\/\S+)/.exec(seen);
-      if (found) { listening = true; clearTimeout(timer); ok(found[1]); }
+      if (found) { listening = true; listenedAt = at; clearTimeout(timer); ok(found[1]); }
     });
     child.once('exit', (code) => { clearTimeout(timer); fail(new Error(`browser exited with ${code}: ${seen.slice(-300)}`)); });
   }).catch(abandon);
@@ -147,6 +187,12 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     socket.addEventListener('open', () => { clearTimeout(timer); ok(); }, { once: true });
     socket.addEventListener('error', () => { clearTimeout(timer); fail(new Error('could not connect to the browser')); }, { once: true });
   }).catch((e) => { socket.close(); return abandon(e); });
+  const startedAt: Started = { firstByte, listening: listenedAt, connected: Math.round(performance.now() - spawned) };
+  starts.push(startedAt);
+  // KILN_LAUNCH_TIMES=<file>: one JSON line per start, to see across a whole test run how long starts take.
+  if (process.env.KILN_LAUNCH_TIMES) {
+    try { appendFileSync(process.env.KILN_LAUNCH_TIMES, JSON.stringify({ ...startedAt, n: starts.length, pid: process.pid, file: process.argv[1] ?? '' }) + '\n'); } catch { /* a record that cannot be written is not a failed start */ }
+  }
 
   let nextId = 1;
   const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void; session?: string; method: string; at: number }>();
@@ -199,9 +245,26 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     return ` (${said.join('; ')})`;
   };
 
+  // A paused request is answered from `serve`, or let go to the network. Either way it is let go:
+  // a request left paused would hold its page for ever.
+  const answerPaused = async (serve: NonNullable<OpenOptions['serve']>, params: any, sessionId: string): Promise<void> => {
+    const { requestId, request } = params;
+    let got: Awaited<ReturnType<typeof serve.answer>>;
+    try { got = request.method === 'GET' && request.url.startsWith(serve.prefix) ? await serve.answer(request.url) : undefined; } catch { got = undefined; }
+    try {
+      if (got) {
+        await send('Fetch.fulfillRequest', {
+          requestId, responseCode: got.status, body: got.body.toString('base64'),
+          responseHeaders: Object.entries(got.headers).map(([name, value]) => ({ name, value: String(value) })),
+        }, sessionId);
+      } else await send('Fetch.continueRequest', { requestId }, sessionId);
+    } catch { /* the page or the browser went first */ }
+  };
+
   let ended: Closed | undefined;
   return {
     get closed() { return ended; },
+    started: startedAt,
     stderr: () => seen.slice(-1500),
     async open(url, size = { width: 800, height: 600 }, options = {}) {
       const began = performance.now(), opened: OpenTimes = Object.assign(options.opened ?? {} as OpenTimes, { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 });
@@ -216,6 +279,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const load = new Promise<void>((ok) => { loaded = ok; });
       const listener = (method: string, params: any, session: string | undefined): void => {
         if (session !== sessionId) return;
+        if (method === 'Fetch.requestPaused' && options.serve) { void answerPaused(options.serve, params, sessionId); return; }
         if (method === 'Page.loadEventFired') loaded();
         if (options.network && method.startsWith('Network.')) options.network(method, params);
         if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails?.exception?.description ?? params.exceptionDetails?.text ?? 'exception');
@@ -237,6 +301,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         if (options.init) await send('Page.addScriptToEvaluateOnNewDocument', { source: options.init }, sessionId);
         // Response bodies are not wanted: the buffers Chrome keeps for them are kept small.
         if (options.network) await send('Network.enable', { maxTotalBufferSize: 1 << 20, maxResourceBufferSize: 1 << 18 }, sessionId);
+        if (options.serve) await send('Fetch.enable', { patterns: [{ urlPattern: `${options.serve.prefix}*`, requestStage: 'Request' }] }, sessionId);
         opened.enabled = at();
         await send('Page.navigate', { url }, sessionId);
         opened.navigated = at();

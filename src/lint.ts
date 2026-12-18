@@ -324,6 +324,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if (exists && !exists(image)) warn('K312', `tiles on '${name}' paints '${ch}' with image '${image}', which is not next to the scene`);
       if (w.query('eye').length) warn('K318', `tiles on '${name}' paints '${ch}' with an image, but the scene is drawn in 3D, where only colors show`, `use a color, e.g. ${ch}:teal`);
     }
+    // One-way platforms and a pause menu (the parts `oneway` and `pause`).
+    const ow = w.get(id, 'oneway');
+    if (ow && !(tl ? ow.chars : w.has(id, 'solid'))) warn('K369', tl ? `'oneway' on '${name}' names no characters, so none of its tiles is one-way` : `'oneway' on '${name}', which is not solid, does nothing`, tl ? `e.g. oneway chars=- (the tiles that block only from above)` : `add solid to '${name}'`);
+    if (w.has(id, 'menu') && !scene.uses.length && !['trigger', 'button', 'timer', 'when'].some((c) => [...w.comps.get(c)?.values() ?? []].some((v) => /(^|\+)pause(\+|$)/.test(v.action as string)))) {
+      warn('K370', `'${name}' is a pause menu, but nothing in the scene pauses the game, so it is never drawn or heard`, `add a button with action=pause, e.g. 'button paused pause escape'`);
+    }
     if (w.has(id, 'face') && (!w.has(id, 'vel') || (w.get(id, 'rot')?.axis !== 'y' && !w.has(id, 'clip')))) {
       warn('K341', `'face' on '${name}' does nothing: it turns the rot (axis=y) and sets the clip of something that has vel`, `add 'vel' and 'rot 0 axis=y'`);
     }

@@ -20,7 +20,7 @@ defineComponent('focus', 'this control has the keys: arrows move the focus (in a
 defineComponent('slider', 'n from min to max in steps of by (0: any): a click or drag along its box, left right with focus. A change emits event. Its label shows n at %',
   [{ name: 'min', type: 'fx', def: 0 }, { name: 'max', type: 'fx', def: 10 * ONE }, { name: 'by', type: 'fx', def: ONE }, { name: 'n', type: 'fx', def: 0 }, { name: 'event', type: 'str', def: '' }], 'menus');
 defineComponent('field', 'text typed with focus (a click gives it), max long, _ a space; enter emits event. Its label shows while empty. Caret: at (-1: the end), selected from sel (-1: none)',
-  [{ name: 'event', type: 'str', def: '' }, { name: 'max', type: 'int', def: 16 }, { name: 'text', type: 'str', def: '' }/*caret*/, { name: 'at', type: 'int', def: -1 }, { name: 'sel', type: 'int', def: -1 }/*/caret*//*edit*/, { name: 'edit', type: 'int', def: 0 }, { name: 'lines', type: 'int', def: 1 }/*/edit*/], 'menus');
+  [{ name: 'event', type: 'str', def: '' }, { name: 'max', type: 'int', def: 16 }, { name: 'text', type: 'str', def: '' }/*caret*/, { name: 'at', type: 'int', def: -1 }, { name: 'sel', type: 'int', def: -1 }/*/caret*//*edit*/, { name: 'edit', type: 'int', def: 0 }, { name: 'lines', type: 'int', def: 1 }/*rows*/, { name: 'wrap', type: 'int', def: 0 }, { name: 'top', type: 'int', def: 0 }/*/rows*//*/edit*/], 'menus');
 defineComponent('font', 'its label size units high, in file (.ttf .otf .woff2 beside the scene)',
   [{ name: 'size', type: 'fx', def: 27525 }, { name: 'file', type: 'str', def: '' }], 'menus');
 defineComponent('meter', 'its box filled n/max of the way, n its tally (life)',
@@ -208,10 +208,12 @@ ui.step = (w: World, fresh: string[]): void => {
   for (let i = 0, n = fresh.length; i < n; i++) {
     const k = fresh[i];
     if (k.startsWith('tap:')) {
-      const eq = k.indexOf('=')/*edit*/, to = /^tap:([\w-]+)@(\d+)$/.exec(k)/*/edit*/, id = w.ids.get(/*edit*/to ? to[1] : /*/edit*/eq < 0 ? k.slice(4) : k.slice(4, eq));
+      const eq = k.indexOf('=')/*edit*/, to = /^tap:([\w-]+)([@^])(\d+)(?:-(\d+))?$/.exec(k)/*/edit*/, id = w.ids.get(/*edit*/to ? to[1] : /*/edit*/eq < 0 ? k.slice(4) : k.slice(4, eq));
       if (id === undefined) continue;
       if (eq > 0) set(w, id, k.slice(eq + 1));
-      /*edit*/if (to) place(w, id, +to[2]);/*/edit*/
+      /*edit*/if (to) place(w, id, to);/*rows*/
+      if (to || eq > 0) sight(w, id, to?.[2] === '^');
+      if (to?.[2] === '^') continue;/*/rows*//*/edit*/
       /*widgets*/ext.set?.(w, id, eq < 0 ? '' : k.slice(eq + 1));/*/widgets*/
       if ((f !== undefined || w.has(id, 'field')) && control(w, id) && id !== f) f = move(w, f, id);
       continue;
@@ -228,10 +230,11 @@ ui.step = (w: World, fresh: string[]): void => {
         fd.at = Math.max(0, Math.min(n, c + side));
       }
       if (!sh) fd.sel = -1;/*/caret*/
+      /*rows*/sight(w, f, false);/*/rows*/
     }
     else if (k === 'enter' || k === 'a') {
       if (w.has(f, 'button')) fresh.push(`tap:${w.names[f]}`);
-      else if (fd?.event && k === 'enter'/*edit*/ && !(fd.lines > 1)/*/edit*/) w.events.push({ tick: w.tick, name: fd.event, a: w.names[f]!, b: '' });
+      else if (fd?.event && k === 'enter'/*rows*/ && !(fd.lines > 1)/*/rows*/) w.events.push({ tick: w.tick, name: fd.event, a: w.names[f]!, b: '' });
     } else {
       const to = next(w, f, k);
       if (to !== undefined && to !== f) f = move(w, f, to);
@@ -337,8 +340,8 @@ export function over(g: CanvasRenderingContext2D, w: World, rect: Rect): void {
       g.textBaseline = 'middle';
       const t = (fd.text as string).replace(/_/g, ' ');
       let bar = w.has(id, 'focus') ? '|' : '';
-      /*edit*/if (fd.lines > 1) many(g, w, id, fd, t, bar, r);
-      else {/*/edit*/
+      /*rows*/if (fd.lines > 1) many(g, w, id, fd, t, bar, r);
+      else {/*/rows*/
       /*caret*/if (bar) {
         // The selection behind the text, the caret a line where it is.
         const [a, b, c] = span(fd, t.length), at = (i: number): number => x + u * 0.2 + g.measureText(t.slice(0, i)).width;
@@ -349,7 +352,7 @@ export function over(g: CanvasRenderingContext2D, w: World, rect: Rect): void {
         bar = '';
       }/*/caret*/
       g.fillText(t + bar, x + u * 0.2, y + rh / 2);
-      /*edit*/}/*/edit*/
+      /*rows*/}/*/rows*/
     }
     if (w.has(id, 'focus')) {
       g.lineWidth = 2;
@@ -400,6 +403,7 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
     pointer.x = e.offsetX;
     pointer.y = e.offsetY;
     if (!pointer.down || id < 0 || w.names[id] == null) return;
+    /*edit*/if (w.has(id, 'field')) { wake(); return dragged(canvas.getContext('2d')!, w, id, rect(id), e.offsetX, e.offsetY, press); }/*/edit*/
     if (w.has(id, 'slider')) {
       const v = along(w, id, rect(id), e.offsetX);
       if (Math.round(Number(v) * ONE) !== w.get(id, 'slider')!.n) set(id, v);
@@ -412,6 +416,8 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
   canvas.addEventListener('pointerleave', () => { pointer.x = pointer.y = -1; });
   canvas.addEventListener('wheel', (e) => {
     const g = scrolled(e.offsetX, e.offsetY);
+    /*rows*/const f = world().query('field').find((id) => world().get(id, 'field')!.lines > 1 && inside(rect(id), e.offsetX, e.offsetY));
+    if (f !== undefined) { e.preventDefault(); wake(); return roll(world(), f, world().get(f, 'field')!.top + Math.sign(e.deltaY), press); }/*/rows*/
     if (g === undefined) return;
     e.preventDefault();
     scroll(g, cells(world(), g).top + Math.sign(e.deltaY));
@@ -459,19 +465,55 @@ export function type(w: World, e: KeyboardEvent, press: Press): boolean {
 }
 
 /*edit*/
-/** `NAME@N`, a field with edit: its caret to character N (a click, Home, End, up or down in the player); with shift held it selects from where it was. */
-function place(w: World, id: number, n: number): void {
+/**
+ * `NAME@N`, a field with edit: its caret to character N (a click, Home, End, up or down in the player); with shift held it selects from where it was.
+ * `NAME@A-N` selects from A with the caret at N (a drag), `NAME^N` scrolls a field of lines to show row N first (the wheel, a drag of its bar).
+ */
+function place(w: World, id: number, [, , k, n, m]: string[]): void {
   const fd: Vals | undefined = w.get(id, 'field'), len = (fd?.text as string)?.length;
   if (!fd) return;
-  fd.sel = w.pressed.has('shift') ? (fd.sel < 0 ? span(fd, len)[2] : fd.sel) : -1;
-  fd.at = Math.min(n, len);
+  /*rows*/if (k === '^') { fd.top = +n; return; }/*/rows*/
+  fd.sel = m ? Math.min(+n, len) : w.pressed.has('shift') ? (fd.sel < 0 ? span(fd, len)[2] : fd.sel) : -1;
+  fd.at = Math.min(+(m ?? n), len);
+  if (fd.sel === fd.at) fd.sel = -1;
 }
 
-/** The line character c is on in text t (with lines > 1, | starts a new one): its number, start and end (before its |). */
-export const line = (fd: Vals, t: string, c: number): number[] => {
-  const e = t.indexOf('|', c);
-  return fd.lines > 1 ? [t.slice(0, c).split('|').length - 1, c && t.lastIndexOf('|', c - 1) + 1, e < 0 ? t.length : e] : [0, 0, t.length];
-};
+/**
+ * A field's rows as drawn: [start, end] each in its text, | ending a line (lines > 1); with wrap a line longer than its box
+ * holds (in characters CW wide) breaks after its last space that fits, or where it fills the row (Godot's TextEdit wrap).
+ */
+export function rows(w: World, id: number, fd: Vals, t: string): number[][] {
+  const out: number[][] = []/*rows*/, b: Vals | undefined = w.get(id, 'box'), cols = fd.wrap && b ? Math.max(1, Math.floor((b.w / ONE - 0.4) / CW / big(w, id))) : Infinity/*/rows*/;
+  for (let s = 0, e = 0; s <= t.length; s = e + 1) {
+    e = fd.lines > 1 ? t.indexOf('|', s) : -1;
+    if (e < 0) e = t.length;
+    /*rows*/while (e - s > cols) {
+      const sp = Math.max(t.lastIndexOf('_', s + cols - 1), t.lastIndexOf(' ', s + cols - 1)), k = sp >= s ? sp + 1 : s + cols;
+      out.push([s, k]);
+      s = k;
+    }/*/rows*/
+    out.push([s, e]);
+  }
+  return out;
+}
+
+/** The row caret c is on: the last that starts at or before it (a caret where a row wraps is at the start of the next). */
+export const rowOf = (r: number[][], c: number): number => r.findLastIndex((q) => q[0] <= c);
+
+/** The last place for a caret on row i: its end, or before it where the row wraps on to the next. */
+const last = (r: number[][], i: number): number => (r[i + 1]?.[0] === r[i][1] ? r[i][1] - 1 : r[i][1]);
+
+/*rows*//**
+ * Once the text or the caret of a field of lines changed, its first row shown (`top`) keeps the caret's row in sight; after a
+ * scroll (`scrolled`) it is only kept within its rows (Godot's scroll_vertical: the caret may be out of sight).
+ */
+function sight(w: World, id: number, scrolled: boolean): void {
+  const fd: Vals | undefined = w.get(id, 'field');
+  if (!(fd?.lines > 1)) return;
+  const t = fd.text as string, r = rows(w, id, fd, t), i = rowOf(r, span(fd, t.length)[2]);
+  if (!scrolled) fd.top = Math.min(i, Math.max(fd.top, i - fd.lines + 1));
+  fd.top = Math.max(0, Math.min(fd.top, r.length - fd.lines));
+}/*/rows*/
 
 /** Whether a field has edit (lines > 1 has it too). */
 const ed = (fd?: Vals): boolean => fd?.edit || fd?.lines > 1;
@@ -485,62 +527,96 @@ const now = (w: World, fd: Vals): [string, number, number, number] => {
 /** A key typed as if pressed: a character, or Delete. */
 const key = (w: World, k: string, press: Press): boolean => type(w, { key: k, preventDefault() {} } as KeyboardEvent, press);
 
-/** The caret to n, recorded as `NAME@N tap` (the step selects with shift held). */
-function to(w: World, f: number, press: Press, t: string, n: number): string {
+/** The caret to n, recorded as `NAME@N tap` (the step selects with shift held); `NAME@A-N` with a, selected from a. */
+function to(w: World, f: number, press: Press, t: string, n: number, a = -1): string {
   pointer.typed = [w.tick, t, n];
-  press(`tap:${w.names[f]}@${n}`, true);
+  press(`tap:${w.names[f]}@${a < 0 ? '' : `${a}-`}${n}`, true);
   return '';
 }
 
 /**
- * The keys of a field with edit that the player makes input: Home and End to the start and end of the caret's line;
- * with lines > 1 up and down to the line before or after (past the first or last, the focus moves) and enter a new
+ * The keys of a field with edit that the player makes input: Home and End to the start and end of the caret's row;
+ * with lines > 1 up and down to the row before or after (past the first or last, the focus moves) and enter a new
  * line (|, typed). Ctrl or Cmd with C, X or V are the page's copy, cut and paste (`hook`). True when it took the key.
  */
 function keyed(w: World, f: number, e: KeyboardEvent, press: Press): boolean {
-  const fd: Vals = w.get(f, 'field')!, [t, , , c] = now(w, fd), [, a, end] = line(fd, t, c), k = e.key, many = fd.lines > 1;
+  const fd: Vals = w.get(f, 'field')!, [t, , , c] = now(w, fd), r = rows(w, f, fd, t), i = rowOf(r, c), k = e.key;
   if (!ed(fd) || e.altKey) return false;
   if (e.ctrlKey || e.metaKey) return /^[cxv]$/i.test(k);
-  const o = !many ? 0 : k === 'ArrowUp' && a ? line(fd, t, a - 1) : k === 'ArrowDown' && end < t.length ? line(fd, t, end + 1) : 0;
-  if (many && k === 'Enter') return key(w, '|', press);
-  if (k === 'Home' || k === 'End') to(w, f, press, t, k < 'F' ? end : a);
-  else if (o) to(w, f, press, t, Math.min(o[1] + c - a, o[2]));
+  /*rows*/const j = fd.lines < 2 ? -1 : k === 'ArrowUp' ? i - 1 : k === 'ArrowDown' ? i + 1 : -1;
+  if (fd.lines > 1 && k === 'Enter') return key(w, '|', press);/*/rows*/
+  if (k === 'Home' || k === 'End') to(w, f, press, t, k < 'F' ? last(r, i) : r[i][0]);
+  /*rows*/else if (r[j]) to(w, f, press, t, Math.min(r[j][0] + c - r[i][0], last(r, j)));/*/rows*/
   else return false;
   e.preventDefault();
   return true;
 }
 
-/** A field's lines as drawn in its box r, the caret's in sight: [where it starts in the text, its text, the y of its middle, the line height] each. */
-const shown = (g: CanvasRenderingContext2D, w: World, id: number, fd: Vals, t: string, c: number, [, y, , rh, u]: number[]): [number, string, number, number][] => {
-  const n = Math.max(1, fd.lines), lh = (font(g, w, id, u) * LH) / 0.42, top = Math.max(0, line(fd, t, c)[0] - n + 1);
-  let s = 0;
-  return (n > 1 ? t.split('|') : [t]).map((row, l): [number, string, number, number] => [s, row, y + rh / 2 + (l - top - (n - 1) / 2) * lh, (s += row.length + 1) && lh]).slice(top, top + n);
+/** A field's rows as drawn in its box r from its top: [where it starts in the text, its text, the y of its middle, the line height, its last caret place] each. */
+const shown = (g: CanvasRenderingContext2D, w: World, id: number, fd: Vals, t: string, [, y, , rh, u]: number[]): [number, string, number, number, number][] => {
+  const n = Math.max(1, fd.lines), lh = (font(g, w, id, u) * LH) / 0.42, top = /*rows*/n > 1 ? fd.top : /*/rows*/0, r = rows(w, id, fd, t);
+  return r.slice(top, top + n).map(([s, e], l) => [s, t.slice(s, e), y + rh / 2 + (l - (n - 1) / 2) * lh, lh, last(r, top + l)]);
 };
 
-/** Where a click at px, py in a field's box r puts its caret: `@N`, or nothing when that is where it is and nothing is selected. */
-function hit(g: CanvasRenderingContext2D, w: World, id: number, r: number[], px: number, py: number): string {
-  const fd: Vals = w.get(id, 'field')!, [t, a, b, c] = now(w, fd), d = (q: number): number => Math.abs(q - py);
-  if (!ed(fd)) return '';
-  const [s, row] = shown(g, w, id, fd, t, c, r).reduce((p, q) => (d(q[2]) < d(p[2]) ? q : p));
+/** Where a pointer at px, py in a field's box r puts its caret: on the nearest row shown, between the nearest two characters. */
+function spot(g: CanvasRenderingContext2D, w: World, id: number, r: number[], px: number, py: number): number {
+  const fd: Vals = w.get(id, 'field')!, d = (q: number): number => Math.abs(q - py);
+  const [s, row, , , m] = shown(g, w, id, fd, now(w, fd)[0], r).reduce((p, q) => (d(q[2]) < d(p[2]) ? q : p));
   let n = 0;
-  for (let i = 0, x = Infinity; i <= row.length; i++) {
+  for (let i = 0, x = Infinity; i <= m - s; i++) {
     const dx = Math.abs(r[0] + r[4] * 0.2 + g.measureText(row.slice(0, i)).width - px);
     if (dx < x) { x = dx; n = i; }
   }
-  return a === b && s + n === c ? '' : to(w, id, () => {}, t, s + n) + `@${s + n}`;
+  return s + n;
 }
 
-/** A field of lines, drawn: the selection behind its lines, the caret a line where it is. */
+/** Where a click in a field's box puts its caret: `@N`, or nothing when that is where it is and nothing is selected; a drag from there selects. */
+function hit(g: CanvasRenderingContext2D, w: World, id: number, r: number[], px: number, py: number): string {
+  const fd: Vals = w.get(id, 'field')!, [t, a, b, c] = now(w, fd);
+  if (!ed(fd)) return '';
+  const n = spot(g, w, id, r, px, py);
+  Object.assign(pointer, { drag: id, from: n, top: fd.top });
+  // On its scroll bar, a drag scrolls (Godot's VScrollBar).
+  /*rows*/if ((bar = fd.lines > 1 && rows(w, id, fd, t).length > fd.lines && px > r[0] + r[2] - Math.max(3, r[4] * 0.1) - 4)) { pointer.from = py; return ''; }/*/rows*/
+  return a === b && n === c ? '' : to(w, id, () => {}, t, n) + `@${n}`;
+}
+
+/*rows*//** Whether the drag in a field is of its scroll bar. */
+let bar = false;
+
+/** A field of lines scrolled to show row n first, recorded as `NAME^N` (the wheel, a drag of its bar or of a selection past its box). */
+function roll(w: World, id: number, n: number, press: Press): void {
+  const fd: Vals = w.get(id, 'field')!, top = Math.max(0, Math.min(n, rows(w, id, fd, now(w, fd)[0]).length - fd.lines));
+  if (fd.lines > 1 && top !== fd.top) press(`tap:${w.names[id]}^${top}`, true);
+}/*/rows*/
+
+/** The pointer moved while held in a field with edit: its bar scrolls it; past the top or bottom of its box it scrolls a row; the rest selects from where it went down. */
+function dragged(g: CanvasRenderingContext2D, w: World, id: number, r: number[], px: number, py: number, press: Press): void {
+  const fd: Vals = w.get(id, 'field')!, [t, , , c] = now(w, fd);
+  /*rows*/if (bar) return roll(w, id, pointer.top + Math.round(((py - pointer.from) / r[3]) * rows(w, id, fd, t).length), press);
+  if (py < r[1] || py > r[1] + r[3]) roll(w, id, fd.top + (py < r[1] ? -1 : 1), press);/*/rows*/
+  const n = spot(g, w, id, r, px, py);
+  if (n !== c) to(w, id, press, t, n, pointer.from);
+}
+
+/*rows*//** A field of lines, drawn: the selection behind its rows, the caret a line where it is, a scroll bar when it has more rows than it shows. */
 function many(g: CanvasRenderingContext2D, w: World, id: number, fd: Vals, t: string, bar: string, r: number[]): void {
-  const [a, b, c] = span(fd, t.length), x = r[0] + r[4] * 0.2;
-  for (const [s, row, ly, lh] of shown(g, w, id, fd, t, c, r)) {
-    const at = (i: number): number => x + g.measureText(row.slice(0, Math.max(0, i - s))).width;
+  const [a, b, c] = span(fd, t.length), x = r[0] + r[4] * 0.2, all = rows(w, id, fd, t).length;
+  for (const [s, row, ly, lh, m] of shown(g, w, id, fd, t, r)) {
+    const at = (i: number): number => x + g.measureText(row.slice(0, Math.max(0, Math.min(i, s + row.length) - s))).width;
     if (bar) {
       g.fillStyle = '#3d6fb0';
       g.fillRect(at(a), ly - lh / 2, at(b) - at(a), lh);
       g.fillStyle = '#d7dbe2';
-      if (c >= s && c <= s + row.length) g.fillRect(at(c), ly - lh / 2, 2, lh);
+      if (c >= s && c <= m) g.fillRect(at(c), ly - lh / 2, 2, lh);
     }
     g.fillText(row, x, ly);
   }
-}/*/edit*/
+  if (all > fd.lines) {
+    const bw = Math.max(3, r[4] * 0.1), h = r[3] - 4;
+    g.fillStyle = 'rgba(255,255,255,0.15)';
+    g.fillRect(r[0] + r[2] - bw - 2, r[1] + 2, bw, h);
+    g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.fillRect(r[0] + r[2] - bw - 2, r[1] + 2 + (h * fd.top) / all, bw, (h * fd.lines) / all);
+  }
+}/*/rows*//*/edit*/

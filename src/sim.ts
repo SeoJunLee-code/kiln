@@ -518,7 +518,8 @@ function place(index: SolidIndex, i: number): void {
   span(index.box[i], index.ax);
   // Something that covers many cells (a floor, a wall) is cheaper to test every time.
   // Crates are kept there too: they move during the tick, and a cell entry would go stale.
-  if ((index.wide[i] = index.crate[i] || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
+  // So is every box of an index of a few (eight or fewer), as `probe.flat` puts them: a look over each costs less than the cells' lists.
+  if ((index.wide[i] = index.crate[i] /*crowd*/|| index.ids.length < 9 /*/crowd*/|| (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
   // `probe.flat`: the grid off, every box in `big` (KilnBench B2's ablation pair). Set it before the world is made.
   /*play*/if (probe.flat) { index.wide[i] = true; index.big.push(i); return; }/*/play*/
   index.gen++;
@@ -764,7 +765,7 @@ export function blockers(w: World, self: number, index: SolidIndex, maps: number
   for (let k = 0, all = maps; k < all.length; k++) {
     const m = all[k];
     const t: Vals = w.get(m, 'tiles')!, mp: Vals = w.get(m, 'pos')!;
-    const size = t.size, solid = t.solid, rows = tileRows(t);
+    const size = t.size, solid = t.solid, rows = tileRows(t)/*oneway*/, oc: string = ow ? w.get(m, 'oneway')?.chars ?? '' : ''/*/oneway*/;
     // Rows run along `vi` (y, or z for a floor plan); `wi` is the axis the cells are extruded on.
     const vi = t.plane === 'xz' ? 2 : 1, wi = 3 - vi;
     const depth = t.depth, at = AT;
@@ -775,9 +776,10 @@ export function blockers(w: World, self: number, index: SolidIndex, maps: number
     for (let r = r0; r <= r1; r++) {
       const row = rows[r];
       for (let c = c0; c <= c1 && c < row.length; c++) {
-        if (!solid.includes(row[c])) continue;
+        if (!solid.includes(row[c])/*oneway*/ && !oc.includes(row[c])/*/oneway*/) continue;
         const b = into.tiles[made] ?? (into.tiles[made] = [0, 0, 0, 0, 0, 0, -1]);
         made++;
+        /*oneway*/b[6] = oc.includes(row[c]) ? -2 : -1;/*/oneway*/
         b[0] = at[0] + c * size; b[3] = size;
         b[vi] = at[vi] + r * size;
         b[vi + 3] = size;
@@ -929,9 +931,34 @@ export function stopped(to: number, way: number, cur: number[], size: number[], 
 // Whether the scene has outlines that are not boxes: most have none and pay nothing for them.
 let shaped = false;
 
+/*oneway*/
+// One-way solids (the part `oneway`): the way gravity pulls along y (1: down, also without gravity; -1: up), set each
+// tick; 0 in a world without one. OWD: the pos of each that moves this tick (they are in DRIFTS).
+let ow = 0;
+const OWD = new Set<Vals>();
+/** Whether `r` is a one-way solid: a box with `oneway`, or a tile of its `chars` (-2). */
+const one = (w: World, r: Block): boolean => r[6] === -2 || (r[6] >= 0 && w.has(r[6], 'oneway'));
+/** Whether a one-way `r` lets a mover at `from` going `way` along `a` through: anything but coming down onto its top. */
+const thru = (r: Block, a: number, way: number, from: number, size: number[]): boolean =>
+  one(now.w, r) && (a !== 1 || way * ow < 0 || (ow > 0 ? from + size[1] > r[1] : from < r[1] + r[4]));
+/**
+ * A ctrl body with down and up held, standing on one-way solids and nothing else: it drops through. It is put one unit
+ * into them, where they no longer hold it, and does not jump. (Under gravity down y; not off one that sinks.)
+ */
+function drop(w: World, id: number): boolean {
+  const p: Vals = w.get(id, 'pos')!, b: Vals | undefined = w.get(id, 'box');
+  if (!b) return false;
+  LO[0] = p.x; LO[1] = p.y + b.h; LO[2] = p.z; HI[0] = p.x + b.w; HI[1] = LO[1] + 1; HI[2] = p.z + b.d;
+  const hits = blockers(w, id, (lastIndex = current(w, SOLID, lastIndex)), find(w, MAPS), LO, HI, MOVE_HITS);
+  if (!hits.length || hits.some((r) => !one(w, r))) return false;
+  p.y += 1;
+  return true;
+}
+/*/oneway*/
+
 /** `stopped`, by the outlines the two have: the mover `id` going `way` along `a`, and `r` in its way. */
 const halt = (id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number =>
-  shaped ? round.stop!(id, to, way, cur, size, a, r) : stopped(to, way, cur, size, a, r);
+  /*oneway*/ow && thru(r, a, way, cur[a], size) ? to : /*/oneway*/shaped ? round.stop!(id, to, way, cur, size, a, r) : stopped(to, way, cur, size, a, r);
 
 /** Of `hits`, the entity a fall from `cur` towards `far` comes to rest on at `to` (the lowest id if several), or -1. */
 function onto(id: number, cur: number[], size: number[], far: number, to: number, hits: Block[]): number {
@@ -951,7 +978,7 @@ export const now = {} as { w: World; index: SolidIndex; maps: number[] };
 export function reach(id: number, cur: number[], size: number[], on: number, to: number, way: number, boxed?: boolean): number {
   swept(cur, size, on, to, SHOVE_LO, SHOVE_HI);
   const hits = blockers(now.w, id, now.index, now.maps, SHOVE_LO, SHOVE_HI, SHOVE_HITS);
-  for (let n = 0; n < hits.length; n++) to = boxed ? stopped(to, way, cur, size, on, hits[n]) : halt(id, to, way, cur, size, on, hits[n]);
+  for (let n = 0; n < hits.length; n++) to = boxed ? /*oneway*/ow && thru(hits[n], on, way, cur[on], size) ? to : /*/oneway*/stopped(to, way, cur, size, on, hits[n]) : halt(id, to, way, cur, size, on, hits[n]);
   return to;
 }
 
@@ -994,6 +1021,8 @@ export function act(w: World, action: string, self: number, other: number | unde
     else if (a.startsWith('emit:')) w.events.push({ tick: w.tick, name: a.slice(5), a: who, b: '' });
     else if (a.startsWith('reset:')) RESETS.push(a.slice(6), cause);
     else if (a.startsWith('anim:')) { if (!anims.play) throw missing("'anim:'"); anims.play(w, self, a.slice(5)); }
+    /*pause*/else if (a === 'pause') w.paused ^= 1;
+    else if (a === 'resume') w.paused = 0;/*/pause*/
   }
 }
 
@@ -1088,6 +1117,7 @@ function parted(key: string): void {
 function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, br: number, pairs: number): number {
   const r = BOX_NOW, ids = index.ids, c = SEEK;
   r[0] = c[0][pr]; r[1] = c[1][pr]; r[2] = c[2][pr]; r[3] = c[3][br]; r[4] = c[4][br]; r[5] = c[5][br]; r[6] = o;
+  /*crowd*/if (apart(w, o, r)) return pairs;/*/crowd*/
   round.grow?.(w, o, r, true);
   for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
   for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
@@ -1099,6 +1129,21 @@ function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, b
   }
   return pairs;
 }
+
+/*crowd*/
+// The box that holds every box of the trigger index (`meet` fills it): its middle and its size along each axis, doubled.
+const UM = [0, 0, 0], US = [0, 0, 0];
+/**
+ * Whether the box `r` of `o`, as written, lies so far from every trigger that the box the index would hold it in cannot
+ * reach one: then `gather` would find none, and the turn of it need not be worked out. Whatever a `rot` or `quat` turns
+ * stays within its middle and half the sum of its sides, and the box that holds it so a unit or two more (expect.ts
+ * `far`); a `poly` by its corners may reach further and is never passed over. What is not a number answers false.
+ */
+function apart(w: World, o: number, r: Block): boolean {
+  const e = 8 + Math.abs(r[3]) + Math.abs(r[4]) + Math.abs(r[5]);
+  return (Math.abs(2 * r[0] + r[3] - UM[0]) > e + US[0] || Math.abs(2 * r[1] + r[4] - UM[1]) > e + US[1] || Math.abs(2 * r[2] + r[5] - UM[2]) > e + US[2]) && !w.comps.get('poly')?.has(o);
+}
+/*/crowd*/
 
 /**
  * Triggers and what they wait for. Not every trigger against every target: each thing waited
@@ -1127,6 +1172,11 @@ function meet(w: World): void {
   const pt = w.comps.get('pos'), bt = w.comps.get('box');
   SEEK[0] = rd(pt, X); SEEK[1] = rd(pt, Y); SEEK[2] = rd(pt, Z); SEEK[3] = rd(bt, W_); SEEK[4] = rd(bt, H_); SEEK[5] = rd(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
+  /*crowd*/for (let a = 0; a < 3; a++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) { const b = index.box[i], x = b[a], y = x + b[a + 3]; lo = Math.min(lo, x, y); hi = Math.max(hi, x, y); }
+    UM[a] = lo + hi; US[a] = hi - lo;
+  }/*/crowd*/
   if (FIRST.length < n) FIRST = new Int32Array(2 * n);
   for (let i = 0; i < n; i++) FIRST[i] = -1;
   let pairs = 0;
@@ -1241,6 +1291,8 @@ function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], siz
       // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
       const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
       if (push * by <= 0 || (push - by) * by > 0) continue;
+      // A one-way solid pushes only up along gravity, and only what was on or over its top before it moved.
+      /*oneway*/if (OWD.has(sp) && (a !== 1 || by * ow >= 0 || (ow > 0 ? cur[1] + size[1] > from - by : cur[1] < from - by + sb.h))) continue;/*/oneway*/
       for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
       const want = cur[a] + push;
       if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
@@ -1273,6 +1325,31 @@ function moveCols(mt: (Table | undefined)[]): Col[] {
   return C;
 }
 
+/*crowd*/
+/** Whether a mover at p going d (its box's sides summed, and room for the box it is held in turned, in m) is whole and stays clear of the world's edge. */
+const clear = (p: number, d: number, m: number): boolean => (p | 0) === p && (d | 0) === d && Math.abs(p) + Math.abs(d) + m < EDGE;
+
+/**
+ * The move of mover n where nothing can stop it (`moveAll`: no solid, no map, no backend, nothing that moves solid or spins,
+ * and it is no body and no `poly`): as the general way moves it, by its share of its speed, then friction. True when done;
+ * false, having changed nothing, when it is not whole or comes near the world's edge, where the box it is held in turned
+ * would decide (`held`), and the general way takes it. A turned box stays within its middle and its sides (expect.ts `far`).
+ */
+function glide(C: Col[], rows: Int32Array[], n: number): boolean {
+  const pr = rows[0][n], vr = rows[1][n], br = rows[2][n], VX = C[3], VY = C[4], VZ = C[5];
+  const x = C[0][pr], y = C[1][pr], z = C[2][pr], dx = part(VX[vr]), dy = part(VY[vr]), dz = part(VZ[vr]);
+  const m = 64 + Math.abs(C[6][br]) + Math.abs(C[7][br]) + Math.abs(C[8][br]);
+  if (!(clear(x, dx, m) && clear(y, dy, m) && clear(z, dz, m))) return false;
+  const fr = rows[5][n];
+  if (fr >= 0) {
+    const vx = VX[vr], vy = VY[vr], vz = VZ[vr], l = isqrt(vx * vx + vy * vy + vz * vz), k = Math.max(0, l - part(C[12][fr]));
+    if (l) { VX[vr] = ((vx * k) / l) | 0; VY[vr] = ((vy * k) / l) | 0; VZ[vr] = ((vz * k) / l) | 0; }
+  }
+  C[0][pr] = x + dx; C[1][pr] = y + dy; C[2][pr] = z + dz;
+  return true;
+}
+/*/crowd*/
+
 /** The tripwire after the move stage (a function of its own, so the stage stays small enough for V8 to inline `part` into it). */
 function widened(pt: Table | undefined, vt: Table | undefined, PX: Col, PY: Col, PZ: Col, VX: Col, VY: Col, VZ: Col): void {
   if (colOf(pt, X) !== PX || colOf(pt, Y) !== PY || colOf(pt, Z) !== PZ || colOf(vt, X) !== VX || colOf(vt, Y) !== VY || colOf(vt, Z) !== VZ) throw new Error('a position or speed column was widened during the move stage');
@@ -1298,12 +1375,14 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   // (`probe.kernel` false: every mover the general way, for tests that hold the two alike; true: the kernel however few
   // there are. With fewer than 2048 movers its setup for the tick costs more than it saves.)
   const fast = !w.physics && !maps.length && !DRIFTS.length && !slid && (ids.length >= 2048/*play*/ || probe.kernel === true/*/play*/) /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN, shaped);/*/crowd*/
+  /*crowd*/const open = !w.physics && !maps.length && !index.ids.length && !DRIFTS.length && !slid;/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     /*crowd*/if (fast && (n = boxMoves(w, n, ids, rows, C, index)) === ids.length) break;/*/crowd*/
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
     if (w.physics && rows[8][n] >= 0) continue;
     if (rows[3][n] >= 0) continue;
+    /*crowd*/if (open && rows[4][n] < 0 && rows[7][n] < 0 && rows[2][n] >= 0 && glide(C, rows, n)) continue;/*/crowd*/
     const pr = rows[0][n], vr = rows[1][n], br = rows[2][n];
     /*crowd*/if (late && rows[4][n] >= 0) fall(VX, VY, VZ, vr);/*/crowd*/
     const cur = CUR, d = D;
@@ -1489,6 +1568,9 @@ export function step(w: World, script?: InputScript): void {
   const heard = w.events.length;
   const k = w.tick % w.hz;
   /*play*/probe.at?.('input');/*/play*/
+  /*oneway*/ow = w.comps.get('oneway')?.size ? (w.gy < 0 ? -1 : 1) : 0;/*/oneway*/
+  // While the game is paused (the part `pause`) the tick goes on, but only its buttons, `when`s and tallies answer.
+  /*pause*/if (!w.paused) {/*/pause*/
 
   // Each loop reads columns (src/store.ts) by the rows `find` gave: no object per entity.
   for (let n = 0, ids = find(w, CTRL); n < ids.length; n++) {
@@ -1505,7 +1587,7 @@ export function step(w: World, script?: InputScript): void {
       VZ[vr] = o * walk;
       if (jump > 0 && held(w, 'a', p) && grounded) VY[vr] = -jump;
     } else if (jump > 0) {
-      if (held(w, 'up', p) && grounded) VY[vr] = -jump;
+      if (held(w, 'up', p) && grounded/*oneway*/ && !(ow > 0 && held(w, 'down', p) && drop(w, ids[n]))/*/oneway*/) VY[vr] = -jump;
     } else if (!w.gy || br < 0) VY[vr] = o * walk;
     // A body under gravity with no jump walks: its fall is gravity's, not the keys'.
     // Player 1's keys held over a 3D view turned off a quarter walk the way `walk` says (the part `arm`).
@@ -1584,6 +1666,7 @@ export function step(w: World, script?: InputScript): void {
   let slid = 0;
   trim(DRIFTS, 0);
   driftDy = 0;
+  /*oneway*/if (OWD.size) OWD.clear();/*/oneway*/
   for (let n = 0, ids = find(w, DRIFT); n < ids.length; n++) {
     const id = ids[n];
     if (w.physics && w.has(id, 'rigid')) continue;
@@ -1592,6 +1675,7 @@ export function step(w: World, script?: InputScript): void {
     p.x = edge(p.x + part(v.x), v, 'x'); p.y = edge(p.y + part(v.y), v, 'y'); p.z = edge(p.z + part(v.z), v, 'z');
     if (b && !w.has(id, 'poly') && !w.has(id, 'round')) {
       DRIFTS.push(p, b, v, w.get(id, 'pace')!);
+      /*oneway*/if (ow && w.has(id, 'oneway')) OWD.add(p);/*/oneway*/
       /*crowd*/
       // Where it is in DRIFTS, found by id (`slotOf`), and the most any of them goes along y.
       if (id >= SLOT.length) { const more = new Int32Array(Math.max(2 * SLOT.length, id + 1)); more.set(SLOT); SLOT = more; }
@@ -1638,6 +1722,7 @@ export function step(w: World, script?: InputScript): void {
   // What a parent carries goes where it is now, turned as it is now (src/kin.ts: a part, there when a
   // scene or script names `parent`; it does nothing in a world without one).
   kin.carry?.(w);
+  /*pause*/}/*/pause*/
 
   w.tick++;
   /*play*/probe.at?.('turn');/*/play*/
@@ -1646,13 +1731,16 @@ export function step(w: World, script?: InputScript): void {
   trim(DOOMED, 0);
   trim(RESETS, 0);
   /*ui*/if (fresh) ui.step?.(w, fresh);/*/ui*/
+  // A pause menu's buttons answer only while the game was paused as the tick began (a key that pauses does not also press them).
+  /*pause*/const was = w.paused;/*/pause*/
   if (fresh) for (let n = 0, ids = find(w, BUTTON); n < ids.length; n++) {
     const id = ids[n];
     const b: Vals = w.get(id, 'button')!, name = w.names[id]!;
-    if (!fresh.includes(`tap:${name}`) && !fresh.includes(b.key)) continue;
+    if (!fresh.includes(`tap:${name}`) && !fresh.includes(b.key)/*pause*/ || w.has(id, 'menu') && !was/*/pause*/) continue;
     w.events.push({ tick: w.tick, name: b.event, a: name, b: '' });
     act(w, b.action, id, undefined, name, b.event);
   }
+  /*pause*/if (!w.paused) {/*/pause*/
   if (find(w, TRIGGER).length) meet(w);
   settle(w);
   // How a 3D character looks, from where the tick left it: turned one of eight ways (whole
@@ -1672,6 +1760,7 @@ export function step(w: World, script?: InputScript): void {
   /*play*/probe.at?.('post');/*/play*/
   if (rules.timers) rules.timers(w);
   else if (find(w, TIMER).length || find(w, WHEN).length) throw missing("'timer', 'when' or 'reset:'");
+  /*pause*/}/*/pause*/
   // A tally counts what this step emitted, scripts included. It is state: saved and hashed.
   // A `when` answers the same events with an action. Either may emit, so they go round
   // until nothing new was said (a rule that keeps answering itself is cut off).

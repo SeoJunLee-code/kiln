@@ -159,6 +159,32 @@ test('mount: scenes share one server under /p/N/, keep its connections, and are 
   }
 });
 
+test('mount: answer gives what the server sends for a GET, without a connection; not the change stream, not once closed', { timeout: 20000 }, async () => {
+  const { closeShared, mount } = await import('../src/serve.ts');
+  const seen: number[] = [];
+  const a = await mount(ex('patrol.kiln'), ex('patrol.input'), { onConnection: (c) => seen.push(c.port), watch: true });
+  const get = async (p: string): Promise<{ status: number; type: string | null; body: Buffer }> => {
+    const r = await fetch(`http://127.0.0.1:${a.port}${a.base}${p.slice(1)}`);
+    return { status: r.status, type: r.headers.get('content-type'), body: Buffer.from(await r.arrayBuffer()) };
+  };
+  try {
+    for (const p of ['/', '/config.json', '/input', '/engine/src/world.ts', '/engine/web/player.ts?x=1', '/game/patrol.kiln', '/game/nope.kiln', '/game/..%2fpackage.json']) {
+      const here = await a.answer(p), there = await get(p);
+      assert.ok(here, p);
+      assert.deepEqual([here.status, here.headers['content-type'], here.body.equals(there.body)], [there.status, there.type, true], p);
+    }
+    const connections = seen.length;
+    await a.answer('/engine/src/sim.ts');
+    assert.equal(seen.length, connections, 'answer opens no connection');
+    assert.equal(await a.answer('/changes'), undefined, 'the change stream is the server\'s');
+    a.close();
+    assert.equal(await a.answer('/config.json'), undefined);
+  } finally {
+    a.close();
+    await closeShared();
+  }
+});
+
 test('platformer example: passes, and missing the first jump is explained', async () => {
   const ok = await command('test', { file: ex('platformer.kiln'), inputFile: ex('platformer.input') });
   assert.equal(ok.code, 0, ok.text);
@@ -270,7 +296,7 @@ test('guide: the core and its topics cover every component and command, and each
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find shapes cars physics joints nav net view 3d levels rules ui menus widgets audio pad script import prove recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find shapes platform cars physics joints nav net view 3d levels rules ui menus widgets audio pad script import prove recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.

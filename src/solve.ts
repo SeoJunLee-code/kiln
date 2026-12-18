@@ -2,7 +2,7 @@
 // space itself: over "which keys are held for the next few ticks", nearest-to-a-goal
 // first, with identical states merged. A result is a proof that the level can be finished, as an
 // input script that `kiln test` replays.
-import { evalTick, finish, gap, parseExpects } from './expect.ts';
+import { evalTick, finish, gap, noteOf, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { fmtFx } from './fx.ts';
 import { run } from './run.ts';
@@ -407,10 +407,13 @@ export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard 
   // the scene began with), so with one the buttons are looked for in each world the search reaches,
   // under whatever name the script gave them: a run makes the same names every time, and `test`
   // checks such a tap at its tick. (Not a name an input line cannot hold: one with a space or `#`.)
+  // A pause (the part `pause`) wins nothing that playing on does not, so a button that only pauses or resumes, and a
+  // pause menu's (heard only while paused), is left alone: tapped, each doubled the states (the Platformer, 2026-12-17).
   const scripted = world.pre.length + world.post.length > 0;
   const tappable = (w: World, id: number): boolean => {
     const b = w.get(id, 'button');
-    return !!b && /^[^\s#]+$/.test(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted);
+    return !!b && /^[^\s#]+$/.test(w.names[id]!) && !choices.some((c) => c.includes(b.key as string)) && (b.action !== 'none' || waited.has(b.event as string) || scripted)
+      && b.action !== 'pause' && b.action !== 'resume' && !w.has(id, 'menu');
   };
   const tapped = world.query('button').filter((id) => tappable(world, id));
   // A control whose event something waits for is set, as a drag, a click or typing would (`TICK NAME=VALUE tap`,
@@ -1389,7 +1392,7 @@ export function conclude<R>(p: Prep, s: { root: Ended; goal: Ended | null; best:
       return { ...fail(`${gaveUp || `no input meets the goals and every line that reads a tick, by tick ${Math.max(limit, lastRead)}`}; best run met ${goals}/${goals} at tick ${n.w.tick}, and then fails: ${e.text}${e.note ? ` (${e.note})` : ''}${cut}`, n.w.tick, states), input: script(n), end, met: goals, far: 0 };
     }
     const open = best.ex.find((e) => GOALS.includes(e.kind) && !e.ok)!;
-    return { ...fail(`${gaveUp || `no input reaches the goals by tick ${limit}`}; best run met ${best.done}/${goals}, still open: ${open.text}${open.note ? ` (${open.note})` : ''}${walledIn(best.w, open)}${cut}`, best.w.tick, states), input: script(best), end, met: best.done, far: bestF };
+    return { ...fail(`${gaveUp || `no input reaches the goals by tick ${limit}`}; best run met ${best.done}/${goals}, still open: ${open.text}${noteOf(open) ? ` (${noteOf(open)})` : ''}${walledIn(best.w, open)}${cut}`, best.w.tick, states), input: script(best), end, met: best.done, far: bestF };
   }
 
   return { ok: true, input: script(goal, holds ? lastRead : 0), tick: goal.w.tick, states, note: '', ...(physics ? { resimulated: st.resimulated } : {}) };
