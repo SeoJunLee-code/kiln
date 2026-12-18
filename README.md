@@ -9,6 +9,16 @@ An open-source game engine whose primary user is an AI agent, not a person in a 
 
 **[Play the examples in your browser](https://seojunlee-code.github.io/kiln/)** — built from this repository by `kiln build`; pick a scene from the menu. It has on-screen buttons on a phone. **[Progress](https://seojunlee-code.github.io/kiln/progress/)**: the scoreboard, the roadmap, what outside people have done, and games made with Kiln.
 
+## Three numbers, and how to get them yourself (v0.1.0)
+
+| What | Number | Run this in a fresh checkout (Node 24) |
+|---|---|---|
+| Same result on every machine | 46 example scenes replay to the same final state hash on Linux, macOS and Windows (CI); your machine must print `ok hashes match` | `node scripts/hashes.ts --check` |
+| The engine finishes its own levels | `kiln solve` wins level 1 of the Platformer demo at tick 335 after 30,623 states, the same with 1 or 4 threads | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
+| Physics is slow | One step of Box2D's large pyramid (5,051 bodies, one thread): Kiln 60.0 ms, Rapier 2D 14.1 ms, Box2D v3.2 2.45 ms on a 4-core cloud VM, so Kiln is about 25 times slower than Box2D (36 times in an earlier run on another VM). Times differ by machine; the order does not | `bash bench/physbench/setup.sh && node bench/physbench/run.ts --cases pyramid-b100 --engines box2d-native,rapier,kiln --out p.jsonl && node bench/physbench/report.ts p.jsonl` |
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
 Game engines assume a human looking at an editor window. An agent using them pays for that: verbose scene files, results it can only check by looking at pixels, and runs that differ every time. Kiln is designed the other way round.
 
 - **Everything is text.** Scenes are short, diffable files. There is no required editor.

@@ -8,6 +8,16 @@
 
 **[브라우저에서 예제 플레이하기](https://seojunlee-code.github.io/kiln/)** — 이 저장소를 `kiln build`로 빌드한 결과입니다. 메뉴에서 장면을 고를 수 있고, 휴대폰에서는 화면 버튼이 나옵니다. **[진행도](https://seojunlee-code.github.io/kiln/progress/)**: 점수판, 로드맵, 외부 사람들이 한 일, Kiln으로 만든 게임.
 
+## 숫자 세 개와 직접 다시 내는 법 (v0.1.0)
+
+| 무엇 | 숫자 | 새 체크아웃에서 돌릴 것(Node 24) |
+|---|---|---|
+| 어느 기계에서나 같은 결과 | 예제 장면 46개가 Linux·macOS·Windows에서 같은 마지막 상태 해시로 재생된다(CI). 내 기계에서는 `ok hashes match`가 나와야 한다 | `node scripts/hashes.ts --check` |
+| 엔진이 자기 레벨을 깬다 | `kiln solve`가 Platformer 데모 1레벨을 상태 30,623개 만에 335틱에서 깬다. 스레드 1개든 4개든 같다 | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
+| 물리는 느리다 | Box2D의 큰 피라미드(몸체 5,051개, 스레드 하나) 한 스텝: 4코어 클라우드 VM에서 Kiln 60.0 ms, Rapier 2D 14.1 ms, Box2D v3.2 2.45 ms. Kiln이 Box2D보다 약 25배 느리다(다른 VM의 앞선 측정에서는 36배). 시간은 기계마다 다르고 순서는 같다 | `bash bench/physbench/setup.sh && node bench/physbench/run.ts --cases pyramid-b100 --engines box2d-native,rapier,kiln --out p.jsonl && node bench/physbench/report.ts p.jsonl` |
+
+바뀐 것은 [CHANGELOG.md](CHANGELOG.md)에 있다.
+
 기존 게임 엔진은 사람이 에디터 화면을 보는 것을 전제로 합니다. 에이전트가 쓰면 그만큼 비용이 듭니다. 씬 파일이 장황하고, 결과를 화면을 봐야만 확인할 수 있고, 실행할 때마다 결과가 달라집니다. Kiln은 반대로 설계했습니다.
 
 - **전부 텍스트.** 씬은 짧고 diff가 되는 파일입니다. 에디터가 필요 없습니다.

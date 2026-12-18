@@ -145,7 +145,7 @@ async function handle(msg: Msg): Promise<unknown> {
       return {
         protocolVersion: (msg.params?.protocolVersion as string) ?? '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'kiln', version: '0.0.1' },
+        serverInfo: { name: 'kiln', version: '0.1.0' },
       };
     case 'ping':
       return {};

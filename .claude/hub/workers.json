@@ -283,8 +283,50 @@
     {
       "title": "Kiln hub 9 (Fable)",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPrVBuiw2bcwWx8HsD"
+    },
+    {
+      "title": "Kiln 256 oneway pause rebase",
+      "kind": "feature",
+      "state": "done",
+      "id": "session_013tULnRYfw4RdVHwGbjybhT"
+    },
+    {
+      "title": "Kiln solve speed onto main",
+      "kind": "core",
+      "state": "done",
+      "id": "session_013tULnTdbQxx4DYX16nHp1D"
+    },
+    {
+      "title": "Kiln CI flake browser start",
+      "kind": "core",
+      "state": "done",
+      "id": "session_013tULnSqCtWKDv9tdLgKg8t"
+    },
+    {
+      "title": "Kiln UI rows wrap scroll select",
+      "kind": "feature",
+      "state": "done",
+      "id": "session_013tULnT8B6thHSmCYKgqdXR"
+    },
+    {
+      "title": "Kiln API judge batch run",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnQYqLWpRVMPNZ6rCYG"
+    },
+    {
+      "title": "Kiln API agent usability eval",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnQcGhp9Pmobz8R7A8J"
+    },
+    {
+      "title": "Kiln solve dup children early",
+      "kind": "core",
+      "state": "done",
+      "id": "session_013tULnQRRbaycTyeG9MJkmL"
     }
   ]
 }

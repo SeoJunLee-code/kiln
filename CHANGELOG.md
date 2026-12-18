@@ -1,0 +1,20 @@
+# Changelog
+
+Kiln has no stable API yet. Versions below 1.0 can change scene syntax, file formats and hashes between releases; each entry says what did.
+
+## v0.1.0 — 2026-12-18
+
+The first tagged version. Everything before it is in the pull requests on GitHub (squash-merged, one commit each on `main`).
+
+What it is: a game engine whose main user is an AI agent. Scenes are text, the core is deterministic (fixed tick, fixed-point math, the same state hash on Linux, macOS and Windows in CI), `kiln test` checks a scene's own `expect` lines without a window, `kiln solve` searches for an input that finishes a level, and the whole engine is one MCP tool.
+
+In this version:
+
+- **Editions**: `build --edition lite|standard`; every example and demo is held to its hash under its edition. A part (UI fields, tweens, one-way platforms, pause, ...) adds its bytes only to a game that uses it.
+- **2D**: rigid bodies over Rapier (3D solver held to a plane), circles, capsules and polygons, one-way platforms, pause, camera limits, parallax, sprite alpha, named animation clips, particles, sound with pitch and place.
+- **UI**: grids, buttons with focus, sliders, text fields of one line or several (caret, selection, clipboard, wrapping, wheel and drag scrolling, drag selection), tabs, lists, trees, pop-ups, nine-slice panels, rich text, tween chains; all input recorded and replayed to the same hash.
+- **Search**: `solve --threads N` runs one search over worker threads with the same output for any N.
+- **Demos**: rebuilds of three Godot 2D demos (Platformer, Dodge the Creeps, a role-playing game) with new assets, each won by `solve` and pinned by hash (`proof/demos`).
+- **Measured against other engines**: physics throughput against Box2D v3 and Rapier 2D (`docs/PHYSBENCH-2026-12-17.ko.md`). Kiln is far slower per step; see the README's numbers.
+
+Known limits: the 2D physics never sleeps a body and is about 30 times slower per step than Box2D on the same scene; `solve` does not reach its speed goals (dodge full 5 s); nobody outside the project has played the demos. The full list is in `docs/STATE.md` and `docs/PARITY.md`.
