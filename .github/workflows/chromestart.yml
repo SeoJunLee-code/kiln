@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        shard: [a, b, c, d, e, f, g, h, i, j]
+        os: [windows-latest, macos-latest]
+        shard: [a, b, c, d, e]
         mode: [cold, tests-cold, tests-warm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -27,6 +27,7 @@ jobs:
         with:
           node-version: 24
       - name: Runner
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           uptime; nproc; cat /proc/loadavg || true
@@ -51,14 +52,12 @@ jobs:
         run: |
           npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
           if [ "${{ matrix.mode }}" = tests-warm ]; then node bench/chromestart.ts --warm | tee start-warm.jsonl; fi
-          KILN_LAUNCH_TIMES=$PWD/start-tests.jsonl node --test tests/a*.test.ts tests/b*.test.ts 2>&1 | tail -40 | tee tests.log || true
+          KILN_LAUNCH_TIMES=$PWD/start-tests.jsonl node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/a*.test.ts tests/b*.test.ts 2>&1 | tail -40 | tee tests.log || true
           grep -E "browser did not start" tests.log || true
       - name: After
         if: always()
         shell: bash
         run: |
-          systemctl list-jobs 2>&1 | head -20 || true
-          journalctl -b --no-pager -p warning 2>/dev/null | tail -30 || true
           ls start-*.jsonl 2>/dev/null && cat start-*.jsonl | cut -c1-2000 || true
       - uses: actions/upload-artifact@v4
         if: always()
