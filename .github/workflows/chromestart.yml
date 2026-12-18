@@ -1,11 +1,14 @@
 # "browser did not start in 30000ms" in CI: how long Chrome takes to start on a fresh runner.
-# Measurement only: every job ends green, and the files are what is judged
-# (`gh run download RUN -D DIR`, then read the start-*.jsonl lines: bench/chromestart.ts).
+# Measurement only: every job ends green, and each job's log ends with its lines
+# (bench/chromestart.ts; KILN_LAUNCH_TIMES for the starts inside the test files).
+# cold: the machine's first starts. tests-cold: the first test files as CI ran them before
+# PR #259. tests-warm: the same after the warm-up step ci.yml now has. PR #259 measured with it:
+# the first start inside the tests took up to 22.1 s on Ubuntu and 6.6 s on Windows cold, at
+# most 0.5 s (one 2.9 s) warm.
 name: chromestart
 
+# Run by hand only (Actions → chromestart → Run workflow): 45 jobs.
 on:
-  pull_request:
-    paths: ['.github/workflows/chromestart.yml', 'bench/chromestart.ts']
   workflow_dispatch:
 
 permissions:
@@ -16,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         shard: [a, b, c, d, e]
         mode: [cold, tests-cold, tests-warm]
     runs-on: ${{ matrix.os }}
