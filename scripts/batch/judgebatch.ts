@@ -3,8 +3,14 @@
 // that nobody waits on (a whole archive of runs), not for a single game.
 //
 //   node scripts/batch/judgebatch.ts requests OUT [--model ID]   OUT/batch-requests.jsonl, nothing sent
-//   node scripts/batch/judgebatch.ts submit OUT [--model ID]     send them; the batch id goes to OUT/batch.json
-//   node scripts/batch/judgebatch.ts collect OUT [--wait]        once it has ended: answer.json in each packet
+//   node scripts/batch/judgebatch.ts submit OUT [--model ID] [--max-usd 8] [--max-packets 150] [--spec NAME]
+//       send them; the batch id goes to OUT/batch.json. First prints the worst cost (every input
+//       token written to the cache at 1.25x, every reply as long as max_tokens, at batch price)
+//       and refuses, sending nothing, when it is over --max-usd or there are more packets than
+//       --max-packets: the key's month is $100 (docs/APIKEY-2026-12-18.ko.md).
+//   node scripts/batch/judgebatch.ts collect OUT [--wait] [--ledger FILE | --no-ledger]
+//       once it has ended: answer.json in each packet, the tokens and the price in OUT/usage.json,
+//       and one line in bench/agent-runs.jsonl (scripts/ledger.ts)
 //   node scripts/batch/judgebatch.ts answer PACKET_DIR           print that packet's JSON object
 //
 // OUT is a folder of packets (scripts/autojudge.ts --packets OUT). After collect,
@@ -17,14 +23,21 @@
 // paying for them again. submit and collect need the SDK, installed once:
 //   npm ci --prefix scripts/batch
 // and a key (ANTHROPIC_API_KEY, or a profile from `ant auth login`). requests and answer need neither.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blind, readPacket } from '../judgewith.ts';
 import type { Block } from '../judgewith.ts';
 import { priceOf } from '../agentcost.ts';
+import { LEDGER } from '../ledger.ts';
+import type { Run } from '../ledger.ts';
 
-export const MODEL = 'claude-sonnet-5-5';
+/** Judging quality is the point, so Opus; Sonnet only after both answered the same packets. */
+export const MODEL = 'claude-opus-5-5';
+/** Opus 5.5 thinks always; effort is the one control (its default is medium too, said here so it is seen). */
+export const EFFORT = 'medium';
+export const MAX_TOKENS = 4000;
+export const MAX_USD = 8, MAX_PACKETS = 150;
 
 /** A packet folder's name as a batch request id: letters, digits, _ and -, at most 64. */
 export const idOf = (name: string): string => name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
@@ -41,10 +54,50 @@ export function request(dir: string, model = MODEL, read: (f: string) => Buffer 
   return {
     custom_id: idOf(dir.split(/[\\/]/).filter(Boolean).at(-1) ?? 'packet'),
     params: {
-      model, max_tokens: 4000,
+      model, max_tokens: MAX_TOKENS, output_config: { effort: EFFORT },
       system: [{ type: 'text', text: `${p.intro}\n\n${p.checks}`, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content }],
     },
+  };
+}
+
+/** A PNG's width and height from its header, or undefined. */
+export function pngSize(b: Buffer): { w: number; h: number } | undefined {
+  return b.length >= 24 && b.readUInt32BE(12) === 0x49484452 ? { w: b.readUInt32BE(16), h: b.readUInt32BE(20) } : undefined;
+}
+
+/**
+ * Image tokens, from above: about w*h/750 after the API shrinks the picture so its long side is
+ * at most 2576 (the high-resolution limit of the newer models), at most 4784. A picture whose
+ * size cannot be read counts as the most.
+ */
+export function imageTokens(b: Buffer): number {
+  const s = pngSize(b);
+  if (!s) return 4784;
+  const k = Math.min(1, 2576 / Math.max(s.w, s.h, 1));
+  return Math.min(4784, Math.ceil((s.w * k) * (s.h * k) / 750));
+}
+
+/** The most one request can cost at batch price: text at a token per 3 characters, everything written to the cache, the reply at max_tokens. */
+export function worstUsd(req: { params: Record<string, unknown> }): number {
+  const p = priceOf(String(req.params.model));
+  if (!p) return Infinity;
+  let input = 0;
+  const walk = (b: any): void => {
+    if (b?.type === 'text') input += Math.ceil(b.text.length / 3);
+    else if (b?.type === 'image') input += imageTokens(Buffer.from(b.source.data, 'base64'));
+  };
+  (req.params.system as unknown[]).forEach(walk);
+  for (const m of req.params.messages as { content: unknown[] }[]) m.content.forEach(walk);
+  return 0.5 * (input * p.input * 1.25 + Number(req.params.max_tokens) * p.output) / 1e6;
+}
+
+/** One ledger line for a collected batch: what it cost, so the month's total can be kept. */
+export function ledgerRun(meta: { id: string; model: string; spec?: string }, u: { usd: number; requests: number; errored: number; input: number; output: number; read: number; written: number }, date = new Date().toISOString().slice(0, 10)): Run {
+  return {
+    date, spec: meta.spec ?? '?', setup: 'judge-batch', engine: '?', model: meta.model, effort: EFFORT,
+    usd: u.usd, turns: u.requests, output: u.output, seconds: null, failures: u.errored, done: null, judge: null,
+    source: 'judgebatch', note: `${meta.id}: input ${u.input}, cache read ${u.read}, cache written ${u.written}, output ${u.output}`,
   };
 }
 
@@ -88,14 +141,19 @@ export async function main(argv: string[], log: (s: string) => void = console.lo
     if (!reqs.length) { log(`E K001 no packets (folders with PACKET.md) in ${out}`); return 2; }
     if (new Set(reqs.map((r) => r.custom_id)).size !== reqs.length) { log('E K002 two packet folders give the same request id'); return 2; }
     writeFileSync(join(out, 'batch-requests.jsonl'), reqs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const worst = reqs.reduce((n, r) => n + worstUsd(r), 0);
+    const maxUsd = Number(flag('--max-usd') ?? MAX_USD), maxPackets = Number(flag('--max-packets') ?? MAX_PACKETS);
+    log(`${reqs.length} packets, ${model}: at most $${worst.toFixed(2)} at batch price (limit $${maxUsd}, ${maxPackets} packets)`);
     if (what === 'requests') { log(`wrote ${reqs.length} requests to ${join(out, 'batch-requests.jsonl')} (nothing sent)`); return 0; }
+    if (reqs.length > maxPackets) { log(`E K004 ${reqs.length} packets is more than --max-packets ${maxPackets}: nothing sent`); return 2; }
+    if (!(worst <= maxUsd)) { log(`E K004 at most $${worst.toFixed(2)} is over --max-usd ${maxUsd}: nothing sent (hint: fewer packets, or a higher --max-usd if the month has room)`); return 2; }
     const batch = await (await client()).messages.batches.create({ requests: reqs });
-    writeFileSync(join(out, 'batch.json'), JSON.stringify({ id: batch.id, model, packets: reqs.map((r) => r.custom_id), created: batch.created_at }, null, 2) + '\n');
+    writeFileSync(join(out, 'batch.json'), JSON.stringify({ id: batch.id, model, ...(flag('--spec') ? { spec: flag('--spec') } : {}), worstUsd: worst, packets: reqs.map((r) => r.custom_id), created: batch.created_at }, null, 2) + '\n');
     log(`submitted ${reqs.length} requests as ${batch.id}; collect with: node scripts/batch/judgebatch.ts collect ${target}`);
     return 0;
   }
   if (what === 'collect') {
-    const meta = JSON.parse(readFileSync(join(out, 'batch.json'), 'utf8')) as { id: string; model: string };
+    const meta = JSON.parse(readFileSync(join(out, 'batch.json'), 'utf8')) as { id: string; model: string; spec?: string };
     const api = await client();
     let batch = await api.messages.batches.retrieve(meta.id);
     while (batch.processing_status !== 'ended' && argv.includes('--wait')) {
@@ -104,17 +162,23 @@ export async function main(argv: string[], log: (s: string) => void = console.lo
     }
     if (batch.processing_status !== 'ended') { log(`${meta.id} is ${batch.processing_status}: ${JSON.stringify(batch.request_counts)} (--wait to wait for it)`); return 1; }
     const dirs = new Map(packets(out).map((d) => [idOf(d.split(/[\\/]/).filter(Boolean).at(-1)!), d]));
-    let usd = 0, n = 0;
+    const u = { usd: 0, requests: 0, errored: 0, input: 0, output: 0, read: 0, written: 0 };
     for await (const r of await api.messages.batches.results(meta.id)) {
       const dir = dirs.get(r.custom_id);
       if (!dir) continue;
       const ok = r.result.type === 'succeeded';
       const reply = ok ? r.result.message.content.filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('') : '';
       const cost = ok ? batchUsd(meta.model, r.result.message.usage) : 0;
-      usd += cost; n++;
+      u.usd += cost; u.requests++;
+      if (ok) {
+        const m = r.result.message.usage;
+        u.input += m.input_tokens ?? 0; u.output += m.output_tokens ?? 0; u.read += m.cache_read_input_tokens ?? 0; u.written += m.cache_creation_input_tokens ?? 0;
+      } else u.errored++;
       writeFileSync(join(dir, 'answer.json'), JSON.stringify({ model: meta.model, usd: cost, batch: meta.id, reply, ...(ok ? {} : { error: r.result.type }) }, null, 2) + '\n');
     }
-    log(`collected ${n} answers from ${meta.id}, $${usd.toFixed(4)} at batch price`);
+    writeFileSync(join(out, 'usage.json'), JSON.stringify({ batch: meta.id, model: meta.model, ...u }, null, 2) + '\n');
+    if (!argv.includes('--no-ledger')) appendFileSync(flag('--ledger') ?? LEDGER, JSON.stringify(ledgerRun(meta, u)) + '\n');
+    log(`collected ${u.requests} answers (${u.errored} failed) from ${meta.id}, $${u.usd.toFixed(4)} at batch price; tokens in ${u.input}, cache read ${u.read}, cache written ${u.written}, out ${u.output}`);
     return 0;
   }
   log(`E K003 unknown '${what}' (hint: requests, submit, collect, answer)`);

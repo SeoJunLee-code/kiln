@@ -1,0 +1,117 @@
+name: judge
+
+# Screen judging through the Message Batches API with the repository's Anthropic key
+# (docs/APIKEY-2026-12-18.ko.md). By hand only: the key's month is $100, so nothing here runs
+# on a push, a pull request or a schedule. Without the secret ANTHROPIC_API_KEY the first step
+# says so and the job ends there, green, having spent nothing.
+#
+# The archive is a folder scripts/judge.ts can scan (holdout/H1..H3/kiln-N/game). A folder of
+# runs named SPEC-variant-N (proof/compare/runs-2026-12-03, the only archive in the repository;
+# the H1-H3 archive of 2026-11 is on the owner's computer) is laid out that way first.
+# judgebatch submit refuses, sending nothing, when its worst cost is over max_usd.
+on:
+  workflow_dispatch:
+    inputs:
+      archive:
+        description: Archive folder in the repository
+        default: proof/compare/runs-2026-12-03
+      spec:
+        description: Spec to judge (H1, H2, H3)
+        default: H3
+      max_packets:
+        description: At most this many packets
+        default: '20'
+      max_usd:
+        description: Refuse when the worst cost at batch price is over this
+        default: '2'
+      model:
+        description: Judging model
+        default: claude-opus-5-5
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    # A batch answers within 24 hours, usually within one; a job may run six.
+    timeout-minutes: 350
+    env:
+      OUT: out/judge
+      ARCH: out/archive
+    steps:
+      - name: Key
+        id: key
+        shell: bash
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "키 없음: secret ANTHROPIC_API_KEY is not set, nothing was sent." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "has=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "has=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.has == 'yes'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.has == 'yes'
+        with:
+          node-version: 24
+      - name: SDK
+        if: steps.key.outputs.has == 'yes'
+        run: npm ci --prefix scripts/batch --ignore-scripts --no-audit --no-fund
+      - name: Archive layout
+        if: steps.key.outputs.has == 'yes'
+        shell: bash
+        env:
+          ARCHIVE: ${{ inputs.archive }}
+          SPEC: ${{ inputs.spec }}
+        run: |
+          if [ -d "$ARCHIVE/holdout" ]; then mkdir -p out; cp -r "$ARCHIVE" "$ARCH"; exit 0; fi
+          mkdir -p "$ARCH/holdout/$SPEC"
+          i=0
+          for run in "$ARCHIVE/$SPEC"-*/; do
+            [ -d "$run/game" ] || continue
+            i=$((i+1))
+            cp -r "$run" "$ARCH/holdout/$SPEC/kiln-$i"
+            echo "kiln-$i = $run"
+          done
+          [ "$i" -gt 0 ] || { echo "no $SPEC runs with a game folder in $ARCHIVE"; exit 1; }
+      - name: Packets
+        if: steps.key.outputs.has == 'yes'
+        run: node scripts/autojudge.ts "$ARCH" --packets "$OUT" --spec "${{ inputs.spec }}"
+      - name: Submit
+        if: steps.key.outputs.has == 'yes'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node scripts/batch/judgebatch.ts submit "$OUT" --model "${{ inputs.model }}" --spec "${{ inputs.spec }}" --max-packets "${{ inputs.max_packets }}" --max-usd "${{ inputs.max_usd }}"
+      - name: Collect
+        if: steps.key.outputs.has == 'yes'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node scripts/batch/judgebatch.ts collect "$OUT" --wait --ledger "$OUT/ledger-line.jsonl"
+      - name: Answers into auto-results.json
+        if: steps.key.outputs.has == 'yes'
+        run: node scripts/autojudge.ts "$ARCH" --judge "$OUT" --spec "${{ inputs.spec }}" --with "node scripts/batch/judgebatch.ts answer"
+      - name: Summary
+        if: always() && steps.key.outputs.has == 'yes'
+        shell: bash
+        run: |
+          cp "$ARCH/auto-results.json" "$OUT/" 2>/dev/null || true
+          {
+            echo "## judge ${{ inputs.spec }} with ${{ inputs.model }}"
+            [ -f "$OUT/batch.json" ] && echo "batch: \`$(node -p "require('./$OUT/batch.json').id")\`, worst cost \$$(node -p "require('./$OUT/batch.json').worstUsd.toFixed(2)")"
+            if [ -f "$OUT/usage.json" ]; then
+              echo '```'; cat "$OUT/usage.json"; echo '```'
+              echo "ledger line (add to bench/agent-runs.jsonl):"
+              echo '```'; cat "$OUT/ledger-line.jsonl"; echo '```'
+            else
+              echo "not collected: the batch id above can be collected later with judgebatch collect"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.has == 'yes'
+        with:
+          name: judge-${{ inputs.spec }}
+          path: out/judge
