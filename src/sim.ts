@@ -211,7 +211,9 @@ function trim(list: unknown[], n: number): void {
 
 /** The same ids as w.query, in the same order. Valid until the same question is asked again. */
 export function find(w: World, q: Ask): number[] {
-  if (q.world !== w && q.world) swap(w, q);
+  // Only for a world stepped before: a new one (a copy the solver steps) is answered in place, as before, and keeps
+  // nothing aside; what was kept for the world it displaces is then older than that world's last answer, so it goes.
+  if (q.world !== w && q.world) { if (SEEN.has(w)) swap(w, q); else unkeep(q.world, q); }
   const out = q.out;
   // No table it reads has gained or lost an entity since this was last asked: the answer stands.
   // (Each table counts its own changes, src/store.ts: a change to who has some other component, a
@@ -251,6 +253,11 @@ function keptOf(w: World, q: Ask): Kept {
     keptW1 = keptW0; keptA1 = keptA0; keptW0 = w; keptA0 = list;
   }
   return list[q.i] ??= { out: [], world: undefined, version: 0, cols: [], t: [], r: [], tv: [], al: [], ct: [], cv: [], stamp: -1, av: [], at: [] };
+}
+/** Forget what was kept for `q` in `w`: it shares its lists with `q`, which is about to be answered for another world. */
+function unkeep(w: World, q: Ask): void {
+  const list = w === keptW0 ? keptA0 : w === keptW1 ? keptA1 : KEPT.get(w);
+  if (list && list[q.i]) list[q.i] = undefined!;
 }
 /** Put `q`'s answer aside for the world it was found in, and take up the one kept for `w` (fresh if none). */
 function swap(w: World, q: Ask): void {
@@ -664,7 +671,7 @@ function asksIndex(w: World): boolean {
   for (let n = 0; n < ids.length; n++) if (rows[8][n] < 0 && rows[3][n] < 0) return true;
   return false;
 }
-/** Worlds stepped before, and the index of each one that came back after another world was stepped (bench --envs, a batch). */
+/** Worlds stepped before (marked as a step ends), and the index of each one that came back after another world was stepped (bench --envs, a batch). */
 const SEEN = new WeakSet<World>(), INDEXES = new WeakMap<World, SolidIndex>();
 /**
  * The solids' index of `w`. One world, or a world new to the step (a copy for a rollback), goes on from the last index,
@@ -675,7 +682,6 @@ function solids(w: World): SolidIndex {
   const own = INDEXES.get(w), back = !own && !!lastIndex && lastIndex.world !== w && SEEN.has(w);
   const index = current(w, SOLID, own ?? (back ? undefined : lastIndex));
   if (own || back) INDEXES.set(w, index);
-  SEEN.add(w);
   return (lastIndex = index);
 }
 
@@ -1856,6 +1862,7 @@ export function step(w: World, script?: InputScript): void {
     from = end;
   }
   settle(w);
+  SEEN.add(w);
   /*pose*/kin.pose?.(w);/*/pose*/
   /*play*/probe.at?.('rules'); if (probe.check) checkFinds(w);/*/play*/
 }
