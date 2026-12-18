@@ -444,7 +444,10 @@ ${varList.map((v) => `    { name: '${v}', type: 'fx', def: ${fx(+(inits.get(v) ?
   const pressed = (w, V, a) => w.on(a) && !V['was_' + a];
   // the pointer on an entity's box; an event (a button's) this tick
   const on = (w, e) => { const q = w.pointer, p = w.get(e, 'pos'), ${boards.size ? `d = w.get(e, 'board'), b = w.get(e, 'box') ?? (d && { w: d.w * ${ONE}, h: d.h * ${ONE} })` : `b = w.get(e, 'box')`}; return !!(q && p && b && q.x >= p.x && q.y >= p.y && q.x < p.x + b.w && q.y < p.y + b.h); };
-  const heard = (w, name) => { for (let i = w.events.length - 1; i >= 0 && w.events[i].tick === w.tick; i--) if (w.events[i].name === name) return true; return false; };
+  // Where this step's events begin, set as the rules' first system starts: what it emits (press, each, every) is
+  // stamped with the tick before, since the step counts the tick on after it, yet it is this step's (as a tally hears it).
+  let from = 0;
+  const heard = (w, name) => { for (let i = from; i < w.events.length; i++) if (w.events[i].name === name) return true; return false; };
 ${boards.size ? boardCode(ONE) : ''}
   const overlap = (w, a, b) => {
     const p = w.get(a, 'pos'), q = w.get(b, 'pos'), s = w.get(a, 'box'), r = w.get(b, 'box');
@@ -478,6 +481,7 @@ ${bests.map(([b, a]) => `    V.newbest = V.${a} > V.${b} ? ${ONE} : 0; if (V.${a
     V.mode = PLAY; w.emit('start', '', '');
   };
   k.system((w) => {
+    from = w.events.length;
     const g = id(w, 'game'), V = w.get(g, 'vars'), K = w.get(g, 'knobs');
     if (!V.ready) {
       for (const e of w.query('pos')) {
