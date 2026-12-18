@@ -1,6 +1,6 @@
 // Where the CPU of `solve` goes, per state, by stage: the dodge demo by default.
 //
-//   node bench/solvecost.ts [--max-states N] [--scene FILE] [--step T] [--coarse] [--plain]
+//   node bench/solvecost.ts [--max-states N] [--scene FILE] [--step T] [--coarse] [--plain] [--threads K [--after MS]]
 //
 // Runs the same search as `kiln solve FILE --step 20 --max-states N --budget 300` (one way:
 // the hold is given; N = 0 is the command's default of 200,000, i.e. the full run) and prints
@@ -15,6 +15,10 @@
 //   --coarse  only the search's own timers (no probe.at, no timers inside step or evalTick):
 //             compare its wall with the full one to see what the timers themselves cost
 //   --plain   no timers at all: the wall of the unpatched search, run by this same script
+//   --threads K  (with --plain) the search shared out over K threads (src/solvethreads.ts) as `solve --threads K`
+//             runs it: this thread alone until they are ready, then with them; --after MS starts them only after
+//             that long, as `solve` does without --threads. Prints where the time went: this thread waiting for
+//             answers and putting them in order, each thread busy, idle, its CPU (startup included).
 // GC is from a PerformanceObserver ('gc' entries). It is not a stage of its own: a pause is
 // counted in whatever stage was allocating when it came, as well as on its own line.
 import { registerHooks } from 'node:module';
@@ -29,6 +33,8 @@ const MAX = Number(arg('--max-states', '15000'));
 const SCENE = resolve(ROOT, arg('--scene', 'proof/demos/dodge/play.kiln')!);
 const STEP = Number(arg('--step', '20'));
 const COARSE = process.argv.includes('--coarse'), PLAIN = process.argv.includes('--plain');
+const THREADS = Number(arg('--threads', '0')), AFTER = Number(arg('--after', '0'));
+if (THREADS && !PLAIN) throw new Error('bench/solvecost.ts: --threads goes with --plain (the timers are this thread\'s)');
 
 // ---- accumulators the patched source calls (global, so the rewritten modules can reach them) ----
 const NAMES: string[] = [];
@@ -148,8 +154,10 @@ const obs = new PerformanceObserver((list) => {
 });
 obs.observe({ entryTypes: ['gc'] });
 
+const { solveThreads } = await import('../src/solvethreads.ts');
+const prof = { waitMs: 0, commitMs: 0, busyMs: [] as number[], packMs: [] as number[], cpuMs: [] as number[], idleMs: [] as number[], moved: 0, messages: 0 } as import('../src/solvethreads.ts').ThreadProfile;
 const cpu0 = process.cpuUsage(), t0 = performance.now();
-const s = solve(text, so);
+const s = THREADS ? await solveThreads(text, so, THREADS, text, AFTER, prof) : solve(text, so);
 const wall = performance.now() - t0, cpu = process.cpuUsage(cpu0);
 await new Promise((r) => setTimeout(r, 50));
 obs.disconnect();
@@ -157,10 +165,15 @@ obs.disconnect();
 const line = s.ok ? `ok solved tick=${s.tick} states=${s.states}` : `fail tick=${s.tick} states=${s.states}`;
 const mem = process.memoryUsage();
 console.log(line);
-console.log(`mode=${PLAIN ? 'plain' : COARSE ? 'coarse' : 'full'} scene=${SCENE.slice(ROOT.length + 1)} step=${STEP} max-states=${MAX || 'default'}`);
+console.log(`mode=${PLAIN ? 'plain' : COARSE ? 'coarse' : 'full'} scene=${SCENE.slice(ROOT.length + 1)} step=${STEP} max-states=${MAX || 'default'}${THREADS ? ` threads=${THREADS}` : ''}`);
 console.log(`wall=${wall.toFixed(0)} ms  user=${(cpu.user / 1000).toFixed(0)} ms  sys=${(cpu.system / 1000).toFixed(0)} ms  states=${s.states}  heapUsed=${(mem.heapUsed / 1048576).toFixed(0)} MB rss=${(mem.rss / 1048576).toFixed(0)} MB`);
 const KIND: Record<number, string> = { 1: 'minor', 2: 'major', 4: 'incremental', 8: 'weakcb', 16: 'major' };
 console.log(`gc=${gc.ms.toFixed(0)} ms in ${gc.n} pauses (${(100 * gc.ms / wall).toFixed(1)}% of wall; ${[...gc.byKind].map(([k, b]) => `${KIND[k] ?? k} ${b.ms.toFixed(0)} ms/${b.n}`).join(', ')})`);
+if (THREADS) {
+  const ms = (a: number[]): string => a.map((v) => v.toFixed(0)).join('/');
+  const h = prof.handedAt;
+  console.log(prof.fallback ? `one thread: ${prof.fallback}` : h ? `alone to ${h.ms.toFixed(0)} ms (${h.states} states), then ${THREADS} threads: this thread waited ${prof.waitMs.toFixed(0)} ms, put answers in order ${prof.commitMs.toFixed(0)} ms; threads busy ${ms(prof.busyMs)} ms, idle ${ms(prof.idleMs)} ms, CPU ${ms(prof.cpuMs)} ms; ${prof.moved} worlds moved, ${prof.messages} messages` : `one thread all along: over before the threads were ready, or deep (${(100 * (prof.deep ?? 0)).toFixed(0)}% of its nodes made by the one before)`);
+}
 if (PLAIN) process.exit(0);
 
 const per = (v: number): string => ((v * 1000) / s.states).toFixed(1);

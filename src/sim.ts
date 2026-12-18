@@ -1068,7 +1068,7 @@ const missing = (what: string): Error => new Error(`${what} is used but its part
 export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
 
 /*ui*//** Filled in by ui.ts, in a game with a button, a grid, a focus, a slider or a field: what input sets and the focus. */
-export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined; tick?: (w: World) => void } = {};/*/ui*/
+export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined; tick?: (w: World, from: number) => void } = {};/*/ui*/
 /** Filled in by kin.ts when a game that uses `parent` loads it; `pose` by pose.ts, for `clip fade=`. */
 export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void; pose?: (w: World) => void } = {};
 
@@ -1707,7 +1707,7 @@ export function step(w: World, script?: InputScript): void {
   /*play*/probe.at?.('triggers');/*/play*/
   for (let n = 0; n < w.post.length; n++) w.post[n](w);/*widgets*/
   // Tweens, at the end, so that they hear what the whole tick emitted (src/widgets.ts, the part `widgets`).
-  ui.tick?.(w);/*/widgets*/
+  ui.tick?.(w, heard);/*/widgets*/
   /*play*/probe.at?.('post');/*/play*/
   if (rules.timers) rules.timers(w);
   else if (find(w, TIMER).length || find(w, WHEN).length) throw missing("'timer', 'when' or 'reset:'");

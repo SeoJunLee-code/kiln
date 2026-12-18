@@ -5,8 +5,9 @@
 //   - a second jump in the air (a fresh press of up), which multiplies the sideways speed by `boost`
 //   - a jump cut: letting go of up while rising keeps `cut` of the rise
 //   - a terminal falling speed, `fall`
+//   - the jump from the ground is said (event `jump`, for its sound; ctrl makes it)
 //   - the gun: a fresh press of `a` fires a bullet the way the robot faces, at most once
-//     every `cool` ticks; the bullet flies straight for `life` ticks, stops at a wall and
+//     every `cool` ticks; the bullet (a circle with a trail) flies straight for `life` ticks, stops at a wall and
 //     destroys the first #enemy it touches (event `kill`).
 export default (k) => {
   k.component('robot', 'the tuned jump and the gun of the hero', [
@@ -34,6 +35,8 @@ export default (k) => {
       else if (r.vx > want) r.vx = Math.max(want, r.vx - step);
       if (body.grounded) r.charged = 1;
       const up = w.on('up') ? 1 : 0;
+      // ctrl made the jump from the ground; it is said, for its sound.
+      if (up && !r.up && body.grounded) w.emit('jump', w.names[id]);
       if (up && !r.up && !body.grounded && r.charged) {
         r.charged = 0;
         r.vx = k.mul(r.vx, r.boost);
@@ -54,10 +57,13 @@ export default (k) => {
         // one shot a tick at most (the cooldown), so the tick makes the name unique
         const name = w.names[id] + '_shot' + w.tick;
         const s = w.spawn(name);
-        const bw = k.fx(0.3), bh = k.fx(0.2);
+        const bw = k.fx(0.24), bh = k.fx(0.24);
         w.add(s, 'pos', { x: r.face > 0 ? p.x + b.w : p.x - bw, y: p.y + Math.trunc(b.h / 2) - Math.trunc(bh / 2), z: 0 });
         w.add(s, 'vel', { x: r.face * r.shot, y: 0, z: 0 });
         w.add(s, 'box', { w: bw, h: bh, d: k.ONE });
+        w.add(s, 'round', {}); // Godot's CircleShape2D
+        // a short trail of dots going from yellow to clear
+        w.add(s, 'particles', { rate: k.fx(40), on: '', count: 0, life: k.fx(0.15), speed: 0, angle: 0, spread: 0, gravity: 0, size: k.fx(0.15), color: 'yellow', to: '#ff800000', grow: k.fx(0.3), image: '', add: 0, hit: 0 });
         w.add(s, 'bullet', { life: 60 });
         w.add(s, 'sprite', { glyph: '-', color: 'yellow', image: '', mesh: '' });
         w.emit('shoot', w.names[id], name);

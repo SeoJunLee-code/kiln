@@ -7,7 +7,7 @@ import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
 import './stay.ts';
 import './ui.ts';
-import './widgets.ts';
+import { steps } from './widgets.ts';
 import { samplesOf } from '../web/audio.ts';
 import { padError } from './pad.ts';
 
@@ -93,9 +93,10 @@ function menus(w: Scene['world'], id: number, name: string, warn: (code: string,
   const pg = w.get(id, 'page'), tw = w.get(id, 'tween'), ls = w.get(id, 'list');
   if (pg && !w.has(w.ids.get(pg.tabs as string) ?? -1, 'tabs')) warn('K367', `'${name}' is a page of '${pg.tabs}', which is not an entity with 'tabs', so it is always drawn`, suggest(pg.tabs as string, w.query('tabs').map((i) => w.names[i]!)) ?? `add tabs to '${pg.tabs}'`);
   if (w.has(id, 'tabs') && !w.query('page').some((i) => w.get(i, 'page')!.tabs === name)) warn('K367', `tabs '${name}' has no pages: no entity has 'page ${name}'`, `add 'page ${name} TITLE' to the entities it shows one at a time`);
-  if (tw) {
-    const [c, f] = String(tw.what).split('.'), v = w.get(id, c);
-    if (typeof v?.[f] !== 'number') warn('K366', `tween on '${name}' moves '${tw.what}', which is not a number '${name}' has, so it does nothing`, `name a component and its field that '${name}' has, as pos.x`);
+  // Each line of a chain too (its lines after the first are kept in `more`).
+  for (const t of tw ? [tw, ...steps(tw)] : []) {
+    const [c, f] = String(t.what).split('.'), v = w.get(id, c);
+    if (typeof v?.[f] !== 'number') warn('K366', `tween on '${name}' moves '${t.what}', which is not a number '${name}' has, so it does nothing`, `name a component and its field that '${name}' has, as pos.x`);
   }
   if (ls && !ls.items) warn('K368', `list on '${name}' has no items`, `add items=first|second`);
   if (w.has(id, 'slice') && !w.get(id, 'sprite')?.image) warn('K368', `'${name}' has 'slice' but no sprite image to cut in nine`, `add sprite image=panel.png to '${name}'`);

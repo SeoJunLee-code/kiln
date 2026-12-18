@@ -74,8 +74,11 @@ defineComponent('trigger', 'emits event when target (entity name or #tag) starts
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
+// alpha and parallax (2D) are the parts `alpha` and `parallax`: a game that names neither carries neither field. They are
+// explained in `guide ui` (a tween fades a sprite), not in the core's line for sprite.
 defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image (2D): svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
-  [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')]);
+  [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')/*alpha*/, f('alpha', 'int', 100)/*/alpha*//*parallax*/, f('parallax', 'int', 100)/*/parallax*/]);
+/*play*/for (const x of registry.get('sprite')!.fields) if (x.name === 'alpha' || x.name === 'parallax') x.hide = true;/*/play*/
 defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision turns with it, movers excepted (guide shapes)',
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
 defineComponent('quat', '3D turn as a unit quaternion, instead of rot. sx sy sz: degrees/second about world axes. Collides like rot',
@@ -137,7 +140,7 @@ defineComponent('button', 'a click or tap on its box, or pressing `key`, emits e
 /*pause*/defineComponent('menu', 'drawn, and its button heard, only while the game is paused (actions pause, resume)', [], 'platform');/*/pause*/
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',
   [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
-defineComponent('camera', '2D view: follows this entity, shows w x h units; ignored headless', [f('w', 'fx'), f('h', 'fx')], 'view');
+defineComponent('camera', '2D view: follows this entity, shows w x h units, drawn only. limit=1: kept in the level (or L,T,R,B)', [f('w', 'fx'), f('h', 'fx')/*limit*/, f('limit', 'str', '')/*/limit*/], 'view');
 
 /** The engine's own definitions, as they were before any script ran: a script that defines a component of the
  *  same name (an old game's `car`) replaces it, and the engine's systems for that name then leave it to the script. */

@@ -145,8 +145,6 @@ try {
     }
     return mods;
   };
-  let mods = await scripts(sceneText, GAME);
-
   await loadBackend(physicsOf(sceneText), cfg.scene);
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
@@ -175,6 +173,9 @@ try {
     turn: (k) => (canvas3.hidden ? k : view3!.key(k)), stick: (x, y, ms) => void (view3 && !canvas3.hidden && view3.stick(x, y, ms)),
   });
   /*/pad*/
+  // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
+  // script loads): a state is written out, and hashed, in the order components were defined.
+  let mods = await scripts(sceneText, GAME);
 
   /*arm*/let aimed = '';/*/arm*/
   const reset = (): void => {
@@ -304,6 +305,8 @@ try {
 
   // The 2D view as last drawn: its size, the pixels of one unit, and where the world's origin is.
   let cw = 1, ch = 1, scale = 1, ox = 0, oy = 0;
+  // Where the view's top left is, in pixels from the world's origin: a sprite's parallax moves it by a share of that.
+  /*parallax*/let px = 0, py = 0;/*/parallax*/
   // A frame drawn part of the way to the next tick (`share`) shows things that far from where
   // they were the tick before, as the 3D view does (its `ease`, which this agrees with). By id:
   // x, y in units and the turn about z in degrees, at the tick before the last one drawn (`a`),
@@ -339,7 +342,8 @@ try {
     if (c && c[5] !== id) { const r = rect(c[5]); return c.length ? [r[0] + c[0] * r[4], r[1] + c[1] * r[4], c[2] * r[4], c[3] * r[4], r[4], 0] : [0, 0, 0, 0, 1, 0]; }/*/ui*/
     const n = (c: string, f: string): number => /*ui*/c === 'box' && L.has(id) ? L.get(id)![f === 'w' ? 2 : 3] : /*/ui*/((world.get(id, c)?.[f] as number) ?? 0) / ONE;
     const where = world.get(id, 'pin')?.where as string | undefined, [x, y, t] = place(id);
-    if (where === undefined) return [x * scale + ox, y * scale + oy, n('box', 'w') * scale, n('box', 'h') * scale, scale, t];
+    /*parallax*/const k = 1 - (world.get(id, 'sprite')?.parallax ?? 100) / 100;/*/parallax*/
+    if (where === undefined) return [x * scale + ox/*parallax*/ + k * px/*/parallax*/, y * scale + oy/*parallax*/ + k * py/*/parallax*/, n('box', 'w') * scale, n('box', 'h') * scale, scale, t];
     // A pinned entity is placed against the edges of the view, in units the camera does not change.
     const u = Math.min(cw, ch) / 12, w = n('box', 'w') * u, h = n('box', 'h') * u;
     const side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
@@ -438,10 +442,17 @@ try {
       vw = (c.w as number) / ONE; vh = (c.h as number) / ONE;
       vx = cx + ((cb?.w as number) ?? 0) / ONE / 2 - vw / 2;
       vy = cy + ((cb?.h as number) ?? 0) / ONE / 2 - vh / 2;
+      // Held inside the level: what the scene spans at its start (limit=1), or the edges it names.
+      /*limit*/if (c.limit) {
+        const [l, t, r, b] = c.limit == 1 ? [bounds.x + .5, bounds.y + .5, bounds.x + bounds.w - .5, bounds.y + bounds.h - .5] : String(c.limit).split(',').map(Number);
+        vx = Math.max(l, Math.min(vx, r - vw));
+        vy = Math.max(t, Math.min(vy, b - vh));
+      }/*/limit*/
     }
     scale = Math.min(cw / vw, ch / vh);
     ox = (cw - vw * scale) / 2 - vx * scale;
     oy = (ch - vh * scale) / 2 - vy * scale;
+    /*parallax*/px = vx * scale; py = vy * scale;/*/parallax*/
     for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
       const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!;
       const size = ((t.size as number) / ONE) * scale;
@@ -467,6 +478,7 @@ try {
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
+      /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
       g.fillStyle = (world.has(id, 'solid') || world.has(id, 'button')) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color;
       /*ui*/ui.tint(g, world, id, stateOf(id, [x, y, w, h]));/*/ui*/
       const im = sp?.image ? image(sp.image as string) : null;
@@ -517,6 +529,7 @@ try {
       }
       if (turn || an) g.restore();
     }
+    /*alpha*/g.globalAlpha = 1;/*/alpha*/
     dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);

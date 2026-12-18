@@ -1537,6 +1537,74 @@ entity ramp
   } finally { site.close(); }
 });
 
+test('browser: a built game holds its camera inside the level (limit), draws a sprite at its alpha as a tween eases it, and moves a parallax sprite by half the camera', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  // A level 40 wide and 8 high. The camera, 12 by 8, on a hero that starts at its left edge and runs right at 12 a
+  // second. A yellow mark in the level's top left corner; magenta hills at x 6 with parallax=50; a red curtain pinned
+  // bottom right at alpha=50, which a tween takes to 0 between ticks 30 and 60.
+  const text = `world hz=60
+entity hero
+  pos 1 4
+  box 1 1
+  vel 12 0
+  camera 12 8 limit=1
+  sprite color=#00ff00
+entity floor
+  pos 0 7
+  box 40 1
+  solid
+  sprite color=#0000ff
+entity corner
+  pos 0 0
+  box 1 1
+  sprite color=#ffff00
+entity hills
+  pos 6 2
+  box 1 1
+  sprite color=#ff00ff parallax=50
+entity curtain
+  pin bottom-right
+  box 2 2
+  sprite color=#ff0000 alpha=50
+  tween sprite.alpha 0 0.5 linear wait=0.5
+`;
+  writeFileSync(join(dir, 'view.kiln'), text);
+  const b = build(join(dir, 'view.kiln'), out);
+  assert.ok(['limit', 'alpha', 'parallax'].every((p) => b.parts.includes(p)), `${b.parts}`);
+  const site = await host(out);
+  try {
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=view.kiln`, { width: 960, height: 600 });
+    const got = await page.eval<{ start: Record<string, string>; end: Record<string, string>; hash: string }>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, dpr = devicePixelRatio || 1, g = view.getContext('2d');
+      const s = Math.min(cw / 12, ch / 8), ox = (cw - 12 * s) / 2, oy = (ch - 8 * s) / 2, un = Math.min(cw, ch) / 12;
+      const px = (x, y) => [...g.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].slice(0, 3).join();
+      // x, y in the view's units from its top left.
+      const at = (x, y) => px(ox + x * s, oy + y * s);
+      const look = () => ({ corner: at(0.5, 0.5), hills: at(6.5, 2.5), slid: at(2.75, 2.5), hero: at(6, 4.5), curtain: px(cw - un, ch - un) });
+      kiln.runTo(0);
+      const start = look();
+      const hash = kiln.runTo(60);
+      return { start, end: look(), hash };
+    })()`);
+    // Tick 0: the hero's middle is at 1.5, so a free camera's left would be -4.5; held, it is 0 and the corner shows.
+    // The hills are where they are (the view's left is 0).
+    assert.equal(got.start.corner, '255,255,0');
+    assert.equal(got.start.hills, '255,0,255');
+    // Tick 60: the hero is at 13, the view's left at 7.5; the hills moved by half of that, to 9.75, which is 2.25 in the view.
+    assert.equal(got.end.hero, '0,255,0');
+    assert.equal(got.end.slid, '255,0,255');
+    assert.notEqual(got.end.hills, '255,0,255');
+    // The curtain at alpha 50 over what is behind it, and at tick 60 eased to 0: only what is behind.
+    const [a, z] = [got.start.curtain, got.end.curtain].map((c) => c.split(',').map(Number));
+    assert.ok([255, 0, 0].every((red, i) => Math.abs(a[i] - (red + z[i]) / 2) <= 3), `curtain ${a} over ${z}`);
+    assert.equal(got.hash, run(text, { ticks: 60 }).hash);
+    assert.deepEqual(page.errors(), []);
+  } finally { site.close(); }
+});
+
 test('browser: a built game with a capsule and a turned polygon carries the part capsule, draws them so and plays as headless does', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
@@ -1874,6 +1942,97 @@ for (const renderer of RENDERERS) test(`browser: eye turn swings the camera roun
   const blue = [t0, t90, back].map((p) => lead(p, 2)), red = [t0, t90, back].map((p) => lead(p, 0));
   assert.ok(blue[1] < blue[0] / 3 && blue[1] < blue[2] / 3, `blue (hero) at turn 0/90/-90: ${blue.map((b) => b.toFixed(4))}`);
   assert.ok(red[1] > red[0] * 2 && red[1] > red[2] * 2, `red (post) at turn 0/90/-90: ${red.map((b) => b.toFixed(4))}`);
+});
+
+// A pinned grid menu over the 3D view: the screen's layer draws it by the same code as in 2D (part `ui`).
+for (const renderer of RENDERERS) test(`browser: a grid menu over a 3D view is where the layout puts it, hover and focus show, and a click replays (${renderer})`, { skip }, async () => {
+  const { run } = await import('../src/run.ts');
+  const menu = `entity menu
+  pin center
+  grid cols=1 gap=0.2 pad=0.3
+  box 6 1
+  sprite color=#202430
+entity play
+  in menu
+  box 4 1.2
+  sprite color=#008080
+  button play
+  focus
+entity quit
+  in menu
+  box 4 1.2
+  sprite color=#808000
+  button quit
+`, scene = POSTED + menu, width = 480, height = 300;
+  const bare = await picturesOf(sceneFile(POSTED), renderer, ['']);
+  if (!bare) return; // this browser lacks the renderer
+  const player = await openPlayer(sceneFile(scene), { browser, query: `renderer=${renderer}`, width, height });
+  try {
+    const r = await player.page.eval<Record<string, any>>(`(async () => {
+      for (let i = 0; i < 300 && !kiln.view3; i++) await new Promise((ok) => setTimeout(ok, 20));
+      // Drawn with the 3D view there: the screen's layer is shown, over it.
+      kiln.runTo(0);
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, u = Math.min(cw, ch) / 12;
+      const dpr = devicePixelRatio || 1, g = view.getContext('2d'), box = view.getBoundingClientRect();
+      const rgba = (x, y) => [...g.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].join();
+      const color = (x, y) => rgba(x, y).split(',').slice(0, 3).join();
+      const on = (type, x, y) => view.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+      // The grid is 6 x 3.2 units in the middle of the view; its cells 4 x 1.2, one unit in, 0.3 down, 1.4 apart.
+      const left = (cw - 6 * u) / 2, top = (ch - 3.2 * u) / 2, cell = (row) => [left + u, top + (0.3 + 1.4 * row) * u];
+      const mid = (row) => [cell(row)[0] + 2 * u, cell(row)[1] + 0.6 * u];
+      const out = { size: [cw, ch], over: !view.hidden && getComputedStyle(view).zIndex === '1' };
+      const shot = await kiln.shot();
+      out.renderer = shot.renderer;
+      out.png = shot.png;
+      out.cells = [0, 1].map((i) => color(cell(i)[0] + 3.8 * u, mid(i)[1] - 0.3 * u));
+      // Round the menu the layer is clear: the 3D view shows through.
+      out.clear = [rgba(10, 10), rgba(cw - 10, ch - 10)];
+      out.ring = color(cell(0)[0] - 3, mid(0)[1]);
+      // Under the pointer: a light edge; the middle keeps its colour.
+      on('pointermove', ...mid(0)); kiln.runTo(0);
+      out.hover = [color(cell(0)[0] + 1, mid(0)[1]), color(...mid(0))];
+      on('pointermove', 5, 5); kiln.runTo(0);
+      out.off = color(cell(0)[0] + 1, mid(0)[1]);
+      // Tab moves the focus to quit; a click on quit, over the 3D view, is input.
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })); dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
+      kiln.runTo(2);
+      out.focus = kiln.world.query('focus').map((i) => kiln.world.names[i]);
+      out.ring2 = color(cell(1)[0] - 3, mid(1)[1]);
+      on('pointerdown', ...mid(1)); dispatchEvent(new PointerEvent('pointerup'));
+      kiln.runTo(4);
+      out.log = kiln.inputLog();
+      out.events = kiln.world.events.map((e) => e.tick + ' ' + e.name);
+      out.hash = kiln.hash();
+      return out;
+    })()`);
+    assert.deepEqual(player.page.errors(), [], renderer);
+    assert.equal(r.renderer, renderer);
+    assert.ok(r.over, 'the screen layer is shown over the 3D view');
+    assert.deepEqual(r.cells, ['0,128,128', '128,128,0'], `${renderer}: the cells where the layout puts them`);
+    assert.deepEqual(r.clear, ['0,0,0,0', '0,0,0,0'], renderer);
+    assert.equal(r.ring, '240,192,64', `${renderer}: play has the focus`);
+    const sum = (c: string): number => c.split(',').reduce((a, b) => a + +b, 0);
+    assert.ok(sum(r.hover[0]) > sum('0,128,128') + 100 && r.hover[1] === '0,128,128', `${renderer}: hover ${r.hover}`);
+    assert.equal(r.off, '0,128,128', renderer);
+    assert.deepEqual([r.focus, r.ring2], [['quit'], '240,192,64'], renderer);
+    assert.match(r.log, /^\d+ quit tap$/m, renderer);
+    assert.ok(r.events.some((e: string) => / quit$/.test(e)), `${renderer}: ${r.events}`);
+    const replay = run(scene, { input: `${r.log}\n`, ticks: 4 });
+    assert.equal(r.hash, replay.hash, renderer);
+    // The picture: the 3D view as it is without the menu, and the menu over it.
+    const p = pictureOf(r.png), q = bare[0], k = p.width / r.size[0], u = Math.min(...r.size) / 12;
+    const px = (x: number, y: number): string => [...p.rgba.slice((Math.round(y * k) * p.width + Math.round(x * k)) * 4, (Math.round(y * k) * p.width + Math.round(x * k)) * 4 + 3)].join();
+    assert.equal(px(r.size[0] / 2, (r.size[1] - 3.2 * u) / 2 + 0.6 * u), '0,128,128', `${renderer}: play over the 3D view`);
+    const d = compare(q, p);
+    assert.ok(d.sameSize && d.changed > 0.02 && d.changed < 0.1, `${renderer}: the menu changed ${(d.changed * 100).toFixed(2)}% of the pixels`);
+    let outside = 0;
+    const [x0, y0, x1, y1] = [(r.size[0] - 6 * u) / 2, (r.size[1] - 3.2 * u) / 2, (r.size[0] + 6 * u) / 2, (r.size[1] + 3.2 * u) / 2].map((v) => v * k);
+    for (let i = 0; i < p.rgba.length; i += 4) {
+      const x = (i / 4) % p.width, y = Math.floor(i / 4 / p.width);
+      if ((x < x0 - 2 || x > x1 + 2 || y < y0 - 2 || y > y1 + 2) && Math.abs(p.rgba[i] - q.rgba[i]) > 8) outside++;
+    }
+    assert.equal(outside, 0, `${renderer}: the 3D view round the menu is as it was`);
+  } finally { await player.close(); }
 });
 
 for (const renderer of RENDERERS) test(`browser: eye wall=1 brings the camera in front of a solid wall, not of a box that is not solid (${renderer})`, { skip }, async () => {

@@ -15,6 +15,9 @@ import type { Field } from './world.ts';
 
 /** Fields a component has that the scene writes in its own way, not as name=value: the rows of tiles. */
 const hidden = (comp: string, field: string): boolean => comp === 'tiles' && field === 'rows';
+/** Fields added to a component after scripts had been written that add it whole, read where they are drawn with their
+ *  default when left out (sprite alpha and parallax, camera limit: the parts `alpha`, `parallax`, `limit`). */
+const later = (comp: string, field: string): boolean => (comp === 'sprite' && (field === 'alpha' || field === 'parallax')) || (comp === 'camera' && field === 'limit');
 
 export interface Finding { code: string; file: string; line: number; msg: string; hint?: string; error: boolean }
 
@@ -146,8 +149,8 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
             const obj = /^\s*,\s*\{([^{}]*)\}/.exec(after);
             if (obj && !/\.\.\./.test(obj[1])) {
               const keys = new Set([...obj[1].matchAll(/(\w+)\s*(?::|,|$)/g)].map((k) => k[1]));
-              const missing = fields.filter((x) => !keys.has(x.name)).map((x) => x.name);
-              if (missing.length) add('K129', n, `${w}.add of '${c.name}' leaves out ${missing.join(', ')}`, `add needs every field: ${fields.map((x) => x.name).join(' ')}`, surely(w, systems));
+              const missing = fields.filter((x) => !keys.has(x.name) && !later(c.name, x.name)).map((x) => x.name);
+              if (missing.length) add('K129', n, `${w}.add of '${c.name}' leaves out ${missing.join(', ')}`, `add needs every field: ${fields.filter((x) => !later(c.name, x.name)).map((x) => x.name).join(' ')}`, surely(w, systems));
             }
           }
         }

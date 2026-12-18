@@ -7,7 +7,7 @@ import { usedParts } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { run } from '../src/run.ts';
-import { parseScene } from '../src/scene.ts';
+import { parseScene, serialize } from '../src/scene.ts';
 import { layout, next, sizeOf, span, CW } from '../src/ui.ts';
 import { ease, hid, nine, rows, runs } from '../src/widgets.ts';
 
@@ -147,6 +147,50 @@ entity b
   assert.equal(r.hash, run(S, { input: '1 b tap\n70 b tap\n', ticks: 120 }).hash);
 });
 
+test('widgets: a tween (and a chain) hears its event from a script system before the tick as from one after it', async () => {
+  const { step } = await import('../src/sim.ts');
+  // In the step from tick 9 to 10 the pre system emits before the tick is counted on (its event says 9), the post one
+  // after (10). Either way the tween starts in that step, as a `when` would: a tick's way along at 10, there at 39.
+  const S = 'entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 6 0.5 linear on=go event=there\n';
+  for (const when of ['pre', 'post'] as const) for (const scene of [S, `${S}  tween pos.y 2 0.5 linear\n`]) {
+    const w = parseScene(scene).world, xs: number[] = [];
+    w[when].push((v) => { if (v.tick === (when === 'pre' ? 9 : 10)) v.emit('go'); });
+    while (w.tick < 50) { step(w); xs.push(w.get(w.ids.get('m')!, 'pos')!.x); }
+    assert.deepEqual([xs[8], xs[9], xs[24], xs[38], xs[39]].map((x) => Math.round((x * 10) / ONE) / 10), [0, 0.2, 3.2, 6, 6], `${when} ${scene.length}`);
+    assert.deepEqual(w.events.filter((e) => e.name === 'there').map((e) => e.tick), [39]);
+  }
+});
+
+test('widgets: tween lines chain, one after another or with=1 along with the one before, loop all again, and replay', async () => {
+  const S = `entity m
+  pos 0 0
+  box 1 1
+  tween pos.x 2 0.5 linear on=go loop=1 event=a
+  tween pos.y 2 0.5 linear event=b
+  tween pos.x 0 0.25 linear with=1 event=c
+entity b
+  pin top
+  box 1 1
+  button go
+`;
+  const at = (t: number) => { const p = run(S, { input: '5 b tap\n', ticks: t }).world, q = p.get(p.ids.get('m')!, 'pos')!; return [q.x / ONE, q.y / ONE]; };
+  // Nothing before go (tick 6); the first line by 35; then the next two at once, the shorter ending first (x back at 0
+  // by 50, y half way); then all again from 66.
+  assert.deepEqual([at(5), at(20), at(35), at(50), at(65), at(80), at(95), at(125)], [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2], [1, 2], [2, 2], [0, 2]]);
+  const r = run(S, { input: '5 b tap\n', ticks: 200 });
+  assert.deepEqual(r.world.events.filter((e) => e.name !== 'go').map((e) => `${e.tick} ${e.name}`), ['35 a', '50 c', '65 b', '95 a', '110 c', '125 b']);
+  // The chain is state: saved half way, the rest runs from it to the same hash; a single tween saves as it did.
+  const half = run(S, { input: '5 b tap\n', ticks: 55 }).world;
+  assert.match(serialize(half), /^ {2}tween pos\.x 2 0\.5 linear quad 0 go 1 a 30 0 0 pos\.y:2:0\.5:linear:quad:0::0:b:20:0:0\|pos\.x:0:0\.25:linear:quad:0::0:c:15:2:1$/m);
+  assert.equal(run(serialize(half), { ticks: 145 }).hash, r.hash);
+  // Without with=1 and a second line, nothing of the chain: no `more`, no `with`.
+  assert.match(serialize(run('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 2\n', { ticks: 70 }).world), /^ {2}tween pos\.x 2 1 inout quad 0 t=60$/m);
+  // A line after the first whose field is not there warns as the first does.
+  const warn = (await command('check', { scene: 'entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 2\n  tween vel.y 3\n' })).text;
+  assert.match(warn, /^W K366 scene tween on 'm' moves 'vel\.y'/m);
+  assert.deepEqual([usedParts('a.kiln', 'entity a\n  tween pos.x 1\n  tween pos.y 1\n'), usedParts('a.kiln', 'entity a\n  tween pos.x 1\nentity b\n  tween pos.y 1\n')], [['widgets', 'chain', 'ui', 'hover'], ['widgets', 'ui', 'hover']]);
+});
+
 test('widgets: nine-slice keeps the corners and stretches the rest; rich text is runs, measured without its tags', () => {
   const q = nine(30, 30, [10, 10, 10, 10], 0, 0, 100, 50);
   assert.equal(q.length, 9);
@@ -203,9 +247,61 @@ test('widgets: a build carries the part only with its use, and a menu without it
   assert.deepEqual([menu.parts, lst.parts, field.parts], [['hover', 'ui'], ['hover', 'ui', 'widgets'], ['caret', 'hover', 'ui']]);
   assert.ok(!menu.written.includes('engine/src/widgets.js') && lst.written.includes('engine/src/widgets.js'));
   assert.ok(!/\bext\.\w+\?\.|span\(fd|ui\.tick/.test(menu.js('src/ui.js') + menu.js('src/sim.js')) && /ui\.tick/.test(lst.js('src/sim.js')) && /span\(fd/.test(field.js('src/ui.js')));
-  // 2026-12-17: the caret is 1,268 bytes, the part widgets 12,137 over a menu.
+  // 2026-12-17: the caret is 1,268 bytes, the part widgets 12,137 over a menu (12,301 since chains: a tween's step is a
+  // function the chain calls too).
   assert.ok(field.engineBytes - menu.engineBytes < 1_400, `caret is ${field.engineBytes - menu.engineBytes} bytes`);
   assert.ok(lst.engineBytes - menu.engineBytes < 12_500, `widgets is ${lst.engineBytes - menu.engineBytes} bytes`);
+  // A chain (more than one tween line) brings the part chain; one tween does not. 2026-12-17: 1,540 bytes over one tween
+  // (1,414 before an entity like a prefab took all its tween lines).
+  const one = built('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 3 1\n'), two = built('entity m\n  pos 0 0\n  box 1 1\n  tween pos.x 3 1\n  tween pos.y 3 1 with=1\n');
+  assert.deepEqual([one.parts, two.parts], [['hover', 'ui', 'widgets'], ['chain', 'hover', 'ui', 'widgets']]);
+  assert.ok(!/'more'|checks\.again/.test(one.js('src/widgets.js') + one.js('src/scene.js')) && /checks\.again/.test(two.js('src/scene.js')));
+  assert.ok(two.engineBytes - one.engineBytes < 1_620, `chain is ${two.engineBytes - one.engineBytes} bytes`);
+});
+
+test('widgets: a chain from a prefab, by like or spawned, or made by a script brings the part, and the built engine reaches the headless hash', async () => {
+  const { build } = await import('../src/build.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { pathToFileURL } = await import('node:url');
+  const built = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-wc-')), out = mkdtempSync(join(tmpdir(), 'kiln-wc-'));
+    for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text);
+    return { ...build(join(dir, 'm.kiln'), out), out };
+  };
+  // An entity like a prefab with two tween lines takes both (it has none of its own), as one spawned from it does.
+  const scene = `prefab slide
+  box 1 1
+  tween pos.x 2 0.5 linear event=a
+  tween pos.y 2 0.5 linear with=1 event=b
+entity m
+  pos 0 0
+  like slide
+entity map
+  pos 0 4
+  tiles
+    .s
+`.replace('  tiles\n', '  tiles spawn=s:slide\n');
+  const like = built({ 'm.kiln': scene });
+  assert.ok(like.parts.includes('chain'), `${like.parts}`);
+  const r = run(scene, { ticks: 40 });
+  const m = r.world.get(r.world.ids.get('m')!, 'pos')!, s = r.world.get(r.world.ids.get('slide')!, 'pos')!;
+  assert.deepEqual([m.x, m.y, s.x, s.y].map((v) => v / ONE), [2, 2, 2, 2]);
+  assert.deepEqual(r.world.events.map((e) => `${e.tick} ${e.name} ${e.a}`), ['30 a m', '30 b m', '30 a slide', '30 b slide']);
+  // The built engine, run here as the player runs it, ends on the same hash.
+  const at = (f: string) => import(pathToFileURL(join(like.out, `engine/src/${f}`)).href);
+  await at('widgets.js');
+  const [sc, sim] = [await at('scene.js'), await at('sim.js')], w = sc.parseScene(scene, 'm.kiln').world;
+  while (w.tick < 40) sim.step(w);
+  assert.equal(sim.hash(w), r.hash);
+  // An entity with a tween of its own keeps it and takes none of the prefab's: no chain, the same in a build without one.
+  const own = run(scene.replace('  like slide\n', '  tween pos.x 1\n  like slide\n'), { ticks: 70 }).world, mo = own.get(own.ids.get('m')!, 'tween')!;
+  assert.deepEqual([mo.more, own.get(own.ids.get('m')!, 'pos')!.x / ONE], ['', 1]);
+  // A script that names tween and more (or with) may make a chain: it brings the part; one that names tween alone does not.
+  const script = (code: string): string[] => built({ 'm.kiln': 'use ./s.ts\nentity m\n  pos 0 0\n  box 1 1\n', 's.ts': `export default (k) => { ${code} };\n` }).parts;
+  assert.ok(script("k.system((w) => { if (w.tick === 1) w.add(w.ids.get('m'), 'tween', { what: 'pos.x', to: 65536, more: 'pos.y:1:1' }); });").includes('chain'));
+  assert.ok(!script("k.system((w) => { if (w.tick === 1) w.add(w.ids.get('m'), 'tween', { what: 'pos.x', to: 65536 }); });").includes('chain'));
 });
 
 test('widgets: a field with edit=1 or lines= carries the part edit, one without it is built as before', async () => {

@@ -19,17 +19,20 @@ entity hero
   body
   ctrl 4.7 11.3
   robot
-  sprite glyph=@ color=lightsteelblue
+  sprite glyph=@ color=lightsteelblue image=robot.svg
+  anim 8 fps=10 clips=idle:0*6;1,run:2-5,jump:6,fall:7
 
 entity crawler
   pos 9 3.3
   box 0.8 0.7
+  round
   vel
   pace x 6 11 1
   tag enemy
   trigger hero hurt
-  particles on=kill count=24 speed=4 color=orange
-  sprite glyph=E color=tomato
+  particles on=kill count=24 speed=4 color=orange to=#ff000000 grow=0.3 size=0.3 image=spark.svg
+  sprite glyph=E color=tomato image=crawler.svg
+  anim 2 fps=6 clips=walk:0-1 play=walk
 
 entity hurt
   when hurt reset:hero

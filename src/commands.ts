@@ -22,6 +22,7 @@ import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
 import { shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { SHARE_AFTER_MS, solveThreads, solveThreadsFor } from './solvethreads.ts';
 import { STAGES, hash, parseInput, probe, step } from './sim.ts';
 import { sampled } from './sample.ts';
 import type { InputScript } from './sim.ts';
@@ -146,7 +147,7 @@ export interface CmdArgs {
   rewind?: number;
   /** profile: write a Chrome Trace Event file here (also taken from out) */
   trace?: string;
-  /** run, test: threads that move many entities in a tick (src/lanes.ts; 1 to 256; 1 or none: one thread). solve, fuzz: threads to use (default: solve one per way, fuzz one per 100 runs, up to the cores free); 1 = one after another in this thread */
+  /** run, test: threads that move many entities in a tick (src/lanes.ts; 1 to 256; 1 or none: one thread). solve, fuzz: threads to use (default: solve one per way, or a search of one way shared out once it has run a while (src/solvethreads.ts), fuzz one per 100 runs, up to the cores free); 1 = one after another in this thread */
   threads?: number;
   /** solve: states each way of a scene tried several ways gets in its first round, doubled each round (default 2000); 0 = shares of the clock instead */
   rounds?: number;
@@ -769,8 +770,10 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (a.rounds !== undefined && !(Number.isInteger(a.rounds) && a.rounds >= 0)) return out.push('E K002 rounds must be a non-negative integer'), done(2);
       if (a.stepTicks !== undefined && !(Number.isInteger(a.stepTicks) && a.stepTicks >= 1)) return out.push('E K002 step must be a positive integer (ticks per key choice)'), done(2);
       const so = { file, mods, stepTicks: a.stepTicks, maxStates: a.maxStates, scripts, budgetMs: (a.budget ?? BUDGET_S) * 1000, rounds: (a.rounds ?? SOLVE_ROUNDS) || undefined };
-      const ways = solvePlan(from, so).tries.length, threads = threadsFor(ways, a.threads), said = ways > 1 ? ` threads=${threads}` : '';
-      const s = await solveInThreads(from, so, threads, text);
+      // A scene tried one way has that search shared out over threads instead, once it has gone on for a while
+      // (src/solvethreads.ts); the answer and every line are the same, so nothing says how many.
+      const ways = solvePlan(from, so).tries.length, threads = ways > 1 ? threadsFor(ways, a.threads) : a.threads === undefined ? solveThreadsFor() : Math.max(1, Math.min(64, Math.floor(a.threads) || 1)), said = ways > 1 ? ` threads=${threads}` : '';
+      const s = ways > 1 ? await solveInThreads(from, so, threads, text) : await solveThreads(from, so, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
       const joined = s.input ? lead + s.input : s.input;
       if (!s.ok) {
         // Out of states with the finest holds, the hint the time limit gives applies just as well.
