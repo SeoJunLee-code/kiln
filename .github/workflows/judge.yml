@@ -8,6 +8,7 @@ name: judge
 # The archive is a folder scripts/judge.ts can scan (holdout/H1..H3/kiln-N/game). A folder of
 # runs named SPEC-variant-N (proof/compare/runs-2026-12-03, the only archive in the repository;
 # the H1-H3 archive of 2026-11 is on the owner's computer) is laid out that way first.
+# A key not scoped to a workspace also needs the secret ANTHROPIC_WORKSPACE_ID (wrkspc_...).
 # judgebatch submit refuses, sending nothing, when its worst cost is over max_usd.
 on:
   workflow_dispatch:
@@ -39,6 +40,11 @@ jobs:
     env:
       OUT: out/judge
       ARCH: out/archive
+      ARCHIVE: ${{ inputs.archive }}
+      SPEC: ${{ inputs.spec }}
+      MAX_PACKETS: ${{ inputs.max_packets }}
+      MAX_USD: ${{ inputs.max_usd }}
+      MODEL: ${{ inputs.model }}
     steps:
       - name: Key
         id: key
@@ -64,9 +70,6 @@ jobs:
       - name: Archive layout
         if: steps.key.outputs.has == 'yes'
         shell: bash
-        env:
-          ARCHIVE: ${{ inputs.archive }}
-          SPEC: ${{ inputs.spec }}
         run: |
           if [ -d "$ARCHIVE/holdout" ]; then mkdir -p out; cp -r "$ARCHIVE" "$ARCH"; exit 0; fi
           mkdir -p "$ARCH/holdout/$SPEC"
@@ -80,27 +83,29 @@ jobs:
           [ "$i" -gt 0 ] || { echo "no $SPEC runs with a game folder in $ARCHIVE"; exit 1; }
       - name: Packets
         if: steps.key.outputs.has == 'yes'
-        run: node scripts/autojudge.ts "$ARCH" --packets "$OUT" --spec "${{ inputs.spec }}"
+        run: node scripts/autojudge.ts "$ARCH" --packets "$OUT" --spec "$SPEC"
       - name: Submit
         if: steps.key.outputs.has == 'yes'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: node scripts/batch/judgebatch.ts submit "$OUT" --model "${{ inputs.model }}" --spec "${{ inputs.spec }}" --max-packets "${{ inputs.max_packets }}" --max-usd "${{ inputs.max_usd }}"
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: node scripts/batch/judgebatch.ts submit "$OUT" --model "$MODEL" --spec "$SPEC" --max-packets "$MAX_PACKETS" --max-usd "$MAX_USD"
       - name: Collect
         if: steps.key.outputs.has == 'yes'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
         run: node scripts/batch/judgebatch.ts collect "$OUT" --wait --ledger "$OUT/ledger-line.jsonl"
       - name: Answers into auto-results.json
         if: steps.key.outputs.has == 'yes'
-        run: node scripts/autojudge.ts "$ARCH" --judge "$OUT" --spec "${{ inputs.spec }}" --with "node scripts/batch/judgebatch.ts answer"
+        run: node scripts/autojudge.ts "$ARCH" --judge "$OUT" --spec "$SPEC" --with "node scripts/batch/judgebatch.ts answer"
       - name: Summary
         if: always() && steps.key.outputs.has == 'yes'
         shell: bash
         run: |
           cp "$ARCH/auto-results.json" "$OUT/" 2>/dev/null || true
           {
-            echo "## judge ${{ inputs.spec }} with ${{ inputs.model }}"
+            echo "## judge $SPEC with $MODEL"
             [ -f "$OUT/batch.json" ] && echo "batch: \`$(node -p "require('./$OUT/batch.json').id")\`, worst cost \$$(node -p "require('./$OUT/batch.json').worstUsd.toFixed(2)")"
             if [ -f "$OUT/usage.json" ]; then
               echo '```'; cat "$OUT/usage.json"; echo '```'

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { attribute, cacheReport, priceOf, requests } from '../scripts/agentcost.ts';
 import { argv, classify, handOn, ladder, main as agentrun, route, stepEnv } from '../scripts/agentrun.ts';
 import { packetText, sameFrames } from '../scripts/autojudge.ts';
-import { batchUsd, firstJson, idOf, imageTokens, ledgerRun, main as judgebatch, request, worstUsd } from '../scripts/batch/judgebatch.ts';
+import { batchUsd, clientOptions, firstJson, idOf, imageTokens, ledgerRun, main as judgebatch, request, worstUsd } from '../scripts/batch/judgebatch.ts';
 import { summarize } from '../scripts/ledger.ts';
 import type { Run } from '../scripts/ledger.ts';
 import { encodePng } from '../src/png.ts';
@@ -168,4 +168,10 @@ test('judgebatch submit: the worst cost is said first, and over a limit nothing 
   const run = ledgerRun({ id: 'msgbatch_1', model: 'claude-opus-5-5', spec: 'H3' }, { usd: 0.5, requests: 2, errored: 1, input: 10, output: 20, read: 30, written: 40 }, '2026-12-18');
   assert.deepEqual([run.spec, run.setup, run.model, run.effort, run.usd, run.turns, run.failures, run.source], ['H3', 'judge-batch', 'claude-opus-5-5', 'medium', 0.5, 2, 1, 'judgebatch']);
   assert.match(run.note!, /msgbatch_1: input 10, cache read 30, cache written 40, output 20/);
+});
+
+test('judgebatch: a key not scoped to a workspace names it in a header, only when ANTHROPIC_WORKSPACE_ID is set', () => {
+  assert.deepEqual(clientOptions({ ANTHROPIC_WORKSPACE_ID: ' wrkspc_01 ' }), { defaultHeaders: { 'anthropic-workspace-id': 'wrkspc_01' } });
+  assert.deepEqual(clientOptions({}), {});
+  assert.deepEqual(clientOptions({ ANTHROPIC_WORKSPACE_ID: '' }), {});
 });
