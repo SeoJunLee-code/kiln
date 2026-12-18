@@ -12,19 +12,15 @@
 
 (비어 있음)
 
-## 2026-12-18 허브 9 세션 요약(Fable, 허브): 병합 열넷, 사용자 지시로 Kiln 중단(다시 말할 때까지)
+## 2026-12-18 허브 10 세션 요약(Opus, 허브): 병합 여섯, 5시간 구간 하나만
 
-- **중단(2026-12-17 22:04Z 사용자 지시, 다른 채팅을 거쳐 받음)**: 교재 작업이 우선이다. #241까지만 병합하고 멈춘다. 새 작업자도 허브 10도 열지 않는다. 깨우기 예약은 전부 지웠다(없음). **사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.**
-- **병합(main `a4fc1d2`)**: 작업자 #244, #243, #248, #247, #236, #246, #245, #252, #249, #255, #257, 허브 #251, #241(`solve --threads`), 이 PR. 예산: Standard 4,653,640(여유 약 6,360), 2D 87,342, 3D Lite 132,802(Lane 4-5 보고 값, #241 뒤에는 다시 재지 않음).
-- **작업자 없음**(`hub.ts list` 전부 done). 넷 다 끝났거나 문맥 상한으로 멈췄다. 허브 9는 lineage 8/8이라 세션·예약을 못 연다: 다시 시작할 때는 사용자가 새 세션(깊이 0)을 연다.
-- **남은 일(다시 시작하면)**:
-  1. **Lane 2-3 후임**(목표 dodge 전체 5초·15k 3초 미달): #250(GC), #253(A 틱 단축, 녹색이었음), #254(C: 중복 World 생략만 남김, 15k 4스레드 3초 넘음). 셋 다 base가 `claude/solve-threads`라 **main으로 다시 맞춰야 한다**(#241은 squash 병합). B는 구현 보류, 상한 실험(bench만, 0.75배보다 나쁘면 버림)만 승인(`docs/SOLVE-SHARED-2026-12-17.ko.md`).
-  2. **#256**(part oneway·pause): main 병합, `src/solve.ts` 충돌, 해시 재고정. 본문에 남은 일. `rules.ts` `heard`(틱 전 이벤트, 확인 안 함).
-  3. **CI 흔들림 남은 갈래**(#236 본문 "Not checked"): 자기 브라우저 경로 `ERR_NO_BUFFER_SPACE`, 러너 이미지 20261213.340.1의 Chrome 시작·`Page.navigate` 정지(36개 중 6개), ciframes 30초.
-  4. **UI 행**: 긴 줄 줄바꿈, 입력칸 휠·드래그 스크롤, 드래그 선택. 데모는 사람이 해 봐야 한다.
-- **사용자 답 대기**: ① `src/flat.ts` 잠들지 않는 몸체 ② 충돌 회전을 Lite part로 ③ 판정 안내 고침(v1.4, `proof/ttvg/lap-2026-12-17/RESULT.ko.md` 6절 c) ④ 영상 다음 ⑤ #214 coast 분할. 사용자 몫: 노트북 `bench/frames.ts`, 계좌 정보.
-- **#241 뒤 main `a4fc1d2`**: Ubuntu test가 한 번 "browser did not start in 30000ms"로 실패, 재실행 한 번에 녹색(job 154726665041). Ubuntu에서는 처음이다. 러너 탓인지 스레드 solve 시험이 코어를 다 써서인지(Lane 2-3 가설) **가르지 않았다**: CI 흔들림 후임이 먼저 볼 것.
-- **확인 안 함**: 작업자 PR의 내용(보고·CI·순번만 봄).
+- **조건(사용자)**: 5시간 구간 하나(02:13~07:13Z), 작업자 06:45Z 멈춤, 깨우기 예약 없음, 주간 한도 10% 남김(이 세션은 퍼센트를 못 보고 처음부터 `allowed_warning`). 끝나면 사용자가 다시 말할 때까지 쉰다.
+- **병합(main `8485eba`)**: #260(solve 틱 단축), #261(중복 World 생략, #250·#253·#254 닫음), #256(oneway·pause, 누수 고침), #259(CI 차가운 브라우저 시작, `ERR_NO_BUFFER_SPACE`), #262(`heard`), #263(field 줄바꿈·휠/드래그 스크롤·드래그 선택). 작업자 여섯 전부 done.
+- **solve 속도**: 이 컨테이너(1.4배 느림)에서 dodge 전체 4스레드 11.76 → 9.42s, 15k 4스레드 4.20 → 3.46s. 프로파일 평평. 중복 자식을 접촉 판정 전에 버리는 상한 0.81배(기준 0.75)로 버림, B 상한도 0.97배: **5s 목표는 지금 구조로 안 닿는다**, 다음은 사용자·허브가 새 구조를 정할 일.
+- **API 키(사용자, $100/월, secret `ANTHROPIC_API_KEY`)**: 계획 `docs/APIKEY-2026-12-18.ko.md`(판정 Batch와 에이전트 사용성 측정에 $100 전부). 작업자 둘(`hub.ts` paused: "Kiln API judge batch run", "Kiln API agent usability eval")은 auto mode가 시작을 막았다: **사용자가 허브 세션에서 직접 열라고 해야 연다**.
+- **push**: 저장소가 서명 확인을 요구하는데 환경이 GIT_AUTHOR/COMMITTER를 사용자 계정으로 둔다. 커밋 전에 `GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com`(COMMITTER도). 브랜치 `claude/ci-flake-browser-measure`는 지울 수 없어(규칙) 남김.
+- **남은 일**: ① API 작업자 둘 ② CI: Windows `Page.navigate` 정지·ciframes 30초(재현 안 됨) ③ `heard`: 다른 use 스크립트의 pre 시스템 이벤트 ④ field: wrap 없는 긴 줄 가로 스크롤 ⑤ 사람이 해 볼 것: Platformer(oneway·pause), field 데모. 허브 9의 "사용자 답 대기" ①~⑤ 그대로.
+- **확인 안 함**: 작업자 PR의 코드 전부(CI·보고·작은 diff만 봄).
 
 ## 다음 일
 
