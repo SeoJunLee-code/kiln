@@ -1,6 +1,6 @@
 {
   "name": "kiln-engine",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Agent-first deterministic game engine: text scenes, headless verification, machine-readable errors.",
   "type": "module",
   "license": "MIT OR Apache-2.0",

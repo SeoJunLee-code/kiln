@@ -55,12 +55,13 @@ for (const line of readFileSync(given ?? newest(), 'utf8').split('\n')) {
 const k = (n: number) => `${(n / 1000).toFixed(1)}k`;
 
 // --handoff [N]: is this session long enough to hand over to a fresh one? (CLAUDE.md "긴 세션")
-// Exit 2 = hand off: last call context over N tokens (default 250k), or the context was compacted.
+// Exit 2 = hand off: last call context over N tokens (default 340k, of a 400k window). Since 2026-12-18 a
+// compaction alone is no reason: the session goes on after it, its task card still open (HANDOFF.md "여기서 시작").
 if (args.includes('--handoff')) {
-  const n = Number(args[args.indexOf('--handoff') + 1]) || 250_000;
+  const n = Number(args[args.indexOf('--handoff') + 1]) || 340_000;
   const last = ctx.at(-1) ?? 0;
-  const why = [last > n && `context ${k(last)} > ${k(n)}`, compacted && 'context was compacted'].filter(Boolean);
-  console.log(why.length ? `HANDOFF: ${why.join(', ')}` : `ok: context ${k(last)} <= ${k(n)}, no compaction`);
+  const why = [last > n && `context ${k(last)} > ${k(n)}`].filter(Boolean);
+  console.log(why.length ? `HANDOFF: ${why.join(', ')}` : `ok: context ${k(last)} <= ${k(n)}${compacted ? ' (compacted once or more: go on)' : ''}`);
   process.exit(why.length ? 2 : 0);
 }
 

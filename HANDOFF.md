@@ -1,10 +1,21 @@
 # Kiln 인수인계
 
-세션을 시작할 때 읽는 **짧은** 파일이다: 대기열, 가장 최근 세션 요약, 다음 일. 이 파일의 시작 읽기 예산은 `node scripts/ctxbudget.ts`가 지킨다(상한을 넘으면 실패).
+## 여기서 시작 (30줄 이내, 이것만 읽고 일을 시작할 수 있어야 한다)
 
-- 목표·확정된 결정·작업 규칙·현재 상태·알려진 한계는 [`docs/STATE.md`](docs/STATE.md)(필요할 때만, `grep -n "^## "`로 절 먼저).
-- 지난 세션 기록 전문은 [`docs/history/`](docs/history/)(처음부터 읽지 말고 `grep`).
-- **새 세션 절을 쓰는 규칙(2026-12-03, 크기 기준)**: 맨 위에 요약 절 하나만 둔다(1,800자 이하: 한 일은 PR·커밋을 가리키는 줄, 확인하지 않은 것, 남은 것). 전에 있던 세션 절은 전문 그대로 `docs/history/HANDOFF-YYYY-MM.md` 맨 앞으로 옮긴다. 코드 변경의 설명은 커밋·PR 본문에 쓰고 여기에 다시 적지 않는다.
+- **지금**: main `8485eba` 이후. Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
+- **도는 것**: 허브 10의 API 작업자 둘(판정 Batch 도구, 에이전트 사용성 측정). 계획 `docs/APIKEY-2026-12-18.ko.md`(월 $100).
+- **바로 할 일**: 아래 세션 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
+- **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
+- **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
+- **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 주간 한도 10%는 남긴다(사용자 2026-12-18).
+- **한도 안의 습관(2026-12-18 사용자 지시)**: 남은 한도는 새 기능보다 포장(태그·CHANGELOG·README·재현 명령)에 먼저 쓴다.
+- **세션 길이(2026-12-18 사용자 지시, 2026-12-07 규칙을 고침)**: 세션은 맡은 일 카드 하나가 닫힐 때까지 이어 간다. 자동 압축 뒤에도 그대로 이어 가고, 넘기는 것은 `sessioncost --handoff`가 2(문맥 340k 초과)일 때, 연쇄 한도, 사용자 지시뿐이다. 넘길 때는 이 블록만 고쳐도 다음 세션이 시작할 수 있게 쓴다.
+- 더 필요할 때만: 목표·결정·한계 `docs/STATE.md`(`grep -n "^## "`), 지난 기록 `docs/history/`(`grep`), 코드는 `node scripts/repomap.ts`.
+
+## 이 파일을 쓰는 규칙
+
+- 맨 위 "여기서 시작"은 30줄 이내, 다음 세션이 그것만으로 일을 시작할 수 있게(지금 상태, 도는 것, 바로 할 일, 지켜야 할 규칙). 세션을 끝낼 때 반드시 고친다.
+- 그 아래 세션 요약 절은 하나(2,000자 이하: 한 일은 PR·커밋, 확인하지 않은 것, 남은 것). 전에 있던 절은 전문 그대로 `docs/history/HANDOFF-YYYY-MM.md` 맨 앞으로. 코드 설명은 커밋·PR 본문에. 크기는 `node scripts/ctxbudget.ts --check`.
 
 ## 모델 작업 대기열
 
@@ -20,6 +31,7 @@
 - **API 키(사용자, $100/월, secret `ANTHROPIC_API_KEY`)**: 계획 `docs/APIKEY-2026-12-18.ko.md`(판정 Batch와 에이전트 사용성 측정에 $100 전부). 작업자 둘("Kiln API judge batch run", "Kiln API agent usability eval")은 처음에 auto mode가 막았고, 04:46Z 사용자 지시(주간 80% 사용)로 열었다.
 - **push**: 저장소가 서명 확인을 요구하는데 환경이 GIT_AUTHOR/COMMITTER를 사용자 계정으로 둔다. 커밋 전에 `GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com`(COMMITTER도). 브랜치 `claude/ci-flake-browser-measure`는 지울 수 없어(규칙) 남김.
 - **남은 일**: ① API 작업자 둘의 PR과 첫 실행 ② CI: Windows `Page.navigate` 정지·ciframes 30초(재현 안 됨) ③ `heard`: 다른 use 스크립트의 pre 시스템 이벤트 ④ field: wrap 없는 긴 줄 가로 스크롤 ⑤ 사람이 해 볼 것: Platformer(oneway·pause), field 데모. 허브 9의 "사용자 답 대기" ①~⑤ 그대로.
+- **포장(사용자 지시 "남은 한도는 포장에 먼저")**: v0.1.0, `CHANGELOG.md`, README 첫 화면 숫자 셋(새 체크아웃 `8485eba`에서 재현: hashes 46개 일치, Platformer 1레벨 30,623상태, 큰 피라미드 Kiln 60.0·Rapier 14.1·Box2D 2.45 ms), 웹사이트 `/kiln/`·`/kiln/about/` 200(04:47Z, about은 main `website/index.html`과 같은 바이트). 세션 길이 규칙을 고쳐 맨 위 "여기서 시작"을 둠(기대 효과는 재지 않았다).
 - **확인 안 함**: 작업자 PR의 코드 전부(CI·보고·작은 diff만 봄).
 
 ## 다음 일
