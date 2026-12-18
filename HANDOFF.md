@@ -17,9 +17,9 @@
 - **조건(사용자)**: 5시간 구간 하나(02:13~07:13Z), 작업자 06:45Z 멈춤, 깨우기 예약 없음, 주간 한도 10% 남김(이 세션은 퍼센트를 못 보고 처음부터 `allowed_warning`). 끝나면 사용자가 다시 말할 때까지 쉰다.
 - **병합(main `8485eba`)**: #260(solve 틱 단축), #261(중복 World 생략, #250·#253·#254 닫음), #256(oneway·pause, 누수 고침), #259(CI 차가운 브라우저 시작, `ERR_NO_BUFFER_SPACE`), #262(`heard`), #263(field 줄바꿈·휠/드래그 스크롤·드래그 선택). 작업자 여섯 전부 done.
 - **solve 속도**: 이 컨테이너(1.4배 느림)에서 dodge 전체 4스레드 11.76 → 9.42s, 15k 4스레드 4.20 → 3.46s. 프로파일 평평. 중복 자식을 접촉 판정 전에 버리는 상한 0.81배(기준 0.75)로 버림, B 상한도 0.97배: **5s 목표는 지금 구조로 안 닿는다**, 다음은 사용자·허브가 새 구조를 정할 일.
-- **API 키(사용자, $100/월, secret `ANTHROPIC_API_KEY`)**: 계획 `docs/APIKEY-2026-12-18.ko.md`(판정 Batch와 에이전트 사용성 측정에 $100 전부). 작업자 둘(`hub.ts` paused: "Kiln API judge batch run", "Kiln API agent usability eval")은 auto mode가 시작을 막았다: **사용자가 허브 세션에서 직접 열라고 해야 연다**.
+- **API 키(사용자, $100/월, secret `ANTHROPIC_API_KEY`)**: 계획 `docs/APIKEY-2026-12-18.ko.md`(판정 Batch와 에이전트 사용성 측정에 $100 전부). 작업자 둘("Kiln API judge batch run", "Kiln API agent usability eval")은 처음에 auto mode가 막았고, 04:46Z 사용자 지시(주간 80% 사용)로 열었다.
 - **push**: 저장소가 서명 확인을 요구하는데 환경이 GIT_AUTHOR/COMMITTER를 사용자 계정으로 둔다. 커밋 전에 `GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com`(COMMITTER도). 브랜치 `claude/ci-flake-browser-measure`는 지울 수 없어(규칙) 남김.
-- **남은 일**: ① API 작업자 둘 ② CI: Windows `Page.navigate` 정지·ciframes 30초(재현 안 됨) ③ `heard`: 다른 use 스크립트의 pre 시스템 이벤트 ④ field: wrap 없는 긴 줄 가로 스크롤 ⑤ 사람이 해 볼 것: Platformer(oneway·pause), field 데모. 허브 9의 "사용자 답 대기" ①~⑤ 그대로.
+- **남은 일**: ① API 작업자 둘의 PR과 첫 실행 ② CI: Windows `Page.navigate` 정지·ciframes 30초(재현 안 됨) ③ `heard`: 다른 use 스크립트의 pre 시스템 이벤트 ④ field: wrap 없는 긴 줄 가로 스크롤 ⑤ 사람이 해 볼 것: Platformer(oneway·pause), field 데모. 허브 9의 "사용자 답 대기" ①~⑤ 그대로.
 - **확인 안 함**: 작업자 PR의 코드 전부(CI·보고·작은 diff만 봄).
 
 ## 다음 일
