@@ -97,12 +97,9 @@ export interface LaunchOptions {
   start?: number;
 }
 
-export async function launch(options: LaunchOptions = {}): Promise<Browser> {
-  const exe = findChrome();
-  if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
-  const timeout = options.timeout ?? 30000, start = options.start ?? timeout;
-  const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
-  const child = spawn(exe, [
+/** The switches `launch` starts the browser with (exported for bench/chromestart.ts). */
+export function launchArgs(options: LaunchOptions, profile: string): string[] {
+  return [
     ...(options.window ? [`--window-size=${options.window.width},${options.window.height}`, '--window-position=0,0'] : ['--headless=new']),
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars',
@@ -111,7 +108,20 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     ...(process.env.CI ? ['--no-sandbox'] : []),
     ...(options.args ?? []),
     'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ];
+}
+
+/** The environment the browser is started with. */
+export function browserEnv(): NodeJS.ProcessEnv {
+  return process.env;
+}
+
+export async function launch(options: LaunchOptions = {}): Promise<Browser> {
+  const exe = findChrome();
+  if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
+  const timeout = options.timeout ?? 30000, start = options.start ?? timeout;
+  const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
+  const child = spawn(exe, launchArgs(options, profile), { stdio: ['ignore', 'ignore', 'pipe'], env: browserEnv() });
 
   // A browser that does not come up in time, or that cannot be reached, is stopped here. Left
   // running it kept this process alive for ever: its pipe and its handle hold the event loop,
@@ -127,10 +137,17 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
 
   // What the browser prints is kept only at its end: it is read on in the browser's lifetime (the
   // pipe must not fill), and before it was all kept, for as long as the browser ran.
-  let seen = '', listening = false;
+  // For a start that fails: when the first byte came, and the start of what was printed with the
+  // time each piece came (the end alone said only what Chrome was doing when the limit ran out).
+  let seen = '', listening = false, head = '', firstByte = -1;
+  const spawned = performance.now();
+  const started = (): string => `first stderr byte ${firstByte < 0 ? 'never' : `at ${firstByte}ms`}; start: ${head.slice(0, 1200)}${seen.length > 1000 ? ` … end: ${seen.slice(-300)}` : ''}`;
   const endpoint = await new Promise<string>((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error(`browser did not start in ${start}ms: ${seen.slice(-300)}`)), start);
+    const timer = setTimeout(() => fail(new Error(`browser did not start in ${start}ms (${started()})`)), start);
     child.stderr.on('data', (chunk: Buffer) => {
+      const at = Math.round(performance.now() - spawned);
+      if (firstByte < 0) firstByte = at;
+      if (head.length < 1200) head += `[+${at}ms] ${chunk.toString('utf8')}`;
       seen += chunk.toString('utf8');
       if (seen.length > 8000) seen = seen.slice(-4000);
       if (listening) return;

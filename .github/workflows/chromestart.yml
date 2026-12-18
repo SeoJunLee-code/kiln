@@ -1,0 +1,66 @@
+# "browser did not start in 30000ms" in CI: how long Chrome takes to start on a fresh runner.
+# Measurement only: every job ends green, and the files are what is judged
+# (`gh run download RUN -D DIR`, then read the start-*.jsonl lines: bench/chromestart.ts).
+name: chromestart
+
+on:
+  pull_request:
+    paths: ['.github/workflows/chromestart.yml', 'bench/chromestart.ts']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        shard: [a, b, c, d, e, f, g, h, i, j, k, l]
+        mode: [cold, tests]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Runner
+        shell: bash
+        run: |
+          uptime; nproc; cat /proc/loadavg || true
+          echo "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS-unset} DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS-unset}"
+          ls -la /run/dbus 2>&1 | head -5 || true
+          google-chrome --version || true
+          fc-list 2>/dev/null | wc -l || true
+          ls -la ~/.cache/fontconfig /var/cache/fontconfig 2>&1 | head -8 || true
+          systemctl list-jobs 2>&1 | head -20 || true
+      # The first launch on this machine, as the first test file to launch one sees it.
+      - name: Cold starts
+        if: matrix.mode == 'cold'
+        shell: bash
+        run: |
+          node bench/chromestart.ts --n 3 --verbose --out start-cold.jsonl
+          node bench/chromestart.ts --n 9 --together 3 --out start-cold.jsonl
+      # The first files of the test run, side by side as node --test runs them.
+      - name: First test files
+        if: matrix.mode == 'tests'
+        shell: bash
+        run: |
+          npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+          node --test tests/a*.test.ts tests/b*.test.ts 2>&1 | tail -40 | tee tests.log || true
+          grep -E "did not start|first stderr byte" tests.log > start-tests.jsonl || true
+      - name: After
+        if: always()
+        shell: bash
+        run: |
+          systemctl list-jobs 2>&1 | head -20 || true
+          journalctl -b --no-pager -p warning 2>/dev/null | tail -30 || true
+          ls start-*.jsonl 2>/dev/null && cat start-*.jsonl | cut -c1-2000 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: start-${{ matrix.os }}-${{ matrix.mode }}-${{ matrix.shard }}
+          path: start-*.jsonl
+          if-no-files-found: ignore
