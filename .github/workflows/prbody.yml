@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   pass-conditions:
-    if: github.event.pull_request.created_at >= '2026-12-18T05:52:00Z'
+    if: github.event.pull_request.created_at >= '2026-12-18T05:50:00Z'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
