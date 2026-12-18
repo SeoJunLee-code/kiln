@@ -2,6 +2,10 @@
 
 Kiln has no stable API yet. Versions below 1.0 can change scene syntax, file formats and hashes between releases; each entry says what did.
 
+## Unreleased
+
+- **2D physics pipeline** (#273): `physics=box2d` runs a 2D scene on Box2D v3 (WASM). Bodies' state comes back in one block and is written into the components column by column; bodies are looked over again only after a change of who has which component; many worlds stepped in turn each keep their own query answers and solid index; a world from 1,000 bodies is solved on `KILN_PHYS_THREADS` threads. Same hash on 1 and 4 threads and on the build without SIMD. Kiln's whole tick is 10.9× to 22.3× faster than with Rapier on the six Box2D benchmark scenes ([docs/PHYSPIPE-2026-12-18.ko.md](docs/PHYSPIPE-2026-12-18.ko.md)). `build` does not ship it yet. Example hashes unchanged.
+
 ## v0.1.0 — 2026-12-18
 
 The first tagged version. Everything before it is in the pull requests on GitHub (squash-merged, one commit each on `main`).
