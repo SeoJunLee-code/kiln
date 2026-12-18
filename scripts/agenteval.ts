@@ -17,6 +17,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { clientOptions } from './batch/judgebatch.ts';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -115,7 +116,7 @@ export async function sdkClient(): Promise<Client> {
     const req = createRequire(join(ROOT, 'scripts', 'batch', 'package.json'));
     const mod = await import(pathToFileURL(req.resolve('@anthropic-ai/sdk')).href);
     const Anthropic = mod.default?.default ?? mod.default ?? mod.Anthropic;
-    return new Anthropic();
+    return new Anthropic(clientOptions());
   } catch (e) {
     throw new Error(`E K001 the SDK is not installed (hint: npm ci --prefix scripts/batch): ${(e as Error).message.split('\n')[0]}`);
   }

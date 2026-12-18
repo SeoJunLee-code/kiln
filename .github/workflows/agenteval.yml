@@ -46,6 +46,7 @@ jobs:
         if: steps.key.outputs.have == 'yes'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
           MAX_USD: ${{ inputs.max_usd }}
           MODELS: ${{ inputs.models }}
           TASKS: ${{ inputs.tasks }}

@@ -117,10 +117,20 @@ export function batchUsd(model: string, u: { input_tokens?: number; output_token
   return 0.5 * ((u.input_tokens ?? 0) * p.input + (u.cache_creation_input_tokens ?? 0) * p.input * 1.25 + (u.cache_read_input_tokens ?? 0) * p.read + (u.output_tokens ?? 0) * p.output) / 1e6;
 }
 
+/**
+ * The client's options: a key that is not scoped to a workspace needs the workspace named on
+ * every request (the API answers 400 otherwise), so ANTHROPIC_WORKSPACE_ID, when set, goes in
+ * the anthropic-workspace-id header. scripts/agenteval.ts uses the same.
+ */
+export function clientOptions(env: Record<string, string | undefined> = process.env): { defaultHeaders?: Record<string, string> } {
+  const id = env.ANTHROPIC_WORKSPACE_ID?.trim();
+  return id ? { defaultHeaders: { 'anthropic-workspace-id': id } } : {};
+}
+
 async function client(): Promise<any> {
   try {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    return new Anthropic();
+    return new Anthropic(clientOptions());
   } catch (e) {
     throw new Error(`E K001 the SDK is not installed here (hint: npm ci --prefix scripts/batch): ${(e as Error).message.split('\n')[0]}`);
   }
