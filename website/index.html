@@ -25,6 +25,27 @@
 <li><a href="#support">Support Kiln</a></li>
 </ul>
 
+<h2 id="numbers">Three numbers you can check yourself</h2>
+<p class="src">v0.1.0. Run each command in a fresh checkout with Node 24.</p>
+<div class="figures">
+<section class="figure">
+<p class="big">46 <span>scenes, one hash</span></p>
+<p>Same result on every machine: 46 example scenes replay to the same final state hash on Linux, macOS and Windows (CI). Your machine must print <code>ok hashes match</code>.</p>
+<pre><code>node scripts/hashes.ts --check</code></pre>
+</section>
+<section class="figure">
+<p class="big">30,623 <span>states to win</span></p>
+<p>The engine finishes its own levels: <code>kiln solve</code> wins level 1 of the Platformer demo at tick 335 after 30,623 states, the same with 1 or 4 threads.</p>
+<pre><code>node src/cli.ts solve proof/demos/platformer/level1.kiln</code></pre>
+</section>
+<section class="figure">
+<p class="big">60.0 <span>ms a step (Box2D: 2.45)</span></p>
+<p>Physics is slow: one step of Box2D's large pyramid (5,051 bodies, one thread) on a 4-core cloud VM takes Kiln 60.0 ms, Rapier 2D 14.1 ms and Box2D v3.2 2.45 ms. Kiln is about 25 times slower than Box2D. Times differ by machine; the order does not.</p>
+<pre><code>bash bench/physbench/setup.sh &amp;&amp; node bench/physbench/run.ts --cases pyramid-b100 --engines box2d-native,rapier,kiln --out p.jsonl &amp;&amp; node bench/physbench/report.ts p.jsonl</code></pre>
+</section>
+</div>
+
+
 <p>Game engines assume a human looking at an editor window. An agent using them pays for that: verbose scene files, results it can only check by looking at pixels, and runs that differ every time. Kiln is designed the other way round.</p>
 <ul>
 <li><strong>Everything is text.</strong> Scenes are short, diffable files. There is no required editor.</li>
