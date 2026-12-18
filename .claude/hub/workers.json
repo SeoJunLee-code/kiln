@@ -283,8 +283,26 @@
     {
       "title": "Kiln hub 9 (Fable)",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPrVBuiw2bcwWx8HsD"
+    },
+    {
+      "title": "Kiln 256 oneway pause rebase",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnRYfw4RdVHwGbjybhT"
+    },
+    {
+      "title": "Kiln solve speed onto main",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnTdbQxx4DYX16nHp1D"
+    },
+    {
+      "title": "Kiln CI flake browser start",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSqCtWKDv9tdLgKg8t"
     }
   ]
 }
