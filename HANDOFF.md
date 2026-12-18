@@ -37,6 +37,7 @@
 - **PR #273**: 측정 형식(`scripts/audit.ts`, `bench/physbench/stages.ts`, `backend.ts --base`로 main과 번갈아), 2D Box2D 백엔드(`physics=box2d`), 상태 블록 미러, rescan 도장, 월드별 질의·색인, 쓰이지 않는 틱의 색인 생략, 큰 월드만 4스레드. 원장 `docs/EXP-PHYSPIPE-2026-12-18.ko.md`(카드 6장, 재현 명령), IMPOSSIBLE에 "30배" 항목.
 - **결과(main 대비 p95, 3회 중앙값)**: 22.1·22.3·13.9·11.2·14.2·10.9배(1스레드), 4스레드도 모두 10배 이상. 같은 기계 1·4스레드·SIMD 없는 빌드 해시 동일(시험). spinner·small-e100은 실행마다 9.4~12.6배로 잡음 폭 안에서 선 위.
 - **확인 안 함**: 세 OS 해시는 physgate CI 결과를 볼 것. 브라우저용 box2d(compat) 싣기는 안 함: `build`가 `physics=box2d`를 거절. Rapier 경로도 질의·색인 캐시 변경을 받는다(시험 전부 통과).
+- **포장(사용자 지시)**: README·README.ko 물리 줄, CHANGELOG Unreleased, 결과 한 장 `docs/PHYSPIPE-2026-12-18.ko.md`, README 스크린숏 `docs/shots/`. 되돌린 변경 0(병합 50개 중), 세션 안에서 버린 시도 2.
 - **남은 것**: 구조 교체라 병합 전 다른 세션의 헌장 여섯 항목 확인. 그 뒤 box2d를 빌드에 싣기, 3D는 Rapier 그대로.
 - 지출 API $0, 5시간 구간 1의 약 2시간 20분(감사 기록 `bench/audit.jsonl`).
 
