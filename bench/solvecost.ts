@@ -60,7 +60,7 @@ const STEPI = id('step');
 // Ids used in the patches. Fixed here so the patch text can name them as numbers.
 const I = {
   pop: id('heap pop'), push: id('heap push'), options: id('options(n)'), clone: id('cloneWorld'), tables: id('  cloneWorld: tables'),
-  exclone: id('expect copy (ex.map)'), advance: id('advance (20 ticks)'), eval: id('evalTick'), gap: id('  evalTick: gap'), note: id('  evalTick: note string'),
+  exclone: id('expect copy (ex.map)'), advance: id('advance (20 ticks)'), eval: id('evalTick'), gap: id('  evalTick: gap'), note: id('  evalTick: note (kept)'),
   key: id('state key'), has: id('seen.add (look up, keep)'), addk: id('fresh'), count: id('count(ex)'), rank: id('rank (heuristic)'), meet: id('    triggers: meet'), settle: id('    triggers: settle'),
 };
 
@@ -90,8 +90,8 @@ const PATCHES: Patch[] = [
   { file: 'src/expect.ts', fine: true, find: '        const g = a === b ? null : gap(w, a, b);', repl: `        const g = a === b ? null : __sc.x(${I.gap}, performance.now(), gap(w, a, b));` },
   {
     file: 'src/expect.ts', fine: true,
-    find: '        else if (g < e.best) { e.best = g; e.note = `closest gap ${fmtFx(g)} at tick ${w.tick}, ${where(w, e.a)}`; }',
-    repl: '        else if (g < e.best) { const __t = performance.now(); e.best = g; e.note = `closest gap ${fmtFx(g)} at tick ${w.tick}, ${where(w, e.a)}`; __sc.add(' + I.note + ', __t); }',
+    find: '        else if (g < e.best) { e.best = g; /*play*/later(w, e); continue;/*/play*/',
+    repl: '        else if (g < e.best) { const __t = performance.now(); e.best = g; later(w, e); __sc.add(' + I.note + ', __t); continue;',
   },
   // ---- src/sim.ts: inside the `triggers` stage of step (fine) ----
   { file: 'src/sim.ts', fine: true, find: '  if (find(w, TRIGGER).length) meet(w);\n  settle(w);\n', repl: `  if (find(w, TRIGGER).length) { const __t = performance.now(); meet(w); __sc.add(${I.meet}, __t); }\n  { const __t = performance.now(); settle(w); __sc.add(${I.settle}, __t); }\n` },

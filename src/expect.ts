@@ -22,6 +22,13 @@ export interface Expect {
   ok?: boolean;
   note: string;
   best: number;
+  /*play*/
+  /**
+   * The note `closest gap` the tools leave unwritten (a search would write it for every gap that is nearer): the tick
+   * (-1: none, `note` is what it says), and where the first of `a` with a pos was then (x NaN: none had one). `noteOf` writes it.
+   */
+  nt?: number; nx?: number; ny?: number; nz?: number;
+  /*/play*/
 }
 
 const OPS: Record<string, (a: number | string, b: number | string) => boolean> = {
@@ -45,7 +52,7 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
   for (const r of raw) {
     const err = (code: string, msg: string, hint?: string, fix?: Diag['fix']) => diags.push(fix ? { code, file, line: r.line, msg, hint, fix } : { code, file, line: r.line, msg, hint });
     const t = r.text.split(/\s+/);
-    const e: Expect = { line: r.line, text: r.text, kind: 'reach', a: '', b: '', by: Infinity, path: [], op: '', val: 0, note: '', best: Infinity };
+    const e: Expect = { line: r.line, text: r.text, kind: 'reach', a: '', b: '', by: Infinity, path: [], op: '', val: 0, note: '', best: Infinity/*play*/, nt: -1, nx: 0, ny: 0, nz: 0/*/play*/ };
     const int = (s: string | undefined): number => (/^\d+$/.test(s ?? '') ? +s! : NaN);
     const ref = (s: string): string => {
       if (w.match(s).length) return s;
@@ -143,6 +150,30 @@ const where = (w: World, ref: string): string => {
   return p ? `${ref} at ${fmtFx(p.x as number)},${fmtFx(p.y as number)}${p.z ? `,${fmtFx(p.z as number)}` : ''}` : `${ref} has no pos`;
 };
 
+/*play*/
+/** Keeps what the note of a nearer gap says, to be written when it is read (`noteOf`): the tick, and where `where` would say. */
+function later(w: World, e: Expect): void {
+  e.nt = w.tick; e.nx = NaN;
+  for (const id of w.match(e.a)) {
+    const p = w.get(id, 'pos');
+    if (p) { e.nx = p.x as number; e.ny = p.y as number; e.nz = p.z as number; break; }
+  }
+}
+
+/** What an expect's note says, in the tools: `note`, or the note of its closest gap that evalTick left unwritten. */
+export function noteOf(e: Expect): string {
+  if (!(e.nt! >= 0)) return e.note;
+  const at = e.nx !== e.nx ? `${e.a} has no pos` : `${e.a} at ${fmtFx(e.nx!)},${fmtFx(e.ny!)}${e.nz ? `,${fmtFx(e.nz)}` : ''}`;
+  return `closest gap ${fmtFx(e.best)} at tick ${e.nt}, ${at}`;
+}
+
+/** Writes that note, as it is now, into `note` (an expect that is decided, or finished, keeps it). */
+function written(e: Expect): void {
+  e.note = noteOf(e);
+  e.nt = -1;
+}
+/*/play*/
+
 /** Evaluate after every step (and once before the first). */
 export function evalTick(w: World, es: Expect[]): void {
   for (const e of es) {
@@ -153,13 +184,13 @@ export function evalTick(w: World, es: Expect[]): void {
         const g = a === b ? null : gap(w, a, b);
         if (g === null) continue;
         if (g < 0) touching = true;
-        else if (g < e.best) { e.best = g; e.note = `closest gap ${fmtFx(g)} at tick ${w.tick}, ${where(w, e.a)}`; }
+        else if (g < e.best) { e.best = g; /*play*/later(w, e); continue;/*/play*/ e.note = `closest gap ${fmtFx(g)} at tick ${w.tick}, ${where(w, e.a)}`; }
       }
       // A trigger that removes what it touches leaves nothing to measure: the contact still happened.
       const is = (ref: string, name: string, tag: string): boolean => (ref.startsWith('#') ? ref.slice(1) === tag : ref === name);
       if (!touching) touching = w.met.some((m) => (is(e.a, m.a, m.at) && is(e.b, m.b, m.bt)) || (is(e.a, m.b, m.bt) && is(e.b, m.a, m.at)));
-      if (touching) { e.ok = e.kind === 'reach'; e.note = `tick ${w.tick}`; }
-      else if (w.tick >= e.by) e.ok = false;
+      if (touching) { e.ok = e.kind === 'reach'; e.note = `tick ${w.tick}`/*play*/, e.nt = -1/*/play*/; }
+      else if (w.tick >= e.by) e.ok = false/*play*/, written(e)/*/play*/;
     } else if (e.kind === 'gone') {
       if (!w.match(e.a).length) { e.ok = true; e.note = `tick ${w.tick}`; }
       else if (w.tick >= e.by) { e.ok = false; e.note = `still alive, ${where(w, e.a)}`; }
@@ -193,6 +224,7 @@ export function evalTick(w: World, es: Expect[]): void {
 export function finish(es: Expect[], w?: World, load?: string): void {
   for (const e of es) {
     if (e.ok !== undefined) continue;
+    written(e);
     e.ok = e.kind === 'never';
     if (e.kind === 'count' && w && load !== undefined) {
       const n = w.events.filter((x) => x.name === e.a).length;
