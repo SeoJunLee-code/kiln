@@ -20,7 +20,7 @@ const sketch = (name: string): string => readFileSync(new URL(`${name}.sketch`, 
 /** One hash of a game's files (names and bytes, in name order): what "the same game" means. */
 const digest = (files: Record<string, string>): string => createHash('sha256').update(Object.keys(files).sort().map((k) => `${k}\n${files[k]}`).join('\0')).digest('hex').slice(0, 16);
 /** Change only with a reason in the commit: a new value means find makes a different game. */
-const BYTES = { hills: 'b5d66404ea76a0b8', runner: '06d0c41a40b607a0' };
+const BYTES = { hills: 'e2b63b03028ff6a9', runner: '9d8e154a7df9de71' };
 
 test('holes: ranges, steps and choices', () => {
   const a = parseHole('?20..45', 'h1', 1, 'scene');
@@ -65,6 +65,20 @@ test('rules: each takes a condition like any rule (each if COND: ...), as guide 
     const sk = 'world hz=60\nentity hero: pos 1 1; box 1 1; sprite color=#fff\ngame\n  var n on=1\n  start enter\n  each if on == 1: n += 1\n  press z: on = 0\n  title "T" "Enter"\n'
       + 'check gated: 1 enter; 11 z; at 60 game.vars.n == @20; at 20 game.vars.n > 5\n';
     const r = await find(sk, { file: join(dir, 'e.sketch'), out: dir });
+    assert.ok(r.ok, r.text);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('rules: a button hears its name emitted by press, each and every, which run before the tick is counted on; once each', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'find-'));
+  try {
+    // Before 2026-12-18 heard() looked only at events stamped with the new tick, so these emits (stamped with the one
+    // before) were never heard: n stayed 0. A tap, emitted after the tick is counted on, was heard and still is, once.
+    const sk = 'world hz=60\nentity hero: pos 1 1; box 1 1; sprite color=#fff\ngame\n  var n m e\n  press a: emit go\n'
+      + '  each if m == 1: emit go, m = 2\n  press b: m = 1\n  every 1 while e == 1: emit go\n  press c: e = 1\n  button go "Go": n += 1\n'
+      + 'check press: 10 a; at 20 game.vars.n == 1\ncheck each: 10 b; at 20 game.vars.n == 1\n'
+      + 'check every: 10 c; at 69 game.vars.n == 0; at 71 game.vars.n == 1; at 100 game.vars.n == 1\ncheck tap: 10 go tap; at 20 game.vars.n == 1\n';
+    const r = await find(sk, { file: join(dir, 'h.sketch'), out: dir });
     assert.ok(r.ok, r.text);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
