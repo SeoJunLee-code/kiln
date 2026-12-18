@@ -19,9 +19,9 @@
 // Hashes. `kilnHash` is Kiln's own state hash (src/sim.ts `hash`: the serialized scene plus the
 // backend's hash of every dynamic body's 32-bit state). `hash` is the cross-harness FNV-1a 64 of
 // SCENES.md: for every body in Kiln's creation order (link.kinds: entity id order; static bodies
-// included), little-endian float64 x, y, angle, as Rapier holds them (32-bit floats widened): the
-// body centre in Kiln's own frame (y grows DOWN, so it is Box2D's -y) and angle = 2·atan2(qz, qw)
-// about z. For `game` (no backend) it is every entity with pos, in id order: float64 x, y of its
+// included), little-endian float64 x, y, qz, qw, as the backend holds them (32-bit floats widened):
+// the body centre in Kiln's own frame (y grows DOWN, so it is Box2D's -y) and the rotation quaternion's
+// z and w (no atan2: JS transcendental functions are not bit-identical across OSes, e.g. Apple arm64). For `game` (no backend) it is every entity with pos, in id order: float64 x, y of its
 // fixed-point pos (corner, /65536) and angle 0. Hashes are only compared within one engine.
 import { execSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -128,7 +128,7 @@ function bodyHash(ws: World[]): string {
     if (link) {
       for (const id of link.kinds.keys()) {
         link.world.read(id, OUT);
-        f.add(OUT[0]); f.add(OUT[1]); f.add(2 * Math.atan2(OUT[5], OUT[6]));
+        f.add(OUT[0]); f.add(OUT[1]); f.add(OUT[5]); f.add(OUT[6]);
       }
     } else {
       for (const id of w.query('pos')) { const p = w.get(id, 'pos')!; f.add((p.x as number) / ONE); f.add((p.y as number) / ONE); f.add(0); }

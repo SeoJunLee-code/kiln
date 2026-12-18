@@ -112,6 +112,7 @@ if (mode === 'run') {
   for (const c of CASES) for (const e of pick(ENGINES, opt('--engines'), (x) => x.name).filter((x) => x.candidate)) {
     const r = once(e, c);
     res[`${e.name}/${c.id}`] = r.ok ? (r as any).hash : `FAILED ${(r as any).status}: ${(r as any).err?.slice(-300)}`;
+    if (r.ok && (r as any).kilnHash) res[`${e.name}/${c.id}/kiln`] = (r as any).kilnHash; // Kiln's own fixed-point state hash
     console.error(`${e.name}/${c.id} ${res[`${e.name}/${c.id}`]}`);
   }
   mkdirSync(dirname(out), { recursive: true });
