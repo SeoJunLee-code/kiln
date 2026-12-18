@@ -63,7 +63,7 @@ const nodeEngine = (name: string, file: string, extra: string[] = [], supports?:
   cmd: (c) => (supports && !supports(c) ? null : [NODE, [join(HERE, file), ...caseArgs(c), ...extra]]),
 });
 const RAPIER_SCENES = new Set(['large_pyramid', 'small', 'many_pyramids', 'joint_grid', 'smash', 'spinner', 'tumbler']);
-const WASM_SCENES = new Set(['large_pyramid', 'small', 'many_pyramids', 'joint_grid', 'smash', 'tumbler']);
+const WASM_SCENES = new Set(['large_pyramid', 'small', 'many_pyramids', 'joint_grid', 'smash', 'spinner', 'tumbler']);
 
 const ENGINES: Engine[] = [
   { name: 'box2d-native', available: () => (existsSync(NATIVE) ? null : 'run setup.sh'), cmd: (c) => [NATIVE, caseArgs(c)] },

@@ -3,7 +3,7 @@
 // through Kiln's own `step`, so the time is what a Kiln game pays: Rapier's step plus Kiln's layer
 // (syncing entities and bodies, fixed-point mirrors, the 2D plane fix-up of src/flat.ts).
 //
-//   node bench/physbench/kiln.ts --scene NAME [--base B] [--envs N] [--steps S] [--warm W] [--json] [--check-det] [--per-step]
+//   node bench/physbench/kiln.ts --scene NAME [--base B] [--envs N] [--steps S] [--warm W] [--json] [--check-det] [--per-step] [--solver-steps]
 //   bench/physbench/kiln-runall.sh     every run, 3 repeats, into results/kiln-<date>.jsonl (~30 min)
 //
 // Scenes: large_pyramid (--base, default 100), small (= large_pyramid base 10), many_pyramids,
@@ -210,6 +210,8 @@ function report(r: Run, extra: Record<string, unknown> = {}): Record<string, unk
     ported: r.built.approx.length ? 'approx' : 'yes', deviations: r.built.approx, notes: r.built.notes,
     // Per timed step (per round of all envs with --envs): SCENES.md asks for the list with --json.
     ...(flag('json') || flag('per-step') ? { stepMs: r.stepMs.map(r4) } : {}),
+    // --solver-steps: the backend's own share of each timed step (backend.ts layer splits Kiln's tick).
+    ...(flag('solver-steps') ? { solverStepMs: r.solverMs.map(r4) } : {}),
     ...extra,
   };
 }
