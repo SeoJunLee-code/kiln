@@ -2,14 +2,14 @@
 // cache did, the ledger's price per success, the runner's contract, escalation and routing,
 // pictures folded before a judge pays for them, and batch requests. No model is called here.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { attribute, cacheReport, priceOf, requests } from '../scripts/agentcost.ts';
 import { argv, classify, handOn, ladder, main as agentrun, route, stepEnv } from '../scripts/agentrun.ts';
 import { packetText, sameFrames } from '../scripts/autojudge.ts';
-import { batchUsd, firstJson, idOf, main as judgebatch, request } from '../scripts/batch/judgebatch.ts';
+import { batchUsd, firstJson, idOf, imageTokens, ledgerRun, main as judgebatch, request, worstUsd } from '../scripts/batch/judgebatch.ts';
 import { summarize } from '../scripts/ledger.ts';
 import type { Run } from '../scripts/ledger.ts';
 import { encodePng } from '../src/png.ts';
@@ -125,7 +125,8 @@ test('judgebatch: a packet becomes one request, the shared words first and cache
   writeFileSync(join(dir, 'PACKET.md'), packetText({ id: 'H3/kiln-1', spec: 'H3' }, [{ n: 1, do: 'Start.', see: 'A menu.' }], [{ file: 'menu@0.png', what: 'scene `menu.kiln` at tick 0, untouched' }]));
   const r = request(dir) as { custom_id: string; params: any };
   assert.equal(r.custom_id, 'H3-kiln-1');
-  assert.equal(r.params.model, 'claude-sonnet-5-5');
+  assert.equal(r.params.model, 'claude-opus-5-5');
+  assert.deepEqual(r.params.output_config, { effort: 'medium' });
   assert.deepEqual(r.params.system[0].cache_control, { type: 'ephemeral' });
   assert.match(r.params.system[0].text, /^# Judge this game from its pictures/);
   assert.match(r.params.system[0].text, /\| 1 \| Start\. \| A menu\. \|/);
@@ -143,4 +144,28 @@ test('judgebatch: a packet becomes one request, the shared words first and cache
   writeFileSync(join(dir, 'answer.json'), JSON.stringify({ reply: 'x {"1":"fail"} y' }));
   assert.equal(await judgebatch(['answer', dir], (s) => said.push(s)), 0);
   assert.equal(said.at(-1), '{"1":"fail"}');
+});
+
+test('judgebatch submit: the worst cost is said first, and over a limit nothing is sent (no key, no SDK)', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'kiln-batch-'));
+  for (const n of [1, 2]) {
+    const dir = join(out, `H3-kiln-${n}`);
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'menu@0.png'), Buffer.from(png(8, 8), 'base64'));
+    writeFileSync(join(dir, 'PACKET.md'), packetText({ id: `H3/kiln-${n}`, spec: 'H3' }, [{ n: 1, do: 'Start.', see: 'A menu.' }], [{ file: 'menu@0.png', what: 'scene `menu.kiln` at tick 0, untouched' }]));
+  }
+  assert.equal(imageTokens(Buffer.from(png(8, 8), 'base64')), 1);
+  assert.equal(imageTokens(Buffer.from('not a png')), 4784, 'unreadable counts as the most');
+  const one = worstUsd(request(join(out, 'H3-kiln-1')));
+  assert.ok(one > 0.02 && one < 0.05, `4000 tokens out at $10 is $0.04, the words a little more: ${one}`);
+  const said: string[] = [];
+  assert.equal(await judgebatch(['submit', out, '--max-packets', '1'], (s) => said.push(s)), 2);
+  assert.match(said[0], /^2 packets, claude-opus-5-5: at most \$0\.0\d at batch price \(limit \$8, 1 packets\)$/);
+  assert.match(said.at(-1)!, /^E K004 2 packets is more than --max-packets 1/);
+  assert.equal(await judgebatch(['submit', out, '--max-usd', '0.05'], (s) => said.push(s)), 2);
+  assert.match(said.at(-1)!, /^E K004 at most \$0\.\d+ is over --max-usd 0\.05: nothing sent/);
+  assert.ok(!existsSync(join(out, 'batch.json')), 'nothing was sent');
+  const run = ledgerRun({ id: 'msgbatch_1', model: 'claude-opus-5-5', spec: 'H3' }, { usd: 0.5, requests: 2, errored: 1, input: 10, output: 20, read: 30, written: 40 }, '2026-12-18');
+  assert.deepEqual([run.spec, run.setup, run.model, run.effort, run.usd, run.turns, run.failures, run.source], ['H3', 'judge-batch', 'claude-opus-5-5', 'medium', 0.5, 2, 1, 'judgebatch']);
+  assert.match(run.note!, /msgbatch_1: input 10, cache read 30, cache written 40, output 20/);
 });
