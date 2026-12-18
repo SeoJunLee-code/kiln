@@ -2,6 +2,15 @@
 
 <!-- One or two sentences: what is true now that was not before. One topic per pull request. -->
 
+## Pass conditions
+
+<!-- Written before the work: what makes this PR mergeable without asking (CLAUDE.md "PR").
+     One "- " line each: tests, hashes, a performance bound. A PR that changes website/ or a README
+     also lists a screenshot item (desktop and mobile) and a link item (where to see it).
+     CI (prbody) fails without this section. "## 통과 조건" works too. -->
+
+- 
+
 ## Why
 
 <!-- The issue it closes (Closes #N), the scoreboard row, or the reason. -->
