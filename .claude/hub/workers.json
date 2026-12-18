@@ -327,16 +327,6 @@
       "kind": "core",
       "state": "done",
       "id": "session_013tULnQRRbaycTyeG9MJkmL"
-    },
-    {
-      "title": "Kiln API judge batch run",
-      "kind": "feature",
-      "state": "active"
-    },
-    {
-      "title": "Kiln API agent usability eval",
-      "kind": "feature",
-      "state": "active"
     }
   ]
 }
