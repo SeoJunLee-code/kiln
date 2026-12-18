@@ -1,4 +1,5 @@
 # Level 1, the meadow: run, jump, jump again in the air, take the 7 coins.
+# The left floating platform (-) is one-way: jump up through it, land on top.
 # The gate before the flag opens when the last coin is taken.
 world hz=60 gravity=0,33
 use ./rules.ts
@@ -20,17 +21,18 @@ entity audio
 
 entity map
   pos 0 0
-  tiles spawn=o:coin paint=#:grass.svg
+  tiles solid=#- spawn=o:coin paint=#:grass.svg,-:clay.svg
     ################################
     #..............................#
     #..............................#
     #..............................#
     #.........o.o..........o.o.....#
-    #.........####.........####....#
+    #.........----.........####....#
     #......o.........o.............#
     #.................#............#
     #...o...#......................#
     ################################
+  oneway chars=-
 
 # Far clouds (Godot's ParallaxBackground): faint, and moved by 40% of the camera's motion.
 entity cloud1
@@ -96,6 +98,20 @@ entity score
   label Coins:_%/21
   tally coin
   keep tally
+
+# Escape (or the II button) pauses: nothing moves until Resume (Escape again) goes on
+entity pause
+  pin top-right -0.3 0.3
+  box 0.8 0.8
+  label II
+  button paused pause key=escape
+entity resume
+  pin center
+  box 4 1.2
+  sprite color=teal
+  label Resume
+  button resumed resume key=escape
+  menu
 
 expect gone #coin by 1500
 expect event open by 1500

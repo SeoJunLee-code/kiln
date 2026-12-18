@@ -472,7 +472,8 @@ try {
     }
     }
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
-    const placed = (id: number): boolean => /*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
+    // A pause menu (`menu`, the part `pause`) is drawn only while the game is paused.
+    const placed = (id: number): boolean => /*pause*/world.has(id, 'menu') && !world.paused ? false : /*/pause*//*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
     const layer = (id: number): number => /*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
@@ -543,7 +544,7 @@ try {
       g.fillText(labelText(world, id), x + w / 2, mid ? y + h / 2 : y - 3);
     }
     // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
-    /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c))) {
+    /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c))/*pause*/ && !(world.has(id, 'menu') && !world.paused)/*/pause*/) {
       const r = rect(id), s = stateOf(id, r);
       if (!s || world.get(id, 'theme')?.[s > 1 ? 'press' : 'hover']) continue;
       g.lineWidth = s + 1;

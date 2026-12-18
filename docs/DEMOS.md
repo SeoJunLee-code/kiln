@@ -92,13 +92,13 @@ or reach a place at the far end.
 - Two local players in split screen, two viewports over one world (`game_splitscreen.tscn`, `game_splitscreen.gd`).
 - Fullscreen on F11 or Alt+Enter (`game.gd`).
 
-**What a Kiln rebuild needs that Kiln does not have today.** One-way platforms.
-A mover that follows a path over two axes (`pace` takes one axis). The tuned jump:
+**What a Kiln rebuild needs that Kiln does not have today.** (One-way platforms
+and a pause have parts since 2026-12-17: `oneway` and `pause`.) A mover that follows a path over two axes (`pace` takes one axis). The tuned jump:
 `ctrl` sets the walking speed at once and jumps only from the ground, so a double
 jump, a jump cut and acceleration need a script or new `ctrl` fields. Walkers that
 turn at a ledge (`pace` turns at fixed points). Named clips from a sheet with several rows.
-Particles drawn with an image. Pitched and positional sound. A pause and split screen
-have no Kiln part; the rebuild can leave them out,
+Particles drawn with an image. Pitched and positional sound. Split screen
+has no Kiln part; the rebuild can leave it out,
 and the wind shader too. Shooting needs a script (`w.spawn`): no component makes
 entities while a game runs. Every row above is still gated only in part or not Lite.
 Since 2026-12-17 a camera is held inside the level (`camera W H limit=1`, the part
@@ -270,10 +270,10 @@ use it carries none of it), read from the code the part would touch; nothing was
 | Platformer | particles drawn with an image | used: sparks (`image=spark.svg`, `to`, `grow`) on a coin and a kill, a fading trail on the bullet |
 | Platformer | the crawler's capsule, the coin's and the bullet's circles | used: `round` (a capsule on the crawler's box, which is wider than tall) |
 | Platformer | the tile set's pictures | used: `paint=#:grass.svg` and two more blocks |
-| Platformer | one-way platforms | **missing**: no part. A one-way solid blocks only what falls onto its top face; it touches the mover's sweep in `src/sim.ts`, the fast path in `src/kernel.ts` (which must step aside when a one-way solid is near) and solid tile characters. About 450 bytes (300 to 700) |
+| Platformer | one-way platforms | used: level 1's left floating platform is one-way tiles (`oneway chars=-`) and level 2's ferry is one-way (the part `oneway`, built 2026-12-17: 1,002 bytes); level 1's right platform and level 2's lift stay solid, for `solve` (README) |
 | Platformer | a camera held inside the level | used: `camera 14 8 limit=1` (the part `limit`, built 2026-12-17: 241 bytes), held to what the scene spans at its start |
 | Platformer | a parallax background | used: faint clouds in levels 1 and 3, `sprite alpha=30 parallax=40` (the part `parallax`, built 2026-12-17: 129 bytes); one layer, not four, drawn over the tile map |
-| Platformer | the pause menu | **missing**: no pause a game can call (the page's own pause is not the game's). Holding the step while buttons still answer: about 300 to 500 bytes |
+| Platformer | the pause menu | used: Escape or the II button pauses (`button ... pause`), a Resume button with `menu` is drawn only while paused (the part `pause`, built 2026-12-17: 382 bytes); no coin count, Quit or tween in it |
 | Platformer | a platform on a path over two axes; crawlers that turn at a ledge | not a missing part: a script can do both (`rules.ts` already moves the bullets). The rebuild keeps `pace` |
 | Dodge the Creeps | capsules | the part is there and was tried, but held back: `play.kiln` is the workload of the solve speed goal, and with capsules `solve` needs 59,172 states instead of 47,410 and 123 s instead of 49 s. Circles, as before (README) |
 | Dodge the Creeps | named clips, a clip picked at random | the part is there and was tried, but held back for the same benchmark: clips are stepped in every state of the search (45 to 62 s against 33 s). One two-frame animation and three still pictures, as before |
@@ -289,7 +289,7 @@ use it carries none of it), read from the code the part would touch; nothing was
 | 2D Role Playing Game | a fade to black | used: `dusk` and `dawn`, black boxes pinned over the view whose `sprite.alpha` a tween eases (the part `alpha`, built 2026-12-17: 74 bytes) |
 | 2D Role Playing Game | the font and the textured theme | not a missing part: `font` takes a file and `slice` a panel picture; the rebuild makes neither |
 
-The gaps that stop a rebuild from matching its demo were four parts, all small: one-way
-platforms, a camera held inside the level, a parallax background, and an opacity to fade. The
-last three are built (2026-12-17); one-way platforms are left. A pause a game can call is the other, for the Platformer's pause menu. Split screen and
+The gaps that stop a rebuild from matching its demo were five parts, all small: one-way
+platforms, a camera held inside the level, a parallax background, an opacity to fade, and a
+pause a game can call. All five are built and used (2026-12-17). Split screen and
 fullscreen keys are left out of the Platformer, as before.

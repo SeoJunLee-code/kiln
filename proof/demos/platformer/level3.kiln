@@ -108,6 +108,20 @@ entity score
   tally coin
   keep tally
 
+# Escape (or the II button) pauses: nothing moves until Resume (Escape again) goes on
+entity pause
+  pin top-right -0.3 0.3
+  box 0.8 0.8
+  label II
+  button paused pause key=escape
+entity resume
+  pin center
+  box 4 1.2
+  sprite color=teal
+  label Resume
+  button resumed resume key=escape
+  menu
+
 expect gone #coin by 2400
 expect event open by 2400
 expect event exit by 2400

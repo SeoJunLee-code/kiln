@@ -171,7 +171,8 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     const side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
     return [(cw - w) * side('left', 'right') + u(pin.dx) * un, (ch - h) * side('top', 'bottom') + u(pin.dy) * un, w, h, un];
   };
-  const placed = (id: number): boolean => world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
+  // A pause menu (`menu`) shows only while the game is paused.
+  const placed = (id: number): boolean => !(world.has(id, 'menu') && !world.paused) && (world.has(id, 'pin') || (!hud && world.has(id, 'pos')));
   const layer = (id: number): number => (world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
   for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
     const sp = world.get(id, 'sprite'), [x, y, w, h, un] = rect(id), r = world.get(id, 'rot'), alpha = ((sp?.alpha as number) ?? 100) / 100;

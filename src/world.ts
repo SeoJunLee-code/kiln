@@ -43,6 +43,9 @@ defineComponent('vel', 'velocity in units/second', [f('x', 'fx', 0), f('y', 'fx'
 defineComponent('box', 'axis-aligned size on x, y and (3D) z; for collision and triggers', [f('w', 'fx'), f('h', 'fx'), f('d', 'fx', 65536)]);
 defineComponent('solid', 'blocks entities that have pos+vel+box');
 defineComponent('push', 'on a solid: movers shove it instead of stopping (one at a time; not along y under gravity)');
+// Only a game with the part `oneway` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts).
+/*oneway*/defineComponent('oneway', 'on a solid: blocks only what comes down onto its top along gravity (a one-way platform); a ctrl body on it drops through with down and up. On tiles: chars, the characters that do so',
+  [f('chars', 'str', '')], 'platform');/*/oneway*/
 defineComponent('round', 'its outline is the circle inside its box (not square: a capsule), for blocking, triggers and reach; x and y only', [], 'shapes');
 defineComponent('poly', 'outline: polygon, corners x,y from pos (0,2,4,0,4,2: a ramp); may bend inwards. poly turned: its box as rot or quat turns it (a ramp in 3D)', [f('pts', 'str')], 'shapes');
 defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
@@ -133,6 +136,8 @@ defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is
   [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768), f('tracks', 'str', ''), f('fade', 'fx', 0), f('buses', 'str', '')], 'audio');
 defineComponent('button', 'a click or tap on its box, or pressing `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: an action (a b enter ...) or a key (c, escape, 1, ...). Its label is drawn inside the box. In 3D it needs pin',
   [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')], 'ui');
+// Only a game with the part `pause` carries it (src/build.ts, MARKED; the step, the scene text and the player are marked too).
+/*pause*/defineComponent('menu', 'drawn, and its button heard, only while the game is paused (actions pause, resume)', [], 'platform');/*/pause*/
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',
   [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
 defineComponent('camera', '2D view: follows this entity, shows w x h units, drawn only. limit=1: kept in the level (or L,T,R,B)', [f('w', 'fx'), f('h', 'fx')/*limit*/, f('limit', 'str', '')/*/limit*/], 'view');
@@ -181,6 +186,8 @@ export class World {
   /** The scene as this run began, as text, once a rule can put things back to it (`reset:`);
    *  '' when none can, undefined until the first step decides. State: saved and hashed. */
   origin: string | undefined = undefined;
+  /*pause*//** 1 while the game is paused (the actions pause and resume): only buttons, `when` and tallies answer. State: saved and hashed once set. */
+  paused = 0;/*/pause*/
   /** Name of the rigid-body backend the scene asked for, or '' */
   physics = '';
   /** The backend's side of this world while it runs (see physics.ts); not part of the saved text */

@@ -7,12 +7,13 @@ flag loads the next level. After level 3 comes `end.kiln`. The coin count is
 kept across levels (`tally` + `keep`).
 
 Keys: left/right run, up jumps (press up again in the air for the second jump),
-`a` (Space, Z) fires.
+`a` (Space, Z) fires, down and up together drop through a one-way platform.
+Escape (or the II button in the corner) pauses; Resume (or Escape again) goes on.
 
 | Scene | What it holds |
 |---|---|
-| `level1.kiln` | the meadow: blocks, two floating platforms, one crawler |
-| `level2.kiln` | a ferry (`pace x`) over spikes, a crawler, a lift (`pace y`) up a shaft |
+| `level1.kiln` | the meadow: blocks, two floating platforms (the left one one-way, tiles `-`), one crawler |
+| `level2.kiln` | a one-way ferry (`pace x`) over spikes, a crawler, a lift (`pace y`) up a shaft |
 | `level3.kiln` | a slanted platform (`poly`, `body step`), a spike pit, a crawler in a tunnel too low to jump over: it has to be shot |
 | `end.kiln` | "You win" and the coin count |
 | `test_jump.kiln` | the double jump reaches a star one jump cannot (`.single`), and the jump cut (`.cut`) |
@@ -40,7 +41,7 @@ and the level changes are components.
 | the bullet's `CircleShape2D` and its trail | `round` on the bullet and `particles` fading from yellow (`rules.ts`) |
 | the explosion and the coin's sparkle | `particles ... image=spark.svg` with `to` and `grow` |
 | jump, double jump at `pitch_scale = 1.5`, shoot, coin, enemy hit on `AudioStreamPlayer2D` (positional), music as an autoload | `sound on=jump:jump.wav,jump2:jump.wav^1.5,shoot:shoot.wav!,coin:coin.wav!,kill:explode.wav!,hurt:hurt.wav music=music.wav fade=1` (`!`: from where it happens; with `fade` the same music goes on across levels) |
-| the tile set | `paint=#:grass.svg` (and `stone.svg`, `clay.svg`) |
+| the tile set; `one_way` tiles | `paint=#:grass.svg,-:clay.svg` (and `stone.svg`, `clay.svg`); `oneway chars=-` |
 
 ## Simplified or left out, and why
 
@@ -49,8 +50,16 @@ and the level changes are components.
   (`when hurt reset:hero`), so a level has something to avoid and the
   `expect never` lines mean something. The spikes and the gates are new.
 - **The goal** is the one DEMOS.md suggests: all 21 coins, then the flag.
-- **One-way platforms**: Kiln has none (no part yet). Every platform is solid
-  from all sides.
+- **One-way platforms** (`oneway`, since 2026-12-17): level 1's left floating
+  platform (one-way tiles, as Godot's `one_way` tiles) and level 2's ferry (as
+  Godot's moving platforms) are one-way. Level 1's right platform stays solid:
+  with both one-way and the round coins and crawler, `solve` did not win in
+  366,045 states (200 s); with the left one only it wins in 30,623 states (all
+  solid: 11,103). Level 2's lift stays solid too: one-way, the hero can jump up
+  through it in the shaft and `solve` took 58,158 states (33 s) instead of 33,366.
+- **The pause** (`pause`, since 2026-12-17): Escape pauses, as `game.gd` sets
+  `tree.paused`, and a Resume button (`menu`) is drawn only while paused. Godot's
+  menu also has the coin count, Split screen and Quit, and fades in by tween.
 - **The camera** follows the robot and is held inside the level (`camera 14 8
   limit=1`: what the scene spans at its start), as Godot's `limit_*` hold it.
 - **The parallax background** is one layer of faint clouds (`sprite alpha=30
@@ -68,8 +77,7 @@ and the level changes are components.
   crawler's `destroy` clip: the robot keeps its clips while shooting, and a
   crawler that is shot is gone at once, in a burst of sparks.
 - **The wind shader and additive light** on the plants: there are no plants.
-- **Left out**: the pause menu (Kiln has no pause a game can call), split
-  screen, fullscreen keys, touch buttons.
+- **Left out**: split screen, fullscreen keys, touch buttons.
 
 ## Assets and licence
 

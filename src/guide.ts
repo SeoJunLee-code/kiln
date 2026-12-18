@@ -42,6 +42,32 @@ on a rigid (K339), a body without step at a slope (K340), a capsule or poly turn
 not about z (K352) or spinning (K353). The 3D view draws round as a disc
 and a poly as a prism.`,
   },
+  platform: {
+    about: 'one-way, pause',
+    text: `A one-way platform (Godot's one_way_collision): oneway on a solid, or oneway chars=- on
+tiles (those characters, solid= or not), blocks only what comes down onto its top along
+gravity. Jumping up through it, or walking along inside it, goes free.
+entity ledge
+  pos 4 6
+  box 3 0.5
+  solid
+  oneway
+A ctrl body standing on one-way solids alone drops through with down and up held (not off
+one that sinks). One that moves (pace) lifts what stands on it but pushes nothing aside.
+check warns of oneway on what is not solid, or on tiles with no chars (K369).
+PAUSE (Godot's tree.paused): the action pause pauses the game (or, paused, goes on); resume
+goes on. It is state: saved, hashed, replayed. Paused, the tick counts on but nothing moves
+and no trigger, timer or script runs; only buttons, when and tallies answer.
+entity esc
+  button paused pause key=escape
+entity resume             drawn, and heard, only while paused
+  pin center
+  box 4 1.2
+  label Resume
+  button resumed resume key=escape
+  menu
+check warns of a menu that nothing in the scene pauses (K370).`,
+  },
   cars: {
     about: 'driving, laps, a HUD',
     text: `car on a mover is driven: Up speeds up, Down brakes then reverses, Left/Right steer while
@@ -510,12 +536,12 @@ use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
 A game is its folder; with several scenes kiln.json {"start":"title.kiln"} names the first (play DIR).
-Units: 1 = one cell. y grows DOWN (up = smaller y). z is depth, 3D only.
+Units: 1 = one cell. y grows DOWN (up = smaller y). z: depth, 3D only.
 
 COMPONENTS
 ${schemaText('').trimEnd()}
 
-MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=a,b,c in one call) before using one
+MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=a,b,c at once) before use
 ${topicIndex()}
 
 TILES  rows under the tiles line, indented 4 spaces, a character per cell, '.' empty
@@ -548,8 +574,8 @@ solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
 schema components (COMP, COMP.a,b: just those)
-look   picture of the view: --tick N --input FILE. MCP detail=low (default: only
-       what changed) | full | x,y,w,h | text (no browser)
+look   picture of the view: --tick N --input FILE. MCP detail=low (default:
+       changes only) | full | x,y,w,h | text (no browser)
 play   (CLI) in a browser
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
@@ -567,9 +593,9 @@ test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions)
 OUTPUT
 ok ... / fail ...        last line of every command
 pass|FAIL file:line EXPECT -- what happened
-E CODE file:line message (hint: ...)   all errors at once; fix all, rerun
+E CODE file:line message (hint: ...)   all at once; fix all, rerun
 fix {"edits":[..]}   sure fixes: give them to apply as is
-W CODE file message (hint: ...)   it runs, but part of it does nothing
+W CODE file message (hint: ...)   runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
@@ -578,7 +604,7 @@ WORKFLOW  (guide recipes: tested games to copy)
    the furthest attempt: fix the level there. Keep apply passing.
 3. done: is it finished?
 
-SCRIPTS  only for rules components cannot say: use ./file.ts; read \`guide script\` first.
+SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.
 `;
 }
 
