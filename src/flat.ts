@@ -41,6 +41,10 @@ function thick(key: number, d: BodyDesc): void {
   }
   if (d.kind !== 'dynamic') return;
   d.flat = true;
+  turned(key, d);
+}
+
+function turned(key: number, d: BodyDesc): void {
   // A body that starts unturned by its quaternion starts turned as its `rot` says (about z: the only turn there is in 2D).
   const r = now.get(key, 'rot');
   if (r && r.axis === 'z' && !d.rot[2]) {
@@ -66,6 +70,11 @@ shaped.at = (w, link) => {
   now = w;
   if (link.flat !== undefined || !(link.flat = isFlat(w))) return;
   const inner = link.world;
+  // A 2D backend keeps its bodies on the plane itself: only the turn a body starts with is given here.
+  if (inner.planar) {
+    link.world = { ...inner, addBody(key, d) { if (d.kind === 'dynamic') turned(key, d); inner.addBody(key, d); } };
+    return;
+  }
   link.world = {
     ...inner,
     addBody(key, d) { thick(key, d); inner.addBody(key, d); },

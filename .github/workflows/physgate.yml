@@ -5,7 +5,7 @@ name: physgate
 # and Box2D's 1-thread and 4-thread hashes must be equal. An experiment answer, not a gate for the engine.
 on:
   pull_request:
-    paths: ['bench/physbench/**', '.github/workflows/physgate.yml']
+    paths: ['bench/physbench/**', 'backends/box2d/**', 'src/rigid.ts', 'src/flat.ts', '.github/workflows/physgate.yml']
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,8 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: bench/physbench
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix backends/box2d --ignore-scripts --no-audit --no-fund
       - run: node bench/physbench/backend.ts gate --out gate/gate-${{ runner.os }}.json
       - uses: actions/upload-artifact@v4
         with:

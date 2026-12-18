@@ -1,0 +1,1 @@
+{"kind":"work","card":"physpipe","stage":"baseline","start":"2026-12-18T09:50:14.559Z","end":"2026-12-18T10:02:59.804Z","ms":765245,"calls":66,"tokensIn":15840877,"tokensOut":72426,"usd":0,"note":"orientation, audit format, stage profiler, Rapier baseline 6x3, Box2D backend first draft + 2D mirror + rescan (one stretch)"}

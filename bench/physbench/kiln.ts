@@ -49,6 +49,9 @@ const base = +(arg('base') ?? spec.base ?? 0);
 const envs = +(arg('envs') ?? 1);
 const steps = +(arg('steps') ?? spec.steps);
 const warm = +(arg('warm') ?? 1);
+// --backend box2d: the same scene on the 2D box2d backend (the scene text's physics=rapier is swapped); --threads K for its K-thread step.
+const backendName = arg('backend') ?? 'rapier';
+if (arg('threads')) process.env.KILN_PHYS_THREADS = arg('threads');
 const sha = (() => { try { return execSync('git rev-parse HEAD', { cwd: new URL('../..', import.meta.url) }).toString().trim(); } catch { return 'unknown'; } })();
 
 if (spec.missing) {
@@ -62,17 +65,17 @@ const RAPIER_URL = new URL('../../backends/rapier/node_modules/@dimforge/rapier3
 let solverAcc = 0;
 let backendInfo: Record<string, unknown> = { name: 'none' };
 if (spec.physics) {
-  await loadBackend('rapier');
+  await loadBackend(backendName);
   // The same module instance src/physics.ts loaded (same URL), so `create` can be wrapped here:
   // timing only, nothing about the world changes.
-  const be = (await import('../../backends/rapier/index.ts')).default as Backend;
+  const be = (await import(`../../backends/${backendName}/index.ts`)).default as Backend;
   const create = be.create.bind(be);
   be.create = (g: number[], dt: number): BackendWorld => {
     const w = create(g, dt), raw = w.step.bind(w);
     w.step = (): void => { const t = performance.now(); raw(); solverAcc += performance.now() - t; };
     return w;
   };
-  backendInfo = await readSettings();
+  backendInfo = backendName === 'rapier' ? await readSettings() : { name: backendName, threads: Number(process.env.KILN_PHYS_THREADS ?? 1) };
 }
 
 /** Rapier's settings as Kiln leaves them: read from a world made the way the backend makes one (backends/rapier/index.ts `create`). */
@@ -136,7 +139,7 @@ function bodyHash(ws: World[]): string {
 
 function make(): { built: Built; world: World; input?: InputScript } {
   const built = spec.build(base);
-  const world = parseScene(built.text).world;
+  const world = parseScene(built.text.replace(/physics=rapier/, `physics=${backendName}`)).world;
   return { built, world, input: built.input ? parseInput(built.input) : undefined };
 }
 

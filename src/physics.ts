@@ -98,6 +98,14 @@ export interface BackendWorld {
   read(key: number, out: Float64Array): void;
   /** True while the backend leaves a body out of its steps (asleep): until something wakes it, nothing about it changes. */
   asleep(key: number): boolean;
+  /**
+   * A 2D backend: bodies on the x/y plane, turning about z only (src/flat.ts then has nothing to put back).
+   * After each step `planarBlock` holds every dynamic body's state, 8 float32 values at `slot(key) * 8`:
+   * x, y, cos, sin of its turn, vx, vy, spin, awake (1; 0 asleep). The block is the backend's: read it before the next call.
+   */
+  planar?: boolean;
+  planarBlock?(): Float32Array;
+  slot?(key: number): number;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
   /** The whole state, restorable exactly, and its size in bytes. */
@@ -111,7 +119,7 @@ export interface Backend {
   restore(state: unknown): BackendWorld;
 }
 
-export const BACKENDS = ['rapier'];
+export const BACKENDS = ['rapier', 'box2d'];
 const loaded = new Map<string, Backend>();
 let rigid: typeof import('./rigid.ts') | undefined;
 
@@ -158,12 +166,19 @@ export interface Link {
    */
   order?: number[];
   tied?: number[];
+  /** The kinematic bodies of `order` (src/rigid.ts `movingOf`), and the `order` they were taken from. Not saved. */
+  moving?: number[];
+  movingFor?: number[];
   /** Where each mover was sent last tick, as the backend holds it, so that the next tick need not ask. Not saved. */
   placed: Map<number, Float32Array>;
   /** Whether the bodies are kept on the x/y plane (src/flat.ts): decided at the first tick, and again after a restore. Not saved. */
   flat?: boolean;
   /** `seen` in fixed-point, as it was written into the components. Not saved. */
   fixed: Map<number, Int32Array>;
+  /** What said which entity is which kind of body when they were last looked over (src/rigid.ts `rescan`). Not saved. */
+  scanned?: number[];
+  /** A 2D backend's bodies as src/rigid.ts mirrors them (`Plane` there). Not saved. */
+  plane?: import('./rigid.ts').Plane;
   /** Each kinematic body's corner and size when it was last sent, in fixed-point: unchanged, it is held where it is. Not saved. */
   held: Map<number, Int32Array>;
 }

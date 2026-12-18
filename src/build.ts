@@ -415,7 +415,10 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('round') && turns.some(([f]) => f.endsWith('.ts'))) parts.add('capsule');
 
   // A scene that names a physics backend ships it, and the engine's side of it.
-  const backends = new Set(scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8'))).filter((n) => n in BACKEND_FILES));
+  const named = scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8')));
+  // physics=box2d runs under `run`, `test` and the benches; a built page does not carry it yet (its import names the package).
+  if (named.includes('box2d')) throw new Error('physics=box2d is not shipped in a build yet: build with physics=rapier (docs/EXP-PHYSPIPE-2026-12-18.ko.md)');
+  const backends = new Set(named.filter((n) => n in BACKEND_FILES));
   // Under a named edition (docs/EDITIONS.md rule 1, a game of a lower edition runs under a higher one): the game's own
   // parts and every part of that edition. Lite refuses a game that needs Standard, as `check --edition lite` does.
   if (opts.edition) {
