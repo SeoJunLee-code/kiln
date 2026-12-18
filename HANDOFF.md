@@ -2,8 +2,9 @@
 
 ## 여기서 시작 (30줄 이내, 이것만 읽고 일을 시작할 수 있어야 한다)
 
-- **지금**: main `8485eba` 이후. Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
-- **도는 것**: 허브 10의 API 작업자 둘(판정 Batch 도구, 에이전트 사용성 측정). 계획 `docs/APIKEY-2026-12-18.ko.md`(월 $100).
+- **지금**: main `b0a5722` 이후(v0.1.0 포함, 태그는 아직 없음: 클라우드 세션은 태그를 push하지 못한다(403), 사용자가 GitHub Releases에서 `v0.1.0`을 `6929192`에 만든다). Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
+- **API 키**: 판정 Batch(#265)·사용성 측정(#266)·워크스페이스 헤더(#268) 병합. 첫 실행은 400(키가 워크스페이스에 묶이지 않음)으로 $0. 사용자가 secret `ANTHROPIC_WORKSPACE_ID`를 넣거나 워크스페이스 키로 바꾸면 Actions에서 judge(H3, $2)·agenteval($10)을 돌린다(작업자 세션의 auto mode는 dispatch를 막는다). 계획 `docs/APIKEY-2026-12-18.ko.md`.
+- **사용자 확인 대기**: 사이트 #267(/about/ 첫 화면에 숫자 3개, 모바일 스크린숏은 PR 본문). 확인되면 병합.
 - **바로 할 일**: 아래 세션 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
