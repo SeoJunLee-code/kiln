@@ -32,15 +32,14 @@ jobs:
         # 5000 starts) and the two browser test files in a loop (0 failures in 2520 starts)
         # measured nothing new.
         include:
-          - { shard: close-a, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-b, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-c, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-d, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-e, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-f, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-g, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: keep, mode: shared-keep, burn: 0, opens: 4000 }
-          - { shard: own, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-a, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-b, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-c, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-d, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-e, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-f, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-g, mode: own, burn: 0, opens: 1500 }
+          - { shard: own-h, mode: own, burn: 0, opens: 1500 }
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -67,11 +66,14 @@ jobs:
           } *>&1 | Tee-Object -FilePath out/runner.txt
       - name: Stress the player start
         shell: bash
-        run: node bench/playerstart.ts --opens ${{ matrix.opens }} --mode ${{ matrix.mode }} --burn ${{ matrix.burn }} --minutes 26 --out out/playerstart.jsonl 2>&1 | tee out/console.log
+        run: KILN_LAUNCH_TIMES=out/launches.jsonl node bench/playerstart.ts --opens ${{ matrix.opens }} --mode ${{ matrix.mode }} --burn ${{ matrix.burn }} --minutes 26 --out out/playerstart.jsonl 2>&1 | tee out/console.log
       - name: Report
         if: always()
         shell: bash
-        run: node bench/playerstart-report.ts out 2>&1 | tee out/report.txt
+        run: |
+          node bench/playerstart-report.ts out 2>&1 | tee out/report.txt
+          [ -s out/launches.jsonl ] && node -e "const l=require('fs').readFileSync('out/launches.jsonl','utf8').trim().split('\n').map(JSON.parse);const c=l.map(x=>x.connected).sort((a,b)=>a-b);console.log('launches',c.length,'p50',c[c.length>>1],'p99',c[Math.floor(c.length*0.99)],'max',c.at(-1))" || true
+          grep -h -B2 -A30 "did not answer\|did not start" out/console.log | head -300 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
