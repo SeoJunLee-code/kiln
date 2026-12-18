@@ -8,7 +8,10 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { findChrome, launch } from '../src/chrome.ts';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { COLD_START, findChrome, launch, launches } from '../src/chrome.ts';
 
 const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
 
@@ -90,4 +93,22 @@ await launch({ timeout: 1, start: 1 }).then(() => console.log('started'), (e) =>
   if (!exited) { try { process.kill(process.platform === 'win32' ? child.pid! : -child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
   assert.ok(exited, `the process was still running 30 s after launch gave up: ${out}`);
   assert.match(out, /^browser did not start in 1ms/);
+  // What a failed start says: when the browser first printed anything (PR #259: only the last 300
+  // characters were said, which hid a start that was slow all the way and not stuck at one step).
+  assert.match(out, /first stderr byte (never|at \d+ms)/);
+});
+
+test('chrome: a start says how long it took, and KILN_LAUNCH_TIMES keeps a line of it', { skip }, async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kiln-launches-')), 'launches.jsonl');
+  process.env.KILN_LAUNCH_TIMES = file;
+  let browser;
+  try { browser = await launch(); } finally { delete process.env.KILN_LAUNCH_TIMES; }
+  await browser.close();
+  const s = browser.started;
+  assert.ok(s.firstByte >= 0 && s.firstByte <= s.listening && s.listening <= s.connected, JSON.stringify(s));
+  const line = JSON.parse(readFileSync(file, 'utf8').trim());
+  assert.deepEqual([line.firstByte, line.listening, line.connected], [s.firstByte, s.listening, s.connected]);
+  assert.equal(launches().at(-1), s);
+  // A first start on a cold machine took 20 s idle (bench/chromestart.ts): the start is given more than a call.
+  assert.ok(COLD_START >= 60000);
 });

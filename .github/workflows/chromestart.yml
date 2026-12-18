@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: [a, b, c, d, e, f, g, h, i, j, k, l]
-        mode: [cold, tests]
+        shard: [a, b, c, d, e, f, g, h, i, j]
+        mode: [cold, tests-cold, tests-warm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -43,14 +43,16 @@ jobs:
         run: |
           node bench/chromestart.ts --n 3 --verbose --out start-cold.jsonl
           node bench/chromestart.ts --n 9 --together 3 --out start-cold.jsonl
-      # The first files of the test run, side by side as node --test runs them.
+      # The first files of the test run, side by side as node --test runs them, with every start's
+      # times (KILN_LAUNCH_TIMES); tests-warm first warms the browser as ci.yml does.
       - name: First test files
-        if: matrix.mode == 'tests'
+        if: startsWith(matrix.mode, 'tests')
         shell: bash
         run: |
           npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-          node --test tests/a*.test.ts tests/b*.test.ts 2>&1 | tail -40 | tee tests.log || true
-          grep -E "did not start|first stderr byte" tests.log > start-tests.jsonl || true
+          if [ "${{ matrix.mode }}" = tests-warm ]; then node bench/chromestart.ts --warm | tee start-warm.jsonl; fi
+          KILN_LAUNCH_TIMES=$PWD/start-tests.jsonl node --test tests/a*.test.ts tests/b*.test.ts 2>&1 | tail -40 | tee tests.log || true
+          grep -E "browser did not start" tests.log || true
       - name: After
         if: always()
         shell: bash

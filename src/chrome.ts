@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -84,6 +84,8 @@ export interface Browser {
   stderr(): string;
   /** Set once `close` is done: how it ended. */
   readonly closed?: Closed;
+  /** How long this browser took to start. */
+  readonly started: Started;
 }
 
 export interface LaunchOptions {
@@ -93,7 +95,10 @@ export interface LaunchOptions {
   window?: { width: number; height: number };
   /** Milliseconds to wait for the browser to start and for each protocol call. */
   timeout?: number;
-  /** Milliseconds to wait for the browser to start and take the connection, when that should differ from `timeout`. */
+  /**
+   * Milliseconds to wait for the browser to start and take the connection: by default `timeout`,
+   * but not under COLD_START.
+   */
   start?: number;
 }
 
@@ -111,17 +116,27 @@ export function launchArgs(options: LaunchOptions, profile: string): string[] {
   ];
 }
 
-/** The environment the browser is started with. */
-export function browserEnv(): NodeJS.ProcessEnv {
-  return process.env;
-}
+/**
+ * The least time a start is given. The first start of a browser on a machine reads it from a
+ * cold disk: on fresh GitHub runners (bench/chromestart.ts, PR #259) that took 4.0 to 20.6 s
+ * with nothing else running, against 0.1 to 0.6 s for every start after it, and with the test
+ * files starting side by side it went past the 30 s this used to be (CI, 2026-12-17). A start
+ * is not a protocol call: the calls keep `timeout`.
+ */
+export const COLD_START = 120000;
+
+/** How long the starts of this process took (ms from spawn): the first stderr byte, the DevTools line, the connection. */
+export interface Started { firstByte: number; listening: number; connected: number }
+const starts: Started[] = [];
+/** The starts of this process so far, oldest first. */
+export const launches = (): readonly Started[] => starts;
 
 export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   const exe = findChrome();
   if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
-  const timeout = options.timeout ?? 30000, start = options.start ?? timeout;
+  const timeout = options.timeout ?? 30000, start = options.start ?? Math.max(timeout, COLD_START);
   const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
-  const child = spawn(exe, launchArgs(options, profile), { stdio: ['ignore', 'ignore', 'pipe'], env: browserEnv() });
+  const child = spawn(exe, launchArgs(options, profile), { stdio: ['ignore', 'ignore', 'pipe'] });
 
   // A browser that does not come up in time, or that cannot be reached, is stopped here. Left
   // running it kept this process alive for ever: its pipe and its handle hold the event loop,
@@ -139,7 +154,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   // pipe must not fill), and before it was all kept, for as long as the browser ran.
   // For a start that fails: when the first byte came, and the start of what was printed with the
   // time each piece came (the end alone said only what Chrome was doing when the limit ran out).
-  let seen = '', listening = false, head = '', firstByte = -1;
+  let seen = '', listening = false, head = '', firstByte = -1, listenedAt = -1;
   const spawned = performance.now();
   const started = (): string => `first stderr byte ${firstByte < 0 ? 'never' : `at ${firstByte}ms`}; start: ${head.slice(0, 1200)}${seen.length > 1000 ? ` … end: ${seen.slice(-300)}` : ''}`;
   const endpoint = await new Promise<string>((ok, fail) => {
@@ -152,7 +167,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       if (seen.length > 8000) seen = seen.slice(-4000);
       if (listening) return;
       const found = /DevTools listening on (ws:\/\/\S+)/.exec(seen);
-      if (found) { listening = true; clearTimeout(timer); ok(found[1]); }
+      if (found) { listening = true; listenedAt = at; clearTimeout(timer); ok(found[1]); }
     });
     child.once('exit', (code) => { clearTimeout(timer); fail(new Error(`browser exited with ${code}: ${seen.slice(-300)}`)); });
   }).catch(abandon);
@@ -164,6 +179,12 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     socket.addEventListener('open', () => { clearTimeout(timer); ok(); }, { once: true });
     socket.addEventListener('error', () => { clearTimeout(timer); fail(new Error('could not connect to the browser')); }, { once: true });
   }).catch((e) => { socket.close(); return abandon(e); });
+  const startedAt: Started = { firstByte, listening: listenedAt, connected: Math.round(performance.now() - spawned) };
+  starts.push(startedAt);
+  // KILN_LAUNCH_TIMES=<file>: one JSON line per start, to see across a whole test run how long starts take.
+  if (process.env.KILN_LAUNCH_TIMES) {
+    try { appendFileSync(process.env.KILN_LAUNCH_TIMES, JSON.stringify({ ...startedAt, n: starts.length, pid: process.pid, file: process.argv[1] ?? '' }) + '\n'); } catch { /* a record that cannot be written is not a failed start */ }
+  }
 
   let nextId = 1;
   const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void; session?: string; method: string; at: number }>();
@@ -219,6 +240,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   let ended: Closed | undefined;
   return {
     get closed() { return ended; },
+    started: startedAt,
     stderr: () => seen.slice(-1500),
     async open(url, size = { width: 800, height: 600 }, options = {}) {
       const began = performance.now(), opened: OpenTimes = Object.assign(options.opened ?? {} as OpenTimes, { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 });

@@ -9,11 +9,21 @@
 // --together K starts K browsers at once (the tests' files start theirs side by side).
 // --verbose adds Chrome's own startup log (--enable-logging=stderr --v=1).
 // --env sets a variable for the browser only (e.g. DBUS_SYSTEM_BUS_ADDRESS=disabled:).
+//
+//   node bench/chromestart.ts --warm
+//
+// --warm starts the browser once as the tests do (src/chrome.ts `launch`, the GPU switches),
+// opens a page and has it make a WebGL2 context and a WebGPU device, and prints how long each
+// took. CI runs it before the tests: the first start on a fresh runner then happens here, with
+// its time in the log, and not inside a test's limit. It always exits 0.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findChrome, launchArgs, browserEnv } from '../src/chrome.ts';
+import { findChrome, launch, launchArgs } from '../src/chrome.ts';
+import { GPU_SWITCHES } from '../src/look.ts';
 
 const argv = process.argv.slice(2);
 const opt = (name: string, d: string): string => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : d; };
@@ -32,7 +42,7 @@ function one(i: number, limit = 60000): Promise<Start> {
   const profile = mkdtempSync(join(tmpdir(), 'kiln-chromestart-'));
   const up = uptime(), t0 = performance.now();
   const child = spawn(exe!, launchArgs({ args: verbose ? ['--enable-logging=stderr', '--v=1'] : [] }, profile),
-    { stdio: ['ignore', 'ignore', 'pipe'], env: { ...browserEnv(), ...env } });
+    { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
   const s: Start = { i, firstByte: -1, listening: -1, exited: null, ms: 0, uptime: up, lines: [] };
   let buf = '';
   return new Promise((done) => {
@@ -56,6 +66,29 @@ function one(i: number, limit = 60000): Promise<Start> {
     });
     child.once('exit', (code) => { if (s.listening < 0) { s.exited = code; finish(); } });
   });
+}
+
+if (argv.includes('--warm')) {
+  const t0 = performance.now(), ms = (): number => Math.round(performance.now() - t0);
+  const said: Record<string, unknown> = { uptime: uptime() };
+  try {
+    const browser = await launch({ args: GPU_SWITCHES });
+    said.started = browser.started;
+    // WebGPU is only offered to a secure context, which about:blank is not: a page of our own on loopback is.
+    const server = createServer((_, res) => res.end('<!doctype html><title>warm</title>'));
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    const page = await browser.open(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    server.close();
+    said.opened = ms();
+    said.webgl2 = await page.eval(`!!document.createElement('canvas').getContext('webgl2')`);
+    said.webgl2At = ms();
+    said.webgpu = await page.eval(`(async () => { const a = await navigator.gpu?.requestAdapter(); const d = await a?.requestDevice(); return !!d; })()`);
+    said.webgpuAt = ms();
+    await browser.close();
+  } catch (e) { said.error = String((e as Error).message ?? e).slice(0, 2000); }
+  said.ms = ms();
+  console.log(JSON.stringify(said));
+  process.exit(0);
 }
 
 for (let i = 0; i < n; i += together) {

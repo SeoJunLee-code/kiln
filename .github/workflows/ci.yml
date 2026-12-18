@@ -25,10 +25,24 @@ jobs:
           node-version: 24
       # The optional physics backend: one pinned package, used by the rigid-body example.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      # The first start of the browser on a fresh runner reads it from a cold disk: 4 to 21 s with
+      # nothing else running, against 0.1 to 0.6 s after (PR #259), and inside the first test files,
+      # started side by side, it once went past the limit. It happens here, with its time in the log.
+      - run: node bench/chromestart.ts --warm
       # One test file at a time on Windows: its runners starve when headless Chrome and the
       # engine's own threads run beside each other, and time limits in the tests then expire.
       - run: node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/*.test.ts | tee tests.log
         shell: bash
+        # How long each browser start took (src/chrome.ts), for the next start that is slow.
+        env:
+          KILN_LAUNCH_TIMES: ${{ github.workspace }}/launches.jsonl
+      - name: Slowest browser starts
+        if: always()
+        shell: bash
+        run: |
+          [ -s launches.jsonl ] || exit 0
+          echo "$(wc -l < launches.jsonl) starts; slowest:"
+          node -e "const l=require('fs').readFileSync('launches.jsonl','utf8').trim().split('\n').map(JSON.parse).sort((a,b)=>b.connected-a.connected);for(const x of l.slice(0,5))console.log(JSON.stringify(x))"
       # The same scene and input must give the same state hash on every OS.
       - name: Check example hashes
         if: always()
