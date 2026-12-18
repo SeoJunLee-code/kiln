@@ -831,6 +831,68 @@ entity m
   } finally { await player.close(); }
 });
 
+test('browser: wrap=1 wraps a field\'s long lines, the wheel and its bar scroll it, a drag selects (past its box it scrolls), and it replays', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { run } = await import('../src/run.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-wrap-'));
+  const scene = `entity w
+  pin center
+  box 4 2
+  field max=60 lines=2 wrap=1
+`;
+  writeFileSync(join(dir, 't.kiln'), scene);
+  const player = await openPlayer(join(dir, 't.kiln'), { browser, width: 960, height: 600 });
+  try {
+    const r = await player.page.eval<Record<string, any>>(`(async () => {
+      const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, u = Math.min(cw, ch) / 12;
+      const dpr = devicePixelRatio || 1, g = view.getContext('2d'), box = view.getBoundingClientRect();
+      const ev = (type, x, y, o) => view.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: box.left + x, clientY: box.top + y, ...o }));
+      const up = () => dispatchEvent(new PointerEvent('pointerup'));
+      const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+      const wheel = (x, y, dy) => view.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: box.left + x, clientY: box.top + y, deltaY: dy }));
+      let t = 0;
+      const tick = () => kiln.runTo(t += 2);
+      const field = () => { const fd = kiln.world.get(kiln.world.ids.get('w'), 'field'); return [fd.at, fd.sel, fd.top]; };
+      const out = { steps: [] };
+      kiln.runTo(0);
+      g.font = '600 ' + Math.max(11, u * 0.42) + 'px ui-monospace, Consolas, monospace';
+      const chw = g.measureText('a').width, fx = (cw - 4 * u) / 2 + u * 0.2, lh = Math.max(11, u * 0.42) * 0.6 / 0.42, r0 = ch / 2 - lh / 2, r1 = ch / 2 + lh / 2;
+      // Clicked (empty: the focus), typed: 13 characters a row, so the 19 of the first line wrap after bbbb; then x and y on lines of their own.
+      ev('pointerdown', fx + u, ch / 2); up(); tick();
+      for (const k of [...'aaaa bbbb cccc dddd', 'Enter', 'x', 'Enter', 'y']) key(k);
+      tick(); out.steps.push(field());
+      // Two rows shown of four, the last two: y and x. Both drawn.
+      const lit = (y) => { const d = g.getImageData(Math.round(fx * dpr), Math.round(y * dpr), Math.round(3 * u * dpr), 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 180) n++; return n; };
+      out.lit = [lit(r0), lit(r1)];
+      // The wheel up a row, again, and again (no further than the first).
+      for (let i = 0; i < 3; i++) { wheel(fx + u, ch / 2, -100); tick(); }
+      out.steps.push(field());
+      // Now the first row (aaaa bbbb ) and the second (cccc dddd) show: a drag along the first from a to after the second a, then down past the box.
+      ev('pointerdown', fx + 1, r0); tick();
+      ev('pointermove', fx + 2 * chw + 1, r0); tick(); out.steps.push(field());
+      ev('pointermove', fx + 3 * chw + 1, ch / 2 + 2 * u); tick(); out.steps.push(field());
+      up(); tick();
+      // A drag of the scroll bar (at the right edge of the box) up to the top.
+      ev('pointerdown', (cw + 4 * u) / 2 - 4, ch / 2); tick();
+      ev('pointermove', (cw + 4 * u) / 2 - 4, ch / 2 - 2 * u); tick(); up(); tick(); out.steps.push(field());
+      out.ticks = t;
+      out.log = kiln.inputLog();
+      out.hash = kiln.hash();
+      return out;
+    })()`);
+    // Typed to the end (25 characters: rows 0-10, 10-19, 20-21, 22-23), the last two rows shown; scrolled to the first;
+    // a drag from 0 to 2 selects; on past the bottom scrolls a row and selects to the row nearest (cccc dddd, at its fourth); the bar back to the top.
+    assert.deepEqual(r.steps, [[23, -1, 2], [23, -1, 0], [2, 0, 0], [13, 0, 1], [13, 0, 0]], r.log);
+    assert.ok(r.lit[0] > 0 && r.lit[1] > 0, `rows drawn: ${r.lit}`);
+    assert.match(r.log, /^\d+ w\^1 tap$/m);
+    assert.match(r.log, /^\d+ w@0-2 tap$/m);
+    const replay = run(scene, { input: `${r.log}\n`, ticks: r.ticks });
+    assert.equal(r.hash, replay.hash, r.log);
+  } finally { await player.close(); }
+});
+
 test('mcp: look answers with a line of text and the picture itself', { skip }, async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
   try {

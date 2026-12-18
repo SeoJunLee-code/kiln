@@ -45,10 +45,30 @@ test('widgets: NAME@N puts a field\'s caret (a click, Home, End), with shift it 
   const mi = `1 f=ab|cdef tap\n${keys(2, 'enter')}4 f@4 tap\n5 f=ab|c|def tap\n6 f@1 tap\n`;
   const m = (t: number) => { const r = run(M, { input: mi, ticks: t }), f = r.world.get(r.world.ids.get('f')!, 'field')!; return [f.text, f.at, r.world.events.length]; };
   assert.deepEqual([2, 4, 5, 6, 7].map(m), [['ab|cdef', 7, 0], ['ab|cdef', 7, 0], ['ab|cdef', 4, 0], ['ab|c|def', 5, 0], ['ab|c|def', 1, 0]]);
-  // The line of a character: its number, start and end (before its |); a one-line field has one, | and all.
-  const { line } = await import('../src/ui.ts');
-  assert.deepEqual([line({ lines: 3 }, 'ab|c|def', 4), line({ lines: 3 }, 'ab|c|def', 7), line({ lines: 3 }, '|ab', 0), line({ lines: 1 }, 'ab|c', 3)], [[1, 3, 4], [2, 5, 8], [0, 0, 0], [0, 0, 4]]);
+  // The rows of a field: start and end (before its |) each; a one-line field has one, | and all.
+  const { rows } = await import('../src/ui.ts'), w0 = run(M, { ticks: 1 }).world, f0 = w0.ids.get('f')!;
+  assert.deepEqual([rows(w0, f0, { lines: 3 }, 'ab|c|def'), rows(w0, f0, { lines: 3 }, '|ab'), rows(w0, f0, { lines: 1 }, 'ab|c')], [[[0, 2], [3, 4], [5, 8]], [[0, 0], [1, 3]], [[0, 4]]]);
   assert.equal(run(M, { input: mi, ticks: 8 }).hash, run(M, { input: mi, ticks: 8 }).hash);
+});
+
+test('widgets: wrap=1 breaks a field\'s long lines at its box; NAME^N scrolls its rows, the caret kept in sight; NAME@A-N selects (a drag)', async () => {
+  const { rows, rowOf } = await import('../src/ui.ts');
+  // A box 4 wide holds (4 - 0.4) / 0.26 = 13 characters a row: broken after the last space that fits, or where a word fills the row.
+  const W = 'entity f\n  pin center\n  box 4 2\n  field max=80 lines=2 wrap=1\n  focus\n', w = run(W, { ticks: 1 }).world, f = w.ids.get('f')!, fd = w.get(f, 'field')!;
+  assert.deepEqual(rows(w, f, fd, 'aaaa_bbbb_cccc_dddd|x'), [[0, 10], [10, 19], [20, 21]]);
+  assert.deepEqual(rows(w, f, fd, 'abcdefghijklmnopq'), [[0, 13], [13, 17]]);
+  assert.deepEqual(rows(w, f, { lines: 2 }, 'aaaa_bbbb_cccc_dddd|x'), [[0, 19], [20, 21]]);
+  // The caret where a row wraps is at the start of the next.
+  assert.deepEqual([0, 9, 10, 19, 20].map((c) => rowOf(rows(w, f, fd, 'aaaa_bbbb_cccc_dddd|x'), c)), [0, 0, 1, 1, 2]);
+  // Typed to the end: five rows, two shown, the last two (top 3). ^0 scrolls to the first, the caret stays; ^9 is kept within (3);
+  // a place at 0 brings its row back in sight; @2-6 selects 2 to 6, @6-6 none; right moves the caret, its row kept in sight.
+  const text = 'aaaa_bbbb_cccc_dddd|x|y|z', input = `1 f=${text} tap\n2 f^0 tap\n3 f^9 tap\n4 f@0 tap\n5 f@2-6 tap\n6 f@6-6 tap\n7 f@19 tap\n8 right down\n9 right up\n`;
+  const at = (t: number) => { const v = run(W, { input, ticks: t }).world.get(f, 'field')!; return [v.at, v.sel, v.top]; };
+  assert.deepEqual([2, 3, 4, 5, 6, 7, 8, 9].map(at), [[25, -1, 3], [25, -1, 0], [25, -1, 3], [0, -1, 0], [6, 2, 0], [6, -1, 0], [19, -1, 0], [20, -1, 1]]);
+  assert.equal(run(W, { input, ticks: 10 }).hash, run(W, { input, ticks: 10 }).hash);
+  assert.notEqual(run(W, { input, ticks: 3 }).hash, run(W, { input: `1 f=${text} tap\n`, ticks: 3 }).hash, 'a scroll is state');
+  // ^N, like @N, only on a field with edit or lines.
+  assert.throws(() => run(W.replace(' lines=2 wrap=1', ''), { input: '1 f^1 tap\n', ticks: 3 }), /K201 input:1 input places a caret in 'f'/);
 });
 
 test('widgets: tabs show one page at a time, with what is in it; left right and taps change it', () => {
@@ -304,7 +324,7 @@ entity map
   assert.ok(!script("k.system((w) => { if (w.tick === 1) w.add(w.ids.get('m'), 'tween', { what: 'pos.x', to: 65536 }); });").includes('chain'));
 });
 
-test('widgets: a field with edit=1 or lines= carries the part edit, one without it is built as before', async () => {
+test('widgets: a field with edit=1 or lines= carries the part edit, lines= also rows, one without them is built as before', async () => {
   const { build } = await import('../src/build.ts');
   const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
   const { join } = await import('node:path');
@@ -320,8 +340,11 @@ test('widgets: a field with edit=1 or lines= carries the part edit, one without 
   const field = built('entity m\n  pin center\n  box 4 1\n  field\n  focus\n');
   const edit = built('entity m\n  pin center\n  box 4 1\n  field edit=1\n  focus\n');
   const lines = built('entity m\n  pin center\n  box 6 2\n  field lines=3 max=60\n  focus\n');
-  assert.deepEqual([field.parts, edit.parts, lines.parts], [['caret', 'hover', 'ui'], ['caret', 'edit', 'hover', 'ui'], ['caret', 'edit', 'hover', 'ui']]);
-  assert.ok(!/function keyed|'lines'/.test(field.ui) && /function keyed/.test(edit.ui) && lines.engineBytes === edit.engineBytes);
-  // 2026-12-17: edit is 3,092 bytes over a field without it.
-  assert.ok(edit.engineBytes - field.engineBytes < 3_250, `edit is ${edit.engineBytes - field.engineBytes} bytes`);
+  assert.deepEqual([field.parts, edit.parts, lines.parts], [['caret', 'hover', 'ui'], ['caret', 'edit', 'hover', 'ui'], ['caret', 'edit', 'hover', 'rows', 'ui']]);
+  assert.ok(!/function keyed|'lines'/.test(field.ui) && /function keyed/.test(edit.ui) && !/function (sight|roll|many)\b/.test(edit.ui) && /function sight/.test(lines.ui));
+  // 2026-12-17: edit was 3,092 bytes over a field without it, lines in it. 2026-12-18: edit holds a drag's selection, the part
+  // rows (lines=) the lines, their wrap and scroll: edit 3,055, rows 2,338 more
+  // (a game of lines 2,301 more than before).
+  const E = edit.engineBytes - field.engineBytes, R = lines.engineBytes - edit.engineBytes;
+  assert.ok(E < 3_250 && R < 2_500, `edit is ${E} bytes, rows ${R}`);
 });
