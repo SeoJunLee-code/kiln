@@ -1,0 +1,64 @@
+name: agenteval
+
+# By hand only: every run spends money from the Kiln API key (docs/APIKEY-2026-12-18.ko.md,
+# usability line: 3 runs, $30 a month). Without the secret ANTHROPIC_API_KEY it stops at once.
+on:
+  workflow_dispatch:
+    inputs:
+      max_usd:
+        description: Stop before a call that could pass this many dollars
+        default: '10'
+      models:
+        description: Models, comma-separated
+        default: claude-opus-5-5,claude-sonnet-5-5
+      tasks:
+        description: Task ids, comma-separated (empty for all ten)
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Key
+        id: key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "no key: the secret ANTHROPIC_API_KEY is not set, nothing was run" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "have=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.have == 'yes'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.have == 'yes'
+        with:
+          node-version: 24
+      - if: steps.key.outputs.have == 'yes'
+        run: npm ci --prefix scripts/batch --no-audit --no-fund
+      - name: Run
+        if: steps.key.outputs.have == 'yes'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MAX_USD: ${{ inputs.max_usd }}
+          MODELS: ${{ inputs.models }}
+          TASKS: ${{ inputs.tasks }}
+        run: |
+          set +e
+          node scripts/agenteval.ts --max-usd "$MAX_USD" --models "$MODELS" ${TASKS:+--tasks "$TASKS"} --out out --ledger out/ledger.jsonl | tee out.log
+          code=${PIPESTATUS[0]}
+          { echo "## agenteval"; echo; cat out/summary.md 2>/dev/null || tail -20 out.log; } >> "$GITHUB_STEP_SUMMARY"
+          exit $(( code == 1 ? 0 : code ))
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.have == 'yes'
+        with:
+          name: agenteval
+          path: |
+            out
+            out.log
