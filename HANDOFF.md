@@ -4,7 +4,7 @@
 
 - **지금**: main `8485eba` 이후. Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
 - **도는 것**: 허브 10의 API 작업자 둘(판정 Batch 도구, 에이전트 사용성 측정). 계획 `docs/APIKEY-2026-12-18.ko.md`(월 $100).
-- **바로 할 일**: 아래 세션 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
+- **바로 할 일**: 물리 백엔드는 서준 결정 1·2(`docs/EXP-PHYSBACKEND-2026-12-18.ko.md` 2절) 답을 기다린다. 그 밖은 `docs/history/HANDOFF-2026-12.md` 맨 앞 허브 10 요약의 "남은 일" ①부터.
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
 - **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 주간 한도 10%는 남긴다(사용자 2026-12-18).
@@ -23,16 +23,14 @@
 
 (비어 있음)
 
-## 2026-12-18 허브 10 세션 요약(Opus, 허브): 병합 여섯, 5시간 구간 하나만
+## 2026-12-18 물리 백엔드 실험 세션 요약(Opus): 답은 Box2D WASM, 단 층까지 새로 지어야 10배
 
-- **조건(사용자)**: 5시간 구간 하나(02:13~07:13Z), 작업자 06:45Z 멈춤, 깨우기 예약 없음, 주간 한도 10% 남김(이 세션은 퍼센트를 못 보고 처음부터 `allowed_warning`). 끝나면 사용자가 다시 말할 때까지 쉰다.
-- **병합(main `8485eba`)**: #260(solve 틱 단축), #261(중복 World 생략, #250·#253·#254 닫음), #256(oneway·pause, 누수 고침), #259(CI 차가운 브라우저 시작, `ERR_NO_BUFFER_SPACE`), #262(`heard`), #263(field 줄바꿈·휠/드래그 스크롤·드래그 선택). 작업자 여섯 전부 done.
-- **solve 속도**: 이 컨테이너(1.4배 느림)에서 dodge 전체 4스레드 11.76 → 9.42s, 15k 4스레드 4.20 → 3.46s. 프로파일 평평. 중복 자식을 접촉 판정 전에 버리는 상한 0.81배(기준 0.75)로 버림, B 상한도 0.97배: **5s 목표는 지금 구조로 안 닿는다**, 다음은 사용자·허브가 새 구조를 정할 일.
-- **API 키(사용자, $100/월, secret `ANTHROPIC_API_KEY`)**: 계획 `docs/APIKEY-2026-12-18.ko.md`(판정 Batch와 에이전트 사용성 측정에 $100 전부). 작업자 둘("Kiln API judge batch run", "Kiln API agent usability eval")은 처음에 auto mode가 막았고, 04:46Z 사용자 지시(주간 80% 사용)로 열었다.
-- **push**: 저장소가 서명 확인을 요구하는데 환경이 GIT_AUTHOR/COMMITTER를 사용자 계정으로 둔다. 커밋 전에 `GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com`(COMMITTER도). 브랜치 `claude/ci-flake-browser-measure`는 지울 수 없어(규칙) 남김.
-- **남은 일**: ① API 작업자 둘의 PR과 첫 실행 ② CI: Windows `Page.navigate` 정지·ciframes 30초(재현 안 됨) ③ `heard`: 다른 use 스크립트의 pre 시스템 이벤트 ④ field: wrap 없는 긴 줄 가로 스크롤 ⑤ 사람이 해 볼 것: Platformer(oneway·pause), field 데모. 허브 9의 "사용자 답 대기" ①~⑤ 그대로.
-- **포장(사용자 지시 "남은 한도는 포장에 먼저")**: v0.1.0, `CHANGELOG.md`, README 첫 화면 숫자 셋(새 체크아웃 `8485eba`에서 재현: hashes 46개 일치, Platformer 1레벨 30,623상태, 큰 피라미드 Kiln 60.0·Rapier 14.1·Box2D 2.45 ms), 웹사이트 `/kiln/`·`/kiln/about/` 200(04:47Z, about은 main `website/index.html`과 같은 바이트). 세션 길이 규칙을 고쳐 맨 위 "여기서 시작"을 둠(기대 효과는 재지 않았다).
-- **확인 안 함**: 작업자 PR의 코드 전부(CI·보고·작은 diff만 봄).
+- **임무(사용자)**: Kiln 물리·Rapier·Box2D를 6개 장면에서 비교해 백엔드를 정한다. 관문 1·4스레드·세 OS 해시, 승리 6장면 p95 ≥ 10×. API $0, 5시간 구간 2개, 종료 12/20.
+- **PR #271**: 원장 `docs/EXP-PHYSBACKEND-2026-12-18.ko.md`, 보고서 `docs/PHYSBACKEND-2026-12-18.ko.md`(재현 명령 포함), `bench/physbench/backend.ts`, Box2D WASM spinner·`--threads`, CI `physgate`(세 OS 해시).
+- **결과**: Box2D WASM만 관문·승리 통과(p95 11.9~25.8×, 다시 재서 15.1~22.9×, 피라미드 3.61 ms). Rapier 2D 결정론 2.7~4.6×로 탈락. 그러나 Kiln 층(동기화·고정소수점·flat) p95만으로 다섯 장면에서 10배 예산을 넘음(spinner 경계): 백엔드만 바꾸면 10배 아님.
+- **교체 PR은 만들지 않음**: 원장 "서준 결정" 1(A 추천: 2D = Box2D WASM + 강체 층 새로 짓기, 구조 교체 카드), 2(IMPOSSIBLE 초안 넣을지). 답이 오기 전에는 물리 교체를 시작하지 않는다.
+- **확인 안 함**: 세 OS의 시간(해시만), Box2D WASM 스냅숏이 Kiln `save`/`restore`를 받칠 수 있는지, 4스레드가 왜 빠르지 않은지.
+- 지출 API $0, 5시간 구간 1의 약 1시간.
 
 ## 다음 일
 

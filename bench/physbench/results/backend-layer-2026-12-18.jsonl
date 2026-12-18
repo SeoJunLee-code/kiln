@@ -1,0 +1,19 @@
+{"type":"machine","date":"2026-12-18T06:32:00.128Z","kilnSha":"859962f","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":4,"os":"Linux 6.18.44-fc-v2836 x64","platform":"linux","node":"v24.22.3","load1":1.14,"repeats":3,"cases":[{"id":"pyramid","scene":"large_pyramid","base":100},{"id":"many_pyramids","scene":"many_pyramids"},{"id":"smash","scene":"smash"},{"id":"spinner","scene":"spinner"},{"id":"tumbler","scene":"tumbler"},{"id":"small-e100","scene":"small","envs":100,"steps":100}]}
+{"type":"layer","repeat":0,"case":"pyramid","tickP95":72.174,"solverP95":59.915,"layerP95":11.953,"layerP50":8.51,"layerMean":8.91}
+{"type":"layer","repeat":0,"case":"many_pyramids","tickP95":286.526,"solverP95":234.532,"layerP95":52.411,"layerP50":43.218,"layerMean":44.229}
+{"type":"layer","repeat":0,"case":"smash","tickP95":169.618,"solverP95":150.207,"layerP95":20.168,"layerP50":17.481,"layerMean":15.611}
+{"type":"layer","repeat":0,"case":"spinner","tickP95":141.056,"solverP95":128.065,"layerP95":13.008,"layerP50":11.648,"layerMean":11.583}
+{"type":"layer","repeat":0,"case":"tumbler","tickP95":31.327,"solverP95":27.391,"layerP95":4.064,"layerP50":3.57,"layerMean":3.598}
+{"type":"layer","repeat":0,"case":"small-e100","tickP95":62.501,"solverP95":46.274,"layerP95":17.322,"layerP50":13.315,"layerMean":13.787}
+{"type":"layer","repeat":1,"case":"pyramid","tickP95":64.094,"solverP95":54.745,"layerP95":10.011,"layerP50":7.722,"layerMean":8.177}
+{"type":"layer","repeat":1,"case":"many_pyramids","tickP95":235.587,"solverP95":186.721,"layerP95":47.876,"layerP50":38.466,"layerMean":39.335}
+{"type":"layer","repeat":1,"case":"smash","tickP95":128.59,"solverP95":110.81,"layerP95":17.87,"layerP50":14.335,"layerMean":13.705}
+{"type":"layer","repeat":1,"case":"spinner","tickP95":111.9,"solverP95":99.875,"layerP95":12.327,"layerP50":10.961,"layerMean":10.924}
+{"type":"layer","repeat":1,"case":"tumbler","tickP95":30.142,"solverP95":26.284,"layerP95":3.881,"layerP50":3.353,"layerMean":3.398}
+{"type":"layer","repeat":1,"case":"small-e100","tickP95":55.185,"solverP95":41.72,"layerP95":14.415,"layerP50":13.042,"layerMean":13.306}
+{"type":"layer","repeat":2,"case":"pyramid","tickP95":60.921,"solverP95":51.38,"layerP95":10.231,"layerP50":8.276,"layerMean":8.541}
+{"type":"layer","repeat":2,"case":"many_pyramids","tickP95":248.809,"solverP95":202.014,"layerP95":47.45,"layerP50":42.593,"layerMean":43.043}
+{"type":"layer","repeat":2,"case":"smash","tickP95":140.78,"solverP95":123.801,"layerP95":19.335,"layerP50":15.438,"layerMean":14.747}
+{"type":"layer","repeat":2,"case":"spinner","tickP95":115.2,"solverP95":103.433,"layerP95":12.62,"layerP50":11.322,"layerMean":11.362}
+{"type":"layer","repeat":2,"case":"tumbler","tickP95":33.727,"solverP95":29.988,"layerP95":4.014,"layerP50":3.612,"layerMean":3.646}
+{"type":"layer","repeat":2,"case":"small-e100","tickP95":60.764,"solverP95":45.484,"layerP95":15.763,"layerP50":14.323,"layerMean":14.618}

@@ -7,6 +7,8 @@
 //   node bench/physbench/backend.ts report FILE.jsonl            markdown report on stdout
 //   node bench/physbench/backend.ts gate [--out FILE]            one run per (candidate, case): hashes only (CI, every OS)
 //   node bench/physbench/backend.ts compare FILE.json...          exit 1 unless every file has the same hashes
+//   node bench/physbench/backend.ts layer [--repeats 3] [--out FILE]  Kiln's tick split: Rapier 3D solver vs Kiln's own layer
+//   node bench/physbench/backend.ts layerreport LAYER.jsonl RUN.jsonl  the layer's p95 against the 10x budget (Kiln p95 / 10)
 //
 // p95 = nearest-rank 95th percentile of the timed step times of one process (first step untimed, as SCENES.md).
 // Reported value = median over repeats of the per-process p95.
@@ -108,6 +110,32 @@ if (mode === 'run') {
   }
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ ...machine(), hashes: res }, null, 1) + '\n');
+} else if (mode === 'layer') {
+  // What a Kiln tick costs outside the physics backend (syncing, fixed-point mirrors, src/flat.ts). A new backend
+  // under Kiln keeps (most of) this, so it bounds the tick a backend swap alone can reach.
+  const repeats = Number(opt('--repeats') ?? 3);
+  const out = opt('--out') ?? join(HERE, 'results', `backend-layer-${new Date().toISOString().slice(0, 10)}.jsonl`);
+  writeFileSync(out, JSON.stringify({ ...machine(), repeats, cases: CASES }) + '\n');
+  for (let rep = 0; rep < repeats; rep++) for (const c of CASES) {
+    const r = spawnSync(NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--solver-steps'], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const o = JSON.parse(r.stdout.trim().split('\n').pop()!);
+    const layer = o.stepMs.map((t: number, i: number) => t - o.solverStepMs[i]);
+    const row = { type: 'layer', repeat: rep, case: c.id, tickP95: r3(pct(o.stepMs, 0.95)), solverP95: r3(pct(o.solverStepMs, 0.95)), layerP95: r3(pct(layer, 0.95)), layerP50: r3(median(layer)), layerMean: r3(layer.reduce((s: number, x: number) => s + x, 0) / layer.length) };
+    appendFileSync(out, JSON.stringify(row) + '\n');
+    console.error(JSON.stringify(row));
+  }
+} else if (mode === 'layerreport') {
+  const L = readFileSync(argv[1], 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.type === 'layer');
+  const R = readFileSync(argv[2], 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.type === 'run' && r.ok);
+  const fmt = (x: number) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
+  console.log('| scene | Kiln tick p95 | Rapier 3D solver p95 | Kiln layer p95 | 10× budget (Kiln p95 / 10) | layer > budget |');
+  console.log('|---|---:|---:|---:|---:|---|');
+  for (const c of CASES) {
+    const ls = L.filter((r) => r.case === c.id);
+    const k = median(R.filter((r) => r.engine === 'kiln' && r.case === c.id).map((r) => r.p95));
+    const lay = median(ls.map((r) => r.layerP95));
+    console.log(`| ${c.id} | ${fmt(median(ls.map((r) => r.tickP95)))} | ${fmt(median(ls.map((r) => r.solverP95)))} | ${fmt(lay)} | ${fmt(k / 10)} | ${lay > k / 10 ? 'yes' : 'no'} |`);
+  }
 } else if (mode === 'compare') {
   const files = argv.slice(1).map((f) => ({ f, j: JSON.parse(readFileSync(f, 'utf8')) }));
   const keys = [...new Set(files.flatMap((x) => Object.keys(x.j.hashes)))].sort();

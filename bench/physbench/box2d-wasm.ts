@@ -306,7 +306,14 @@ run('box2d-wasm', a, {
     }
     return h.hex();
   },
-  notes: `box2d3-wasm 7.0.1 ${variant}; Box2D main 1b7aa84 (v3.3-dev); threads ${threads}`,
+  // A getter: run() reads notes after hash(), i.e. after the last step. Box2D's own task counters of the first
+  // world show whether the K-thread run handed work to the pool (enqueueCount > 0) or ran it all inline.
+  get notes() {
+    const c = B.b2World_GetCounters(envs[0].world);
+    const s = `box2d3-wasm 7.0.1 ${variant}; Box2D main 1b7aa84 (v3.3-dev); threads ${threads}; tasks ${c.taskCount} enqueued ${c.enqueueCount}`;
+    c.delete();
+    return s;
+  },
   dispose() { for (const e of envs) B.b2DestroyWorld(e.world); },
 }, { version: '7.0.1', variant, threads });
 process.exit(0);
