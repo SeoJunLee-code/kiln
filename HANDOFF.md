@@ -5,7 +5,7 @@
 - **지금**: main `b0a5722` 이후(v0.1.0 포함, 태그는 아직 없음: 클라우드 세션은 태그를 push하지 못한다(403), 사용자가 GitHub Releases에서 `v0.1.0`을 `6929192`에 만든다). Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
 - **API 키**: 판정 Batch(#265)·사용성 측정(#266)·워크스페이스 헤더(#268) 병합. 첫 실행은 400(키가 워크스페이스에 묶이지 않음)으로 $0. 사용자가 secret `ANTHROPIC_WORKSPACE_ID`를 넣거나 워크스페이스 키로 바꾸면 Actions에서 judge(H3, $2)·agenteval($10)을 돌린다(작업자 세션의 auto mode는 dispatch를 막는다). 계획 `docs/APIKEY-2026-12-18.ko.md`.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합(사이트 #267 병합). 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐, 외부 공개는 짧은 보고. CI 검사 `prbody`(PR 본문 "통과 조건" 절, 사이트·README는 스크린숏·링크 항목)와 되돌린 비율 `node scripts/reverts.ts`(#270, 55개 중 0)가 지킨다.
-- **바로 할 일**: 물리 백엔드는 서준 결정 1·2(`docs/EXP-PHYSBACKEND-2026-12-18.ko.md` 2절) 답을 기다린다. 그 밖은 `docs/history/HANDOFF-2026-12.md` 맨 앞 허브 10 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
+- **바로 할 일**: 결정 A의 PR #273(물리 파이프라인, 6개 장면 10배)은 구조 교체라 다른 세션이 헌장 여섯 항목을 확인한 뒤 병합한다. 그 밖은 `docs/history/HANDOFF-2026-12.md` 맨 앞 허브 10 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
 - **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 주간 한도 10%는 남긴다(사용자 2026-12-18).
@@ -18,7 +18,7 @@
 1. solve 5초 목표: 지금 구조로 안 닿음(상한 실험 둘 다 미달). 새 구조를 열지, 목표를 바꿀지.
 2. API 키: secret `ANTHROPIC_WORKSPACE_ID` 등록 또는 워크스페이스 키로 교체, 태그 `v0.1.0`을 Releases에서.
 3. `prbody` 검사를 저장소 필수 검사(ruleset)로 둘지. 지금은 실패해도 병합 버튼이 막히지 않는다.
-4. 서준 결정(물리 백엔드, `docs/EXP-PHYSBACKEND-2026-12-18.ko.md` 2절): Box2D WASM이 이겼지만 백엔드만 바꾸면 Kiln 층 때문에 10배가 안 된다. A(추천) 2D = Box2D WASM + 강체 층 새로 짓기 구조 교체 카드 / B 백엔드만 교체 / C 물리 접기. 그리고 IMPOSSIBLE 초안을 넣을지.
+4. 물리: 결정 A 진행(PR #273, 6개 장면 10배, 30배 못 미침). 남은 판단: 2D 장면의 기본 백엔드를 box2d로 바꿀지(지금은 `physics=box2d`를 적어야 쓰임), 빌드에 싣는 일을 다음 카드로 열지.
 
 ## 이 파일을 쓰는 규칙
 
@@ -31,14 +31,14 @@
 
 (비어 있음)
 
-## 2026-12-18 물리 백엔드 실험 세션 요약(Opus): 답은 Box2D WASM, 단 층까지 새로 지어야 10배
+## 2026-12-18 물리 파이프라인 세션 요약(Opus): 결정 A, 6개 장면 모두 10배(여유 작은 둘)
 
-- **임무(사용자)**: Kiln 물리·Rapier·Box2D를 6개 장면에서 비교해 백엔드를 정한다. 관문 1·4스레드·세 OS 해시, 승리 6장면 p95 ≥ 10×. API $0, 5시간 구간 2개, 종료 12/20.
-- **PR #271**: 원장 `docs/EXP-PHYSBACKEND-2026-12-18.ko.md`, 보고서 `docs/PHYSBACKEND-2026-12-18.ko.md`(재현 명령 포함), `bench/physbench/backend.ts`, Box2D WASM spinner·`--threads`, CI `physgate`(세 OS 해시).
-- **결과**: Box2D WASM만 관문·승리 통과(p95 11.9~25.8×, 다시 재서 15.1~22.9×, 피라미드 3.61 ms). Rapier 2D 결정론 2.7~4.6×로 탈락. 그러나 Kiln 층(동기화·고정소수점·flat) p95만으로 다섯 장면에서 10배 예산을 넘음(spinner 경계): 백엔드만 바꾸면 10배 아님.
-- **교체 PR은 만들지 않음**: 원장 "서준 결정" 1(A 추천: 2D = Box2D WASM + 강체 층 새로 짓기, 구조 교체 카드), 2(IMPOSSIBLE 초안 넣을지). 답이 오기 전에는 물리 교체를 시작하지 않는다.
-- **확인 안 함**: 세 OS의 시간(해시만), Box2D WASM 스냅숏이 Kiln `save`/`restore`를 받칠 수 있는지, 4스레드가 왜 빠르지 않은지.
-- 지출 API $0, 5시간 구간 1의 약 1시간.
+- **임무(사용자 결정 A)**: 엔진 교체가 아니라 물리 처리 파이프라인을 새로 지어 Kiln 전체 틱 10배(도전 30배). 단계별 측정, 상위 3개만, 3회 중앙값, 잡음 15%. API $0, 5시간 구간 2개, 종료 12/21.
+- **PR #273**: 측정 형식(`scripts/audit.ts`, `bench/physbench/stages.ts`, `backend.ts --base`로 main과 번갈아), 2D Box2D 백엔드(`physics=box2d`), 상태 블록 미러, rescan 도장, 월드별 질의·색인, 쓰이지 않는 틱의 색인 생략, 큰 월드만 4스레드. 원장 `docs/EXP-PHYSPIPE-2026-12-18.ko.md`(카드 6장, 재현 명령), IMPOSSIBLE에 "30배" 항목.
+- **결과(main 대비 p95, 3회 중앙값)**: 22.1·22.3·13.9·11.2·14.2·10.9배(1스레드), 4스레드도 모두 10배 이상. 같은 기계 1·4스레드·SIMD 없는 빌드 해시 동일(시험). spinner·small-e100은 실행마다 9.4~12.6배로 잡음 폭 안에서 선 위.
+- **확인 안 함**: 세 OS 해시는 physgate CI 결과를 볼 것. 브라우저용 box2d(compat) 싣기는 안 함: `build`가 `physics=box2d`를 거절. Rapier 경로도 질의·색인 캐시 변경을 받는다(시험 전부 통과).
+- **남은 것**: 구조 교체라 병합 전 다른 세션의 헌장 여섯 항목 확인. 그 뒤 box2d를 빌드에 싣기, 3D는 Rapier 그대로.
+- 지출 API $0, 5시간 구간 1의 약 2시간 20분(감사 기록 `bench/audit.jsonl`).
 
 ## 다음 일
 
