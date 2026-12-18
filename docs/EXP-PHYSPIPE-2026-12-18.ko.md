@@ -126,6 +126,7 @@ node bench/physbench/stages.ts report bench/physbench/results/stages-rapier-2026
 - `physics=box2d`는 2D 장면만(3D는 K104). `build`는 아직 싣지 않는다(오류로 알림): 브라우저용 compat 빌드 싣기는 다음 일.
 - 4스레드 풀은 Node와 cross-origin-isolated 페이지에서만.
 - small-e100의 p95는 시작 직후 틱(JIT 데우기, 첫 접촉)과 100개 월드가 함께 잠드는 틱이 정한다.
+- 검증 세션이 찾은 것: physgate에서 macOS만 회전 있는 장면(smash, spinner, tumbler)의 벤치 해시가 달랐다. 원인은 시뮬레이션이 아니라 벤치 해시 함수가 각도를 `Math.atan2`로 만든 것이었다(JS 초월함수는 OS마다 비트가 같지 않다). 해시를 쿼터니언 z·w 그대로 바꾸고, Kiln 자체 상태 해시(`/kiln` 키)도 게이트에 넣고, compare가 불일치면 잡을 실패시키게(`pipefail`) 고쳤다. 뒤로 세 OS 모두 두 해시 같음, 1=4스레드.
 
 ## 7. 산출 보고
 
