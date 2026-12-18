@@ -518,7 +518,8 @@ function place(index: SolidIndex, i: number): void {
   span(index.box[i], index.ax);
   // Something that covers many cells (a floor, a wall) is cheaper to test every time.
   // Crates are kept there too: they move during the tick, and a cell entry would go stale.
-  if ((index.wide[i] = index.crate[i] || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
+  // So is every box of an index of a few (eight or fewer), as `probe.flat` puts them: a look over each costs less than the cells' lists.
+  if ((index.wide[i] = index.crate[i] /*crowd*/|| index.ids.length < 9 /*/crowd*/|| (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)) { index.big.push(i); return; }
   // `probe.flat`: the grid off, every box in `big` (KilnBench B2's ablation pair). Set it before the world is made.
   /*play*/if (probe.flat) { index.wide[i] = true; index.big.push(i); return; }/*/play*/
   index.gen++;
@@ -1088,6 +1089,7 @@ function parted(key: string): void {
 function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, br: number, pairs: number): number {
   const r = BOX_NOW, ids = index.ids, c = SEEK;
   r[0] = c[0][pr]; r[1] = c[1][pr]; r[2] = c[2][pr]; r[3] = c[3][br]; r[4] = c[4][br]; r[5] = c[5][br]; r[6] = o;
+  /*crowd*/if (apart(w, o, r)) return pairs;/*/crowd*/
   round.grow?.(w, o, r, true);
   for (let a = 0; a < 3; a++) { LO[a] = r[a]; HI[a] = r[a] + r[a + 3]; }
   for (let j = 0, near = gather(index, o, LO, HI); j < near; j++) {
@@ -1099,6 +1101,21 @@ function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, b
   }
   return pairs;
 }
+
+/*crowd*/
+// The box that holds every box of the trigger index (`meet` fills it): its middle and its size along each axis, doubled.
+const UM = [0, 0, 0], US = [0, 0, 0];
+/**
+ * Whether the box `r` of `o`, as written, lies so far from every trigger that the box the index would hold it in cannot
+ * reach one: then `gather` would find none, and the turn of it need not be worked out. Whatever a `rot` or `quat` turns
+ * stays within its middle and half the sum of its sides, and the box that holds it so a unit or two more (expect.ts
+ * `far`); a `poly` by its corners may reach further and is never passed over. What is not a number answers false.
+ */
+function apart(w: World, o: number, r: Block): boolean {
+  const e = 8 + Math.abs(r[3]) + Math.abs(r[4]) + Math.abs(r[5]);
+  return (Math.abs(2 * r[0] + r[3] - UM[0]) > e + US[0] || Math.abs(2 * r[1] + r[4] - UM[1]) > e + US[1] || Math.abs(2 * r[2] + r[5] - UM[2]) > e + US[2]) && !w.comps.get('poly')?.has(o);
+}
+/*/crowd*/
 
 /**
  * Triggers and what they wait for. Not every trigger against every target: each thing waited
@@ -1127,6 +1144,11 @@ function meet(w: World): void {
   const pt = w.comps.get('pos'), bt = w.comps.get('box');
   SEEK[0] = rd(pt, X); SEEK[1] = rd(pt, Y); SEEK[2] = rd(pt, Z); SEEK[3] = rd(bt, W_); SEEK[4] = rd(bt, H_); SEEK[5] = rd(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
+  /*crowd*/for (let a = 0; a < 3; a++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) { const b = index.box[i], x = b[a], y = x + b[a + 3]; lo = Math.min(lo, x, y); hi = Math.max(hi, x, y); }
+    UM[a] = lo + hi; US[a] = hi - lo;
+  }/*/crowd*/
   if (FIRST.length < n) FIRST = new Int32Array(2 * n);
   for (let i = 0; i < n; i++) FIRST[i] = -1;
   let pairs = 0;
@@ -1273,6 +1295,31 @@ function moveCols(mt: (Table | undefined)[]): Col[] {
   return C;
 }
 
+/*crowd*/
+/** Whether a mover at p going d (its box's sides summed, and room for the box it is held in turned, in m) is whole and stays clear of the world's edge. */
+const clear = (p: number, d: number, m: number): boolean => (p | 0) === p && (d | 0) === d && Math.abs(p) + Math.abs(d) + m < EDGE;
+
+/**
+ * The move of mover n where nothing can stop it (`moveAll`: no solid, no map, no backend, nothing that moves solid or spins,
+ * and it is no body and no `poly`): as the general way moves it, by its share of its speed, then friction. True when done;
+ * false, having changed nothing, when it is not whole or comes near the world's edge, where the box it is held in turned
+ * would decide (`held`), and the general way takes it. A turned box stays within its middle and its sides (expect.ts `far`).
+ */
+function glide(C: Col[], rows: Int32Array[], n: number): boolean {
+  const pr = rows[0][n], vr = rows[1][n], br = rows[2][n], VX = C[3], VY = C[4], VZ = C[5];
+  const x = C[0][pr], y = C[1][pr], z = C[2][pr], dx = part(VX[vr]), dy = part(VY[vr]), dz = part(VZ[vr]);
+  const m = 64 + Math.abs(C[6][br]) + Math.abs(C[7][br]) + Math.abs(C[8][br]);
+  if (!(clear(x, dx, m) && clear(y, dy, m) && clear(z, dz, m))) return false;
+  const fr = rows[5][n];
+  if (fr >= 0) {
+    const vx = VX[vr], vy = VY[vr], vz = VZ[vr], l = isqrt(vx * vx + vy * vy + vz * vz), k = Math.max(0, l - part(C[12][fr]));
+    if (l) { VX[vr] = ((vx * k) / l) | 0; VY[vr] = ((vy * k) / l) | 0; VZ[vr] = ((vz * k) / l) | 0; }
+  }
+  C[0][pr] = x + dx; C[1][pr] = y + dy; C[2][pr] = z + dz;
+  return true;
+}
+/*/crowd*/
+
 /** The tripwire after the move stage (a function of its own, so the stage stays small enough for V8 to inline `part` into it). */
 function widened(pt: Table | undefined, vt: Table | undefined, PX: Col, PY: Col, PZ: Col, VX: Col, VY: Col, VZ: Col): void {
   if (colOf(pt, X) !== PX || colOf(pt, Y) !== PY || colOf(pt, Z) !== PZ || colOf(vt, X) !== VX || colOf(vt, Y) !== VY || colOf(vt, Z) !== VZ) throw new Error('a position or speed column was widened during the move stage');
@@ -1298,12 +1345,14 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
   // (`probe.kernel` false: every mover the general way, for tests that hold the two alike; true: the kernel however few
   // there are. With fewer than 2048 movers its setup for the tick costs more than it saves.)
   const fast = !w.physics && !maps.length && !DRIFTS.length && !slid && (ids.length >= 2048/*play*/ || probe.kernel === true/*/play*/) /*play*/&& !probe.scan && probe.kernel !== false/*/play*/ && boxReady(w, index, k, C, mt, ids.length, MOVERS.al, late ? lateGy : NaN, shaped);/*/crowd*/
+  /*crowd*/const open = !w.physics && !maps.length && !index.ids.length && !DRIFTS.length && !slid;/*/crowd*/
   for (let n = 0; n < ids.length; n++) {
     /*crowd*/if (fast && (n = boxMoves(w, n, ids, rows, C, index)) === ids.length) break;/*/crowd*/
     const id = ids[n];
     // A rigid body is moved by the physics backend, below.
     if (w.physics && rows[8][n] >= 0) continue;
     if (rows[3][n] >= 0) continue;
+    /*crowd*/if (open && rows[4][n] < 0 && rows[7][n] < 0 && rows[2][n] >= 0 && glide(C, rows, n)) continue;/*/crowd*/
     const pr = rows[0][n], vr = rows[1][n], br = rows[2][n];
     /*crowd*/if (late && rows[4][n] >= 0) fall(VX, VY, VZ, vr);/*/crowd*/
     const cur = CUR, d = D;
