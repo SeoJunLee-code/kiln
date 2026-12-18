@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { COLD_START, findChrome, launch, launches } from '../src/chrome.ts';
 
 const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
@@ -111,4 +112,31 @@ test('chrome: a start says how long it took, and KILN_LAUNCH_TIMES keeps a line 
   assert.equal(launches().at(-1), s);
   // A first start on a cold machine took 20 s idle (bench/chromestart.ts): the start is given more than a call.
   assert.ok(COLD_START >= 60000);
+});
+
+test('chrome: a player page gets its files over the DevTools connection, so its start sends no request over TCP', { skip }, async () => {
+  // On Windows a fresh browser's loopback connects failed, about one start in 5,000, with
+  // ERR_NO_BUFFER_SPACE (PR #236, #259). The connections the shared server sees while a page
+  // starts may be Chrome's own preconnects, but none carries a request. A browser of its own
+  // each time, and only what came during the start is counted: a page may ask for its models
+  // after it has started (view3), and once its scene is closed those requests go to the server.
+  const { openPlayer } = await import('../src/look.ts');
+  const { closeShared, mount } = await import('../src/serve.ts');
+  const ex = (f: string): string => fileURLToPath(new URL(`../examples/${f}`, import.meta.url));
+  const conns: { requests: number }[] = [];
+  const watch = await mount(ex('maze.kiln'), undefined, { onConnection: (c) => { conns.push(c); } });
+  try {
+    for (const scene of ['arena3d.kiln', 'maze.kiln']) {
+      const browser = await launch();
+      try {
+        const before = conns.reduce((n, c) => n + c.requests, 0);
+        const player = await openPlayer(ex(scene), { browser, query: 'renderer=webgl2' });
+        assert.equal(await player.page.eval('!!window.kiln'), true);
+        assert.equal(conns.reduce((n, c) => n + c.requests, 0) - before, 0, `requests over TCP while ${scene} started`);
+      } finally { await browser.close(); }
+    }
+  } finally {
+    watch.close();
+    await closeShared();
+  }
 });

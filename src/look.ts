@@ -412,7 +412,7 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
     if (to) try { appendFileSync(to, `${startLine(diag)}\n`); } catch { /* a line not written loses only a measurement */ }
   };
   // Every page of this process is served by one server (mount), so a browser keeps its connections from one page to the next.
-  let server: { port: number; base: string; close: () => void };
+  let server: Awaited<ReturnType<typeof mount>>;
   try {
     server = await mount(sceneFile, options.inputFile, {
       watch: options.watch,
@@ -451,7 +451,12 @@ export async function openPlayer(sceneFile: string, options: LookOptions = {}): 
     // The open steps and the Network events are kept as they come, so an open that fails says how far it got.
     diag.page = { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 };
     diag.net = net.trace;
-    const page = await browser.open(url, { width: options.width ?? 960, height: options.height ?? 600 }, { init: START_PROBE, network: net.on, opened: diag.page as OpenTimes });
+    // The page's own files come over the DevTools connection, so its start opens no TCP connection
+    // (serve.ts answer). The browser asks the origin for /favicon.ico too: not found, here as there.
+    const origin = `http://127.0.0.1:${server.port}`, base = `${origin}${server.base}`;
+    const serve = { prefix: `${origin}/`, answer: async (u: string) => u.startsWith(base) ? server.answer(u.slice(base.length - 1))
+      : u === `${origin}/favicon.ico` ? { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, body: Buffer.from('not found') } : undefined };
+    const page = await browser.open(url, { width: options.width ?? 960, height: options.height ?? 600 }, { init: START_PROBE, network: net.on, opened: diag.page as OpenTimes, serve });
     opened = page;
     diag.stages.opened = since();
     const state = await page.eval<PollState>(POLL);

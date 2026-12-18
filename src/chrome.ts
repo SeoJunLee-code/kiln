@@ -65,6 +65,14 @@ export interface OpenOptions {
   network?: (method: string, params: any) => void;
   /** Filled in as `open` passes its steps (the page's `opened` once it returns), so a caller sees how far an open that failed got. */
   opened?: OpenTimes;
+  /**
+   * The page's GETs of URLs that start with `prefix` are answered by `answer` through the
+   * DevTools connection (Fetch domain), not over TCP. Undefined from `answer`, a failed answer
+   * or any other method goes to the network as usual. A fresh browser opened about six new
+   * loopback connections for the player's modules, and on Windows about one start in 5,000 had
+   * one of them fail (ERR_NO_BUFFER_SPACE; PR #236, #259).
+   */
+  serve?: { prefix: string; answer: (url: string) => Promise<{ status: number; headers: Record<string, string>; body: Buffer } | undefined> };
 }
 
 /**
@@ -237,6 +245,22 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     return ` (${said.join('; ')})`;
   };
 
+  // A paused request is answered from `serve`, or let go to the network. Either way it is let go:
+  // a request left paused would hold its page for ever.
+  const answerPaused = async (serve: NonNullable<OpenOptions['serve']>, params: any, sessionId: string): Promise<void> => {
+    const { requestId, request } = params;
+    let got: Awaited<ReturnType<typeof serve.answer>>;
+    try { got = request.method === 'GET' && request.url.startsWith(serve.prefix) ? await serve.answer(request.url) : undefined; } catch { got = undefined; }
+    try {
+      if (got) {
+        await send('Fetch.fulfillRequest', {
+          requestId, responseCode: got.status, body: got.body.toString('base64'),
+          responseHeaders: Object.entries(got.headers).map(([name, value]) => ({ name, value: String(value) })),
+        }, sessionId);
+      } else await send('Fetch.continueRequest', { requestId }, sessionId);
+    } catch { /* the page or the browser went first */ }
+  };
+
   let ended: Closed | undefined;
   return {
     get closed() { return ended; },
@@ -255,6 +279,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const load = new Promise<void>((ok) => { loaded = ok; });
       const listener = (method: string, params: any, session: string | undefined): void => {
         if (session !== sessionId) return;
+        if (method === 'Fetch.requestPaused' && options.serve) { void answerPaused(options.serve, params, sessionId); return; }
         if (method === 'Page.loadEventFired') loaded();
         if (options.network && method.startsWith('Network.')) options.network(method, params);
         if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails?.exception?.description ?? params.exceptionDetails?.text ?? 'exception');
@@ -276,6 +301,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         if (options.init) await send('Page.addScriptToEvaluateOnNewDocument', { source: options.init }, sessionId);
         // Response bodies are not wanted: the buffers Chrome keeps for them are kept small.
         if (options.network) await send('Network.enable', { maxTotalBufferSize: 1 << 20, maxResourceBufferSize: 1 << 18 }, sessionId);
+        if (options.serve) await send('Fetch.enable', { patterns: [{ urlPattern: `${options.serve.prefix}*`, requestStage: 'Request' }] }, sessionId);
         opened.enabled = at();
         await send('Page.navigate', { url }, sessionId);
         opened.navigated = at();
