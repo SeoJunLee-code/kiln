@@ -309,6 +309,21 @@
       "kind": "feature",
       "state": "active",
       "id": "session_013tULnT8B6thHSmCYKgqdXR"
+    },
+    {
+      "title": "Kiln API judge batch run",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln API agent usability eval",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln solve dup children early",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
