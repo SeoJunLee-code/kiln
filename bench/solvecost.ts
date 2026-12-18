@@ -1,6 +1,6 @@
 // Where the CPU of `solve` goes, per state, by stage: the dodge demo by default.
 //
-//   node bench/solvecost.ts [--max-states N] [--scene FILE] [--step T] [--coarse] [--plain] [--threads K [--after MS]]
+//   node bench/solvecost.ts [--max-states N] [--scene FILE] [--step T] [--coarse] [--plain] [--threads K [--after MS] [--lazy some|none|all]]
 //
 // Runs the same search as `kiln solve FILE --step 20 --max-states N --budget 300` (one way:
 // the hold is given; N = 0 is the command's default of 200,000, i.e. the full run) and prints
@@ -18,7 +18,9 @@
 //   --threads K  (with --plain) the search shared out over K threads (src/solvethreads.ts) as `solve --threads K`
 //             runs it: this thread alone until they are ready, then with them; --after MS starts them only after
 //             that long, as `solve` does without --threads. Prints where the time went: this thread waiting for
-//             answers and putting them in order, each thread busy, idle, its CPU (startup included).
+//             answers and putting them in order, each thread busy, idle, its CPU (startup included, and apart),
+//             its GC pauses, and how many children were kept without their worlds. --lazy none keeps every
+//             child's world (as before 2026-12-17), --lazy all none (each new one made again): see `lazy` there.
 // GC is from a PerformanceObserver ('gc' entries). It is not a stage of its own: a pause is
 // counted in whatever stage was allocating when it came, as well as on its own line.
 import { registerHooks } from 'node:module';
@@ -154,7 +156,8 @@ const obs = new PerformanceObserver((list) => {
 });
 obs.observe({ entryTypes: ['gc'] });
 
-const { solveThreads } = await import('../src/solvethreads.ts');
+const { solveThreads, handTest } = await import('../src/solvethreads.ts');
+if (arg('--lazy')) handTest.lazy = arg('--lazy') as typeof handTest.lazy;
 const prof = { waitMs: 0, commitMs: 0, busyMs: [] as number[], packMs: [] as number[], cpuMs: [] as number[], idleMs: [] as number[], moved: 0, messages: 0 } as import('../src/solvethreads.ts').ThreadProfile;
 const cpu0 = process.cpuUsage(), t0 = performance.now();
 const s = THREADS ? await solveThreads(text, so, THREADS, text, AFTER, prof) : solve(text, so);
@@ -172,7 +175,7 @@ console.log(`gc=${gc.ms.toFixed(0)} ms in ${gc.n} pauses (${(100 * gc.ms / wall)
 if (THREADS) {
   const ms = (a: number[]): string => a.map((v) => v.toFixed(0)).join('/');
   const h = prof.handedAt;
-  console.log(prof.fallback ? `one thread: ${prof.fallback}` : h ? `alone to ${h.ms.toFixed(0)} ms (${h.states} states), then ${THREADS} threads: this thread waited ${prof.waitMs.toFixed(0)} ms, put answers in order ${prof.commitMs.toFixed(0)} ms; threads busy ${ms(prof.busyMs)} ms, idle ${ms(prof.idleMs)} ms, CPU ${ms(prof.cpuMs)} ms; ${prof.moved} worlds moved, ${prof.messages} messages` : `one thread all along: over before the threads were ready, or deep (${(100 * (prof.deep ?? 0)).toFixed(0)}% of its nodes made by the one before)`);
+  console.log(prof.fallback ? `one thread: ${prof.fallback}` : h ? `alone to ${h.ms.toFixed(0)} ms (${h.states} states), then ${THREADS} threads: this thread waited ${prof.waitMs.toFixed(0)} ms, put answers in order ${prof.commitMs.toFixed(0)} ms; threads busy ${ms(prof.busyMs)} ms, idle ${ms(prof.idleMs)} ms, CPU ${ms(prof.cpuMs)} ms (of which start ${ms(prof.readyCpuMs ?? [])}), GC ${ms(prof.gcMs ?? [])} ms; ${prof.lazy ?? 0} children not kept, ${prof.redone ?? 0} of them made again; ${prof.moved} worlds moved, ${prof.messages} messages` : `one thread all along: over before the threads were ready, or deep (${(100 * (prof.deep ?? 0)).toFixed(0)}% of its nodes made by the one before)`);
 }
 if (PLAIN) process.exit(0);
 
