@@ -13,19 +13,17 @@
 import { ONE, sinCos24 } from './fx.ts';
 import type { BackendWorld, BodyDesc, Link } from './physics.ts';
 import { shaped } from './rigid.ts';
+import { flatScene } from './scene.ts';
 import type { World } from './world.ts';
 
 /** How far a body of a 2D scene reaches along z from its middle, each way. */
 const DEEP = 512;
 
 /**
- * A 2D scene: drawn in 2D (nothing has `eye`), no gravity along z, nothing but a rigid body turned
- * by a quaternion, and nothing that stands still or is a rigid body placed off z = 0. (Headless
- * tests of 3D physics without an eye stay 3D.) Asked again of a world put back from a saved state,
- * and the answer stays: in a 2D scene neither a body nor anything that stands still leaves z = 0.
+ * A 2D scene (src/scene.ts `flatScene`). Asked again of a world put back from a saved state, and the answer stays:
+ * in a 2D scene neither a body nor anything that stands still leaves z = 0.
  */
-const isFlat = (w: World): boolean => !w.gz && !w.query('eye').length && w.query('quat').every((id) => w.has(id, 'rigid'))
-  && w.query('pos').every((id) => !w.get(id, 'pos')!.z || (w.has(id, 'vel') && !w.has(id, 'rigid')));
+const isFlat = flatScene;
 
 /** The world the hook was last called with: the one whose bodies the backend is being given. */
 let now: World;

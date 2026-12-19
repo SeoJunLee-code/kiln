@@ -137,7 +137,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `trigger on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
       }
     }
-    if (w.has(id, 'rigid') && !w.physics) warn('K316', `'${name}' has 'rigid' but the world has no physics backend, so it does nothing`, 'add physics=rapier to the world line');
+    if (w.has(id, 'rigid') && !w.physics) warn('K316', `'${name}' has 'rigid' but the world has no physics backend, so it does nothing (only a 2D scene runs on Box2D unasked)`, 'add physics=rapier to the world line of a 3D scene');
     const player = (w.get(id, 'ctrl')?.player as number | undefined) ?? 1;
     if (player > w.players) warn('K324', `'${name}' is steered by player ${player}, but the world has ${w.players}`, `add players=${player} to the world line`);
     const nv = w.get(id, 'nav');

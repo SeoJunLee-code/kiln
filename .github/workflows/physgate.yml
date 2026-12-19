@@ -9,7 +9,7 @@ name: physgate
 # which must agree) for the same four scenes, and a rebuild of backends/box3d from k3/build.sh.
 on:
   pull_request:
-    paths: ['bench/physbench/**', 'backends/box2d/**', 'backends/box3d/**', 'src/rigid.ts', 'src/flat.ts', 'src/physics.ts', '.github/workflows/physgate.yml']
+    paths: ['bench/physbench/**', 'backends/box2d/**', 'backends/box3d/**', 'src/rigid.ts', 'src/flat.ts', 'src/physics.ts', 'src/scene.ts', '.github/workflows/physgate.yml']
   workflow_dispatch:
 
 permissions:

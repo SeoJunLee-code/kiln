@@ -1241,7 +1241,7 @@ test('browser: lights are seen by WebGPU, on the plain material and on a model',
 });
 
 // A host that knows nothing about Kiln: files by extension, under a sub-path as on a project page.
-async function host(out: string): Promise<{ url: string; close: () => void }> {
+async function host(out: string, isolated = false): Promise<{ url: string; close: () => void }> {
   const { createServer } = await import('node:http');
   const { join, extname } = await import('node:path');
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -1249,7 +1249,7 @@ async function host(out: string): Promise<{ url: string; close: () => void }> {
     const path = decodeURIComponent(new URL(req.url!, 'http://x').pathname).replace(/^\/site\//, '').replace(/\.\./g, '') || 'index.html';
     try {
       const body = readFileSync(join(out, path));
-      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' });
+      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream', ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}) });
       res.end(body);
     } catch { res.writeHead(404); res.end(); }
   });
@@ -1333,6 +1333,59 @@ test('browser: a built 2D game plays rigid bodies kept on the plane, as headless
     assert.equal(got.hash, run(text, { ticks: 90 }).hash);
     assert.deepEqual(page.errors(), []);
   } finally { site.close(); }
+});
+
+// 2026-12-19: a 2D scene with rigid bodies and no backend named runs on Box2D, and a build ships it: the compat build on a
+// plain static host, the threaded one on a cross-origin isolated host (as kiln desktop serves it). Both reach the hash
+// headless Node does on one thread, also with enough bodies (1,000) that the isolated page steps them on its workers.
+test('browser: a built 2D game runs on Box2D by default, compat on a plain host and threaded when isolated, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend, physicsOf } = await import('../src/physics.ts');
+  const { existsSync, mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const room = readFileSync(fileURLToPath(new URL('fixtures/flat/room.kiln', import.meta.url)), 'utf8').replace(' physics=rapier', '');
+  let crates = 'world gravity=0,30\nentity floor\n  pos -2 41\n  box 64 1\n  solid\n';
+  for (let i = 0; i < 1000; i++) crates += `entity c${i}\n  pos ${(i % 50) * 1.2} ${40 - Math.floor(i / 50) * 1.1}\n  box 1 1\n  rigid\n`;
+  const out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  const src = mkdtempSync(join(tmpdir(), 'kiln-box2d-'));
+  writeFileSync(join(src, 'room.kiln'), room);
+  writeFileSync(join(src, 'crates.kiln'), crates);
+  assert.equal(physicsOf(room), 'box2d');
+  const made = build(join(src, 'room.kiln'), out);
+  assert.ok(made.parts.includes('box2d') && !made.parts.includes('rapier'), made.parts.join(' '));
+  for (const f of ['index.js', 'worker.js', 'kbox2d.wasm', 'kbox2d-compat.wasm', 'LICENSE']) assert.ok(existsSync(join(out, 'engine/backends/box2d', f)), f);
+  await loadBackend('box2d', 'room.kiln', room);
+  const want = { 'room.kiln': run(room, { ticks: 90 }).hash, 'crates.kiln': run(crates, { ticks: 90 }).hash };
+  for (const isolated of [false, true]) {
+    const site = await host(out, isolated);
+    try {
+      for (const scene of ['room.kiln', 'crates.kiln']) {
+        // Count the workers the page starts, and any that fails.
+        const init = `window.workers = 0; window.workerErrors = []; const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); workers++; this.addEventListener('error', (e) => workerErrors.push(String(e.message))); } };`;
+        const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 }, { init });
+        // One tick makes the world (and starts the workers of a big one); the page then waits until they are up, as frames
+        // would, so that the 89 ticks after it are stepped on them.
+        const got = await page.eval<{ hash: string; build: string; threads: number; cores: number; workers: number; ready: number; workerErrors: string[] }>(`(async () => {
+          for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+          const b = await import('./engine/backends/box2d/index.js');
+          kiln.runTo(1);
+          for (let i = 0; i < 250 && b.READY < workers; i++) await new Promise((r) => setTimeout(r, 20));
+          const hash = kiln.runTo(90);
+          return { hash, build: b.BUILD, threads: b.THREADS, cores: navigator.hardwareConcurrency, workers, ready: b.READY, workerErrors };
+        })()`);
+        assert.equal(got.build, isolated ? 'deluxe' : 'compat', scene);
+        if (isolated) assert.equal(got.threads, Math.min(4, got.cores), scene);
+        // Workers only for a world of 1,000 dynamic bodies or more, and only where the page is isolated.
+        assert.equal(got.workers, isolated && scene === 'crates.kiln' ? got.threads - 1 : 0, scene);
+        assert.equal(got.ready, got.workers, `${scene}: workers up before tick 2`);
+        assert.deepEqual(got.workerErrors, [], scene);
+        assert.equal(got.hash, want[scene as keyof typeof want], `${scene} isolated=${isolated}`);
+        assert.deepEqual(page.errors(), [], scene);
+      }
+    } finally { site.close(); }
+  }
 });
 
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,

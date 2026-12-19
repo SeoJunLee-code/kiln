@@ -5,8 +5,10 @@
 - **지금**: main `b0a5722` 이후(v0.1.0 포함, 태그는 아직 없음: 클라우드 세션은 태그를 push하지 못한다(403), 사용자가 GitHub Releases에서 `v0.1.0`을 `6929192`에 만든다). Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
 - **API 키**: 판정 Batch(#265)·사용성 측정(#266)·워크스페이스 헤더(#268) 병합. 첫 실행은 400(키가 워크스페이스에 묶이지 않음)으로 $0. 사용자가 secret `ANTHROPIC_WORKSPACE_ID`를 넣거나 워크스페이스 키로 바꾸면 Actions에서 judge(H3, $2)·agenteval($10)을 돌린다(작업자 세션의 auto mode는 dispatch를 막는다). 계획 `docs/APIKEY-2026-12-18.ko.md`.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합(사이트 #267 병합). 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐, 외부 공개는 짧은 보고. CI 검사 `prbody`(PR 본문 "통과 조건" 절, 사이트·README는 스크린숏·링크 항목)와 되돌린 비율 `node scripts/reverts.ts`(#270, 55개 중 0)가 지킨다.
-- **허브 11(2026-12-19, 사용자 결정, 근거 https://claude.ai/artifact/FUDPvvkMh7yUZjPYjcksqG)**: 작업자 둘 진행 중. 카드③ 끝(#275): 판정 라운드 473초 = 모델 대기 42.9%, seek 29.0%, 종료 대기 9.5%, 그림 8.9%(재현 `bench/judgestages.ts`). 3D 물리 끝(#277): 관문 통과(세 OS·1·4스레드 해시 동일), 승리 미달(Box3D 1스레드 2.5~3.3배, 4스레드 2.6~10.5배, Jolt 0.5~3.1배) → 3D는 Rapier 유지, IMPOSSIBLE 항목. 2D 물리 30배 카드 끝(#276, 독립 검증 뒤 병합): main 6c08eca 대비 1/4스레드 9.8~18.8/9.8~42.8배, 30배는 many_pyramids 4스레드뿐, 해시 #273과 동일. 카드① 판정 묶음 + 원장 질문2 진행(3회 중앙값, 제작 토큰·판정 시간 30%↓, S4 3/3·S1 2/3 유지, API 합 $30) `session_013tULnRs3zDCfsZH6g2srcd`. 글의 P0~P2 표는 채택 안 함. 허브 깨우기 예약 `trig_01FrRtyT99GKMW3hCQDAZL6Z`.
-- **바로 할 일**: PR #273은 병합됨(12-18). 그 밖은 `docs/history/HANDOFF-2026-12.md` 맨 앞 허브 10 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
+- **허브 11 → 허브 12(2026-12-19 06:00Z, 허브 11 문맥 322k로 넘김)**: 근거 https://claude.ai/artifact/FUDPvvkMh7yUZjPYjcksqG. 끝: 카드③(#275, 판정 라운드 473초 = 모델 42.9%·seek 29.0%·종료 대기 9.5%·그림 8.9%), 3D 백엔드 비교(#277), 2D 30배(#276, 30배는 1/6), 조언자 규칙(#279). 글의 P0~P2 표는 채택 안 함.
+- **도는 작업자(`node scripts/hub.ts list`)**: ① 카드① 판정 묶음 `session_013tULnRs3zDCfsZH6g2srcd`: PR #282(판정 v1.4 선택형 + 브라우저 종료 수정, S1 판정 −56%, S4 차이 없음, S2 +48%, 제작 쪽은 상한만 계산, API ≤$24.84/$30), 작업자가 CI 뒤 병합. ② PR #284 검증(2D 기본 Box2D + 빌드) `session_013tULnRaQ8GUinqz6KzzegT`, 통과면 병합. ③ 3D 틱 `session_013tULnS514tUUQKjRR7SNt2`: PR #285(Box3D 포크 + Kiln 스레드 풀, 1스레드 2.9~4.6배, 4스레드 큰 장면 9.2~11.6배 경계), 채택 = 전 장면 더 빠름 + 해시 + 큰 장면 둘 p95 중앙값 ≥10배(독립 실행 2번: 컨테이너 load1≤2 + CI 러너 가능, steal 빼지 않음), 12/22 밤 종료, 기본 동작 안 바꾼 상태로 정리되면 독립 검증 세션을 연다.
+- **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
+- **바로 할 일(허브 12)**: 작업자 보고 받아 병합·HANDOFF 갱신, #285가 정리되면 검증 작업자, 결정 7(바이트 예산)은 사용자 몫. 5시간 한도 경고면 resetsAt+5분 자기 깨우기 예약(하나만).
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
 - **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 한도(사용자 2026-12-19): 구간 수 상한 없음, 5시간 한도 경고면 저장·예약·멈춤, 주간 한도는 다 써도 됨(`docs/HUB.ko.md` "5시간 한도 넘기기").
@@ -19,9 +21,9 @@
 1. solve 5초 목표: 지금 구조로 안 닿음(상한 실험 둘 다 미달). 새 구조를 열지, 목표를 바꿀지.
 2. API 키: secret `ANTHROPIC_WORKSPACE_ID` 등록 또는 워크스페이스 키로 교체, 태그 `v0.1.0`을 Releases에서.
 3. `prbody` 검사를 저장소 필수 검사(ruleset)로 둘지. 지금은 실패해도 병합 버튼이 막히지 않는다.
-4. 물리: 결정 A 진행(PR #273, 6개 장면 10배, 30배 못 미침; 검증 재측정: #273 기준선이 부하(load 4.5)로 15~45% 부풀어 있었고, 조용한 기계에서 #273 빌드는 small-e100 8.9배, spinner 10.4배. 이후 배수는 같은 실행 안 번갈아 잰 값끼리만, load1>2면 표시·재측정). 남은 판단: 2D 장면의 기본 백엔드를 box2d로 바꿀지(지금은 `physics=box2d`를 적어야 쓰임), 빌드에 싣는 일을 다음 카드로 열지.
-5. 3D 물리(#277 작업자 제안): "3D 틱 전체 = Box3D WASM + Kiln 3D 강체 층 새로 짓기"를 2D 결정 A처럼 새 카드로 열지, 또는 4스레드를 승리 조건에 넣을지(원장 `docs/EXP-PHYS3D-2026-12-19.ko.md` 5절). 허브 추천: 2D 30배 카드 결과를 본 뒤.
-6. 2D 30배(#276): smash·spinner·tumbler에 남은 손잡이는 물리 품질 낮추기(서브스텝·반복 수)뿐. 낮춰서라도 30배를 노릴지(헌장의 결정론은 유지), 지금 품질로 멈출지. 허브 추천: 지금 품질 유지.
+4. (12-19 사용자 답) 2D 기본 Box2D + 빌드: PR #284 완료 보고(6장면 Rapier 대비 1스레드 9.5~17.1배, 브라우저 받는 바이트 4.53→0.47MB), 독립 검증 `session_013tULnRaQ8GUinqz6KzzegT` 뒤 병합.
+5. (12-19 사용자 답, 기준 고침) 3D Box3D 채택 = 전 장면 Rapier보다 빠름 + 해시 + 큰 장면 둘 p95 중앙값 ≥10배(독립 실행 2번), 도전 전 장면 10배, Box3D 포크 허용. PR #285 진행 `session_013tULnS514tUUQKjRR7SNt2`: 1스레드 2.9~4.6배, 4스레드 큰 장면 9.2~11.6배(경계). 3D 기본 교체·빌드는 보류.
+7. 3D를 빌드에 실으려면 Standard 바이트 예산 4.66MB를 Box3D wasm 0.63MB만큼 올려야 한다. 올릴지(#285 채택 기준을 넘은 뒤에 의미 있음).
 
 ## 이 파일을 쓰는 규칙
 

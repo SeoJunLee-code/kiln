@@ -7,6 +7,8 @@ async function start({ module, memory, stack }: Start): Promise<void> {
   const inst = await WebAssembly.instantiate(module, { env: { memory, now: () => performance.now() } });
   const x = inst.exports as unknown as { __stack_pointer: WebAssembly.Global; kb_worker(): void };
   x.__stack_pointer.value = stack;
+  // A page counts its workers that are up (backends/box2d/index.ts `READY`).
+  if (!isNode) (globalThis as unknown as { postMessage(m: unknown): void }).postMessage('ready');
   x.kb_worker();
 }
 
