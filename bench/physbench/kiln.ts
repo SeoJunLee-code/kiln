@@ -53,11 +53,12 @@ const steps = +(arg('steps') ?? spec.steps);
 const warm = +(arg('warm') ?? 1);
 // --backend box2d: the same scene on the 2D box2d backend (the scene text's physics=rapier is swapped); --threads K for its K-thread step.
 // --backend default: the scene with no backend named (the text's physics=rapier is taken out), which a 2D scene runs on box2d;
-// --build compat: the box2d build without SIMD or threads (what a page that is not cross-origin isolated runs).
+// --build compat: the box2d (or box3d) build without threads (what a page that is not cross-origin isolated runs, and
+// what a built 3D game ships).
 const backendArg = arg('backend') ?? 'rapier';
 const backendName = backendArg === 'default' ? 'box2d' : backendArg;
 if (arg('threads')) process.env.KILN_PHYS_THREADS = arg('threads');
-if (arg('build')) process.env.KILN_BOX2D_BUILD = arg('build');
+if (arg('build')) process.env.KILN_BOX2D_BUILD = process.env.KILN_BOX3D_BUILD = arg('build');
 const sha = (() => { try { return execSync('git rev-parse HEAD', { cwd: new URL('../..', import.meta.url) }).toString().trim(); } catch { return 'unknown'; } })();
 
 if (spec.missing) {
