@@ -336,7 +336,7 @@
     {
       "title": "카드③ 판정 시간 쪼개 재기",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSaVr1b9MZfe7D2nXY"
     },
     {
@@ -348,7 +348,8 @@
     {
       "title": "카드① 판정 묶음 + 원장 질문2",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRs3zDCfsZH6g2srcd"
     },
     {
       "title": "2D 물리 Box2D 30배",
@@ -359,8 +360,20 @@
     {
       "title": "PR #276 검증 (2D 물리 30배)",
       "kind": "verify",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnU1akjTZytFqfkDZFE"
+    },
+    {
+      "title": "2D 기본 백엔드 Box2D + 빌드",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSJTT5xcTDATqxwQrz"
+    },
+    {
+      "title": "3D 틱 전체 10배",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnS514tUUQKjRR7SNt2"
     }
   ]
 }

@@ -2,8 +2,5 @@
   "name": "kiln-backend-box2d",
   "private": true,
   "type": "module",
-  "description": "Optional 2D rigid-body backend for Kiln: Box2D v3 compiled to WebAssembly (box2d3-wasm), pinned.",
-  "dependencies": {
-    "box2d3-wasm": "7.0.1"
-  }
+  "description": "Optional 2D rigid-body backend for Kiln: Box2D v3 built to WebAssembly by kb/build.sh (kbox2d.wasm, committed); no dependencies."
 }
