@@ -1,0 +1,36 @@
+{
+  "spec": "S1",
+  "engine": "kiln",
+  "protocol": "v1.3",
+  "trial": true,
+  "game": "/home/user/kiln/proof/ttvg/v12/S1-kiln-3/run/game",
+  "seconds": {
+    "shell other": 0,
+    "playbox": 25,
+    "write": 0,
+    "read picture": 73,
+    "trial": 241,
+    "write answer": 0,
+    "read file": 0
+  },
+  "usd": 1.6538356000000003,
+  "priced": "result",
+  "cut": false,
+  "turns": 96,
+  "failures": 10,
+  "calls": {
+    "shell other": 8,
+    "playbox": 2,
+    "write": 13,
+    "read picture": 43,
+    "trial": 15,
+    "write answer": 12,
+    "read file": 2
+  },
+  "modelSeconds": 221,
+  "verdict": {
+    "pass": 12
+  },
+  "fromFiles": 0,
+  "plays": 14
+}

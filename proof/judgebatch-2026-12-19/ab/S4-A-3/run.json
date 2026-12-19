@@ -1,0 +1,34 @@
+{
+  "spec": "S4",
+  "engine": "kiln",
+  "protocol": "v1.3",
+  "trial": true,
+  "game": "/home/user/kiln/proof/ttvg/v12/S4-kiln-1/run/game",
+  "seconds": {
+    "trial": 24,
+    "write": 0,
+    "playbox": 21,
+    "read picture": 0,
+    "write answer": 0,
+    "shell other": 0
+  },
+  "usd": 0.7995654,
+  "priced": "result",
+  "cut": false,
+  "turns": 50,
+  "failures": 4,
+  "calls": {
+    "trial": 9,
+    "write": 8,
+    "playbox": 2,
+    "read picture": 15,
+    "write answer": 14,
+    "shell other": 1
+  },
+  "modelSeconds": 124,
+  "verdict": {
+    "pass": 14
+  },
+  "fromFiles": 0,
+  "plays": 8
+}
