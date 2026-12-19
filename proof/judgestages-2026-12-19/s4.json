@@ -1,0 +1,47 @@
+[
+ {
+  "log": "S4-kiln-1/plans",
+  "engine": "this checkout",
+  "seconds": 224,
+  "model": 156,
+  "tools": 68,
+  "recorded": {
+   "trial": 21,
+   "play": 47,
+   "otherShell": 0,
+   "otherTools": 0
+  },
+  "runs": 6,
+  "fromLog": 0,
+  "missing": 0,
+  "matched": 0,
+  "compared": 0,
+  "local": {
+   "game.open": 0.256658543,
+   "player.open": 0.004909084000000064,
+   "sim": 0.2006451889999996,
+   "screen": 1.088961534,
+   "evidence": 0.06859192599999989,
+   "write": 0.0027073220000000332,
+   "draw.import": 0.1473235289999999,
+   "browser.launch": 1.0076132830000002,
+   "page.open": 1.7714243310000002,
+   "page.runTo": 1.0615000000055879,
+   "page.shot": 0.6492999999942258,
+   "page.trip": 0.698629448000186,
+   "png.write": 0.02367972299999974,
+   "page.close": 0.006036857000000396,
+   "browser.close": 0.498570798,
+   "trial.other": 0.16274610499999925,
+   "node.start": 1.2583314500000002,
+   "node.exit": 17.825608217
+  },
+  "localWall": 26.770484283000002,
+  "spread": 0.03397106605865586,
+  "reps": [
+   26.770484283000002,
+   26.596126678999997,
+   27.505548569
+  ]
+ }
+]

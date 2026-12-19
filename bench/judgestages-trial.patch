@@ -1,0 +1,132 @@
+diff --git a/src/trial.ts b/src/trial.ts
+index ba1a8d2..6ddbd84 100644
+--- a/src/trial.ts
++++ b/src/trial.ts
+@@ -24,7 +24,7 @@
+ // The tester still decides: it writes the plans and the goals from the spec, it reads the
+ // pictures and the lines, and nothing here says whether a check holds. The page's picture and
+ // the engine's model are compared at every shot (state hash): a difference is printed.
+-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join, resolve } from 'node:path';
+ import { ONE } from './fx.ts';
+@@ -249,19 +249,28 @@ function explicit(ev: Evidence, shots: number[]): { end: number; shots: number[]
+   return { end: Math.floor(ev.end.ms + 1e-6), shots, events };
+ }
+ 
++/** Where a trial's time went, in ms per stage, added up when `stages` is given (bench/judgestages.ts). */
++export type Stages = Record<string, number>;
++
+ /** Play a plan; pictures from the player page unless `pictures` is false. */
+-export async function trial(dir: string, plan: Plan, out: string, o: { pictures?: boolean; scene?: string } = {}): Promise<TrialResult> {
++export async function trial(dir: string, plan: Plan, out: string, o: { pictures?: boolean; scene?: string; stages?: Stages } = {}): Promise<TrialResult> {
+   const t0 = performance.now();
++  const st = o.stages, lap = (k: string, from: number): number => { const now = performance.now(); if (st) st[k] = (st[k] ?? 0) + now - from; return now; };
+   const steps = timeline(plan);
++  let at = performance.now();
+   const game = await Game.open(dir, o.scene);
++  at = lap('game.open', at);
+   let p = Player.open(game);
++  at = lap('player.open', at);
+   const lines: string[] = [], shots: Shot[] = [];
+   let shift = 0; // ms a seek moved the rest of the plan by
+   const go = (t: number): void => { while (p.ms < t + shift - 1e-6) p.frame(); };
+   const stamp = (t: number): string => `t=${t}${shift ? ` (${Math.round(t + shift)})` : ''}`;
+   try {
+     for (const s of steps) {
++      at = performance.now();
+       go(s.t);
++      at = lap('sim', at);
+       if (s.kind === 'down') p.keyDown(KEY[s.key]);
+       else if (s.kind === 'up') p.keyUp(KEY[s.key]);
+       else if (s.kind === 'click') p.click(s.x, s.y);
+@@ -273,6 +282,7 @@ export async function trial(dir: string, plan: Plan, out: string, o: { pictures?
+         p.dispose(); p = r.player;
+         shift += p.ms - before;
+         lines.push(`seek ${JSON.stringify(s.seek.see)}${s.seek.least !== undefined ? ` >= ${s.seek.least}` : ''} from ${from}: ${r.found ? `seen at ${Math.round(p.ms)} ms` : 'NOT SEEN'} (${r.why}); later times count from ${Math.round(p.ms)} ms`);
++        at = lap('seek', at);
+         if (!r.found) { lines.push(`plan stopped after the seek: ${lineOf(p.screen())}`); break; }
+       } else {
+         // The page draws after it steps, so a person never sees a scene's tick 0: shown is tick 1.
+@@ -283,46 +293,63 @@ export async function trial(dir: string, plan: Plan, out: string, o: { pictures?
+         if (f !== p) f.dispose();
+         if (s.kind === 'shot') { shot.file = `shot-${String(s.t).padStart(6, '0')}.png`; shots.push(shot); }
+         lines.push(`${s.kind === 'shot' ? 'shot' : 'line'} ${stamp(s.t)} tick=${shot.tick} hash=${h} ${shot.line}${shot.file ? `  ${shot.file}` : ''}`);
++        lap('screen', at);
+       }
+     }
++    at = performance.now();
+     if (!lines.at(-1)?.startsWith('plan stopped')) go(plan.end);
++    lap('sim', at);
+   } catch (e) { lines.push(`error: ${(e as Error).message.split('\n')[0]}`); }
++  at = performance.now();
+   const evidence = p.evidence(), errors = p.started();
+   p.dispose();
++  at = lap('evidence', at);
+   mkdirSync(out, { recursive: true });
+   const replayable = explicit(evidence, shots.map((s) => s.ms));
+   writeFileSync(join(out, 'plan.json'), JSON.stringify(replayable) + '\n');
+   if (replayable.end > 180000 || !replayable.shots.length) lines.push(`note: plan.json ${replayable.end > 180000 ? `runs ${replayable.end} ms, past the play box's 180000` : 'has no shot; the play box wants at least one'}`);
+   writeFileSync(join(out, 'evidence.json'), JSON.stringify(evidence, null, 1) + '\n');
+-  if (o.pictures !== false && shots.length) await draw(dir, evidence, shots, out, lines);
++  lap('write', at);
++  if (o.pictures !== false && shots.length) await draw(dir, evidence, shots, out, lines, st);
+   writeFileSync(join(out, 'log.txt'), errors.join('\n') + (errors.length ? '\n' : ''));
+   return { lines, shots, evidence, plan: replayable, errors, ms: performance.now() - t0 };
+ }
+ 
+ /** The pictures, drawn by the player page: one page per scene part, stepped to each shot's tick. */
+-async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines: string[]): Promise<void> {
++async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines: string[], st?: Stages): Promise<void> {
++  const lap = (k: string, from: number): number => { const now = performance.now(); if (st) st[k] = (st[k] ?? 0) + now - from; return now; };
++  let at = performance.now();
+   const { GPU_SWITCHES, openPlayer } = await import('./look.ts');
+   const { launch } = await import('./chrome.ts');
++  at = lap('draw.import', at);
+   const tmp = mkdtempSync(join(tmpdir(), 'kiln-trial-'));
+   const browser = await launch({ args: GPU_SWITCHES });
++  at = lap('browser.launch', at);
+   try {
+     for (let i = 0; i < ev.segments.length; i++) {
+       const mine = shots.filter((s) => s.segment === i);
+       if (!mine.length) continue;
+       const seg = ev.segments[i], input = join(tmp, `part-${i}.input`);
+       writeFileSync(input, seg.input || '\n');
++      at = performance.now();
+       const pl = await openPlayer(join(resolve(dir), seg.scene), { inputFile: input, browser, closePage: true, width: WIDTH + PANEL, height: HEIGHT, ...(seg.keep ? { query: `keep=${encodeURIComponent(seg.keep)}` } : {}) });
++      at = lap('page.open', at);
+       try {
+         for (const s of mine) {
+-          const r = await pl.page.eval<{ renderer: string; png: string; hash: string }>(`(async () => { const hash = kiln.runTo(${s.tick}); const x = await kiln.shot(); return { ...x, hash }; })()`);
++          // The page's own clock splits stepping (runTo) from drawing and encoding (shot); the rest of the call is the DevTools trip.
++          const r = await pl.page.eval<{ renderer: string; png: string; hash: string; ms: number[] }>(`(async () => { const a = performance.now(); const hash = kiln.runTo(${s.tick}); const b = performance.now(); const x = await kiln.shot(); return { ...x, hash, ms: [b - a, performance.now() - b] }; })()`);
++          const now = performance.now();
++          if (st) { st['page.runTo'] = (st['page.runTo'] ?? 0) + r.ms[0]; st['page.shot'] = (st['page.shot'] ?? 0) + r.ms[1]; st['page.trip'] = (st['page.trip'] ?? 0) + now - at - r.ms[0] - r.ms[1]; }
++          at = now;
+           writeFileSync(join(out, s.file!), Buffer.from(r.png.replace(/^data:image\/png;base64,/, ''), 'base64'));
+           s.page = r.hash; s.renderer = r.renderer;
+           if (r.hash !== s.hash) lines.push(`warning: ${s.file}: the page's state at tick ${s.tick} (hash ${r.hash}) is not the engine's (${s.hash})`);
++          at = lap('png.write', at);
+         }
+         for (const e of pl.page.errors()) lines.push(`page: ${e}`);
+-      } finally { await pl.close(); }
++      } finally { at = performance.now(); await pl.close(); lap('page.close', at); }
+     }
+-  } finally { await browser.close(); rmSync(tmp, { recursive: true, force: true }); }
++  } finally { at = performance.now(); await browser.close(); rmSync(tmp, { recursive: true, force: true }); lap('browser.close', at); }
+ }
+ 
+ /** `kiln trial GAMEDIR --plan PLAN.json --out DIR [--no-pictures] [--scene NAME.kiln]` */
+@@ -335,7 +362,10 @@ export async function trialCommand(args: string[]): Promise<{ text: string; code
+   if (!existsSync(planFile)) return { text: `E K001 no plan file ${planFile}\n`, code: 2 };
+   let plan: Plan;
+   try { plan = JSON.parse(readFileSync(planFile, 'utf8')); timeline(plan); } catch (e) { return { text: `E K002 plan: ${(e as Error).message}\n`, code: 2 }; }
+-  const r = await trial(dir, plan, out, { pictures: !args.includes('--no-pictures'), scene: flag('--scene') });
++  // KILN_TRIAL_STAGES=FILE adds one JSON line to FILE: where this trial's time went (bench/judgestages.ts).
++  const timesTo = process.env.KILN_TRIAL_STAGES, stages: Stages | undefined = timesTo ? {} : undefined;
++  const r = await trial(dir, plan, out, { pictures: !args.includes('--no-pictures'), scene: flag('--scene'), stages });
++  if (timesTo && stages) appendFileSync(timesTo, JSON.stringify({ ms: r.ms, uptime: performance.now(), stages, hash: r.evidence.end.hash }) + '\n');
+   const said = [
+     ...r.lines,
+     `errors and warnings: ${r.errors.length ? '' : 'none'}`, ...r.errors.map((e) => `  ${e}`),
