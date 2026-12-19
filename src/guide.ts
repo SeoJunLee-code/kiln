@@ -101,7 +101,7 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
-    text: `3D: physics=rapier on the world line (2D: Box2D unasked). rigid + pos + box is a dynamic body.
+    text: `3D: Box3D, 2D: Box2D (physics=rapier: Rapier). rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
 bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
@@ -187,7 +187,7 @@ world, never in variables: synctest finds what is not (it goes back and runs aga
 buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
 game itself at the world's rate and decides every tick; an input that comes after its tick
 ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
-differs, or that comes back, is given the server's state (with physics=rapier: its decisions
+differs, or that comes back, is given the server's state (with rigid bodies: its backend's decisions
 from the start). Measured to 64 players (bench/NET.md). State is not hidden from a peer;
 solve only presses for player 1.`,
   },

@@ -260,7 +260,7 @@ export function sync(w: World, backend: Backend | null): void {
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0).
   /*play*/if (link.world.planar && !link.flat) {
-    throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D (it has an eye, gravity along z, or something placed off z = 0)`, hint: 'use physics=rapier for a 3D scene' }]);
+    throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D (it has an eye, gravity along z, or something placed off z = 0)`, hint: 'name no backend (a 3D scene runs on Box3D) or use physics=box3d or physics=rapier' }]);
   }/*/play*/
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 

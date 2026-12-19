@@ -38,21 +38,25 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   assert.deepEqual(codes(() => parseScene('world physics=havok\n')), ['K104']);
   assert.deepEqual(codes(() => parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid pyramid\n')), ['K104']);
   // A 2D scene with a rigid body (or a prefab that brings one) and no backend named runs on Box2D, written out when saved;
-  // a 3D one, or one without rigid bodies, has none.
+  // a 3D one on Box3D (2026-12-19); one without rigid bodies has none.
   const two = parseScene('entity a\n  pos 0 0\n  box 1 1\n  rigid\n').world;
   assert.equal(two.physics, 'box2d');
   assert.match(serialize(two), /^world hz=60 gravity=0,0 physics=box2d\n/);
   assert.equal(parseScene('prefab p\n  box 1 1\n  rigid\nentity a\n  pos 0 0\n').world.physics, 'box2d');
   assert.equal(parseScene('entity a\n  pos 0 0\n  box 1 1\n  vel\n').world.physics, '');
-  assert.equal(parseScene('entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\n').world.physics, '');
+  const three = parseScene('entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\n').world;
+  assert.equal(three.physics, 'box3d');
+  assert.match(serialize(three), /^world hz=60 gravity=0,0 physics=box3d\n/);
+  assert.equal(parseScene('entity e\n  pos 0 0\n  eye 0 -5 10\nentity a\n  pos 0 0\n  box 1 1 1\n  rigid\n').world.physics, 'box3d');
   assert.equal(parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n').world.physics, 'rapier');
-  // Asked before a scene's scripts are loaded (a component they define is unknown yet), the text decides: no eye, box2d.
+  // Asked before a scene's scripts are loaded (a component they define is unknown yet), the text decides: no eye, box2d;
+  // an eye, box3d.
   const { physicsOf } = await import('../src/physics.ts');
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
-  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  eye 0 -5 10\n  patrol2 0 4\n'), '');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  eye 0 -5 10\n  patrol2 0 4\n'), 'box3d');
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n'), 'box2d');
   const lint = (await command('check', { scene: 'entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
-  assert.match(lint, /^W K316 scene 'a' has 'rigid' but the world has no physics backend/m);
+  assert.doesNotMatch(lint, /K316/, 'a 3D scene has a backend unasked');
   assert.match(lint, /^W K310 scene 'b' has 'rigid' but no 'box'/m);
 });
 
