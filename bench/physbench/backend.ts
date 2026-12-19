@@ -4,6 +4,7 @@
 // .deps/box2d_bench); this file only schedules them and reduces their per-step times to p95.
 //
 //   node bench/physbench/backend.ts run [--repeats 5] [--out FILE] [--engines a,b] [--cases a,b] [--base DIR]  (kiln-base: DIR's Kiln)
+//        [--prev DIR]  (kiln-prev-box2d, kiln-prev-box2d-t4: DIR's Kiln on its box2d backend, the start of a box2d change)
 //   node bench/physbench/backend.ts report FILE.jsonl            markdown report on stdout
 //   node bench/physbench/backend.ts gate [--out FILE]            one run per (candidate, case): hashes only (CI, every OS)
 //   node bench/physbench/backend.ts compare FILE.json...          exit 1 unless every file has the same hashes
@@ -45,6 +46,7 @@ const caseArgs = (c: Case) => [
 interface Engine { name: string; candidate: boolean; threads: number; cmd(c: Case): [string, string[]] }
 const NATIVE = join(HERE, '.deps/box2d_bench');
 const BASE = process.argv.includes('--base') ? process.argv[process.argv.indexOf('--base') + 1] : '';
+const PREV = process.argv.includes('--prev') ? process.argv[process.argv.indexOf('--prev') + 1] : '';
 const ENGINES: Engine[] = [
   { name: 'kiln', candidate: false, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c)]] },
   { name: 'rapier-det', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'rapier.ts'), ...caseArgs(c), '--det']] },
@@ -56,6 +58,8 @@ const ENGINES: Engine[] = [
   { name: 'kiln-box2d-t4', candidate: true, threads: 4, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'box2d', '--threads', '4']] },
   // Kiln as it was before (a checkout of the commit compared with, named by --base DIR): the baseline of a before/after run.
   { name: 'kiln-base', candidate: false, threads: 1, cmd: (c) => [NODE, [join(BASE, 'bench/physbench/kiln.ts'), ...caseArgs(c)]] },
+  { name: 'kiln-prev-box2d', candidate: false, threads: 1, cmd: (c) => [NODE, [join(PREV, 'bench/physbench/kiln.ts'), ...caseArgs(c), '--backend', 'box2d']] },
+  { name: 'kiln-prev-box2d-t4', candidate: false, threads: 4, cmd: (c) => [NODE, [join(PREV, 'bench/physbench/kiln.ts'), ...caseArgs(c), '--backend', 'box2d', '--threads', '4']] },
 ];
 
 export function pct(xs: number[], p: number) {
@@ -95,7 +99,7 @@ const pick = <T extends { id?: string; name?: string }>(xs: T[], key: string | u
 if (mode === 'run') {
   const repeats = Number(opt('--repeats') ?? 5);
   const out = opt('--out') ?? join(HERE, 'results', `backend-${new Date().toISOString().slice(0, 10)}.jsonl`);
-  const engines = pick(ENGINES, opt('--engines'), (e) => e.name).filter((e) => (e.name !== 'box2d-native' || existsSync(NATIVE)) && (e.name !== 'kiln-base' || BASE));
+  const engines = pick(ENGINES, opt('--engines'), (e) => e.name).filter((e) => (e.name !== 'box2d-native' || existsSync(NATIVE)) && (e.name !== 'kiln-base' || BASE) && (!e.name.startsWith('kiln-prev') || PREV));
   const cases = pick(CASES, opt('--cases'), (c) => c.id);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ ...machine(), repeats, engines: engines.map((e) => e.name), cases }) + '\n');

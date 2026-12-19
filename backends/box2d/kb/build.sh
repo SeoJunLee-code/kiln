@@ -6,7 +6,8 @@
 #   bash backends/box2d/kb/build.sh            build, write kbox2d.wasm
 #   bash backends/box2d/kb/build.sh --check    build into a temporary file and compare with the committed one
 #   KB_SRC=DIR KB_OUT=DIR bash .../build.sh    an experiment: compile the Box2D tree in DIR as it is (no fetch,
-#                                              no patch) into DIR2/kbox2d.wasm and kbox2d-compat.wasm
+#                                              no patch) into DIR2/kbox2d.wasm and kbox2d-compat.wasm;
+#                                              KB_CFLAGS, KB_LDFLAGS add compiler and linker flags
 #
 # Needs clang and wasm-ld (LLVM 18 was used: Ubuntu 24.04 `clang-18 lld-18`). The wasm file is committed,
 # so running Kiln never needs this; CI rebuilds it on Linux and checks the bytes are the same.
@@ -45,7 +46,7 @@ build() {
   local name="$1" out="$2"; shift 2
   local obj="$DEPS/obj-$name${KB_OUT:+-x}"
   rm -rf "$obj" && mkdir -p "$obj"
-  local common=(--target=wasm32 -O3 -DNDEBUG -mbulk-memory -mnontrapping-fptoint -msign-ext -mmutable-globals
+  local common=(--target=wasm32 -O3 ${KB_CFLAGS:-} -DNDEBUG -mbulk-memory -mnontrapping-fptoint -msign-ext -mmutable-globals
     -ffp-contract=off -nostdlib -fno-ident -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=.
     -isystem "$HERE/inc" -I"$SRC/include" -I"$SRC/src" -std=c17 -Wno-everything)
   local tasks="$HERE/tasks.c" link=(--shared-memory)
@@ -58,7 +59,7 @@ build() {
   # Objects in a fixed order so the output does not depend on the shell's glob order.
   local objs
   mapfile -t objs < <(ls "$obj"/*.o | LC_ALL=C sort)
-  "$WASMLD" --no-entry --export-dynamic "${link[@]}" --import-memory --max-memory=2147483648 \
+  "$WASMLD" ${KB_LDFLAGS:-} --no-entry --export-dynamic "${link[@]}" --import-memory --max-memory=2147483648 \
     -z stack-size=1048576 --export=__stack_pointer --export=__heap_base --strip-debug \
     "${objs[@]}" -o "$out"
 }
