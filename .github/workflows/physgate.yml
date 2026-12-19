@@ -3,6 +3,8 @@ name: physgate
 # Physics backend experiment gate (docs/EXP-PHYSBACKEND-2026-12-18.ko.md): the six scenes' final state hashes of
 # each candidate backend (Rapier 2D deterministic; Box2D WASM at 1 and 4 threads) must be equal on every OS,
 # and Box2D's 1-thread and 4-thread hashes must be equal. An experiment answer, not a gate for the engine.
+# The 3D experiment (docs/EXP-PHYS3D-2026-12-19.ko.md) adds the same check for Rapier 3D, Box3D and Jolt (WASM,
+# 1 and 4 threads) on its four scenes, and a rebuild of the committed WASM from build3d.sh that must give the same bytes.
 on:
   pull_request:
     paths: ['bench/physbench/**', 'backends/box2d/**', 'src/rigid.ts', 'src/flat.ts', '.github/workflows/physgate.yml']
@@ -28,6 +30,7 @@ jobs:
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       - run: npm ci --prefix backends/box2d --ignore-scripts --no-audit --no-fund
       - run: node bench/physbench/backend.ts gate --out gate/gate-${{ runner.os }}.json
+      - run: node bench/physbench/backend3d.ts gate --out gate/gate3d-${{ runner.os }}.json
       - uses: actions/upload-artifact@v4
         with:
           name: physgate-${{ runner.os }}
@@ -56,4 +59,14 @@ jobs:
           merge-multiple: true
           path: gate/
       - shell: bash  # -eo pipefail: a mismatch fails the job through the tee
-        run: node bench/physbench/backend.ts compare gate/*.json | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node bench/physbench/backend.ts compare gate/gate-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - shell: bash
+        run: node bench/physbench/backend3d.ts compare gate/gate3d-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+  wasm3d:
+    # bench/physbench/build3d.sh from scratch: pinned Emscripten, Box3D and Jolt; the outputs must equal the committed ones.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash bench/physbench/build3d.sh
+      - run: git diff --exit-code --stat bench/physbench/phys3d/wasm/
