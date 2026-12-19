@@ -528,7 +528,7 @@ export function guideText(): string {
 A scene is a text file, NAME.kiln, run headless: same scene + same input, same result.
 
 SCENE
-world hz=60 gravity=X,Y[,Z] [seed=N] [physics=box2d|rapier] [players=N]   once, optional
+world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
 prefab NAME                         components without pos, for tiles spawn= or like NAME

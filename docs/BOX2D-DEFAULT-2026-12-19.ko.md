@@ -29,12 +29,54 @@
 | 세 OS 최종 상태 해시 동일 | physgate CI(`backend.ts gate` → `compare`): `kiln-default`, `-t4`, `-compat` 추가, 짝 비교에 default=t4, default=compat, box2d(이름)=default 추가 | (CI) |
 | 1·4스레드 해시 동일 | 같은 gate, 이 기계에서도 6개 장면 모두 같음 | 이 기계 통과 |
 | 빌드한 페이지 = 헤드리스 | `tests/browser.test.ts` 새 시험: physics 없이 빌드한 2D 게임, 일반 호스트(compat)와 격리 호스트(스레드, 1,000 강체로 작업자가 실제로 돔)에서 90틱 해시 = Node 1스레드. 세 OS CI에서 돈다 | 이 기계 통과 |
-| 6개 장면이 Rapier 기본보다 느려지지 않음 | 4절 표 | (4절) |
-| 예제 해시 | `node scripts/hashes.ts --check` | (4절) |
+| 6개 장면이 Rapier 기본보다 느려지지 않음 | 4절 표 | 통과: 1스레드 9.5~17.1배, compat도 5.9~10.1배 빠름 |
+| 예제 해시 | `node scripts/hashes.ts --check` | 하나도 안 바뀜(`ok hashes match`): 예제의 물리 장면 셋은 모두 3D·`physics=rapier` |
 
 ## 4. 측정
 
-(측정 뒤 채움)
+### 4.1 6개 장면, Node (원자료 `bench/physbench/results/box2d-default-2026-12-19.jsonl`)
+
+Kiln 전체 틱 p95(ms), 새 프로세스 5회의 중앙값 [최소–최대], 엔진이 장면마다 번갈아 돈다. 같은 기계(Xeon 2.1GHz 4 vCPU VM, Node 24.22.3), load1 중앙값 1.08, 최대 1.49(2 넘은 적 없음). `kiln-base` = main 5e16f08(Rapier, `physics=rapier`), `kiln` = 이 브랜치에서 `physics=rapier`, `kiln-default` = 이 브랜치에서 `physics=` 없음(box2d), `-t4` = 4스레드, `-compat` = SIMD·스레드 없는 빌드(격리 안 된 페이지가 받는 것). 다섯째 반복은 첫 실행이 백그라운드 시간 한도(30분)에 끊겨 따로 한 번 더 돌린 것(줄마다 `note`).
+
+| 장면 | 강체 | main Rapier | 이 브랜치 Rapier | 기본(1스레드) | 기본 4스레드 | 기본 compat |
+|---|---:|---:|---:|---:|---:|---:|
+| pyramid | 5,051 | 72.8 | 70.6 | 4.91 (**14.8×**) | 3.38 (21.5×) | 9.00 (8.1×) |
+| many_pyramids | 22,020 | 282 | 281 | 16.5 (**17.1×**) | 7.50 (37.6×) | 27.9 (10.1×) |
+| smash | 9,601 | 160 | 164 | 14.6 (**10.9×**) | 9.43 (17.0×) | 26.1 (6.1×) |
+| spinner | 6,437 | 132 | 135 | 13.9 (**9.5×**) | 9.83 (13.5×) | 22.3 (5.9×) |
+| tumbler | 2,029 | 34.2 | 33.2 | 3.15 (**10.8×**) | 2.90 (11.8×) | 5.51 (6.2×) |
+| small-e100 | 5,600 | 66.8 | 70.9 | 5.57 (**12.0×**) | 6.18 (10.8×) | 10.7 (6.3×) |
+
+(×) = main Rapier / 이것. 여섯 장면 모두, 세 빌드 모두 main Rapier보다 빠르다: 관문 통과. 이 브랜치의 Rapier 경로는 main과 잡음 안에서 같다(0.9~1.0×). 해시: 장면마다 기본·4스레드·compat이 같고 5회 모두 같다; Rapier 둘(main, 이 브랜치)도 서로 같다. small-e100(월드 100개, 월드마다 56개)은 PAR_MIN 아래라 4스레드도 한 스레드로 돌고 두 값 차이는 잡음 폭 안이다.
+
+### 4.2 브라우저: 산출물 크기, 시작, 틱 (원자료 `bench/physbench/results/box2dweb-2026-12-19.json`)
+
+`node bench/box2dweb.ts --repeats 5`. 같은 2D 게임(`tests/fixtures/flat/room.kiln`, 강체 몇 개)과 `crates`(상자 1,000개)를 한 폴더로 빌드: Rapier(`physics=rapier`, 전에 2D 물리 게임이 적어야 했던 것) 대 기본(Box2D). 브라우저는 Kiln이 테스트에 쓰는 헤드리스 Chromium. 변형이 번갈아 돌고 매번 새 탭, 서버는 `no-store`. 5회 중앙값, load1 최대 1.42.
+
+| | Rapier | Box2D compat(일반 호스트) | Box2D 스레드(격리 호스트) |
+|---|---:|---:|---:|
+| 엔진 폴더(index.html 포함) | 4.54 MB / gzip 1.72 MB | 0.77 MB / gzip 0.29 MB (둘 다 실음) | 같음 |
+| 그중 백엔드 | 4.39 MB / gzip 1.66 MB | 0.62 MB / gzip 0.23 MB | 같음 |
+| 페이지가 받은 바이트(room) | 4.53 MB | 0.47 MB | 0.46 MB |
+| 시작(탐색 → `window.kiln`, room) | 124 ms | 88 ms | 61 ms |
+| 시작(crates) | 138 ms | 77 ms | 73 ms |
+| 틱(room, 120틱 평균) | 1.51 ms | 0.30 ms | 0.11 ms |
+| 틱(crates) | 8.0 ms | 1.92 ms | 1.41 ms |
+
+- 빌드에는 wasm 두 개(0.30 MB, 0.31 MB)가 다 들어가고 페이지는 하나만 받는다. 매니페스트 크기를 보는 쪽은 0.62 MB, 받는 쪽은 그 절반 남짓.
+- 해시는 compat·스레드가 같고(room 360ee31f, crates 477a5342), `tests/browser.test.ts`가 Node 1스레드와 같음을 세 OS에서 확인한다(Rapier와는 백엔드가 달라 당연히 다르다).
+- 격리 페이지의 crates는 작업자 `min(4, 코어) − 1`개(이 VM 3개)가 실제로 떠서 돈다(시험이 `Worker` 생성 수와 오류를 센다).
+- 시작 시간은 이 VM의 헤드리스 값: 기계마다 다르다. 같은 실행 안 번갈아 잰 차이만 주장한다.
+
+### 4.3 내보낼 숫자
+
+내보낼 자신이 있는 숫자 4개: (1) 6개 장면 1스레드 기본이 main Rapier 대비 9.5~17.1배, (2) 백엔드 4.39 → 0.62 MB(gzip 1.66 → 0.23 MB, 바이트 그대로 셈), (3) 페이지가 받는 바이트 4.53 → 0.47 MB, (4) 해시 기본 = 4스레드 = compat(이 기계, 세 OS는 CI). 만든 숫자 7개(위 넷 + 4스레드 배수, compat 배수, 브라우저 시작·틱): 시작·틱은 한 VM의 헤드리스 값이라 배수만 참고.
+
+## 5. 되돌린 것·버린 시도
+
+- 처음 판정 코드가 `[...prefabs.values()]`를 써서, 빌드가 `/*play*/` 안 코드가 새지 않았는지 보는 검사(`\.prefabs\b`)에 걸렸다: 펼침 연산자의 점. `Array.from`으로 바꿈.
+- `guide physics` 2,500자 상한에 걸려 문구를 두 번 줄였고, 핵심 안내(6,510자 상한)에 걸려 world 줄 문법의 `physics=box2d|rapier`를 `physics=rapier`로 되돌림(2D는 적을 것이 없다).
+- 그 밖에 버린 시도 없음.
 
 ## 재현
 

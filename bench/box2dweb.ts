@@ -3,7 +3,7 @@
 // Box2D twice: from a plain static host (compat build) and from a cross-origin isolated one (threaded build, as
 // kiln desktop serves it). Variants take turns, each load a fresh browser context (nothing cached). docs/BOX2D-DEFAULT-2026-12-19.ko.md.
 //
-//   node bench/box2dweb.ts [--repeats 5] [--ticks 120] [--out FILE.json]
+//   node bench/box2dweb.ts [--repeats 5] [--ticks 120] [--out FILE.json]   (2026-12-19: bench/physbench/results/box2dweb-2026-12-19.json)
 //
 // start = navigation to `window.kiln` (the scene parsed, the backend loaded, the first frame asked for), from
 // performance.now() in the page. tick = (runTo(ticks) time) / ticks with nothing pressed, on two scenes:
