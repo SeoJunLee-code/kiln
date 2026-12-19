@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 t=300: empty 40x30 lined board, ten buttons, Generation 0, Alive 0, Speed 5; no errors or warnings printed"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1 t=800 Cell 0,0 at top-left, t=1300 Cell 39,29 at bottom-right; t=1800 Play button highlighted under the pointer"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 1 t=2400 one cell alive, Alive 1; t=3000 dead again, Alive 0"
+    },
+    "4": {
+      "v": "pass",
+      "why": "play 1 t=4100 ten cells alive, Alive 10; t=5200 after dragging back from a live cell all dead, Alive 0"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 1 t=5700 Blinker marked; t=6200 three cells from clicked 10,20, mark gone; t=6700 second click added one cell only (Alive 4)"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 1 t=7200 line upright Generation 1; t=7700 horizontal again Generation 2"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 2: four-cell block; after Play, Generation 1 with Stable shown, count stays 1 at t=1400 and t=3000"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 3: glider at speed 30 moves diagonally, exits bottom-right and re-enters top-left; Alive 5 in all shots"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 3: button reads Pause while running; Step at 4700 gave no extra generation (84->93 in 300ms at 30/s); after Pause, Generation 99 at t=5300 and t=6300"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 4: Slower 2,1,1; Faster 2,5,10,30,30; speed 1 advances 1 gen/s, speed 30 goes 58->88 in one second"
+    },
+    "11": {
+      "v": "pass",
+      "why": "plays 5 and 6: Random gives Alive 393 and identical pictures after separate starts"
+    },
+    "12": {
+      "v": "pass",
+      "why": "play 7: three flips, Clear empties, first Undo restores all three, next three Undos remove them one by one (Alive 2,1,0)"
+    },
+    "13": {
+      "v": "pass",
+      "why": "play 1 t=8500 Glider marked; t=9000 unmarked after Escape; t=9500 click flipped one cell, Alive 1"
+    },
+    "14": {
+      "v": "pass",
+      "why": "play 8 with keys: C+Z x4 as in check 12; N N blinker upright and back to Generation 2; C, Space on Block gives Stable; R gives 393; Minus 2,1,1; Plus 2,5,10,30,30"
+    }
+  },
+  "plays": 8
+}

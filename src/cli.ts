@@ -278,9 +278,9 @@ if (cmd === 'mcp') {
   process.exitCode = r.code;
 } else if (cmd === 'trial') {
   // A tester's plan played without the clock, with seek (src/trial.ts, proof/ttvg/trial-2026-12-16).
+  // Each play is printed as it ends, so a caller cut off by its own time limit keeps the plays before.
   const { trialCommand } = await import('./trial.ts');
-  const r = await trialCommand(rest);
-  process.stdout.write(r.text);
+  const r = await trialCommand(rest, (t) => process.stdout.write(t));
   process.exitCode = r.code;
 } else if (cmd === 'branch' && rest[0]) {
   // The Time Machine: one saved tick, several ways on, where each first parts (src/branch.ts).

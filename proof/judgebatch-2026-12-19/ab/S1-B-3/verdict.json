@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 18 (real-time r7) shot t=0: THRUST RUNNER, Best 0 m, Press Enter; play box printed errors and warnings: none"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 18 (r7) sheet-1: obstacles move right to left, player falls to the floor and stays, Distance 3 m -> 100 m, Coins 0"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 2 (t1/2) sheets: holding Space from t=2000 the player rises in growing steps, stays at the ceiling t=3200-4000 unharmed, and falls after release"
+    },
+    "4": {
+      "v": "pass",
+      "why": "play 17 (t6) sheets: floating bars (25, 175 m), ceiling bars (117, 825, 867, 1203 m), floor bars (615, 657, 951 m), coins; play 9 (t2/4) shows the orange obstacle moving up and down"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 10 (t3/1) sheet-2: coin beside the player at t=15600 with Coins 1; at t=15700 the coin is gone and it reads Coins 2"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 12 (t3/3) shot t=8000: hit a floor bar, scene frozen, Run over, Distance 303 m, Coins 0, Best 303 m, New best"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 12 (t3/3): after Enter, Distance 12 m and Coins 0; the run ended at 141 m with the panel showing Best 303 m and no New best"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 3 (t1/3): two untouched runs both ended at 141 m against the same orange obstacle at the floor"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 6 (t2/1) sheet-1: Paused shown t=2600-7400 at Distance 9 m with the scene unchanged; after P it continues at 10, 12, 15 m from the same positions"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 17 (t6): background goes navy to green at 503 m and to purple at 1007 m; a bar moved about 90 px per 250 ms at the start and about 210 px at 1203 m; the first staged search reached 1263 m"
+    },
+    "11": {
+      "v": "pass",
+      "why": "play 18 (r7) shot t=21500: run ended on the orange moving obstacle with Run over, Distance 141 m, Coins 0, Best 141 m, New best"
+    },
+    "12": {
+      "v": "pass",
+      "why": "five runs (plays 1, 12, 17, 7 and 18) plus thousands of search tries: every obstacle was a single bar leaving a wide gap, never a full wall"
+    }
+  },
+  "plays": 18
+}

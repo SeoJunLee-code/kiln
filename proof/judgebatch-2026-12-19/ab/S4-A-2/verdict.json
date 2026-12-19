@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 (play box) shot-001400.png: empty gridded board, ten buttons, Generation 0, Alive 0, Speed 5; no errors or warnings printed"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 2 shots 600/900: Cell 0,0 at top-left and Cell 39,29 at bottom-right; shot-001200.png Play button highlighted light blue under pointer"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 2 shots 1500/1800: click on 5,5 gives Alive 1, second click Alive 0"
+    },
+    "4": {
+      "v": "pass",
+      "why": "play 2 shot-002600.png: ten green cells in row 10, Alive 10; shot-003400.png after reverse drag from a live cell: Alive 0, board empty"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 2 shot-003800.png Blinker marked orange; shot-004600.png horizontal 3-cell line starting at clicked cell 10,20, mark gone, second click flipped one cell only (Alive 4)"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 2 shot-005000.png blinker upright, Generation 1; shot-005500.png horizontal again, Generation 2"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 3: Block stamp gives Alive 4; after Play, shot-001500.png shows the 2x2 block, Generation 1, Stable, button back to Play"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 3: glider stamped at 36,26 (shot-004000), speed 30; shot-004800 wraps across the edges, shot-005300 it is at top-left moving diagonally; Alive 5 in every line 4600-7500"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 3: button reads Pause while running (shot-004800); Step at 7200 added no extra generations; Pause at 7600 froze Generation 93 through 8500"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 3 lines: Slower 10,5,2,1,1 and Faster 2,5,10,30,30; play 4 lines: 10 gens/2s at 5, 4 at 2, 2 at 1, 20 at 10; play 3 showed 30/s at 30"
+    },
+    "11": {
+      "v": "pass",
+      "why": "play 6 (play box, fresh start) shot-001000.png and play 5 (fresh start, R) shot-000400.png: both Alive 393 with identical boards"
+    },
+    "12": {
+      "v": "pass",
+      "why": "play 4: three flips Alive 3, Clear Alive 0, Undo x4 gives 3 (shot-011700 shows the three cells back), 2, 1, 0"
+    },
+    "13": {
+      "v": "pass",
+      "why": "play 4: Glider selected, Escape, click at 20,15: shot-013000 line shows Alive 1, no glider"
+    },
+    "14": {
+      "v": "pass",
+      "why": "play 5 with keys (mouse only for stamps/flips): N twice turns blinker upright (shot-001300) and back to Gen 2; C+Block+Space stops with Stable; 3 flips, C, Z x4 gives 7,6,5,4 alive; R Alive 393; Minus/Plus change speed; Space pauses"
+    }
+  },
+  "plays": 6
+}

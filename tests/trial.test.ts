@@ -152,7 +152,7 @@ test('trial: seek starts from the keys held, its count is the default budget, an
 test('trial command: usage and plan errors are said, not thrown', async () => {
   assert.equal((await trialCommand([GAME])).code, 2);
   const r = await trialCommand([GAME, '--plan', fileURLToPath(new URL('../package.json', import.meta.url)), '--out', out()]);
-  assert.match(r.text, /^E K002 plan: plan.end/);
+  assert.match(r.text, /^E K002 plan .*package\.json: plan\.end/);
 });
 
 test('trial: pictures come from the player page at the engine\'s ticks, and the page\'s state is the engine\'s', { skip }, async () => {

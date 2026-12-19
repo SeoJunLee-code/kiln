@@ -64,11 +64,11 @@ test('a verdict is the last JSON with checks; a missing or odd answer is unsure'
 
 test('v1.3 is the default judge: answers written as it goes for both engines, kiln trial for Kiln only; v1.2 is the play box alone', () => {
   assert.equal(PROTOCOL, 'v1.3')
-  assert.deepEqual(judgeKit('v1.3', 'kiln'), { trial: true, answers: true })
-  assert.deepEqual(judgeKit('v1.3', 'godot'), { trial: false, answers: true })
-  assert.deepEqual(judgeKit('v1.2', 'kiln'), { trial: false, answers: false })
-  assert.deepEqual(judgeKit('v1.2', 'kiln', true), { trial: true, answers: false })
-  assert.deepEqual(judgeKit('v1.2', 'godot', true), { trial: false, answers: false })
+  assert.deepEqual(judgeKit('v1.3', 'kiln'), { trial: true, answers: true, batch: false })
+  assert.deepEqual(judgeKit('v1.3', 'godot'), { trial: false, answers: true, batch: false })
+  assert.deepEqual(judgeKit('v1.2', 'kiln'), { trial: false, answers: false, batch: false })
+  assert.deepEqual(judgeKit('v1.2', 'kiln', true), { trial: true, answers: false, batch: false })
+  assert.deepEqual(judgeKit('v1.2', 'godot', true), { trial: false, answers: false, batch: false })
   const dir = mkdtempSync(join(tmpdir(), 'ttvg-')), file = join(dir, 'S9.md')
   writeFileSync(file, SPEC)
   const kiln = judgePrompt(file, 'node play.mjs', '/w', { trial: 'node trial.mjs', answers: true }), godot = judgePrompt(file, 'node play.mjs', '/w', { answers: true }), old = judgePrompt(file, 'node play.mjs', '/w')

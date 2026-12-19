@@ -1,0 +1,11 @@
+seen 16483 3674 machine_ms 11984  S2-kiln-1 run 1
+seen 18650 4549 machine_ms 34473  S2-kiln-2 run 1
+seen 16150 3605 machine_ms 12810  S2-kiln-3 run 1
+seen 16483 3674 machine_ms 11409  S2-kiln-1 run 2
+seen 18650 4549 machine_ms 37687  S2-kiln-2 run 2
+seen 16150 3605 machine_ms 13453  S2-kiln-3 run 2
+seen 16483 3674 machine_ms 11733  S2-kiln-1 run 3
+seen 18650 4549 machine_ms 36571  S2-kiln-2 run 3
+seen 16150 3605 machine_ms 11896  S2-kiln-3 run 3
+
+[exited with code 0]

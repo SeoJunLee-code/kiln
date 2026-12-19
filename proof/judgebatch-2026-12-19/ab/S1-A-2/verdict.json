@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 shot-000000: THRUST RUNNER, Best 0 m, Press Enter; no errors or warnings printed"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1 shots 1500-14000: objects scroll leftward, player falls to floor and rests unharmed, Distance 3->92 m, Coins 0"
+    },
+    "3": {
+      "v": "pass",
+      "why": "trial play 3: Space held, player y ~240->220->110->ceiling at 200 ms steps (accelerating), stays at ceiling unharmed to 3500; released at 4500 and falls (y 72 at 4800, 356 at 5300)"
+    },
+    "4": {
+      "v": "pass",
+      "why": "ceiling bar play 5 shot-040000; floor bar play 5 shot-055500; floating bar play 3 shot-001300; orange obstacle moving vertically play 8 shot-035500/036000; coins play 1 shot-007000"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 5 shot-054000 coin just ahead of player with Coins 1; shot-054500 coin gone, Coins 2"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial play 2 shot-003500/005000: player touched floating red bar; frozen frames show Run over, Distance 14 m, Coins 0, Best 14 m, New best"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 9 (real time): after 141 m run, Enter gives new run at 1 m / Coins 0 (shot-022200); run ended at 14 m, panel shot-025000 shows Best 141 m and no New best"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 8: two untouched runs both end at 141 m against the same orange obstacle at the floor (shot-025500, shot-046000)"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 8: shot-008300 and shot-013000 identical with Paused, Distance 46 m; after second P, shot-013500 shows 49 m, coin moved left, no Paused"
+    },
+    "10": {
+      "v": "pass",
+      "why": "trial play 7 (seek-found plan): blue at 475 m (shot-046000), green at 510 m (shot-048500), purple at 1007 m (shot-084000); distance rate ~3x the starting rate. Engine replay only; real-time replay of same keys drifted and died at 506 m"
+    },
+    "11": {
+      "v": "pass",
+      "why": "play 8: orange obstacle moves vertically (shot-035500 -> 036000); touching it ended run with full panel and New best (shot-025500); also play 7 shot-048500 at 506 m"
+    },
+    "12": {
+      "v": "pass",
+      "why": "across plays 1,2,3,5,7,8,9 and seek runs, every obstacle left a gap several player-heights tall; staged seek found a path through all obstacles to 1053 m"
+    }
+  },
+  "plays": 14
+}

@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1, shot-001500.png: empty 40x30 lined board, ten buttons, Generation 0, Alive 0, Speed 5; no errors or warnings printed"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 2: Cell 0,0 at top-left, Cell 39,29 at bottom-right; shot-000900.png Play button highlighted under pointer"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 2: shot-001300 Alive 1 after clicking a cell; shot-001700 Alive 0 after clicking it again"
+    },
+    "4": {
+      "v": "pass",
+      "why": "play 3: shot-001300.png ten live cells in a row, Alive 10; shot-002500 Alive 0 after dragging back from the live end"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 2: shot-003500 Blinker marked orange; shot-004500 three horizontal cells starting at the clicked cell, mark gone, second click added one cell only"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 2: shot-005000 vertical, Generation 1; shot-005500 horizontal again, Generation 2"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 4: Block gave Alive 4; after Play the count stopped at Generation 1 with Stable shown"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 4: shot-003900 glider bottom-right, shot-004400 came back in at top-left, shot-005000/005800 moving diagonally; Alive 5 throughout"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 4: shot-004400 button reads Pause while running; Step clicks while running at speed 1 added nothing; Pause froze Generation 75"
+    },
+    "10": {
+      "v": "pass",
+      "why": "plays 4/5: Slower 10,5,2,1 and stays at 1; Faster 2,5,10,30 and stays at 30; measured about 1, 2, 5, 10 and 30 generations per second"
+    },
+    "11": {
+      "v": "pass",
+      "why": "plays 6a/6b real-time separate starts: Random gave Alive 393 both times; the two pictures are byte-identical"
+    },
+    "12": {
+      "v": "pass",
+      "why": "play 5: three flips (Alive 3), Clear (Alive 0), then Undo x4 gave Alive 3, 2, 1, 0 (shot-012100 to shot-013000)"
+    },
+    "13": {
+      "v": "pass",
+      "why": "play 4: shot-015400 after Glider, Escape and a board click: one cell alive, no glider"
+    },
+    "14": {
+      "v": "pass",
+      "why": "play 7: N, Space, C, Z, R, Minus, Plus gave the same results as checks 6, 7, 10 and 12 (shot-000800 vertical blinker, Stable, Undo 3,2,1,0, speed limits held)"
+    }
+  },
+  "plays": 8
+}

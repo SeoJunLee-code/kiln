@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play box r4 shot-000000 (and trial t1/1 shot-000000): THRUST RUNNER, Best 0 m, Press Enter; errors and warnings: none"
+    },
+    "2": {
+      "v": "pass",
+      "why": "trial t1/2 sheet-1: after Enter the bars move right to left, the player falls to the floor and stays there unharmed, Distance goes 6->104 m and Coins reads 0"
+    },
+    "3": {
+      "v": "pass",
+      "why": "trial t2/1 sheets: while Space is held the player rises in growing steps (26 px then 57 px per 200 ms on the half-size sheet) to the ceiling and stays there; after release at 2300 ms it falls (t=2600, 2800)"
+    },
+    "4": {
+      "v": "pass",
+      "why": "trial t3/1 sheets: floor bars at 228, 338, 455, 602 and 661 m, ceiling bars at 120, 396, 632 and 867 m, floating bars at 9, 84 and 514 m, yellow coins; t2/3 sheet-1 shows the orange obstacle moving down between 131 and 139 m"
+    },
+    "5": {
+      "v": "pass",
+      "why": "trial t2/4: the seek reached Coins 1 at 51 m; in t3/1 the count goes from 0 to 1 near 338 m"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial t2/1 sheet-2 t=3100: the player hit a floating bar, the distance froze at 14 m, and the panel shows Run over, Distance 14 m, Coins 0, Best 14 m, New best"
+    },
+    "7": {
+      "v": "pass",
+      "why": "trial t3/2: after the 141 m run, Enter starts a run at 1 m and Coins 0; that run ends at 14 m with Best 141 m and no New best"
+    },
+    "8": {
+      "v": "pass",
+      "why": "trial t2/3: two untouched runs both end at 141 m against the same orange sweeper at the floor, with identical frames"
+    },
+    "9": {
+      "v": "pass",
+      "why": "trial t1/4 sheet-1: after P, Paused shows and Distance 15 m and the bar's position stay the same from 3200 to 7900 ms; after P again the run continues at 16, 21, 28 m"
+    },
+    "10": {
+      "v": "pass",
+      "why": "trial t3/1: the background is #1b2a41 at 485 m, #24452f at 514 m and #46284a at 1007 m; the distance rate rose from about 6.5 m/s at the start to about 14 m/s near 1000 m. These runs came from the engine's search, not from hand tries."
+    },
+    "11": {
+      "v": "pass",
+      "why": "trial t2/3 sheet-1: the moving orange sweeper came down onto the player; at t=19100 the panel shows Run over, Distance 141 m, Coins 0, Best 141 m, New best"
+    },
+    "12": {
+      "v": "pass",
+      "why": "trial runs t1/2, t2/1, t2/5 (992 m), t3/1 (1007 m) and t3/4 (1038 m): every obstacle in the 40-shot catalog is a single bar or sweeper with a large open gap; there is no closed wall"
+    }
+  },
+  "plays": 15
+}
