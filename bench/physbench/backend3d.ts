@@ -4,7 +4,7 @@
 // and reduces their per-step times to p95, as backend.ts does for the 2D experiment.
 //
 //   node bench/physbench/backend3d.ts run [--repeats 5] [--out FILE] [--engines a,b] [--cases a,b] [--native]
-//   node bench/physbench/backend3d.ts report FILE.jsonl          markdown report on stdout
+//   node bench/physbench/backend3d.ts report FILE.jsonl [--base kiln-rapier]  markdown report on stdout (ratios against --base)
 //   node bench/physbench/backend3d.ts gate [--out FILE]           hashes only, one run per (engine, case) (CI, every OS)
 //   node bench/physbench/backend3d.ts compare FILE.json...        exit 1 unless every file has the same hashes and each
 //                                                                 candidate's 1-thread and 4-thread hashes are equal
@@ -40,7 +40,12 @@ const ENGINES: Engine[] = [
   // Reference rows only: the same drivers compiled natively (Kiln ships WASM, so these are not candidates).
   { name: 'box3d-native', candidate: false, threads: 1, native: true, cmd: native('box3d', 4) },
   { name: 'jolt-native', candidate: false, threads: 1, native: true, cmd: native('jolt', 1) },
+  { name: 'box3d-native-t4', candidate: false, threads: 4, native: true, cmd: (c) => { const [b, a] = native('box3d', 4)(c); a[1] = '4'; return [b, a]; } },
+  // docs/EXP-TICK3D-2026-12-19.ko.md: Kiln's whole tick today (Rapier 3D + Kiln's layer) on the same four scenes as Kiln
+  // scene texts (kiln-scenes.ts), the baseline of the "whole tick 10x" card.
+  { name: 'kiln-rapier', candidate: false, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), '--scene', KILN_SCENE[c], '--json']] },
 ];
+const KILN_SCENE: Record<string, string> = { dummy1000: 'dummy1000', dummy2000: 'dummy2000', large_pyramid: 'large_pyramid3', many_pyramids: 'many_pyramids3' };
 
 export function pct(xs: number[], p: number) {
   const a = xs.slice().sort((x, y) => x - y);
@@ -109,11 +114,12 @@ if (mode === 'run') {
   lines.push(`machine: ${m?.cpu} x${m?.cpus}, ${m?.platform}, node ${m?.node}, commit ${m?.commit}`, '');
   lines.push(`| engine | ${cases.join(' | ')} |`, `|---|${cases.map(() => '---:').join('|')}|`);
   for (const e of names) lines.push(`| ${e} | ${cases.map((c) => { const x = cell(e, c); return x ? `${x.p95.toFixed(2)} (${x.lo.toFixed(2)}–${x.hi.toFixed(2)})` : '—'; }).join(' | ')} |`);
-  lines.push('', '## Rapier 3D p95 / candidate p95 (x times faster)', '');
+  const BASE = opt('--base') ?? 'rapier3d';
+  lines.push('', `## ${BASE} p95 / candidate p95 (x times faster)`, '');
   lines.push(`| engine | ${cases.join(' | ')} | all >= 10x |`, `|---|${cases.map(() => '---:').join('|')}|---|`);
   const verdict: Record<string, boolean> = {};
-  for (const e of names.filter((n) => n !== 'rapier3d')) {
-    const xs = cases.map((c) => { const b = cell('rapier3d', c), x = cell(e, c); return b && x ? b.p95 / x.p95 : NaN; });
+  for (const e of names.filter((n) => n !== BASE)) {
+    const xs = cases.map((c) => { const b = cell(BASE, c), x = cell(e, c); return b && x ? b.p95 / x.p95 : NaN; });
     verdict[e] = xs.every((x) => x >= 10);
     lines.push(`| ${e} | ${xs.map((x) => `${x.toFixed(1)}x`).join(' | ')} | ${verdict[e] ? 'yes' : 'no'} |`);
   }
