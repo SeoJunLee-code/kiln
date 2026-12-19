@@ -342,7 +342,7 @@
     {
       "title": "3D 물리 Box3D·Jolt 대 Rapier",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQJQB75QoqNkXqCNDJ"
     },
     {
@@ -353,8 +353,14 @@
     {
       "title": "2D 물리 Box2D 30배",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQAc7AAZaweYTMXW7w"
+    },
+    {
+      "title": "PR #276 검증 (2D 물리 30배)",
+      "kind": "verify",
+      "state": "active",
+      "id": "session_013tULnU1akjTZytFqfkDZFE"
     }
   ]
 }
