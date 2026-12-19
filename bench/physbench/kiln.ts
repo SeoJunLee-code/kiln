@@ -43,6 +43,8 @@ const arg = (name: string, def?: string): string | undefined => {
 const flag = (name: string): boolean => process.argv.includes(`--${name}`);
 
 const sceneName = arg('scene') ?? 'small';
+// A real game (s2race) needs the parts `kiln run` loads (timers, races, ...); the benchmark scenes are run without them.
+if (sceneName === 's2race') await import('../../src/run.ts');
 const spec = SCENES[sceneName];
 if (!spec) { console.error(`unknown scene '${sceneName}'; known: ${Object.keys(SCENES).join(' ')}`); process.exit(2); }
 const base = +(arg('base') ?? spec.base ?? 0);
@@ -251,3 +253,5 @@ else {
   const s = out.summary as Record<string, number>;
   console.log(`${sceneName}${base ? ` base=${base}` : ''} envs=${envs}: ${out.bodies} bodies, ${out.joints} joints, median ${s.median} ms/step (solver ${(out.solverMs as any).median}, kiln ${(out.kilnLayerMs as any).median}), ${out.envStepsPerSec} env-steps/s, hash ${out.hash} kiln ${out.kilnHash}`);
 }
+// The box3d backend runs Emscripten pthreads, which keep the event loop alive.
+process.exit(0);

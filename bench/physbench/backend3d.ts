@@ -4,7 +4,7 @@
 // and reduces their per-step times to p95, as backend.ts does for the 2D experiment.
 //
 //   node bench/physbench/backend3d.ts run [--repeats 5] [--out FILE] [--engines a,b] [--cases a,b] [--native]
-//   node bench/physbench/backend3d.ts report FILE.jsonl          markdown report on stdout
+//   node bench/physbench/backend3d.ts report FILE.jsonl [--base kiln-rapier]  markdown report on stdout (ratios against --base)
 //   node bench/physbench/backend3d.ts gate [--out FILE]           hashes only, one run per (engine, case) (CI, every OS)
 //   node bench/physbench/backend3d.ts compare FILE.json...        exit 1 unless every file has the same hashes and each
 //                                                                 candidate's 1-thread and 4-thread hashes are equal
@@ -40,7 +40,15 @@ const ENGINES: Engine[] = [
   // Reference rows only: the same drivers compiled natively (Kiln ships WASM, so these are not candidates).
   { name: 'box3d-native', candidate: false, threads: 1, native: true, cmd: native('box3d', 4) },
   { name: 'jolt-native', candidate: false, threads: 1, native: true, cmd: native('jolt', 1) },
+  { name: 'box3d-native-t4', candidate: false, threads: 4, native: true, cmd: (c) => { const [b, a] = native('box3d', 4)(c); a[1] = '4'; return [b, a]; } },
+  // docs/EXP-TICK3D-2026-12-19.ko.md: Kiln's whole tick today (Rapier 3D + Kiln's layer) on the same four scenes as Kiln
+  // scene texts (kiln-scenes.ts), the baseline of the "whole tick 10x" card.
+  { name: 'kiln-rapier', candidate: false, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), '--scene', KILN_SCENE[c], '--json']] },
+  // The candidate: Kiln's whole tick on the box3d backend (backends/box3d) and the 3D block mirror (src/rigid.ts `space`).
+  { name: 'kiln-box3d-t1', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), '--scene', KILN_SCENE[c], '--json', '--backend', 'box3d', '--threads', '1']] },
+  { name: 'kiln-box3d-t4', candidate: true, threads: 4, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), '--scene', KILN_SCENE[c], '--json', '--backend', 'box3d', '--threads', '4']] },
 ];
+const KILN_SCENE: Record<string, string> = { dummy1000: 'dummy1000', dummy2000: 'dummy2000', large_pyramid: 'large_pyramid3', many_pyramids: 'many_pyramids3' };
 
 export function pct(xs: number[], p: number) {
   const a = xs.slice().sort((x, y) => x - y);
@@ -109,19 +117,21 @@ if (mode === 'run') {
   lines.push(`machine: ${m?.cpu} x${m?.cpus}, ${m?.platform}, node ${m?.node}, commit ${m?.commit}`, '');
   lines.push(`| engine | ${cases.join(' | ')} |`, `|---|${cases.map(() => '---:').join('|')}|`);
   for (const e of names) lines.push(`| ${e} | ${cases.map((c) => { const x = cell(e, c); return x ? `${x.p95.toFixed(2)} (${x.lo.toFixed(2)}–${x.hi.toFixed(2)})` : '—'; }).join(' | ')} |`);
-  lines.push('', '## Rapier 3D p95 / candidate p95 (x times faster)', '');
+  const BASE = opt('--base') ?? 'rapier3d';
+  lines.push('', `## ${BASE} p95 / candidate p95 (x times faster)`, '');
   lines.push(`| engine | ${cases.join(' | ')} | all >= 10x |`, `|---|${cases.map(() => '---:').join('|')}|---|`);
   const verdict: Record<string, boolean> = {};
-  for (const e of names.filter((n) => n !== 'rapier3d')) {
-    const xs = cases.map((c) => { const b = cell('rapier3d', c), x = cell(e, c); return b && x ? b.p95 / x.p95 : NaN; });
+  for (const e of names.filter((n) => n !== BASE)) {
+    const xs = cases.map((c) => { const b = cell(BASE, c), x = cell(e, c); return b && x ? b.p95 / x.p95 : NaN; });
     verdict[e] = xs.every((x) => x >= 10);
     lines.push(`| ${e} | ${xs.map((x) => `${x.toFixed(1)}x`).join(' | ')} | ${verdict[e] ? 'yes' : 'no'} |`);
   }
   lines.push('', '## Hashes (one per engine and scene means every repeat agreed)', '');
   lines.push(`| engine | ${cases.join(' | ')} |`, `|---|${cases.map(() => '---').join('|')}|`);
   for (const e of names) lines.push(`| ${e} | ${cases.map((c) => cell(e, c)?.hashes.join(', ') ?? '—').join(' | ')} |`);
-  lines.push('', `mean y of the dynamic bodies at the end (same scene check): ${cases.map((c) => `${c}: ${names.map((e) => `${e} ${cell(e, c)?.meanY}`).join(', ')}`).join('; ')}`);
-  lines.push('', `bodies: ${cases.map((c) => `${c} ${cell('rapier3d', c)?.bodies}`).join(', ')}; load1 median ${median(runs.map((r) => r.load1))}`);
+  // Kiln's harness (kiln-*) reports neither; only the engines of phys3d.ts do.
+  lines.push('', `mean y of the dynamic bodies at the end (same scene check): ${cases.map((c) => `${c}: ${names.filter((e) => cell(e, c)?.meanY !== undefined).map((e) => `${e} ${cell(e, c)?.meanY}`).join(', ') || '—'}`).join('; ')}`);
+  lines.push('', `bodies: ${cases.map((c) => `${c} ${names.map((e) => cell(e, c)?.bodies).find((b) => b !== undefined)}`).join(', ')}; load1 median ${median(runs.map((r) => r.load1))}`);
   process.stdout.write(lines.join('\n') + '\n');
 } else if (mode === 'gate') {
   const out = opt('--out') ?? 'gate3d.json';
@@ -144,10 +154,10 @@ if (mode === 'run') {
     if (!same) bad++;
     lines.push(`| ${e} | ${c} | ${hs.join(' | ')} | ${same ? 'yes' : '**NO**'} |`);
   }
-  for (const x of files) for (const k of ['box3d', 'jolt']) for (const c of CASES3) {
+  for (const x of files) for (const k of ['box3d', 'jolt', 'kiln-box3d']) for (const c of CASES3) {
     if (x.j.hashes[`${k}-t1`]?.[c] !== x.j.hashes[`${k}-t4`]?.[c]) { bad++; lines.push(`${x.j.platform}: ${k} ${c} 1 thread != 4 threads`); }
   }
-  lines.push('', bad ? `**gate failed: ${bad} mismatches**` : 'gate passed: every OS the same, 1 thread = 4 threads for Box3D and Jolt');
+  lines.push('', bad ? `**gate failed: ${bad} mismatches**` : 'gate passed: every OS the same, 1 thread = 4 threads for Box3D, Jolt and Kiln on box3d');
   process.stdout.write(lines.join('\n') + '\n');
   process.exit(bad ? 1 : 0);
 } else {

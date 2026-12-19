@@ -1,0 +1,6 @@
+{
+  "name": "kiln-backend-box3d",
+  "private": true,
+  "type": "module",
+  "description": "Optional 3D rigid-body backend for Kiln (experiment): Box3D built to WebAssembly by k3/build.sh (kbox3d.mjs + kbox3d.wasm, committed); no dependencies."
+}

@@ -1,0 +1,970 @@
+// SPDX-License-Identifier: MIT
+// Kiln's glue around Box3D (erincatto/box3d, MIT): the flat C functions backends/box3d/index.ts calls.
+// Bodies are named by a handle: the world's index times 2^20 plus the body's index in that world (its user data in
+// Box3D is that index + 1, so that move events, contacts and casts lead back to it, and a saved world restored as
+// another keeps it). Every dynamic body has a slot in its world's state block: 16 values, as float32 and in Kiln's
+// fixed-point, written from Box3D's own finalize stage (only bodies that moved), which src/rigid.ts reads into the
+// components in one pass (`space` there): x, y, z, qx, qy, qz, qw, vx, vy, vz, wx, wy, wz, awake, 0, 0.
+#include "box3d/box3d.h"
+#include "box3d/collision.h"
+#include "box3d/math_functions.h"
+
+// Box3D's own snapshot of a world (src/world_snapshot.c), for saving and restoring one.
+#include "physics_world.h"
+#include "recording.h"
+#include "replay.h"
+#include "world_snapshot.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#define K3 EMSCRIPTEN_KEEPALIVE
+#else
+#define K3
+#endif
+
+#define STRIDE 16
+
+typedef struct Body
+{
+	b3BodyId id;
+	int slot; // -1: not dynamic, or gone
+	int alive;
+} Body;
+
+typedef struct World
+{
+	b3WorldId id;
+	int alive;
+	// Bodies by their index in this world, and the indices free to use again.
+	Body* bodies;
+	int bodyCount, bodyCap;
+	int* freeBodies;
+	int freeBodyCount, freeBodyCap;
+	// Joints, the same way.
+	b3JointId* joints;
+	int jointCount, jointCap;
+	// The state block: slot -> handle (-1 free), and the free slots to use again.
+	float* data;
+	// The same state in Kiln's fixed-point (16.16), rounded as src/rigid.ts rounds (`fxOf`): centre, rotation,
+	// velocity, spin in degrees a second; then awake.
+	int32_t* fixed;
+	int* handleOf;
+	int count, cap;
+	int* freeSlots;
+	int freeCount, freeCap;
+} World;
+
+static World* worlds;
+static int worldCount, worldCap;
+#define HANDLE_BITS 20
+#define LOCAL_MASK ( ( 1 << HANDLE_BITS ) - 1 )
+static inline World* worldOf( int h )
+{
+	return worlds + ( h >> HANDLE_BITS );
+}
+static inline Body* bodyOf( int h )
+{
+	return worlds[h >> HANDLE_BITS].bodies + ( h & LOCAL_MASK );
+}
+static inline b3BodyId idOf( int h )
+{
+	return bodyOf( h )->id;
+}
+/** The handle of a Box3D body of world w, from its user data (-1: none of ours). */
+static inline int handleOf( int w, b3BodyId id )
+{
+	int local = (int)(intptr_t)b3Body_GetUserData( id ) - 1;
+	return local < 0 ? -1 : ( w << HANDLE_BITS ) | local;
+}
+static void pushInt( int** a, int* n, int* cap, int v )
+{
+	if ( *n == *cap )
+	{
+		*cap = *cap ? 2 * *cap : 64;
+		*a = (int*)realloc( *a, sizeof( int ) * (size_t)*cap );
+	}
+	( *a )[( *n )++] = v;
+}
+
+static double scratch[512];
+
+// ---- Kiln's task system for Box3D's step: one pool of threads shared by every world ----------------------------
+// The threads use WebAssembly's own atomics only (wait and notify on one counter), never a call out to JavaScript,
+// and look for work a while before they sleep: a step hands out a few dozen tasks in quick succession.
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <pthread.h>
+#define K3_TASKS 256
+typedef struct Task
+{
+	b3TaskCallback* fcn;
+	void* ctx;
+	_Atomic int status; // 0 free, 1 pending, 2 claimed, 3 complete
+} Task;
+static Task tasks[K3_TASKS];
+static _Atomic int taskCount;
+// Bumped by every enqueue; sleeping threads wait on it.
+static _Atomic int epoch;
+static _Atomic int sleepers;
+static int poolSize = 1;
+#ifndef K3_SPIN
+#define K3_SPIN 20000
+#endif
+
+static int runOne( void )
+{
+	int n = taskCount;
+	for ( int i = 0; i < n; ++i )
+	{
+		Task* t = tasks + i;
+		int expected = 1;
+		if ( t->status != 1 || !__c11_atomic_compare_exchange_strong( &t->status, &expected, 2, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST ) )
+			continue;
+		t->fcn( t->ctx );
+		t->status = 3;
+		return 1;
+	}
+	return 0;
+}
+
+static void* threadMain( void* arg )
+{
+	(void)arg;
+	for ( ;; )
+	{
+		int seen = epoch;
+		for ( int spin = 0; spin < K3_SPIN; ++spin )
+		{
+			if ( runOne() )
+			{
+				spin = 0;
+				seen = epoch;
+			}
+		}
+		sleepers += 1;
+		if ( epoch == seen )
+			__builtin_wasm_memory_atomic_wait32( (int*)&epoch, seen, -1 );
+		sleepers -= 1;
+	}
+	return NULL;
+}
+
+static void* enqueueTask( b3TaskCallback* fcn, void* ctx, void* user, b3TaskType type )
+{
+	(void)user, (void)type;
+	int i = taskCount;
+	if ( poolSize <= 1 || i >= K3_TASKS )
+	{
+		fcn( ctx );
+		return NULL;
+	}
+	Task* t = tasks + i;
+	t->fcn = fcn;
+	t->ctx = ctx;
+	t->status = 1;
+	taskCount = i + 1;
+	epoch += 1;
+	if ( sleepers > 0 )
+		__builtin_wasm_memory_atomic_notify( (int*)&epoch, (unsigned)( poolSize - 1 ) );
+	return t;
+}
+
+static void finishTask( void* userTask, void* user )
+{
+	(void)user;
+	Task* t = (Task*)userTask;
+	while ( t->status != 3 )
+		runOne();
+}
+
+/** Threads for the pool, so that it has `n` with the caller (never fewer than before). */
+K3 void k3_threads( int n )
+{
+	while ( poolSize < n && poolSize < 32 )
+	{
+		pthread_t th;
+		if ( pthread_create( &th, NULL, threadMain, NULL ) != 0 )
+			break;
+		pthread_detach( th );
+		poolSize += 1;
+	}
+}
+#endif
+K3 double* k3_scratch( void )
+{
+	return scratch;
+}
+
+K3 int k3_world_create( float gx, float gy, float gz, int workers )
+{
+	if ( worldCount == worldCap )
+	{
+		worldCap = worldCap ? 2 * worldCap : 8;
+		worlds = (World*)realloc( worlds, sizeof( World ) * (size_t)worldCap );
+	}
+	int w = -1;
+	for ( int i = 0; i < worldCount; ++i )
+		if ( !worlds[i].alive )
+		{
+			w = i;
+			break;
+		}
+	if ( w < 0 )
+		w = worldCount++;
+	b3WorldDef def = b3DefaultWorldDef();
+	def.gravity = (b3Vec3){ gx, gy, gz };
+	def.workerCount = workers < 1 ? 1 : (uint32_t)workers;
+#ifdef __EMSCRIPTEN_PTHREADS__
+	// Kiln's pool (above) runs the tasks; with one worker they run in the enqueue itself.
+	def.enqueueTask = enqueueTask;
+	def.finishTask = finishTask;
+#endif
+	World* world = worlds + w;
+	memset( world, 0, sizeof( World ) );
+	world->id = b3CreateWorld( &def );
+	world->alive = 1;
+	return w;
+}
+
+static void freeWorld( World* world )
+{
+	free( world->bodies );
+	free( world->freeBodies );
+	free( world->joints );
+	free( world->data );
+	free( world->fixed );
+	free( world->handleOf );
+	free( world->freeSlots );
+	memset( world, 0, sizeof( World ) );
+}
+
+/** From now on the world's steps run on `workers` threads (the result does not change with it). */
+K3 void k3_world_workers( int w, int workers )
+{
+	b3World_SetWorkerCount( worlds[w].id, workers );
+}
+
+K3 void k3_world_destroy( int w )
+{
+	World* world = worlds + w;
+	if ( !world->alive )
+		return;
+	b3DestroyWorld( world->id );
+	freeWorld( world );
+}
+
+/** JavaScript's Math.round(x * 65536) kept inside what fixed-point holds (NaN 0): the same bits as src/rigid.ts. */
+static int32_t fxOf( double x )
+{
+	double v = x * 65536.0, f = floor( v );
+	double r = v - f >= 0.5 ? f + 1.0 : f;
+	if ( !( r == r ) )
+		return 0;
+	if ( r > 2147483647.0 )
+		return 2147483647;
+	if ( r < -2147483647.0 )
+		return -2147483647;
+	return (int32_t)r;
+}
+static const double DEG = 3.141592653589793 / 180.0;
+
+static void writeState( World* world, int slot, b3WorldTransform t, b3Vec3 v, b3Vec3 s, int awake )
+{
+	float* o = world->data + STRIDE * slot;
+	int32_t* x = world->fixed + STRIDE * slot;
+	o[0] = (float)t.p.x, o[1] = (float)t.p.y, o[2] = (float)t.p.z;
+	o[3] = t.q.v.x, o[4] = t.q.v.y, o[5] = t.q.v.z, o[6] = t.q.s;
+	o[7] = v.x, o[8] = v.y, o[9] = v.z;
+	o[10] = s.x, o[11] = s.y, o[12] = s.z;
+	o[13] = awake ? 1.0f : 0.0f;
+	for ( int k = 0; k < 10; ++k )
+		x[k] = fxOf( o[k] );
+	for ( int k = 10; k < 13; ++k )
+		x[k] = fxOf( (double)o[k] / DEG );
+	x[13] = awake;
+}
+
+static void writeSlot( World* world, int slot, b3BodyId id, int awake )
+{
+	writeState( world, slot, b3Body_GetTransform( id ), b3Body_GetLinearVelocity( id ), b3Body_GetAngularVelocity( id ), awake );
+}
+
+/** fxOf of a float32 value: x * 65536 is exact in a double, so x + 0.5 is too and floor of it is JavaScript's Math.round. */
+static inline int32_t fxOfFloat( float x )
+{
+	double r = floor( (double)x * 65536.0 + 0.5 );
+	if ( !( r == r ) )
+		return 0;
+	if ( r > 2147483647.0 )
+		return 2147483647;
+	if ( r < -2147483647.0 )
+		return -2147483647;
+	return (int32_t)r;
+}
+
+/** Only the fixed-point block, from a step (the float32 block is written when the hash asks for it: k3_block_update). */
+static void writeFixed( World* world, int slot, const b3WorldTransform* t, b3Vec3 v, b3Vec3 s )
+{
+	int32_t* x = world->fixed + STRIDE * slot;
+	x[0] = fxOfFloat( (float)t->p.x ), x[1] = fxOfFloat( (float)t->p.y ), x[2] = fxOfFloat( (float)t->p.z );
+	x[3] = fxOfFloat( t->q.v.x ), x[4] = fxOfFloat( t->q.v.y ), x[5] = fxOfFloat( t->q.v.z ), x[6] = fxOfFloat( t->q.s );
+	x[7] = fxOfFloat( v.x ), x[8] = fxOfFloat( v.y ), x[9] = fxOfFloat( v.z );
+	x[10] = fxOf( (double)s.x / DEG ), x[11] = fxOf( (double)s.y / DEG ), x[12] = fxOf( (double)s.z / DEG );
+	x[13] = 1;
+}
+
+// k3/box3d.patch: Box3D calls this for every body that moved, from its own (parallel) finalize stage. Each body has
+// its own slot, so the writes never meet.
+extern void ( *b3KilnMoved )( void* userData, const b3WorldTransform* transform, b3Vec3 linearVelocity, b3Vec3 angularVelocity );
+// The world being stepped (one at a time).
+static World* stepping;
+static void kilnMoved( void* userData, const b3WorldTransform* transform, b3Vec3 v, b3Vec3 w )
+{
+	int local = (int)(intptr_t)userData - 1;
+	if ( local < 0 )
+		return;
+	Body* b = stepping->bodies + local;
+	if ( b->slot >= 0 )
+		writeFixed( stepping, b->slot, transform, v, w );
+}
+
+K3 void k3_world_step( int w, float dt, int substeps )
+{
+	World* world = worlds + w;
+#ifdef __EMSCRIPTEN_PTHREADS__
+	// Every task of the last step has finished: the slots are used again.
+	taskCount = 0;
+#endif
+	// The block follows the bodies that moved, written by Box3D's step itself (kilnMoved); a body asleep did not
+	// move, and its slot still holds it.
+	b3KilnMoved = kilnMoved;
+	stepping = world;
+	b3World_Step( world->id, dt, substeps );
+	// One that fell asleep in this step is read again: asleep, it has no speed.
+	b3BodyEvents ev = b3World_GetBodyEvents( world->id );
+	for ( int i = 0; i < ev.moveCount; ++i )
+	{
+		const b3BodyMoveEvent* e = ev.moveEvents + i;
+		if ( !e->fellAsleep )
+			continue;
+		int local = (int)(intptr_t)e->userData - 1;
+		if ( local < 0 || world->bodies[local].slot < 0 )
+			continue;
+		writeSlot( world, world->bodies[local].slot, e->bodyId, 0 );
+	}
+}
+
+/** Every slot from the bodies themselves (after a restore, or for the hash). */
+K3 void k3_block_update( int w )
+{
+	World* world = worlds + w;
+	for ( int s = 0; s < world->count; ++s )
+	{
+		int local = world->handleOf[s];
+		if ( local >= 0 )
+			writeSlot( world, s, world->bodies[local].id, b3Body_IsAwake( world->bodies[local].id ) );
+	}
+}
+K3 void k3_block_update_slot( int w, int slot )
+{
+	World* world = worlds + w;
+	int local = world->handleOf[slot];
+	if ( local >= 0 )
+		writeSlot( world, slot, world->bodies[local].id, b3Body_IsAwake( world->bodies[local].id ) );
+}
+K3 float* k3_block_data( int w )
+{
+	return worlds[w].data;
+}
+K3 int32_t* k3_block_fixed( int w )
+{
+	return worlds[w].fixed;
+}
+K3 int k3_block_count( int w )
+{
+	return worlds[w].count;
+}
+
+static int addSlot( World* world, int local )
+{
+	int slot;
+	if ( world->freeCount )
+		slot = world->freeSlots[--world->freeCount];
+	else
+	{
+		if ( world->count == world->cap )
+		{
+			world->cap = world->cap ? 2 * world->cap : 256;
+			world->data = (float*)realloc( world->data, sizeof( float ) * STRIDE * (size_t)world->cap );
+			world->fixed = (int32_t*)realloc( world->fixed, sizeof( int32_t ) * STRIDE * (size_t)world->cap );
+			world->handleOf = (int*)realloc( world->handleOf, sizeof( int ) * (size_t)world->cap );
+		}
+		slot = world->count++;
+	}
+	world->handleOf[slot] = local;
+	memset( world->data + STRIDE * slot, 0, sizeof( float ) * STRIDE );
+	memset( world->fixed + STRIDE * slot, 0, sizeof( int32_t ) * STRIDE );
+	return slot;
+}
+
+/** A rotation as Box3D takes it: of length 1 within its tolerance (Kiln's come from fixed-point, a little off), the
+ * identity for one of no length or not a number. */
+static b3Quat unitQuat( float x, float y, float z, float w )
+{
+	double n = sqrt( (double)x * x + (double)y * y + (double)z * z + (double)w * w );
+	if ( !( n > 0.0 ) || !( n < 1e30 ) )
+		return b3Quat_identity;
+	return (b3Quat){ { (float)( x / n ), (float)( y / n ), (float)( z / n ) }, (float)( w / n ) };
+}
+
+// type: 0 static, 1 kinematic, 2 dynamic. -1 when Box3D refuses the body (a position or speed not a number).
+K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, float qy, float qz, float qw, float vx, float vy,
+					   float vz, float wx, float wy, float wz, float damp, float spinDamp, int bullet )
+{
+	World* world = worlds + w;
+	int local;
+	if ( world->freeBodyCount )
+		local = world->freeBodies[--world->freeBodyCount];
+	else
+	{
+		if ( world->bodyCount == world->bodyCap )
+		{
+			world->bodyCap = world->bodyCap ? 2 * world->bodyCap : 256;
+			world->bodies = (Body*)realloc( world->bodies, sizeof( Body ) * (size_t)world->bodyCap );
+		}
+		local = world->bodyCount++;
+	}
+	b3BodyDef def = b3DefaultBodyDef();
+	def.type = type == 2 ? b3_dynamicBody : type == 1 ? b3_kinematicBody : b3_staticBody;
+	def.position = (b3Pos){ x, y, z };
+	def.rotation = unitQuat( qx, qy, qz, qw );
+	def.linearVelocity = (b3Vec3){ vx, vy, vz };
+	def.angularVelocity = (b3Vec3){ wx, wy, wz };
+	def.linearDamping = damp;
+	def.angularDamping = spinDamp;
+	def.isBullet = bullet != 0;
+	def.userData = (void*)(intptr_t)( local + 1 );
+	Body* b = world->bodies + local;
+	b->id = b3CreateBody( world->id, &def );
+	if ( !b3Body_IsValid( b->id ) )
+	{
+		b->alive = 0;
+		b->slot = -1;
+		pushInt( &world->freeBodies, &world->freeBodyCount, &world->freeBodyCap, local );
+		return -1;
+	}
+	b->alive = 1;
+	b->slot = type == 2 ? addSlot( world, local ) : -1;
+	if ( b->slot >= 0 )
+		writeSlot( world, b->slot, b->id, 1 );
+	return ( w << HANDLE_BITS ) | local;
+}
+
+K3 int k3_body_slot( int h )
+{
+	return bodyOf( h )->slot;
+}
+
+K3 void k3_body_destroy( int h )
+{
+	World* world = worldOf( h );
+	Body* b = bodyOf( h );
+	if ( !b->alive )
+		return;
+	if ( b->slot >= 0 )
+	{
+		world->handleOf[b->slot] = -1;
+		memset( world->data + STRIDE * b->slot, 0, sizeof( float ) * STRIDE );
+		memset( world->fixed + STRIDE * b->slot, 0, sizeof( int32_t ) * STRIDE );
+		pushInt( &world->freeSlots, &world->freeCount, &world->freeCap, b->slot );
+	}
+	b3DestroyBody( b->id );
+	b->alive = 0;
+	b->slot = -1;
+	pushInt( &world->freeBodies, &world->freeBodyCount, &world->freeBodyCap, h & LOCAL_MASK );
+}
+
+static b3ShapeDef shapeDef( float density, float friction, float bounce )
+{
+	b3ShapeDef sd = b3DefaultShapeDef();
+	sd.density = density;
+	sd.baseMaterial.friction = friction;
+	sd.baseMaterial.restitution = bounce;
+	return sd;
+}
+
+K3 void k3_shape_box( int h, float hx, float hy, float hz, float density, float friction, float bounce )
+{
+	b3ShapeDef sd = shapeDef( density, friction, bounce );
+	b3BoxHull box = b3MakeBoxHull( hx, hy, hz );
+	b3CreateHullShape( idOf( h ), &sd, &box.base );
+}
+
+K3 void k3_shape_sphere( int h, float r, float density, float friction, float bounce )
+{
+	b3ShapeDef sd = shapeDef( density, friction, bounce );
+	b3Sphere s = { { 0.0f, 0.0f, 0.0f }, r };
+	b3CreateSphereShape( idOf( h ), &sd, &s );
+}
+
+/** A capsule standing along y between (0, -l, 0) and (0, l, 0), radius r. */
+K3 void k3_shape_capsule( int h, float l, float r, float density, float friction, float bounce )
+{
+	b3ShapeDef sd = shapeDef( density, friction, bounce );
+	b3Capsule c = { { 0.0f, -l, 0.0f }, { 0.0f, l, 0.0f }, r };
+	b3CreateCapsuleShape( idOf( h ), &sd, &c );
+}
+
+/** The hull of `count` points (x, y, z) in the scratch buffer. 0 when they make no hull. */
+K3 int k3_shape_hull( int h, int count, float density, float friction, float bounce )
+{
+	b3Vec3 pts[170];
+	if ( count > 170 )
+		count = 170;
+	for ( int i = 0; i < count; ++i )
+		pts[i] = (b3Vec3){ (float)scratch[3 * i], (float)scratch[3 * i + 1], (float)scratch[3 * i + 2] };
+	b3HullData* hull = b3CreateHull( pts, count, 64 );
+	if ( hull == NULL )
+		return 0;
+	b3ShapeDef sd = shapeDef( density, friction, bounce );
+	b3CreateHullShape( idOf( h ), &sd, hull );
+	b3DestroyHull( hull );
+	return 1;
+}
+
+K3 void k3_body_set_transform( int h, float x, float y, float z, float qx, float qy, float qz, float qw )
+{
+	b3Body_SetTransform( idOf( h ), (b3Pos){ x, y, z }, unitQuat( qx, qy, qz, qw ) );
+}
+
+K3 void k3_body_set_target( int h, float x, float y, float z, float qx, float qy, float qz, float qw, float dt )
+{
+	b3WorldTransform t = { { x, y, z }, unitQuat( qx, qy, qz, qw ) };
+	b3Body_SetTargetTransform( idOf( h ), t, dt, true );
+}
+
+K3 void k3_body_set_velocity( int h, float vx, float vy, float vz )
+{
+	b3Body_SetLinearVelocity( idOf( h ), (b3Vec3){ vx, vy, vz } );
+}
+
+K3 void k3_body_set_spin( int h, float wx, float wy, float wz )
+{
+	b3Body_SetAngularVelocity( idOf( h ), (b3Vec3){ wx, wy, wz } );
+}
+
+K3 void k3_body_set_awake( int h, int awake )
+{
+	b3Body_SetAwake( idOf( h ), awake != 0 );
+}
+
+K3 int k3_body_awake( int h )
+{
+	return b3Body_IsAwake( idOf( h ) ) ? 1 : 0;
+}
+
+K3 float k3_body_mass( int h )
+{
+	return b3Body_GetMass( idOf( h ) );
+}
+
+/** Centre (3), rotation (4), velocity (3), spin (3) into the scratch buffer. */
+K3 void k3_body_state( int h )
+{
+	b3BodyId id = idOf( h );
+	b3WorldTransform t = b3Body_GetTransform( id );
+	b3Vec3 v = b3Body_GetLinearVelocity( id ), s = b3Body_GetAngularVelocity( id );
+	float o[13] = { (float)t.p.x, (float)t.p.y, (float)t.p.z, t.q.v.x, t.q.v.y, t.q.v.z, t.q.s, v.x, v.y, v.z, s.x, s.y, s.z };
+	for ( int i = 0; i < 13; ++i )
+		scratch[i] = o[i];
+}
+
+K3 void k3_body_impulse( int h, float ix, float iy, float iz, float px, float py, float pz, int center )
+{
+	if ( center )
+		b3Body_ApplyLinearImpulseToCenter( idOf( h ), (b3Vec3){ ix, iy, iz }, true );
+	else
+		b3Body_ApplyLinearImpulse( idOf( h ), (b3Vec3){ ix, iy, iz }, (b3Pos){ px, py, pz }, true );
+}
+
+/**
+ * The body's touching contacts into the scratch buffer, 8 values each: the handle of A, of B, the body type of A, of
+ * B (0 static, 1 kinematic, 2 dynamic), the normal (A to B) and the sum of the normal impulses of all its points.
+ */
+K3 int k3_body_contacts( int h )
+{
+	int w = h >> HANDLE_BITS;
+	b3ContactData data[56];
+	int n = b3Body_GetContactData( idOf( h ), data, 56 ), k = 0;
+	for ( int i = 0; i < n && k < 63; ++i )
+	{
+		b3BodyId a = b3Shape_GetBody( data[i].shapeIdA ), b = b3Shape_GetBody( data[i].shapeIdB );
+		for ( int m = 0; m < data[i].manifoldCount && k < 63; ++m )
+		{
+			const b3Manifold* man = data[i].manifolds + m;
+			float sum = 0.0f;
+			for ( int p = 0; p < man->pointCount; ++p )
+				sum += man->points[p].totalNormalImpulse;
+			double* o = scratch + 8 * k++;
+			o[0] = (double)handleOf( w, a );
+			o[1] = (double)handleOf( w, b );
+			o[2] = (double)b3Body_GetType( a );
+			o[3] = (double)b3Body_GetType( b );
+			o[4] = man->normal.x, o[5] = man->normal.y, o[6] = man->normal.z;
+			o[7] = sum;
+		}
+	}
+	return k;
+}
+
+typedef struct Cast
+{
+	int world, count, capacity;
+	double dx, dy, dz;
+	// The box (centre, half sizes): an overlap at the start says no normal, and the box against the body's bounds says which way they meet.
+	double ox, oy, oz, hx, hy, hz;
+} Cast;
+
+static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t material, int triangle, int child,
+					  void* context )
+{
+	(void)point, (void)material, (void)triangle, (void)child;
+	Cast* c = (Cast*)context;
+	b3BodyId body = b3Shape_GetBody( shapeId );
+	// Only dynamic bodies stop the box; one it already overlaps only if it moves further in (-1: skipped, the sweep
+	// not shortened), as the box2d backend's glue.
+	if ( b3Body_GetType( body ) != b3_dynamicBody )
+		return -1.0f;
+	if ( fraction == 0.0f )
+	{
+		// Box3D gives an overlap at the start (closer than its linear slop) no normal. The box is unturned: the axis on
+		// which it overlaps the body's bounds least is the one they meet across, and the box moves further in only if
+		// it goes along that axis towards the body.
+		double into;
+		if ( normal.x == 0.0f && normal.y == 0.0f && normal.z == 0.0f )
+		{
+			b3AABB b = b3Body_ComputeAABB( body );
+			const double lo[3] = { b.lowerBound.x, b.lowerBound.y, b.lowerBound.z }, hi[3] = { b.upperBound.x, b.upperBound.y, b.upperBound.z };
+			const double o[3] = { c->ox, c->oy, c->oz }, h[3] = { c->hx, c->hy, c->hz }, d[3] = { c->dx, c->dy, c->dz };
+			int axis = 0;
+			double least = 1e300;
+			for ( int k = 0; k < 3; ++k )
+			{
+				double shared = ( o[k] + h[k] < hi[k] ? o[k] + h[k] : hi[k] ) - ( o[k] - h[k] > lo[k] ? o[k] - h[k] : lo[k] );
+				if ( shared < least )
+				{
+					least = shared;
+					axis = k;
+				}
+			}
+			double side = 0.5 * ( lo[axis] + hi[axis] ) - o[axis];
+			into = side * d[axis];
+		}
+		else
+			into = -( (double)normal.x * c->dx + (double)normal.y * c->dy + (double)normal.z * c->dz );
+		if ( into <= 0.0 )
+			return -1.0f;
+	}
+	if ( c->count < c->capacity )
+	{
+		double* row = scratch + 2 * c->count++;
+		row[0] = (double)handleOf( c->world, body );
+		row[1] = fraction;
+	}
+	// The sweep goes on only up to this hit: nearer ones may still come.
+	return fraction;
+}
+
+/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. */
+K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float oy, float oz, float tx, float ty, float tz, double dx,
+						  double dy, double dz )
+{
+	b3Vec3 pts[8];
+	for ( int i = 0; i < 8; ++i )
+		pts[i] = (b3Vec3){ ( i & 1 ) ? hx : -hx, ( i & 2 ) ? hy : -hy, ( i & 4 ) ? hz : -hz };
+	b3ShapeProxy proxy = { pts, 8, 0.0f };
+	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz };
+	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, b3DefaultQueryFilter(), castHit, &c );
+	return c.count;
+}
+
+
+// ---- Meshes (a fixed body's triangles) ---------------------------------------------------------------------------
+// Box3D keeps a pointer to the mesh it is given, so meshes live as long as the module: a scene has few.
+
+/** A triangle mesh of `vertexCount` points (x, y, z float32 at `vertices`) and `triangleCount` triangles (three int32
+ * corner indices each at `indices`) as the shape of body h. 0 when the mesh could not be made. */
+K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32_t* indices, int triangleCount, float friction, float bounce )
+{
+	b3MeshDef def = { 0 };
+	def.vertices = (b3Vec3*)vertices;
+	def.stride = sizeof( b3Vec3 );
+	def.indices = (int32_t*)indices;
+	def.vertexCount = vertexCount;
+	def.triangleCount = triangleCount;
+	b3MeshData* mesh = b3CreateMesh( &def, NULL, 0 );
+	if ( mesh == NULL )
+		return 0;
+	b3ShapeDef sd = shapeDef( 1.0f, friction, bounce );
+	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+	return 1;
+}
+
+// ---- Joints ------------------------------------------------------------------------------------------------------
+// The other body (or the world's ground body) is Box3D's A and the joint's own body its B, as the Rapier and box2d
+// backends do, so that angles, distances and motors read as the body's own. Frames: a hinge turns about z of its
+// frame and a slider moves along x; Kiln's frame takes x to the joint's axis, so a hinge's is turned a quarter about y.
+
+static b3Transform frameOf( const double* f )
+{
+	return (b3Transform){ { (float)f[0], (float)f[1], (float)f[2] }, unitQuat( (float)f[3], (float)f[4], (float)f[5], (float)f[6] ) };
+}
+
+/**
+ * A joint between bodies a (the other, -1: none) and b (the joint's own). Kind: 0 fixed, 1 ball, 2 hinge, 3 slider,
+ * 4 rope, 5 spring. The scratch buffer holds frame A (anchor x, y, z, quaternion x, y, z, w), frame B, then length,
+ * spring hertz and damping ratio. `ground`: a static body of the world for a joint with no other body.
+ */
+K3 int k3_joint_create( int w, int kind, int a, int b, int ground )
+{
+	World* world = worlds + w;
+	b3JointDef base = { 0 };
+	base.bodyIdA = idOf( a >= 0 ? a : ground );
+	base.bodyIdB = idOf( b );
+	base.localFrameA = frameOf( scratch );
+	base.localFrameB = frameOf( scratch + 7 );
+	float length = (float)scratch[14], hertz = (float)scratch[15], ratio = (float)scratch[16];
+	b3JointId id;
+	if ( kind == 0 )
+	{
+		b3WeldJointDef def = b3DefaultWeldJointDef();
+		def.base = base;
+		id = b3CreateWeldJoint( world->id, &def );
+	}
+	else if ( kind == 1 )
+	{
+		b3SphericalJointDef def = b3DefaultSphericalJointDef();
+		def.base = base;
+		id = b3CreateSphericalJoint( world->id, &def );
+	}
+	else if ( kind == 2 )
+	{
+		// z of the frame along Kiln's axis (x of its frame).
+		b3Quat r = { { 0.0f, 0.70710678f, 0.0f }, 0.70710678f };
+		base.localFrameA.q = b3MulQuat( base.localFrameA.q, r );
+		base.localFrameB.q = b3MulQuat( base.localFrameB.q, r );
+		b3RevoluteJointDef def = b3DefaultRevoluteJointDef();
+		def.base = base;
+		id = b3CreateRevoluteJoint( world->id, &def );
+	}
+	else if ( kind == 3 )
+	{
+		b3PrismaticJointDef def = b3DefaultPrismaticJointDef();
+		def.base = base;
+		id = b3CreatePrismaticJoint( world->id, &def );
+	}
+	else
+	{
+		b3DistanceJointDef def = b3DefaultDistanceJointDef();
+		def.base = base;
+		def.length = length;
+		def.enableSpring = true;
+		if ( kind == 4 )
+		{
+			// A rope: no pull until it is taut, then no further.
+			def.hertz = 0.0f;
+			def.enableLimit = true;
+			def.minLength = 0.0f;
+			def.maxLength = length;
+		}
+		else
+		{
+			def.hertz = hertz;
+			def.dampingRatio = ratio;
+		}
+		id = b3CreateDistanceJoint( world->id, &def );
+	}
+	if ( world->jointCount == world->jointCap )
+	{
+		world->jointCap = world->jointCap ? 2 * world->jointCap : 64;
+		world->joints = (b3JointId*)realloc( world->joints, sizeof( b3JointId ) * (size_t)world->jointCap );
+	}
+	world->joints[world->jointCount] = id;
+	return ( w << HANDLE_BITS ) | world->jointCount++;
+}
+
+static b3JointId jointOf( int j )
+{
+	return worlds[j >> HANDLE_BITS].joints[j & LOCAL_MASK];
+}
+
+K3 void k3_joint_destroy( int j )
+{
+	b3JointId id = jointOf( j );
+	if ( b3Joint_IsValid( id ) )
+		b3DestroyJoint( id, true );
+}
+
+/** Limits (none when lo >= hi) and a motor (none when power is 0) of a hinge (radians) or slider; any joint is woken. */
+K3 void k3_joint_drive( int j, int kind, float lo, float hi, float speed, float power )
+{
+	b3JointId id = jointOf( j );
+	if ( kind == 2 )
+	{
+		b3RevoluteJoint_EnableLimit( id, lo < hi );
+		if ( lo < hi )
+			b3RevoluteJoint_SetLimits( id, lo, hi );
+		b3RevoluteJoint_EnableMotor( id, power > 0.0f );
+		b3RevoluteJoint_SetMotorSpeed( id, speed );
+		b3RevoluteJoint_SetMaxMotorTorque( id, power > 0.0f ? power : 0.0f );
+	}
+	else if ( kind == 3 )
+	{
+		b3PrismaticJoint_EnableLimit( id, lo < hi );
+		if ( lo < hi )
+			b3PrismaticJoint_SetLimits( id, lo, hi );
+		b3PrismaticJoint_EnableMotor( id, power > 0.0f );
+		b3PrismaticJoint_SetMotorSpeed( id, speed );
+		b3PrismaticJoint_SetMaxMotorForce( id, power > 0.0f ? power : 0.0f );
+	}
+	b3Joint_WakeBodies( id );
+}
+
+// ---- Saving and restoring a world ----------------------------------------------------------------------------------
+// Box3D's own snapshot (src/world_snapshot.c: every set, contact, island and cache, so that a restored world steps
+// exactly as the saved one would have) followed by this file's tables. Shape geometry is kept once, in one registry
+// for the whole module, which every image refers to.
+
+static b3Recording* keeper;
+
+static void putBytes( uint8_t** p, const void* src, size_t n )
+{
+	memcpy( *p, src, n );
+	*p += n;
+}
+static void getBytes( const uint8_t** p, void* dst, size_t n )
+{
+	memcpy( dst, *p, n );
+	*p += n;
+}
+
+/** The world's image, malloc'd; its size in scratch[0], its address returned (free it with free). */
+K3 uint8_t* k3_world_save( int w )
+{
+	World* world = worlds + w;
+	if ( keeper == NULL )
+		keeper = b3CreateRecording( 0 );
+	b3RecBuffer buf = { 0 };
+	int imageSize = b3SerializeWorld( b3GetWorldFromId( world->id ), &buf, keeper );
+	int32_t head[8] = { imageSize, world->bodyCount, world->freeBodyCount, world->jointCount, world->count, world->freeCount, 0, 0 };
+	size_t size = sizeof( head ) + (size_t)imageSize + sizeof( Body ) * (size_t)world->bodyCount + sizeof( int ) * (size_t)world->freeBodyCount +
+				  sizeof( b3JointId ) * (size_t)world->jointCount +
+				  ( sizeof( float ) * STRIDE + sizeof( int32_t ) * STRIDE + sizeof( int ) ) * (size_t)world->count +
+				  sizeof( int ) * (size_t)world->freeCount;
+	uint8_t* out = (uint8_t*)malloc( size );
+	uint8_t* p = out;
+	putBytes( &p, head, sizeof( head ) );
+	putBytes( &p, buf.data, (size_t)imageSize );
+	putBytes( &p, world->bodies, sizeof( Body ) * (size_t)world->bodyCount );
+	putBytes( &p, world->freeBodies, sizeof( int ) * (size_t)world->freeBodyCount );
+	putBytes( &p, world->joints, sizeof( b3JointId ) * (size_t)world->jointCount );
+	putBytes( &p, world->data, sizeof( float ) * STRIDE * (size_t)world->count );
+	putBytes( &p, world->fixed, sizeof( int32_t ) * STRIDE * (size_t)world->count );
+	putBytes( &p, world->handleOf, sizeof( int ) * (size_t)world->count );
+	putBytes( &p, world->freeSlots, sizeof( int ) * (size_t)world->freeCount );
+	b3Free( buf.data, (size_t)buf.capacity );
+	scratch[0] = (double)size;
+	return out;
+}
+
+/** A new world from an image `k3_world_save` made; -1 when the image does not fit this build. */
+K3 int k3_world_restore( const uint8_t* image, int size )
+{
+	(void)size;
+	const uint8_t* p = image;
+	int32_t head[8];
+	getBytes( &p, head, sizeof( head ) );
+	int w = k3_world_create( 0.0f, 0.0f, 0.0f, 1 );
+	World* world = worlds + w;
+	// Box3D's reader, given the registry's geometry as its slots.
+	b3RecReader rdr = { 0 };
+	b3GeometryRegistry* reg = &keeper->registry;
+	int slotCount = reg->entries.count;
+	b3RegistrySlot* slots = (b3RegistrySlot*)malloc( sizeof( b3RegistrySlot ) * (size_t)( slotCount ? slotCount : 1 ) );
+	for ( int i = 0; i < slotCount; ++i )
+	{
+		b3GeometryEntry* e = reg->entries.data + i;
+		slots[e->id] = (b3RegistrySlot){ e->kind, e->byteCount, e->bytes };
+	}
+	rdr.slots = slots;
+	rdr.slotCount = slotCount;
+	rdr.ok = true;
+	bool ok = b3DeserializeIntoShell( p, head[0], b3GetWorldFromId( world->id ), &rdr );
+	free( slots );
+	if ( !ok )
+	{
+		k3_world_destroy( w );
+		return -1;
+	}
+	p += head[0];
+	world->bodyCount = world->bodyCap = head[1];
+	world->freeBodyCount = world->freeBodyCap = head[2];
+	world->jointCount = world->jointCap = head[3];
+	world->count = world->cap = head[4];
+	world->freeCount = world->freeCap = head[5];
+	world->bodies = (Body*)malloc( sizeof( Body ) * (size_t)( head[1] ? head[1] : 1 ) );
+	world->freeBodies = (int*)malloc( sizeof( int ) * (size_t)( head[2] ? head[2] : 1 ) );
+	world->joints = (b3JointId*)malloc( sizeof( b3JointId ) * (size_t)( head[3] ? head[3] : 1 ) );
+	world->data = (float*)malloc( sizeof( float ) * STRIDE * (size_t)( head[4] ? head[4] : 1 ) );
+	world->fixed = (int32_t*)malloc( sizeof( int32_t ) * STRIDE * (size_t)( head[4] ? head[4] : 1 ) );
+	world->handleOf = (int*)malloc( sizeof( int ) * (size_t)( head[4] ? head[4] : 1 ) );
+	world->freeSlots = (int*)malloc( sizeof( int ) * (size_t)( head[5] ? head[5] : 1 ) );
+	getBytes( &p, world->bodies, sizeof( Body ) * (size_t)head[1] );
+	getBytes( &p, world->freeBodies, sizeof( int ) * (size_t)head[2] );
+	getBytes( &p, world->joints, sizeof( b3JointId ) * (size_t)head[3] );
+	getBytes( &p, world->data, sizeof( float ) * STRIDE * (size_t)head[4] );
+	getBytes( &p, world->fixed, sizeof( int32_t ) * STRIDE * (size_t)head[4] );
+	getBytes( &p, world->handleOf, sizeof( int ) * (size_t)head[4] );
+	getBytes( &p, world->freeSlots, sizeof( int ) * (size_t)head[5] );
+	// The same bodies and joints in the new world (its own index), and each body's user data again (a snapshot drops it).
+	uint16_t world0 = (uint16_t)( world->id.index1 - 1 );
+	for ( int i = 0; i < world->bodyCount; ++i )
+	{
+		Body* b = world->bodies + i;
+		b->id.world0 = world0;
+		if ( b->alive )
+			b3Body_SetUserData( b->id, (void*)(intptr_t)( i + 1 ) );
+	}
+	for ( int i = 0; i < world->jointCount; ++i )
+		world->joints[i].world0 = world0;
+	return w;
+}
+
+/** How many constraints each graph colour holds (24; the last ones are the overflow, solved on one thread). */
+K3 void k3_world_colors( int w )
+{
+	b3Counters c = b3World_GetCounters( worlds[w].id );
+	for ( int i = 0; i < 24; ++i )
+		scratch[i] = c.colorCounts[i];
+}
+
+/** Box3D's own timings of the last step (ms, the 23 fields of b3Profile) into the scratch buffer. */
+K3 void k3_world_profile( int w )
+{
+	b3Profile p = b3World_GetProfile( worlds[w].id );
+	const float* f = (const float*)&p;
+	for ( int i = 0; i < (int)( sizeof( p ) / sizeof( float ) ); ++i )
+		scratch[i] = f[i];
+}
+
+#ifndef K3_BUILD
+#define K3_BUILD "box3d (unlabelled build)"
+#endif
+K3 const char* k3_build( void )
+{
+	return K3_BUILD;
+}
