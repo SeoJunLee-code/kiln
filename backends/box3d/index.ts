@@ -37,8 +37,9 @@ interface K3 {
   _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number): number;
 }
 // KILN_BOX3D_DIR: another build's folder (k3/build.sh with K3_OUT), for comparing two builds.
-const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}kbox3d.mjs` : new URL('./kbox3d.mjs', import.meta.url).href)).default as () => Promise<K3>;
-const M = await factory();
+const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}kbox3d.mjs` : new URL('./kbox3d.mjs', import.meta.url).href)).default as (opts: Record<string, unknown>) => Promise<K3>;
+// The pool's threads are started with the module (one less than the threads a step runs on: the caller is one).
+const M = await factory({ k3Threads: Math.max(0, Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0) - 1) });
 export const BUILD = M.UTF8ToString(M._k3_build());
 // KILN_BOX3D_PROFILE=1: Box3D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX3D_PROFILE ? new Float64Array(23) : null;

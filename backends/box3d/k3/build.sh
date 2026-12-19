@@ -40,7 +40,7 @@ emcmake cmake -S "$DEPS/box3d" -B "$DEPS/box3d-wasm" "${B3_OPTS[@]}" -DCMAKE_C_F
 cmake --build "$DEPS/box3d-wasm" -j "$JOBS" >> "$DEPS/box3d-wasm.log"
 
 # The pthread pool is filled before the module resolves, so a world that starts its workers never waits for the event loop.
-LINK=(-O3 -pthread -sPTHREAD_POOL_SIZE=8 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node,web,worker
+LINK=(-O3 -pthread -sPTHREAD_POOL_SIZE='Module["k3Threads"]||0' -sPTHREAD_POOL_SIZE_STRICT=0 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node,web,worker
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=4194304
   -sDEFAULT_PTHREAD_STACK_SIZE=1048576 -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAP32,HEAPF32,HEAPF64,UTF8ToString
   -sASSERTIONS=0 -sEXIT_RUNTIME=0)
