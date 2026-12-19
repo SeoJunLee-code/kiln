@@ -293,6 +293,30 @@ static void writeSlot( World* world, int slot, b3BodyId id, int awake )
 	writeState( world, slot, b3Body_GetTransform( id ), b3Body_GetLinearVelocity( id ), b3Body_GetAngularVelocity( id ), awake );
 }
 
+/** fxOf of a float32 value: x * 65536 is exact in a double, so x + 0.5 is too and floor of it is JavaScript's Math.round. */
+static inline int32_t fxOfFloat( float x )
+{
+	double r = floor( (double)x * 65536.0 + 0.5 );
+	if ( !( r == r ) )
+		return 0;
+	if ( r > 2147483647.0 )
+		return 2147483647;
+	if ( r < -2147483647.0 )
+		return -2147483647;
+	return (int32_t)r;
+}
+
+/** Only the fixed-point block, from a step (the float32 block is written when the hash asks for it: k3_block_update). */
+static void writeFixed( World* world, int slot, const b3WorldTransform* t, b3Vec3 v, b3Vec3 s )
+{
+	int32_t* x = world->fixed + STRIDE * slot;
+	x[0] = fxOfFloat( (float)t->p.x ), x[1] = fxOfFloat( (float)t->p.y ), x[2] = fxOfFloat( (float)t->p.z );
+	x[3] = fxOfFloat( t->q.v.x ), x[4] = fxOfFloat( t->q.v.y ), x[5] = fxOfFloat( t->q.v.z ), x[6] = fxOfFloat( t->q.s );
+	x[7] = fxOfFloat( v.x ), x[8] = fxOfFloat( v.y ), x[9] = fxOfFloat( v.z );
+	x[10] = fxOf( (double)s.x / DEG ), x[11] = fxOf( (double)s.y / DEG ), x[12] = fxOf( (double)s.z / DEG );
+	x[13] = 1;
+}
+
 // k3/box3d.patch: Box3D calls this for every body that moved, from its own (parallel) finalize stage. Each body has
 // its own slot, so the writes never meet.
 extern void ( *b3KilnMoved )( void* userData, const b3WorldTransform* transform, b3Vec3 linearVelocity, b3Vec3 angularVelocity );
@@ -305,7 +329,7 @@ static void kilnMoved( void* userData, const b3WorldTransform* transform, b3Vec3
 		return;
 	Body* b = stepping->bodies + local;
 	if ( b->slot >= 0 )
-		writeState( stepping, b->slot, *transform, v, w, 1 );
+		writeFixed( stepping, b->slot, transform, v, w );
 }
 
 K3 void k3_world_step( int w, float dt, int substeps )
