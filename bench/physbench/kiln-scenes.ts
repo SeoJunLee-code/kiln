@@ -259,7 +259,17 @@ function manyPyramids3(): Built {
   return { text: out.join('\n') + '\n', approx: [SLEEP_OFF, SOLID_FRICTION], notes: [`${k} boxes + 1 solid ground`] };
 }
 
+/** TTVG S2's racing level (proof/ttvg/s2-min): a real 3D game with one rigid car, driven by its recorded input. */
+function s2race(): Built {
+  const dir = new URL('../../proof/ttvg/s2-min/game/', import.meta.url);
+  return {
+    text: readFileSync(new URL('race.kiln', dir), 'utf8'), input: readFileSync(new URL('race.input', dir), 'utf8'),
+    approx: [], notes: ['proof/ttvg/s2-min/game/race.kiln with race.input: a car (rigid, drive) on a track of solids, the camera following it'],
+  };
+}
+
 export const SCENES: Record<string, Spec> = {
+  s2race: { steps: 600, physics: true, build: s2race },
   dummy1000: { steps: 300, physics: true, build: () => dummy3(1000) },
   dummy2000: { steps: 300, physics: true, build: () => dummy3(2000) },
   large_pyramid3: { steps: 200, physics: true, build: () => pyramid3(100) },
