@@ -7,10 +7,10 @@ const EFFORT = {
   feature: 'medium',   // a feature with a clear spec and its tests, measurements
   research: 'medium',  // research, docs, promo, video
   mechanical: 'low',   // reruns, ledger, moving files, renames
-  hub: 'medium',       // a successor hub (2026-12-16: the hub is Fable)
+  hub: 'medium',       // a successor hub (2026-12-19 user: the hub is Opus too; Fable is the advisor only)
 };
 const MODEL = 'opus';
-const MODEL_OF = { hub: 'fable' };
+const MODEL_OF = {};
 
 /** Can a worker be opened for this create_session input? Returns the registry with it active. */
 function decide(reg, input) {

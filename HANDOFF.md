@@ -5,10 +5,10 @@
 - **지금**: main `b0a5722` 이후(v0.1.0 포함, 태그는 아직 없음: 클라우드 세션은 태그를 push하지 못한다(403), 사용자가 GitHub Releases에서 `v0.1.0`을 `6929192`에 만든다). Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
 - **API 키**: 판정 Batch(#265)·사용성 측정(#266)·워크스페이스 헤더(#268) 병합. 첫 실행은 400(키가 워크스페이스에 묶이지 않음)으로 $0. 사용자가 secret `ANTHROPIC_WORKSPACE_ID`를 넣거나 워크스페이스 키로 바꾸면 Actions에서 judge(H3, $2)·agenteval($10)을 돌린다(작업자 세션의 auto mode는 dispatch를 막는다). 계획 `docs/APIKEY-2026-12-18.ko.md`.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합(사이트 #267 병합). 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐, 외부 공개는 짧은 보고. CI 검사 `prbody`(PR 본문 "통과 조건" 절, 사이트·README는 스크린숏·링크 항목)와 되돌린 비율 `node scripts/reverts.ts`(#270, 55개 중 0)가 지킨다.
-- **허브 11 → 허브 12(2026-12-19 06:00Z, 허브 11 문맥 322k로 넘김)**: 근거 https://claude.ai/artifact/FUDPvvkMh7yUZjPYjcksqG. 끝: 카드③(#275, 판정 라운드 473초 = 모델 42.9%·seek 29.0%·종료 대기 9.5%·그림 8.9%), 3D 백엔드 비교(#277), 2D 30배(#276, 30배는 1/6), 조언자 규칙(#279). 글의 P0~P2 표는 채택 안 함.
-- **도는 작업자(`node scripts/hub.ts list`)**: ① 카드① 판정 묶음 `session_013tULnRs3zDCfsZH6g2srcd`: PR #282(판정 v1.4 선택형 + 브라우저 종료 수정, S1 판정 −56%, S4 차이 없음, S2 +48%, 제작 쪽은 상한만 계산, API ≤$24.84/$30), 작업자가 CI 뒤 병합. ② PR #284 검증(2D 기본 Box2D + 빌드) `session_013tULnRaQ8GUinqz6KzzegT`, 통과면 병합. ③ 3D 틱 `session_013tULnS514tUUQKjRR7SNt2`: PR #285(Box3D 포크 + Kiln 스레드 풀, 1스레드 2.9~4.6배, 4스레드 큰 장면 9.2~11.6배 경계), 채택 = 전 장면 더 빠름 + 해시 + 큰 장면 둘 p95 중앙값 ≥10배(독립 실행 2번: 컨테이너 load1≤2 + CI 러너 가능, steal 빼지 않음), 12/22 밤 종료, 기본 동작 안 바꾼 상태로 정리되면 독립 검증 세션을 연다.
+- **허브 11 → 12 → 13(2026-12-19; 12는 사용자 지시로 바로 Opus 허브 13에 넘김: 허브·작업자는 Opus, Fable은 조언자만; 모델을 부르는 실험은 구독이 아니라 저장소 API 키로, `docs/HUB.ko.md` 맨 위)**: 근거 https://claude.ai/artifact/FUDPvvkMh7yUZjPYjcksqG. 끝: 카드③(#275, 판정 라운드 473초 = 모델 42.9%·seek 29.0%·종료 대기 9.5%·그림 8.9%), 3D 백엔드 비교(#277), 2D 30배(#276, 30배는 1/6), 조언자 규칙(#279). 글의 P0~P2 표는 채택 안 함.
+- **도는 작업자(`node scripts/hub.ts list`)**: ① (끝) 카드① 판정 묶음: PR #282 병합 `35b7cef`(v1.4 선택형, S1 −56%·S4 차이 없음·S2 +48%, 제작 쪽 미실행 → 결정 6). 지출 API 정가 환산 ≤$24.84/$30(새 규칙 전이라 구독 경로). ② (끝) PR #284 검증 통과, 병합 `8c95c00`(2D 기본 Box2D + 빌드; 세 OS 해시 일치, 1스레드 10.6~18.7배, 받는 바이트 4.53→0.47MB). 후속 후보: Worker 생성자 throw 시 틱 죽음(spawn try/catch), 데스크톱 외부 URL 자원 COEP 차단, pre 스크립트가 첫 틱 전 eye·z를 붙이면 판정 어긋남, README 표 제목 "Three numbers". ③ 3D 틱 `session_013tULnS514tUUQKjRR7SNt2`: PR #285(Box3D 포크 + Kiln 스레드 풀, 1스레드 2.9~4.6배, 4스레드 큰 장면 9.2~11.6배 경계), 채택 = 전 장면 더 빠름 + 해시 + 큰 장면 둘 p95 중앙값 ≥10배(독립 실행 2번: 컨테이너 load1≤2 + CI 러너 가능, steal 빼지 않음), 12/22 밤 종료, 작성자 보고는 기준 충족(큰 장면 4스레드 11.5×/10.4×, 11.0×/13.5×; 10.4×는 잡음 폭 안), 선택형으로 정리됨. ④ PR #285 검증 `session_013tULnTAgQLn3UyeYghSpFR` 판정(12-19): 조건부 병합 가능(opt-in), 큰 두 장면 4스레드 독립 3번 모두 ≥10배(11.3~14.1×), 세 OS 해시 통과. 병합 전 수정(허브 13이 ③에 지시, 동결 해제): A. box3d 회전 몸체 쿼터니언 미정규화로 CPU 100% 멈춤, B. THIRD-PARTY.md Box3D·Box2D MIT 표기. 기본 교체 전: rapier 3D 장면 41개 중 5개 다름(tumble3d=A, level2 둘: 상자 밀면 주인공이 상자 안으로·상자 튕김 결함 의심, S2 s2-min·H3 물리 차이).
 - **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
-- **바로 할 일(허브 12)**: 작업자 보고 받아 병합·HANDOFF 갱신, #285가 정리되면 검증 작업자, 결정 7(바이트 예산)은 사용자 몫. 5시간 한도 경고면 resetsAt+5분 자기 깨우기 예약(하나만).
+- **바로 할 일(허브 13 `session_013tULnQnBkbSvtfmA1S55KP`)**: 작업자 넷의 보고를 받아 병합·HANDOFF 갱신. #284 병합됨 → #285 검증 판정 뒤 3D 작업자에게 "3D 기본 = box3d" 별도 PR(`physics=rapier` 게임은 유지) 시작 알림. #285: 작업자가 A·B·level2 수정(42808bb, dummy 해시 바뀜) → 차이 재검증 통과(large 10.6×·many 12.9×, level2 Rapier와 같은 틱), CI 통과면 허브가 병합 → 3D 작업자가 빌드 싣기·"3D 기본 = box3d"(기본 교체는 독립 검증 뒤 병합), 그 뒤 빌드에 싣기·level2 원인 → "3D 기본 = box3d" PR(결정 7 승인됨). 5시간 한도 경고면 resetsAt+5분 자기 깨우기 예약(하나만). 사용자 메시지는 메인 채팅 `session_013tULnRCFs4Y4e3MKQLNbTX`를 통해 온다.
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
 - **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 한도(사용자 2026-12-19): 구간 수 상한 없음, 5시간 한도 경고면 저장·예약·멈춤, 주간 한도는 다 써도 됨(`docs/HUB.ko.md` "5시간 한도 넘기기").
@@ -19,12 +19,13 @@
 ## 결정 목록 (사용자, 하루 한 번)
 
 1. solve 5초 목표: 지금 구조로 안 닿음(상한 실험 둘 다 미달). 새 구조를 열지, 목표를 바꿀지.
-2. API 키: secret `ANTHROPIC_WORKSPACE_ID` 등록 또는 워크스페이스 키로 교체, 태그 `v0.1.0`을 Releases에서.
+2. API 키: secret `ANTHROPIC_WORKSPACE_ID` 등록 또는 워크스페이스 키로 교체(12-19 허브 13 재확인: judge run 50457626291도 같은 400, 지출 $0, secret이 비어 있음), 태그 `v0.1.0`을 Releases에서.
 3. `prbody` 검사를 저장소 필수 검사(ruleset)로 둘지. 지금은 실패해도 병합 버튼이 막히지 않는다.
-4. (12-19 사용자 답) 2D 기본 Box2D + 빌드: PR #284 완료 보고(6장면 Rapier 대비 1스레드 9.5~17.1배, 브라우저 받는 바이트 4.53→0.47MB), 독립 검증 `session_013tULnRaQ8GUinqz6KzzegT` 뒤 병합.
+4. (닫힘 12-19) 2D 기본 Box2D + 빌드: PR #284 독립 검증 통과 뒤 병합(`8c95c00`).
 5. (12-19 사용자 답, 기준 고침) 3D Box3D 채택 = 전 장면 Rapier보다 빠름 + 해시 + 큰 장면 둘 p95 중앙값 ≥10배(독립 실행 2번), 도전 전 장면 10배, Box3D 포크 허용. PR #285 진행 `session_013tULnS514tUUQKjRR7SNt2`: 1스레드 2.9~4.6배, 4스레드 큰 장면 9.2~11.6배(경계). 3D 기본 교체·빌드는 보류.
-6. 판정 묶음(카드 ①, PR #282): v1.4는 S1 판정 시간 −56%, S4 차이 없음, S2 +48%(찾지 못한 seek 재시도). 기본은 v1.3 유지. trial 우선 글·출력 전문 파일·진전 없는 seek 조기 멈춤을 넣고 S2·S4를 다시 잴지(약 $15). 제작 쪽 질문 2는 돌리지 않음(상한 7~28%, `docs/EXP-JUDGEBATCH-2026-12-19.ko.md`).
-7. 3D를 빌드에 실으려면 Standard 바이트 예산 4.66MB를 Box3D wasm 0.63MB만큼 올려야 한다. 올릴지(#285 채택 기준을 넘은 뒤에 의미 있음).
+6. 판정 묶음(카드 ①, PR #282 병합 `35b7cef`): v1.4는 선택(`--protocol v1.4`), 기본 v1.3 유지. S1 판정 −56%, S4 차이 없음, S2 +48%(찾지 못한 seek 재시도). trial 우선 글·출력 전문 파일·진전 없는 seek 조기 멈춤을 넣고 S2·S4를 다시 잴지(약 $15, 저장소 API 키로). 제작 쪽 질문 2는 돌리지 않음(상한 7~28%, `docs/EXP-JUDGEBATCH-2026-12-19.ko.md`).
+7. (12-19 사용자 승인) Standard 바이트 예산 4.66MB에서 +0.63MB OK. 3D는 #285 독립 검증 통과 뒤 빌드에 싣는다.
+8. (12-19 허브 13) 3D를 브라우저 빌드에 실을 때 box3d wasm이 두 판(스레드판 0.64MB, compat 0.62MB). 결정 7(+0.63MB)로는 compat만(브라우저 1스레드, Rapier 대비 3.2~4.6배)이라 그것으로 진행 중. 두 판 모두(격리 페이지 4스레드) 실으려면 Standard 예산 4.66 → 약 5.96MB(+1.30MB)로 올릴지.
 
 ## 이 파일을 쓰는 규칙
 

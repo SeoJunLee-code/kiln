@@ -1,10 +1,14 @@
 # 허브·작업자 운영 (2026-12-16 사용자 지시)
 
-이 파일이 허브 운영의 정본이다. CLAUDE.md "모델 분담"의 2026-12-03·12-05 규칙(전부 Opus, Fable은 어드바이저)을 아래처럼 고친다.
+이 파일이 허브 운영의 정본이다.
+
+**2026-12-19 사용자 지시(아래의 "허브는 Fable"보다 앞섬)**: 허브와 작업자는 모두 Opus, Fable은 조언자(`advisorModel`)로만. 허브 일은 작업 배분이고, Fable 사용(주간 한도)을 줄이려는 것이다. 후임 허브는 `create_session`의 `model: "opus"`(effort medium)로 연다(훅이 막음).
+
+**API 사용(2026-12-19 사용자 지시, 허브·작업자 모두)**: 모델을 부르는 실험(판정, 제작 토큰 측정, 카드 재실행 등)은 구독 경로(세션·서브에이전트·`claude -p`)가 아니라 저장소에 넣어 둔 API 키(secret `ANTHROPIC_API_KEY`, 쓰는 길은 `docs/APIKEY-2026-12-18.ko.md`)로 돌린다. 그 크레딧은 매달 리셋되는 무료분이라 안 쓰면 손해고, 구독 한도는 아낀다. 상한은 카드마다 정한 금액 그대로, 지출은 `scripts/ledger.ts`에. 작업자 프롬프트에 이 줄을 넣는다. CLAUDE.md "모델 분담"의 2026-12-03·12-05 규칙(전부 Opus, Fable은 어드바이저)을 아래처럼 고친다.
 
 ## 역할
 
-- **허브(Fable, 클라우드 세션 하나)**: 일을 쪼개고, 작업자를 열고, 결과(PR)를 검토·병합하고, HANDOFF를 적는다. 코드는 직접 고치지 않는다(문서·HANDOFF·병합 충돌 정리는 예외). 계획의 정본은 `docs/PLAN-2026-12-16.ko.md`(통합 계획)와 `docs/CHARTER-2026-12-09.ko.md`(헌장).
+- **허브(Opus, 클라우드 세션 하나; 2026-12-19 전에는 Fable)**: 일을 쪼개고, 작업자를 열고, 결과(PR)를 검토·병합하고, HANDOFF를 적는다. 코드는 직접 고치지 않는다(문서·HANDOFF·병합 충돌 정리는 예외). 계획의 정본은 `docs/PLAN-2026-12-16.ko.md`(통합 계획)와 `docs/CHARTER-2026-12-09.ko.md`(헌장).
 - **작업자(Opus, `create_session`의 자식 세션)**: `model: "opus"`, `effort: "high"`, `source_url` 이 저장소. 하나의 임무 → 자기 브랜치 → 초안 PR. 끝나면 허브에 `send_message`로 한 줄 보고(PR 링크, 잰 값, 남은 것).
 - **질문은 드물게**: 작업자는 웬만한 것은 스스로 정한다. 허브에 묻는 경우는 ① 헌장·계획과 부딪히는 선택 ② 되돌리기 어려운 구조 결정 ③ 비용이 임무 예산을 넘을 때 ④ 같은 문제로 두 번 실패했을 때뿐이다. 질문은 `send_message` 한 번, 선택지 2~3개와 추천을 붙여서. 허브는 짧게 답한다.
 
@@ -25,6 +29,7 @@
 2. "CLAUDE.md와 HANDOFF.md를 먼저 읽는다. push가 되는지 먼저 확인하고 안 되면 허브에 알리고 멈춘다."
 3. "질문 규칙: `docs/HUB.ko.md` '질문은 드물게'."
 4. 허브 세션 ID(보고용).
+6. "모델을 부르는 실험은 구독이 아니라 저장소의 API 키로, 상한은 카드 금액"(맨 위 'API 사용').
 5. 같은 파일을 만지는 임무는 순서대로.
 
 ## 5시간 한도 넘기기
@@ -62,6 +67,7 @@
 
 ```
 Kiln 허브를 이어받아. 이전 허브 세션: <이전 ID>
+0. (여는 쪽) create_session은 model "opus", effort "medium"으로.
 1. CLAUDE.md, HANDOFF.md, docs/HUB.ko.md를 읽고 push가 되는지 먼저 확인해.
 2. list_sessions(mine:true)로 일하는 작업자를 찾아 각각 send_message로 "보고는 이제 새 허브 <이 세션 ID>로"라고 알려.
 3. list_triggers로 이전 허브의 깨우기 예약을 지우고 이 세션에 새로 걸어(한도 풀리는 시각 + 5분).
@@ -84,6 +90,6 @@ Kiln 허브를 이어받아. 이전 허브 세션: <이전 ID>
   - medium: 명세가 분명한 기능과 그 시험, 측정(feature), 조사·문서·홍보·영상(research)
   - low: 재실행, 원장, 파일 옮기기, 이름 바꾸기(mechanical)
   - 허브 자신은 medium.
-- **절차**: `node scripts/hub.ts queue "제목" --kind KIND` → `create_session`(같은 제목, `model: "opus"`, 그 effort) → `node scripts/hub.ts id "제목" SESSION_ID`. 끝나면 `done`, 멈추면 `pause`. 훅(`.claude/hooks/hub-dispatch.cjs`)이 대기열에 없는 제목, 한도 초과, effort 불일치를 막는다. 후임 허브를 열 때도 같은 절차(kind `hub`: `model: "fable"`, effort medium).
+- **절차**: `node scripts/hub.ts queue "제목" --kind KIND` → `create_session`(같은 제목, `model: "opus"`, 그 effort) → `node scripts/hub.ts id "제목" SESSION_ID`. 끝나면 `done`, 멈추면 `pause`. 훅(`.claude/hooks/hub-dispatch.cjs`)이 대기열에 없는 제목, 한도 초과, effort 불일치를 막는다. 후임 허브를 열 때도 같은 절차(kind `hub`: `model: "opus"`, effort medium).
 - 대기(멈춤) 지시는 `send_message`의 `priority: "now"`(또는 `interrupt_session` 뒤 `send_message`)로 보낸다. 기본값으로 보내면 작업자가 하던 턴이 끝난 뒤에야 읽는다(2026-12-16: ⑥·⑤b가 40분 늦게 멈췄고 그 사이 ⑥은 스스로 후임을 열었다). 작업자는 후임 세션을 직접 열지 않는다: 문맥이 차면 남은 일을 PR 본문에 적고 허브에 보고한다.
 - 대기 중인 작업자는 세션을 지우지 않는다. 재개는 `send_message`로 "이어 가라" + `hub.ts active`.
