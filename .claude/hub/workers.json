@@ -331,7 +331,30 @@
     {
       "title": "PR #273 헌장 검증 (물리 파이프라인)",
       "kind": "verify",
-      "state": "active"
+      "state": "done"
+    },
+    {
+      "title": "카드③ 판정 시간 쪼개 재기",
+      "kind": "feature",
+      "state": "active",
+      "id": "session_013tULnSaVr1b9MZfe7D2nXY"
+    },
+    {
+      "title": "3D 물리 Box3D·Jolt 대 Rapier",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnQJQB75QoqNkXqCNDJ"
+    },
+    {
+      "title": "카드① 판정 묶음 + 원장 질문2",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "2D 물리 Box2D 30배",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnQAc7AAZaweYTMXW7w"
     }
   ]
 }

@@ -18,6 +18,14 @@
 
 ## 5시간 한도 넘기기
 
+**2026-12-19 사용자 지시(아래 규칙보다 앞섬, 작업자에게도 적용)**:
+- 카드 상한에 "5시간 구간 N개"를 쓰지 않는다. 카드는 목표·관문·API 금액 상한·종료일만.
+- 턴마다 `get_session`의 `rate_limit_info`(status, rateLimitType, resetsAt)를 본다. 5시간 한도가 경고(`allowed_warning`)로 바뀌면 새 일을 시작하지 않고 커밋·푸시·HANDOFF 갱신, resetsAt+5분에 깨어나는 1회 예약을 건 뒤 멈춘다.
+- 주간(7일) 한도는 남기지 않아도 된다(다 써도 됨). 막히면 같은 방식으로 저장하고 풀리는 시각에 이어 간다.
+- 보고에는 남은 % 대신 상태(정상·경고·막힘)와 풀리는 시각을 적는다.
+- 종료일이 한도 때문에 위험해지면 우선순위를 다시 정하고 그 판단을 보고에 한 줄로 적는다.
+
+
 - 허브는 일을 시작할 때 `get_session`의 `rate_limit_info.resetsAt`을 보고, 그 시각 + 5분에 **자기 세션으로** 깨우는 1회 예약(`create_trigger`, `run_once_at`, 대상 기본값 = 이 세션)을 건다. 깨어나면 HANDOFF·자식 세션 상태(`list_sessions children:true`)를 보고 이어 가고, 다음 예약을 다시 건다. 예약은 하나만 둔다(`list_triggers`로 확인, 남은 것은 지운다).
 - 깨어나면 한도에 걸려 멈춰 있던 작업자에게 `send_message`로 "한도가 풀렸다, 이어 가라"를 보낸다(작업자도 같은 한도를 쓴다).
 - 한도는 예고 없이 걸리므로 상태는 늘 저장해 둔다: PR 병합마다 HANDOFF를 고치고, `get_session`의 `rate_limit_info.status`가 `allowed`가 아니면 새 일을 열기 전에 HANDOFF부터 적는다.
