@@ -28,11 +28,12 @@ import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, extname, join, normalize, resolve } from 'node:path'
+import { basename, dirname, extname, join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launch } from '../../src/chrome.ts'
 import { firstScene } from '../judge.ts'
 import { startScene } from '../../src/gamemap.ts'
+import { writeSheets } from '../../src/sheet.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const WIDTH = 960, HEIGHT = 540
@@ -284,14 +285,23 @@ async function main(argv: string[]): Promise<number> {
     o[argv[i].slice(2)] = argv[i + 1]
   }
   if (!o.engine || !o.game || !o.plan || !o.out || !['kiln', 'godot'].includes(o.engine)) {
-    console.log('node scripts/ttvg/playbox.ts --engine kiln|godot --game DIR --plan PLAN.json --out DIR [--scene NAME.kiln] [--kiln DIR] [--godot PATH]')
+    console.log('node scripts/ttvg/playbox.ts --engine kiln|godot --game DIR --plan PLAN.json --out DIR [--scene NAME.kiln] [--kiln DIR] [--godot PATH] [--sheets 1]')
     return 2
   }
   try {
-    const plan = JSON.parse(readFileSync(o.plan, 'utf8')) as Plan
-    const r = await play({ engine: o.engine as 'kiln' | 'godot', game: resolve(o.game), plan, out: resolve(o.out), scene: o.scene, kiln: o.kiln, godot: o.godot })
-    console.log(`pictures (${r.shots.length} of ${plan.shots.length}):\n${r.shots.join('\n')}`)
-    console.log(r.log.length ? `errors and warnings:\n${r.log.join('\n')}` : 'errors and warnings: none')
+    // A plan file may hold a list of plans: they play one after another into OUT/1, OUT/2, ... (v1.4).
+    const read = JSON.parse(readFileSync(o.plan, 'utf8')) as Plan | Plan[], plans = Array.isArray(read) ? read : [read]
+    if (!plans.length) { console.log('E the plan file holds an empty list'); return 2 }
+    plans.forEach((p, i) => { try { steps(p) } catch (e) { throw new Error(`plan ${Array.isArray(read) ? `${i + 1} ` : ''}${(e as Error).message}`) } })
+    for (let i = 0; i < plans.length; i++) {
+      const plan = plans[i], out = resolve(plans.length > 1 ? join(o.out, String(i + 1)) : o.out)
+      if (plans.length > 1) console.log(`== play ${i + 1} -> ${out}`)
+      const r = await play({ engine: o.engine as 'kiln' | 'godot', game: resolve(o.game), plan, out, scene: o.scene, kiln: o.kiln, godot: o.godot })
+      console.log(`pictures (${r.shots.length} of ${plan.shots.length}):\n${r.shots.join('\n')}`)
+      // --sheets 1 (v1.4): the pictures also as contact sheets, for both engines alike (src/sheet.ts).
+      if (o.sheets === '1' && r.shots.length > 1) console.log(writeSheets(out, r.shots.map((f) => basename(f)), (f) => `t=${Number(/(\d+)/.exec(f)![1])}`).join('\n'))
+      console.log(r.log.length ? `errors and warnings:\n${r.log.join('\n')}` : 'errors and warnings: none')
+    }
     return 0
   } catch (e) { console.log(`E ${(e as Error).message}`); return 2 }
 }

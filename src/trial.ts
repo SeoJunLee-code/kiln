@@ -33,6 +33,8 @@ import { Game, Player } from './prove.ts';
 import { hash } from './sim.ts';
 import type { Evidence, Seen } from './prove.ts';
 import type { World } from './world.ts';
+import type { Browser } from './chrome.ts';
+import { writeSheets } from './sheet.ts';
 
 export const WIDTH = 960, HEIGHT = 540;
 /** Game time a plan may cover (the play box allows 180000: a person's three minutes). */
@@ -253,7 +255,7 @@ function explicit(ev: Evidence, shots: number[]): { end: number; shots: number[]
 export type Stages = Record<string, number>;
 
 /** Play a plan; pictures from the player page unless `pictures` is false. */
-export async function trial(dir: string, plan: Plan, out: string, o: { pictures?: boolean; scene?: string; stages?: Stages } = {}): Promise<TrialResult> {
+export async function trial(dir: string, plan: Plan, out: string, o: { pictures?: boolean; scene?: string; stages?: Stages; browser?: () => Promise<Browser>; sheets?: boolean } = {}): Promise<TrialResult> {
   const t0 = performance.now();
   const st = o.stages, lap = (k: string, from: number): number => { const now = performance.now(); if (st) st[k] = (st[k] ?? 0) + now - from; return now; };
   const steps = timeline(plan);
@@ -310,20 +312,30 @@ export async function trial(dir: string, plan: Plan, out: string, o: { pictures?
   if (replayable.end > 180000 || !replayable.shots.length) lines.push(`note: plan.json ${replayable.end > 180000 ? `runs ${replayable.end} ms, past the play box's 180000` : 'has no shot; the play box wants at least one'}`);
   writeFileSync(join(out, 'evidence.json'), JSON.stringify(evidence, null, 1) + '\n');
   lap('write', at);
-  if (o.pictures !== false && shots.length) await draw(dir, evidence, shots, out, lines, st);
+  if (o.pictures !== false && shots.length) {
+    await draw(dir, evidence, shots, out, lines, st, o.browser);
+    // Several pictures also come as contact sheets (src/sheet.ts): one file to open instead of one per shot.
+    const drawn = shots.filter((s) => s.page);
+    if (o.sheets !== false && drawn.length > 1) {
+      at = performance.now();
+      lines.push(...writeSheets(out, drawn.map((s) => s.file!), (f) => `t=${drawn.find((s) => s.file === f)!.t}`));
+      lap('sheets', at);
+    }
+  }
   writeFileSync(join(out, 'log.txt'), errors.join('\n') + (errors.length ? '\n' : ''));
   return { lines, shots, evidence, plan: replayable, errors, ms: performance.now() - t0 };
 }
 
 /** The pictures, drawn by the player page: one page per scene part, stepped to each shot's tick. */
-async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines: string[], st?: Stages): Promise<void> {
+async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines: string[], st?: Stages, shared?: () => Promise<Browser>): Promise<void> {
   const lap = (k: string, from: number): number => { const now = performance.now(); if (st) st[k] = (st[k] ?? 0) + now - from; return now; };
   let at = performance.now();
   const { GPU_SWITCHES, openPlayer } = await import('./look.ts');
   const { launch } = await import('./chrome.ts');
   at = lap('draw.import', at);
   const tmp = mkdtempSync(join(tmpdir(), 'kiln-trial-'));
-  const browser = await launch({ args: GPU_SWITCHES });
+  // A browser shared by the plays of one call (trialCommand) is closed by its owner.
+  const browser = shared ? await shared() : await launch({ args: GPU_SWITCHES });
   at = lap('browser.launch', at);
   try {
     for (let i = 0; i < ev.segments.length; i++) {
@@ -349,27 +361,58 @@ async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines
         for (const e of pl.page.errors()) lines.push(`page: ${e}`);
       } finally { at = performance.now(); await pl.close(); lap('page.close', at); }
     }
-  } finally { at = performance.now(); await browser.close(); rmSync(tmp, { recursive: true, force: true }); lap('browser.close', at); }
+  } finally { at = performance.now(); if (!shared) await browser.close(); rmSync(tmp, { recursive: true, force: true }); lap('browser.close', at); }
 }
 
-/** `kiln trial GAMEDIR --plan PLAN.json --out DIR [--no-pictures] [--scene NAME.kiln]` */
+/**
+ * `kiln trial GAMEDIR --plan PLAN.json [--plan MORE.json ...] --out DIR [--no-pictures] [--no-sheets] [--scene NAME.kiln]`
+ * A plan file may hold one plan or a list of plans. One plan plays into DIR; several play one
+ * after another into DIR/1, DIR/2, ... with one browser for all their pictures, and each is
+ * printed under its own "== play N" line, so a tester runs all its plays in one call.
+ */
 export async function trialCommand(args: string[]): Promise<{ text: string; code: number }> {
-  const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const valued = ['--plan', '--out', '--scene'];
+  const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const dir = args.find((a, i) => !a.startsWith('--') && !(i > 0 && valued.includes(args[i - 1])));
-  const planFile = flag('--plan'), out = flag('--out');
-  if (!dir || !planFile || !out) return { text: 'E K001 trial GAMEDIR --plan PLAN.json --out DIR [--no-pictures] [--scene NAME.kiln]\n', code: 2 };
-  if (!existsSync(planFile)) return { text: `E K001 no plan file ${planFile}\n`, code: 2 };
-  let plan: Plan;
-  try { plan = JSON.parse(readFileSync(planFile, 'utf8')); timeline(plan); } catch (e) { return { text: `E K002 plan: ${(e as Error).message}\n`, code: 2 }; }
-  // KILN_TRIAL_STAGES=FILE adds one JSON line to FILE: where this trial's time went (bench/judgestages.ts).
-  const timesTo = process.env.KILN_TRIAL_STAGES, stages: Stages | undefined = timesTo ? {} : undefined;
-  const r = await trial(dir, plan, out, { pictures: !args.includes('--no-pictures'), scene: flag('--scene'), stages });
-  if (timesTo && stages) appendFileSync(timesTo, JSON.stringify({ ms: r.ms, uptime: performance.now(), stages, hash: r.evidence.end.hash }) + '\n');
-  const said = [
-    ...r.lines,
-    `errors and warnings: ${r.errors.length ? '' : 'none'}`, ...r.errors.map((e) => `  ${e}`),
-    `ok trial game_ms=${Math.round(r.evidence.end.ms)} machine_ms=${Math.round(r.ms)} hash=${r.evidence.end.hash} pictures=${r.shots.filter((s) => s.page).length} -> ${join(out, 'plan.json')} (the play box replays it), ${join(out, 'evidence.json')} (kiln prove --replay)`,
-  ];
-  return { text: said.join('\n') + '\n', code: r.lines.some((l) => l.startsWith('error:')) ? 1 : 0 };
+  const planFiles = args.flatMap((a, i) => (a === '--plan' && args[i + 1] !== undefined ? [args[i + 1]] : [])), out = flag('--out');
+  const usage = 'E K001 trial GAMEDIR --plan PLAN.json [--plan MORE.json ...] --out DIR [--no-pictures] [--no-sheets] [--scene NAME.kiln]\n';
+  if (!dir || !planFiles.length || !out) return { text: usage, code: 2 };
+  const plans: { plan: Plan; from: string }[] = [];
+  for (const f of planFiles) {
+    if (!existsSync(f)) return { text: `E K001 no plan file ${f}\n`, code: 2 };
+    let read: Plan | Plan[];
+    try { read = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { return { text: `E K002 plan ${f}: ${(e as Error).message}\n`, code: 2 }; }
+    const list = Array.isArray(read) ? read : [read];
+    for (let i = 0; i < list.length; i++) {
+      const from = Array.isArray(read) ? `${f}[${i}]` : f;
+      try { timeline(list[i]); } catch (e) { return { text: `E K002 plan ${from}: ${(e as Error).message}\n`, code: 2 }; }
+      plans.push({ plan: list[i], from });
+    }
+  }
+  if (!plans.length) return { text: `E K002 plan: the file holds an empty list\n`, code: 2 };
+  // KILN_TRIAL_STAGES=FILE adds one JSON line to FILE per play: where its time went (bench/judgestages.ts).
+  const timesTo = process.env.KILN_TRIAL_STAGES;
+  const pictures = !args.includes('--no-pictures'), sheets = !args.includes('--no-sheets'), many = plans.length > 1;
+  let opened: Promise<Browser> | undefined;
+  const browser = many ? async (): Promise<Browser> => {
+    if (!opened) { const { GPU_SWITCHES } = await import('./look.ts'); const { launch } = await import('./chrome.ts'); opened = launch({ args: GPU_SWITCHES }); }
+    return opened;
+  } : undefined;
+  const said: string[] = [];
+  let failed = false;
+  try {
+    for (let n = 0; n < plans.length; n++) {
+      const to = many ? join(out, String(n + 1)) : out, stages: Stages | undefined = timesTo ? {} : undefined;
+      const r = await trial(dir, plans[n].plan, to, { pictures, sheets, scene: flag('--scene'), stages, browser });
+      if (timesTo && stages) appendFileSync(timesTo, JSON.stringify({ ms: r.ms, uptime: performance.now(), stages, hash: r.evidence.end.hash }) + '\n');
+      failed ||= r.lines.some((l) => l.startsWith('error:'));
+      said.push(
+        ...(many ? [`== play ${n + 1} (${plans[n].from}) -> ${to}`] : []),
+        ...r.lines,
+        `errors and warnings: ${r.errors.length ? '' : 'none'}`, ...r.errors.map((e) => `  ${e}`),
+        `ok trial game_ms=${Math.round(r.evidence.end.ms)} machine_ms=${Math.round(r.ms)} hash=${r.evidence.end.hash} pictures=${r.shots.filter((s) => s.page).length} -> ${join(to, 'plan.json')} (the play box replays it), ${join(to, 'evidence.json')} (kiln prove --replay)`,
+      );
+    }
+  } finally { if (opened) await (await opened).close(); }
+  return { text: said.join('\n') + '\n', code: failed ? 1 : 0 };
 }

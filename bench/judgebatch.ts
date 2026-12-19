@@ -1,0 +1,101 @@
+// Judge A/B of card ① (docs/EXP-JUDGEBATCH-2026-12-19.ko.md): the same fixed games judged by the
+// v1.3 judge (A: main's engine, prompt and play box, run from a checkout of main) and by the
+// v1.4 judge (B: this checkout), in turns A, B, A, B, ... so neither meets the day's conditions
+// all at once. Money is checked before every judge: it stops when what was spent under OUT plus
+// the next judge's cap ($2) would pass --cap.
+//
+//   node bench/judgebatch.ts run --main MAIN_CHECKOUT --out DIR --cap USD [--reps 3] [--specs S4,S1]
+//   node bench/judgebatch.ts table DIR [--json FILE]     time, tokens, price and verdicts, medians
+//
+// Each judge is `scripts/ttvg.ts judge` (its run.json, verdict.json and judge.jsonl); the table
+// reads tokens from the logs with scripts/agentcost.ts.
+import { spawnSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { cost, requests } from '../scripts/agentcost.ts'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+/** The fixed games: each was judged all pass before (v1.3 S4 14/14, 2026-12-16; S1 12/12 with trial, 2026-12-16; S2 the last round of 2026-12-17). */
+export const GAMES: Record<string, string> = {
+  S4: 'proof/ttvg/v12/S4-kiln-1/run/game',
+  S1: 'proof/ttvg/v12/S1-kiln-3/run/game',
+  S2: 'proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/judged-game',
+}
+export const ARMS = [{ arm: 'A', protocol: 'v1.3' }, { arm: 'B', protocol: 'v1.4' }] as const
+const JUDGE_CAP = 2
+
+export function spentUnder(out: string): number {
+  if (!existsSync(out)) return 0
+  return readdirSync(out).reduce((s, d) => { const f = join(out, d, 'run.json'); return s + (existsSync(f) ? Number(JSON.parse(readFileSync(f, 'utf8')).usd ?? 0) : 0) }, 0)
+}
+
+function run(o: Record<string, string>): number {
+  const out = resolve(o.out), cap = Number(o.cap), reps = Number(o.reps ?? 3), main = resolve(o.main)
+  const specs = (o.specs ?? 'S4,S1').split(',')
+  for (const spec of specs) for (let rep = 1; rep <= reps; rep++) for (const a of ARMS) {
+    const name = `${spec}-${a.arm}-${rep}`
+    if (existsSync(join(out, name, 'run.json'))) continue
+    const spent = spentUnder(out)
+    if (spent + JUDGE_CAP > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${JUDGE_CAP} next > cap $${cap}`); return 1 }
+    // A runs main's own ttvg.ts (its prompt, play box and engine); B runs this checkout's.
+    const script = a.arm === 'A' ? join(main, 'scripts', 'ttvg.ts') : join(ROOT, 'scripts', 'ttvg.ts')
+    const kiln = a.arm === 'A' ? main : ROOT
+    console.log(`# ${name} (${a.protocol}), spent so far $${spent.toFixed(2)}`)
+    const r = spawnSync(process.execPath, [script, 'judge', '--spec', spec, '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]), '--out', out, '--name', name, '--cap', String(cap), '--protocol', a.protocol, '--kiln', kiln], { stdio: 'inherit' })
+    if (r.status !== 0) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
+  }
+  console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
+  return 0
+}
+
+export interface Row { name: string, spec: string, arm: string, protocol: string, seconds: number, modelSeconds: number, toolSeconds: number, turns: number, tokens: number, tokensIn: number, tokensOut: number, usd: number, pass: number, fail: number, unsure: number, checks: number, calls: Record<string, number> }
+
+export function rowOf(dir: string, name: string): Row | undefined {
+  const runFile = join(dir, name, 'run.json'), log = join(dir, name, 'judge.jsonl')
+  if (!existsSync(runFile) || !existsSync(log)) return undefined
+  const r = JSON.parse(readFileSync(runFile, 'utf8')), text = readFileSync(log, 'utf8'), c = cost(text)
+  const reqs = requests(text), tokensIn = reqs.reduce((s, q) => s + q.input + q.write5m + q.write1h + q.read, 0), tokensOut = reqs.reduce((s, q) => s + q.output, 0)
+  const [spec, arm] = name.split('-')
+  const v = r.verdict ?? {}
+  return { name, spec, arm, protocol: r.protocol, seconds: r.seconds, modelSeconds: Math.round(c.modelSeconds), toolSeconds: Math.round(c.toolSeconds), turns: r.turns, tokens: tokensIn + tokensOut, tokensIn, tokensOut, usd: r.usd, pass: v.pass ?? 0, fail: v.fail ?? 0, unsure: v.unsure ?? 0, checks: (v.pass ?? 0) + (v.fail ?? 0) + (v.unsure ?? 0), calls: r.calls ?? {} }
+}
+
+export const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN }
+
+function table(dir: string, json?: string): number {
+  const rows = readdirSync(dir).sort().map((n) => rowOf(dir, n)).filter((r): r is Row => !!r)
+  if (json) writeFileSync(json, JSON.stringify(rows, null, 1) + '\n')
+  const out: string[] = ['| judge | protocol | time s | model s | tools s | turns | tokens (in+out) | price $ | pass/fail/unsure |', '|---|---|---:|---:|---:|---:|---:|---:|---|']
+  for (const r of rows) out.push(`| ${r.name} | ${r.protocol} | ${r.seconds} | ${r.modelSeconds} | ${r.toolSeconds} | ${r.turns} | ${r.tokens.toLocaleString('en')} | ${r.usd.toFixed(2)} | ${r.pass}/${r.fail}/${r.unsure} |`)
+  out.push('', '| spec | arm | n | time s (median [min-max]) | tokens (median) | price $ (median) | turns (median) | all pass | change of median: time, tokens |', '|---|---|---:|---|---:|---:|---:|---|---|')
+  for (const spec of [...new Set(rows.map((r) => r.spec))]) {
+    const by = (arm: string): Row[] => rows.filter((r) => r.spec === spec && r.arm === arm)
+    const a = by('A'), b = by('B')
+    for (const [arm, xs] of [['A', a], ['B', b]] as const) {
+      if (!xs.length) continue
+      const t = xs.map((r) => r.seconds)
+      const change = arm === 'B' && a.length ? `${pct(median(t), median(a.map((r) => r.seconds)))}, ${pct(median(xs.map((r) => r.tokens)), median(a.map((r) => r.tokens)))}` : ''
+      out.push(`| ${spec} | ${arm} (${xs[0].protocol}) | ${xs.length} | ${median(t)} [${Math.min(...t)}-${Math.max(...t)}] | ${Math.round(median(xs.map((r) => r.tokens))).toLocaleString('en')} | ${median(xs.map((r) => r.usd)).toFixed(2)} | ${median(xs.map((r) => r.turns))} | ${xs.filter((r) => r.pass === r.checks).length}/${xs.length} | ${change} |`)
+    }
+  }
+  const total = rows.reduce((s, r) => s + r.usd, 0)
+  out.push('', `spent: $${total.toFixed(2)} over ${rows.length} judges (API list price, from each run's result line)`)
+  console.log(out.join('\n'))
+  return 0
+}
+
+const pct = (b: number, a: number): string => `${b >= a ? '+' : '−'}${Math.abs(Math.round((b / a - 1) * 100))}%`
+
+async function main(argv: string[]): Promise<number> {
+  const [cmd, ...rest] = argv
+  const o: Record<string, string> = {}
+  let pos: string | undefined
+  for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i]; else pos = rest[i] }
+  if (cmd === 'run' && o.main && o.out && Number(o.cap) > 0) return run(o)
+  if (cmd === 'table' && pos) return table(pos, o.json)
+  console.log('bench/judgebatch.ts run --main MAIN_CHECKOUT --out DIR --cap USD [--reps 3] [--specs S4,S1] | table DIR [--json FILE]')
+  return 2
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2))
