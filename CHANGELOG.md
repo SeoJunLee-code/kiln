@@ -5,6 +5,7 @@ Kiln has no stable API yet. Versions below 1.0 can change scene syntax, file for
 ## Unreleased
 
 - **2D physics pipeline** (#273): `physics=box2d` runs a 2D scene on Box2D v3 (WASM). Bodies' state comes back in one block and is written into the components column by column; bodies are looked over again only after a change of who has which component; many worlds stepped in turn each keep their own query answers and solid index; a world from 1,000 bodies is solved on `KILN_PHYS_THREADS` threads. Same hash on 1 and 4 threads and on the build without SIMD. Kiln's whole tick is 10.9× to 22.3× faster than with Rapier on the six Box2D benchmark scenes ([docs/PHYSPIPE-2026-12-18.ko.md](docs/PHYSPIPE-2026-12-18.ko.md)). `build` does not ship it yet. Example hashes unchanged.
+- **3D physics backend experiment** (#277): Rapier 3D (deterministic) was measured against Box3D and Jolt (cross-platform deterministic), both built to WASM by `bench/physbench/build3d.sh` with SIMD and pthreads. CI rebuilds them to the same bytes. The four scenes were 1,000 and 2,000 crates, Box3D's large pyramid and many pyramids. Every engine gives the same hashes on Linux, macOS and Windows and at 1 and 4 threads. At 1 thread Box3D is 2.5× to 3.3× faster and Jolt 0.5× to 1.9×, below the 10× bar, so 3D stays on Rapier ([docs/PHYS3D-2026-12-19.ko.md](docs/PHYS3D-2026-12-19.ko.md)). Engine unchanged.
 
 ## v0.1.0 — 2026-12-18
 

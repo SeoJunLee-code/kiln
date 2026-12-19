@@ -15,6 +15,7 @@
 | 어느 기계에서나 같은 결과 | 예제 장면 46개가 Linux·macOS·Windows에서 같은 마지막 상태 해시로 재생된다(CI). 내 기계에서는 `ok hashes match`가 나와야 한다 | `node scripts/hashes.ts --check` |
 | 엔진이 자기 레벨을 깬다 | `kiln solve`가 Platformer 데모 1레벨을 상태 30,623개 만에 335틱에서 깬다. 스레드 1개든 4개든 같다 | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
 | 2D 물리, 전체 틱 | `physics=box2d`(Box2D v3 WASM + Kiln 층)의 Kiln 전체 틱을 전의 Rapier Kiln(main 6c08eca)과 비교, 틱 p95, 4코어 클라우드 VM 한 대에서 번갈아 3회 중앙값: 큰 피라미드(몸체 5,051개) 118 → 5.36 ms(22배), Box2D 벤치 6개 장면 모두 10.9~22.3배. 그중 둘(spinner, 작은 월드 100개)은 10배 위 여유가 실행 사이 잡음보다 작다. 시간은 기계마다 다르고 주장하는 것은 배수다 | `npm ci --prefix backends/box2d && npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <6c08eca 체크아웃> --engines kiln-base,kiln-box2d --repeats 3 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([절차](docs/PHYSPIPE-2026-12-18.ko.md)) |
+| 3D 물리 백엔드(실패한 결과) | Kiln의 3D 백엔드 Rapier 3D 결정론을 WASM으로 빌드한 Box3D·Jolt(교차 플랫폼 결정론)와 4개 장면(`bench/physics.ts` 더미 1,000·2,000, Box3D 큰 피라미드·피라미드 여럿)에서 비교했다. 백엔드 스텝 p95, 4코어 클라우드 VM 한 대에서 새 프로세스 5회의 중앙값이다. 세 엔진 모두 Linux·macOS·Windows와 1·4스레드에서 같은 해시를 냈다. 1스레드에서 Box3D는 2.5~3.3배, Jolt는 0.5~1.9배 빨라 측정 전에 정한 10배에 못 미쳤고, 3D는 Rapier를 유지한다. 네이티브 Box3D도 3.3~3.9배라 백엔드만 바꿔서는 10배가 안 된다 | `npm ci --prefix bench/physbench && node bench/physbench/backend3d.ts run --repeats 5 --out p3.jsonl && node bench/physbench/backend3d.ts report p3.jsonl` ([결과](docs/PHYS3D-2026-12-19.ko.md)) |
 
 바뀐 것은 [CHANGELOG.md](CHANGELOG.md)에 있다.
 

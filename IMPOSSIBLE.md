@@ -83,6 +83,14 @@
 - 원인으로 본 것: 새 틱의 61–91%가 Box2D 스텝 자신이다. Box2D 단독과 main의 비가 spinner·smash에서 12–15배라 Kiln 층을 0으로 해도 30배에 못 간다. small-e100은 월드 100개의 고정 비용(월드당 틱 약 7–11µs)과 시작 직후 틱이 p95를 정한다.
 - 다시 할 때: 월드 여럿을 한 번에 넘기는 스텝(Box2D 스텝을 월드들 사이에서 병렬로), 서브스텝 수를 장면 품질 시험으로 고를 때, 또는 Box2D WASM 빌드가 작은 월드에서도 스레드 이득을 낼 때.
 
+### 3D 물리 백엔드만 바꿔서 스텝 10배 (Box3D·Jolt WASM)
+
+- 목표: 4개 3D 장면(더미 1,000·2,000, Box3D 큰 피라미드·피라미드 여럿) 모두 1스레드 p95 백엔드 스텝이 Rapier 3D 결정론보다 10배 이상 빠름, 세 OS·1=4스레드 해시 같음(`docs/EXP-PHYS3D-2026-12-19.ko.md`).
+- 시도: 2026-12-19, Box3D(main 804557e)와 Jolt v5.7.0(교차 플랫폼 결정론)을 Emscripten으로 직접 빌드(SIMD128, pthreads, `bench/physbench/build3d.sh`). 관문은 둘 다 통과.
+- 실패한 검사: `node bench/physbench/backend3d.ts report bench/physbench/results/phys3d-2026-12-19.jsonl` — Box3D WASM 2.5~3.3배, Jolt WASM 0.5~1.9배(1스레드).
+- 원인으로 본 것: 네이티브 Box3D조차 Rapier 3D WASM보다 3.3~3.9배다. 백엔드끼리 비교하면 10배의 대부분이 있을 곳이 없다. 2D의 10배 이상은 Kiln 층과 Rapier 3D로 2D를 돌리던 비용까지 함께 줄인 값이었다.
+- 다시 할 때: 비교 기준을 Kiln 3D 틱 전체로 두고 강체 층을 함께 새로 지을 때, 또는 4스레드를 승리 조건에 넣을 때(큰 월드에서 Box3D 4스레드 9.6~10.5배).
+
 ## 넘은 것
 
 ### 2D 강체
