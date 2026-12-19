@@ -411,7 +411,17 @@ static int addSlot( World* world, int local )
 	return slot;
 }
 
-// type: 0 static, 1 kinematic, 2 dynamic.
+/** A rotation as Box3D takes it: of length 1 within its tolerance (Kiln's come from fixed-point, a little off), the
+ * identity for one of no length or not a number. */
+static b3Quat unitQuat( float x, float y, float z, float w )
+{
+	double n = sqrt( (double)x * x + (double)y * y + (double)z * z + (double)w * w );
+	if ( !( n > 0.0 ) || !( n < 1e30 ) )
+		return b3Quat_identity;
+	return (b3Quat){ { (float)( x / n ), (float)( y / n ), (float)( z / n ) }, (float)( w / n ) };
+}
+
+// type: 0 static, 1 kinematic, 2 dynamic. -1 when Box3D refuses the body (a position or speed not a number).
 K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, float qy, float qz, float qw, float vx, float vy,
 					   float vz, float wx, float wy, float wz, float damp, float spinDamp, int bullet )
 {
@@ -431,7 +441,7 @@ K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, flo
 	b3BodyDef def = b3DefaultBodyDef();
 	def.type = type == 2 ? b3_dynamicBody : type == 1 ? b3_kinematicBody : b3_staticBody;
 	def.position = (b3Pos){ x, y, z };
-	def.rotation = (b3Quat){ { qx, qy, qz }, qw };
+	def.rotation = unitQuat( qx, qy, qz, qw );
 	def.linearVelocity = (b3Vec3){ vx, vy, vz };
 	def.angularVelocity = (b3Vec3){ wx, wy, wz };
 	def.linearDamping = damp;
@@ -440,6 +450,13 @@ K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, flo
 	def.userData = (void*)(intptr_t)( local + 1 );
 	Body* b = world->bodies + local;
 	b->id = b3CreateBody( world->id, &def );
+	if ( !b3Body_IsValid( b->id ) )
+	{
+		b->alive = 0;
+		b->slot = -1;
+		pushInt( &world->freeBodies, &world->freeBodyCount, &world->freeBodyCap, local );
+		return -1;
+	}
 	b->alive = 1;
 	b->slot = type == 2 ? addSlot( world, local ) : -1;
 	if ( b->slot >= 0 )
@@ -521,12 +538,12 @@ K3 int k3_shape_hull( int h, int count, float density, float friction, float bou
 
 K3 void k3_body_set_transform( int h, float x, float y, float z, float qx, float qy, float qz, float qw )
 {
-	b3Body_SetTransform( idOf( h ), (b3Pos){ x, y, z }, (b3Quat){ { qx, qy, qz }, qw } );
+	b3Body_SetTransform( idOf( h ), (b3Pos){ x, y, z }, unitQuat( qx, qy, qz, qw ) );
 }
 
 K3 void k3_body_set_target( int h, float x, float y, float z, float qx, float qy, float qz, float qw, float dt )
 {
-	b3WorldTransform t = { { x, y, z }, { { qx, qy, qz }, qw } };
+	b3WorldTransform t = { { x, y, z }, unitQuat( qx, qy, qz, qw ) };
 	b3Body_SetTargetTransform( idOf( h ), t, dt, true );
 }
 
@@ -674,7 +691,7 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 
 static b3Transform frameOf( const double* f )
 {
-	return (b3Transform){ { (float)f[0], (float)f[1], (float)f[2] }, { { (float)f[3], (float)f[4], (float)f[5] }, (float)f[6] } };
+	return (b3Transform){ { (float)f[0], (float)f[1], (float)f[2] }, unitQuat( (float)f[3], (float)f[4], (float)f[5], (float)f[6] ) };
 }
 
 /**

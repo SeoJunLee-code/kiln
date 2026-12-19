@@ -1,10 +1,13 @@
 # Third-party material
 
-The engine's core (`src/`, `web/`) has no dependency and contains no third-party code.
+The engine's core (`src/`, `web/`) has no dependency and contains no third-party code. The optional physics backends under `backends/` carry the physics engines below.
 
 | What | Where it is used | Licence |
 |---|---|---|
 | [Rapier](https://rapier.rs) 0.21.0, deterministic WASM build (`@dimforge/rapier3d-deterministic-compat`) | the optional physics backend, `backends/rapier/`, installed from the registry at a pinned version; not vendored | Apache-2.0 |
+| [Box2D](https://github.com/erincatto/box2d) v3 (the [box2d3-wasm](https://github.com/Birch-san/box2d) fork at `e79427d`, plus `backends/box2d/kb/box2d.patch`) | the 2D physics backend, compiled into `backends/box2d/kbox2d.wasm` and `kbox2d-compat.wasm` by `backends/box2d/kb/build.sh`; notice in `backends/box2d/LICENSE`, shipped beside the wasm in a build | MIT (© 2022 Erin Catto) |
+| [Box3D](https://github.com/erincatto/box3d) at `804557e`, plus `backends/box3d/k3/box3d.patch` | the 3D physics backend `physics=box3d`, compiled into `backends/box3d/kbox3d.wasm` and `kbox3d-compat.wasm` by `backends/box3d/k3/build.sh`; notice in `backends/box3d/LICENSE` | MIT (© 2026 Erin Catto) |
+| [Emscripten](https://emscripten.org) 4.0.10 | compiles Box3D; its runtime (the JavaScript loader `backends/box3d/kbox3d.mjs`, `kbox3d-compat.mjs`, and the C library linked into the wasm) is in those files | MIT or University of Illinois/NCSA |
 | [Godot Engine](https://github.com/godotengine/godot) 4.7.2 | read for design, defaults and API shapes ([`docs/GODOT-NOTES.md`](docs/GODOT-NOTES.md)). **No code was copied or translated.** If that changes, the file that carries it names its origin and the notice below applies to it | MIT |
 | [The 20 Games Challenge](https://20gameschallenge.com) | the public task list the held-out specs under `proof/compare/` follow; their text is rewritten, with what was added marked | MIT (© 2022 Matthew S) |
 | Godot 4.7.2 as a tool | exported two glTF test models (`examples/godot/`, see `examples/ASSETS.md`); the other side of the comparison in `proof/compare/` | MIT |
@@ -33,3 +36,9 @@ PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS 
 FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+## Box2D and Box3D notice
+
+Box2D: Copyright (c) 2022 Erin Catto. Box3D: Copyright (c) 2026 Erin Catto. Both under the MIT License, whose text is
+the one in the Godot notice above with these copyright lines; the full files are `backends/box2d/LICENSE` and
+`backends/box3d/LICENSE`.

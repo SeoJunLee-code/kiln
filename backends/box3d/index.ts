@@ -145,6 +145,7 @@ function wrap(st: State): BackendWorld {
       const type = b.kind === 'dynamic' ? 2 : b.kind === 'kinematic' ? 1 : 0;
       const made = M._k3_body_create(world, type, b.at[0], b.at[1], b.at[2], b.rot[0], b.rot[1], b.rot[2], b.rot[3],
         b.vel[0], b.vel[1], b.vel[2], b.spin[0], b.spin[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0);
+      if (made < 0) fail(`a body at (${b.at.join(', ')}) with speed (${b.vel.join(', ')}): Box3D refused it`);
       shapesOf(made, b);
       handles.set(key, made); kinds.set(key, b.kind); keyOf.set(made, key);
       if (type === DYNAMIC) slots.set(key, M._k3_body_slot(made));

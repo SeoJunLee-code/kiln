@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsHash, restoreLink, saveLink } from '../src/physics.ts';
 import type { Link } from '../src/physics.ts';
+import { run } from '../src/run.ts';
 import { parseScene } from '../src/scene.ts';
 import { hash, probe, step } from '../src/sim.ts';
 import { cloneWorld } from '../src/solve.ts';
@@ -126,4 +127,23 @@ test('box3d: hulls, a triangle mesh and a rope that breaks, saved and restored',
   const mx = at(w, 'marble', 'pos', 'x'), my = at(w, 'marble', 'pos', 'y');
   assert.ok(mx > 6 && mx < 10 && my > 7 && my < 10, `marble at ${mx} ${my}`);
   for (const x of [w, copy]) freeLink(x);
+});
+
+// A turn from fixed-point is a hair off length 1 (0.6, 0, 0, 0.8 comes as 0.600006, 0, 0, 0.800003), outside Box3D's
+// tolerance: the glue makes it a unit quaternion, where before Box3D refused the body and the run hung.
+test('box3d: a body turned by a quaternion from fixed-point is made, tips onto a face and rests', { skip }, () => {
+  const scene = 'world gravity=0,30 physics=box3d\nentity floor\n  pos 0 10 0\n  box 40 1 40\n  solid\nentity crate\n  pos 5 8 5\n  box 1 1 1\n  rigid\n  quat 0.6 0 0 0.8\n';
+  const { world: w } = run(scene, { ticks: 120 });
+  // Turned 73.7 degrees about x, the cube falls on over its edge and comes to rest on a face: 90 degrees about x.
+  const qx = at(w, 'crate', 'quat', 'x'), qy = at(w, 'crate', 'quat', 'y'), qz = at(w, 'crate', 'quat', 'z'), qw = at(w, 'crate', 'quat', 'w');
+  assert.ok(Math.abs(Math.abs(qx) - Math.SQRT1_2) < 0.01 && Math.abs(Math.abs(qw) - Math.SQRT1_2) < 0.01 && Math.abs(qy) < 0.01 && Math.abs(qz) < 0.01, `turn ${qx} ${qy} ${qz} ${qw}`);
+  assert.ok(Math.abs(at(w, 'crate', 'pos', 'y') - 9) < 0.05, `crate at y ${at(w, 'crate', 'pos', 'y')}`);
+  freeLink(w);
+});
+
+test('box3d: examples/tumble3d.kiln (turned bodies) meets its expect with its input', { skip }, () => {
+  const text = readFileSync(root('examples/tumble3d.kiln'), 'utf8').replace(/physics=rapier/g, 'physics=box3d');
+  const r = run(text, { input: readFileSync(root('examples/tumble3d.input'), 'utf8'), ticks: 600 });
+  assert.ok(r.expects.length > 0 && r.ok, `expects not met, hash ${r.hash}`);
+  freeLink(r.world);
 });

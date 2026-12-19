@@ -129,8 +129,9 @@ if (mode === 'run') {
   lines.push('', '## Hashes (one per engine and scene means every repeat agreed)', '');
   lines.push(`| engine | ${cases.join(' | ')} |`, `|---|${cases.map(() => '---').join('|')}|`);
   for (const e of names) lines.push(`| ${e} | ${cases.map((c) => cell(e, c)?.hashes.join(', ') ?? '—').join(' | ')} |`);
-  lines.push('', `mean y of the dynamic bodies at the end (same scene check): ${cases.map((c) => `${c}: ${names.map((e) => `${e} ${cell(e, c)?.meanY}`).join(', ')}`).join('; ')}`);
-  lines.push('', `bodies: ${cases.map((c) => `${c} ${cell('rapier3d', c)?.bodies}`).join(', ')}; load1 median ${median(runs.map((r) => r.load1))}`);
+  // Kiln's harness (kiln-*) reports neither; only the engines of phys3d.ts do.
+  lines.push('', `mean y of the dynamic bodies at the end (same scene check): ${cases.map((c) => `${c}: ${names.filter((e) => cell(e, c)?.meanY !== undefined).map((e) => `${e} ${cell(e, c)?.meanY}`).join(', ') || '—'}`).join('; ')}`);
+  lines.push('', `bodies: ${cases.map((c) => `${c} ${names.map((e) => cell(e, c)?.bodies).find((b) => b !== undefined)}`).join(', ')}; load1 median ${median(runs.map((r) => r.load1))}`);
   process.stdout.write(lines.join('\n') + '\n');
 } else if (mode === 'gate') {
   const out = opt('--out') ?? 'gate3d.json';

@@ -1,6 +1,6 @@
 // Runs a 3D physics scene on the box3d backend and prints its state hash (src/sim.ts `hash`) after N ticks.
-// tests/box3d.test.ts runs it in fresh processes with KILN_PHYS_THREADS set, so that thread counts are compared;
-// CI's physgate runs it on every OS.
+// tests/box3d.test.ts runs it in fresh processes with KILN_PHYS_THREADS set, so that thread counts are compared
+// (and so on every OS, through the test workflow).
 //   node tests/fixtures/box3d-hash.ts SCENE.kiln TICKS
 import { readFileSync } from 'node:fs';
 import { loadBackend } from '../../src/physics.ts';
