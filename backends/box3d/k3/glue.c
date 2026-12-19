@@ -84,6 +84,12 @@ K3 int k3_world_create( float gx, float gy, float gz, int workers )
 	return w;
 }
 
+/** From now on the world's steps run on `workers` threads (the result does not change with it). */
+K3 void k3_world_workers( int w, int workers )
+{
+	b3World_SetWorkerCount( worlds[w].id, workers );
+}
+
 K3 void k3_world_destroy( int w )
 {
 	World* world = worlds + w;
@@ -123,12 +129,10 @@ static int32_t fxOf( double x )
 }
 static const double DEG = 3.141592653589793 / 180.0;
 
-static void writeSlot( World* world, int slot, b3BodyId id, int awake )
+static void writeState( World* world, int slot, b3WorldTransform t, b3Vec3 v, b3Vec3 s, int awake )
 {
 	float* o = world->data + STRIDE * slot;
 	int32_t* x = world->fixed + STRIDE * slot;
-	b3WorldTransform t = b3Body_GetTransform( id );
-	b3Vec3 v = b3Body_GetLinearVelocity( id ), s = b3Body_GetAngularVelocity( id );
 	o[0] = (float)t.p.x, o[1] = (float)t.p.y, o[2] = (float)t.p.z;
 	o[3] = t.q.v.x, o[4] = t.q.v.y, o[5] = t.q.v.z, o[6] = t.q.s;
 	o[7] = v.x, o[8] = v.y, o[9] = v.z;
@@ -141,22 +145,42 @@ static void writeSlot( World* world, int slot, b3BodyId id, int awake )
 	x[13] = awake;
 }
 
+static void writeSlot( World* world, int slot, b3BodyId id, int awake )
+{
+	writeState( world, slot, b3Body_GetTransform( id ), b3Body_GetLinearVelocity( id ), b3Body_GetAngularVelocity( id ), awake );
+}
+
+// k3/box3d.patch: Box3D calls this for every body that moved, from its own (parallel) finalize stage. Each body has
+// its own slot, so the writes never meet.
+extern void ( *b3KilnMoved )( void* userData, const b3WorldTransform* transform, b3Vec3 linearVelocity, b3Vec3 angularVelocity );
+static void kilnMoved( void* userData, const b3WorldTransform* transform, b3Vec3 v, b3Vec3 w )
+{
+	int h = (int)(intptr_t)userData - 1;
+	if ( h < 0 )
+		return;
+	Body* b = bodies + h;
+	if ( b->slot >= 0 )
+		writeState( worlds + b->world, b->slot, *transform, v, w, 1 );
+}
+
 K3 void k3_world_step( int w, float dt, int substeps )
 {
 	World* world = worlds + w;
+	// The block follows the bodies that moved, written by Box3D's step itself (kilnMoved); a body asleep did not
+	// move, and its slot still holds it.
+	b3KilnMoved = kilnMoved;
 	b3World_Step( world->id, dt, substeps );
-	// The block follows the bodies that moved (a body asleep did not, and its slot still holds it).
+	// One that fell asleep in this step is read again: asleep, it has no speed.
 	b3BodyEvents ev = b3World_GetBodyEvents( world->id );
 	for ( int i = 0; i < ev.moveCount; ++i )
 	{
 		const b3BodyMoveEvent* e = ev.moveEvents + i;
+		if ( !e->fellAsleep )
+			continue;
 		int h = (int)(intptr_t)e->userData - 1;
-		if ( h < 0 )
+		if ( h < 0 || bodies[h].slot < 0 )
 			continue;
-		int slot = bodies[h].slot;
-		if ( slot < 0 )
-			continue;
-		writeSlot( world, slot, e->bodyId, !e->fellAsleep );
+		writeSlot( world, bodies[h].slot, e->bodyId, 0 );
 	}
 }
 
@@ -452,6 +476,15 @@ K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float o
 	Cast c = { 0, 256, dx, dy, dz };
 	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, b3DefaultQueryFilter(), castHit, &c );
 	return c.count;
+}
+
+/** Box3D's own timings of the last step (ms, the 23 fields of b3Profile) into the scratch buffer. */
+K3 void k3_world_profile( int w )
+{
+	b3Profile p = b3World_GetProfile( worlds[w].id );
+	const float* f = (const float*)&p;
+	for ( int i = 0; i < (int)( sizeof( p ) / sizeof( float ) ); ++i )
+		scratch[i] = f[i];
 }
 
 #ifndef K3_BUILD

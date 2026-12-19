@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds backends/box3d/kbox3d.mjs + kbox3d.wasm: Box3D (erincatto/box3d at one commit, validation off, SIMD128 with
+# Builds backends/box3d/kbox3d.mjs + kbox3d.wasm: Box3D (erincatto/box3d at one commit plus box3d.patch, validation off, SIMD128 with
 # Box3D's SSE2 path, pthreads) and Kiln's glue (glue.c), with Emscripten at one version. The outputs are committed,
 # so running Kiln never needs this; running it again must give the same bytes (`--check`).
 #
@@ -15,10 +15,14 @@ EMSDK_VER="4.0.10"
 B3_SHA="804557eb957ae77454c33f09b34a23bd4ffb0708"   # erincatto/box3d main, the commit of docs/EXP-PHYS3D-2026-12-19.ko.md
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 [ "${1:-}" = "--check" ] && OUT="$DEPS/check"
+# K3_OUT=DIR: an experiment's build somewhere else (loaded with KILN_BOX3D_DIR=DIR), to compare two builds.
+[ -n "${K3_OUT:-}" ] && OUT="$K3_OUT"
 mkdir -p "$DEPS" "$OUT"
 
 if [ ! -d "$DEPS/box3d/.git" ]; then git clone --quiet https://github.com/erincatto/box3d "$DEPS/box3d"; fi
 if [ "$(git -C "$DEPS/box3d" rev-parse HEAD)" != "$B3_SHA" ]; then git -C "$DEPS/box3d" fetch --quiet origin "$B3_SHA" || true; git -C "$DEPS/box3d" checkout --quiet "$B3_SHA"; fi
+git -C "$DEPS/box3d" checkout --quiet -- . && git -C "$DEPS/box3d" clean -qfd
+git -C "$DEPS/box3d" apply "$HERE/box3d.patch"
 if [ ! -x "$DEPS/emsdk/upstream/emscripten/emcc" ]; then
   [ -d "$DEPS/emsdk/.git" ] || git clone --quiet --depth 1 --branch "$EMSDK_VER" https://github.com/emscripten-core/emsdk "$DEPS/emsdk"
   (cd "$DEPS/emsdk" && ./emsdk install "$EMSDK_VER" > "$DEPS/emsdk-install.log" && ./emsdk activate "$EMSDK_VER" > /dev/null)
@@ -28,7 +32,9 @@ source "$DEPS/emsdk/emsdk_env.sh" > /dev/null 2>&1
 EMCC_VER="$(emcc --version | head -1)"
 
 B3_OPTS=(-DCMAKE_BUILD_TYPE=Release -DBOX3D_SAMPLES=OFF -DBOX3D_UNIT_TESTS=OFF -DBOX3D_BENCHMARKS=OFF -DBOX3D_VALIDATE=OFF -DBOX3D_DOCS=OFF)
-emcmake cmake -S "$DEPS/box3d" -B "$DEPS/box3d-wasm" "${B3_OPTS[@]}" > "$DEPS/box3d-wasm.log"
+# box3d.patch: the scheduler's workers look for work a while before they sleep (B3_SCHEDULER_SPIN rounds).
+SPIN="${K3_SPIN:-20000}"
+emcmake cmake -S "$DEPS/box3d" -B "$DEPS/box3d-wasm" "${B3_OPTS[@]}" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN -ffile-prefix-map=$DEPS=." > "$DEPS/box3d-wasm.log"
 cmake --build "$DEPS/box3d-wasm" -j "$JOBS" >> "$DEPS/box3d-wasm.log"
 
 # The pthread pool is filled before the module resolves, so a world that starts its workers never waits for the event loop.

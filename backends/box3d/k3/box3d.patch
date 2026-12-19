@@ -1,0 +1,73 @@
+diff --git a/src/scheduler.c b/src/scheduler.c
+index 314580f..f6963f2 100644
+--- a/src/scheduler.c
++++ b/src/scheduler.c
+@@ -13,6 +13,10 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++#ifndef B3_SCHEDULER_SPIN
++#define B3_SCHEDULER_SPIN 0
++#endif
++
+ enum b3SchedulerTaskStatus
+ {
+ 	b3_schedulerFree = 0,
+@@ -87,6 +91,20 @@ static void b3SchedulerWorkerMain( void* context )
+ 
+ 	while ( true )
+ 	{
++		// Kiln (k3/box3d.patch): look for work a while before sleeping on the semaphore. A step hands out a few
++		// dozen tasks in quick succession, and waking a sleeping thread costs tens of microseconds in WebAssembly.
++		for ( int spin = 0; spin < B3_SCHEDULER_SPIN; ++spin )
++		{
++			if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
++			{
++				return;
++			}
++			if ( b3SchedulerExecuteOne( scheduler ) )
++			{
++				spin = 0;
++			}
++		}
++
+ 		b3WaitSemaphore( scheduler->taskSemaphore );
+ 
+ 		if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
+diff --git a/src/solver.c b/src/solver.c
+index 7f5306c..f4febb1 100644
+--- a/src/solver.c
++++ b/src/solver.c
+@@ -479,6 +479,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
+ }
+ 
+ // Continuous collision of dynamic versus static
++// Kiln (k3/box3d.patch): called for every body that moved in a step, from the (parallel) finalize stage and again
++// after a continuous collision moved it, with its final pose and speed. Kiln's glue writes its state block from it.
++void ( *b3KilnMoved )( void* userData, const b3WorldTransform* transform, b3Vec3 linearVelocity, b3Vec3 angularVelocity ) = NULL;
++
+ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext* taskContext, float dt )
+ {
+ 	b3TracyCZoneNC( ccd, "CCD", b3_colorDarkGoldenRod, true );
+@@ -593,6 +597,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+ 		// The move event was written before CCD, so correct it with the impact pose
+ 		b3BodyMoveEvent* event = b3Array_Get( world->bodyMoveEvents, bodySimIndex );
+ 		event->transform = fastBodySim->transform;
++		if ( b3KilnMoved != NULL )
++		{
++			b3KilnMoved( event->userData, &event->transform, fastBodyState->linearVelocity, fastBodyState->angularVelocity );
++		}
+ 
+ 		// Prepare AABBs for broad-phase.
+ 		// Even though a body is fast, it may not move much. So the AABB may not need enlargement.
+@@ -756,6 +764,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+ 		moveEvents[simIndex].transform = sim->transform;
+ 		moveEvents[simIndex].bodyId = (b3BodyId){ sim->bodyId + 1, worldId, body->generation };
+ 		moveEvents[simIndex].fellAsleep = false;
++		if ( b3KilnMoved != NULL )
++		{
++			b3KilnMoved( body->userData, &sim->transform, v, w );
++		}
+ 
+ 		// reset applied force and torque
+ 		sim->force = b3Vec3_zero;

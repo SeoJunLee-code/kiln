@@ -6,8 +6,8 @@
 // What this first slice does not have yet (each throws K130 when a scene asks for it): joints, triangle meshes,
 // saving and restoring a world.
 //
-// Threads: KILN_PHYS_THREADS=K gives every world K workers (Box3D's own scheduler on Emscripten's pthreads). The hash
-// does not change with K.
+// Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Box3D's own scheduler on
+// Emscripten's pthreads). The hash does not change with K.
 import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
 import { KilnFail } from '../../src/scene.ts';
 
@@ -15,7 +15,7 @@ const env = (globalThis as { process?: { env?: Record<string, string | undefined
 interface K3 {
   HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; UTF8ToString(p: number): string;
   _k3_scratch(): number; _k3_build(): number;
-  _k3_world_create(gx: number, gy: number, gz: number, workers: number): number; _k3_world_destroy(w: number): void;
+  _k3_world_create(gx: number, gy: number, gz: number, workers: number): number; _k3_world_destroy(w: number): void; _k3_world_workers(w: number, n: number): void;
   _k3_world_step(w: number, dt: number, sub: number): void;
   _k3_block_update(w: number): void; _k3_block_update_slot(w: number, slot: number): void; _k3_block_data(w: number): number; _k3_block_fixed(w: number): number; _k3_block_count(w: number): number;
   _k3_body_create(w: number, type: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number,
@@ -33,12 +33,26 @@ interface K3 {
   _k3_body_state(h: number): void;
   _k3_body_impulse(h: number, ix: number, iy: number, iz: number, px: number, py: number, pz: number, center: number): void;
   _k3_body_contacts(h: number): number;
+  _k3_world_profile(w: number): void;
   _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number): number;
 }
-const factory = (await import(new URL('./kbox3d.mjs', import.meta.url).href)).default as () => Promise<K3>;
+// KILN_BOX3D_DIR: another build's folder (k3/build.sh with K3_OUT), for comparing two builds.
+const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}kbox3d.mjs` : new URL('./kbox3d.mjs', import.meta.url).href)).default as () => Promise<K3>;
 const M = await factory();
 export const BUILD = M.UTF8ToString(M._k3_build());
+// KILN_BOX3D_PROFILE=1: Box3D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
+const PROFILE = env?.KILN_BOX3D_PROFILE ? new Float64Array(23) : null;
+let profiled = 0;
+if (PROFILE) {
+  const names = ['step', 'pairs', 'collide', 'solve', 'solverSetup', 'constraints', 'prepareConstraints', 'integrateVelocities', 'warmStart', 'solveImpulses', 'integratePositions', 'relaxImpulses', 'restitution', 'storeImpulses', 'splitIslands', 'transforms', 'sensorHits', 'jointEvents', 'hitEvents', 'refit', 'bullets', 'sleepIslands', 'sensors'];
+  (globalThis as unknown as { process: { on(e: string, f: () => void): void } }).process.on('exit', () => {
+    const rows = names.map((n, i) => [n, PROFILE[i] / Math.max(1, profiled)] as const).filter(([, v]) => v >= 0.01);
+    (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr.write(`box3d profile (ms/step over ${profiled} steps): ${rows.map(([n, v]) => `${n} ${v.toFixed(3)}`).join('  ')}\n`);
+  });
+}
 const THREADS = Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
+/** Dynamic bodies from which a world is solved on the threads (KILN_BOX3D_PAR_MIN, for tests): a smaller one costs more to hand out than it saves. */
+const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 1500) | 0);
 /** Box3D's own default (its benchmarks and samples). */
 const SUBSTEPS = 4;
 export const STRIDE = 16;
@@ -84,7 +98,7 @@ function shapesOf(h: number, b: BodyDesc): void {
   else M._k3_shape_box(h, hx, hy, hz, b.density, b.friction, b.bounce);
 }
 
-interface State { world: number; dt: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number> }
+interface State { world: number; dt: number; threaded?: boolean; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number> }
 
 function wrap(st: State): BackendWorld {
   const { world, handles, kinds, slots } = st;
@@ -166,7 +180,9 @@ function wrap(st: State): BackendWorld {
     },
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
+      if (THREADS > 1 && !st.threaded && slots.size >= PAR_MIN) { M._k3_world_workers(world, THREADS); st.threaded = true; }
       M._k3_world_step(world, st.dt, SUBSTEPS);
+      if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; }
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) M._k3_block_update_slot(world, slot); } placed.clear(); }
     },
     touching(key: number): { key: number; j: number[] }[] {
@@ -230,7 +246,7 @@ function wrap(st: State): BackendWorld {
 const backend: Backend = {
   name: 'box3d',
   create(gravity: number[], dt: number): BackendWorld {
-    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], THREADS), dt, handles: new Map(), kinds: new Map(), slots: new Map() });
+    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, handles: new Map(), kinds: new Map(), slots: new Map() });
   },
   restore(): BackendWorld { return fail('restoring a saved world'); },
 };
