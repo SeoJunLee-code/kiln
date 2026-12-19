@@ -3,11 +3,10 @@
 // keeps every dynamic body's state in one block (`spaceFixed`, 16 values a body in Kiln's fixed-point, written in C
 // from Box3D's own finalize stage), which src/rigid.ts reads into the components without asking body by body.
 //
-// What this first slice does not have yet (each throws K130 when a scene asks for it): joints, triangle meshes,
-// saving and restoring a world.
+// Saving a world is Box3D's own snapshot (k3/glue.c `k3_world_save`): a restored world steps exactly as the saved one.
 //
-// Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Box3D's own scheduler on
-// Emscripten's pthreads). The hash does not change with K.
+// Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
+// k3/glue.c, on Emscripten's pthreads). The hash does not change with K.
 import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
 import { KilnFail } from '../../src/scene.ts';
 
@@ -34,6 +33,11 @@ interface K3 {
   _k3_body_impulse(h: number, ix: number, iy: number, iz: number, px: number, py: number, pz: number, center: number): void;
   _k3_body_contacts(h: number): number;
   _k3_world_profile(w: number): void;
+  _malloc(n: number): number; _free(p: number): void; HEAPU8: Uint8Array;
+  _k3_shape_mesh(h: number, vertices: number, vertexCount: number, indices: number, triangleCount: number, friction: number, bounce: number): number;
+  _k3_joint_create(w: number, kind: number, a: number, b: number, ground: number): number; _k3_joint_destroy(j: number): void;
+  _k3_joint_drive(j: number, kind: number, lo: number, hi: number, speed: number, power: number): void;
+  _k3_world_save(w: number): number; _k3_world_restore(image: number, size: number): number;
   _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number): number;
 }
 // KILN_BOX3D_DIR: another build's folder (k3/build.sh with K3_OUT), for comparing two builds.
@@ -88,9 +92,19 @@ function roundPts(r: number, hy: number, top: number, sides = 16): number[] {
   if (top === 0) pts.push(0, hy, 0);
   return pts;
 }
+/** A fixed body's triangles, copied into the module's memory for Box3D (which keeps them). */
+function meshShape(h: number, b: BodyDesc): void {
+  const { pts, tris } = b.mesh!, nv = Math.floor(pts.length / 3), nt = Math.floor(tris.length / 3);
+  const pv = M._malloc(nv * 12), pi = M._malloc(nt * 12);
+  M.HEAPF32.set(pts.slice(0, nv * 3), pv >> 2);
+  M.HEAP32.set(Int32Array.from(tris.subarray(0, nt * 3)), pi >> 2);
+  const ok = M._k3_shape_mesh(h, pv, nv, pi, nt, b.friction, b.bounce);
+  M._free(pi);
+  if (!ok) fail('this triangle mesh');
+}
 function shapesOf(h: number, b: BodyDesc): void {
   const [hx, hy, hz] = b.half;
-  if (b.mesh) fail('a triangle mesh');
+  if (b.mesh) { meshShape(h, b); return; }
   if (b.hull) { for (const pts of b.hull) hullShape(h, pts, b); return; }
   if (b.shape === 'ball') M._k3_shape_sphere(h, hx, b.density, b.friction, b.bounce);
   else if (b.shape === 'capsule') M._k3_shape_capsule(h, Math.max(0, hy - hx), hx, b.density, b.friction, b.bounce);
@@ -99,7 +113,14 @@ function shapesOf(h: number, b: BodyDesc): void {
   else M._k3_shape_box(h, hx, hy, hz, b.density, b.friction, b.bounce);
 }
 
-interface State { world: number; dt: number; threaded?: boolean; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number> }
+const JOINT_KIND: Record<string, number> = { fixed: 0, ball: 1, hinge: 2, slider: 3, rope: 4, spring: 5 };
+interface Joint { j: number; kind: number; a: number; b: number }
+interface State {
+  world: number; dt: number; threaded?: boolean; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>;
+  joints: Map<number, Joint>;
+  /** A static body for joints that hold a body to a point in the world. */
+  ground?: number;
+}
 
 function wrap(st: State): BackendWorld {
   const { world, handles, kinds, slots } = st;
@@ -125,13 +146,40 @@ function wrap(st: State): BackendWorld {
     removeBody(key: number): void {
       const hb = handles.get(key);
       if (hb === undefined) return;
+      // Box3D lets go of the joints that held it.
+      for (const [k, jt] of st.joints) if (jt.a === key || jt.b === key) st.joints.delete(k);
       M._k3_body_destroy(hb);
       handles.delete(key); kinds.delete(key); slots.delete(key); keyOf.delete(hb);
       sent.delete(key); moving.delete(key);
     },
-    addJoint(_key: number, _j: JointDesc): void { fail('joints'); },
-    removeJoint(): void {},
-    driveJoint(): void { fail('joints'); },
+    addJoint(key: number, j: JointDesc): void {
+      if (j.b === null && st.ground === undefined) st.ground = M._k3_body_create(world, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      const kind = JOINT_KIND[j.kind] ?? 0, s = f64();
+      // Frame A is the other body's (or the world's), frame B the joint's own body's.
+      s[S] = j.anchorB[0]; s[S + 1] = j.anchorB[1]; s[S + 2] = j.anchorB[2];
+      s[S + 3] = j.frameB[0]; s[S + 4] = j.frameB[1]; s[S + 5] = j.frameB[2]; s[S + 6] = j.frameB[3];
+      s[S + 7] = j.anchorA[0]; s[S + 8] = j.anchorA[1]; s[S + 9] = j.anchorA[2];
+      s[S + 10] = j.frameA[0]; s[S + 11] = j.frameA[1]; s[S + 12] = j.frameA[2]; s[S + 13] = j.frameA[3];
+      s[S + 14] = j.length;
+      if (j.kind === 'spring') {
+        // Kiln's stiffness and damping (per unit of length and of speed) as Box3D's frequency and damping ratio, by this body's mass.
+        const m = M._k3_body_mass(h(j.a)) || 1;
+        s[S + 15] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
+        s[S + 16] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;
+      }
+      const a = j.b === null ? -1 : h(j.b);
+      st.joints.set(key, { j: M._k3_joint_create(world, kind, a, h(j.a), st.ground ?? -1), kind, a: j.a, b: j.b ?? Number.NaN });
+    },
+    removeJoint(key: number): void {
+      const held = st.joints.get(key);
+      if (!held) return;
+      M._k3_joint_destroy(held.j);
+      st.joints.delete(key);
+    },
+    driveJoint(key: number, min: number, max: number, motor: number, power: number): void {
+      const held = st.joints.get(key)!;
+      M._k3_joint_drive(held.j, held.kind, min, max, motor, power);
+    },
     hold(key: number): void {
       if (!moving.delete(key)) return;
       const hb = h(key);
@@ -238,7 +286,12 @@ function wrap(st: State): BackendWorld {
       for (const slot of slots.values()) { mine.set(all.subarray(slot * STRIDE, slot * STRIDE + 13), n); n += 13; }
       return fnv(new Uint8Array(mine.buffer));
     },
-    save(): { bytes: number; state: unknown } { return fail('saving a world (solve, rewind, net)'); },
+    save(): { bytes: number; state: unknown } {
+      const p = M._k3_world_save(world), n = f64()[S];
+      const image = M.HEAPU8.slice(p, p + n);
+      M._free(p);
+      return { bytes: n, state: { image, dt: st.dt, handles: new Map(handles), kinds: new Map(kinds), slots: new Map(slots), joints: new Map(st.joints), ground: st.ground } };
+    },
     spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return M.HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
     slot: (key: number): number => slots.get(key) ?? -1,
     free(): void { M._k3_world_destroy(world); },
@@ -248,8 +301,24 @@ function wrap(st: State): BackendWorld {
 const backend: Backend = {
   name: 'box3d',
   create(gravity: number[], dt: number): BackendWorld {
-    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, handles: new Map(), kinds: new Map(), slots: new Map() });
+    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, handles: new Map(), kinds: new Map(), slots: new Map(), joints: new Map() });
   },
-  restore(): BackendWorld { return fail('restoring a saved world'); },
+  restore(state: unknown): BackendWorld {
+    const st = state as { image: Uint8Array; dt: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>; joints: Map<number, Joint>; ground?: number };
+    const p = M._malloc(st.image.length);
+    M.HEAPU8.set(st.image, p);
+    const world = M._k3_world_restore(p, st.image.length);
+    M._free(p);
+    if (world < 0) fail('restoring this saved world (made by another build)');
+    // The same bodies and joints, numbered in the new world.
+    const move = (x: number): number => (world << 20) | (x & 0xFFFFF);
+    const handles = new Map([...st.handles].map(([k, x]) => [k, move(x)]));
+    const joints = new Map([...st.joints].map(([k, jt]) => [k, { ...jt, j: move(jt.j) }]));
+    let dynamic = 0;
+    for (const kind of st.kinds.values()) if (kind === 'dynamic') dynamic++;
+    const threaded = THREADS > 1 && dynamic >= PAR_MIN;
+    if (threaded) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); }
+    return wrap({ world, dt: st.dt, threaded, handles, kinds: new Map(st.kinds), slots: new Map(st.slots), joints, ground: st.ground === undefined ? undefined : move(st.ground) });
+  },
 };
 export default backend;

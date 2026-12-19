@@ -42,11 +42,11 @@ cmake --build "$DEPS/box3d-wasm" -j "$JOBS" >> "$DEPS/box3d-wasm.log"
 # The pthread pool is filled before the module resolves, so a world that starts its workers never waits for the event loop.
 LINK=(-O3 -pthread -sPTHREAD_POOL_SIZE='Module["k3Threads"]||0' -sPTHREAD_POOL_SIZE_STRICT=0 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node,web,worker
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=4194304
-  -sDEFAULT_PTHREAD_STACK_SIZE=1048576 -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAP32,HEAPF32,HEAPF64,UTF8ToString
+  -sDEFAULT_PTHREAD_STACK_SIZE=1048576 -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,HEAPF32,HEAPF64,UTF8ToString
   -sASSERTIONS=0 -sEXIT_RUNTIME=0)
 emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG -ffp-contract=off -std=c17 -pthread -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 pthreads; $EMCC_VER\"" \
   -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
-  -DK3_SPIN="$SPIN" -I"$DEPS/box3d/include" "$HERE/glue.c" "$DEPS/box3d-wasm/src/libbox3d.a" "${LINK[@]}" -o "$OUT/kbox3d.mjs"
+  -DK3_SPIN="$SPIN" -I"$DEPS/box3d/include" -I"$DEPS/box3d/src" "$HERE/glue.c" "$DEPS/box3d-wasm/src/libbox3d.a" "${LINK[@]}" -o "$OUT/kbox3d.mjs"
 
 if [ "${1:-}" = "--check" ]; then
   for f in kbox3d.mjs kbox3d.wasm; do
