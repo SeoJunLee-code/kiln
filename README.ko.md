@@ -61,7 +61,7 @@ Claude Code가 MCP 서버로 연결해 게임을 만든 실행 기록이 있습�
 
 ## 써 보기
 
-Node 24 이상이 필요합니다. 의존성도 빌드 단계도 없습니다. (`physics=rapier` 강체 장면에는 선택 패키지 하나가 필요합니다: `npm ci --prefix backends/rapier`. `physics=box2d`는 설치할 것이 없습니다.)
+Node 24 이상이 필요합니다. 의존성도 빌드 단계도 없습니다. (2D 장면의 강체는 Box2D로 돌고 설치할 것이 없습니다. `physics=rapier` 장면, 곧 모든 3D 물리 장면에는 선택 패키지 하나가 필요합니다: `npm ci --prefix backends/rapier`.)
 
 ```
 git clone https://github.com/SeoJunLee-code/kiln

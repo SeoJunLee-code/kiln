@@ -56,6 +56,11 @@ const ENGINES: Engine[] = [
   // The new pipeline (docs/EXP-PHYSPIPE-2026-12-18.ko.md): Kiln's whole tick on the box2d backend and the 2D mirror.
   { name: 'kiln-box2d', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'box2d']] },
   { name: 'kiln-box2d-t4', candidate: true, threads: 4, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'box2d', '--threads', '4']] },
+  // The default since 2026-12-19 (docs/BOX2D-DEFAULT-2026-12-19.ko.md): the scene with no backend named, which runs on box2d;
+  // -compat: the build a page that is not cross-origin isolated runs.
+  { name: 'kiln-default', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'default']] },
+  { name: 'kiln-default-t4', candidate: true, threads: 4, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'default', '--threads', '4']] },
+  { name: 'kiln-default-compat', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), ...caseArgs(c), '--backend', 'default', '--build', 'compat']] },
   // Kiln as it was before (a checkout of the commit compared with, named by --base DIR): the baseline of a before/after run.
   { name: 'kiln-base', candidate: false, threads: 1, cmd: (c) => [NODE, [join(BASE, 'bench/physbench/kiln.ts'), ...caseArgs(c)]] },
   { name: 'kiln-prev-box2d', candidate: false, threads: 1, cmd: (c) => [NODE, [join(PREV, 'bench/physbench/kiln.ts'), ...caseArgs(c), '--backend', 'box2d']] },
@@ -159,8 +164,9 @@ if (mode === 'run') {
     if (!same) bad++;
     console.log(`| ${k} | ${hs.join(' | ')} | ${same ? 'yes' : '**NO**'} |`);
   }
-  // 1 thread vs 4 threads (Box2D WASM, and Kiln on box2d) on every OS
-  for (const x of files) for (const c of CASES) for (const [one, four] of [['box2d-wasm-t1', 'box2d-wasm-t4'], ['kiln-box2d', 'kiln-box2d-t4']]) {
+  // 1 thread vs 4 threads (Box2D WASM, and Kiln on box2d) on every OS; the default (no backend named) is box2d, in either build
+  const PAIRS = [['box2d-wasm-t1', 'box2d-wasm-t4'], ['kiln-box2d', 'kiln-box2d-t4'], ['kiln-default', 'kiln-default-t4'], ['kiln-default', 'kiln-default-compat'], ['kiln-box2d', 'kiln-default']];
+  for (const x of files) for (const c of CASES) for (const [one, four] of PAIRS) {
     const a = x.j.hashes[`${one}/${c.id}`], b = x.j.hashes[`${four}/${c.id}`];
     if (a === undefined && b === undefined) continue;
     if (a !== b) { bad++; console.log(`${x.j.platform} ${c.id}: ${one} ${a} != ${four} ${b}`); }

@@ -50,8 +50,12 @@ const envs = +(arg('envs') ?? 1);
 const steps = +(arg('steps') ?? spec.steps);
 const warm = +(arg('warm') ?? 1);
 // --backend box2d: the same scene on the 2D box2d backend (the scene text's physics=rapier is swapped); --threads K for its K-thread step.
-const backendName = arg('backend') ?? 'rapier';
+// --backend default: the scene with no backend named (the text's physics=rapier is taken out), which a 2D scene runs on box2d;
+// --build compat: the box2d build without SIMD or threads (what a page that is not cross-origin isolated runs).
+const backendArg = arg('backend') ?? 'rapier';
+const backendName = backendArg === 'default' ? 'box2d' : backendArg;
 if (arg('threads')) process.env.KILN_PHYS_THREADS = arg('threads');
+if (arg('build')) process.env.KILN_BOX2D_BUILD = arg('build');
 const sha = (() => { try { return execSync('git rev-parse HEAD', { cwd: new URL('../..', import.meta.url) }).toString().trim(); } catch { return 'unknown'; } })();
 
 if (spec.missing) {
@@ -139,7 +143,8 @@ function bodyHash(ws: World[]): string {
 
 function make(): { built: Built; world: World; input?: InputScript } {
   const built = spec.build(base);
-  const world = parseScene(built.text.replace(/physics=rapier/, `physics=${backendName}`)).world;
+  const world = parseScene(backendArg === 'default' ? built.text.replace(/ physics=rapier/, '') : built.text.replace(/physics=rapier/, `physics=${backendName}`)).world;
+  if (world.physics !== backendName) throw new Error(`the scene runs on '${world.physics}', not ${backendName}`);
   return { built, world, input: built.input ? parseInput(built.input) : undefined };
 }
 

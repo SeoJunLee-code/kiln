@@ -90,7 +90,7 @@ defineComponent('parent', 'carried by entity `to`: its middle x y z from that on
   [f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0)], 'view');
 /*/parent*/
 /*body*/
-defineComponent('rigid', 'needs world physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder, cone (the three stand along y), hull (of its sprite mesh), mesh (its triangles; stands still). damp, spin: share of speed, of turning lost a second. ccd=1: never passes a thin wall',
+defineComponent('rigid', '2D on Box2D, 3D needs physics=rapier: falls, tumbles; blocks movers, who shove it. shape: box, ball, capsule, cylinder, cone (the three stand along y), hull (of its sprite mesh), mesh (its triangles; stands still). damp, spin: share of speed, of turning lost a second. ccd=1: never passes a thin wall',
   [f('shape', 'str', 'box'), f('density', 'fx', 65536), f('bounce', 'fx', 0), f('friction', 'fx', 32768), f('damp', 'fx', 0), f('spin', 'fx', 0), f('ccd', 'int', 0)], 'physics', ['physics', 'standard']);
 defineComponent('joint', 'on a rigid: ties it to the entity `to` (or world). kind: fixed, ball, hinge, slider, rope, spring (guide joints). break: lets go above that load, emits event',
   [f('kind', 'str'), f('to', 'str'), f('x', 'fx', 0), f('y', 'fx', 0), f('z', 'fx', 0), f('axis', 'str', 'z'), f('min', 'fx', 0), f('max', 'fx', 0), f('motor', 'fx', 0), f('power', 'fx', 0), f('length', 'fx', 0), f('stiff', 'fx', 0), f('damp', 'fx', 0), f('break', 'fx', 0), f('event', 'str', 'snap')], 'joints', ['physics', 'standard']);

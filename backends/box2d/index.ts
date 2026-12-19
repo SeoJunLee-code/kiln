@@ -10,21 +10,31 @@
 // Threads: KILN_PHYS_THREADS=K (Node) starts K - 1 workers (backends/box2d/worker.ts) on the module's shared
 // memory; a world with PAR_MIN dynamic bodies or more then solves each step on all K (a smaller one costs more
 // to hand out than it saves). The hash does not change. KILN_BOX2D_BUILD=compat loads the build without SIMD
-// or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads).
+// or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads). A built game ships
+// both (src/build.ts): a cross-origin isolated page (kiln serve, kiln desktop, a host that sends COOP and COEP)
+// runs the threaded one on up to 4 cores, any other page the compat one; the state is the same bit for bit.
 import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
-const compat = (env?.KILN_BOX2D_BUILD ?? (isNode || isolated ? 'deluxe' : 'compat')) === 'compat';
+// The build's limit is 2 GiB (32768 pages); it starts with 16 MiB and grows as Box2D allocates. A page that cannot
+// reserve that much shared memory (a 32-bit browser) takes the compat build.
+const sharedMemory = (): WebAssembly.Memory | null => {
+  try { return new WebAssembly.Memory({ initial: 256, maximum: 32768, shared: true } as WebAssembly.MemoryDescriptor); } catch { return null; }
+};
+const asked = env?.KILN_BOX2D_BUILD ?? (isNode || isolated ? 'deluxe' : 'compat');
+const shared = asked === 'compat' ? null : sharedMemory();
+const compat = !shared;
+const memory = shared ?? new WebAssembly.Memory({ initial: 256, maximum: 32768 });
 // KILN_BOX2D_DIR: another build's folder (kb/build.sh with KB_OUT), for comparing two builds.
 const wasmUrl = new URL(compat ? 'kbox2d-compat.wasm' : 'kbox2d.wasm', env?.KILN_BOX2D_DIR ? `file://${env.KILN_BOX2D_DIR.replace(/\/?$/, '/')}` : import.meta.url);
 const bytes: BufferSource = isNode
   ? (await import('node:fs')).readFileSync(wasmUrl)
   : await (await fetch(wasmUrl)).arrayBuffer();
 const module = await WebAssembly.compile(bytes);
-// The build's limit is 2 GiB (32768 pages); it starts with 16 MiB and grows as Box2D allocates.
-const memory = new WebAssembly.Memory({ initial: 256, maximum: 32768, shared: !compat } as WebAssembly.MemoryDescriptor);
+/** Which build runs: 'deluxe' (SIMD, threads) or 'compat'. */
+export const BUILD = compat ? 'compat' : 'deluxe';
 const now = (): number => performance.now();
 const X = (await WebAssembly.instantiate(module, { env: { memory, now } })).exports as unknown as Kb;
 
@@ -61,24 +71,32 @@ interface Kb {
   kb_world_profile(w: number): void; kb_set_profile(on: number): void;
 }
 
-const THREADS = compat ? 1 : Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
+/**
+ * Threads: KILN_PHYS_THREADS in Node (1 unless set); on a cross-origin isolated page, the machine's cores up to 4.
+ * A world steps on the stepping thread alone until the workers are up, and the hash does not depend on how many run.
+ */
+const nav = (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator;
+export const THREADS = compat ? 1 : Math.max(1, (isNode ? Number(env?.KILN_PHYS_THREADS ?? 1) : Math.min(4, nav?.hardwareConcurrency ?? 1)) | 0);
 /** Dynamic bodies from which a world is solved on the threads (KILN_BOX2D_PAR_MIN, for tests). */
 const PAR_MIN = Math.max(1, Number(env?.KILN_BOX2D_PAR_MIN ?? 1000) | 0);
-if (THREADS > 1) {
-  X.kb_set_threads(THREADS);
+if (THREADS > 1) X.kb_set_threads(THREADS);
+let spawned = false;
+/** Start the THREADS - 1 workers, once, when the first world is big enough to be solved on them. */
+function spawn(): void {
+  if (spawned) return;
+  spawned = true;
   const STACK = 1 << 20;
   for (let i = 1; i < THREADS; i++) {
     const stack = X.kb_alloc(STACK) + STACK;
     const data = { module, memory, stack };
-    if (isNode) {
-      const { Worker } = await import('node:worker_threads');
-      new Worker(new URL('./worker.ts', import.meta.url), { workerData: data }).unref();
-    } else {
+    if (nodeWorker) new nodeWorker(new URL('./worker.ts', import.meta.url), { workerData: data }).unref();
+    else {
       const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
       new Worker(new URL(`./worker${ext}`, import.meta.url), { type: 'module' }).postMessage(data);
     }
   }
 }
+const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads')).Worker : null;
 
 const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
 // KILN_BOX2D_PROFILE=1: Box2D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
@@ -203,7 +221,7 @@ interface State {
   joints: Map<number, Held>;
 }
 
-const makeWorld = (gravity: number[], threaded = false): number => X.kb_world_create(gravity[0], gravity[1], threaded ? 1 : 0);
+const makeWorld = (gravity: number[], threaded = false): number => { if (threaded) spawn(); return X.kb_world_create(gravity[0], gravity[1], threaded ? 1 : 0); };
 
 /** The world's snapshot, copied out of the module's memory. */
 function snapshotOf(world: number): Uint8Array {
@@ -361,7 +379,7 @@ function wrap(s: State): BackendWorld {
     },
     mass(key: number): number { const b = id(key); return X.kb_body_mass(b.index1, b.wg); },
     step(): void {
-      if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { X.kb_world_threads(world); threaded = true; }
+      if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { spawn(); X.kb_world_threads(world); threaded = true; }
       X.kb_world_step(world, s.dt, SUBSTEPS);
       if (PROFILE) { X.kb_world_profile(world); const h = scratch(); for (let i = 0; i < 23; i++) PROFILE[i] += h[S + i]; profiled++; }
       X.kb_block_update_moved(block, world);

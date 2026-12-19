@@ -101,7 +101,7 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
-    text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
+    text: `3D: physics=rapier on the world line (2D: Box2D unasked). rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
 bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
@@ -528,7 +528,7 @@ export function guideText(): string {
 A scene is a text file, NAME.kiln, run headless: same scene + same input, same result.
 
 SCENE
-world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
+world hz=60 gravity=X,Y[,Z] [seed=N] [physics=box2d|rapier] [players=N]   once, optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
 prefab NAME                         components without pos, for tiles spawn= or like NAME

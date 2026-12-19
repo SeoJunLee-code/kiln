@@ -37,7 +37,16 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   assert.match(serialize(w), /^world hz=60 gravity=0,30 physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid ball 2 0.5\n$/);
   assert.deepEqual(codes(() => parseScene('world physics=havok\n')), ['K104']);
   assert.deepEqual(codes(() => parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid pyramid\n')), ['K104']);
-  const lint = (await command('check', { scene: 'entity a\n  pos 0 0\n  box 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
+  // A 2D scene with a rigid body (or a prefab that brings one) and no backend named runs on Box2D, written out when saved;
+  // a 3D one, or one without rigid bodies, has none.
+  const two = parseScene('entity a\n  pos 0 0\n  box 1 1\n  rigid\n').world;
+  assert.equal(two.physics, 'box2d');
+  assert.match(serialize(two), /^world hz=60 gravity=0,0 physics=box2d\n/);
+  assert.equal(parseScene('prefab p\n  box 1 1\n  rigid\nentity a\n  pos 0 0\n').world.physics, 'box2d');
+  assert.equal(parseScene('entity a\n  pos 0 0\n  box 1 1\n  vel\n').world.physics, '');
+  assert.equal(parseScene('entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\n').world.physics, '');
+  assert.equal(parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n').world.physics, 'rapier');
+  const lint = (await command('check', { scene: 'entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
   assert.match(lint, /^W K316 scene 'a' has 'rigid' but the world has no physics backend/m);
   assert.match(lint, /^W K310 scene 'b' has 'rigid' but no 'box'/m);
 });
