@@ -103,7 +103,7 @@
 
 - 목표: 같은 과제에서 제작 토큰 30%↓, 성공률 유지(`docs/EXP-PHYSBACKEND-2026-12-18.ko.md` 질문 2).
 - 시도: 2026-12-19, 돌리지 않고 상한만 계산(`node bench/buildbound.ts`, `agentcost --attribute`, 빌드 로그 20개).
-- 실패한 검사: 상한 — 도구 정의 줄이기 3~8%, apply 뒤 호출 합치기 0~20%(S1·S4), guide·schema 답 전부 0~21%. 앞의 둘을 다 이뤄도 S1·S4 빌드 7~28%.
+- 실패한 검사: `node bench/buildbound.ts proof/ttvg/v12/S4-kiln-1/build-0.jsonl` 등 빌드 로그 20개의 상한 — 도구 정의 줄이기 3~8%, apply 뒤 호출 합치기 0~20%(S1·S4), guide·schema 답 전부 0~21%. 앞의 둘을 다 이뤄도 S1·S4 빌드 7~28%.
 - 원인으로 본 것: 두 수단은 이미 있다(`apply`가 묶음 + `mode: keep` 되돌림 + diff, 도구 하나 + `guide topic`). 토큰은 차례 수 × 하네스 시스템 문맥이 지배한다.
 - 다시 할 때: 제작 차례 자체를 줄이는 다른 수단(예: 한 호출에 apply·run·look을 묶는 명령)을 만들고 실제 빌드로 잴 때.
 
