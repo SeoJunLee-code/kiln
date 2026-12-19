@@ -349,6 +349,12 @@
       "title": "카드① 판정 묶음 + 원장 질문2",
       "kind": "feature",
       "state": "queued"
+    },
+    {
+      "title": "2D 물리 Box2D 30배",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnQAc7AAZaweYTMXW7w"
     }
   ]
 }
