@@ -81,6 +81,8 @@ export const THREADS = compat ? 1 : Math.max(1, (isNode ? Number(env?.KILN_PHYS_
 const PAR_MIN = Math.max(1, Number(env?.KILN_BOX2D_PAR_MIN ?? 1000) | 0);
 if (THREADS > 1) X.kb_set_threads(THREADS);
 let spawned = false;
+/** On a page: workers that are up and taking tasks (a world steps on the stepping thread alone until then). */
+export let READY = 0;
 /** Start the THREADS - 1 workers, once, when the first world is big enough to be solved on them. */
 function spawn(): void {
   if (spawned) return;
@@ -92,7 +94,9 @@ function spawn(): void {
     if (nodeWorker) new nodeWorker(new URL('./worker.ts', import.meta.url), { workerData: data }).unref();
     else {
       const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
-      new Worker(new URL(`./worker${ext}`, import.meta.url), { type: 'module' }).postMessage(data);
+      const wk = new Worker(new URL(`./worker${ext}`, import.meta.url), { type: 'module' });
+      wk.onmessage = () => { READY++; };
+      wk.postMessage(data);
     }
   }
 }

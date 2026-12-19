@@ -3,96 +3,102 @@
   "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
   "cores": 4,
   "node": "v24.22.3",
-  "date": "2026-12-19T05:04:24.816Z"
+  "date": "2026-12-19T05:16:14.511Z"
  },
  "sizes": {
   "rapier": {
    "files": 17,
-   "bytes": 4541534,
-   "gzip": 1716425,
+   "bytes": 4541658,
+   "gzip": 1716479,
    "backend": 4394095,
    "backendGzip": 1660576
   },
   "box2d": {
    "files": 19,
-   "bytes": 767302,
-   "gzip": 285553,
-   "backend": 619863,
-   "backendGzip": 229704
+   "bytes": 767534,
+   "gzip": 285649,
+   "backend": 619971,
+   "backendGzip": 229746
   }
  },
  "summary": [
   {
    "variant": "rapier",
    "scene": "room.kiln",
-   "startMs": 123.8000000002794,
-   "tickMs": 1.505833333331005,
-   "fetched": 4532023,
+   "startMs": 125.39999999990687,
+   "tickMs": 0.4716666666674428,
+   "fetched": 4532147,
    "hashes": [
-    "23594725"
+    "a479cb92"
    ],
    "build": "rapier",
-   "maxLoad1": 1.42
+   "workersUp": 0,
+   "maxLoad1": 1.22
   },
   {
    "variant": "rapier",
    "scene": "crates.kiln",
-   "startMs": 138.3000000002794,
-   "tickMs": 7.996666666667442,
-   "fetched": 4633139,
+   "startMs": 149.5,
+   "tickMs": 7.064999999998448,
+   "fetched": 4633263,
    "hashes": [
-    "41713ea0"
+    "b815748d"
    ],
    "build": "rapier",
-   "maxLoad1": 1.42
+   "workersUp": 0,
+   "maxLoad1": 1.22
   },
   {
    "variant": "box2d-compat",
    "scene": "room.kiln",
-   "startMs": 87.60000000009313,
-   "tickMs": 0.2991666666658906,
-   "fetched": 471832,
+   "startMs": 98.5,
+   "tickMs": 0.1550000000007761,
+   "fetched": 472018,
    "hashes": [
-    "360ee31f"
+    "ab2e2532"
    ],
    "build": "compat",
-   "maxLoad1": 1.42
+   "workersUp": 0,
+   "maxLoad1": 1.22
   },
   {
    "variant": "box2d-compat",
    "scene": "crates.kiln",
-   "startMs": 76.89999999990687,
-   "tickMs": 1.9241666666658905,
-   "fetched": 572948,
+   "startMs": 90.29999999981374,
+   "tickMs": 1.643333333331005,
+   "fetched": 573134,
    "hashes": [
-    "477a5342"
+    "2b0366ff"
    ],
    "build": "compat",
-   "maxLoad1": 1.42
+   "workersUp": 0,
+   "maxLoad1": 1.22
   },
   {
    "variant": "box2d-isolated",
    "scene": "room.kiln",
-   "startMs": 60.64500000001863,
-   "tickMs": 0.10987500000046566,
-   "fetched": 458994,
+   "startMs": 68.42999999970198,
+   "tickMs": 0.06641666666837409,
+   "fetched": 459180,
    "hashes": [
-    "360ee31f"
+    "ab2e2532"
    ],
    "build": "deluxe",
-   "maxLoad1": 1.42
+   "workersUp": 0,
+   "maxLoad1": 1.22
   },
   {
    "variant": "box2d-isolated",
    "scene": "crates.kiln",
-   "startMs": 72.75499999988824,
-   "tickMs": 1.4121666666663562,
-   "fetched": 561379,
+   "startMs": 71.50999999977648,
+   "tickMs": 1.4734166666671322,
+   "fetched": 561703,
    "hashes": [
-    "477a5342"
+    "2b0366ff"
    ],
    "build": "deluxe",
-   "maxLoad1": 1.42
+   "workersUp": 3,
+   "maxLoad1": 1.22
   }
  ],
  "rows": [
@@ -100,331 +106,361 @@
    "variant": "rapier",
    "scene": "room.kiln",
    "repeat": 0,
-   "startMs": 166.5,
-   "tickMs": 1.6524999999984478,
-   "hash": "23594725",
+   "startMs": 134.6999999997206,
+   "tickMs": 0.44916666666589056,
+   "hash": "a479cb92",
    "build": "rapier",
-   "fetched": 4532023,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 4532147,
+   "load1": 0.33
   },
   {
    "variant": "box2d-compat",
    "scene": "room.kiln",
    "repeat": 0,
-   "startMs": 95.29999999981374,
-   "tickMs": 0.2925000000007761,
-   "hash": "360ee31f",
+   "startMs": 109.79999999981374,
+   "tickMs": 0.1550000000007761,
+   "hash": "ab2e2532",
    "build": "compat",
-   "fetched": 471832,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 472018,
+   "load1": 0.33
   },
   {
    "variant": "box2d-isolated",
    "scene": "room.kiln",
    "repeat": 0,
-   "startMs": 79.9550000000745,
-   "tickMs": 0.2943749999976717,
-   "hash": "360ee31f",
+   "startMs": 83.76000000024214,
+   "tickMs": 0.12983333333395422,
+   "hash": "ab2e2532",
    "build": "deluxe",
-   "fetched": 458994,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 459180,
+   "load1": 0.33
   },
   {
    "variant": "rapier",
    "scene": "crates.kiln",
    "repeat": 0,
-   "startMs": 153.1999999997206,
-   "tickMs": 9.260000000001552,
-   "hash": "41713ea0",
+   "startMs": 153.10000000009313,
+   "tickMs": 6.316666666666666,
+   "hash": "b815748d",
    "build": "rapier",
-   "fetched": 4633139,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 4633263,
+   "load1": 0.46
   },
   {
    "variant": "box2d-compat",
    "scene": "crates.kiln",
    "repeat": 0,
-   "startMs": 76.20000000018626,
-   "tickMs": 1.930833333331005,
-   "hash": "477a5342",
+   "startMs": 89.70000000018626,
+   "tickMs": 1.6908333333364378,
+   "hash": "2b0366ff",
    "build": "compat",
-   "fetched": 572948,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 573134,
+   "load1": 0.46
   },
   {
    "variant": "box2d-isolated",
    "scene": "crates.kiln",
    "repeat": 0,
-   "startMs": 72.75499999988824,
-   "tickMs": 1.4313750000010865,
-   "hash": "477a5342",
+   "startMs": 73.00999999977648,
+   "tickMs": 1.4734166666671322,
+   "hash": "2b0366ff",
    "build": "deluxe",
-   "fetched": 561379,
-   "load1": 1.31
+   "ready": 3,
+   "fetched": 561703,
+   "load1": 0.46
   },
   {
    "variant": "rapier",
    "scene": "room.kiln",
    "repeat": 1,
-   "startMs": 123.8000000002794,
-   "tickMs": 1.505833333331005,
-   "hash": "23594725",
+   "startMs": 115.09999999962747,
+   "tickMs": 0.5508333333341094,
+   "hash": "a479cb92",
    "build": "rapier",
-   "fetched": 4532023,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 4532147,
+   "load1": 0.46
   },
   {
    "variant": "box2d-compat",
    "scene": "room.kiln",
    "repeat": 1,
-   "startMs": 87.60000000009313,
-   "tickMs": 0.37083333333333335,
-   "hash": "360ee31f",
+   "startMs": 75.5,
+   "tickMs": 0.15,
+   "hash": "ab2e2532",
    "build": "compat",
-   "fetched": 471832,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 472018,
+   "load1": 0.46
   },
   {
    "variant": "box2d-isolated",
    "scene": "room.kiln",
    "repeat": 1,
-   "startMs": 60.64500000001863,
-   "tickMs": 0.05916666666744277,
-   "hash": "360ee31f",
+   "startMs": 71.5500000002794,
+   "tickMs": 0.04404166666790843,
+   "hash": "ab2e2532",
    "build": "deluxe",
-   "fetched": 458994,
-   "load1": 1.31
+   "ready": 0,
+   "fetched": 459180,
+   "load1": 0.46
   },
   {
    "variant": "rapier",
    "scene": "crates.kiln",
    "repeat": 1,
-   "startMs": 138,
-   "tickMs": 8.115000000002329,
-   "hash": "41713ea0",
+   "startMs": 152.29999999981374,
+   "tickMs": 7.064999999998448,
+   "hash": "b815748d",
    "build": "rapier",
-   "fetched": 4633139,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 4633263,
+   "load1": 0.46
   },
   {
    "variant": "box2d-compat",
    "scene": "crates.kiln",
    "repeat": 1,
-   "startMs": 65.5,
-   "tickMs": 1.9241666666658905,
-   "hash": "477a5342",
+   "startMs": 91.5,
+   "tickMs": 1.668333333331005,
+   "hash": "2b0366ff",
    "build": "compat",
-   "fetched": 572948,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 573134,
+   "load1": 0.46
   },
   {
    "variant": "box2d-isolated",
    "scene": "crates.kiln",
    "repeat": 1,
-   "startMs": 82.35499999998137,
-   "tickMs": 1.3336250000012417,
-   "hash": "477a5342",
+   "startMs": 69.7949999999255,
+   "tickMs": 1.407499999999224,
+   "hash": "2b0366ff",
    "build": "deluxe",
-   "fetched": 561379,
-   "load1": 1.37
+   "ready": 3,
+   "fetched": 561703,
+   "load1": 0.46
   },
   {
    "variant": "rapier",
    "scene": "room.kiln",
    "repeat": 2,
-   "startMs": 114.39999999990687,
-   "tickMs": 1.5583333333333333,
-   "hash": "23594725",
+   "startMs": 127.1999999997206,
+   "tickMs": 0.47833333333255723,
+   "hash": "a479cb92",
    "build": "rapier",
-   "fetched": 4532023,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 4532147,
+   "load1": 0.46
   },
   {
    "variant": "box2d-compat",
    "scene": "room.kiln",
    "repeat": 2,
-   "startMs": 89.59999999962747,
-   "tickMs": 0.30666666666899495,
-   "hash": "360ee31f",
+   "startMs": 98.5,
+   "tickMs": 0.2075000000031044,
+   "hash": "ab2e2532",
    "build": "compat",
-   "fetched": 471832,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 472018,
+   "load1": 0.46
   },
   {
    "variant": "box2d-isolated",
    "scene": "room.kiln",
    "repeat": 2,
-   "startMs": 59.27500000037253,
-   "tickMs": 0.11037499999705082,
-   "hash": "360ee31f",
+   "startMs": 68.26999999955297,
+   "tickMs": 0.090625,
+   "hash": "ab2e2532",
    "build": "deluxe",
-   "fetched": 458994,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 459180,
+   "load1": 1.22
   },
   {
    "variant": "rapier",
    "scene": "crates.kiln",
    "repeat": 2,
-   "startMs": 137.8000000002794,
-   "tickMs": 7.533333333333333,
-   "hash": "41713ea0",
+   "startMs": 149.5,
+   "tickMs": 7.234166666667443,
+   "hash": "b815748d",
    "build": "rapier",
-   "fetched": 4633139,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 4633263,
+   "load1": 1.22
   },
   {
    "variant": "box2d-compat",
    "scene": "crates.kiln",
    "repeat": 2,
-   "startMs": 82.5,
-   "tickMs": 1.8333333333333333,
-   "hash": "477a5342",
+   "startMs": 88.10000000009313,
+   "tickMs": 1.6074999999992239,
+   "hash": "2b0366ff",
    "build": "compat",
-   "fetched": 572948,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 573134,
+   "load1": 1.22
   },
   {
    "variant": "box2d-isolated",
    "scene": "crates.kiln",
    "repeat": 2,
-   "startMs": 66.40499999979511,
-   "tickMs": 1.4121666666663562,
-   "hash": "477a5342",
+   "startMs": 73.97999999998137,
+   "tickMs": 1.3296249999975165,
+   "hash": "2b0366ff",
    "build": "deluxe",
-   "fetched": 561379,
-   "load1": 1.37
+   "ready": 3,
+   "fetched": 561703,
+   "load1": 1.22
   },
   {
    "variant": "rapier",
    "scene": "room.kiln",
    "repeat": 3,
-   "startMs": 124,
-   "tickMs": 1.2966666666674427,
-   "hash": "23594725",
+   "startMs": 117.5,
+   "tickMs": 0.44416666666899496,
+   "hash": "a479cb92",
    "build": "rapier",
-   "fetched": 4532023,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 4532147,
+   "load1": 1.22
   },
   {
    "variant": "box2d-compat",
    "scene": "room.kiln",
    "repeat": 3,
-   "startMs": 82.89999999990687,
-   "tickMs": 0.23916666666821887,
-   "hash": "360ee31f",
+   "startMs": 92.8000000002794,
+   "tickMs": 0.17833333333255724,
+   "hash": "ab2e2532",
    "build": "compat",
-   "fetched": 471832,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 472018,
+   "load1": 1.22
   },
   {
    "variant": "box2d-isolated",
    "scene": "room.kiln",
    "repeat": 3,
-   "startMs": 71.4199999999255,
-   "tickMs": 0.05075000000263875,
-   "hash": "360ee31f",
+   "startMs": 68.42999999970198,
+   "tickMs": 0.05691666666728755,
+   "hash": "ab2e2532",
    "build": "deluxe",
-   "fetched": 458994,
-   "load1": 1.37
+   "ready": 0,
+   "fetched": 459180,
+   "load1": 1.22
   },
   {
    "variant": "rapier",
    "scene": "crates.kiln",
    "repeat": 3,
-   "startMs": 157.8000000002794,
-   "tickMs": 7.7141666666643385,
-   "hash": "41713ea0",
+   "startMs": 127,
+   "tickMs": 7.548333333331781,
+   "hash": "b815748d",
    "build": "rapier",
-   "fetched": 4633139,
-   "load1": 1.42
+   "ready": 0,
+   "fetched": 4633263,
+   "load1": 1.22
   },
   {
    "variant": "box2d-compat",
    "scene": "crates.kiln",
    "repeat": 3,
-   "startMs": 82.8000000002794,
-   "tickMs": 1.8625,
-   "hash": "477a5342",
+   "startMs": 94.5,
+   "tickMs": 1.643333333331005,
+   "hash": "2b0366ff",
    "build": "compat",
-   "fetched": 572948,
-   "load1": 1.42
+   "ready": 0,
+   "fetched": 573134,
+   "load1": 1.22
   },
   {
    "variant": "box2d-isolated",
    "scene": "crates.kiln",
    "repeat": 3,
-   "startMs": 70.85999999986961,
-   "tickMs": 1.4624166666685292,
-   "hash": "477a5342",
+   "startMs": 71.50999999977648,
+   "tickMs": 1.5385833333362826,
+   "hash": "2b0366ff",
    "build": "deluxe",
-   "fetched": 561379,
-   "load1": 1.42
+   "ready": 3,
+   "fetched": 561703,
+   "load1": 1.22
   },
   {
    "variant": "rapier",
    "scene": "room.kiln",
    "repeat": 4,
-   "startMs": 120.5,
-   "tickMs": 1.4991666666697712,
-   "hash": "23594725",
+   "startMs": 125.39999999990687,
+   "tickMs": 0.4716666666674428,
+   "hash": "a479cb92",
    "build": "rapier",
-   "fetched": 4532023,
-   "load1": 1.42
+   "ready": 0,
+   "fetched": 4532147,
+   "load1": 1.21
   },
   {
    "variant": "box2d-compat",
    "scene": "room.kiln",
    "repeat": 4,
-   "startMs": 81.70000000018626,
-   "tickMs": 0.2991666666658906,
-   "hash": "360ee31f",
+   "startMs": 106.89999999990687,
+   "tickMs": 0.14166666666666666,
+   "hash": "ab2e2532",
    "build": "compat",
-   "fetched": 471832,
-   "load1": 1.42
+   "ready": 0,
+   "fetched": 472018,
+   "load1": 1.21
   },
   {
    "variant": "box2d-isolated",
    "scene": "room.kiln",
    "repeat": 4,
-   "startMs": 57.18000000016764,
-   "tickMs": 0.10987500000046566,
-   "hash": "360ee31f",
+   "startMs": 66.3699999996461,
+   "tickMs": 0.06641666666837409,
+   "hash": "ab2e2532",
    "build": "deluxe",
-   "fetched": 458994,
-   "load1": 1.42
+   "ready": 0,
+   "fetched": 459180,
+   "load1": 1.21
   },
   {
    "variant": "rapier",
    "scene": "crates.kiln",
    "repeat": 4,
-   "startMs": 138.3000000002794,
-   "tickMs": 7.996666666667442,
-   "hash": "41713ea0",
+   "startMs": 149,
+   "tickMs": 6.451666666668219,
+   "hash": "b815748d",
    "build": "rapier",
-   "fetched": 4633139,
-   "load1": 1.42
+   "ready": 0,
+   "fetched": 4633263,
+   "load1": 1.21
   },
   {
    "variant": "box2d-compat",
    "scene": "crates.kiln",
    "repeat": 4,
-   "startMs": 76.89999999990687,
-   "tickMs": 1.9783333333325572,
-   "hash": "477a5342",
+   "startMs": 90.29999999981374,
+   "tickMs": 1.6316666666651145,
+   "hash": "2b0366ff",
    "build": "compat",
-   "fetched": 572948,
-   "load1": 1.42
+   "ready": 0,
+   "fetched": 573134,
+   "load1": 1.21
   },
   {
    "variant": "box2d-isolated",
    "scene": "crates.kiln",
    "repeat": 4,
-   "startMs": 72.77499999990687,
-   "tickMs": 1.2464166666652696,
-   "hash": "477a5342",
+   "startMs": 69.99500000011176,
+   "tickMs": 1.5194166666672875,
+   "hash": "2b0366ff",
    "build": "deluxe",
-   "fetched": 561379,
-   "load1": 1.42
+   "ready": 3,
+   "fetched": 561703,
+   "load1": 1.21
   }
  ]
 }

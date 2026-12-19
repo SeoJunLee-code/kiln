@@ -46,6 +46,11 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   assert.equal(parseScene('entity a\n  pos 0 0\n  box 1 1\n  vel\n').world.physics, '');
   assert.equal(parseScene('entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\n').world.physics, '');
   assert.equal(parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n').world.physics, 'rapier');
+  // Asked before a scene's scripts are loaded (a component they define is unknown yet), the text decides: no eye, box2d.
+  const { physicsOf } = await import('../src/physics.ts');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  eye 0 -5 10\n  patrol2 0 4\n'), '');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n'), 'box2d');
   const lint = (await command('check', { scene: 'entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
   assert.match(lint, /^W K316 scene 'a' has 'rigid' but the world has no physics backend/m);
   assert.match(lint, /^W K310 scene 'b' has 'rigid' but no 'box'/m);

@@ -1365,16 +1365,21 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
         // Count the workers the page starts, and any that fails.
         const init = `window.workers = 0; window.workerErrors = []; const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); workers++; this.addEventListener('error', (e) => workerErrors.push(String(e.message))); } };`;
         const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 }, { init });
-        const got = await page.eval<{ hash: string; build: string; threads: number; cores: number; workers: number; workerErrors: string[] }>(`(async () => {
-          const r = await ${PLAY};
+        // One tick makes the world (and starts the workers of a big one); the page then waits until they are up, as frames
+        // would, so that the 89 ticks after it are stepped on them.
+        const got = await page.eval<{ hash: string; build: string; threads: number; cores: number; workers: number; ready: number; workerErrors: string[] }>(`(async () => {
+          for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
           const b = await import('./engine/backends/box2d/index.js');
-          await new Promise((ok) => setTimeout(ok, 200));
-          return { ...r, build: b.BUILD, threads: b.THREADS, cores: navigator.hardwareConcurrency, workers, workerErrors };
+          kiln.runTo(1);
+          for (let i = 0; i < 250 && b.READY < workers; i++) await new Promise((r) => setTimeout(r, 20));
+          const hash = kiln.runTo(90);
+          return { hash, build: b.BUILD, threads: b.THREADS, cores: navigator.hardwareConcurrency, workers, ready: b.READY, workerErrors };
         })()`);
         assert.equal(got.build, isolated ? 'deluxe' : 'compat', scene);
         if (isolated) assert.equal(got.threads, Math.min(4, got.cores), scene);
         // Workers only for a world of 1,000 dynamic bodies or more, and only where the page is isolated.
         assert.equal(got.workers, isolated && scene === 'crates.kiln' ? got.threads - 1 : 0, scene);
+        assert.equal(got.ready, got.workers, `${scene}: workers up before tick 2`);
         assert.deepEqual(got.workerErrors, [], scene);
         assert.equal(got.hash, want[scene as keyof typeof want], `${scene} isolated=${isolated}`);
         assert.deepEqual(page.errors(), [], scene);

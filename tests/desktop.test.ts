@@ -31,7 +31,11 @@ test('desktop: the launcher serves every file of the staged game and nothing els
       assert.equal(new URL(url).port, String(portOf('maze')));
       const scene = await fetch(new URL('game/maze.kiln', url));
       assert.equal(await scene.text(), readFileSync(SCENE, 'utf8'));
-      assert.match((await fetch(url)).headers.get('content-type')!, /^text\/html/);
+      const page = await fetch(url);
+      assert.match(page.headers.get('content-type')!, /^text\/html/);
+      // Cross-origin isolated, so that a 2D physics game's Box2D runs on its threads.
+      assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin');
+      assert.equal(page.headers.get('cross-origin-embedder-policy'), 'require-corp');
       for (const path of ['..%2f..%2fpackage.json', 'engine/../../x', 'nothing']) assert.equal((await fetch(new URL(path, url))).status, 404, path);
       // A request under another name (DNS rebinding) is refused.
       const status = await new Promise<number>((resolve) => request(url, { headers: { host: 'example.com' } }, (r) => r.resume().on('end', () => resolve(r.statusCode!))).end());
@@ -43,6 +47,19 @@ test('desktop: the launcher serves every file of the staged game and nothing els
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('desktop: a 2D game whose rigid bodies name no backend is staged with Box2D, both builds and the worker', () => {
+  const dir = temp(), src = temp();
+  try {
+    writeFileSync(join(src, 'drop.kiln'), 'world gravity=0,30\nentity floor\n  pos 0 10\n  box 20 1\n  solid\nentity crate\n  pos 4 2\n  box 1 1\n  rigid\n');
+    const { files } = stage(join(src, 'drop.kiln'), dir);
+    for (const f of ['index.js', 'worker.js', 'kbox2d.wasm', 'kbox2d-compat.wasm', 'LICENSE']) assert.ok(files.includes(`engine/backends/box2d/${f}`), f);
+    assert.ok(!files.some((f) => f.startsWith('engine/backends/rapier/')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(src, { recursive: true, force: true });
   }
 });
 

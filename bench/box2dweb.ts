@@ -6,7 +6,8 @@
 //   node bench/box2dweb.ts [--repeats 5] [--ticks 120] [--out FILE.json]   (2026-12-19: bench/physbench/results/box2dweb-2026-12-19.json)
 //
 // start = navigation to `window.kiln` (the scene parsed, the backend loaded, the first frame asked for), from
-// performance.now() in the page. tick = (runTo(ticks) time) / ticks with nothing pressed, on two scenes:
+// performance.now() in the page. tick = time of ticks 2..ticks+1 / ticks with nothing pressed (after tick 1 the page waits
+// until the workers a big world starts are up, as a game's frames would), on two scenes:
 // tests/fixtures/flat/room.kiln (a few bodies) and `crates` (1,000 boxes falling on a floor).
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -66,27 +67,34 @@ const variants = [
   { name: 'box2d-isolated', dir: dirs.box2d, isolated: true },
 ];
 const hosts = await Promise.all(variants.map((v) => host(v.dir, v.isolated)));
-type Row = { variant: string; scene: string; repeat: number; startMs: number; tickMs: number; fetched: number; hash: string; build: string; load1: number };
+type Row = { variant: string; scene: string; repeat: number; startMs: number; tickMs: number; fetched: number; hash: string; build: string; ready: number; load1: number };
 const rows: Row[] = [];
 for (let r = 0; r < REPEATS; r++) for (const scene of ['room.kiln', 'crates.kiln']) for (const [i, v] of variants.entries()) {
   const before = served;
   const page = await browser.open(`${hosts[i].url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
-  const got = await page.eval<{ startMs: number; tickMs: number; hash: string; build: string }>(`(async () => {
+  const got = await page.eval<{ startMs: number; tickMs: number; hash: string; build: string; ready: number }>(`(async () => {
     for (let n = 0; n < 5000 && !window.kiln; n++) await new Promise((ok) => setTimeout(ok, 2));
-    if (!window.kiln) return { startMs: -1, tickMs: -1, hash: '', build: '' };
+    if (!window.kiln) return { startMs: -1, tickMs: -1, hash: '', build: '', ready: 0 };
     const startMs = performance.now();
+    // One tick makes the world (a big one starts the workers); wait for them as a game's frames would, then time the rest.
+    kiln.runTo(1);
+    let build = 'rapier', ready = 0;
+    if (${JSON.stringify(v.name !== 'rapier')}) {
+      const b = await import('./engine/backends/box2d/index.js');
+      build = b.BUILD;
+      for (let n = 0; n < 250 && b.READY < b.THREADS - 1 && ${JSON.stringify(scene === 'crates.kiln')}; n++) await new Promise((ok) => setTimeout(ok, 20));
+      ready = b.READY;
+    }
     const t0 = performance.now();
-    const hash = kiln.runTo(${TICKS});
+    const hash = kiln.runTo(${TICKS + 1});
     const tickMs = (performance.now() - t0) / ${TICKS};
-    let build = 'rapier';
-    try { build = (await import('./engine/backends/box2d/index.js')).BUILD; } catch { }
-    return { startMs, tickMs, hash, build };
+    return { startMs, tickMs, hash, build, ready };
   })()`);
   const fetched = served - before;
   if (page.errors().length || got.startMs < 0) throw new Error(`${v.name} ${scene}: ${page.errors().join('; ')}`);
   await page.close();
   rows.push({ variant: v.name, scene, repeat: r, ...got, fetched, load1: loadavg()[0] });
-  console.error(`${r} ${scene} ${v.name} start ${got.startMs.toFixed(0)} ms, tick ${got.tickMs.toFixed(2)} ms, ${got.build}, ${got.hash}`);
+  console.error(`${r} ${scene} ${v.name} start ${got.startMs.toFixed(0)} ms, tick ${got.tickMs.toFixed(2)} ms, ${got.build} (workers up ${got.ready}), ${got.hash}`);
 }
 for (const h of hosts) h.close();
 await browser.close();
@@ -97,7 +105,7 @@ const report = {
   sizes: { rapier: sizes(dirs.rapier), box2d: sizes(dirs.box2d) },
   summary: variants.flatMap((v) => ['room.kiln', 'crates.kiln'].map((scene) => {
     const rs = rows.filter((x) => x.variant === v.name && x.scene === scene);
-    return { variant: v.name, scene, startMs: median(rs.map((x) => x.startMs)), tickMs: median(rs.map((x) => x.tickMs)), fetched: median(rs.map((x) => x.fetched)), hashes: [...new Set(rs.map((x) => x.hash))], build: rs[0]?.build, maxLoad1: Math.max(...rs.map((x) => x.load1)) };
+    return { variant: v.name, scene, startMs: median(rs.map((x) => x.startMs)), tickMs: median(rs.map((x) => x.tickMs)), fetched: median(rs.map((x) => x.fetched)), hashes: [...new Set(rs.map((x) => x.hash))], build: rs[0]?.build, workersUp: median(rs.map((x) => x.ready)), maxLoad1: Math.max(...rs.map((x) => x.load1)) };
   })),
   rows,
 };
