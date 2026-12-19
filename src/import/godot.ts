@@ -572,7 +572,7 @@ class Godot {
         if (sprite && sp.rect && rect && sp.rect !== rect && !sameRect(sp.rect, rect)) note(childPath(sprite), 'Sprite2D', 'close', `drawn over the collision box (${fmtN(rect[2] / px)}x${fmtN(rect[3] / px)}), its texture is ${fmtN(sp.rect[2] / px)}x${fmtN(sp.rect[3] / px)}`);
         else if (sprite) note(childPath(sprite), 'Sprite2D', 'moved');
         const status: Status = n.type === 'RigidBody2D' || n.type === 'Area2D' ? 'close' : rect === undefined ? 'close' : 'moved';
-        const why = n.type === 'RigidBody2D' ? 'body: falls and lands, does not tumble (rigid needs world physics=rapier)'
+        const why = n.type === 'RigidBody2D' ? 'body: falls and lands, does not tumble (rigid tumbles it: a 2D scene runs rigid bodies on Box2D)'
           : n.type === 'Area2D' ? 'trigger: watches the CharacterBody2D' : !first ? 'no collision shape: a 1x1 box' : n.type === 'CharacterBody2D' ? 'vel: its script moves it' : undefined;
         note(path, n.type, status, why);
         if (n.type === 'CharacterBody2D') characters.push(entity);

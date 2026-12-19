@@ -35,7 +35,8 @@ export interface Need { axis: Axis; edition: Edition; what: string; line: number
 export function needs(scene: Scene, text: string, scripts: [file: string, text: string][] = []): Need[] {
   const w = scene.world, out: Need[] = [];
   const add = (axis: Axis, edition: Edition, what: string, key: string): void => void out.push({ axis, edition, what, line: scene.at.get(key) ?? 0 });
-  if (w.physics) add('physics', 'standard', `physics=${w.physics}`, 'physics');
+  // A backend the world line names; one a 2D scene's rigid bodies bring by themselves (box2d) is said by its 'rigid'.
+  if (w.physics && scene.at.has('physics')) add('physics', 'standard', `physics=${w.physics}`, 'physics');
   if (w.players > 1) add('network', 'standard', `players=${w.players}`, 'players');
   for (const def of registry.values()) {
     if (def.needs && def.name !== 'quat') for (const id of w.query(def.name)) add(def.needs[0], def.needs[1], `'${def.name}'`, `${id} ${def.name}`);

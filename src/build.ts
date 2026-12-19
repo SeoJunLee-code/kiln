@@ -22,7 +22,13 @@ export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|g
 // What a backend's adapter loads at run time, relative to backends/NAME: the engine itself and its license.
 const BACKEND_FILES: Record<string, string[]> = {
   rapier: ['node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs', 'node_modules/@dimforge/rapier3d-deterministic-compat/LICENSE'],
+  // Kiln's own Box2D build (backends/box2d/kb/build.sh): threads where the page is cross-origin isolated, else compat.
+  box2d: ['kbox2d.wasm', 'kbox2d-compat.wasm', 'LICENSE'],
 };
+/** A backend's script beside its index (worker threads), squeezed like the index. */
+const BACKEND_SCRIPTS: Record<string, string[]> = { box2d: ['worker.ts'] };
+/** Where a backend's own files (not a package's) come from: Box2D, compiled by Kiln. */
+const BACKEND_SOURCE: Record<string, { source: string; license: string }> = { box2d: { source: 'box2d@e79427d (Birch-san/box2d, built by backends/box2d/kb/build.sh)', license: 'MIT' } };
 
 /**
  * The files a glTF model names beside itself (buffers and images), as paths from the game
@@ -246,7 +252,7 @@ export const EVERY: string[] = [...new Set([...Object.values(PARTS).filter((p) =
  * shade), more than one player (net), and the components marked [standard]: nav, and clip fades and ik (pose).
  * Every other part is Lite's: `build --edition lite` carries them all.
  */
-export const STANDARD_PARTS: string[] = ['rapier', 'rigid', 'body', 'shapes', 'flat', 'gltf', 'meshopt', 'tint', 'lines', 'gltfx', 'post', 'grade', 'fog', 'dof', 'cascade', 'cluster', 'cull', 'lod', 'vram', 'spot', 'shade', 'net', 'nav', 'pose'];
+export const STANDARD_PARTS: string[] = ['rapier', 'box2d', 'rigid', 'body', 'shapes', 'flat', 'gltf', 'meshopt', 'tint', 'lines', 'gltfx', 'post', 'grade', 'fog', 'dof', 'cascade', 'cluster', 'cull', 'lod', 'vram', 'spot', 'shade', 'net', 'nav', 'pose'];
 
 /** More than 64 entities in a scene that move, or 16 that are solid and move, or more than 16 timers, whens and tallies: see `crowd` above. */
 function crowded(scene: string): boolean {
@@ -416,8 +422,6 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
 
   // A scene that names a physics backend ships it, and the engine's side of it.
   const named = scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8')));
-  // physics=box2d runs under `run`, `test` and the benches; a built page does not carry it yet (its import names the package).
-  if (named.includes('box2d')) throw new Error('physics=box2d is not shipped in a build yet: build with physics=rapier (docs/EXP-PHYSPIPE-2026-12-18.ko.md)');
   const backends = new Set(named.filter((n) => n in BACKEND_FILES));
   // Under a named edition (docs/EDITIONS.md rule 1, a game of a lower edition runs under a higher one): the game's own
   // parts and every part of that edition. Lite refuses a game that needs Standard, as `check --edition lite` does.
@@ -455,6 +459,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
 
   for (const name of backends) {
     put(`engine/backends/${name}/index.js`, squeezed(toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8'))));
+    for (const rel of BACKEND_SCRIPTS[name] ?? []) put(`engine/backends/${name}/${rel.replace(/\.ts$/, '.js')}`, squeezed(toJs(readFileSync(join(ROOT, 'backends', name, rel), 'utf8'))));
     for (const rel of BACKEND_FILES[name]) {
       const from = join(ROOT, 'backends', name, rel);
       if (!existsSync(from)) throw new Error(`physics backend '${name}' is not installed (install it once: npm ci --prefix backends/${name})`);
@@ -475,8 +480,10 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const files: ManifestFile[] = [...new Set(written)].sort().map((rel) => {
     const data = readFileSync(join(outDir, rel));
     const f: ManifestFile = { path: rel, bytes: data.length, sha256: sha256(data) };
-    const pkg = rel.match(PKG);
-    if (pkg) {
+    const pkg = rel.match(PKG), own = /^engine\/backends\/([^/]+)\/(?!index\.js$|worker\.js$)/.exec(rel)?.[1];
+    if (own && own in BACKEND_SOURCE && !pkg) {
+      Object.assign(f, BACKEND_SOURCE[own]);
+    } else if (pkg) {
       const meta = JSON.parse(readFileSync(join(ROOT, 'backends', pkg[1], pkg[2], 'package.json'), 'utf8'));
       f.source = `${pkg[3]}@${meta.version}`;
       if (meta.license) f.license = meta.license;

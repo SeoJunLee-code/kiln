@@ -7,7 +7,7 @@ name: physgate
 # 1 and 4 threads) on its four scenes, and a rebuild of the committed WASM from build3d.sh that must give the same bytes.
 on:
   pull_request:
-    paths: ['bench/physbench/**', 'backends/box2d/**', 'src/rigid.ts', 'src/flat.ts', '.github/workflows/physgate.yml']
+    paths: ['bench/physbench/**', 'backends/box2d/**', 'src/rigid.ts', 'src/flat.ts', 'src/physics.ts', 'src/scene.ts', '.github/workflows/physgate.yml']
   workflow_dispatch:
 
 permissions:
