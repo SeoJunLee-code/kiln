@@ -69,6 +69,14 @@ KB_EXPORT( kb_set_threads ) void kb_set_threads( int n )
 	g_threads = n < 1 ? 1 : ( n > B2_MAX_WORKERS ? B2_MAX_WORKERS : n );
 }
 
+/// Box2D times every stage of a step unless told not to: each reading is a call out to the host's clock.
+static int g_profile = 0;
+
+KB_EXPORT( kb_set_profile ) void kb_set_profile( int on )
+{
+	g_profile = on;
+}
+
 KB_EXPORT( kb_world_create ) int kb_world_create( float gx, float gy, int threaded )
 {
 	b2WorldDef def = b2DefaultWorldDef();
@@ -84,6 +92,7 @@ KB_EXPORT( kb_world_create ) int kb_world_create( float gx, float gy, int thread
 		def.workerCount = 1;
 	}
 	b2WorldId id = b2CreateWorld( &def );
+	b2World_EnableProfiling( id, g_profile != 0 );
 	return id.index1 | ( id.generation << 16 );
 }
 

@@ -58,7 +58,7 @@ interface Kb {
   kb_block_create(cap: number): number; kb_block_destroy(b: number): void; kb_block_data(b: number): number; kb_block_count(b: number): number;
   kb_block_add(b: number, i: number, wg: number): number; kb_block_remove(b: number, slot: number): void;
   kb_block_update(b: number): void; kb_block_update_slot(b: number, slot: number): void; kb_block_update_moved(b: number, w: number): number;
-  kb_world_profile(w: number): void;
+  kb_world_profile(w: number): void; kb_set_profile(on: number): void;
 }
 
 const THREADS = compat ? 1 : Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
@@ -84,6 +84,7 @@ const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
 // KILN_BOX2D_PROFILE=1: Box2D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX2D_PROFILE ? new Float64Array(23) : null;
 let profiled = 0;
+X.kb_set_profile(PROFILE ? 1 : 0);
 if (PROFILE) {
   const names = ['step', 'pairs', 'collide', 'solve', 'solverSetup', 'constraints', 'prepareConstraints', 'integrateVelocities', 'warmStart', 'solveImpulses', 'integratePositions', 'relaxImpulses', 'restitution', 'storeImpulses', 'splitIslands', 'transforms', 'sensorHits', 'jointEvents', 'hitEvents', 'refit', 'bullets', 'sleepIslands', 'sensors'];
   (globalThis as unknown as { process: { on(e: string, f: () => void): void; stderr: { write(s: string): void } } }).process.on('exit', () => {
