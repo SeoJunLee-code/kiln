@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "trial play o1/1 shot t=0: 'Lap Race' title and 'Press Enter'; errors and warnings: none"
+    },
+    "2": {
+      "v": "pass",
+      "why": "o1/1 sheet-1: 3, 2, 1, Go shown over the 3D track behind the blue car; Up held from t=1200 but 0 km/h and both cars still until Go"
+    },
+    "3": {
+      "v": "pass",
+      "why": "o3 (first run) sheet-1: after Go speed rises 12->54->96->100 km/h and holds at 100; camera follows; Lap 1/3, running time, place and km/h shown"
+    },
+    "4": {
+      "v": "pass",
+      "why": "o1/1: Up released at t=9000 at 45 km/h; 0 km/h by t=11000"
+    },
+    "5": {
+      "v": "pass",
+      "why": "o1/2: Left held at rest t=5000-7000, view unchanged at 0 km/h; while moving, Left then Right turned the car and the camera view both ways"
+    },
+    "6": {
+      "v": "pass",
+      "why": "o6/5 sheet-1: Down held after crossing the line, speed 7->30 km/h and the start line moves from behind the car to ahead of it"
+    },
+    "7": {
+      "v": "pass",
+      "why": "o3 sheets: car hits the wall at 100 km/h at 2.5 s, drops to 7 km/h, slides along the wall on the track side and drives on"
+    },
+    "8": {
+      "v": "pass",
+      "why": "o3 sheet-2: on the green strip by the wall with Up held the car tops out at 45 km/h, against 100 km/h on the road"
+    },
+    "9": {
+      "v": "pass",
+      "why": "o1/3 and o3: cones knocked away and tumbled; o6/3: big cone knocked at about 8.5 s stays in the same place through 34.5 s while the computer car lapped twice"
+    },
+    "10": {
+      "v": "pass",
+      "why": "o3 t=6100-6700: at 100 km/h the car's shadow passes over the dark gap at 1.9 s and it lands on the far road at 2.2 s"
+    },
+    "11": {
+      "v": "pass",
+      "why": "o8/3 sheet-1: slow car rolls off the ramp at 4.5 s, falls into the gap at 5.0-5.5 s, and at 6.0 s stands at 0 km/h before the ramp"
+    },
+    "12": {
+      "v": "pass",
+      "why": "o6/3 sheets 1-2 (player parked): the computer car comes round past the player at 8.5 s and 16.5 s, is on the ramp at 18.5 s, and stops past the line at 26.5 s"
+    },
+    "13": {
+      "v": "pass",
+      "why": "o10/1 sheet-1 t=31800-32400: blue car drives into the stopped red car; they touch without overlapping, blue drops from 53 to 38 km/h and red is shoved aside"
+    },
+    "14": {
+      "v": "pass",
+      "why": "o6/5: crossed the line forwards, reversed back over it, then crossed forwards again; still Lap 1/3 at 7.4 s (backwards crossing done by reversing, not a U-turn)"
+    },
+    "15": {
+      "v": "unsure",
+      "why": "Never completed a lap: three searches for 'Lap 2/3' failed at 10000 tries each and the hand-driven route was not finished, so Lap 2/3 was never seen"
+    },
+    "16": {
+      "v": "unsure",
+      "why": "No lap was completed, so the Finished panel was never reached"
+    },
+    "17": {
+      "v": "unsure",
+      "why": "Saw a left corner after the start straight, and more than six cones in the view from the start, but could not drive a full lap to count the corners and their directions"
+    }
+  },
+  "plays": 28
+}

@@ -341,7 +341,13 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       let answered = true;
       try { await send('Browser.close'); } catch { answered = false; /* already gone */ }
       const asked = Math.round(performance.now() - began);
-      await new Promise<void>((ok) => { if (child.exitCode !== null) { how = 'exit'; ok(); } else { child.once('exit', () => { how ??= 'exit'; ok(); }); setTimeout(() => { how ??= 'kill'; child.kill(); ok(); }, 3000); } });
+      // The kill timer is cleared once the browser exits: left running it kept every command
+      // that drew a picture alive about 3 s after its work (docs/EXP-JUDGESTAGES-2026-12-19.ko.md).
+      await new Promise<void>((ok) => {
+        if (child.exitCode !== null) { how = 'exit'; ok(); return; }
+        const kill = setTimeout(() => { how ??= 'kill'; child.kill(); ok(); }, 3000);
+        child.once('exit', () => { clearTimeout(kill); how ??= 'exit'; ok(); });
+      });
       ended = lastClosed = { how: how ?? 'exit', ms: Math.round(performance.now() - began), asked, answered };
       // The browser can hold the profile open for a moment after it exits.
       try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder left behind is harmless */ }

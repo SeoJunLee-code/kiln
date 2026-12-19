@@ -6,7 +6,7 @@
 //   node scripts/ttvg.ts plan --seed SEED                 the 18 series in their order (JSON)
 //   node scripts/ttvg.ts gate --next USD [--series DIR]   exit 0 when the month's ledger total plus
 //        USD stays within $100 and the series total plus USD within $45; exit 1 and say why if not
-//   node scripts/ttvg.ts series --spec S1 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3] [--dry]
+//   node scripts/ttvg.ts series --spec S1 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3|v1.4] [--dry]
 //        [--kiln ENGINE_DIR] [--godot PATH] [--gmr DIR] [--claude PATH]
 //        one series. --dry prints the commands and spends nothing. Not dry, it spends money: the
 //        gate is checked before every build and every judge, and a refusal stops the series.
@@ -36,8 +36,8 @@ export const REPS = 3
 export const BUILD = { model: 'claude-sonnet-5-5', effort: 'medium', usd: 3, seconds: 2400 }
 export const JUDGE = { model: 'claude-opus-5-5', effort: 'medium', usd: 2, seconds: 1200 }
 export const FIXES = 2
-/** The judge's protocols: v1.2 (play box only, one answer at the end) and v1.3, the default (proof/ttvg/PROTOCOL-v1.3.ko.md). */
-export const PROTOCOLS = ['v1.2', 'v1.3'] as const
+/** The judge's protocols: v1.2 (play box only, one answer at the end), v1.3, the default (proof/ttvg/PROTOCOL-v1.3.ko.md), and v1.4: v1.3 judged in a few large steps (lists of plans, contact sheets, one answer file; proof/ttvg/JUDGE-BATCH.md). */
+export const PROTOCOLS = ['v1.2', 'v1.3', 'v1.4'] as const
 export const PROTOCOL = 'v1.3'
 // The v1.2 run (2026-12-10) ran with the caps lifted for that experiment only (user).
 // The protocol's caps. The owner can raise them for a run without changing the protocol's
@@ -127,18 +127,20 @@ export function feedback(checks: string, verdict: Verdict): string {
 }
 
 /** What a judge has under a protocol: v1.3 writes answers as it goes, and a Kiln judge has kiln trial; v1.2 the play box alone (trial only when asked, as on 2026-12-16). */
-export function judgeKit(protocol: string, engine: string, trial = false): { trial: boolean, answers: boolean } {
-  if (protocol === 'v1.3') return { trial: engine === 'kiln', answers: true }
-  return { trial: trial && engine === 'kiln', answers: false }
+export function judgeKit(protocol: string, engine: string, trial = false): { trial: boolean, answers: boolean, batch: boolean } {
+  if (protocol === 'v1.3' || protocol === 'v1.4') return { trial: engine === 'kiln', answers: true, batch: protocol === 'v1.4' }
+  return { trial: trial && engine === 'kiln', answers: false, batch: false }
 }
 
 const addOn = (file: string): string => readFileSync(join(ROOT, 'proof', 'ttvg', file), 'utf8').split(/^---$/m)[1].trim()
 
-/** JUDGE-PROMPT.md filled in; `trial` (the command) adds JUDGE-TRIAL.md before the spec, `answers` adds JUDGE-ANSWERS.md before "Your answer". */
-export function judgePrompt(specFile: string, playbox: string, work: string, kit: { trial?: string, answers?: boolean } = {}): string {
+/** JUDGE-PROMPT.md filled in; `trial` (the command) adds JUDGE-TRIAL.md before the spec, `answers` adds JUDGE-ANSWERS.md before "Your answer", or `batch` (v1.4) JUDGE-BATCH.md in its place. */
+export function judgePrompt(specFile: string, playbox: string, work: string, kit: { trial?: string, answers?: boolean, batch?: boolean } = {}): string {
   let tpl = readFileSync(join(ROOT, 'proof', 'ttvg', 'JUDGE-PROMPT.md'), 'utf8').split(/^---$/m)[1].trim()
   if (kit.trial) tpl = tpl.replace('## The spec the game was built from', () => `${addOn('JUDGE-TRIAL.md').replaceAll('{TRIAL}', kit.trial!)}\n\n## The spec the game was built from`)
-  if (kit.answers) tpl = tpl.replace('## Your answer', () => `${addOn('JUDGE-ANSWERS.md')}\n\n## Your answer`)
+  const trialToo = kit.trial ? ` The faster command, \`${kit.trial} --plan PLANS.json --out DIR\`, takes the same list the same way.` : ''
+  if (kit.batch) tpl = tpl.replace('## Your answer', () => `${addOn('JUDGE-BATCH.md').replaceAll('{TRIAL_TOO}', trialToo)}\n\n## Your answer`)
+  else if (kit.answers) tpl = tpl.replace('## Your answer', () => `${addOn('JUDGE-ANSWERS.md')}\n\n## Your answer`)
   const { spec, checks } = specParts(specFile)
   return tpl.replace('{SPEC}', () => spec).replace('{CHECKS}', () => checks).replaceAll('{PLAYBOX}', () => playbox).replaceAll('{WORK}', () => work)
 }
@@ -149,10 +151,14 @@ export interface Verdict { checks: Record<string, Check>, plays?: number, fromFi
 
 const isCheck = (c: { v?: unknown } | undefined): c is Check => !!c && ['pass', 'fail', 'unsure'].includes(String(c.v))
 
-/** The answers a v1.3 judge wrote as it went: DIR/N.json is {"v", "why"} for check N. Unreadable files are left out. */
+/** The answers a judge wrote as it went: DIR/N.json is {"v", "why"} for check N (v1.3), DIR/all.json is {"N": {"v", "why"}, ...} (v1.4); a check in both takes N.json. Unreadable files are left out. */
 export function readAnswers(dir: string): Record<string, Check> {
   const out: Record<string, Check> = {}
   if (!existsSync(dir)) return out
+  try {
+    const all = JSON.parse(readFileSync(join(dir, 'all.json'), 'utf8')) as Record<string, { v?: unknown, why?: unknown }>
+    for (const [n, c] of Object.entries(all)) if (/^\d+$/.test(n) && isCheck(c)) out[String(Number(n))] = { v: c.v, why: String(c.why ?? '') }
+  } catch { /* none, or half written */ }
   for (const f of readdirSync(dir)) {
     const m = /^(\d+)\.json$/.exec(f)
     if (!m) continue
@@ -276,7 +282,7 @@ const wrapScript = (script: string, extra: string): string => `import { spawnSyn
 async function series(o: Record<string, string>, dry: boolean): Promise<number> {
   const spec = o.spec, engine = o.engine, rep = Number(o.rep), protocol = o.protocol ?? PROTOCOL
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !(rep >= 1) || !o.out || !PROTOCOLS.includes(protocol as typeof PROTOCOLS[number])) {
-    console.log('series --spec S1|S2|S4 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3]'); return 2
+    console.log('series --spec S1|S2|S4 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3|v1.4]'); return 2
   }
   const paths = { kiln: resolve(o.kiln ?? ROOT), godot: o.godot ?? process.env.GODOT ?? 'godot', gmr: resolve(o.gmr ?? 'gmr') }
   const claude = o.claude ?? process.env.KILN_CLAUDE ?? 'claude'
@@ -288,10 +294,10 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
   // folder, and under v1.3 for Kiln `node trial.mjs` (kiln trial on the same folder).
   const shell = process.platform === 'win32' ? 'PowerShell' : 'Bash'
   const kit = judgeKit(protocol, engine), judged = join(dir, 'judged-game')
-  const wrapper = wrapScript(join(ROOT, 'scripts', 'ttvg', 'playbox.ts'), `'--engine', '${engine}', '--game', ${JSON.stringify(judged)}, ${engine === 'godot' ? `'--godot', ${JSON.stringify(paths.godot)}` : `'--kiln', ${JSON.stringify(paths.kiln)}`}`)
+  const wrapper = wrapScript(join(ROOT, 'scripts', 'ttvg', 'playbox.ts'), `'--engine', '${engine}', '--game', ${JSON.stringify(judged)}, ${engine === 'godot' ? `'--godot', ${JSON.stringify(paths.godot)}` : `'--kiln', ${JSON.stringify(paths.kiln)}`}${kit.batch ? ", '--sheets', '1'" : ''}`)
   const trialWrap = kit.trial ? wrapScript(join(paths.kiln, 'src', 'cli.ts'), `'trial', ${JSON.stringify(judged)}`) : null
   const judgeAllowed = `Read,Write,${shell}(node play.mjs:*)${kit.trial ? `,${shell}(node trial.mjs:*)` : ''}`
-  const judgeText = judgePrompt(specFile, 'node play.mjs', work, { trial: kit.trial ? 'node trial.mjs' : undefined, answers: kit.answers })
+  const judgeText = judgePrompt(specFile, 'node play.mjs', work, { trial: kit.trial ? 'node trial.mjs' : undefined, answers: kit.answers, batch: kit.batch })
   const judgeMcp = join(dir, 'judge-mcp.json')
   if (dry) {
     console.log(`# ${spec} ${engine} ${rep}: ${count} checks\n# build (round 0), in ${run}: SPEC.md and an empty game/`)
@@ -348,7 +354,7 @@ export function judgeCalls(log: string): { calls: Record<string, number>, second
     for (const b of blocks) {
       if (b.type === 'tool_use' && b.id) {
         const cmd = String(b.input?.command ?? ''), file = String(b.input?.file_path ?? '')
-        const kind = /trial\.mjs/.test(cmd) ? 'trial' : /play\.mjs/.test(cmd) ? 'playbox' : b.name === 'Read' ? (/\.png$/i.test(file) ? 'read picture' : 'read file') : b.name === 'Write' ? (/[\\/]answers[\\/]\d+\.json$/.test(file) ? 'write answer' : 'write') : b.name === 'Bash' || b.name === 'PowerShell' ? 'shell other' : String(b.name)
+        const kind = /trial\.mjs/.test(cmd) ? 'trial' : /play\.mjs/.test(cmd) ? 'playbox' : b.name === 'Read' ? (/\.png$/i.test(file) ? 'read picture' : 'read file') : b.name === 'Write' ? (/[\\/]answers[\\/](\d+|all)\.json$/.test(file) ? 'write answer' : 'write') : b.name === 'Bash' || b.name === 'PowerShell' ? 'shell other' : String(b.name)
         calls[kind] = (calls[kind] ?? 0) + 1
         open.set(b.id, { kind, at })
       } else if (b.type === 'tool_result' && b.tool_use_id && open.has(b.tool_use_id)) {
@@ -372,7 +378,7 @@ export function judgeCalls(log: string): { calls: Record<string, number>, second
 async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<number> {
   const spec = o.spec, engine = o.engine, protocol = o.protocol ?? PROTOCOL
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !o.game || !o.out || !o.name || (!dry && !(Number(o.cap) > 0)) || (o.trial === '1' && engine !== 'kiln') || !PROTOCOLS.includes(protocol as typeof PROTOCOLS[number])) {
-    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3] [--trial (kiln, v1.2)] [--dry]'); return 2
+    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--dry]'); return 2
   }
   const kit = judgeKit(protocol, engine, o.trial === '1'), trial = kit.trial
   const paths = { kiln: resolve(o.kiln ?? ROOT), godot: o.godot ?? process.env.GODOT ?? 'godot' }
@@ -380,10 +386,10 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
   const specFile = join(ROOT, 'proof', 'compare', 'sealed', `${spec}.md`), { count } = specParts(specFile)
   const out = resolve(o.out), dir = join(out, o.name), work = join(dir, 'judge'), game = join(dir, 'judged-game')
   const shell = process.platform === 'win32' ? 'PowerShell' : 'Bash'
-  const play = wrapScript(join(ROOT, 'scripts', 'ttvg', 'playbox.ts'), `'--engine', '${engine}', '--game', ${JSON.stringify(game)}, ${engine === 'godot' ? `'--godot', ${JSON.stringify(paths.godot)}` : `'--kiln', ${JSON.stringify(paths.kiln)}`}`)
+  const play = wrapScript(join(ROOT, 'scripts', 'ttvg', 'playbox.ts'), `'--engine', '${engine}', '--game', ${JSON.stringify(game)}, ${engine === 'godot' ? `'--godot', ${JSON.stringify(paths.godot)}` : `'--kiln', ${JSON.stringify(paths.kiln)}`}${kit.batch ? ", '--sheets', '1'" : ''}`)
   const trialWrap = trial ? wrapScript(join(paths.kiln, 'src', 'cli.ts'), `'trial', ${JSON.stringify(game)}`) : null
   const allowed = `Read,Write,${shell}(node play.mjs:*)${trial ? `,${shell}(node trial.mjs:*)` : ''}`
-  const prompt = judgePrompt(specFile, 'node play.mjs', work, { trial: trial ? 'node trial.mjs' : undefined, answers: kit.answers })
+  const prompt = judgePrompt(specFile, 'node play.mjs', work, { trial: trial ? 'node trial.mjs' : undefined, answers: kit.answers, batch: kit.batch })
   const spent = existsSync(out) ? readdirSync(out).reduce((s, d) => { const f = join(out, d, 'run.json'); return s + (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).usd ?? 0 : 0) }, 0) : 0
   if (dry) {
     console.log(`# judge ${spec} ${engine} ${o.name} (protocol ${protocol}${trial ? ', kiln trial' : ''}${kit.answers ? ', answers written as it goes' : ''}): ${count} checks, game ${resolve(o.game)} copied to ${game}; spent under ${out}: $${spent.toFixed(2)}`)
