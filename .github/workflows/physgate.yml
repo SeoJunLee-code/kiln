@@ -5,9 +5,11 @@ name: physgate
 # and Box2D's 1-thread and 4-thread hashes must be equal. An experiment answer, not a gate for the engine.
 # The 3D experiment (docs/EXP-PHYS3D-2026-12-19.ko.md) adds the same check for Rapier 3D, Box3D and Jolt (WASM,
 # 1 and 4 threads) on its four scenes, and a rebuild of the committed WASM from build3d.sh that must give the same bytes.
+# The whole-tick card (docs/EXP-TICK3D-2026-12-19.ko.md) adds Kiln on Rapier and on the box3d backend (1 and 4 threads,
+# which must agree) for the same four scenes, and a rebuild of backends/box3d from k3/build.sh.
 on:
   pull_request:
-    paths: ['bench/physbench/**', 'backends/box2d/**', 'src/rigid.ts', 'src/flat.ts', '.github/workflows/physgate.yml']
+    paths: ['bench/physbench/**', 'backends/box2d/**', 'backends/box3d/**', 'src/rigid.ts', 'src/flat.ts', 'src/physics.ts', '.github/workflows/physgate.yml']
   workflow_dispatch:
 
 permissions:
@@ -62,6 +64,13 @@ jobs:
         run: node bench/physbench/backend.ts compare gate/gate-*.json | tee -a "$GITHUB_STEP_SUMMARY"
       - shell: bash
         run: node bench/physbench/backend3d.ts compare gate/gate3d-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # backends/box3d/k3/build.sh from scratch: pinned Emscripten and Box3D plus box3d.patch; the same bytes as committed.
+  box3d:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash backends/box3d/k3/build.sh --check
 
   wasm3d:
     # bench/physbench/build3d.sh from scratch: pinned Emscripten, Box3D and Jolt; the outputs must equal the committed ones.

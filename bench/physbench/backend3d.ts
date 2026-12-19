@@ -153,10 +153,10 @@ if (mode === 'run') {
     if (!same) bad++;
     lines.push(`| ${e} | ${c} | ${hs.join(' | ')} | ${same ? 'yes' : '**NO**'} |`);
   }
-  for (const x of files) for (const k of ['box3d', 'jolt']) for (const c of CASES3) {
+  for (const x of files) for (const k of ['box3d', 'jolt', 'kiln-box3d']) for (const c of CASES3) {
     if (x.j.hashes[`${k}-t1`]?.[c] !== x.j.hashes[`${k}-t4`]?.[c]) { bad++; lines.push(`${x.j.platform}: ${k} ${c} 1 thread != 4 threads`); }
   }
-  lines.push('', bad ? `**gate failed: ${bad} mismatches**` : 'gate passed: every OS the same, 1 thread = 4 threads for Box3D and Jolt');
+  lines.push('', bad ? `**gate failed: ${bad} mismatches**` : 'gate passed: every OS the same, 1 thread = 4 threads for Box3D, Jolt and Kiln on box3d');
   process.stdout.write(lines.join('\n') + '\n');
   process.exit(bad ? 1 : 0);
 } else {

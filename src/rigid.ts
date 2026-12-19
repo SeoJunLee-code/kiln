@@ -724,6 +724,7 @@ function syncPlane(w: World, link: Link): void {
 }
 
 // ---- 3D backends with a state block (`spaceFixed`): as the 2D mirror above, every value of a 3D body ----
+// (Not carried by a built game yet, as the 2D mirror: src/build.ts does not ship the box3d backend.)
 //
 // After a step the backend hands over every dynamic body's state in one int32 block already in fixed-point (16 values
 // a body: centre x, y, z, quaternion x, y, z, w, velocity x, y, z, spin x, y, z in degrees a second, then awake),
@@ -803,7 +804,7 @@ function syncSpace(w: World, link: Link): void {
   if (!ids.length) return;
   // Nothing wrote to the components since the mirror did: they say what the block says (the cache check looks anyway).
   const skip = untouched(w, sp);
-  if (skip/*play*/ && !probe.check/*/play*/) return;
+  if (skip && !probe.check) return;
   // Put back as the scene began (reset:), a body may have lost the mirrors it gained while running: it is at rest, unturned.
   if (scanning) for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
@@ -826,7 +827,7 @@ function syncSpace(w: World, link: Link): void {
     const sped = VX[rv] !== x[o + 7] || VY[rv] !== x[o + 8] || VZ[rv] !== x[o + 9];
     const spun = SX[rq] !== x[o + 10] || SY[rq] !== x[o + 11] || SZ[rq] !== x[o + 12];
     if (!(moved || turned || sped || spun)) continue;
-    /*play*/if (skip) throw mirrorError(w, `${w.names[id]}'s components changed with nothing writing to them (the 3D mirror would have skipped it)`);/*/play*/
+    if (skip) throw mirrorError(w, `${w.names[id]}'s components changed with nothing writing to them (the 3D mirror would have skipped it)`);
     let rot: number[] | null = null;
     if (turned) {
       const qx = QX[rq] / ONE, qy = QY[rq] / ONE, qz = QZ[rq] / ONE, qw = QW[rq] / ONE, n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
