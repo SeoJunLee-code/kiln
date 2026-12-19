@@ -101,7 +101,7 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
-    text: `Put physics=rapier on the world line. rigid + pos + box is a dynamic body.
+    text: `3D: physics=rapier on the world line (2D: Box2D unasked). rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
 bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers

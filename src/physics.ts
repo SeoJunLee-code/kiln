@@ -8,7 +8,7 @@
 // This file is the part every build carries: what a backend is, how one is loaded, and the
 // calls the rest of the engine makes. The work itself is in rigid.ts, which is loaded with
 // the first backend, so a game without rigid bodies does not carry it.
-import { KilnFail } from './scene.ts';
+import { KilnFail, parseScene } from './scene.ts';
 import type { World } from './world.ts';
 
 /** A body as a backend sees it. Lengths in world units, `at` is the centre, `spin` in radians/second. */
@@ -123,8 +123,17 @@ export const BACKENDS = ['rapier', 'box2d'];
 const loaded = new Map<string, Backend>();
 let rigid: typeof import('./rigid.ts') | undefined;
 
-/** The backend a scene's world line asks for, or '' for none. */
-export const physicsOf = (sceneText: string): string => /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1] ?? '';
+/**
+ * The backend a scene runs on, or '' for none: the one its world line names, else box2d for a 2D scene with
+ * rigid bodies (src/scene.ts `parseScene`, which sets the world's `physics` the same way).
+ */
+export function physicsOf(sceneText: string): string {
+  const named = /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1];
+  if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
+  // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text: loading
+  // box2d when it is not needed costs nothing, not loading it when it is fails the first tick.
+  try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? '' : 'box2d'; }
+}
 
 /** A model's corners (fitted to the unit cube as the 3D view fits it, y down) and its triangles, three corner numbers each. */
 export interface Shape { pts: Float32Array; tris: Uint32Array }
@@ -144,7 +153,7 @@ export async function loadBackend(name: string, file = 'scene', text?: string, r
   } catch (e) {
     throw new KilnFail([{
       code: 'K130', file, line: 0, msg: `physics backend '${name}' could not be loaded: ${(e as Error).message.split('\n')[0]}`,
-      hint: `install it once: npm ci --prefix backends/${name}`,
+      hint: name === 'box2d' ? 'it needs nothing installed: is backends/box2d/kbox2d.wasm there?' : `install it once: npm ci --prefix backends/${name}`,
     }]);
   }
   // And the models its rigid bodies take their shape from (rigid.ts: only a game with rigid bodies carries that).

@@ -366,7 +366,7 @@
     {
       "title": "2D 기본 백엔드 Box2D + 빌드",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSJTT5xcTDATqxwQrz"
     },
     {
@@ -374,6 +374,18 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnS514tUUQKjRR7SNt2"
+    },
+    {
+      "title": "PR #284 검증 (Box2D 기본)",
+      "kind": "verify",
+      "state": "active",
+      "id": "session_013tULnRaQ8GUinqz6KzzegT"
+    },
+    {
+      "title": "Kiln hub 12",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnSdpmrA1eAGEmKK2JL"
     }
   ]
 }

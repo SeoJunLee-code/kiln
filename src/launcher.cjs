@@ -36,7 +36,8 @@ const server = createServer((req, res) => {
     res.end('not found');
     return;
   }
-  res.writeHead(200, { 'content-type': TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+  // Cross-origin isolated (every file is this server's own), so that the Box2D backend runs on its threads.
+  res.writeHead(200, { 'content-type': TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' });
   res.end(asset(name));
 });
 
