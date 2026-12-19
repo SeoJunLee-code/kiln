@@ -897,6 +897,14 @@ K3 int k3_world_restore( const uint8_t* image, int size )
 	return w;
 }
 
+/** How many constraints each graph colour holds (24; the last ones are the overflow, solved on one thread). */
+K3 void k3_world_colors( int w )
+{
+	b3Counters c = b3World_GetCounters( worlds[w].id );
+	for ( int i = 0; i < 24; ++i )
+		scratch[i] = c.colorCounts[i];
+}
+
 /** Box3D's own timings of the last step (ms, the 23 fields of b3Profile) into the scratch buffer. */
 K3 void k3_world_profile( int w )
 {
