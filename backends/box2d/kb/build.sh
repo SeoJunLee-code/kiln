@@ -5,6 +5,8 @@
 #
 #   bash backends/box2d/kb/build.sh            build, write kbox2d.wasm
 #   bash backends/box2d/kb/build.sh --check    build into a temporary file and compare with the committed one
+#   KB_SRC=DIR KB_OUT=DIR bash .../build.sh    an experiment: compile the Box2D tree in DIR as it is (no fetch,
+#                                              no patch) into DIR2/kbox2d.wasm and kbox2d-compat.wasm
 #
 # Needs clang and wasm-ld (LLVM 18 was used: Ubuntu 24.04 `clang-18 lld-18`). The wasm file is committed,
 # so running Kiln never needs this; CI rebuilds it on Linux and checks the bytes are the same.
@@ -20,8 +22,12 @@ WASMLD="${WASMLD:-wasm-ld}"
 OUT="$HERE/../kbox2d.wasm"
 OUTC="$HERE/../kbox2d-compat.wasm"
 if [ "${1:-}" = "--check" ]; then mkdir -p "$DEPS/check"; OUT="$DEPS/check/kbox2d.wasm"; OUTC="$DEPS/check/kbox2d-compat.wasm"; fi
+if [ -n "${KB_OUT:-}" ]; then mkdir -p "$KB_OUT"; OUT="$KB_OUT/kbox2d.wasm"; OUTC="$KB_OUT/kbox2d-compat.wasm"; fi
 
 mkdir -p "$DEPS"
+if [ -n "${KB_SRC:-}" ]; then
+  SRC="$KB_SRC"
+else
 if [ ! -d "$SRC/.git" ]; then
   git init -q "$SRC"
   git -C "$SRC" remote add origin "$REPO"
@@ -32,11 +38,12 @@ if [ "$(git -C "$SRC" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$SHA"
 fi
 git -C "$SRC" checkout -q -- . && git -C "$SRC" clean -qfd
 git -C "$SRC" apply "$HERE/box2d.patch"
+fi
 
 # build NAME OUT FLAGS... : the objects of one variant, linked into OUT.
 build() {
   local name="$1" out="$2"; shift 2
-  local obj="$DEPS/obj-$name"
+  local obj="$DEPS/obj-$name${KB_OUT:+-x}"
   rm -rf "$obj" && mkdir -p "$obj"
   local common=(--target=wasm32 -O3 -DNDEBUG -mbulk-memory -mnontrapping-fptoint -msign-ext -mmutable-globals
     -ffp-contract=off -nostdlib -fno-ident -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=.

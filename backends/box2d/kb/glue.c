@@ -639,3 +639,26 @@ KB_EXPORT( kb_pages ) int kb_pages( void )
 {
 	return (int)__builtin_wasm_memory_size( 0 );
 }
+
+/// The world's profile of its last step (b2Profile, 23 float32 timings in ms) into scratch as float64, and the
+/// counters that size it: bodies, shapes, contacts, joints, islands, then the 24 graph color counts.
+KB_EXPORT( kb_world_profile ) void kb_world_profile( int w )
+{
+	b2Profile p = b2World_GetProfile( kbWorld( w ) );
+	const float* f = (const float*)&p;
+	int n = (int)( sizeof( b2Profile ) / sizeof( float ) );
+	for ( int k = 0; k < n; ++k )
+	{
+		g_scratch[k] = f[k];
+	}
+	b2Counters c = b2World_GetCounters( kbWorld( w ) );
+	g_scratch[n + 0] = c.bodyCount;
+	g_scratch[n + 1] = c.shapeCount;
+	g_scratch[n + 2] = c.contactCount;
+	g_scratch[n + 3] = c.jointCount;
+	g_scratch[n + 4] = c.islandCount;
+	for ( int k = 0; k < 24; ++k )
+	{
+		g_scratch[n + 5 + k] = c.colorCounts[k];
+	}
+}
