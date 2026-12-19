@@ -384,7 +384,7 @@
     {
       "title": "Kiln hub 12",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSdpmrA1eAGEmKK2JL"
     },
     {
@@ -396,7 +396,8 @@
     {
       "title": "Kiln hub 13",
       "kind": "hub",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQnBkbSvtfmA1S55KP"
     }
   ]
 }
