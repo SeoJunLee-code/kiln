@@ -47,6 +47,8 @@ const ENGINES: Engine[] = [
   // The candidate: Kiln's whole tick on the box3d backend (backends/box3d) and the 3D block mirror (src/rigid.ts `space`).
   { name: 'kiln-box3d-t1', candidate: true, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), '--scene', KILN_SCENE[c], '--json', '--backend', 'box3d', '--threads', '1']] },
   { name: 'kiln-box3d-t4', candidate: true, threads: 4, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), '--scene', KILN_SCENE[c], '--json', '--backend', 'box3d', '--threads', '4']] },
+  // What a built 3D game runs (src/build.ts ships Box3D's compat build only, 2026-12-19): one thread, no shared memory.
+  { name: 'kiln-box3d-compat', candidate: false, threads: 1, cmd: (c) => [NODE, [join(HERE, 'kiln.ts'), '--scene', KILN_SCENE[c], '--json', '--backend', 'box3d', '--build', 'compat']] },
 ];
 const KILN_SCENE: Record<string, string> = { dummy1000: 'dummy1000', dummy2000: 'dummy2000', large_pyramid: 'large_pyramid3', many_pyramids: 'many_pyramids3' };
 

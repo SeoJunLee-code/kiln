@@ -42,9 +42,13 @@ interface K3 {
 }
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
-// The build with threads needs shared memory: Node, or a page that is cross-origin isolated. Elsewhere (or with
-// KILN_BOX3D_BUILD=compat) the build without them, which gives the same bits.
-const compat = (env?.KILN_BOX3D_BUILD ?? (isNode || isolated ? 'deluxe' : 'compat')) === 'compat';
+// The files a built game ships of this folder (src/build.ts writes the list here); null where the whole folder is at hand.
+const SHIPPED = null as string[] | null;
+// The build with threads needs shared memory: Node, or a page that is cross-origin isolated, and a game that ships it
+// (a build ships the compat one only, 2026-12-19). Elsewhere (or with KILN_BOX3D_BUILD=compat) the build without
+// threads, which gives the same bits.
+const deluxe = (isNode || isolated) && (!SHIPPED || SHIPPED.includes('kbox3d.wasm'));
+const compat = (env?.KILN_BOX3D_BUILD ?? (deluxe ? 'deluxe' : 'compat')) === 'compat';
 const NAME = compat ? 'kbox3d-compat.mjs' : 'kbox3d.mjs';
 // KILN_BOX3D_DIR: another build's folder (k3/build.sh with K3_OUT), for comparing two builds.
 const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}${NAME}` : new URL(`./${NAME}`, import.meta.url).href)).default as (opts: Record<string, unknown>) => Promise<K3>;

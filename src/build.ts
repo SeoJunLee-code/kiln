@@ -24,11 +24,19 @@ const BACKEND_FILES: Record<string, string[]> = {
   rapier: ['node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs', 'node_modules/@dimforge/rapier3d-deterministic-compat/LICENSE'],
   // Kiln's own Box2D build (backends/box2d/kb/build.sh): threads where the page is cross-origin isolated, else compat.
   box2d: ['kbox2d.wasm', 'kbox2d-compat.wasm', 'LICENSE'],
+  // Kiln's own Box3D build (backends/box3d/k3/build.sh): the compat one only (no threads, any page), 2026-12-19 within
+  // the budget of decision 7; the threaded one (kbox3d.mjs, kbox3d.wasm: 4 threads on an isolated page) is not shipped.
+  box3d: ['kbox3d-compat.mjs', 'kbox3d-compat.wasm', 'LICENSE'],
 };
 /** A backend's script beside its index (worker threads), squeezed like the index. */
 const BACKEND_SCRIPTS: Record<string, string[]> = { box2d: ['worker.ts'] };
 /** Where a backend's own files (not a package's) come from: Box2D, compiled by Kiln. */
-const BACKEND_SOURCE: Record<string, { source: string; license: string }> = { box2d: { source: 'box2d@e79427d (Birch-san/box2d, built by backends/box2d/kb/build.sh)', license: 'MIT' } };
+const BACKEND_SOURCE: Record<string, { source: string; license: string }> = {
+  box2d: { source: 'box2d@e79427d (Birch-san/box2d, built by backends/box2d/kb/build.sh)', license: 'MIT' },
+  box3d: { source: 'box3d@804557e (erincatto/box3d, built by backends/box3d/k3/build.sh)', license: 'MIT' },
+};
+/** A backend's index that declares `const SHIPPED = null` is told which of its files the build ships. */
+const SHIPPED = /const SHIPPED = null\s*;/;
 
 /**
  * The files a glTF model names beside itself (buffers and images), as paths from the game
@@ -252,7 +260,7 @@ export const EVERY: string[] = [...new Set([...Object.values(PARTS).filter((p) =
  * shade), more than one player (net), and the components marked [standard]: nav, and clip fades and ik (pose).
  * Every other part is Lite's: `build --edition lite` carries them all.
  */
-export const STANDARD_PARTS: string[] = ['rapier', 'box2d', 'rigid', 'body', 'shapes', 'flat', 'gltf', 'meshopt', 'tint', 'lines', 'gltfx', 'post', 'grade', 'fog', 'dof', 'cascade', 'cluster', 'cull', 'lod', 'vram', 'spot', 'shade', 'net', 'nav', 'pose'];
+export const STANDARD_PARTS: string[] = ['rapier', 'box2d', 'box3d', 'rigid', 'body', 'shapes', 'flat', 'gltf', 'meshopt', 'tint', 'lines', 'gltfx', 'post', 'grade', 'fog', 'dof', 'cascade', 'cluster', 'cull', 'lod', 'vram', 'spot', 'shade', 'net', 'nav', 'pose'];
 
 /** More than 64 entities in a scene that move, or 16 that are solid and move, or more than 16 timers, whens and tallies: see `crowd` above. */
 function crowded(scene: string): boolean {
@@ -458,7 +466,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   }
 
   for (const name of backends) {
-    put(`engine/backends/${name}/index.js`, squeezed(toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8'))));
+    const index = toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8'));
+    put(`engine/backends/${name}/index.js`, squeezed(index.replace(SHIPPED, `const SHIPPED = ${JSON.stringify(BACKEND_FILES[name])};`)));
     for (const rel of BACKEND_SCRIPTS[name] ?? []) put(`engine/backends/${name}/${rel.replace(/\.ts$/, '.js')}`, squeezed(toJs(readFileSync(join(ROOT, 'backends', name, rel), 'utf8'))));
     for (const rel of BACKEND_FILES[name]) {
       const from = join(ROOT, 'backends', name, rel);

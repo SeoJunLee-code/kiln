@@ -1244,7 +1244,7 @@ test('browser: lights are seen by WebGPU, on the plain material and on a model',
 async function host(out: string, isolated = false): Promise<{ url: string; close: () => void }> {
   const { createServer } = await import('node:http');
   const { join, extname } = await import('node:path');
-  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml' };
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url!, 'http://x').pathname).replace(/^\/site\//, '').replace(/\.\./g, '') || 'index.html';
     try {
@@ -1381,6 +1381,50 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
         assert.equal(got.workers, isolated && scene === 'crates.kiln' ? got.threads - 1 : 0, scene);
         assert.equal(got.ready, got.workers, `${scene}: workers up before tick 2`);
         assert.deepEqual(got.workerErrors, [], scene);
+        assert.equal(got.hash, want[scene as keyof typeof want], `${scene} isolated=${isolated}`);
+        assert.deepEqual(page.errors(), [], scene);
+      }
+    } finally { site.close(); }
+  }
+});
+
+// 2026-12-19: a 3D game that names physics=box3d ships Box3D's compat build only (decision 7's budget): a plain page and a
+// cross-origin isolated one both run it, without asking for the threaded files, and reach the hash headless Node does
+// (where the threaded build and Kiln's 3D block mirror, which a build leaves out, run).
+test('browser: a built 3D game runs on Box3D, the compat build on plain and isolated hosts, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { copyFileSync, existsSync, mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const from = (f: string): string => fileURLToPath(new URL(`fixtures/shapes/${f}`, import.meta.url));
+  const bridge = readFileSync(from('bridge.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d');
+  let crates = 'world hz=60 gravity=0,30 physics=box3d\nentity eye\n  pos 10 -6 -14\n  eye 0 -2 0\nentity floor\n  pos -2 1 -2\n  box 24 1 24\n  solid\n';
+  for (let i = 0; i < 300; i++) crates += `entity c${i}\n  pos ${(i % 10) * 1.2} ${-1 - Math.floor(i / 100) * 1.1} ${(Math.floor(i / 10) % 10) * 1.2}\n  box 1 1 1\n  rigid${i % 4 ? '' : ' ball'}\n`;
+  const src = mkdtempSync(join(tmpdir(), 'kiln-box3d-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  writeFileSync(join(src, 'bridge.kiln'), bridge);
+  writeFileSync(join(src, 'crates.kiln'), crates);
+  for (const f of ['bowl.obj', 'tetra.obj']) copyFileSync(from(f), join(src, f));
+  const made = build(join(src, 'bridge.kiln'), out);
+  assert.ok(made.parts.includes('box3d') && !made.parts.includes('rapier'), made.parts.join(' '));
+  for (const f of ['index.js', 'kbox3d-compat.mjs', 'kbox3d-compat.wasm', 'LICENSE']) assert.ok(existsSync(join(out, 'engine/backends/box3d', f)), f);
+  for (const f of ['kbox3d.mjs', 'kbox3d.wasm']) assert.ok(!existsSync(join(out, 'engine/backends/box3d', f)), `${f} is not shipped`);
+  await loadBackend('box3d', join(src, 'bridge.kiln'), bridge);
+  const want = { 'bridge.kiln': run(bridge, { ticks: 90 }).hash, 'crates.kiln': run(crates, { ticks: 90 }).hash };
+  for (const isolated of [false, true]) {
+    const site = await host(out, isolated);
+    try {
+      for (const scene of ['bridge.kiln', 'crates.kiln']) {
+        const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
+        const got = await page.eval<{ hash: string; build: string; isolated: boolean }>(`(async () => {
+          for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+          const hash = kiln.runTo(90);
+          const b = await import('./engine/backends/box3d/index.js');
+          return { hash, build: b.BUILD, isolated: crossOriginIsolated };
+        })()`);
+        assert.equal(got.isolated, isolated, scene);
+        assert.match(got.build, /compat/, scene);
         assert.equal(got.hash, want[scene as keyof typeof want], `${scene} isolated=${isolated}`);
         assert.deepEqual(page.errors(), [], scene);
       }
