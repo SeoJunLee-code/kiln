@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findChrome } from '../src/chrome.ts';
 import { decodePng, encodePng } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
@@ -108,7 +108,7 @@ test('judge v1.4: answers/all.json is read with the one-file answers, and N.json
 
 test('chrome: a closed browser no longer keeps the process alive for the kill timer', { skip }, () => {
   const script = join(tmp(), 'close.ts');
-  writeFileSync(script, `import { launch } from ${JSON.stringify(join(ROOT, 'src', 'chrome.ts'))};\nconst b = await launch();\nawait b.close();\nconsole.log(b.closed?.how ?? 'exit', Date.now());\n`);
+  writeFileSync(script, `import { launch } from ${JSON.stringify(pathToFileURL(join(ROOT, 'src', 'chrome.ts')).href)};\nconst b = await launch();\nawait b.close();\nconsole.log(b.closed?.how ?? 'exit', Date.now());\n`);
   const r = spawnSync(process.execPath, [script], { encoding: 'utf8', timeout: 60000 });
   const ended = Date.now(), [how, at] = r.stdout.trim().split(' ');
   assert.equal(r.status, 0, r.stderr);
