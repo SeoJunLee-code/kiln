@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 t=100: empty 40x30 lined board, ten buttons, Generation 0, Alive 0, Speed 5; no errors printed"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1: Cell 0,0 at top-left (t=700), Cell 39,29 at bottom-right (t=1300); Play button highlighted under the pointer (t=1900)"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 2 t=600: cell alive, Alive 1; t=1100: dead, Alive 0"
+    },
+    "4": {
+      "v": "pass",
+      "why": "play 2 t=1900: ten cells alive in a row (Alive 10); t=2700: all dead after dragging back from a live cell (Alive 0)"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 2 t=3300: Blinker button orange; t=3900: three horizontal cells starting at the clicked cell 5,20, mark gone; t=4500: second click added one cell only (Alive 4)"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 2 t=5300: line vertical, Generation 1; t=6100: horizontal again, Generation 2"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 3 t=600: block of four; t=1500: Generation 1, button back to Play, Stable shown"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 3 sheets 1-3: glider stamped bottom-right runs at speed 30, moves diagonally, wraps to the top-left (gen 15) and later across the top edge (gen 147-165); Alive 5 throughout"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 3: button reads Pause while running; Step click at 9200 left the 30/s count unchanged (147 at 9000, 165 at 9600); after clicking Pause the count stayed 168 from 10200 to 11500"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 4: Slower gave 2,1,1,1 and Faster 2,5,10,30; play 10 t=600: six Faster clicks stay at 30. Rates matched: 1/s, 2/s, 5/s, 10/s and about 30/s (plays 4 and 10)"
+    },
+    "11": {
+      "v": "pass",
+      "why": "plays 5 and 6, separate starts: Random gives Alive 393 and identical pictures"
+    },
+    "12": {
+      "v": "pass",
+      "why": "play 7: three flips, Clear gives 0, first Undo brings back the 3 cells, then 2, 1, 0 one by one"
+    },
+    "13": {
+      "v": "pass",
+      "why": "play 8: Glider marked, Escape removes the mark, board click flips one cell (Alive 1), no glider"
+    },
+    "14": {
+      "v": "pass",
+      "why": "play 9: N twice turns the blinker upright and back (Gen 2); C then Z x4 restores the 3 cells then 2,1,0; R gives 393; minus stops at 1, plus at 30. Play 11 t=800: C + Block + Space stops by itself with Stable at Gen 1"
+    }
+  },
+  "plays": 12
+}

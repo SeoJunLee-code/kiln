@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "Play box o10/1 shot t=300: 'Lap Race' title and 'Press Enter'; play box printed no errors or warnings."
+    },
+    "2": {
+      "v": "pass",
+      "why": "o10/1 (play box), Up held from before the countdown: 3, 2, 1 shown in 3D behind the cars at 0 km/h, with neither car moving until Go at t=4600."
+    },
+    "3": {
+      "v": "pass",
+      "why": "o1/1: with Up held the speed climbs to 100 km/h and holds there. The camera follows behind. 'Lap 1/3', a running time, '1st'/'2nd' and km/h are all shown."
+    },
+    "4": {
+      "v": "pass",
+      "why": "o9/2: Up released at 45 km/h at t=7000 and the car is at 0 km/h by t=8250; o9/3 slows from 45 to 0 in 1.25 s with no key held."
+    },
+    "5": {
+      "v": "pass",
+      "why": "o1/1 t=17000 vs t=19000: Left held at rest did not change the heading. In o3/1 and o3/2 the moving car turned left and right and the camera turned with it."
+    },
+    "6": {
+      "v": "pass",
+      "why": "o9/3: Down held, the car reverses away from the start line (the line recedes ahead, t=5500-7000) at up to 30 km/h."
+    },
+    "7": {
+      "v": "pass",
+      "why": "o4/3 t=7000: the car hits the wall at 100 km/h, drops to 34 km/h, turns aside, stays on the track side and drives on (81 km/h at t=9500)."
+    },
+    "8": {
+      "v": "pass",
+      "why": "o5 t=11000-12000: on the green strip by the wall speed is capped at 45 km/h, against 100 km/h on the road in o1/1."
+    },
+    "9": {
+      "v": "pass",
+      "why": "o3/1 t=7000 and o9/2: cones are knocked away and tumble. o10/2: a knocked cone rests tilted against the wall unchanged from 10.8 s to 94.8 s, longer than the other car's lap."
+    },
+    "10": {
+      "v": "pass",
+      "why": "o3/1 t=6000-7000: at 100 km/h the car goes up the ramp, is in the air over the dark gap at 2.3 s, and lands on the road at 2.8 s."
+    },
+    "11": {
+      "v": "pass",
+      "why": "o9/1: at about 25 km/h the car drops into the gap (t=9000-9500), and at t=10000 it stands still before the ramp."
+    },
+    "12": {
+      "v": "fail",
+      "why": "o10/2 (play box): the other car laps once, taking the ramp and coming round the far side, crosses the line at ~26.8 s, then stands still just past it until 94.8 s. Same in o1/2; it never goes on racing."
+    },
+    "13": {
+      "v": "unsure",
+      "why": "o9/2: steering into the other car at the start showed no clear push; o4/3 t=7500 shows the cars touching but not clearly pushing each other."
+    },
+    "14": {
+      "v": "pass",
+      "why": "o9/3: the car crossed the line, reversed back over it, then drove forward over it again; the lap reads 'Lap 1/3' throughout, to t=11000."
+    },
+    "15": {
+      "v": "unsure",
+      "why": "About ten hand-driven routes and three engine seeks for 'Lap 2/3' all failed to complete a lap, so I never saw 'Lap 2/3'."
+    },
+    "16": {
+      "v": "unsure",
+      "why": "I never completed a lap, so I never saw the Finished panel; the other car also stops after one lap."
+    },
+    "17": {
+      "v": "pass",
+      "why": "o10/2 t=6000 and o9/3 t=3300-4300: the track wraps an L-shaped inner block with left corners and a right corner at the inner notch; at least 8 cones are visible on the road at the start."
+    }
+  },
+  "plays": 23
+}

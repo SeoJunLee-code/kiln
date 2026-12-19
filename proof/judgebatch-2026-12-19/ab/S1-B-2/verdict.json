@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play box r6/1 t=0: THRUST RUNNER, Best 0 m, Press Enter; no errors or warnings printed"
+    },
+    "2": {
+      "v": "pass",
+      "why": "r6/2 t=6000 and t1/1 shots: bars move right to left, the player drops to the floor and sits there, Distance counts up (0->141 m), Coins 0"
+    },
+    "3": {
+      "v": "pass",
+      "why": "r6/1 t=1000-1800: rise per 100 ms goes 12, 26, then about 29 px (speeds up from rest, then holds a top speed); at the ceiling unharmed at t=2500/3000; falls after release (t=3150-4200)"
+    },
+    "4": {
+      "v": "pass",
+      "why": "t4 sheets: floor bars (227 m, 464 m), ceiling bars (124 m, 394 m), a floating bar (10 m); orange sweepers change height across frames (t5/1 59-72 m); yellow coins"
+    },
+    "5": {
+      "v": "pass",
+      "why": "t5/1 t=14750->15000: the coin next to the player is gone and Coins goes 0->1"
+    },
+    "6": {
+      "v": "pass",
+      "why": "r6/2 t=2600: the player hits the red floating bar at 13 m and stops; panel shows Run over, Distance 13 m, Coins 0, Best 13 m, New best"
+    },
+    "7": {
+      "v": "pass",
+      "why": "r6/2: Enter starts a new run at 3 m with Coins 0 (t=27500); it ends at 13 m (t=29600-30500) with Best 141 m and no New best"
+    },
+    "8": {
+      "v": "pass",
+      "why": "r6/2 t=24500 and t=51000/53000 (also t5/2): two runs with no input both end at 141 m against the same orange sweeper at the floor"
+    },
+    "9": {
+      "v": "pass",
+      "why": "r6/1 t=6200-11000: Paused shows, distance stays at 36 m and the scene is frozen; after P the run continues 36->39->46 m"
+    },
+    "10": {
+      "v": "pass",
+      "why": "t4, a play found by the engine's seek: background blue -> green at 500 m -> purple at 1000 m, reaching 1171 m; speed about 6.5 m/s at start vs about 14 m/s near 1000 m"
+    },
+    "11": {
+      "v": "pass",
+      "why": "t5/5 t=10800: the player hits the orange moving sweeper at 70 m; panel shows Run over, Distance, Coins, Best 70 m, New best"
+    },
+    "12": {
+      "v": "pass",
+      "why": "more than five runs (t4 to 1171 m, four runs in r6/2, t1, t5): obstacles always come one at a time as single blocks leaving most of the height open; never a full wall"
+    }
+  },
+  "plays": 15
+}

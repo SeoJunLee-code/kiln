@@ -1,0 +1,61 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 (first list) t=700: empty 40x30 board with lines, ten buttons, Generation 0, Alive 0, Speed 5; no errors or warnings printed in any play"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1 t=700 shows Cell 0,0 at top-left and t=1100 shows Cell 39,29 at bottom-right; t=1500 the Play button is highlighted under the pointer"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 1 t=2100: cell 5,5 alive, Alive 1; t=2700: dead again, Alive 0"
+    },
+    "4": {
+      "v": "pass",
+      "why": "play 1 t=3800: ten cells in row 10 alive, Alive 10; t=4800: after dragging back from a live cell, all dead, Alive 0"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 1 t=5450: Blinker marked orange; t=5800: three cells at 20-22,15 with the first at the clicked cell, mark gone; t=6200: second click added one cell only (Alive 4)"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 1 sheet-2: t=6800 line upright at Generation 1; t=7300 flat again at Generation 2"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 2 t=1300: block of four cells; t=1700 after Play: Stable shown, running stopped at Generation 1"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 2 t=5300-6200 at speed 30: the glider leaves past the right and bottom edges, comes back in at the top-left, then moves diagonally; Alive 5 in every shot"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 2: button reads Pause while running; Step at 8200 left the rate unchanged (90 to 99 in 300 ms); after clicking Pause, Generation 114 at both t=9000 and t=10000"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 3: Slower goes to 2, then 1 and stays at 1; rates about 1/s, 2/s, 5/s, 11/s, and 30/s (24 to 54 in 1 s); Faster stays at 30"
+    },
+    "11": {
+      "v": "pass",
+      "why": "plays 4 and 5 (two separate starts): Random gives Alive 393 both times with the same picture"
+    },
+    "12": {
+      "v": "pass",
+      "why": "play 6: three flips, Clear empties the board, Undo brings back the three, then 2, 1, 0 one by one"
+    },
+    "13": {
+      "v": "pass",
+      "why": "play 7: Glider marked at t=500; after Escape and a board click, one cell flips (Alive 1) and no glider appears"
+    },
+    "14": {
+      "v": "pass",
+      "why": "play 8: N,N turns the blinker upright and back to Generation 2; C plus a Block stamp and Space gives Stable; C, three flips, C, Z x4 restores the board then undoes the flips; R gives 393; minus stops at 1, plus at 30; Space runs and pauses"
+    }
+  },
+  "plays": 9
+}

@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play pb1 (play box) shot-000000.png: THRUST RUNNER, Best 0 m, Press Enter; play box printed errors and warnings: none"
+    },
+    "2": {
+      "v": "pass",
+      "why": "trial t2 shots 2000/2200/15000: the bar moves left, the player rests on the floor, Distance goes 6 -> 7 -> 100 m, Coins 0, and the run lasts until an obstacle reaches it at 141 m"
+    },
+    "3": {
+      "v": "pass",
+      "why": "trial t7 shots 1600-2450 with Space held: player y 447 -> 314 -> 55, climbing faster; it falls after release (shot-002950); t1 shot-005200 shows it resting at the ceiling with the run still going"
+    },
+    "4": {
+      "v": "pass",
+      "why": "t5 shot-036500 floor bar, shot-057200 ceiling bar, shot-025000 floating bar, t2 shot-015000 coin; t7 shot-047400/047800/048200 orange obstacle moving down (top y 24 -> 48 -> 120)"
+    },
+    "5": {
+      "v": "pass",
+      "why": "trial t7 shot-015500: coin just ahead of the player, Coins 0; shot-015800: coin gone, Coins 1"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial t6 shot-003200: hit the floating bar at 13 m; Run over, Distance 13 m, Coins 0, Best 13 m, New best; pb1 shot-024600 shows the same bar contact"
+    },
+    "7": {
+      "v": "pass",
+      "why": "pb1 shot-023200 shows the new run at 7 m, Coins 0; shot-024600 shows Run over at 13 m with Best 141 m and no New best"
+    },
+    "8": {
+      "v": "pass",
+      "why": "pb1 shot-020500 and shot-050500: two untouched runs both end at 141 m against the same orange obstacle in the same place"
+    },
+    "9": {
+      "v": "pass",
+      "why": "pb1 shot-030300 and shot-034800 are the same: Paused, 25 m, bar at x=596; shot-035400 after P: 28 m, bar moved on"
+    },
+    "10": {
+      "v": "pass",
+      "why": "trial t5: background #1b2a41 -> #24452f at 503 m (shot-048000) -> #46284a at 1007 m (shot-087800); speed about 6 m/s at the start and about 14 m/s near 1000 m; passed 1000 m on the 1st try"
+    },
+    "11": {
+      "v": "pass",
+      "why": "pb1 shot-020500: touching the orange moving obstacle gives Run over, Distance 141 m, Coins 0, Best 141 m, New best"
+    },
+    "12": {
+      "v": "pass",
+      "why": "Over 5+ runs (t2, pb1, t6, t5 up to 1099 m) every obstacle was a single bar or sweeper with most of the height open; no wall without a gap"
+    }
+  },
+  "plays": 10
+}

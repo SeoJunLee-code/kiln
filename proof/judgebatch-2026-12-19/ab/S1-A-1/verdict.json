@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 shot-000000.png: THRUST RUNNER, Best 0 m, Press Enter; the play box printed no errors or warnings"
+    },
+    "2": {
+      "v": "pass",
+      "why": "play 1 shot-002500/003500: the bar moves right to left, the player sits on the floor unharmed, Distance 10->17 m, Coins 0"
+    },
+    "3": {
+      "v": "pass",
+      "why": "play 9 shots 3200-3600: holding Space, the player rises 84 px and then 115 px per 0.2 s (it speeds up); play 1 shot-005000/005500: it rests at the ceiling with the run going on, and after release (shot-006500) it has dropped back down"
+    },
+    "4": {
+      "v": "pass",
+      "why": "trial p5 shot-059000/079000: floor bars; shot-016500/064000: ceiling bars; shot-024000: a floating bar; shot-014000: a coin; play 6 shot-031000->032000: the orange obstacle moved from y87 to y267"
+    },
+    "5": {
+      "v": "pass",
+      "why": "play 6 shot-014900: coin just ahead, Coins 0; shot-015500: coin gone, Coins 1"
+    },
+    "6": {
+      "v": "pass",
+      "why": "play 1 shot-006500/008900: touched a floating bar, the scene is frozen, Run over, Distance 33 m, Coins 0, Best 33 m, New best"
+    },
+    "7": {
+      "v": "pass",
+      "why": "play 8: after a 141 m run, shot-021300 shows 2 m / 0 coins; shot-028000 shows a panel with Distance 33 m, Best 141 m and no New best"
+    },
+    "8": {
+      "v": "pass",
+      "why": "play 7 shot-020500 and shot-046500: both no-input runs end at 141 m against the same orange obstacle at the floor"
+    },
+    "9": {
+      "v": "pass",
+      "why": "play 7: shot-026500 and shot-031000 are the same (Paused, 33 m); after P, shot-032500 shows 42 m and the world moved on"
+    },
+    "10": {
+      "v": "pass",
+      "why": "play 6 shot-046900/047600: blue at 495 m -> green at 505 m; trial p5 shot-081500 (979 m, green) -> shot-084000 (1014 m, purple); about 6 m/s at the start vs 14 m/s near 1000 m; the second search got past 1000 m"
+    },
+    "11": {
+      "v": "pass",
+      "why": "play 6 shot-083300: the player touched the orange moving obstacle; Run over, Distance 717 m, Coins 1, Best 717 m, New best"
+    },
+    "12": {
+      "v": "pass",
+      "why": "In 8+ runs (plays 1, 6, 7x3, 8x2, 9, trial p5 to 1099 m) only one obstacle was on screen at a time; the tallest bars (ceiling to y237, floor from y313) left gaps of more than 230 px for a 36 px player"
+    }
+  },
+  "plays": 12
+}
