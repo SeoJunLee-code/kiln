@@ -58,5 +58,6 @@
     "enterprise-search@synced": false,
     "data@synced": false,
     "customer-support@synced": false
-  }
+  },
+  "advisorModel": "fable"
 }
