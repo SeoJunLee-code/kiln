@@ -380,6 +380,11 @@
       "kind": "verify",
       "state": "active",
       "id": "session_013tULnRaQ8GUinqz6KzzegT"
+    },
+    {
+      "title": "Kiln hub 12",
+      "kind": "hub",
+      "state": "queued"
     }
   ]
 }
