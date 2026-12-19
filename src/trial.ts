@@ -370,26 +370,27 @@ async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines
  * after another into DIR/1, DIR/2, ... with one browser for all their pictures, and each is
  * printed under its own "== play N" line, so a tester runs all its plays in one call.
  */
-export async function trialCommand(args: string[]): Promise<{ text: string; code: number }> {
+export async function trialCommand(args: string[], say?: (text: string) => void): Promise<{ text: string; code: number }> {
   const valued = ['--plan', '--out', '--scene'];
   const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const dir = args.find((a, i) => !a.startsWith('--') && !(i > 0 && valued.includes(args[i - 1])));
   const planFiles = args.flatMap((a, i) => (a === '--plan' && args[i + 1] !== undefined ? [args[i + 1]] : [])), out = flag('--out');
   const usage = 'E K001 trial GAMEDIR --plan PLAN.json [--plan MORE.json ...] --out DIR [--no-pictures] [--no-sheets] [--scene NAME.kiln]\n';
-  if (!dir || !planFiles.length || !out) return { text: usage, code: 2 };
+  const no = (text: string): { text: string; code: number } => { say?.(text); return { text, code: 2 }; };
+  if (!dir || !planFiles.length || !out) return no(usage);
   const plans: { plan: Plan; from: string }[] = [];
   for (const f of planFiles) {
-    if (!existsSync(f)) return { text: `E K001 no plan file ${f}\n`, code: 2 };
+    if (!existsSync(f)) return no(`E K001 no plan file ${f}\n`);
     let read: Plan | Plan[];
-    try { read = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { return { text: `E K002 plan ${f}: ${(e as Error).message}\n`, code: 2 }; }
+    try { read = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { return no(`E K002 plan ${f}: ${(e as Error).message}\n`); }
     const list = Array.isArray(read) ? read : [read];
     for (let i = 0; i < list.length; i++) {
       const from = Array.isArray(read) ? `${f}[${i}]` : f;
-      try { timeline(list[i]); } catch (e) { return { text: `E K002 plan ${from}: ${(e as Error).message}\n`, code: 2 }; }
+      try { timeline(list[i]); } catch (e) { return no(`E K002 plan ${from}: ${(e as Error).message}\n`); }
       plans.push({ plan: list[i], from });
     }
   }
-  if (!plans.length) return { text: `E K002 plan: the file holds an empty list\n`, code: 2 };
+  if (!plans.length) return no('E K002 plan: the file holds an empty list\n');
   // KILN_TRIAL_STAGES=FILE adds one JSON line to FILE per play: where its time went (bench/judgestages.ts).
   const timesTo = process.env.KILN_TRIAL_STAGES;
   const pictures = !args.includes('--no-pictures'), sheets = !args.includes('--no-sheets'), many = plans.length > 1;
@@ -406,12 +407,14 @@ export async function trialCommand(args: string[]): Promise<{ text: string; code
       const r = await trial(dir, plans[n].plan, to, { pictures, sheets, scene: flag('--scene'), stages, browser });
       if (timesTo && stages) appendFileSync(timesTo, JSON.stringify({ ms: r.ms, uptime: performance.now(), stages, hash: r.evidence.end.hash }) + '\n');
       failed ||= r.lines.some((l) => l.startsWith('error:'));
-      said.push(
+      const part = [
         ...(many ? [`== play ${n + 1} (${plans[n].from}) -> ${to}`] : []),
         ...r.lines,
         `errors and warnings: ${r.errors.length ? '' : 'none'}`, ...r.errors.map((e) => `  ${e}`),
         `ok trial game_ms=${Math.round(r.evidence.end.ms)} machine_ms=${Math.round(r.ms)} hash=${r.evidence.end.hash} pictures=${r.shots.filter((s) => s.page).length} -> ${join(to, 'plan.json')} (the play box replays it), ${join(to, 'evidence.json')} (kiln prove --replay)`,
-      );
+      ];
+      said.push(...part);
+      say?.(part.join('\n') + '\n');
     }
   } finally { if (opened) await (await opened).close(); }
   return { text: said.join('\n') + '\n', code: failed ? 1 : 0 };

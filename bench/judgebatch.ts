@@ -10,17 +10,18 @@
 // Each judge is `scripts/ttvg.ts judge` (its run.json, verdict.json and judge.jsonl); the table
 // reads tokens from the logs with scripts/agentcost.ts.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cost, requests } from '../scripts/agentcost.ts'
+import { LEDGER } from '../scripts/ledger.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-/** The fixed games: each was judged all pass before (v1.3 S4 14/14, 2026-12-16; S1 12/12 with trial, 2026-12-16; S2 the last round of 2026-12-17). */
+/** The fixed games: each was judged all pass before (v1.3 S4 14/14, 2026-12-16; S1 12/12 with trial, 2026-12-16; S2 a game with failing checks, the negative control: v1.2 judged it 7 pass, 4 fail, 6 unsure, 2026-12-10). */
 export const GAMES: Record<string, string> = {
   S4: 'proof/ttvg/v12/S4-kiln-1/run/game',
   S1: 'proof/ttvg/v12/S1-kiln-3/run/game',
-  S2: 'proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/judged-game',
+  S2: 'proof/ttvg/v12/S2-kiln-1/run/game',
 }
 export const ARMS = [{ arm: 'A', protocol: 'v1.3' }, { arm: 'B', protocol: 'v1.4' }] as const
 const JUDGE_CAP = 2
@@ -36,20 +37,27 @@ function run(o: Record<string, string>): number {
   for (const spec of specs) for (let rep = 1; rep <= reps; rep++) for (const a of ARMS) {
     const name = `${spec}-${a.arm}-${rep}`
     if (existsSync(join(out, name, 'run.json'))) continue
+    // A judge that never finished (the machine or a limit stopped it) is run again from nothing.
+    if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))
     const spent = spentUnder(out)
     if (spent + JUDGE_CAP > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${JUDGE_CAP} next > cap $${cap}`); return 1 }
     // A runs main's own ttvg.ts (its prompt, play box and engine); B runs this checkout's.
     const script = a.arm === 'A' ? join(main, 'scripts', 'ttvg.ts') : join(ROOT, 'scripts', 'ttvg.ts')
     const kiln = a.arm === 'A' ? main : ROOT
     console.log(`# ${name} (${a.protocol}), spent so far $${spent.toFixed(2)}`)
+    const ledger = join(a.arm === 'A' ? main : ROOT, 'bench', 'agent-runs.jsonl'), before = existsSync(ledger) ? readFileSync(ledger, 'utf8').length : 0
     const r = spawnSync(process.execPath, [script, 'judge', '--spec', spec, '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]), '--out', out, '--name', name, '--cap', String(cap), '--protocol', a.protocol, '--kiln', kiln], { stdio: 'inherit' })
+    // main's ttvg.ts writes its ledger line in main's checkout: copied here, so this ledger holds every judge.
+    if (a.arm === 'A' && existsSync(ledger)) appendFileSync(LEDGER, readFileSync(ledger, 'utf8').slice(before))
     if (r.status !== 0) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
+    const row = rowOf(out, name)
+    if (row && !row.valid) { console.log(`stop: ${name} did not end with a reply of its own (${row.why}): see its judge.jsonl`); return 1 }
   }
   console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
   return 0
 }
 
-export interface Row { name: string, spec: string, arm: string, protocol: string, seconds: number, modelSeconds: number, toolSeconds: number, turns: number, tokens: number, tokensIn: number, tokensOut: number, usd: number, pass: number, fail: number, unsure: number, checks: number, calls: Record<string, number> }
+export interface Row { name: string, spec: string, arm: string, protocol: string, seconds: number, modelSeconds: number, toolSeconds: number, turns: number, tokens: number, tokensIn: number, tokensOut: number, usd: number, pass: number, fail: number, unsure: number, checks: number, calls: Record<string, number>, verdict: Record<string, string>, valid: boolean, why: string }
 
 export function rowOf(dir: string, name: string): Row | undefined {
   const runFile = join(dir, name, 'run.json'), log = join(dir, name, 'judge.jsonl')
@@ -58,13 +66,20 @@ export function rowOf(dir: string, name: string): Row | undefined {
   const reqs = requests(text), tokensIn = reqs.reduce((s, q) => s + q.input + q.write5m + q.write1h + q.read, 0), tokensOut = reqs.reduce((s, q) => s + q.output, 0)
   const [spec, arm] = name.split('-')
   const v = r.verdict ?? {}
-  return { name, spec, arm, protocol: r.protocol, seconds: r.seconds, modelSeconds: Math.round(c.modelSeconds), toolSeconds: Math.round(c.toolSeconds), turns: r.turns, tokens: tokensIn + tokensOut, tokensIn, tokensOut, usd: r.usd, pass: v.pass ?? 0, fail: v.fail ?? 0, unsure: v.unsure ?? 0, checks: (v.pass ?? 0) + (v.fail ?? 0) + (v.unsure ?? 0), calls: r.calls ?? {} }
+  const checks = existsSync(join(dir, name, 'verdict.json')) ? JSON.parse(readFileSync(join(dir, name, 'verdict.json'), 'utf8')).checks ?? {} : {}
+  // A row counts when the judge ended by itself with its answer, or at its own time cap (a result of the protocol); not when the provider refused or failed.
+  const result = text.split('\n').reverse().find((l) => l.includes('"type":"result"'))
+  const failed = result ? /"is_error":true/.test(result) && !r.cut : !r.cut
+  const said = (): string => { try { return String(JSON.parse(result!).result ?? '').slice(0, 80) } catch { return '?' } }
+  const why = failed ? (result ? `error result: ${said()}` : 'no result line') : ''
+  return { name, spec, arm, protocol: r.protocol, seconds: r.seconds, modelSeconds: Math.round(c.modelSeconds), toolSeconds: Math.round(c.toolSeconds), turns: r.turns, tokens: tokensIn + tokensOut, tokensIn, tokensOut, usd: r.usd, pass: v.pass ?? 0, fail: v.fail ?? 0, unsure: v.unsure ?? 0, checks: (v.pass ?? 0) + (v.fail ?? 0) + (v.unsure ?? 0), calls: r.calls ?? {}, verdict: Object.fromEntries(Object.entries(checks).map(([k, c]) => [k, (c as { v: string }).v])), valid: !failed && r.turns > 0, why: why || (r.turns > 0 ? '' : 'no turns') }
 }
 
 export const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN }
 
 function table(dir: string, json?: string): number {
-  const rows = readdirSync(dir).sort().map((n) => rowOf(dir, n)).filter((r): r is Row => !!r)
+  const all = readdirSync(dir).sort().map((n) => rowOf(dir, n)).filter((r): r is Row => !!r), rows = all.filter((r) => r.valid)
+  for (const r of all) if (!r.valid) console.log(`left out: ${r.name} (${r.why})`)
   if (json) writeFileSync(json, JSON.stringify(rows, null, 1) + '\n')
   const out: string[] = ['| judge | protocol | time s | model s | tools s | turns | tokens (in+out) | price $ | pass/fail/unsure |', '|---|---|---:|---:|---:|---:|---:|---:|---|']
   for (const r of rows) out.push(`| ${r.name} | ${r.protocol} | ${r.seconds} | ${r.modelSeconds} | ${r.toolSeconds} | ${r.turns} | ${r.tokens.toLocaleString('en')} | ${r.usd.toFixed(2)} | ${r.pass}/${r.fail}/${r.unsure} |`)
@@ -79,8 +94,19 @@ function table(dir: string, json?: string): number {
       out.push(`| ${spec} | ${arm} (${xs[0].protocol}) | ${xs.length} | ${median(t)} [${Math.min(...t)}-${Math.max(...t)}] | ${Math.round(median(xs.map((r) => r.tokens))).toLocaleString('en')} | ${median(xs.map((r) => r.usd)).toFixed(2)} | ${median(xs.map((r) => r.turns))} | ${xs.filter((r) => r.pass === r.checks).length}/${xs.length} | ${change} |`)
     }
   }
-  const total = rows.reduce((s, r) => s + r.usd, 0)
-  out.push('', `spent: $${total.toFixed(2)} over ${rows.length} judges (API list price, from each run's result line)`)
+  // Per check: the answers of each arm's runs, so a lenient or a stricter judge shows, not only the count of passes.
+  out.push('', '| spec | check | A answers | B answers |', '|---|---|---|---|')
+  for (const spec of [...new Set(rows.map((r) => r.spec))]) {
+    const ids = [...new Set(rows.filter((r) => r.spec === spec).flatMap((r) => Object.keys(r.verdict)))].sort((x, y) => Number(x) - Number(y))
+    for (const id of ids) {
+      const of = (arm: string): string => rows.filter((r) => r.spec === spec && r.arm === arm).map((r) => r.verdict[id] ?? '-').join(' ')
+      const a = of('A'), b = of('B')
+      if (new Set((a + ' ' + b).split(' ').filter(Boolean)).size > 1) out.push(`| ${spec} | ${id} | ${a} | ${b} |`)
+    }
+  }
+  out.push('(checks where every run of both arms gave the same answer are left out)')
+  const total = all.reduce((s, r) => s + r.usd, 0)
+  out.push('', `spent: $${total.toFixed(2)} over ${all.length} judges (API list price, from each run's result line)`)
   console.log(out.join('\n'))
   return 0
 }
