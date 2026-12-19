@@ -36,6 +36,15 @@ jobs:
           name: physgate-${{ runner.os }}
           path: gate/
 
+  # The committed kbox2d.wasm and kbox2d-compat.wasm are what backends/box2d/kb/build.sh makes from the pinned
+  # Box2D commit and box2d.patch (LLVM 18, as on Ubuntu 24.04).
+  wasm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q clang-18 lld-18
+      - run: CLANG=clang-18 WASMLD=wasm-ld-18 bash backends/box2d/kb/build.sh --check
+
   compare:
     needs: hashes
     runs-on: ubuntu-latest

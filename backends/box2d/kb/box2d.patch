@@ -1,0 +1,55 @@
+diff --git a/src/core.h b/src/core.h
+index c1a89b1..ecc811f 100644
+--- a/src/core.h
++++ b/src/core.h
+@@ -41,7 +41,7 @@
+ 	#define B2_CPU_X86_X64
+ #elif defined( __aarch64__ ) || defined( _M_ARM64 ) || defined( __arm__ ) || defined( _M_ARM )
+ 	#define B2_CPU_ARM
+-#elif defined( __EMSCRIPTEN__ )
++#elif defined( __EMSCRIPTEN__ ) || defined( __wasm__ )
+ 	#define B2_CPU_WASM
+ #else
+ 	#define B2_CPU_UNKNOWN
+diff --git a/src/timer.c b/src/timer.c
+index 146e46e..49af5ac 100644
+--- a/src/timer.c
++++ b/src/timer.c
+@@ -581,8 +581,28 @@ void b2JoinThread( b2Thread* t )
+ 
+ #else
+ 
+-// Fallbacks for unknown platforms
++// Fallbacks for unknown platforms (wasm32 without Emscripten: the host's clock in microseconds)
+ 
++#if defined( __wasm__ )
++__attribute__( ( import_module( "env" ), import_name( "now" ) ) ) double b2HostNow( void );
++uint64_t b2GetTicks( void )
++{
++	return (uint64_t)( b2HostNow() * 1000.0 );
++}
++
++float b2GetMilliseconds( uint64_t ticks )
++{
++	return (float)( ( b2GetTicks() - ticks ) / 1000.0 );
++}
++
++float b2GetMillisecondsAndReset( uint64_t* ticks )
++{
++	uint64_t now = b2GetTicks();
++	float ms = (float)( ( now - *ticks ) / 1000.0 );
++	*ticks = now;
++	return ms;
++}
++#else
+ uint64_t b2GetTicks( void )
+ {
+ 	return 0;
+@@ -599,6 +619,7 @@ float b2GetMillisecondsAndReset( uint64_t* ticks )
+ 	( (void)( ticks ) );
+ 	return 0.0f;
+ }
++#endif
+ 
+ void b2Yield( void )
+ {

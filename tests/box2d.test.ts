@@ -15,7 +15,7 @@ import { cloneWorld } from '../src/solve.ts';
 import type { World } from '../src/world.ts';
 
 const root = (rel: string): string => fileURLToPath(new URL(`../${rel}`, import.meta.url));
-const skip = existsSync(root('backends/box2d/node_modules')) ? false : 'the box2d backend is not installed (npm ci --prefix backends/box2d)';
+const skip = existsSync(root('backends/box2d/kbox2d.wasm')) ? false : 'the box2d backend is not built (bash backends/box2d/kb/build.sh)';
 before(async () => { if (!skip) await loadBackend('box2d'); });
 
 const at = (w: World, name: string, comp: string, field: string): number => (w.get(w.ids.get(name)!, comp)![field] as number) / ONE;
