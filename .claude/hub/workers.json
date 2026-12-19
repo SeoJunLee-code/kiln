@@ -336,7 +336,7 @@
     {
       "title": "카드③ 판정 시간 쪼개 재기",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSaVr1b9MZfe7D2nXY"
     },
     {
@@ -348,7 +348,8 @@
     {
       "title": "카드① 판정 묶음 + 원장 질문2",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRs3zDCfsZH6g2srcd"
     },
     {
       "title": "2D 물리 Box2D 30배",
