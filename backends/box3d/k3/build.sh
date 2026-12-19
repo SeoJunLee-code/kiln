@@ -32,9 +32,11 @@ source "$DEPS/emsdk/emsdk_env.sh" > /dev/null 2>&1
 EMCC_VER="$(emcc --version | head -1)"
 
 B3_OPTS=(-DCMAKE_BUILD_TYPE=Release -DBOX3D_SAMPLES=OFF -DBOX3D_UNIT_TESTS=OFF -DBOX3D_BENCHMARKS=OFF -DBOX3D_VALIDATE=OFF -DBOX3D_DOCS=OFF)
-# box3d.patch: the scheduler's workers look for work a while before they sleep (B3_SCHEDULER_SPIN rounds).
+# box3d.patch: the scheduler's workers look for work a while before they sleep (B3_SCHEDULER_SPIN rounds), and a
+# step reads no clock (B3_NO_TIMER; KILN_BOX3D_PROFILE then shows zeros: build with K3_B3FLAGS= for timings).
 SPIN="${K3_SPIN:-20000}"
-emcmake cmake -S "$DEPS/box3d" -B "$DEPS/box3d-wasm" "${B3_OPTS[@]}" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN -ffile-prefix-map=$DEPS=." > "$DEPS/box3d-wasm.log"
+K3_B3FLAGS="${K3_B3FLAGS--DB3_NO_TIMER}"
+emcmake cmake -S "$DEPS/box3d" -B "$DEPS/box3d-wasm" "${B3_OPTS[@]}" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN ${K3_B3FLAGS:-} -ffile-prefix-map=$DEPS=." > "$DEPS/box3d-wasm.log"
 cmake --build "$DEPS/box3d-wasm" -j "$JOBS" >> "$DEPS/box3d-wasm.log"
 
 # The pthread pool is filled before the module resolves, so a world that starts its workers never waits for the event loop.
@@ -42,7 +44,7 @@ LINK=(-O3 -pthread -sPTHREAD_POOL_SIZE=8 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRON
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=4194304
   -sDEFAULT_PTHREAD_STACK_SIZE=1048576 -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAP32,HEAPF32,HEAPF64,UTF8ToString
   -sASSERTIONS=0 -sEXIT_RUNTIME=0)
-emcc -O3 -DNDEBUG -ffp-contract=off -std=c17 -pthread -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 pthreads; $EMCC_VER\"" \
+emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG -ffp-contract=off -std=c17 -pthread -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 pthreads; $EMCC_VER\"" \
   -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
   -I"$DEPS/box3d/include" "$HERE/glue.c" "$DEPS/box3d-wasm/src/libbox3d.a" "${LINK[@]}" -o "$OUT/kbox3d.mjs"
 

@@ -71,3 +71,19 @@ index 7f5306c..f4febb1 100644
  
  		// reset applied force and torque
  		sim->force = b3Vec3_zero;
+diff --git a/src/timer.c b/src/timer.c
+index db6a830..21e6877 100644
+--- a/src/timer.c
++++ b/src/timer.c
+@@ -252,6 +252,11 @@ void b3JoinThread( b3Thread* t )
+ // clock_gettime doesn't work well in emscripten (issue 165).
+ uint64_t b3GetTicks( void )
+ {
++#if defined( B3_NO_TIMER )
++	// Kiln (k3/box3d.patch): no clock in a step. Each read is a call out to JavaScript, made from every thread
++	// several times a step; its garbage stops a worker while the others wait for it at the next stage.
++	return 0;
++#endif
+ 	return (uint64_t)( emscripten_get_now() * 1000000.0 );
+ }
+ 
