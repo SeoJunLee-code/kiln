@@ -80,7 +80,8 @@ test('spot: check says when a cone, its soft edge or a shadow is not what it can
 test('spot: the part comes with a scene or script that names a cone, and a game without it carries none of its code', () => {
   assert.deepEqual(usedParts('a.kiln', 'entity a\n  light red cone=30\n'), ['spot']);
   assert.deepEqual(usedParts('a.kiln', 'entity a\n  light red 6 1 30\n'), ['spot']);
-  assert.deepEqual(usedParts('a.kiln', 'entity a\n  light #ff8800 6 1\n  rigid shape=cone\n'), []);
+  // (A 2D scene's rigid body runs on box2d by default, which brings the part that keeps bodies on the plane.)
+  assert.deepEqual(usedParts('a.kiln', 'entity a\n  light #ff8800 6 1\n  rigid shape=cone\n'), ['flat']);
   assert.deepEqual(usedParts('a.kiln', 'entity a\n  light red # a big lamp\n'), []);
   assert.deepEqual(usedParts('a.ts', "export default (w) => { w.get(1, 'light').cone = 30; };"), ['spot']);
   assert.deepEqual(usedParts('a.ts', "export default (w) => { w.add(1, 'light', { color: 'red', cone: 30 }); };"), ['spot']);

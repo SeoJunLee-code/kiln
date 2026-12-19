@@ -221,6 +221,14 @@ const sig = (c: CompDef): string =>
 /** Filled in by kin.ts when a game that uses `parent` loads it: what is carried stands where it is held from the first tick. */
 export const held: { carry?: (w: World, loading: number) => void } = {};
 
+/**
+ * A 2D scene, as rigid bodies take it (src/flat.ts keeps their bodies on the x/y plane, and a 2D backend runs only
+ * such a scene): drawn in 2D (nothing has `eye`), no gravity along z, nothing but a rigid body turned by a quaternion,
+ * and nothing that stands still or is a rigid body placed off z = 0. (Headless tests of 3D physics without an eye stay 3D.)
+ */
+export const flatScene = (w: World): boolean => !w.gz && !w.query('eye').length && w.query('quat').every((id) => w.has(id, 'rigid'))
+  && w.query('pos').every((id) => !w.get(id, 'pos')!.z || (w.has(id, 'vel') && !w.has(id, 'rigid')));
+
 export function parseScene(text: string, file = 'scene'): Scene {
   const world = new World();
   const expects: RawExpect[] = [];
@@ -491,6 +499,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
       err('K105', at.get(`${id} rigid`) ?? 0, `rigid shape=${shape} on '${world.names[id]}' needs a model: sprite mesh=FILE (.obj, .gltf or .glb)`);
     }
   } /*/play*/
+  // A 2D scene with rigid bodies (or a prefab that brings one) and no backend named runs on Box2D (docs/BOX2D-DEFAULT-2026-12-19.ko.md).
+  if (!world.physics && (world.query('rigid').length || Array.from(prefabs.values()).some((ls) => ls.some((l) => l.tok[0] === 'rigid'))) && flatScene(world)) world.physics = 'box2d';
   // What a parent carries stands where it holds it from the first tick on (src/kin.ts).
   held.carry?.(world, 1);
   const scene: Scene = { world, expects, uses, at };
