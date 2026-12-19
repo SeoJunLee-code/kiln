@@ -72,7 +72,7 @@ export function rowOf(dir: string, name: string): Row | undefined {
   const failed = result ? /"is_error":true/.test(result) && !r.cut : !r.cut
   const said = (): string => { try { return String(JSON.parse(result!).result ?? '').slice(0, 80) } catch { return '?' } }
   const why = failed ? (result ? `error result: ${said()}` : 'no result line') : ''
-  return { name, spec, arm, protocol: r.protocol, seconds: r.seconds, modelSeconds: Math.round(c.modelSeconds), toolSeconds: Math.round(c.toolSeconds), turns: r.turns, tokens: tokensIn + tokensOut, tokensIn, tokensOut, usd: r.usd, pass: v.pass ?? 0, fail: v.fail ?? 0, unsure: v.unsure ?? 0, checks: (v.pass ?? 0) + (v.fail ?? 0) + (v.unsure ?? 0), calls: r.calls ?? {}, verdict: Object.fromEntries(Object.entries(checks).map(([k, c]) => [k, (c as { v: string }).v])), valid: !failed && r.turns > 0, why: why || (r.turns > 0 ? '' : 'no turns') }
+  return { name, spec, arm, protocol: r.protocol, seconds: Math.round(c.seconds), modelSeconds: Math.round(c.modelSeconds), toolSeconds: Math.round(c.toolSeconds), turns: r.turns, tokens: tokensIn + tokensOut, tokensIn, tokensOut, usd: r.usd, pass: v.pass ?? 0, fail: v.fail ?? 0, unsure: v.unsure ?? 0, checks: (v.pass ?? 0) + (v.fail ?? 0) + (v.unsure ?? 0), calls: r.calls ?? {}, verdict: Object.fromEntries(Object.entries(checks).map(([k, c]) => [k, (c as { v: string }).v])), valid: !failed && r.turns > 0, why: why || (r.turns > 0 ? '' : 'no turns') }
 }
 
 export const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN }
