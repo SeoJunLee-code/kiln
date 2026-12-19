@@ -22,8 +22,9 @@ enum
 };
 
 static KbTask g_ring[KB_RING];
-static int g_head __attribute__( ( aligned( 64 ) ) );
-static int g_tail __attribute__( ( aligned( 64 ) ) );
+// Counts that only grow (they wrap after 2^32 tasks, which unsigned arithmetic allows).
+static unsigned g_head __attribute__( ( aligned( 64 ) ) );
+static unsigned g_tail __attribute__( ( aligned( 64 ) ) );
 static int g_wake __attribute__( ( aligned( 64 ) ) );
 
 static inline int kbLoad( int* p )
@@ -31,11 +32,22 @@ static inline int kbLoad( int* p )
 	return __atomic_load_n( p, __ATOMIC_ACQUIRE );
 }
 
+static inline unsigned kbLoadU( unsigned* p )
+{
+	return __atomic_load_n( p, __ATOMIC_ACQUIRE );
+}
+
+/// Whether a task is queued: tail ahead of head, wrap or not.
+static inline int kbQueued( void )
+{
+	return (int)( kbLoadU( &g_tail ) - kbLoadU( &g_head ) ) > 0;
+}
+
 /// Runs one queued task if there is one. Returns 0 when the ring was empty.
 static int kbRunOne( void )
 {
-	int h = kbLoad( &g_head );
-	if ( h >= kbLoad( &g_tail ) )
+	unsigned h = kbLoadU( &g_head );
+	if ( (int)( kbLoadU( &g_tail ) - h ) <= 0 )
 	{
 		return 0;
 	}
@@ -53,7 +65,7 @@ static int kbRunOne( void )
 void* kbEnqueue( b2TaskCallbackFcn* fcn, void* context, void* user )
 {
 	(void)user;
-	int i = g_tail;
+	unsigned i = g_tail;
 	KbTask* t = g_ring + ( i & ( KB_RING - 1 ) );
 	t->fcn = fcn;
 	t->context = context;
@@ -85,7 +97,7 @@ __attribute__( ( export_name( "kb_worker" ) ) ) void kb_worker( void )
 		{
 			idle = kbRunOne() ? 0 : idle + 1;
 		}
-		if ( kbLoad( &g_head ) >= kbLoad( &g_tail ) )
+		if ( !kbQueued() )
 		{
 			__builtin_wasm_memory_atomic_wait32( &g_wake, seen, -1 );
 		}

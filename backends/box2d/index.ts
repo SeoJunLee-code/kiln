@@ -33,7 +33,7 @@ interface Kb {
   kb_world_create(gx: number, gy: number, threaded: number): number; kb_world_threads(w: number): void;
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
-  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number): number;
+  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number): number;
   kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, user: number): void;
   kb_body_destroy(i: number, wg: number): void;
   kb_shape_box(i: number, wg: number, hx: number, hy: number, density: number, friction: number, bounce: number): void;
@@ -300,8 +300,9 @@ function wrap(s: State): BackendWorld {
     },
     driveJoint(key: number, min: number, max: number, motor: number, power: number): void {
       const held = joints.get(key)!;
-      if (held.kind !== 'hinge' && held.kind !== 'ball' && held.kind !== 'slider') { return; }
-      X.kb_joint_drive(held.id.index1, held.id.wg, held.kind === 'slider' ? 1 : 0, min, max, motor, power);
+      // A hinge or ball takes limits and a motor, a slider too; every joint is woken with its bodies.
+      const kind = held.kind === 'hinge' || held.kind === 'ball' ? 0 : held.kind === 'slider' ? 1 : 2;
+      X.kb_joint_drive(held.id.index1, held.id.wg, kind, min, max, motor, power);
     },
     hold(key: number): void {
       if (!moving.delete(key)) return;
@@ -327,16 +328,13 @@ function wrap(s: State): BackendWorld {
       moving.add(key);
     },
     cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
-      // Every hit along the whole sweep (shape, fraction, normal); the nearest one a dynamic body makes counts.
-      const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max), h = scratch();
+      // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
+      // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
+      const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
-        if (h[r + 2] !== DYNAMIC) continue;
-        const fraction = h[r + 3];
-        // Already overlapping: stopped only if it moves further in.
-        if (fraction === 0 && h[r + 4] * dir[0] + h[r + 5] * dir[1] >= 0) continue;
-        const dist = fraction * max, key = keyOf.get(h[r])!;
+        const dist = h[r + 3] * max, key = keyOf.get(h[r])!;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;

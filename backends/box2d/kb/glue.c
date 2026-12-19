@@ -136,15 +136,26 @@ typedef struct KbCast
 {
 	double* out;
 	int count, capacity;
+	double dx, dy;
 } KbCast;
 
 static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fraction, void* context )
 {
 	(void)point;
 	KbCast* c = context;
+	b2BodyId body = b2Shape_GetBody( shapeId );
+	// Only dynamic bodies stop the box; one it already overlaps only if it moves further in. Both are
+	// skipped (-1: go on, the sweep not shortened), as backends/box2d/index.ts did before the glue.
+	if ( b2Body_GetType( body ) != b2_dynamicBody )
+	{
+		return -1.0f;
+	}
+	if ( fraction == 0.0f && (double)normal.x * c->dx + (double)normal.y * c->dy >= 0.0 )
+	{
+		return -1.0f;
+	}
 	if ( c->count < c->capacity )
 	{
-		b2BodyId body = b2Shape_GetBody( shapeId );
 		double* row = c->out + 6 * c->count;
 		row[0] = body.index1;
 		row[1] = body.generation;
@@ -154,13 +165,15 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 		row[5] = normal.y;
 		c->count += 1;
 	}
-	// Every hit, the whole way: the caller picks the nearest one it accepts.
-	return 1.0f;
+	// The sweep goes on only up to this hit: nearer ones may still come.
+	return fraction;
 }
 
-/// A box (half extents hx, hy, no turn) swept from (ox, oy) by (tx, ty): every shape it hits, as rows of
-/// (body index1, generation, body type, fraction, normal x, normal y) in the scratch block. Returns the count.
-KB_EXPORT( kb_world_cast_box ) int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty )
+/// A box (half extents hx, hy, no turn) swept from (ox, oy) by (tx, ty): the dynamic bodies' shapes it hits
+/// (each hit shortens the sweep to it), as rows of (body index1, generation, body type, fraction, normal x,
+/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. Returns the count; the caller takes the nearest.
+KB_EXPORT( kb_world_cast_box )
+int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy )
 {
 	b2ShapeProxy proxy = { 0 };
 	proxy.points[0] = ( b2Vec2 ){ -hx, -hy };
@@ -169,7 +182,7 @@ KB_EXPORT( kb_world_cast_box ) int kb_world_cast_box( int w, float hx, float hy,
 	proxy.points[3] = ( b2Vec2 ){ -hx, hy };
 	proxy.count = 4;
 	proxy.radius = 0.0f;
-	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ) };
+	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy };
 	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, b2DefaultQueryFilter(), kbCastHit,
 					   &c );
 	return c.count;
@@ -450,11 +463,12 @@ KB_EXPORT( kb_joint_destroy ) void kb_joint_destroy( int i, int wg )
 }
 
 /// A hinge (revolute, slider 0) or slider (prismatic, slider 1): limits when lo < hi, a motor when power > 0.
+/// Any other joint (slider 2) is only woken, with its bodies.
 KB_EXPORT( kb_joint_drive ) void kb_joint_drive( int i, int wg, int slider, float lo, float hi, float speed, float power )
 {
 	b2JointId j = kbJoint( i, wg );
 	bool limit = lo < hi;
-	if ( !slider )
+	if ( slider == 0 )
 	{
 		b2RevoluteJoint_EnableLimit( j, limit );
 		if ( limit )
@@ -465,7 +479,7 @@ KB_EXPORT( kb_joint_drive ) void kb_joint_drive( int i, int wg, int slider, floa
 		b2RevoluteJoint_SetTargetMotorSpeed( j, speed );
 		b2RevoluteJoint_SetMaxMotorTorque( j, power > 0 ? power : 0 );
 	}
-	else
+	else if ( slider == 1 )
 	{
 		b2PrismaticJoint_EnableLimit( j, limit );
 		if ( limit )
