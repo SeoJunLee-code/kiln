@@ -96,7 +96,7 @@ static double scratch[512];
 // ---- Kiln's task system for Box3D's step: one pool of threads shared by every world ----------------------------
 // The threads use WebAssembly's own atomics only (wait and notify on one counter), never a call out to JavaScript,
 // and look for work a while before they sleep: a step hands out a few dozen tasks in quick succession.
-#ifdef __EMSCRIPTEN__
+#ifdef __EMSCRIPTEN_PTHREADS__
 #include <pthread.h>
 #define K3_TASKS 256
 typedef struct Task
@@ -218,7 +218,7 @@ K3 int k3_world_create( float gx, float gy, float gz, int workers )
 	b3WorldDef def = b3DefaultWorldDef();
 	def.gravity = (b3Vec3){ gx, gy, gz };
 	def.workerCount = workers < 1 ? 1 : (uint32_t)workers;
-#ifdef __EMSCRIPTEN__
+#ifdef __EMSCRIPTEN_PTHREADS__
 	// Kiln's pool (above) runs the tasks; with one worker they run in the enqueue itself.
 	def.enqueueTask = enqueueTask;
 	def.finishTask = finishTask;
@@ -335,7 +335,7 @@ static void kilnMoved( void* userData, const b3WorldTransform* transform, b3Vec3
 K3 void k3_world_step( int w, float dt, int substeps )
 {
 	World* world = worlds + w;
-#ifdef __EMSCRIPTEN__
+#ifdef __EMSCRIPTEN_PTHREADS__
 	// Every task of the last step has finished: the slots are used again.
 	taskCount = 0;
 #endif

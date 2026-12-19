@@ -36,22 +36,30 @@ B3_OPTS=(-DCMAKE_BUILD_TYPE=Release -DBOX3D_SAMPLES=OFF -DBOX3D_UNIT_TESTS=OFF -
 # step reads no clock (B3_NO_TIMER; KILN_BOX3D_PROFILE then shows zeros: build with K3_B3FLAGS= for timings).
 SPIN="${K3_SPIN:-20000}"
 K3_B3FLAGS="${K3_B3FLAGS--DB3_NO_TIMER}"
-emcmake cmake -S "$DEPS/box3d" -B "$DEPS/box3d-wasm" "${B3_OPTS[@]}" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN ${K3_B3FLAGS:-} -ffile-prefix-map=$DEPS=." > "$DEPS/box3d-wasm.log"
-cmake --build "$DEPS/box3d-wasm" -j "$JOBS" >> "$DEPS/box3d-wasm.log"
-
-# The pthread pool is filled before the module resolves, so a world that starts its workers never waits for the event loop.
-LINK=(-O3 -pthread -sPTHREAD_POOL_SIZE='Module["k3Threads"]||0' -sPTHREAD_POOL_SIZE_STRICT=0 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node,web,worker
+# Link settings both builds share. The pthread pool (threads build) is filled before the module resolves, as many as the
+# caller asks for (Module.k3Threads), so a step never waits for a thread to start.
+LINK=(-O3 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node,web,worker
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=4194304
   -sDEFAULT_PTHREAD_STACK_SIZE=1048576 -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,HEAPF32,HEAPF64,UTF8ToString
   -sASSERTIONS=0 -sEXIT_RUNTIME=0)
-emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG -ffp-contract=off -std=c17 -pthread -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 pthreads; $EMCC_VER\"" \
-  -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
-  -DK3_SPIN="$SPIN" -I"$DEPS/box3d/include" -I"$DEPS/box3d/src" "$HERE/glue.c" "$DEPS/box3d-wasm/src/libbox3d.a" "${LINK[@]}" -o "$OUT/kbox3d.mjs"
+# build NAME BUILDDIR CMAKEFLAG EMCCFLAGS... : Box3D's library in BUILDDIR and the glue linked with it into OUT/NAME.mjs/.wasm.
+build() {
+  local name="$1" dir="$2" threads="$3"; shift 3
+  emcmake cmake -S "$DEPS/box3d" -B "$DEPS/$dir" "${B3_OPTS[@]}" -DBOX3D_PTHREADS="$threads" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN ${K3_B3FLAGS:-} -ffile-prefix-map=$DEPS=." > "$DEPS/$dir.log"
+  cmake --build "$DEPS/$dir" -j "$JOBS" >> "$DEPS/$dir.log"
+  emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG -ffp-contract=off -std=c17 -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 $name; $EMCC_VER\"" \
+    -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
+    -DK3_SPIN="$SPIN" -I"$DEPS/box3d/include" -I"$DEPS/box3d/src" "$HERE/glue.c" "$DEPS/$dir/src/libbox3d.a" "${LINK[@]}" "$@" -o "$OUT/$name.mjs"
+}
+# kbox3d: SIMD128 and threads (Kiln's pool, k3/glue.c); kbox3d-compat: SIMD128, no threads, for a page that is not
+# cross-origin isolated. The same steps give the same bits in both.
+build kbox3d box3d-wasm ON -pthread "-sPTHREAD_POOL_SIZE=Module[\"k3Threads\"]||0" -sPTHREAD_POOL_SIZE_STRICT=0
+build kbox3d-compat box3d-wasm-compat OFF
 
 if [ "${1:-}" = "--check" ]; then
-  for f in kbox3d.mjs kbox3d.wasm; do
+  for f in kbox3d.mjs kbox3d.wasm kbox3d-compat.mjs kbox3d-compat.wasm; do
     if cmp -s "$OUT/$f" "$HERE/../$f"; then echo "$f: rebuilt bytes match"; else echo "$f: rebuilt bytes differ" >&2; exit 1; fi
   done
 else
-  for f in kbox3d.mjs kbox3d.wasm; do echo "wrote $f ($(wc -c < "$OUT/$f") bytes, sha256 $(sha256sum "$OUT/$f" | cut -c1-16))"; done
+  for f in kbox3d.mjs kbox3d.wasm kbox3d-compat.mjs kbox3d-compat.wasm; do echo "wrote $f ($(wc -c < "$OUT/$f") bytes, sha256 $(sha256sum "$OUT/$f" | cut -c1-16))"; done
 fi

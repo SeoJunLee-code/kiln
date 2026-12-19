@@ -1,3 +1,18 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 10f3b96..a280a2b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -116,7 +116,9 @@ endif()
+ # objects are built with the same atomics/bulk-memory features as the executables that
+ # link them, otherwise wasm-ld rejects --shared-memory. Top level only, so a FetchContent
+ # consumer keeps control of its own threading model.
+-if (EMSCRIPTEN AND PROJECT_IS_TOP_LEVEL)
++# Kiln (k3/box3d.patch): BOX3D_PTHREADS=OFF builds without threads (a page that is not cross-origin isolated).
++option(BOX3D_PTHREADS "Emscripten: build with pthreads" ON)
++if (EMSCRIPTEN AND PROJECT_IS_TOP_LEVEL AND BOX3D_PTHREADS)
+ 	set(EMSCRIPTEN_PTHREADS_COMPILER_FLAGS "-pthread -s USE_PTHREADS=1")
+ 	set(EMSCRIPTEN_PTHREADS_LINKER_FLAGS "${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS} -s ALLOW_MEMORY_GROWTH")
+ 	string(APPEND CMAKE_C_FLAGS " ${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS}")
 diff --git a/src/scheduler.c b/src/scheduler.c
 index 314580f..f6963f2 100644
 --- a/src/scheduler.c

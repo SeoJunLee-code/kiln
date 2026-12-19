@@ -40,10 +40,17 @@ interface K3 {
   _k3_world_save(w: number): number; _k3_world_restore(image: number, size: number): number;
   _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number): number;
 }
+const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
+const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
+// The build with threads needs shared memory: Node, or a page that is cross-origin isolated. Elsewhere (or with
+// KILN_BOX3D_BUILD=compat) the build without them, which gives the same bits.
+const compat = (env?.KILN_BOX3D_BUILD ?? (isNode || isolated ? 'deluxe' : 'compat')) === 'compat';
+const NAME = compat ? 'kbox3d-compat.mjs' : 'kbox3d.mjs';
 // KILN_BOX3D_DIR: another build's folder (k3/build.sh with K3_OUT), for comparing two builds.
-const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}kbox3d.mjs` : new URL('./kbox3d.mjs', import.meta.url).href)).default as (opts: Record<string, unknown>) => Promise<K3>;
+const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}${NAME}` : new URL(`./${NAME}`, import.meta.url).href)).default as (opts: Record<string, unknown>) => Promise<K3>;
+const THREADS = compat ? 1 : Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
 // The pool's threads are started with the module (one less than the threads a step runs on: the caller is one).
-const M = await factory({ k3Threads: Math.max(0, Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0) - 1) });
+const M = await factory({ k3Threads: THREADS - 1 });
 export const BUILD = M.UTF8ToString(M._k3_build());
 // KILN_BOX3D_PROFILE=1: Box3D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX3D_PROFILE ? new Float64Array(23) : null;
@@ -55,7 +62,6 @@ if (PROFILE) {
     (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr.write(`box3d profile (ms/step over ${profiled} steps): ${rows.map(([n, v]) => `${n} ${v.toFixed(3)}`).join('  ')}\n`);
   });
 }
-const THREADS = Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
 /** Dynamic bodies from which a world is solved on the threads (KILN_BOX3D_PAR_MIN, for tests): a smaller one costs more to hand out than it saves. */
 const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
 /** Box3D's own default (its benchmarks and samples). */
