@@ -3,11 +3,12 @@
 // across thread counts, saved and restored, with joints, hulls and a triangle mesh.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsHash, restoreLink, saveLink } from '../src/physics.ts';
 import type { Link } from '../src/physics.ts';
@@ -147,3 +148,21 @@ test('box3d: examples/tumble3d.kiln (turned bodies) meets its expect with its in
   assert.ok(r.expects.length > 0 && r.ok, `expects not met, hash ${r.hash}`);
   freeLink(r.world);
 });
+
+// A hero pressing a crate against a ledge, then going along it (proof/standard/game/level2 and the agent's run1): Box3D
+// reports an overlap at the start of a cast (closer than its linear slop) with no normal. The glue used to read that
+// as "moving away", so the hero walked into the crate and the crate shot out at about 20 units a second; read as
+// "moving into it" whatever the axis, the hero could not slide along the crate. Both levels are won as on Rapier.
+for (const game of ['proof/standard/game', 'proof/standard-agent/run1/game']) {
+  test(`box3d: ${game}/level2 (push a crate against a ledge, climb it) is won with its input`, { skip }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-box3d-level2-'));
+    for (const f of readdirSync(root(game))) {
+      const from = join(root(game), f);
+      if (!statSync(from).isFile()) continue;
+      writeFileSync(join(dir, f), f.endsWith('.kiln') ? readFileSync(from, 'utf8').replace(/physics=rapier/g, 'physics=box3d') : readFileSync(from));
+    }
+    const r = await command('test', { file: join(dir, 'level2.kiln'), inputFile: join(dir, 'level2.input') });
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /load=level3\.kiln/);
+  });
+}

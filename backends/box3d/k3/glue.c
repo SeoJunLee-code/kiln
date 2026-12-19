@@ -625,6 +625,8 @@ typedef struct Cast
 {
 	int world, count, capacity;
 	double dx, dy, dz;
+	// The box (centre, half sizes): an overlap at the start says no normal, and the box against the body's bounds says which way they meet.
+	double ox, oy, oz, hx, hy, hz;
 } Cast;
 
 static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t material, int triangle, int child,
@@ -637,8 +639,36 @@ static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fract
 	// not shortened), as the box2d backend's glue.
 	if ( b3Body_GetType( body ) != b3_dynamicBody )
 		return -1.0f;
-	if ( fraction == 0.0f && (double)normal.x * c->dx + (double)normal.y * c->dy + (double)normal.z * c->dz >= 0.0 )
-		return -1.0f;
+	if ( fraction == 0.0f )
+	{
+		// Box3D gives an overlap at the start (closer than its linear slop) no normal. The box is unturned: the axis on
+		// which it overlaps the body's bounds least is the one they meet across, and the box moves further in only if
+		// it goes along that axis towards the body.
+		double into;
+		if ( normal.x == 0.0f && normal.y == 0.0f && normal.z == 0.0f )
+		{
+			b3AABB b = b3Body_ComputeAABB( body );
+			const double lo[3] = { b.lowerBound.x, b.lowerBound.y, b.lowerBound.z }, hi[3] = { b.upperBound.x, b.upperBound.y, b.upperBound.z };
+			const double o[3] = { c->ox, c->oy, c->oz }, h[3] = { c->hx, c->hy, c->hz }, d[3] = { c->dx, c->dy, c->dz };
+			int axis = 0;
+			double least = 1e300;
+			for ( int k = 0; k < 3; ++k )
+			{
+				double shared = ( o[k] + h[k] < hi[k] ? o[k] + h[k] : hi[k] ) - ( o[k] - h[k] > lo[k] ? o[k] - h[k] : lo[k] );
+				if ( shared < least )
+				{
+					least = shared;
+					axis = k;
+				}
+			}
+			double side = 0.5 * ( lo[axis] + hi[axis] ) - o[axis];
+			into = side * d[axis];
+		}
+		else
+			into = -( (double)normal.x * c->dx + (double)normal.y * c->dy + (double)normal.z * c->dz );
+		if ( into <= 0.0 )
+			return -1.0f;
+	}
 	if ( c->count < c->capacity )
 	{
 		double* row = scratch + 2 * c->count++;
@@ -657,7 +687,7 @@ K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float o
 	for ( int i = 0; i < 8; ++i )
 		pts[i] = (b3Vec3){ ( i & 1 ) ? hx : -hx, ( i & 2 ) ? hy : -hy, ( i & 4 ) ? hz : -hz };
 	b3ShapeProxy proxy = { pts, 8, 0.0f };
-	Cast c = { w, 0, 256, dx, dy, dz };
+	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz };
 	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, b3DefaultQueryFilter(), castHit, &c );
 	return c.count;
 }
