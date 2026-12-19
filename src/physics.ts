@@ -131,14 +131,14 @@ let rigid: typeof import('./rigid.ts') | undefined;
 
 /**
  * The backend a scene runs on, or '' for none: the one its world line names, else box2d for a 2D scene with
- * rigid bodies (src/scene.ts `parseScene`, which sets the world's `physics` the same way).
+ * rigid bodies and box3d for a 3D one (src/scene.ts `parseScene`, which sets the world's `physics` the same way).
  */
 export function physicsOf(sceneText: string): string {
   const named = /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1];
   if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
-  // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text: loading
-  // box2d when it is not needed costs nothing, not loading it when it is fails the first tick.
-  try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? '' : 'box2d'; }
+  // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text: an eye
+  // makes it 3D, else 2D.
+  try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d'; }
 }
 
 /** A model's corners (fitted to the unit cube as the 3D view fits it, y down) and its triangles, three corner numbers each. */
