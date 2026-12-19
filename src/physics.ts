@@ -105,6 +105,13 @@ export interface BackendWorld {
    */
   planar?: boolean;
   planarBlock?(): Float32Array;
+  /**
+   * A 3D backend that hands over every dynamic body's state after each step in one block: 16 float32 values at
+   * `slot(key) * 16`: x, y, z, qx, qy, qz, qw, vx, vy, vz, spin x, y, z, awake (1; 0 asleep). Read it before the next call.
+   */
+  spaceBlock?(): Float32Array;
+  /** The same block in fixed-point as src/rigid.ts rounds it (centre, rotation, velocity, spin in degrees; then awake), when the backend keeps one. */
+  spaceFixed?(): Int32Array;
   slot?(key: number): number;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
@@ -119,7 +126,7 @@ export interface Backend {
   restore(state: unknown): BackendWorld;
 }
 
-export const BACKENDS = ['rapier', 'box2d'];
+export const BACKENDS = ['rapier', 'box2d', 'box3d'];
 const loaded = new Map<string, Backend>();
 let rigid: typeof import('./rigid.ts') | undefined;
 
@@ -179,6 +186,8 @@ export interface Link {
   scanned?: number[];
   /** A 2D backend's bodies as src/rigid.ts mirrors them (`Plane` there). Not saved. */
   plane?: import('./rigid.ts').Plane;
+  /** A 3D block backend's bodies as src/rigid.ts mirrors them. Not saved. */
+  space?: unknown;
   /** Each kinematic body's corner and size when it was last sent, in fixed-point: unchanged, it is held where it is. Not saved. */
   held: Map<number, Int32Array>;
 }

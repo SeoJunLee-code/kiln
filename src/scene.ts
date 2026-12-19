@@ -292,7 +292,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
             if (p.length < 2 || p.length > 3 || p.includes(null)) err('K104', line, `world gravity must be X,Y or X,Y,Z`, 'e.g. gravity=0,20');
             else { world.gx = p[0]!; world.gy = p[1]!; world.gz = p[2] ?? 0; }
           } else if (k === 'physics') {
-            if (v !== 'rapier' && v !== 'box2d') err('K104', line, `unknown physics backend '${v ?? ''}'`, 'valid: physics=rapier (2D or 3D), physics=box2d (2D)');
+            if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`, 'valid: physics=rapier (2D or 3D), physics=box2d (2D), physics=box3d (3D, experiment)');
             else { world.physics = v; at.set('physics', line); }
           } else err('K103', line, `unknown world setting '${k}'`, 'valid: hz, gravity, seed, tick, physics, players');
         }

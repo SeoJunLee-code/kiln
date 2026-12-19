@@ -246,3 +246,5 @@ else {
   const s = out.summary as Record<string, number>;
   console.log(`${sceneName}${base ? ` base=${base}` : ''} envs=${envs}: ${out.bodies} bodies, ${out.joints} joints, median ${s.median} ms/step (solver ${(out.solverMs as any).median}, kiln ${(out.kilnLayerMs as any).median}), ${out.envStepsPerSec} env-steps/s, hash ${out.hash} kiln ${out.kilnHash}`);
 }
+// The box3d backend runs Emscripten pthreads, which keep the event loop alive.
+process.exit(0);
