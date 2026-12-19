@@ -46,7 +46,7 @@ LINK=(-O3 -pthread -sPTHREAD_POOL_SIZE=8 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRON
   -sASSERTIONS=0 -sEXIT_RUNTIME=0)
 emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG -ffp-contract=off -std=c17 -pthread -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 pthreads; $EMCC_VER\"" \
   -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
-  -I"$DEPS/box3d/include" "$HERE/glue.c" "$DEPS/box3d-wasm/src/libbox3d.a" "${LINK[@]}" -o "$OUT/kbox3d.mjs"
+  -DK3_SPIN="$SPIN" -I"$DEPS/box3d/include" "$HERE/glue.c" "$DEPS/box3d-wasm/src/libbox3d.a" "${LINK[@]}" -o "$OUT/kbox3d.mjs"
 
 if [ "${1:-}" = "--check" ]; then
   for f in kbox3d.mjs kbox3d.wasm; do

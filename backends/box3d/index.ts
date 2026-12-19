@@ -1,7 +1,7 @@
 // Box3D as a Kiln 3D rigid-body backend (experiment, docs/EXP-TICK3D-2026-12-19.ko.md): Box3D (erincatto/box3d, MIT)
 // built to WebAssembly with Kiln's glue by k3/build.sh (kbox3d.mjs + kbox3d.wasm, committed). Like the box2d backend it
-// hands over every dynamic body's state after a step in one float32 block (`spaceBlock`, 16 values a body, written in
-// C from the step's move events), which src/rigid.ts reads into the components without asking body by body.
+// keeps every dynamic body's state in one block (`spaceFixed`, 16 values a body in Kiln's fixed-point, written in C
+// from Box3D's own finalize stage), which src/rigid.ts reads into the components without asking body by body.
 //
 // What this first slice does not have yet (each throws K130 when a scene asks for it): joints, triangle meshes,
 // saving and restoring a world.
@@ -15,7 +15,7 @@ const env = (globalThis as { process?: { env?: Record<string, string | undefined
 interface K3 {
   HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; UTF8ToString(p: number): string;
   _k3_scratch(): number; _k3_build(): number;
-  _k3_world_create(gx: number, gy: number, gz: number, workers: number): number; _k3_world_destroy(w: number): void; _k3_world_workers(w: number, n: number): void;
+  _k3_world_create(gx: number, gy: number, gz: number, workers: number): number; _k3_world_destroy(w: number): void; _k3_world_workers(w: number, n: number): void; _k3_threads?(n: number): void;
   _k3_world_step(w: number, dt: number, sub: number): void;
   _k3_block_update(w: number): void; _k3_block_update_slot(w: number, slot: number): void; _k3_block_data(w: number): number; _k3_block_fixed(w: number): number; _k3_block_count(w: number): number;
   _k3_body_create(w: number, type: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number,
@@ -52,7 +52,7 @@ if (PROFILE) {
 }
 const THREADS = Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
 /** Dynamic bodies from which a world is solved on the threads (KILN_BOX3D_PAR_MIN, for tests): a smaller one costs more to hand out than it saves. */
-const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 1500) | 0);
+const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
 /** Box3D's own default (its benchmarks and samples). */
 const SUBSTEPS = 4;
 export const STRIDE = 16;
@@ -104,7 +104,8 @@ function wrap(st: State): BackendWorld {
   const { world, handles, kinds, slots } = st;
   const keyOf = new Map<number, number>();
   for (const [k, h] of handles) keyOf.set(h, k);
-  const sent = new Map<number, Float32Array>(), moving = new Set<number>(), placed = new Set<number>();
+  const sent = new Map<number, Float32Array>(), moving = new Set<number>();
+  const reslot = (key: number): void => { const slot = slots.get(key); if (slot !== undefined) M._k3_block_update_slot(world, slot); };
   const touched: { key: number; j: number[] }[] = [], pool: { key: number; j: number[] }[] = [];
   const h = (key: number): number => handles.get(key)!;
   const blockOf = (): Float32Array => {
@@ -125,7 +126,7 @@ function wrap(st: State): BackendWorld {
       if (hb === undefined) return;
       M._k3_body_destroy(hb);
       handles.delete(key); kinds.delete(key); slots.delete(key); keyOf.delete(hb);
-      sent.delete(key); moving.delete(key); placed.delete(key);
+      sent.delete(key); moving.delete(key);
     },
     addJoint(_key: number, _j: JointDesc): void { fail('joints'); },
     removeJoint(): void {},
@@ -164,6 +165,8 @@ function wrap(st: State): BackendWorld {
     push(key: number, impulse: number[], at?: number[]): void {
       if (at) M._k3_body_impulse(h(key), impulse[0], impulse[1], impulse[2], at[0], at[1], at[2], 0);
       else M._k3_body_impulse(h(key), impulse[0], impulse[1], impulse[2], 0, 0, 0, 1);
+      // The block says what the body is now (a push after the step, by a mover it ran into, is read straight after).
+      reslot(key);
     },
     place(key: number, at: number[] | null, rot: number[] | null, vel: number[] | null, spin: number[] | null): void {
       const hb = h(key);
@@ -176,14 +179,13 @@ function wrap(st: State): BackendWorld {
       if (vel) M._k3_body_set_velocity(hb, vel[0], vel[1], vel[2]);
       if (spin) M._k3_body_set_spin(hb, spin[0], spin[1], spin[2]);
       M._k3_body_set_awake(hb, 1);
-      placed.add(key);
+      reslot(key);
     },
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
-      if (THREADS > 1 && !st.threaded && slots.size >= PAR_MIN) { M._k3_world_workers(world, THREADS); st.threaded = true; }
+      if (THREADS > 1 && !st.threaded && slots.size >= PAR_MIN) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); st.threaded = true; }
       M._k3_world_step(world, st.dt, SUBSTEPS);
-      if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; }
-      if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) M._k3_block_update_slot(world, slot); } placed.clear(); }
+      if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); }
     },
     touching(key: number): { key: number; j: number[] }[] {
       const n = M._k3_body_contacts(h(key));
@@ -236,7 +238,6 @@ function wrap(st: State): BackendWorld {
       return fnv(new Uint8Array(mine.buffer));
     },
     save(): { bytes: number; state: unknown } { return fail('saving a world (solve, rewind, net)'); },
-    spaceBlock: (): Float32Array => blockOf(),
     spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return M.HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
     slot: (key: number): number => slots.get(key) ?? -1,
     free(): void { M._k3_world_destroy(world); },

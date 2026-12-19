@@ -282,7 +282,7 @@ export function sync(w: World, backend: Backend | null): void {
   /*play*/if (probe.check) checkSeen(w, link);/*/play*/
   // (A 2D backend is not carried by a built game yet, src/build.ts: neither is its mirror.)
   /*play*/if (world.planarBlock) syncPlane(w, link);
-  else if (world.spaceBlock) syncSpace(w, link);
+  else if (world.spaceFixed) syncSpace(w, link);
   else/*/play*/ syncBodies(w, link);
   if (scan) for (let n = 0, ids = find(w, BOXES); n < ids.length; n++) {
     const id = ids[n], kind = kindOf(w, id);
@@ -567,7 +567,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // A body asleep now and at the last read has not moved since (whatever moves it wakes it
   // first), so its mirror already holds this and one question replaces four reads and the writing back.
   /*play*/if (world.planarBlock) mirrorPlane(w, link);
-  else if (world.spaceBlock) mirrorSpace(w, link);
+  else if (world.spaceFixed) mirrorSpace(w, link);
   else/*/play*/ mirrorBodies(w, link);
   /*play*/if (probe.check) checkMirror(w, w.link as Link);/*/play*/
 }
@@ -723,22 +723,39 @@ function syncPlane(w: World, link: Link): void {
   }
 }
 
-// ---- 3D backends with a state block (`spaceBlock`): as the 2D mirror above, every value of a 3D body ----
+// ---- 3D backends with a state block (`spaceFixed`): as the 2D mirror above, every value of a 3D body ----
 //
-// After a step the backend hands over every dynamic body's state in one float32 block (16 values a body: x, y, z,
-// qx, qy, qz, qw, vx, vy, vz, wx, wy, wz, awake). The mirror writes the components' columns directly, keeping what it
-// wrote per body in fixed-point (the components' own values: pos is the corner), so that before the next tick a body
-// whose components no longer say that (a script wrote one) is put where they say. Same rounding as `mirrorBodies`.
-const SF = 13, SS = 16;
+// After a step the backend hands over every dynamic body's state in one int32 block already in fixed-point (16 values
+// a body: centre x, y, z, quaternion x, y, z, w, velocity x, y, z, spin x, y, z in degrees a second, then awake),
+// rounded as `fixedOf` rounds a read. The mirror writes the components' columns directly. The block keeps each body's
+// state between steps (one asleep is not written again), so before the next tick a body whose components no longer
+// say what the block says (a script wrote one) is put where they say; the backend writes its slot again after the step.
+const SS = 16;
 /** Where the 3D mirror keeps each dynamic body: built again when the bodies change (`link.order`). */
-interface Space { order: number[]; ids: Int32Array; slots: Int32Array; fx: Int32Array; ok: Uint8Array; asleep: Uint8Array }
+interface Space {
+  order: number[]; ids: Int32Array; slots: Int32Array; ok: Uint8Array; asleep: Uint8Array;
+  /** The pos, box, quat and vel tables and what had been written through them (`writes`) when the mirror last wrote. */
+  stamp?: unknown[];
+}
+const STAMPED = ['pos', 'box', 'quat', 'vel'];
+function stampSpace(w: World, to: unknown[]): unknown[] {
+  for (let i = 0; i < STAMPED.length; i++) { const t = w.comps.get(STAMPED[i]); to[2 * i] = t; to[2 * i + 1] = t?.writes ?? -1; }
+  return to;
+}
+/** Nothing but the mirror wrote to a body's components since it last did: no script or tool (`writes`), no new or lost component (`rescan`), and nothing carried (src/kin.ts). */
+function untouched(w: World, sp: Space): boolean {
+  const had = sp.stamp;
+  if (!had || scanning || w.comps.get('parent')?.n) return false;
+  for (let i = 0; i < STAMPED.length; i++) { const t = w.comps.get(STAMPED[i]); if (had[2 * i] !== t || had[2 * i + 1] !== (t?.writes ?? -1)) return false; }
+  return true;
+}
 function spaceOf(link: Link): Space {
   const order = orderOf(link), had = link.space as Space | undefined;
   if (had && had.order === order) return had;
   const { kinds, world } = link;
   let n = 0;
   for (let i = 0; i < order.length; i++) if (kinds.get(order[i]) === 'dynamic') n++;
-  const sp: Space = { order, ids: new Int32Array(n), slots: new Int32Array(n), fx: new Int32Array(n * SF), ok: new Uint8Array(n), asleep: new Uint8Array(n) };
+  const sp: Space = { order, ids: new Int32Array(n), slots: new Int32Array(n), ok: new Uint8Array(n), asleep: new Uint8Array(n) };
   const was = new Map<number, number>();
   if (had) for (let i = 0; i < had.ids.length; i++) was.set(had.ids[i], i);
   for (let i = 0, k = 0; i < order.length; i++) {
@@ -746,19 +763,17 @@ function spaceOf(link: Link): Space {
     if (kinds.get(id) !== 'dynamic') continue;
     sp.ids[k] = id; sp.slots[k] = world.slot!(id);
     const j = was.get(id);
-    if (had && j !== undefined && had.ok[j]) { sp.ok[k] = 1; sp.asleep[k] = had.asleep[j]; sp.fx.set(had.fx.subarray(j * SF, j * SF + SF), k * SF); }
+    if (had && j !== undefined) { sp.ok[k] = had.ok[j]; sp.asleep[k] = had.asleep[j]; }
     k++;
   }
   return link.space = sp;
 }
-const fxDeg = (x: number): number => fxOf(x / DEG);
 
-/** After a step: the block's state, in fixed-point, into the components of every body that moved or fell asleep. */
+/** After a step: the block's state into the components of every body that moved or fell asleep. */
 function mirrorSpace(w: World, link: Link): void {
-  const sp = spaceOf(link), { ids, slots, fx, ok, asleep } = sp;
+  const sp = spaceOf(link), { ids, slots, ok, asleep } = sp;
   if (!ids.length) return;
-  // A backend that rounds the block itself (the same rounding) hands it over in fixed-point.
-  const fixedBlock = link.world.spaceFixed?.(), blk = fixedBlock ? null : link.world.spaceBlock!();
+  const x = link.world.spaceFixed!();
   const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
   const PX = pT.col(0) as Int32Array, PY = pT.col(1) as Int32Array, PZ = pT.col(2) as Int32Array;
   const BW = bT.read(0) as Int32Array, BH = bT.read(1) as Int32Array, BD = bT.read(2) as Int32Array;
@@ -766,40 +781,36 @@ function mirrorSpace(w: World, link: Link): void {
   const SX = qT.col(Q_SX) as Int32Array, SY = qT.col(Q_SY) as Int32Array, SZ = qT.col(Q_SZ) as Int32Array;
   const VX = vT.col(0) as Int32Array, VY = vT.col(1) as Int32Array, VZ = vT.col(2) as Int32Array;
   const pRow = pT.row, bRow = bT.row, qRow = qT.row, vRow = vT.row;
-  const x = fixedBlock ?? Int32Array.from({ length: SS }), one = !fixedBlock;
   for (let i = 0; i < ids.length; i++) {
-    let o = slots[i] * SS;
-    if (one) {
-      // Rounded here: the block's float32 values, as `fixedOf` rounds a read.
-      for (let k = 0; k < 10; k++) x[k] = fxOf(blk![o + k]);
-      for (let k = 10; k < 13; k++) x[k] = fxDeg(blk![o + k]);
-      x[13] = blk![o + 13];
-      o = 0;
-    }
+    const o = slots[i] * SS;
     if (x[o + 13] === 0) {
       if (asleep[i] && ok[i]) continue;
       asleep[i] = 1;
     } else asleep[i] = 0;
-    const id = ids[i], rp = pRow[id], rb = bRow[id], rq = qRow[id], rv = vRow[id], f = i * SF;
-    PX[rp] = fx[f] = (x[o] - (BW[rb] >> 1)) | 0;
-    PY[rp] = fx[f + 1] = (x[o + 1] - (BH[rb] >> 1)) | 0;
-    PZ[rp] = fx[f + 2] = (x[o + 2] - (BD[rb] >> 1)) | 0;
-    QX[rq] = fx[f + 3] = x[o + 3]; QY[rq] = fx[f + 4] = x[o + 4]; QZ[rq] = fx[f + 5] = x[o + 5]; QW[rq] = fx[f + 6] = x[o + 6];
-    VX[rv] = fx[f + 7] = x[o + 7]; VY[rv] = fx[f + 8] = x[o + 8]; VZ[rv] = fx[f + 9] = x[o + 9];
-    SX[rq] = fx[f + 10] = x[o + 10]; SY[rq] = fx[f + 11] = x[o + 11]; SZ[rq] = fx[f + 12] = x[o + 12];
+    const id = ids[i], rp = pRow[id], rb = bRow[id], rq = qRow[id], rv = vRow[id];
+    PX[rp] = (x[o] - (BW[rb] >> 1)) | 0; PY[rp] = (x[o + 1] - (BH[rb] >> 1)) | 0; PZ[rp] = (x[o + 2] - (BD[rb] >> 1)) | 0;
+    QX[rq] = x[o + 3]; QY[rq] = x[o + 4]; QZ[rq] = x[o + 5]; QW[rq] = x[o + 6];
+    VX[rv] = x[o + 7]; VY[rv] = x[o + 8]; VZ[rv] = x[o + 9];
+    SX[rq] = x[o + 10]; SY[rq] = x[o + 11]; SZ[rq] = x[o + 12];
     ok[i] = 1;
   }
+  sp.stamp = stampSpace(w, sp.stamp ?? []);
 }
 
-/** Before the movers move: a body whose components no longer say what the mirror wrote is put where they say. */
+/** Before the movers move: a body whose components no longer say what the block says is put where they say. */
 function syncSpace(w: World, link: Link): void {
-  const sp = spaceOf(link), { ids, fx, ok } = sp, world = link.world;
+  const sp = spaceOf(link), { ids, slots } = sp, world = link.world;
   if (!ids.length) return;
+  // Nothing wrote to the components since the mirror did: they say what the block says (the cache check looks anyway).
+  const skip = untouched(w, sp);
+  if (skip/*play*/ && !probe.check/*/play*/) return;
+  // Put back as the scene began (reset:), a body may have lost the mirrors it gained while running: it is at rest, unturned.
   if (scanning) for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
     if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
   }
+  const x = world.spaceFixed!();
   const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
   const PX = pT.read(0) as Int32Array, PY = pT.read(1) as Int32Array, PZ = pT.read(2) as Int32Array;
   const BW = bT.read(0) as Int32Array, BH = bT.read(1) as Int32Array, BD = bT.read(2) as Int32Array;
@@ -808,20 +819,14 @@ function syncSpace(w: World, link: Link): void {
   const VX = vT.read(0) as Int32Array, VY = vT.read(1) as Int32Array, VZ = vT.read(2) as Int32Array;
   const pRow = pT.row, bRow = bT.row, qRow = qT.row, vRow = vT.row;
   for (let i = 0; i < ids.length; i++) {
-    const id = ids[i], rp = pRow[id], rb = bRow[id], rq = qRow[id], rv = vRow[id], f = i * SF;
-    if (!ok[i]) {
-      // Not written by a mirror here yet: what the backend holds is what the components are compared with.
-      world.read(id, scratch);
-      fx[f] = (fxAt(scratch, 0) - (BW[rb] >> 1)) | 0; fx[f + 1] = (fxAt(scratch, 1) - (BH[rb] >> 1)) | 0; fx[f + 2] = (fxAt(scratch, 2) - (BD[rb] >> 1)) | 0;
-      for (let k = 3; k < 10; k++) fx[f + k] = fxAt(scratch, k);
-      for (let k = 10; k < 13; k++) fx[f + k] = fxDegAt(scratch, k);
-      ok[i] = 1;
-    }
-    const moved = PX[rp] !== fx[f] || PY[rp] !== fx[f + 1] || PZ[rp] !== fx[f + 2];
-    const turned = QX[rq] !== fx[f + 3] || QY[rq] !== fx[f + 4] || QZ[rq] !== fx[f + 5] || QW[rq] !== fx[f + 6];
-    const sped = VX[rv] !== fx[f + 7] || VY[rv] !== fx[f + 8] || VZ[rv] !== fx[f + 9];
-    const spun = SX[rq] !== fx[f + 10] || SY[rq] !== fx[f + 11] || SZ[rq] !== fx[f + 12];
+    const id = ids[i], rp = pRow[id], rb = bRow[id], rq = qRow[id], rv = vRow[id], o = slots[i] * SS;
+    const hw = BW[rb] >> 1, hh = BH[rb] >> 1, hd = BD[rb] >> 1;
+    const moved = PX[rp] !== ((x[o] - hw) | 0) || PY[rp] !== ((x[o + 1] - hh) | 0) || PZ[rp] !== ((x[o + 2] - hd) | 0);
+    const turned = QX[rq] !== x[o + 3] || QY[rq] !== x[o + 4] || QZ[rq] !== x[o + 5] || QW[rq] !== x[o + 6];
+    const sped = VX[rv] !== x[o + 7] || VY[rv] !== x[o + 8] || VZ[rv] !== x[o + 9];
+    const spun = SX[rq] !== x[o + 10] || SY[rq] !== x[o + 11] || SZ[rq] !== x[o + 12];
     if (!(moved || turned || sped || spun)) continue;
+    /*play*/if (skip) throw mirrorError(w, `${w.names[id]}'s components changed with nothing writing to them (the 3D mirror would have skipped it)`);/*/play*/
     let rot: number[] | null = null;
     if (turned) {
       const qx = QX[rq] / ONE, qy = QY[rq] / ONE, qz = QZ[rq] / ONE, qw = QW[rq] / ONE, n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
@@ -829,12 +834,9 @@ function syncSpace(w: World, link: Link): void {
       if (n > 0) rot = [qx / n, qy / n, qz / n, qw / n];
     }
     world.place(id,
-      moved ? [(PX[rp] + (BW[rb] >> 1)) / ONE, (PY[rp] + (BH[rb] >> 1)) / ONE, (PZ[rp] + (BD[rb] >> 1)) / ONE] : null, rot,
+      moved ? [(PX[rp] + hw) / ONE, (PY[rp] + hh) / ONE, (PZ[rp] + hd) / ONE] : null, rot,
       sped ? [VX[rv] / ONE, VY[rv] / ONE, VZ[rv] / ONE] : null, spun ? [(SX[rq] / ONE) * DEG, (SY[rq] / ONE) * DEG, (SZ[rq] / ONE) * DEG] : null);
-    fx[f] = PX[rp]; fx[f + 1] = PY[rp]; fx[f + 2] = PZ[rp];
-    fx[f + 3] = QX[rq]; fx[f + 4] = QY[rq]; fx[f + 5] = QZ[rq]; fx[f + 6] = QW[rq];
-    fx[f + 7] = VX[rv]; fx[f + 8] = VY[rv]; fx[f + 9] = VZ[rv];
-    fx[f + 10] = SX[rq]; fx[f + 11] = SY[rq]; fx[f + 12] = SZ[rq];
+    // Written again by the backend after the step, and then into the components.
     sp.asleep[i] = 0;
   }
 }
@@ -937,6 +939,17 @@ function checkSeen(w: World, link: Link): void {
     link.world.read(id, fresh);
     const want = [(fxOf(fresh[0]) - ((b.w as number) >> 1)) | 0, (fxOf(fresh[1]) - ((b.h as number) >> 1)) | 0, fxOf(fresh[5]), fxOf(fresh[6]), fxOf(fresh[7]), fxOf(fresh[8]), fxOf(fresh[12] / DEG)];
     for (let k = 0; k < PF; k++) if (pl.fx[i * PF + k] !== want[k]) throw mirrorError(w, `what the 2D mirror wrote of ${w.names[id]} is not what the backend holds (value ${k}: ${pl.fx[i * PF + k]}, backend ${want[k]})`);
+  }
+  // A 3D block backend's block: what it holds of each body is what the backend holds now.
+  const sp = link.space as Space | undefined;
+  if (sp && sp.order === link.order && link.world.spaceFixed) {
+    const x = link.world.spaceFixed(), want = new Int32Array(13);
+    for (let i = 0; i < sp.ids.length; i++) {
+      const id = sp.ids[i], o = sp.slots[i] * SS;
+      link.world.read(id, fresh);
+      fixedOf(fresh, want);
+      for (let k = 0; k < 13; k++) if (x[o + k] !== want[k]) throw mirrorError(w, `the 3D block's ${w.names[id]} is not what the backend holds (value ${k}: ${x[o + k]}, backend ${want[k]})`);
+    }
   }
   for (const [id, had] of link.seen) {
     if (link.kinds.get(id) !== 'dynamic') continue;

@@ -53,6 +53,108 @@ static int* freeHandles;
 static int freeHandleCount, freeHandleCap;
 
 static double scratch[512];
+
+// ---- Kiln's task system for Box3D's step: one pool of threads shared by every world ----------------------------
+// The threads use WebAssembly's own atomics only (wait and notify on one counter), never a call out to JavaScript,
+// and look for work a while before they sleep: a step hands out a few dozen tasks in quick succession.
+#ifdef __EMSCRIPTEN__
+#include <pthread.h>
+#define K3_TASKS 256
+typedef struct Task
+{
+	b3TaskCallback* fcn;
+	void* ctx;
+	_Atomic int status; // 0 free, 1 pending, 2 claimed, 3 complete
+} Task;
+static Task tasks[K3_TASKS];
+static _Atomic int taskCount;
+// Bumped by every enqueue; sleeping threads wait on it.
+static _Atomic int epoch;
+static _Atomic int sleepers;
+static int poolSize = 1;
+#ifndef K3_SPIN
+#define K3_SPIN 20000
+#endif
+
+static int runOne( void )
+{
+	int n = taskCount;
+	for ( int i = 0; i < n; ++i )
+	{
+		Task* t = tasks + i;
+		int expected = 1;
+		if ( t->status != 1 || !__c11_atomic_compare_exchange_strong( &t->status, &expected, 2, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST ) )
+			continue;
+		t->fcn( t->ctx );
+		t->status = 3;
+		return 1;
+	}
+	return 0;
+}
+
+static void* threadMain( void* arg )
+{
+	(void)arg;
+	for ( ;; )
+	{
+		int seen = epoch;
+		for ( int spin = 0; spin < K3_SPIN; ++spin )
+		{
+			if ( runOne() )
+			{
+				spin = 0;
+				seen = epoch;
+			}
+		}
+		sleepers += 1;
+		if ( epoch == seen )
+			__builtin_wasm_memory_atomic_wait32( (int*)&epoch, seen, -1 );
+		sleepers -= 1;
+	}
+	return NULL;
+}
+
+static void* enqueueTask( b3TaskCallback* fcn, void* ctx, void* user, b3TaskType type )
+{
+	(void)user, (void)type;
+	int i = taskCount;
+	if ( poolSize <= 1 || i >= K3_TASKS )
+	{
+		fcn( ctx );
+		return NULL;
+	}
+	Task* t = tasks + i;
+	t->fcn = fcn;
+	t->ctx = ctx;
+	t->status = 1;
+	taskCount = i + 1;
+	epoch += 1;
+	if ( sleepers > 0 )
+		__builtin_wasm_memory_atomic_notify( (int*)&epoch, (unsigned)( poolSize - 1 ) );
+	return t;
+}
+
+static void finishTask( void* userTask, void* user )
+{
+	(void)user;
+	Task* t = (Task*)userTask;
+	while ( t->status != 3 )
+		runOne();
+}
+
+/** Threads for the pool, so that it has `n` with the caller (never fewer than before). */
+K3 void k3_threads( int n )
+{
+	while ( poolSize < n && poolSize < 32 )
+	{
+		pthread_t th;
+		if ( pthread_create( &th, NULL, threadMain, NULL ) != 0 )
+			break;
+		pthread_detach( th );
+		poolSize += 1;
+	}
+}
+#endif
 K3 double* k3_scratch( void )
 {
 	return scratch;
@@ -77,6 +179,11 @@ K3 int k3_world_create( float gx, float gy, float gz, int workers )
 	b3WorldDef def = b3DefaultWorldDef();
 	def.gravity = (b3Vec3){ gx, gy, gz };
 	def.workerCount = workers < 1 ? 1 : (uint32_t)workers;
+#ifdef __EMSCRIPTEN__
+	// Kiln's pool (above) runs the tasks; with one worker they run in the enqueue itself.
+	def.enqueueTask = enqueueTask;
+	def.finishTask = finishTask;
+#endif
 	World* world = worlds + w;
 	memset( world, 0, sizeof( World ) );
 	world->id = b3CreateWorld( &def );
@@ -166,6 +273,10 @@ static void kilnMoved( void* userData, const b3WorldTransform* transform, b3Vec3
 K3 void k3_world_step( int w, float dt, int substeps )
 {
 	World* world = worlds + w;
+#ifdef __EMSCRIPTEN__
+	// Every task of the last step has finished: the slots are used again.
+	taskCount = 0;
+#endif
 	// The block follows the bodies that moved, written by Box3D's step itself (kilnMoved); a body asleep did not
 	// move, and its slot still holds it.
 	b3KilnMoved = kilnMoved;
@@ -268,6 +379,8 @@ K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, flo
 	b->world = w;
 	b->alive = 1;
 	b->slot = type == 2 ? addSlot( worlds + w, h ) : -1;
+	if ( b->slot >= 0 )
+		writeSlot( worlds + w, b->slot, b->id, 1 );
 	return h;
 }
 

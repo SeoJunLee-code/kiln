@@ -106,11 +106,10 @@ export interface BackendWorld {
   planar?: boolean;
   planarBlock?(): Float32Array;
   /**
-   * A 3D backend that hands over every dynamic body's state after each step in one block: 16 float32 values at
-   * `slot(key) * 16`: x, y, z, qx, qy, qz, qw, vx, vy, vz, spin x, y, z, awake (1; 0 asleep). Read it before the next call.
+   * A 3D backend that keeps every dynamic body's state in one block, written after each step: 16 int32 values at
+   * `slot(key) * 16` in fixed-point, rounded as src/rigid.ts rounds a read: centre x, y, z, quaternion x, y, z, w,
+   * velocity x, y, z, spin x, y, z in degrees a second, then awake (1; 0 asleep). Read it before the next call.
    */
-  spaceBlock?(): Float32Array;
-  /** The same block in fixed-point as src/rigid.ts rounds it (centre, rotation, velocity, spin in degrees; then awake), when the backend keeps one. */
   spaceFixed?(): Int32Array;
   slot?(key: number): number;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
