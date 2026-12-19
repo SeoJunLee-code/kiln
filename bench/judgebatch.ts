@@ -17,7 +17,7 @@ import { cost, requests } from '../scripts/agentcost.ts'
 import { LEDGER } from '../scripts/ledger.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-/** The fixed games: each was judged all pass before (v1.3 S4 14/14, 2026-12-16; S1 12/12 with trial, 2026-12-16; S2 a game with failing checks, the negative control: v1.2 judged it 7 pass, 4 fail, 6 unsure, 2026-12-10). */
+/** The fixed games: each was judged all pass before (v1.3 S4 14/14, 2026-12-16; S1 12/12 with trial, 2026-12-16; S2 meant as a negative control: v1.2 judged it 7 pass, 4 fail, 6 unsure on 2026-12-10, but today's v1.3 judge found no failing check in 3 runs, so it did not work as one). */
 export const GAMES: Record<string, string> = {
   S4: 'proof/ttvg/v12/S4-kiln-1/run/game',
   S1: 'proof/ttvg/v12/S1-kiln-3/run/game',
