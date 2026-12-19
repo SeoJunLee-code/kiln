@@ -196,7 +196,74 @@ export const MASS_SCALE = 0.01;
 // which Box2D lets an unlimited motor push through. Kiln's walls are two-sided slabs: the bar is shortened to clear them.
 export const SPINNER_HALF = 19.9;
 
+// ---- 3D scenes (docs/EXP-TICK3D-2026-12-19.ko.md): the four of bench/physbench/scenes3d.ts as Kiln 3D scene texts --------
+/** bench/physics.ts scene(n): a walled floor, n crates and balls in four layers, four movers pacing under them (same LCG). */
+function dummy3(count: number): Built {
+  let seed = 4242;
+  const rnd = (m: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % m;
+  const side = Math.ceil(Math.sqrt(count / 4)), width = side * 1.25 + 2;
+  const out = ['world hz=60 gravity=0,30 physics=rapier',
+    `entity floor\n  pos 0 0 0\n  box ${width} 1 ${width}\n  solid`,
+    `entity west\n  pos -1 -8 0\n  box 1 8 ${width}\n  solid`, `entity east\n  pos ${width} -8 0\n  box 1 8 ${width}\n  solid`,
+    `entity north\n  pos 0 -8 -1\n  box ${width} 8 1\n  solid`, `entity south\n  pos 0 -8 ${width}\n  box ${width} 8 1\n  solid`];
+  for (let i = 0; i < 4; i++) {
+    const z = ((i + 0.5) * width) / 4;
+    out.push(`entity mover${i}\n  pos ${1 + i} -1 ${z.toFixed(2)}\n  box 0.8 1 0.8\n  vel\n  body\n  pace x 0.5 ${(width - 1.5).toFixed(2)} 3`);
+  }
+  for (let i = 0; i < count; i++) {
+    const layer = Math.floor(i / (side * side)), cell = i % (side * side);
+    const x = 1 + (cell % side) * 1.25 + rnd(20) / 100, z = 1 + Math.floor(cell / side) * 1.25 + rnd(20) / 100;
+    out.push(`entity r${i}\n  pos ${x.toFixed(2)} ${(-2.5 - layer * 1.25).toFixed(2)} ${z.toFixed(2)}\n  box 0.8 0.8 0.8\n  rigid ${i % 3 === 0 ? 'ball' : 'box'}`);
+  }
+  return { text: out.join('\n') + '\n', approx: [], notes: [`bench/physics.ts scene(${count}): ${count} rigid + 5 solids + 4 movers`] };
+}
+/** A Box3D box (centre x, y, z, half h, Box3D's y up) as Kiln 3D `pos` + `box` lines (y down, pos = min corner). */
+const at3 = (x: number, y: number, z: number, hx: number, hy: number, hz: number): string =>
+  `  pos ${n(x - hx)} ${n(-y - hy)} ${n(z - hz)}\n  box ${n(2 * hx)} ${n(2 * hy)} ${n(2 * hz)}`;
+const f32 = Math.fround;
+/** Box3D shared/benchmarks.c CreateLargePyramid (scenes3d.ts largePyramid), base 100. */
+function pyramid3(base: number): Built {
+  const out = ['world hz=60 gravity=0,10 physics=rapier', `entity ground\n${at3(0, -1, 0, 400, 1, 400)}\n  solid`];
+  const h = 0.5;
+  let k = 0;
+  for (let i = 0; i < base; i++) {
+    const y = f32(f32(2 * i + 1) * h);
+    for (let j = i; j < base; j++) {
+      const x = f32(f32(f32(f32(i + 1) * h) + f32(f32(2 * (j - i)) * h)) - f32(h * base));
+      out.push(`entity b${k++}\n${at3(x, y, 0, h, h, h)}\n  rigid box density=100 friction=0.6`);
+    }
+  }
+  return { text: out.join('\n') + '\n', approx: [SLEEP_OFF, SOLID_FRICTION], notes: [`${k} boxes + 1 solid ground`] };
+}
+/** Box3D CreateManyPyramids (scenes3d.ts manyPyramids): 14 x 14 pyramids of base 10. */
+function manyPyramids3(): Built {
+  const baseCount = 10, extent = 0.5, rows = 14, cols = 14;
+  const groundExtent = f32(f32(extent * cols) * f32(baseCount + 1));
+  const out = ['world hz=60 gravity=0,10 physics=rapier', `entity ground\n${at3(0, -1, 0, groundExtent, 1, groundExtent)}\n  solid`];
+  const baseWidth = f32(f32(2 * extent) * baseCount);
+  let baseZ = f32(-groundExtent + f32(2 * extent)), k = 0;
+  const deltaZ = f32(f32(2 * f32(groundExtent - f32(2 * extent))) / f32(rows - 1));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const centerX = f32(f32(-groundExtent + f32(c * f32(baseWidth + f32(2 * extent)))) + f32(2 * extent));
+      for (let i = 0; i < baseCount; i++) {
+        const y = f32(f32(2 * i + 1) * extent);
+        for (let j = i; j < baseCount; j++) {
+          const x = f32(f32(f32(f32(f32(i + 1) * extent) + f32(f32(2 * (j - i)) * extent)) + centerX) - 0.5);
+          out.push(`entity b${k++}\n${at3(x, y, baseZ, extent, extent, extent)}\n  rigid box density=100 friction=0.6`);
+        }
+      }
+    }
+    baseZ = f32(baseZ + deltaZ);
+  }
+  return { text: out.join('\n') + '\n', approx: [SLEEP_OFF, SOLID_FRICTION], notes: [`${k} boxes + 1 solid ground`] };
+}
+
 export const SCENES: Record<string, Spec> = {
+  dummy1000: { steps: 300, physics: true, build: () => dummy3(1000) },
+  dummy2000: { steps: 300, physics: true, build: () => dummy3(2000) },
+  large_pyramid3: { steps: 200, physics: true, build: () => pyramid3(100) },
+  many_pyramids3: { steps: 100, physics: true, build: manyPyramids3 },
   large_pyramid: { steps: 500, base: 100, physics: true, build: (b) => pyramid(b) },
   small: { steps: 500, base: 10, physics: true, build: () => pyramid(10) },
   many_pyramids: { steps: 200, physics: true, build: manyPyramids },
