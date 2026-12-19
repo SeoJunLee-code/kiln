@@ -5,11 +5,11 @@
 - **지금**: main `b0a5722` 이후(v0.1.0 포함, 태그는 아직 없음: 클라우드 세션은 태그를 push하지 못한다(403), 사용자가 GitHub Releases에서 `v0.1.0`을 `6929192`에 만든다). Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
 - **API 키**: 판정 Batch(#265)·사용성 측정(#266)·워크스페이스 헤더(#268) 병합. 첫 실행은 400(키가 워크스페이스에 묶이지 않음)으로 $0. 사용자가 secret `ANTHROPIC_WORKSPACE_ID`를 넣거나 워크스페이스 키로 바꾸면 Actions에서 judge(H3, $2)·agenteval($10)을 돌린다(작업자 세션의 auto mode는 dispatch를 막는다). 계획 `docs/APIKEY-2026-12-18.ko.md`.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합(사이트 #267 병합). 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐, 외부 공개는 짧은 보고. CI 검사 `prbody`(PR 본문 "통과 조건" 절, 사이트·README는 스크린숏·링크 항목)와 되돌린 비율 `node scripts/reverts.ts`(#270, 55개 중 0)가 지킨다.
-- **허브 11(2026-12-19, 사용자 결정, 근거 https://claude.ai/artifact/FUDPvvkMh7yUZjPYjcksqG)**: 작업자 둘 진행 중. 카드③ 판정 시간 쪼개 재기(API $0, 구간 1) `session_013tULnSaVr1b9MZfe7D2nXY`, 3D 물리 Box3D·Jolt 대 Rapier(세 OS·1·4스레드 해시 관문, 4장면 1스레드 p95 10배/도전 30배, API $0, 12/22 밤 종료) `session_013tULnQJQB75QoqNkXqCNDJ`. 대기: 카드① 판정 묶음 + 원장 질문2(카드③ 뒤, 3회 중앙값, 제작 토큰·판정 시간 30%↓, S4 3/3·S1 2/3 유지, API 합 $30). 글의 P0~P2 표는 채택 안 함. 허브 깨우기 예약 `trig_01FrRtyT99GKMW3hCQDAZL6Z`.
+- **허브 11(2026-12-19, 사용자 결정, 근거 https://claude.ai/artifact/FUDPvvkMh7yUZjPYjcksqG)**: 작업자 둘 진행 중. 카드③ 판정 시간 쪼개 재기(API $0) `session_013tULnSaVr1b9MZfe7D2nXY`, 3D 물리 Box3D·Jolt 대 Rapier(세 OS·1·4스레드 해시 관문, 4장면 1스레드 p95 10배/도전 30배, API $0, 12/22 밤 종료) `session_013tULnQJQB75QoqNkXqCNDJ`. 대기: 카드① 판정 묶음 + 원장 질문2(카드③ 뒤, 3회 중앙값, 제작 토큰·판정 시간 30%↓, S4 3/3·S1 2/3 유지, API 합 $30). 글의 P0~P2 표는 채택 안 함. 허브 깨우기 예약 `trig_01FrRtyT99GKMW3hCQDAZL6Z`.
 - **바로 할 일**: PR #273은 병합됨(12-18). 그 밖은 `docs/history/HANDOFF-2026-12.md` 맨 앞 허브 10 요약의 "남은 일" ①부터. 사용자 몫은 "사용자 답 대기".
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
-- **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 주간 한도 10%는 남긴다(사용자 2026-12-18).
+- **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 한도(사용자 2026-12-19): 구간 수 상한 없음, 5시간 한도 경고면 저장·예약·멈춤, 주간 한도는 다 써도 됨(`docs/HUB.ko.md` "5시간 한도 넘기기").
 - **한도 안의 습관(2026-12-18 사용자 지시)**: 남은 한도는 새 기능보다 포장(태그·CHANGELOG·README·재현 명령)에 먼저 쓴다.
 - **세션 길이(2026-12-18 사용자 지시, 2026-12-07 규칙을 고침)**: 세션은 맡은 일 카드 하나가 닫힐 때까지 이어 간다. 자동 압축 뒤에도 그대로 이어 가고, 넘기는 것은 `sessioncost --handoff`가 2(문맥 340k 초과)일 때, 연쇄 한도, 사용자 지시뿐이다. 넘길 때는 이 블록만 고쳐도 다음 세션이 시작할 수 있게 쓴다.
 - 더 필요할 때만: 목표·결정·한계 `docs/STATE.md`(`grep -n "^## "`), 지난 기록 `docs/history/`(`grep`), 코드는 `node scripts/repomap.ts`.
