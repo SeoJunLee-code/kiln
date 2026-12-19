@@ -386,6 +386,12 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnSdpmrA1eAGEmKK2JL"
+    },
+    {
+      "title": "PR #285 검증 (3D box3d)",
+      "kind": "verify",
+      "state": "active",
+      "id": "session_013tULnTAgQLn3UyeYghSpFR"
     }
   ]
 }
