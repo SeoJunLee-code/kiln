@@ -362,6 +362,12 @@
       "kind": "verify",
       "state": "done",
       "id": "session_013tULnU1akjTZytFqfkDZFE"
+    },
+    {
+      "title": "2D 기본 백엔드 Box2D + 빌드",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnSJTT5xcTDATqxwQrz"
     }
   ]
 }
