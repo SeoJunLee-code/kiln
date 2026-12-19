@@ -16,7 +16,8 @@
 | 엔진이 자기 레벨을 깬다 | `kiln solve`가 Platformer 데모 1레벨을 상태 30,623개 만에 335틱에서 깬다. 스레드 1개든 4개든 같다 | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
 | 2D 물리, 전체 틱 | `physics=box2d`(Kiln이 직접 WebAssembly로 빌드한 Box2D v3, 4스레드)의 Kiln 전체 틱을 전의 Rapier Kiln(main 6c08eca)과 비교, 틱 p95, 4코어 클라우드 VM 한 대에서 번갈아 새 프로세스 5회 중앙값: 몸체 22,020개 329 → 8.19 ms(40배), 몸체 5,051개 피라미드 81.8 → 3.18 ms(26배), Box2D 벤치 6개 장면 9~40배(1스레드 9.6~20배). 시간은 기계마다 다르고 주장하는 것은 배수다 | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <6c08eca 체크아웃> --engines kiln-base,kiln-box2d,kiln-box2d-t4 --repeats 5 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([절차](docs/PHYS2D30-2026-12-19.ko.md)) |
 | 2D 물리, 기본과 빌드 | `physics=`가 없는 2D 강체 장면이 Box2D로 돌고, 빌드한 게임도 같다. Box2D 벤치 6개 장면, main의 Rapier(5e16f08) 대비 같은 p95 방법: 1스레드 9.5~17배, 교차 출처 격리가 없는 페이지가 받는 1스레드 compat 빌드 5.9~10배. 빌드한 2D 물리 게임의 백엔드: Rapier 4.39 MB(gzip 1.66) → Box2D 0.62 MB(gzip 0.23), 페이지가 받는 바이트 4.53 → 0.47 MB | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <5e16f08 체크아웃> --engines kiln-base,kiln-default,kiln-default-t4,kiln-default-compat --repeats 5 --out d.jsonl && node bench/physbench/backend.ts report d.jsonl`; `node bench/box2dweb.ts` ([절차](docs/BOX2D-DEFAULT-2026-12-19.ko.md)) |
-| 3D 물리 백엔드(실패한 결과) | Kiln의 3D 백엔드 Rapier 3D 결정론을 WASM으로 빌드한 Box3D·Jolt(교차 플랫폼 결정론)와 4개 장면(`bench/physics.ts` 더미 1,000·2,000, Box3D 큰 피라미드·피라미드 여럿)에서 비교했다. 백엔드 스텝 p95, 4코어 클라우드 VM 한 대에서 새 프로세스 5회의 중앙값이다. 세 엔진 모두 Linux·macOS·Windows와 1·4스레드에서 같은 해시를 냈다. 1스레드에서 Box3D는 2.5~3.3배, Jolt는 0.5~1.9배 빨라 측정 전에 정한 10배에 못 미쳤고, 3D는 Rapier를 유지한다. 네이티브 Box3D도 3.3~3.9배라 백엔드만 바꿔서는 10배가 안 된다 | `npm ci --prefix bench/physbench && node bench/physbench/backend3d.ts run --repeats 5 --out p3.jsonl && node bench/physbench/backend3d.ts report p3.jsonl` ([결과](docs/PHYS3D-2026-12-19.ko.md)) |
+| 3D 물리, 전체 틱 | `physics=`가 없는 3D 강체 장면이 Box3D(Kiln이 WebAssembly로 빌드, Kiln 자체 스레드 풀)로 돈다. 같은 4개 장면에서 Rapier 3D Kiln과 전체 틱 비교, 같은 p95 방법, 독립 실행 두 번: 4스레드 큰 피라미드(몸체 5,051) 10.4·11.5배, 피라미드 여럿(10,781) 11.0·13.5배, 1스레드 모든 장면 3.0~4.7배. 상자 1,000·2,000개 더미는 약 3배에 머문다: Box3D 스텝 하나가 10배 예산보다 크다([IMPOSSIBLE.md](IMPOSSIBLE.md)). Linux·macOS·Windows와 1·4스레드에서 해시가 같다. 빌드한 게임은 1스레드 빌드(0.64 MB)를 싣는다 | `npm ci --prefix backends/rapier && (cd bench/physbench && npm ci) && node bench/physbench/backend3d.ts run --repeats 5 --engines kiln-rapier,kiln-box3d-t1,kiln-box3d-t4 --out t3.jsonl && node bench/physbench/backend3d.ts report t3.jsonl --base kiln-rapier` ([결과](docs/TICK3D-2026-12-19.ko.md)) |
+| 3D 물리 백엔드(실패한 결과) | Kiln의 3D 백엔드 Rapier 3D 결정론을 WASM으로 빌드한 Box3D·Jolt(교차 플랫폼 결정론)와 4개 장면(`bench/physics.ts` 더미 1,000·2,000, Box3D 큰 피라미드·피라미드 여럿)에서 비교했다. 백엔드 스텝 p95, 4코어 클라우드 VM 한 대에서 새 프로세스 5회의 중앙값이다. 세 엔진 모두 Linux·macOS·Windows와 1·4스레드에서 같은 해시를 냈다. 1스레드에서 Box3D는 2.5~3.3배, Jolt는 0.5~1.9배 빨라 측정 전에 정한 10배에 못 미쳤고, 그때는 Rapier를 유지했다(위의 전체 틱 줄이 그것을 바꿨다). 네이티브 Box3D도 3.3~3.9배라 백엔드만 바꿔서는 10배가 안 된다 | `npm ci --prefix bench/physbench && node bench/physbench/backend3d.ts run --repeats 5 --out p3.jsonl && node bench/physbench/backend3d.ts report p3.jsonl` ([결과](docs/PHYS3D-2026-12-19.ko.md)) |
 
 바뀐 것은 [CHANGELOG.md](CHANGELOG.md)에 있다.
 
@@ -43,7 +44,7 @@
 | 텍스트 씬, 내장 구성요소 48개, 글자 격자로 그리는 레벨, 프리팹 | 사용자 셰이더, 애니메이션 블렌딩·IK, 점광원 그림자 |
 | x·y·z 고정소수점 시뮬레이션, 스윕 충돌, 다각형(`poly`, 안으로 꺾여도 된다), 원(`round`)의 막힘·겹침·구르기, 튀기(`bounce`)와 마찰(`friction`), `rot`이나 `quat`으로 돌린 대로 만나는 solid·트리거·이동체·밀리는 상자(`poly turned`), 제자리에서 돌며 닿은 것을 쓸어 미는 solid, 돌린 이동체(`rot`이나 `quat`, 어느 축이든)가 원·다각형·돌린 solid를 돌린 채로 만남, 트리거, 순찰하는 적, 탄 것을 싣고 옆의 것을 밀고 돌면 탄 것을 돌려 나르는 움직이는 발판, 계단과 경사를 오르는 캐릭터(`body step=H`) | 돌리지 않은 원·다각형 이동체 대 `quat`으로 돈 solid(감싸는 상자로 만남), 스스로 교차하는 다각형 |
 | 회전(각도 `rot`, 사원수 `quat`): 2D와 WebGPU가 그림 | 부모-자식 변환 |
-| 강체(상자·공·캡슐·원기둥·원뿔)와 조인트 6종(선택형 백엔드 Rapier 결정론 빌드): 세 OS에서 같은 해시, 캐릭터를 막고 밀며 `solve`도 통과 | 2D 강체 |
+| 강체(상자·공·캡슐·원기둥·원뿔)와 조인트 6종(내장된 2D Box2D·3D Box3D, 또는 선택형 백엔드 Rapier 결정론 빌드): 세 OS에서 같은 해시, 캐릭터를 막고 밀며 `solve`도 통과 | 빌드한 게임의 3D 물리 스레드(1스레드로 돈다) |
 | 격자 경로 찾기(`nav`): 벽을 돌아 목표까지 | 내비메시, 서로 피하기 |
 | 롤백 네트워크 대전(`world players=2`, 64명까지)과 중계 서버, 로비, 재접속, 게임을 직접 돌리는 권위 서버(`kiln relay --scene`) | 부정 행위 피어에게 상태 숨기기 |
 | 2D: 스프라이트와 스프라이트 애니메이션, 타일 문자별 색·이미지, 글자 라벨, 버튼, 화면 고정, 파티클(그리기만, 재생할 때마다 같음) | 배치 컨테이너, 글자 입력 |
@@ -62,7 +63,7 @@ Claude Code가 MCP 서버로 연결해 게임을 만든 실행 기록이 있습�
 
 ## 써 보기
 
-Node 24 이상이 필요합니다. 의존성도 빌드 단계도 없습니다. (2D 장면의 강체는 Box2D로 돌고 설치할 것이 없습니다. `physics=rapier` 장면, 곧 모든 3D 물리 장면에는 선택 패키지 하나가 필요합니다: `npm ci --prefix backends/rapier`.)
+Node 24 이상이 필요합니다. 의존성도 빌드 단계도 없습니다. (강체는 2D에서 Box2D, 3D에서 Box3D로 돌고 설치할 것이 없습니다. `physics=rapier` 장면에는 선택 패키지 하나가 필요합니다: `npm ci --prefix backends/rapier`.)
 
 ```
 git clone https://github.com/SeoJunLee-code/kiln
