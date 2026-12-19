@@ -87,7 +87,7 @@ index 7f5306c..f4febb1 100644
  		// reset applied force and torque
  		sim->force = b3Vec3_zero;
 diff --git a/src/timer.c b/src/timer.c
-index db6a830..21e6877 100644
+index db6a830..ba7f647 100644
 --- a/src/timer.c
 +++ b/src/timer.c
 @@ -252,6 +252,11 @@ void b3JoinThread( b3Thread* t )
@@ -102,3 +102,17 @@ index db6a830..21e6877 100644
  	return (uint64_t)( emscripten_get_now() * 1000000.0 );
  }
  
+@@ -282,7 +287,13 @@ float b3GetMillisecondsAndReset( uint64_t* ticks )
+ 
+ void b3Yield( void )
+ {
++#if defined( __EMSCRIPTEN__ )
++	// Kiln (k3/box3d.patch): Emscripten's sched_yield reads the clock and runs the thread's event queue, both calls
++	// out to JavaScript (and garbage); a solver worker spinning between stages makes it thousands of times a step.
++	// WebAssembly threads cannot give up the core anyway: the spin goes on without it.
++#else
+ 	sched_yield();
++#endif
+ }
+ 
+ void b3Sleep( int milliseconds )
