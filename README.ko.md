@@ -14,7 +14,7 @@
 |---|---|---|
 | 어느 기계에서나 같은 결과 | 예제 장면 46개가 Linux·macOS·Windows에서 같은 마지막 상태 해시로 재생된다(CI). 내 기계에서는 `ok hashes match`가 나와야 한다 | `node scripts/hashes.ts --check` |
 | 엔진이 자기 레벨을 깬다 | `kiln solve`가 Platformer 데모 1레벨을 상태 30,623개 만에 335틱에서 깬다. 스레드 1개든 4개든 같다 | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
-| 2D 물리, 전체 틱 | `physics=box2d`(Box2D v3 WASM + Kiln 층)의 Kiln 전체 틱을 전의 Rapier Kiln(main 6c08eca)과 비교, 틱 p95, 4코어 클라우드 VM 한 대에서 번갈아 3회 중앙값: 큰 피라미드(몸체 5,051개) 118 → 5.36 ms(22배), Box2D 벤치 6개 장면 모두 10.9~22.3배. 그중 둘(spinner, 작은 월드 100개)은 10배 위 여유가 실행 사이 잡음보다 작다. 시간은 기계마다 다르고 주장하는 것은 배수다 | `npm ci --prefix backends/box2d && npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <6c08eca 체크아웃> --engines kiln-base,kiln-box2d --repeats 3 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([절차](docs/PHYSPIPE-2026-12-18.ko.md)) |
+| 2D 물리, 전체 틱 | `physics=box2d`(Kiln이 직접 WebAssembly로 빌드한 Box2D v3, 4스레드)의 Kiln 전체 틱을 전의 Rapier Kiln(main 6c08eca)과 비교, 틱 p95, 4코어 클라우드 VM 한 대에서 번갈아 새 프로세스 5회 중앙값: 몸체 22,020개 329 → 8.19 ms(40배), 몸체 5,051개 피라미드 81.8 → 3.18 ms(26배), Box2D 벤치 6개 장면 9~40배(1스레드 9.6~20배). 시간은 기계마다 다르고 주장하는 것은 배수다 | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <6c08eca 체크아웃> --engines kiln-base,kiln-box2d,kiln-box2d-t4 --repeats 5 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([절차](docs/PHYS2D30-2026-12-19.ko.md)) |
 
 바뀐 것은 [CHANGELOG.md](CHANGELOG.md)에 있다.
 
@@ -60,7 +60,7 @@ Claude Code가 MCP 서버로 연결해 게임을 만든 실행 기록이 있습�
 
 ## 써 보기
 
-Node 24 이상이 필요합니다. 의존성도 빌드 단계도 없습니다. (강체 장면에는 선택 패키지 하나가 필요합니다: `npm ci --prefix backends/rapier`, `physics=box2d`는 `npm ci --prefix backends/box2d`.)
+Node 24 이상이 필요합니다. 의존성도 빌드 단계도 없습니다. (`physics=rapier` 강체 장면에는 선택 패키지 하나가 필요합니다: `npm ci --prefix backends/rapier`. `physics=box2d`는 설치할 것이 없습니다.)
 
 ```
 git clone https://github.com/SeoJunLee-code/kiln

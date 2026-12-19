@@ -4,6 +4,7 @@ Kiln has no stable API yet. Versions below 1.0 can change scene syntax, file for
 
 ## Unreleased
 
+- **Box2D built by Kiln, with threads that help** (#276): `backends/box2d/kbox2d.wasm` is Box2D v3 compiled by clang to WebAssembly (`backends/box2d/kb/build.sh`, no Emscripten; CI rebuilds it and compares the bytes), with a task system on wasm threads. Same physics bit for bit as before; `KILN_PHYS_THREADS=4` now speeds large worlds 1.4× to 2.0× (Kiln's whole tick 9× to 40× faster than with Rapier on the six benchmark scenes, [docs/PHYS2D30-2026-12-19.ko.md](docs/PHYS2D30-2026-12-19.ko.md)). The 30× goal for all six was not reached: on the measuring machine native Box2D itself is above that line for three scenes (`IMPOSSIBLE.md`). `physics=box2d` needs nothing installed.
 - **2D physics pipeline** (#273): `physics=box2d` runs a 2D scene on Box2D v3 (WASM). Bodies' state comes back in one block and is written into the components column by column; bodies are looked over again only after a change of who has which component; many worlds stepped in turn each keep their own query answers and solid index; a world from 1,000 bodies is solved on `KILN_PHYS_THREADS` threads. Same hash on 1 and 4 threads and on the build without SIMD. Kiln's whole tick is 10.9× to 22.3× faster than with Rapier on the six Box2D benchmark scenes ([docs/PHYSPIPE-2026-12-18.ko.md](docs/PHYSPIPE-2026-12-18.ko.md)). `build` does not ship it yet. Example hashes unchanged.
 
 ## v0.1.0 — 2026-12-18

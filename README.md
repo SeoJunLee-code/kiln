@@ -15,7 +15,7 @@ An open-source game engine whose primary user is an AI agent, not a person in a 
 |---|---|---|
 | Same result on every machine | 46 example scenes replay to the same final state hash on Linux, macOS and Windows (CI); your machine must print `ok hashes match` | `node scripts/hashes.ts --check` |
 | The engine finishes its own levels | `kiln solve` wins level 1 of the Platformer demo at tick 335 after 30,623 states, the same with 1 or 4 threads | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
-| 2D physics, whole tick | Kiln's whole tick with `physics=box2d` (Box2D v3 WASM behind Kiln's own layer) against Kiln with Rapier before (main 6c08eca), p95 per tick, median of 3 runs taken in turn on one 4-core cloud VM: large pyramid (5,051 bodies) 118 → 5.36 ms (22×); all six Box2D benchmark scenes 10.9× to 22.3×, two of them (spinner, 100 small worlds) with less margin over 10× than the run-to-run noise. Times differ by machine; the ratio is what is claimed | `npm ci --prefix backends/box2d && npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <checkout of 6c08eca> --engines kiln-base,kiln-box2d --repeats 3 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([steps](docs/PHYSPIPE-2026-12-18.ko.md)) |
+| 2D physics, whole tick | Kiln's whole tick with `physics=box2d` (Box2D v3 built to WebAssembly by Kiln itself, 4 threads) against Kiln with Rapier before (main 6c08eca), p95 per tick, median of 5 fresh processes taken in turn on one 4-core cloud VM: 22,020 bodies 329 → 8.19 ms (40×), 5,051-body pyramid 81.8 → 3.18 ms (26×); the six Box2D benchmark scenes 9× to 40× (one thread 9.6× to 20×). Times differ by machine; the ratio is what is claimed | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <checkout of 6c08eca> --engines kiln-base,kiln-box2d,kiln-box2d-t4 --repeats 5 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([steps](docs/PHYS2D30-2026-12-19.ko.md)) |
 
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
@@ -61,7 +61,7 @@ Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/li
 
 ## Try it
 
-Needs Node 24 or newer. No dependencies, no build step. (Rigid-body scenes need one optional package: `npm ci --prefix backends/rapier`, or `npm ci --prefix backends/box2d` for `physics=box2d`.)
+Needs Node 24 or newer. No dependencies, no build step. (Rigid-body scenes with `physics=rapier` need one optional package: `npm ci --prefix backends/rapier`; `physics=box2d` needs nothing installed.)
 
 ```
 git clone https://github.com/SeoJunLee-code/kiln
