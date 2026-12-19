@@ -44,8 +44,8 @@ test('queue checks the kind; pause and done free a slot', () => {
   assert.equal(decide(r, { title: 'new', effort: 'high', model: 'opus' }).ok, true);
 });
 
-test('a successor hub opens on fable at medium, not on opus', () => {
+test('a successor hub opens on opus at medium, not on fable', () => {
   const r0: Registry = { ...reg(5), workers: [...reg(5).workers, { title: 'hub2', kind: 'hub', state: 'queued' }] }; // five workers active: a hub still opens
-  assert.equal(decide(r0, { title: 'hub2', effort: 'medium', model: 'fable' }).ok, true);
-  assert.equal(decide(r0, { title: 'hub2', effort: 'medium', model: 'opus' }).ok, false);
+  assert.equal(decide(r0, { title: 'hub2', effort: 'medium', model: 'opus' }).ok, true);
+  assert.equal(decide(r0, { title: 'hub2', effort: 'medium', model: 'fable' }).ok, false);
 });

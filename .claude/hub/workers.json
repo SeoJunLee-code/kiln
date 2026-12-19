@@ -392,6 +392,11 @@
       "kind": "verify",
       "state": "active",
       "id": "session_013tULnTAgQLn3UyeYghSpFR"
+    },
+    {
+      "title": "Kiln hub 13",
+      "kind": "hub",
+      "state": "queued"
     }
   ]
 }
