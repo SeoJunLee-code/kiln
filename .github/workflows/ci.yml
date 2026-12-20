@@ -9,7 +9,48 @@ permissions:
   contents: read
 
 jobs:
+  # A pull request that changes only words (Markdown, docs/, the hub's card list) cannot change
+  # an OS's behaviour or a state hash, so it skips the three-OS run and runs, on Linux only, the
+  # test files that read those words (owner, 2026-12-20). Anything else, and every push to main,
+  # runs everything as before.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.s.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: s
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then echo docs_only=false >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "$files"
+          if [ -n "$files" ] && ! grep -vqE '(\.md$|^docs/|^\.claude/hub/workers\.json$)' <<<"$files"; then
+            echo docs_only=true >> "$GITHUB_OUTPUT"
+          else
+            echo docs_only=false >> "$GITHUB_OUTPUT"
+          fi
+
+  # The docs-only run: every test file that reads Markdown, docs/, the hub's cards or the
+  # top-level notes, on Linux.
+  docs:
+    needs: scope
+    if: needs.scope.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - shell: bash
+        run: node --test $(grep -lE '\.md|docs/|workers\.json|ROADMAP|README|HANDOFF|CLAUDE' tests/*.test.ts)
+
   test:
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -80,8 +121,8 @@ jobs:
   # The three records of this commit must agree on what no OS may change: each build's manifest
   # hash (ROADMAP N4) and each example's state hash.
   same-build:
-    needs: test
-    if: always()
+    needs: [scope, test]
+    if: always() && needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +137,8 @@ jobs:
 
   # `kiln desktop` needs a Node that can build single executables (25.5 or newer).
   desktop:
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
