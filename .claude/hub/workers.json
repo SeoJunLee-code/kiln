@@ -398,6 +398,60 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnQnBkbSvtfmA1S55KP"
+    },
+    {
+      "title": "Forge F0: Bob parts to glTF-Validator, kiln check, rigid scene, hashes",
+      "kind": "core",
+      "lane": "forge",
+      "state": "queued"
+    },
+    {
+      "title": "Forge F1: agent loop on 10 asset specs (API cap $10)",
+      "kind": "research",
+      "lane": "forge",
+      "state": "queued"
+    },
+    {
+      "title": "Forge checks: geometry validator and glTF-Validator as K codes",
+      "kind": "feature",
+      "lane": "forge",
+      "state": "queued"
+    },
+    {
+      "title": "Agent and contributor kit: SKILL.md, issue form, 6 issue drafts, progress ladder",
+      "kind": "research",
+      "lane": "community",
+      "state": "queued"
+    },
+    {
+      "title": "X demo: Bob parts in a Kiln game, GIF and thread draft",
+      "kind": "research",
+      "lane": "promo",
+      "state": "queued"
+    },
+    {
+      "title": "Ledger: 4 outside techniques (judge cache, judge ladder, prompt caching, failure replay shrink; API cap $15)",
+      "kind": "research",
+      "lane": "ledger",
+      "state": "queued"
+    },
+    {
+      "title": "Decision 6: judge batch re-measure S2 and S4 (API about $15)",
+      "kind": "mechanical",
+      "lane": "ledger",
+      "state": "queued"
+    },
+    {
+      "title": "HANDOFF bug candidates: worker spawn throw, desktop COEP, pre-script judge drift",
+      "kind": "feature",
+      "lane": "fixes",
+      "state": "queued"
+    },
+    {
+      "title": "December absorb: evidence assets, manifest provenance, budget warning, collision shape, KPI page, platform boundary table, desktop hash, solve/playtest split",
+      "kind": "feature",
+      "lane": "forge",
+      "state": "queued"
     }
   ]
 }
