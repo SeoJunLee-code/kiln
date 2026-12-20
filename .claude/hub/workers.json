@@ -458,6 +458,18 @@
       "kind": "feature",
       "lane": "ship",
       "state": "queued"
+    },
+    {
+      "title": "Judge model A/B: Opus vs Sonnet as the TTVG judge on S1, S2 and S4, same games, 3 vs 3; switch the default only if agreement and pass rate hold (API cap $15)",
+      "kind": "research",
+      "lane": "ledger",
+      "state": "queued"
+    },
+    {
+      "title": "Usage per card: when a hub or worker card closes, log its session's tokens and limit use as one line in bench/audit.jsonl, plus a per-kind table ($0)",
+      "kind": "feature",
+      "lane": "ledger",
+      "state": "queued"
     }
   ]
 }
