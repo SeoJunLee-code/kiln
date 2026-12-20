@@ -470,6 +470,30 @@
       "kind": "feature",
       "lane": "ledger",
       "state": "queued"
+    },
+    {
+      "title": "Starter templates by genre (runner, race, editor, more): kiln new --from NAME gives a working game with decent default art, sound and on-screen how-to-play, each with expects; re-measure S1, S2, S4 build tokens and TTVG (API cap $10)",
+      "kind": "feature",
+      "lane": "forge",
+      "state": "queued"
+    },
+    {
+      "title": "Next step after a failed solve or done: the answer says why (unreachable, budget, which check) and what to try next; measure failed calls and turns per build on recorded logs ($0)",
+      "kind": "feature",
+      "lane": "forge",
+      "state": "queued"
+    },
+    {
+      "title": "Spec checks to tests: turn a spec's pass checks into kiln test expects on game state where the state can show them, so a user verifies without an AI judge; report the share of checks covered ($0)",
+      "kind": "feature",
+      "lane": "forge",
+      "state": "queued"
+    },
+    {
+      "title": "One-line start: npx kiln-engine new mygame works on a clean machine with Node 24 (package bin, files list, CI on three OSes); publishing to npm waits for the owner ($0)",
+      "kind": "feature",
+      "lane": "ship",
+      "state": "queued"
     }
   ]
 }
