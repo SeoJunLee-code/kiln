@@ -500,6 +500,18 @@
       "kind": "feature",
       "lane": "ship",
       "state": "queued"
+    },
+    {
+      "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
+      "kind": "mechanical",
+      "lane": "ledger",
+      "state": "queued"
+    },
+    {
+      "title": "Share link: a game small enough (scene and scripts, no big assets) goes whole in the link's # part to a player page on the Kiln site, so nothing is uploaded; a bigger game builds to a folder for GitHub Pages or itch.io; kiln share prints the link ($0; posting anything public waits for the owner)",
+      "kind": "feature",
+      "lane": "ship",
+      "state": "queued"
     }
   ]
 }
