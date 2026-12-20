@@ -430,7 +430,7 @@
       "state": "queued"
     },
     {
-      "title": "Ledger: 4 outside techniques (judge cache, judge ladder, prompt caching, failure replay shrink; API cap $15)",
+      "title": "Ledger: 5 outside techniques (judge cache, judge ladder, prompt caching, failure replay shrink, judge image downscale and crop; API cap $15 for all five)",
       "kind": "research",
       "lane": "ledger",
       "state": "queued"
@@ -454,7 +454,7 @@
       "state": "queued"
     },
     {
-      "title": "Store packaging: bundle with its own browser engine (Electron vs Tauri), itch.io HTML5 zip, Steam and itch upload dry runs",
+      "title": "Desktop and web packaging: bundle with its own browser engine (Electron vs Tauri) for three OSes and an HTML5 zip; same state hash with no browser installed; no store uploads",
       "kind": "feature",
       "lane": "ship",
       "state": "queued"
