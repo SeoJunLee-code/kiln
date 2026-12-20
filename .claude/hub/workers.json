@@ -494,6 +494,12 @@
       "kind": "feature",
       "lane": "ship",
       "state": "queued"
+    },
+    {
+      "title": "Per-OS download: one zip per OS (Windows, macOS, Linux) with Node and Kiln inside; unzip and run kiln new, kiln test and the MCP server with nothing else installed, checked in CI on clean runners; a second variant carries the browser engine from the desktop packaging card (Electron or Tauri) so it runs with no Chrome or Edge, with size and start time measured for both; unsigned, and public release waits for the owner ($0)",
+      "kind": "feature",
+      "lane": "ship",
+      "state": "queued"
     }
   ]
 }
