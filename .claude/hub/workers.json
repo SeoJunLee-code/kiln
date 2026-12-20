@@ -452,6 +452,12 @@
       "kind": "feature",
       "lane": "forge",
       "state": "queued"
+    },
+    {
+      "title": "Store packaging: bundle with its own browser engine (Electron vs Tauri), itch.io HTML5 zip, Steam and itch upload dry runs",
+      "kind": "feature",
+      "lane": "ship",
+      "state": "queued"
     }
   ]
 }

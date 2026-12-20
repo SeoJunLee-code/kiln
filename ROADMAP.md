@@ -100,6 +100,7 @@ The owner approved this on 2026-12-20; the plan, with what was checked and why, 
 | F1. The agent loop, measured | an agent makes ten asset specifications with Bob and fixes them from Kiln's checks; a table of passes, attempts, tokens and time, with the command that remakes it. Seven of ten passing within three attempts is the bar for going on. API spend at most $10 |
 | Asset checks as errors | a mesh check (closed, manifold, boundary edges, shells, volume, area, bounds, degenerate faces) and glTF-Validator report through `check` with an error code each; five broken meshes and a broken GLB are each caught by their own code |
 | An agent's way in | a `SKILL.md` that a new agent session reads before anything else; two of three fresh sessions make an example game pass `check` and `test` from it alone |
+| Store packaging | `kiln desktop` is extended, or a sibling command added, so that one command turns a built game into files a store takes: a bundle that carries its own browser engine (Electron and Tauri measured side by side: size, start time, WebGPU and threads on each OS) for Windows, macOS and Linux, and the web build as the zip itch.io takes for HTML5 games. Done when CI builds the bundles on all three OSes, each one starts an example with no Chrome or Edge installed and reaches the same state hash as the browser, and the store upload steps (Steam's SteamPipe, itch.io's butler) are written down and tried as far as a dry run goes. Nothing is uploaded to a store without the owner, whose account and fees they are |
 | A contributor's way in | the issue form gains baseline, reproduction, done-when and test-command fields; six new issue drafts; the progress page counts people who ran Kiln, opened an issue, opened a pull request, had one merged and came back |
 
 Not taken: a native runtime with its own GPU backend (Vulkan, Metal, Direct3D 12 or wgpu). [`docs/NEXTGEN-2026-12-07.ko.md`](docs/NEXTGEN-2026-12-07.ko.md) found it at odds with "no build step, no dependencies", and the browser's WebGPU already runs on those APIs. It stays an open question, to be reopened if a game needs what a browser cannot give.
@@ -117,7 +118,7 @@ The promise: the engine, both editions, the AI tools (`check`, `solve`, `look`, 
 
 The plan is sponsorship and support contracts with an open core, after the Godot model: a non-profit foundation or fund takes donations for development, and a separate company sells commercial services (as the Godot Foundation and W4 Games do). Candidates for paid services, none of them built yet: hosted builds and agent runs, judging and dashboards for teams, console ports, and support contracts.
 
-The sponsorship links will be added once the owner has opened a GitHub Sponsors or Open Collective account. Until then there is no `.github/FUNDING.yml`, so there is no sponsor button that leads nowhere.
+Support goes by bank transfer only (owner, 2026-12-17, confirmed 2026-12-20); there is no GitHub Sponsors or Open Collective account, so there is no `.github/FUNDING.yml` and no sponsor button. The owner fills in the account details on the [Kiln website](https://seojunlee-code.github.io/kiln/about/) himself; the README and [`docs/SPONSORS.md`](docs/SPONSORS.md) say how a sponsor is listed.
 
 ## Engineering Challenges
 
