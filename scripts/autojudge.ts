@@ -13,7 +13,9 @@
 //   node scripts/autojudge.ts ARCHIVE --judge OUT --with "COMMAND" [--parallel N]
 //       runs COMMAND once per packet with the packet folder as its last argument, N at a time
 //       (the packets are independent; default 1); COMMAND
-//       prints one JSON object {"1":"pass","2":"fail","3":"unsure",...}. Answers go to
+//       prints one JSON object {"1":"pass","2":"fail","3":"unsure",...}, or {"void":"cut"} when it
+//       has none (scripts/answers.ts). A packet with no answer is asked once more; void again, it is
+//       recorded as no verdict, not as unsure. Answers go to
 //       ARCHIVE/auto-results.json. The command is the owner's (a headless model call);
 //       `node scripts/judgewith.ts --claude CLAUDE.exe` is one: pictures only, no tools.
 //   node scripts/autojudge.ts ARCHIVE --agree
@@ -32,10 +34,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { checksFor, scanArchive } from './judge.ts'
 import { compare, decodePng, summarize } from '../src/png.ts'
 import type { Picture } from '../src/png.ts'
+import { jsonObjects, packetAnswer, VOIDS } from './answers.ts'
+import type { Answer, Void } from './answers.ts'
 import type { Check, Results, Spec, Target } from './judge.ts'
 
-export type Answer = 'pass' | 'fail' | 'unsure'
-export type Auto = Record<string, { spec: Spec, setup: string, checks: Record<string, Answer> }>
+export type { Answer } from './answers.ts'
+/** `void`: the judge gave no answer, twice, so `checks` is empty: not "unsure", which is an answer. */
+export type Auto = Record<string, { spec: Spec, setup: string, checks: Record<string, Answer>, void?: Void }>
 export interface Frame { file: string, what: string }
 
 /** The ticks a scene is pictured at: its start, then evenly through its input to the end. */
@@ -98,14 +103,18 @@ export function packetText(t: Pick<Target, 'id' | 'spec'>, checks: Check[], fram
   ].join('\n')
 }
 
-/** The first JSON object in a judge's output, kept to the checks asked and the three answers. */
-export function parseAnswer(text: string, checks: Check[]): Record<string, Answer> {
-  const m = /\{[^{}]*\}/.exec(text)
-  let raw: Record<string, unknown> = {}
-  try { raw = m ? JSON.parse(m[0]) : {} } catch { /* an answer that is not JSON is all unsure */ }
-  const out: Record<string, Answer> = {}
-  for (const c of checks) out[c.n] = raw[c.n] === 'pass' || raw[c.n] === 'fail' ? (raw[c.n] as Answer) : 'unsure'
-  return out
+/**
+ * A judge command's output, kept to the checks asked and the three answers; a check it leaves out
+ * is `unsure`. No answer at all is void, not all unsure: the command may say why ({"void":"cut"}).
+ */
+export function parseAnswer(text: string, checks: Check[], failed?: Void): { checks: Record<string, Answer>, void?: Void } {
+  const raw = packetAnswer(text), out: Record<string, Answer> = {}
+  if (!raw || !checks.some((c) => raw[c.n])) {
+    const said = [...jsonObjects(text)].map((o) => o.void as Void).find((v) => VOIDS.includes(v))
+    return { checks: {}, void: said ?? failed ?? 'no json' }
+  }
+  for (const c of checks) out[c.n] = raw[c.n] ?? 'unsure'
+  return { checks: out }
 }
 
 export interface Agreement {
@@ -117,6 +126,8 @@ export interface Agreement {
   agree: number
   /** disagreements where the automatic judge was the kinder one, and the harsher one */
   autoKinder: number; autoHarsher: number
+  /** games the automatic judge gave no verdict on; their checks are in no other number */
+  noVerdict?: number
 }
 
 /** Automatic answers against a person's, per spec and engine. `skip` and `unsure` are not disagreements: they are no answer. */
@@ -126,6 +137,7 @@ export function agreement(targets: Pick<Target, 'id' | 'spec' | 'engine'>[], aut
     const key = `${t.spec} ${t.engine}`
     let row = rows.get(key)
     if (!row) rows.set(key, row = { spec: t.spec, engine: t.engine, judged: 0, covered: 0, agree: 0, autoKinder: 0, autoHarsher: 0 })
+    if (auto[t.id]?.void) { row.noVerdict = (row.noVerdict ?? 0) + 1; continue }
     for (const [n, v] of Object.entries(human[t.id]?.checks ?? {})) {
       if (v.verdict === 'skip') continue
       row.judged++
@@ -143,7 +155,7 @@ export function agreement(targets: Pick<Target, 'id' | 'spec' | 'engine'>[], aut
 /** One line per row, and the pre-test's threshold said in words. */
 export function agreementReport(rows: Agreement[]): string[] {
   const pct = (a: number, b: number): string => (b ? `${Math.round((100 * a) / b)}%` : 'n/a')
-  const out = rows.map((r) => `${r.spec} ${r.engine}: judged ${r.judged}, covered ${r.covered} (${pct(r.covered, r.judged)}), agree ${r.agree} (${pct(r.agree, r.covered)}), auto kinder ${r.autoKinder}, auto harsher ${r.autoHarsher}`)
+  const out = rows.map((r) => `${r.spec} ${r.engine}: judged ${r.judged}, covered ${r.covered} (${pct(r.covered, r.judged)}), agree ${r.agree} (${pct(r.agree, r.covered)}), auto kinder ${r.autoKinder}, auto harsher ${r.autoHarsher}${r.noVerdict ? `, no verdict on ${r.noVerdict} games (left out)` : ''}`)
   const covered = rows.reduce((n, r) => n + r.covered, 0), agree = rows.reduce((n, r) => n + r.agree, 0)
   out.push(`all: covered ${covered}, agree ${agree} (${pct(agree, covered)}). The plan keeps a person's judging below 90% agreement, or if one engine is favoured.`)
   return out
@@ -215,19 +227,20 @@ async function main(): Promise<void> {
     if (!cmd) { console.log('E K002 --judge needs --with "COMMAND"'); process.exit(2) }
     const auto = load<Auto>(autoFile)
     const todo = targets.filter((t) => existsSync(join(out, t.id.replace('/', '-'), 'PACKET.md')))
-    const run = (t: Target): Promise<void> => new Promise((done) => {
+    const ask = (t: Target): Promise<ReturnType<typeof parseAnswer>> => new Promise((done) => {
       const child = spawn(`${cmd} "${join(out, t.id.replace('/', '-'))}"`, { shell: true })
-      let stdout = ''
+      let stdout = '', cut = false
       child.stdout.on('data', (d) => { stdout += d })
-      const timer = setTimeout(() => child.kill(), 600_000)
-      child.on('close', () => {
-        clearTimeout(timer)
-        auto[t.id] = { spec: t.spec, setup: t.setup, checks: parseAnswer(stdout, checksFor(t.spec, docs)) }
-        writeFileSync(autoFile, JSON.stringify(auto, null, 2) + '\n')
-        console.log(`${t.id} ${Object.values(auto[t.id].checks).filter((a) => a !== 'unsure').length} answered`)
-        done()
-      })
+      const timer = setTimeout(() => { cut = true; child.kill() }, 600_000)
+      child.on('close', (code) => { clearTimeout(timer); done(parseAnswer(stdout, checksFor(t.spec, docs), cut ? 'cut' : code ? 'error' : undefined)) })
     })
+    const run = async (t: Target): Promise<void> => {
+      let a = await ask(t)
+      if (a.void) { console.log(`${t.id} no answer (${a.void}): asked once more`); a = await ask(t) }
+      auto[t.id] = { spec: t.spec, setup: t.setup, ...a }
+      writeFileSync(autoFile, JSON.stringify(auto, null, 2) + '\n')
+      console.log(a.void ? `${t.id} no verdict (${a.void})` : `${t.id} ${Object.values(a.checks).filter((x) => x !== 'unsure').length} answered`)
+    }
     let next = 0
     const lanes = Math.max(1, Number(flag('--parallel') ?? 1))
     await Promise.all(Array.from({ length: Math.min(lanes, todo.length) }, async () => { while (next < todo.length) await run(todo[next++]) }))

@@ -8,9 +8,12 @@
 //       token written to the cache at 1.25x, every reply as long as max_tokens, at batch price)
 //       and refuses, sending nothing, when it is over --max-usd or there are more packets than
 //       --max-packets: the key's month is $100 (docs/APIKEY-2026-12-18.ko.md).
-//   node scripts/batch/judgebatch.ts collect OUT [--wait] [--ledger FILE | --no-ledger]
+//   node scripts/batch/judgebatch.ts collect OUT [--wait] [--again [--max-usd 8]] [--ledger FILE | --no-ledger]
 //       once it has ended: answer.json in each packet, the tokens and the price in OUT/usage.json,
-//       and one line in bench/agent-runs.jsonl (scripts/ledger.ts)
+//       and one line in bench/agent-runs.jsonl (scripts/ledger.ts). An answer without its JSON (cut at
+//       max_tokens, refused, failed) is void: --again sends those packets once more as a second
+//       batch (OUT/batch-again.json) when what was spent plus its worst cost is within --max-usd,
+//       and collects it (use --wait). Never a third time: void again, there is no verdict.
 //   node scripts/batch/judgebatch.ts answer PACKET_DIR           print that packet's JSON object
 //
 // OUT is a folder of packets (scripts/autojudge.ts --packets OUT). After collect,
@@ -29,6 +32,8 @@ import { fileURLToPath } from 'node:url';
 import { blind, readPacket } from '../judgewith.ts';
 import type { Block } from '../judgewith.ts';
 import { priceOf } from '../agentcost.ts';
+import { errorVoid, packetAnswer, stopVoid } from '../answers.ts';
+import type { Void } from '../answers.ts';
 import { LEDGER } from '../ledger.ts';
 import type { Run } from '../ledger.ts';
 
@@ -93,10 +98,10 @@ export function worstUsd(req: { params: Record<string, unknown> }): number {
 }
 
 /** One ledger line for a collected batch: what it cost, so the month's total can be kept. */
-export function ledgerRun(meta: { id: string; model: string; spec?: string }, u: { usd: number; requests: number; errored: number; input: number; output: number; read: number; written: number }, date = new Date().toISOString().slice(0, 10)): Run {
+export function ledgerRun(meta: { id: string; model: string; spec?: string }, u: { usd: number; requests: number; errored: number; void?: number; input: number; output: number; read: number; written: number }, date = new Date().toISOString().slice(0, 10)): Run {
   return {
     date, spec: meta.spec ?? '?', setup: 'judge-batch', engine: '?', model: meta.model, effort: EFFORT,
-    usd: u.usd, turns: u.requests, output: u.output, seconds: null, failures: u.errored, done: null, judge: null,
+    usd: u.usd, turns: u.requests, output: u.output, seconds: null, failures: u.void ?? u.errored, done: null, judge: null,
     source: 'judgebatch', note: `${meta.id}: input ${u.input}, cache read ${u.read}, cache written ${u.written}, output ${u.output}`,
   };
 }
@@ -104,10 +109,14 @@ export function ledgerRun(meta: { id: string; model: string; spec?: string }, u:
 /** The packet folders under OUT. */
 export const packets = (out: string): string[] => readdirSync(out).map((d) => join(out, d)).filter((d) => existsSync(join(d, 'PACKET.md'))).sort();
 
-/** The first JSON object of a reply, or `{}`. */
-export function firstJson(reply: string): string {
-  const m = /\{[^{}]*\}/.exec(reply);
-  try { return m ? JSON.stringify(JSON.parse(m[0])) : '{}'; } catch { return '{}'; }
+/** The answers of a reply as one JSON object, or `{}`. */
+export const firstJson = (reply: string): string => JSON.stringify(packetAnswer(reply) ?? {});
+
+/** Why one batch result is no answer, or undefined. A reply cut after its JSON (which comes first) has answered. */
+export function resultVoid(r: { type: string; error?: any; message?: { stop_reason?: string | null } }, reply: string): Void | undefined {
+  if (r.type !== 'succeeded') return errorVoid(undefined, JSON.stringify(r.error ?? ''));
+  const stop = stopVoid(r.message?.stop_reason);
+  return stop !== 'refused' && packetAnswer(reply) ? undefined : stop ?? 'no json';
 }
 
 /** What a request cost at batch price (half of the list price), from its usage. */
@@ -127,7 +136,7 @@ export function clientOptions(env: Record<string, string | undefined> = process.
   return id ? { defaultHeaders: { 'anthropic-workspace-id': id } } : {};
 }
 
-async function client(): Promise<any> {
+async function sdk(): Promise<any> {
   try {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     return new Anthropic(clientOptions());
@@ -136,14 +145,15 @@ async function client(): Promise<any> {
   }
 }
 
-export async function main(argv: string[], log: (s: string) => void = console.log): Promise<number> {
+export async function main(argv: string[], log: (s: string) => void = console.log, client: () => Promise<any> = sdk): Promise<number> {
   const flag = (k: string): string | undefined => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : undefined);
   const [what, target] = argv;
   if (!target) { log('E K002 usage: judgebatch.ts requests|submit|collect OUT, or answer PACKET_DIR'); return 2; }
   const out = resolve(target), model = flag('--model') ?? MODEL;
   if (what === 'answer') {
     const f = join(out, 'answer.json');
-    log(existsSync(f) ? firstJson(JSON.parse(readFileSync(f, 'utf8')).reply ?? '') : '{}');
+    const a = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) as { reply?: string; void?: Void } : {};
+    log(a.void ? JSON.stringify({ void: a.void }) : firstJson(a.reply ?? ''));
     return 0;
   }
   if (what === 'requests' || what === 'submit') {
@@ -163,32 +173,52 @@ export async function main(argv: string[], log: (s: string) => void = console.lo
     return 0;
   }
   if (what === 'collect') {
-    const meta = JSON.parse(readFileSync(join(out, 'batch.json'), 'utf8')) as { id: string; model: string; spec?: string };
-    const api = await client();
-    let batch = await api.messages.batches.retrieve(meta.id);
-    while (batch.processing_status !== 'ended' && argv.includes('--wait')) {
-      await new Promise((r) => setTimeout(r, 60_000));
-      batch = await api.messages.batches.retrieve(meta.id);
+    type Meta = { id: string; model: string; spec?: string };
+    const api = await client(), again = join(out, 'batch-again.json'), dirs = new Map(packets(out).map((d) => [idOf(d.split(/[\\/]/).filter(Boolean).at(-1)!), d]));
+    const all = { usd: 0, requests: 0, errored: 0, void: 0, input: 0, output: 0, read: 0, written: 0 };
+    /** One batch's answers into the packets; the packets without an answer, or undefined while it runs. */
+    const receive = async (meta: Meta, attempt: 1 | 2): Promise<string[] | undefined> => {
+      let batch = await api.messages.batches.retrieve(meta.id);
+      while (batch.processing_status !== 'ended' && argv.includes('--wait')) {
+        await new Promise((r) => setTimeout(r, 60_000));
+        batch = await api.messages.batches.retrieve(meta.id);
+      }
+      if (batch.processing_status !== 'ended') { log(`${meta.id} is ${batch.processing_status}: ${JSON.stringify(batch.request_counts)} (--wait to wait for it)`); return undefined; }
+      const u = { usd: 0, requests: 0, errored: 0, void: 0, input: 0, output: 0, read: 0, written: 0 }, voids: string[] = [];
+      for await (const r of await api.messages.batches.results(meta.id)) {
+        const dir = dirs.get(r.custom_id);
+        if (!dir) continue;
+        const ok = r.result.type === 'succeeded';
+        const reply = ok ? r.result.message.content.filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('') : '';
+        const cost = ok ? batchUsd(meta.model, r.result.message.usage) : 0, none = resultVoid(r.result, reply);
+        u.usd += cost; u.requests++;
+        if (ok) {
+          const m = r.result.message.usage;
+          u.input += m.input_tokens ?? 0; u.output += m.output_tokens ?? 0; u.read += m.cache_read_input_tokens ?? 0; u.written += m.cache_creation_input_tokens ?? 0;
+        } else u.errored++;
+        if (none) { u.void++; voids.push(dir); log(`${r.custom_id}: ${attempt === 2 ? 'no verdict' : 'no answer'} (${none})`); }
+        writeFileSync(join(dir, 'answer.json'), JSON.stringify({ model: meta.model, usd: cost, batch: meta.id, attempt, valid: !none, ...(none ? { void: none } : {}), ...(ok ? { stop_reason: r.result.message.stop_reason ?? null } : { error: r.result.type }), reply }, null, 2) + '\n');
+      }
+      for (const k of Object.keys(all) as (keyof typeof all)[]) all[k] += u[k];
+      if (!argv.includes('--no-ledger')) appendFileSync(flag('--ledger') ?? LEDGER, JSON.stringify(ledgerRun(meta, u)) + '\n');
+      log(`collected ${u.requests} answers (${u.errored} failed, ${u.void} void) from ${meta.id}, $${u.usd.toFixed(4)} at batch price; tokens in ${u.input}, cache read ${u.read}, cache written ${u.written}, out ${u.output}`);
+      return voids;
+    };
+    const meta = JSON.parse(readFileSync(join(out, 'batch.json'), 'utf8')) as Meta, voids = await receive(meta, 1);
+    if (!voids) return 1;
+    const usage = (left: number): void => writeFileSync(join(out, 'usage.json'), JSON.stringify({ batch: meta.id, model: meta.model, ...all, noVerdict: left }, null, 2) + '\n');
+    usage(voids.length);
+    if (voids.length && argv.includes('--again') && !existsSync(again)) {
+      const reqs = voids.map((d) => request(d, meta.model)), worst = reqs.reduce((n, r) => n + worstUsd(r), 0), maxUsd = Number(flag('--max-usd') ?? MAX_USD);
+      if (!(all.usd + worst <= maxUsd)) { log(`E K004 ${voids.length} void answers not asked again: $${all.usd.toFixed(2)} spent and at most $${worst.toFixed(2)} more is over --max-usd ${maxUsd}`); return 2; }
+      const batch = await api.messages.batches.create({ requests: reqs });
+      writeFileSync(again, JSON.stringify({ id: batch.id, model: meta.model, ...(meta.spec ? { spec: meta.spec } : {}), worstUsd: worst, packets: reqs.map((r) => r.custom_id), created: batch.created_at }, null, 2) + '\n');
+      log(`${voids.length} void answers asked once more as ${batch.id}`);
     }
-    if (batch.processing_status !== 'ended') { log(`${meta.id} is ${batch.processing_status}: ${JSON.stringify(batch.request_counts)} (--wait to wait for it)`); return 1; }
-    const dirs = new Map(packets(out).map((d) => [idOf(d.split(/[\\/]/).filter(Boolean).at(-1)!), d]));
-    const u = { usd: 0, requests: 0, errored: 0, input: 0, output: 0, read: 0, written: 0 };
-    for await (const r of await api.messages.batches.results(meta.id)) {
-      const dir = dirs.get(r.custom_id);
-      if (!dir) continue;
-      const ok = r.result.type === 'succeeded';
-      const reply = ok ? r.result.message.content.filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('') : '';
-      const cost = ok ? batchUsd(meta.model, r.result.message.usage) : 0;
-      u.usd += cost; u.requests++;
-      if (ok) {
-        const m = r.result.message.usage;
-        u.input += m.input_tokens ?? 0; u.output += m.output_tokens ?? 0; u.read += m.cache_read_input_tokens ?? 0; u.written += m.cache_creation_input_tokens ?? 0;
-      } else u.errored++;
-      writeFileSync(join(dir, 'answer.json'), JSON.stringify({ model: meta.model, usd: cost, batch: meta.id, reply, ...(ok ? {} : { error: r.result.type }) }, null, 2) + '\n');
-    }
-    writeFileSync(join(out, 'usage.json'), JSON.stringify({ batch: meta.id, model: meta.model, ...u }, null, 2) + '\n');
-    if (!argv.includes('--no-ledger')) appendFileSync(flag('--ledger') ?? LEDGER, JSON.stringify(ledgerRun(meta, u)) + '\n');
-    log(`collected ${u.requests} answers (${u.errored} failed) from ${meta.id}, $${u.usd.toFixed(4)} at batch price; tokens in ${u.input}, cache read ${u.read}, cache written ${u.written}, out ${u.output}`);
+    if (!existsSync(again)) { if (voids.length) log(`${voids.length} packets have no answer (hint: collect ${target} --again --wait asks them once more)`); return 0; }
+    const left = await receive(JSON.parse(readFileSync(again, 'utf8')) as Meta, 2);
+    if (!left) return 1;
+    usage(left.length);
     return 0;
   }
   log(`E K003 unknown '${what}' (hint: requests, submit, collect, answer)`);
