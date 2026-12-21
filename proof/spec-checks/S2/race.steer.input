@@ -1,0 +1,19 @@
+# Left at rest; then driving, right and left.
+190 left down
+250 left up
+260 up down
+300 right down
+315 right up
+320 left down
+350 left up
+
+# check 5: at rest nothing turns; moving, the car turns each way and the eye with it
+expect at 249 player.car.dir == 0
+expect at 249 player.pos.x == 4
+expect at 299 player.car.dir == 0
+expect at 316 player.car.dir > 20
+expect at 316 player.car.dir < 30
+expect at 316 player.eye.turn > 330
+expect at 351 player.car.dir > 330
+expect at 351 player.eye.turn < 30
+expect at 351 player.eye.turn > 20

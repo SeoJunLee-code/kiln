@@ -42,10 +42,19 @@ LINK=(-O3 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node,web,worker
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=4194304
   -sDEFAULT_PTHREAD_STACK_SIZE=1048576 -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,HEAPF32,HEAPF64,UTF8ToString
   -sASSERTIONS=0 -sEXIT_RUNTIME=0)
+# The threads build has no memory.copy or memory.fill: on a worker they trap on pages another thread has just grown
+# (mem.c says the rest). -pthread turns bulk memory on and clang refuses -mno-bulk-memory next to it, so the two features
+# are taken back from the compiler proper, and the macros clang then leaves out are given by hand (without them glue.c
+# has no thread pool). Nothing here uses thread-local variables, which LLVM would drop. Emscripten's libc still has the
+# feature (wasm-ld needs to see it for shared memory) and the instructions in a few functions a step never calls
+# (thread creation, proxying, printf): tests/box3dwasm.test.ts names them, for which --profiling-funcs keeps the
+# functions' names (a trapped worker's stack is readable too; a built game does not ship this build).
+NOBULK=(-Xclang -target-feature -Xclang -bulk-memory -Xclang -target-feature -Xclang -bulk-memory-opt -D__EMSCRIPTEN_PTHREADS__=1 -D_REENTRANT=1)
 # build NAME BUILDDIR CMAKEFLAG EMCCFLAGS... : Box3D's library in BUILDDIR and the glue linked with it into OUT/NAME.mjs/.wasm.
 build() {
-  local name="$1" dir="$2" threads="$3"; shift 3
-  emcmake cmake -S "$DEPS/box3d" -B "$DEPS/$dir" "${B3_OPTS[@]}" -DBOX3D_PTHREADS="$threads" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN ${K3_B3FLAGS:-} -ffile-prefix-map=$DEPS=." > "$DEPS/$dir.log"
+  local name="$1" dir="$2" threads="$3" nobulk=""; shift 3
+  [ "$threads" = ON ] && nobulk="${NOBULK[*]}"
+  emcmake cmake -S "$DEPS/box3d" -B "$DEPS/$dir" "${B3_OPTS[@]}" -DBOX3D_PTHREADS="$threads" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN ${K3_B3FLAGS:-} $nobulk -ffile-prefix-map=$DEPS=." > "$DEPS/$dir.log"
   cmake --build "$DEPS/$dir" -j "$JOBS" >> "$DEPS/$dir.log"
   emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG -ffp-contract=off -std=c17 -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 $name; $EMCC_VER\"" \
     -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
@@ -53,7 +62,7 @@ build() {
 }
 # kbox3d: SIMD128 and threads (Kiln's pool, k3/glue.c); kbox3d-compat: SIMD128, no threads, for a page that is not
 # cross-origin isolated. The same steps give the same bits in both.
-build kbox3d box3d-wasm ON -pthread "-sPTHREAD_POOL_SIZE=Module[\"k3Threads\"]||0" -sPTHREAD_POOL_SIZE_STRICT=0
+build kbox3d box3d-wasm ON -pthread "${NOBULK[@]}" "$HERE/mem.c" --pre-js "$HERE/pre.js" --profiling-funcs "-sPTHREAD_POOL_SIZE=Module[\"k3Threads\"]||0" -sPTHREAD_POOL_SIZE_STRICT=0
 build kbox3d-compat box3d-wasm-compat OFF
 
 if [ "${1:-}" = "--check" ]; then

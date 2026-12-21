@@ -1,0 +1,14 @@
+# Straight into the far wall (its face is at z 2), Up held; then right, along the wall and away.
+180 up down
+360 right down
+520 right up
+
+# check 7: slowed, turned aside, never past the wall, and driving on
+expect at 360 player.car.speed == 12
+expect at 380 player.car.speed < 2
+expect at 380 player.pos.z >= 2
+expect at 390 player.pos.z >= 2
+expect at 400 player.pos.z >= 2
+expect at 380 player.car.dir > 80
+expect at 440 player.car.speed > 8
+expect at 440 player.pos.z > 5

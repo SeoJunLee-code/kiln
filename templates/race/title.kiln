@@ -29,4 +29,10 @@ entity start
 entity audio
   sound start:start.wav
 
+# check 1
+expect at 1 name.label.text == Lap_Race
+expect at 1 how1.label.text == Up:_drive___Down:_brake,_then_reverse___Left/Right:_steer
+expect at 1 start.label.text == Press_Enter
 expect event start by 60
+
+# judge 11: how it looks, sounds and feels

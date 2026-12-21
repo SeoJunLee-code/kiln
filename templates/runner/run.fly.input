@@ -1,0 +1,26 @@
+# Space held to the ceiling and let go; P at the end.
+100 space down
+200 space up
+250 p down
+252 p up
+370 p down
+372 p up
+
+# check 3
+expect at 100 hero.pos.y == 10.2
+expect at 130 hero.pos.y < 6
+expect at 180 hero.pos.y == 1
+expect at 199 hero.pos.y == 1
+expect at 240 hero.pos.y > 6
+
+# check 7
+expect at 252 hero.pos.x == 30.85266
+expect at 360 hero.pos.x == 30.85266
+expect at 252 game.run.dist == 26
+expect at 360 game.run.dist == 26
+expect at 400 hero.pos.x > 33
+
+# check 8: 65536 is one unit a second
+expect at 1 game.run.speed < 393500
+expect at 240 game.run.speed > 445000
+expect at 400 game.run.speed > 450000

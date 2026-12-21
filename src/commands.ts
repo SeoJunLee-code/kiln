@@ -10,6 +10,8 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
+import { checkLines, checksFile, checksIn, tagsOf } from './speccheck.ts';
+import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
@@ -144,6 +146,8 @@ export interface CmdArgs {
   set?: string;
   /** with set: when the run passes, write those values into the scene file */
   save?: boolean;
+  /** test DIR: the file that lists the spec's pass checks, instead of CHECKS.md or SPEC.md (src/speccheck.ts) */
+  spec?: string;
   /** fuzz: how many runs (default 100), the seed of their keys (default 1), and one run to play again */
   runs?: number;
   seed?: number;
@@ -422,6 +426,9 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
 
+/** The file a run's expects come from: its input file when that has some of its own, else the scene. */
+const judged = (input: string, scene: string): string => (existsSync(input) && /^\s*expect\s/m.test(readFileSync(input, 'utf8')) ? basename(input) : scene);
+
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [];
@@ -487,7 +494,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     // The scene the folder starts in: a kiln.json that names none of them is an error where the game is started.
     const start = startScene(a.file);
     if (start.error) return out.push(`E K001 ${start.error}`, `fail scenes=${scenes.length}`), done(2);
+    if (a.spec !== undefined && !existsSync(a.spec)) return out.push(`E K001 spec: ${a.spec} does not exist`), done(2);
     let worst = 0, passed = 0, edition = 0, runs = 0, cases = 0;
+    const ran: Ran[] = [];
     // Following a game, a run starts best where the game starts: scenes that no other scene
     // loads go first. A scene an earlier run already played with its own input, and passed, is
     // not run again by itself: alone it would start without the values the game carries to it.
@@ -508,6 +517,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         if (label === f && played.has(f)) {
           runs++; passed++;
           out.push(`${label} ok played in the run from ${played.get(f)}`);
+          ran.push({ from: judged(input, f), failed: new Set() });
           continue;
         }
         const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow, ticks: a.ticks } : { file: join(a.file, f), edition: a.edition });
@@ -515,6 +525,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         runs++;
         if (label !== f) cases++;
         if (r.code === 0) passed++;
+        ran.push({ from: judged(input, f), failed: r.code === 2 ? null : new Set(lines.flatMap((l) => { const m = /^FAIL (.*?):(\d+) /.exec(l); return m && basename(m[1]) === judged(input, f) ? [+m[2]] : []; })) });
         // A passing followed run played each scene on its path with that scene's own input.
         if (follow && label === f && r.code === 0) for (const s of /path=(\S+)/.exec(lines.at(-1)!)?.[1].split('>') ?? []) if (!played.has(s)) played.set(s, f);
         // `test`: one line per run when it passes; everything it said when it does not. `check` is short already.
@@ -523,6 +534,13 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         edition = Math.max(edition, EDITIONS.indexOf((/ edition=(\w+)/.exec(lines.at(-1)!)?.[1] ?? 'lite') as never));
         worst = Math.max(worst, r.code);
       }
+    }
+    // The spec's pass checks, when the game says which of its expects show them (# check N): what is left to a person.
+    const spec = cmd === 'test' ? a.spec ?? checksFile(a.file) : undefined, tags = spec === undefined ? [] : tagsOf(a.file, all);
+    if (spec !== undefined && (tags.length || a.spec !== undefined)) {
+      const checks = checksIn(readFileSync(spec, 'utf8'));
+      if (checks.length) out.push(...checkLines(basename(spec), checks, tags, ran));
+      else if (a.spec !== undefined) out.push(`W ${spec} has no numbered checks (a table headed | # | Do | See |, or a numbered list)`);
     }
     // A game is its folder, so its edition is the largest any of its scenes needs.
     out.push(`${worst ? 'fail' : 'ok'} scenes=${scenes.length}${cases ? ` cases=${cases}` : ''} passed=${passed} failed=${runs - passed}${cmd === 'check' && !worst ? ` edition=${EDITIONS[edition]}` : ''}`);

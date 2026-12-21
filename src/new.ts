@@ -45,8 +45,21 @@ entity map
     #o#...#E#
     #########
 
+# check 1
 expect gone #coin by 600
+# check 2
 expect event win by 600
+`;
+
+const CHECKS = `# What this game must do
+
+Each row is "do this, see that". The expect lines under a \`# check N\` comment show row N, so \`test .\`
+answers for it; \`# judge N: why\` leaves it to a person (\`guide checks\`). Change the rows with the game.
+
+| # | Do | See |
+|---|---|---|
+| 1 | Walk over the coins. | Each disappears. |
+| 2 | Walk to the exit. | The game is won. |
 `;
 
 const agents = (cli: string, starter?: { name: string; start: string }, node = 'node'): string => `# Working on this game
@@ -72,7 +85,8 @@ If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the
 
 ## Loop
 
-1. Say what "working" means as \`expect\` lines in the scene, before building it.
+1. Say what "working" means as \`expect\` lines in the scene, before building it. Keep the pass checks as rows of \`CHECKS.md\`,
+   and put \`# check N\` above the expects that show row N: \`test .\` then says which rows still need a person (\`guide checks\`).
 2. Write and check in one call: \`apply\` (files and edits, then check and test). Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
 3. \`solve\` it, or \`apply\` with \`solve=true\`, which writes \`NAME.input\` for each scene that has goals and no input.
    If it fails, the message says which goal is still open; fix the level, not the check.
@@ -126,7 +140,7 @@ export function newGame(dir: string, from?: string): string[] {
   }
   const start = from === undefined ? 'game.kiln' : (JSON.parse(readFileSync(join(dir, 'kiln.json'), 'utf8')).start as string);
   const files: Record<string, string> = {
-    ...(from === undefined ? { 'game.kiln': SCENE, 'kiln.json': '{"start": "game.kiln"}\n' } : {}),
+    ...(from === undefined ? { 'game.kiln': SCENE, 'kiln.json': '{"start": "game.kiln"}\n', 'CHECKS.md': CHECKS } : {}),
     'AGENTS.md': agents(CLI, from === undefined ? undefined : { name: from, start }, quoted(nodeCommand())),
     'CLAUDE.md': '@AGENTS.md\n',
     '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: nodeCommand(), args: [CLI, 'mcp'] } } }, null, 2) + '\n',

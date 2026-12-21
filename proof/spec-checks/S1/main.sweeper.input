@@ -1,0 +1,16 @@
+# A short push up into the first sweeper.
+10 enter down
+12 enter up
+175 space down
+195 space up
+
+# check 11
+expect at 200 game.game.mode == 1
+expect at 260 sw1.pos.x == 2.08469
+expect at 300 sw1.pos.x == 2.08469
+expect at 300 hud_dist.label.text == Distance_175_m
+expect at 300 c1.label.text == Run_over
+expect at 300 c2.label.text == Distance_175
+expect at 300 c3.label.text == Coins_0
+expect at 300 c4.label.text == Best_175
+expect at 300 c5.label.text == New_best

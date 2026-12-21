@@ -34,4 +34,10 @@ entity start
 entity audio
   sound start:start.wav music=tune.wav mvol=0.3
 
+# check 1
+expect at 1 name.label.text == Sky_Dash
+expect at 1 how1.label.text == Hold_Space_(or_Up)_to_fly_up,_let_go_to_fall
+expect at 1 start.label.text == Press_Enter
 expect event start by 60
+
+# judge 11: how it looks, sounds and feels
