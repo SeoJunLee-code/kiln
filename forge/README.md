@@ -38,6 +38,15 @@ in that folder; 10 s wall clock (then SIGKILL) and 10 s of CPU; 1 GB of address 
 64 MB. A script that names a file or folder in a string is refused before Bob starts (`K501`), and a
 file Bob writes besides `part.glb` fails the part. These are resource limits, not a security
 sandbox: Bob is a pinned binary from a known release, and the scripts are this repository's.
+Bob guards some cases itself: one `range` too long (`range too long`) and endless recursion
+(`recursion too deep`) end with an error; two ranges of 1e5 nested run until the time limit
+stops them (`tests/forge.test.ts`).
+
+## Measured (2026-12-21, Linux cloud container)
+
+Each part takes Bob 2 to 5 ms (`bob crate ms=…`); its GLB is 4,700 (crate), 8,632 (barrel) and 1,660
+(ramp) bytes, byte for byte the same over three runs. Validator: 0 errors, 0 warnings, 0 infos on
+each. `check`: `warnings=0`. `solve`: tick 100, 22 states. Hash at tick 600: `f645a2e2`.
 
 ## Codes
 

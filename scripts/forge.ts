@@ -154,8 +154,13 @@ export function makePart(bob: string, name: string, script: string, limits: Limi
 
 /** Bob's checks on a part (`eval --json`): one closed solid in one piece and no warnings, or what is wrong. */
 export function partProblems(name: string, report: Record<string, unknown>): string[] {
-  const parts = (Array.isArray(report.parts) ? report.parts : Array.isArray(report) ? report : [report]) as Record<string, unknown>[];
+  // Bob 0.1.10: {"ok":true,"elapsed_ms":2,"parts":{"crate":{"faces":26,"watertight":true,"volume":...,"bbox_min":[...],...}}}
+  const named = report.parts && typeof report.parts === 'object' && !Array.isArray(report.parts)
+    ? Object.entries(report.parts as Record<string, Record<string, unknown>>).map(([n, p]) => ({ name: n, ...p }))
+    : undefined;
+  const parts = (named ?? (Array.isArray(report.parts) ? report.parts : [report])) as Record<string, unknown>[];
   const out: string[] = [];
+  if (report.ok === false) out.push(`E K503 bob ${name}: the report says ok=false`);
   const warnings = [...(Array.isArray(report.warnings) ? report.warnings : []), ...parts.flatMap((p) => (Array.isArray(p.warnings) ? p.warnings : []))];
   for (const w of warnings) out.push(`E K503 bob ${name}: ${typeof w === 'string' ? w : JSON.stringify(w)}`);
   if (!parts.length) out.push(`E K503 bob ${name}: no part in the report`);

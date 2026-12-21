@@ -34,6 +34,9 @@ test('forge: a Bob script that names a file is refused before Bob starts', () =>
 });
 
 test("forge: Bob's report is read for what is wrong with a part", () => {
+  // Bob 0.1.10's own form: parts by name.
+  assert.deepEqual(partProblems('crate', { ok: true, elapsed_ms: 2, parts: { crate: { faces: 26, watertight: true, volume: 0.9907 } } }), []);
+  assert.deepEqual(partProblems('lid', { ok: true, parts: { lid: { watertight: false } } }), ['E K503 bob lid: not watertight']);
   assert.deepEqual(partProblems('crate', { parts: [{ name: 'crate', watertight: true }], warnings: [] }), []);
   assert.deepEqual(partProblems('cup', { parts: [{ name: 'cup', watertight: false, components: 2 }], warnings: ['parts "cup" and "handle" almost touch'] }), [
     'E K503 bob cup: parts "cup" and "handle" almost touch', 'E K503 bob cup: not watertight', 'E K503 bob cup: 2 pieces, not 1',
@@ -56,8 +59,9 @@ test('forge: the limits stop a process that does not end, and one that writes to
 });
 
 test('forge: a Bob script that does not end is stopped at the time limit', { skip: bob.path ? false : `no pinned Bob here (${bob.why})`, timeout: 60000 }, () => {
-  // Nothing in it ends soon: a sum over ten billion numbers.
-  const r = makePart(bob.path!, 'forever', 'n = sum([sqrt(i) for i in range(10000000000)])\nx = box(n)\n', { seconds: 2, memoryMB: 8192, fileMB: 1 });
+  // Nothing in it ends soon: ten billion steps. (Bob refuses one range that long, "range too long", and
+  // endless recursion, "recursion too deep", on its own; two ranges of 1e5 inside each other it runs.)
+  const r = makePart(bob.path!, 'forever', 'n = sum([i * j for i in range(100000) for j in range(100000)])\nx = box(n)\n', { seconds: 2, memoryMB: 8192, fileMB: 1 });
   assert.equal(r.timedOut, true, r.problems.join('\n'));
   assert.ok(r.ms! < 10000, `stopped after ${r.ms} ms`);
   assert.match(r.problems[0], /^E K502 bob forever: stopped at the time limit \(2 s\)$/);
