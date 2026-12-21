@@ -42,7 +42,7 @@ const recorder = (): { rec: Rec; on: (m: string, p: any) => void } => {
   } };
 };
 
-let one: Browser | undefined, two: Browser | undefined, ofOne = 0, n = 0, failures = 0;
+let one: Browser | undefined, two: Browser | undefined, ofOne = 0, n = 0, failures = 0, recovered = 0;
 const until20 = (ok: string, ms: number): string => `(async () => { const t = performance.now(); while (performance.now() - t < ${ms}) { if (${ok}) return true; await new Promise((r) => setTimeout(r, 20)); } return false; })()`;
 const began = Date.now(), spent: number[] = [];
 while (Date.now() < until) {
@@ -65,6 +65,8 @@ while (Date.now() < until) {
     stage = 'both play';
     const [x, y] = await Promise.all([p1, p2].map((p) => p.eval<boolean>(until20('window.kiln?.net() && kiln.world.tick > 5', 8000))));
     if (!x || !y) throw new Error(`not playing: one ${x} two ${y}`);
+    const again = [r1, r2].flatMap((r) => r.rec.ws.filter((w: any) => w.error));
+    if (again.length) { recovered++; const l = { recovered: n, again, ms: Math.round(performance.now() - t0) }; note(l); console.log(JSON.stringify(l)); }
   } catch (e) {
     failures++;
     const s1 = await p1?.eval(STATE).catch((x) => String(x)), s2 = await p2?.eval(STATE).catch((x) => String(x));
@@ -79,6 +81,6 @@ while (Date.now() < until) {
 }
 await one?.close(); await two?.close();
 spent.sort((x, y) => x - y);
-const sum = { summary: true, mode: a.mode, runs: n, pages: 2 * n, failures, p50: Math.round(spent[spent.length >> 1]), max: Math.round(spent.at(-1)!), minutes: +((Date.now() - began) / 60000).toFixed(1) };
+const sum = { summary: true, mode: a.mode, runs: n, pages: 2 * n, failures, joinedAgain: recovered, p50: Math.round(spent[spent.length >> 1]), max: Math.round(spent.at(-1)!), minutes: +((Date.now() - began) / 60000).toFixed(1) };
 note(sum);
 console.log(JSON.stringify(sum));
