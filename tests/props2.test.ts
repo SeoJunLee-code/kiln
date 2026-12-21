@@ -283,7 +283,8 @@ test('property (U1): reach and never see a contact whether or not the trigger re
     const scene = (action: string): string => `world hz=${hz}\n` + ent('hero', [...hero, 'tag runner'])
       + ent('guard', [`pos ${gx} ${gy}`, `box ${gw} ${gh}`, 'tag guard', `trigger ${target} caught ${action}`])
       + `expect reach hero guard by ${by}\nexpect reach #guard #runner by ${by}\nexpect never hero #guard\nexpect never #runner guard\n`;
-    const verdicts = (text: string): string[] => text.split('\n').filter((l) => /(reach|never) /.test(l));
+    // Verdict, line and tick. Not the near: note (src/nearmiss.ts): how deep a touch went cannot be measured once a side is gone.
+    const verdicts = (text: string): string[] => text.split('\n').filter((l) => /(reach|never) /.test(l)).map((l) => l.replace(/; near: .*$/, ''));
     const base = verdicts((await command('test', { scene: scene('none') })).text);
     if (base.length !== 4) { failed.push(`seed ${seed}: four verdicts expected\n${base.join('\n')}`); continue; }
     const reached = base[0]!.startsWith('pass');
