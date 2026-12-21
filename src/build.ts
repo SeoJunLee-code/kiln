@@ -379,7 +379,12 @@ export function usedParts(file: string, text: string): string[] {
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+/** Files a scene names on another site (http or https). A build does not carry them: the player loads them from that site. */
+export function remoteFiles(text: string): string[] {
+  return [...new Set(text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n').match(/\bhttps?:\/\/[^\s,]+/g) ?? [])].sort();
+}
+
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; remote: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -507,5 +512,6 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const text = '{"kilnManifest":1,"files":[\n' + files.map((f) => JSON.stringify(f)).join(',\n') + '\n]}\n';
   writeFileSync(join(outDir, MANIFEST), text);
   written.push(MANIFEST);
-  return { written, skipped, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
+  const remote = [...new Set(texts.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => remoteFiles(t)))].sort();
+  return { written, skipped, remote, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
 }

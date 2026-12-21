@@ -1388,6 +1388,33 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
   }
 });
 
+// 2026-12-21: kiln desktop's page is cross-origin isolated (Box2D's threads). With COEP require-corp a picture on another site
+// that sends no Cross-Origin-Resource-Policy was blocked and the sprite fell back to its box; credentialless loads it.
+test('browser: a desktop game shows a picture from another site and stays cross-origin isolated', { skip }, async () => {
+  const { stage } = await import('../src/desktop.ts');
+  const { createServer } = await import('node:http');
+  const src = mkdtempSync(join(tmpdir(), 'kiln-far-')), dir = mkdtempSync(join(tmpdir(), 'kiln-far-stage-'));
+  const far = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'image/svg+xml' }); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>'); });
+  await new Promise<void>((ok) => far.listen(0, '127.0.0.1', ok));
+  const art = `http://localhost:${(far.address() as import('node:net').AddressInfo).port}/hero.svg`;
+  writeFileSync(join(src, 'farart.kiln'), `entity a\n  pos 0 0\n  box 1 1\n  sprite @ white ${art}\n`);
+  let child: ReturnType<typeof spawn> | undefined;
+  try {
+    assert.deepEqual(stage(join(src, 'farart.kiln'), dir).remote, [art]);
+    child = spawn(process.execPath, [fileURLToPath(new URL('../src/launcher.cjs', import.meta.url)), dir, '--serve']);
+    const url = await new Promise<string>((ok, no) => { child!.stdout!.once('data', (d) => ok(/http:\S+/.exec(String(d))![0])); child!.once('exit', () => no(new Error('launcher stopped'))); });
+    const page = await browser.open(`${url}?paused&offscreen`, { width: 960, height: 600 });
+    const got = await page.eval<{ isolated: boolean; loaded: boolean }>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      const im = new Image();
+      const loaded = await new Promise((r) => { im.onload = () => r(im.naturalWidth > 0); im.onerror = () => r(false); im.src = ${JSON.stringify(art)}; });
+      return { isolated: crossOriginIsolated, loaded };
+    })()`);
+    assert.equal(got.isolated, true);
+    assert.equal(got.loaded, true, 'the picture on another site was blocked');
+  } finally { child?.kill(); far.close(); far.closeAllConnections(); }
+});
+
 // 2026-12-21: a page whose policy forbids workers (CSP worker-src) makes `new Worker` throw where it is called, inside the
 // tick that first steps a big world. The tick goes on on one thread, at the same hash.
 test('browser: a built 2D game whose page cannot start workers steps a big world on one thread, as headless', { skip }, async () => {

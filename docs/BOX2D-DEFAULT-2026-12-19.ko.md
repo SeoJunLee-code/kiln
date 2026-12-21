@@ -19,7 +19,7 @@
 
 - `src/build.ts`: box2d를 거절하던 줄을 지우고 `BACKEND_FILES.box2d = kbox2d.wasm, kbox2d-compat.wasm, LICENSE`, 작업자 스크립트 `worker.js`(index처럼 squeeze). 매니페스트의 wasm·LICENSE 출처는 `box2d@e79427d (Birch-san/box2d, built by backends/box2d/kb/build.sh)`, 라이선스 MIT(Box2D의 LICENSE를 그 커밋에서 받아 `backends/box2d/LICENSE`로 둠).
 - 브라우저(`backends/box2d/index.ts`): 교차 출처 격리(`crossOriginIsolated`)면 SIMD·스레드 빌드, 스레드 수 = `min(4, navigator.hardwareConcurrency)`. 아니면 compat(SIMD·스레드 없음). 격리여도 2 GiB 최대 공유 메모리를 못 잡으면(32비트 브라우저) compat으로 내려간다. 작업자는 PAR_MIN(동적 강체 1,000) 이상인 월드가 처음 생길 때 띄운다(작은 게임은 작업자를 하나도 띄우지 않는다). Node도 같은 규칙(전에는 시작할 때 띄움). 페이지의 작업자는 주 스레드가 양보한 뒤에야 뜬다: 뜨기 전 틱은 주 스레드 혼자 돈다(Box2D 작업이 모두 그쪽에서 돌고 결과는 같다). 뜬 작업자는 `READY`로 센다.
-- 데스크톱(`src/launcher.cjs`): 응답마다 `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`. 게임 파일은 모두 같은 서버의 것이라 막히는 것이 없고, 창이 격리되어 스레드 빌드가 돈다.
+- 데스크톱(`src/launcher.cjs`): 응답마다 `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: credentialless`(2026-12-21 고침: 처음엔 `require-corp`라 장면이 다른 사이트 주소로 적은 그림·소리가 그 사이트가 CORP를 보내지 않으면 막혔다. `credentialless`는 쿠키 없이 받아 오고 Chrome·Edge 창은 그대로 격리되어 스레드 빌드가 돈다. 다른 사이트 파일은 빌드가 싣지 않으므로 `build`·`desktop`이 `W K312 not carried`로, `check`가 K312 "on another site"로 알린다).
 - `kiln serve`(개발 서버)는 헤더를 바꾸지 않았다: compat으로 돈다. 상태는 같고 속도만 다르다.
 - GitHub Pages처럼 헤더를 못 정하는 정적 호스트는 compat.
 

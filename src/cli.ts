@@ -214,6 +214,7 @@ if (cmd === 'mcp') {
   try {
     const b = build(rest[0], out, { panel: rest.includes('--panel'), edition });
     if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
+    if (b.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${b.remote.join(' ')}`);
     console.log(`ok built files=${b.written.length} engine_bytes=${b.engineBytes} engine_gzip=${b.engineGzip} parts=${b.parts.join(',') || 'none'} manifest=${b.manifest} out=${out}`);
   } catch (e) {
     console.log(`E K001 build failed: ${(e as Error).message}`);
@@ -227,6 +228,7 @@ if (cmd === 'mcp') {
   try {
     const d = desktop(rest[0], out, { node: flag('--node'), console: rest.includes('--console'), panel: rest.includes('--panel') });
     if (d.skipped.length) console.log(`W K301 not copied (not a game asset): ${d.skipped.join(' ')}`);
+    if (d.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${d.remote.join(' ')}`);
     console.log(`ok desktop files=${d.files} bytes=${d.bytes} out=${d.out}`);
   } catch (e) {
     console.log(`E K001 desktop failed: ${(e as Error).message}`);

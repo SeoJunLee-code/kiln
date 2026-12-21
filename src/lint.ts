@@ -72,10 +72,15 @@ function emitted(w: Scene['world']): Set<string> {
   return out;
 }
 
+/** Where a file named by a scene is not: next to it, or (an http or https address) on another site. */
+const REMOTE_HINT = 'save the file next to the scene and name it there';
+const remote = (f: string): boolean => /^https?:\/\//i.test(f);
+const notHere = (f: string): string => (remote(f) ? 'which is on another site, so a built game and kiln desktop do not carry it' : 'which is not next to the scene');
+
 /** What in a menu (src/ui.ts) is written so that it does nothing, or not what it seems to. */
 function menus(w: Scene['world'], id: number, name: string, warn: (code: string, msg: string, hint?: string) => void, exists?: (name: string) => boolean): void {
   const file = w.get(id, 'font')?.file as string;
-  if (file && exists && !exists(file)) warn('K365', `font on '${name}' is '${file}', which is not next to the scene, so its label is in the usual font`);
+  if (file && exists && !exists(file)) warn('K365', `font on '${name}' is '${file}', ${notHere(file)}, so its label is in the usual font`, remote(file) ? REMOTE_HINT : undefined);
   const cell = w.get(id, 'in'), gr = w.get(id, 'grid'), sl = w.get(id, 'slider');
   if (cell) {
     const g = w.ids.get(cell.grid as string);
@@ -134,7 +139,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
         if (!w.match(ref).length) warn('K311', `trigger on '${name}' refers to '${ref}', which matches no entity`, ref.startsWith('#') ? 'no entity has that tag' : suggest(ref, w.ids.keys()));
       }
       for (const a of (tr.action as string).split('+')) {
-        if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `trigger on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
+        if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `trigger on '${name}' loads '${a.slice(5)}', ${notHere(a.slice(5))}`, remote(a.slice(5)) ? REMOTE_HINT : undefined);
       }
     }
     if (w.has(id, 'rigid') && !w.physics) warn('K316', `'${name}' has 'rigid' but the world has no physics backend, so it does nothing (only a 2D scene runs on Box2D unasked)`, 'add physics=rapier to the world line of a 3D scene');
@@ -158,10 +163,10 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const sp = w.get(id, 'sprite');
     for (const field of ['image', 'mesh']) {
       const f = sp?.[field] as string | undefined;
-      if (f && exists && !exists(f)) warn('K312', `sprite on '${name}' uses ${field} '${f}', which is not next to the scene`);
+      if (f && exists && !exists(f)) warn('K312', `sprite on '${name}' uses ${field} '${f}', ${notHere(f)}`, remote(f) ? REMOTE_HINT : undefined);
     }
     const env = w.get(id, 'sky')?.env as string | undefined;
-    if (env && exists && !exists(env)) warn('K312', `sky on '${name}' uses env '${env}', which is not next to the scene`, 'make one with node scripts/envmap.ts');
+    if (env && exists && !exists(env)) warn('K312', `sky on '${name}' uses env '${env}', ${notHere(env)}`, remote(env) ? REMOTE_HINT : 'make one with node scripts/envmap.ts');
     const pt = w.get(id, 'particles');
     if (pt) {
       const on = pt.on as string;
@@ -172,7 +177,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       const im = pt.image as string;
       if (im === 'sprite' && !sp?.image) warn('K332', `particles on '${name}' are drawn as its sprite's image, but '${name}' has no sprite image`, `add image=FILE to the sprite of '${name}', or give particles image=FILE`);
       else if (im && im !== 'sprite' && !/\.(svg|png|jpe?g|webp|gif)$/i.test(im)) warn('K332', `particles on '${name}' have image '${im}', which is not a picture (svg, png, jpg, webp, gif) nor sprite`);
-      else if (im && im !== 'sprite' && exists && !exists(im)) warn('K312', `particles on '${name}' use image '${im}', which is not next to the scene`);
+      else if (im && im !== 'sprite' && exists && !exists(im)) warn('K312', `particles on '${name}' use image '${im}', ${notHere(im)}`, remote(im) ? REMOTE_HINT : undefined);
       if ((pt.hit as number) < 0 || (pt.hit as number) > 65536 || (pt.grow as number) < 0) warn('K332', `particles on '${name}' have hit=${fmtFx(pt.hit as number)} grow=${fmtFx(pt.grow as number)}: hit is a share of speed kept, 0 to 1, and grow is not below 0`);
     }
     const an = w.get(id, 'anim');
@@ -218,7 +223,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       for (const a of (c.action as string).split('+')) {
         const ref = a.startsWith('despawn:') ? a.slice(8) : a.startsWith('reset:') && a !== 'reset:all' ? a.slice(6) : '';
         if (ref && !w.match(ref).length) warn('K311', `${comp} on '${name}' refers to '${ref}', which matches no entity`, ref.startsWith('#') ? 'no entity has that tag' : suggest(ref, w.ids.keys()));
-        if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `${comp} on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
+        if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `${comp} on '${name}' loads '${a.slice(5)}', ${notHere(a.slice(5))}`, remote(a.slice(5)) ? REMOTE_HINT : undefined);
       }
       if (comp === 'when' && !scene.uses.length && !emitted(w).has(c.event as string)) {
         warn('K335', `when on '${name}' waits for event '${c.event}', which nothing in the scene emits, so it never acts`, suggest(c.event as string, emitted(w)) ?? 'events come from trigger, button, timer, tally then=, nav event=, joint break=, emit:');
@@ -264,7 +269,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (bt) {
       for (const a of (bt.action as string).split('+')) {
         if (a.startsWith('despawn:') && !w.match(a.slice(8)).length) warn('K311', `button on '${name}' refers to '${a.slice(8)}', which matches no entity`, a[8] === '#' ? 'no entity has that tag' : suggest(a.slice(8), w.ids.keys()));
-        if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `button on '${name}' loads '${a.slice(5)}', which is not next to the scene`);
+        if (a.startsWith('load:') && exists && !exists(a.slice(5))) warn('K312', `button on '${name}' loads '${a.slice(5)}', ${notHere(a.slice(5))}`, remote(a.slice(5)) ? REMOTE_HINT : undefined);
       }
       if (bt.key && !INPUTS.includes(bt.key as string)) warn('K328', `button on '${name}' has key=${bt.key}, which is not an input action or key, so no key presses it`, suggest(bt.key as string, INPUTS) ?? 'valid: left right up down a b enter, or a key: c..z 0..9 escape space tab shift backspace delete minus plus');
       if (!pn && !w.has(id, 'pos') && !w.has(id, 'in')) warn('K310', `'${name}' has 'button' but no 'pos' or 'pin', so it is nowhere to click`, `add pin center to '${name}'`);
@@ -300,7 +305,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       for (const file of [...files, so.music as string]) {
         if (!file) continue;
         if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);
-        else if (exists && !exists(file)) warn('K312', `sound on '${name}' uses '${file}', which is not next to the scene`);
+        else if (exists && !exists(file)) warn('K312', `sound on '${name}' uses '${file}', ${notHere(file)}`, remote(file) ? REMOTE_HINT : undefined);
       }
     }
     const pd = w.get(id, 'pad');
@@ -321,7 +326,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (tl?.paint) for (const [ch, [, image]] of paintOf(tl.paint as string)) {
       if (!(tl.rows as string).includes(ch) && !scripted) warn('K317', `tiles on '${name}' paints '${ch}', which is in none of its rows`);
       if (!image) continue;
-      if (exists && !exists(image)) warn('K312', `tiles on '${name}' paints '${ch}' with image '${image}', which is not next to the scene`);
+      if (exists && !exists(image)) warn('K312', `tiles on '${name}' paints '${ch}' with image '${image}', ${notHere(image)}`, remote(image) ? REMOTE_HINT : undefined);
       if (w.query('eye').length) warn('K318', `tiles on '${name}' paints '${ch}' with an image, but the scene is drawn in 3D, where only colors show`, `use a color, e.g. ${ch}:teal`);
     }
     // One-way platforms and a pause menu (the parts `oneway` and `pause`).
