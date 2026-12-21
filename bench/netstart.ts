@@ -57,11 +57,11 @@ while (Date.now() < until) {
     if (!two) two = await launch({ args: GPU_SWITCHES });
     const url = `http://127.0.0.1:${site.port}/?net&offscreen`;
     stage = 'open one';
-    p1 = await one.open(url, { width: 640, height: 400 }, { init: INIT, network: r1.on });
+    p1 = await one.open(url, { width: 640, height: 400 }, { init: INIT, network: r1.on, serve: site.files });
     stage = 'one is player 1';
     if (!await p1.eval<boolean>(until20(`document.body.textContent.includes('player 1 of 2')`, 8000))) throw new Error('one never said player 1 of 2');
     stage = 'open two';
-    p2 = await two.open(url, { width: 640, height: 400 }, { init: INIT, network: r2.on });
+    p2 = await two.open(url, { width: 640, height: 400 }, { init: INIT, network: r2.on, serve: site.files });
     stage = 'both play';
     const [x, y] = await Promise.all([p1, p2].map((p) => p.eval<boolean>(until20('window.kiln?.net() && kiln.world.tick > 5', 8000))));
     if (!x || !y) throw new Error(`not playing: one ${x} two ${y}`);
