@@ -1,94 +1,37 @@
-# The Windows runner's rare "the player did not start" (about 2.4% of CI jobs): many player
-# starts on windows-latest, in the ways the tests start it and under load, each start's times
-# kept (src/look.ts KILN_PLAYER_TIMES). Measurement only: every job ends green, and the files
-# are what is judged (`gh run download RUN -D DIR`, then `node bench/playerstart-report.ts DIR`;
-# the report job prints the same).
+# Throwaway branch only: bench/netstart.ts on Windows (never merged).
 name: playerstart
-
-# Run by hand only (Actions → playerstart → Run workflow): about 9 Windows jobs × 30 min. Kept for
-# measuring a change to how the player starts (PR #236 measured the fix with it: 0 of 31,993).
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: playerstart-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   stress:
     strategy:
       fail-fast: false
       matrix:
-        # bench/playerstart.ts: on Windows CI an open in a shared browser takes about 0.25 s
-        # ("every example replays…": 46 opens in 10.8 s), so about 4000 fill 20 min; a browser
-        # per open is about three times slower. --minutes stops a shard in time to upload what
-        # it has. The first run (24k starts) had 3 "did not start" failures, all the same: the
-        # page's static module graph stopped short of src/store.ts (never requested). This run
-        # concentrates on the shared-browser modes, with the page's Network events and the
-        # server's TCP connections recorded. Dropped: 3 threads burning the CPU (0 failures in
-        # 5000 starts) and the two browser test files in a loop (0 failures in 2520 starts)
-        # measured nothing new.
         include:
-          - { shard: close-a, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-b, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-c, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-d, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-e, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-f, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: close-g, mode: shared-close, burn: 0, opens: 4000 }
-          - { shard: keep, mode: shared-keep, burn: 0, opens: 4000 }
-          - { shard: own, mode: own, burn: 0, opens: 1500 }
+          - { shard: test-a, mode: test }
+          - { shard: test-b, mode: test }
+          - { shard: test-c, mode: test }
+          - { shard: shared-a, mode: shared }
+          - { shard: shared-b, mode: shared }
+          - { shard: shared-c, mode: shared }
+          - { shard: shared-d, mode: shared }
+          - { shard: shared-e, mode: shared }
+          - { shard: shared-f, mode: shared }
+          - { shard: shared-g, mode: shared }
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # The optional physics backend: one pinned package, used by the rigid-body example.
-      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-      - name: Runner
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force out | Out-Null
-          & {
-            "shard ${{ matrix.shard }} mode=${{ matrix.mode }} burn=${{ matrix.burn }}"
-            "logical processors: $env:NUMBER_OF_PROCESSORS"
-            Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed
-            Get-CimInstance Win32_ComputerSystem | Format-List TotalPhysicalMemory, Model
-            Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion
-            $chrome = node -e "import('./src/chrome.ts').then((m) => console.log(m.findChrome() ?? ''))"
-            "chrome: $chrome"
-            if ($chrome) { (Get-Item $chrome).VersionInfo | Format-List ProductVersion, FileVersion }
-            "node: $(node --version)"
-          } *>&1 | Tee-Object -FilePath out/runner.txt
-      - name: Stress the player start
-        shell: bash
-        run: node bench/playerstart.ts --opens ${{ matrix.opens }} --mode ${{ matrix.mode }} --burn ${{ matrix.burn }} --minutes 26 --out out/playerstart.jsonl 2>&1 | tee out/console.log
-      - name: Report
-        if: always()
-        shell: bash
-        run: node bench/playerstart-report.ts out 2>&1 | tee out/report.txt
+      - run: node bench/chromestart.ts --warm
+      - shell: bash
+        run: node bench/netstart.ts --mode ${{ matrix.mode }} --minutes 15 --out out.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playerstart-${{ matrix.shard }}
-          path: out/
-
-  report:
-    needs: stress
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: playerstart-*
-          path: shards
-      - run: node bench/playerstart-report.ts shards | tee report.txt; { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          name: netstart-${{ matrix.shard }}
+          path: out.jsonl
