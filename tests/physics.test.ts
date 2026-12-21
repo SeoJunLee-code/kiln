@@ -63,7 +63,7 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\nentity m\n  pos 0 0 1\n  quat 0 0 0 1\n  patrol2 0 4\n'), 'box3d');
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\nentity m\n  pos 0 0 1\n  vel\n  patrol2 0 4\n'), 'box2d');
   // Read as the parser reads it (2026-12-21): any indent, `pos z=`, a comment inside a block; a prefab no entity takes is
-  // not in the world, one a tile map spawns is.
+  // not in the world, one a tile map spawns is, off z = 0 when the map is a floor plan.
   assert.equal(physicsOf('entity a\n\tpos 0 -3 2\n\tbox 1 1 1\n\trigid\n\tpatrol2 0 4\n'), 'box3d');
   assert.equal(physicsOf('entity a\n    pos 0 -3 2\n    box 1 1 1\n    rigid\n    patrol2 0 4\n'), 'box3d');
   assert.equal(physicsOf('entity a\n  pos x=0 y=-3 z=2\n  box 1 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
@@ -71,6 +71,9 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   assert.equal(physicsOf('entity a\n  pos 0 0 # z=5\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
   assert.equal(physicsOf('prefab q\n  quat 0 0 0.38 0.92\nprefab v\n  eye 0 -5 10\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
   assert.equal(physicsOf('prefab q\n  quat 0 0 0.38 0.92\n  box 1 1\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\nentity map\n  pos 0 0\n  tiles 1 spawn=q:q\n    q.\n'), 'box3d');
+  const plan = 'prefab c\n  box 1 1 1\n  rigid\n  patrol2 0 4\nentity map\n  pos 0 0\n  tiles 1 plane=xz spawn=c:c\n    .c\n    c.\n';
+  assert.equal(physicsOf(plan), 'box3d');
+  assert.equal(physicsOf(plan.replace(' plane=xz', '')), 'box2d');
   const lint = (await command('check', { scene: 'entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
   assert.doesNotMatch(lint, /K316/, 'a 3D scene has a backend unasked');
   assert.match(lint, /^W K310 scene 'b' has 'rigid' but no 'box'/m);

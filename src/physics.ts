@@ -150,13 +150,13 @@ export function physicsOf(sceneText: string): string {
  * `flatScene` (src/scene.ts) read from a scene's text: no eye, no gravity along z, a quaternion only on a rigid body,
  * and nothing placed off z = 0 but a mover that is not rigid. An entity has what its prefab (`like`) has too; a prefab
  * no entity takes (by `like` or a tile map's spawn) is not in the world. Lines are read as the parser reads them: any
- * indent, `pos x y z` or `pos z=Z`, a top-level comment inside a block.
+ * indent, `pos x y z` or `pos z=Z`, a top-level comment inside a block, a floor plan's spawns off z = 0.
  */
 export function flatText(text: string): boolean {
   const g = /^world\b.*\sgravity=([^\s,]*),([^\s,]*),([^\s,]+)/m.exec(text);
   if (g && Number(g[3]) !== 0) return false;
   type Block = { has: Set<string>; z: number; like?: string };
-  const prefabs = new Map<string, Block>(), blocks: Block[] = [], used = new Set<string>();
+  const prefabs = new Map<string, Block>(), blocks: Block[] = [], used = new Set<string>(), offz = new Set<string>();
   for (const block of text.split(/^(?=[^\s#])/m)) {
     const head = /^(entity|prefab)\s+(\S+)/.exec(block);
     if (!head) continue;
@@ -166,11 +166,20 @@ export function flatText(text: string): boolean {
       b.has.add(name!);
       if (name === 'pos') { const z = tok.find((t) => t.startsWith('z=')); b.z = Number(z ? z.slice(2) : tok.filter((t) => !t.includes('='))[2] ?? 0); }
       if (name === 'like') used.add(b.like = tok[0] ?? '');
-      if (name === 'tiles') for (const t of tok) if (t.startsWith('spawn=')) for (const pair of t.slice(6).split(',')) used.add(pair.slice(2));
+      // A tile map's fields by name or in order (size solid spawn depth plane paint; '#' is a tile here, not a comment).
+      // What a floor plan (plane=xz) spawns stands off z = 0: its rows run along z.
+      if (name === 'tiles') {
+        const by = (k: string): string | undefined => all.find((t) => t.startsWith(`${k}=`))?.slice(k.length + 1), at = all.filter((t) => !t.includes('='));
+        const plane = by('plane') ?? at[4];
+        for (const n of (by('spawn') ?? at[2] ?? '').split(',').map((pair) => pair.slice(2)).filter(Boolean)) {
+          used.add(n);
+          if (plane === 'xz') offz.add(n);
+        }
+      }
     }
     if (head[1] === 'prefab') prefabs.set(head[2]!, b); else blocks.push(b);
   }
-  for (const b of [...[...prefabs].filter(([n]) => used.has(n)).map(([, p]) => p), ...blocks]) {
+  for (const b of [...[...prefabs].filter(([n]) => used.has(n)).map(([n, p]) => (offz.has(n) ? { ...p, z: 1 } : p)), ...blocks]) {
     const p = b.like ? prefabs.get(b.like) : undefined, has = (c: string): boolean => b.has.has(c) || !!p?.has.has(c);
     const z = Number.isNaN(b.z) ? p?.z ?? 0 : b.z;
     if (has('eye')) return false;
