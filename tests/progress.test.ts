@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { isOutside, ladder, median, summarize, type Community } from '../scripts/community.ts';
 import type { Entry } from '../scripts/gallery.ts';
-import { parityCounts, render, roadmapPhases } from '../scripts/progress.ts';
+import { TTVG_RUN, parityCounts, render, roadmapPhases, ttvgKpi } from '../scripts/progress.ts';
 
 const read = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const parity = read('docs/PARITY.md');
@@ -191,4 +191,21 @@ test('progress page: the ladder shows each step with its share of the step befor
   const html = render({ counts, phases, community, games: [], generated: '2026-12-04' });
   for (const want of ['<b>30</b> tried it', '<b>17</b> opened an issue or pull request <small>57% of the step before', '<b>8</b> sent a pull request', '<b>5</b> had a pull request merged', '<b>2</b> came back after a merge <small>40%']) assert.ok(html.includes(want), want);
   assert.ok(html.indexOf('tried it') < html.indexOf('came back'), 'in order');
+});
+
+// ---- key numbers (KPI) ----
+
+test('render: the key numbers come first, with Time-to-Verified-Game from the committed series', () => {
+  const t = ttvgKpi();
+  assert.equal(t.cells.length, 6, 'three specs on two engines');
+  const html = render({ counts, phases, community, games: [], generated: '2026-12-21', ttvg: t });
+  const kpi = html.indexOf('id="kpi"');
+  assert.ok(kpi > 0 && kpi < html.indexOf('Outside the project'), 'the key numbers are the first section');
+  for (const r of t.ratios) assert.ok(html.includes(`<b>${r.ratio === null ? 'no verdict' : `${r.ratio.toFixed(2)}×`}</b><span>Time-to-Verified-Game ${r.spec}:`), r.spec);
+  for (const want of ['<b>7 of 10</b><span>features a CI check guards', '<b>1 of 2</b><span>roadmap steps done', '<b>17</b><span>people from outside', `node scripts/ttvg.ts table ${TTVG_RUN.dir}`]) assert.ok(html.includes(want), want);
+  // The table says what ttvg.ts says: one row per spec and engine.
+  assert.equal((html.match(/<tr><td>S\d<\/td><td>(Kiln|Godot)<\/td>/g) ?? []).length, 6);
+  assert.ok(!/<script/i.test(html));
+  // Without the series (an old caller), the page still builds, without that table.
+  assert.ok(!render({ counts, phases, community, games: [], generated: '2026-12-21' }).includes('Median time'));
 });
