@@ -110,9 +110,12 @@ jobs:
           node bench/kilnbench.ts --quick > bench.json || true
           # Frame times in a headless browser (bench/ciframes.ts): recorded, not compared across machines.
           node bench/ciframes.ts > frames.json || true
+          # `kiln check` of every 3D part in examples/: what it says must be the same on every OS (same-build).
+          node scripts/assetreport.ts > assets.json || true
           args=(); for f in tests.log hashes.log; do [ -s "$f" ] && args+=(--${f%.log} "$f"); done
           [ -s bench.json ] && args+=(--bench bench.json)
           [ -s frames.json ] && args+=(--frames frames.json)
+          [ -s assets.json ] && args+=(--assets assets.json)
           node scripts/evidence.ts --out evidence.json "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: always()

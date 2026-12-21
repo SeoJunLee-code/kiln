@@ -81,6 +81,9 @@ jobs:
           mkdir -p "$OUT"
           git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- > "$OUT/ledger-lines.jsonl" || true
           { echo "## ttvg ${{ inputs.specs }} (cap \$${{ inputs.cap }})"; echo; node scripts/ttvg.ts table "$OUT" || true; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Artifacts cannot be fetched from a session's network: what the results need is in the log.
+          node scripts/ttvg.ts facts "$OUT" || true
+          sed 's/^/TTVG-LEDGER /' "$OUT/ledger-lines.jsonl" || true
       - uses: actions/upload-artifact@v4
         if: always() && steps.key.outputs.has == 'yes'
         with:

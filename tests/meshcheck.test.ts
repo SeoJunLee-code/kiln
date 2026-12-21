@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { command } from '../src/commands.ts';
-import { checkMesh, num, validatorInstalled } from '../src/meshcheck.ts';
+import { BUDGET, checkMesh, num, validatorInstalled } from '../src/meshcheck.ts';
 import { CASES, CUBE, P, glb } from './meshparts.ts';
 
 const codes = (lines: string): string[] => [...new Set([...lines.matchAll(/^[EW] (K37[1-6]) /gm)].map((m) => m[1]))].sort();
@@ -97,4 +97,52 @@ test('meshcheck: an example part read from its file gives the same numbers on ev
   assert.match(r.text, /^mesh triangles=4992 vertices=2498 shells=1 watertight=yes volume=0\.419941 area=3\.13464 box=1\.09257x0\.916631x1\.08149 min=-0\.593157,-0\.449307,-0\.488463 degenerate=0$/m);
   // Godot's exporter wrote the bar of bend.glb wound the other way (its front faces are clockwise).
   assert.match((await command('check', { file: fileURLToPath(new URL('../examples/bend.glb', import.meta.url)) })).text, /^W K376 bend\.glb 1 closed piece is inside out/m);
+});
+
+// The budget of one part (K380 triangles, K381 memory) and the rigid shape check proposes.
+test('meshcheck: a part over the triangle budget is warned with K380, and one under it is not', async () => {
+  const none = async (): Promise<Uint8Array> => { throw new Error('none'); };
+  const many = Array.from({ length: Math.ceil((BUDGET.triangles + 1) / CUBE.length) }, () => CUBE).flat();
+  const big = await checkMesh(glb(P, many), 'many.glb', none);
+  assert.ok(big.stats.triangles > BUDGET.triangles);
+  assert.deepEqual(big.warnings.filter((w) => w.code === 'K380').length, 1);
+  const small = await checkMesh(CASES[0].glb, 'whole.glb', none);
+  assert.deepEqual(small.warnings.filter((w) => w.code === 'K380' || w.code === 'K381'), []);
+  // The cube's memory as its file declares it: 8 float corners (96 bytes) and 36 16-bit indices (72 bytes).
+  assert.deepEqual(small.memory, { geometry: 168, textures: 0, total: 168 });
+});
+
+test('meshcheck: a texture that decodes past the memory budget is warned with K381, from its PNG header', async () => {
+  // A PNG header (signature and IHDR) saying 2048 x 2048: 16 MiB once decoded to RGBA.
+  const png = new Uint8Array(33), dv = new DataView(png.buffer);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  dv.setUint32(8, 13); dv.setUint32(12, 0x49484452); dv.setUint32(16, 2048); dv.setUint32(20, 2048);
+  const pos = new Float32Array(P.flat()), idx = new Uint16Array(CUBE.flat());
+  const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
+  const gltf = {
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+    textures: [{ source: 0 }], images: [{ uri: `data:image/png;base64,${Buffer.from(png).toString('base64')}` }],
+    buffers: [{ byteLength: bin.length, uri: `data:application/octet-stream;base64,${bin.toString('base64')}` }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pos.byteLength }, { buffer: 0, byteOffset: pos.byteLength, byteLength: idx.byteLength }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }, { bufferView: 1, componentType: 5123, count: 36, type: 'SCALAR' }],
+  };
+  const m = await checkMesh(new TextEncoder().encode(JSON.stringify(gltf)), 'big-texture.gltf', async () => { throw new Error('none'); });
+  assert.equal(m.memory.textures, 2048 * 2048 * 4);
+  assert.match(m.warnings.find((w) => w.code === 'K381')?.msg ?? '', /^16\.0002 MB in memory once drawn \(geometry 0\.000160217, textures 16\), over the budget of 8 MB/);
+});
+
+test('meshcheck: the collider line proposes a box for a part that fills its box, else its hull', async () => {
+  const none = async (): Promise<Uint8Array> => { throw new Error('none'); };
+  const cube = await checkMesh(CASES[0].glb, 'whole.glb', none);
+  assert.deepEqual([cube.collider.shape, num(cube.collider.fill)], ['box', '1']);
+  // Two cubes apart: two pieces, so one box would fill the gap between them.
+  assert.equal((await checkMesh(CASES[5].glb, 'two.glb', none)).collider.shape, 'hull');
+  // A wedge (half the cube cut on its diagonal) fills half its box.
+  const wedge = await checkMesh(glb([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1]], [[0, 2, 1], [3, 4, 5], [0, 1, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2], [1, 2, 5], [1, 5, 4]]), 'wedge.glb', none);
+  assert.deepEqual([wedge.collider.shape, num(wedge.collider.fill)], ['hull', '0.5']);
+  const r = await command('check', { file: fileURLToPath(new URL('../examples/crate.glb', import.meta.url)) });
+  assert.match(r.text, /^budget triangles=12\/100000 bytes=33608\/8388608 geometry=840 textures=32768$/m);
+  assert.match(r.text, /^collider box fill=1$/m);
 });

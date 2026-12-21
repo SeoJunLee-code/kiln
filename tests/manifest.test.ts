@@ -66,3 +66,34 @@ test('manifest: ASSETS.md rows read the way examples/ASSETS.md is written', () =
   assert.equal(c.get('File'), undefined, 'the header row is not a file');
   assert.equal(credits('no table here').size, 0);
 });
+
+test('manifest: a made file says its generator, version, spec hash and seed (ASSETS.md columns by header)', () => {
+  const md = '| File | Origin | Licence | Generator | Version | Spec | Seed |\n|---|---|---|---|---|---|---|\n'
+    + '| `hero.svg` | Made by Forge | CC0-1.0 | bob | 0.1.10 | `hero.pipe` | 7 |\n| `coin.wav` | `scripts/sounds.ts` | | | | | |\n';
+  const c = credits(md);
+  assert.deepEqual(c.get('hero.svg'), { source: 'Made by Forge', license: 'CC0-1.0', generator: 'bob', version: '0.1.10', spec: 'hero.pipe', seed: '7' });
+  assert.deepEqual(c.get('coin.wav'), { source: 'scripts/sounds.ts' }, 'empty cells say nothing');
+  // Columns in another order, found by their header; a header without them adds nothing.
+  assert.deepEqual(credits('| File | Origin | Seed | Generator |\n|-|-|-|-|\n| `a.glb` | x | 3 | g |\n').get('a.glb'), { source: 'x', generator: 'g', seed: '3' });
+  const game = mkdtempSync(join(tmpdir(), 'kiln-manifest-made-')), out = mkdtempSync(join(tmpdir(), 'kiln-manifest-made-out-'));
+  try {
+    for (const f of ['maze.kiln', 'hero.svg', 'coin.wav']) copyFileSync(ex(f), join(game, f));
+    writeFileSync(join(game, 'hero.pipe'), 'box 1 1 1\n');
+    writeFileSync(join(game, 'ASSETS.md'), md);
+    const r = build(join(game, 'maze.kiln'), out);
+    const files = JSON.parse(readFileSync(join(out, MANIFEST), 'utf8')).files as Record<string, unknown>[];
+    const at = (p: string) => files.find((f) => f.path === p)!;
+    const { path, bytes, sha256, ...made } = at('game/hero.svg');
+    assert.deepEqual(made, { source: 'Made by Forge', license: 'CC0-1.0', generator: 'bob', version: '0.1.10', specSha256: sha('box 1 1 1\n'), seed: '7' });
+    assert.equal(at('game/coin.wav').generator, undefined);
+    assert.ok(!files.some((f) => String(f.path).endsWith('.pipe')), 'the spec is named by its hash, not published');
+    // A changed spec is a changed manifest, though every published byte is the same.
+    writeFileSync(join(game, 'hero.pipe'), 'box 2 1 1\n');
+    assert.notEqual(build(join(game, 'maze.kiln'), out).manifest, r.manifest);
+    // A spec that is neither a file nor a hash is said, not left out.
+    writeFileSync(join(game, 'ASSETS.md'), md.replace('`hero.pipe`', '`gone.pipe`'));
+    assert.throws(() => build(join(game, 'maze.kiln'), out), /spec of hero\.svg, gone\.pipe, is not a file/);
+  } finally {
+    for (const d of [game, out]) rmSync(d, { recursive: true, force: true });
+  }
+});

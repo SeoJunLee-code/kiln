@@ -6,6 +6,9 @@
 // A part the run did not do is null, and its release check says "absent" with the reason, so a
 // missing check is never read as a passing one.
 
+import { createHash } from 'node:crypto';
+import { budgetLine, colliderLine, statsLine, type MeshCheck } from './meshcheck.ts';
+
 export const EVIDENCE_VERSION = 1;
 
 export type Verdict = 'pass' | 'fail' | 'recorded' | 'partial' | 'absent' | 'n/a';
@@ -29,10 +32,31 @@ export type Evidence = {
   // frames: each scene's frame times in a headless browser (bench/ciframes.ts), in ms. One machine's
   // numbers: recorded, never compared across machines. Absent from records made before 2026-12-16.
   frames?: { browser: string; gpu: string; seconds: number; scenes: Record<string, { frames: number; frameMedian: number; frameP99: number; cpuMedian: number; cpuP99: number }> } | null;
+  // assets: `kiln check` of each 3D part under examples/ (scripts/assetreport.ts): its K codes, triangles,
+  // bytes once drawn, the collider check proposes, and a digest of what check printed, the same on every
+  // OS. Absent from records made before 2026-12-21.
+  assets?: { validator: string | null; files: Record<string, AssetEntry> } | null;
   gates: Record<GateName, Gate>;
 };
 
-export type Inputs = { commit: string; os: string; tests?: string; hashes?: string; images?: string; bench?: string; frames?: string };
+export type AssetEntry = { codes: string[]; triangles: number; bytes: number; collider: string; digest: string };
+
+/** One part's entry in the asset report, from what `check` found (src/meshcheck.ts). */
+export function assetEntry(m: MeshCheck): AssetEntry {
+  const codes = [...new Set([...m.errors, ...m.warnings].map((d) => d.code))].sort();
+  const lines = [...m.errors.map((d) => `E ${d.code} ${d.msg}`), ...m.warnings.map((d) => `W ${d.code} ${d.msg}`), statsLine(m.stats), budgetLine(m.stats, m.memory), colliderLine(m.collider)];
+  return { codes, triangles: m.stats.triangles, bytes: m.memory.total, collider: m.collider.shape, digest: createHash('sha256').update(lines.join('\n')).digest('hex') };
+}
+
+// scripts/assetreport.ts JSON. Null when it did not run or found no part.
+export function parseAssets(text: string): Evidence['assets'] {
+  let r: { kilnAssets?: number; validator?: string | null; files?: Record<string, AssetEntry> };
+  try { r = JSON.parse(text); } catch { return null; }
+  if (!r || r.kilnAssets !== 1 || !r.files || !Object.keys(r.files).length) return null;
+  return { validator: r.validator ?? null, files: r.files };
+}
+
+export type Inputs = { commit: string; os: string; tests?: string; hashes?: string; images?: string; bench?: string; frames?: string; assets?: string };
 
 // bench/ciframes.ts JSON: each scene's frame times. Null when it did not run or had no browser.
 export function parseFrames(text: string): Evidence['frames'] {
@@ -140,6 +164,7 @@ export function make(i: Inputs): Evidence {
     bench,
     build,
     frames: i.frames ? parseFrames(i.frames) : null,
+    assets: i.assets ? parseAssets(i.assets) : null,
   };
   return { ...base, gates: gatesOf(base) };
 }
@@ -194,6 +219,12 @@ export function diff(a: Evidence, b: Evidence): string[] {
     const moved = [...new Set([...Object.keys(ma), ...Object.keys(mb)])].sort().filter((k) => ma[k] !== mb[k]);
     if (moved.length) out.push(`build manifest: ${moved.map((k) => `${k} ${ma[k]?.slice(0, 12) ?? '-'} -> ${mb[k]?.slice(0, 12) ?? '-'}`).join(', ')}`);
   }
+  if (a.assets && b.assets) {
+    const names = [...new Set([...Object.keys(a.assets.files), ...Object.keys(b.assets.files)])].sort();
+    const changed = names.filter((n) => a.assets!.files[n]?.digest !== b.assets!.files[n]?.digest);
+    const codes = (e?: AssetEntry) => (e ? e.codes.join('+') || 'clean' : '-');
+    if (changed.length) out.push(`assets: ${changed.map((n) => `${n} ${codes(a.assets!.files[n])} -> ${codes(b.assets!.files[n])}`).join(', ')}`);
+  }
   const gates = GATES.filter((g) => a.gates[g].verdict !== b.gates[g].verdict);
   if (gates.length) out.push(`release checks: ${gates.map((g) => `${g} ${a.gates[g].verdict} -> ${b.gates[g].verdict}`).join(', ')}`);
   if (out.length === 1) out.push('same: counts, hashes, pictures and release checks');
@@ -219,6 +250,8 @@ export function disagreements(records: Evidence[]): string[] {
     }
   };
   compare('build manifest', (r) => r.build?.manifest);
+  // What check says of each 3D part is worked out from the file's bytes in a fixed order: the same on every OS.
+  if (records.some((r) => r.assets)) compare('asset report', (r) => r.assets && Object.fromEntries(Object.entries(r.assets.files).map(([k, v]) => [k, v.digest])));
   compare('state hash', (r) => r.hashes && Object.fromEntries(Object.entries(r.hashes.scenes).map(([k, v]) => [k, v.hash])));
   return out;
 }

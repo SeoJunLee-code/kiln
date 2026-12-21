@@ -125,7 +125,8 @@ const HELP = `kiln <command> [scene] [options]
                          --panel keeps the developer's side panel, which ?panel also shows;
                          --edition lite|standard carries every part of that edition, not only the
                          game's: standard is the whole engine, lite refuses a Standard game), and
-                         manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md.
+                         manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
+                         (a made file: its Generator, Version, Spec hash and Seed columns).
                          --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form)
   desktop SCENE --out FILE
                          one executable that runs the game in a window of the installed
