@@ -416,14 +416,14 @@
       "title": "Forge checks: geometry validator and glTF-Validator as K codes",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPeoELc4SHNBhQieZJ"
     },
     {
       "title": "Agent and contributor kit: SKILL.md, issue form, 6 issue drafts, progress ladder",
       "kind": "research",
       "lane": "community",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSS4qwjw5HCWyBbmfG"
     },
     {
@@ -461,7 +461,8 @@
       "title": "Desktop and web packaging: bundle with its own browser engine (Electron vs Tauri) for three OSes and an HTML5 zip; same state hash with no browser installed; no store uploads",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRs4yofhA5g6B5332H"
     },
     {
       "title": "Judge model A/B: Opus vs Sonnet as the TTVG judge on S1, S2 and S4, same games, 3 vs 3; switch the default only if agreement and pass rate hold (API cap $15)",
@@ -481,7 +482,8 @@
       "title": "Starter templates by genre (runner, race, editor, more): kiln new --from NAME gives a working game with decent default art, sound and on-screen how-to-play, each with expects; re-measure S1, S2, S4 build tokens and TTVG (API cap $10)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQetxxMNsdu5JC9A4N"
     },
     {
       "title": "Next step after a failed solve or done: the answer says why (unreachable, budget, which check) and what to try next; measure failed calls and turns per build on recorded logs ($0)",
