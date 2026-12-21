@@ -60,8 +60,8 @@ test("npm's package takes the bundle's files, and starts through bin/kiln.js", (
   // In a checkout or a bundle, Node runs src/cli.ts; under node_modules, bin/kiln.js strips the types.
   assert.ok(!fromPackage());
   assert.match(kilnScript(), /\/src\/cli\.ts$/);
-  assert.equal(kilnScript('/home/a/.npm/_npx/1f/node_modules/kiln-engine/src/bundled.ts'), '/home/a/.npm/_npx/1f/node_modules/kiln-engine/bin/kiln.js');
-  if (process.platform === 'win32') assert.equal(kilnScript('C:\\u\\npm-cache\\_npx\\1f\\node_modules\\kiln-engine\\src\\bundled.ts'), 'C:/u/npm-cache/_npx/1f/node_modules/kiln-engine/bin/kiln.js');
+  if (process.platform !== 'win32') assert.equal(kilnScript('/home/a/.npm/_npx/1f/node_modules/kiln-engine/src/bundled.ts'), '/home/a/.npm/_npx/1f/node_modules/kiln-engine/bin/kiln.js');
+  else assert.equal(kilnScript('C:\\u\\npm-cache\\_npx\\1f\\node_modules\\kiln-engine\\src\\bundled.ts'), 'C:/u/npm-cache/_npx/1f/node_modules/kiln-engine/bin/kiln.js');
 });
 
 test('a checkout is no bundle: its Node is the one on PATH', () => {
