@@ -1,11 +1,11 @@
 // Judge model A/B (docs/EXP-JUDGEAB-2026-12-21.ko.md, plan decision 10): the TTVG judge
-// (`scripts/ttvg.ts judge`, protocol v1.3, the play box and kiln trial) with one model against
+// (`scripts/ttvg.ts judge`, the default protocol, the play box and kiln trial) with one model against
 // another on the same fixed games as card ① (bench/judgebatch.ts GAMES), in turns, so neither
 // meets the day's conditions all at once. Paid calls run only in Actions (.github/workflows/judgeab.yml)
 // with the repository's key, never on a subscription.
 //
 //   node bench/judgeab.ts run --out DIR --cap USD --spec S4 [--models claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2] [--reps 3] [--usd 2]
-//       An entry may name its protocol, MODEL@v1.4:REPS:USD (default v1.3): the judge protocol A/B of
+//       An entry may name its protocol, MODEL@v1.3:REPS:USD (else ttvg.ts's default, v1.4 since 2026-12-21): the judge protocol A/B of
 //       docs/EXP-JUDGEBATCH-2026-12-19.ko.md section 7, both arms on this checkout's engine.
 //       judges named SPEC-MODEL-REP (MODEL = sonnet, opus), models in turns (MODEL:REPS:USD sets one
 //       model's count and per-judge cap); before each, stops when what was spent
@@ -22,19 +22,20 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GAMES, median, rowOf, spentUnder } from './judgebatch.ts'
 import type { Row } from './judgebatch.ts'
+import { isProtocol, PROTOCOL, PROTOCOLS } from '../scripts/ttvg.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const short = (model: string): string => /opus/.test(model) ? 'opus' : /sonnet/.test(model) ? 'sonnet' : /haiku/.test(model) ? 'haiku' : model.replace(/[^a-z0-9]/gi, '')
 
-/** --models entries: MODEL, MODEL:REPS or MODEL:REPS:USD (that model's own judge count and per-judge cap); MODEL@v1.4 judges by that protocol, v1.3 when not said. */
+/** --models entries: MODEL, MODEL:REPS or MODEL:REPS:USD (that model's own judge count and per-judge cap); MODEL@v1.3 judges by that protocol, ttvg.ts's default when not said. */
 export function plan(models: string, reps: number, usd: number): { model: string, protocol: string, rep: number, usd: number }[] {
-  const arms = models.split(',').filter(Boolean).map((m) => { const [who, r, u] = m.split(':'), [model, protocol = 'v1.3'] = who.split('@'); return { model, protocol, reps: r ? Number(r) : reps, usd: u ? Number(u) : usd } })
+  const arms = models.split(',').filter(Boolean).map((m) => { const [who, r, u] = m.split(':'), [model, protocol = PROTOCOL] = who.split('@'); return { model, protocol, reps: r ? Number(r) : reps, usd: u ? Number(u) : usd } })
   const out: { model: string, protocol: string, rep: number, usd: number }[] = []
   for (let rep = 1; rep <= Math.max(...arms.map((a) => a.reps)); rep++) for (const a of arms) if (rep <= a.reps) out.push({ model: a.model, protocol: a.protocol, rep, usd: a.usd })
   return out
 }
 
-/** A judge's arm in its folder name: the model, and the protocol when it is not v1.3 (opus, opusv14). */
+/** A judge's arm in its folder name: the model, and the protocol when it is not v1.3 (opus, opusv14). "opus" stays v1.3 whatever the default is: the folders and rows kept before 2026-12-21 are named so. */
 export const armName = (model: string, protocol: string): string => short(model) + (protocol === 'v1.3' ? '' : protocol.replace('.', ''))
 
 /** The play commands of a judge's log in order, each with the machine time its trials printed and its seek lines. */
@@ -60,6 +61,8 @@ function run(o: Record<string, string>): number {
   const out = resolve(o.out), cap = Number(o.cap), spec = o.spec
   const todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2))
   if (!GAMES[spec] || todo.some((t) => !(t.usd > 0) || !t.model)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`); return 2 }
+  const odd = todo.find((t) => !isProtocol(t.protocol))
+  if (odd) { console.log(`unknown protocol '${odd.protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
   for (const { model, protocol, rep, usd } of todo) {
     const name = `${spec}-${armName(model, protocol)}-${rep}`
     if (existsSync(join(out, name, 'run.json'))) continue
@@ -111,12 +114,12 @@ export function table(dirs: string[], json?: string): string {
   for (const r of all) if (!r.valid) out.push(`left out: ${r.armName} ${r.name} (${r.why})`)
   if (json) writeFileSync(json, JSON.stringify(rows, null, 1) + '\n')
   const arms = [...new Set(rows.map((r) => r.armName))].sort(), specs = [...new Set(rows.map((r) => r.spec))].sort()
-  out.push('| spec | arm | n | all pass | pass/fail/unsure (sum) | price $ median [min-max] | time s median [min-max] | turns median |', '|---|---|---:|---|---|---|---|---:|')
+  out.push('| spec | arm | protocol | n | all pass | pass/fail/unsure (sum) | price $ median [min-max] | time s median [min-max] | turns median |', '|---|---|---|---:|---|---|---|---|---:|')
   for (const spec of specs) for (const arm of arms) {
     const xs = rows.filter((r) => r.spec === spec && r.armName === arm)
     if (!xs.length) continue
     const u = xs.map((r) => r.usd), t = xs.map((r) => r.seconds), sum = (k: 'pass' | 'fail' | 'unsure'): number => xs.reduce((s, r) => s + r[k], 0)
-    out.push(`| ${spec} | ${arm} | ${xs.length} | ${xs.filter((r) => r.pass === r.checks).length}/${xs.length} | ${sum('pass')}/${sum('fail')}/${sum('unsure')} | ${median(u).toFixed(2)} [${Math.min(...u).toFixed(2)}-${Math.max(...u).toFixed(2)}] | ${median(t)} [${Math.min(...t)}-${Math.max(...t)}] | ${median(xs.map((r) => r.turns))} |`)
+    out.push(`| ${spec} | ${arm} | ${[...new Set(xs.map((r) => r.protocol))].join(', ')} | ${xs.length} | ${xs.filter((r) => r.pass === r.checks).length}/${xs.length} | ${sum('pass')}/${sum('fail')}/${sum('unsure')} | ${median(u).toFixed(2)} [${Math.min(...u).toFixed(2)}-${Math.max(...u).toFixed(2)}] | ${median(t)} [${Math.min(...t)}-${Math.max(...t)}] | ${median(xs.map((r) => r.turns))} |`)
   }
   out.push('', '| arm | n | price $ median | time s median |', '|---|---:|---:|---:|')
   for (const arm of arms) { const xs = rows.filter((r) => r.armName === arm); out.push(`| ${arm} | ${xs.length} | ${median(xs.map((r) => r.usd)).toFixed(2)} | ${median(xs.map((r) => r.seconds))} |`) }

@@ -9,6 +9,7 @@
 //   node scripts/ledger.ts report [--by spec,setup,model,effort,engine] [--ledger FILE]
 //       per group: runs, done passed, judged passed, median and total price, and the price per
 //       success two ways: per run that passed `done`, and per run a person or judge passed.
+//       TTVG judge runs are also kept apart by judge protocol (key ends in @v1.3, @v1.4).
 //
 // What counts as success is said in every column: `done` is the engine checking the game
 // against the agent's own expects and the play-through; `judge` is someone looking at the screen.
@@ -22,7 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { cost } from './agentcost.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const LEDGER = join(ROOT, 'bench', 'agent-runs.jsonl');
+/** KILN_LEDGER names another file (the tests use one, so they never write the kept ledger). */
+export const LEDGER = process.env.KILN_LEDGER ? resolve(process.env.KILN_LEDGER) : join(ROOT, 'bench', 'agent-runs.jsonl');
 
 export interface Run {
   date: string; spec: string;
@@ -38,6 +40,10 @@ export interface Run {
   source?: string; note?: string;
 }
 
+/** The judge protocol of a TTVG judge's line, from its source (ttvg-v1.4 -> v1.4); undefined for every other run. */
+export const judgedBy = (r: Pick<Run, 'setup' | 'source'>): string | undefined =>
+  /^judge/.test(r.setup) ? /^ttvg-(.+)$/.exec(r.source ?? '')?.[1] : undefined;
+
 export function readLedger(file = LEDGER): Run[] {
   if (!existsSync(file)) return [];
   return readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('//')).map((l) => JSON.parse(l) as Run);
@@ -51,11 +57,12 @@ const median = (xs: number[]): number => {
 
 export interface Group { key: string; runs: number; done: number; doneKnown: number; judged: number; judgedPass: number; median: number; total: number; perDone: number | null; perJudged: number | null }
 
-/** The ledger grouped by the fields named, with the price of a success. */
+/** The ledger grouped by the fields named, with the price of a success. Judge runs of two protocols never share a group: their times and prices are not comparable. */
 export function summarize(runs: Run[], by: (keyof Run)[] = ['spec', 'setup', 'model', 'effort']): Group[] {
   const groups = new Map<string, Run[]>();
   for (const r of runs) {
-    const key = by.map((k) => String(r[k] ?? '-')).join(' ');
+    const protocol = by.includes('source') ? undefined : judgedBy(r);
+    const key = by.map((k) => String(r[k] ?? '-')).join(' ') + (protocol ? ` @${protocol}` : '');
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   return [...groups].map(([key, rs]) => {

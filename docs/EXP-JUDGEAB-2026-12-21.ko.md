@@ -71,8 +71,9 @@ Actions run 50832613334(main 0830d05, 2026-12-21 15:20~15:48 UTC, 잡 셋 병렬
 
 ```
 # Actions → judgeab → Run workflow (specs, models, reps, cap_per_spec, usd_per_judge)
+# (2026-12-21부터 기본 판정이 v1.4라, 이 측정의 v1.3을 @v1.3으로 적는다)
 gh api -X POST repos/seojunlee-code/kiln/actions/workflows/judgeab.yml/dispatches -f ref=main \
-  -f 'inputs[specs]=["S1","S2","S4"]' -f 'inputs[models]=claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2' \
+  -f 'inputs[specs]=["S1","S2","S4"]' -f 'inputs[models]=claude-opus-5-5@v1.3:1:2,claude-sonnet-5-5@v1.3:3:1.2' \
   -f 'inputs[cap_per_spec]=5'
 # 세션에서 아티팩트 호스트가 막혀 있으면: judgeabread를 그 run id로 돌리고 잡 로그의 JUDGEAB-ROW·JUDGEAB-VERDICT 줄을 읽는다
 gh api -X POST repos/seojunlee-code/kiln/actions/workflows/judgeabread.yml/dispatches -f ref=main -f 'inputs[run_id]=RUN_ID'
