@@ -48,15 +48,12 @@ function errorNext(lines: string[], why: string, ctx: Ctx): Next[] | null {
   if (code === 'K001' && /give file=(\S+?)\)/.test(rest)) return [{ why: w, say: `${again(why)} file=${/give file=(\S+?)\)/.exec(rest)![1]}`, tag: 'file' }];
   if (code === 'K131') return [
     { why: 'replay', say: 'solve it again without --input, from the scene\'s start', tag: 'solve:input-none' },
-    { why: 'replay', say: 'or write the rest of the input by hand: run FILE --input FILE.input --watch, then add to it', tag: 'edit:*.input' },
+    { why: 'replay', say: 'or write the rest of the input by hand: run FILE.kiln --input FILE.input --watch WHO.pos, then add to it', tag: 'edit:*.input' },
   ].map((n) => ({ ...n, say: n.say.replaceAll('FILE', ctx.file ? base(ctx.file).replace(/\.kiln$/, '') : 'NAME') }));
-  // The hint the error gives is the first thing to try; then the line it names.
+  // The line it names, with the hint the error gives.
   const hint = /\(hint: (.*)\)\s*$/.exec(rest)?.[1];
   const file = where ? base(where[1]) : ctx.file ? base(ctx.file) : '';
-  return [
-    ...(hint ? [{ why: w, say: hint, tag: file ? `edit:${file}` : 'edit:*' }] : []),
-    { why: w, say: `${where ? `fix ${base(where[1])}:${where[2]}` : `fix what ${code} names`}, then check${file ? ` ${file}` : ''} before the same ${why === 'error' ? 'call' : why}`, tag: file ? `edit:${file}` : 'edit:*' },
-  ].slice(0, 2);
+  return [{ why: w, say: `${where ? `fix ${base(where[1])}:${where[2]}` : `fix what ${code} names`}${hint ? ` (${hint})` : ''}, then check${file ? ` ${file}` : ''} before the same ${why === 'error' ? 'call' : why}`, tag: file ? `edit:${file}` : 'edit:*' }];
 }
 const again = (why: string): string => why === 'error' ? 'done' : why;
 
@@ -70,7 +67,7 @@ function solveNext(lines: string[], ctx: Ctx): Next[] {
   const at = lineOf(open, file, ctx.scene);
   const gap = /closest gap ([\d.]+) at tick (\d+)/.exec(note);
   if (/^(nothing to solve|the scene has no expect to pass)/.test(note)) return [
-    { why: 'no-goal', say: `solve searches only for reach, gone and event goals; with at/count expects alone, write the input yourself: run ${file} --input "TICK KEY down" --watch ..., save it as ${name}.input, then test`, tag: 'solve:none' },
+    { why: 'no-goal', say: `solve searches only for reach, gone and event goals; with at/count expects alone, write the input yourself: key lines (10 right down) in ${name}.input, run ${file} --input ${name}.input --watch WHO.pos to see them, then test`, tag: 'solve:none' },
     { why: 'no-goal', say: `or give ${file} a goal to search for: expect event NAME by TICK (or expect reach WHO WHAT by TICK)`, tag: `edit:${file}` },
   ];
   const err = /^E K131/.test(lines.find((l) => /^E K/.test(l)) ?? '') ? errorNext(lines, 'replay', ctx) : errorNext(lines, 'error', ctx);
@@ -85,7 +82,7 @@ function solveNext(lines: string[], ctx: Ctx): Next[] {
       { why: 'too-late', say: `\`${open}\` (${at}) is due at tick ${by}, before tick ${tick} where the search starts: no key can meet it now; drop it from ${file} or give it a later tick`, tag: `edit:${file}` },
     ];
     if (Number.isFinite(states) && states <= 50) return [
-      { why: 'unreachable', say: `only ${states} state(s) to try: the keys hardly change the game. Check the game reads them and that \`${open}\` can happen: run ${file} --input "10 KEY down" --watch ...`, tag: 'cmd:run|test|look' },
+      { why: 'unreachable', say: `only ${states} state(s) to try: the keys hardly change the game. Check the game reads them and that \`${open}\` can happen: a key line (10 right down) in ${name}.input, then run ${file} --input ${name}.input --watch WHO.pos`, tag: 'cmd:run|test|look' },
       { why: 'unreachable', say: 'then fix the script that should make it happen', tag: 'edit:*.ts' },
     ];
     return [
@@ -100,10 +97,10 @@ function solveNext(lines: string[], ctx: Ctx): Next[] {
     // Only where the reply itself offers a longer step: a scene tried with several holds already had them.
     const coarser = /--step N for coarser|--step 10 or --step 20/.test(lines.join('\n')) && (ctx.step ?? 5) < 10;
     return [
-      { why: kind, say: `solve a part at a time: put a nearer goal before \`${open || 'the goal'}\` in ${at} (an expect reach to a point partway${gap ? `; the best run got within ${gap[1]} at tick ${gap[2]}` : ''}), solve ${file} --out ${name}.1.input, then solve ${file} --input ${name}.1.input for the rest`, tag: `edit:${file}` },
+      { why: kind, say: `solve a part at a time: put a nearer goal before \`${open || 'the goal'}\` in ${at} (an expect reach to a point partway${gap ? `; the best run got within ${gap[1]} at tick ${gap[2]}` : ''}), solve ${file} --out ${name}.1.input, then solve ${file} --input ${name}.1.input for the rest (a physics scene may not go on exactly from it: then write the rest by hand)`, tag: `edit:${file}` },
       coarser
         ? { why: kind, say: `or solve ${file} --step 10 (fewer, longer key holds)`, tag: 'solve:step' }
-        : { why: kind, say: `or write the input by hand: run ${file} --input ... --watch, and save it as ${name}.input`, tag: 'solve:none' },
+        : { why: kind, say: `or write the input by hand: key lines (10 right down) in ${name}.input, run ${file} --input ${name}.input --watch WHO.pos, and add to it`, tag: 'solve:none' },
     ];
   }
   return [];
@@ -142,9 +139,9 @@ function doneNext(lines: string[]): Next[] {
     const [, kind, path, line, rest] = named, f = base(path);
     if (kind !== 'FAIL') return [{ why, say: `fix ${f}:${line} (${kind}), then done again`, tag: `edit:${f}` }];
     const goal = /^(?:expect )?(event|reach|gone) /.test(rest), input = f.replace(/\.(kiln)$/, '.input');
-    if (write.length && goal) return [...write, { why, say: `or play it by hand and save the input: run ${f} --input "TICK KEY down" --watch ..., then write ${input}`, tag: `edit:${input}` }];
+    if (write.length && goal) return [...write, { why, say: `or write ${input} by hand: key lines (10 right down), then run ${f} --input ${input} --watch WHO.pos`, tag: `edit:${input}` }];
     return goal ? [
-      { why, say: `${f}:${line} ${rest.split(' -- ')[0]} is not met with ${input}: solve ${f} --out ${input} writes a new input, or fix it by hand (run ${f} --input ${input} --watch ...)`, tag: `edit:${input}|cmd:solve` },
+      { why, say: `${f}:${line} ${rest.split(' -- ')[0]} is not met with ${input}: solve ${f} --out ${input} writes a new input, or fix it by hand (run ${f} --input ${input} --watch WHO.pos)`, tag: `edit:${input}|cmd:solve` },
       { why, say: `if the game is right and the line is wrong, change ${f}:${line}`, tag: `edit:${f}` },
     ] : [
       { why, say: `${f}:${line} ${rest}: watch it (test ${f} --watch WHO.COMP) and change the game or ${input}; if the game is right, change the line`, tag: `edit:${f}|${input}|*.ts` },

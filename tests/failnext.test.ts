@@ -45,7 +45,7 @@ test('solve no-goal: only at lines, so the input is written by hand or a goal is
   assert.equal(r.why, 'no-goal');
   assert.match(r.first, /^fail nothing to solve/);
   assert.equal(r.last, 'fail tick=0 states=0');
-  assert.match(r.next[0], /write the input yourself: run a\.kiln/);
+  assert.match(r.next[0], /write the input yourself: key lines .* in a\.input, run a\.kiln --input a\.input --watch/);
   assert.match(r.next[1], /expect event NAME by TICK/);
 });
 
@@ -91,10 +91,39 @@ test('solve time: read from the reply, with the closest gap the best run got to'
   assert.equal(n[1].tag, 'solve:step');
 });
 
-test('solve breaks-after, replay and error', async () => {
-  const after = failNext('solve', '0 right down\nFAIL a.kiln:14 never hero hits guard -- tick 300\nfail the goals are met at tick 120, but after the input ends this breaks (hint: ...)\n', { file: 'a.kiln' });
-  assert.equal(after[0].why, 'breaks-after');
-  assert.match(after[0].say, /a\.kiln:14 fails/);
+test('solve breaks-after, one-line errors, replay and error', async () => {
+  // The coin is quick to take, but the guard walks into the hero standing there afterwards (tests/tools.test.ts).
+  const guarded = `world hz=60
+entity hero
+  pos 1 1
+  box 1 1
+  vel
+  ctrl 4
+entity coin
+  pos 3 1
+  box 1 1
+  trigger hero coin despawn-self
+entity guard
+  pos 12 1
+  box 1 1
+  vel
+  pace x 0 12 3
+expect event coin by 120
+expect never hero guard
+expect count coin == 1 at 400
+`;
+  const after = read((await command('solve', { file: join(folder({ 'g.kiln': guarded }), 'g.kiln') })).text);
+  assert.equal(after.why, 'breaks-after');
+  assert.match(after.next[0], /after the input ends, an expect fails: add the goal that ends the level .* to g\.kiln/);
+  assert.match(after.last, /^fail the goals are met at tick \d+/);
+  // A reply of one line (E K133 here) keeps it first; the lines go after it.
+  const away = folder({ 'a.kiln': scene('expect gone #coin by 600').replace('despawn-self', 'despawn-self+load:b.kiln'), 'b.kiln': 'world hz=60\n', 'p.input': '0 right down\n200 right up\n' });
+  const left = await command('solve', { file: join(away, 'a.kiln'), inputFile: join(away, 'p.input') });
+  assert.equal(left.code, 2);
+  assert.match(left.text, /^E K133 solve: the input leaves the scene/);
+  assert.match(read(left.text).why, /^error K133$/);
+  // An argument the call refuses is left as it was.
+  assert.equal((await command('solve', { file: join(away, 'a.kiln'), rounds: -1 })).text, 'E K002 rounds must be a non-negative integer\n');
   const replay = failNext('solve', 'E K131 solver answer failed replay: event lap by 1500 (hint: ...)\n', { file: 'game/race.kiln' });
   assert.equal(replay[0].why, 'replay');
   assert.match(replay[0].say, /without --input/);

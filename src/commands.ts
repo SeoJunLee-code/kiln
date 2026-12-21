@@ -432,12 +432,14 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if ((cmd === 'solve' || cmd === 'done') && !a.bare) {
     const r = await command(cmd, { ...a, bare: true });
     const lines = r.text.trimEnd().split('\n');
-    // A reply of one line is a call the arguments already refuse, with its own hint.
-    if (r.code === 0 || lines.length < 2) return r;
+    // A call its arguments refuse (K001-K009, one line with its own hint) is left as it is.
+    if (r.code === 0 || (lines.length < 2 && /^E K00\d/.test(lines[0]))) return r;
     let scene = a.scene;
     try { if (scene === undefined && cmd === 'solve' && a.file) scene = readFileSync(a.file, 'utf8'); } catch { /* the reply already says the file is not there */ }
     const more = nextLines(failNext(cmd, r.text, { file: a.file, scene, step: a.stepTicks, input: a.input !== undefined || a.inputFile !== undefined }));
-    return { text: [...lines.slice(0, -1), ...more, ...lines.slice(-1)].join('\n') + '\n', code: r.code };
+    // A one-line reply (E K131, E K133) is its first line and its last: the lines go after it.
+    const keep = lines.length < 2 ? 1 : lines.length - 1;
+    return { text: [...lines.slice(0, keep), ...more, ...lines.slice(keep)].join('\n') + '\n', code: r.code };
   }
   // run, test --threads K: the kernel's plain runs over K threads (src/lanes.ts), the same hash; then one thread again.
   // A thread that fails ends the run with E K004 (it does not hang, and does not print a hash).

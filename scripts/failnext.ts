@@ -31,8 +31,7 @@
 // The match is a reading of text replies, not a re-run: the scenes as they were at each failure
 // are not rebuilt.
 
-import { readFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
 import { basename } from 'node:path';
 import { kilnFailed } from './agentcost.ts';
 import { failNext, type Next } from '../src/failnext.ts';
@@ -150,7 +149,9 @@ export function episodes(name: string, log: string): Episode[] {
 }
 
 export function defaultLogs(): string[] {
-  return execSync("find proof/ttvg -name 'build-*.jsonl' -path '*kiln*'", { encoding: 'utf8' }).trim().split('\n').filter((f) => f && !/void/.test(f)).sort();
+  // Walked here, not with find: the tests run this on Windows too.
+  return readdirSync('proof/ttvg', { recursive: true, encoding: 'utf8' }).map((f) => `proof/ttvg/${f.replaceAll('\\', '/')}`)
+    .filter((f) => /\/build-\d+\.jsonl$/.test(f) && /kiln/.test(f.split('/').at(-2) ?? '') && !/void/.test(f)).sort();
 }
 
 export function summary(logs: string[]): { builds: number; withFail: number; episodes: Episode[]; byKind: Record<string, { n: number; resolved: number; matched: number; last: number; fails: number; turns: number }> } {
@@ -175,8 +176,11 @@ if (import.meta.main) {
   console.log(`episodes=${eps.length} (solve ${eps.filter((e) => e.cmd === 'solve').length}, done ${eps.filter((e) => e.cmd === 'done').length}) failed calls=${fails} (${(fails / s.builds).toFixed(2)} per build) repeats=${fails - eps.length} (with nothing changed before them ${eps.reduce((n, e) => n + e.blind, 0)})`);
   console.log(`resolved=${res.length} turns from failure to pass=${turns} (mean ${(turns / Math.max(1, res.length)).toFixed(1)}) open=${eps.length - res.length}`);
   console.log(`next matched what the agent did: any step, any action ${res.filter((e) => e.matched.length).length}/${res.length}; the first step ${res.filter((e) => e.next[0] && e.matched.includes(e.next[0].tag)).length}/${res.length}; any step, the last action ${res.filter((e) => e.last.length).length}/${res.length}`);
-  const broad = res.filter((e) => e.matched.length && e.matched.every((t) => /^edit:\*/.test(t))).length;
-  console.log(`  of the matches, ${broad} only by a broad tag (edit:* or edit:*.ts: any file, any script)`);
+  // Weak: a step almost any long episode does: change any file or script, change the scene that
+  // failed, or stop solving. A strong match names a command, an argument, or another file.
+  const weak = (e: Episode, t: string): boolean => /^edit:\*/.test(t) || t === 'solve:none' || (e.cmd === 'solve' && t === `edit:${e.target}`);
+  const strong = (ts: string[], e: Episode): boolean => ts.some((t) => !weak(e, t));
+  console.log(`  strong matches only (a command, an argument or another file named; not any edit of the scene that failed, any file, or stopping solve): any action ${res.filter((e) => strong(e.matched, e)).length}/${res.length}, the last action ${res.filter((e) => strong(e.last, e)).length}/${res.length}`);
   console.log('kind | episodes | failed calls | resolved | turns to pass (resolved) | matched | last');
   for (const [k, r] of Object.entries(s.byKind).sort()) console.log(`${k} | ${r.n} | ${r.fails} | ${r.resolved} | ${r.turns} | ${r.matched} | ${r.last}`);
   if (args.includes('--list')) for (const e of eps) {
