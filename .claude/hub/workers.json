@@ -545,7 +545,8 @@
       "title": "Checker mutation score: run games with planted bugs through every checker and put the share each one catches in the evidence record ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRGwPXrUjQT1YK7dUo"
     },
     {
       "title": "Variant batch runs for balance: one command runs a set of parameter variants of a game and reports each one's outcome side by side ($0)",
