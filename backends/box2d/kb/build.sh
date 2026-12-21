@@ -53,7 +53,10 @@ build() {
   [ "$name" = compat ] && tasks="$HERE/tasks-none.c" && link=()
   local pids=()
   for f in "$SRC"/src/*.c "$HERE/glue.c" "$tasks" "$HERE/libc.c"; do
-    "$CLANG" "${common[@]}" "$@" -c "$f" -o "$obj/$(basename "$f" .c).o" & pids+=($!)
+    local own=()
+    # deluxe: only tasks.c (which copies no memory) keeps bulk memory, which wasm-ld needs to see for shared memory.
+    [ "$name" = deluxe ] && [ "$f" = "$tasks" ] && own=(-mbulk-memory -pthread)
+    "$CLANG" "${common[@]}" "$@" "${own[@]}" -c "$f" -o "$obj/$(basename "$f" .c).o" & pids+=($!)
   done
   for p in "${pids[@]}"; do wait "$p"; done
   # Objects in a fixed order so the output does not depend on the shell's glob order.
@@ -65,7 +68,10 @@ build() {
 }
 
 # deluxe: SIMD128 (Box2D's SSE2 path through inc/xmmintrin.h) and threads; compat: neither.
-build deluxe "$OUT" -msimd128 -matomics -pthread
+# deluxe has no memory.copy or memory.fill (memcpy, memset and struct copies are loops of libc.c): V8 checks those two
+# against the memory size the calling thread last saw, so on a worker they trapped (out of bounds) on pages another
+# thread had just grown, the worker died holding a task and the step waited on it for good (physgate, 2026-12-21).
+build deluxe "$OUT" -msimd128 -matomics -mno-bulk-memory
 build compat "$OUTC" -DBOX2D_DISABLE_SIMD
 
 if [ "${1:-}" = "--check" ]; then
