@@ -115,6 +115,13 @@ function spawn(): number {
 const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads')).Worker : null;
 
 const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
+/** Box2D's B2_LINEAR_SLOP (0.005 m, one length unit a metre): how far apart its shape cast stops (see `cast`). */
+const SLOP = 0.005;
+/** How far behind the box a cast starts (see `cast`): past Box2D's blind reach (SLOP * 1.25), and deep enough that a
+ * crate pressed back into a mover by a wall is still met (bench/physbench/swap2d.ts: 0.01 left one of 24 such runs). */
+const BACK = 0.02;
+/** A hit's normal against the cast's direction at least this: met face on (an unturned side gives 1 exactly). */
+const FACE_ON = 0.999;
 // KILN_BOX2D_PROFILE=1: Box2D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX2D_PROFILE ? new Float64Array(23) : null;
 let profiled = 0;
@@ -280,6 +287,28 @@ function wrap(s: State): BackendWorld {
   const keyOf = new Map<number, number>();
   for (const [k, b] of bodies) keyOf.set(b.index1, k);
   const id = (key: number): Id => bodies.get(key)!;
+  /** Whether `hits` passed a body by (see `cast`). */
+  let skipped = false;
+  /** The nearest body a box (`half`) swept from `at` along `dir` meets within `max`, the cast starting `back` behind it. */
+  const hits = (half: number[], at: number[], dir: number[], max: number, back: number): { dist: number; key: number } | null => {
+    const len = max + back, dx = dir[0], dy = dir[1];
+    const n = X.kb_world_cast_box(world, half[0], half[1], at[0] - dx * back, at[1] - dy * back, dx * len, dy * len, dx, dy), h = scratch();
+    let found: { dist: number; key: number } | null = null;
+    skipped = false;
+    for (let i = 0; i < n; i++) {
+      const r = S + 6 * i, f = h[r + 3], key = keyOf.get(h[r])!;
+      let dist = 0;
+      if (f > 0) {
+        dist = f * len + SLOP - back;
+        if (dist < -SLOP / 4 && h[r + 4] * dx + h[r + 5] * dy > -FACE_ON) { skipped = true; continue; }
+        // The fraction is a float32: a body met at the very end of the reach can come out a hair beyond it.
+        if (dist > max) { if (dist > max * (1 + 1e-6)) continue; dist = max; }
+        if (dist < 0) dist = 0;
+      }
+      if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
+    }
+    return found;
+  };
   return {
     planar: true,
     addBody(key: number, b: BodyDesc): void {
@@ -364,14 +393,22 @@ function wrap(s: State): BackendWorld {
     cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
-      const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
-      let found: { dist: number; key: number } | null = null;
-      for (let i = 0; i < n; i++) {
-        const r = S + 6 * i;
-        const dist = h[r + 3] * max, key = keyOf.get(h[r])!;
-        if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
-      }
-      return found;
+      //
+      // Box2D's cast stops where the shapes are its linear slop apart, not where they touch (b2CastShape's target), so
+      // the slop is added back: src/rigid.ts `sweep` reads the distance to contact, as Rapier gives it (exact for a side
+      // met head on, as an unturned box going along an axis meets one), and a body the box would not reach is not met
+      // (as backends/box3d, #302). But a cast that starts nearer a body than the slop and a quarter is an overlap to
+      // Box2D, with no normal, and the glue passes it by; a mover that now goes the whole way to a body ends that near
+      // it, and on the next tick would walk into it. So the cast starts BACK behind the box and the distance is taken
+      // from where the box is: a body just ahead, or one the box is pressed into by less than BACK (a crate pushed back
+      // from a wall), is met at 0 or more. A body met "before the start" that is not met face on is beside the box (its
+      // near corner within BACK behind the box's front), not ahead of it, and is passed by as before.
+      // Each hit shortens the sweep in Box2D, so one passed by here may hide a body further on: then the cast is made
+      // again from the box itself, which meets every body further ahead than Box2D's blind reach.
+      const near = hits(half, at, dir, max, BACK);
+      if (!skipped) return near;
+      const far = hits(half, at, dir, max, 0);
+      return !far || (near && (near.dist < far.dist || (near.dist === far.dist && near.key < far.key))) ? near : far;
     },
     push(key: number, impulse: number[], at?: number[]): void {
       const b = id(key);

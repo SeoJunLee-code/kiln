@@ -25,7 +25,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = 'b3368481';
+const PINNED = '10768cf6';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -118,4 +118,18 @@ test('box2d: a 3D scene asking for it is told it is 2D only', { skip }, () => {
   const w = parseScene('world gravity=0,-10,0 physics=box2d\nentity eye\n  pos 0 2 8\n  eye 0 3 0\nentity crate\n  pos 0 3 0\n  box 1 1 1\n  rigid\n').world;
   assert.throws(() => step(w), (e: unknown) => e instanceof KilnFail && e.diags[0].code === 'K104' && /2D only/.test(e.diags[0].msg));
   freeLink(w);
+});
+
+// Box2D's shape cast stops its linear slop (0.005) short of contact and meets bodies that far beyond the sweep; the
+// backend hands src/rigid.ts the distance to contact, as Rapier does (as backends/box3d, #302).
+test('box2d: a cast gives the distance to contact, meets a body at the end of its reach, and misses one just beyond', { skip }, () => {
+  const r = run('world physics=box2d\nentity c\n  pos 2 0 0\n  box 1 1 1\n  rigid\n', { ticks: 1 });
+  const world = (r.world.link as Link).world;
+  // An unturned unit box centred at x = 0 going +x: its front (x = 0.5) is 1.5 from the body's side (x = 2).
+  const hit = world.cast([0.5, 0.5], [0, 0.5], [1, 0], 3);
+  assert.ok(hit && Math.abs(hit.dist - 1.5) < 1e-4, `dist ${hit?.dist}`);
+  const end = world.cast([0.5, 0.5], [0, 0.5], [1, 0], 1.5);
+  assert.ok(end && Math.abs(end.dist - 1.5) < 1e-4, `at the end of the reach: ${end?.dist}`);
+  assert.equal(world.cast([0.5, 0.5], [0, 0.5], [1, 0], 1.497), null);
+  freeLink(r.world);
 });
