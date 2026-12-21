@@ -571,7 +571,7 @@
     {
       "title": "Kiln hub 15",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRCFrbtGKadhsyTmid"
     },
     {
@@ -595,6 +595,12 @@
       "title": "#322 for #290: the page runs the backend the build chose (stamp physics= into the built scene, or ship both engines for scripted rigid scenes); merge main (#300) first; stop rule in #322 pass conditions",
       "kind": "core",
       "state": "queued"
+    },
+    {
+      "title": "Kiln hub 16",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnTQAGeotwLZgp5z6ur"
     }
   ]
 }
