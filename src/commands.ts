@@ -459,7 +459,7 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
       if (met > by) out.push({ line: lineOf(open), expect: open, kind: 'late', miss: met - by, tick: met, text: `an input meets it at tick ${met}, ${met - by} tick${met - by === 1 ? '' : 's'} late` });
     }
   }
-  if (!s.input || out.length) return out;
+  if (out.length || s.tick <= start) return out;
   const far = run(from, { input: s.input, file, mods, ticks: then ? undefined : s.tick - start });
   if (far.world.physics) freeLink(far.world);
   const failed = far.expects.filter((e) => !e.ok && (then ? e.text === then : e.text === open));

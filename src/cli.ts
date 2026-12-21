@@ -13,7 +13,10 @@ const HELP = `kiln <command> [scene] [options]
                          with a folder: every scene in it, each with its NAME.input if present,
                          and once more for each NAME.CASE.input (an input with its own expect lines); then which
                          checks of CHECKS.md, else SPEC.md (--spec FILE), the expects under a # check N
-                         comment show, and which are left to a person (guide checks)
+                         comment show, and which are left to a person (guide checks). An expect missed by
+                         little says so (near: 3 ticks late, 0.2 too low, 0.05 too big for the opening).
+                         --json (also solve, done): one line {cmd, ok, code, near, text}, near a list of
+                         {file, line, expect, kind, miss, tick, text}
   solve SCENE            search for an input script that meets the scene's reach/gone/event expects
                          (--step N ticks per key choice, --max-states N, --budget SECONDS (default 45,
                          the whole search), --out FILE saves the input; a search that runs out reports

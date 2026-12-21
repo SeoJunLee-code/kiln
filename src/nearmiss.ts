@@ -167,7 +167,7 @@ function look(w: World, x: Watch, until: number): void {
     x.axes = p.map((n, i) => Math.max(0, n - q[i] - r[i], q[i] - n - s[i])) as V3;
   }
   // Where it is nearest, and where the run (or the deadline) leaves it.
-  if (nearer || t === Math.min(e.by, until)) { const o = opening(w, a, b); if (o) x.tight = { ...o, tick: t }; else if (nearer) x.tight = null; }
+  if (nearer || t === Math.min(e.by, until)) { const o = opening(w, a, b); if (nearer) x.tight = o && { ...o, tick: t }; else if (o) x.tight ??= { ...o, tick: t }; }
 }
 
 function said(x: Watch, hz: number): Near[] {
