@@ -142,6 +142,11 @@ const HELP = `kiln <command> [scene] [options]
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
                          (a made file: its Generator, Version, Spec hash and Seed columns).
                          --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form)
+  share SCENE|DIR        a link that holds the whole game (its scenes, scripts and small assets, packed after the
+                         #), opened by a page of the Kiln site: nothing is uploaded. A game too big for a
+                         link (32000 characters) is built to a folder (--out DIR, default NAME-web) with how to put it on
+                         GitHub Pages or itch.io; --out asks for the folder outright. --site URL: another
+                         player page, which --player DIR writes. guide share
   desktop SCENE --out FILE
                          one executable that runs the game in a window of the installed
                          Chrome or Edge (needs Node 25.5+ to build; --node PATH, --console, --panel).
@@ -174,9 +179,9 @@ process.removeAllListeners('warning');
 process.on('warning', (w) => { if (w.name !== 'ExperimentalWarning') console.error(`${w.name}: ${w.message}`); });
 
 const [cmd, ...rest] = process.argv.slice(2);
-// play, build, desktop and look open one scene; given the game folder, the one it starts in
+// play, build, share, desktop and look open one scene; given the game folder, the one it starts in
 // (kiln.json {"start": "title.kiln"}, else the folder's first: gamemap.ts startScene).
-if (['play', 'build', 'desktop', 'look'].includes(cmd) && rest[0] && !rest[0].startsWith('--') && existsSync(rest[0]) && statSync(rest[0]).isDirectory()) {
+if (['play', 'build', 'share', 'desktop', 'look'].includes(cmd) && rest[0] && !rest[0].startsWith('--') && existsSync(rest[0]) && statSync(rest[0]).isDirectory()) {
   const { sceneOf } = await import('./gamemap.ts');
   try { rest[0] = sceneOf(rest[0]); } catch (e) { console.log(`E K001 ${(e as Error).message}`); process.exit(2); }
 }
@@ -255,6 +260,16 @@ if (cmd === 'mcp') {
       console.log(`E K001 build failed: ${(e as Error).message}`);
       process.exitCode = 2;
     }
+  }
+} else if (cmd === 'share' && rest[0]) {
+  const { shareCommand } = await import('./share.ts');
+  try {
+    const r = shareCommand(rest);
+    process.stdout.write(r.text);
+    process.exitCode = r.code;
+  } catch (e) {
+    console.log(`E K001 share failed: ${(e as Error).message}`);
+    process.exitCode = 2;
   }
 } else if (cmd === 'desktop' && rest[0] && !rest[0].startsWith('--')) {
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
