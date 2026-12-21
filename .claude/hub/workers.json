@@ -545,20 +545,22 @@
       "title": "Checker mutation score: run games with planted bugs through every checker and put the share each one catches in the evidence record ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRGwPXrUjQT1YK7dUo"
     },
     {
       "title": "Variant batch runs for balance: one command runs a set of parameter variants of a game and reports each one's outcome side by side ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQxX7U8SBV5vrSeZtq"
     },
     {
       "title": "Near-miss warnings: test and solve say when a goal was almost reached (missed by a small margin) and by how much ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnR4qsZkpb7TFGEq25F"
     },
     {
       "title": "PR #290 검증 (3D 기본 box3d)",
@@ -621,8 +623,24 @@
     {
       "title": "Box3D threaded build: the same shared-memory growth trap as #326 (about 143 memory.copy with ALLOW_MEMORY_GROWTH in kbox3d.wasm); reproduce, fix as #326 did, and add a spawn timeout to the 3D gate (bench/physbench backend3d.ts)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRqP28J2GC28y5ZBvH"
+    },
+    {
+      "title": "Box2D threaded wasm: add the memory.grow(0) size re-read #332 added for box3d (Liftoff atomic trap after another thread grows memory), and the same growth guard for the experimental phys3d wasm (box3d, jolt)",
+      "kind": "core",
+      "state": "queued"
+    },
+    {
+      "title": "Checker gaps from the mutation score (#333): no checker reads .obj, no 2D image and sound size budget, truncated WAV and SVG pass, the hash sees only the last state; close the gaps that are real bugs and rerun proof/mutation/measure.ts",
+      "kind": "feature",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln hub 17",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnPUqhrxnFTJdtTNzUa"
     }
   ]
 }

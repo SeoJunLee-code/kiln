@@ -69,6 +69,7 @@ AI 에이전트가 1급 사용자인 오픈소스 게임 엔진. 방향은 **"AI
 | `src/api.ts` | 스크립트 API. 브라우저에서도 돈다 |
 | `src/commands.ts`, `src/cli.ts`, `src/mcp.ts` | 명령 실행부, CLI, stdio MCP 서버(도구 `kiln` 하나). 2026-12-03: `profile`(틱 단계별 시간·개수, `--trace`), `tune`(필드 하나의 값 찾기, `--write`), `solve`·`fuzz`의 `--threads`·`--rounds` |
 | **`src/worker.ts`** | 일꾼 스레드: MCP의 한 명령 실행, `solveInThreads`(계획의 방식을 스레드에 나눠 주고 `solvePick`으로 고른다), `shareOut`(fuzz 실행 나누기), `threadsFor`(쉬는 코어까지) |
+| **`src/vary.ts`** | `vary`: 값 묶음(곱, 한 `--set` 안은 함께)을 씬 글에 써서 헤드리스로 돌리고 표·JSON으로(시험, 목표 틱, 집계 값, 해시, `--solve`). 행은 스레드 수와 무관, 예산(45초)은 뒤쪽 행만 뺀다 |
 | **`tests/threads.test.ts`**, **`tests/tune.test.ts`**, **`tests/solvegain.test.ts`**, **`tests/frames.test.ts`**, **`tests/index.test.ts`**, **`tests/profile.test.ts`**, **`tests/turned.test.ts`**, `tests/fixtures/solve/` | 2026-12-03에 더한 시험: 스레드 수와 무관한 답, `tune`, solve의 버튼·윤곽·rounds·예산, 틱 사이 그리기·컬링·스틱·GPU 시계(브라우저), 틱을 넘기는 색인과 트리거 격자, 프로파일러, 돌린 이동체·상자·쓸어 밀기 |
 | **`src/session.ts`** | MCP 세션의 기억(2026-12-01): 같은 인자·같은 파일이면 앞 답(짧으면 통째, 길면 실패 줄만, 그림은 다시 안 보냄), 통과 줄 접기, 같은 오류 한 줄로, 같은 `log:` 연속 한 줄로, 이미 말한 경고 세기, 경로를 게임 폴더 기준으로, 세 번 고쳐도 돌아오는 실패와 같은 파일에서 다시 포기한 `solve`에 메모, `cmd=more id=N` |
 | **`src/preflight.ts`** | `check`가 스크립트를 돌리기 전에 글로 읽는다: 없는 메서드(K126), 없는 구성요소(K127), 없는 필드(K128), `add`에 빠진 필드(K129) |

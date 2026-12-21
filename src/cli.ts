@@ -30,6 +30,16 @@ const HELP = `kiln <command> [scene] [options]
                          the middle of the widest stretch that passes, to --step S (default 0.01, 1 for
                          a whole number; --cuts N first tries, default 16). Prints the value, the stretch,
                          the set line and the runs; --write writes the value into SCENE. --input, --ticks
+  vary SCENE|DIR --set NAME.COMP.FIELD=V1,V2,...
+                         play the game with each value and print a table, one row a variant: which expects
+                         pass (with NAME.input and each NAME.CASE.input), the tick the goals are met, the
+                         last tick, --watch values at the end (default: the tallies) and the state hash.
+                         NAME: an entity or a prefab; also gravity, world.gravity.x|y|z and world.seed.
+                         More --set: every combination; several parameters in one --set move together
+                         ("hero.ctrl.speed=4,5 foe.pace.speed=2,3": two variants). --solve: can each still
+                         be won (--max-states N each, default 20000; --step N). A DIR: each scene that has
+                         the parameters. --json, --input FILE, --ticks N, --threads N, --budget SECONDS
+                         (default 45: no variant is started after it). Writes nothing
   fuzz SCENE             play it with random keys from a seed (--runs N, default 100; --seed S, default 1;
                          --ticks N; --budget SECONDS, default 45; --threads N, default one per 100 runs):
                          says scripts that throw, entities that leave the level, never lines some input
@@ -410,7 +420,9 @@ if (cmd === 'mcp') {
     else if (k === '--preview') a.preview = true;
     else if (k === '--undo') a.undo = true;
     else if (k === '--keep') a.keep = rest[++i] ?? '';
-    else if (k === '--set') a.set = rest[++i] ?? '';
+    // vary: each --set is one more axis.
+    else if (k === '--set') a.set = cmd === 'vary' && a.set !== undefined ? `${a.set}\n${rest[++i] ?? ''}` : rest[++i] ?? '';
+    else if (cmd === 'vary' && k === '--json') a.json = true;
     else if (k === '--save') a.save = true;
     else if (k === '--spec') a.spec = rest[++i] ?? '';
     else if (k === '--json') {

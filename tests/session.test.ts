@@ -157,6 +157,7 @@ test('mcp: the tool definition is the same bytes every time and stays small: it 
   // ~3,810 with apply mode=preview|keep|undo (2026-12-07, ROADMAP N2): apply is every change's call.
   // ~3,986 with new from= (2026-12-21, starter templates): an agent that has only this tool (the
   // TTVG builder: no shell) could not reach a template otherwise.
+  // ~3,994 with vary (2026-12-21): what other cmds say about themselves was cut to make room.
   // Raise it only for something an agent needs on every turn.
   assert.ok(got[0].length < 4000, `tool definition is ${got[0].length} characters`);
 });
