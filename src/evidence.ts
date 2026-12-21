@@ -36,8 +36,22 @@ export type Evidence = {
   // bytes once drawn, the collider check proposes, and a digest of what check printed, the same on every
   // OS. Absent from records made before 2026-12-21.
   assets?: { validator: string | null; files: Record<string, AssetEntry> } | null;
+  // mutation: how many planted bugs each checker caught (proof/mutation/measure.ts), and a digest of every
+  // verdict, the same on every OS. Absent from records made before 2026-12-21.
+  mutation?: Mutation | null;
   gates: Record<GateName, Gate>;
 };
+
+export type Score = { caught: number; of: number };
+export type Mutation = { seed: number; mutants: number; caught: number; caughtWithoutRecord: number; checkers: Record<string, Score>; kinds: Record<string, { mutants: number; caught: Record<string, number> }>; missed: string[]; digest: string };
+
+// proof/mutation/measure.ts JSON. Null when it did not run or planted nothing.
+export function parseMutation(text: string): Mutation | null {
+  let r: Partial<Mutation> & { kilnMutation?: number };
+  try { r = JSON.parse(text); } catch { return null; }
+  if (!r || r.kilnMutation !== 1 || !r.mutants || !r.checkers || !r.digest) return null;
+  return { seed: r.seed ?? 1, mutants: r.mutants, caught: r.caught ?? 0, caughtWithoutRecord: r.caughtWithoutRecord ?? 0, checkers: r.checkers, kinds: r.kinds ?? {}, missed: r.missed ?? [], digest: r.digest };
+}
 
 export type AssetEntry = { codes: string[]; triangles: number; bytes: number; collider: string; digest: string };
 
@@ -56,7 +70,7 @@ export function parseAssets(text: string): Evidence['assets'] {
   return { validator: r.validator ?? null, files: r.files };
 }
 
-export type Inputs = { commit: string; os: string; tests?: string; hashes?: string; images?: string; bench?: string; frames?: string; assets?: string };
+export type Inputs = { commit: string; os: string; tests?: string; hashes?: string; images?: string; bench?: string; frames?: string; assets?: string; mutation?: string };
 
 // bench/ciframes.ts JSON: each scene's frame times. Null when it did not run or had no browser.
 export function parseFrames(text: string): Evidence['frames'] {
@@ -165,6 +179,7 @@ export function make(i: Inputs): Evidence {
     build,
     frames: i.frames ? parseFrames(i.frames) : null,
     assets: i.assets ? parseAssets(i.assets) : null,
+    mutation: i.mutation ? parseMutation(i.mutation) : null,
   };
   return { ...base, gates: gatesOf(base) };
 }
@@ -225,6 +240,11 @@ export function diff(a: Evidence, b: Evidence): string[] {
     const codes = (e?: AssetEntry) => (e ? e.codes.join('+') || 'clean' : '-');
     if (changed.length) out.push(`assets: ${changed.map((n) => `${n} ${codes(a.assets!.files[n])} -> ${codes(b.assets!.files[n])}`).join(', ')}`);
   }
+  if (a.mutation && b.mutation && a.mutation.digest !== b.mutation.digest) {
+    const [x, y] = [a.mutation, b.mutation], names = [...new Set([...Object.keys(x.checkers), ...Object.keys(y.checkers)])];
+    const said = (s?: Score) => (s ? `${s.caught}/${s.of}` : '-'), moved = names.filter((n) => said(x.checkers[n]) !== said(y.checkers[n]));
+    out.push(`mutation score: ${x.caught}/${x.mutants} -> ${y.caught}/${y.mutants}${moved.length ? ` (${moved.map((n) => `${n} ${said(x.checkers[n])} -> ${said(y.checkers[n])}`).join(', ')})` : ''}`);
+  }
   const gates = GATES.filter((g) => a.gates[g].verdict !== b.gates[g].verdict);
   if (gates.length) out.push(`release checks: ${gates.map((g) => `${g} ${a.gates[g].verdict} -> ${b.gates[g].verdict}`).join(', ')}`);
   if (out.length === 1) out.push('same: counts, hashes, pictures and release checks');
@@ -252,6 +272,8 @@ export function disagreements(records: Evidence[]): string[] {
   compare('build manifest', (r) => r.build?.manifest);
   // What check says of each 3D part is worked out from the file's bytes in a fixed order: the same on every OS.
   if (records.some((r) => r.assets)) compare('asset report', (r) => r.assets && Object.fromEntries(Object.entries(r.assets.files).map(([k, v]) => [k, v.digest])));
+  // The mutants come from a seed and no checker's answer hangs on the clock: every verdict is the same.
+  if (records.some((r) => r.mutation)) compare('mutation score', (r) => r.mutation && { digest: r.mutation.digest });
   compare('state hash', (r) => r.hashes && Object.fromEntries(Object.entries(r.hashes.scenes).map(([k, v]) => [k, v.hash])));
   return out;
 }
