@@ -416,7 +416,7 @@
       "title": "Forge checks: geometry validator and glTF-Validator as K codes",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPeoELc4SHNBhQieZJ"
     },
     {
@@ -461,7 +461,8 @@
       "title": "Desktop and web packaging: bundle with its own browser engine (Electron vs Tauri) for three OSes and an HTML5 zip; same state hash with no browser installed; no store uploads",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRs4yofhA5g6B5332H"
     },
     {
       "title": "Judge model A/B: Opus vs Sonnet as the TTVG judge on S1, S2 and S4, same games, 3 vs 3; switch the default only if agreement and pass rate hold (API cap $15)",
