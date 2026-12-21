@@ -20,12 +20,12 @@ export function portOf(title: string): number {
 }
 
 /** Build the game into `dir` with what the launcher needs beside it; returns every file. */
-export function stage(sceneFile: string, dir: string, opts: { panel?: boolean } = {}): { files: string[]; skipped: string[]; title: string } {
+export function stage(sceneFile: string, dir: string, opts: { panel?: boolean } = {}): { files: string[]; skipped: string[]; remote: string[]; title: string } {
   const b = build(sceneFile, dir, opts);
   const title = basename(sceneFile).replace(/\.kiln$/, '').replace(/[^\w.-]+/g, '-') || 'game';
   const files = [...new Set(b.written)];
   writeFileSync(join(dir, 'kiln-desktop.json'), JSON.stringify({ title, port: portOf(title), width: 960, height: 640, files }));
-  return { files, skipped: b.skipped, title };
+  return { files, skipped: b.skipped, remote: b.remote, title };
 }
 
 /** Can this Node build an executable? */
@@ -51,7 +51,7 @@ export function hideConsole(exe: string): void {
   } finally { closeSync(fd); }
 }
 
-export function desktop(sceneFile: string, outFile: string, opts: { node?: string; console?: boolean; panel?: boolean } = {}): { out: string; files: number; bytes: number; skipped: string[] } {
+export function desktop(sceneFile: string, outFile: string, opts: { node?: string; console?: boolean; panel?: boolean } = {}): { out: string; files: number; bytes: number; skipped: string[]; remote: string[] } {
   const node = opts.node ?? process.execPath;
   if (!canBuildSea(node)) throw new Error('an executable needs Node 25.5 or newer to build it (--node PATH names one)');
   let out = resolve(outFile);
@@ -60,7 +60,7 @@ export function desktop(sceneFile: string, outFile: string, opts: { node?: strin
   const temp = mkdtempSync(join(tmpdir(), 'kiln-desktop-'));
   try {
     const dir = join(temp, 'game');
-    const { files, skipped } = stage(sceneFile, dir, opts);
+    const { files, skipped, remote } = stage(sceneFile, dir, opts);
     const assets = Object.fromEntries([...files, 'kiln-desktop.json'].map((f) => [f, join(dir, f)]));
     mkdirSync(dirname(out), { recursive: true });
     const config = join(temp, 'sea.json');
@@ -69,7 +69,7 @@ export function desktop(sceneFile: string, outFile: string, opts: { node?: strin
     if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--sign', '-', out], { stdio: 'pipe' });
     // Only a Windows binary has the field; --node may name another platform's.
     if (!opts.console && readFileSync(out).subarray(0, 2).toString('latin1') === 'MZ') hideConsole(out);
-    return { out, files: files.length, bytes: statSync(out).size, skipped };
+    return { out, files: files.length, bytes: statSync(out).size, skipped, remote };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

@@ -5,7 +5,7 @@
 ## 1. 무엇이 기본인가 (규칙)
 
 - world 줄에 `physics=`가 없고, 장면에 `rigid`가 있는 엔티티나 `rigid`를 가진 prefab이 있고, 장면이 2D면(`src/scene.ts` `flatScene`: `eye` 없음, z 중력 없음, 강체 말고는 quat 없음, z ≠ 0에 놓인 고정물·강체 없음) → `box2d`. 판정은 `parseScene` 끝에서 한 번, 백엔드를 미리 싣는 `physicsOf(text)`도 같은 판정(`parseScene`)을 쓴다.
-- 2D 판정은 `src/flat.ts`가 첫 틱에 쓰는 것과 같은 함수다(그 파일의 `isFlat`을 `flatScene`으로 옮김). 장면 글만으로는 두 판정이 같다. 다만 `pre` 스크립트가 첫 틱 전에 `eye`를 붙이거나 z로 옮기면 어긋날 수 있다: `run`·`test`는 K104로 멈추지만, 그 검사는 `/*play*/` 안이라 빌드한 페이지에서는 빠진다(그때는 box2d가 평면에서 돈다). 그런 장면은 `physics=rapier`를 적는다.
+- 2D 판정은 `src/flat.ts`가 첫 틱에 쓰는 것과 같은 함수다(그 파일의 `isFlat`을 `flatScene`으로 옮김). 장면 글만으로는 두 판정이 같다. 다만 `pre` 스크립트가 첫 틱 전에 `eye`를 붙이거나 z로 옮기면 어긋날 수 있다: `run`·`test`는 K104로 멈춘다. 그 검사가 처음엔 `/*play*/` 안이라 빌드한 페이지에서는 빠져 box2d가 3D 장면을 평면에서 돌렸다(2026-12-21 고침: 빌드한 페이지도 같은 K104로 멈춘다, `tests/browser.test.ts` "pre script makes its 2D scene 3D"). 그런 장면은 `physics=rapier`를 적는다.
 - 스크립트가 정의하는 컴포넌트 때문에 이른 `parseScene`이 실패하면(`physicsOf`가 스크립트보다 먼저 불린 경우) 글로 판정한다: `eye` 줄이 없으면 box2d를 싣는다. 쓸데없이 싣는 것은 무해하고, 못 싣는 것은 첫 틱을 죽인다. 시험 `tests/physics.test.ts`, `use` 스크립트가 있는 2D 강체 장면을 `kiln run`으로 돌려 확인.
 - `rigid`가 없는 장면은 그대로 `physics` 없음: `src/sim.ts`의 빠른 길(`!w.physics`)과 에디션(Lite)이 바뀌지 않는다. 예제 해시가 하나도 바뀌지 않은 이유(4절).
 - 스크립트가 실행 중에 붙이는 `rigid`는 판정에 들지 않는다(장면 글에 없으면 지금처럼 백엔드 없음, K316).
@@ -19,7 +19,7 @@
 
 - `src/build.ts`: box2d를 거절하던 줄을 지우고 `BACKEND_FILES.box2d = kbox2d.wasm, kbox2d-compat.wasm, LICENSE`, 작업자 스크립트 `worker.js`(index처럼 squeeze). 매니페스트의 wasm·LICENSE 출처는 `box2d@e79427d (Birch-san/box2d, built by backends/box2d/kb/build.sh)`, 라이선스 MIT(Box2D의 LICENSE를 그 커밋에서 받아 `backends/box2d/LICENSE`로 둠).
 - 브라우저(`backends/box2d/index.ts`): 교차 출처 격리(`crossOriginIsolated`)면 SIMD·스레드 빌드, 스레드 수 = `min(4, navigator.hardwareConcurrency)`. 아니면 compat(SIMD·스레드 없음). 격리여도 2 GiB 최대 공유 메모리를 못 잡으면(32비트 브라우저) compat으로 내려간다. 작업자는 PAR_MIN(동적 강체 1,000) 이상인 월드가 처음 생길 때 띄운다(작은 게임은 작업자를 하나도 띄우지 않는다). Node도 같은 규칙(전에는 시작할 때 띄움). 페이지의 작업자는 주 스레드가 양보한 뒤에야 뜬다: 뜨기 전 틱은 주 스레드 혼자 돈다(Box2D 작업이 모두 그쪽에서 돌고 결과는 같다). 뜬 작업자는 `READY`로 센다.
-- 데스크톱(`src/launcher.cjs`): 응답마다 `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`. 게임 파일은 모두 같은 서버의 것이라 막히는 것이 없고, 창이 격리되어 스레드 빌드가 돈다.
+- 데스크톱(`src/launcher.cjs`): 응답마다 `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: credentialless`(2026-12-21 고침: 처음엔 `require-corp`라 장면이 다른 사이트 주소로 적은 그림(이미지로 읽는 것)이 그 사이트가 CORP를 보내지 않으면 막혔다. 소리·모델은 CORS로 받아 와서 머리글과 상관없다. `credentialless`는 쿠키 없이 받아 오고 Chrome·Edge 창은 그대로 격리되어 스레드 빌드가 돈다. 다른 사이트 파일은 빌드가 싣지 않으므로 `build`·`desktop`이 `W K312 not carried`로, `check`가 K312 "on another site"로 알린다).
 - `kiln serve`(개발 서버)는 헤더를 바꾸지 않았다: compat으로 돈다. 상태는 같고 속도만 다르다.
 - GitHub Pages처럼 헤더를 못 정하는 정적 호스트는 compat.
 

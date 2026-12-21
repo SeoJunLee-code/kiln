@@ -35,13 +35,13 @@ const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex
 const here = (f: string): string => fileURLToPath(new URL(f, import.meta.url));
 
 /** The game's build as a zip whose root holds index.html. Returns its files and size. */
-export function html5(sceneFile: string, outZip: string, opts: { panel?: boolean } = {}): { files: number; bytes: number; skipped: string[] } {
+export function html5(sceneFile: string, outZip: string, opts: { panel?: boolean } = {}): { files: number; bytes: number; skipped: string[]; remote: string[] } {
   const temp = mkdtempSync(join(tmpdir(), 'kiln-html5-'));
   try {
     const b = build(sceneFile, temp, opts);
     const names = [...new Set(b.written)].sort();
     const bytes = writeZip(outZip, names.map((n) => entry(n, readFileSync(join(temp, n)))));
-    return { files: names.length, bytes, skipped: b.skipped };
+    return { files: names.length, bytes, skipped: b.skipped, remote: b.remote };
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
 
@@ -106,12 +106,12 @@ exec "$here/${title}.bin" --no-sandbox "$@"
 `;
 
 /** The game in Electron for `platform`, as one zip. */
-export async function electron(sceneFile: string, outZip: string, opts: { platform?: string; panel?: boolean } = {}): Promise<{ out: string; platform: string; program: string; files: number; bytes: number; skipped: string[] }> {
+export async function electron(sceneFile: string, outZip: string, opts: { platform?: string; panel?: boolean } = {}): Promise<{ out: string; platform: string; program: string; files: number; bytes: number; skipped: string[]; remote: string[] }> {
   const platform = opts.platform ?? hostPlatform();
   const runtime = await electronZip(platform);
   const temp = mkdtempSync(join(tmpdir(), 'kiln-electron-'));
   try {
-    const { files, skipped, title } = stage(sceneFile, temp, opts);
+    const { files, skipped, remote, title } = stage(sceneFile, temp, opts);
     const at = layout(platform, title);
     const entries: Entry[] = [];
     for (const e of readZip(runtime)) {
@@ -124,6 +124,6 @@ export async function electron(sceneFile: string, outZip: string, opts: { platfo
     for (const f of [...files, 'kiln-desktop.json']) entries.push(entry(`${at.app}game/${f}`, readFileSync(join(temp, f))));
     const out = resolve(outZip);
     const bytes = writeZip(out, entries);
-    return { out, platform, program: at.program, files: files.length, bytes, skipped };
+    return { out, platform, program: at.program, files: files.length, bytes, skipped, remote };
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
