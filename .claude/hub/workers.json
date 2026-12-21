@@ -403,7 +403,7 @@
       "title": "Forge F0: Bob parts to glTF-Validator, kiln check, rigid scene, hashes",
       "kind": "core",
       "lane": "forge",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnQEXzgbf9PXjEWqhdy"
     },
     {
@@ -471,7 +471,7 @@
       "title": "Usage per card: when a hub or worker card closes, log its session's tokens and limit use as one line in bench/audit.jsonl, plus a per-kind table ($0)",
       "kind": "feature",
       "lane": "ledger",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQxkkjGNsxPmww3cFt"
     },
     {
@@ -520,7 +520,7 @@
       "title": "README 2D physics numbers: replace the headline 40x and 26x with the range a 4-core cloud VM reproduced on 2026-12-21 (Kiln f9ef7e9, Box2D 4 threads vs kiln-base, p95, 5 fresh runs: 10.1x to 35.5x; pyramid 22.5x, many_pyramids 35.5x; hashes equal in all 5), naming the machine and the command ($0)",
       "kind": "mechanical",
       "lane": "fixes",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRQX3nZJQd4wYLETny"
     },
     {
@@ -552,6 +552,12 @@
       "kind": "verify",
       "state": "active",
       "id": "session_013tULnPnkDDJ1CRkHk9h599"
+    },
+    {
+      "title": "Kiln hub 14",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnRJ9KAUQfwSfhKztxg"
     }
   ]
 }
