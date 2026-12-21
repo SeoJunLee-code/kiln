@@ -559,7 +559,8 @@
       "title": "Near-miss warnings: test and solve say when a goal was almost reached (missed by a small margin) and by how much ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnR4qsZkpb7TFGEq25F"
     },
     {
       "title": "PR #290 검증 (3D 기본 box3d)",
