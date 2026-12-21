@@ -45,11 +45,12 @@ test('viewparts: a game without them carries none of their code; each is its own
   assert.deepEqual(none.parts, []);
   assert.doesNotMatch(none.js, /globalAlpha|parallax|limit|\/\*\/?(limit|alpha|parallax)\*\//);
   // Measured 2026-12-17 on this game: limit 241 bytes, alpha 74, parallax 129 (about 5% over, below).
+  // 2026-12-21: parallax 214, as a far layer is now drawn under the level's tiles (templates).
   const sizes: Record<string, number> = {};
   for (const [part, text, bound] of [
     ['limit', BASE.replace('camera 10 6', 'camera 10 6 limit=1'), 253],
     ['alpha', BASE.replace('color=red', 'color=red alpha=50'), 78],
-    ['parallax', BASE.replace('color=red', 'color=red parallax=50'), 136],
+    ['parallax', BASE.replace('color=red', 'color=red parallax=50'), 225],
   ] as const) {
     const b = built(text);
     assert.deepEqual(b.parts, [part]);

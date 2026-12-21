@@ -478,7 +478,7 @@ try {
     const placed = (id: number): boolean => /*pause*/world.has(id, 'menu') && !world.paused ? false : /*/pause*//*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
     const layer = (id: number): number => /*parallax*/!world.has(id, 'pin') && (world.get(id, 'sprite')?.parallax ?? 100) < 100 ? -1 : /*/parallax*//*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
-      if (layer(id) >= 0) /*alpha*/g.globalAlpha = 1, /*/alpha*/tiles(), tiles = () => {};
+      if (layer(id) >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
