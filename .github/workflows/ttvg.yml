@@ -21,8 +21,8 @@ on:
         description: Repetition number written into the series names
         default: '1'
       protocol:
-        description: Judge protocol (v1.2, v1.3, v1.4)
-        default: 'v1.3'
+        description: Judge protocol (v1.2, v1.3, v1.4); the default is scripts/ttvg.ts's
+        default: 'v1.4'
 
 permissions:
   contents: read

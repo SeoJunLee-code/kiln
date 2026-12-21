@@ -1,0 +1,36 @@
+# Slower to the end, then Faster to the end, a second of generations at each speed. Written by ../s4cases.ts.
+5 b_glider tap
+8 pointer 10.5 10.5
+10 mouse down
+12 mouse up
+20 b_slower tap
+22 b_slower tap
+24 b_slower tap
+30 b_play tap
+150 b_faster tap
+270 b_faster tap
+390 b_faster tap
+510 b_faster tap
+645 b_faster tap
+
+# check 10
+expect at 18 t_speed.label.text == Speed_5
+expect at 22 t_speed.label.text == Speed_2
+expect at 24 t_speed.label.text == Speed_1
+expect at 28 t_speed.label.text == Speed_1
+expect at 140 t_speed.label.text == Speed_1
+expect at 260 t_speed.label.text == Speed_2
+expect at 380 t_speed.label.text == Speed_5
+expect at 500 t_speed.label.text == Speed_10
+expect at 620 t_speed.label.text == Speed_30
+expect at 91 t_gen.label.text == Generation_1
+expect at 151 t_gen.label.text == Generation_2
+expect at 211 t_gen.label.text == Generation_4
+expect at 271 t_gen.label.text == Generation_6
+expect at 331 t_gen.label.text == Generation_11
+expect at 391 t_gen.label.text == Generation_16
+expect at 451 t_gen.label.text == Generation_26
+expect at 511 t_gen.label.text == Generation_36
+expect at 571 t_gen.label.text == Generation_66
+expect at 631 t_gen.label.text == Generation_96
+expect at 700 t_speed.label.text == Speed_30

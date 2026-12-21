@@ -97,6 +97,8 @@ static double scratch[512];
 // The threads use WebAssembly's own atomics only (wait and notify on one counter), never a call out to JavaScript,
 // and look for work a while before they sleep: a step hands out a few dozen tasks in quick succession.
 #ifdef __EMSCRIPTEN_PTHREADS__
+#include "mem.h"
+
 #include <pthread.h>
 #define K3_TASKS 256
 typedef struct Task
@@ -201,6 +203,9 @@ K3 double* k3_scratch( void )
 
 K3 int k3_world_create( float gx, float gy, float gz, int workers )
 {
+#ifdef __EMSCRIPTEN_PTHREADS__
+	b3SetAllocator( k3Alloc, k3Free );
+#endif
 	if ( worldCount == worldCap )
 	{
 		worldCap = worldCap ? 2 * worldCap : 8;

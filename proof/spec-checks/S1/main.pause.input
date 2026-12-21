@@ -1,0 +1,20 @@
+# P mid-run, five seconds, P again.
+10 enter down
+12 enter up
+100 p down
+103 p up
+403 p down
+406 p up
+
+# check 9
+expect at 101 c1.label.text == Paused
+expect at 402 c1.label.text == Paused
+expect at 100 hud_dist.label.text == Distance_74_m
+expect at 402 hud_dist.label.text == Distance_74_m
+expect at 101 bar1.pos.x == 7.74255
+expect at 402 bar1.pos.x == 7.74255
+expect at 101 sw1.pos.x == 14.72523
+expect at 402 sw1.pos.x == 14.72523
+expect at 404 c1.label.text != Paused
+expect at 404 bar1.pos.x == 7.63423
+expect at 450 hud_dist.label.text == Distance_115_m

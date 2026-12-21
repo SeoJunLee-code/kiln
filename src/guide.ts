@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { CHECKS_TOPIC } from './checksguide.ts';
 import { PROVE_TOPIC } from './proveguide.ts';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
@@ -11,6 +12,33 @@ import { FIND_GUIDE } from './parts/findguide.ts';
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
   find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
+  share: {
+    about: 'a game as a link, or on a host',
+    text: `kiln share DIR        prints a link that holds the whole game, packed after its #. The Kiln
+                      site's player page opens it; the game is not uploaded anywhere.
+It takes the first scene (kiln.json) and what it names: scenes, scripts, images, sounds,
+models. A file only a script's computed name reaches is listed as left out: write its whole
+name somewhere in the script.
+At most 32000 characters, about 24 KB packed: most games of scenes, scripts and SVG. The last
+line says which chats take a message that long (Discord 2000, Telegram 4096).
+Too big, or --out DIR: a folder any static host serves, with the steps for GitHub Pages and
+itch.io printed. kiln build DIR --out NAME.zip is itch.io's form. Kiln publishes nothing itself.
+To make it smaller: SVG or tiles for PNG, no sound or a short one, .obj for .glb.
+
+SAFETY
+Opening a link and pressing Play runs the scripts of whoever made it. The page says so, waits
+for Play, and runs the game in a frame with no origin: it reaches no cookies or storage of the
+site, nor the page around it. It can still draw anything, keep the computer busy, and reach
+other hosts over WebRTC (so it can learn your IP address and send out what you type in it). Open links from people you know; type no password into a game.
+In a link: save lasts until the page closes, files on other sites do not load, no network play.
+Anyone with the link has the game's scenes and scripts, and it cannot be taken back: put no
+keys or private text in one.
+A link plays on the engine the site has that day, so a later Kiln may play it differently.
+
+YOUR OWN PLAYER PAGE
+kiln share --player DIR writes it (serve with Access-Control-Allow-Origin: *);
+kiln share GAME --site ADDRESS makes links to it.`,
+  },
   shapes: {
     about: 'slopes, circles, capsules, bouncing',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y:
@@ -501,6 +529,7 @@ Drop what a component does already (gravity, walking, jumping, despawning): solv
 Then expect lines for the goal, test, solve (guide).`,
   },
   prove: PROVE_TOPIC,
+  checks: CHECKS_TOPIC,
 };
 
 /** One part of the manual. Its component list is generated from the registry. */
@@ -565,6 +594,7 @@ expect gone A by N       A (or all with that #tag) was despawned
 expect event NAME by N   a trigger emitted NAME
 expect count NAME OP VALUE at N   NAME events emitted by tick N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
+# check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
@@ -574,10 +604,11 @@ check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
        opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
-run    run without judging; --ticks N
+run    no judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
+vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
 schema components (COMP, COMP.a,b: just those)
 look   picture of the view: --tick N --input FILE. MCP detail=low (default:
        changes only) | full | x,y,w,h | text (no browser)
@@ -586,9 +617,9 @@ apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}]
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through
-prove  DIR checks.ts: the spec's screen checks as a judge plays them (guide prove)
-map    scenes, scripts, what uses what; --focus NAME: its uses
-fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
+prove  DIR checks.ts: judge the spec's screen checks (guide prove)
+map    scenes, scripts, what uses what; --focus NAME
+fuzz   random keys (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
@@ -607,7 +638,7 @@ WORKFLOW  (guide recipes: tested games to copy)
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
    the furthest attempt: fix the level there. Keep apply passing.
-3. done: is it finished?
+3. done.
 
 SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.
 `;

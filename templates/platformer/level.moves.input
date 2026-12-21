@@ -1,0 +1,25 @@
+# Right, left, a jump; then right into the first gap.
+30 right down
+60 right up
+90 left down
+105 left up
+120 up down
+125 up up
+200 right down
+258 right up
+
+# check 2
+expect at 29 hero.pos.x < 1.2
+expect at 60 hero.pos.x > 3.5
+expect at 89 hero.pos.x > 3.5
+expect at 105 hero.pos.x < 2.5
+expect at 119 hero.pos.x > 2.3
+expect at 119 hero.pos.y == 7
+expect at 140 hero.pos.y < 5
+expect at 180 hero.pos.y == 7
+
+# check 5
+expect at 200 lives.tally.n == 3
+expect at 300 lives.tally.n == 2
+expect at 300 hero.pos.x < 2
+expect count hurt == 0 at 300

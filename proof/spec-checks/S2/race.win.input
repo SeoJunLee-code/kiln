@@ -1,0 +1,423 @@
+# The recorded race (race.input): three laps, first.
+0 up down
+0 right down
+185 right up
+207 right down
+208 right up
+265 right down
+266 right up
+288 right down
+289 right up
+303 right down
+304 right up
+313 right down
+314 right up
+320 right down
+321 right up
+325 right down
+326 right up
+327 up up
+327 down down
+327 right down
+328 up down
+328 down up
+372 right up
+406 right down
+407 right up
+435 right down
+452 right up
+463 right down
+464 right up
+471 right down
+472 right up
+477 right down
+478 right up
+479 right down
+482 right up
+492 right down
+493 right up
+505 right down
+506 right up
+514 right down
+515 right up
+520 right down
+521 right up
+525 right down
+526 right up
+528 up up
+528 down down
+528 right down
+545 up down
+545 down up
+577 right up
+581 right down
+582 right up
+587 right down
+588 right up
+590 up up
+590 down down
+590 right down
+604 up down
+604 down up
+632 right up
+641 right down
+642 right up
+658 right down
+659 right up
+668 right down
+669 right up
+674 right down
+675 right up
+676 left down
+698 up up
+698 down down
+705 up down
+705 down up
+734 left up
+747 left down
+748 left up
+762 left down
+763 left up
+772 left down
+773 left up
+778 left down
+779 left up
+783 left down
+784 up up
+784 down down
+784 left up
+784 right down
+803 up down
+803 down up
+806 up up
+806 down down
+807 up down
+807 down up
+809 up up
+809 down down
+810 up down
+810 down up
+813 up up
+813 down down
+814 up down
+814 down up
+816 up up
+816 down down
+817 up down
+817 down up
+820 up up
+820 down down
+821 up down
+821 down up
+848 right up
+850 right down
+851 right up
+873 right down
+874 right up
+886 right down
+887 right up
+895 right down
+896 right up
+902 right down
+903 right up
+906 right down
+907 right up
+908 right down
+962 right up
+964 right down
+965 right up
+968 right down
+969 right up
+970 left down
+977 left up
+978 left down
+979 left up
+1011 left down
+1012 left up
+1036 left down
+1037 left up
+1051 left down
+1052 left up
+1060 left down
+1061 left up
+1067 left down
+1068 up up
+1068 down down
+1068 left up
+1068 right down
+1084 up down
+1084 down up
+1122 right up
+1131 right down
+1132 right up
+1171 right down
+1172 right up
+1197 right down
+1204 right up
+1211 right down
+1212 right up
+1221 right down
+1222 right up
+1228 right down
+1229 right up
+1232 right down
+1236 right up
+1247 right down
+1248 right up
+1259 right down
+1260 right up
+1268 right down
+1269 right up
+1274 right down
+1275 right up
+1278 right down
+1279 right up
+1281 up up
+1281 down down
+1281 right down
+1297 up down
+1297 down up
+1331 right up
+1337 right down
+1338 right up
+1341 right down
+1342 right up
+1344 up up
+1344 down down
+1344 right down
+1356 up down
+1356 down up
+1385 right up
+1394 right down
+1395 right up
+1410 right down
+1411 right up
+1420 right down
+1421 right up
+1427 right down
+1428 left down
+1428 right up
+1451 up up
+1451 down down
+1457 up down
+1457 down up
+1486 left up
+1497 left down
+1498 left up
+1512 left down
+1513 left up
+1523 left down
+1524 left up
+1529 left down
+1530 left up
+1534 left down
+1535 up up
+1535 down down
+1535 left up
+1535 right down
+1554 up down
+1554 down up
+1557 up up
+1557 down down
+1558 up down
+1558 down up
+1560 up up
+1560 down down
+1561 up down
+1561 down up
+1564 up up
+1564 down down
+1565 up down
+1565 down up
+1567 up up
+1567 down down
+1568 up down
+1568 down up
+1571 up up
+1571 down down
+1572 up down
+1572 down up
+1599 right up
+1607 right down
+1608 right up
+1626 right down
+1627 right up
+1639 right down
+1640 right up
+1648 right down
+1649 right up
+1654 right down
+1655 right up
+1658 right down
+1714 right up
+1718 right down
+1719 right up
+1721 left down
+1728 left up
+1730 left down
+1731 left up
+1763 left down
+1764 left up
+1787 left down
+1788 left up
+1802 left down
+1803 left up
+1812 left down
+1813 left up
+1818 left down
+1819 up up
+1819 down down
+1819 left up
+1819 right down
+1835 up down
+1835 down up
+1873 right up
+1882 right down
+1883 right up
+1921 right down
+1922 right up
+1947 right down
+1955 right up
+1962 right down
+1963 right up
+1972 right down
+1973 right up
+1979 right down
+1980 right up
+1983 right down
+1987 right up
+1997 right down
+1998 right up
+2010 right down
+2011 right up
+2019 right down
+2020 right up
+2025 right down
+2026 right up
+2029 right down
+2030 right up
+2032 up up
+2032 down down
+2032 right down
+2048 up down
+2048 down up
+2082 right up
+2086 right down
+2087 right up
+2090 right down
+2091 right up
+2093 up up
+2093 down down
+2093 right down
+2106 up down
+2106 down up
+2134 right up
+2141 right down
+2142 right up
+2158 right down
+2159 right up
+2169 right down
+2170 right up
+2175 right down
+2176 right up
+2177 left down
+2200 up up
+2200 down down
+2206 up down
+2206 down up
+2235 left up
+2247 left down
+2248 left up
+2262 left down
+2263 left up
+2272 left down
+2273 left up
+2278 left down
+2279 left up
+2283 left down
+2284 up up
+2284 down down
+2284 left up
+2284 right down
+2303 up down
+2303 down up
+2306 up up
+2306 down down
+2307 up down
+2307 down up
+2309 up up
+2309 down down
+2310 up down
+2310 down up
+2313 up up
+2313 down down
+2314 up down
+2314 down up
+2316 up up
+2316 down down
+2317 up down
+2317 down up
+2320 up up
+2320 down down
+2321 up down
+2321 down up
+2348 right up
+2356 right down
+2357 right up
+2375 right down
+2376 right up
+2388 right down
+2389 right up
+2397 right down
+2398 right up
+2403 right down
+2404 right up
+2407 right down
+2462 right up
+2463 right down
+2464 right up
+2467 right down
+2468 right up
+2470 left down
+
+# check 10: off the ramp at top speed, over the gap (x 22 to 26), down on the road
+expect at 400 player.car.speed == 12
+expect at 415 player.pos.y < -2
+expect at 455 player.pos.x > 26
+expect at 455 player.pos.y == -0.6
+expect at 500 player.car.speed == 12
+
+# check 15
+expect at 972 player.car.lap == 1
+expect at 973 player.car.lap == 2
+
+# check 16: 1st, before the other car's third lap; 38.2 s in all
+expect at 1724 player.car.lap == 3
+expect at 2473 race.race.over == 1
+expect at 2473 race.race.place == 1
+expect at 2473 rival.car.lap == 3
+expect at 2473 rival.car.fin == 0
+expect at 2473 race.race.total > 38.1
+expect at 2473 race.race.total < 38.3
+expect event finish by 2473
+# judge 16: the panel shows Finished, and its three lap times add up to the total
+
+# check 17: right, right, right, left, right, right on the way round (dir: 0 up the first straight, 90 right turned), six cones
+expect at 320 player.car.dir < 45
+expect at 460 player.car.dir > 45
+expect at 460 player.car.dir < 135
+expect at 580 player.car.dir > 135
+expect at 580 player.car.dir < 225
+expect at 660 player.car.dir > 225
+expect at 660 player.car.dir < 315
+expect at 780 player.car.dir > 135
+expect at 780 player.car.dir < 225
+expect at 880 player.car.dir > 225
+expect at 880 player.car.dir < 315
+expect at 980 player.car.dir < 45
+expect at 1 cone1.pos.x == 36
+expect at 1 cone2.pos.x == 41
+expect at 1 cone3.pos.x == 47
+expect at 1 cone4.pos.x == 36
+expect at 1 cone5.pos.x == 24
+expect at 1 cone6.pos.x == 12

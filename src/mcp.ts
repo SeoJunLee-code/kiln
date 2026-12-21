@@ -42,11 +42,12 @@ const TOOL = {
   description:
     'Kiln game engine. Call cmd=guide first (the manual). cmd: new (file=DIR from=NAME: a game to start from, first), check (validate), run (headless; state hash), ' +
     'test (judge the expect lines), solve (find an input meeting the expects), ' +
-    'tune (a value of what=ball.vel.y in min..max that passes the expects; save=true keeps it), ' +
-    'schema (component reference), look (picture of the game view at tick=ticks), ' +
-    'apply (write files and/or exact edits, then check and test the folder, one call: use it for every change), ' +
-    'diff (first tick two runs differ, and how), done (is the game finished), ' +
-    'map (scenes, scripts, what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), synctest (rollback check), more (all of a folded answer). ' +
+    'tune (a value of what=ball.vel.y in min..max passing the expects; save=true keeps it), ' +
+    'vary (table of outcomes, set="foe.pace.speed=2,3; gravity=20,30"), ' +
+    'schema (component reference), look (picture at tick=ticks), ' +
+    'apply (write files, exact edits, then check and test the folder: use it for every change), ' +
+    'diff (first tick two runs differ), done (is the game finished), ' +
+    'map (what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), synctest (rollback check), more (all of a folded answer). ' +
     'Errors: lines E CODE file:line.',
   inputSchema: {
     type: 'object',
@@ -70,8 +71,8 @@ const TOOL = {
       events: { type: 'boolean', description: 'append emitted events' },
       before: { type: 'string', description: 'test, run: older scene file or git revision: first tick that differs' },
       follow: { type: 'boolean', description: 'test, run: go on into a scene it loads, with its NAME.input' },
-      files: { type: 'array', description: 'apply: files to write whole, paths inside the game folder', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
-      edits: { type: 'array', description: 'apply: exact replacements in existing files; old must match once', items: { type: 'object', properties: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'] } },
+      files: { type: 'array', description: 'apply: whole files, paths inside the game folder', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
+      edits: { type: 'array', description: 'apply: exact replacements; old must match once', items: { type: 'object', properties: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'] } },
       test: { type: 'boolean', description: 'apply: false = write and check only' },
       mode: { enum: ['preview', 'keep', 'undo'], description: 'apply: preview (diff+verdict, no write), keep (undone if it fails), undo (last apply)' },
       watch: { type: 'string', description: 'run, test, apply: values to print, e.g. "ball.pos,lives.tally.n"; a name alone: all of it' },
@@ -80,7 +81,7 @@ const TOOL = {
       set: { type: 'string', description: 'run, test: "120 ball vel y=-3" lines; save=true keeps them' },
       budget: { type: 'integer', minimum: 1, description: 'solve, fuzz: seconds before giving up (45)' },
       out: { type: 'string', description: 'solve: write the input found; run, test: final state' },
-      solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing' },
+      solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing; vary: too' },
       detail: { type: 'string', description: 'look: low (default), full, x,y,w,h or text' },
       focus: { type: 'string', description: 'map: where a name is used; schema: COMP[.a,b]' },
       id: { type: 'integer', description: 'more: call number' },
@@ -134,7 +135,7 @@ function engine(cmd: string, a: Record<string, unknown>): Promise<Reply> {
     maxStates: a.max_states as number | undefined, out: a.out as string | undefined,
     solve: a.solve as boolean | undefined, focus: a.focus as string | undefined,
     set: a.set as string | undefined, save: a.cmd === 'tune' ? undefined : a.save as boolean | undefined,
-    runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined, rewind: a.rewind as number | undefined,
+    runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined, rewind: a.rewind as number | undefined, json: a.json as boolean | undefined,
     view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
   });
 }

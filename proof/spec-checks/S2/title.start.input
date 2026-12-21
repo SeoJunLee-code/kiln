@@ -1,0 +1,8 @@
+5 enter down
+8 enter up
+
+# check 1
+expect at 1 name.label.text == Lap_Race
+expect at 1 prompt.label.text == Press_Enter
+expect event start by 20
+# judge 1: nothing is printed as an error or warning where it was started

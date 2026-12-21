@@ -11,7 +11,12 @@ const HELP = `kiln <command> [scene] [options]
                          the same hash)
   test SCENE|DIR         run and evaluate the scene's expect lines (exit 1 on failure; --threads K as for run);
                          with a folder: every scene in it, each with its NAME.input if present,
-                         and once more for each NAME.CASE.input (an input with its own expect lines)
+                         and once more for each NAME.CASE.input (an input with its own expect lines); then which
+                         checks of CHECKS.md, else SPEC.md (--spec FILE), the expects under a # check N
+                         comment show, and which are left to a person (guide checks). An expect missed by
+                         little says so (near: 3 ticks late, 0.2 too low, 0.05 too big for the opening).
+                         --json (also solve, done): one line {cmd, ok, code, near, text}, near a list of
+                         {file, line, expect, kind, miss, tick, text}
   solve SCENE            search for an input script that meets the scene's reach/gone/event expects
                          (--step N ticks per key choice, --max-states N, --budget SECONDS (default 45,
                          the whole search), --out FILE saves the input; a search that runs out reports
@@ -28,6 +33,16 @@ const HELP = `kiln <command> [scene] [options]
                          the middle of the widest stretch that passes, to --step S (default 0.01, 1 for
                          a whole number; --cuts N first tries, default 16). Prints the value, the stretch,
                          the set line and the runs; --write writes the value into SCENE. --input, --ticks
+  vary SCENE|DIR --set NAME.COMP.FIELD=V1,V2,...
+                         play the game with each value and print a table, one row a variant: which expects
+                         pass (with NAME.input and each NAME.CASE.input), the tick the goals are met, the
+                         last tick, --watch values at the end (default: the tallies) and the state hash.
+                         NAME: an entity or a prefab; also gravity, world.gravity.x|y|z and world.seed.
+                         More --set: every combination; several parameters in one --set move together
+                         ("hero.ctrl.speed=4,5 foe.pace.speed=2,3": two variants). --solve: can each still
+                         be won (--max-states N each, default 20000; --step N). A DIR: each scene that has
+                         the parameters. --json, --input FILE, --ticks N, --threads N, --budget SECONDS
+                         (default 45: no variant is started after it). Writes nothing
   fuzz SCENE             play it with random keys from a seed (--runs N, default 100; --seed S, default 1;
                          --ticks N; --budget SECONDS, default 45; --threads N, default one per 100 runs):
                          says scripts that throw, entities that leave the level, never lines some input
@@ -106,8 +121,10 @@ const HELP = `kiln <command> [scene] [options]
                          holds one key or none ("choices": [[keys held together], ..] instead), "width"
                          plays kept a step (24), "tries" plays at most (10000: the count ends it, the
                          same on any machine). A race keeps the plays furthest on; elsewhere the search
-                         has no idea of progress, so NOT SEEN is not evidence about the game. OUT/plan.json
-                         replays it in real time, OUT/evidence.json with prove --replay (--no-pictures)
+                         has no idea of progress, so NOT SEEN is not evidence about the game; one that
+                         reaches nothing new stops early and says so ("tries" given: never). OUT/lines.txt
+                         keeps the printed lines, OUT/plan.json replays it in real time,
+                         OUT/evidence.json with prove --replay (--no-pictures)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
@@ -130,6 +147,11 @@ const HELP = `kiln <command> [scene] [options]
                          --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form).
                          It runs the game's scripts (a scene with rigid bodies, scripts and no physics=:
                          one process per scene, to pick its backend, then written in as physics=)
+  share SCENE|DIR        a link that holds the whole game (its scenes, scripts and small assets, packed after the
+                         #), opened by a page of the Kiln site: nothing is uploaded. A game too big for a
+                         link (32000 characters) is built to a folder (--out DIR, default NAME-web) with how to put it on
+                         GitHub Pages or itch.io; --out asks for the folder outright. --site URL: another
+                         player page, which --player DIR writes. guide share
   desktop SCENE --out FILE
                          one executable that runs the game in a window of the installed
                          Chrome or Edge (needs Node 25.5+ to build; --node PATH, --console, --panel).
@@ -162,9 +184,9 @@ process.removeAllListeners('warning');
 process.on('warning', (w) => { if (w.name !== 'ExperimentalWarning') console.error(`${w.name}: ${w.message}`); });
 
 const [cmd, ...rest] = process.argv.slice(2);
-// play, build, desktop and look open one scene; given the game folder, the one it starts in
+// play, build, share, desktop and look open one scene; given the game folder, the one it starts in
 // (kiln.json {"start": "title.kiln"}, else the folder's first: gamemap.ts startScene).
-if (['play', 'build', 'desktop', 'look'].includes(cmd) && rest[0] && !rest[0].startsWith('--') && existsSync(rest[0]) && statSync(rest[0]).isDirectory()) {
+if (['play', 'build', 'share', 'desktop', 'look'].includes(cmd) && rest[0] && !rest[0].startsWith('--') && existsSync(rest[0]) && statSync(rest[0]).isDirectory()) {
   const { sceneOf } = await import('./gamemap.ts');
   try { rest[0] = sceneOf(rest[0]); } catch (e) { console.log(`E K001 ${(e as Error).message}`); process.exit(2); }
 }
@@ -245,6 +267,16 @@ if (cmd === 'mcp') {
       console.log(`E K001 build failed: ${(e as Error).message}`);
       process.exitCode = 2;
     }
+  }
+} else if (cmd === 'share' && rest[0]) {
+  const { shareCommand } = await import('./share.ts');
+  try {
+    const r = shareCommand(rest);
+    process.stdout.write(r.text);
+    process.exitCode = r.code;
+  } catch (e) {
+    console.log(`E K001 share failed: ${(e as Error).message}`);
+    process.exitCode = 2;
   }
 } else if (cmd === 'desktop' && rest[0] && !rest[0].startsWith('--')) {
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
@@ -374,7 +406,7 @@ if (cmd === 'mcp') {
   process.exitCode = cmd ? 2 : 0;
 } else {
   const a: CmdArgs = {};
-  let fields: string | undefined;
+  let fields: string | undefined, json = false;
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i];
     if (!k.startsWith('--')) {
@@ -399,8 +431,13 @@ if (cmd === 'mcp') {
     else if (k === '--preview') a.preview = true;
     else if (k === '--undo') a.undo = true;
     else if (k === '--keep') a.keep = rest[++i] ?? '';
-    else if (k === '--set') a.set = rest[++i] ?? '';
+    // vary: each --set is one more axis.
+    else if (k === '--set') a.set = cmd === 'vary' && a.set !== undefined ? `${a.set}\n${rest[++i] ?? ''}` : rest[++i] ?? '';
+    else if (cmd === 'vary' && k === '--json') a.json = true;
     else if (k === '--save') a.save = true;
+    else if (k === '--spec') a.spec = rest[++i] ?? '';
+    // test, solve, done --json: the reply as one line of JSON. apply --json FILE (and a FILE.json after any): arguments.
+    else if (k === '--json' && cmd !== 'apply' && !/\.json$/.test(rest[i + 1] ?? '')) json = true;
     else if (k === '--json') {
       try { Object.assign(a, JSON.parse((await import('node:fs')).readFileSync(rest[++i], 'utf8'))); }
       catch (e) { console.log(`E K002 --json: ${(e as Error).message}`); process.exit(2); }
@@ -426,7 +463,8 @@ if (cmd === 'mcp') {
   }
   if (cmd === 'guide') { a.topic = a.file; a.file = undefined; }
   if (fields !== undefined) a.focus = `${a.focus ?? ''}.${fields}`;
+  if (json) a.nears = [];
   const r = await command(cmd, a);
-  process.stdout.write(r.text);
+  process.stdout.write(json ? `${JSON.stringify({ cmd, ok: r.code === 0, code: r.code, near: [...new Map(a.nears!.map((n) => [JSON.stringify(n), n])).values()], text: r.text })}\n` : r.text);
   process.exitCode = r.code;
 }

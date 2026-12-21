@@ -192,6 +192,17 @@ entity audio
 
 expect at 20 player.car.speed == 0
 expect event go by 200
+
+# check 7
+expect at 1 cone1.pos.x == 12
+expect at 1300 cone1.pos.x > 12.5
+
+# check 8
+expect at 1109 player.car.lap == 1
 expect reach player gate4 by 1500
 expect at 1300 player.car.lap == 2
+
+# check 10
 expect event finish by 2400
+expect event load by 2400
+# judge 10: the place, the total and the lap times on the panel are the race's

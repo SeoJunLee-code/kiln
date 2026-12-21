@@ -81,5 +81,6 @@ entity audio
   sound coin:coin.wav,fell:fall.wav,win:win.wav music=tune.wav mvol=0.3
 
 expect event coin by 900
+# check 7
 expect event win by 1500
 expect never hero pit

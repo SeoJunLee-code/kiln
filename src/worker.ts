@@ -4,7 +4,7 @@
 //   imported a game's scripts itself would go on running the first version of a script after
 //   the file had changed.
 // - a few threads that take jobs (workerData {hand: true}): the ways of solve's plan side by
-//   side, fuzz's runs shared out (a command too, for a caller that wants one). Each thread loads
+//   side, fuzz's runs and vary's variants shared out (a command too, for a caller that wants one). Each thread loads
 //   a scene's scripts and physics backend itself, as the command does, once per scene.
 // A job's answer never depends on how many threads there are: the caller puts the answers back
 // in the order one thread would have given them (solve: solvePick, the first success in the
@@ -16,6 +16,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { format } from 'node:util';
 import type { CmdArgs } from './commands.ts';
 import type { FuzzOptions, FuzzRuns } from './fuzz.ts';
+import type { VaryJob } from './vary.ts';
 import { KilnFail } from './scene.ts';
 import type { Diag } from './scene.ts';
 import type { Mods } from './run.ts';
@@ -26,6 +27,7 @@ import type { SolveOptions, SolvePlan, SolveResult } from './solve.ts';
 export type Job =
   | { kind: 'solve'; text: string; modsText?: string; file: string; opts: Omit<SolveOptions, 'mods'>; index: number; plan: SolvePlan }
   | { kind: 'fuzz'; text: string; file: string; opts: Omit<FuzzOptions, 'mods' | 'explain'>; runs: number[]; began: number; again: boolean }
+  | VaryJob
   | { kind: 'command'; cmd: string; args: CmdArgs };
 
 /**
@@ -196,7 +198,8 @@ if (!isMainThread && (workerData as { hand?: boolean } | null)?.hand) {
   };
   const work = async (job: Job): Promise<unknown> => {
     if (job.kind === 'command') return (await import('./commands.ts')).command(job.cmd, job.args);
-    const mods = await ready(job.modsText ?? job.text, job.file);
+    const mods = await ready(job.kind === 'fuzz' ? job.text : job.modsText ?? job.text, job.file);
+    if (job.kind === 'vary') return (await import('./vary.ts')).varyOne(job, mods);
     if (job.kind === 'solve') return (await import('./solve.ts')).solveTry(job.text, { ...job.opts, mods }, job.index, job.plan);
     const { runtimeError } = await import('./commands.ts'), { dirname } = await import('node:path');
     return (await import('./fuzz.ts')).fuzzRuns(job.text, { ...job.opts, mods, explain: (e) => runtimeError(e, dirname(job.file)) }, job.runs, job.began, job.again) satisfies FuzzRuns;

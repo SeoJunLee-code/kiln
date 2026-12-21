@@ -1,6 +1,6 @@
 # TTVG 판정 v1.3 (2026-12-16)
 
-[`PROTOCOL.ko.md`](PROTOCOL.ko.md)(v1, v1.1, v1.2)에서 **판정만** 바꾼 판이다. 명세, 제작 모델·프롬프트·예산·상한, 판정 모델(`claude-opus-5-5` medium), 판정 한 번의 상한($2, 1,200초), 판정 규칙(본 것만 판정, 못 보면 `unsure`), 순서, 지표 정의는 v1.2 그대로다. `scripts/ttvg.ts`의 기본이 v1.3이고(`PROTOCOL`), `--protocol v1.2`를 주면 옛 판정을 그대로 돈다.
+[`PROTOCOL.ko.md`](PROTOCOL.ko.md)(v1, v1.1, v1.2)에서 **판정만** 바꾼 판이다. 명세, 제작 모델·프롬프트·예산·상한, 판정 모델(`claude-opus-5-5` medium), 판정 한 번의 상한($2, 1,200초), 판정 규칙(본 것만 판정, 못 보면 `unsure`), 순서, 지표 정의는 v1.2 그대로다. `scripts/ttvg.ts --protocol v1.3`이 이 판정이고, `--protocol v1.2`를 주면 옛 판정을 그대로 돈다. (2026-12-21까지 기본이었다. 지금 기본은 v1.4, PR #339, [`PROTOCOL.ko.md`](PROTOCOL.ko.md) 마지막 절.)
 
 ## 바뀐 것
 
@@ -25,4 +25,4 @@
 ## 코드와 시험
 
 - `scripts/ttvg.ts`: `PROTOCOL`, `PROTOCOLS`, `judgeKit`, `judgePrompt(…, { trial, answers })`, `readAnswers`, `parseVerdict(reply, count, answers)`, `runPrice`, `ledgerEntry`. `series`와 `judge` 모두 같은 키트를 쓴다.
-- `tests/ttvg.test.ts`: "v1.3 is the default judge …", "a check the final JSON lacks comes from the answer files …", "a judge stopped at its time cap keeps the answers it wrote, and its price is read from usage (v1.3)". 마지막 시험은 claude 대신 node 스크립트가 stream-json 줄을 쓰고 답 파일 두 개를 남긴 채 멈추지 않으면, 실행기가 2초 상한에 끊고 두 답과 usage 가격($0.268)을 읽는지 본다.
+- `tests/ttvg.test.ts`: "v1.4 is the default judge …"(v1.3의 키트도 여기서 본다), "a check the final JSON lacks comes from the answer files …", "a judge stopped at its time cap keeps the answers it wrote, and its price is read from usage (v1.3)". 마지막 시험은 claude 대신 node 스크립트가 stream-json 줄을 쓰고 답 파일 두 개를 남긴 채 멈추지 않으면, 실행기가 2초 상한에 끊고 두 답과 usage 가격($0.268)을 읽는지 본다.

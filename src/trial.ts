@@ -16,7 +16,7 @@
 //   and trying at most `tries` plays (10000) up to `within` ms (120000); the count ends it, so the
 //   same seek finds the same play on any machine. In a race it keeps the plays furthest on; in any
 //   other game it has no idea of progress, so NOT SEEN is about the plays tried, not about the
-//   game. The plan goes on from the moment it found (later times count from there);
+//   game. A search that gets nowhere new stops early and says so, unless `tries` is given. The plan goes on from the moment it found (later times count from there);
 // - replay: OUT/plan.json is the play with every key spelled out, for the play box as it is
 //   (real time, a real browser), and OUT/evidence.json is the play as `kiln prove --replay` and
 //   `kiln run --input` play it again, with the state hash of each scene's part.
@@ -67,7 +67,7 @@ export interface Seek {
   within?: number;
   /** Plays kept each step (default 24). */
   width?: number;
-  /** Plays tried at most (default SEEK_TRIES, 10000): what ends a search, the same on any machine. */
+  /** Plays tried at most (default SEEK_TRIES, 10000): what ends a search, the same on any machine. Given, it also turns off the early stop (SEEK_STALL). */
   tries?: number;
 }
 export type PlanEvent =
@@ -138,6 +138,21 @@ interface SeekOut { player: Player; found: boolean; tried: number; why: string }
 
 /** Plays tried at most when a seek does not say (`tries`): the count, not the clock, ends a search. */
 export const SEEK_TRIES = 10000;
+/** The early stop: a search whose last SEEK_STALL plays reached fewer new places than one in a
+ *  hundred ends there (counts again, so it ends at the same play on any machine). It holds only once
+ *  SEEK_PLACES places were reached (a game where the player hardly moves may be one of waiting) or
+ *  when the keys move nothing at the seek's start. Set from the seeks of the 2026-12-19 judge logs
+ *  (docs/EXP-JUDGEBATCH-2026-12-19.ko.md): those that found their text by moving about reached about
+ *  200 new places in as many plays. */
+export const SEEK_STALL = 2000;
+const SEEK_PLACES = 64;
+
+/** `see` with its digits loosened ("Lap 2/3" also matches "Lap 1/3"), so a count on its way to the
+ *  text sought shows as progress; undefined when that is no longer a regular expression. */
+function onTheWay(see: string): RegExp | undefined {
+  try { return new RegExp(see.replace(/\\.|\[[^\]]*\]|\{[\d,]*\}|\d+/g, (m) => (/^\d/.test(m) ? '\\d+' : m))); } catch { return undefined; }
+}
+
 /** Of the plays kept each step in a race, the share kept for being furthest on (the rest spread over places). */
 const AHEAD = 3 / 4;
 
@@ -165,7 +180,9 @@ const before = (a: number[], b: number[]): number => { for (let i = 0; i < a.len
  * found reports the furthest one. Without a race the search has no idea of progress: NOT SEEN says
  * which plays were tried, nothing about the game. Bounded by counts (`tries`, default SEEK_TRIES,
  * and `within`), so the same seek gives the same play anywhere; the wall-clock cap (`cap` s) is a
- * safety stop only, and a result it ends says it depends on this machine.
+ * safety stop only, and a result it ends says it depends on this machine. A search that stops
+ * getting anywhere new (no new place, no new text like `see` but for its digits, no gain in a
+ * race: SEEK_STALL) ends early and says so, unless `tries` is given.
  */
 export function seek(from: Player, s: Seek, cap = 120): SeekOut {
   const t0 = performance.now(), see = new RegExp(s.see), avoid = s.avoid ? new RegExp(s.avoid) : undefined;
@@ -191,7 +208,11 @@ export function seek(from: Player, s: Seek, cap = 120): SeekOut {
     const pr = playerProgress(best.world)!;
     return `the furthest play: lap ${pr.lap}, gate ${pr.gate}, at ${Math.round(bestMs)} ms, ${lineOf(best.screen())}`;
   };
+  // What the early stop reads: places reached (one unit), texts on the way to `see`, and after each step the count of both.
+  const near = onTheWay(s.see), reached = new Set<string>(), texts = new Set<string>();
+  let marks: { tried: number; places: number }[] = [{ tried: 0, places: 0 }], stalled = 0;
   while (front.length) {
+    let gain = false;
     const next: Kept[] = [], keys = new Set<string>();
     for (const f of front) {
       for (let ci = 0; ci < choices.length; ci++) {
@@ -210,6 +231,9 @@ export function seek(from: Player, s: Seek, cap = 120): SeekOut {
         const at = place(q), k = `${at.join(',')}|${ci}`;
         if (keys.has(k)) { q.dispose(); continue; }
         keys.add(k);
+        reached.add(at.map((v) => Math.floor(v / 4)).join());
+        if (near) for (const l of lines(q.screen())) if (!texts.has(l) && near.test(l)) { texts.add(l); gain = true; }
+        if (race && before(key, bestKey) < 0) gain = true;
         if (race && better(q, key)) keepBest(q, key);
         next.push({ p: q, at, k, ahead: race ? key : undefined });
       }
@@ -228,8 +252,13 @@ export function seek(from: Player, s: Seek, cap = 120): SeekOut {
     }
     front = keep;
     if (tried >= maxTries) break;
+    if (gain) marks = [];
+    marks.push({ tried, places: reached.size });
+    while (marks.length > 1 && tried - marks[1].tried >= SEEK_STALL) marks.shift();
+    if (s.tries === undefined && front.length && tried - marks[0].tried >= SEEK_STALL && (reached.size - marks[0].places) * 100 < SEEK_STALL && (!moved.length || reached.size >= SEEK_PLACES)) { stalled = tried - marks[0].tried; break; }
   }
-  const why = tried >= maxTries ? `not found in ${tried} plays (the limit, "tries")` : late ? `not found within ${s.within ?? 120000} ms` : `not found: every play tried (${tried}) showed ${s.avoid} first`;
+  const stuck = `stopped early after ${tried} plays: ${moved.length ? `the last ${stalled} reached almost no new place (${reached.size} in all)` : 'the keys move nothing at the moment this seek starts (a title, a countdown?), so every play looks the same'}; the same seek gives the same answer again, so change it (start it at another moment, "avoid" the text that shows when a play is stuck, other keys or step, a nearer text)`;
+  const why = stalled ? stuck : tried >= maxTries ? `not found in ${tried} plays (the limit, "tries")` : late ? `not found within ${s.within ?? 120000} ms` : `not found: every play tried (${tried}) showed ${s.avoid} first`;
   return done({ player: best, found: false, tried, why: `${why}; ${furthest()}` });
 }
 
@@ -368,7 +397,8 @@ async function draw(dir: string, ev: Evidence, shots: Shot[], out: string, lines
  * `kiln trial GAMEDIR --plan PLAN.json [--plan MORE.json ...] --out DIR [--no-pictures] [--no-sheets] [--scene NAME.kiln]`
  * A plan file may hold one plan or a list of plans. One plan plays into DIR; several play one
  * after another into DIR/1, DIR/2, ... with one browser for all their pictures, and each is
- * printed under its own "== play N" line, so a tester runs all its plays in one call.
+ * printed under its own "== play N" line, so a tester runs all its plays in one call. What a play
+ * printed is also kept whole in its folder's lines.txt, to read again without playing again.
  */
 export async function trialCommand(args: string[], say?: (text: string) => void): Promise<{ text: string; code: number }> {
   const valued = ['--plan', '--out', '--scene'];
@@ -413,6 +443,7 @@ export async function trialCommand(args: string[], say?: (text: string) => void)
         `errors and warnings: ${r.errors.length ? '' : 'none'}`, ...r.errors.map((e) => `  ${e}`),
         `ok trial game_ms=${Math.round(r.evidence.end.ms)} machine_ms=${Math.round(r.ms)} hash=${r.evidence.end.hash} pictures=${r.shots.filter((s) => s.page).length} -> ${join(to, 'plan.json')} (the play box replays it), ${join(to, 'evidence.json')} (kiln prove --replay)`,
       ];
+      writeFileSync(join(to, 'lines.txt'), part.join('\n') + '\n');
       said.push(...part);
       say?.(part.join('\n') + '\n');
     }
