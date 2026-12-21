@@ -13,18 +13,21 @@
 //             the first call of the same cmd and target that passes, or for solve a done that passes
 //             (resolved), or the end of the log (open).
 //   turns     model messages (distinct message ids) from the episode's first failure to the passing call.
-//   repeats   failed calls in the episode after its first.
+//   repeats   failed calls in the episode after its first; blind ones have no file written or
+//             changed since the failure before (only the call's arguments changed).
 //   action    any tool call inside the episode: what it touched (a file it wrote or edited) and, for
 //             Kiln calls, its cmd and arguments.
 //   matched   a resolved episode whose first failure's next steps (failNext on the recorded reply)
 //             include one whose tag an action of the episode satisfies:
-//               edit:F     a write or edit of a file named F (base name)
+//               edit:F     a write or edit of a file named F (base name; *.ts any script, * any file)
 //               solve:step a later solve of the target with a larger step than the failed one (default 5)
-//               solve:budget a later solve of the target with a larger budget (default 45)
-//               solve:input  a later solve of the target with an input
+//               solve:input-none a later solve of the target without an input
 //               solve:none   no further solve of the target in the episode (the agent stopped solving)
+//               cmd:C      a later Kiln call of command C
 //               file       a later call of the same cmd with a file argument
-//             `last` is the same test on the last action before the passing call only.
+//               A|B        either
+//             `first` counts only the first next step; `last` is the test on the last action before
+//             the passing call, or the passing call itself (done file=game that passes).
 // The match is a reading of text replies, not a re-run: the scenes as they were at each failure
 // are not rebuilt.
 
@@ -84,19 +87,27 @@ export function acts(log: string): Act[] {
   return out;
 }
 
-export type Episode = { log: string; cmd: string; target: string; first: Act; fails: number; turns: number; resolved: boolean; next: Next[]; matched: string[]; last: string[] };
+export type Episode = { log: string; cmd: string; target: string; first: Act; fails: number; blind: number; turns: number; resolved: boolean; next: Next[]; matched: string[]; last: string[] };
 
 const targetOf = (a: Act): string => a.cmd === 'done' ? 'game' : a.args.file !== undefined ? basename(String(a.args.file)) : 'scene';
 const num = (v: unknown, d: number): number => Number.isFinite(Number(v)) ? Number(v) : d;
 
-/** Does this action satisfy the tag, for an episode that began with `first`? */
+/** Does this action satisfy one alternative of the tag (src/failnext.ts), for an episode that began with `first`? */
 function satisfies(tag: string, act: Act, first: Act): boolean {
-  const [kind, arg] = tag.split(':');
+  let kind = '';
+  return tag.split('|').some((alt) => {
+    const c = alt.indexOf(':');
+    if (c >= 0) kind = alt.slice(0, c);
+    const arg = c >= 0 ? alt.slice(c + 1) : alt;
+    return one(kind || arg, kind ? arg : '', act, first);
+  });
+}
+function one(kind: string, arg: string, act: Act, first: Act): boolean {
   const sameSolve = act.tool === 'kiln' && act.cmd === 'solve' && targetOf(act) === targetOf(first);
-  if (kind === 'edit') return act.touched.includes(arg);
+  if (kind === 'edit') return act.touched.some((t) => arg === '*' ? !!t : arg.startsWith('*.') ? t.endsWith(arg.slice(1)) : t === arg);
   if (kind === 'solve' && arg === 'step') return sameSolve && num(act.args.step, 5) > num(first.args.step, 5);
-  if (kind === 'solve' && arg === 'budget') return sameSolve && num(act.args.budget, 45) > num(first.args.budget, 45);
-  if (kind === 'solve' && arg === 'input') return sameSolve && !!act.args.input_file;
+  if (kind === 'solve' && arg === 'input-none') return sameSolve && !act.args.input_file && !act.args.input;
+  if (kind === 'cmd') return act.tool === 'kiln' && act.cmd === arg;
   if (kind === 'file') return act.tool === 'kiln' && act.cmd === first.cmd && act.args.file !== undefined;
   return false;
 }
@@ -109,24 +120,30 @@ export function episodes(name: string, log: string): Episode[] {
     // Only the first failure of an episode opens one.
     const before = all.slice(0, i).reverse().find((b) => b.tool === 'kiln' && b.cmd === a.cmd && targetOf(b) === targetOf(a));
     if (before?.failed) continue;
-    let fails = 1, j = i + 1;
+    // blind: a failed retry with no file written or changed since the failure before it.
+    let fails = 1, blind = 0, j = i + 1, changed = false;
     for (; j < all.length; j++) {
+      if (all[j].touched.length) changed = true;
       const b = all[j];
       // A solve is also settled by a later done that passes: the game was finished another way.
       if (a.cmd === 'solve' && b.tool === 'kiln' && b.cmd === 'done' && !b.failed) break;
       if (b.tool !== 'kiln' || b.cmd !== a.cmd || targetOf(b) !== targetOf(a)) continue;
       if (!b.failed) break;
       fails++;
+      if (!changed) blind++;
+      changed = false;
     }
-    const resolved = j < all.length, inside = all.slice(i + 1, j);
-    const next = failNext(a.cmd, a.reply);
+    // The passing call is in the window: a solve with --step 10 that passes did what the step said.
+    const resolved = j < all.length, inside = all.slice(i + 1, j + 1);
+    const next = failNext(a.cmd, a.reply, { file: a.cmd === 'solve' && a.args.file !== undefined ? String(a.args.file) : undefined, step: a.args.step === undefined ? undefined : num(a.args.step, 5) });
     const ok = (tag: string, xs: Act[]): boolean => tag === 'solve:none' ? !xs.some((b) => b.tool === 'kiln' && b.cmd === 'solve' && targetOf(b) === targetOf(a)) : xs.some((b) => satisfies(tag, b, a));
-    const lastAct = inside.filter((b) => b.touched.length || b.tool === 'kiln').at(-1);
+    const lastAct = inside.slice(0, resolved ? -1 : undefined).filter((b) => b.touched.length || b.tool === 'kiln').at(-1);
+    const lastTwo = [lastAct, resolved ? all[j] : undefined].filter((b): b is Act => !!b);
     out.push({
-      log: name, cmd: a.cmd, target: targetOf(a), first: a, fails, resolved,
+      log: name, cmd: a.cmd, target: targetOf(a), first: a, fails, blind, resolved,
       turns: (resolved ? all[j].turn : all.at(-1)!.turn) - a.turn,
       next, matched: resolved ? next.filter((n) => ok(n.tag, inside)).map((n) => n.tag) : [],
-      last: resolved && lastAct ? next.filter((n) => n.tag === 'solve:none' ? ok(n.tag, inside) : satisfies(n.tag, lastAct, a)).map((n) => n.tag) : [],
+      last: resolved ? next.filter((n) => n.tag === 'solve:none' ? ok(n.tag, inside) : lastTwo.some((b) => satisfies(n.tag, b, a))).map((n) => n.tag) : [],
     });
   }
   return out;
@@ -155,9 +172,11 @@ if (import.meta.main) {
   const eps = s.episodes, res = eps.filter((e) => e.resolved);
   const fails = eps.reduce((n, e) => n + e.fails, 0), turns = res.reduce((n, e) => n + e.turns, 0);
   console.log(`builds=${s.builds} with a failed solve/done=${s.withFail}`);
-  console.log(`episodes=${eps.length} (solve ${eps.filter((e) => e.cmd === 'solve').length}, done ${eps.filter((e) => e.cmd === 'done').length}) failed calls=${fails} (${(fails / s.builds).toFixed(2)} per build) repeats=${fails - eps.length}`);
+  console.log(`episodes=${eps.length} (solve ${eps.filter((e) => e.cmd === 'solve').length}, done ${eps.filter((e) => e.cmd === 'done').length}) failed calls=${fails} (${(fails / s.builds).toFixed(2)} per build) repeats=${fails - eps.length} (with nothing changed before them ${eps.reduce((n, e) => n + e.blind, 0)})`);
   console.log(`resolved=${res.length} turns from failure to pass=${turns} (mean ${(turns / Math.max(1, res.length)).toFixed(1)}) open=${eps.length - res.length}`);
-  console.log(`next matched what the agent did: any action ${res.filter((e) => e.matched.length).length}/${res.length}, the last action before the pass ${res.filter((e) => e.last.length).length}/${res.length}`);
+  console.log(`next matched what the agent did: any step, any action ${res.filter((e) => e.matched.length).length}/${res.length}; the first step ${res.filter((e) => e.next[0] && e.matched.includes(e.next[0].tag)).length}/${res.length}; any step, the last action ${res.filter((e) => e.last.length).length}/${res.length}`);
+  const broad = res.filter((e) => e.matched.length && e.matched.every((t) => /^edit:\*/.test(t))).length;
+  console.log(`  of the matches, ${broad} only by a broad tag (edit:* or edit:*.ts: any file, any script)`);
   console.log('kind | episodes | failed calls | resolved | turns to pass (resolved) | matched | last');
   for (const [k, r] of Object.entries(s.byKind).sort()) console.log(`${k} | ${r.n} | ${r.fails} | ${r.resolved} | ${r.turns} | ${r.matched} | ${r.last}`);
   if (args.includes('--list')) for (const e of eps) {
