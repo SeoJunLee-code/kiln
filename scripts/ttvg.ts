@@ -324,6 +324,8 @@ export async function judgeUntilValid(attempt: () => Promise<Judged>, work: stri
 }
 export interface SeriesRecord extends Series {
   seed?: string, kiln: string, godot: string, protocol: string, rounds: Round[]
+  /** The Claude Code of the series' last run. */
+  claudeCode?: string
   interventions: { what: string, why: string }[], passed: boolean, ttvg: number | null
   /** The judge gave no verdict in this round, twice: the series neither passed nor failed. */
   noVerdict?: { round: number, why: string }
@@ -339,6 +341,9 @@ export function ledgerEntry(r: { spec: string, setup: string, engine: string, mo
 function ledgerLine(r: Parameters<typeof ledgerEntry>[0]): void {
   appendFileSync(LEDGER, `${ledgerEntry(r)}\n`)
 }
+
+/** The Claude Code that made a log, from its first line. */
+export const claudeCode = (log: string): string | undefined => /"claude_code_version":"([^"]+)"/.exec(log)?.[1]
 
 /** The judge's folder before a round: play.mjs, trial.mjs for a Kiln judge with trial, and an empty answers/ (no answers left from the round before). */
 function judgeFolder(work: string, play: string, trial: string | null): void {
@@ -396,6 +401,7 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
     const b = await runClaude(claude, claudeArgs(prompts.build, BUILD.model, BUILD.effort, join(dir, 'mcp.json'), s.tools, s.allowed, BUILD.usd), run, join(dir, `build-${round}.jsonl`), BUILD.seconds, env)
     ledgerLine({ spec, setup: engine, engine: rec.kiln || engine, model: BUILD.model, effort: BUILD.effort, usd: b.usd, turns: b.turns, seconds: b.seconds, failures: b.failures, note: `ttvg ${spec}-${engine}-${rep} build ${round}`, source: `ttvg-${protocol}`, cut: b.cut, priced: b.priced })
     const { reply: _r, ...build } = b
+    rec.claudeCode = claudeCode(readFileSync(b.log, 'utf8')) ?? rec.claudeCode
     const r: Round = { round, build }
     rec.rounds.push(r); total += b.seconds; save()
     g = gate(JUDGE.usd, monthSpent(month), seriesSpent(resolve(o.out)))
@@ -499,7 +505,7 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
   const calls = judgeCalls(readFileSync(j.log, 'utf8'))
   const tally: Record<string, number> = {}
   for (const c of Object.values(verdict.checks)) tally[c.v] = (tally[c.v] ?? 0) + 1
-  const rec = { spec, engine, protocol, model: J.model, effort: J.effort, valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
+  const rec = { spec, engine, protocol, model: J.model, effort: J.effort, claudeCode: claudeCode(readFileSync(j.log, 'utf8')), valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
   writeFileSync(join(dir, 'verdict.json'), `${JSON.stringify({ valid: !none, ...(none ? { void: none } : {}), ...verdict }, null, 2)}\n`)
   writeFileSync(join(dir, 'run.json'), `${JSON.stringify(rec, null, 2)}\n`)
   console.log(JSON.stringify(rec))
