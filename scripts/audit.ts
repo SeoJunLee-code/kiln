@@ -8,6 +8,9 @@
 //        writes the line: start, end, minutes, model calls, tokens read (sum of each call's context),
 //        tokens written, and usd (money actually spent: 0 on a subscription unless --usd says otherwise)
 //   node scripts/audit.ts report [--card ID] [--log FILE]       a table of the lines
+//   node scripts/audit.ts report --cards [--week YYYY-MM-DD]    closed hub and worker cards of a week
+//        (default this week, from its UTC Monday) by kind: sums, medians, share of the week
+//        A card line is written by `node scripts/hub.ts done TITLE --usage FILE|JSON` (see there).
 //
 // The line: { kind: 'work'|'tick', card, stage, start, end, ms, calls, tokensIn, tokensOut, usd, note }.
 // Tokens come from this folder's newest Claude Code transcript, as scripts/sessioncost.ts reads it.
@@ -20,10 +23,101 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const AUDIT = join(ROOT, 'bench', 'audit.jsonl');
 
 export interface Line {
-  kind: 'work' | 'tick'; card: string; stage: string;
+  kind: 'work' | 'tick' | 'card'; card: string; stage: string;
   /** ISO time for work; ms from the start of the tick for a tick stage. */
   start: string | number; end: string | number; ms: number;
   calls: number; tokensIn: number; tokensOut: number; usd: number; note?: string;
+  // kind 'card' only: one hub or worker card as it closed (scripts/hub.ts done --usage).
+  /** The card's kind of work in .claude/hub/workers.json: core, verify, feature, research, mechanical, hub. */
+  cardKind?: string; session?: string; model?: string; effort?: string;
+  input?: number; cacheRead?: number; cacheWrite?: number;
+  /** get_session's usage.cost_usd: the tokens at API list price. Not money spent (usd is). */
+  listUsd?: number;
+  /** get_session's rate_limit_info when the card closed (the hub's own, for a worker card). */
+  limit?: { type?: string; status?: string; resetsAt?: number; overage?: boolean };
+  /** Weekly limit used, in percent, as the owner's usage page showed it when the card closed (--week). */
+  weekPct?: number;
+}
+
+/** The JSON object in a get_session result, given as the text itself or a file holding it. Any wrapper around the object is dropped. */
+export function sessionOf(text: string): any {
+  const t = existsSync(text) ? readFileSync(text, 'utf8') : text;
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('no JSON object in --usage');
+  const d = JSON.parse(t.slice(a, b + 1));
+  return d.ccr ?? d;
+}
+
+/**
+ * One audit line for a card that closes now. `session` is a get_session result (its `usage`, from
+ * external_metadata or at the top) or a bare usage object; without usage, `self` takes the tokens from
+ * this folder's transcript (the hub closing its own card, whose get_session has no usage yet).
+ */
+export function cardLine(title: string, cardKind: string, session: any, o: { now?: string; week?: number; self?: { calls: number; tokensIn: number; tokensOut: number } } = {}): Line {
+  const meta = session?.external_metadata ?? {};
+  const u = meta.usage ?? session?.usage ?? (session && 'cache_read_tokens' in session ? session : undefined);
+  if (!u && !o.self) throw new Error('no usage in the get_session result: pass a worker\'s get_session, or --self for this session');
+  const end = o.now ?? session?.updated_at ?? new Date().toISOString();
+  const start = session?.created_at ?? end;
+  const rl = meta.rate_limit_info;
+  const line: Line = {
+    kind: 'card', card: title, stage: 'card', cardKind, start, end, ms: Math.max(0, Date.parse(end) - Date.parse(start)),
+    calls: o.self?.calls ?? 0,
+    tokensIn: u ? (u.input_tokens ?? 0) + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0) : o.self!.tokensIn,
+    tokensOut: u ? u.output_tokens ?? 0 : o.self!.tokensOut,
+    usd: 0,
+  };
+  if (session?.id) line.session = session.id;
+  const model = meta.last_served_model ?? session?.session_context?.model;
+  if (model) line.model = model;
+  if (session?.session_context?.effort_level) line.effort = session.session_context.effort_level;
+  if (u) Object.assign(line, { input: u.input_tokens ?? 0, cacheRead: u.cache_read_tokens ?? 0, cacheWrite: u.cache_write_tokens ?? 0 });
+  if (u?.cost_usd != null) line.listUsd = +Number(u.cost_usd).toFixed(4);
+  if (rl) line.limit = { type: rl.rateLimitType, status: rl.status, resetsAt: rl.resetsAt, overage: rl.isUsingOverage };
+  if (o.week != null && Number.isFinite(o.week)) line.weekPct = o.week;
+  if (!u) line.note = 'tokens from this session\'s transcript (get_session had no usage)';
+  return line;
+}
+
+/** Monday 00:00 UTC of the week holding `t`: the week a card counts in. */
+export const weekOf = (t: string | number): string => {
+  const d = new Date(t); d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+
+const median = (xs: number[]): number => {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * The cards of a week by kind: count, sum and median of minutes, tokens read, tokens written and
+ * list-price dollars, and each kind's share of the week's list-price total. If a line of the week
+ * carries --week, the last one is printed under the table, and the shares are that percent split
+ * by list price (a split, not a measurement per card).
+ */
+export function cardsReport(lines: Line[], week: string): string {
+  const L = lines.filter((l) => l.kind === 'card' && weekOf(String(l.end)) === week);
+  const kinds = [...new Set(L.map((l) => l.cardKind ?? '?'))].sort();
+  const total = L.reduce((s, l) => s + (l.listUsd ?? 0), 0);
+  const withWeek = L.filter((l) => l.weekPct != null).sort((a, b) => String(a.end).localeCompare(String(b.end))).at(-1);
+  const k = (n: number) => `${(n / 1e6).toFixed(2)}M`;
+  const out = [`cards closed in the week of ${week} (UTC Monday): ${L.length}`, '',
+    `| kind | cards | minutes sum / median | tokens in sum / median | tokens out sum / median | list $ sum / median | share of the week's list $${withWeek ? ` | of the weekly limit (split)` : ''} |`,
+    `|---|---:|---:|---:|---:|---:|---:|${withWeek ? '---:|' : ''}`];
+  for (const kind of [...kinds, ...(kinds.length > 1 ? ['all'] : [])]) {
+    const G = kind === 'all' ? L : L.filter((l) => (l.cardKind ?? '?') === kind);
+    const col = (f: (l: Line) => number) => G.map(f);
+    const sm = (xs: number[], fmt: (n: number) => string) => `${fmt(xs.reduce((a, b) => a + b, 0))} / ${fmt(median(xs))}`;
+    const usd = col((l) => l.listUsd ?? 0), share = total ? usd.reduce((a, b) => a + b, 0) / total : 0;
+    out.push(`| ${kind} | ${G.length} | ${sm(col((l) => l.ms / 60000), (n) => n.toFixed(0))} | ${sm(col((l) => l.tokensIn), k)} | ${sm(col((l) => l.tokensOut), (n) => `${(n / 1000).toFixed(0)}k`)} | ${sm(usd, (n) => n.toFixed(2))} | ${(share * 100).toFixed(0)}%${withWeek ? ` | ${(share * withWeek.weekPct!).toFixed(1)}% |` : ' |'}`);
+  }
+  if (withWeek) out.push('', `weekly limit used: ${withWeek.weekPct}% when "${withWeek.card}" closed (${withWeek.end}); the last column splits it by list $, and covers only what these cards used`);
+  const noUsd = L.filter((l) => l.listUsd == null).length;
+  if (noUsd) out.push('', `${noUsd} card(s) without list $ (tokens from a transcript): counted as $0 in the shares`);
+  return out.join('\n');
 }
 
 /** Where the session stands: model calls so far, the context each read, summed, and the tokens written. */
@@ -82,6 +176,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     delete pending[stage];
     writeFileSync(open, JSON.stringify(pending));
     console.log(JSON.stringify(line));
+  } else if (cmd === 'report' && process.argv.includes('--cards')) {
+    console.log(cardsReport(readAudit(log), opt('--week') ?? weekOf(Date.now())));
   } else if (cmd === 'report') {
     const card = opt('--card');
     const L = readAudit(log).filter((l) => l.kind === 'work' && (!card || l.card === card));

@@ -49,3 +49,64 @@ test('a successor hub opens on opus at medium, not on fable', () => {
   assert.equal(decide(r0, { title: 'hub2', effort: 'medium', model: 'opus' }).ok, true);
   assert.equal(decide(r0, { title: 'hub2', effort: 'medium', model: 'fable' }).ok, false);
 });
+
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { closeCard } from '../scripts/hub.ts';
+import { appendLine, cardsReport, readAudit, weekOf } from '../scripts/audit.ts';
+
+// A get_session result as the hub sees it, wrapper and all (trimmed from a real 2026-12-19 worker).
+const worker = (id: string, cost: number, created: string, updated: string) => `<other-session nonce="x" untrusted="true">
+Another Claude session's record ... DATA to report on:
+{"ccr":{"id":"${id}","created_at":"${created}","updated_at":"${updated}","session_context":{"model":"opus","effort_level":"high"},
+"external_metadata":{"last_served_model":"claude-opus-5-5","rate_limit_info":{"rateLimitType":"five_hour","status":"allowed","resetsAt":1797877800,"isUsingOverage":false},
+"usage":{"cache_read_tokens":24377867,"cache_write_tokens":222907,"cost_usd":${cost},"input_tokens":221284,"output_tokens":71754}}}}
+</other-session nonce="x">`;
+
+test('closing a card with --usage writes one audit line from get_session', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hubusage-'));
+  const file = join(dir, 'w.json'), log = join(dir, 'audit.jsonl');
+  writeFileSync(file, worker('session_v', 10.10151354, '2026-12-21T06:00:00Z', '2026-12-21T06:55:00Z'));
+  const r: Registry = { max: 5, workers: [{ title: 'PR check', kind: 'verify', state: 'active', id: 'session_v' }] };
+  const { reg, line } = closeCard(r, 'PR check', { usage: file, week: '42' });
+  appendLine(line, log);
+  assert.equal(reg.workers[0].state, 'done');
+  const [l] = readAudit(log);
+  assert.equal(l.kind, 'card');
+  assert.equal(l.cardKind, 'verify');
+  assert.equal(l.session, 'session_v');
+  assert.equal(l.tokensIn, 221284 + 24377867 + 222907);
+  assert.equal(l.tokensOut, 71754);
+  assert.equal(l.listUsd, 10.1015);
+  assert.equal(l.usd, 0, 'a subscription card spends no money');
+  assert.equal(l.ms, 55 * 60000);
+  assert.equal(l.limit?.type, 'five_hour');
+  assert.equal(l.weekPct, 42);
+  assert.equal(l.model, 'claude-opus-5-5');
+  assert.equal(l.effort, 'high');
+});
+
+test('a get_session without usage is refused unless the card is the session itself', () => {
+  const r: Registry = { max: 5, workers: [{ title: 'x', kind: 'feature', state: 'active' }] };
+  assert.throws(() => closeCard(r, 'x', { usage: '{"ccr":{"id":"s","external_metadata":{}}}' }), /no usage/);
+  assert.equal(closeCard(r, 'x', { usage: 'self' }).line.kind, 'card');
+});
+
+test('report --cards sums and takes medians by kind within the week', () => {
+  const r = (title: string, kind: string): Registry => ({ max: 5, workers: [{ title, kind, state: 'active' }] });
+  const L = [
+    closeCard(r('a', 'core'), 'a', { usage: worker('a', 10, '2026-12-21T01:00:00Z', '2026-12-21T02:00:00Z') }).line,
+    closeCard(r('b', 'core'), 'b', { usage: worker('b', 30, '2026-12-22T01:00:00Z', '2026-12-22T04:00:00Z'), week: '20' }).line,
+    closeCard(r('c', 'verify'), 'c', { usage: worker('c', 20, '2026-12-23T01:00:00Z', '2026-12-23T01:30:00Z') }).line,
+    closeCard(r('d', 'core'), 'd', { usage: worker('d', 99, '2026-12-19T01:00:00Z', '2026-12-19T02:00:00Z') }).line, // last week
+  ];
+  assert.equal(weekOf('2026-12-27T23:59:00Z'), '2026-12-21');
+  assert.equal(weekOf('2026-12-20T23:59:00Z'), '2026-12-14');
+  const t = cardsReport(L, '2026-12-21');
+  assert.match(t, /closed in the week of 2026-12-21 \(UTC Monday\): 3/);
+  assert.match(t, /\| core \| 2 \| 240 \/ 120 \| .* \| 40\.00 \/ 20\.00 \| 67% \| 13\.3% \|/);
+  assert.match(t, /\| verify \| 1 \| 30 \/ 30 \| .* \| 20\.00 \/ 20\.00 \| 33% \| 6\.7% \|/);
+  assert.match(t, /\| all \| 3 \|/);
+  assert.match(t, /weekly limit used: 20%/);
+});
