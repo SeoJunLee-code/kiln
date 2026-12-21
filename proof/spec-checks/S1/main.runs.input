@@ -1,0 +1,44 @@
+# Three runs: nothing touched, then Space held so that it ends sooner, then nothing touched again.
+10 enter down
+12 enter up
+500 enter down
+502 enter up
+510 space down
+800 space up
+900 enter down
+902 enter up
+
+# check 2: bars and sweepers come from the right, the player falls and rests, distance counts, 0 coins
+expect at 60 bar1.pos.x > 12
+expect at 120 bar1.pos.x < 5.6
+expect at 20 hero.pos.y < 4.3
+expect at 60 hero.pos.y == 8.4
+expect at 120 hero.pos.y == 8.4
+expect at 11 hud_dist.label.text == Distance_0_m
+expect at 60 hud_dist.label.text == Distance_39_m
+expect at 120 hud_dist.label.text == Distance_91_m
+expect at 120 hud_coins.label.text == Coins_0
+
+# check 6: the bar from the floor ends the run, everything stands still, the panel
+expect at 370 bar3.pos.x == 2.55865
+expect at 450 bar3.pos.x == 2.55865
+expect at 450 hud_dist.label.text == Distance_339_m
+expect at 450 c1.label.text == Run_over
+expect at 450 c2.label.text == Distance_339
+expect at 450 c3.label.text == Coins_0
+expect at 450 c4.label.text == Best_339
+expect at 450 c5.label.text == New_best
+
+# check 7: from zero, a shorter run, the best stays, no New best
+expect at 501 hud_dist.label.text == Distance_0_m
+expect at 501 hud_coins.label.text == Coins_0
+expect at 850 c1.label.text == Run_over
+expect at 850 c2.label.text == Distance_226
+expect at 850 c4.label.text == Best_339
+expect at 850 c5.label.text != New_best
+
+# check 8: the third run, untouched as the first, ends at the same metre against the same bar
+expect at 370 c2.label.text == Distance_339
+expect at 1300 c1.label.text == Run_over
+expect at 1300 c2.label.text == Distance_339
+expect at 1300 bar3.pos.x == 2.55865

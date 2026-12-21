@@ -39,9 +39,41 @@ void free(void* p) {
   lock(); *(void**)h = freelist[c]; freelist[c] = h; unlock();
   // header size/cls are overwritten by the link only in the first word; keep cls in the second word
 }
+#ifdef __wasm_bulk_memory__
 void* memcpy(void* restrict d, const void* restrict s, size_t n) { __builtin_memcpy(d, s, n); return d; }
 void* memmove(void* d, const void* s, size_t n) { __builtin_memmove(d, s, n); return d; }
 void* memset(void* d, int c, size_t n) { __builtin_memset(d, c, n); return d; }
+#else
+// The threaded build has no memory.copy or memory.fill (build.sh says why): these are loops, 16 bytes at a time.
+// no_builtin keeps clang from turning a loop back into a call to the function it is in.
+typedef unsigned char V16 __attribute__((vector_size(16), aligned(1)));
+__attribute__((no_builtin)) void* memcpy(void* restrict d, const void* restrict s, size_t n) {
+  unsigned char* x = d; const unsigned char* y = s;
+  for (; n >= 16; n -= 16, x += 16, y += 16) *(V16*)x = *(const V16*)y;
+  for (; n; n--) *x++ = *y++;
+  return d;
+}
+__attribute__((no_builtin)) void* memmove(void* d, const void* s, size_t n) {
+  unsigned char* x = d; const unsigned char* y = s;
+  if (x <= y || x >= y + n) {
+    // Forward: each 16 bytes are read before they are written, and a write never reaches bytes not yet read.
+    for (; n >= 16; n -= 16, x += 16, y += 16) { V16 v = *(const V16*)y; *(V16*)x = v; }
+    for (; n; n--) *x++ = *y++;
+  } else {
+    x += n; y += n;
+    for (; n >= 16; n -= 16) { x -= 16; y -= 16; V16 v = *(const V16*)y; *(V16*)x = v; }
+    for (; n; n--) *--x = *--y;
+  }
+  return d;
+}
+__attribute__((no_builtin)) void* memset(void* d, int c, size_t n) {
+  unsigned char* x = d; unsigned char b = (unsigned char)c;
+  V16 v = (V16){ b, b, b, b, b, b, b, b, b, b, b, b, b, b, b, b };
+  for (; n >= 16; n -= 16, x += 16) *(V16*)x = v;
+  for (; n; n--) *x++ = b;
+  return d;
+}
+#endif
 int memcmp(const void* a, const void* b, size_t n) { const unsigned char *x = a, *y = b; for (size_t i = 0; i < n; i++) if (x[i] != y[i]) return x[i] - y[i]; return 0; }
 void* realloc(void* p, size_t n) {
   if (!p) return malloc(n);

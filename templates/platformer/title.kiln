@@ -26,4 +26,10 @@ entity start
 entity audio
   sound start:start.wav music=tune.wav mvol=0.3
 
+# check 1
+expect at 1 name.label.text == Coin_Hill
+expect at 1 how1.label.text == Left/Right_or_A/D:_walk____Up_or_W:_jump
+expect at 1 start.label.text == Press_Enter
 expect event start by 60
+
+# judge 9: how it looks, sounds and feels

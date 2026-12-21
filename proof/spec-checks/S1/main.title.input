@@ -1,0 +1,5 @@
+# check 1
+expect at 5 c1.label.text == Thrust_Runner
+expect at 5 c2.label.text == Best_0
+expect at 5 c4.label.text == Press_Enter
+# judge 1: nothing is printed as an error or warning where it was started

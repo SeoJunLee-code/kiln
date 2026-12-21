@@ -6,7 +6,8 @@
 //   node bench/physbench/backend.ts run [--repeats 5] [--out FILE] [--engines a,b] [--cases a,b] [--base DIR]  (kiln-base: DIR's Kiln)
 //        [--prev DIR]  (kiln-prev-box2d, kiln-prev-box2d-t4: DIR's Kiln on its box2d backend, the start of a box2d change)
 //   node bench/physbench/backend.ts report FILE.jsonl            markdown report on stdout
-//   node bench/physbench/backend.ts gate [--out FILE]            one run per (candidate, case): hashes only (CI, every OS)
+//   node bench/physbench/backend.ts gate [--out FILE] [--timeout S]  one run per (candidate, case): hashes only (CI, every OS);
+//        a run that has not exited in S seconds (default 180) is killed, reported with its last tick, and the gate exits 1
 //   node bench/physbench/backend.ts compare FILE.json...          exit 1 unless every file has the same hashes
 //   node bench/physbench/backend.ts layer [--repeats 3] [--out FILE]  Kiln's tick split: Rapier 3D solver vs Kiln's own layer
 //   node bench/physbench/backend.ts layerreport LAYER.jsonl RUN.jsonl  the layer's p95 against the 10x budget (Kiln p95 / 10)
@@ -18,6 +19,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync, mkdirSync } fr
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { runChild, stderrTail, timeoutLine } from './child.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NODE = process.execPath;
@@ -75,18 +77,18 @@ const median = (xs: number[]) => pct(xs, 0.5);
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 function sh(cmd: string) { try { return execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } }
 
-function once(e: Engine, c: Case) {
+function once(e: Engine, c: Case, timeoutMs = 0) {
   const [bin, args] = e.cmd(c);
-  const t = Date.now();
-  const r = spawnSync(bin, args, { encoding: 'utf8', maxBuffer: 1 << 28 });
-  const line = (r.stdout ?? '').trim().split('\n').filter((l) => l.startsWith('{')).pop();
-  if (r.status !== 0 || !line) return { engine: e.name, case: c.id, ok: false, status: r.status, err: (r.stderr ?? '').slice(-2000), wallS: (Date.now() - t) / 1000 };
+  const r = runChild(bin, args, timeoutMs);
+  const line = r.stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop();
+  if (r.timedOut) return { engine: e.name, case: c.id, ok: false, status: r.status, timedOut: true, why: timeoutLine(`${e.name}/${c.id}`, e.threads, r, timeoutMs), err: stderrTail(r), wallS: r.wallS };
+  if (r.status !== 0 || !line) return { engine: e.name, case: c.id, ok: false, status: r.status, err: stderrTail(r), wallS: r.wallS };
   const o = JSON.parse(line);
   const steps: number[] = o.stepMs;
   return {
     engine: e.name, case: c.id, ok: true, threads: e.threads, bodies: o.bodies, steps: o.steps, warm: o.warm, hash: o.hash,
     kilnHash: o.kilnHash, p95: r3(pct(steps, 0.95)), p50: r3(median(steps)), mean: r3(steps.reduce((s, x) => s + x, 0) / steps.length),
-    max: r3(Math.max(...steps)), wallS: (Date.now() - t) / 1000,
+    max: r3(Math.max(...steps)), wallS: r.wallS,
   };
 }
 
@@ -117,15 +119,25 @@ if (mode === 'run') {
   console.error(`wrote ${out}`);
 } else if (mode === 'gate') {
   const out = opt('--out') ?? join(HERE, 'results', `gate-${process.platform}.json`);
+  const timeoutMs = Number(opt('--timeout') ?? 180) * 1000;
   const res: Record<string, string> = {};
+  const stuck: string[] = [];
   for (const c of CASES) for (const e of pick(ENGINES, opt('--engines'), (x) => x.name).filter((x) => x.candidate)) {
-    const r = once(e, c);
+    const r = once(e, c, timeoutMs);
+    if ((r as any).timedOut) {
+      // Not retried: a run that sticks is the finding. The rest of the gate still runs, then it exits 1.
+      stuck.push((r as any).why);
+      res[`${e.name}/${c.id}`] = (r as any).why;
+      console.error(`${(r as any).why}\n--- its stderr (tail) ---\n${(r as any).err}\n---`);
+      continue;
+    }
     res[`${e.name}/${c.id}`] = r.ok ? (r as any).hash : `FAILED ${(r as any).status}: ${(r as any).err?.slice(-300)}`;
     if (r.ok && (r as any).kilnHash) res[`${e.name}/${c.id}/kiln`] = (r as any).kilnHash; // Kiln's own fixed-point state hash
     console.error(`${e.name}/${c.id} ${res[`${e.name}/${c.id}`]}`);
   }
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify({ ...machine(), hashes: res }, null, 1) + '\n');
+  if (stuck.length) { console.error(`gate: ${stuck.length} run(s) did not exit:\n${stuck.join('\n')}`); process.exit(1); }
 } else if (mode === 'layer') {
   // What a Kiln tick costs outside the physics backend (syncing, fixed-point mirrors, src/flat.ts). A new backend
   // under Kiln keeps (most of) this, so it bounds the tick a backend swap alone can reach.

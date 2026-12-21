@@ -442,7 +442,8 @@
       "title": "Decision 6: judge batch re-measure S2 and S4 (API about $15)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnT5VcukXbCj7Tf68dJ"
     },
     {
       "title": "HANDOFF bug candidates: worker spawn throw, desktop COEP, pre-script judge drift",
@@ -483,7 +484,7 @@
       "title": "Starter templates by genre (runner, race, editor, more): kiln new --from NAME gives a working game with decent default art, sound and on-screen how-to-play, each with expects; re-measure S1, S2, S4 build tokens and TTVG (API cap $10)",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQetxxMNsdu5JC9A4N"
     },
     {
@@ -497,13 +498,14 @@
       "title": "Spec checks to tests: turn a spec's pass checks into kiln test expects on game state where the state can show them, so a user verifies without an AI judge; report the share of checks covered ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnQheAnQ7RARQykqFoz"
     },
     {
       "title": "One-line start: npx kiln-engine new mygame works on a clean machine with Node 24 (package bin, files list, CI on three OSes); publishing to npm waits for the owner ($0)",
       "kind": "feature",
       "lane": "ship",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPUaaLoRtYWrkyDMPW"
     },
     {
@@ -523,7 +525,8 @@
       "title": "Share link: a game small enough (scene and scripts, no big assets) goes whole in the link's # part to a player page on the Kiln site, so nothing is uploaded; a bigger game builds to a folder for GitHub Pages or itch.io; kiln share prints the link ($0; posting anything public waits for the owner)",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPfcMGm6AmoHsVga6n"
     },
     {
       "title": "README 2D physics numbers: replace the headline 40x and 26x with the range a 4-core cloud VM reproduced on 2026-12-21 (Kiln f9ef7e9, Box2D 4 threads vs kiln-base, p95, 5 fresh runs: 10.1x to 35.5x; pyramid 22.5x, many_pyramids 35.5x; hashes equal in all 5), naming the machine and the command ($0)",
@@ -542,7 +545,8 @@
       "title": "Checker mutation score: run games with planted bugs through every checker and put the share each one catches in the evidence record ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRGwPXrUjQT1YK7dUo"
     },
     {
       "title": "Variant batch runs for balance: one command runs a set of parameter variants of a game and reports each one's outcome side by side ($0)",
@@ -589,13 +593,13 @@
     {
       "title": "physgate hang: Box2D 4-thread gate (bench/physbench/backend.ts) sometimes never ends; add a spawn timeout that fails loudly, then find the deadlock (threaded tasks.c suspected)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTDvNR2QduHaH44K1e"
     },
     {
       "title": "#322 for #290: the page runs the backend the build chose (stamp physics= into the built scene, or ship both engines for scripted rigid scenes); merge main (#300) first; stop rule in #322 pass conditions",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQgsXKgvDfbKbV5sWq"
     },
     {
@@ -603,6 +607,22 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnTQAGeotwLZgp5z6ur"
+    },
+    {
+      "title": "Box2D built page vs headless hash: a falling box resting on a non-rigid vel mover gives a different hash in the built page (3ac7ee4f) than headless (9cc756b9) on main 031c2f5; find the cause and add a browser test",
+      "kind": "core",
+      "state": "queued"
+    },
+    {
+      "title": "Merge #290 (3D default box3d, now with #322 7a87916): reopen if the owner agrees, run its own CI with physgate, sha-pinned merge, then a packaging README PR",
+      "kind": "verify",
+      "state": "queued"
+    },
+    {
+      "title": "Box3D threaded build: the same shared-memory growth trap as #326 (about 143 memory.copy with ALLOW_MEMORY_GROWTH in kbox3d.wasm); reproduce, fix as #326 did, and add a spawn timeout to the 3D gate (bench/physbench backend3d.ts)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnRqP28J2GC28y5ZBvH"
     }
   ]
 }

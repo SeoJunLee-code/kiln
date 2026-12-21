@@ -101,3 +101,5 @@ expect at 60 game.life.alive == 9
 expect at 60 game.life.gen == 0
 expect at 200 game.life.gen == 1
 expect at 400 game.life.gen > 5
+
+# judge 9: how it looks, sounds and feels

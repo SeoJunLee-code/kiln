@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { CHECKS_TOPIC } from './checksguide.ts';
 import { PROVE_TOPIC } from './proveguide.ts';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
@@ -528,6 +529,7 @@ Drop what a component does already (gravity, walking, jumping, despawning): solv
 Then expect lines for the goal, test, solve (guide).`,
   },
   prove: PROVE_TOPIC,
+  checks: CHECKS_TOPIC,
 };
 
 /** One part of the manual. Its component list is generated from the registry. */
@@ -592,6 +594,7 @@ expect gone A by N       A (or all with that #tag) was despawned
 expect event NAME by N   a trigger emitted NAME
 expect count NAME OP VALUE at N   NAME events emitted by tick N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
+# check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
