@@ -160,7 +160,7 @@ test('try over MCP: the same answer, and the server lives on after code that thr
   });
   const code = "w.get(w.ids.get('hero'), 'pos').x = k.fx(8.5)";
   const one = await ask({ at: '60', code }), here = await command('try', { file, at: '60', code });
-  assert.equal(one.text, here.text.split(`${dir}/`).join(''));
+  assert.equal(one.text, here.text.replaceAll(join(dir, 'g.kiln'), 'g.kiln'));
   assert.equal(one.bad, false);
   const thrown = await ask({ at: '60', code: 'null.x' }), hung = await ask({ at: '60', code: 'for (;;);' }), full = await ask({ at: '60', code: 'while (true) w.emit(`x${w.events.length}`)' });
   assert.match(thrown.text, /^E K124 code:1 /);
