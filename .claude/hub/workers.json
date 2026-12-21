@@ -503,13 +503,14 @@
       "title": "One-line start: npx kiln-engine new mygame works on a clean machine with Node 24 (package bin, files list, CI on three OSes); publishing to npm waits for the owner ($0)",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPUaaLoRtYWrkyDMPW"
     },
     {
       "title": "Per-OS download: one zip per OS (Windows, macOS, Linux) with Node and Kiln inside; unzip and run kiln new, kiln test and the MCP server with nothing else installed, checked in CI on clean runners; a second variant carries the browser engine from the desktop packaging card (Electron or Tauri) so it runs with no Chrome or Edge, with size and start time measured for both; unsigned, and public release waits for the owner ($0)",
       "kind": "feature",
       "lane": "ship",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSMGs27B5hvBTTcAe1"
     },
     {
