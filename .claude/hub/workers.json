@@ -605,6 +605,11 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnTQAGeotwLZgp5z6ur"
+    },
+    {
+      "title": "Box2D built page vs headless hash: a falling box resting on a non-rigid vel mover gives a different hash in the built page (3ac7ee4f) than headless (9cc756b9) on main 031c2f5; find the cause and add a browser test",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
