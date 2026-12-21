@@ -1,0 +1,20 @@
+# Right all the way, one jump: a coin, then a bat, then the pit twice.
+0 right down
+30 up down
+35 up up
+
+# check 3
+expect at 39 score.tally.n == 0
+expect at 41 score.tally.n == 1
+expect gone coin5 by 41
+
+# check 4
+expect at 112 lives.tally.n == 3
+expect at 112 hero.pos.x > 9
+expect at 114 lives.tally.n == 2
+expect at 114 hero.pos.x < 2
+
+# check 6
+expect event load by 600
+expect count dead == 1 at 247
+expect count fell == 3 at 247

@@ -24,7 +24,7 @@
 // z and w (no atan2: JS transcendental functions are not bit-identical across OSes, e.g. Apple arm64). For `game` (no backend) it is every entity with pos, in id order: float64 x, y of its
 // fixed-point pos (corner, /65536) and angle 0. Hashes are only compared within one engine.
 import { execSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeSync } from 'node:fs';
 import { parseScene } from '../../src/scene.ts';
 import { hash as kilnHash, parseInput, step } from '../../src/sim.ts';
 import type { InputScript } from '../../src/sim.ts';
@@ -160,6 +160,11 @@ const mb = (): Record<string, number> => {
   return { rssMB: +(m.rss / 2 ** 20).toFixed(1), heapUsedMB: +(m.heapUsed / 2 ** 20).toFixed(1), externalMB: +(m.external / 2 ** 20).toFixed(1), arrayBuffersMB: +(m.arrayBuffers / 2 ** 20).toFixed(1) };
 };
 
+// KILN_BENCH_PROGRESS=1 (the gate, bench/physbench/child.ts): `tick N` on stderr after each step, written at once,
+// so a run killed at the gate's time limit says how far it got.
+const PROGRESS = !!process.env.KILN_BENCH_PROGRESS;
+const progress = (s: number) => { if (PROGRESS) writeSync(2, `tick ${s + 1}\n`); };
+
 function run(): Run {
   const t0 = performance.now();
   const made: { world: World; input?: InputScript }[] = [];
@@ -169,7 +174,7 @@ function run(): Run {
   const memBuilt = mb();
   // Warm-up: the first step makes Rapier's bodies and joints.
   const t1 = performance.now();
-  for (let s = 0; s < warm; s++) for (const m of made) step(m.world, m.input);
+  for (let s = 0; s < warm; s++) { for (const m of made) step(m.world, m.input); progress(s); }
   const warmMs = performance.now() - t1;
   const stepMs: number[] = [], solverMs: number[] = [];
   const t2 = performance.now();
@@ -178,6 +183,7 @@ function run(): Run {
     for (const m of made) step(m.world, m.input);
     stepMs.push(performance.now() - t);
     solverMs.push(solverAcc - before);
+    progress(s);
   }
   const totalMs = performance.now() - t2;
   const ws = made.map((m) => m.world);

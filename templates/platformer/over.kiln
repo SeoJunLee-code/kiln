@@ -26,4 +26,5 @@ entity again
 entity audio
   sound again:start.wav
 
+# check 8
 expect event again by 60

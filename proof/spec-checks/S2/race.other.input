@@ -1,0 +1,13 @@
+# Nobody drives: the other car goes round by itself.
+
+# check 12: onto the ramp, over the gap (x 22 to 26), round to the line, and again
+expect at 470 rival.pos.y < -2
+expect at 500 rival.pos.y < -1
+expect at 520 rival.pos.y == -0.6
+expect at 520 rival.pos.x > 27
+expect at 600 rival.pos.x > 38
+expect at 1100 rival.pos.z > 38
+expect at 1166 rival.car.lap == 1
+expect at 1167 rival.car.lap == 2
+expect at 1407 rival.pos.y < -2
+expect at 2104 rival.car.lap == 3

@@ -11,7 +11,9 @@ const HELP = `kiln <command> [scene] [options]
                          the same hash)
   test SCENE|DIR         run and evaluate the scene's expect lines (exit 1 on failure; --threads K as for run);
                          with a folder: every scene in it, each with its NAME.input if present,
-                         and once more for each NAME.CASE.input (an input with its own expect lines)
+                         and once more for each NAME.CASE.input (an input with its own expect lines); then which
+                         checks of CHECKS.md, else SPEC.md (--spec FILE), the expects under a # check N
+                         comment show, and which are left to a person (guide checks)
   solve SCENE            search for an input script that meets the scene's reach/gone/event expects
                          (--step N ticks per key choice, --max-states N, --budget SECONDS (default 45,
                          the whole search), --out FILE saves the input; a search that runs out reports
@@ -397,6 +399,7 @@ if (cmd === 'mcp') {
     else if (k === '--keep') a.keep = rest[++i] ?? '';
     else if (k === '--set') a.set = rest[++i] ?? '';
     else if (k === '--save') a.save = true;
+    else if (k === '--spec') a.spec = rest[++i] ?? '';
     else if (k === '--json') {
       try { Object.assign(a, JSON.parse((await import('node:fs')).readFileSync(rest[++i], 'utf8'))); }
       catch (e) { console.log(`E K002 --json: ${(e as Error).message}`); process.exit(2); }

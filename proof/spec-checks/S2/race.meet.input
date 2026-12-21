@@ -1,0 +1,29 @@
+# Steered into the other car just after Go.
+180 up down
+180 right down
+204 right up
+224 right down
+225 right up
+240 right down
+241 right up
+249 right down
+250 right up
+255 right down
+256 right up
+259 right down
+261 right up
+262 right down
+263 right up
+264 left down
+329 left up
+
+# check 13: both are slowed and pushed, and never overlap
+expect never player rival
+expect at 240 player.car.speed > 7
+expect at 240 rival.car.speed > 7
+expect at 270 player.car.speed < 1
+expect at 270 rival.car.speed < 1
+expect at 260 player.pos.x > 6.7
+expect at 260 player.pos.x < 6.8
+expect at 260 rival.pos.x < 8
+expect at 400 rival.pos.x > 8.2

@@ -1,0 +1,18 @@
+entity race
+  race
+  keep race
+entity panel
+  pin center 0 -2
+  label Finished___{race.race.place:th}
+entity total
+  pin center 0 -0.5
+  label Total_{race.race.total:1}_s
+entity laps
+  pin center 0 0.8
+  label Laps_{race.race.times}
+entity back
+  pin center 0 2.5
+  box 6 1.5
+  label Press_Enter
+  button back load:title.kiln key=enter
+expect event back by 20
