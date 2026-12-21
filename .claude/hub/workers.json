@@ -525,7 +525,7 @@
       "title": "Share link: a game small enough (scene and scripts, no big assets) goes whole in the link's # part to a player page on the Kiln site, so nothing is uploaded; a bigger game builds to a folder for GitHub Pages or itch.io; kiln share prints the link ($0; posting anything public waits for the owner)",
       "kind": "feature",
       "lane": "ship",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPfcMGm6AmoHsVga6n"
     },
     {
@@ -652,6 +652,12 @@
     {
       "title": "Judge protocol v1.4 as the default (#330: S4 judge time -32%, S2 no difference, 3 judges a side): switch the default, keep --protocol v1.3, and name the protocol in every record so old v1.3 times are not compared with v1.4 ($0)",
       "kind": "mechanical",
+      "state": "active",
+      "id": "session_013tULnRrVkY7QnwmzRXm9mj"
+    },
+    {
+      "title": "Box2D contact impulse reads only the last of 4 substeps (found in #325, main has it too): a resting crate reads 0.125 where Rapier gives 0.5, and a thrown crate does not push a standing hero; check break= joints too; sum over the substeps, compare with Rapier, state moved hashes ($0; after #325)",
+      "kind": "core",
       "state": "queued"
     }
   ]
