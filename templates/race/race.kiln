@@ -1,0 +1,197 @@
+# Lap Race: three laps against the computer car. Up drives, Down brakes and reverses,
+# Left/Right steer. Off the grey road the grass halves your top speed; walls turn you aside.
+# The track is entities: roads tagged road, walls that are solid, gates a lap must pass in order.
+world hz=60 gravity=0,30
+
+entity sky
+  sky #8ec5ff light=1 fog=90
+
+entity ground
+  pos -4 0 -4
+  box 56 1 40
+  solid
+  sprite color=#4f8a3c
+
+prefab road
+  tag road
+  sprite color=#3b3f46
+entity roadN
+  like road
+  pos 2 -0.05 2
+  box 44 0.05 6
+entity roadS
+  like road
+  pos 2 -0.05 24
+  box 44 0.05 6
+entity roadW
+  like road
+  pos 2 -0.05 8
+  box 6 0.05 16
+entity roadE
+  like road
+  pos 40 -0.05 8
+  box 6 0.05 16
+
+prefab wall
+  solid
+  sprite color=#c8553d
+entity wallN
+  like wall
+  pos -1 -1 -1
+  box 50 1 1
+entity wallS
+  like wall
+  pos -1 -1 32
+  box 50 1 1
+entity wallW
+  like wall
+  pos -1 -1 0
+  box 1 1 32
+entity wallE
+  like wall
+  pos 48 -1 0
+  box 1 1 32
+entity island
+  pos 10 -1 10
+  box 28 1 12
+  solid
+  sprite color=#2f6b2a
+entity tree1
+  pos 14 -3 13
+  box 2 2 2
+  sprite color=#2c5e1e
+entity tree2
+  pos 30 -3.5 16
+  box 2.5 2.5 2.5
+  sprite color=#2c5e1e
+
+prefab gate
+  box 6 0.04 0.5
+  tag gate
+  sprite color=#4b515a
+entity gate1
+  like gate
+  pos 2 -0.09 16
+  sprite color=white
+entity gate2
+  like gate
+  pos 24 -0.09 2
+  box 0.5 0.04 6
+entity gate3
+  like gate
+  pos 40 -0.09 16
+entity gate4
+  like gate
+  pos 24 -0.09 24
+  box 0.5 0.04 6
+
+entity player
+  pos 3 -0.6 18
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=12 road=road
+  rot 0 axis=y
+  eye 0 -2.5 5
+  sprite color=#2b6cff
+entity cabin
+  parent player 0 -0.45 0.1
+  box 0.8 0.3 0.6
+  sprite color=#d9e6ff
+entity playerwheel1
+  parent player -0.66 0.12 -0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+entity playerwheel2
+  parent player 0.66 0.12 -0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+entity playerwheel3
+  parent player -0.66 0.12 0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+entity playerwheel4
+  parent player 0.66 0.12 0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+entity rival
+  pos 5.8 -0.6 18
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=10.5 road=road player=0 path=5,10;7,5;24,5;41,5;43,10;43,22;41,27;24,27;7,27;5,22
+  rot 0 axis=y
+  sprite color=#ff8c1a
+entity rivalcabin
+  parent rival 0 -0.45 0.1
+  box 0.8 0.3 0.6
+  sprite color=#fff0d9
+
+entity rivalwheel1
+  parent rival -0.66 0.12 -0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+entity rivalwheel2
+  parent rival 0.66 0.12 -0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+entity rivalwheel3
+  parent rival -0.66 0.12 0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+entity rivalwheel4
+  parent rival 0.66 0.12 0.38
+  box 0.18 0.32 0.32
+  sprite color=#15171a
+
+prefab cone
+  box 0.5 0.7 0.5
+  solid
+  push
+  tag cone
+  sprite color=#ff6a00 mesh=cone.obj
+entity cone1
+  like cone
+  pos 12 -0.7 3
+entity cone2
+  like cone
+  pos 30 -0.7 6.5
+entity cone3
+  like cone
+  pos 44 -0.7 12
+entity cone4
+  like cone
+  pos 34 -0.7 25
+entity cone5
+  like cone
+  pos 18 -0.7 28.5
+entity cone6
+  like cone
+  pos 3 -0.7 10
+
+entity race
+  race laps=3 gates=gate count=3 end=finish
+  keep race
+
+entity hud
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/3___{race.race.time:1}_s___{player.car.place:th}___speed_{player.car.speed:0}
+entity call
+  pin center 0 -2.5
+  font 1.5
+  label {race.race.call}
+entity help
+  pin bottom 0 -0.3
+  label Arrows:_drive_and_steer
+
+entity over
+  when finish load:finished.kiln
+
+entity audio
+  sound go:go.wav,lap:lap.wav,finish:win.wav music=drive.wav mvol=0.25
+
+expect at 20 player.car.speed == 0
+expect event go by 200
+expect reach player gate4 by 1500
+expect at 1300 player.car.lap == 2
+expect event finish by 2400

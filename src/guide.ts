@@ -601,6 +601,7 @@ fix {"edits":[..]}   sure fixes: give them to apply as is
 W CODE file message (hint: ...)   runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
+0. new DIR --from platformer|runner|race|editor: a game with art that plays; change it.
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws

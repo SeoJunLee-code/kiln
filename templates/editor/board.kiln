@@ -1,0 +1,103 @@
+# Life Board: paint cells with the mouse, then let the Game of Life rule run.
+# The rules are in editor.ts; the board, the buttons and their keys are here.
+# The board is the tiles below ('#' alive, '.' dead): draw a start pattern in them if you like.
+world hz=60
+use ./editor.ts
+
+entity game
+  life
+
+entity board
+  pos 0 0
+  tiles solid= paint=#:alive.svg,.:dead.svg
+    ................................
+    ..#.............................
+    ...#............................
+    .###............................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+    ................................
+
+entity title
+  pos 16 -0.4
+  font 0.8
+  label Life_Board color=#4ade80
+entity play
+  pos 0 20.6
+  box 4.3 1.3
+  sprite color=#15803d
+  label Play
+  button play key=space
+entity step
+  pos 4.6 20.6
+  box 4.3 1.3
+  sprite color=#334155
+  label Step
+  button step key=n
+entity random
+  pos 9.2 20.6
+  box 4.3 1.3
+  sprite color=#334155
+  label Random
+  button random key=r
+entity clear
+  pos 13.8 20.6
+  box 4.3 1.3
+  sprite color=#334155
+  label Clear
+  button clear key=c
+entity undo
+  pos 18.4 20.6
+  box 4.3 1.3
+  sprite color=#334155
+  label Undo
+  button undo key=z
+entity slower
+  pos 23 20.6
+  box 4.3 1.3
+  sprite color=#334155
+  label Slower
+  button slower key=minus
+entity faster
+  pos 27.6 20.6
+  box 4.3 1.3
+  sprite color=#334155
+  label Faster
+  button faster key=plus
+entity gens
+  pos 4 23.2
+  label Generation_0
+entity count
+  pos 12 23.2
+  label Alive_0
+entity cell
+  pos 19 23.2
+  label Cell_-
+entity rate
+  pos 27 23.2
+  label 5_per_second
+entity help
+  pos 16 24.6
+  label Click:_flip___Drag:_paint___Keys:_Space_N_R_C_Z_-_+ color=#94a3b8
+
+entity audio
+  sound paint:click.wav,play:start.wav
+
+expect at 1 game.life.alive == 5
+expect at 60 game.life.alive == 9
+expect at 60 game.life.gen == 0
+expect at 200 game.life.gen == 1
+expect at 400 game.life.gen > 5

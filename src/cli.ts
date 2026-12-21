@@ -116,6 +116,8 @@ const HELP = `kiln <command> [scene] [options]
                          --host 0.0.0.0 to be reached from other machines). play has one built in.
                          --scene FILE|DIR: run each room's game here as an authoritative server
   new DIR                start a game: starter scene, agent instructions, MCP config
+                         --from NAME: a starter template, a whole game with art, sound and a
+                         title with the controls: platformer, runner, race, editor
   import SRC --out DIR   a project of another engine (Godot 4) as a Kiln game: scenes, images, a stub
                          per script, IMPORT.md (what moved, what is close, what did not); checks it
                          (--px N: source units per cell; --from godot; --json)
@@ -190,7 +192,8 @@ if (cmd === 'mcp') {
 } else if (cmd === 'new' && rest[0] && !rest[0].startsWith('--')) {
   const { newGame } = await import('./new.ts');
   try {
-    console.log(`ok created ${rest[0]}: ${newGame(rest[0]).join(' ')}`);
+    const from = rest.includes('--from') ? rest[rest.indexOf('--from') + 1] ?? '' : undefined;
+    console.log(`ok created ${rest[0]}${from ? ` from ${from}` : ''}: ${newGame(rest[0], from).join(' ')}`);
   } catch (e) {
     console.log(`E K004 ${(e as Error).message}`);
     process.exitCode = 2;
