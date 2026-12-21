@@ -106,8 +106,10 @@ const HELP = `kiln <command> [scene] [options]
                          holds one key or none ("choices": [[keys held together], ..] instead), "width"
                          plays kept a step (24), "tries" plays at most (10000: the count ends it, the
                          same on any machine). A race keeps the plays furthest on; elsewhere the search
-                         has no idea of progress, so NOT SEEN is not evidence about the game. OUT/plan.json
-                         replays it in real time, OUT/evidence.json with prove --replay (--no-pictures)
+                         has no idea of progress, so NOT SEEN is not evidence about the game; one that
+                         reaches nothing new stops early and says so ("tries" given: never). OUT/lines.txt
+                         keeps the printed lines, OUT/plan.json replays it in real time,
+                         OUT/evidence.json with prove --replay (--no-pictures)
   look SCENE             draw the scene in a headless browser and save a picture of the game view
                          (--tick N, --input FILE, --out FILE.png, --size WxH,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);

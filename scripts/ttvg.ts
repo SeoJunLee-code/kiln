@@ -164,8 +164,8 @@ const addOn = (file: string): string => readFileSync(join(ROOT, 'proof', 'ttvg',
 export function judgePrompt(specFile: string, playbox: string, work: string, kit: { trial?: string, answers?: boolean, batch?: boolean } = {}): string {
   let tpl = readFileSync(join(ROOT, 'proof', 'ttvg', 'JUDGE-PROMPT.md'), 'utf8').split(/^---$/m)[1].trim()
   if (kit.trial) tpl = tpl.replace('## The spec the game was built from', () => `${addOn('JUDGE-TRIAL.md').replaceAll('{TRIAL}', kit.trial!)}\n\n## The spec the game was built from`)
-  const trialToo = kit.trial ? ` The faster command, \`${kit.trial} --plan PLANS.json --out DIR\`, takes the same list the same way.` : ''
-  if (kit.batch) tpl = tpl.replace('## Your answer', () => `${addOn('JUDGE-BATCH.md').replaceAll('{TRIAL_TOO}', trialToo)}\n\n## Your answer`)
+  const trialNotes = kit.trial ? ` It runs without the clock, so use it for the whole list; the play box (\`${playbox}\`) takes the same list but plays in real time, so keep it for a check that needs that. Everything a play printed is also in DIR/N/lines.txt: read that file instead of playing the same plans again. A \`seek\` that said NOT SEEN says the same again for the same plan, and one that stopped early says why: change it or go on without it.` : ''
+  if (kit.batch) tpl = tpl.replace('## Your answer', () => `${addOn('JUDGE-BATCH.md').replaceAll('{PLAY}', kit.trial ?? playbox).replaceAll('{TRIAL_NOTES}', trialNotes)}\n\n## Your answer`)
   else if (kit.answers) tpl = tpl.replace('## Your answer', () => `${addOn('JUDGE-ANSWERS.md')}\n\n## Your answer`)
   const { spec, checks } = specParts(specFile)
   return tpl.replace('{SPEC}', () => spec).replace('{CHECKS}', () => checks).replaceAll('{PLAYBOX}', () => playbox).replaceAll('{WORK}', () => work)
