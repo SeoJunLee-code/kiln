@@ -37,7 +37,8 @@ $('play').onclick = () => {
   const f = document.createElement('iframe');
   // No allow-same-origin (its scripts could then take the sandbox off), no forms, pop-ups, downloads or top navigation.
   f.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
-  f.allow = 'autoplay *; gamepad *; fullscreen *';
+  // No fullscreen: the game could cover the bar that says never to type a password, and draw a browser of its own.
+  f.allow = 'autoplay *; gamepad *';
   f.referrerPolicy = 'no-referrer';
   f.title = T.title;
   f.src = `frame.html${location.search}${location.hash}`;

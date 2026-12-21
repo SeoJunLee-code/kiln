@@ -118,7 +118,7 @@ const PROBE = `<script>{
     let hash;
     try { hash = kiln.runTo(60); } catch (e) { return void send({ got, error: String(e && e.stack) }); }
     const cut = failed.length, shot = await Promise.race([kiln.shot().catch((e) => ({ renderer: String(e && e.stack) })), new Promise((r) => setTimeout(r, 8000, { renderer: 'no picture in 8 s' }))]);
-    send({ got, hash, image, tick: kiln.world.tick, renderer: shot.renderer, error: [...seen, ...failed.slice(cut)].join('; ') });
+    send({ got, hash, image, tick: kiln.world.tick, full: document.fullscreenEnabled, renderer: shot.renderer, error: [...seen, ...failed.slice(cut)].join('; ') });
     // Another site, to the browser: localhost is not 127.0.0.1.
     if (/leave/.test(location.search)) location.href = 'http://localhost:' + new URL(location.href).port + '/elsewhere';
   }, 20);
@@ -189,6 +189,7 @@ test('share browser: the frame has no origin, no storage, no way to the page or 
     assert.equal(await page.eval('location.pathname'), '/play/', 'the page itself stayed');
   });
   assert.equal(r.origin, 'null');
+  assert.equal(r.full, false, 'the game cannot cover the bar above it');
   assert.deepEqual(r.got, { cookie: 'SecurityError', storage: 'SecurityError', session: 'SecurityError', parent: 'SecurityError', top: 'SecurityError', out: 'refused' });
   assert.ok(!asked.includes('/elsewhere'));
 });

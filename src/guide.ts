@@ -27,8 +27,8 @@ To make it smaller: SVG or tiles for PNG, no sound or a short one, .obj for .glb
 SAFETY
 Opening a link and pressing Play runs the scripts of whoever made it. The page says so, waits
 for Play, and runs the game in a frame with no origin: it reaches no cookies or storage of the
-site, not the page around it, and no other address. It can still draw anything and keep the
-computer busy. Open links from people you know; type no password into a game.
+site, nor the page around it. It can still draw anything, keep the computer busy, and reach
+other hosts over WebRTC (so it can learn your IP address and send out what you type in it). Open links from people you know; type no password into a game.
 In a link: save lasts until the page closes, files on other sites do not load, no network play.
 Anyone with the link has the game's scenes and scripts, and it cannot be taken back: put no
 keys or private text in one.
