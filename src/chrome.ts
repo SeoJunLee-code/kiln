@@ -213,12 +213,23 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   }).catch(abandon);
 
   // The handshake gets the same limit: a browser that printed its address and then stalls answered nothing before.
-  const socket = new WebSocket(endpoint);
-  await new Promise<void>((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error(`could not connect to the browser in ${start}ms`)), start);
-    socket.addEventListener('open', () => { clearTimeout(timer); ok(); }, { once: true });
-    socket.addEventListener('error', () => { clearTimeout(timer); fail(new Error('could not connect to the browser')); }, { once: true });
-  }).catch((e) => { socket.close(); return abandon(e); });
+  // Electron can print its address a moment before it takes the connection (refused on a Windows
+  // runner): for it the connection is tried again until the start limit, and a failure says what it printed.
+  const deadline = performance.now() + start;
+  let socket!: WebSocket;
+  for (let tries = 1; ; tries++) {
+    const s = new WebSocket(endpoint);
+    const opened = await new Promise<boolean | 'late'>((ok) => {
+      const timer = setTimeout(() => ok('late'), Math.max(0, deadline - performance.now()));
+      s.addEventListener('open', () => { clearTimeout(timer); ok(true); }, { once: true });
+      s.addEventListener('error', () => { clearTimeout(timer); ok(false); }, { once: true });
+    });
+    if (opened === true) { socket = s; break; }
+    s.close();
+    if (opened === 'late') abandon(new Error(`could not connect to the browser in ${start}ms`));
+    if (!electron || performance.now() > deadline || child.exitCode !== null) abandon(new Error(`could not connect to the browser (${endpoint}, ${tries} tries; ${started()})`));
+    await new Promise((ok) => setTimeout(ok, 100));
+  }
   const startedAt: Started = { firstByte, listening: listenedAt, connected: Math.round(performance.now() - spawned) };
   starts.push(startedAt);
   // KILN_LAUNCH_TIMES=<file>: one JSON line per start, to see across a whole test run how long starts take.
