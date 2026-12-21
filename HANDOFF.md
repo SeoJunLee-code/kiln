@@ -6,7 +6,7 @@
 - **지금(12-21 23:40 UTC, 허브 18 → 19)**: 허브 18 병합 #335(거의 닿음)·#342(ciframes)·#337·#339(판정 기본 v1.4). 이슈 6개를 열었다(#344~#349). API 이번 주 약 $24.5 / $77(S2 재측정 최대 $22가 더 나간다).
 - **API 키**: 12-21 동작 확인. 계획 `docs/APIKEY-2026-12-18.ko.md`, 지출은 `answer.json`의 usd를 HANDOFF 누계에.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합. 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐. CI 검사 `prbody`와 `node scripts/reverts.ts`가 지킨다.
-- **허브 18 → 19**: 허브 18 `session_013tULnQsxXHjHnGQ1bSZgVF`(lineage 7/8 → 19는 8/8, 그다음은 CLAUDE.md "긴 세션"의 연쇄 한도 절차). 자기 깨우기는 23:35 것이 끝났으니 다음 resetsAt(12-22 04:30 UTC)+5분에 하나만 건다.
+- **허브 18 → 19**: 허브 18 `session_013tULnQsxXHjHnGQ1bSZgVF`(lineage 7/8 → 19는 8/8, 그다음은 CLAUDE.md "긴 세션"의 연쇄 한도 절차). 자기 깨우기 `trig_01KG4vwfJnnRU6aFyaXPhNDu`(12-22 04:35 UTC, 허브 18에 걸림 → 19가 지우고 자기 세션에 하나만).
 - **작업자(보고는 허브 18로 옴 → 새 허브가 옮긴다)**: Box2D cast slop `session_013tULnRuMtJ8iFjVPRCitZy`(#325 `46230b7`, 6차 독립 검토 중), 브라우저 간헐 실패 `session_013tULnR49SjEcJ37QzEV65w`(#338, 읽음·CI 뒤 병합), 검사기 빈틈 `session_013tULnPjuZ8b49fTZ1M7G3s`(#340, 읽음·CI 뒤 병합), 코드 넣어 보기 `session_013tULnPrF4eWXFD2dmKeHVB`, S2 재측정 `session_013tULnSifjPwSpVn47uozak`(#341, 상한 $22). 멈춤: Forge F0 `session_013tULnQEXzgbf9PXjEWqhdy`(결정 10), 옛 3D `session_013tULnS514tUUQKjRR7SNt2`(깨우지 않음).
 - **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
 - **바로 할 일**: ① #290: 다시 열었다(결정 13). main과 충돌 3개(CHANGELOG, `src/cli.ts`, `tests/m1.test.ts`)를 풀고 CI(physgate 포함) 통과면 병합 ② 결정 12: OS별 zip Release(태그·릴리스가 아직 하나도 없다. 워크플로로 세 OS zip을 만들어 `bundle --check` 뒤 올리고 README에 "서명 없음") ③ 5.6 재분석(아래 결정 15): 목록 → 고침 → IMPOSSIBLE 재시도 → 판정 모델 비교 ④ 대기열: Box2D 넷은 #325 병합 뒤, Forge 관문은 F0 뒤, 원장 5개($15). 독립 검토 서브에이전트는 `isolation: worktree`. squash 병합된 브랜치에는 새 이름으로.
@@ -29,7 +29,7 @@
 8. (12-19 허브 13) 3D를 브라우저 빌드에 실을 때 box3d wasm이 두 판(스레드판 0.64MB, compat 0.62MB). 결정 7(+0.63MB)로는 compat만(브라우저 1스레드, Rapier 대비 3.2~4.6배)이라 그것으로 진행 중. 두 판 모두(격리 페이지 4스레드) 실으려면 Standard 예산 4.66 → 약 5.96MB(+1.30MB)로 올릴지.
 9. (12-20 사용자) Kiln Forge 계획 승인 `docs/FORGE-PLAN-2026-12-20.ko.md`(결정 1~16): 이번 주 카드 26개, API 최대 약 $77, 네이티브 런타임 안 함, 이슈 열기·X 게시·npm 게시·공개 배포는 다시 묻는다. 대기열이 비면·예약분은 `docs/HUB.ko.md`.
 10~14. (닫힘 12-21 사용자) 10: A, 서준이 Forge F0 세션에서 Bob 호출을 직접 허용한다(작업자가 같은 호출을 다시 시도, 우회 금지). 11: 이슈 6개 엶. 12: OS별 zip을 v0.1.x 태그로 Releases에, README에 "서명 없음". 13: #290 다시 열고 CI 통과면 병합. 14: S2 재측정 상한 $22.
-15. (12-21 사용자) 운영 변경과 5.6 재분석: 작업자 최대 8(이득일 때만), 조언자 없앰, Godot 비교는 S3·S5·S6(봉인 명세는 아무도 안 읽음). Opus 5.6 기준으로 허브·작업자 구조를 다시 분석해 목록을 알리고 고침, IMPOSSIBLE 과제 재시도, 판정이 structured outputs에 기대는지 확인, 판정 모델 비교를 5.6으로. 주간 $77 안, 공개·돈은 각각 승인. 끝은 한 장 보고(바꿀 것과 이유, 전후 수치, 과제별 결과, 버린 후보).
+15. (12-21 사용자) 운영 변경과 5.6 재분석: 작업자 최대 8(이득일 때만), 조언자 없앰, Godot 비교는 S3·S5·S6(봉인 명세는 아무도 안 읽음). Opus 5.6 기준으로 허브·작업자 구조를 다시 분석해 목록을 알리고 고침, IMPOSSIBLE 과제 재시도, 판정이 structured outputs에 기대는지 확인, 판정 모델 비교를 5.6으로. 주간 $77 안, 공개·돈은 각각 승인. 재분석과 IMPOSSIBLE 재시도용 작업자 세션을 새로 열어도 된다(12-21 23:36 사용자 직접 답). 끝은 한 장 보고(바꿀 것과 이유, 전후 수치, 과제별 결과, 버린 후보).
 
 ## 이 파일을 쓰는 규칙
 
