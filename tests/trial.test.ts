@@ -149,6 +149,59 @@ test('trial: seek starts from the keys held, its count is the default budget, an
   stopped.player.dispose(); p.dispose();
 });
 
+// A walled yard of about 12 by 12 places, and a clock: a thing that drifts right for ever.
+const YARD = `world hz=60
+prefab wall
+  solid
+entity n
+  like wall
+  pos 0 0
+  box 14 1
+entity s
+  like wall
+  pos 0 13
+  box 14 1
+entity w
+  like wall
+  pos 0 1
+  box 1 12
+entity e
+  like wall
+  pos 13 1
+  box 1 12
+entity player
+  pos 6 6
+  box 1 1
+  vel
+  ctrl 8
+  sprite color=dodgerblue
+entity clock
+  pos 0 20
+  box 1 1
+  vel 1 0
+entity hud
+  pos 1 -1
+  box 1 1
+  label Tick_{clock.pos.x}
+`;
+
+test('trial: a seek that reaches nothing new stops early and says so, at the same play each time; `tries` turns that off', async () => {
+  // A walled yard: every place in it is reached soon, and the text never shows.
+  const dir = out();
+  writeFileSync(join(dir, 'yard.kiln'), YARD); writeFileSync(join(dir, 'kiln.json'), '{"start":"yard.kiln"}');
+  const plan = (see: string, more: object = {}): Plan => ({ end: 1000, shots: [], events: [{ t: 500, seek: { see, keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], ...more } }] });
+  const said = async (p: Plan): Promise<string> => (await trial(dir, p, out(), { pictures: false })).lines.find((l) => l.startsWith('seek '))!;
+  const a = await said(plan('Won'));
+  assert.match(a, /NOT SEEN \(stopped early after \d+ plays: the last 2\d{3} reached almost no new place \(\d+ in all\); the same seek gives the same answer again/);
+  assert.ok(Number(/after (\d+) plays/.exec(a)![1]) < SEEK_TRIES / 2, a);
+  assert.equal(await said(plan('Won')), a);
+  assert.match(await said(plan('Won', { tries: 6000 })), /not found in 6000 plays \(the limit, "tries"\)/);
+  // A count like the text sought, but for its digits, is progress: the clock's text here keeps the search going.
+  assert.doesNotMatch(await said(plan('Tick 99999')), /stopped early/);
+  // Keys that move nothing: said as that.
+  assert.match(await said({ end: 1000, shots: [], events: [{ t: 500, seek: { see: 'Won', keys: ['1', '2', '3', '4'] } }] }), /stopped early after 2\d{3} plays: the keys move nothing at the moment this seek starts/);
+});
+
 test('trial command: usage and plan errors are said, not thrown', async () => {
   assert.equal((await trialCommand([GAME])).code, 2);
   const r = await trialCommand([GAME, '--plan', fileURLToPath(new URL('../package.json', import.meta.url)), '--out', out()]);

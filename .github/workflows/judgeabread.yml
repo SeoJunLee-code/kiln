@@ -37,4 +37,5 @@ jobs:
           ls all
           node bench/judgeab.ts table all proof/judgebatch-2026-12-19/ab --json rows.json
           node -e "for (const r of require('./rows.json')) console.log('JUDGEAB-ROW ' + JSON.stringify(r))"
+          node bench/judgeab.ts plays all
           for f in all/*/verdict.json; do echo "JUDGEAB-VERDICT $(dirname "$f" | xargs basename) $(node -e "process.stdout.write(JSON.stringify(require('./$f')))")"; done

@@ -70,7 +70,7 @@ function scenesBelow(dir: string): string {
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
-export const COMMANDS = ['new', 'check', 'run', 'test', 'solve', 'tune', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile', 'synctest'];
+export const COMMANDS = ['new', 'check', 'run', 'test', 'solve', 'tune', 'vary', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile', 'synctest'];
 
 /** Seconds solve and fuzz give themselves when not told: under the minute an agent's tool call may
  * last (H1 and H3, 2026-12-02: clients that stop a call at 60 s cut off solve's 60), with room for
@@ -142,7 +142,7 @@ export interface CmdArgs {
   root?: string;
   /** map: only the lines that define or use this name. schema: COMP, COMP,COMP or COMP.FIELD,FIELD */
   focus?: string;
-  /** run, test: changes made as the run goes, "TICK ENTITY COMPONENT values" lines (src/set.ts) */
+  /** run, test: changes made as the run goes, "TICK ENTITY COMPONENT values" lines (src/set.ts). vary: "NAME.COMP.FIELD=V1,V2" (src/vary.ts) */
   set?: string;
   /** with set: when the run passes, write those values into the scene file */
   save?: boolean;
@@ -168,24 +168,35 @@ export interface CmdArgs {
   cuts?: number;
   /** tune: write the value found into the scene file */
   write?: boolean;
+  /** vary: the answer as one JSON object instead of a table */
+  json?: boolean;
 }
 
-/** One line of watched values: `watch TICK a.pos=1,2,0 lives.tally.n=3`. An entity that is not there reads `gone`. */
-function watched(w: World, paths: string[]): string {
-  const part = (path: string): string => {
-    const [name, comp, field] = path.split('.');
-    const id = w.ids.get(name);
-    if (id === undefined) return `${path}=gone`;
-    // A name alone: all of it, as the scene lines it would have now (what a set line can change).
-    if (comp === undefined) return `${path}{${[...registry.values()].filter((d) => d.name !== 'tiles' && w.has(id, d.name)).map((d) => compLine(d, w.get(id, d.name)!).trim()).join('; ')}}`;
-    const c = w.get(id, comp), def = registry.get(comp);
-    if (!c || !def) return `${path}=none`;
-    const show = (f: { name: string; type: string }): string => (f.type === 'fx' ? fmtFx(c[f.name] as number) : String(c[f.name]));
-    if (field === undefined) return `${path}=${def.fields.map(show).join(',')}`;
-    const fd = def.fields.find((f) => f.name === field);
-    return `${path}=${fd ? show(fd) : 'none'}`;
-  };
-  return `watch ${w.tick} ${paths.map(part).join(' ')}`;
+/** `PATH=value` of one watched path now. An entity that is not there reads `gone`. */
+export function watchValue(w: World, path: string): string {
+  const [name, comp, field] = path.split('.');
+  const id = w.ids.get(name);
+  if (id === undefined) return `${path}=gone`;
+  // A name alone: all of it, as the scene lines it would have now (what a set line can change).
+  if (comp === undefined) return `${path}{${[...registry.values()].filter((d) => d.name !== 'tiles' && w.has(id, d.name)).map((d) => compLine(d, w.get(id, d.name)!).trim()).join('; ')}}`;
+  const c = w.get(id, comp), def = registry.get(comp);
+  if (!c || !def) return `${path}=none`;
+  const show = (f: { name: string; type: string }): string => (f.type === 'fx' ? fmtFx(c[f.name] as number) : String(c[f.name]));
+  if (field === undefined) return `${path}=${def.fields.map(show).join(',')}`;
+  const fd = def.fields.find((f) => f.name === field);
+  return `${path}=${fd ? show(fd) : 'none'}`;
+}
+
+/** One line of watched values: `watch TICK a.pos=1,2,0 lives.tally.n=3`. */
+const watched = (w: World, paths: string[]): string => `watch ${w.tick} ${paths.map((p) => watchValue(w, p)).join(' ')}`;
+
+/** Why a watched path names nothing in the world a scene starts with ('' when it does). */
+export function watchFault(w0: World, path: string): string {
+  const [name, comp, field] = path.split('.'), def = registry.get(comp ?? '');
+  return !w0.ids.has(name) ? `no entity '${name}' at the start (hint: ${suggest(name, w0.ids.keys()) ?? 'one a script spawns later reads gone until then'})`
+    : comp === undefined ? `give a component: ${name}.pos or ${name}.tally.n`
+    : !def ? `no component '${comp}'${suggest(comp, registry.keys()) ? ` (hint: ${suggest(comp, registry.keys())})` : ''}`
+    : field !== undefined && !def.fields.some((f) => f.name === field) ? `'${comp}' has no field '${field}' (hint: ${def.fields.map((f) => f.name).join(' ') || 'it has none'})` : '';
 }
 
 /**
@@ -482,7 +493,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (cmd === 'schema' && a.file && !/\.kiln$/.test(a.file) && !existsSync(a.file)) a = { ...a, focus: a.focus === undefined ? a.file : `${a.file}${a.focus}`, file: undefined };
   if (cmd === 'schema' && !a.file && a.scene === undefined) return a.focus ? pickSchema(schemaText(), a.focus) : { text: schemaText(), code: 0 };
   if (a.edition !== undefined && !isEdition(a.edition)) return out.push(`E K002 edition must be one of: ${EDITIONS.join(' ')}`), done(2);
-  if ((a.set !== undefined || a.save) && cmd !== 'run' && cmd !== 'test') return out.push(`E K002 set and save work with run and test`), done(2);
+  if ((a.set !== undefined || a.save) && cmd !== 'run' && cmd !== 'test' && cmd !== 'vary') return out.push(`E K002 set and save work with run and test (set also with vary)`), done(2);
   if (a.save && (a.set === undefined || a.scene !== undefined)) return out.push(`E K002 save needs set and a scene file`), done(2);
 
   // `test DIR`, `check DIR`: every scene in the folder; `test` gives each the input file of the same name if there is one.
@@ -553,6 +564,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     try { return out.push(`ok created ${a.file ?? '.'}${a.from ? ` from ${a.from}` : ''}: ${newGame(a.file ?? '.', a.from).join(' ')}`), done(0); } catch (e) { return out.push(`E K004 ${(e as Error).message}`), done(2); }
   }
   if (cmd === 'map') return gameMap(a.file ?? '.', a.focus);
+  if (cmd === 'vary') return (await import('./vary.ts')).vary(a);
   // A command that takes one scene, given the game folder: the scene the game starts in (kiln.json, else the folder's first).
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
@@ -939,16 +951,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const paths = a.watch ? a.watch.split(',').map((x) => x.trim()).filter(Boolean) : [];
     // A watched name the scene does not have at its start is most often a typo: say so, with
     // the nearest name, rather than print `gone` or `none` as if the game had done it.
-    if (paths.length) {
-      const w0 = s0.world;
-      for (const p of paths) {
-        const [name, comp, field] = p.split('.'), def = registry.get(comp ?? '');
-        const why = !w0.ids.has(name) ? `no entity '${name}' at the start (hint: ${suggest(name, w0.ids.keys()) ?? 'one a script spawns later reads gone until then'})`
-          : comp === undefined ? `give a component: ${name}.pos or ${name}.tally.n`
-          : !def ? `no component '${comp}'${suggest(comp, registry.keys()) ? ` (hint: ${suggest(comp, registry.keys())})` : ''}`
-          : field !== undefined && !def.fields.some((f) => f.name === field) ? `'${comp}' has no field '${field}' (hint: ${def.fields.map((f) => f.name).join(' ') || 'it has none'})` : '';
-        if (why) out.push(`W K008 watch '${p}': ${why}`);
-      }
+    for (const p of paths) {
+      const why = watchFault(s0.world, p);
+      if (why) out.push(`W K008 watch '${p}': ${why}`);
     }
     const ats = a.at ? new Set(a.at.split(',').map((x) => +x)) : null, samples: string[] = [];
     let last = '';

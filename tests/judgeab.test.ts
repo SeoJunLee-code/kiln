@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agreement, armOf, mode, plan, short } from '../bench/judgeab.ts'
+import { agreement, armName, armOf, mode, plan, plays, short } from '../bench/judgeab.ts'
 import type { Row } from '../bench/judgebatch.ts'
 
 const row = (verdict: Record<string, string>): Row => ({ verdict } as unknown as Row)
@@ -27,4 +27,17 @@ test('judgeab: plan takes turns, each model with its own count and cap', () => {
   assert.deepEqual(plan('claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2', 3, 2).map((x) => `${x.model}/${x.rep}/${x.usd}`),
     ['claude-opus-5-5/1/2', 'claude-sonnet-5-5/1/1.2', 'claude-sonnet-5-5/2/1.2', 'claude-sonnet-5-5/3/1.2'])
   assert.deepEqual(plan('a,b', 2, 1).map((x) => x.model + x.rep), ['a1', 'b1', 'a2', 'b2'])
+})
+
+test('judgeab: an entry may name its judge protocol; its arm says so', () => {
+  assert.deepEqual(plan('claude-opus-5-5:2:2,claude-opus-5-5@v1.4:2:2', 3, 2).map((x) => `${armName(x.model, x.protocol)}-${x.rep}`), ['opus-1', 'opusv14-1', 'opus-2', 'opusv14-2'])
+  assert.equal(armOf('S2-opusv14-1'), 'opusv14')
+})
+
+test('judgeab: plays lists each play command with its machine time and its seeks', () => {
+  const log = [
+    { message: { content: [{ type: 'tool_use', id: 'a', input: { command: 'node trial.mjs --plan p.json --out o' } }, { type: 'tool_use', id: 'b', input: { file_path: 'x' } }] } },
+    { message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: 'seek "Lap 2/3" from t=1: NOT SEEN (x)\nok trial game_ms=1 machine_ms=20 hash=0\nok trial game_ms=1 machine_ms=5 hash=0' }] } },
+  ].map((x) => JSON.stringify(x)).join('\n')
+  assert.deepEqual(plays(log), [{ command: 'node trial.mjs --plan p.json --out o', ms: 25, seeks: ['seek "Lap 2/3" from t=1: NOT SEEN (x)'] }])
 })

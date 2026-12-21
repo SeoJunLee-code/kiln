@@ -577,10 +577,11 @@ check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
        opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
-run    run without judging; --ticks N
+run    no judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
+vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
 schema components (COMP, COMP.a,b: just those)
 look   picture of the view: --tick N --input FILE. MCP detail=low (default:
        changes only) | full | x,y,w,h | text (no browser)
@@ -589,9 +590,9 @@ apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}]
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, tests, loads, play-through
-prove  DIR checks.ts: the spec's screen checks as a judge plays them (guide prove)
-map    scenes, scripts, what uses what; --focus NAME: its uses
-fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
+prove  DIR checks.ts: judge the spec's screen checks (guide prove)
+map    scenes, scripts, what uses what; --focus NAME
+fuzz   random keys (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
@@ -610,7 +611,7 @@ WORKFLOW  (guide recipes: tested games to copy)
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
    the furthest attempt: fix the level there. Keep apply passing.
-3. done: is it finished?
+3. done.
 
 SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.
 `;
