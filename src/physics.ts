@@ -138,7 +138,7 @@ export function physicsOf(sceneText: string): string {
   if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
   // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text, as
   // `flatScene` judges the parsed one: a build ships the backend this says, and the game finds no other. A built game
-  // asks only once its scripts are loaded (web/player.ts), so it carries the short guess.
+  // asks only once its scripts are loaded (web/player.ts, 2026-12-21), so it carries the short guess.
   try { return parseScene(sceneText).world.physics; } catch {
     /*play*/if (sceneText) return flatText(sceneText) ? 'box2d' : 'box3d';/*/play*/
     return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d';
@@ -148,27 +148,32 @@ export function physicsOf(sceneText: string): string {
 /*play*/
 /**
  * `flatScene` (src/scene.ts) read from a scene's text: no eye, no gravity along z, a quaternion only on a rigid body,
- * and nothing placed off z = 0 but a mover that is not rigid. An entity has what its prefab (`like`) has too.
+ * and nothing placed off z = 0 but a mover that is not rigid. An entity has what its prefab (`like`) has too; a prefab
+ * no entity takes (by `like` or a tile map's spawn) is not in the world. Lines are read as the parser reads them: any
+ * indent, `pos x y z` or `pos z=Z`, a top-level comment inside a block.
  */
 export function flatText(text: string): boolean {
-  if (/^\s+eye(\s|$)/m.test(text)) return false;
   const g = /^world\b.*\sgravity=([^\s,]*),([^\s,]*),([^\s,]+)/m.exec(text);
   if (g && Number(g[3]) !== 0) return false;
-  const prefabs = new Map<string, { has: Set<string>; z: number }>(), blocks: { has: Set<string>; z: number; like?: string }[] = [];
-  for (const block of text.split(/^(?=\S)/m)) {
+  type Block = { has: Set<string>; z: number; like?: string };
+  const prefabs = new Map<string, Block>(), blocks: Block[] = [], used = new Set<string>();
+  for (const block of text.split(/^(?=[^\s#])/m)) {
     const head = /^(entity|prefab)\s+(\S+)/.exec(block);
     if (!head) continue;
-    const b: { has: Set<string>; z: number; like?: string } = { has: new Set(), z: Number.NaN };
-    for (const [, name, rest] of block.matchAll(/^ {2}(\S+)(.*)$/gm)) {
+    const b: Block = { has: new Set(), z: Number.NaN };
+    for (const [, name, rest] of block.matchAll(/^[ \t]+([^\s#]\S*)(.*)$/gm)) {
+      const all = rest!.trim().split(/\s+/), cut = all.findIndex((t) => t.startsWith('#')), tok = cut < 0 ? all : all.slice(0, cut);
       b.has.add(name!);
-      if (name === 'pos') b.z = Number(rest!.trim().split(/\s+/)[2] ?? 0);
-      if (name === 'like') b.like = rest!.trim().split(/\s+/)[0];
+      if (name === 'pos') { const z = tok.find((t) => t.startsWith('z=')); b.z = Number(z ? z.slice(2) : tok.filter((t) => !t.includes('='))[2] ?? 0); }
+      if (name === 'like') used.add(b.like = tok[0] ?? '');
+      if (name === 'tiles') for (const t of tok) if (t.startsWith('spawn=')) for (const pair of t.slice(6).split(',')) used.add(pair.slice(2));
     }
     if (head[1] === 'prefab') prefabs.set(head[2]!, b); else blocks.push(b);
   }
-  for (const b of [...prefabs.values(), ...blocks]) {
+  for (const b of [...[...prefabs].filter(([n]) => used.has(n)).map(([, p]) => p), ...blocks]) {
     const p = b.like ? prefabs.get(b.like) : undefined, has = (c: string): boolean => b.has.has(c) || !!p?.has.has(c);
     const z = Number.isNaN(b.z) ? p?.z ?? 0 : b.z;
+    if (has('eye')) return false;
     if (has('quat') && !has('rigid')) return false;
     if (z && !Number.isNaN(z) && !(has('vel') && !has('rigid'))) return false;
   }

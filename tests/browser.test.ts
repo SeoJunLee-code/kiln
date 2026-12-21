@@ -1432,6 +1432,45 @@ test('browser: a built 3D game runs on Box3D, the compat build on plain and isol
   }
 });
 
+// 2026-12-21 (#290's second check): a 3D scene with rigid bodies, no eye, no backend named and a component its script
+// defines. The build reads the scene's text to choose the backend (src/physics.ts `flatText`, which reads tabs and
+// `pos z=` as the parser does), and the page asks once its scripts are in (web/player.ts): before, the page guessed box2d
+// and stopped with K130, and a tab-indented scene was built with box2d.
+test('browser: a built 3D game with no eye whose scene needs its script runs on Box3D, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadMods } = await import('../src/load.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  // Each its own game, built alone, with its own component (one a script defined stays defined in this process, and
+  // the scene would parse): the second is indented with tabs throughout and gives z by name.
+  const script = (c: string): string => `export default (k: any): void => { k.component('${c}', 'walks', [{ name: 'speed', type: 'fx' }]); };\n`;
+  const head = (c: string): string => `world hz=60 gravity=0,15,0\nuse ./stroll.ts\nentity floor\n  pos -5 0 -5\n  box 10 1 10\n  solid\nentity guard\n  pos 0 -1 0\n  box 1 1 1\n  vel\n  ${c} 2\n`;
+  const games = [`${head('stroll3d')}entity crate\n  pos 0 -3 2\n  box 1 1 1\n  rigid\n`, `${head('saunter3d')}entity crate\n  pos x=0.5 y=-3 z=2\n  box 1 1 1\n  rigid\n`.replace(/\n {2}/g, '\n\t')];
+  await loadBackend('box3d');
+  for (const [i, text] of games.entries()) {
+    const src = mkdtempSync(join(tmpdir(), 'kiln-box3d-script-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+    writeFileSync(join(src, 'stroll.ts'), script(i ? 'saunter3d' : 'stroll3d'));
+    writeFileSync(join(src, 'game.kiln'), text);
+    const made = build(join(src, 'game.kiln'), out);
+    assert.ok(made.parts.includes('box3d') && !made.parts.includes('box2d'), `game ${i}: ${made.parts.join(' ')}`);
+    const w = run(text, { ticks: 60, file: join(src, 'game.kiln'), mods: await loadMods(text, join(src, 'game.kiln')) });
+    assert.equal(w.world.physics, 'box3d', `game ${i}`);
+    const site = await host(out);
+    try {
+      const page = await browser.open(`${site.url}?paused&offscreen`, { width: 960, height: 600 });
+      const hash = await page.eval<string>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        return window.kiln ? kiln.runTo(60) : '';
+      })()`);
+      assert.deepEqual(page.errors(), [], `game ${i}`);
+      assert.equal(hash, w.hash, `game ${i}`);
+    } finally { site.close(); }
+  }
+});
+
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.

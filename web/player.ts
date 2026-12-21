@@ -145,7 +145,6 @@ try {
     }
     return mods;
   };
-  await loadBackend(physicsOf(sceneText), cfg.scene);
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
   if (cfg.parent !== false) await import('../src/kin.ts');
@@ -176,6 +175,9 @@ try {
   // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
   // script loads): a state is written out, and hashed, in the order components were defined.
   let mods = await scripts(sceneText, GAME);
+  // The backend once the scripts are in, so the scene parses and says which (as the reload below asks): before, a 3D
+  // scene with no eye and a component its script defines was guessed 2D, and the page stopped with K130.
+  await loadBackend(physicsOf(sceneText), cfg.scene);
 
   /*arm*/let aimed = '';/*/arm*/
   const reset = (): void => {
