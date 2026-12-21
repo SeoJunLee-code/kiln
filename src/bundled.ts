@@ -1,7 +1,7 @@
 // Is this Kiln running out of a bundle (src/bundle.ts)? Then its Node is the one beside it, not
 // one on PATH, and the engine edition has a browser engine of its own.
 import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export interface Bundled {
   platform: string;
@@ -30,4 +30,12 @@ export function bundled(): Bundled | undefined {
 /** The command that starts Node for Kiln: this process's own Node in a bundle, else `node` on PATH. */
 export function nodeCommand(): string {
   return bundled() ? process.execPath.replace(/\\/g, '/') : 'node';
+}
+
+/** Is this Kiln an npm package (npx, `npm i`)? Then Node will not strip its types by itself. */
+export const fromPackage = (src = fileURLToPath(import.meta.url)): boolean => /[\\/]node_modules[\\/]/.test(src);
+
+/** The file Node runs for a Kiln command: src/cli.ts, or bin/kiln.js in an npm package (it strips the types). */
+export function kilnScript(src = fileURLToPath(import.meta.url)): string {
+  return fileURLToPath(new URL(fromPackage(src) ? '../bin/kiln.js' : './cli.ts', pathToFileURL(src))).replace(/\\/g, '/');
 }
