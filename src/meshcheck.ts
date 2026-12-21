@@ -25,8 +25,9 @@ export interface MeshCheck {
 
 type Fetch = (uri: string) => Promise<Uint8Array>;
 
-const VALIDATOR = fileURLToPath(new URL('../tools/gltf-validator/node_modules/gltf-validator/module.mjs', import.meta.url));
-export const validatorInstalled = (): boolean => existsSync(VALIDATOR);
+// A URL, not a path: import() of a Windows path (C:\...) is refused.
+const VALIDATOR = new URL('../tools/gltf-validator/node_modules/gltf-validator/module.mjs', import.meta.url);
+export const validatorInstalled = (): boolean => existsSync(fileURLToPath(VALIDATOR));
 
 /** Numbers as the lines show them: six significant digits, no exponent below 1e21. */
 export const num = (v: number): string => String(Number(v.toPrecision(6)) + 0);
@@ -267,7 +268,7 @@ export function shape(t: Float64Array, file: string): { stats: MeshStats; warnin
 /** The validator's report: errors and warnings as K377 and K378 (infos and hints are left out). */
 async function validate(bytes: Uint8Array, file: string, fetchFile: Fetch): Promise<{ version: string; errors: Diag[]; warnings: Diag[] } | undefined> {
   if (!validatorInstalled()) return undefined;
-  const v = await import(VALIDATOR);
+  const v = await import(VALIDATOR.href);
   const report = await v.validateBytes(bytes, {
     uri: file, writeTimestamp: false, maxIssues: 0,
     externalResourceFunction: (uri: string) => fetchFile(decodeURIComponent(uri)).catch(() => { throw new Error(`cannot read ${uri}`); }),
