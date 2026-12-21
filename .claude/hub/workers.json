@@ -455,7 +455,8 @@
       "title": "December absorb: evidence assets, manifest provenance, budget warning, collision shape, KPI page, platform boundary table, desktop hash, solve/playtest split",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnTHEoUJJ5gt6mPNmxv"
     },
     {
       "title": "Desktop and web packaging: bundle with its own browser engine (Electron vs Tauri) for three OSes and an HTML5 zip; same state hash with no browser installed; no store uploads",
@@ -468,7 +469,7 @@
       "title": "Judge model A/B: Opus vs Sonnet as the TTVG judge on S1, S2 and S4, same games, 3 vs 3; switch the default only if agreement and pass rate hold (API cap $15)",
       "kind": "research",
       "lane": "ledger",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSE8Vty17pPbaR8WMA"
     },
     {
