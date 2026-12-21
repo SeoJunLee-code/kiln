@@ -9,7 +9,7 @@ import type { Diag } from './scene.ts';
 export type { Kiln } from './api.ts';
 
 // Anything that would make two runs of the same scene differ.
-const NONDET = /\bMath\.random\b|\bDate\b|\bperformance\b|\bsetTimeout\b|\bsetInterval\b|\bprocess\b|\bfetch\b/;
+export const NONDET = /\bMath\.random\b|\bDate\b|\bperformance\b|\bsetTimeout\b|\bsetInterval\b|\bprocess\b|\bfetch\b/;
 
 /** The line of a script's `export const api`, for a diagnostic about it (1 when there is none). */
 const apiLine = (src: string): number => src.split(/\r?\n/).findIndex((l) => /\bexport\s+const\s+api\b/.test(l)) + 1 || 1;
