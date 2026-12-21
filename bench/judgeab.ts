@@ -7,7 +7,7 @@
 //   node bench/judgeab.ts run --out DIR --cap USD --spec S4 [--models claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2] [--reps 3] [--usd 2]
 //       An entry may name its protocol, MODEL@v1.3:REPS:USD (else ttvg.ts's default, v1.4 since 2026-12-21): the judge protocol A/B of
 //       docs/EXP-JUDGEBATCH-2026-12-19.ko.md section 7, both arms on this checkout's engine.
-//       judges named SPEC-MODEL-REP (MODEL = sonnet, opus), models in turns (MODEL:REPS:USD sets one
+//       judges named SPEC-MODEL-REP (MODEL = opus56, sonnet56, ...; plain opus, sonnet = the 5.5 models), models in turns (MODEL:REPS:USD sets one
 //       model's count and per-judge cap); before each, stops when what was spent
 //       under DIR plus the next judge's own cap (--usd, also its --max-budget-usd) would pass --cap.
 //   node bench/judgeab.ts plays DIR
@@ -25,7 +25,12 @@ import type { Row } from './judgebatch.ts'
 import { isProtocol, PROTOCOL, PROTOCOLS } from '../scripts/ttvg.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-export const short = (model: string): string => /opus/.test(model) ? 'opus' : /sonnet/.test(model) ? 'sonnet' : /haiku/.test(model) ? 'haiku' : model.replace(/[^a-z0-9]/gi, '')
+/** A model's name in an arm: family and version (opus56, sonnet56), its date left out. The 5.5 models keep the bare names (opus, sonnet) the folders and rows of 2026-12-19 and 12-21 were written with. */
+export const short = (model: string): string => {
+  const m = /^claude-(opus|sonnet|haiku)-(\d+(?:-\d{1,2})?)(?:-\d{8})?$/.exec(model)
+  if (!m) return model.replace(/[^a-z0-9]/gi, '')
+  return m[1] + (m[2] === '5-5' ? '' : m[2].replace('-', ''))
+}
 
 /** --models entries: MODEL, MODEL:REPS or MODEL:REPS:USD (that model's own judge count and per-judge cap); MODEL@v1.3 judges by that protocol, ttvg.ts's default when not said. */
 export function plan(models: string, reps: number, usd: number): { model: string, protocol: string, rep: number, usd: number }[] {
@@ -63,6 +68,13 @@ function run(o: Record<string, string>): number {
   if (!GAMES[spec] || todo.some((t) => !(t.usd > 0) || !t.model)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`); return 2 }
   const odd = todo.find((t) => !isProtocol(t.protocol))
   if (odd) { console.log(`unknown protocol '${odd.protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
+  // A folder that is there is not judged again, so two models under one name would lose the second one's judges without a word.
+  const named = new Map<string, string>()
+  for (const { model, protocol } of todo) {
+    const arm = armName(model, protocol), who = `${model}@${protocol}`
+    if ((named.get(arm) ?? who) !== who) { console.log(`two arms share the name '${arm}': ${named.get(arm)} and ${who}`); return 2 }
+    named.set(arm, who)
+  }
   for (const { model, protocol, rep, usd } of todo) {
     const name = `${spec}-${armName(model, protocol)}-${rep}`
     if (existsSync(join(out, name, 'run.json'))) continue
