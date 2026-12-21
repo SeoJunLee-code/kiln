@@ -3,16 +3,16 @@
 ## 여기서 시작 (30줄 이내, 이것만 읽고 일을 시작할 수 있어야 한다)
 
 - **재개(2026-12-21 13:38 UTC, 사용자)**: 이번 주 카드 26개(`node scripts/hub.ts list`, 계획 `docs/FORGE-PLAN-2026-12-20.ko.md` 결정 1~16)를 다 하고, 다 하면 묻지 않고 `docs/HUB.ko.md` "대기열이 비면" 순서로 Kiln 개발만. 주간 한도의 10~15%는 예약분(연구 공개 묶음·포트폴리오(12/31)·유튜브 첫 영상, 85%쯤에 전환). API는 승인된 $77 안. 공개·게시·업로드·돈은 하나씩 서준 승인 뒤. 5시간 한도 닿기 전 스스로 저장·멈춤, 주간 한도는 다 써도 됨. 카드마다 사용량 기록, 보고는 일수 대신 주간 한도 대비 비중.
-- **지금(12-21 23:40 UTC, 허브 18 → 19)**: 허브 18 병합 #335(거의 닿음)·#342(ciframes)·#337·#339(판정 기본 v1.4). 이슈 6개를 열었다(#344~#349). API 이번 주 약 $24.5 / $77(S2 재측정 최대 $22가 더 나간다).
+- **지금(12-21 23:50 UTC, 허브 20)**: 허브 20 `session_013tULnRPjfu3AQTuJQQJ1R9`는 사용자가 앱에서 직접 열었다(연쇄 0/8). 허브 19 `session_013tULnTSmHxC7GHmWoMPgYC`(8/8, 작업자·예약을 못 엶)는 #290·#340·#343·#350·#351을 병합하고 끝난다. 병합됨: #335·#342·#337·#339·#338. 이슈 #344~#349를 열었다. API 이번 주 약 $24.5 / $77(+ #341 최대 $22, 판정 비교 최대 $22.5 = 최대 $69).
 - **API 키**: 12-21 동작 확인. 계획 `docs/APIKEY-2026-12-18.ko.md`, 지출은 `answer.json`의 usd를 HANDOFF 누계에.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합. 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐. CI 검사 `prbody`와 `node scripts/reverts.ts`가 지킨다.
-- **허브 18 → 19**: 허브 18 `session_013tULnQsxXHjHnGQ1bSZgVF`(lineage 7/8 → 19는 8/8, 그다음은 CLAUDE.md "긴 세션"의 연쇄 한도 절차). 자기 깨우기 `trig_01KG4vwfJnnRU6aFyaXPhNDu`(12-22 04:35 UTC, 허브 18에 걸림 → 19가 지우고 자기 세션에 하나만).
-- **작업자(보고는 허브 18로 옴 → 새 허브가 옮긴다)**: Box2D cast slop `session_013tULnRuMtJ8iFjVPRCitZy`(#325 `46230b7`, 6차 독립 검토 중), 브라우저 간헐 실패 `session_013tULnR49SjEcJ37QzEV65w`(#338, 읽음·CI 뒤 병합), 검사기 빈틈 `session_013tULnPjuZ8b49fTZ1M7G3s`(#340, 읽음·CI 뒤 병합), 코드 넣어 보기 `session_013tULnPrF4eWXFD2dmKeHVB`, S2 재측정 `session_013tULnSifjPwSpVn47uozak`(#341, 상한 $22). 멈춤: Forge F0 `session_013tULnQEXzgbf9PXjEWqhdy`(결정 10), 옛 3D `session_013tULnS514tUUQKjRR7SNt2`(깨우지 않음).
+- **깨우기 예약**: `trig_01UNMzkSzVXYFCdAoQPZN4PK`(12-22 04:35 UTC, 허브 20에 걸림, 하나만).
+- **작업자(보고는 허브 20)**: Box2D cast slop `session_013tULnRuMtJ8iFjVPRCitZy`(#325 `46230b7`, 6차 독립 검토가 허브 18 안에서 도는 중), S2 재측정 `session_013tULnSifjPwSpVn47uozak`(#341, 상한 $22), 5.6 판정 쪽 고침 `session_013tULnRGPev8YJKvepzGX7M`, 5.6 허브 도구 `session_013tULnQdimnf7kug5yznjEN`, IMPOSSIBLE 물리 `session_013tULnRksAKi5z6Rq33MWyL`, 릴리스 워크플로 `session_013tULnSrSJ2wrNVxirXKdw1`. 끝났고 병합만 남음: 검사기 빈틈(#340), 코드 넣어 보기(#343). 멈춤: Forge F0 `session_013tULnQEXzgbf9PXjEWqhdy`(결정 10: 사용자가 그 세션에서 직접 허용), 옛 3D `session_013tULnS514tUUQKjRR7SNt2`(깨우지 않음).
 - **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
-- **바로 할 일**: ① #290: 다시 열었다(결정 13). main과 충돌 3개(CHANGELOG, `src/cli.ts`, `tests/m1.test.ts`)를 풀고 CI(physgate 포함) 통과면 병합 ② 결정 12: OS별 zip Release(태그·릴리스가 아직 하나도 없다. 워크플로로 세 OS zip을 만들어 `bundle --check` 뒤 올리고 README에 "서명 없음") ③ 5.6 재분석(아래 결정 15): 목록 → 고침 → IMPOSSIBLE 재시도 → 판정 모델 비교 ④ 대기열: Box2D 넷은 #325 병합 뒤, Forge 관문은 F0 뒤, 원장 5개($15). 독립 검토 서브에이전트는 `isolation: worktree`. squash 병합된 브랜치에는 새 이름으로.
+- **바로 할 일(허브 20)**: ① #325 검토 결과가 오면 병합, 그 뒤 대기열의 Box2D 넷 ② 릴리스 워크플로 병합 → 초안 → `bundle --check` 확인 → 공개(결정 12로 승인됨) → README PR ③ #340 병합 뒤 IMPOSSIBLE 검사 카드 ④ 5.6 판정 쪽 고침 병합 뒤 판정 비교 23판($22.5) ⑤ TTVG S3·S5·S6(결정 16 답 뒤) ⑥ #290 병합 뒤 배포 포장 README PR ⑦ 원장 5개($15)는 #341의 실제 $를 보고(다 합치면 $77을 넘을 수 있다) ⑧ 끝에 5.6 한 장 보고(결정 15).
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
-- **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 한도(사용자 2026-12-19): 구간 수 상한 없음, 5시간 한도 경고면 저장·예약·멈춤, 주간 한도는 다 써도 됨(`docs/HUB.ko.md` "5시간 한도 넘기기").
+- **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 8, `node scripts/hub.ts`). 한도(사용자 2026-12-19): 구간 수 상한 없음, 5시간 한도 경고면 저장·예약·멈춤, 주간 한도는 다 써도 됨(`docs/HUB.ko.md` "5시간 한도 넘기기").
 - **한도 안의 습관(2026-12-18 사용자 지시)**: 남은 한도는 새 기능보다 포장(태그·CHANGELOG·README·재현 명령)에 먼저 쓴다.
 - **세션 길이(2026-12-18 사용자 지시, 2026-12-07 규칙을 고침)**: 세션은 맡은 일 카드 하나가 닫힐 때까지 이어 간다. 자동 압축 뒤에도 그대로 이어 가고, 넘기는 것은 `sessioncost --handoff`가 2(문맥 340k 초과)일 때, 연쇄 한도, 사용자 지시뿐이다. 넘길 때는 이 블록만 고쳐도 다음 세션이 시작할 수 있게 쓴다.
 - 더 필요할 때만: 목표·결정·한계 `docs/STATE.md`(`grep -n "^## "`), 지난 기록 `docs/history/`(`grep`), 코드는 `node scripts/repomap.ts`.
@@ -30,6 +30,7 @@
 9. (12-20 사용자) Kiln Forge 계획 승인 `docs/FORGE-PLAN-2026-12-20.ko.md`(결정 1~16): 이번 주 카드 26개, API 최대 약 $77, 네이티브 런타임 안 함, 이슈 열기·X 게시·npm 게시·공개 배포는 다시 묻는다. 대기열이 비면·예약분은 `docs/HUB.ko.md`.
 10~14. (닫힘 12-21 사용자) 10: A, 서준이 Forge F0 세션에서 Bob 호출을 직접 허용한다(작업자가 같은 호출을 다시 시도, 우회 금지). 11: 이슈 6개 엶. 12: OS별 zip을 v0.1.x 태그로 Releases에, README에 "서명 없음". 13: #290 다시 열고 CI 통과면 병합. 14: S2 재측정 상한 $22.
 15. (12-21 사용자) 운영 변경과 5.6 재분석: 작업자 최대 8(이득일 때만), 조언자 없앰, Godot 비교는 S3·S5·S6(봉인 명세는 아무도 안 읽음). Opus 5.6 기준으로 허브·작업자 구조를 다시 분석해 목록을 알리고 고침, IMPOSSIBLE 과제 재시도, 판정이 structured outputs에 기대는지 확인, 판정 모델 비교를 5.6으로. 주간 $77 안, 공개·돈은 각각 승인. 재분석과 IMPOSSIBLE 재시도용 작업자 세션을 새로 열어도 된다(12-21 23:36 사용자 직접 답). 끝은 한 장 보고(바꿀 것과 이유, 전후 수치, 과제별 결과, 버린 후보).
+16. (12-21 허브 19) Godot 비교에 쓸 S3·S5·S6은 Kiln 쪽에서 12-09~10에 이미 한 번씩 썼고, S3 뒤에는 엔진 결함 셋을 고쳤다. (A) 그 사실을 결과에 밝히고 그대로 쓴다(추천: 돈이 안 들고 "처음 보는 명세"라고만 쓰지 않으면 정직하다) (B) 새 명세를 만든다.
 
 ## 이 파일을 쓰는 규칙
 

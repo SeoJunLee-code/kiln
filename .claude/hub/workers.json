@@ -647,7 +647,7 @@
     {
       "title": "Browser tests that fail now and then in CI: 'two pages play one game through the relay' (windows, job 157126307383, Runtime.evaluate did not answer in 30000ms) and 'a scene with sound plays its samples' (ubuntu on main ccd9f97, job 157116682724, Inspected target navigated or closed); find each cause and fix it, no skip and no retry ($0)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR49SjEcJ37QzEV65w"
     },
     {
@@ -684,6 +684,59 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnTSmHxC7GHmWoMPgYC"
+    },
+    {
+      "title": "5.6 audit fixes, judge side (#351 items 1-5, 14-17, S4x): price table, arm names, invalid verdicts, Claude Code version, models named in records, a negative-control game ($0)",
+      "kind": "feature",
+      "lane": "models56",
+      "state": "active",
+      "id": "session_013tULnRGPev8YJKvepzGX7M"
+    },
+    {
+      "title": "5.6 audit fixes, hub tools (#351 items 7, 8, 13, 19, HUB.ko.md size limit, a hook that keeps sealed specs closed) ($0)",
+      "kind": "feature",
+      "lane": "models56",
+      "state": "active",
+      "id": "session_013tULnQdimnf7kug5yznjEN"
+    },
+    {
+      "title": "IMPOSSIBLE retry, physics: moving rigid bodies with 0 bytes a tick, and 10,000 bodies at 60 Hz, on box2d and box3d ($0)",
+      "kind": "core",
+      "lane": "impossible",
+      "state": "active",
+      "id": "session_013tULnRksAKi5z6Rq33MWyL"
+    },
+    {
+      "title": "Release workflow: per-OS zips built, checked and attached to a draft GitHub Release v0.1.x, README says unsigned (decision 12; the hub publishes) ($0)",
+      "kind": "feature",
+      "lane": "release",
+      "state": "active",
+      "id": "session_013tULnSrSJ2wrNVxirXKdw1"
+    },
+    {
+      "title": "IMPOSSIBLE retry, checks: kiln done catches 70% of planted bugs (51% now), and one Left with Ultra row in a day ($0; after #340)",
+      "kind": "feature",
+      "lane": "impossible",
+      "state": "queued"
+    },
+    {
+      "title": "Judge model comparison: Opus 5.6 vs Sonnet 5.6 with Opus 5.5 as the link, 23 judges on S1, S2, S4, S4x (API cap $22.5; after the judge-side fixes)",
+      "kind": "mechanical",
+      "lane": "models56",
+      "state": "queued"
+    },
+    {
+      "title": "TTVG takes S3, S5 and S6 for the Godot comparison (#351 item 6) ($0; after the judge-side fixes and the owner's answer on already used specs)",
+      "kind": "feature",
+      "lane": "models56",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln hub 20",
+      "kind": "hub",
+      "lane": "hub",
+      "state": "active",
+      "id": "session_013tULnRPjfu3AQTuJQQJ1R9"
     }
   ]
 }
