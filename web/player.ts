@@ -175,8 +175,9 @@ try {
   // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
   // script loads): a state is written out, and hashed, in the order components were defined.
   let mods = await scripts(sceneText, GAME);
-  // The backend once the scripts are in, so the scene parses and says which (as the reload below asks): before, a 3D
-  // scene with no eye and a component its script defines was guessed 2D, and the page stopped with K130.
+  // The backend once the scripts are in, so the scene parses and says which (as the reload below asks). A built scene
+  // with rigid bodies names it on its world line, as `build` chose it (src/build.ts `stamp`), so a built page never
+  // chooses on its own: before, it could choose otherwise than the build had, and stopped with K130.
   await loadBackend(physicsOf(sceneText), cfg.scene);
 
   /*arm*/let aimed = '';/*/arm*/

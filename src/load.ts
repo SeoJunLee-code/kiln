@@ -27,7 +27,8 @@ export async function loadMods(sceneText: string, sceneFile: string): Promise<Mo
     let src: string;
     try { src = readFileSync(path, 'utf8'); } catch { err('K120', `script '${m[1]}' not found`, `looked at ${path}`); continue; }
     let clean = true;
-    src.split(/\r?\n/).forEach((l, n) => {
+    // Comments do not run: a block comment's lines are blanked (kept as lines, so line numbers stay), a line's `//` rest cut.
+    src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).split(/\r?\n/).forEach((l, n) => {
       const hit = NONDET.exec(l.replace(/\/\/.*$/, ''));
       if (!hit) return;
       clean = false;

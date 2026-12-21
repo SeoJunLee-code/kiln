@@ -224,6 +224,7 @@ if (cmd === 'mcp') {
     try {
       const z = html5(rest[0], out, { panel: rest.includes('--panel') });
       if (z.skipped.length) console.log(`W K301 not copied (not a game asset): ${z.skipped.join(' ')}`);
+      for (const w of z.warnings) console.log(w);
       if (z.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${z.remote.join(' ')}`);
       console.log(`ok built zip files=${z.files} bytes=${z.bytes} out=${out}`);
     } catch (e) {
@@ -253,6 +254,7 @@ if (cmd === 'mcp') {
     try {
       const p = await electron(rest[0], out, { platform: flag('--platform'), panel: rest.includes('--panel') });
       if (p.skipped.length) console.log(`W K301 not copied (not a game asset): ${p.skipped.join(' ')}`);
+      for (const w of p.warnings) console.log(w);
       if (p.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${p.remote.join(' ')}`);
       console.log(`ok desktop engine=electron platform=${p.platform} files=${p.files} bytes=${p.bytes} program=${p.program} out=${p.out}`);
     } catch (e) {
@@ -264,6 +266,7 @@ if (cmd === 'mcp') {
     try {
       const d = desktop(rest[0], out, { node: flag('--node'), console: rest.includes('--console'), panel: rest.includes('--panel') });
       if (d.skipped.length) console.log(`W K301 not copied (not a game asset): ${d.skipped.join(' ')}`);
+      for (const w of d.warnings) console.log(w);
       if (d.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${d.remote.join(' ')}`);
       console.log(`ok desktop files=${d.files} bytes=${d.bytes} out=${d.out}`);
     } catch (e) {

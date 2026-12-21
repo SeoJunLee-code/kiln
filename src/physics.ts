@@ -138,8 +138,9 @@ export function physicsOf(sceneText: string): string {
   if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
   // A scene that does not parse here (a component or field its scripts define or redefine, not loaded yet) is judged by
   // what the parser read all the same, which skips those lines: a guess, since a script that redefines vel or rigid
-  // changes what the scene is. `build` asks with the scripts loaded (src/backendof.ts) and guesses only when they will
-  // not load, and says so; a built game asks once its scripts are loaded (web/player.ts) and carries the short guess.
+  // changes what the scene is. `build` asks with the scripts loaded (src/backendof.ts), guesses only when they will not
+  // load, and says so; it writes its answer into the built scene as physics=, so a built page reads it on the first line
+  // above and does not choose. The short guess below is what a built game carries for anything else.
   /*play*/try { return parseScene(sceneText).world.physics; } catch (e) { if (e instanceof KilnFail && e.scene) return e.scene.world.physics; }/*/play*/
   try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d'; }
 }
