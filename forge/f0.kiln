@@ -1,0 +1,48 @@
+# Kiln Forge F0 (docs/FORGE-PLAN-2026-12-20.ko.md): three parts made by Bob (forge/*.pipe -> *.glb)
+# as rigid bodies. The barrel rests on a ledge; walk into it, and it rolls down the ramp, across
+# the plate and into the crate. node scripts/forge.ts makes the parts, checks them and solves this.
+world hz=60 gravity=0,30 physics=box3d
+
+entity pusher
+  pos 0.5 -2 3.6
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 0 xz
+  eye 0 -6 8
+  sprite @ dodgerblue
+
+entity floor
+  pos 0 0 0
+  box 16 1 8
+  solid
+  sprite color=dimgray
+entity ledge
+  pos 0 -1 0
+  box 5 1 8
+  solid
+  sprite color=slategray
+
+entity ramp
+  pos 5 -1 3.5
+  box 2 1 1
+  rigid mesh
+  sprite mesh=ramp.glb
+entity barrel
+  pos 2.5 -1.8 3.5
+  box 0.8 0.8 1
+  rigid hull
+  sprite mesh=barrel.glb
+entity crate
+  pos 12.5 -1 3.5
+  box 1 1 1
+  rigid hull
+  sprite mesh=crate.glb
+
+entity plate
+  pos 9 -0.05 3
+  box 2 0.05 2
+  trigger barrel scored
+  sprite color=limegreen
+
+expect event scored by 600

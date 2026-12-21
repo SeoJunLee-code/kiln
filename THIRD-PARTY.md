@@ -11,6 +11,8 @@ The engine's core (`src/`, `web/`) has no dependency and contains no third-party
 | [Godot Engine](https://github.com/godotengine/godot) 4.7.2 | read for design, defaults and API shapes ([`docs/GODOT-NOTES.md`](docs/GODOT-NOTES.md)). **No code was copied or translated.** If that changes, the file that carries it names its origin and the notice below applies to it | MIT |
 | [The 20 Games Challenge](https://20gameschallenge.com) | the public task list the held-out specs under `proof/compare/` follow; their text is rewritten, with what was added marked | MIT (© 2022 Matthew S) |
 | Godot 4.7.2 as a tool | exported two glTF test models (`examples/godot/`, see `examples/ASSETS.md`); the other side of the comparison in `proof/compare/` | MIT |
+| [Bob](https://github.com/Bndrwe/bob) 0.1.10 as a tool | made the three Kiln Forge parts `forge/*.glb` from `forge/*.pipe`; the pinned release binary runs only in `scripts/forge.ts` and CI's Linux job, never in a built game (`forge/README.md`) | MIT (© 2026 Andrew) |
+| [glTF-Validator](https://github.com/KhronosGroup/glTF-Validator) 2.0.0-dev.3.10 (npm `gltf-validator`) | checks the Kiln Forge parts, an optional package in `forge/`, installed from the registry at a pinned version; not vendored, never in a built game | Apache-2.0 |
 | [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (Khronos Group) | eighteen models the glTF reader is tested on, unchanged, in `tests/gltf-samples/` (list there); never in a built game | CC0-1.0 |
 
 Nothing from Godot's own `thirdparty/` folder was read for reuse; those libraries carry
