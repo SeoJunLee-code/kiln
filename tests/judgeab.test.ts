@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agreement, armOf, mode, short } from '../bench/judgeab.ts'
+import { agreement, armOf, mode, plan, short } from '../bench/judgeab.ts'
 import type { Row } from '../bench/judgebatch.ts'
 
 const row = (verdict: Record<string, string>): Row => ({ verdict } as unknown as Row)
@@ -21,4 +21,10 @@ test('judgeab: agreement counts run pairs × checks, within an arm only distinct
   assert.deepEqual(agreement(a, a, ['1', '2'], true), { agree: 1, pairs: 2 })
   assert.equal(mode([...a, row({ 2: 'unsure' })], '2'), 'unsure')
   assert.equal(mode(a, '2'), 'pass')
+})
+
+test('judgeab: plan takes turns, each model with its own count and cap', () => {
+  assert.deepEqual(plan('claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2', 3, 2).map((x) => `${x.model}/${x.rep}/${x.usd}`),
+    ['claude-opus-5-5/1/2', 'claude-sonnet-5-5/1/1.2', 'claude-sonnet-5-5/2/1.2', 'claude-sonnet-5-5/3/1.2'])
+  assert.deepEqual(plan('a,b', 2, 1).map((x) => x.model + x.rep), ['a1', 'b1', 'a2', 'b2'])
 })

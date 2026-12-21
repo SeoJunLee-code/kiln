@@ -4,8 +4,9 @@
 // meets the day's conditions all at once. Paid calls run only in Actions (.github/workflows/judgeab.yml)
 // with the repository's key, never on a subscription.
 //
-//   node bench/judgeab.ts run --out DIR --cap USD --spec S4 [--models claude-sonnet-5-5,claude-opus-5-5] [--reps 3] [--usd 2]
-//       judges named SPEC-MODEL-REP (MODEL = sonnet, opus); before each, stops when what was spent
+//   node bench/judgeab.ts run --out DIR --cap USD --spec S4 [--models claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2] [--reps 3] [--usd 2]
+//       judges named SPEC-MODEL-REP (MODEL = sonnet, opus), models in turns (MODEL:REPS:USD sets one
+//       model's count and per-judge cap); before each, stops when what was spent
 //       under DIR plus the next judge's own cap (--usd, also its --max-budget-usd) would pass --cap.
 //   node bench/judgeab.ts table DIR... [--json FILE]
 //       every judge under the folders (SPEC-ARM-REP; card ①'s SPEC-A-N read as arm "opus1219"):
@@ -21,11 +22,19 @@ import type { Row } from './judgebatch.ts'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const short = (model: string): string => /opus/.test(model) ? 'opus' : /sonnet/.test(model) ? 'sonnet' : /haiku/.test(model) ? 'haiku' : model.replace(/[^a-z0-9]/gi, '')
 
+/** --models entries: MODEL, MODEL:REPS or MODEL:REPS:USD (that model's own judge count and per-judge cap). */
+export function plan(models: string, reps: number, usd: number): { model: string, rep: number, usd: number }[] {
+  const arms = models.split(',').filter(Boolean).map((m) => { const [model, r, u] = m.split(':'); return { model, reps: r ? Number(r) : reps, usd: u ? Number(u) : usd } })
+  const out: { model: string, rep: number, usd: number }[] = []
+  for (let rep = 1; rep <= Math.max(...arms.map((a) => a.reps)); rep++) for (const a of arms) if (rep <= a.reps) out.push({ model: a.model, rep, usd: a.usd })
+  return out
+}
+
 function run(o: Record<string, string>): number {
-  const out = resolve(o.out), cap = Number(o.cap), reps = Number(o.reps ?? 3), usd = Number(o.usd ?? 2), spec = o.spec
-  const models = (o.models ?? 'claude-sonnet-5-5,claude-opus-5-5').split(',').filter(Boolean)
-  if (!GAMES[spec] || !(usd > 0)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and --usd > 0`); return 2 }
-  for (let rep = 1; rep <= reps; rep++) for (const model of models) {
+  const out = resolve(o.out), cap = Number(o.cap), spec = o.spec
+  const todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2))
+  if (!GAMES[spec] || todo.some((t) => !(t.usd > 0) || !t.model)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`); return 2 }
+  for (const { model, rep, usd } of todo) {
     const name = `${spec}-${short(model)}-${rep}`
     if (existsSync(join(out, name, 'run.json'))) continue
     if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))

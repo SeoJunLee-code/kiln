@@ -18,7 +18,7 @@
 
 ## 실행
 
-(허브 답과 실행 뒤 채움)
+허브 14 답(12-21): 안 A. 카드 ① Opus A팔 9판을 재사용하고, 스펙마다 새로 Opus 1판(엔진 변화 대조) + Sonnet 3판, 순서는 Opus 1 → Sonnet 1·2·3. 판정 상한 Opus $2·Sonnet $1.2, 스펙 상한 $5(전체 최대 $15). 대조 Opus가 12-19 값과 잡음(같은 팔 안 일치율) 15% 넘게 다르면 재사용 결론에 표시한다.
 
 ## 결과
 
@@ -29,8 +29,8 @@
 ```
 # Actions → judgeab → Run workflow (specs, models, reps, cap_per_spec, usd_per_judge)
 gh api -X POST repos/seojunlee-code/kiln/actions/workflows/judgeab.yml/dispatches -f ref=main \
-  -f 'inputs[specs]=["S1","S2","S4"]' -f 'inputs[models]=claude-sonnet-5-5,claude-opus-5-5' -f 'inputs[reps]=3' \
-  -f 'inputs[cap_per_spec]=5' -f 'inputs[usd_per_judge]=2'
+  -f 'inputs[specs]=["S1","S2","S4"]' -f 'inputs[models]=claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2' \
+  -f 'inputs[cap_per_spec]=5'
 # 아티팩트 judgeab-S1·S2·S4를 받아 한 폴더에 풀고
 node bench/judgeab.ts table OUT proof/judgebatch-2026-12-19/ab --json OUT/rows.json
 ```

@@ -16,8 +16,8 @@ on:
         description: Specs as a JSON list
         default: '["S1","S2","S4"]'
       models:
-        description: Judging models, in turn order, comma-separated
-        default: claude-sonnet-5-5,claude-opus-5-5
+        description: Judging models in turn order, comma-separated; MODEL:REPS:USD sets one model's count and per-judge cap
+        default: claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2
       reps:
         description: Judges per model and spec
         default: '3'
