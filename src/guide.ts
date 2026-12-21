@@ -477,7 +477,8 @@ w.rand() % 6: 0 to 5.`,
     about: 'a project from another engine (Godot 4), a 3D part',
     text: `A 3D part: check part.glb: the glTF spec (K377 error, K378 warning; npm ci --prefix
 tools/gltf-validator) and the shape: hole K371, edge of 3+ faces K372, no-area
-face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes.
+face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes; a budget line
+(over 100000 triangles K380, over 8 MB once drawn K381); collider box|hull: the rigid shape to give it.
 CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
 and writes a scene per .tscn, its images, a stub NAME.ts per script and IMPORT.md: every node and
 value, moved, close (how it differs) or not moved (why). It runs check on DIR.

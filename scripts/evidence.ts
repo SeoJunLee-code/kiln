@@ -1,5 +1,5 @@
 // Writes one evidence record (ROADMAP N1) from what the checks of a CI job printed.
-//   node scripts/evidence.ts --out evidence.json [--tests LOG] [--hashes LOG] [--images LOG] [--bench JSON] [--frames JSON]
+//   node scripts/evidence.ts --out evidence.json [--tests LOG] [--hashes LOG] [--images LOG] [--bench JSON] [--frames JSON] [--assets JSON]
 // A part not given is null in the record and its release check says "absent".
 // Compare two records with `kiln evidence A B`.
 //   node scripts/evidence.ts --same A.json B.json C.json
@@ -41,7 +41,7 @@ if (!commit) {
   } catch { commit = 'unknown'; }
 }
 
-const e = make({ commit, os: platform(), tests: read('--tests'), hashes: read('--hashes'), images: read('--images'), bench: read('--bench'), frames: read('--frames') });
+const e = make({ commit, os: platform(), tests: read('--tests'), hashes: read('--hashes'), images: read('--images'), bench: read('--bench'), frames: read('--frames'), assets: read('--assets') });
 const bad = problems(e);
 if (bad.length) { console.log(`E K901 evidence record malformed: ${bad.join('; ')}`); process.exit(1); }
 const text = JSON.stringify(e, null, 2) + '\n';
