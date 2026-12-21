@@ -1,12 +1,13 @@
 // What a mover (a hero, a moving platform) does among 2D rigid bodies, in one run: the pass conditions of #325's reviews.
-//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|carry|skim|joint|sleep] [--seed 0] [--list]
+//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|rowload|carry|skim|joint|sleep] [--seed 0] [--list]
 //   row    a hero walks right over 8 or 4 touching crates, put exactly on them, jumping up onto them, or dropped on them;
 //          gravity 20-40, crate height 0.5-1.3, density 1 or 4. stuck: not moved 0.01 in the last 100 ticks, not at the
 //          wall, feet above the floor; deep: more than 0.1 inside a crate at some tick (least overlap of the two boxes over
 //          their four axes, the crate as it is turned)
 //   carry  1 or 3 crates on a 2 x 1 platform that is not solid: up and down, far from the origin, on two axes, round by a
 //          script, past a crate on a ledge, under a low ceiling. fell: a crate left it; sunk: it got more than 0.1 into one
-//   skim   a mover passing 1-16 mm over crates: did it move one 0.5
+//   rowload  a platform with a crate on it pacing over ten crates 0.01-0.6 apart: stopped for good, sank to the floor, lost it
+//   skim   a mover passing 1-19 mm over crates: did it move one 0.05, and 0.5
 //   joint  a body joined to a hero (every kind; a spring with its stiffness) that walks off at tick 2, 30, 120, 300, the
 //          body asleep by then: left behind
 //   sleep  median ms a tick of a mover pacing just over 392 crates asleep
@@ -117,15 +118,32 @@ if (!only || only === 'carry') {
 
 if (!only || only === 'carry') told('carry');
 
-if (!only || only === 'skim') {
-  // A mover that nothing pulls down, passing 1-16 mm over crates on the floor: none should be moved.
-  const rnd = random(7 + seed * 1009); let moved = 0; const n = runs;
-  for (let k = 0; k < n; k++) {
-    const gap = 0.001 + rnd() * 0.015, pitch = 1 + rnd() * 0.6, at: number[] = []; let text = `world gravity=0,30 physics=${physics}\nentity floor\n  pos -9 9\n  box 60 1\n  solid\nentity m\n  pos 0 ${(7 - gap).toFixed(4)}\n  box 0.8 1\n  vel ${(1 + rnd() * 5).toFixed(2)} 0\n`;
-    for (let i = 0; i < 5; i++) { at.push(+(2 + i * pitch).toFixed(4)); text += `entity c${i}\n  pos ${at[i]} 8\n  box 1 1\n  rigid density=${rnd() < 0.5 ? 1 : 0.3}\n`; }
-    const w = play(text, 400, ''); if (at.some((x, i) => Math.abs(val(w, `c${i}`, 'pos', 'x') - x) > 0.5)) moved++;
+if (!only || only === 'rowload') {
+  // A 2 x 1 platform with a crate on it going to and fro over ten crates on the floor (the sixth review's scene).
+  for (const gap of [0.01, 0.1, 0.3, 0.6]) {
+    let stopped = 0, sank = 0, lost = 0; const n = Math.round(runs / 2);
+    for (let k = 0; k < n; k++) {
+      let text = `world gravity=0,30 physics=${physics}\nentity fl\n  pos -9 9\n  box 60 1\n  solid\nentity m\n  pos 4 6.99\n  box 2 1\n  vel\n  pace x 3 11 ${(0.5 + (3.5 * k) / (n - 1)).toFixed(3)}\nentity c\n  pos 4.5 5.985\n  box 1 1\n  rigid\n`, was = 0;
+      for (let i = 0; i < 10; i++) text += `entity k${i}\n  pos ${(3 + i * (1 + gap)).toFixed(3)} 8\n  box 1 1\n  rigid\n`;
+      let far = 0;
+      const w = play(text, 2400, '', (v) => { const x = val(v, 'm', 'pos', 'x'); if (v.tick === 1900) was = x; if (v.tick > 1900) far = Math.max(far, Math.abs(x - was)); });
+      if (far < 0.01) stopped++; if (val(w, 'm', 'pos', 'y') > 7.5) sank++; if (val(w, 'c', 'pos', 'y') > val(w, 'm', 'pos', 'y') - 0.4) lost++;
+      if (list && far < 0.01) console.log(`  rowload gap=${gap} #${k}: stopped at ${val(w, 'm', 'pos', 'x').toFixed(3)} ${val(w, 'm', 'pos', 'y').toFixed(3)}`);
+    }
+    console.log(`rowload gap=${String(gap).padEnd(4)} runs=${n} stopped=${stopped} sank to the floor=${sank} lost its load=${lost}`);
   }
-  console.log(`skim runs=${n} moved a crate=${moved}`);
+}
+
+if (!only || only === 'skim') {
+  // A mover that nothing pulls down, passing 1-19 mm over crates on the floor: none should be moved.
+  let moved = 0, far = 0; const n = 57;
+  for (let k = 0; k < n; k++) {
+    const gap = 0.001 * (1 + (k % 19)), pitch = [1, 1.3, 1.6][Math.floor(k / 19)]!, at: number[] = []; let text = `world gravity=0,30 physics=${physics}\nentity floor\n  pos -9 9\n  box 60 1\n  solid\nentity m\n  pos 0 ${(7 - gap).toFixed(4)}\n  box 0.8 1\n  vel ${1 + (k % 5)} 0\n`;
+    for (let i = 0; i < 5; i++) { at.push(+(2 + i * pitch).toFixed(4)); text += `entity c${i}\n  pos ${at[i]} 8\n  box 1 1\n  rigid\n`; }
+    const w = play(text, 500, ''), most = Math.max(...at.map((x, i) => Math.abs(val(w, `c${i}`, 'pos', 'x') - x)));
+    if (most > 0.05) moved++; if (most > 0.5) far++;
+  }
+  console.log(`skim runs=${n} moved a crate 0.05=${moved} 0.5=${far}`);
 }
 
 if (!only || only === 'joint') for (const [kind, reach] of [['rope', 3.3], ['spring', 3.3], ['hinge', 3.3], ['fixed', 3.3], ['ball', 3.3], ['slider', 5.2]] as const) for (const go of [2, 30, 120, 300]) {
