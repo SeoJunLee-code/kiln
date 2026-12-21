@@ -430,6 +430,6 @@ if (cmd === 'mcp') {
   if (fields !== undefined) a.focus = `${a.focus ?? ''}.${fields}`;
   if (json) a.nears = [];
   const r = await command(cmd, a);
-  process.stdout.write(json ? `${JSON.stringify({ cmd, ok: r.code === 0, code: r.code, near: a.nears, text: r.text })}\n` : r.text);
+  process.stdout.write(json ? `${JSON.stringify({ cmd, ok: r.code === 0, code: r.code, near: [...new Map(a.nears!.map((n) => [JSON.stringify(n), n])).values()], text: r.text })}\n` : r.text);
   process.exitCode = r.code;
 }

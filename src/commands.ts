@@ -435,13 +435,12 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
 /** The file a run's expects come from: its input file when that has some of its own, else the scene. */
 const judged = (input: string, scene: string): string => (existsSync(input) && /^\s*expect\s/m.test(readFileSync(input, 'utf8')) ? basename(input) : scene);
 
-/** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 /**
  * How little a failed solve missed by. Where every input was tried, the search is run once more with the
- * open goal's deadline a few ticks later: an answer then says how late it is at the least. Else, or
- * when there is none, how near the furthest attempt came to the goals it left open.
+ * open goal's deadline a few ticks later: an answer then says how late it is. Else, or when there is
+ * none, how near the furthest attempt came to that goal. `threads`: as the call gave it.
  */
-async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file: string }, leftMs: number, scene: Scene): Promise<Near[]> {
+async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file: string }, leftMs: number, scene: Scene, threads?: number): Promise<Near[]> {
   const { file, mods } = so, start = parseScene(from, file).world.tick;
   // The goals were met, and then a line that reads a later tick was false: the run goes on to it.
   const then = / and then fails: (.+?)(?: \(|;|$)/.exec(s.note)?.[1], open = / still open: (.+?)(?: \(|;|$)/.exec(s.note)?.[1];
@@ -452,7 +451,7 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
     const later = open.replace(/\d+$/, `${by + few}`);
     const text = from.split(/\r?\n/).map((l) => l.trim().split(/\s+/).join(' ') === `expect ${open}` ? `expect ${later}` : l).join('\n');
     const o = { ...so, budgetMs: leftMs, maxStates: Math.min(so.maxStates ?? Infinity, 2 * s.states + 1000) }, ways = solvePlan(text, o).tries.length;
-    const more = ways > 1 ? await solveInThreads(text, o, threadsFor(ways), text) : await solveThreads(text, o, solveThreadsFor(), text, SHARE_AFTER_MS);
+    const more = ways > 1 ? await solveInThreads(text, o, threadsFor(ways, threads), text) : await solveThreads(text, o, threads ?? solveThreadsFor(), text, SHARE_AFTER_MS);
     if (more.ok) {
       const r = run(text, { input: more.input, file, mods, ticks: more.tick - start }), met = Number(/^tick (\d+)$/.exec(r.expects.find((e) => e.text === later)?.note ?? '')?.[1] ?? NaN);
       if (r.world.physics) freeLink(r.world);
@@ -467,6 +466,7 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
   return found.map((n) => ({ ...n, line: lineOf(n.expect) }));
 }
 
+/** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [];
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
@@ -881,7 +881,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
           out.push(`furthest attempt, tick ${s.tick}${above ? ', from above' : ''}:`, view(far.world, above ? 'xz' : 'xy').trimEnd());
           if (a.out) writeFileSync(a.out, joined);
         }
-        out.push(...near(await solveNear(from, s, so, Math.max(0, so.budgetMs - (performance.now() - began)), scene)));
+        // (A script that throws in the ticks looked at past the search's own says nothing here: the reply is the search's.)
+        out.push(...near(await solveNear(from, s, so, Math.max(0, so.budgetMs - (performance.now() - began)), scene, ways > 1 ? a.threads : threads).catch(() => [])));
         out.push(`fail tick=${s.tick} states=${s.states}${said}${a.out && s.input ? ` wrote=${a.out} (furthest attempt, not a solution)` : ''}`);
         return done(1);
       }
