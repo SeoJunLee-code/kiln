@@ -616,6 +616,11 @@
       "title": "Merge #290 (3D default box3d, now with #322 7a87916): reopen if the owner agrees, run its own CI with physgate, sha-pinned merge, then a packaging README PR",
       "kind": "verify",
       "state": "queued"
+    },
+    {
+      "title": "Box3D threaded build: the same shared-memory growth trap as #326 (about 143 memory.copy with ALLOW_MEMORY_GROWTH in kbox3d.wasm); reproduce, fix as #326 did, and add a spawn timeout to the 3D gate (bench/physbench backend3d.ts)",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
