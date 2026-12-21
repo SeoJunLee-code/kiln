@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEntries } from './gallery.ts';
-import type { Community } from './community.ts';
+import { LADDER_STEPS, type Community } from './community.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -90,6 +90,14 @@ export function render(input: { counts: Counts; phases: Phase[]; community: Comm
   const outside = k && !k.error
     ? [card(k.people, 'people from outside'), card(k.prsMerged, 'outside pull requests merged'), card(k.prs, 'outside pull requests'), card(k.issues, 'outside issues'), card(k.gamesPublished, 'games published'), card(hoursText(k.firstAnswerHours), 'median time to a person’s first answer')].join('')
     : '<p class="muted">The numbers could not be read when this page was built. They will come back at the next build.</p>';
+  const lad = k && !k.error && k.ladder
+    ? `<h3>The ladder <small>people from outside, each counted once at every step they reached</small></h3><ol class="ladder">${LADDER_STEPS.map((st, i) => {
+        const n = k.ladder[st.key];
+        const prev = i ? k.ladder[LADDER_STEPS[i - 1].key] : 0;
+        const share = i && prev ? ` <small>${Math.round((n / prev) * 100)}% of the step before</small>` : '';
+        return `<li><b>${n}</b> ${esc(st.label)}${share}</li>`;
+      }).join('')}</ol><p class="muted">Clones are not counted: the token this page is built with cannot read them, so the first step is a lower bound.</p>`
+    : '';
   const bar = [
     ['full', c.full, 'gated in full'],
     ['part', c.part, 'gated in part'],
@@ -132,6 +140,7 @@ main{max-width:860px;margin:0 auto;padding:40px 20px 80px}a{color:var(--ink)}h1{
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.9rem}.legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
 table{border-collapse:collapse;width:100%;font-size:.9rem;margin-top:12px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 .steps,.games{list-style:none;padding:0;margin:0}.steps li{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.steps p,.games p{margin:2px 0}.tick{color:var(--mute);width:1.2em}.done .tick{color:var(--full)}.done b{color:var(--mute)}
+.ladder{padding-left:1.4em;margin:8px 0}.ladder li{padding:4px 0}.ladder b{font-size:1.2rem;margin-right:6px}.ladder small{color:var(--mute)}
 .games li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}footer{margin-top:56px;color:var(--mute);font-size:.85rem}
 </style></head><body><main>
 <h1>Kiln: progress</h1>
@@ -140,6 +149,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem;margin-top:12px}th,td{
 <h2>Outside the project</h2>
 <p class="lede">The measure that counts: do people who are not the author use it, find bugs, send changes and publish games.</p>
 <div class="cards">${outside}</div>
+${lad}
 <p class="muted">Stars ${k?.stars ?? 0} · forks ${k?.forks ?? 0} · <a href="${gh}/issues?q=is%3Aopen+label%3A%22good+first+issue%22">good first issues</a> · <a href="${gh}/blob/main/CONTRIBUTING.md">how to contribute</a></p>
 
 <h2>Games made with Kiln</h2>
