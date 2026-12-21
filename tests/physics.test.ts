@@ -55,6 +55,13 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  eye 0 -5 10\n  patrol2 0 4\n'), 'box3d');
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n'), 'box2d');
+  // Judged as flatScene judges a parsed scene, without an eye too: off z = 0 (a prefab's rigid counts), gravity along z,
+  // a quaternion on what is not rigid; a mover that is not rigid may stand off z = 0 in a 2D scene.
+  assert.equal(physicsOf('entity a\n  pos 0 -3 2\n  box 1 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('prefab c\n  box 1 1 1\n  rigid\nentity a\n  like c\n  pos 0 -3 2\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('world gravity=0,0,10\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\nentity m\n  pos 0 0 1\n  quat 0 0 0 1\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\nentity m\n  pos 0 0 1\n  vel\n  patrol2 0 4\n'), 'box2d');
   const lint = (await command('check', { scene: 'entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
   assert.doesNotMatch(lint, /K316/, 'a 3D scene has a backend unasked');
   assert.match(lint, /^W K310 scene 'b' has 'rigid' but no 'box'/m);
@@ -647,4 +654,14 @@ test('physics: the floor plan (--top) shows the floor as ground though rigid bod
   const floor = rows.slice(first + 2, first + 10);
   assert.equal(floor.join('').replace(/[^#]/g, '').length <= 1, true, r.text);
   assert.match(floor[0], /^\.+$/, r.text);
+});
+
+// A built game ships the backend its scene runs on, also when the scene needs its script to parse: a 3D scene without an
+// eye (#290's check: it shipped box2d, and the page stopped with K130 'box3d is not loaded').
+test('physics: a built 3D game whose scene needs its script ships box3d', () => {
+  const src = mkdtempSync(join(tmpdir(), 'kiln-build3d-')), out = mkdtempSync(join(tmpdir(), 'kiln-build3d-out-'));
+  writeFileSync(join(src, 'pace.ts'), "export default (k: any): void => { k.component('pace', 'walks', [{ name: 'speed', type: 'fx' }]); };\n");
+  writeFileSync(join(src, 'game.kiln'), 'world hz=60 gravity=0,15,0\nuse ./pace.ts\nentity floor\n  pos -5 0 -5\n  box 10 1 10\n  solid\nentity guard\n  pos 0 -1 0\n  box 1 1 1\n  vel\n  pace 2\nentity crate\n  pos 0 -3 2\n  box 1 1 1\n  rigid\n');
+  const made = build(join(src, 'game.kiln'), out);
+  assert.ok(made.parts.includes('box3d') && !made.parts.includes('box2d'), made.parts.join(' '));
 });

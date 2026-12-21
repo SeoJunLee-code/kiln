@@ -136,10 +136,45 @@ let rigid: typeof import('./rigid.ts') | undefined;
 export function physicsOf(sceneText: string): string {
   const named = /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1];
   if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
-  // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text: an eye
-  // makes it 3D, else 2D.
-  try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d'; }
+  // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text, as
+  // `flatScene` judges the parsed one: a build ships the backend this says, and the game finds no other. A built game
+  // asks only once its scripts are loaded (web/player.ts), so it carries the short guess.
+  try { return parseScene(sceneText).world.physics; } catch {
+    /*play*/if (sceneText) return flatText(sceneText) ? 'box2d' : 'box3d';/*/play*/
+    return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d';
+  }
 }
+
+/*play*/
+/**
+ * `flatScene` (src/scene.ts) read from a scene's text: no eye, no gravity along z, a quaternion only on a rigid body,
+ * and nothing placed off z = 0 but a mover that is not rigid. An entity has what its prefab (`like`) has too.
+ */
+export function flatText(text: string): boolean {
+  if (/^\s+eye(\s|$)/m.test(text)) return false;
+  const g = /^world\b.*\sgravity=([^\s,]*),([^\s,]*),([^\s,]+)/m.exec(text);
+  if (g && Number(g[3]) !== 0) return false;
+  const prefabs = new Map<string, { has: Set<string>; z: number }>(), blocks: { has: Set<string>; z: number; like?: string }[] = [];
+  for (const block of text.split(/^(?=\S)/m)) {
+    const head = /^(entity|prefab)\s+(\S+)/.exec(block);
+    if (!head) continue;
+    const b: { has: Set<string>; z: number; like?: string } = { has: new Set(), z: Number.NaN };
+    for (const [, name, rest] of block.matchAll(/^ {2}(\S+)(.*)$/gm)) {
+      b.has.add(name!);
+      if (name === 'pos') b.z = Number(rest!.trim().split(/\s+/)[2] ?? 0);
+      if (name === 'like') b.like = rest!.trim().split(/\s+/)[0];
+    }
+    if (head[1] === 'prefab') prefabs.set(head[2]!, b); else blocks.push(b);
+  }
+  for (const b of [...prefabs.values(), ...blocks]) {
+    const p = b.like ? prefabs.get(b.like) : undefined, has = (c: string): boolean => b.has.has(c) || !!p?.has.has(c);
+    const z = Number.isNaN(b.z) ? p?.z ?? 0 : b.z;
+    if (has('quat') && !has('rigid')) return false;
+    if (z && !Number.isNaN(z) && !(has('vel') && !has('rigid'))) return false;
+  }
+  return true;
+}
+/*/play*/
 
 /** A model's corners (fitted to the unit cube as the 3D view fits it, y down) and its triangles, three corner numbers each. */
 export interface Shape { pts: Float32Array; tris: Uint32Array }
