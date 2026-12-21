@@ -423,7 +423,7 @@
       "title": "Agent and contributor kit: SKILL.md, issue form, 6 issue drafts, progress ladder",
       "kind": "research",
       "lane": "community",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSS4qwjw5HCWyBbmfG"
     },
     {
@@ -482,7 +482,8 @@
       "title": "Starter templates by genre (runner, race, editor, more): kiln new --from NAME gives a working game with decent default art, sound and on-screen how-to-play, each with expects; re-measure S1, S2, S4 build tokens and TTVG (API cap $10)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQetxxMNsdu5JC9A4N"
     },
     {
       "title": "Next step after a failed solve or done: the answer says why (unreachable, budget, which check) and what to try next; measure failed calls and turns per build on recorded logs ($0)",
