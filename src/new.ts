@@ -1,9 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nodeCommand } from './bundled.ts';
+import { kilnScript, nodeCommand } from './bundled.ts';
 
-const CLI = resolve(dirname(fileURLToPath(import.meta.url)), 'cli.ts').replace(/\\/g, '/');
+const CLI = kilnScript();
 const TEMPLATES = resolve(dirname(fileURLToPath(import.meta.url)), '../templates');
 
 /** The starter templates (`kiln new DIR --from NAME`): whole games with art, sound, a title with

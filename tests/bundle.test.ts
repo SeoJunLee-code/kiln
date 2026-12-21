@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUNDLE_PLATFORMS, KILN_FILES, NODE, engineProgram, kilnFiles, tarFile, unixStart, windowsStart } from '../src/bundle.ts';
-import { bundled, nodeCommand } from '../src/bundled.ts';
+import { readFileSync } from 'node:fs';
+import { bundled, fromPackage, kilnScript, nodeCommand } from '../src/bundled.ts';
 import { electronArgs, isElectron } from '../src/chrome.ts';
 import { ELECTRON } from '../src/package.ts';
 
@@ -48,6 +49,19 @@ test('the files a bundle takes: what the commands read, no tests or docs', () =>
   assert.ok(files.every((f) => KILN_FILES.includes(f.split('/')[0])));
   assert.ok(!files.some((f) => f.includes('node_modules') || f.split('/').some((p) => p.startsWith('.'))));
   assert.deepEqual(files, [...files].sort());
+});
+
+test("npm's package takes the bundle's files, and starts through bin/kiln.js", () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  // The same list, and a backend's node_modules left out (a checkout may have Rapier installed).
+  assert.deepEqual(pkg.files, [...KILN_FILES, '!**/node_modules']);
+  assert.equal(pkg.bin['kiln-engine'], 'bin/kiln.js');
+  assert.ok(kilnFiles().includes('bin/kiln.js') && kilnFiles().includes('bin/hooks.js'));
+  // In a checkout or a bundle, Node runs src/cli.ts; under node_modules, bin/kiln.js strips the types.
+  assert.ok(!fromPackage());
+  assert.match(kilnScript(), /\/src\/cli\.ts$/);
+  assert.equal(kilnScript('/home/a/.npm/_npx/1f/node_modules/kiln-engine/src/bundled.ts'), '/home/a/.npm/_npx/1f/node_modules/kiln-engine/bin/kiln.js');
+  if (process.platform === 'win32') assert.equal(kilnScript('C:\\u\\npm-cache\\_npx\\1f\\node_modules\\kiln-engine\\src\\bundled.ts'), 'C:/u/npm-cache/_npx/1f/node_modules/kiln-engine/bin/kiln.js');
 });
 
 test('a checkout is no bundle: its Node is the one on PATH', () => {

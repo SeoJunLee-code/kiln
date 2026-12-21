@@ -82,6 +82,17 @@ node src/cli.ts new ../mygame
 
 시작 씬, 에이전트용 작업 안내(`AGENTS.md`, `CLAUDE.md`), 엔진을 MCP 도구로 연결하는 `.mcp.json`이 만들어집니다. 그 폴더를 Claude Code로 열고 게임을 만들어 달라고 하면 됩니다. 엔진 전체 설명서는 `node src/cli.ts guide` 한 번으로 나옵니다(약 5,900자).
 
+**클론 없이 한 줄로(아직 npm에 올리지 않음).** 패키지를 올리면(관리자 승인 뒤) `npx kiln-engine new mygame` 한 줄이 됩니다. 그 전에는 묶은 파일로 같은 일을 할 수 있고, CI가 리눅스·macOS·윈도에서 돌립니다([scripts/npxcheck.ts](scripts/npxcheck.ts)).
+
+```
+npm pack                                  # 체크아웃에서: kiln-engine-0.1.0.tgz, 약 1.8MB
+npx --yes ./kiln-engine-0.1.0.tgz new mygame
+npx --yes ./kiln-engine-0.1.0.tgz solve mygame/game.kiln --out mygame/game.input
+npx --yes ./kiln-engine-0.1.0.tgz test mygame
+```
+
+이렇게 만든 `AGENTS.md`·`.mcp.json`은 설치된 사본을 `node`로 시작합니다. 이 설치에는 Rapier 백엔드가 없어 `physics=rapier`와 3D 물리 씬은 아직 체크아웃에서 `npm ci --prefix backends/rapier`가 필요합니다. 2D 물리(Box2D)는 설치할 것이 없습니다.
+
 ## 씬 예시
 
 ```

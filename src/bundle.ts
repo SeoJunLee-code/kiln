@@ -33,10 +33,10 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 /**
  * What of Kiln goes in a bundle, relative to its root: what the commands read at run time
  * (the code, the player, the physics backends, the examples `guide` shows) and the licences.
- * Tests, docs, benchmarks and site stay out. One list, so a package of Kiln made another way
- * (npm's `files`) can take the same.
+ * Tests, docs, benchmarks and site stay out. npm's package takes the same list: package.json's
+ * `files` is this, which tests/bundle.test.ts holds equal.
  */
-export const KILN_FILES = ['package.json', 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD-PARTY.md', 'src', 'web', 'backends', 'examples', 'templates'];
+export const KILN_FILES = ['package.json', 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD-PARTY.md', 'bin', 'src', 'web', 'backends', 'examples', 'templates'];
 
 /** Every file under KILN_FILES, sorted, skipping node_modules and dot files. */
 export function kilnFiles(root = ROOT): string[] {
