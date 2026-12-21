@@ -148,7 +148,7 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
   const game = authority && parseScene(authority.scene).world;
   const say = (socket: Duplex, message: object): void => tell(socket, message, meter);
   const rooms = new Map<string, Room>(), sockets = new Set<Duplex>();
-  let made = 0;
+  let made = 0, dropped = false;
   const open = (r: Room): boolean => !r.started && r.seats.length < r.players;
   const send = (r: Room, message: object, but?: Seat): void => { for (const s of r.seats) if (s !== but && s.socket) say(s.socket, message); };
   const pass = (r: Room, p: number, t: number, k: number, from?: Seat): void => {
@@ -238,7 +238,8 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
       pass(mine, me.player, tick, k as number, me);
     }, () => {
       sockets.delete(socket);
-      if (!mine || !me || me.socket !== socket) return;
+      // A relay that was closed waits for nobody to come back: the grace timer would keep the process alive.
+      if (dropped || !mine || !me || me.socket !== socket) return;
       me.socket = null;
       if (!mine.started) mine.seats = mine.seats.filter((x) => x !== me);
       else if (mine.over) send(mine, { left: me.player });
@@ -284,6 +285,7 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
     }
   });
   return () => {
+    dropped = true;
     for (const r of rooms.values()) {
       r.stop?.();
       for (const s of r.seats) clearTimeout(s.timer);

@@ -203,3 +203,17 @@ test('net server: kiln relay --scene runs a game for several players and refuses
     s.close();
   } finally { three.kill(); }
 });
+
+test('net: a page whose connection to the relay does not open says so and joins when it does', async () => {
+  // A port nothing listens on: the first connection of each page is refused.
+  const gone = await relay(0);
+  gone.close();
+  const at = `ws://127.0.0.1:${gone.port}/relay`, scene = 'world players=2\nentity a\n  pos 0 0\n  box 1 1\n', nets = [21, 22].map((n) => joinNet(`${at}?page=${n}`, 'late', 2, () => parseScene(scene).world, new Set()));
+  for (let i = 0; i < 2000 && !nets.every((n) => /trying again/.test(n.status())); i++) await pause();
+  assert.deepEqual(nets.map((n) => n.status()), Array(2).fill('no connection to the relay, trying again'));
+  const server = await relay(gone.port);
+  try {
+    for (let i = 0; i < 5000 && !nets.every((n) => n.session()); i++) await pause();
+    assert.deepEqual(nets.map((n) => n.status()).sort(), ['player 1 of 2', 'player 2 of 2']);
+  } finally { server.close(); }
+});

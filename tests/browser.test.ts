@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
-import type { Browser } from '../src/chrome.ts';
+import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
@@ -311,9 +311,15 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.deepEqual(heard.events, ['coin', 'coin', 'stairs', 'load']);
     assert.deepEqual(heard.after, ['tune.wav', 'coin.wav', 'coin.wav', 'door.wav']);
     assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
 
+  // The page above reached the stairs, whose `load` opens the next scene 0.6 s later: a call still
+  // running in it then fails ("Inspected target navigated or closed"). The rest is asked of a page
+  // of the same scene that stays at tick 0, and so stays where it is.
+  const still = await openPlayer(ex('level1.kiln'), { browser });
+  try {
     // What comes out, rendered to a buffer instead of a speaker: the peak of each stretch of time.
-    const mix = (c: string, act = ''): Promise<number[]> => player.page.eval<number[]>(`(async () => {
+    const mix = (c: string, act = ''): Promise<number[]> => still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(1, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), ${c});
@@ -337,9 +343,9 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.deepEqual(await mix(`{ on: 'coin:coin.wav', music: 'tune.wav', vol: 65536, mvol: 65536 }`, 's.mute(true);'), [0, 0, 0]);
     // A file that is not there is reported and silent; the rest plays.
     assert.deepEqual(await mix(`{ on: 'coin:coin.wav,nothing:nope.wav', music: '', vol: 65536, mvol: 65536 }`), [sample, 0, 0]);
-    assert.match(player.page.errors().join('\n'), /sound nope\.wav: 404/);
+    assert.match(still.page.errors().join('\n'), /sound nope\.wav: 404/);
     // Each sample its own volume, pitch, bus and place; a stereo buffer, the peak of each side.
-    const two = (c: string, act: string, from = 'null'): Promise<number[]> => player.page.eval<number[]>(`(async () => {
+    const two = (c: string, act: string, from = 'null'): Promise<number[]> => still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(2, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), ${c}, ${from});
@@ -363,7 +369,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     const bus = await at('coin:coin.wav#ui', ", buses: 'ui:0.5'");
     assert.ok(Math.abs(bus[0] * 2 - l1) <= 2, `bus ui at 0.5 halves it: ${bus[0]}`);
     // A spread of pitch is drawn from the tick: the same tick plays at the same rate, another tick at another.
-    const rates = await player.page.eval<number[]>(`(async () => {
+    const rates = await still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: 'coin:coin.wav^1.5~0.2', music: '', vol: 65536, mvol: 65536 });
       await s.ready;
@@ -378,7 +384,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     const cut = await music(", tracks: 'over:-'", "s.play('over');");
     assert.deepEqual([cut[3], cut[4]], [0, 0], 'over:- stops it');
     // fade=1: the music comes in over a second, and goes over a second from the event at 1.5 s.
-    const faded = await player.page.eval<number[]>(`(async () => {
+    const faded = await still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(1, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, tracks: 'over:-', fade: 65536 });
@@ -391,19 +397,43 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.ok(faded[0] < faded[1] / 4 && faded[2] > 0 && faded[2] < faded[1] && faded[3] === 0, `in over a second, out over a second: ${faded}`);
     const swapped = await music(", tracks: 'boss:coin.wav'", "s.play('boss');");
     assert.ok(swapped[0] > 20 && swapped[4] > 20 && swapped[3] > 20, `boss swaps the track to coin.wav, which loops: ${swapped}`);
-    const where = await player.page.eval<number[]>(`(async () => {
+    const where = await still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const go = async (from) => { const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, fade: 32768 }, from); await s.ready; return s.music().at; };
       return [await go({ file: 'tune.wav', at: 1.25 }), await go({ file: 'other.wav', at: 1.25 }), await go(null)];
     })()`);
     assert.deepEqual(where.map((x) => Math.round(x * 100) / 100), [1.25, 0, 0], 'the same track goes on where the scene before left it; another starts from its beginning');
-  } finally { await player.close(); }
+  } finally { await still.close(); }
 
   // A scene without sound keeps the tones and never asks for the part.
   const plain = await openPlayer(ex('maze.kiln'), { browser });
   try {
     assert.deepEqual(await plain.page.eval<string[]>(`(async () => { dispatchEvent(new KeyboardEvent('keydown', { key: 'q' })); return [...await kiln.sounds(), ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('audio'))]; })()`), []);
   } finally { await plain.close(); }
+});
+
+// `look` draws a scene that ends (load) at the tick it ends, and the page opens the next scene 0.6 s after that tick.
+test('browser: a picture that takes longer than the page stays after a load is still taken, and then the page leaves', { skip }, async () => {
+  const player = await openPlayer(ex('level1.kiln'), { inputFile: ex('level1.input'), browser });
+  try {
+    // The sounds, which a picture waits for with everything else that is loading, take 1.5 s to come.
+    const got = await player.page.eval<{ png: string; ms: number }>(`(async () => {
+      const was = window.fetch;
+      window.fetch = async (...a) => { await new Promise((r) => setTimeout(r, 1500)); return was(...a); };
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'q' }));
+      kiln.runTo(200);
+      const t = performance.now(), { png } = await kiln.shot();
+      return { png: png.slice(0, 22), ms: performance.now() - t };
+    })()`);
+    assert.ok(got.ms > 1000, `the picture was to take longer than 0.6 s, not ${got.ms} ms`);
+    assert.equal(got.png, 'data:image/png;base64,');
+    let where = '';
+    for (let i = 0; i < 100 && !where.includes('level2.kiln'); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      try { where = await player.page.eval<string>('location.search'); } catch { /* the page is navigating */ }
+    }
+    assert.match(where, /scene=level2\.kiln/);
+  } finally { await player.close(); }
 });
 
 test('browser: a positional sample is panned by where its entity is in the view, and fades away out of it', { skip }, async () => {
@@ -1927,16 +1957,29 @@ test('browser: two pages play one game through the relay of play, and stay in st
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'kiln-net-'));
   writeFileSync(join(dir, 'duel.kiln'), 'world players=2\nentity a\n  pos 0 0\n  box 1 1\n  vel\n  ctrl 3\nentity b\n  pos 5 0\n  box 1 1\n  vel\n  ctrl 3 player=2\n');
-  const site = await serve(join(dir, 'duel.kiln'), undefined, 0);
+  const conns: { requests: number }[] = [];
+  const site = await serve(join(dir, 'duel.kiln'), undefined, 0, undefined, { onConnection: (c) => conns.push(c) });
   let other: Awaited<ReturnType<typeof launch>> | undefined;
   try {
     const url = `http://127.0.0.1:${site.port}/?net&offscreen`;
     // A second browser: a tab behind another one does not run its frames.
     other = await launch({ args: GPU_SWITCHES });
-    const one = await browser.open(url, { width: 640, height: 400 });
+    // The pages' files come over DevTools: over TCP a Windows browser failed to connect for one of the
+    // player's modules in about one page of 6,000 (net::ERR_NO_BUFFER_SPACE), and the player never ran.
+    // The relay is what this test is of, and its sockets are real.
+    const one = await browser.open(url, { width: 640, height: 400 }, { serve: site.files });
     // The relay numbers players as they arrive: the first page must be in before the second.
-    await one.eval(`(async () => { for (let i = 0; i < 900 && !document.body.textContent.includes('player 1 of 2'); i++) await new Promise((r) => setTimeout(r, 20)); })()`);
-    const two = await other.open(url, { width: 640, height: 400 });
+    const joins = async (page: Page, n: number): Promise<void> => {
+      const said = await page.eval<string>(`(async () => {
+        const text = (id) => document.getElementById(id).textContent;
+        for (let i = 0; i < 900 && !text('state').includes('player ${n} of 2') && !text('error'); i++) await new Promise((r) => setTimeout(r, 20));
+        return text('error') || text('state');
+      })()`);
+      assert.ok(said.includes(`player ${n} of 2`), `page ${n} did not join: ${JSON.stringify(said)} ${page.errors().join('; ')}`);
+    };
+    await joins(one, 1);
+    const two = await other.open(url, { width: 640, height: 400 }, { serve: site.files });
+    await joins(two, 2);
     // Player 2 holds right for a while: player 1 sees it move.
     const PLAY2 = `(async () => {
       const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
@@ -1959,7 +2002,26 @@ test('browser: two pages play one game through the relay of play, and stay in st
     assert.equal(watched.text, played.text);
     assert.ok(watched.b > 6 * 65536, `b is at ${watched.b / 65536}`);
     assert.deepEqual([one.errors(), two.errors()], [[], []]);
+    assert.deepEqual(conns.filter((c) => c.requests > 0), [], 'a file of the pages was asked for over TCP');
   } finally { await other?.close(); site.close(); }
+});
+
+test('browser: a player one of whose files does not arrive says so', { skip }, async () => {
+  const { serve } = await import('../src/serve.ts');
+  const { createServer } = await import('node:http');
+  const site = await serve(ex('maze.kiln'), undefined, 0);
+  // The same pages, but the connection a module is asked for on is cut: the browser drops all the player's modules then.
+  const cut = createServer(async (req, res) => {
+    if (req.url === '/engine/src/scene.ts') return void req.socket.destroy();
+    const r = await fetch(`http://127.0.0.1:${site.port}${req.url}`);
+    res.writeHead(r.status, { 'content-type': r.headers.get('content-type')! }).end(Buffer.from(await r.arrayBuffer()));
+  });
+  await new Promise<void>((ok) => cut.listen(0, '127.0.0.1', ok));
+  try {
+    const page = await browser.open(`http://127.0.0.1:${(cut.address() as { port: number }).port}/?paused`, { width: 640, height: 400 });
+    const said = await page.eval<string>(`(async () => { for (let i = 0; i < 500 && !window.kiln && !document.getElementById('error').textContent; i++) await new Promise((r) => setTimeout(r, 20)); return document.getElementById('error').textContent; })()`);
+    assert.match(said, /^the player did not start: one of its files did not arrive/);
+  } finally { cut.close(); cut.closeAllConnections(); site.close(); }
 });
 
 test('browser: over a 3D view the pinned score, lives and timer are drawn, and look shows them', { skip }, async () => {
