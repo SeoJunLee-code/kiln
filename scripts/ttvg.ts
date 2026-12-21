@@ -378,9 +378,12 @@ export function judgeCalls(log: string): { calls: Record<string, number>, second
 async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<number> {
   const spec = o.spec, engine = o.engine, protocol = o.protocol ?? PROTOCOL
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !o.game || !o.out || !o.name || (!dry && !(Number(o.cap) > 0)) || (o.trial === '1' && engine !== 'kiln') || !PROTOCOLS.includes(protocol as typeof PROTOCOLS[number])) {
-    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--dry]'); return 2
+    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--model ID] [--effort LEVEL] [--usd PER_JUDGE] [--dry]'); return 2
   }
   const kit = judgeKit(protocol, engine, o.trial === '1'), trial = kit.trial
+  // --model, --effort, --usd: the judge model A/B (docs/EXP-JUDGEAB-2026-12-21.ko.md); the series keep JUDGE.
+  const J = { ...JUDGE, model: o.model ?? JUDGE.model, effort: o.effort ?? JUDGE.effort, usd: o.usd ? Number(o.usd) : JUDGE.usd }
+  if (!(J.usd > 0)) { console.log('judge --usd must be a positive number of dollars'); return 2 }
   const paths = { kiln: resolve(o.kiln ?? ROOT), godot: o.godot ?? process.env.GODOT ?? 'godot' }
   const claude = o.claude ?? process.env.KILN_CLAUDE ?? 'claude'
   const specFile = join(ROOT, 'proof', 'compare', 'sealed', `${spec}.md`), { count } = specParts(specFile)
@@ -393,23 +396,23 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
   const spent = existsSync(out) ? readdirSync(out).reduce((s, d) => { const f = join(out, d, 'run.json'); return s + (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).usd ?? 0 : 0) }, 0) : 0
   if (dry) {
     console.log(`# judge ${spec} ${engine} ${o.name} (protocol ${protocol}${trial ? ', kiln trial' : ''}${kit.answers ? ', answers written as it goes' : ''}): ${count} checks, game ${resolve(o.game)} copied to ${game}; spent under ${out}: $${spent.toFixed(2)}`)
-    console.log(`timeout ${JUDGE.seconds} ${q(claude)} ${claudeArgs('<prompt below>', JUDGE.model, JUDGE.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, JUDGE.usd).map(q).join(' ')}`)
+    console.log(`timeout ${J.seconds} ${q(claude)} ${claudeArgs('<prompt below>', J.model, J.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, J.usd).map(q).join(' ')}`)
     console.log(prompt)
     return 0
   }
-  if (spent + JUDGE.usd > Number(o.cap)) { console.log(`stop: $${spent.toFixed(2)} spent under ${out} + $${JUDGE.usd} next > cap $${o.cap}`); return 1 }
+  if (spent + J.usd > Number(o.cap)) { console.log(`stop: $${spent.toFixed(2)} spent under ${out} + $${J.usd} next > cap $${o.cap}`); return 1 }
   if (existsSync(dir)) { console.log(`stop: ${dir} exists`); return 1 }
   cpSync(resolve(o.game), game, { recursive: true })
   judgeFolder(work, play, trialWrap)
   writeFileSync(join(dir, 'judge-mcp.json'), JSON.stringify({ mcpServers: {} }))
   writeFileSync(join(dir, 'prompt.md'), prompt)
   const env = { ...process.env }; delete env.MCP_TOOL_TIMEOUT
-  const j = await runClaude(claude, claudeArgs(prompt, JUDGE.model, JUDGE.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, JUDGE.usd), work, join(dir, 'judge.jsonl'), JUDGE.seconds, env)
-  ledgerLine({ spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: JUDGE.model, effort: JUDGE.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced })
+  const j = await runClaude(claude, claudeArgs(prompt, J.model, J.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, J.usd), work, join(dir, 'judge.jsonl'), J.seconds, env)
+  ledgerLine({ spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: J.model, effort: J.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced })
   const verdict = parseVerdict(j.reply, count, kit.answers ? readAnswers(join(work, 'answers')) : {}), calls = judgeCalls(readFileSync(j.log, 'utf8'))
   const tally: Record<string, number> = {}
   for (const c of Object.values(verdict.checks)) tally[c.v] = (tally[c.v] ?? 0) + 1
-  const rec = { spec, engine, protocol, trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
+  const rec = { spec, engine, protocol, model: J.model, effort: J.effort, trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
   writeFileSync(join(dir, 'verdict.json'), `${JSON.stringify(verdict, null, 2)}\n`)
   writeFileSync(join(dir, 'run.json'), `${JSON.stringify(rec, null, 2)}\n`)
   console.log(JSON.stringify(rec))
