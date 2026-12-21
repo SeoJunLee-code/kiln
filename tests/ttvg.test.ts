@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { BUILD_PROMPT, FIX_PROMPT, cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, roundPrompts, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
+import { BUILD_PROMPT, FIX_PROMPT, buildFacts, cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, roundPrompts, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
 import { godotAutoload, steps, timeline } from '../scripts/ttvg/playbox.ts'
 
 const SPEC = `# A spec\n\nintro\n\n---\n\n# Game\n\nDo things.\n\n---\n\n## Screen pass checks\n\n| # | Do | See |\n|---|---|---|\n| 1 | Start. | A title. |\n| 2 | Press Enter. | It runs. |\n| 3 | Press P. | Paused. |\n`
@@ -221,4 +221,15 @@ test('the play box sends arrows by the names Godot knows, and minus, equal and p
   assert.match(gd, /"down", "Minus"/)
   assert.match(gd, /e\.shift_pressed = name == "Plus"/)
   assert.throws(() => steps({ ...plan, events: [{ t: 1, press: 'Pluss' }] }), /one of/)
+})
+
+test('facts: a build log says which starter template the builder took with cmd=new', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ttvg-facts-'))
+  mkdirSync(join(dir, 'S4-kiln-1')); mkdirSync(join(dir, 'S1-kiln-1'))
+  const use = (input: object): string => JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id: 't1', name: 'mcp__kiln__kiln', input }], usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })
+  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' })}\n`)
+  writeFileSync(join(dir, 'S1-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n`)
+  writeFileSync(join(dir, 'notes.txt'), 'a file, not a series')
+  const f = buildFacts(dir)
+  assert.deepEqual(f.map((x) => [x.series, x.round, x.template]), [['S1-kiln-1', 0, []], ['S4-kiln-1', 0, ['editor']]])
 })
