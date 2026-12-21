@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,7 +10,7 @@ import { bundled } from './bundled.ts';
  * A headless Chrome (or Edge) driven over the DevTools protocol, with no
  * dependency: the browser is one already installed on the machine, and the
  * protocol runs over Node's own WebSocket. In a bundle's engine edition (src/bundle.ts) the
- * browser can be Kiln's own Electron instead (src/engine.cjs makes its pages).
+ * browser can be Kiln's own Electron instead (src/engine.cjs makes its pages, asked over HTTP on 127.0.0.1).
  *
  * It exists so that what the player draws can be checked without a person
  * looking at it: load a page, run an expression in it, take a screenshot.
@@ -124,14 +125,15 @@ const ENGINE_MAIN = fileURLToPath(new URL('engine.cjs', import.meta.url));
  * The switches Electron is started with. Its pages draw offscreen, and on Linux with no window
  * asked for it needs no display at all (Ozone's headless platform). A zip cannot keep Linux's
  * chrome-sandbox setuid root, and without it Chromium stops before any page (src/package.ts
- * linuxStart): the pages here are the engine's own.
+ * linuxStart): the pages here are the engine's own. engine.cjs takes its page requests over HTTP on
+ * 127.0.0.1:`port` (stdin was closed at once in a Windows Electron, which then quit).
  */
-export function electronArgs(exe: string, options: LaunchOptions, profile: string): string[] {
+export function electronArgs(exe: string, options: LaunchOptions, profile: string, port = 0): string[] {
   const linux = process.platform === 'linux';
   let setuid = false;
   try { const s = statSync(join(dirname(exe), 'chrome-sandbox')); setuid = (s.mode & 0o4000) !== 0 && s.uid === 0; } catch { /* none */ }
   return [
-    ENGINE_MAIN, '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    ENGINE_MAIN, '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--kiln-port=${port}`, `--kiln-parent=${process.pid}`,
     '--force-device-scale-factor=1', '--force-color-profile=srgb', '--hide-scrollbars',
     ...(options.window ? ['--kiln-window'] : linux ? ['--ozone-platform=headless'] : []),
     ...(linux && !setuid ? ['--no-sandbox'] : []),
@@ -174,9 +176,20 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   const timeout = options.timeout ?? 30000, start = options.start ?? Math.max(timeout, COLD_START);
   const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
   const electron = isElectron(exe);
-  const child = spawn(exe, electron ? electronArgs(exe, options, profile) : launchArgs(options, profile), { stdio: [electron ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
-  // Electron's pages are asked for on its stdin (src/engine.cjs); an error there is the browser gone.
-  child.stdin?.on('error', () => {});
+  // The port engine.cjs takes page requests on: a free one, found by taking it and letting it go.
+  const enginePort = electron ? await new Promise<number>((ok, fail) => {
+    const probe = createServer().once('error', fail).listen(0, '127.0.0.1', () => { const { port } = probe.address() as { port: number }; probe.close(() => ok(port)); });
+  }) : 0;
+  const child = spawn(exe, electron ? electronArgs(exe, options, profile, enginePort) : launchArgs(options, profile), { stdio: ['ignore', 'ignore', 'pipe'] });
+  // What engine.cjs is asked (src/engine.cjs), retried while it is still starting.
+  const ask = async (path: string): Promise<void> => {
+    const until = performance.now() + timeout;
+    for (;;) {
+      try { const r = await fetch(`http://127.0.0.1:${enginePort}${path}`); if (r.ok) return; } catch { /* not listening yet */ }
+      if (performance.now() > until || child.exitCode !== null) throw new Error(`the engine did not take ${path} (exit ${child.exitCode})`);
+      await new Promise((ok) => setTimeout(ok, 20));
+    }
+  };
 
   // A browser that does not come up in time, or that cannot be reached, is stopped here. Left
   // running it kept this process alive for ever: its pipe and its handle hold the event loop,
@@ -227,7 +240,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     if (opened === true) { socket = s; break; }
     s.close();
     if (opened === 'late') abandon(new Error(`could not connect to the browser in ${start}ms`));
-    if (!electron || performance.now() > deadline || child.exitCode !== null) abandon(new Error(`could not connect to the browser (${endpoint}, ${tries} tries; ${started()})`));
+    if (!electron || performance.now() > deadline || child.exitCode !== null) abandon(new Error(`could not connect to the browser (${endpoint}, ${tries} tries, exit ${child.exitCode}; ${started()})`));
     await new Promise((ok) => setTimeout(ok, 100));
   }
   const startedAt: Started = { firstByte, listening: listenedAt, connected: Math.round(performance.now() - spawned) };
@@ -309,7 +322,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   const createTarget = async (size: { width: number; height: number } | null): Promise<string> => {
     if (!electron) return (await send('Target.createTarget', { url: 'about:blank' })).targetId;
     const id = ++pages, at = size ?? options.window ?? { width: 800, height: 600 };
-    child.stdin!.write(`open ${id} ${at.width} ${at.height} ${options.window ? 1 : 0}\n`);
+    await ask(`/open?id=${id}&w=${at.width}&h=${at.height}&show=${options.window ? 1 : 0}`);
     const until = performance.now() + timeout;
     for (;;) {
       const { targetInfos } = await send('Target.getTargets');
@@ -398,8 +411,8 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const began = performance.now();
       let how: Closed['how'] | undefined;
       let answered = true;
-      // Electron does not answer Browser.close (it waited out the whole limit): engine.cjs quits when its stdin ends.
-      if (electron) child.stdin!.end();
+      // Electron does not answer Browser.close (it waited out the whole limit): engine.cjs is asked to quit.
+      if (electron) await ask('/quit').catch(() => { answered = false; });
       else try { await send('Browser.close'); } catch { answered = false; /* already gone */ }
       const asked = Math.round(performance.now() - began);
       // The kill timer is cleared once the browser exits: left running it kept every command
