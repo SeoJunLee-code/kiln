@@ -1,0 +1,35 @@
+name: desktopspike
+
+# Electron and Tauri side by side on each OS (spikes/tauri/measure.ts): package size, first
+# start (median of 3), state hash against headless Kiln, cross-origin isolation,
+# SharedArrayBuffer and WebGPU. A measurement for the packaging decision, not a gate.
+on:
+  pull_request:
+    paths: ['spikes/tauri/**', 'src/package.ts', 'src/window.cjs', '.github/workflows/desktopspike.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev xvfb
+      - run: cargo build --release --locked
+        working-directory: spikes/tauri
+      - run: node spikes/tauri/measure.ts spikes/tauri/target/release/kiln-tauri-spike${{ runner.os == 'Windows' && '.exe' || '' }} --out measure-${{ matrix.os }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktopspike-${{ matrix.os }}
+          path: measure-${{ matrix.os }}.json

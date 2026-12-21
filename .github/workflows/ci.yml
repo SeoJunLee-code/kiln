@@ -154,3 +154,8 @@ jobs:
       # The examples folder is built whole, and one of its scenes names the backend.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       - run: node --test tests/desktop.test.ts
+      # The game packaged with its own browser engine (Electron, `kiln desktop --engine electron`),
+      # unzipped and run to a tick on each OS: the hash headless Kiln reaches, from inside Electron.
+      - run: node --test tests/package.test.ts
+        env:
+          KILN_ELECTRON_TEST: '1'
