@@ -1,5 +1,5 @@
 {
-  "max": 5,
+  "max": 8,
   "workers": [
     {
       "title": "Verify #153 B3 kernel (worker)",
@@ -519,7 +519,7 @@
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "paused",
+      "state": "active",
       "id": "session_013tULnSifjPwSpVn47uozak"
     },
     {
@@ -653,7 +653,7 @@
     {
       "title": "Judge protocol v1.4 as the default (#330: S4 judge time -32%, S2 no difference, 3 judges a side): switch the default, keep --protocol v1.3, and name the protocol in every record so old v1.3 times are not compared with v1.4 ($0)",
       "kind": "mechanical",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRrVkY7QnwmzRXm9mj"
     },
     {
