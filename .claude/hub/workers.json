@@ -396,7 +396,7 @@
     {
       "title": "Kiln hub 13",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQnBkbSvtfmA1S55KP"
     },
     {
@@ -416,13 +416,15 @@
       "title": "Forge checks: geometry validator and glTF-Validator as K codes",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnPeoELc4SHNBhQieZJ"
     },
     {
       "title": "Agent and contributor kit: SKILL.md, issue form, 6 issue drafts, progress ladder",
       "kind": "research",
       "lane": "community",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnSS4qwjw5HCWyBbmfG"
     },
     {
       "title": "X demo: Bob parts in a Kiln game, GIF and thread draft",
@@ -453,19 +455,22 @@
       "title": "December absorb: evidence assets, manifest provenance, budget warning, collision shape, KPI page, platform boundary table, desktop hash, solve/playtest split",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnTHEoUJJ5gt6mPNmxv"
     },
     {
       "title": "Desktop and web packaging: bundle with its own browser engine (Electron vs Tauri) for three OSes and an HTML5 zip; same state hash with no browser installed; no store uploads",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnRs4yofhA5g6B5332H"
     },
     {
       "title": "Judge model A/B: Opus vs Sonnet as the TTVG judge on S1, S2 and S4, same games, 3 vs 3; switch the default only if agreement and pass rate hold (API cap $15)",
       "kind": "research",
       "lane": "ledger",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnSE8Vty17pPbaR8WMA"
     },
     {
       "title": "Usage per card: when a hub or worker card closes, log its session's tokens and limit use as one line in bench/audit.jsonl, plus a per-kind table ($0)",
@@ -478,7 +483,8 @@
       "title": "Starter templates by genre (runner, race, editor, more): kiln new --from NAME gives a working game with decent default art, sound and on-screen how-to-play, each with expects; re-measure S1, S2, S4 build tokens and TTVG (API cap $10)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQetxxMNsdu5JC9A4N"
     },
     {
       "title": "Next step after a failed solve or done: the answer says why (unreachable, budget, which check) and what to try next; measure failed calls and turns per build on recorded logs ($0)",
@@ -502,7 +508,8 @@
       "title": "Per-OS download: one zip per OS (Windows, macOS, Linux) with Node and Kiln inside; unzip and run kiln new, kiln test and the MCP server with nothing else installed, checked in CI on clean runners; a second variant carries the browser engine from the desktop packaging card (Electron or Tauri) so it runs with no Chrome or Edge, with size and start time measured for both; unsigned, and public release waits for the owner ($0)",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSMGs27B5hvBTTcAe1"
     },
     {
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
@@ -556,8 +563,14 @@
     {
       "title": "Kiln hub 14",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRJ9KAUQfwSfhKztxg"
+    },
+    {
+      "title": "Kiln hub 15",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnRCFrbtGKadhsyTmid"
     }
   ]
 }

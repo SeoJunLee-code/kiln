@@ -1,12 +1,15 @@
 // Builds the public progress page (one static HTML file, no script) from files in this repository:
-// the scoreboard counts in docs/PARITY.md, the steps in ROADMAP.md, the gallery entries, and the
-// outside-contributor numbers from `scripts/community.ts`. Nothing on the page is typed by hand.
+// the scoreboard counts in docs/PARITY.md, the steps in ROADMAP.md, the gallery entries, the
+// outside-contributor numbers from `scripts/community.ts`, and the Time-to-Verified-Game series
+// (proof/ttvg/*/*/series.json). Its first section gathers the key numbers (KPI) in one place.
+// Nothing on the page is typed by hand.
 //   node scripts/progress.ts [--community community.json] [--out site/progress/index.html]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEntries } from './gallery.ts';
-import type { Community } from './community.ts';
+import { LADDER_STEPS, type Community } from './community.ts';
+import { cells, median, ratios, readSeries, type Cell } from './ttvg.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -47,6 +50,22 @@ export interface Phase {
   steps: Step[];
 }
 
+/**
+ * The Time-to-Verified-Game run the page shows (docs/CHARTER-2026-12-09.ko.md, the 100x measure):
+ * the latest run with every spec on both engines, three series each. A newer full run replaces it here.
+ */
+export const TTVG_RUN = { dir: 'proof/ttvg/v12', date: '2026-12-10', result: 'proof/ttvg/RESULT-2026-12-10-v12.ko.md' };
+
+export interface Ttvg { run: typeof TTVG_RUN; cells: Cell[]; ratios: ReturnType<typeof ratios> }
+
+export function ttvgKpi(dir = root + TTVG_RUN.dir): Ttvg {
+  const cs = cells(readSeries(dir));
+  if (!cs.length) throw new Error(`${TTVG_RUN.dir}: no series.json, so the page has no Time-to-Verified-Game numbers`);
+  return { run: TTVG_RUN, cells: cs, ratios: ratios(cs) };
+}
+
+const clock = (s: number): string => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : 'not passed');
+
 const clean = (s: string) =>
   s
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -81,8 +100,8 @@ function hoursText(h: number | null): string {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} days`;
 }
 
-export function render(input: { counts: Counts; phases: Phase[]; community: Community | null; games: ReturnType<typeof loadEntries>['entries']; generated: string }): string {
-  const { counts: c, phases, community: k, games } = input;
+export function render(input: { counts: Counts; phases: Phase[]; community: Community | null; games: ReturnType<typeof loadEntries>['entries']; generated: string; ttvg?: Ttvg }): string {
+  const { counts: c, phases, community: k, games, ttvg: t } = input;
   const repo = k?.repo ?? 'SeoJunLee-code/kiln';
   const gh = `https://github.com/${repo}`;
   const pct = (n: number) => `${((n / c.rows) * 100).toFixed(1)}%`;
@@ -90,6 +109,14 @@ export function render(input: { counts: Counts; phases: Phase[]; community: Comm
   const outside = k && !k.error
     ? [card(k.people, 'people from outside'), card(k.prsMerged, 'outside pull requests merged'), card(k.prs, 'outside pull requests'), card(k.issues, 'outside issues'), card(k.gamesPublished, 'games published'), card(hoursText(k.firstAnswerHours), 'median time to a person’s first answer')].join('')
     : '<p class="muted">The numbers could not be read when this page was built. They will come back at the next build.</p>';
+  const lad = k && !k.error && k.ladder
+    ? `<h3>The ladder <small>people from outside, each counted once at every step they reached</small></h3><ol class="ladder">${LADDER_STEPS.map((st, i) => {
+        const n = k.ladder[st.key];
+        const prev = i ? k.ladder[LADDER_STEPS[i - 1].key] : 0;
+        const share = i && prev ? ` <small>${Math.round((n / prev) * 100)}% of the step before</small>` : '';
+        return `<li><b>${n}</b> ${esc(st.label)}${share}</li>`;
+      }).join('')}</ol><p class="muted">Clones are not counted: the token this page is built with cannot read them, so the first step is a lower bound.</p>`
+    : '';
   const bar = [
     ['full', c.full, 'gated in full'],
     ['part', c.part, 'gated in part'],
@@ -114,6 +141,24 @@ export function render(input: { counts: Counts; phases: Phase[]; community: Comm
         )
         .join('')}</ul>`
     : `<p class="muted">No game yet. Yours could be the first: it takes one small file, see <a href="${gh}/blob/main/gallery/README.md">gallery/README.md</a>.</p>`;
+  // The key numbers, each from the section below that holds it in full.
+  const stepsAll = phases.flatMap((p) => p.steps), stepsDone = stepsAll.filter((st) => st.done).length;
+  const ratioText = (r: Ttvg['ratios'][number]) => (r.ratio === null ? 'no verdict' : `${r.ratio.toFixed(2)}×`);
+  const kpi = [
+    ...(t ? t.ratios.map((r) => card(ratioText(r), `Time-to-Verified-Game ${r.spec}: Godot's median time over Kiln's`)) : []),
+    card(`${c.full + c.part} of ${c.rows}`, 'features a CI check guards'),
+    card(`${stepsDone} of ${stepsAll.length}`, 'roadmap steps done'),
+    ...(k && !k.error ? [card(k.people, 'people from outside'), card(k.gamesPublished, 'games published')] : []),
+  ].join('');
+  const ttvgRows = t
+    ? t.cells.map((x) => `<tr><td>${esc(x.spec)}</td><td>${x.engine === 'kiln' ? 'Kiln' : 'Godot'}</td><td>${x.passed} of ${x.n}</td><td>${esc(clock(median(x.ttvg)))}</td><td>$${median(x.usd).toFixed(2)}</td><td>${x.interventions}</td><td>${Math.round(median(x.completeness) * 100)}%</td></tr>`).join('')
+    : '';
+  const ttvgTable = t
+    ? `<h3>Time-to-Verified-Game <small>run of ${esc(t.run.date)}, three series per spec and engine</small></h3>
+<p class="muted">From a fixed spec to a game an independent judge passes, by the same model with each engine (<a href="${gh}/blob/main/docs/CHARTER-2026-12-09.ko.md">the charter's measure</a>). A series that never passed counts as the slowest.</p>
+<div class="wide"><table><thead><tr><th>Spec</th><th>Engine</th><th>Passed</th><th>Median time</th><th>Median cost</th><th>People stepping in</th><th>Checks passed</th></tr></thead><tbody>${ttvgRows}</tbody></table></div>
+<p class="muted"><a href="${gh}/blob/main/${esc(t.run.result)}">The run's write-up</a> · <a href="${gh}/tree/main/${esc(t.run.dir)}">its series</a> · <code>node scripts/ttvg.ts table ${esc(t.run.dir)}</code></p>`
+    : '';
   const edRows = c.editions
     .map((e) => `<tr><td>${esc(e.edition)}</td><td>${e.full}</td><td>${e.part}</td><td>${e.works}</td><td>${e.none}</td><td>${e.rows}</td></tr>`)
     .join('');
@@ -132,14 +177,20 @@ main{max-width:860px;margin:0 auto;padding:40px 20px 80px}a{color:var(--ink)}h1{
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.9rem}.legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
 table{border-collapse:collapse;width:100%;font-size:.9rem;margin-top:12px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 .steps,.games{list-style:none;padding:0;margin:0}.steps li{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.steps p,.games p{margin:2px 0}.tick{color:var(--mute);width:1.2em}.done .tick{color:var(--full)}.done b{color:var(--mute)}
-.games li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}footer{margin-top:56px;color:var(--mute);font-size:.85rem}
+.ladder{padding-left:1.4em;margin:8px 0}.ladder li{padding:4px 0}.ladder b{font-size:1.2rem;margin-right:6px}.ladder small{color:var(--mute)}
+.wide{overflow-x:auto}.games li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}footer{margin-top:56px;color:var(--mute);font-size:.85rem}
 </style></head><body><main>
 <h1>Kiln: progress</h1>
 <p class="lede">An engine built for AI agents, measured against Godot 4 and Unity 6 row by row. Everything below is generated from files in <a href="${gh}">the repository</a>; nothing is typed by hand.</p>
 
+<h2 id="kpi">Key numbers</h2>
+<div class="cards">${kpi}</div>
+${ttvgTable}
+
 <h2>Outside the project</h2>
 <p class="lede">The measure that counts: do people who are not the author use it, find bugs, send changes and publish games.</p>
 <div class="cards">${outside}</div>
+${lad}
 <p class="muted">Stars ${k?.stars ?? 0} · forks ${k?.forks ?? 0} · <a href="${gh}/issues?q=is%3Aopen+label%3A%22good+first+issue%22">good first issues</a> · <a href="${gh}/blob/main/CONTRIBUTING.md">how to contribute</a></p>
 
 <h2>Games made with Kiln</h2>
@@ -169,7 +220,7 @@ function main(): void {
   const community: Community | null = cfile ? JSON.parse(readFileSync(cfile, 'utf8')) : null;
   const { entries, problems } = loadEntries(root);
   for (const p of problems) console.error(`gallery: skipped ${p}`);
-  const html = render({ counts, phases, community, games: entries, generated: new Date().toISOString().slice(0, 10) });
+  const html = render({ counts, phases, community, games: entries, generated: new Date().toISOString().slice(0, 10), ttvg: ttvgKpi() });
   const out = arg('--out') ?? root + 'site/progress/index.html';
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);

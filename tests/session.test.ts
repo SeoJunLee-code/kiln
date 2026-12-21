@@ -155,8 +155,10 @@ test('mcp: the tool definition is the same bytes every time and stays small: it 
   // 3,036 characters before 2026-12-01; 3,450 with done, map, more, solve, detail and focus.
   // 3,696 with the four MCP annotations (2026-12-07), which directories require.
   // ~3,810 with apply mode=preview|keep|undo (2026-12-07, ROADMAP N2): apply is every change's call.
+  // ~3,986 with new from= (2026-12-21, starter templates): an agent that has only this tool (the
+  // TTVG builder: no shell) could not reach a template otherwise.
   // Raise it only for something an agent needs on every turn.
-  assert.ok(got[0].length < 3850, `tool definition is ${got[0].length} characters`);
+  assert.ok(got[0].length < 4000, `tool definition is ${got[0].length} characters`);
 });
 
 test('mcp: an unchanged test is answered from memory; a changed file is run again; more gives back what was folded', async (t) => {

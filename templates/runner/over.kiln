@@ -1,0 +1,49 @@
+# Run over: this run, the best run, and Enter to go again.
+use ./runner.ts
+
+entity sky
+  pin center
+  box 40 30
+  sprite image=sky.svg
+
+entity game
+  run
+  keep run
+entity coins
+  tally none
+  keep tally
+
+entity panel
+  pin center
+  box 11 6.5
+  sprite color=#0b1026 alpha=80
+entity title
+  pin center 0 -2.2
+  font 0.9
+  label Run_over
+entity got
+  pin center 0 -0.9
+  label {game.run.last}_m____Coins:_{coins.tally.n}
+entity best
+  pin center 0 0
+  label Best:_{game.run.best}_m
+entity newbest
+  pin center 0 0.9
+  label _ color=#ffd166
+entity again
+  pin center 0 2.2
+  box 5 1.2
+  sprite color=#ef476f
+  label Press_Enter
+  button again load:run.kiln key=enter
+entity menu
+  pin bottom 0 -0.5
+  box 6 0.9
+  sprite color=#3d405b
+  label Esc:_title
+  button menu load:title.kiln key=escape
+
+entity audio
+  sound again:start.wav
+
+expect event menu by 60

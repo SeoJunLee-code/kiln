@@ -17,13 +17,15 @@
 //        OUT/NAME/run.json: time, cost, calls by kind, the verdict
 //   node scripts/ttvg.ts time LOG.jsonl...                where each build's time went
 //   node scripts/ttvg.ts table DIR                        the results table from DIR/*/series.json
+//   node scripts/ttvg.ts facts DIR                        one line per build log under DIR/*/: tokens, dollars,
+//        turns, seconds, and the starter template it took (cmd=new from=NAME), read from the log alone
 //   node scripts/ttvg.ts sample --seed SEED DIR           SAMPLE.md: two series per engine for a person
 //
 // The judge never gets the build log, done.txt, summary.json or the game's source: it gets the
 // spec, the checks and the play box (scripts/ttvg/playbox.ts). The fix round gets only the
 // failed checks' numbers, their Do/See text and the judge's one-line reasons.
 import { spawn } from 'node:child_process'
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cacheReport, cost, requests } from './agentcost.ts'
@@ -86,6 +88,30 @@ export function monthSpent(month: string, ledger = LEDGER): number {
 /** Dollars spent by all series under a folder (their series.json). */
 export function seriesSpent(dir: string): number {
   return readSeries(dir).reduce((s, x) => s + x.rounds.reduce((t, r) => t + (r.build?.usd ?? 0) + (r.judge?.usd ?? 0), 0), 0)
+}
+
+/** Each build log in a folder under DIR (build-N.jsonl): its tokens and dollars by agentcost, and the
+ * starter templates the builder took with the kiln tool's cmd=new (from=NAME), in order. */
+export function buildFacts(dir: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = []
+  for (const s of readdirSync(dir).sort()) {
+    if (!statSync(join(dir, s)).isDirectory()) continue
+    for (const f of readdirSync(join(dir, s)).filter((x) => /^build-\d+\.jsonl$/.test(x)).sort()) {
+      const log = readFileSync(join(dir, s, f), 'utf8'), c = cost(log)
+      const from = [...log.matchAll(/"cmd":\s*"new"[^}]*?"from":\s*"([\w-]+)"|"from":\s*"([\w-]+)"[^}]*?"cmd":\s*"new"/g)].map((m) => m[1] ?? m[2])
+      const bare = /"cmd":\s*"new"/.test(log) && !from.length
+      // The kiln tool's commands in the order the builder called them (each tool call once, by its id).
+      const ids = new Set<string>(), cmds: string[] = []
+      for (const line of log.split('\n')) {
+        if (!line.includes('"tool_use"')) continue
+        let m: { message?: { content?: { type?: string, id?: string, name?: string, input?: { cmd?: string } }[] } }
+        try { m = JSON.parse(line) } catch { continue }
+        for (const c of m.message?.content ?? []) if (c.type === 'tool_use' && c.id && !ids.has(c.id) && /kiln/.test(c.name ?? '')) { ids.add(c.id); cmds.push(c.input?.cmd ?? '?') }
+      }
+      out.push({ series: s, round: Number(/\d+/.exec(f)![0]), cmds: cmds.join(' '), template: from.length ? from : bare ? ['(bare)'] : [], input: c.input, cacheWrite: c.cacheWrite, cacheRead: c.cacheRead, output: c.output, usd: +c.usd.toFixed(4), turns: c.turns, seconds: Math.round(c.seconds) })
+    }
+  }
+  return out
 }
 
 export function gate(next: number, month: number, series: number): { ok: boolean, why: string } {
@@ -378,9 +404,12 @@ export function judgeCalls(log: string): { calls: Record<string, number>, second
 async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<number> {
   const spec = o.spec, engine = o.engine, protocol = o.protocol ?? PROTOCOL
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !o.game || !o.out || !o.name || (!dry && !(Number(o.cap) > 0)) || (o.trial === '1' && engine !== 'kiln') || !PROTOCOLS.includes(protocol as typeof PROTOCOLS[number])) {
-    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--dry]'); return 2
+    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--model ID] [--effort LEVEL] [--usd PER_JUDGE] [--dry]'); return 2
   }
   const kit = judgeKit(protocol, engine, o.trial === '1'), trial = kit.trial
+  // --model, --effort, --usd: the judge model A/B (docs/EXP-JUDGEAB-2026-12-21.ko.md); the series keep JUDGE.
+  const J = { ...JUDGE, model: o.model ?? JUDGE.model, effort: o.effort ?? JUDGE.effort, usd: o.usd ? Number(o.usd) : JUDGE.usd }
+  if (!(J.usd > 0)) { console.log('judge --usd must be a positive number of dollars'); return 2 }
   const paths = { kiln: resolve(o.kiln ?? ROOT), godot: o.godot ?? process.env.GODOT ?? 'godot' }
   const claude = o.claude ?? process.env.KILN_CLAUDE ?? 'claude'
   const specFile = join(ROOT, 'proof', 'compare', 'sealed', `${spec}.md`), { count } = specParts(specFile)
@@ -393,23 +422,23 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
   const spent = existsSync(out) ? readdirSync(out).reduce((s, d) => { const f = join(out, d, 'run.json'); return s + (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).usd ?? 0 : 0) }, 0) : 0
   if (dry) {
     console.log(`# judge ${spec} ${engine} ${o.name} (protocol ${protocol}${trial ? ', kiln trial' : ''}${kit.answers ? ', answers written as it goes' : ''}): ${count} checks, game ${resolve(o.game)} copied to ${game}; spent under ${out}: $${spent.toFixed(2)}`)
-    console.log(`timeout ${JUDGE.seconds} ${q(claude)} ${claudeArgs('<prompt below>', JUDGE.model, JUDGE.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, JUDGE.usd).map(q).join(' ')}`)
+    console.log(`timeout ${J.seconds} ${q(claude)} ${claudeArgs('<prompt below>', J.model, J.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, J.usd).map(q).join(' ')}`)
     console.log(prompt)
     return 0
   }
-  if (spent + JUDGE.usd > Number(o.cap)) { console.log(`stop: $${spent.toFixed(2)} spent under ${out} + $${JUDGE.usd} next > cap $${o.cap}`); return 1 }
+  if (spent + J.usd > Number(o.cap)) { console.log(`stop: $${spent.toFixed(2)} spent under ${out} + $${J.usd} next > cap $${o.cap}`); return 1 }
   if (existsSync(dir)) { console.log(`stop: ${dir} exists`); return 1 }
   cpSync(resolve(o.game), game, { recursive: true })
   judgeFolder(work, play, trialWrap)
   writeFileSync(join(dir, 'judge-mcp.json'), JSON.stringify({ mcpServers: {} }))
   writeFileSync(join(dir, 'prompt.md'), prompt)
   const env = { ...process.env }; delete env.MCP_TOOL_TIMEOUT
-  const j = await runClaude(claude, claudeArgs(prompt, JUDGE.model, JUDGE.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, JUDGE.usd), work, join(dir, 'judge.jsonl'), JUDGE.seconds, env)
-  ledgerLine({ spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: JUDGE.model, effort: JUDGE.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced })
+  const j = await runClaude(claude, claudeArgs(prompt, J.model, J.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, J.usd), work, join(dir, 'judge.jsonl'), J.seconds, env)
+  ledgerLine({ spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: J.model, effort: J.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced })
   const verdict = parseVerdict(j.reply, count, kit.answers ? readAnswers(join(work, 'answers')) : {}), calls = judgeCalls(readFileSync(j.log, 'utf8'))
   const tally: Record<string, number> = {}
   for (const c of Object.values(verdict.checks)) tally[c.v] = (tally[c.v] ?? 0) + 1
-  const rec = { spec, engine, protocol, trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
+  const rec = { spec, engine, protocol, model: J.model, effort: J.effort, trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
   writeFileSync(join(dir, 'verdict.json'), `${JSON.stringify(verdict, null, 2)}\n`)
   writeFileSync(join(dir, 'run.json'), `${JSON.stringify(rec, null, 2)}\n`)
   console.log(JSON.stringify(rec))
@@ -531,12 +560,13 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (cmd === 'table' && pos[0]) { console.log(tableText(readSeries(pos[0]))); return 0 }
+  if (cmd === 'facts' && pos[0]) { for (const f of buildFacts(pos[0])) console.log(`TTVG-FACT ${JSON.stringify(f)}`); return 0 }
   if (cmd === 'sample' && o.seed && pos[0]) {
     const picked = sample(readSeries(pos[0]), o.seed)
     const text = `# 사용자 표본 검수 (TTVG v1, 씨앗 ${o.seed})\n\n판정 결과를 보기 전에 씨앗으로 고른 목록이다. 게임마다 명세의 검사를 직접 해 보고, 검사마다 AI 판정(\`verdict-N.json\`의 마지막 것)과 같은지 적는다.\n\n${picked.map((s) => `- ${s.spec}-${s.engine}-${s.rep}`).join('\n')}\n`
     writeFileSync(join(pos[0], 'SAMPLE.md'), text); console.log(text); return 0
   }
-  console.log('node scripts/ttvg.ts plan --seed S | gate --next USD [--series DIR] | series --spec S --engine E --rep N --out DIR [--dry] | judge --spec S --engine E --game DIR --out DIR --name NAME --cap USD [--protocol P] [--trial] [--dry] | time LOG... | table DIR | sample --seed S DIR')
+  console.log('node scripts/ttvg.ts plan --seed S | gate --next USD [--series DIR] | series --spec S --engine E --rep N --out DIR [--dry] | judge --spec S --engine E --game DIR --out DIR --name NAME --cap USD [--protocol P] [--trial] [--dry] | time LOG... | table DIR | facts DIR | sample --seed S DIR')
   return 2
 }
 

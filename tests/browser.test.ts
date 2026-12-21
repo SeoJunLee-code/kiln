@@ -1241,7 +1241,7 @@ test('browser: lights are seen by WebGPU, on the plain material and on a model',
 });
 
 // A host that knows nothing about Kiln: files by extension, under a sub-path as on a project page.
-async function host(out: string, isolated = false): Promise<{ url: string; close: () => void }> {
+async function host(out: string, isolated = false, headers: Record<string, string> = {}): Promise<{ url: string; close: () => void }> {
   const { createServer } = await import('node:http');
   const { join, extname } = await import('node:path');
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -1249,7 +1249,7 @@ async function host(out: string, isolated = false): Promise<{ url: string; close
     const path = decodeURIComponent(new URL(req.url!, 'http://x').pathname).replace(/^\/site\//, '').replace(/\.\./g, '') || 'index.html';
     try {
       const body = readFileSync(join(out, path));
-      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream', ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}) });
+      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream', ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}), ...headers });
       res.end(body);
     } catch { res.writeHead(404); res.end(); }
   });
@@ -1384,6 +1384,103 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
         assert.equal(got.hash, want[scene as keyof typeof want], `${scene} isolated=${isolated}`);
         assert.deepEqual(page.errors(), [], scene);
       }
+    } finally { site.close(); }
+  }
+});
+
+// 2026-12-21: kiln desktop's page is cross-origin isolated (Box2D's threads). With COEP require-corp a picture on another site
+// that sends no Cross-Origin-Resource-Policy was blocked and the sprite fell back to its box; credentialless loads it.
+test('browser: a desktop game shows a picture from another site and stays cross-origin isolated', { skip }, async () => {
+  const { stage } = await import('../src/desktop.ts');
+  const { createServer } = await import('node:http');
+  const src = mkdtempSync(join(tmpdir(), 'kiln-far-')), dir = mkdtempSync(join(tmpdir(), 'kiln-far-stage-'));
+  const far = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'image/svg+xml' }); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>'); });
+  await new Promise<void>((ok) => far.listen(0, '127.0.0.1', ok));
+  const art = `http://127.0.0.1:${(far.address() as import('node:net').AddressInfo).port}/hero.svg`;
+  writeFileSync(join(src, 'farart.kiln'), `entity a\n  pos 0 0\n  box 1 1\n  sprite @ white ${art}\n`);
+  let child: ReturnType<typeof spawn> | undefined;
+  try {
+    assert.deepEqual(stage(join(src, 'farart.kiln'), dir).remote, [art]);
+    child = spawn(process.execPath, [fileURLToPath(new URL('../src/launcher.cjs', import.meta.url)), dir, '--serve']);
+    const url = await new Promise<string>((ok, no) => { child!.stdout!.once('data', (d) => ok(/http:\S+/.exec(String(d))![0])); child!.once('exit', () => no(new Error('launcher stopped'))); });
+    const page = await browser.open(`${url}?paused&offscreen`, { width: 960, height: 600 });
+    const got = await page.eval<{ isolated: boolean; loaded: boolean }>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      const im = new Image();
+      const loaded = await new Promise((r) => { im.onload = () => r(im.naturalWidth > 0); im.onerror = () => r(false); im.src = ${JSON.stringify(art)}; });
+      return { isolated: crossOriginIsolated, loaded };
+    })()`);
+    assert.equal(got.isolated, true);
+    assert.equal(got.loaded, true, 'the picture on another site was blocked');
+  } finally { child?.kill(); far.close(); far.closeAllConnections(); }
+});
+
+// 2026-12-21: a 2D scene runs on Box2D unasked, judged from its text. A pre script that lifts something off z = 0 (or adds an
+// eye) before the first tick makes it 3D: run and test stop with K104, and a built page used to drop that check and step it
+// flat. It stops with the same K104 now.
+test('browser: a built game whose pre script makes its 2D scene 3D before the first tick stops with K104, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { command } = await import('../src/commands.ts');
+  const src = mkdtempSync(join(tmpdir(), 'kiln-lift-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  writeFileSync(join(src, 'lift.ts'), "export default (k) => {\n  let done = false;\n  k.system((w) => {\n    if (done) return;\n    done = true;\n    for (const id of w.query('solid')) w.get(id, 'pos').z = 65536;\n  });\n};\n");
+  // The same with an eye: a script adds one to the crate.
+  writeFileSync(join(src, 'look.ts'), "export default (k) => {\n  let done = false;\n  k.system((w) => {\n    if (done) return;\n    done = true;\n    w.add(w.ids.get('crate'), 'eye', {});\n  });\n};\n");
+  const body = 'world gravity=0,30\nentity floor\n  pos 0 10\n  box 20 1\n  solid\nentity crate\n  pos 0 0\n  box 1 1\n  rigid\n';
+  writeFileSync(join(src, 'lift.kiln'), `use ./lift.ts\n${body}`);
+  writeFileSync(join(src, 'look.kiln'), `use ./look.ts\n${body}`);
+  for (const scene of ['lift.kiln', 'look.kiln']) assert.match((await command('run', { file: join(src, scene), ticks: 10 })).text, /^E K104 .*physics=box2d is 2D only/m, scene);
+  build(join(src, 'lift.kiln'), out);
+  const site = await host(out);
+  try {
+    for (const scene of ['lift.kiln', 'look.kiln']) {
+      const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
+      const got = await page.eval<string>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        try { return 'ran to ' + kiln.runTo(10); } catch (e) { return String(e?.message ?? e) + ' ' + JSON.stringify(e?.diags ?? ''); }
+      })()`);
+      assert.match(got, /K104/, `${scene}: ${got}`);
+    }
+  } finally { site.close(); }
+});
+
+// 2026-12-21: a page that cannot start workers. Where `new Worker` throws (a SecurityError, as some browsers and policies give)
+// it threw inside the tick that first steps a big world and killed it; now the world steps on one thread, at the same hash.
+// Chrome under a real CSP worker-src 'none' makes the workers and fails them later: they never come up, and the world steps
+// on the stepping thread, at the same hash.
+test('browser: a built 2D game whose page cannot start workers steps a big world on one thread, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  let crates = 'world gravity=0,30\nentity floor\n  pos -2 41\n  box 64 1\n  solid\n';
+  for (let i = 0; i < 1000; i++) crates += `entity c${i}\n  pos ${(i % 50) * 1.2} ${40 - Math.floor(i / 50) * 1.1}\n  box 1 1\n  rigid\n`;
+  const out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  const src = mkdtempSync(join(tmpdir(), 'kiln-box2d-'));
+  writeFileSync(join(src, 'crates.kiln'), crates);
+  build(join(src, 'crates.kiln'), out);
+  await loadBackend('box2d', 'crates.kiln', crates);
+  const want = run(crates, { ticks: 90 }).hash;
+  for (const how of ['throws', 'csp'] as const) {
+    const site = await host(out, true, how === 'csp' ? { 'content-security-policy': "worker-src 'none'" } : {});
+    try {
+      const init = how === 'throws'
+        ? `window.tried = 0; window.Worker = class { constructor() { tried++; throw new DOMException("Refused to create a worker (worker-src 'none')", 'SecurityError'); } };`
+        : `window.tried = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { tried++; super(...a); } };`;
+      const page = await browser.open(`${site.url}?paused&offscreen&scene=crates.kiln`, { width: 960, height: 600 }, { init });
+      const got = await page.eval<{ hash: string; build: string; threads: number; tried: number; ready: number; error: string }>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        const b = await import('./engine/backends/box2d/index.js');
+        try { kiln.runTo(1); await new Promise((r) => setTimeout(r, 300)); return { hash: kiln.runTo(90), build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: '' }; }
+        catch (e) { return { hash: '', build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: String(e) }; }
+      })()`);
+      assert.equal(got.build, 'deluxe', how);
+      if (got.threads < 2) return; // one core: no worker is asked for
+      assert.equal(got.error, '', how);
+      assert.equal(got.tried, how === 'throws' ? 1 : got.threads - 1, `${how}: one failed worker is enough to stop asking`);
+      assert.equal(got.ready, 0, how);
+      assert.equal(got.hash, want, how);
     } finally { site.close(); }
   }
 });

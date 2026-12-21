@@ -314,12 +314,14 @@ test('guide: the core and its topics cover every component and command, and each
   // it starts in (kiln.json; three S2 games of three could not be started without it), and one line names `guide cars`.
   // 6,510 since one input across scenes (2026-12-17, Standard proof check B): where the one-file
   // form is described is named on the --follow line (the form itself is in guide levels).
-  assert.ok(own.length > 5000 && own.length < 6510, `core guide is ${own.length} characters`);
+  // 6,600 since starter templates (2026-12-21, FORGE-PLAN decision 11): one line naming
+  // new --from, a game that already plays with art and sound, to change instead of starting bare.
+  assert.ok(own.length > 5000 && own.length < 6600, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(own.length < 6510, `guide is ${own.length} characters`);
+  assert.ok(own.length < 6600, `guide is ${own.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {
@@ -601,6 +603,10 @@ test('check: every example is free of warnings, and a missing asset is noticed',
   const r = await command('check', { file: join(dir, 's.kiln') });
   assert.match(r.text, /^W K312 .*uses image 'hero\.png', which is not next to the scene$/m);
   assert.match(r.text, /^W K312 .*loads 'next\.kiln', which is not next to the scene$/m);
+  // A file on another site: a built game and kiln desktop do not carry it, and check says so rather than "not next to the scene".
+  writeFileSync(join(dir, 'u.kiln'), 'entity a\n  pos 0 0\n  box 1 1\n  sprite @ white https://example.com/hero.png\n');
+  const u = await command('check', { file: join(dir, 'u.kiln') });
+  assert.match(u.text, /^W K312 .*uses image 'https:\/\/example\.com\/hero\.png', which is on another site \(a built game and kiln desktop do not carry it\) \(hint: save the file next to the scene and name it there\)$/m, u.text);
 });
 
 test('tiles paint: a color or image per character, checked and kept through a save', async () => {

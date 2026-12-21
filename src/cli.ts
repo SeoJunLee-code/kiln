@@ -116,6 +116,8 @@ const HELP = `kiln <command> [scene] [options]
                          --host 0.0.0.0 to be reached from other machines). play has one built in.
                          --scene FILE|DIR: run each room's game here as an authoritative server
   new DIR                start a game: starter scene, agent instructions, MCP config
+                         --from NAME: a starter template, a whole game with art, sound and a
+                         title with the controls: platformer, runner, race, editor
   import SRC --out DIR   a project of another engine (Godot 4) as a Kiln game: scenes, images, a stub
                          per script, IMPORT.md (what moved, what is close, what did not); checks it
                          (--px N: source units per cell; --from godot; --json)
@@ -124,9 +126,14 @@ const HELP = `kiln <command> [scene] [options]
                          --edition lite|standard carries every part of that edition, not only the
                          game's: standard is the whole engine, lite refuses a Standard game), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
+                         (a made file: its Generator, Version, Spec hash and Seed columns).
+                         --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form)
   desktop SCENE --out FILE
                          one executable that runs the game in a window of the installed
-                         Chrome or Edge (needs Node 25.5+ to build; --node PATH, --console, --panel)
+                         Chrome or Edge (needs Node 25.5+ to build; --node PATH, --console, --panel).
+                         --engine electron --out FILE.zip: the game with its own browser engine
+                         (Electron, fetched once, SHA-256 checked) for --platform win32-x64,
+                         darwin-arm64, linux-x64, ... (default: this machine's); no Chrome needed
 options:
   --input FILE           input script (TICK ACTION down|up per line)
   --ticks N              ticks to run (default: last tick any expect needs); a scene ends early
@@ -186,7 +193,8 @@ if (cmd === 'mcp') {
 } else if (cmd === 'new' && rest[0] && !rest[0].startsWith('--')) {
   const { newGame } = await import('./new.ts');
   try {
-    console.log(`ok created ${rest[0]}: ${newGame(rest[0]).join(' ')}`);
+    const from = rest.includes('--from') ? rest[rest.indexOf('--from') + 1] ?? '' : undefined;
+    console.log(`ok created ${rest[0]}${from ? ` from ${from}` : ''}: ${newGame(rest[0], from).join(' ')}`);
   } catch (e) {
     console.log(`E K004 ${(e as Error).message}`);
     process.exitCode = 2;
@@ -210,27 +218,57 @@ if (cmd === 'mcp') {
   if (!out) { console.log('E K002 build needs --out DIR'); process.exit(2); }
   const edition = rest.includes('--edition') ? rest[rest.indexOf('--edition') + 1] : undefined;
   if (edition !== undefined && edition !== 'lite' && edition !== 'standard') { console.log('E K002 edition must be one of: lite standard'); process.exit(2); }
-  const { build } = await import('./build.ts');
-  try {
-    const b = build(rest[0], out, { panel: rest.includes('--panel'), edition });
-    if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
-    console.log(`ok built files=${b.written.length} engine_bytes=${b.engineBytes} engine_gzip=${b.engineGzip} parts=${b.parts.join(',') || 'none'} manifest=${b.manifest} out=${out}`);
-  } catch (e) {
-    console.log(`E K001 build failed: ${(e as Error).message}`);
-    process.exitCode = 2;
+  if (out.endsWith('.zip')) {
+    // One zip with index.html at its root: what itch.io and other game sites take.
+    const { html5 } = await import('./package.ts');
+    try {
+      const z = html5(rest[0], out, { panel: rest.includes('--panel') });
+      if (z.skipped.length) console.log(`W K301 not copied (not a game asset): ${z.skipped.join(' ')}`);
+      if (z.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${z.remote.join(' ')}`);
+      console.log(`ok built zip files=${z.files} bytes=${z.bytes} out=${out}`);
+    } catch (e) {
+      console.log(`E K001 build failed: ${(e as Error).message}`);
+      process.exitCode = 2;
+    }
+  } else {
+    const { build } = await import('./build.ts');
+    try {
+      const b = build(rest[0], out, { panel: rest.includes('--panel'), edition });
+      if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
+      if (b.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${b.remote.join(' ')}`);
+      console.log(`ok built files=${b.written.length} engine_bytes=${b.engineBytes} engine_gzip=${b.engineGzip} parts=${b.parts.join(',') || 'none'} manifest=${b.manifest} out=${out}`);
+    } catch (e) {
+      console.log(`E K001 build failed: ${(e as Error).message}`);
+      process.exitCode = 2;
+    }
   }
 } else if (cmd === 'desktop' && rest[0] && !rest[0].startsWith('--')) {
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
   const out = flag('--out');
   if (!out) { console.log('E K002 desktop needs --out FILE'); process.exit(2); }
-  const { desktop } = await import('./desktop.ts');
-  try {
-    const d = desktop(rest[0], out, { node: flag('--node'), console: rest.includes('--console'), panel: rest.includes('--panel') });
-    if (d.skipped.length) console.log(`W K301 not copied (not a game asset): ${d.skipped.join(' ')}`);
-    console.log(`ok desktop files=${d.files} bytes=${d.bytes} out=${d.out}`);
-  } catch (e) {
-    console.log(`E K001 desktop failed: ${(e as Error).message}`);
-    process.exitCode = 2;
+  if (flag('--engine') !== undefined) {
+    if (flag('--engine') !== 'electron') { console.log('E K002 --engine must be electron'); process.exit(2); }
+    const { electron } = await import('./package.ts');
+    try {
+      const p = await electron(rest[0], out, { platform: flag('--platform'), panel: rest.includes('--panel') });
+      if (p.skipped.length) console.log(`W K301 not copied (not a game asset): ${p.skipped.join(' ')}`);
+      if (p.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${p.remote.join(' ')}`);
+      console.log(`ok desktop engine=electron platform=${p.platform} files=${p.files} bytes=${p.bytes} program=${p.program} out=${p.out}`);
+    } catch (e) {
+      console.log(`E K001 desktop failed: ${(e as Error).message}`);
+      process.exitCode = 2;
+    }
+  } else {
+    const { desktop } = await import('./desktop.ts');
+    try {
+      const d = desktop(rest[0], out, { node: flag('--node'), console: rest.includes('--console'), panel: rest.includes('--panel') });
+      if (d.skipped.length) console.log(`W K301 not copied (not a game asset): ${d.skipped.join(' ')}`);
+      if (d.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${d.remote.join(' ')}`);
+      console.log(`ok desktop files=${d.files} bytes=${d.bytes} out=${d.out}`);
+    } catch (e) {
+      console.log(`E K001 desktop failed: ${(e as Error).message}`);
+      process.exitCode = 2;
+    }
   }
 } else if (cmd === 'evidence' && rest[0] && rest[1]) {
   // Two evidence records (scripts/evidence.ts, one per CI run): what changed, in a few lines.
