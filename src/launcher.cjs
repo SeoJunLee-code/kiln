@@ -11,8 +11,11 @@ const { homedir } = require('node:os');
 const { join } = require('node:path');
 const sea = require('node:sea');
 
-const args = process.argv.slice(2);
-const dir = sea.isSea() ? undefined : args.shift();
+// Inside Electron (`kiln desktop --engine electron`) the game is the folder beside this file,
+// and the window is Electron's own (window.cjs).
+const electron = !!process.versions.electron;
+const args = process.argv.slice(electron && require('electron').app.isPackaged ? 1 : 2);
+const dir = electron ? join(__dirname, 'game') : sea.isSea() ? undefined : args.shift();
 const asset = (name) => (dir === undefined ? Buffer.from(sea.getRawAsset(name)) : readFileSync(join(dir, name)));
 const info = JSON.parse(asset('kiln-desktop.json').toString('utf8'));
 const files = new Set([...info.files, 'kiln-desktop.json']);
@@ -94,6 +97,7 @@ async function selftest() {
 
 async function main() {
   if (args[0] === '--selftest') return selftest();
+  if (electron) require('./window.cjs').prepare(join(profile(), 'electron'));
   // The same port every time, so what the game keeps in the browser is found again.
   let port;
   try { port = await listen(info.port); } catch {
@@ -101,6 +105,7 @@ async function main() {
     port = await listen(0);
   }
   const url = `http://127.0.0.1:${port}/`;
+  if (electron) return require('./window.cjs').open(url, info, args);
   const found = browser();
   if (args[0] === '--serve' || !found) {
     console.log(`${info.title}: ${url} (stop with Ctrl+C)`);
