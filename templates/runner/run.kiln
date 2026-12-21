@@ -4,8 +4,8 @@ world hz=60 gravity=0,30 seed=7
 use ./runner.ts
 
 entity sky
-  pos -8 -10
-  box 40 30
+  pos -28 -34
+  box 80 80
   sprite image=sky.svg parallax=0
 entity skyline
   pos -8 5

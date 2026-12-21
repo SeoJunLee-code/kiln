@@ -4,8 +4,8 @@ entity sky
   box 40 30
   sprite color=#16324f
 entity stripe
-  pin center 0 -3.2
-  box 40 0.3
+  pin top 0 3.4
+  box 8 0.15
   sprite color=#ff8c1a
 entity name
   pin top 0 2
