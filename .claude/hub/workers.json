@@ -592,7 +592,7 @@
     {
       "title": "physgate hang: Box2D 4-thread gate (bench/physbench/backend.ts) sometimes never ends; add a spawn timeout that fails loudly, then find the deadlock (threaded tasks.c suspected)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTDvNR2QduHaH44K1e"
     },
     {
