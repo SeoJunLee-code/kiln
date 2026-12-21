@@ -5,7 +5,9 @@
 //
 //   node bench/physbench/backend3d.ts run [--repeats 5] [--out FILE] [--engines a,b] [--cases a,b] [--native]
 //   node bench/physbench/backend3d.ts report FILE.jsonl [--base kiln-rapier]  markdown report on stdout (ratios against --base)
-//   node bench/physbench/backend3d.ts gate [--out FILE]           hashes only, one run per (engine, case) (CI, every OS)
+//   node bench/physbench/backend3d.ts gate [--out FILE] [--timeout S] [--engines a,b] [--cases a,b]  hashes only, one run
+//        per (engine, case) (CI, every OS); a run that has not exited in S seconds (default 180) is killed, reported
+//        with its last tick, and the gate exits 1 (child.ts, as the 2D gate)
 //   node bench/physbench/backend3d.ts compare FILE.json...        exit 1 unless every file has the same hashes and each
 //                                                                 candidate's 1-thread and 4-thread hashes are equal
 //
@@ -17,6 +19,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync, mkdirSync } fr
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { runChild, stderrTail, timeoutLine } from './child.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NODE = process.execPath;
@@ -60,18 +63,18 @@ const median = (xs: number[]) => pct(xs, 0.5);
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 function sh(cmd: string) { try { return execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } }
 
-function once(e: Engine, c: string) {
+function once(e: Engine, c: string, timeoutMs = 0) {
   const [bin, args] = e.cmd(c);
-  const t = Date.now();
-  const r = spawnSync(bin, args, { encoding: 'utf8', maxBuffer: 1 << 28 });
-  const line = (r.stdout ?? '').trim().split('\n').filter((l) => l.startsWith('{')).pop();
-  if (r.status !== 0 || !line) return { engine: e.name, case: c, ok: false, status: r.status, err: (r.stderr ?? '').slice(-2000), wallS: (Date.now() - t) / 1000 };
+  const r = runChild(bin, args, timeoutMs);
+  const line = r.stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop();
+  if (r.timedOut) return { engine: e.name, case: c, ok: false, status: r.status, timedOut: true, why: timeoutLine(`${e.name}/${c}`, e.threads, r, timeoutMs), err: stderrTail(r), wallS: r.wallS };
+  if (r.status !== 0 || !line) return { engine: e.name, case: c, ok: false, status: r.status, err: stderrTail(r), wallS: r.wallS };
   const o = JSON.parse(line);
   const steps: number[] = o.stepMs;
   return {
     engine: e.name, case: c, ok: true, threads: e.threads, bodies: o.bodies, steps: o.steps, hash: o.hash, awake: o.awake, meanY: o.meanY,
     p95: r3(pct(steps, 0.95)), p50: r3(median(steps)), mean: r3(steps.reduce((s, x) => s + x, 0) / steps.length),
-    max: r3(Math.max(...steps)), wallS: (Date.now() - t) / 1000,
+    max: r3(Math.max(...steps)), wallS: r.wallS,
   };
 }
 
@@ -137,15 +140,26 @@ if (mode === 'run') {
   process.stdout.write(lines.join('\n') + '\n');
 } else if (mode === 'gate') {
   const out = opt('--out') ?? 'gate3d.json';
+  const timeoutMs = Number(opt('--timeout') ?? 180) * 1000;
+  const want = opt('--engines')?.split(','), cases = opt('--cases')?.split(',') ?? CASES3;
   const hashes: Record<string, Record<string, string>> = {};
-  for (const e of ENGINES.filter((x) => !x.native)) for (const c of CASES3) {
-    const r = once(e, c);
+  const stuck: string[] = [];
+  for (const e of ENGINES.filter((x) => (want ? want.includes(x.name) : !x.native))) for (const c of cases) {
+    const r = once(e, c, timeoutMs);
+    if ((r as any).timedOut) {
+      // Not retried: a run that sticks is the finding. The rest of the gate still runs, then it exits 1.
+      stuck.push((r as any).why);
+      (hashes[e.name] ??= {})[c] = (r as any).why;
+      process.stderr.write(`${(r as any).why}\n--- its stderr (tail) ---\n${(r as any).err}\n---\n`);
+      continue;
+    }
     if (!r.ok) { process.stderr.write(`${e.name} ${c} failed: ${(r as any).err}\n`); process.exit(1); }
     (hashes[e.name] ??= {})[c] = (r as any).hash;
     process.stderr.write(`${e.name} ${c} ${(r as any).hash}\n`);
   }
   mkdirSync(dirname(out) || '.', { recursive: true });
   writeFileSync(out, JSON.stringify({ ...machine(), hashes }, null, 1) + '\n');
+  if (stuck.length) { process.stderr.write(`gate: ${stuck.length} run(s) did not exit:\n${stuck.join('\n')}\n`); process.exit(1); }
 } else if (mode === 'compare') {
   const files = argv.slice(1).map((f) => ({ f, j: JSON.parse(readFileSync(f, 'utf8')) }));
   let bad = 0;
