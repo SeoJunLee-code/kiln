@@ -1,0 +1,86 @@
+// What a mover (a hero, a moving platform) does among 2D rigid bodies, in one run: the pass conditions of #325's reviews.
+//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|carry|joint|sleep] [--seed 0] [--list]
+//   row    a hero walks right over 8 or 4 touching crates, put exactly on them, jumping up onto them, or dropped on them;
+//          gravity 20-40, crate height 0.5-1.3, density 1 or 4. stuck: not moved 0.01 in the last 100 ticks, not at the
+//          wall, feet above the floor; deep: more than 0.1 inside a crate at some tick (least overlap of the two boxes over
+//          their four axes, the crate as it is turned)
+//   carry  a crate on a 2 x 1 platform that is not solid (`pace y 4 8`), speeds 0.5-3: fell off within 600 ticks; and at 3
+//   joint  a body joined to a hero (every kind; a spring with its stiffness) that walks off at tick 2, 30, 120, 300, the
+//          body asleep by then: left behind
+//   sleep  median ms a tick of a mover pacing just over 392 crates asleep
+// Prints counts; exit 0 (it measures, it does not judge).
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const args = process.argv.slice(2);
+const opt = (name: string, def: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : def; };
+const root = pathToFileURL(resolve(opt('--root', fileURLToPath(new URL('../../', import.meta.url)))) + '/').href;
+const physics = opt('--physics', 'box2d'), runs = Number(opt('--runs', '60')), only = opt('--only', ''), list = args.includes('--list'), seed = Number(opt('--seed', '0'));
+const { run } = await import(new URL('src/run.ts', root).href) as typeof import('../../src/run.ts');
+const { freeLink, loadBackend } = await import(new URL('src/physics.ts', root).href) as typeof import('../../src/physics.ts');
+type World = import('../../src/world.ts').World;
+await loadBackend(physics);
+
+const ONE = 65536;
+const val = (w: World, name: string, comp: string, field: string): number => ((w.get(w.ids.get(name)!, comp)?.[field] as number | undefined) ?? 0) / ONE;
+const angle = (w: World, name: string): number => 2 * Math.atan2(val(w, name, 'quat', 'z'), val(w, name, 'quat', 'w') || 1);
+const random = (at: number) => (): number => (at = (Math.imul(at, 1103515245) + 12345) >>> 0) / 4294967296;
+const room = (g: number): string => `world gravity=0,${g} physics=${physics}\nentity map\n  pos 0 0\n  tiles\n    ${'#'.repeat(20)}\n${`    #${'.'.repeat(18)}#\n`.repeat(8)}    ${'#'.repeat(20)}\n`;
+const play = (text: string, ticks: number, input: string, each?: (w: World) => void): void => { freeLink(run(text, { ticks, input, each }).world); };
+
+/** How deep the hero (0.8 x 1, corner x y) is in a box w x h centred at (cx, cy), turned by `a`; 0 or less: apart. */
+function depth(x: number, y: number, cx: number, cy: number, w: number, h: number, a: number): number {
+  const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), dx = cx - x - 0.4, dy = cy - y - 0.5;
+  return Math.min(0.4 + (c * w + s * h) / 2 - Math.abs(dx), 0.5 + (s * w + c * h) / 2 - Math.abs(dy),
+    (c * 0.8 + s) / 2 + w / 2 - Math.abs(dx * Math.cos(a) + dy * Math.sin(a)), (s * 0.8 + c) / 2 + h / 2 - Math.abs(dy * Math.cos(a) - dx * Math.sin(a)));
+}
+
+if (!only || only === 'row') for (const n of [8, 4]) for (const how of ['flush', 'jump', 'drop']) {
+  const rnd = random(31337 + n + seed * 1009); let stuck = 0, deep = 0, most = 0;
+  for (let k = 0; k < runs; k++) {
+    const g = [20, 25, 30, 40][Math.floor(rnd() * 4)]!, h = +(0.5 + rnd() * 0.8).toFixed(2), d = rnd() < 0.5 ? 1 : 4, u = rnd(), v = rnd();
+    const x = how === 'jump' ? 1.05 + u * 0.9 : 3.2 + u * (n - 2), y = how === 'jump' ? 8 : how === 'flush' ? 8 - h : 7.9 - h - v * 3, go = k % 2 ? 60 : 2;
+    let text = `${room(g)}entity hero\n  pos ${x.toFixed(3)} ${y.toFixed(4)}\n  box 0.8 1\n  vel\n  body\n  ctrl 4 12\n`;
+    for (let i = 0; i < n; i++) text += `entity c${i}\n  pos ${3 + i} ${(9 - h).toFixed(4)}\n  box 1 ${h}\n  rigid density=${d}\n`;
+    let most1 = 0, was = 0, hx = 0, hy = 0; const ticks = go + 420;
+    play(text, ticks, `${go} right down\n${how === 'jump' ? `${go + 6} up down\n${go + 26} up up\n` : ''}`, (w) => {
+      hx = val(w, 'hero', 'pos', 'x'); hy = val(w, 'hero', 'pos', 'y'); if (w.tick === ticks - 100) was = hx;
+      for (let i = 0; i < n; i++) most1 = Math.max(most1, depth(hx, hy, val(w, `c${i}`, 'pos', 'x') + 0.5, val(w, `c${i}`, 'pos', 'y') + h / 2, 1, h, angle(w, `c${i}`)));
+    });
+    const stop = Math.abs(hx - was) < 0.01 && hx < 18 && hy + 1 < 8.95;
+    if (stop) stuck++; if (most1 > 0.1) deep++; most = Math.max(most, most1);
+    if (list && (stop || most1 > 0.1)) console.log(`  ${n} ${how} g=${g} h=${h} d=${d} go=${go} hero ${x.toFixed(3)} ${y.toFixed(4)} -> ${hx.toFixed(2)}, depth ${most1.toFixed(3)}`);
+  }
+  console.log(`row crates=${n} ${how.padEnd(5)} runs=${runs} stuck=${stuck} deep=${deep} deepest=${most.toFixed(4)}`);
+}
+
+if (!only || only === 'carry') {
+  const rnd = random(99 + seed * 1009), tally = [0, 0];
+  for (let k = 0; k < 60; k++) {
+    const speed = k < 50 ? +(0.5 + rnd() * 2.5).toFixed(2) : 3, at = +(5 + rnd()).toFixed(3); let fell = 0;
+    play(`${room(30)}entity lift\n  pos 5 6\n  box 2 1\n  vel\n  pace y 4 8 ${speed}\nentity c\n  pos ${at} 4.99\n  box 1 1\n  rigid\n`, 600, '', (w) => { if (!fell && val(w, 'c', 'pos', 'y') > val(w, 'lift', 'pos', 'y') - 0.4) fell = w.tick; });
+    if (fell) tally[k < 50 ? 0 : 1]!++;
+    if (list && fell) console.log(`  carry speed=${speed} crate at ${at}: fell at tick ${fell}`);
+  }
+  console.log(`carry fell=${tally[0]}/50 speed3=${tally[1]}/10`);
+}
+
+if (!only || only === 'joint') for (const [kind, reach] of [['rope', 3.3], ['spring', 3.3], ['hinge', 3.3], ['fixed', 3.3], ['ball', 3.3], ['slider', 5.2]] as const) for (const go of [2, 30, 120, 300]) {
+  const spec = kind === 'rope' ? 'joint rope hero 0 0 length=3' : kind === 'spring' ? 'joint spring hero 0 0 length=2 stiff=40 damp=2' : kind === 'slider' ? 'joint slider hero axis=x min=-3 max=3' : `joint ${kind} hero`;
+  let gap = 0, dx = 0, dy = 0, first = 0;
+  try {
+    play(`world gravity=0,30 physics=${physics}\nentity floor\n  pos -9 9\n  box 60 1\n  solid\nentity hero\n  pos 5 8\n  box 0.8 1\n  vel\n  body\n  ctrl 4 12\nentity c\n  pos 3 8.4\n  box 0.6 0.6\n  rigid\n  ${spec}\n`, go + 200, `${go} right down\n`, (w) => {
+      dx = val(w, 'c', 'pos', 'x') + 0.3 - val(w, 'hero', 'pos', 'x') - 0.4; dy = val(w, 'c', 'pos', 'y') + 0.3 - val(w, 'hero', 'pos', 'y') - 0.5; if (w.tick === go - 1) first = Math.hypot(dx, dy);
+      if (w.tick >= go) gap = Math.max(gap, Math.hypot(dx, dy)); });
+    console.log(`joint ${kind.padEnd(6)} walks at ${String(go).padEnd(3)} farthest=${gap.toFixed(2)} (before ${first.toFixed(2)}, end ${dx.toFixed(2)},${dy.toFixed(2)})${gap > Math.max(reach, first + 0.5) ? ' LEFT BEHIND' : ''}`);
+  } catch (e) { console.log(`joint ${kind}: ${String(e).slice(0, 140)}`); break; }
+}
+
+if (!only || only === 'sleep') {
+  let text = `world gravity=0,30 physics=${physics}\nentity floor\n  pos -9 9\n  box 420 1\n  solid\nentity m\n  pos 100 6.95\n  box 0.8 1\n  vel\n  pace x 90 110 4\n`;
+  for (let i = 0; i < 392; i++) text += `entity c${i}\n  pos ${i} 8\n  box 1 1\n  rigid\n`;
+  const ms: number[] = []; let last = 0;
+  play(text, 700, '', (w) => { const t = performance.now(); if (w.tick > 300) ms.push(t - last); last = performance.now(); });
+  ms.sort((a, b) => a - b);
+  console.log(`sleep p50=${ms[ms.length >> 1]!.toFixed(3)} p95=${ms[Math.floor(ms.length * 0.95)]!.toFixed(3)} ms`);
+}

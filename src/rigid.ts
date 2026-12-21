@@ -401,6 +401,8 @@ const SKIN = ONE >> 7;
 const LEEWAY = 1 / 256;
 /** How near, in units, a mover's straight path may pass a rigid body before the backend has them touch. */
 const REACH = 1 / 64;
+/** How far across a gap Box2D's contacts act (its speculative distance, four slops). */
+const NEAR = 0.02;
 
 /**
  * Whether body `key` is beside the mover (centre `at`, half sizes `half`) rather than ahead of it
@@ -427,7 +429,7 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
  * weighted by their masses, the mover's being its box volume.
  */
-export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null {
+export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, lifts = false): { go: number; id: number } | null {
   const { world } = w.link as Link;
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
@@ -443,6 +445,9 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
     hit = world.cast(thin, from, dir, (want * sign) / ONE);
   }
   if (!hit) return null;
+  // On a 2D backend, what already rests on a platform (`lifts`: a mover without `body`) is not in its way when it rises: its
+  // speed lifts it. Stopped and shoved instead, a crate hopped on a platform that turned to go up until it tipped off.
+  if (lifts && world.planar && hit.dist < LEEWAY && (a === 0 ? w.gx : a === 1 ? w.gy : 0) * sign < 0) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
   // (into a wall, say) and spring back; a mover that followed it all the way would end up inside it.
   const go = Math.max(0, Math.floor(hit.dist * ONE) - SKIN);
@@ -455,16 +460,6 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
     world.push(hit.key, AXES[a].map((x) => (x * sign * closing * mine * its) / (mine + its)));
   }
   return { go: go * sign, id: hit.key };
-}
-
-/** Whether a rigid body rests on the mover `id`: in the last step one pressed on it more along gravity than across. */
-function carries(w: World, world: Link['world'], id: number): boolean {
-  const gx = w.gx as number, gy = w.gy as number, on = world.touching(id);
-  for (let i = 0; i < on.length; i++) {
-    const j = on[i].j, along = j[0] * gx + j[1] * gy;
-    if (along > 0 && along > Math.abs(j[0] * gy - j[1] * gx)) return true;
-  }
-  return false;
 }
 
 /**
@@ -504,11 +499,16 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       }
       /*play*/if (probe.check) checkPlaced(w, link, id, was);/*/play*/
       const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      // Box2D also strikes, ahead of time, a corner that a mover walking straight only passes over (its contacts act
-      // across 0.02): a row of crates walked over was knocked crooked and then stopped the walker. There a mover is
-      // always put (what it strikes, `sweep` has pushed already), but for one that carries a body, which goes with it.
-      if (world.planar && !carries(w, world, id)) put = true;
-      else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
+      if (world.planar && (dx === 0) !== (dy === 0)) {
+        // Box2D's contacts act ahead of time across NEAR: a mover that walks straight, a hair above a row of crates, struck
+        // the corner of each it came over, and the row went crooked until one stopped it. A body that its way passes
+        // within NEAR of but does not run into is such a one: the mover is put past it.
+        const a = dx ? 0 : 1;
+        VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = Math.sign(dx); DIR[1] = Math.sign(dy); DIR[2] = 0;
+        WIDE[0] = half[0]; WIDE[1] = half[1]; WIDE[2] = half[2]; WIDE[1 - a] += NEAR;
+        const near = world.cast(WIDE, VEC, DIR, len + NEAR);
+        put = !!near && world.cast(half, VEC, DIR, len + NEAR)?.key !== near.key;
+      } else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.

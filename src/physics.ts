@@ -214,8 +214,8 @@ export function physicsSync(w: World): void {
   const backend = w.link ? null : backendOf(w);
   rigid!.sync(w, backend);
 }
-export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null =>
-  rigid!.sweep(w, cur, size, a, want, pace);
+export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, lifts = false): { go: number; id: number } | null =>
+  rigid!.sweep(w, cur, size, a, want, pace, lifts);
 export const physicsStep = (w: World, nudge: (id: number, a: number, want: number) => number): void => rigid!.advance(w, nudge);
 
 /** The backend's exact state as 8 hex digits, or '' when the world has no physics running. */

@@ -219,8 +219,9 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 		row[6] = gap > 0.0 ? gap : 0.0;
 		c->count += 1;
 	}
-	// The sweep goes on only up to this hit: nearer ones may still come.
-	return fraction;
+	// The sweep goes on only up to this hit: nearer ones may still come. A hit at the start does not shorten it (0 would end
+	// the search): of several bodies the box starts at, the caller takes the nearest, whichever Box2D came to first.
+	return fraction == 0.0f ? -1.0f : fraction;
 }
 
 /// A box (half extents hx, hy, no turn) swept from (ox, oy) by (tx, ty): the dynamic bodies' shapes it hits
@@ -422,10 +423,22 @@ KB_EXPORT( kb_body_impulse_center ) void kb_body_impulse_center( int i, int wg, 
 	b2Body_ApplyLinearImpulseToCenter( kbBody( i, wg ), ( b2Vec2 ){ ix, iy }, wake != 0 );
 }
 
-/// Wakes the bodies touching this one (before it is put elsewhere: Box2D leaves them asleep where they are).
-KB_EXPORT( kb_body_wake_touching ) void kb_body_wake_touching( int i, int wg )
+/// Wakes the bodies touching this one or joined to it (before it is put elsewhere: Box2D leaves them asleep where they are).
+KB_EXPORT( kb_body_wake_near ) void kb_body_wake_near( int i, int wg )
 {
-	b2Body_WakeTouching( kbBody( i, wg ) );
+	b2BodyId body = kbBody( i, wg );
+	b2Body_WakeTouching( body );
+	int n = b2Body_GetJointCount( body );
+	if ( n > 0 )
+	{
+		b2JointId* joints = malloc( n * sizeof( b2JointId ) );
+		n = b2Body_GetJoints( body, joints, n );
+		for ( int k = 0; k < n; ++k )
+		{
+			b2Joint_WakeBodies( joints[k] );
+		}
+		free( joints );
+	}
 }
 
 /// The body's contacts (at most 64) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,

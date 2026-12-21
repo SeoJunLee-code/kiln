@@ -25,7 +25,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = '184b7bf0';
+const PINNED = 'a9a65549';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -151,6 +151,8 @@ test('box2d: a cast gives the distance to contact, from touching to the end of i
     assert.equal(cast([[...b]], 0.05), null, `${what} sunk ${o}`);
     assert.equal(cast([[...b]], 0.05, THINNER), null, `${what} sunk ${o}, thinner`);
   }
+  // Of two it starts at, the nearer is met, whichever was made first: going down, 0.004 onto a crate it leaves and on one.
+  for (const order of [[[-1.496, 1.0001], [-0.496, 1.0001]], [[-0.496, 1.0001], [-1.496, 1.0001]]]) near(cast(order, 0.05, H, [0, 1, 0]), 0.0001, 'two underfoot');
   // One just ahead is met though one below is passed over; one the box leaves (it overlaps its left side) is not met.
   near(cast([[0.5 - 0.005, -1 - 0.001], [0.503, 0]], 0.05), 0.003, 'ahead 0.003 with one below');
   assert.equal(cast([[-1.49, 0]], 0.05, [0.51, 0.51, 0.5], [0.6, 0.8, 0]), null, 'left behind');
@@ -159,7 +161,7 @@ test('box2d: a cast gives the distance to contact, from touching to the end of i
 // Box2D's contacts act ahead of time across 0.02, so a mover walking straight struck the corner of each crate it passed
 // over: the row went crooked, and the next crate's corner then stopped the walker for good (#325's third review). On
 // main a hero put exactly on the crates fell through them (`touching` pointed the blow into the body). Seeded counts of
-// both: bench/physbench/cratewalk.ts.
+// both: bench/physbench/movergate.ts.
 test('box2d: a hero walks over a row of touching crates, dropped on it or put exactly on it, and stays on top', { skip }, () => {
   const room = readFileSync(root('bench/physbench/swap2d/row.kiln'), 'utf8').replace('gravity=0,30', 'gravity=0,30 physics=box2d');
   for (const [x, y] of [[4, 6], [4, 7], [5.9324, 7], [3.7931, 5.1724]]) {
@@ -183,4 +185,28 @@ test('box2d: a crate asleep on a hero\'s head goes with it and comes down, and p
   assert.ok(at(w, 'c', 'pos', 'x') > 3.3, `carried to x ${at(w, 'c', 'pos', 'x')}`);
   assert.ok(Math.abs(at(w, 'c', 'pos', 'y') - 8) < 0.02, `came down to y ${at(w, 'c', 'pos', 'y')}`);
   freeLink(w);
+});
+
+test('box2d: a body asleep and joined to a hero comes along when it walks off, by every kind of joint', { skip }, () => {
+  const hero = (y: number): string => `entity hero\n  pos 5 ${y}\n  box 0.8 1\n  vel\n  body\n  ctrl 4 12\n`;
+  const towed = (y: number, joint: string): string => `entity c\n  pos 3 ${y}\n  box 0.6 0.6\n  rigid\n  joint ${joint}\n`;
+  // On a flat floor; and off a ledge onto a crate, whose corner the hero is put past.
+  const scenes = [(j: string) => `entity floor\n  pos -9 9\n  box 60 1\n  solid\n${hero(8)}${towed(8.4, j)}`,
+    (j: string) => `entity floor\n  pos -9 9\n  box 60 1\n  solid\nentity ledge\n  pos -8 8\n  box 13.85 1\n  solid\nentity next\n  pos 5.9 8.01\n  box 1 0.99\n  rigid\n${hero(6.9)}${towed(7.4, j)}`];
+  for (const [joint, most] of [['rope hero 0 0 length=3', 3.7], ['spring hero 0 0 length=2 stiff=40 damp=2', 3.7], ['hinge hero', 2.9], ['ball hero', 2.9], ['fixed hero', 2.9], ['slider hero axis=x min=-3 max=3', 5.8]] as const) for (const go of [30, 120]) for (const scene of scenes) {
+    const w = run(`world gravity=0,30 physics=box2d\n${scene(joint)}`, { ticks: go + 150, input: `${go} right down\n` }).world;
+    const far = Math.hypot(at(w, 'c', 'pos', 'x') - at(w, 'hero', 'pos', 'x') - 0.1, at(w, 'c', 'pos', 'y') - at(w, 'hero', 'pos', 'y') - 0.2);
+    assert.ok(at(w, 'hero', 'pos', 'x') > 5.5 && far < most, `${joint}, walking at ${go}, scene ${scenes.indexOf(scene)}: hero at ${at(w, 'hero', 'pos', 'x')}, ${far} apart`);
+    freeLink(w);
+  }
+});
+
+test('box2d: a platform that is not solid carries a crate up and down', { skip }, () => {
+  for (const speed of [0.94, 1.36, 3]) {
+    const w = run(`world gravity=0,30 physics=box2d\nentity lift\n  pos 5 6\n  box 2 1\n  vel\n  pace y 4 8 ${speed}\nentity c\n  pos 5.3 4.99\n  box 1 1\n  rigid\n`, { ticks: 600, each: (v) => {
+      const gap = at(v, 'lift', 'pos', 'y') - at(v, 'c', 'pos', 'y') - 1;
+      assert.ok(gap > -0.1 && gap < 0.8, `speed ${speed}, tick ${v.tick}: ${gap} above the platform`);
+    } }).world;
+    freeLink(w);
+  }
 });
