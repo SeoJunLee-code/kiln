@@ -230,7 +230,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         view (marked): some model file says it uses one (`extensionsUsed`)
  *   audio samples and music: some scene or script has `sound`
  *   rigid the engine's side of a physics backend: some scene names one
- *   flat  rigid bodies kept on the x/y plane (src/flat.ts): some scene has a physics backend and nothing with `eye`, or runs on Box2D
+ *   flat  rigid bodies kept on the x/y plane (src/flat.ts): some scene has a physics backend and nothing with `eye`
  *   shapes  rigid bodies shaped by a model (src/shapes.ts, with the OBJ reader): some scene has `rigid hull` or `rigid mesh`
  *   nav   path finding: some scene or script has `nav`, `navcost` or `navlink` (src/nav.ts, and their
  *         components in world.ts, marked)
@@ -529,8 +529,6 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     for (const p of EVERY) if (opts.edition === 'standard' || !STANDARD_PARTS.includes(p)) (p in BACKEND_FILES ? backends : parts).add(p);
   }
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
-  // Box2D runs only a 2D scene, with src/flat.ts, though the scene has an eye in a prefab no entity takes (src/rigid.ts).
-  if (backends.has('box2d')) parts.add('flat');
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
   // A mark that is not a part, so a game's parts read the same: the definitions of rigid bodies (`body`), carried by a game

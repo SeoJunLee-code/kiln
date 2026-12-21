@@ -97,10 +97,9 @@ export async function models(file: string, text?: string, read?: (path: string) 
   }
   // The part that reads them only for a scene that has such a body: a build ships it only then.
   if (text && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) await (await import('./shapes.ts')).loadShapes(text, file, read);
-  // The part for 2D for a scene with nothing that has `eye`, or on Box2D (a built scene names it: an eye only a prefab no
-  // entity takes leaves it 2D); in node always, so that every way of running a scene runs it alike.
+  // The part for 2D for a scene with nothing that has `eye`; in node always, so that every way of running a scene runs it alike.
   /*play*/await import('./flat.ts');/*/play*/
-  if (text && (!/^\s+eye\b/m.test(text) || /^world\b.*\sphysics=box2d\b/m.test(text))) await import('./flat.ts');
+  if (text && !/^\s+eye\b/m.test(text)) await import('./flat.ts');
 }
 
 function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {

@@ -127,7 +127,9 @@ const HELP = `kiln <command> [scene] [options]
                          game's: standard is the whole engine, lite refuses a Standard game), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
                          (a made file: its Generator, Version, Spec hash and Seed columns).
-                         --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form)
+                         --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form).
+                         It runs the game's scripts (a scene with rigid bodies, scripts and no physics=:
+                         one process per scene, to pick its backend, then written in as physics=)
   desktop SCENE --out FILE
                          one executable that runs the game in a window of the installed
                          Chrome or Edge (needs Node 25.5+ to build; --node PATH, --console, --panel).

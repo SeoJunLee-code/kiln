@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from '../src/build.ts';
+import { build, stamp } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, restoreLink, saveLink } from '../src/physics.ts';
@@ -84,6 +84,23 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   const lint = (await command('check', { scene: 'entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
   assert.doesNotMatch(lint, /K316/, 'a 3D scene has a backend unasked');
   assert.match(lint, /^W K310 scene 'b' has 'rigid' but no 'box'/m);
+});
+
+// The backend a build chose, written into the built scene so its page reads it (src/build.ts, 2026-12-21): on the world
+// line, or on a new one at the end so no line moves; a scene that names one, or has no backend, is left as it is. The
+// stamped scene parses to the same world as the scene did.
+test('physics: build writes its backend on the built scene\'s world line', () => {
+  const scene = 'world hz=60 gravity=0,15\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n';
+  assert.equal(stamp(scene, 'box2d'), scene.replace('world hz', 'world physics=box2d hz'));
+  assert.equal(stamp('world\r\nentity a\r\n', 'box3d'), 'world physics=box3d\r\nentity a\r\n');
+  assert.equal(stamp('entity a\n  rigid', 'box3d'), 'entity a\n  rigid\nworld physics=box3d\n');
+  assert.equal(stamp('# world hz=30\nentity a\n  rigid\n', 'box2d'), '# world hz=30\nentity a\n  rigid\nworld physics=box2d\n');
+  assert.equal(stamp('world physics=rapier\n', 'box3d'), 'world physics=rapier\n');
+  assert.equal(stamp(scene, ''), scene);
+  for (const text of [scene, scene.replace(/^world.*\n/, ''), 'kiln 1\n' + scene.replace('pos 0 0', 'pos 0 0 2')]) {
+    const a = parseScene(text).world, b = parseScene(stamp(text, a.physics)).world;
+    assert.equal(serialize(b), serialize(a));
+  }
 });
 
 test('physics: a scene that asks for a backend nobody loaded says so', () => {
