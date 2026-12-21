@@ -635,6 +635,11 @@
       "title": "Checker gaps from the mutation score (#333): no checker reads .obj, no 2D image and sound size budget, truncated WAV and SVG pass, the hash sees only the last state; close the gaps that are real bugs and rerun proof/mutation/measure.ts",
       "kind": "feature",
       "state": "queued"
+    },
+    {
+      "title": "Kiln hub 17",
+      "kind": "hub",
+      "state": "queued"
     }
   ]
 }
