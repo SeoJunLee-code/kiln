@@ -629,11 +629,11 @@ test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions)
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
-ok ... / fail ...   last line of every command
+ok ... / fail ... last line of every command
 pass|FAIL file:line EXPECT -- what happened
-E CODE file:line message (hint: ...)   all at once; fix all, rerun
-fix {"edits":[..]}   sure fixes: give them to apply
-W CODE file message (hint: ...)   runs, but part of it does nothing
+E CODE file:line message (hint: ...) all at once; fix all, rerun
+fix {"edits":[..]}   sure fixes: give them to apply as is
+W CODE file message (hint: ...) runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
