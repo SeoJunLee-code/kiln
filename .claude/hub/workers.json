@@ -403,7 +403,8 @@
       "title": "Forge F0: Bob parts to glTF-Validator, kiln check, rigid scene, hashes",
       "kind": "core",
       "lane": "forge",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQEXzgbf9PXjEWqhdy"
     },
     {
       "title": "Forge F1: agent loop on 10 asset specs (API cap $10)",
@@ -445,7 +446,8 @@
       "title": "HANDOFF bug candidates: worker spawn throw, desktop COEP, pre-script judge drift",
       "kind": "feature",
       "lane": "fixes",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPzyAtboo1aQCRaLBb"
     },
     {
       "title": "December absorb: evidence assets, manifest provenance, budget warning, collision shape, KPI page, platform boundary table, desktop hash, solve/playtest split",
@@ -469,7 +471,8 @@
       "title": "Usage per card: when a hub or worker card closes, log its session's tokens and limit use as one line in bench/audit.jsonl, plus a per-kind table ($0)",
       "kind": "feature",
       "lane": "ledger",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQxkkjGNsxPmww3cFt"
     },
     {
       "title": "Starter templates by genre (runner, race, editor, more): kiln new --from NAME gives a working game with decent default art, sound and on-screen how-to-play, each with expects; re-measure S1, S2, S4 build tokens and TTVG (API cap $10)",
@@ -517,7 +520,8 @@
       "title": "README 2D physics numbers: replace the headline 40x and 26x with the range a 4-core cloud VM reproduced on 2026-12-21 (Kiln f9ef7e9, Box2D 4 threads vs kiln-base, p95, 5 fresh runs: 10.1x to 35.5x; pyramid 22.5x, many_pyramids 35.5x; hashes equal in all 5), naming the machine and the command ($0)",
       "kind": "mechanical",
       "lane": "fixes",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRQX3nZJQd4wYLETny"
     },
     {
       "title": "Forge gate: pin Bob's version and SHA, compare what Bob reports about a part with Kiln's own re-check, and give a three-value verdict (pass, blocked, unsure) ($0)",
@@ -546,7 +550,8 @@
     {
       "title": "PR #290 검증 (3D 기본 box3d)",
       "kind": "verify",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPnkDDJ1CRkHk9h599"
     }
   ]
 }
