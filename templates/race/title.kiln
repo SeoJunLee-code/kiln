@@ -1,0 +1,32 @@
+# Title screen: the game's name, how to drive, and Enter to start.
+entity sky
+  pin center
+  box 40 30
+  sprite color=#16324f
+entity stripe
+  pin center 0 -3.2
+  box 40 0.3
+  sprite color=#ff8c1a
+entity name
+  pin top 0 2
+  font 1.2
+  label Lap_Race
+entity how1
+  pin center 0 -1.2
+  label Up:_drive___Down:_brake,_then_reverse___Left/Right:_steer
+entity how2
+  pin center 0 -0.2
+  label Three_laps,_pass_every_gate_in_order,_beat_the_orange_car
+entity how3
+  pin center 0 0.8
+  label Grass_is_slow,_walls_turn_you_aside
+entity start
+  pin center 0 2.4
+  box 5 1.2
+  sprite color=#2b6cff
+  label Press_Enter
+  button start load:race.kiln key=enter
+entity audio
+  sound start:start.wav
+
+expect event start by 60
