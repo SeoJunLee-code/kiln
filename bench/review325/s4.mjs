@@ -1,0 +1,3 @@
+import {val,rng,play,tag,phys} from './lib.mjs';
+const r=rng(4);let hit=0,far=0,mx=0,N=300,ex=[];for(let i=0;i<N;i++){const v=(.3+r()*6).toFixed(2),gap=.001+r()*.015,x=(1+r()).toFixed(4);let p=0;play(`world gravity=0,30 physics=${phys}\nentity f\n  pos -5 9\n  box 60 1\n  solid\nentity c\n  pos 8 8\n  box 1 1\n  rigid\nentity m\n  pos ${x} ${(7-gap).toFixed(5)}\n  box 1 1\n  vel x=${v}\n`,Math.min(1500,Math.round(9/v*60)),'',w=>{p=Math.max(p,Math.abs(val(w,'c','pos','x')-8))});if(p>.01)hit++;if(p>.5){far++;ex.push(`v${v} x${x} gap${gap.toFixed(4)}:${p.toFixed(1)}`)}mx=Math.max(mx,p)}
+console.log(tag,`passing 1-16mm above a crate: moved>.01 ${hit}/${N}, >.5 ${far}, most ${mx.toFixed(2)}`,ex.slice(0,3).join(' '))

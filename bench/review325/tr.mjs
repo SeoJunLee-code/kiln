@@ -1,0 +1,2 @@
+import {val,play,tag,phys} from './lib.mjs';
+let mx=0,sl=0;play(`world gravity=0,30 physics=${phys}\nentity lift\n  pos 300.3 6\n  box 2 1\n  vel\n  pace y 4 8 2\nentity c\n  pos 300.8 4.995\n  box 1 1\n  rigid\n`,900,'',w=>{mx=Math.max(mx,val(w,'c','pos','y')+1-val(w,'lift','pos','y'));sl=Math.max(sl,Math.abs(val(w,'c','pos','x')-val(w,'lift','pos','x')-.5))});console.log(tag,'far lift pace 2: sink',mx.toFixed(3),'slip',sl.toFixed(3));

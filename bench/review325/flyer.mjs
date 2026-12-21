@@ -1,0 +1,3 @@
+import {val,ang,play,depth,tag,phys} from './lib.mjs';
+let o='';for(const sp of [1,3,6,10]){let mx=0,top=0,sd=0;play(`world gravity=0,30 physics=${phys}\nentity f\n  pos -5 9\n  box 40 1\n  solid\nentity shelf\n  pos 0 4\n  box 5 0.5\n  solid\nentity s2\n  pos 6 4\n  box 6 0.5\n  solid\nentity c\n  pos 5 2.99\n  box 1.4 1\n  rigid\nentity fly\n  pos 5.1 8\n  box 0.8 0.8\n  vel\n  ctrl ${sp}\n`,300,'5 up down\n150 up up\n160 right down\n',w=>{const y=val(w,'fly','pos','y'),x=val(w,'fly','pos','x');mx=Math.max(mx,depth(x,y,.8,.8,val(w,'c','pos','x')+.7,val(w,'c','pos','y')+.5,1.4,1,ang(w,'c')))});o+=` speed ${sp}: deepest ${mx.toFixed(3)};`}
+console.log(tag,'flyer rises into crate',o)

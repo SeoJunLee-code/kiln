@@ -1,0 +1,5 @@
+import {val,ang,rng,play,depth,tag,phys} from './lib.mjs';
+const r=rng(99),R=[];let D=[[0,0],[0,0]],differ=0,worst=[0,0],wt=['',''];
+for(let i=0;i<60;i++){const g=r()*.025,at=5+r()*.95,v=(.5+r()*3).toFixed(2);const A=`entity c\n  pos ${at.toFixed(4)} 6.995\n  box 1 1\n  rigid\n`,B=`entity d\n  pos ${(7+g).toFixed(4)} 7\n  box 1 1\n  rigid\n`;const res=[];
+ [A+B,B+A].forEach((t,q)=>{let m=0,late=0;play(`world gravity=0,30 physics=${phys}\nentity re\n  pos 7.03 8\n  box 6 1\n  solid\nentity lift\n  pos 5 8\n  box 2 1\n  vel\n  pace y 3 8 ${v}\n${t}`,600,'',w=>{const ly=val(w,'lift','pos','y');const d=depth(5,ly,2,1,val(w,'c','pos','x')+.5,val(w,'c','pos','y')+.5,1,1,ang(w,'c'));m=Math.max(m,d);if(d>.1)late++});if(m>.1)D[q][0]++;if(m>worst[q]){worst[q]=m;wt[q]=`g=${g.toFixed(4)} at=${at.toFixed(4)} v=${v} ticks>.1=${late}`}res.push(m)});if(Math.abs(res[0]-res[1])>.02)differ++}
+console.log(tag,'load deep>.1 (load first / neighbour first)',D[0][0],D[1][0],'worst',worst.map(x=>x.toFixed(3)),wt,'orders differ',differ,'/60');

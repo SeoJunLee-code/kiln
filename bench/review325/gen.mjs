@@ -1,0 +1,3 @@
+import {writeFileSync as w} from 'node:fs';import {rng} from './lib.mjs';
+for(let i=0;i<40;i++){const r=rng(4000+i),f=(a,b)=>(a+(b-a)*r()).toFixed(3);let t=`world gravity=0,30 physics=box2d\nentity f\n  pos -5 9\n  box 40 1\n  solid\nentity hero\n  pos ${f(1,4)} 8\n  box 0.8 1\n  vel\n  body\n  ctrl 4 12\nentity m\n  pos 8 5\n  box 2 0.6\n  vel${i%3==0?' x=0.3':''}\n  pace ${i%2?'y 3 7':'x 3 12'} ${f(.5,3)}\n`;if(i%3==0&&i%2==0)t=t.replace(' x=0.3','');
+for(let k=0;k<6;k++)t+=`entity c${k}\n  pos ${f(3,12)} ${f(0,8)}\n  box ${f(.5,1.4)} ${f(.5,1.4)}\n  rigid\n${k==5?'  joint rope hero 0 0 length=4\n':''}`;w(`sy/s${i}.kiln`,t);w(`sy/s${i}.input`,'2 right down\n30 up down\n36 up up\n90 right up\n100 left down\n130 up down\n136 up up\n')}

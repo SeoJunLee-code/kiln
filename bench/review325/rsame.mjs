@@ -1,0 +1,3 @@
+import {rng,play,tag,phys,ver} from './lib.mjs';import {createHash} from 'node:crypto';
+let H=createHash('md5');for(let i=0;i<60;i++){const r=rng(900+i);let t=`world gravity=0,30 physics=${phys}\nentity f\n  pos -5 9\n  box 40 1\n  solid\nentity h\n  pos 2 8\n  box 0.8 1\n  vel\n  body\n  ctrl 4 12\nentity m\n  pos 8 5\n  box 2 0.6\n  vel x=${(r()*.5).toFixed(2)}\n  pace y 3 7 ${(.5+r()*2).toFixed(2)}\n`;for(let k=0;k<6;k++)t+=`entity c${k}\n  pos ${(3+r()*9).toFixed(3)} ${(r()*8).toFixed(3)}\n  box ${(.5+r()).toFixed(3)} ${(.5+r()).toFixed(3)}\n  rigid\n`;H.update(play(t,300,'2 right down\n30 up down\n34 up up\n'))}
+console.log(tag,process.env.KILN_PHYS_THREADS||1,process.env.KILN_BOX2D_BUILD||'',H.digest('hex'));

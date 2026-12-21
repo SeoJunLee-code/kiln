@@ -1,0 +1,6 @@
+import {val,rng,play,tag,phys,seed} from './lib.mjs';
+const N=40;for(const sh of ['ball friction=1','capsule','tilt','plank','small5'])for(const where of ['near','far','two']){const r=rng(seed*5+sh.length);let fell=0,mx=0,N1=N;for(let i=0;i<N;i++){const X=where==='far'?300.3:5,v=(.5+r()*2).toFixed(2);let t=`world gravity=0,30 physics=${phys}\nentity m\n  pos ${X} 6\n  box 2 1\n  vel${where==='two'?' x=0.5':''}\n  pace y 4 8 ${v}\n`;const at=.3+r()*.4;const names=[];
+ if(sh==='small5')for(let k=0;k<5;k++){t+=`entity c${k}\n  pos ${(X+.05+k*.39).toFixed(3)} 5.645\n  box 0.35 0.35\n  rigid\n`;names.push('c'+k)}
+ else{const wd=sh==='plank'?3.5:1,hh=sh==='plank'?.3:1;t+=`entity c0\n  pos ${(X+(sh==='plank'?-.75+(r()-.5)*.3:at)).toFixed(3)} ${(6-hh-.005-(sh==='tilt'?.25:0)).toFixed(3)}\n  box ${wd} ${hh}\n  rigid${sh==='ball friction=1'?' shape=ball friction=1':sh==='capsule'?' shape=capsule':''}\n${sh==='tilt'?`  rot ${Math.round(r()*40-20)}\n`:''}`;names.push('c0')}
+ let f=0;play(t,300,'',w=>{const ly=val(w,'m','pos','y');for(const n of names){const id=w.ids.get(n),h=w.get(id,'box').h/65536;const g=val(w,n,'pos','y')+h-ly;if(g>.6)f=1;else if(!f&&sh!=='tilt')mx=Math.max(mx,g)}});fell+=f}
+ console.log(sh.padEnd(16),where.padEnd(5),tag,`lost ${fell}/${N1} sink max ${mx.toFixed(3)}`)}

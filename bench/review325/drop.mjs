@@ -1,0 +1,4 @@
+// 4: crate dropped on a hero walking right
+import {val,rng,play,tag,phys,seed,opt} from './lib.mjs';
+const N=+opt('--n','400');for(const mode of ['walk','stand']){const e=[],r=rng(seed*91);for(let i=0;i<N;i++){const h=(r()*5+.5).toFixed(3),x=(2.5+r()*7).toFixed(3),d=r()<.5?1:4,s=(.5+r()*.7).toFixed(2),go=mode==='walk'?2:60;let hx=0;play(`world gravity=0,30 physics=${phys}\nentity fl\n  pos -9 9\n  box 60 1\n  solid\nentity hero\n  pos 3 8\n  box 0.8 1\n  vel\n  body\n  ctrl 4 12\nentity c\n  pos ${x} ${(7-h-s).toFixed(3)}\n  box ${s} ${s}\n  rigid density=${d}\n`,go+200,`${go} right down\n`,w=>{hx=val(w,'hero','pos','x')});e.push(hx)}
+e.sort((a,b)=>a-b);console.log(mode.padEnd(6),tag,`runs ${N} short of 13: ${e.filter(x=>x<13).length}, of 15: ${e.filter(x=>x<15).length} median ${e[N>>1].toFixed(2)} p10 ${e[Math.floor(N/10)].toFixed(2)}`)}

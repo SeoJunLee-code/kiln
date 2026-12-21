@@ -1,0 +1,5 @@
+import {val,rng,play,ang,tag,phys,seed,opt} from './lib.mjs';
+const T=3000;for(const g of [.01,.1,.3,.6]){const r=rng(seed);let st=0,row=0,lost=0,N=30,ex='',reach=[];for(let i=0;i<N;i++){const v=(.5+r()*2.5).toFixed(2),x=(4+r()*2).toFixed(2);let t=`world gravity=0,30 physics=${phys}\nentity fl\n  pos -9 9\n  box 60 1\n  solid\nentity m\n  pos ${x} ${(7-g).toFixed(4)}\n  box 2 1\n  vel\n  pace x 3 11 ${v}\n`;for(let k=0;k<10;k++)t+=`entity k${k}\n  pos ${3+k} 8\n  box 1 1\n  rigid\n`;t+=`entity c\n  pos ${(+x+.5).toFixed(2)} ${(5.995-g).toFixed(4)}\n  box 1 1\n  rigid\n`;
+ let lo=99,hi=-99,f=0,far=0,stop=0,lx=0,run=0;play(t,T,'',w=>{const X=val(w,'m','pos','x');if(Math.abs(X-lx)<.001){run++;if(run===120&&!stop)stop=w.tick-120}else run=0;lx=X;if(w.tick>T-400){lo=Math.min(lo,X);hi=Math.max(hi,X)}for(let k=0;k<10;k++)if(Math.abs(val(w,'k'+k,'pos','x')-3-k)>.3)far=1;if(val(w,'c','pos','y')>val(w,'m','pos','y')-.4)f=1});
+ if(hi-lo<.05){st++;if(!ex)ex=`e.g. x=${x} v=${v}: stands from tick ${stop} at x ${lx.toFixed(2)}`}row+=far;lost+=f}
+ console.log(tag,`gap ${g}: stopped for good ${st}/${N}, row moved ${row}, load lost ${lost} ${ex}`)}

@@ -1,0 +1,6 @@
+import {readFileSync as rd} from 'node:fs';import {R,tag,P} from './lib.mjs';
+const N=await import(R+'src/net.ts'),{parseScene}=await import(R+'src/scene.ts'),{step}=await import(R+'src/sim.ts');const inp=await import(R+'src/input.ts').catch(()=>({}));const sim=await import(R+'src/sim.ts');
+const parse=inp.parseInput??sim.parseInput;const st=await import(R+'src/state.ts').catch(()=>({}));
+const pos=w=>[...w.ids].filter(([n])=>/^c|^hero|^m$/.test(n)).map(([n,id])=>{const p=w.get(id,'pos');return [p.x/65536,p.y/65536]});
+let diff=0,tries=0,mx=0,big=0;for(let i=0;i<40;i++){const text=rd(`sy/s${i}.kiln`,'utf8'),script=parse(rd(`sy/s${i}.input`,'utf8'));for(const at of [20,60,95,140,170]){const a=parseScene(text,'a').world;for(let k=0;k<at;k++)step(a,script);const s=N.save(a);const b=()=>{for(let k=0;k<40;k++)step(a,script);return pos(a)};const one=b();N.restore(a,s);const two=b();N.restore(a,s);const three=b();let d=0,d2=0;one.forEach((p,q)=>{d=Math.max(d,Math.abs(p[0]-two[q][0]),Math.abs(p[1]-two[q][1]));d2=Math.max(d2,Math.abs(two[q][0]-three[q][0]),Math.abs(two[q][1]-three[q][1]))});tries++;if(d>0)diff++;if(d>.05)big++;mx=Math.max(mx,d);if(d2>0)console.log('restore twice differs',i,at);P.freeLink(a)}}
+console.log(tag,`restore then 40 ticks: differs ${diff}/${tries}, by >0.05 ${big}, most ${mx.toFixed(4)}`);
