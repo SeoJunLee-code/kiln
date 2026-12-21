@@ -639,7 +639,8 @@
     {
       "title": "Kiln hub 17",
       "kind": "hub",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPUqhrxnFTJdtTNzUa"
     }
   ]
 }
