@@ -1471,6 +1471,50 @@ test('browser: a built 3D game with no eye whose scene needs its script runs on 
   }
 });
 
+// 2026-12-21 (#322's review): a script that redefines an engine component with a field more (vel with grip, rigid with
+// team). Read without the script, `vel 1 0 0 grip=2` or `rigid team=2` is dropped whole, and the scene looks 3D (a
+// still box off z = 0) or has no rigid body at all; read with it, it is 2D. The build asks with the scripts loaded
+// (src/backendof.ts, in a process of its own), so it ships what the page asks for. These scripts are not loaded here:
+// they would change vel and rigid for the tests after this one.
+test('browser: a built game whose script redefines vel or rigid ships the backend its page asks for', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const fx = (name: string, def: number | string, type = 'fx'): string => `{ name: '${name}', type: '${type}', def: ${JSON.stringify(def)} }`;
+  const rigidFields = [fx('shape', 'box', 'str'), fx('density', 65536), fx('bounce', 0), fx('friction', 32768), fx('damp', 0), fx('spin', 0), fx('ccd', 0, 'int')];
+  const games = [
+    { script: `export default (k: any): void => { k.component('vel', 'moves', [${[fx('x', 0), fx('y', 0), fx('z', 0), fx('grip', 0)].join(', ')}]); };\n`,
+      scene: 'world gravity=0,15,0\nuse ./more.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid\nentity mover\n  pos 0 0 2\n  box 1 1\n  vel 1 0 0 grip=2\n' },
+    { script: `export default (k: any): void => { k.component('rigid', 'falls', [${[...rigidFields, fx('team', 0, 'int')].join(', ')}]); };\n`,
+      scene: 'world gravity=0,15,0\nuse ./more.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid team=2\n' },
+  ];
+  for (const [i, g] of games.entries()) {
+    const src = mkdtempSync(join(tmpdir(), 'kiln-more-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+    writeFileSync(join(src, 'more.ts'), g.script);
+    writeFileSync(join(src, 'game.kiln'), g.scene);
+    const made = build(join(src, 'game.kiln'), out);
+    assert.ok(made.parts.includes('box2d') && !made.parts.includes('box3d'), `game ${i}: ${made.parts.join(' ')}`);
+    assert.deepEqual(made.warnings, [], `game ${i}`);
+    const site = await host(out);
+    try {
+      const page = await browser.open(`${site.url}?paused&offscreen`, { width: 960, height: 600 });
+      const got = await page.eval<{ hash: string; physics: string }>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        return window.kiln ? { hash: kiln.runTo(60), physics: kiln.world.physics } : { hash: '', physics: '' };
+      })()`);
+      assert.deepEqual(page.errors(), [], `game ${i}`);
+      assert.deepEqual([got.physics, got.hash.length > 0], ['box2d', true], `game ${i}`);
+    } finally { site.close(); }
+  }
+  // A script that cannot be loaded: the build guesses from the scene without it, and says so.
+  const src = mkdtempSync(join(tmpdir(), 'kiln-more-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  writeFileSync(join(src, 'more.ts'), 'export default (k: any): void => { throw new Error("no"); };\n');
+  writeFileSync(join(src, 'game.kiln'), games[0]!.scene);
+  const made = build(join(src, 'game.kiln'), out);
+  assert.match(made.warnings.join('\n'), /^W K302 game\.kiln: its scripts did not load .*guessed .*: box3d/m);
+});
+
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.

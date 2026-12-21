@@ -136,10 +136,10 @@ let rigid: typeof import('./rigid.ts') | undefined;
 export function physicsOf(sceneText: string): string {
   const named = /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1];
   if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
-  // A scene that does not parse here (a component or field its scripts define, not loaded yet) is judged by what the
-  // parser read all the same: it skips only those lines, and none of them makes a scene 2D or 3D (src/scene.ts
-  // `flatScene`), so a build ships the backend the game will ask for. A built game asks only once its scripts are
-  // loaded (web/player.ts, 2026-12-21), where the scene parses; it carries the short guess.
+  // A scene that does not parse here (a component or field its scripts define or redefine, not loaded yet) is judged by
+  // what the parser read all the same, which skips those lines: a guess, since a script that redefines vel or rigid
+  // changes what the scene is. `build` asks with the scripts loaded (src/backendof.ts) and guesses only when they will
+  // not load, and says so; a built game asks once its scripts are loaded (web/player.ts) and carries the short guess.
   /*play*/try { return parseScene(sceneText).world.physics; } catch (e) { if (e instanceof KilnFail && e.scene) return e.scene.world.physics; }/*/play*/
   try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d'; }
 }

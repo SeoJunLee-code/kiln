@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -20,6 +21,35 @@ export const SIDE: Record<string, (file: string) => Uint8Array> = { lod: lodOf, 
 export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|txt|ttf|otf|woff2?)$/i;
 
 // What a backend's adapter loads at run time, relative to backends/NAME: the engine itself and its license.
+/**
+ * The physics backend each scene runs on, as the built game will ask (web/player.ts asks once the scene's scripts are
+ * loaded): a scene that parses here is asked here; one that needs its scripts (a component or field they define, or
+ * redefine) is asked in a process of its own that loads them first (src/backendof.ts), so the build and the page read
+ * the same scene. Only when its scripts cannot be loaded does the build guess from what parses without them, and says so.
+ */
+function backendsOf(gameDir: string, scenes: string[], warnings: string[]): string[] {
+  const texts = scenes.map((f) => readFileSync(join(gameDir, f), 'utf8'));
+  const parses = (t: string): boolean => { try { parseScene(t); return true; } catch { return false; } };
+  const ask = scenes.filter((_, i) => /^\s+rigid(\s|$)/m.test(texts[i]!) && !/^world\b.*\sphysics=/m.test(texts[i]!) && !parses(texts[i]!));
+  const asked = new Map<string, string>();
+  if (ask.length) {
+    const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
+    let lines: string[] = [];
+    try {
+      lines = execFileSync(process.execPath, [fileURLToPath(new URL(`./backendof${ext}`, import.meta.url)), ...ask.map((f) => join(gameDir, f))], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n');
+    } catch (e) { lines = ask.map(() => `!${(e as Error).message.split('\n')[0]}`); }
+    ask.forEach((f, i) => asked.set(f, lines[i] ?? '!no answer'));
+  }
+  return scenes.map((f, i) => {
+    const a = asked.get(f);
+    if (a === undefined) return physicsOf(texts[i]!);
+    if (!a.startsWith('!')) return a;
+    const guess = physicsOf(texts[i]!);
+    warnings.push(`W K302 ${f}: its scripts did not load (${a.slice(1)}), so its physics backend is guessed from the scene without them: ${guess} (hint: name it on the world line, physics=box2d or physics=box3d)`);
+    return guess;
+  });
+}
+
 const BACKEND_FILES: Record<string, string[]> = {
   rapier: ['node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs', 'node_modules/@dimforge/rapier3d-deterministic-compat/LICENSE'],
   // Kiln's own Box2D build (backends/box2d/kb/build.sh): threads where the page is cross-origin isolated, else compat.
@@ -332,7 +362,8 @@ export function usedParts(file: string, text: string): string[] {
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
   if (!script && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(code)) found.push('shapes');
-  if (!script && physicsOf(code) && !/^\s+eye(\s|$)/m.test(code)) found.push('flat');
+  // A rigid line counts though the scene does not parse here (a script redefines rigid): src/rigid.ts asks for flat.ts so.
+  if (!script && (physicsOf(code) || /^\s+rigid(\s|$)/m.test(code)) && !/^\s+eye(\s|$)/m.test(code)) found.push('flat');
   if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
@@ -379,7 +410,7 @@ export function usedParts(file: string, text: string): string[] {
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -394,6 +425,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const gameDir = dirname(resolve(sceneFile));
   const scenes: string[] = [];
   const skipped: string[] = [];
+  // Lines for the one who builds, as `W Kxxx ...` (src/cli.ts prints them).
+  const warnings: string[] = [];
   const parts = new Set<string>();
   const texts: [string, string][] = [];
   const copy = (rel: string): void => {
@@ -429,7 +462,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('round') && turns.some(([f]) => f.endsWith('.ts'))) parts.add('capsule');
 
   // A scene that names a physics backend ships it, and the engine's side of it.
-  const named = scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8')));
+  const named = backendsOf(gameDir, scenes, warnings);
   const backends = new Set(named.filter((n) => n in BACKEND_FILES));
   // Under a named edition (docs/EDITIONS.md rule 1, a game of a lower edition runs under a higher one): the game's own
   // parts and every part of that edition. Lite refuses a game that needs Standard, as `check --edition lite` does.
@@ -507,5 +540,5 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const text = '{"kilnManifest":1,"files":[\n' + files.map((f) => JSON.stringify(f)).join(',\n') + '\n]}\n';
   writeFileSync(join(outDir, MANIFEST), text);
   written.push(MANIFEST);
-  return { written, skipped, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
+  return { written, skipped, warnings, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
 }
