@@ -21,7 +21,23 @@ export interface MeshCheck {
   warnings: Diag[]; errors: Diag[];
   /** The validator's version, or nothing when it is not installed. */
   validator?: string;
+  /** What the part takes in memory once drawn, worked out from the file's declarations (never measured). */
+  memory: Memory;
+  /** The rigid shape to give it: `box` when the solid fills its box, else its convex `hull`. */
+  collider: Collider;
 }
+
+/** Bytes the drawn part takes: its vertex and index data as declared, and each texture decoded to RGBA. */
+export interface Memory { geometry: number; textures: number; total: number }
+export interface Collider { shape: 'box' | 'hull'; fill: number }
+
+/**
+ * The budget of one part (K380, K381): a browser game draws many parts, so one alone that needs
+ * more is said before the game takes it in. The numbers are a warning line, not a limit.
+ */
+export const BUDGET = { triangles: 100_000, bytes: 8 * 1024 * 1024 };
+/** A solid that fills this much of its box is close enough to a box to collide as one. */
+export const BOX_FILL = 0.9;
 
 type Fetch = (uri: string) => Promise<Uint8Array>;
 
@@ -165,6 +181,72 @@ async function triangles(json: any, bin: Uint8Array | undefined, fetchFile: Fetc
   return Float64Array.from(out);
 }
 
+/** A PNG's or JPEG's width and height from its header, or nothing for another kind. */
+function imageSize(b: Uint8Array): [number, number] | undefined {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length >= 24 && dv.getUint32(0) === 0x89504e47 && dv.getUint32(12) === 0x49484452) return [dv.getUint32(16), dv.getUint32(20)];
+  if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8) {
+    for (let at = 2; at + 9 <= b.length;) {
+      if (b[at] !== 0xff) return undefined;
+      const marker = b[at + 1];
+      if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { at += 2; continue; }
+      const len = dv.getUint16(at + 2);
+      // The start-of-frame markers (C0 to CF, without C4 C8 CC) carry the size.
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return [dv.getUint16(at + 7), dv.getUint16(at + 5)];
+      at += 2 + len;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The memory a part takes once drawn, from what its file declares: every accessor its meshes use
+ * (count × components × component size, each counted once), and every image its materials use,
+ * decoded to 4 bytes a pixel (an image whose size the header does not give counts its own bytes).
+ */
+async function memory(json: any, bin: Uint8Array | undefined, fetchFile: Fetch, notes: string[]): Promise<Memory> {
+  const used = new Set<number>();
+  for (const mesh of json.meshes ?? []) for (const prim of mesh.primitives ?? []) {
+    for (const a of Object.values(prim.attributes ?? {})) used.add(a as number);
+    if (prim.indices !== undefined) used.add(prim.indices);
+  }
+  let geometry = 0;
+  for (const i of [...used].sort((a, b) => a - b)) {
+    const a = json.accessors?.[i];
+    if (a) geometry += (a.count ?? 0) * (COMPONENTS[a.type] ?? 0) * (SIZE[a.componentType] ?? 0);
+  }
+  const images = new Set<number>();
+  for (const t of json.textures ?? []) {
+    const src = t.source ?? t.extensions?.KHR_texture_basisu?.source ?? t.extensions?.EXT_texture_webp?.source;
+    if (src !== undefined) images.add(src);
+  }
+  let textures = 0;
+  for (const i of [...images].sort((a, b) => a - b)) {
+    const im = json.images?.[i];
+    if (!im) continue;
+    let data: Uint8Array | undefined;
+    try {
+      if (im.bufferView !== undefined) {
+        const v = json.bufferViews?.[im.bufferView], b = v && (json.buffers?.[v.buffer]?.uri === undefined ? bin : undefined);
+        if (b) data = b.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength);
+      } else if (typeof im.uri === 'string') {
+        data = /^data:/.test(im.uri) ? new Uint8Array(Buffer.from(im.uri.slice(im.uri.indexOf(',') + 1), 'base64')) : await fetchFile(decodeURIComponent(im.uri));
+      }
+    } catch { /* not there: said below */ }
+    if (!data) { notes.push(`image ${i} cannot be read, so its memory is not counted`); continue; }
+    const size = imageSize(data);
+    textures += size ? size[0] * size[1] * 4 : data.length;
+  }
+  return { geometry, textures, total: geometry + textures };
+}
+
+/** The rigid shape for a part: a box when it is one closed piece that fills its box, else its convex hull. */
+export function collider(s: MeshStats): Collider {
+  const box = (s.hi[0] - s.lo[0]) * (s.hi[1] - s.lo[1]) * (s.hi[2] - s.lo[2]);
+  const fill = s.watertight && s.shells === 1 && box > 0 ? Math.abs(s.volume) / box : 0;
+  return { shape: fill >= BOX_FILL ? 'box' : 'hull', fill };
+}
+
 /** Whole-number keys of a fixed width to the ids given them (-1: none yet), by open addressing. */
 class Table {
   keys: Int32Array; id: Int32Array; mask: number; width: number;
@@ -294,10 +376,11 @@ export async function checkMesh(bytes: Uint8Array, file: string, fetchFile: Fetc
   const v = await validate(bytes, file, fetchFile);
   if (v) { errors.push(...v.errors); warnings.push(...v.warnings); }
   else warnings.push({ code: 'K379', file, line: 0, msg: 'glTF-Validator is not installed, so the file is not checked against the glTF spec', hint: 'npm ci --prefix tools/gltf-validator' });
-  let t = new Float64Array(0);
+  let t = new Float64Array(0), mem: Memory = { geometry: 0, textures: 0, total: 0 };
   try {
     const { json, bin } = parse(bytes);
     t = await triangles(json, bin, fetchFile, notes);
+    mem = await memory(json, bin, fetchFile, notes);
   } catch (e) {
     if (!(e instanceof Unreadable) && !(e instanceof SyntaxError) && !(e instanceof RangeError)) throw e;
     // The validator says why in its own words when it is installed; without it, this is the error.
@@ -307,8 +390,19 @@ export async function checkMesh(bytes: Uint8Array, file: string, fetchFile: Fetc
   for (const note of notes) warnings.push({ code: 'K379', file, line: 0, msg: note });
   const s = shape(t, file);
   warnings.push(...s.warnings);
-  return { stats: s.stats, warnings, errors, validator: v?.version };
+  if (s.stats.triangles > BUDGET.triangles) warnings.push({ code: 'K380', file, line: 0, msg: `${s.stats.triangles} triangles, over the budget of ${BUDGET.triangles} for one part`, hint: 'make it with fewer faces (a lower segment count), or split it into parts' });
+  if (mem.total > BUDGET.bytes) warnings.push({ code: 'K381', file, line: 0, msg: `${mb(mem.total)} MB in memory once drawn (geometry ${mb(mem.geometry)}, textures ${mb(mem.textures)}), over the budget of ${mb(BUDGET.bytes)} MB for one part`, hint: 'smaller textures (half the side is a quarter of the bytes), or fewer vertices' });
+  return { stats: s.stats, warnings, errors, validator: v?.version, memory: mem, collider: collider(s.stats) };
 }
+
+const mb = (n: number): string => num(n / (1024 * 1024));
+
+/** The `budget` line: triangles and bytes against the budget of one part (K380, K381). */
+export const budgetLine = (s: MeshStats, m: Memory): string =>
+  `budget triangles=${s.triangles}/${BUDGET.triangles} bytes=${m.total}/${BUDGET.bytes} geometry=${m.geometry} textures=${m.textures}`;
+
+/** The `collider` line: the rigid shape a scene gives this part (`rigid box` or `rigid hull`), and how much of its box it fills. */
+export const colliderLine = (c: Collider): string => `collider ${c.shape} fill=${num(c.fill)}`;
 
 /** The `mesh` line: what was measured, in the units of the file. */
 export const statsLine = (s: MeshStats): string =>
