@@ -121,14 +121,15 @@ test('box2d: a 3D scene asking for it is told it is 2D only', { skip }, () => {
 });
 
 // Box2D's shape cast stops its linear slop (0.005) short of contact, meets bodies that far beyond the sweep and any it
-// passes nearer than that, and does not see one it starts within 0.00625 of; the backend hands src/rigid.ts the distance
-// to contact, as Rapier does (as backends/box3d, #302). A unit box centred at (0, 0.5) goes +x; its front is at x = 0.5.
-test('box2d: a cast gives the distance to contact, from touching to the end of its reach, and nothing beyond', { skip }, () => {
-  const H = [0.5, 0.5, 0.5], AT = [0, 0.5, 0.5], X1 = [1, 0, 0];
-  /** The cast's distance (null: nothing met) with the given bodies (unit boxes, corner at x y), no gravity. */
-  const cast = (bodies: [number, number][], max: number, half = H): number | null => {
-    const r = run(`world physics=box2d gravity=0,0\n${bodies.map(([x, y], i) => `entity b${i}\n  pos ${x} ${y} 0\n  box 1 1 1\n  rigid\n`).join('')}`, { ticks: 1 });
-    try { return (r.world.link as Link).world.cast(half, AT, X1, max)?.dist ?? null; } finally { freeLink(r.world); }
+// passes nearer than that, and gives a body it starts within 0.00625 of as an overlap with no normal; the backend hands
+// src/rigid.ts the distance to contact, as Rapier does (as backends/box3d, #302), and kb/glue.c meets a body it starts
+// at only if the box goes on into it. A unit box centred at (0, 0.5) goes +x; its front is at x = 0.5.
+test('box2d: a cast gives the distance to contact, from touching to the end of its reach, and passes by a body beside it', { skip }, () => {
+  const H = [0.5, 0.5, 0.5], THINNER = [0.5, 0.5 - 1 / 256, 0.5], AT = [0, 0.5, 0.5], X1 = [1, 0, 0];
+  /** The cast's distance (null: nothing met) with the given bodies (boxes: corner x y, size w h), no gravity. */
+  const cast = (bodies: number[][], max: number, half = H, dir = X1): number | null => {
+    const r = run(`world physics=box2d gravity=0,0\n${bodies.map(([x, y, w = 1, h = 1], i) => `entity b${i}\n  pos ${x} ${y} 0\n  box ${w} ${h} 1\n  rigid\n`).join('')}`, { ticks: 1 });
+    try { return (r.world.link as Link).world.cast(half, AT, dir, max)?.dist ?? null; } finally { freeLink(r.world); }
   };
   const near = (got: number | null, want: number, what: string): void => assert.ok(got !== null && Math.abs(got - want) < 1e-4, `${what}: ${got}`);
   // Ahead, from far to touching: Box2D's own cast gives 1.495, 0.045, and nothing for a gap under 0.00625.
@@ -137,15 +138,20 @@ test('box2d: a cast gives the distance to contact, from touching to the end of i
   assert.equal(cast([[2, 0]], 1.497), null, 'gap 1.5 beyond a reach of 1.497');
   for (const g of [0.05, 0.006, 0.003, 0.0002, 0]) near(cast([[0.5 + g, 0]], 0.05), g, `gap ${g}`);
   near(cast([[0.501, 0]], 0.001), 0.001, 'gap 0.001 at the end of a reach of 0.001');
-  // Pressed into the box's front half (a crate pushed back into it from a wall): met at once. Into its back half: behind it.
-  for (const p of [0.001, 0.005, 0.013, 0.05, 0.4]) near(cast([[0.5 - p, 0]], 0.05), 0, `pressed in ${p}`);
-  assert.equal(cast([[0.5 - 0.7, 0]], 0.05), null, 'in the back half');
-  // Below the box's way (y from -1 - g to -g), its near side d behind the box's front: passed over, as on main and on
-  // Rapier, also by the thinner cast src/rigid.ts makes for a body beside it.
+  // Pressed into the box ahead (a crate pushed back into it from a wall): met at once.
+  for (const p of [0.001, 0.005, 0.015, 0.05]) near(cast([[0.5 - p, 0]], 0.05), 0, `pressed in ${p}`);
+  // Beside the box's way, as on main and on Rapier, also by the thinner cast src/rigid.ts makes for a body beside it:
+  // below it (y from -1 - g to -g), its near side d behind the box's front;
   for (const g of [0, 0.002, 0.006]) for (const d of [0.001, 0.005, 0.01]) {
     assert.equal(cast([[0.5 - d, -1 - g]], 0.05), null, `below, g ${g}, d ${d}`);
-    assert.equal(cast([[0.5 - d, -1 - g]], 0.05, [0.5, 0.5 - 1 / 256, 0.5]), null, `below, g ${g}, d ${d}, thinner`);
+    assert.equal(cast([[0.5 - d, -1 - g]], 0.05, THINNER), null, `below, g ${g}, d ${d}, thinner`);
   }
-  // One just ahead is met though one below is passed over.
+  // sunk into its side by o (a box under its front half, a step, one over it): the contact's normal is across the way.
+  for (const o of [0.002, 0.005, 0.01, 0.05]) for (const [what, b] of [['box', [0.05, -0.4 + o, 0.4, 0.4]], ['step', [0.2, -0.4 + o, 1, 0.4]], ['over', [0.2, 1 - o, 0.3, 0.3]]] as const) {
+    assert.equal(cast([[...b]], 0.05), null, `${what} sunk ${o}`);
+    assert.equal(cast([[...b]], 0.05, THINNER), null, `${what} sunk ${o}, thinner`);
+  }
+  // One just ahead is met though one below is passed over; one the box leaves (it overlaps its left side) is not met.
   near(cast([[0.5 - 0.005, -1 - 0.001], [0.503, 0]], 0.05), 0.003, 'ahead 0.003 with one below');
+  assert.equal(cast([[-1.49, 0]], 0.05, [0.51, 0.51, 0.5], [0.6, 0.8, 0]), null, 'left behind');
 });

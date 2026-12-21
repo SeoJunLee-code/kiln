@@ -137,32 +137,86 @@ typedef struct KbCast
 	double* out;
 	int count, capacity;
 	double dx, dy;
+	float hx, hy;
+	double ox, oy;
 } KbCast;
+
+/// A hit row: body index1, generation, body type, fraction, normal x, normal y, and the gap at the start (see kbCastHit).
+#define KB_CAST_ROW 7
+
+/// The box of a cast (half extents hx, hy, centred at its start, no turn) against a shape that Box2D's cast found it
+/// already within its slop and a quarter of (b2CastShape's "initial overlap", which comes with no normal): the contact
+/// manifold, its normal from the box to the shape. pointCount 0: no manifold for this kind of shape.
+static b2LocalManifold kbStartManifold( const KbCast* c, b2ShapeId shapeId, b2BodyId body )
+{
+	b2LocalManifold m = { 0 };
+	b2Polygon box = b2MakeBox( c->hx, c->hy );
+	b2Pos at = b2Body_GetPosition( body );
+	b2Transform xf = { { (float)( (double)at.x - c->ox ), (float)( (double)at.y - c->oy ) }, b2Body_GetRotation( body ) };
+	switch ( b2Shape_GetType( shapeId ) )
+	{
+		case b2_polygonShape:
+		{
+			b2Polygon polygon = b2Shape_GetPolygon( shapeId );
+			m = b2CollidePolygons( &box, &polygon, xf );
+			break;
+		}
+		case b2_circleShape:
+		{
+			b2Circle circle = b2Shape_GetCircle( shapeId );
+			m = b2CollidePolygonAndCircle( &box, &circle, xf );
+			break;
+		}
+		case b2_capsuleShape:
+		{
+			b2Capsule capsule = b2Shape_GetCapsule( shapeId );
+			m = b2CollidePolygonAndCapsule( &box, &capsule, xf );
+			break;
+		}
+		default:
+			break;
+	}
+	return m;
+}
 
 static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fraction, void* context )
 {
 	(void)point;
 	KbCast* c = context;
 	b2BodyId body = b2Shape_GetBody( shapeId );
-	// Only dynamic bodies stop the box; one it already overlaps only if it moves further in. Both are
-	// skipped (-1: go on, the sweep not shortened), as backends/box2d/index.ts did before the glue.
+	// Only dynamic bodies stop the box. Skipped ones return -1: the sweep goes on, not shortened.
 	if ( b2Body_GetType( body ) != b2_dynamicBody )
 	{
 		return -1.0f;
 	}
-	if ( fraction == 0.0f && (double)normal.x * c->dx + (double)normal.y * c->dy >= 0.0 )
+	// A shape the box starts within Box2D's slop and a quarter of: met (at the gap there, 0 if they overlap) only if
+	// the box goes on into it, that is, it lies ahead along the sweep by the contact's own normal (as Rapier meets
+	// one). One beside the box, or one it leaves, is passed by.
+	double gap = 0.0;
+	if ( fraction == 0.0f )
 	{
-		return -1.0f;
+		b2LocalManifold m = kbStartManifold( c, shapeId, body );
+		if ( m.pointCount == 0 || (double)m.normal.x * c->dx + (double)m.normal.y * c->dy <= 0.01 )
+		{
+			return -1.0f;
+		}
+		gap = m.points[0].separation;
+		if ( m.pointCount == 2 && m.points[1].separation < gap )
+		{
+			gap = m.points[1].separation;
+		}
+		normal = b2Neg( m.normal );
 	}
 	if ( c->count < c->capacity )
 	{
-		double* row = c->out + 6 * c->count;
+		double* row = c->out + KB_CAST_ROW * c->count;
 		row[0] = body.index1;
 		row[1] = body.generation;
 		row[2] = (double)b2Body_GetType( body );
 		row[3] = fraction;
 		row[4] = normal.x;
 		row[5] = normal.y;
+		row[6] = gap > 0.0 ? gap : 0.0;
 		c->count += 1;
 	}
 	// The sweep goes on only up to this hit: nearer ones may still come.
@@ -170,8 +224,9 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 }
 
 /// A box (half extents hx, hy, no turn) swept from (ox, oy) by (tx, ty): the dynamic bodies' shapes it hits
-/// (each hit shortens the sweep to it), as rows of (body index1, generation, body type, fraction, normal x,
-/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. Returns the count; the caller takes the nearest.
+/// (each hit shortens the sweep to it), as rows of KB_CAST_ROW (body index1, generation, body type, fraction, normal x,
+/// normal y, the gap for a hit at the start) in the scratch block. (dx, dy): the unit direction of the sweep. Returns the
+/// count; the caller takes the nearest.
 KB_EXPORT( kb_world_cast_box )
 int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy )
 {
@@ -182,7 +237,7 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 	proxy.points[3] = ( b2Vec2 ){ -hx, hy };
 	proxy.count = 4;
 	proxy.radius = 0.0f;
-	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy };
+	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / KB_CAST_ROW ), dx, dy, hx, hy, ox, oy };
 	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, b2DefaultQueryFilter(), kbCastHit,
 					   &c );
 	return c.count;

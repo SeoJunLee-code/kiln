@@ -117,11 +117,11 @@ const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads'))
 const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
 /** Box2D's B2_LINEAR_SLOP (0.005 m, one length unit a metre): how far apart its shape cast stops (see `cast`). */
 const SLOP = 0.005;
-/** Box2D's blind reach: a cast that starts nearer a body than this (its slop and a quarter, b2CastShape's target and
- * tolerance) is an overlap to it, with no normal, and the glue passes it by; a body passed nearer than this is met. */
+/** Box2D's slop and a quarter (b2CastShape's target and tolerance): a body the cast's box passes nearer than this is met,
+ * and one it starts nearer than this is an overlap, which kb/glue.c kbCastHit sorts out. */
 const BLIND = SLOP * 1.25;
-/** The least a cast starts behind the box (see `cast`): past BLIND, for a box shorter along its way than twice this. */
-const BACK = 0.02;
+/** Doubles in a row of kb_world_cast_box's hits (kb/glue.c KB_CAST_ROW). */
+const CAST_ROW = 7;
 /** How much thinner across its way the cast's box is (see `cast`): a hair more than BLIND. */
 const THIN = BLIND + 0.00025;
 /** A body met this little beyond the reach still counts (one fixed-point unit: a float32 fraction can come out that far). */
@@ -373,27 +373,23 @@ function wrap(s: State): BackendWorld {
       moving.add(key);
     },
     cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
-      // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
-      // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals. src/rigid.ts `sweep` reads the distance
-      // to contact, as Rapier gives it; Box2D's cast stops where the shapes are its linear slop apart (b2CastShape's
-      // target), and meets a body the box passes nearer than that. So, as against Rapier's:
+      // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals.
+      // src/rigid.ts `sweep` reads the distance to contact, as Rapier gives it. Box2D's cast stops where the shapes are
+      // its linear slop apart (b2CastShape's target), and meets a body the box passes nearer than that. So:
       // - The slop is added back (exact for a side met head on, as an unturned box going along an axis meets one), and
       //   a body the box would not reach is not met (as backends/box3d, #302).
       // - The box is THIN thinner across its way, so a body beside it (one it slides along, or a step's corner it
       //   passes over) is not met by a hair; one it would strike overlaps it more than that.
-      // - It starts half the box's length behind it (BACK at least), the distance taken from where the box is: a cast that
-      //   starts within BLIND of a body does not see it, and a mover that now goes the whole way to a crate ends that
-      //   near it. A body just ahead is met at its distance; one in the box's front half (a crate a wall pushes back
-      //   into a mover, which then walked into it: bench/physbench/swap2d.ts) at 0. One in its back half is behind it.
-      const dx = dir[0], dy = dir[1], back = Math.max(BACK, Math.abs(dx) * half[0] + Math.abs(dy) * half[1]), len = max + back;
+      // - A body the box starts within BLIND of (touching, or pressed into it by a wall) is met by kb/glue.c kbCastHit
+      //   at the gap there, 0 if they overlap, when the contact's normal says the box goes on into it.
+      const dx = dir[0], dy = dir[1];
       const hx = Math.max(half[0] / 2, half[0] - THIN * (1 - Math.abs(dx))), hy = Math.max(half[1] / 2, half[1] - THIN * (1 - Math.abs(dy)));
-      const n = X.kb_world_cast_box(world, hx, hy, at[0] - dx * back, at[1] - dy * back, dx * len, dy * len, dx, dy), h = scratch();
+      const n = X.kb_world_cast_box(world, hx, hy, at[0], at[1], dx * max, dy * max, dx, dy), h = scratch();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
-        const r = S + 6 * i, f = h[r + 3], key = keyOf.get(h[r])!;
-        let dist = f > 0 ? f * len + SLOP - back : 0;
+        const r = S + CAST_ROW * i, f = h[r + 3], key = keyOf.get(h[r])!;
+        let dist = f > 0 ? f * max + SLOP : h[r + 6];
         if (dist > max) { if (dist > max + END) continue; dist = max; }
-        if (dist < 0) dist = 0;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;
