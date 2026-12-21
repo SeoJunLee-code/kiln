@@ -568,6 +568,7 @@ INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter;
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
+new    DIR --from NAME (MCP from=): platformer|runner|race|editor, a game to change
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
@@ -601,7 +602,6 @@ fix {"edits":[..]}   sure fixes: give them to apply as is
 W CODE file message (hint: ...)   runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
-0. new DIR --from platformer|runner|race|editor: a game with art that plays; change it.
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
