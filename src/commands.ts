@@ -74,7 +74,7 @@ function scenesBelow(dir: string): string {
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
-export const COMMANDS = ['new', 'check', 'run', 'test', 'solve', 'tune', 'vary', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile', 'synctest'];
+export const COMMANDS = ['new', 'check', 'run', 'test', 'solve', 'tune', 'vary', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile', 'synctest', 'try'];
 
 /** Seconds solve and fuzz give themselves when not told: under the minute an agent's tool call may
  * last (H1 and H3, 2026-12-02: clients that stop a call at 60 s cut off solve's 60), with room for
@@ -127,7 +127,7 @@ export interface CmdArgs {
   budget?: number;
   /** run, test, apply: values to print as the run goes: "ball.pos,lives.tally.n" */
   watch?: string;
-  /** with watch: the ticks to print them at, "0,60,120" (default: every second, ten at most, and the end) */
+  /** try: the tick the code runs in (default: the scene's first). with watch: the ticks to print them at, "0,60,120" (default: every second, ten at most, and the end) */
   at?: string;
   /** diff: the other run: an input file (same scene) or a scene file (same input) */
   against?: string;
@@ -174,6 +174,8 @@ export interface CmdArgs {
   cuts?: number;
   /** tune: write the value found into the scene file */
   write?: boolean;
+  /** try: the code to run inside tick `at` (src/try.ts) */
+  code?: string;
   /** vary: the answer as one JSON object instead of a table */
   json?: boolean;
 }
@@ -746,8 +748,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
 
   const file = a.file ?? 'scene';
-  // profile and synctest, given no input: the scene's own NAME.input when it has one.
-  if ((cmd === 'profile' || cmd === 'synctest') && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) a = { ...a, inputFile: file.replace(/\.kiln$/, '.input') };
+  // profile, synctest and try, given no input: the scene's own NAME.input when it has one.
+  if ((cmd === 'profile' || cmd === 'synctest' || cmd === 'try') && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) a = { ...a, inputFile: file.replace(/\.kiln$/, '.input') };
   let text = a.scene, input = a.input;
   try {
     text ??= readFileSync(file, 'utf8');
@@ -778,6 +780,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const expected = lastTick(read(text, file, own?.expects, own?.expects.length ? a.inputFile ?? 'input' : file).checks);
       const p = await profiled(text, file, script, a.ticks, mods, a.inputFile ?? (input === undefined ? undefined : 'input'), a.trace ?? a.out, expected);
       return out.push(...p.lines), done(p.code);
+    }
+    if (cmd === 'try') {
+      if (a.at !== undefined && !/^\d+$/.test(String(a.at))) return out.push(`E K002 try: at is one tick, a non-negative integer, not '${a.at}'`), done(2);
+      const { tryCode } = await import('./try.ts');
+      const t = tryCode({ text, file, mods, input, inputFile: a.inputFile, code: a.code ?? '', at: a.at === undefined ? undefined : +a.at, ticks: a.ticks });
+      return out.push(...t.lines), done(t.code);
     }
     if (cmd === 'synctest') {
       const { REWIND, REWIND_MAX, synctest } = await import('./synctest.ts');

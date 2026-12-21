@@ -98,6 +98,10 @@ const HELP = `kiln <command> [scene] [options]
                          (TICK ENTITY COMP values, ; between lines) or policy:NAME[:SEED]; says where each
                          first differs from the trunk (tick, fields) and how far apart they end (--ticks N,
                          --out DIR writes a policy branch's input)
+  try SCENE --at T --code JS   run a piece of code inside tick T of the game (its input: --input FILE, else
+                         NAME.input), with a script's own w and k, no file written: the value it gives, the
+                         fields it changes, and how the run to the last expect (or --ticks N more) and its
+                         expects come out against the run without it. k.system(fn) in it: a rule from T on
   playtest SCENE         players without a model: policies random, explorer, survivor, exploit
                          (--policies a,b; --runs N each, default 25; --seed S; --ticks N) watched for an
                          escape from the level, a score past what the level pays, a player removed with
@@ -418,6 +422,7 @@ if (cmd === 'mcp') {
     else if (k === '--ticks') a.ticks = /^\d+$/.test(rest[++i] ?? '') ? +rest[i] : -1;
     else if (k === '--watch') a.watch = rest[++i];
     else if (k === '--at') a.at = rest[++i];
+    else if (k === '--code') a.code = rest[++i] ?? '';
     else if (k === '--against') a.against = rest[++i];
     else if (k === '--focus') a.focus = rest[++i];
     else if (cmd === 'schema' && k === '--fields') fields = rest[++i] ?? '';
