@@ -55,7 +55,7 @@ a browser engine or in Node (docs/FORGE-PLAN-2026-12-20.ko.md, decision 1).
 
 | Boundary | Files | What differs | What keeps it the same |
 |---|---|---|---|
-| Node or browser | `src/fx.ts`, `src/world.ts`, `src/scene.ts`, `src/sim.ts`, `src/expect.ts`, `src/api.ts`, `src/physics.ts` | which runtime loads the module | no `node:` import in these (the test reads them); one state hash headless and in the player |
+| Node or browser | `src/fx.ts`, `src/world.ts`, `src/scene.ts`, `src/sim.ts`, `src/expect.ts`, `src/api.ts`, `src/physics.ts`, `web/link.ts` | which runtime loads the module | no `node:` import in these (the test reads them); one state hash headless and in the player |
 | Drawing | `web/gpu.ts`, `web/gl.ts`, `web/player.ts` | WebGPU, WebGL2 or Canvas, the GPU and its driver | drawing never changes state; pictures are compared only on the reference machine (`scripts/images.ts`) |
 | Threads | `src/worker.ts`, `src/lanes.ts`, `src/lane.ts`, `src/solvethreads.ts`, `backends/box2d/worker.ts` | Node `worker_threads` or browser workers, how many cores | 1 and 4 threads give one hash (`tests/box2d.test.ts`); work is split by index, never by who finishes first |
 | Physics backends | `backends/box2d/index.ts`, `backends/box3d/index.ts`, `backends/rapier/index.ts` | a WebAssembly build per backend (threaded and compat) | Box2D and Box3D `.wasm` committed (Box2D's checked against its build script), Rapier a pinned package; one hash per scene on every OS (`examples/HASHES`) |

@@ -102,6 +102,7 @@ ${node} ${cli} test game.kiln --input game.input --view
 ${node} ${cli} done .
 ${node} ${cli} play .
 ${node} ${cli} build . --out dist
+${node} ${cli} share .          # a link that holds the whole game (guide share)
 \`\`\`
 
 ## Rules
