@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
-import type { Browser } from '../src/chrome.ts';
+import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
@@ -1957,16 +1957,29 @@ test('browser: two pages play one game through the relay of play, and stay in st
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'kiln-net-'));
   writeFileSync(join(dir, 'duel.kiln'), 'world players=2\nentity a\n  pos 0 0\n  box 1 1\n  vel\n  ctrl 3\nentity b\n  pos 5 0\n  box 1 1\n  vel\n  ctrl 3 player=2\n');
-  const site = await serve(join(dir, 'duel.kiln'), undefined, 0);
+  const conns: { requests: number }[] = [];
+  const site = await serve(join(dir, 'duel.kiln'), undefined, 0, undefined, { onConnection: (c) => conns.push(c) });
   let other: Awaited<ReturnType<typeof launch>> | undefined;
   try {
     const url = `http://127.0.0.1:${site.port}/?net&offscreen`;
     // A second browser: a tab behind another one does not run its frames.
     other = await launch({ args: GPU_SWITCHES });
-    const one = await browser.open(url, { width: 640, height: 400 });
+    // The pages' files come over DevTools: over TCP a Windows browser failed to connect for one of the
+    // player's modules in about one page of 6,000 (net::ERR_NO_BUFFER_SPACE), and the player never ran.
+    // The relay is what this test is of, and its sockets are real.
+    const one = await browser.open(url, { width: 640, height: 400 }, { serve: site.files });
     // The relay numbers players as they arrive: the first page must be in before the second.
-    await one.eval(`(async () => { for (let i = 0; i < 900 && !document.body.textContent.includes('player 1 of 2'); i++) await new Promise((r) => setTimeout(r, 20)); })()`);
-    const two = await other.open(url, { width: 640, height: 400 });
+    const joins = async (page: Page, n: number): Promise<void> => {
+      const said = await page.eval<string>(`(async () => {
+        const text = (id) => document.getElementById(id).textContent;
+        for (let i = 0; i < 900 && !text('state').includes('player ${n} of 2') && !text('error'); i++) await new Promise((r) => setTimeout(r, 20));
+        return text('error') || text('state');
+      })()`);
+      assert.ok(said.includes(`player ${n} of 2`), `page ${n} did not join: ${JSON.stringify(said)} ${page.errors().join('; ')}`);
+    };
+    await joins(one, 1);
+    const two = await other.open(url, { width: 640, height: 400 }, { serve: site.files });
+    await joins(two, 2);
     // Player 2 holds right for a while: player 1 sees it move.
     const PLAY2 = `(async () => {
       const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
@@ -1989,7 +2002,26 @@ test('browser: two pages play one game through the relay of play, and stay in st
     assert.equal(watched.text, played.text);
     assert.ok(watched.b > 6 * 65536, `b is at ${watched.b / 65536}`);
     assert.deepEqual([one.errors(), two.errors()], [[], []]);
+    assert.deepEqual(conns.filter((c) => c.requests > 0), [], 'a file of the pages was asked for over TCP');
   } finally { await other?.close(); site.close(); }
+});
+
+test('browser: a player one of whose files does not arrive says so', { skip }, async () => {
+  const { serve } = await import('../src/serve.ts');
+  const { createServer } = await import('node:http');
+  const site = await serve(ex('maze.kiln'), undefined, 0);
+  // The same pages, but the connection a module is asked for on is cut: the browser drops all the player's modules then.
+  const cut = createServer(async (req, res) => {
+    if (req.url === '/engine/src/scene.ts') return void req.socket.destroy();
+    const r = await fetch(`http://127.0.0.1:${site.port}${req.url}`);
+    res.writeHead(r.status, { 'content-type': r.headers.get('content-type')! }).end(Buffer.from(await r.arrayBuffer()));
+  });
+  await new Promise<void>((ok) => cut.listen(0, '127.0.0.1', ok));
+  try {
+    const page = await browser.open(`http://127.0.0.1:${(cut.address() as { port: number }).port}/?paused`, { width: 640, height: 400 });
+    const said = await page.eval<string>(`(async () => { for (let i = 0; i < 500 && !window.kiln && !document.getElementById('error').textContent; i++) await new Promise((r) => setTimeout(r, 20)); return document.getElementById('error').textContent; })()`);
+    assert.match(said, /^the player did not start: one of its files did not arrive/);
+  } finally { cut.close(); cut.closeAllConnections(); site.close(); }
 });
 
 test('browser: over a 3D view the pinned score, lives and timer are drawn, and look shows them', { skip }, async () => {
