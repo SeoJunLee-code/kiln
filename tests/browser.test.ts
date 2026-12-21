@@ -1529,6 +1529,82 @@ test('browser: a built 3D game runs on Box3D, the compat build on plain and isol
   }
 });
 
+// 2026-12-21 (#290's second check, #322's three reviews): a scene with rigid bodies, no backend named and scripts. The
+// build asks which backend with the scene's scripts loaded, one process per scene (src/backendof.ts), and writes its
+// answer into the built scene as physics= (src/build.ts `stamp`), so the page never chooses on its own. Each game here
+// is built, opened, and checked against headless (`kiln run` in a process of its own, so no script stays loaded here):
+// the backend the page runs on, its hash at tick 60, no errors, and the build's warnings. Before: the page chose from
+// the eye alone, or the build chose from the text by hand, or read a script's console.log as its answer, or judged one
+// scene with another's scripts still loaded, and the page stopped with K130.
+test('browser: a built game with rigid bodies and scripts runs on the backend headless runs it on', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { execFileSync } = await import('node:child_process');
+  // A component only the script defines, so the scene does not parse without it.
+  const stroll = "export default (k: any): void => { k.component('stroll', 'walks', [{ name: 'speed', type: 'fx' }]); };\n";
+  const fx = (name: string, def: number | string, type = 'fx'): string => `{ name: '${name}', type: '${type}', def: ${JSON.stringify(def)} }`;
+  const rigidFields = [fx('shape', 'box', 'str'), fx('density', 65536), fx('bounce', 0), fx('friction', 32768), fx('damp', 0), fx('spin', 0), fx('ccd', 0, 'int')];
+  const floor = 'world hz=60 gravity=0,15,0\nuse ./s.ts\nentity floor\n  pos -5 1\n  box 10 1 10\n  solid\nentity guard\n  pos 3 -1\n  stroll 2\n';
+  const crate = (pos: string, ind = '  '): string => `entity crate\n${ind}pos ${pos}\n${ind}box 1 1 1\n${ind}rigid\n`;
+  type Game = { name: string; files: Record<string, string>; entry?: string; physics: string; warn?: RegExp; headless?: false; ms?: number };
+  const games: Game[] = [
+    // The second check's scenes, and the table in #322: indent, z by name, a prefab no entity takes, a floor plan.
+    { name: 'control', files: { 's.ts': stroll, 'game.kiln': floor + crate('0 -3 2') }, physics: 'box3d' },
+    { name: 'tabs, z by name', files: { 's.ts': stroll, 'game.kiln': (floor + crate('x=0.5 y=-3 z=2')).replace(/\n {2}/g, '\n\t') }, physics: 'box3d' },
+    { name: '4 spaces', files: { 's.ts': stroll, 'game.kiln': (floor + crate('0 -3 2')).replace(/\n {2}/g, '\n    ') }, physics: 'box3d' },
+    { name: 'prefab no entity takes, with quat or eye', files: { 's.ts': stroll, 'game.kiln': `prefab q\n  quat 0 0 0.38 0.92\nprefab v\n  eye 0 -5 10\n${floor}${crate('0 -3')}` }, physics: 'box2d' },
+    { name: 'floor plan spawns a rigid prefab', files: { 's.ts': stroll, 'game.kiln': `prefab c\n  box 1 1 1\n  rigid\n${floor}entity map\n  pos 0 -4\n  tiles 1 plane=xz spawn=c:c\n    .c\n    c.\n` }, physics: 'box3d' },
+    // The first review of #322: pos z= then numbers, a comment after a number, a tile map's spawns at its z, one row of
+    // a floor plan (tile rows indented by 4 spaces are the floor plans' own rows above).
+    { name: 'pos z=0 1 2 3', files: { 's.ts': stroll, 'game.kiln': floor + crate('z=0 1 2 3') }, physics: 'box3d' },
+    { name: '2# comment', files: { 's.ts': stroll, 'game.kiln': floor + crate('0 -3 2# up') }, physics: 'box3d' },
+    { name: 'tile map at z = 2', files: { 's.ts': stroll, 'game.kiln': `prefab c\n  box 1 1\n  rigid\n${floor}entity map\n  pos 0 -4 2\n  vel\n  tiles 1 spawn=c:c\n    .c\n` }, physics: 'box3d' },
+    { name: 'one row of a floor plan', files: { 's.ts': stroll, 'game.kiln': `prefab c\n  box 1 1 1\n  rigid\n${floor}entity map\n  pos 0 -4\n  tiles 1 plane=xz spawn=c:c\n    .c\n` }, physics: 'box2d' },
+    // The second review of #322 (A, B): a script that redefines vel or rigid with a field more.
+    { name: 'A: vel with grip', files: { 's.ts': `export default (k: any): void => { k.component('vel', 'moves', [${[fx('x', 0), fx('y', 0), fx('z', 0), fx('grip', 0)].join(', ')}]); };\n`, 'game.kiln': 'world gravity=0,15,0\nuse ./s.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid\nentity mover\n  pos 0 0 2\n  box 1 1\n  vel 1 0 0 grip=2\n' }, physics: 'box2d' },
+    { name: 'B: rigid with team', files: { 's.ts': `export default (k: any): void => { k.component('rigid', 'falls', [${[...rigidFields, fx('team', 0, 'int')].join(', ')}]); };\n`, 'game.kiln': 'world gravity=0,15,0\nuse ./s.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid team=2\n' }, physics: 'box2d' },
+    // The third review of #322. ①: a script that prints (the build read that line as its answer).
+    { name: '① a script that prints', files: { 's.ts': `export default (k: any): void => { console.log('box3d'); ${stroll.slice(stroll.indexOf('k.component'), stroll.lastIndexOf('}'))} k.system(() => { console.log('box3d'); }); };\n`, 'game.kiln': floor + crate('0 -3') }, physics: 'box2d' },
+    // ②: a word headless refuses (K121), inside a block comment: not run, so not refused.
+    { name: '② a block comment', files: { 's.ts': `/* Not Math.random() nor Date.now():\n   w.rand() and w.tick. */\n${stroll}`, 'game.kiln': floor + crate('0 -3 2') }, physics: 'box3d' },
+    // ③ and ④: b.kiln is 2D and is judged with its own scripts only, not with a.kiln's (one process judged every scene,
+    // in turn, so a.ts's pos stayed defined); a.kiln parses without its script, which makes pos stand at z = 1 unless
+    // told otherwise, so it is 3D (④: supported, the build asks every scene with rigid bodies, scripts and no physics=).
+    { name: '③ b after a', entry: 'b.kiln', files: { 'a.ts': `export default (k: any): void => { k.component('pos', 'where', [${[fx('x', 0), fx('y', 0), fx('z', 65536)].join(', ')}]); };\n`, 'a.kiln': 'world gravity=0,15\nuse ./a.ts\nentity floor\n  pos -5 1\n  box 10 1 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1 1\n  rigid\n', 'b.ts': "export default (k: any): void => { k.component('tag2', 'marks', []); };\n", 'b.kiln': 'world gravity=0,15\nuse ./b.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid\n' }, physics: 'box2d' },
+    { name: '④ a script changes what pos defaults to', entry: 'a.kiln', files: {}, physics: 'box3d' },
+    // No answer in time (a script that never ends loading where there is no page): the build guesses, and says so.
+    { name: 'timeout', files: { 's.ts': `export default (k: any): void => { if (typeof document === 'undefined') for (;;) {} ${stroll.slice(stroll.indexOf('k.component'), stroll.lastIndexOf('}'))} };\n`, 'game.kiln': floor + crate('0 -3') }, physics: 'box2d', warn: /^W K302 game\.kiln: .* as box2d, because they gave no answer within 2 s/, headless: false, ms: 2000 },
+  ];
+  const named = (n: string): Game => games.find((g) => g.name.startsWith(n))!;
+  named('④').files = named('③').files;
+  const kiln = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  for (const g of games) {
+    const src = mkdtempSync(join(tmpdir(), 'kiln-backendof-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+    for (const [f, t] of Object.entries(g.files)) writeFileSync(join(src, f), t);
+    const entry = g.entry ?? 'game.kiln';
+    const made = build(join(src, entry), out, { scriptMs: g.ms });
+    if (g.warn) assert.match(made.warnings.join('\n'), g.warn, g.name); else assert.deepEqual(made.warnings, [], g.name);
+    assert.ok(made.parts.includes(g.physics), `${g.name}: ${made.parts.join(' ')}`);
+    assert.match(readFileSync(join(out, 'game', entry), 'utf8'), new RegExp(`^world physics=${g.physics}\\b`, 'm'), g.name);
+    const want = g.headless === false ? '' : /hash=(\w+)/.exec(execFileSync(process.execPath, [kiln, 'run', join(src, entry), '--ticks', '60'], { encoding: 'utf8' }))?.[1];
+    const site = await host(out);
+    try {
+      const page = await browser.open(`${site.url}?paused&offscreen${g.entry ? `&scene=${g.entry}` : ''}`, { width: 960, height: 600 });
+      const got = await page.eval<{ hash: string; physics: string }>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        return window.kiln ? { hash: kiln.runTo(60), physics: kiln.world.physics } : { hash: '', physics: '' };
+      })()`);
+      assert.deepEqual(page.errors(), [], g.name);
+      assert.equal(got.physics, g.physics, g.name);
+      if (want !== '') assert.equal(got.hash, want, g.name); else assert.ok(got.hash, g.name);
+    } finally { site.close(); }
+  }
+  // A script that throws: the build guesses from the scene without it, and says so.
+  const src = mkdtempSync(join(tmpdir(), 'kiln-backendof-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  writeFileSync(join(src, 's.ts'), 'export default (k: any): void => { throw new Error("no"); };\n');
+  writeFileSync(join(src, 'game.kiln'), named('A:').files['game.kiln']!);
+  assert.match(build(join(src, 'game.kiln'), out).warnings.join('\n'), /^W K302 game\.kiln: its physics backend is guessed from the scene without its scripts, as box3d, because they did not load: /m);
+});
+
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
 // and what is left out changes nothing it computes. A part that a scene asks for and the
 // build does not have is reported, not skipped in silence.

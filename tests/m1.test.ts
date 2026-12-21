@@ -316,12 +316,13 @@ test('guide: the core and its topics cover every component and command, and each
   // form is described is named on the --follow line (the form itself is in guide levels).
   // 6,600 since starter templates (2026-12-21, FORGE-PLAN decision 11): one line naming
   // new --from, a game that already plays with art and sound, to change instead of starting bare.
-  assert.ok(own.length > 5000 && own.length < 6600, `core guide is ${own.length} characters`);
+  // 6,700 since build runs scripts (2026-12-21, #322): one line saying so, an exposure a builder has to know of.
+  assert.ok(own.length > 5000 && own.length < 6700, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(own.length < 6600, `guide is ${own.length} characters`);
+  assert.ok(own.length < 6700, `guide is ${own.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {

@@ -609,7 +609,7 @@ WORKFLOW  (guide recipes: tested games to copy)
    the furthest attempt: fix the level there. Keep apply passing.
 3. done: is it finished?
 
-SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.
+SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.
 `;
 }
 
