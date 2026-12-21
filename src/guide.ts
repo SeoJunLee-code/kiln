@@ -212,6 +212,9 @@ bounces); on=EVENT: when the event names this entity (trigger or toucher), or no
     about: 'lamps, sky, characters',
     text: `An entity with eye draws in 3D (eye changes no collision or solve; look shows
 it). sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model, fitted.
+check part.glb: the glTF spec (K377 error, K378 warning; npm ci --prefix
+tools/gltf-validator) and the shape: hole K371, edge of 3+ faces K372, no-area
+face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
 Dusk shows lamps: sky #0b1230 light=0.3 (colour, daylight), light orange

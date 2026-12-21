@@ -1,0 +1,9 @@
+{
+  "name": "kiln-tool-gltf-validator",
+  "private": true,
+  "type": "module",
+  "description": "Optional for kiln check: the Khronos glTF-Validator, pinned. Without it, check still runs its own mesh checks.",
+  "dependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}
