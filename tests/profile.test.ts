@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SCENES as FRAME_SCENES, STANDARD, ciframes } from '../bench/ciframes.ts';
+import { LEAST, SCENES as FRAME_SCENES, ciframes } from '../bench/ciframes.ts';
 import { build } from '../src/build.ts';
 import { findChrome } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
@@ -176,13 +176,16 @@ test('ciframes: a 2D scene, a 3D one and the Standard proof levels each give fra
   assert.equal(r.skipped, undefined);
   assert.deepEqual(r.scenes.map((s) => s.scene), FRAME_SCENES.map((s) => s.scene));
   for (const s of r.scenes) {
-    // The Standard levels are heavier; on a CI machine busy with other tests one second gave 8.
-    assert.ok(s.frames >= (STANDARD.includes(s.scene) ? 3 : 10), JSON.stringify(s));
+    // How many frames a second the browser gives is the shared machine's (8 on a busy macOS runner);
+    // that the player's loop takes every one of them, and enough to measure, is ours.
+    assert.equal(s.taken, s.offered, JSON.stringify(s));
+    assert.ok(s.frames >= LEAST, JSON.stringify(s));
     assert.ok(s.cpuMedian > 0 && s.cpuP99 >= s.cpuMedian && s.frameMedian > 0, JSON.stringify(s));
   }
-  // The third-person demo (PARITY "A third-person demo at 60 fps"): the engine's own work in a
-  // frame fits in a 60 fps frame (about 1 ms alone, 5.5 on a CI machine busy with other tests).
+  // In every scene, and so in the third-person demo (PARITY "A third-person demo at 60 fps"), the
+  // engine's own work in a frame fits in a 60 fps frame: the CPU time its page's main thread used, which
+  // other programs on the machine do not add to (by the clock, 2 ms of work took 24 on a busy one).
   // The time between frames is the shared machine's software GPU and is kept in the record, not
   // held here.
-  for (const s of r.scenes.filter((s) => STANDARD.includes(s.scene))) assert.ok(s.cpuMedian < 1000 / 60, `${s.scene}: ${s.cpuMedian} ms of work per frame`);
+  for (const s of r.scenes) assert.ok(s.thread > 0 && s.thread < 1000 / 60, `${s.scene}: ${s.thread} ms of work per frame`);
 });
