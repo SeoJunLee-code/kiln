@@ -38,7 +38,7 @@ async function hashes(scenes: string[][], file: string, name: string): Promise<v
     if (want !== now) {
       console.log(`E K900 hashes differ from ${name}. expected:\n${want}`);
       process.exitCode = 1;
-    } else console.log(`ok hashes match ${name}`);
+    } else console.log(name === 'examples/HASHES' ? 'ok hashes match' : `ok ${name} match`);
   }
 }
 await hashes(readdirSync(dir).filter((x) => x.endsWith('.kiln')).sort().map((f) => [dir, f, f]), dir + 'HASHES', 'examples/HASHES');
