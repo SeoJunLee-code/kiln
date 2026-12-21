@@ -556,7 +556,8 @@
     {
       "title": "Kiln hub 14",
       "kind": "hub",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRJ9KAUQfwSfhKztxg"
     }
   ]
 }
