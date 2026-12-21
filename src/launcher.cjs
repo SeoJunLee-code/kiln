@@ -41,8 +41,12 @@ const server = createServer((req, res) => {
     res.end('not found');
     return;
   }
-  // Cross-origin isolated (every file is this server's own), so that the Box2D backend runs on its threads.
-  res.writeHead(200, { 'content-type': TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' });
+  // Cross-origin isolated, so that the Box2D backend runs on its threads. credentialless rather than require-corp: a
+  // picture a scene names on another site (W K312 at build), loaded as an image, still loads, sent without cookies,
+  // where require-corp blocked every one whose site sends no Cross-Origin-Resource-Policy. (Sounds and models are
+  // fetched with CORS, which either header lets through when that site allows it.) Chrome and Edge, the window here,
+  // isolate with either; a browser that does not know credentialless is not isolated and runs Box2D's compat build.
+  res.writeHead(200, { 'content-type': TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless' });
   res.end(asset(name));
 });
 

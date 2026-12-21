@@ -40,7 +40,7 @@ function fresh(cmd: string, args: CmdArgs): Promise<Reply> {
 const TOOL = {
   name: 'kiln',
   description:
-    'Kiln game engine. Call cmd=guide first (the manual). cmd: new (file=DIR from=NAME: a game to change), check (validate), run (headless; state hash), ' +
+    'Kiln game engine. Call cmd=guide first (the manual). cmd: new (file=DIR from=NAME: a game to start from, first), check (validate), run (headless; state hash), ' +
     'test (judge the expect lines), solve (find an input meeting the expects), ' +
     'tune (a value of what=ball.vel.y in min..max that passes the expects; save=true keeps it), ' +
     'schema (component reference), look (picture of the game view at tick=ticks), ' +

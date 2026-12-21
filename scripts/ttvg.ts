@@ -100,7 +100,15 @@ export function buildFacts(dir: string): Record<string, unknown>[] {
       const log = readFileSync(join(dir, s, f), 'utf8'), c = cost(log)
       const from = [...log.matchAll(/"cmd":\s*"new"[^}]*?"from":\s*"([\w-]+)"|"from":\s*"([\w-]+)"[^}]*?"cmd":\s*"new"/g)].map((m) => m[1] ?? m[2])
       const bare = /"cmd":\s*"new"/.test(log) && !from.length
-      out.push({ series: s, round: Number(/\d+/.exec(f)![0]), template: from.length ? from : bare ? ['(bare)'] : [], input: c.input, cacheWrite: c.cacheWrite, cacheRead: c.cacheRead, output: c.output, usd: +c.usd.toFixed(4), turns: c.turns, seconds: Math.round(c.seconds) })
+      // The kiln tool's commands in the order the builder called them (each tool call once, by its id).
+      const ids = new Set<string>(), cmds: string[] = []
+      for (const line of log.split('\n')) {
+        if (!line.includes('"tool_use"')) continue
+        let m: { message?: { content?: { type?: string, id?: string, name?: string, input?: { cmd?: string } }[] } }
+        try { m = JSON.parse(line) } catch { continue }
+        for (const c of m.message?.content ?? []) if (c.type === 'tool_use' && c.id && !ids.has(c.id) && /kiln/.test(c.name ?? '')) { ids.add(c.id); cmds.push(c.input?.cmd ?? '?') }
+      }
+      out.push({ series: s, round: Number(/\d+/.exec(f)![0]), cmds: cmds.join(' '), template: from.length ? from : bare ? ['(bare)'] : [], input: c.input, cacheWrite: c.cacheWrite, cacheRead: c.cacheRead, output: c.output, usd: +c.usd.toFixed(4), turns: c.turns, seconds: Math.round(c.seconds) })
     }
   }
   return out
