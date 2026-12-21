@@ -779,6 +779,12 @@
       "kind": "verify",
       "lane": "structure",
       "state": "queued"
+    },
+    {
+      "title": "Box2D movers with cargo: one design for a pace platform that carries a crate over a row (found by six reviews of #325; keep the platform at its height as Rapier does), table test first ($0; after #325)",
+      "kind": "core",
+      "lane": "physics",
+      "state": "queued"
     }
   ]
 }
