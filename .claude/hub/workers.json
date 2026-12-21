@@ -519,7 +519,8 @@
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSifjPwSpVn47uozak"
     },
     {
       "title": "Share link: a game small enough (scene and scripts, no big assets) goes whole in the link's # part to a player page on the Kiln site, so nothing is uploaded; a bigger game builds to a folder for GitHub Pages or itch.io; kiln share prints the link ($0; posting anything public waits for the owner)",
@@ -559,7 +560,7 @@
       "title": "Near-miss warnings: test and solve say when a goal was almost reached (missed by a small margin) and by how much ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR4qsZkpb7TFGEq25F"
     },
     {
@@ -640,7 +641,7 @@
     {
       "title": "Kiln hub 17",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPUqhrxnFTJdtTNzUa"
     },
     {
