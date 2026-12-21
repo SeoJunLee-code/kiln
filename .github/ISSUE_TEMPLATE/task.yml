@@ -45,6 +45,7 @@ body:
       description: The command that fails before the change and passes after it, usually a new test in tests/. Then the checks every pull request runs.
       placeholder: |
         node --test tests/cliargs.test.ts
+        npm ci --prefix backends/rapier   # once per checkout: the 3D physics backend
         npm test && node scripts/hashes.ts --check
       render: shell
     validations:

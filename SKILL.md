@@ -99,6 +99,8 @@ expect ...                           a check, at the top level
 ```
 
 Units: 1 = one cell. **y grows down**: up is a smaller y. 60 ticks = 1 second at `hz=60`.
+Speeds are cells per second: `ctrl 6` moves 0.1 cell a tick. An entity with no `pos` (a `tally`, a `when`) is fine.
+Hand-written inputs must time turns into 1-cell openings exactly; let `solve` write inputs when it can.
 
 | Component | Meaning |
 |---|---|

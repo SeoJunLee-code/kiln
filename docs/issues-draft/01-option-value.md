@@ -39,10 +39,13 @@ node src/cli.ts run b/game.kiln --json; echo "exit $?"
   `--edition`, `--watch`, `--at`, `--against`, `--focus`, `--fields`, `--keep`, `--set`, `--json`, and
   `--step`/`--min`/`--max` for `tune`) prints `E K002 --NAME needs a value` and exits 2 when it is the
   last word or the next word starts with `--`.
-- The numeric options keep their messages (`--ticks must be a non-negative integer`, and so on).
+- The numeric options keep their messages (`E K002 ticks must be a non-negative integer`, `E K002 --rounds must be a non-negative integer`, and so on).
 - Nothing else changes: `npm test` passes and `examples/HASHES` does not move.
 
 ## Test command
+
+Once per checkout, before `npm test` and `hashes.ts`: `npm ci --prefix backends/rapier` (the 3D physics
+backend; without it the 3D examples fail instead of being skipped).
 
 A new test file `tests/cliargs.test.ts` that runs the CLI (`spawnSync(process.execPath, ['src/cli.ts', ...])`)
 for each option above with no value and checks the line and the exit code. It fails today.

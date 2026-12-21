@@ -32,6 +32,9 @@ node src/cli.ts chek b | wc -l; node src/cli.ts chek b | head -1
 
 ## Test command
 
+Once per checkout, before `npm test` and `hashes.ts`: `npm ci --prefix backends/rapier` (the 3D physics
+backend; without it the 3D examples fail instead of being skipped).
+
 A test in a new `tests/cliargs.test.ts` (or the file of 01 if that is merged first) that runs the
 CLI with `chek`, `frobnicate` and nothing, and checks the lines and exit codes. It fails today.
 

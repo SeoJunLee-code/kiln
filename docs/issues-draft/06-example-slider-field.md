@@ -31,6 +31,9 @@ node src/cli.ts guide menus
 
 ## Test command
 
+Once per checkout, before `npm test` and `hashes.ts`: `npm ci --prefix backends/rapier` (the 3D physics
+backend; without it the 3D examples fail instead of being skipped).
+
 ```
 node src/cli.ts test examples/settings.kiln --input examples/settings.input
 node scripts/hashes.ts --check

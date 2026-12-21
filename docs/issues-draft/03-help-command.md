@@ -31,6 +31,9 @@ node src/cli.ts help solve | wc -l; node src/cli.ts solve --help | wc -l
 
 ## Test command
 
+Once per checkout, before `npm test` and `hashes.ts`: `npm ci --prefix backends/rapier` (the 3D physics
+backend; without it the 3D examples fail instead of being skipped).
+
 ```
 node --test tests/cliargs.test.ts
 npm test

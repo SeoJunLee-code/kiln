@@ -16,5 +16,8 @@ Baselines were taken on main `f7b9e00`, Linux, Node 24, in a game made by `kiln 
 | [05-example-nav-links.md](05-example-nav-links.md) | An example for `navcost` and `navlink` | good first issue |
 | [06-example-slider-field.md](06-example-slider-field.md) | An example for `slider` and `field` | good first issue |
 
+Every draft's checks need the optional 3D physics backend once per checkout: `npm ci --prefix backends/rapier`.
+The first independent trial (PR #303) found that this was not said.
+
 To open one later: the title is the file's first heading, the body is the rest, the label is `task`
 plus `good first issue`.
