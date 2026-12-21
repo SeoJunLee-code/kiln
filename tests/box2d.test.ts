@@ -25,7 +25,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = '10768cf6';
+const PINNED = 'a9a65549';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -120,16 +120,32 @@ test('box2d: a 3D scene asking for it is told it is 2D only', { skip }, () => {
   freeLink(w);
 });
 
-// Box2D's shape cast stops its linear slop (0.005) short of contact and meets bodies that far beyond the sweep; the
-// backend hands src/rigid.ts the distance to contact, as Rapier does (as backends/box3d, #302).
-test('box2d: a cast gives the distance to contact, meets a body at the end of its reach, and misses one just beyond', { skip }, () => {
-  const r = run('world physics=box2d\nentity c\n  pos 2 0 0\n  box 1 1 1\n  rigid\n', { ticks: 1 });
-  const world = (r.world.link as Link).world;
-  // An unturned unit box centred at x = 0 going +x: its front (x = 0.5) is 1.5 from the body's side (x = 2).
-  const hit = world.cast([0.5, 0.5], [0, 0.5], [1, 0], 3);
-  assert.ok(hit && Math.abs(hit.dist - 1.5) < 1e-4, `dist ${hit?.dist}`);
-  const end = world.cast([0.5, 0.5], [0, 0.5], [1, 0], 1.5);
-  assert.ok(end && Math.abs(end.dist - 1.5) < 1e-4, `at the end of the reach: ${end?.dist}`);
-  assert.equal(world.cast([0.5, 0.5], [0, 0.5], [1, 0], 1.497), null);
-  freeLink(r.world);
+// Box2D's shape cast stops its linear slop (0.005) short of contact, meets bodies that far beyond the sweep and any it
+// passes nearer than that, and does not see one it starts within 0.00625 of; the backend hands src/rigid.ts the distance
+// to contact, as Rapier does (as backends/box3d, #302). A unit box centred at (0, 0.5) goes +x; its front is at x = 0.5.
+test('box2d: a cast gives the distance to contact, from touching to the end of its reach, and nothing beyond', { skip }, () => {
+  const H = [0.5, 0.5, 0.5], AT = [0, 0.5, 0.5], X1 = [1, 0, 0];
+  /** The cast's distance (null: nothing met) with the given bodies (unit boxes, corner at x y), no gravity. */
+  const cast = (bodies: [number, number][], max: number, half = H): number | null => {
+    const r = run(`world physics=box2d gravity=0,0\n${bodies.map(([x, y], i) => `entity b${i}\n  pos ${x} ${y} 0\n  box 1 1 1\n  rigid\n`).join('')}`, { ticks: 1 });
+    try { return (r.world.link as Link).world.cast(half, AT, X1, max)?.dist ?? null; } finally { freeLink(r.world); }
+  };
+  const near = (got: number | null, want: number, what: string): void => assert.ok(got !== null && Math.abs(got - want) < 1e-4, `${what}: ${got}`);
+  // Ahead, from far to touching: Box2D's own cast gives 1.495, 0.045, and nothing for a gap under 0.00625.
+  near(cast([[2, 0]], 3), 1.5, 'gap 1.5');
+  near(cast([[2, 0]], 1.5), 1.5, 'gap 1.5 at the end of the reach');
+  assert.equal(cast([[2, 0]], 1.497), null, 'gap 1.5 beyond a reach of 1.497');
+  for (const g of [0.05, 0.006, 0.003, 0.0002, 0]) near(cast([[0.5 + g, 0]], 0.05), g, `gap ${g}`);
+  near(cast([[0.501, 0]], 0.001), 0.001, 'gap 0.001 at the end of a reach of 0.001');
+  // Pressed into the box's front half (a crate pushed back into it from a wall): met at once. Into its back half: behind it.
+  for (const p of [0.001, 0.005, 0.013, 0.05, 0.4]) near(cast([[0.5 - p, 0]], 0.05), 0, `pressed in ${p}`);
+  assert.equal(cast([[0.5 - 0.7, 0]], 0.05), null, 'in the back half');
+  // Below the box's way (y from -1 - g to -g), its near side d behind the box's front: passed over, as on main and on
+  // Rapier, also by the thinner cast src/rigid.ts makes for a body beside it.
+  for (const g of [0, 0.002, 0.006]) for (const d of [0.001, 0.005, 0.01]) {
+    assert.equal(cast([[0.5 - d, -1 - g]], 0.05), null, `below, g ${g}, d ${d}`);
+    assert.equal(cast([[0.5 - d, -1 - g]], 0.05, [0.5, 0.5 - 1 / 256, 0.5]), null, `below, g ${g}, d ${d}, thinner`);
+  }
+  // One just ahead is met though one below is passed over.
+  near(cast([[0.5 - 0.005, -1 - 0.001], [0.503, 0]], 0.05), 0.003, 'ahead 0.003 with one below');
 });
