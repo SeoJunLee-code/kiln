@@ -1,0 +1,21 @@
+# Spike: the Tauri half of the desktop packaging comparison (docs/FORGE-PLAN-2026-12-20.ko.md,
+# "배포 포장"). A window of the system's webview opened on KILN_URL; measure.ts serves the game
+# and reads what the page reports. Not shipped: `kiln desktop --engine electron` is the package.
+[package]
+name = "kiln-tauri-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"
+panic = "abort"

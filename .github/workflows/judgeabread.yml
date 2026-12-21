@@ -1,0 +1,40 @@
+name: judgeabread
+
+# Reads a finished judgeab run back into its log, for a session whose network cannot fetch
+# artifacts (they are served from a storage host it may not reach, while job logs are not):
+# the table of bench/judgeab.ts, and each judge's run.json and verdict.json as one JSON line
+# per judge (JUDGEAB-ROW ...). Spends nothing: no key, no model.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The judgeab run whose artifacts to read
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: judgeab-*
+          path: art
+      - name: Table and rows
+        shell: bash
+        run: |
+          mkdir -p all
+          for d in art/judgeab-*/; do cp -r "$d"/S* all/ 2>/dev/null || true; sed 's/^/JUDGEAB-LEDGER /' "$d/ledger-lines.jsonl" 2>/dev/null || true; done
+          ls all
+          node bench/judgeab.ts table all proof/judgebatch-2026-12-19/ab --json rows.json
+          node -e "for (const r of require('./rows.json')) console.log('JUDGEAB-ROW ' + JSON.stringify(r))"
+          for f in all/*/verdict.json; do echo "JUDGEAB-VERDICT $(dirname "$f" | xargs basename) $(node -e "process.stdout.write(JSON.stringify(require('./$f')))")"; done

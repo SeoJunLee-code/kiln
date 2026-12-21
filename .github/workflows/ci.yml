@@ -66,6 +66,8 @@ jobs:
           node-version: 24
       # The optional physics backend: one pinned package, used by the rigid-body example.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      # The optional glTF-Validator for `check part.glb` (K377, K378): one pinned package, 0.4 MB, no dependencies.
+      - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
       # The 2D Box2D backend (physics=box2d) needs nothing installed: backends/box2d/kbox2d.wasm is committed
       # (physgate checks it is what backends/box2d/kb/build.sh makes). tests/box2d.test.ts checks 1 and 4
       # threads give one hash on every OS.
@@ -152,3 +154,8 @@ jobs:
       # The examples folder is built whole, and one of its scenes names the backend.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       - run: node --test tests/desktop.test.ts
+      # The game packaged with its own browser engine (Electron, `kiln desktop --engine electron`),
+      # unzipped and run to a tick on each OS: the hash headless Kiln reaches, from inside Electron.
+      - run: node --test tests/package.test.ts
+        env:
+          KILN_ELECTRON_TEST: '1'

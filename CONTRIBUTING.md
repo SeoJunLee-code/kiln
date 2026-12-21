@@ -106,6 +106,7 @@ Use the issue forms:
 - **Bug**: a scene and an input (or a command) that shows it, what happened, what you expected. A scene is text, so paste it.
 - **Feature**: what a game needs, which scoreboard row it moves, and the check that would hold it.
 - **Benchmark result**: a KilnBench result (JSON) and what Node could not see about the machine.
+- **Task**: work someone else can pick up without asking: the baseline today (pasted output and the commit), the commands that reproduce it, what is true when it is done, and the test command that fails before and passes after.
 - **Test result**: something you ran by hand that CI cannot (a phone, a real gamepad, another browser, a person playing): what, where, and what happened.
 
 Issues in English or Korean are both fine. Code, comments and commit messages are in English.
