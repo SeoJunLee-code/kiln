@@ -577,7 +577,7 @@
     {
       "title": "PR #290 re-check: independent verification of box3d default + cast slop fix",
       "kind": "verify",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR9mHhrboQcYxBdt9n"
     },
     {
@@ -590,6 +590,11 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnTDvNR2QduHaH44K1e"
+    },
+    {
+      "title": "#322 for #290: the page runs the backend the build chose (stamp physics= into the built scene, or ship both engines for scripted rigid scenes); merge main (#300) first; stop rule in #322 pass conditions",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
