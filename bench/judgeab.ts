@@ -10,6 +10,15 @@
 //       judges named SPEC-MODEL-REP (MODEL = opus56, sonnet56, ...; plain opus, sonnet = the 5.5 models), models in turns (MODEL:REPS:USD sets one
 //       model's count and per-judge cap); before each, stops when what was spent
 //       under DIR plus the next judge's own cap (--usd, also its --max-budget-usd) would pass --cap.
+//   node bench/judgeab.ts run --plan FILE.json --out DIR [--dry]
+//       several games in one go, in the file's order, each with its own cap (bench/judge56.json:
+//       {"pilot": {"usd"}, "expect": {GAME: USD}, "games": [{"spec", "cap", "models"}]}). The first judge
+//       is the pilot: void at any try, or dearer than pilot.usd, and the run stops there.
+//       --dry spends nothing: every judge with its cap and expected price, the money by game, and one
+//       command per arm as ttvg.ts would run it.
+//       In both: an arm with two answers of its own that are no verdict is out, the others go on; the
+//       provider's limit or a failed call, twice, stops the run (exit 1). A folder that has its
+//       run.json is not judged again, so the same command goes on after a stop.
 //   node bench/judgeab.ts plays DIR
 //       every play command of each judge's log, with its machine time and what its seeks said.
 //   node bench/judgeab.ts table DIR... [--json FILE]
@@ -20,7 +29,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { GAMES, median, rowOf, spentUnder } from './judgebatch.ts'
+import { GAMES, median, PLANTED, rowOf, specOf, spentUnder } from './judgebatch.ts'
 import type { Row } from './judgebatch.ts'
 import { isProtocol, PROTOCOL, PROTOCOLS, runUsd } from '../scripts/ttvg.ts'
 
@@ -71,42 +80,102 @@ export function ownVoids(out: string, arm: string): number {
   return readdirSync(out).filter((n) => armOf(n) === arm).flatMap((n) => { const r = runOf(out, n); return [r?.void, ...(r?.voids ?? []).map((v) => v.void)] }).filter((v) => v && !/^(limit|error)$/.test(v)).length
 }
 
-function run(o: Record<string, string>): number {
-  const out = resolve(o.out), cap = Number(o.cap), spec = o.spec
-  const todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2))
-  if (!GAMES[spec] || todo.some((t) => !(t.usd > 0) || !t.model)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`); return 2 }
+type Todo = ReturnType<typeof plan>
+/** What is wrong with a game's judges, before any runs. */
+function wrong(spec: string, todo: Todo): string | undefined {
+  if (!GAMES[spec] || !todo.length || todo.some((t) => !(t.usd > 0) || !t.model)) return `--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`
   const odd = todo.find((t) => !isProtocol(t.protocol))
-  if (odd) { console.log(`unknown protocol '${odd.protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
+  if (odd) return `unknown protocol '${odd.protocol}': one of ${PROTOCOLS.join(', ')}`
   // A folder that is there is not judged again, so two models under one name would lose the second one's judges without a word.
   const named = new Map<string, string>()
   for (const { model, protocol } of todo) {
     const arm = armName(model, protocol), who = `${model}@${protocol}`
-    if ((named.get(arm) ?? who) !== who) { console.log(`two arms share the name '${arm}': ${named.get(arm)} and ${who}`); return 2 }
+    if ((named.get(arm) ?? who) !== who) return `two arms share the name '${arm}': ${named.get(arm)} and ${who}`
     named.set(arm, who)
   }
+  return undefined
+}
+
+const judgeCommand = (out: string, spec: string, name: string, t: Todo[number], cap: number): string[] => [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', specOf(spec), ...(specOf(spec) === spec ? [] : ['--label', spec]), '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]),
+  '--out', out, '--name', name, '--cap', String(cap), '--protocol', t.protocol, '--model', t.model, '--usd', String(t.usd)]
+
+/** Dollars of one game's judges under OUT, the set-aside ones too. */
+const spentOn = (out: string, spec: string): number => existsSync(out) ? readdirSync(out).filter((n) => n.replace(/^unfinished-/, '').startsWith(`${spec}-`)).reduce((s, n) => s + runUsd(runOf(out, n) ?? {}), 0) : 0
+
+/** One game's judges within its cap. 0 done (or at the cap), 1 done without an arm that is out, 2 stopped. */
+function judge(out: string, spec: string, todo: Todo, cap: number, pilot?: { name: string, usd: number }): 0 | 1 | 2 {
+  let left: 0 | 1 = 0
+  for (const t of todo) {
+    const arm = armName(t.model, t.protocol), name = `${spec}-${arm}-${t.rep}`, kept = runOf(out, name)
+    if (!kept || /^(limit|error)$/.test(kept.void ?? '')) {
+      // Two answers of an arm's own that are no verdict (cut, refused, no JSON) and the arm is out; the others go on.
+      if (ownVoids(out, arm) >= 2) { console.log(`skip ${name}: arm ${arm} is out, ${ownVoids(out, arm)} answers without a verdict`); left = 1; continue }
+      if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))
+      const spent = spentOn(out, spec)
+      if (spent + t.usd > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${t.usd} next > cap $${cap}`); return left }
+      console.log(`# ${name}, spent so far $${spent.toFixed(2)} on ${spec}, $${spentUnder(out).toFixed(2)} in all`)
+      // ttvg.ts holds everything under OUT to its --cap, a second try too: what the other games cost is added.
+      const r = spawnSync(process.execPath, judgeCommand(out, spec, name, t, Math.round((spentUnder(out) - spent + cap) * 1e6) / 1e6), { stdio: 'inherit' })
+      if (r.status !== 0 && r.status !== 3) { console.log(`stop: ${name} ended with ${r.status}`); return 2 }
+      if (/^(limit|error)$/.test(runOf(out, name)?.void ?? '')) { console.log(`stop: no verdict for ${name}: the provider's limit or a failed call, twice`); return 2 }
+    }
+    const did = runOf(out, name)
+    if (pilot?.name === name && did && (did.void || did.voids?.length || (did.usd ?? 0) > pilot.usd)) { console.log(`stop: the pilot ${name} ${did.void || did.voids?.length ? `gave an answer that was no verdict (${did.void ?? did.voids![0].void})` : `cost $${did.usd!.toFixed(2)}, over $${pilot.usd}`}: look at it before the rest`); return 2 }
+  }
+  return left
+}
+
+function run(o: Record<string, string>): number {
+  const out = resolve(o.out), todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2)), odd = wrong(o.spec, todo)
+  if (odd) { console.log(odd); return 2 }
+  const end = judge(out, o.spec, todo, Number(o.cap))
+  if (end !== 2) console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
+  return end ? 1 : 0
+}
+
+export interface PlanFile { pilot?: { usd: number }, expect?: Record<string, number>, games: { spec: string, cap: number, models: string }[] }
+
+function runPlan(file: string, o: Record<string, string>, dry: boolean): number {
+  const p = JSON.parse(readFileSync(file, 'utf8')) as PlanFile, out = resolve(o.out)
+  const games = p.games.map((g) => ({ ...g, todo: plan(g.models, 1, 0) }))
+  for (const g of games) { const odd = wrong(g.spec, g.todo) ?? (g.cap > 0 ? undefined : 'a cap in dollars for every game'); if (odd) { console.log(`${file}, ${g.spec}: ${odd}`); return 2 } }
+  const first = games[0].todo[0], pilot = p.pilot && { name: `${games[0].spec}-${armName(first.model, first.protocol)}-${first.rep}`, usd: p.pilot.usd }
+  if (dry) return dryPlan(games, p, out, pilot?.name)
   let left = 0
-  for (const { model, protocol, rep, usd } of todo) {
-    const name = `${spec}-${armName(model, protocol)}-${rep}`
-    const arm = armName(model, protocol), kept = runOf(out, name)
-    if (kept && !/^(limit|error)$/.test(kept.void ?? '')) continue
-    // Two answers of an arm's own that are no verdict (cut, refused, no JSON) and the arm is out; the others go on.
-    if (ownVoids(out, arm) >= 2) { console.log(`skip ${name}: arm ${arm} is out, ${ownVoids(out, arm)} answers without a verdict`); left = 1; continue }
-    if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))
-    const spent = spentUnder(out)
-    if (spent + usd > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${usd} next > cap $${cap}`); return 0 }
-    console.log(`# ${name}, spent so far $${spent.toFixed(2)}`)
-    const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', spec, '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]),
-      '--out', out, '--name', name, '--cap', String(cap), '--protocol', protocol, '--model', model, '--usd', String(usd)], { stdio: 'inherit' })
-    if (r.status !== 0 && r.status !== 3) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
-    if (/^(limit|error)$/.test(runOf(out, name)?.void ?? '')) { console.log(`stop: no verdict for ${name}: the provider's limit or a failed call, twice`); return 1 }
+  for (const g of games) {
+    const end = judge(out, g.spec, g.todo, g.cap, pilot)
+    if (end === 2) return 1
+    left ||= end
   }
   console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
   return left
 }
 
-/** The arm of a judge folder: SPEC-ARM-REP; card ①'s A arm (Opus, v1.3, 2026-12-19) is "opus1219", its B arm (v1.4) is left out. */
+/** What a plan would do, for nothing. Expected: `expect` is Opus's price for the game; Sonnet, at half the list price, is taken as half. */
+function dryPlan(games: (PlanFile['games'][number] & { todo: Todo })[], p: PlanFile, out: string, pilot?: string): number {
+  const expected = (spec: string, t: Todo[number]): number => (p.expect?.[spec] ?? NaN) * (/sonnet/.test(t.model) ? 0.5 : 1), usd = (x: number): string => Number.isFinite(x) ? `$${x.toFixed(2)}` : '-'
+  const sums: string[] = ['| game | judges | expected | cap |', '|---|---:|---:|---:|']
+  let n = 0, all = 0
+  console.log('| # | judge | model | protocol | cap | expected |\n|---:|---|---|---|---:|---:|')
+  for (const g of games) {
+    for (const t of g.todo) { const name = `${g.spec}-${armName(t.model, t.protocol)}-${t.rep}`; console.log(`| ${++n} | ${name}${name === pilot ? ` (pilot, stops over $${p.pilot!.usd})` : ''} | ${t.model} | ${t.protocol} | $${t.usd} | ${usd(expected(g.spec, t))} |`) }
+    const sum = g.todo.reduce((s, t) => s + expected(g.spec, t), 0)
+    all += sum; sums.push(`| ${g.spec} | ${g.todo.length} | ${usd(sum)} | $${g.cap} |`)
+  }
+  console.log(`\n${sums.join('\n')}\n| all | ${n} | ${usd(all)} | $${games.reduce((s, g) => s + g.cap, 0)} |\n`)
+  // Each arm's command through ttvg.ts --dry. Only its first two lines: the rest is the prompt, which holds a sealed spec.
+  for (const g of games) for (const t of g.todo.filter((x) => x.rep === 1)) {
+    const r = spawnSync(process.execPath, [...judgeCommand(out, g.spec, `${g.spec}-${armName(t.model, t.protocol)}-1`, t, g.cap), '--dry'], { encoding: 'utf8' })
+    if (r.status !== 0) { console.log(`${g.spec} ${t.model}: ttvg.ts judge --dry ended with ${r.status}: ${r.stdout.split('\n')[0]}`); return 2 }
+    console.log(r.stdout.split('\n').slice(0, 2).join('\n'))
+  }
+  console.log('dry: nothing sent')
+  return 0
+}
+
+/** The arm of a judge folder: SPEC-ARM-REP (S4x-opus56v14-1 too); card ①'s A arm (Opus, v1.3, 2026-12-19) is "opus1219", its B arm (v1.4) is left out. */
 export function armOf(name: string): string | undefined {
-  const m = /^(S\d)-([A-Za-z0-9]+)-(\d+)$/.exec(name)
+  const m = /^(S\dx?)-([A-Za-z0-9]+)-(\d+)$/.exec(name)
   if (!m) return undefined
   return m[2] === 'A' ? 'opus1219' : m[2] === 'B' ? undefined : m[2]
 }
@@ -150,6 +219,12 @@ export function table(dirs: string[], json?: string): string {
   }
   out.push('', '| arm | n | price $ median | time s median |', '|---|---:|---:|---:|')
   for (const arm of arms) { const xs = rows.filter((r) => r.armName === arm); out.push(`| ${arm} | ${xs.length} | ${median(xs.map((r) => r.usd)).toFixed(2)} | ${median(xs.map((r) => r.seconds))} |`) }
+  const planted = specs.filter((s) => PLANTED[s])
+  if (planted.length) out.push('', '| game with defects | arm | n | runs that failed every planted check | planted checks failed | other checks failed (sum) |', '|---|---|---:|---|---|---:|')
+  for (const spec of planted) for (const arm of arms) {
+    const xs = rows.filter((r) => r.spec === spec && r.armName === arm), bad = PLANTED[spec], caught = (r: Row): number => bad.filter((id) => r.verdict[id] === 'fail').length
+    if (xs.length) out.push(`| ${spec} | ${arm} | ${xs.length} | ${xs.filter((r) => caught(r) === bad.length).length}/${xs.length} | ${bad.map((id) => `${id}: ${xs.filter((r) => r.verdict[id] === 'fail').length}/${xs.length}`).join(', ')} | ${xs.reduce((s, r) => s + r.fail - caught(r), 0)} |`)
+  }
   // Agreement: every pair of runs, check by check; within an arm it is the noise floor the arms are read against.
   out.push('', '| spec | pair | agreement per check (run pairs × checks) | checks where the majority answers differ |', '|---|---|---|---|')
   for (const spec of specs) {
@@ -176,14 +251,16 @@ export function table(dirs: string[], json?: string): string {
 
 function main(argv: string[]): number {
   const [cmd, ...rest] = argv, o: Record<string, string> = {}, pos: string[] = []
-  for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i]; else pos.push(rest[i]) }
-  if (cmd === 'run' && o.out && Number(o.cap) > 0 && o.spec) return run(o)
+  let dry = false
+  for (let i = 0; i < rest.length; i++) { if (rest[i] === '--dry') dry = true; else if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i]; else pos.push(rest[i]) }
+  if (cmd === 'run' && o.out && o.plan) return runPlan(o.plan, o, dry)
+  if (cmd === 'run' && o.out && Number(o.cap) > 0 && o.spec && !dry) return run(o)
   if (cmd === 'plays' && pos.length) {
     for (const d of readdirSync(pos[0]).sort()) if (existsSync(join(pos[0], d, 'judge.jsonl'))) for (const p of plays(readFileSync(join(pos[0], d, 'judge.jsonl'), 'utf8'))) console.log(`JUDGEAB-PLAY ${d} ${p.ms}ms ${JSON.stringify(p.command)}${p.seeks.map((s) => `\nJUDGEAB-SEEK ${d} ${s}`).join('')}`)
     return 0
   }
   if (cmd === 'table' && pos.length) { console.log(table(pos, o.json)); return 0 }
-  console.log('bench/judgeab.ts run --out DIR --cap USD --spec S1|S2|S4 [--models A,B] [--reps 3] [--usd 2] | table DIR... [--json FILE]')
+  console.log('bench/judgeab.ts run --plan FILE.json --out DIR [--dry] | run --out DIR --cap USD --spec S1|S2|S4|S4x [--models A,B] [--reps 3] [--usd 2] | table DIR... [--json FILE]')
   return 2
 }
 

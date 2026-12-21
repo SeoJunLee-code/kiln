@@ -478,7 +478,7 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
   const spec = o.spec, engine = o.engine, protocol = o.protocol ?? PROTOCOL
   if (!isProtocol(protocol)) { console.log(`unknown protocol '${protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !o.game || !o.out || !o.name || (!dry && !(Number(o.cap) > 0)) || (o.trial === '1' && engine !== 'kiln')) {
-    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--model ID] [--effort LEVEL] [--usd PER_JUDGE] [--dry]'); return 2
+    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--model ID] [--effort LEVEL] [--usd PER_JUDGE] [--label GAME (for the ledger, when not the spec)] [--dry]'); return 2
   }
   const kit = judgeKit(protocol, engine, o.trial === '1'), trial = kit.trial
   // --model, --effort, --usd: the judge model A/B (docs/EXP-JUDGEAB-2026-12-21.ko.md); the series keep JUDGE.
@@ -513,14 +513,14 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
     judgeFolder(work, play, trialWrap)
     const j = await runClaude(claude, claudeArgs(prompt, J.model, J.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, J.usd), work, join(dir, 'judge.jsonl'), J.seconds, env)
     const verdict = parseVerdict(j.reply, count, kit.answers ? readAnswers(join(work, 'answers')) : {}), none = verdictVoid(verdict, logVoid(readFileSync(j.log, 'utf8'), j.cut))
-    ledgerLine({ spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: J.model, effort: J.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced, void: none })
+    ledgerLine({ spec: o.label ?? spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: J.model, effort: J.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced, void: none })
     voidUsd = j.usd
     return { ran: j, verdict, void: none }
   }, work, () => ({ ok: spent + voidUsd + J.usd <= Number(o.cap), why: `$${(spent + voidUsd).toFixed(2)} spent + $${J.usd} next > cap $${o.cap}` }))
   const calls = judgeCalls(readFileSync(j.log, 'utf8'))
   const tally: Record<string, number> = {}
   for (const c of Object.values(verdict.checks)) tally[c.v] = (tally[c.v] ?? 0) + 1
-  const rec = { spec, engine, protocol, model: J.model, effort: J.effort, claudeCode: claudeCode(readFileSync(j.log, 'utf8')), valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
+  const rec = { spec, ...(o.label ? { label: o.label } : {}), engine, protocol, model: J.model, effort: J.effort, claudeCode: claudeCode(readFileSync(j.log, 'utf8')), valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
   writeFileSync(join(dir, 'verdict.json'), `${JSON.stringify({ valid: !none, ...(none ? { void: none } : {}), ...verdict }, null, 2)}\n`)
   writeFileSync(join(dir, 'run.json'), `${JSON.stringify(rec, null, 2)}\n`)
   console.log(JSON.stringify(rec))
