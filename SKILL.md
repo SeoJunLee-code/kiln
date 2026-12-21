@@ -27,19 +27,21 @@ and 2 for an error in the scene or the command.
 ## Make a game: the loop
 
 ```
-kiln new mygame                      # game.kiln (a starter level), kiln.json, AGENTS.md, .mcp.json
+kiln new mygame                      # game.kiln (a starter level), kiln.json, AGENTS.md, CLAUDE.md, .mcp.json
 kiln check mygame/game.kiln          # parse and validate; fix every E line
 kiln solve mygame/game.kiln --out mygame/game.input   # the engine finds key presses that win
 kiln test mygame/game.kiln --input mygame/game.input  # judge the expect lines; exit 0 = pass
 kiln done mygame                     # the whole game: check, tests, loads, a play-through
 ```
 
-1. Write what "working" means as `expect` lines first.
+1. Write what "working" means as `expect` lines first. Replace the starter `game.kiln` or edit it; `kiln.json` names the scene the game starts in.
 2. `check`. If a line starts with `fix {"edits":[...]}`, those are exact text replacements that fix the error above it.
-3. `solve` writes an input that meets the `reach`, `gone` and `event` goals while keeping every `never`.
+3. `solve` prints the input it found and writes it to `--out`; that input meets the `reach`, `gone` and `event` goals while keeping every `never`.
    If it gives up, the level is too hard or impossible: change the level, not the expects.
 4. `test` with that input. A test without `--input` plays with no keys pressed.
 5. `done` passes when the folder checks, every scene has expects and passes with its `NAME.input`.
+   Its note `no one has looked at the screen yet` is a reminder, not a failure: `kiln look SCENE --input FILE`
+   saves a picture (it needs Chrome or Edge), and `kiln test ... --view` prints the end as text.
 
 ## A whole game that passes
 
@@ -103,10 +105,10 @@ Units: 1 = one cell. **y grows down**: up is a smaller y. 60 ticks = 1 second at
 | `pos x y` | corner with the smallest x and y |
 | `box w h` | size; needed for collisions and triggers |
 | `vel` | velocity; anything that moves needs it |
-| `ctrl speed [jump=N]` | moved by the keys; `jump=0`: walks in 4 directions, `jump>0`: platformer, `up` jumps |
+| `ctrl speed [jump=N]` | moved by the keys; `jump=0` (the default): walks in 4 directions (top-down, no gravity), `jump>0`: platformer with `body`, `up` jumps |
 | `body` | falls with gravity, stands on solids |
 | `solid` | blocks movers |
-| `pace axis min max speed` | walks to and fro (an enemy, a platform); needs `vel` |
+| `pace axis min max speed` | walks to and fro (an enemy, a platform): its `pos` on that axis turns at min and max; needs `vel` |
 | `tag NAME` | a group; refer to it as `#NAME` |
 | `trigger TARGET EVENT [action=...]` | when TARGET (a name or `#tag`) starts to overlap it, emit EVENT. Actions: `despawn-self`, `despawn-other`, `load:FILE` (go to another scene); join with `+` |
 | `sprite [glyph] [color]` | how it looks (a character in the ASCII view, a CSS colour) |
@@ -118,11 +120,29 @@ Expects (A and B are entity names or `#tags`, N is a tick):
 
 ```
 expect reach A B by N      A overlaps B at some tick <= N
-expect never A B           A never overlaps B
+expect never A B           A never overlaps B (touching edges is not overlapping)
 expect gone A by N         A (all with that tag) was removed by tick N
 expect event NAME by N     some trigger emitted NAME by tick N
 expect at N A.comp.field OP VALUE    OP: < <= > >= == !=   (e.g. expect at 120 hero.pos.x > 5)
 ```
+
+Order ("the exit opens only after every gem"): count the events with a `tally`, and let a `when` remove a
+solid gate when the count runs out. A trigger alone fires whenever it is touched, so without a gate
+`event win` can pass before the gems are taken.
+
+```
+prefab gate
+  box 1 1
+  solid
+  tag gate
+entity gems
+  tally got-gem 3 -1 then=open      n goes 3, 2, 1; at 0 it emits open (gems emit got-gem)
+entity opener
+  when open despawn:#gate           each time open is emitted: remove every #gate
+expect event open by 900
+```
+
+`kiln guide rules` has lives, timers and restarts the same way.
 
 Input files (written by `solve`, or by hand): one line per change, `TICK ACTION down|up`.
 Actions: `left right up down a b enter`.
