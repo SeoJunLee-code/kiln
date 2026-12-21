@@ -1,7 +1,7 @@
 name: judgeab
 
 # Judge model A/B (docs/EXP-JUDGEAB-2026-12-21.ko.md): the TTVG judge (scripts/ttvg.ts judge,
-# protocol v1.3 with the play box and kiln trial) run by one model and another on card ①'s fixed
+# its default protocol, with the play box and kiln trial) run by one model and another on card ①'s fixed
 # games, through Claude Code with the repository's Anthropic key. By hand only, nothing on a push,
 # a pull request or a schedule. Without the secret ANTHROPIC_API_KEY the first step says so and
 # the job ends there, green, having spent nothing.
@@ -17,7 +17,7 @@ on:
         description: Specs as a JSON list
         default: '["S1","S2","S4"]'
       models:
-        description: Judging models in turn order, comma-separated; MODEL:REPS:USD sets one model's count and per-judge cap, MODEL@v1.4:REPS:USD its judge protocol (v1.3 when not said)
+        description: Judging models in turn order, comma-separated; MODEL:REPS:USD sets one model's count and per-judge cap, MODEL@v1.3:REPS:USD its judge protocol (scripts/ttvg.ts's default, v1.4, when not said)
         default: claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2
       reps:
         description: Judges per model and spec
