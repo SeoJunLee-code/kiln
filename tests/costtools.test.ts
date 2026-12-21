@@ -171,10 +171,10 @@ test('judgebatch submit: the worst cost is said first, and over a limit nothing 
   assert.equal(imageTokens(Buffer.from(png(8, 8), 'base64')), 1);
   assert.equal(imageTokens(Buffer.from('not a png')), 4784, 'unreadable counts as the most');
   const one = worstUsd(request(join(out, 'H3-kiln-1')));
-  assert.ok(one > 0.02 && one < 0.05, `4000 tokens out at $10 is $0.04, the words a little more: ${one}`);
+  assert.ok(one > 0.08 && one < 0.09, `8000 tokens out at $10 is $0.08, the words a little more: ${one}`);
   const said: string[] = [];
   assert.equal(await judgebatch(['submit', out, '--max-packets', '1'], (s) => said.push(s)), 2);
-  assert.match(said[0], /^2 packets, claude-opus-5-5: at most \$0\.0\d at batch price \(limit \$8, 1 packets\)$/);
+  assert.match(said[0], /^2 packets, claude-opus-5-5: at most \$0\.1\d at batch price \(limit \$8, 1 packets\)$/);
   assert.match(said.at(-1)!, /^E K004 2 packets is more than --max-packets 1/);
   assert.equal(await judgebatch(['submit', out, '--max-usd', '0.05'], (s) => said.push(s)), 2);
   assert.match(said.at(-1)!, /^E K004 at most \$0\.\d+ is over --max-usd 0\.05: nothing sent/);
