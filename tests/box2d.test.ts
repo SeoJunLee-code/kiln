@@ -210,3 +210,22 @@ test('box2d: a platform that is not solid carries a crate up and down', { skip }
     freeLink(w);
   }
 });
+
+// Put rather than moved, a platform has no speed to carry its load with: one that carries a load is never put, whichever
+// way it goes and however far out it is (#325's fifth review).
+test('box2d: a platform keeps its load far from the origin, on two axes, and past a crate on a ledge', { skip }, () => {
+  const ledge = 'entity ledge\n  pos 7.03 8\n  box 3 1\n  solid\nentity beside\n  pos 7.009 7\n  box 1 1\n  rigid\n';
+  for (const [what, lift, c, more] of [
+    ['x 300.3', 'pos 300.3 6\n  box 2 1\n  vel\n  pace y 4 8 2', '300.8 4.995', ''], ['x 255.3', 'pos 255.3 6\n  box 2 1\n  vel\n  pace y 4 8 2', '255.8 4.995', ''],
+    ['two axes', 'pos 5 6\n  box 2 1\n  vel 1 0\n  pace y 4 8 1', '5.5 4.995', ''], ['past a crate', 'pos 5 8\n  box 2 1\n  vel\n  pace y 3 8 3.25', '5.6867 6.995', ledge],
+  ] as const) {
+    let from = NaN;
+    const w = run(`world gravity=0,30 physics=box2d\n${more}entity lift\n  ${lift}\nentity c\n  pos ${c}\n  box 1 1\n  rigid\n`, { ticks: 600, each: (v) => {
+      const along = at(v, 'c', 'pos', 'x') - at(v, 'lift', 'pos', 'x'), sunk = at(v, 'c', 'pos', 'y') + 1 - at(v, 'lift', 'pos', 'y');
+      if (Number.isNaN(from)) from = along;
+      // A crate thrown up at a turn lands up to a tick's fall inside, on main as here; 0.1 is beyond that at these speeds.
+      assert.ok(sunk < 0.1 && sunk > -1 && Math.abs(along - from) < 0.15, `${what}, tick ${v.tick}: ${sunk} into the platform, ${along - from} along it`);
+    } }).world;
+    freeLink(w);
+  }
+});

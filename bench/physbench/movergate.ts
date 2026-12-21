@@ -1,10 +1,12 @@
 // What a mover (a hero, a moving platform) does among 2D rigid bodies, in one run: the pass conditions of #325's reviews.
-//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|carry|joint|sleep] [--seed 0] [--list]
+//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|carry|skim|joint|sleep] [--seed 0] [--list]
 //   row    a hero walks right over 8 or 4 touching crates, put exactly on them, jumping up onto them, or dropped on them;
 //          gravity 20-40, crate height 0.5-1.3, density 1 or 4. stuck: not moved 0.01 in the last 100 ticks, not at the
 //          wall, feet above the floor; deep: more than 0.1 inside a crate at some tick (least overlap of the two boxes over
 //          their four axes, the crate as it is turned)
-//   carry  a crate on a 2 x 1 platform that is not solid (`pace y 4 8`), speeds 0.5-3: fell off within 600 ticks; and at 3
+//   carry  1 or 3 crates on a 2 x 1 platform that is not solid: up and down, far from the origin, on two axes, round by a
+//          script, past a crate on a ledge, under a low ceiling. fell: a crate left it; sunk: it got more than 0.1 into one
+//   skim   a mover passing 1-16 mm over crates: did it move one 0.5
 //   joint  a body joined to a hero (every kind; a spring with its stiffness) that walks off at tick 2, 30, 120, 300, the
 //          body asleep by then: left behind
 //   sleep  median ms a tick of a mover pacing just over 392 crates asleep
@@ -26,13 +28,37 @@ const val = (w: World, name: string, comp: string, field: string): number => ((w
 const angle = (w: World, name: string): number => 2 * Math.atan2(val(w, name, 'quat', 'z'), val(w, name, 'quat', 'w') || 1);
 const random = (at: number) => (): number => (at = (Math.imul(at, 1103515245) + 12345) >>> 0) / 4294967296;
 const room = (g: number): string => `world gravity=0,${g} physics=${physics}\nentity map\n  pos 0 0\n  tiles\n    ${'#'.repeat(20)}\n${`    #${'.'.repeat(18)}#\n`.repeat(8)}    ${'#'.repeat(20)}\n`;
-const play = (text: string, ticks: number, input: string, each?: (w: World) => void): void => { freeLink(run(text, { ticks, input, each }).world); };
+/** Puts (a mover set down without a speed) that left it more than 0.0078 inside a rigid box, over all runs of a part: no rule should do it. */
+let badPuts = 0;
+const watched = new WeakSet<object>();
+function watch(w: World): void {
+  const world = (w.link as { world: { moveKinematic: (id: number, at: number[], put?: boolean, rot?: number[]) => void } } | undefined)?.world;
+  if (!world || watched.has(world)) return;
+  watched.add(world);
+  const move = world.moveKinematic.bind(world);
+  world.moveKinematic = (id, at, put, rot) => {
+    if (put) {
+      const b = w.get(id, 'box')!, W = (b.w as number) / ONE, H = (b.h as number) / ONE;
+      for (const k of w.query('rigid', 'quat')) {
+        const n = w.names[k]!, bw = val(w, n, 'box', 'w'), bh = val(w, n, 'box', 'h');
+        if (depth(at[0]! - W / 2, at[1]! - H / 2, val(w, n, 'pos', 'x') + bw / 2, val(w, n, 'pos', 'y') + bh / 2, bw, bh, angle(w, n), W, H) > 0.0078) { badPuts++; break; }
+      }
+    }
+    move(id, at, put, rot);
+  };
+}
+const play = (text: string, ticks: number, input: string, each?: (w: World) => void, pre?: (w: World) => void): World => {
+  const { world } = run(text, { ticks, input, mods: pre && { pre: [pre], post: [] }, each: (w) => { watch(w); each?.(w); } });
+  freeLink(world);
+  return world;
+};
+const told = (part: string): void => { console.log(`${part} puts that end inside a body=${badPuts}`); badPuts = 0; };
 
-/** How deep the hero (0.8 x 1, corner x y) is in a box w x h centred at (cx, cy), turned by `a`; 0 or less: apart. */
-function depth(x: number, y: number, cx: number, cy: number, w: number, h: number, a: number): number {
-  const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), dx = cx - x - 0.4, dy = cy - y - 0.5;
-  return Math.min(0.4 + (c * w + s * h) / 2 - Math.abs(dx), 0.5 + (s * w + c * h) / 2 - Math.abs(dy),
-    (c * 0.8 + s) / 2 + w / 2 - Math.abs(dx * Math.cos(a) + dy * Math.sin(a)), (s * 0.8 + c) / 2 + h / 2 - Math.abs(dy * Math.cos(a) - dx * Math.sin(a)));
+/** How deep a box W x H (corner x y, not turned) is in a box w x h centred at (cx, cy), turned by `a`; 0 or less: apart. */
+function depth(x: number, y: number, cx: number, cy: number, w: number, h: number, a: number, W = 0.8, H = 1): number {
+  const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), dx = cx - x - W / 2, dy = cy - y - H / 2;
+  return Math.min((W + c * w + s * h) / 2 - Math.abs(dx), (H + s * w + c * h) / 2 - Math.abs(dy),
+    (c * W + s * H + w) / 2 - Math.abs(dx * Math.cos(a) + dy * Math.sin(a)), (s * W + c * H + h) / 2 - Math.abs(dy * Math.cos(a) - dx * Math.sin(a)));
 }
 
 if (!only || only === 'row') for (const n of [8, 4]) for (const how of ['flush', 'jump', 'drop']) {
@@ -54,15 +80,52 @@ if (!only || only === 'row') for (const n of [8, 4]) for (const how of ['flush',
   console.log(`row crates=${n} ${how.padEnd(5)} runs=${runs} stuck=${stuck} deep=${deep} deepest=${most.toFixed(4)}`);
 }
 
+if (!only || only === 'row') told('row');
+
 if (!only || only === 'carry') {
-  const rnd = random(99 + seed * 1009), tally = [0, 0];
-  for (let k = 0; k < 60; k++) {
-    const speed = k < 50 ? +(0.5 + rnd() * 2.5).toFixed(2) : 3, at = +(5 + rnd()).toFixed(3); let fell = 0;
-    play(`${room(30)}entity lift\n  pos 5 6\n  box 2 1\n  vel\n  pace y 4 8 ${speed}\nentity c\n  pos ${at} 4.99\n  box 1 1\n  rigid\n`, 600, '', (w) => { if (!fell && val(w, 'c', 'pos', 'y') > val(w, 'lift', 'pos', 'y') - 0.4) fell = w.tick; });
-    if (fell) tally[k < 50 ? 0 : 1]!++;
-    if (list && fell) console.log(`  carry speed=${speed} crate at ${at}: fell at tick ${fell}`);
+  const rnd = random(99 + seed * 1009);
+  /** One ride: did the crates (1 x 1, `tiers` high) leave the 2 x 1 lift, and how deep did the lift get into one? */
+  const ride = (x: number, y: number, at: number, tiers: number, how: string, extra = '', ticks = 600, pre?: (w: World) => void): { fell: boolean; deep: number } => {
+    let text = `world gravity=0,30 physics=${physics}\n${extra}entity lift\n  pos ${x} ${y}\n  box 2 1\n  ${how}\n`, fell = false, deep = 0;
+    for (let i = 0; i < tiers; i++) text += `entity c${i}\n  pos ${at.toFixed(4)} ${(y - 1.005 * (i + 1)).toFixed(4)}\n  box 1 1\n  rigid\n`;
+    play(text, ticks, '', (w) => {
+      const lx = val(w, 'lift', 'pos', 'x'), ly = val(w, 'lift', 'pos', 'y');
+      for (let i = 0; i < tiers; i++) {
+        const cy = val(w, `c${i}`, 'pos', 'y');
+        if (cy > ly - 0.4 - i * 0.9) fell = true;
+        if (!fell) deep = Math.max(deep, depth(lx, ly, val(w, `c${i}`, 'pos', 'x') + 0.5, cy + 0.5, 1, 1, angle(w, `c${i}`), 2, 1));
+      }
+    }, pre);
+    return { fell, deep };
+  };
+  const tell = (what: string, rides: { fell: boolean; deep: number }[]): void => {
+    console.log(`carry ${what.padEnd(26)} rides=${rides.length} fell=${rides.filter((r) => r.fell).length} sunk>0.1=${rides.filter((r) => r.deep > 0.1).length} deepest=${Math.max(...rides.map((r) => r.deep)).toFixed(3)}`);
+  };
+  const many = (n: number, f: () => { fell: boolean; deep: number }): { fell: boolean; deep: number }[] => Array.from({ length: n }, f);
+  const lift = (speed: number): string => `vel\n  pace y 4 8 ${speed}`;
+  for (const tiers of [1, 3]) {
+    tell(`up and down x${tiers}`, many(40, () => ride(5, 6, 5 + rnd(), tiers, lift(+(0.5 + rnd() * 2.5).toFixed(2)))));
+    tell(`up and down at speed 3 x${tiers}`, many(10, () => ride(5, 6, 5 + rnd(), tiers, lift(3))));
+    tell(`up and down far out x${tiers}`, [255.3, 256.3, 300.3, 500.7, 1000.3, 4000.7].flatMap((x) => many(6, () => ride(x, 6, x + rnd(), tiers, lift(+(0.5 + rnd() * 2.5).toFixed(2))))));
+    tell(`along and up and down x${tiers}`, many(40, () => ride(5, 6, 5.2 + rnd() * 0.6, tiers, `vel ${(0.3 + rnd() * 1.5).toFixed(2)} 0\n  pace y 4 8 ${(0.5 + rnd() * 1.5).toFixed(2)}`)));
+    tell(`round, by a script x${tiers}`, many(20, () => { const r = 1 + rnd() * 2, sp = 0.4 + rnd() * 0.8; return ride(5, 6, 5.2 + rnd() * 0.6, tiers, 'vel', '', 600, (w) => {
+      const v = w.get(w.ids.get('lift')!, 'vel')!, t = (w.tick / 60) * sp; v.x = Math.round(-r * sp * Math.sin(t) * ONE); v.y = Math.round(r * sp * Math.cos(t) * ONE); }); }));
   }
-  console.log(`carry fell=${tally[0]}/50 speed3=${tally[1]}/10`);
+  tell('past a crate on a ledge', many(60, () => ride(5, 8, 5.3 + rnd() * 0.5, 1, `vel\n  pace y 3 8 ${(1 + rnd() * 3).toFixed(2)}`, `entity ledge\n  pos 7.03 8\n  box 3 1\n  solid\nentity beside\n  pos ${(7.002 + rnd() * 0.02).toFixed(4)} 7\n  box 1 1\n  rigid\n`)));
+  for (const tiers of [1, 3]) tell(`under a ceiling x${tiers}`, many(10, () => ride(5, 8, 5.2 + rnd() * 0.6, tiers, `vel\n  pace y 4 8 ${(1 + rnd() * 2).toFixed(2)}`, `entity roof\n  pos 3 ${5 - tiers}\n  box 6 1\n  solid\n`)));
+}
+
+if (!only || only === 'carry') told('carry');
+
+if (!only || only === 'skim') {
+  // A mover that nothing pulls down, passing 1-16 mm over crates on the floor: none should be moved.
+  const rnd = random(7 + seed * 1009); let moved = 0; const n = runs;
+  for (let k = 0; k < n; k++) {
+    const gap = 0.001 + rnd() * 0.015, pitch = 1 + rnd() * 0.6, at: number[] = []; let text = `world gravity=0,30 physics=${physics}\nentity floor\n  pos -9 9\n  box 60 1\n  solid\nentity m\n  pos 0 ${(7 - gap).toFixed(4)}\n  box 0.8 1\n  vel ${(1 + rnd() * 5).toFixed(2)} 0\n`;
+    for (let i = 0; i < 5; i++) { at.push(+(2 + i * pitch).toFixed(4)); text += `entity c${i}\n  pos ${at[i]} 8\n  box 1 1\n  rigid density=${rnd() < 0.5 ? 1 : 0.3}\n`; }
+    const w = play(text, 400, ''); if (at.some((x, i) => Math.abs(val(w, `c${i}`, 'pos', 'x') - x) > 0.5)) moved++;
+  }
+  console.log(`skim runs=${n} moved a crate=${moved}`);
 }
 
 if (!only || only === 'joint') for (const [kind, reach] of [['rope', 3.3], ['spring', 3.3], ['hinge', 3.3], ['fixed', 3.3], ['ball', 3.3], ['slider', 5.2]] as const) for (const go of [2, 30, 120, 300]) {
@@ -75,6 +138,8 @@ if (!only || only === 'joint') for (const [kind, reach] of [['rope', 3.3], ['spr
     console.log(`joint ${kind.padEnd(6)} walks at ${String(go).padEnd(3)} farthest=${gap.toFixed(2)} (before ${first.toFixed(2)}, end ${dx.toFixed(2)},${dy.toFixed(2)})${gap > Math.max(reach, first + 0.5) ? ' LEFT BEHIND' : ''}`);
   } catch (e) { console.log(`joint ${kind}: ${String(e).slice(0, 140)}`); break; }
 }
+
+if (!only || only === 'joint') told('joint');
 
 if (!only || only === 'sleep') {
   let text = `world gravity=0,30 physics=${physics}\nentity floor\n  pos -9 9\n  box 420 1\n  solid\nentity m\n  pos 100 6.95\n  box 0.8 1\n  vel\n  pace x 90 110 4\n`;
