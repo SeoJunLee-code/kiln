@@ -9,7 +9,7 @@
 - **깨우기 예약**: `trig_01UNMzkSzVXYFCdAoQPZN4PK`(12-22 04:35 UTC, 허브 20에 걸림, 하나만).
 - **작업자(보고는 허브 20)**: Box2D cast slop `session_013tULnRuMtJ8iFjVPRCitZy`(#325, 6차 검토도 막힘: 짐 실은 `pace` 플랫폼이 상자 줄에 빠져 멈춤 → cast 거리 고침만으로 줄이고 표 시험으로 main과 견주는 중. 이동체 규칙은 새 카드), S2 재측정 `session_013tULnSifjPwSpVn47uozak`(#341, 상한 $22), 5.6 판정 쪽 고침 `session_013tULnRGPev8YJKvepzGX7M`, 5.6 허브 도구 `session_013tULnQdimnf7kug5yznjEN`, IMPOSSIBLE 물리 `session_013tULnRksAKi5z6Rq33MWyL`, 릴리스 워크플로 `session_013tULnSrSJ2wrNVxirXKdw1`. 끝났고 병합만 남음: 검사기 빈틈(#340), 코드 넣어 보기(#343). 멈춤: Forge F0 `session_013tULnQEXzgbf9PXjEWqhdy`(결정 10: 사용자가 그 세션에서 직접 허용), 옛 3D `session_013tULnS514tUUQKjRR7SNt2`(깨우지 않음).
 - **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
-- **먼저(12-21 23:49 UTC, 서준 요청)**: #351의 1~4번 → 구조 혁신 셋(A 판정 0번, B 1턴 13초, C 물리 100배, 12/27까지), 정본 `docs/STRUCTURE-2026-12-22.ko.md`. 구조 교체 병합은 서준 승인 뒤. 새 세션은 서준이 허브에서 직접 허락한 뒤 연다. C1은 이미 연 IMPOSSIBLE 물리 작업자가 맡는다(지금은 측정과 한계 계산만).
+- **먼저(12-21 23:53 UTC, 사용자가 허브 20에 직접)**: 구조 혁신, **지금 main(`eddb7ec`)의 100배**(물리 10장면, S2 검증 7초·AI 판정 0번, S1 게임 하나 5초, 개발 속도 20배). 정본과 꼼수 금지 8개는 `docs/STRUCTURE-2026-12-22.ko.md`. 작업자는 묻지 않고 열고 닫는다(동시 8, $77). **사용자에게 묻는 것은 넷뿐**: 외부 공개, $77 넘는 돈, main 구조 교체, 물리 품질·검증 기준 낮추기. 유튜브는 뒤로.
 - **바로 할 일(허브 20)**: (위 다음) ① #325 검토 결과가 오면 병합, 그 뒤 대기열의 Box2D 넷 ② 릴리스 워크플로 병합 → 초안 → `bundle --check` 확인 → 공개(결정 12로 승인됨) → README PR ③ #340 병합 뒤 IMPOSSIBLE 검사 카드 ④ 5.6 판정 쪽 고침 병합 뒤 판정 비교 23판($22.5) ⑤ TTVG S3·S5·S6(결정 16 답 뒤) ⑥ #290 병합 뒤 배포 포장 README PR ⑦ 원장 5개($15)는 #341의 실제 $를 보고(다 합치면 $77을 넘을 수 있다) ⑧ 끝에 5.6 한 장 보고(결정 15).
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
@@ -31,7 +31,7 @@
 9. (12-20 사용자) Kiln Forge 계획 승인 `docs/FORGE-PLAN-2026-12-20.ko.md`(결정 1~16): 이번 주 카드 26개, API 최대 약 $77, 네이티브 런타임 안 함, 이슈 열기·X 게시·npm 게시·공개 배포는 다시 묻는다. 대기열이 비면·예약분은 `docs/HUB.ko.md`.
 10~14. (닫힘 12-21 사용자) 10: A, 서준이 Forge F0 세션에서 Bob 호출을 직접 허용한다(작업자가 같은 호출을 다시 시도, 우회 금지). 11: 이슈 6개 엶. 12: OS별 zip을 v0.1.x 태그로 Releases에, README에 "서명 없음". 13: #290 다시 열고 CI 통과면 병합. 14: S2 재측정 상한 $22.
 15. (12-21 사용자) 운영 변경과 5.6 재분석: 작업자 최대 8(이득일 때만), 조언자 없앰, Godot 비교는 S3·S5·S6(봉인 명세는 아무도 안 읽음). Opus 5.6 기준으로 허브·작업자 구조를 다시 분석해 목록을 알리고 고침, IMPOSSIBLE 과제 재시도, 판정이 structured outputs에 기대는지 확인, 판정 모델 비교를 5.6으로. 주간 $77 안, 공개·돈은 각각 승인. 재분석과 IMPOSSIBLE 재시도용 작업자 세션을 새로 열어도 된다(12-21 23:36 사용자 직접 답). 끝은 한 장 보고(바꿀 것과 이유, 전후 수치, 과제별 결과, 버린 후보).
-16. (12-21 허브 19) Godot 비교에 쓸 S3·S5·S6은 Kiln 쪽에서 12-09~10에 이미 한 번씩 썼고, S3 뒤에는 엔진 결함 셋을 고쳤다. (A) 그 사실을 결과에 밝히고 그대로 쓴다(추천: 돈이 안 들고 "처음 보는 명세"라고만 쓰지 않으면 정직하다) (B) 새 명세를 만든다.
+16. (닫힘 12-21, 허브 20이 정함) Godot 비교는 S3·S5·S6을 그대로 쓰고, Kiln이 12-09~10에 이미 한 번씩 썼으며 S3 뒤 엔진 결함 셋을 고친 사실을 결과에 밝힌다.
 
 ## 이 파일을 쓰는 규칙
 

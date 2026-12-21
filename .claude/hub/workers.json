@@ -635,7 +635,7 @@
     {
       "title": "Checker gaps from the mutation score (#333): no checker reads .obj, no 2D image and sound size budget, truncated WAV and SVG pass, the hash sees only the last state; close the gaps that are real bugs and rerun proof/mutation/measure.ts",
       "kind": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPjuZ8b49fTZ1M7G3s"
     },
     {
@@ -671,7 +671,7 @@
       "title": "Agent tool: try code in a running game: run a snippet at a chosen tick of a headless run, see what it returns and what it changed in the state, without touching the game's files ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPrF4eWXFD2dmKeHVB"
     },
     {
@@ -696,7 +696,7 @@
       "title": "5.6 audit fixes, hub tools (#351 items 7, 8, 13, 19, HUB.ko.md size limit, a hook that keeps sealed specs closed) ($0)",
       "kind": "feature",
       "lane": "models56",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnQdimnf7kug5yznjEN"
     },
     {
@@ -710,7 +710,7 @@
       "title": "Release workflow: per-OS zips built, checked and attached to a draft GitHub Release v0.1.x, README says unsigned (decision 12; the hub publishes) ($0)",
       "kind": "feature",
       "lane": "release",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnSrSJ2wrNVxirXKdw1"
     },
     {
@@ -785,6 +785,13 @@
       "kind": "core",
       "lane": "physics",
       "state": "queued"
+    },
+    {
+      "title": "Development speed: measure what macOS CI waits, repeated reviews and hub handovers cost in minutes, then remove the biggest first ($0)",
+      "kind": "core",
+      "lane": "speed",
+      "state": "active",
+      "id": "session_013tULnSrSJ2wrNVxirXKdw1"
     }
   ]
 }
