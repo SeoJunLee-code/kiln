@@ -33,6 +33,23 @@
 5. 같은 파일을 만지는 임무는 순서대로.
 7. 끝 보고(한 번): PR 링크, 잰 값, 확인하지 않은 것, 남은 것, API 지출, 조언자 횟수. 세션 사용량은 작업자가 적지 않는다(자기 `get_session`에는 usage가 없다): 허브가 카드를 닫을 때 남긴다.
 
+## 작업자 공통 규칙(복사용, 허브 14·15가 쓴 것)
+
+작업자 프롬프트 끝에 "## 공통 규칙 (허브 N)" 제목과 함께 그대로 붙인다. 허브 ID만 바꾼다.
+
+```
+- CLAUDE.md와 HANDOFF.md "여기서 시작"을 먼저 읽는다. push가 되는지 먼저 확인(`git push --dry-run`)하고 안 되면 허브에 알리고 멈춘다. push 전에 `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`, Node 24는 `export PATH=/opt/node24/bin:$PATH`.
+- 허브: Kiln hub N `<허브 세션 ID>`. 보고·질문은 이 허브에만 `send_message`로. 다른 세션(사용자 채팅, 다른 작업자)에는 메시지를 보내지 않는다.
+- 질문 규칙: `docs/HUB.ko.md` "질문은 드물게"(선택지 2~3개와 추천, 한 번에). 조언자(Fable)는 같은 파일 "조언자"의 네 경우에만.
+- 후임 세션을 직접 열지 않는다(`create_session` 금지). 문맥이 차면 남은 일을 PR 본문에 적고 허브에 보고한다.
+- 모델을 부르는 실험은 구독(세션·서브에이전트·`claude -p`)이 아니라 저장소 API 키로(`docs/APIKEY-2026-12-18.ko.md`), 상한은 이 카드 금액. 지출은 `scripts/ledger.ts`.
+- PR은 시작할 때 본문에 "통과 조건" 절(시험, 해시, 성능 상한; 사이트·README면 스크린숏·링크)을 적는다. 초안이 아니라 보통 PR로 열고, CI가 끝나면 허브가 검토·병합한다(작업자가 병합하지 않는다).
+- 검증: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`, 그리는 것을 고쳤으면 `node scripts/images.ts`.
+- 일수 견적을 쓰지 않는다. 이슈 열기·외부 게시·npm 게시·돈 쓰는 일은 하지 않는다(초안 파일까지).
+- 5시간 한도: 턴마다 `get_session`의 `rate_limit_info`를 보고 `allowed`가 아니면 새 일을 멈추고 커밋·push·PR 본문에 상태를 적은 뒤 허브에 한 줄 보고하고 멈춘다(허브가 깨운다).
+- 끝 보고(한 번): PR 링크, 잰 값, 확인하지 않은 것, 남은 것, API 지출, 조언자 횟수(몇 번 조건). 세션 사용량은 적지 않는다(허브가 카드를 닫을 때 남긴다).
+```
+
 ## 5시간 한도 넘기기
 
 **2026-12-19 사용자 지시(아래 규칙보다 앞섬, 작업자에게도 적용)**:
