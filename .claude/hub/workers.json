@@ -673,6 +673,11 @@
       "lane": "forge",
       "state": "active",
       "id": "session_013tULnPrF4eWXFD2dmKeHVB"
+    },
+    {
+      "title": "Box2D spring joint without stiff= gives no force at all (main has it too, found in #325) while Rapier pulls the partner along: find the default, make both backends agree, test ($0; after #325)",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
