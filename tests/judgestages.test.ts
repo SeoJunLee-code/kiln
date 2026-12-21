@@ -2,12 +2,13 @@
 // their plans as written at the time, kiln trial reports its stages without changing what it plays,
 // and the table adds up to the round.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GROUPS, runsOf, table } from '../bench/judgestages.ts';
+import { GROUPS, protocolOf, runsOf, table } from '../bench/judgestages.ts';
 import type { Round } from '../bench/judgestages.ts';
 import { trial } from '../src/trial.ts';
 import type { Stages } from '../src/trial.ts';
@@ -39,6 +40,18 @@ test('judgestages: each run takes the plan as the judge last wrote it before the
   assert.deepEqual([...runs[0].recordedShots], [[0, 'aaaa1111'], [500, 'bbbb2222']]);
   assert.equal(JSON.parse(runs[1].planText!).end, 2000);
   assert.equal(runs[1].from, 'log');
+});
+
+test('judgestages: logs judged by two protocols are not averaged together', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'judgestages-mix-')), log = (name: string, file: string, protocol: string): string => {
+    mkdirSync(join(dir, name)); writeFileSync(join(dir, name, file), JSON.stringify({ protocol })); writeFileSync(join(dir, name, 'judge.jsonl'), '');
+    return join(dir, name, 'judge.jsonl');
+  };
+  const a = log('a', 'series.json', 'v1.3'), b = log('b', 'run.json', 'v1.4');
+  assert.deepEqual([protocolOf(a), protocolOf(b), protocolOf(join(dir, 'none', 'judge.jsonl'))], ['v1.3', 'v1.4', undefined]);
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../bench/judgestages.ts', import.meta.url)), a, b], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /more than one protocol \(v1\.3, v1\.4\)/);
 });
 
 test('judgestages: kiln trial reports where its time went and plays the same play with the stages on', async () => {

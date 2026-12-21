@@ -86,6 +86,15 @@ export function commitOf(logFile: string): string | undefined {
   return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as { kiln?: string }).kiln || undefined : undefined;
 }
 
+/** The judge protocol of a log (series.json or run.json next to it), if it says. */
+export function protocolOf(logFile: string): string | undefined {
+  for (const n of ['series.json', 'run.json']) {
+    const f = join(dirname(resolve(logFile)), n);
+    if (existsSync(f)) return (JSON.parse(readFileSync(f, 'utf8')) as { protocol?: string }).protocol || undefined;
+  }
+  return undefined;
+}
+
 /** A checkout of `commit` at DIR/k-COMMIT with the stage timing patch, made once. */
 export function prepare(dir: string, commit: string): string {
   const at = join(resolve(dir), `k-${commit}`);
@@ -283,6 +292,8 @@ function main(argv: string[]): number {
   if (flag('--table')) { process.stdout.write(table(JSON.parse(readFileSync(flag('--table')!, 'utf8')) as Round[], flag('--audit'))); return 0; }
   const reps = Number(flag('--reps') ?? 3), audit = flag('--audit'), json = flag('--json'), engines = flag('--engines');
   if (argv.includes('--prepare')) { if (!engines) { console.log('--prepare needs --engines DIR'); return 2; } for (const l of logs) { const c = commitOf(l); if (c) console.log(prepare(engines, c)); } return 0; }
+  const protocols = [...new Set(logs.map((l) => protocolOf(l) ?? 'no protocol named'))];
+  if (protocols.length > 1) { console.log(`these logs were judged by more than one protocol (${protocols.join(', ')}); their times do not average: run each on its own`); return 2; }
   const rounds: Round[] = [];
   const plans = flag('--plans');
   for (const l of plans ? [plans] : logs) {

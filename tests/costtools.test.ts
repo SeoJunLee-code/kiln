@@ -67,6 +67,13 @@ test('ledger: the price of a success counts only runs whose success is known, an
   assert.equal(summarize([run(1, null)], ['spec'])[0].perDone, null);
 });
 
+test('ledger: judge runs of two protocols never share a group; builds do', () => {
+  const run = (setup: string, source: string, usd: number): Run => ({ date: '', spec: 'S4', setup, engine: 'e', model: 'm', effort: 'medium', usd, turns: 1, output: null, seconds: null, failures: null, done: null, judge: null, source });
+  const runs = [run('judge-kiln-trial', 'ttvg-v1.3', 1), run('judge-kiln-trial', 'ttvg-v1.4', 3), run('kiln', 'ttvg-v1.3', 5), run('kiln', 'ttvg-v1.4', 7)];
+  assert.deepEqual(summarize(runs, ['spec', 'setup']).map((g) => [g.key, g.runs, g.median]), [['S4 judge-kiln-trial @v1.3', 1, 1], ['S4 judge-kiln-trial @v1.4', 1, 3], ['S4 kiln', 2, 6]]);
+  assert.deepEqual(summarize(runs, ['source']).map((g) => g.key), ['ttvg-v1.3', 'ttvg-v1.4']);
+});
+
 test('agentrun: the ladder, the class of a spec, routing by price per done pass, and the hand-on words', () => {
   assert.deepEqual(ladder('sonnet:medium, opus'), [{ model: 'claude-sonnet-5-5', effort: 'medium' }, { model: 'claude-opus-5-5', effort: 'medium' }]);
   assert.equal(classify('A small 3D game: a ball rolls down a ramp.'), '3d-physics');

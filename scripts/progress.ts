@@ -61,6 +61,7 @@ export interface Ttvg { run: typeof TTVG_RUN; cells: Cell[]; ratios: ReturnType<
 export function ttvgKpi(dir = root + TTVG_RUN.dir): Ttvg {
   const cs = cells(readSeries(dir));
   if (!cs.length) throw new Error(`${TTVG_RUN.dir}: no series.json, so the page has no Time-to-Verified-Game numbers`);
+  if (new Set(cs.map((c) => c.protocol)).size > 1) throw new Error(`${TTVG_RUN.dir}: series judged by more than one protocol, which one table does not hold`);
   return { run: TTVG_RUN, cells: cs, ratios: ratios(cs) };
 }
 
