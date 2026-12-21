@@ -9,6 +9,7 @@ name: judgeab
 # One job per spec, in parallel. Each job's spending stops at cap_per_spec: before every judge,
 # what was spent plus that judge's own cap (usd_per_judge, which is also Claude Code's
 # --max-budget-usd) must fit. So the whole run spends at most cap_per_spec × the number of specs.
+# The table also goes to the job log; judgeabread.yml prints every judge's answers from the artifacts.
 on:
   workflow_dispatch:
     inputs:
@@ -84,7 +85,7 @@ jobs:
         run: |
           mkdir -p "$OUT"
           git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- > "$OUT/ledger-lines.jsonl" || true
-          { echo "## judgeab ${{ matrix.spec }}"; echo; node bench/judgeab.ts table "$OUT" || true; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## judgeab ${{ matrix.spec }}"; echo; node bench/judgeab.ts table "$OUT" || true; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always() && steps.key.outputs.has == 'yes'
         with:
