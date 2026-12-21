@@ -83,22 +83,34 @@ if (THREADS > 1) X.kb_set_threads(THREADS);
 let spawned = false;
 /** On a page: workers that are up and taking tasks (a world steps on the stepping thread alone until then). */
 export let READY = 0;
-/** Start the THREADS - 1 workers, once, when the first world is big enough to be solved on them. */
-function spawn(): void {
-  if (spawned) return;
+/**
+ * Start the THREADS - 1 workers, once, when the first world is big enough to be solved on them. Returns how many
+ * started. A page whose policy forbids workers (CSP worker-src) makes the constructor throw where it is called: the
+ * workers that did start keep the world going, and with none the world steps on this thread alone (same hash).
+ */
+let started = 0;
+function spawn(): number {
+  if (spawned) return started;
   spawned = true;
   const STACK = 1 << 20;
   for (let i = 1; i < THREADS; i++) {
-    const stack = X.kb_alloc(STACK) + STACK;
-    const data = { module, memory, stack };
-    if (nodeWorker) new nodeWorker(new URL('./worker.ts', import.meta.url), { workerData: data }).unref();
-    else {
-      const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
-      const wk = new Worker(new URL(`./worker${ext}`, import.meta.url), { type: 'module' });
-      wk.onmessage = () => { READY++; };
-      wk.postMessage(data);
+    try {
+      const stack = X.kb_alloc(STACK) + STACK;
+      const data = { module, memory, stack };
+      if (nodeWorker) new nodeWorker(new URL('./worker.ts', import.meta.url), { workerData: data }).unref();
+      else {
+        const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
+        const wk = new Worker(new URL(`./worker${ext}`, import.meta.url), { type: 'module' });
+        wk.onmessage = () => { READY++; };
+        wk.postMessage(data);
+      }
+      started++;
+    } catch (e) {
+      console.warn(`kiln: box2d could not start a worker (${(e as Error).message ?? e}); stepping on ${started + 1} thread${started ? 's' : ''}`);
+      break;
     }
   }
+  return started;
 }
 const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads')).Worker : null;
 
@@ -225,7 +237,7 @@ interface State {
   joints: Map<number, Held>;
 }
 
-const makeWorld = (gravity: number[], threaded = false): number => { if (threaded) spawn(); return X.kb_world_create(gravity[0], gravity[1], threaded ? 1 : 0); };
+const makeWorld = (gravity: number[], threaded = false): number => X.kb_world_create(gravity[0], gravity[1], threaded && spawn() > 0 ? 1 : 0);
 
 /** The world's snapshot, copied out of the module's memory. */
 function snapshotOf(world: number): Uint8Array {
@@ -383,7 +395,7 @@ function wrap(s: State): BackendWorld {
     },
     mass(key: number): number { const b = id(key); return X.kb_body_mass(b.index1, b.wg); },
     step(): void {
-      if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { spawn(); X.kb_world_threads(world); threaded = true; }
+      if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { threaded = true; if (spawn() > 0) X.kb_world_threads(world); }
       X.kb_world_step(world, s.dt, SUBSTEPS);
       if (PROFILE) { X.kb_world_profile(world); const h = scratch(); for (let i = 0; i < 23; i++) PROFILE[i] += h[S + i]; profiled++; }
       X.kb_block_update_moved(block, world);

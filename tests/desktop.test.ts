@@ -33,9 +33,10 @@ test('desktop: the launcher serves every file of the staged game and nothing els
       assert.equal(await scene.text(), readFileSync(SCENE, 'utf8'));
       const page = await fetch(url);
       assert.match(page.headers.get('content-type')!, /^text\/html/);
-      // Cross-origin isolated, so that a 2D physics game's Box2D runs on its threads.
+      // Cross-origin isolated, so that a 2D physics game's Box2D runs on its threads; credentialless, so that a picture on
+      // another site still loads (require-corp blocked every one whose site sends no Cross-Origin-Resource-Policy).
       assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin');
-      assert.equal(page.headers.get('cross-origin-embedder-policy'), 'require-corp');
+      assert.equal(page.headers.get('cross-origin-embedder-policy'), 'credentialless');
       for (const path of ['..%2f..%2fpackage.json', 'engine/../../x', 'nothing']) assert.equal((await fetch(new URL(path, url))).status, 404, path);
       // A request under another name (DNS rebinding) is refused.
       const status = await new Promise<number>((resolve) => request(url, { headers: { host: 'example.com' } }, (r) => r.resume().on('end', () => resolve(r.statusCode!))).end());
@@ -46,6 +47,19 @@ test('desktop: the launcher serves every file of the staged game and nothing els
       child.kill();
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('desktop: a game that names files on another site is staged without them, and they are listed', () => {
+  const src = temp(), dir = temp();
+  try {
+    writeFileSync(join(src, 'far.kiln'), 'entity a\n  pos 0 0\n  box 1 1\n  sprite @ white https://example.com/hero.png\n  sound hit:http://example.com/hit.wav@0.5\n  label "see https://example.com/about"\n');
+    const { files, remote } = stage(join(src, 'far.kiln'), dir);
+    assert.deepEqual(remote, ['http://example.com/hit.wav', 'https://example.com/hero.png']);
+    assert.ok(!files.some((f) => f.includes('example.com')));
+  } finally {
+    rmSync(src, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
   }
 });

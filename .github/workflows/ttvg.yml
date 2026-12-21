@@ -1,0 +1,93 @@
+name: ttvg
+
+# TTVG Kiln series on the repository's API key (not a subscription), one after another under one
+# folder, so scripts/ttvg.ts's series gate holds them all to one budget: before every build ($3 cap)
+# and every judge ($2 cap) it checks "spent under OUT + next cap <= cap". A series the budget stops
+# says "stop before build N" / "stop before judge N" and its series.json keeps the rounds it ran.
+# workflow_dispatch only. First use: the starter templates' re-measurement (2026-12-21, $10).
+#   gh api -X POST repos/seojunlee-code/kiln/actions/workflows/ttvg.yml/dispatches -f ref=main \
+#     -f 'inputs[specs]=S4 S1 S2' -f 'inputs[cap]=10'
+
+on:
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: Specs in the order they run, space-separated (S1 S2 S4)
+        default: 'S4 S1 S2'
+      cap:
+        description: Dollars at most for all the series together
+        default: '10'
+      rep:
+        description: Repetition number written into the series names
+        default: '1'
+      protocol:
+        description: Judge protocol (v1.2, v1.3, v1.4)
+        default: 'v1.3'
+
+permissions:
+  contents: read
+
+jobs:
+  series:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      OUT: out/ttvg
+    steps:
+      - name: Key
+        id: key
+        shell: bash
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "키 없음: secret ANTHROPIC_API_KEY is not set, nothing was sent." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "has=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "has=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.has == 'yes'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.has == 'yes'
+        with:
+          node-version: 24
+      - name: Tools
+        if: steps.key.outputs.has == 'yes'
+        run: |
+          npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+          npm i -g @anthropic-ai/claude-code@2.1.353 --no-audit --no-fund
+          claude --version
+          google-chrome --version
+      - name: Series
+        if: steps.key.outputs.has == 'yes'
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          # This run's own budget is the series cap. The month cap reads the whole ledger, which also
+          # holds subscription runs (not API spend), so it is lifted for this run only.
+          TTVG_SERIES_CAP: ${{ inputs.cap }}
+          TTVG_MONTH_CAP: '100000'
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          for s in ${{ inputs.specs }}; do
+            node scripts/ttvg.ts series --spec "$s" --engine kiln --rep "${{ inputs.rep }}" --out "$OUT" --protocol "${{ inputs.protocol }}" || echo "series $s stopped (exit $?)"
+          done
+      - name: Summary
+        if: always() && steps.key.outputs.has == 'yes'
+        shell: bash
+        run: |
+          mkdir -p "$OUT"
+          git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- > "$OUT/ledger-lines.jsonl" || true
+          { echo "## ttvg ${{ inputs.specs }} (cap \$${{ inputs.cap }})"; echo; node scripts/ttvg.ts table "$OUT" || true; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Artifacts cannot be fetched from a session's network: what the results need is in the log.
+          node scripts/ttvg.ts facts "$OUT" || true
+          sed 's/^/TTVG-LEDGER /' "$OUT/ledger-lines.jsonl" || true
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.has == 'yes'
+        with:
+          name: ttvg
+          path: |
+            out/ttvg
+            !out/ttvg/*/judged-game

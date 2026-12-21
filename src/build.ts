@@ -110,24 +110,43 @@ export function modelParts(bytes: Uint8Array | null): string[] {
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
  * per group of files, `| \`name\`, \`name\` | origin | licence |`, the licence cell optional. A
  * row without a licence takes the file's own `License: X` line. Names are paths from the game
- * folder; a name the build does not publish is not in the manifest. */
-export function credits(text: string): Map<string, { source: string; license?: string }> {
-  const out = new Map<string, { source: string; license?: string }>();
+ * folder; a name the build does not publish is not in the manifest.
+ * A file made by a program (Kiln Forge: a part from its spec) says so in columns named by the
+ * table's header: `Generator`, `Version`, `Spec` (the file it was made from, or its SHA-256) and
+ * `Seed`, each in any order after the licence. An empty cell says nothing. */
+export function credits(text: string): Map<string, Credit> {
+  const out = new Map<string, Credit>();
   const whole = text.match(/^Licen[cs]e:\s*(.+?)\s*$/im)?.[1];
   const plain = (cell: string) => cell.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`/g, '').replace(/\s+/g, ' ').trim();
-  for (const line of text.split('\n')) {
+  const lines = text.split('\n');
+  let named: Record<number, (typeof MADE)[number]> = {};
+  for (const [i, line] of lines.entries()) {
     const cells = line.match(/^\|(.*)\|\s*$/)?.[1].split('|');
-    if (!cells || cells.length < 2) continue;
+    if (!cells || cells.length < 2) { named = {}; continue; }
+    // A header row (the row above |---|): which columns say how a file was made.
+    if (/^\|[\s:|-]+\|\s*$/.test(lines[i + 1] ?? '')) {
+      named = {};
+      cells.forEach((c, k) => { const m = MADE.find((n) => n.toLowerCase() === plain(c).toLowerCase()); if (k >= 2 && m) named[k] = m; });
+      continue;
+    }
     const names = [...cells[0].matchAll(/`([^`]+)`/g)].map((m) => m[1]);
     const source = plain(cells[1]);
     if (!names.length || !source) continue;
-    const license = (cells[2] && plain(cells[2])) || whole;
-    for (const n of names) out.set(posix.normalize(n), license ? { source, license } : { source });
+    const license = (cells[2] && !named[2] && plain(cells[2])) || whole;
+    const made: Partial<Credit> = {};
+    for (const [k, what] of Object.entries(named)) {
+      const v = plain(cells[+k] ?? '');
+      if (v) made[what.toLowerCase() as 'generator' | 'version' | 'spec' | 'seed'] = v;
+    }
+    for (const n of names) out.set(posix.normalize(n), { source, ...(license ? { license } : {}), ...made });
   }
   return out;
 }
+const MADE = ['Generator', 'Version', 'Spec', 'Seed'] as const;
+export type Credit = { source: string; license?: string; generator?: string; version?: string; spec?: string; seed?: string };
 
-export type ManifestFile = { path: string; bytes: number; sha256: string; source?: string; license?: string };
+/** One published file. `generator`, `version`, `specSha256` and `seed` say how a made file was made (ASSETS.md columns). */
+export type ManifestFile = { path: string; bytes: number; sha256: string; source?: string; license?: string; generator?: string; version?: string; specSha256?: string; seed?: string };
 export const MANIFEST = 'manifest.json';
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 // The gzip size of a file by its SHA-256, kept for the process: one engine file is the same in many builds (the
@@ -410,7 +429,18 @@ export function usedParts(file: string, text: string): string[] {
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+/**
+ * Asset files a scene names on another site (an http or https address ending in a file type a game carries, as
+ * ASSETS; a sound's @ ^ ~ # ! after it are not part of it). A build does not carry them: the player loads them from
+ * that site. A link a label opens or a relay address is not an asset and is not listed.
+ */
+export function remoteFiles(text: string): string[] {
+  const found = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+    .match(/\bhttps?:\/\/[^\s,]+?\.(?:svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|ttf|otf|woff2?)(?=[\s,@^~#!]|$)/gim);
+  return [...new Set(found ?? [])].sort();
+}
+
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -517,7 +547,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // when that is known. Its own hash names the build: the same input gives the same bytes, on
   // every OS, so two builds are the same game exactly when their manifest hashes are equal.
   const kiln = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).license as string;
-  const given = existsSync(join(gameDir, 'ASSETS.md')) ? credits(readFileSync(join(gameDir, 'ASSETS.md'), 'utf8')) : new Map();
+  const given: Map<string, Credit> = existsSync(join(gameDir, 'ASSETS.md')) ? credits(readFileSync(join(gameDir, 'ASSETS.md'), 'utf8')) : new Map();
   const PKG = /^engine\/backends\/([^/]+)\/(node_modules\/((?:@[^/]+\/)?[^/]+))\//;
   const files: ManifestFile[] = [...new Set(written)].sort().map((rel) => {
     const data = readFileSync(join(outDir, rel));
@@ -533,12 +563,22 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       f.source = 'kiln';
       f.license = kiln;
     } else if (rel.startsWith('game/') && given.has(rel.slice(5))) {
-      Object.assign(f, given.get(rel.slice(5)));
+      const { spec, ...c } = given.get(rel.slice(5))!;
+      Object.assign(f, c);
+      // The spec by its bytes: the file it names in the game folder, or the SHA-256 written in.
+      if (spec) {
+        const from = /^[0-9a-f]{64}$/.test(spec) ? spec : existsSync(join(gameDir, spec)) ? sha256(readFileSync(join(gameDir, spec))) : undefined;
+        if (!from) throw new Error(`ASSETS.md: the spec of ${rel.slice(5)}, ${spec}, is not a file in ${gameDir} nor a SHA-256`);
+        const seed = f.seed;
+        delete f.seed;
+        Object.assign(f, { specSha256: from }, seed !== undefined ? { seed } : {});
+      }
     }
     return f;
   });
   const text = '{"kilnManifest":1,"files":[\n' + files.map((f) => JSON.stringify(f)).join(',\n') + '\n]}\n';
   writeFileSync(join(outDir, MANIFEST), text);
   written.push(MANIFEST);
-  return { written, skipped, warnings, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
+  const remote = [...new Set(texts.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => remoteFiles(t)))].sort();
+  return { written, skipped, remote, warnings, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
 }

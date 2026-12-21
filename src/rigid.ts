@@ -4,7 +4,7 @@
 import { ONE, sinCos24 } from './fx.ts';
 import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
 import { ask, find, round } from './sim.ts';
-import { KilnFail } from './scene.ts';
+import { KilnFail, flatScene } from './scene.ts';
 import { changes } from './store.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
 import type { Comp, World } from './world.ts';
@@ -258,10 +258,13 @@ export function sync(w: World, backend: Backend | null): void {
     w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
   }
   shaped.at?.(w, link);
-  // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0).
-  /*play*/if (link.world.planar && !link.flat) {
-    throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D (it has an eye, gravity along z, or something placed off z = 0)`, hint: 'name no backend (a 3D scene runs on Box3D) or use physics=box3d or physics=rapier' }]);
-  }/*/play*/
+  // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
+  // in a built page: Box2D is chosen from the scene's text, and a pre script can make it 3D before the first tick; the page
+  // then stops as run and test do, instead of stepping a 3D scene on the plane.
+  // Asked of the world itself when src/flat.ts did not run (a page that left it out): the answer does not depend on parts.
+  if (link.world.planar && !(link.flat ?? flatScene(w))) {
+    throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D by its first tick (it has an eye, gravity along z, or something placed off z = 0, maybe by a script)`, hint: 'name no backend (a 3D scene runs on Box3D) or write physics=box3d or physics=rapier on the world line' }]);
+  }
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order. Only when something

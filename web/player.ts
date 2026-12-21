@@ -433,6 +433,8 @@ try {
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, cw, ch);
+    // The level's tiles go over a far layer (a sprite with parallax below 100) and under everything else.
+    let tiles = (): void => {};
     if (!hud) {
     g.fillStyle = '#14161a';
     g.fillRect(0, 0, cw, ch);
@@ -455,7 +457,7 @@ try {
     ox = (cw - vw * scale) / 2 - vx * scale;
     oy = (ch - vh * scale) / 2 - vy * scale;
     /*parallax*/px = vx * scale; py = vy * scale;/*/parallax*/
-    for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
+    tiles = () => { for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
       const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!;
       const size = ((t.size as number) / ONE) * scale;
       const paint = paintOf(t.paint as string);
@@ -471,13 +473,14 @@ try {
           else g.fillRect(x, y, size + 0.5, size + 0.5);
         }
       });
-    }
+    } };
     }
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     // A pause menu (`menu`, the part `pause`) is drawn only while the game is paused.
     const placed = (id: number): boolean => /*pause*/world.has(id, 'menu') && !world.paused ? false : /*/pause*//*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
-    const layer = (id: number): number => /*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
+    const layer = (id: number): number => /*parallax*/!world.has(id, 'pin') && (world.get(id, 'sprite')?.parallax ?? 100) < 100 ? -1 : /*/parallax*//*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
+      if (layer(id) >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
@@ -532,6 +535,7 @@ try {
       if (turn || an) g.restore();
     }
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
+    tiles();
     dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);

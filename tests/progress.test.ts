@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { isOutside, median, summarize, type Community } from '../scripts/community.ts';
+import { isOutside, ladder, median, summarize, type Community } from '../scripts/community.ts';
 import type { Entry } from '../scripts/gallery.ts';
-import { parityCounts, render, roadmapPhases } from '../scripts/progress.ts';
+import { TTVG_RUN, parityCounts, render, roadmapPhases, ttvgKpi } from '../scripts/progress.ts';
 
 const read = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const parity = read('docs/PARITY.md');
@@ -71,6 +71,7 @@ const community: Community = {
   gamesPublished: 3,
   firstAnswerHours: 5.5,
   answered: 9,
+  ladder: { tried: 30, wrote: 17, sent: 8, merged: 5, returned: 2 },
 };
 const evilGame: Entry = {
   title: '<script>alert(1)</script>',
@@ -146,6 +147,7 @@ test('community: only people from outside are counted', () => {
     gamesPublished: 4,
     firstAnswerHours: 2,
     answered: 3,
+    ladder: { tried: 3, wrote: 3, sent: 2, merged: 2, returned: 0 },
   });
   assert.equal(isOutside(item('x', 'OWNER')), false);
   assert.equal(isOutside(item('x', 'NONE', {}, 'Bot')), false);
@@ -168,4 +170,42 @@ test('median: odd, even and empty', () => {
   const xs = [3, 1, 2];
   median(xs);
   assert.deepEqual(xs, [3, 1, 2], 'the input is not sorted in place');
+});
+
+test('community: the ladder counts each outside person once per step, forks only at the first', () => {
+  const at = (d: string) => `2026-12-${d}T00:00:00Z`;
+  const outside = [
+    item('ann', 'NONE', { created_at: at('01') }),
+    item('ann', 'NONE', { created_at: at('02'), pull_request: { merged_at: at('03') } }),
+    item('Ann', 'CONTRIBUTOR', { created_at: at('05') }), // after her first merge: came back
+    item('ben', 'NONE', { created_at: at('02'), pull_request: { merged_at: at('04') } }),
+    item('ben', 'NONE', { created_at: at('03') }), // before his merge: not a return
+    item('cat', 'NONE', { created_at: at('01'), pull_request: { merged_at: null } }),
+    item('dan', 'NONE', { created_at: at('01') }),
+  ];
+  assert.deepEqual(ladder(outside, ['eve', 'Dan', 'fay']), { tried: 6, wrote: 4, sent: 3, merged: 2, returned: 1 });
+  assert.deepEqual(ladder([], []), { tried: 0, wrote: 0, sent: 0, merged: 0, returned: 0 });
+});
+
+test('progress page: the ladder shows each step with its share of the step before', () => {
+  const html = render({ counts, phases, community, games: [], generated: '2026-12-04' });
+  for (const want of ['<b>30</b> tried it', '<b>17</b> opened an issue or pull request <small>57% of the step before', '<b>8</b> sent a pull request', '<b>5</b> had a pull request merged', '<b>2</b> came back after a merge <small>40%']) assert.ok(html.includes(want), want);
+  assert.ok(html.indexOf('tried it') < html.indexOf('came back'), 'in order');
+});
+
+// ---- key numbers (KPI) ----
+
+test('render: the key numbers come first, with Time-to-Verified-Game from the committed series', () => {
+  const t = ttvgKpi();
+  assert.equal(t.cells.length, 6, 'three specs on two engines');
+  const html = render({ counts, phases, community, games: [], generated: '2026-12-21', ttvg: t });
+  const kpi = html.indexOf('id="kpi"');
+  assert.ok(kpi > 0 && kpi < html.indexOf('Outside the project'), 'the key numbers are the first section');
+  for (const r of t.ratios) assert.ok(html.includes(`<b>${r.ratio === null ? 'no verdict' : `${r.ratio.toFixed(2)}×`}</b><span>Time-to-Verified-Game ${r.spec}:`), r.spec);
+  for (const want of ['<b>7 of 10</b><span>features a CI check guards', '<b>1 of 2</b><span>roadmap steps done', '<b>17</b><span>people from outside', `node scripts/ttvg.ts table ${TTVG_RUN.dir}`]) assert.ok(html.includes(want), want);
+  // The table says what ttvg.ts says: one row per spec and engine.
+  assert.equal((html.match(/<tr><td>S\d<\/td><td>(Kiln|Godot)<\/td>/g) ?? []).length, 6);
+  assert.ok(!/<script/i.test(html));
+  // Without the series (an old caller), the page still builds, without that table.
+  assert.ok(!render({ counts, phases, community, games: [], generated: '2026-12-21' }).includes('Median time'));
 });
