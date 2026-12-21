@@ -16,23 +16,27 @@ import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
-import { loadBackend, physicsOf } from './physics.ts';
+import { freeLink, loadBackend, physicsOf } from './physics.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
+import type { SolveOptions, SolveResult } from './solve.ts';
 import { shareOut, solveInThreads, threadsFor } from './worker.ts';
 import { SHARE_AFTER_MS, solveThreads, solveThreadsFor } from './solvethreads.ts';
 import { STAGES, hash, parseInput, probe, step } from './sim.ts';
 import { sampled } from './sample.ts';
 import type { InputScript } from './sim.ts';
+import type { Scene } from './scene.ts';
 import type { FuzzRuns } from './fuzz.ts';
 import type { Mods } from './run.ts';
 import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
 import { failNext, nextLines } from './failnext.ts';
+import { nearMisses, nearNote, smallTicks } from './nearmiss.ts';
+import type { Near, NearOptions } from './nearmiss.ts';
 import type { World } from './world.ts';
 
 /** --follow gives up after this many scenes: a scene that loads itself would go on for ever. */
@@ -111,6 +115,8 @@ export interface CmdArgs {
   stepTicks?: number;
   /** solve, done: the reply as it is, without the why= and next: lines a failure gets (src/failnext.ts) */
   bare?: boolean;
+  /** test, solve, done, apply: filled with what the near: notes say, as numbers (kiln test --json) */
+  nears?: (Near & { file: string })[];
   /** solve: give up after this many distinct states (default 200000) */
   maxStates?: number;
   /** guide: print this part of the manual instead of the core */
@@ -382,7 +388,7 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * scene that is there; the game plays through from its first scene (test --follow).
  * A person still has to look at it: none of this sees the screen.
  */
-async function finished(target: string, edition?: string): Promise<{ text: string; code: number }> {
+async function finished(target: string, edition?: string, nears?: CmdArgs['nears']): Promise<{ text: string; code: number }> {
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
@@ -402,7 +408,7 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
   item('expects', !silent.length, silent.length ? `no expect lines in ${silent.join(', ')}` : `every scene (${scenes.length}) has some`, silent.map((f) => `${f}: say what working means with expect lines`));
 
   if (checked.code !== 2) {
-    const tested = await command('test', { file: dir });
+    const tested = await command('test', { file: dir, nears });
     const last = tested.text.trimEnd().split('\n').at(-1) ?? '';
     const lacking = scenes.filter((s) => !s.input && /^expect (reach|gone|event) /m.test(readFileSync(join(dir, s.file), 'utf8'))).map((s) => s.file);
     item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
@@ -415,7 +421,7 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
   if (start.error) item('start', false, start.error);
   if (checked.code !== 2 && scenes.length > 1) {
     const input = join(dir, first.replace(/\.kiln$/, '.input'));
-    const played = await command('test', { file: join(dir, first), inputFile: existsSync(input) ? input : undefined, follow: true });
+    const played = await command('test', { file: join(dir, first), inputFile: existsSync(input) ? input : undefined, follow: true, nears });
     const last = played.text.trimEnd().split('\n').at(-1) ?? '';
     const path = / path=(\S+)/.exec(last)?.[1] ?? first;
     item('play-through', played.code === 0, played.code === 0 ? `${path}${/^round /m.test(played.text) ? ' (and round again)' : ''}` : `from ${first}: ${last}`, body(played.text));
@@ -439,6 +445,37 @@ async function finished(target: string, edition?: string): Promise<{ text: strin
 
 /** The file a run's expects come from: its input file when that has some of its own, else the scene. */
 const judged = (input: string, scene: string): string => (existsSync(input) && /^\s*expect\s/m.test(readFileSync(input, 'utf8')) ? basename(input) : scene);
+
+/**
+ * How little a failed solve missed by. Where every input was tried, the search is run once more with the
+ * open goal's deadline a few ticks later: an answer then says how late it is. Else, or when there is
+ * none, how near the furthest attempt came to that goal. `threads`: as the call gave it.
+ */
+async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file: string }, leftMs: number, scene: Scene, threads?: number): Promise<Near[]> {
+  const { file, mods } = so, start = parseScene(from, file).world.tick;
+  // The goals were met, and then a line that reads a later tick was false: the run goes on to it.
+  const then = / and then fails: (.+?)(?: \(|;|$)/.exec(s.note)?.[1], open = / still open: (.+?)(?: \(|;|$)/.exec(s.note)?.[1];
+  if (!then && !open) return [];
+  const lineOf = (text: string): number => scene.expects.find((e) => e.text === text)?.line ?? 0;
+  const by = Number(/ by (\d+)$/.exec(open ?? '')?.[1] ?? NaN), few = smallTicks(by, scene.world.hz), out: Near[] = [];
+  if (open && s.end === 'none' && by + few > start && leftMs > 1000) {
+    const later = open.replace(/\d+$/, `${by + few}`);
+    const text = from.split(/\r?\n/).map((l) => l.trim().split(/\s+/).join(' ') === `expect ${open}` ? `expect ${later}` : l).join('\n');
+    const o = { ...so, budgetMs: leftMs, maxStates: Math.min(so.maxStates ?? Infinity, 2 * s.states + 1000) }, ways = solvePlan(text, o).tries.length;
+    const more = ways > 1 ? await solveInThreads(text, o, threadsFor(ways, threads), text) : await solveThreads(text, o, threads ?? solveThreadsFor(), text, SHARE_AFTER_MS);
+    if (more.ok) {
+      const r = run(text, { input: more.input, file, mods, ticks: more.tick - start }), met = Number(/^tick (\d+)$/.exec(r.expects.find((e) => e.text === later)?.note ?? '')?.[1] ?? NaN);
+      if (r.world.physics) freeLink(r.world);
+      if (met > by) out.push({ line: lineOf(open), expect: open, kind: 'late', miss: met - by, tick: met, text: `an input meets it at tick ${met}, ${met - by} tick${met - by === 1 ? '' : 's'} late` });
+    }
+  }
+  if (out.length || s.tick <= start) return out;
+  const far = run(from, { input: s.input, file, mods, ticks: then ? undefined : s.tick - start });
+  if (far.world.physics) freeLink(far.world);
+  const failed = far.expects.filter((e) => !e.ok && (then ? e.text === then : e.text === open));
+  const found = nearMisses(from, { input: s.input, file, mods, until: then ? undefined : s.tick }, failed);
+  return found.map((n) => ({ ...n, line: lineOf(n.expect) }));
+}
 
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
@@ -531,7 +568,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
           ran.push({ from: judged(input, f), failed: new Set() });
           continue;
         }
-        const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow, ticks: a.ticks } : { file: join(a.file, f), edition: a.edition });
+        const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow, ticks: a.ticks, nears: a.nears } : { file: join(a.file, f), edition: a.edition });
         const lines = r.text.trimEnd().split('\n');
         runs++;
         if (label !== f) cases++;
@@ -569,7 +606,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
-  if (cmd === 'done') return finished(a.file ?? '.', a.edition);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears);
   // `check part.glb`: a 3D part, by itself: the glTF spec (the validator) and its shape.
   if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
@@ -703,7 +740,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (a.solve) record();
     if (a.test === false) return out.push('ok applied, not tested'), done(0);
-    const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks });
+    const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks, nears: a.nears });
     out.push(...tested.text.trimEnd().split('\n').map((l) => `test ${l}`));
     return finish(tested.code);
   }
@@ -837,7 +874,13 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // A scene tried one way has that search shared out over threads instead, once it has gone on for a while
       // (src/solvethreads.ts); the answer and every line are the same, so nothing says how many.
       const ways = solvePlan(from, so).tries.length, threads = ways > 1 ? threadsFor(ways, a.threads) : a.threads === undefined ? solveThreadsFor() : Math.max(1, Math.min(64, Math.floor(a.threads) || 1)), said = ways > 1 ? ` threads=${threads}` : '';
+      const began = performance.now();
       const s = ways > 1 ? await solveInThreads(from, so, threads, text) : await solveThreads(from, so, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
+      // near: lines go before the last one, as why= and next: do; the first and the last stay as they are.
+      const near = (ns: Near[]): string[] => {
+        a.nears?.push(...ns.map((n) => ({ file, ...n })));
+        return [...new Set(ns.map((n) => n.expect))].map((x) => `near: ${x} -- ${ns.filter((n) => n.expect === x).map((n) => n.text).join('; or ')}`);
+      };
       const joined = s.input ? lead + s.input : s.input;
       if (!s.ok) {
         // Out of states with the finest holds, the hint the time limit gives applies just as well.
@@ -850,6 +893,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
           out.push(`furthest attempt, tick ${s.tick}${above ? ', from above' : ''}:`, view(far.world, above ? 'xz' : 'xy').trimEnd());
           if (a.out) writeFileSync(a.out, joined);
         }
+        // (A script that throws in the ticks looked at past the search's own says nothing here: the reply is the search's.)
+        out.push(...near(await solveNear(from, s, so, Math.max(0, so.budgetMs - (performance.now() - began)), scene, ways > 1 ? a.threads : threads).catch(() => [])));
         out.push(`fail tick=${s.tick} states=${s.states}${said}${a.out && s.input ? ` wrote=${a.out} (furthest attempt, not a solution)` : ''}`);
         return done(1);
       }
@@ -864,7 +909,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const later = run(text, { input: joined, file, mods }).expects.filter((e) => e.kind !== 'at' && e.ok === false);
       if (later.length) {
         if (a.out) writeFileSync(a.out, joined);
-        out.push(joined.trimEnd(), `FAIL ${later[0].text}${later[0].note ? ` -- ${later[0].note}` : ''}`,
+        out.push(joined.trimEnd(), `FAIL ${later[0].text}${later[0].note ? ` -- ${later[0].note}` : ''}`, ...near(nearMisses(text, { input: joined, file, mods }, [later[0]])),
           `fail the goals are met at tick ${s.tick}, but after the input ends this breaks (hint: give the goal that ends the level, such as event of the exit, or make what follows the goal safe)${a.out ? ` wrote=${a.out} (not a solution)` : ''}`);
         return done(1);
       }
@@ -984,13 +1029,21 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     // A change that was asked for and not made leaves a run that is not the one asked about.
     setErrs.push(...unreached(sets, start, r.world.tick));
     if (setErrs.length) return out.push(...setErrs, `fail errors=${setErrs.length}`), done(2);
-    const report = (r: RunResult, file: string): void => {
+    const report = (r: RunResult, file: string, again: [text: string, opts: NearOptions]): void => {
       if (cmd !== 'test') return;
+      // What failed by little is said so, with how much (src/nearmiss.ts): the run is played again for it. An
+      // expect the run did not come to (--ticks) is not one of them.
+      const missed = r.expects.filter((e) => !e.ok && (e.by <= r.world.tick || e.kind === 'never' || r.load !== undefined));
+      const near = missed.length ? nearMisses(again[0], { ...again[1], same: { tick: r.world.tick, hash: r.hash } }, missed) : [];
+      a.nears?.push(...near.map((n) => ({ file: r.from, ...n })));
       // Following a game through its scenes, only what failed is worth a line.
-      for (const e of r.expects) if (!e.ok || !a.follow) out.push(`${e.ok ? 'pass' : 'FAIL'} ${r.from}:${e.line} ${e.text}${e.note ? ` -- ${e.note}` : ''}`);
+      for (const e of r.expects) if (!e.ok || !a.follow) {
+        const note = [e.note, e.ok ? '' : nearNote(near, e)].filter(Boolean).join('; ');
+        out.push(`${e.ok ? 'pass' : 'FAIL'} ${r.from}:${e.line} ${e.text}${note ? ` -- ${note}` : ''}`);
+      }
       if (!r.expects.length) out.push(`W K300 ${file} has no expect lines`);
     };
-    report(r, file);
+    report(r, file, [text, { input, file, inputFile: a.inputFile, mods, each: sets.length ? (w) => void applySets(w, sets) : undefined }]);
     // --follow: when the scene loads another, go on in that one with its own NAME.input, as a
     // player would, until a scene ends without loading or one fails. A game played end to end.
     const path = [basename(file)];
@@ -1020,8 +1073,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       await loadBackend(physicsOf(t), next, t);
       // A scene the one input does not reach (its parts all played) is played with no input, not its own NAME.input.
       const own = parts ? seg?.text : existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined;
-      r = run(t, { input: own, file: next, inputFile: parts ? a.inputFile : nextInput, ticks: a.ticks, mods: m, kept: r.kept, each });
-      report(r, next);
+      const opts = { input: own, file: next, inputFile: parts ? a.inputFile : nextInput, mods: m, kept: r.kept };
+      r = run(t, { ...opts, ticks: a.ticks, each });
+      report(r, next, [t, opts]);
       path.push(basename(next));
     }
     if (a.follow && parts?.length && r.ok) return out.push(`E K137 the input goes on in '${parts[0].scene}' (line ${parts[0].line}), but the game ended in ${path.at(-1)}${r.load ? ` (loads ${r.load}, ${round ? 'back where it was' : 'not followed'})` : ''} (hint: the scene before it does not load '${parts[0].scene}' with this input; play it in that scene with test --follow --watch)`), done(2);

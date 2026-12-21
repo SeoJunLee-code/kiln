@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Kiln: a game sent as a link</title>
+<style>
+  :root { --bg: #fbfaf8; --fg: #1d1c1a; --muted: #5f5b55; --line: #e3dfd8; --accent: #b4461d; --soft: #f6e6dd; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161514; --fg: #ecebe8; --muted: #a8a39b; --line: #34312d; --accent: #f08a5d; --soft: #3a2519; } }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  :lang(ko) { word-break: keep-all; }
+  main { max-width: 38rem; margin: 0 auto; padding: 3rem 16px; }
+  .brand { font-weight: 700; }
+  h1 { font-size: 1.9rem; line-height: 1.25; margin: 1.5rem 0 .5rem; letter-spacing: -0.02em; }
+  p { margin: 0 0 1.25rem; overflow-wrap: anywhere; }
+  #what { color: var(--muted); }
+  #warn { background: var(--soft); border-radius: 8px; padding: .85rem 1rem; font-size: .97rem; }
+  button { font: inherit; cursor: pointer; border-radius: 999px; }
+  button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  #play { background: var(--accent); color: var(--bg); border: 0; font-weight: 600; padding: .6rem 1.75rem; }
+  [hidden] { display: none !important; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .95rem; }
+  a { color: var(--accent); }
+  #game { display: none; height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
+  #bar { display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding: .3rem 12px; border-bottom: 1px solid var(--line); font-size: .85rem; line-height: 1.35; }
+  #stop { background: none; color: var(--fg); border: 1px solid var(--line); padding: .15rem .8rem; flex: none; }
+  #stage { min-height: 0; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  body.playing main { display: none; }
+  body.playing #game { display: grid; }
+</style>
+</head>
+<body>
+<main>
+<div class="brand">Kiln</div>
+<h1 id="title">A game sent as a link</h1>
+<p id="what"></p>
+<p id="warn" hidden></p>
+<button id="play" type="button" hidden>Play</button>
+<noscript><p>This page needs JavaScript to run the game in the link.</p></noscript>
+<footer><a id="about" href="https://seojunlee-code.github.io/kiln/about/">What is Kiln?</a></footer>
+</main>
+<div id="game"><div id="bar"><span id="said"></span><button id="stop" type="button">Close</button></div><div id="stage"></div></div>
+<script type="module" src="page/share.js"></script>
+</body>
+</html>
