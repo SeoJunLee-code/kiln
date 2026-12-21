@@ -516,6 +516,16 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
   if (cmd === 'done') return finished(a.file ?? '.', a.edition);
+  // `check part.glb`: a 3D part, by itself: the glTF spec (the validator) and its shape.
+  if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf)$/i.test(a.file)) {
+    if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
+    const { checkMesh, statsLine } = await import('./meshcheck.ts');
+    const file = a.file, name = basename(file);
+    const m = await checkMesh(new Uint8Array(readFileSync(file)), name, async (uri) => new Uint8Array(readFileSync(join(dirname(file), uri))));
+    out.push(...m.errors.map((d) => `E ${d.code} ${d.file} ${d.msg}${d.hint ? ` (hint: ${d.hint})` : ''}`), ...m.warnings.map(fmtWarn), statsLine(m.stats));
+    const tail = `validator=${m.validator ?? 'none'} warnings=${m.warnings.length}`;
+    return out.push(m.errors.length ? `fail errors=${m.errors.length} ${tail}` : `ok ${tail}`), done(m.errors.length ? 2 : 0);
+  }
 
   // `apply`: write, check and test in one call, so that a change and its verdict are one turn.
   if (cmd === 'apply') {
