@@ -594,7 +594,8 @@
     {
       "title": "#322 for #290: the page runs the backend the build chose (stamp physics= into the built scene, or ship both engines for scripted rigid scenes); merge main (#300) first; stop rule in #322 pass conditions",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQgsXKgvDfbKbV5sWq"
     },
     {
       "title": "Kiln hub 16",
