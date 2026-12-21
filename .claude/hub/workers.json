@@ -563,8 +563,14 @@
     {
       "title": "Kiln hub 14",
       "kind": "hub",
-      "state": "queued",
+      "state": "done",
       "id": "session_013tULnRJ9KAUQfwSfhKztxg"
+    },
+    {
+      "title": "Kiln hub 15",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnRCFrbtGKadhsyTmid"
     }
   ]
 }
