@@ -50,7 +50,7 @@ const RUN: Record<Checker, (dir: string, scene: string) => Promise<string[] | nu
     return [...(r.code === 2 ? ['exit 2'] : []), ...[...r.text.matchAll(/^W (\w+) (\S+)/gm)].map((m) => `${m[1]} ${m[2]}`), ...(/NOT reproduced/.test(r.text) ? ['not reproduced'] : [])];
   },
   assets: async (dir) => {
-    const out: string[] = [], parts = readdirSync(dir).filter((f) => /\.(glb|gltf)$/.test(f)).sort();
+    const out: string[] = [], parts = readdirSync(dir).filter((f) => /\.(glb|gltf|obj)$/.test(f)).sort();
     for (const f of parts) {
       const m = await checkMesh(new Uint8Array(readFileSync(join(dir, f))), f, async (uri) => new Uint8Array(readFileSync(join(dir, uri))));
       out.push(...codes([...m.errors.map((d) => `E ${d.code}`), ...m.warnings.map((d) => `W ${d.code}`)].join('\n')).map((c) => `${f} ${c}`));

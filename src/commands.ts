@@ -4,6 +4,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { pathToFileURL } from 'node:url';
 import { GCProfiler } from 'node:v8';
 import { EDITIONS, isEdition, lowest, needs, over, why } from './edition.ts';
+import { assetFaults } from './assetcheck.ts';
+import type { Fault } from './assetcheck.ts';
 import { fmtWarn, lint } from './lint.ts';
 import { sidecars } from './build.ts';
 import { loadGltf } from '../web/gltf.ts';
@@ -34,6 +36,11 @@ import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
 import { failNext, nextLines } from './failnext.ts';
 import type { World } from './world.ts';
+
+/** What is wrong with a file the scene names, which is there. */
+function faultsOf(path: string): Fault[] {
+  try { return assetFaults(path, new Uint8Array(readFileSync(path))); } catch (e) { return [{ code: 'K382', msg: `which cannot be read: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`, hint: 'name a file, not a folder' }]; }
+}
 
 /** --follow gives up after this many scenes: a scene that loads itself would go on for ever. */
 const FOLLOW_MAX = 64;
@@ -570,8 +577,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
   if (cmd === 'done') return finished(a.file ?? '.', a.edition);
-  // `check part.glb`: a 3D part, by itself: the glTF spec (the validator) and its shape.
-  if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf)$/i.test(a.file)) {
+  // `check part.glb` (.gltf, .obj): a 3D part, by itself: the glTF spec (the validator) and its shape.
+  if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf|obj)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
     const { checkMesh, statsLine, budgetLine, colliderLine } = await import('./meshcheck.ts');
     const file = a.file, name = basename(file);
@@ -761,7 +768,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // The scene and its expect lines are read together, so one reply names what is wrong in both.
       const s = read(text, file);
       // Files can only be checked when the scene came from disk.
-      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text);
+      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)));
       // A model is read the way the player will read it, so what it would lose shows up here.
       const isModel = (id: number): boolean => /\.(gltf|glb)$/i.test((s.world.get(id, 'sprite')?.mesh as string) ?? '');
       for (const id of s.world.query('clip')) if (!isModel(id)) warnings.push({ code: 'K315', file, line: s.at.get(`${id} clip`) ?? 0, msg: `'clip' on '${s.world.names[id]}' needs a glTF mesh` });
