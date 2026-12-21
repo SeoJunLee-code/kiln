@@ -659,6 +659,11 @@
       "title": "Box2D contact impulse reads only the last of 4 substeps (found in #325, main has it too): a resting crate reads 0.125 where Rapier gives 0.5, and a thrown crate does not push a standing hero; check break= joints too; sum over the substeps, compare with Rapier, state moved hashes ($0; after #325)",
       "kind": "core",
       "state": "queued"
+    },
+    {
+      "title": "Kiln hub 18",
+      "kind": "hub",
+      "state": "queued"
     }
   ]
 }
