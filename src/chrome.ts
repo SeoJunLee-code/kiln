@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bundled } from './bundled.ts';
 
 /**
  * A headless Chrome (or Edge) driven over the DevTools protocol, with no
  * dependency: the browser is one already installed on the machine, and the
- * protocol runs over Node's own WebSocket.
+ * protocol runs over Node's own WebSocket. In a bundle's engine edition (src/bundle.ts) the
+ * browser can be Kiln's own Electron instead (src/engine.cjs makes its pages).
  *
  * It exists so that what the player draws can be checked without a person
  * looking at it: load a page, run an expression in it, take a screenshot.
@@ -30,10 +33,12 @@ const CANDIDATES: Record<string, string[]> = {
   ],
 };
 
-/** The browser to drive: `KILN_CHROME` if set, else the first well-known install found. */
+/** The browser to drive: `KILN_CHROME` if set, else a bundle's own engine, else the first well-known install found. */
 export function findChrome(): string | undefined {
   const named = process.env.KILN_CHROME;
   if (named) return existsSync(named) ? named : undefined;
+  const own = bundled()?.engine;
+  if (own && existsSync(own)) return own;
   return (CANDIDATES[process.platform] ?? []).find((p) => existsSync(p));
 }
 
@@ -110,6 +115,30 @@ export interface LaunchOptions {
   start?: number;
 }
 
+/** Is this program Electron (a bundle's engine), which is driven through src/engine.cjs? */
+export const isElectron = (exe: string): boolean => exe === bundled()?.engine || /(^|[\\/])electron(\.exe)?$/i.test(exe);
+
+const ENGINE_MAIN = fileURLToPath(new URL('engine.cjs', import.meta.url));
+
+/**
+ * The switches Electron is started with. Its pages draw offscreen, and on Linux with no window
+ * asked for it needs no display at all (Ozone's headless platform). A zip cannot keep Linux's
+ * chrome-sandbox setuid root, and without it Chromium stops before any page (src/package.ts
+ * linuxStart): the pages here are the engine's own.
+ */
+export function electronArgs(exe: string, options: LaunchOptions, profile: string): string[] {
+  const linux = process.platform === 'linux';
+  let setuid = false;
+  try { const s = statSync(join(dirname(exe), 'chrome-sandbox')); setuid = (s.mode & 0o4000) !== 0 && s.uid === 0; } catch { /* none */ }
+  return [
+    ENGINE_MAIN, '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--force-device-scale-factor=1', '--force-color-profile=srgb', '--hide-scrollbars',
+    ...(linux && !options.window ? ['--ozone-platform=headless'] : []),
+    ...(linux && !setuid ? ['--no-sandbox'] : []),
+    ...(options.args ?? []),
+  ];
+}
+
 /** The switches `launch` starts the browser with (exported for bench/chromestart.ts). */
 export function launchArgs(options: LaunchOptions, profile: string): string[] {
   return [
@@ -144,7 +173,10 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
   const timeout = options.timeout ?? 30000, start = options.start ?? Math.max(timeout, COLD_START);
   const profile = mkdtempSync(join(tmpdir(), 'kiln-chrome-'));
-  const child = spawn(exe, launchArgs(options, profile), { stdio: ['ignore', 'ignore', 'pipe'] });
+  const electron = isElectron(exe);
+  const child = spawn(exe, electron ? electronArgs(exe, options, profile) : launchArgs(options, profile), { stdio: [electron ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
+  // Electron's pages are asked for on its stdin (src/engine.cjs); an error there is the browser gone.
+  child.stdin?.on('error', () => {});
 
   // A browser that does not come up in time, or that cannot be reached, is stopped here. Left
   // running it kept this process alive for ever: its pipe and its handle hold the event loop,
@@ -261,6 +293,22 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     } catch { /* the page or the browser went first */ }
   };
 
+  // A page: Chrome makes one when asked; Electron is asked through engine.cjs, and the page found among the targets.
+  let pages = 0;
+  const createTarget = async (size: { width: number; height: number } | null): Promise<string> => {
+    if (!electron) return (await send('Target.createTarget', { url: 'about:blank' })).targetId;
+    const id = ++pages, at = size ?? options.window ?? { width: 800, height: 600 };
+    child.stdin!.write(`open ${id} ${at.width} ${at.height} ${options.window ? 1 : 0}\n`);
+    const until = performance.now() + timeout;
+    for (;;) {
+      const { targetInfos } = await send('Target.getTargets');
+      const found = targetInfos.find((t: any) => t.type === 'page' && t.url.endsWith(`#kiln-${id}`));
+      if (found) return found.targetId;
+      if (performance.now() > until) throw new Error(`the engine made no page in ${timeout}ms`);
+      await new Promise((ok) => setTimeout(ok, 10));
+    }
+  };
+
   let ended: Closed | undefined;
   return {
     get closed() { return ended; },
@@ -269,7 +317,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     async open(url, size = { width: 800, height: 600 }, options = {}) {
       const began = performance.now(), opened: OpenTimes = Object.assign(options.opened ?? {} as OpenTimes, { created: -1, attached: -1, enabled: -1, navigated: -1, loaded: -1 });
       const at = (): number => Math.round(performance.now() - began);
-      const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+      const targetId = await createTarget(size);
       opened.created = at();
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
       opened.attached = at();
@@ -339,7 +387,9 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const began = performance.now();
       let how: Closed['how'] | undefined;
       let answered = true;
-      try { await send('Browser.close'); } catch { answered = false; /* already gone */ }
+      // Electron does not answer Browser.close (it waited out the whole limit): engine.cjs quits when its stdin ends.
+      if (electron) child.stdin!.end();
+      else try { await send('Browser.close'); } catch { answered = false; /* already gone */ }
       const asked = Math.round(performance.now() - began);
       // The kill timer is cleared once the browser exits: left running it kept every command
       // that drew a picture alive about 3 s after its work (docs/EXP-JUDGESTAGES-2026-12-19.ko.md).

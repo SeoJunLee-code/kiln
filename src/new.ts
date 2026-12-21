@@ -1,8 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { nodeCommand } from './bundled.ts';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), 'cli.ts').replace(/\\/g, '/');
+
+// In a bundle Node is not on PATH: the commands name this Node by its path (quoted when it has a space).
+const quoted = (p: string): string => (p.includes(' ') ? `"${p}"` : p);
 
 const SCENE = `# Starter level. Change the picture, keep the expects true.
 world hz=60
@@ -35,14 +39,14 @@ expect gone #coin by 600
 expect event win by 600
 `;
 
-const agents = (cli: string): string => `# Working on this game
+const agents = (cli: string, node = 'node'): string => `# Working on this game
 
 This is a [Kiln](https://github.com/SeoJunLee-code/kiln) game: text scenes, run headless, checked by \`expect\` lines.
 
 Read the manual first. It is one short page:
 
 \`\`\`
-node ${cli} guide
+${node} ${cli} guide
 \`\`\`
 
 If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the shell: \`cmd=guide\`, then \`apply\`, \`solve\`, \`done\`.
@@ -74,12 +78,12 @@ Then look at each scene once. Stop when \`done\` passes and the pictures show wh
 ## Commands
 
 \`\`\`
-node ${cli} check game.kiln
-node ${cli} solve game.kiln --out game.input
-node ${cli} test game.kiln --input game.input --view
-node ${cli} done .
-node ${cli} play .
-node ${cli} build . --out dist
+${node} ${cli} check game.kiln
+${node} ${cli} solve game.kiln --out game.input
+${node} ${cli} test game.kiln --input game.input --view
+${node} ${cli} done .
+${node} ${cli} play .
+${node} ${cli} build . --out dist
 \`\`\`
 
 ## Rules
@@ -99,9 +103,9 @@ export function newGame(dir: string): string[] {
   const files: Record<string, string> = {
     'game.kiln': SCENE,
     'kiln.json': '{"start": "game.kiln"}\n',
-    'AGENTS.md': agents(CLI),
+    'AGENTS.md': agents(CLI, quoted(nodeCommand())),
     'CLAUDE.md': '@AGENTS.md\n',
-    '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: 'node', args: [CLI, 'mcp'] } } }, null, 2) + '\n',
+    '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: nodeCommand(), args: [CLI, 'mcp'] } } }, null, 2) + '\n',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   return Object.keys(files);
