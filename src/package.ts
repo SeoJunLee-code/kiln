@@ -52,14 +52,10 @@ export function cacheDir(): string {
   return join(base, 'kiln');
 }
 
-/** The prebuilt Electron zip for a platform: from the cache, else fetched and checked. */
-export async function electronZip(platform: string): Promise<string> {
-  const want = ELECTRON.sha256[platform];
-  if (!want) throw new Error(`no Electron for '${platform}' (one of: ${PLATFORMS.join(' ')})`);
-  const name = `electron-v${ELECTRON.version}-${platform}.zip`;
+/** A file fetched once from `url`, checked against its SHA-256, and kept in the cache. */
+export async function pinned(name: string, url: string, want: string): Promise<string> {
   const file = join(cacheDir(), name);
   if (existsSync(file) && sha256(readFileSync(file)) === want) return file;
-  const url = `https://github.com/electron/electron/releases/download/v${ELECTRON.version}/${name}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`fetching ${url}: ${res.status}`);
   const bytes = Buffer.from(await res.arrayBuffer());
@@ -69,6 +65,14 @@ export async function electronZip(platform: string): Promise<string> {
   writeFileSync(`${file}.part`, bytes);
   renameSync(`${file}.part`, file);
   return file;
+}
+
+/** The prebuilt Electron zip for a platform: from the cache, else fetched and checked. */
+export async function electronZip(platform: string): Promise<string> {
+  const want = ELECTRON.sha256[platform];
+  if (!want) throw new Error(`no Electron for '${platform}' (one of: ${PLATFORMS.join(' ')})`);
+  const name = `electron-v${ELECTRON.version}-${platform}.zip`;
+  return pinned(name, `https://github.com/electron/electron/releases/download/v${ELECTRON.version}/${name}`, want);
 }
 
 /** Where things go in the package: the program's name, and the folder Electron runs the app from. */
