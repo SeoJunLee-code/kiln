@@ -5,7 +5,7 @@
 
 English | [한국어](README.ko.md)
 
-An open-source game engine whose primary user is an AI agent, not a person in a GUI editor.
+Kiln is an open-source game engine built for AI agents: a game is a few short text files, the same input gives the same result on Linux, macOS and Windows, and the engine tests, plays and finishes its own levels without a window. Agents start from [SKILL.md](SKILL.md).
 
 **[Play the examples in your browser](https://seojunlee-code.github.io/kiln/)** — built from this repository by `kiln build`; pick a scene from the menu. It has on-screen buttons on a phone. **[Progress](https://seojunlee-code.github.io/kiln/progress/)**: the scoreboard, the roadmap, what outside people have done, and games made with Kiln.
 

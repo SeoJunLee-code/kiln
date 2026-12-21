@@ -1,0 +1,67 @@
+name: Task
+description: A piece of work someone else (a person or an agent) can pick up and finish without asking.
+labels: [task]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A task is ready when a stranger with a fresh checkout can start it, knows when it is finished and can prove it.
+        So every field below is something to run or to see, not an opinion. Write what is true today, not what you think.
+        Setup is Node 24 and `git clone`; nothing else is installed unless the task says so.
+  - type: textarea
+    id: baseline
+    attributes:
+      label: Baseline
+      description: What happens today, measured or copied from a run, with the commit (`git rev-parse --short HEAD`). Paste the output, not a summary of it.
+      placeholder: |
+        main 1a2b3c4, Linux, Node 24.
+        $ node src/cli.ts test g/game.kiln --input
+        (runs with no input and says nothing about the missing file)
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: To reproduce
+      description: The commands that show the baseline, from a fresh checkout. Every file they need is in the repository or written by these commands.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What is true after the change, each line something a reviewer can see in output or in a test. Say what must not change too (example hashes, a size, a time).
+      placeholder: |
+        - `test SCENE --input` with no file prints `E K002 --input needs a FILE` and exits 2.
+        - examples/HASHES does not change.
+    validations:
+      required: true
+  - type: textarea
+    id: test
+    attributes:
+      label: Test command
+      description: The command that fails before the change and passes after it, usually a new test in tests/. Then the checks every pull request runs.
+      placeholder: |
+        node --test tests/cliargs.test.ts
+        npm test && node scripts/hashes.ts --check
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where to look
+      description: Optional. Files and functions to start from (`node scripts/repomap.ts --symbol NAME` finds them), and anything out of scope.
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: The scale in CONTRIBUTING.md "How hard is an issue?".
+      options:
+        - good first issue (one or two files; nothing in the simulation moves)
+        - no label (may touch the simulation or a renderer; hashes or pictures may move)
+        - engineering challenge (an open problem listed in ROADMAP.md)
+    validations:
+      required: true
