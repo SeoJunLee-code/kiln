@@ -442,7 +442,8 @@
       "title": "Decision 6: judge batch re-measure S2 and S4 (API about $15)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnT5VcukXbCj7Tf68dJ"
     },
     {
       "title": "HANDOFF bug candidates: worker spawn throw, desktop COEP, pre-script judge drift",
