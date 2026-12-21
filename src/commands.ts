@@ -67,7 +67,7 @@ function scenesBelow(dir: string): string {
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
-export const COMMANDS = ['check', 'run', 'test', 'solve', 'tune', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile', 'synctest'];
+export const COMMANDS = ['new', 'check', 'run', 'test', 'solve', 'tune', 'schema', 'guide', 'apply', 'diff', 'done', 'map', 'fuzz', 'profile', 'synctest'];
 
 /** Seconds solve and fuzz give themselves when not told: under the minute an agent's tool call may
  * last (H1 and H3, 2026-12-02: clients that stop a call at 60 s cut off solve's 60), with room for
@@ -87,6 +87,8 @@ const FUZZ_RUNS_PER_THREAD = 100;
 export interface CmdArgs {
   /** scene path; `use` paths resolve relative to it */
   file?: string;
+  /** new: the starter template (platformer, runner, race, editor) */
+  from?: string;
   /** scene text, instead of reading `file` */
   scene?: string;
   input?: string;
@@ -510,6 +512,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     return done(worst);
   }
 
+  // new: a game folder from a starter template (or the bare starter scene), for an agent that has only this tool.
+  if (cmd === 'new') {
+    const { newGame } = await import('./new.ts');
+    try { return out.push(`ok created ${a.file ?? '.'}${a.from ? ` from ${a.from}` : ''}: ${newGame(a.file ?? '.', a.from).join(' ')}`), done(0); } catch (e) { return out.push(`E K004 ${(e as Error).message}`), done(2); }
+  }
   if (cmd === 'map') return gameMap(a.file ?? '.', a.focus);
   // A command that takes one scene, given the game folder: the scene the game starts in (kiln.json, else the folder's first).
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {

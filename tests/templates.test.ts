@@ -41,3 +41,12 @@ for (const name of Object.keys(STARTERS)) {
 test('new --from: an unknown template names the ones there are', () => {
   assert.throws(() => newGame(join(root, 'nope'), 'nope'), /no starter template 'nope'; there are: platformer, runner, race, editor/);
 });
+
+test('cmd=new (the MCP tool): an agent with no shell gets a template into its empty game folder', async () => {
+  const dir = join(root, 'by-tool');
+  const r = await command('new', { file: dir, from: 'editor' });
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /^ok created .* from editor: .*board\.kiln/m);
+  assert.equal((await command('test', { file: dir })).code, 0);
+  assert.equal((await command('new', { file: join(root, 'by-tool-2'), from: 'nope' })).code, 2);
+});
