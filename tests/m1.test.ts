@@ -604,7 +604,7 @@ test('check: every example is free of warnings, and a missing asset is noticed',
   // A file on another site: a built game and kiln desktop do not carry it, and check says so rather than "not next to the scene".
   writeFileSync(join(dir, 'u.kiln'), 'entity a\n  pos 0 0\n  box 1 1\n  sprite @ white https://example.com/hero.png\n');
   const u = await command('check', { file: join(dir, 'u.kiln') });
-  assert.match(u.text, /^W K312 .*uses image 'https:\/\/example\.com\/hero\.png', which is on another site, so a built game and kiln desktop do not carry it \(hint: save the file next to the scene and name it there\)$/m, u.text);
+  assert.match(u.text, /^W K312 .*uses image 'https:\/\/example\.com\/hero\.png', which is on another site \(a built game and kiln desktop do not carry it\) \(hint: save the file next to the scene and name it there\)$/m, u.text);
 });
 
 test('tiles paint: a color or image per character, checked and kept through a save', async () => {

@@ -379,9 +379,15 @@ export function usedParts(file: string, text: string): string[] {
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-/** Files a scene names on another site (http or https). A build does not carry them: the player loads them from that site. */
+/**
+ * Asset files a scene names on another site (an http or https address ending in a file type a game carries, as
+ * ASSETS; a sound's @ ^ ~ # ! after it are not part of it). A build does not carry them: the player loads them from
+ * that site. A link a label opens or a relay address is not an asset and is not listed.
+ */
 export function remoteFiles(text: string): string[] {
-  return [...new Set(text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n').match(/\bhttps?:\/\/[^\s,]+/g) ?? [])].sort();
+  const found = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+    .match(/\bhttps?:\/\/[^\s,]+?\.(?:svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|ttf|otf|woff2?)(?=[\s,@^~#!]|$)/gim);
+  return [...new Set(found ?? [])].sort();
 }
 
 export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; remote: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {

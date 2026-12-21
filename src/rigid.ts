@@ -4,7 +4,7 @@
 import { ONE, sinCos24 } from './fx.ts';
 import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
 import { ask, find, round } from './sim.ts';
-import { KilnFail } from './scene.ts';
+import { KilnFail, flatScene } from './scene.ts';
 import { changes } from './store.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
 import type { Comp, World } from './world.ts';
@@ -261,7 +261,8 @@ export function sync(w: World, backend: Backend | null): void {
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
   // in a built page: Box2D is chosen from the scene's text, and a pre script can make it 3D before the first tick; the page
   // then stops as run and test do, instead of stepping a 3D scene on the plane.
-  if (link.world.planar && !link.flat) {
+  // Asked of the world itself when src/flat.ts did not run (a page that left it out): the answer does not depend on parts.
+  if (link.world.planar && !(link.flat ?? flatScene(w))) {
     throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D by its first tick (it has an eye, gravity along z, or something placed off z = 0, maybe by a script)`, hint: 'write physics=rapier on the world line' }]);
   }
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;

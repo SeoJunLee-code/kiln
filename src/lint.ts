@@ -75,12 +75,12 @@ function emitted(w: Scene['world']): Set<string> {
 /** Where a file named by a scene is not: next to it, or (an http or https address) on another site. */
 const REMOTE_HINT = 'save the file next to the scene and name it there';
 const remote = (f: string): boolean => /^https?:\/\//i.test(f);
-const notHere = (f: string): string => (remote(f) ? 'which is on another site, so a built game and kiln desktop do not carry it' : 'which is not next to the scene');
+const notHere = (f: string): string => (remote(f) ? 'which is on another site (a built game and kiln desktop do not carry it)' : 'which is not next to the scene');
 
 /** What in a menu (src/ui.ts) is written so that it does nothing, or not what it seems to. */
 function menus(w: Scene['world'], id: number, name: string, warn: (code: string, msg: string, hint?: string) => void, exists?: (name: string) => boolean): void {
   const file = w.get(id, 'font')?.file as string;
-  if (file && exists && !exists(file)) warn('K365', `font on '${name}' is '${file}', ${notHere(file)}, so its label is in the usual font`, remote(file) ? REMOTE_HINT : undefined);
+  if (file && exists && !exists(file)) warn('K365', `font on '${name}' is '${file}', ${notHere(file)}${remote(file) ? '' : ', so its label is in the usual font'}`, remote(file) ? REMOTE_HINT : undefined);
   const cell = w.get(id, 'in'), gr = w.get(id, 'grid'), sl = w.get(id, 'slider');
   if (cell) {
     const g = w.ids.get(cell.grid as string);
