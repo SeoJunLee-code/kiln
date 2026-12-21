@@ -258,10 +258,12 @@ export function sync(w: World, backend: Backend | null): void {
     w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
   }
   shaped.at?.(w, link);
-  // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0).
-  /*play*/if (link.world.planar && !link.flat) {
-    throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D (it has an eye, gravity along z, or something placed off z = 0)`, hint: 'use physics=rapier for a 3D scene' }]);
-  }/*/play*/
+  // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
+  // in a built page: Box2D is chosen from the scene's text, and a pre script can make it 3D before the first tick; the page
+  // then stops as run and test do, instead of stepping a 3D scene on the plane.
+  if (link.world.planar && !link.flat) {
+    throw new KilnFail([{ code: 'K104', file: 'scene', line: 0, msg: `physics=${w.physics} is 2D only, and this scene is 3D by its first tick (it has an eye, gravity along z, or something placed off z = 0, maybe by a script)`, hint: 'write physics=rapier on the world line' }]);
+  }
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order. Only when something

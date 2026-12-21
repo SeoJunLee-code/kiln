@@ -5,7 +5,7 @@
 ## 1. 무엇이 기본인가 (규칙)
 
 - world 줄에 `physics=`가 없고, 장면에 `rigid`가 있는 엔티티나 `rigid`를 가진 prefab이 있고, 장면이 2D면(`src/scene.ts` `flatScene`: `eye` 없음, z 중력 없음, 강체 말고는 quat 없음, z ≠ 0에 놓인 고정물·강체 없음) → `box2d`. 판정은 `parseScene` 끝에서 한 번, 백엔드를 미리 싣는 `physicsOf(text)`도 같은 판정(`parseScene`)을 쓴다.
-- 2D 판정은 `src/flat.ts`가 첫 틱에 쓰는 것과 같은 함수다(그 파일의 `isFlat`을 `flatScene`으로 옮김). 장면 글만으로는 두 판정이 같다. 다만 `pre` 스크립트가 첫 틱 전에 `eye`를 붙이거나 z로 옮기면 어긋날 수 있다: `run`·`test`는 K104로 멈추지만, 그 검사는 `/*play*/` 안이라 빌드한 페이지에서는 빠진다(그때는 box2d가 평면에서 돈다). 그런 장면은 `physics=rapier`를 적는다.
+- 2D 판정은 `src/flat.ts`가 첫 틱에 쓰는 것과 같은 함수다(그 파일의 `isFlat`을 `flatScene`으로 옮김). 장면 글만으로는 두 판정이 같다. 다만 `pre` 스크립트가 첫 틱 전에 `eye`를 붙이거나 z로 옮기면 어긋날 수 있다: `run`·`test`는 K104로 멈춘다. 그 검사가 처음엔 `/*play*/` 안이라 빌드한 페이지에서는 빠져 box2d가 3D 장면을 평면에서 돌렸다(2026-12-21 고침: 빌드한 페이지도 같은 K104로 멈춘다, `tests/browser.test.ts` "pre script makes its 2D scene 3D"). 그런 장면은 `physics=rapier`를 적는다.
 - 스크립트가 정의하는 컴포넌트 때문에 이른 `parseScene`이 실패하면(`physicsOf`가 스크립트보다 먼저 불린 경우) 글로 판정한다: `eye` 줄이 없으면 box2d를 싣는다. 쓸데없이 싣는 것은 무해하고, 못 싣는 것은 첫 틱을 죽인다. 시험 `tests/physics.test.ts`, `use` 스크립트가 있는 2D 강체 장면을 `kiln run`으로 돌려 확인.
 - `rigid`가 없는 장면은 그대로 `physics` 없음: `src/sim.ts`의 빠른 길(`!w.physics`)과 에디션(Lite)이 바뀌지 않는다. 예제 해시가 하나도 바뀌지 않은 이유(4절).
 - 스크립트가 실행 중에 붙이는 `rigid`는 판정에 들지 않는다(장면 글에 없으면 지금처럼 백엔드 없음, K316).

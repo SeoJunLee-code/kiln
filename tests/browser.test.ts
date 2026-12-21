@@ -1415,6 +1415,28 @@ test('browser: a desktop game shows a picture from another site and stays cross-
   } finally { child?.kill(); far.close(); far.closeAllConnections(); }
 });
 
+// 2026-12-21: a 2D scene runs on Box2D unasked, judged from its text. A pre script that lifts something off z = 0 (or adds an
+// eye) before the first tick makes it 3D: run and test stop with K104, and a built page used to drop that check and step it
+// flat. It stops with the same K104 now.
+test('browser: a built game whose pre script makes its 2D scene 3D before the first tick stops with K104, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { command } = await import('../src/commands.ts');
+  const src = mkdtempSync(join(tmpdir(), 'kiln-lift-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  writeFileSync(join(src, 'lift.ts'), "export default (k) => {\n  let done = false;\n  k.system((w) => {\n    if (done) return;\n    done = true;\n    for (const id of w.query('solid')) w.get(id, 'pos').z = 65536;\n  });\n};\n");
+  writeFileSync(join(src, 'lift.kiln'), 'use ./lift.ts\nworld gravity=0,30\nentity floor\n  pos 0 10\n  box 20 1\n  solid\nentity crate\n  pos 0 0\n  box 1 1\n  rigid\n');
+  assert.match((await command('run', { file: join(src, 'lift.kiln'), ticks: 10 })).text, /^E K104 .*physics=box2d is 2D only/m);
+  build(join(src, 'lift.kiln'), out);
+  const site = await host(out);
+  try {
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=lift.kiln`, { width: 960, height: 600 });
+    const got = await page.eval<string>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      try { return 'ran to ' + kiln.runTo(10); } catch (e) { return String(e?.message ?? e) + ' ' + JSON.stringify(e?.diags ?? ''); }
+    })()`);
+    assert.match(got, /K104/, got);
+  } finally { site.close(); }
+});
+
 // 2026-12-21: a page whose policy forbids workers (CSP worker-src) makes `new Worker` throw where it is called, inside the
 // tick that first steps a big world. The tick goes on on one thread, at the same hash.
 test('browser: a built 2D game whose page cannot start workers steps a big world on one thread, as headless', { skip }, async () => {
