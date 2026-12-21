@@ -16,7 +16,7 @@ for (const name of Object.keys(STARTERS)) {
   test(`new --from ${name}: plays, passes test and done, shows its controls`, async () => {
     const dir = join(root, name);
     const files = newGame(dir, name);
-    for (const f of ['AGENTS.md', 'CLAUDE.md', '.mcp.json', 'kiln.json', 'ASSETS.md']) assert.ok(files.includes(f), `${f} in ${files}`);
+    for (const f of ['AGENTS.md', 'CLAUDE.md', '.mcp.json', 'kiln.json', 'ASSETS.md', 'CHECKS.md']) assert.ok(files.includes(f), `${f} in ${files}`);
     assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), new RegExp(`starter template \`${name}\``));
 
     const check = await command('check', { file: dir });
@@ -25,6 +25,9 @@ for (const name of Object.keys(STARTERS)) {
     assert.match(check.text, /^ok scenes=\d+ passed=(\d+) failed=0 edition=lite$/m);
     const t = await command('test', { file: dir });
     assert.equal(t.code, 0, t.text);
+    // CHECKS.md: every row is shown by expects or left to a person, none forgotten (src/speccheck.ts).
+    assert.match(t.text, /^checks CHECKS\.md: .* open=0 FAIL=0$/m, t.text);
+    assert.doesNotMatch(t.text, /^W /m);
     const done = await command('done', { file: dir });
     assert.equal(done.code, 0, done.text);
 

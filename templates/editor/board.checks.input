@@ -1,0 +1,74 @@
+# Every button once, on a cleared board.
+5 clear tap
+10 pointer 5.5 5.5
+12 mouse down
+14 pointer 6.5 5.5
+16 pointer 7.5 5.5
+18 mouse up
+20 pointer 31.5 19.5
+30 step tap
+40 pointer 6.5 4.5
+42 mouse down
+44 mouse up
+50 undo tap
+60 play tap
+133 play tap
+200 clear tap
+210 random tap
+220 undo tap
+230 slower tap
+232 slower tap
+234 slower tap
+240 faster tap
+242 faster tap
+244 faster tap
+246 faster tap
+248 faster tap
+
+# check 1
+expect at 1 gens.label.text == Generation_0
+expect at 1 rate.label.text == 5_per_second
+expect at 1 play.label.text == Play
+expect at 1 help.label.text == Click:_flip___Drag:_paint___Keys:_Space_N_R_C_Z_-_+
+
+# check 2
+expect at 8 count.label.text == Alive_0
+expect at 13 count.label.text == Alive_1
+expect at 19 count.label.text == Alive_3
+
+# check 3
+expect at 13 cell.label.text == Cell_5,5
+expect at 22 cell.label.text == Cell_31,19
+
+# check 4: a click on the cell above the middle one takes it away, so the line stands upright
+expect at 33 gens.label.text == Generation_1
+expect at 33 count.label.text == Alive_3
+expect at 46 count.label.text == Alive_2
+
+# check 8
+expect at 53 count.label.text == Alive_3
+expect at 213 game.life.alive > 160
+expect at 223 count.label.text == Alive_0
+
+# check 5
+expect at 59 play.label.text == Play
+expect at 63 play.label.text == Pause
+expect at 130 game.life.gen > 5
+expect at 136 play.label.text == Play
+expect at 136 game.life.gen == 7
+expect at 199 game.life.gen == 7
+
+# check 7
+expect at 203 count.label.text == Alive_0
+expect at 203 gens.label.text == Generation_0
+expect at 213 game.life.alive > 160
+expect at 213 game.life.alive < 270
+
+# check 6
+expect at 233 rate.label.text == 2_per_second
+expect at 235 rate.label.text == 1_per_second
+expect at 238 rate.label.text == 1_per_second
+expect at 243 rate.label.text == 2_per_second
+expect at 245 rate.label.text == 5_per_second
+expect at 247 rate.label.text == 10_per_second
+expect at 250 rate.label.text == 30_per_second

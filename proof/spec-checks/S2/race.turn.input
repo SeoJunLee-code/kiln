@@ -1,0 +1,79 @@
+# Round to the right after Go, back over the line, round again and forwards over it (the line is at z 30).
+181 up down
+252 right down
+263 right up
+265 right down
+266 right up
+272 right down
+273 right up
+276 right down
+277 right up
+279 right down
+280 up up
+280 down down
+292 up down
+292 down up
+619 right up
+632 right down
+633 right up
+639 right down
+645 right up
+646 right down
+647 right up
+679 right down
+680 right up
+697 right down
+698 right up
+707 right down
+708 right up
+714 right down
+715 right up
+716 right down
+738 right up
+740 right down
+741 right up
+743 right down
+744 right up
+745 up up
+745 down down
+745 right down
+764 up down
+764 down up
+767 up up
+767 down down
+768 up down
+768 down up
+770 up up
+770 down down
+771 up down
+771 down up
+774 up up
+774 down down
+775 up down
+775 down up
+809 right up
+818 right down
+819 right up
+832 right down
+833 right up
+841 right down
+842 right up
+846 left down
+856 left up
+889 left down
+890 left up
+911 left down
+912 left up
+925 left down
+926 left up
+935 left down
+936 left up
+
+# check 14: over the line backwards and forwards, and still the first lap
+expect at 640 player.pos.z < 22
+expect at 640 player.car.dir > 160
+expect at 760 player.pos.z > 40
+expect at 760 player.car.lap == 1
+expect at 960 player.pos.z < 18
+expect at 960 player.car.lap == 1
+expect count lap == 0 at 960
