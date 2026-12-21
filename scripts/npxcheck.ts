@@ -19,7 +19,8 @@ const args = process.argv.slice(2);
 const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 const runs = Number(flag('--runs') ?? 3);
 const win = process.platform === 'win32';
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
+// No trailing separator: on Windows a quoted 'D:\kiln\' would end in an escaped quote.
+const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const fail = (why: string): never => { console.log(`E npx check: ${why}`); process.exit(1); };
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 const slash = (p: string): string => p.replace(/\\/g, '/');
