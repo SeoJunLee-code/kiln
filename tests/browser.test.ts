@@ -1433,9 +1433,9 @@ test('browser: a built 3D game runs on Box3D, the compat build on plain and isol
 });
 
 // 2026-12-21 (#290's second check): a 3D scene with rigid bodies, no eye, no backend named and a component its script
-// defines. The build reads the scene's text to choose the backend (src/physics.ts `flatText`, which reads tabs and
-// `pos z=` as the parser does), and the page asks once its scripts are in (web/player.ts): before, the page guessed box2d
-// and stopped with K130, and a tab-indented scene was built with box2d.
+// defines. The build chooses the backend from what the parser reads without the script (src/physics.ts `physicsOf`),
+// and the page asks once its scripts are in (web/player.ts): before, the page guessed box2d and stopped with K130, and a
+// build that read the text by hand chose box2d for a scene indented with tabs.
 test('browser: a built 3D game with no eye whose scene needs its script runs on Box3D, as headless', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');

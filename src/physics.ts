@@ -136,59 +136,13 @@ let rigid: typeof import('./rigid.ts') | undefined;
 export function physicsOf(sceneText: string): string {
   const named = /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1];
   if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
-  // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text, as
-  // `flatScene` judges the parsed one: a build ships the backend this says, and the game finds no other. A built game
-  // asks only once its scripts are loaded (web/player.ts, 2026-12-21), so it carries the short guess.
-  try { return parseScene(sceneText).world.physics; } catch {
-    /*play*/if (sceneText) return flatText(sceneText) ? 'box2d' : 'box3d';/*/play*/
-    return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d';
-  }
+  // A scene that does not parse here (a component or field its scripts define, not loaded yet) is judged by what the
+  // parser read all the same: it skips only those lines, and none of them makes a scene 2D or 3D (src/scene.ts
+  // `flatScene`), so a build ships the backend the game will ask for. A built game asks only once its scripts are
+  // loaded (web/player.ts, 2026-12-21), where the scene parses; it carries the short guess.
+  /*play*/try { return parseScene(sceneText).world.physics; } catch (e) { if (e instanceof KilnFail && e.scene) return e.scene.world.physics; }/*/play*/
+  try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d'; }
 }
-
-/*play*/
-/**
- * `flatScene` (src/scene.ts) read from a scene's text: no eye, no gravity along z, a quaternion only on a rigid body,
- * and nothing placed off z = 0 but a mover that is not rigid. An entity has what its prefab (`like`) has too; a prefab
- * no entity takes (by `like` or a tile map's spawn) is not in the world. Lines are read as the parser reads them: any
- * indent, `pos x y z` or `pos z=Z`, a top-level comment inside a block, a floor plan's spawns off z = 0.
- */
-export function flatText(text: string): boolean {
-  const g = /^world\b.*\sgravity=([^\s,]*),([^\s,]*),([^\s,]+)/m.exec(text);
-  if (g && Number(g[3]) !== 0) return false;
-  type Block = { has: Set<string>; z: number; like?: string };
-  const prefabs = new Map<string, Block>(), blocks: Block[] = [], used = new Set<string>(), offz = new Set<string>();
-  for (const block of text.split(/^(?=[^\s#])/m)) {
-    const head = /^(entity|prefab)\s+(\S+)/.exec(block);
-    if (!head) continue;
-    const b: Block = { has: new Set(), z: Number.NaN };
-    for (const [, name, rest] of block.matchAll(/^[ \t]+([^\s#]\S*)(.*)$/gm)) {
-      const all = rest!.trim().split(/\s+/), cut = all.findIndex((t) => t.startsWith('#')), tok = cut < 0 ? all : all.slice(0, cut);
-      b.has.add(name!);
-      if (name === 'pos') { const z = tok.find((t) => t.startsWith('z=')); b.z = Number(z ? z.slice(2) : tok.filter((t) => !t.includes('='))[2] ?? 0); }
-      if (name === 'like') used.add(b.like = tok[0] ?? '');
-      // A tile map's fields by name or in order (size solid spawn depth plane paint; '#' is a tile here, not a comment).
-      // What a floor plan (plane=xz) spawns stands off z = 0: its rows run along z.
-      if (name === 'tiles') {
-        const by = (k: string): string | undefined => all.find((t) => t.startsWith(`${k}=`))?.slice(k.length + 1), at = all.filter((t) => !t.includes('='));
-        const plane = by('plane') ?? at[4];
-        for (const n of (by('spawn') ?? at[2] ?? '').split(',').map((pair) => pair.slice(2)).filter(Boolean)) {
-          used.add(n);
-          if (plane === 'xz') offz.add(n);
-        }
-      }
-    }
-    if (head[1] === 'prefab') prefabs.set(head[2]!, b); else blocks.push(b);
-  }
-  for (const b of [...[...prefabs].filter(([n]) => used.has(n)).map(([n, p]) => (offz.has(n) ? { ...p, z: 1 } : p)), ...blocks]) {
-    const p = b.like ? prefabs.get(b.like) : undefined, has = (c: string): boolean => b.has.has(c) || !!p?.has.has(c);
-    const z = Number.isNaN(b.z) ? p?.z ?? 0 : b.z;
-    if (has('eye')) return false;
-    if (has('quat') && !has('rigid')) return false;
-    if (z && !Number.isNaN(z) && !(has('vel') && !has('rigid'))) return false;
-  }
-  return true;
-}
-/*/play*/
 
 /** A model's corners (fitted to the unit cube as the 3D view fits it, y down) and its triangles, three corner numbers each. */
 export interface Shape { pts: Float32Array; tris: Uint32Array }
