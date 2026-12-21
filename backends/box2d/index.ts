@@ -43,6 +43,7 @@ interface Kb {
   kb_world_create(gx: number, gy: number, threaded: number): number; kb_world_threads(w: number): void;
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
+  kb_body_wake_touching(i: number, wg: number): void;
   kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number): number;
   kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, user: number): void;
   kb_body_destroy(i: number, wg: number): void;
@@ -365,6 +366,8 @@ function wrap(s: State): BackendWorld {
       had[0] = at[0]; had[1] = at[1]; had[2] = CS[0]; had[3] = CS[1];
       zs.set(key, at[2]);
       if (put) {
+        // What rested on it or leant on it would sleep on where it was, in the air.
+        X.kb_body_wake_touching(b.index1, b.wg);
         X.kb_body_set_transform(b.index1, b.wg, at[0], at[1], CS[0], CS[1]);
         if (moving.delete(key)) { X.kb_body_set_velocity(b.index1, b.wg, 0, 0); X.kb_body_set_spin(b.index1, b.wg, 0); }
         return;
@@ -436,7 +439,7 @@ function wrap(s: State): BackendWorld {
         const sign = aMine ? -1 : 1;
         if (!k) continue;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = h[r + 4] * k * -sign; t.j[1] = h[r + 5] * k * -sign; t.j[2] = 0;
+        t.key = other; t.j[0] = h[r + 4] * k * sign; t.j[1] = h[r + 5] * k * sign; t.j[2] = 0;
         touched[count++] = t;
       }
       if (!count) return NONE;

@@ -457,6 +457,16 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   return { go: go * sign, id: hit.key };
 }
 
+/** Whether a rigid body rests on the mover `id`: in the last step one pressed on it more along gravity than across. */
+function carries(w: World, world: Link['world'], id: number): boolean {
+  const gx = w.gx as number, gy = w.gy as number, on = world.touching(id);
+  for (let i = 0; i < on.length; i++) {
+    const j = on[i].j, along = j[0] * gx + j[1] * gy;
+    if (along > 0 && along > Math.abs(j[0] * gy - j[1] * gx)) return true;
+  }
+  return false;
+}
+
 /**
  * One tick of rigid-body physics: called by `step` after the fixed-point movers have moved.
  * `nudge` moves a mover along one axis by up to a fixed-point distance, stopping at whatever
@@ -494,7 +504,11 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       }
       /*play*/if (probe.check) checkPlaced(w, link, id, was);/*/play*/
       const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
+      // Box2D also strikes, ahead of time, a corner that a mover walking straight only passes over (its contacts act
+      // across 0.02): a row of crates walked over was knocked crooked and then stopped the walker. There a mover is
+      // always put (what it strikes, `sweep` has pushed already), but for one that carries a body, which goes with it.
+      if (world.planar && !carries(w, world, id)) put = true;
+      else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.

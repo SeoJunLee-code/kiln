@@ -422,6 +422,12 @@ KB_EXPORT( kb_body_impulse_center ) void kb_body_impulse_center( int i, int wg, 
 	b2Body_ApplyLinearImpulseToCenter( kbBody( i, wg ), ( b2Vec2 ){ ix, iy }, wake != 0 );
 }
 
+/// Wakes the bodies touching this one (before it is put elsewhere: Box2D leaves them asleep where they are).
+KB_EXPORT( kb_body_wake_touching ) void kb_body_wake_touching( int i, int wg )
+{
+	b2Body_WakeTouching( kbBody( i, wg ) );
+}
+
 /// The body's contacts (at most 64) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
 /// sum of the normal impulses) in scratch. Returns the count.
 KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )

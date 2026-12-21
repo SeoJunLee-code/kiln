@@ -25,7 +25,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = 'a9a65549';
+const PINNED = '184b7bf0';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -154,4 +154,33 @@ test('box2d: a cast gives the distance to contact, from touching to the end of i
   // One just ahead is met though one below is passed over; one the box leaves (it overlaps its left side) is not met.
   near(cast([[0.5 - 0.005, -1 - 0.001], [0.503, 0]], 0.05), 0.003, 'ahead 0.003 with one below');
   assert.equal(cast([[-1.49, 0]], 0.05, [0.51, 0.51, 0.5], [0.6, 0.8, 0]), null, 'left behind');
+});
+
+// Box2D's contacts act ahead of time across 0.02, so a mover walking straight struck the corner of each crate it passed
+// over: the row went crooked, and the next crate's corner then stopped the walker for good (#325's third review). On
+// main a hero put exactly on the crates fell through them (`touching` pointed the blow into the body). Seeded counts of
+// both: bench/physbench/cratewalk.ts.
+test('box2d: a hero walks over a row of touching crates, dropped on it or put exactly on it, and stays on top', { skip }, () => {
+  const room = readFileSync(root('bench/physbench/swap2d/row.kiln'), 'utf8').replace('gravity=0,30', 'gravity=0,30 physics=box2d');
+  for (const [x, y] of [[4, 6], [4, 7], [5.9324, 7], [3.7931, 5.1724]]) {
+    const r = run(room.replace('pos 4 6', `pos ${x} ${y}`), { ticks: 400, input: '2 right down\n', each: (w) => {
+      if (w.tick < 30) return;
+      const hx = at(w, 'hero', 'pos', 'x'), feet = at(w, 'hero', 'pos', 'y') + 1;
+      if (hx + 0.8 > 3 && hx < 10.9) assert.ok(feet < 8.02, `from ${x} ${y}, tick ${w.tick}: feet at ${feet}, in the crates at x ${hx}`);
+    } });
+    assert.ok(at(r.world, 'hero', 'pos', 'x') > 18, `from ${x} ${y}: stopped at x ${at(r.world, 'hero', 'pos', 'x')}`);
+    freeLink(r.world);
+  }
+});
+
+test('box2d: a crate asleep on a hero\'s head goes with it and comes down, and presses on it downwards', { skip }, () => {
+  const scene = 'world gravity=0,30 physics=box2d\nentity floor\n  pos -5 9\n  box 40 1\n  solid\nentity hero\n  pos 3 8\n  box 1 1\n  vel\n  body\n  ctrl 4 12\nentity c\n  pos 3 6.99\n  box 1 1\n  rigid\n';
+  let press = 0;
+  const w = run(scene, { ticks: 420, input: '300 right down\n360 right up\n', each: (v) => {
+    if (v.tick === 290) press = (v.link as Link).world.touching(v.ids.get('hero')!)[0]?.j[1] ?? 0;
+  } }).world;
+  assert.ok(press > 0, `the crate's weight on the hero: ${press} (down is +y)`);
+  assert.ok(at(w, 'c', 'pos', 'x') > 3.3, `carried to x ${at(w, 'c', 'pos', 'x')}`);
+  assert.ok(Math.abs(at(w, 'c', 'pos', 'y') - 8) < 0.02, `came down to y ${at(w, 'c', 'pos', 'y')}`);
+  freeLink(w);
 });
