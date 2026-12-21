@@ -7,7 +7,8 @@ The engine's core (`src/`, `web/`) has no dependency and contains no third-party
 | [Rapier](https://rapier.rs) 0.21.0, deterministic WASM build (`@dimforge/rapier3d-deterministic-compat`) | the optional physics backend, `backends/rapier/`, installed from the registry at a pinned version; not vendored | Apache-2.0 |
 | [Box2D](https://github.com/erincatto/box2d) v3 (the [box2d3-wasm](https://github.com/Birch-san/box2d) fork at `e79427d`, plus `backends/box2d/kb/box2d.patch`) | the 2D physics backend, compiled into `backends/box2d/kbox2d.wasm` and `kbox2d-compat.wasm` by `backends/box2d/kb/build.sh`; notice in `backends/box2d/LICENSE`, shipped beside the wasm in a build | MIT (© 2022 Erin Catto) |
 | [Box3D](https://github.com/erincatto/box3d) at `804557e`, plus `backends/box3d/k3/box3d.patch` | the 3D physics backend `physics=box3d`, compiled into `backends/box3d/kbox3d.wasm` and `kbox3d-compat.wasm` by `backends/box3d/k3/build.sh`; notice in `backends/box3d/LICENSE` | MIT (© 2026 Erin Catto) |
-| [Emscripten](https://emscripten.org) 4.0.10 | compiles Box3D; its runtime (the JavaScript loader `backends/box3d/kbox3d.mjs`, `kbox3d-compat.mjs`, and the C library linked into the wasm) is in those files | MIT or University of Illinois/NCSA |
+| [Verstable](https://github.com/JacksonAllan/Verstable) (© 2023-2025 Jackson L. Allan) and a quicksort (© 2013, 2017 Alexey Tourbin), in Box2D's and Box3D's own `src/`; [rapidhash](https://github.com/Nicoshev/rapidhash) (© 2025 Nicolas De Carli), in Box3D's | compiled into the same wasm files; notices in `backends/box2d/LICENSE` and `backends/box3d/LICENSE` | MIT |
+| [Emscripten](https://emscripten.org) 4.0.10 | compiles Box3D; its runtime (the JavaScript loader `backends/box3d/kbox3d.mjs`, `kbox3d-compat.mjs`, and the C library [musl](https://musl.libc.org) linked into the wasm) is in those files; both notices in `backends/box3d/LICENSE` | MIT (Emscripten also offers University of Illinois/NCSA) |
 | [Node.js](https://nodejs.org) 24.24.0, official build (SHA-256 pinned in `src/bundle.ts`) | the program `node/node` of a per-OS bundle (`scripts/bundle.ts`), taken unchanged from the official archive with its `LICENSE` beside it in `node/`; not in the repository | MIT, with the bundled libraries' licences in that `LICENSE` |
 | [Electron](https://www.electronjs.org) 45.6.1 (Chromium 156), official build (SHA-256 pinned in `src/package.ts`) | a packaged game's window (`kiln desktop --engine electron`) and a bundle's `engine/` folder, its zip copied unchanged with its `LICENSE` and `LICENSES.chromium.html`; not in the repository | MIT, Chromium's parts under the licences listed in `LICENSES.chromium.html` |
 | [Godot Engine](https://github.com/godotengine/godot) 4.7.2 | read for design, defaults and API shapes ([`docs/GODOT-NOTES.md`](docs/GODOT-NOTES.md)). **No code was copied or translated.** If that changes, the file that carries it names its origin and the notice below applies to it | MIT |
@@ -42,5 +43,5 @@ DEALINGS IN THE SOFTWARE.
 ## Box2D and Box3D notice
 
 Box2D: Copyright (c) 2022 Erin Catto. Box3D: Copyright (c) 2026 Erin Catto. Both under the MIT License, whose text is
-the one in the Godot notice above with these copyright lines; the full files are `backends/box2d/LICENSE` and
-`backends/box3d/LICENSE`.
+the one in the Godot notice above with these copyright lines; the full files, with the notices of the code inside
+them, are `backends/box2d/LICENSE` and `backends/box3d/LICENSE`.

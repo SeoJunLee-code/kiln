@@ -118,6 +118,8 @@ const readme = (platform: string, engine: boolean): string => {
       : platform.startsWith('darwin') ? 'macOS: if a downloaded zip was unpacked by Finder, run once: xattr -dr com.apple.quarantine <this folder>'
         : 'Linux: the zip keeps the programs executable when unpacked with unzip.',
     '',
+    `Licences: Kiln is MIT OR Apache-2.0 (lib/LICENSE); what else is inside is listed in lib/THIRD-PARTY.md, Node's in node/LICENSE${engine ? ", Electron's and Chromium's in engine/LICENSE and engine/LICENSES.chromium.html" : ''}.`,
+    '',
   ].join(win ? '\r\n' : '\n');
 };
 
