@@ -737,6 +737,48 @@
       "lane": "hub",
       "state": "active",
       "id": "session_013tULnRPjfu3AQTuJQQJ1R9"
+    },
+    {
+      "title": "Structure A1: every spec check carries a proof, an expect that fails on a broken copy; no judge, prototype in lab/verify-proof ($0)",
+      "kind": "core",
+      "lane": "structure",
+      "state": "queued"
+    },
+    {
+      "title": "Structure A2: screen checks from the draw list and spec-free property probes; no judge, prototype in lab/verify-probe ($0)",
+      "kind": "core",
+      "lane": "structure",
+      "state": "queued"
+    },
+    {
+      "title": "Structure B1: the model writes about 1,000 tokens of design and the engine expands it to a game, prototype in lab/make-delta (API cap $5)",
+      "kind": "core",
+      "lane": "structure",
+      "state": "queued"
+    },
+    {
+      "title": "Structure B2: one turn, parts written at the same time and merged by the engine, prototype in lab/make-parallel (API cap $5)",
+      "kind": "core",
+      "lane": "structure",
+      "state": "queued"
+    },
+    {
+      "title": "Structure C2: second physics structure, chosen after the measured limits; prototype in lab/phys-c2 ($0)",
+      "kind": "core",
+      "lane": "structure",
+      "state": "queued"
+    },
+    {
+      "title": "Structure review 1: re-measure prototypes A and B in fresh processes, hashes and quality ($0)",
+      "kind": "verify",
+      "lane": "structure",
+      "state": "queued"
+    },
+    {
+      "title": "Structure review 2: re-measure prototypes C in fresh processes, hashes and quality ($0)",
+      "kind": "verify",
+      "lane": "structure",
+      "state": "queued"
     }
   ]
 }
