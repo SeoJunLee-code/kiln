@@ -226,10 +226,10 @@ test('the play box sends arrows by the names Godot knows, and minus, equal and p
 test('facts: a build log says which starter template the builder took with cmd=new', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ttvg-facts-'))
   mkdirSync(join(dir, 'S4-kiln-1')); mkdirSync(join(dir, 'S1-kiln-1'))
-  const use = (input: object): string => JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id: 't1', name: 'mcp__kiln__kiln', input }], usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })
-  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' })}\n`)
+  const use = (input: object, id = 't1'): string => JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id, name: 'mcp__kiln__kiln', input }], usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })
+  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' }, 't2')}\n`)
   writeFileSync(join(dir, 'S1-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n`)
   writeFileSync(join(dir, 'notes.txt'), 'a file, not a series')
   const f = buildFacts(dir)
-  assert.deepEqual(f.map((x) => [x.series, x.round, x.template]), [['S1-kiln-1', 0, []], ['S4-kiln-1', 0, ['editor']]])
+  assert.deepEqual(f.map((x) => [x.series, x.round, x.template, x.cmds]), [['S1-kiln-1', 0, [], 'guide'], ['S4-kiln-1', 0, ['editor'], 'guide new']])
 })
