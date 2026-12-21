@@ -682,7 +682,8 @@
     {
       "title": "Kiln hub 19",
       "kind": "hub",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnTSmHxC7GHmWoMPgYC"
     }
   ]
 }
