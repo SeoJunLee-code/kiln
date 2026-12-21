@@ -19,6 +19,9 @@ export interface Net {
 /** Ticks run in one step at most while a peer that came back replays the game so far. */
 const CATCH_UP = 120;
 
+/** Milliseconds before a connection that never opened is tried again. */
+const AGAIN = 500;
+
 /** `at` is the relay's address ('' for the server this page came from); room '*' takes any open room. */
 export function join(at: string, room: string, players: number, world: () => World, held: Set<string>): Net {
   const base = at || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`, key = `kiln-net ${base} ${room}`;
@@ -38,6 +41,8 @@ export function join(at: string, room: string, players: number, world: () => Wor
       url.searchParams.set('players', String(players));
     }
     const s = socket = new WebSocket(url);
+    let opened = false;
+    s.onopen = () => { opened = true; };
     s.onmessage = (e) => {
       if (socket !== s) return;
       const m = JSON.parse(e.data as string);
@@ -56,6 +61,9 @@ export function join(at: string, room: string, players: number, world: () => Wor
     };
     s.onclose = () => {
       if (socket !== s) return;
+      // It never opened (the relay is not up yet, or the system refused the connection, as Windows
+      // now and then does: ERR_NO_BUFFER_SPACE), so nobody has this seat: ask for it again.
+      if (!opened) { told = 'no connection to the relay, trying again'; setTimeout(connect, AGAIN, seat); }
       if (session) told = 'the connection was lost: load the page again soon to come back';
       session = null;
     };
