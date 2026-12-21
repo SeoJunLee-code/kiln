@@ -442,7 +442,7 @@
       "title": "Decision 6: judge batch re-measure S2 and S4 (API about $15)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnT5VcukXbCj7Tf68dJ"
     },
     {
@@ -634,7 +634,8 @@
     {
       "title": "Checker gaps from the mutation score (#333): no checker reads .obj, no 2D image and sound size budget, truncated WAV and SVG pass, the hash sees only the last state; close the gaps that are real bugs and rerun proof/mutation/measure.ts",
       "kind": "feature",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPjuZ8b49fTZ1M7G3s"
     },
     {
       "title": "Kiln hub 17",
@@ -647,6 +648,11 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnR49SjEcJ37QzEV65w"
+    },
+    {
+      "title": "Judge protocol v1.4 as the default (#330: S4 judge time -32%, S2 no difference, 3 judges a side): switch the default, keep --protocol v1.3, and name the protocol in every record so old v1.3 times are not compared with v1.4 ($0)",
+      "kind": "mechanical",
+      "state": "queued"
     }
   ]
 }
