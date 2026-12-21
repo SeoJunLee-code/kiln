@@ -41,7 +41,7 @@ export async function ciframes(seconds = 4, scenes = SCENES): Promise<CiFrames> 
       const load = Number(/tick=(\d+) .*load=/.exec(r.text)?.[1]);
       const server = await serve(at(`${name}.kiln`), at(`${name}.input`), 0);
       try {
-        const page = await browser.open(`http://127.0.0.1:${server.port}/${query}`, { width: 960, height: 540 });
+        const page = await browser.open(`http://127.0.0.1:${server.port}/${query}`, { width: 960, height: 540 }, { serve: server.files });
         for (let i = 0; i < 400 && !(await page.eval<boolean>('!!window.kiln')); i++) await sleep(50);
         await page.eval(hook(load ? load - 20 : 1e9));
         await sleep(1000);

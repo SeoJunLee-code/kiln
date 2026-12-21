@@ -84,8 +84,11 @@ export function engineAt(before: string, sceneFile: string, root = ROOT): ((rel:
  * and when, for a page that is slow to start (openPlayer). `opts.onConnection` is handed each TCP
  * connection as it is accepted, and its requests and close are counted on it: whether a browser
  * that never asked for a file had a connection open. Unset, nothing is recorded.
+ *
+ * `files` in what it returns is for a page a program opens (src/chrome.ts `open`, `serve: files`):
+ * the page's files then come over the DevTools connection, not over TCP (see `answer`).
  */
-export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void; onConnection?: (c: Conn) => void } = {}): Promise<{ port: number; close: () => void }> {
+export function serve(sceneFile: string, inputFile: string | undefined, port: number, before?: string, opts: { watch?: boolean; engine?: string; onRequest?: (r: Served) => void; onConnection?: (c: Conn) => void } = {}): Promise<{ port: number; close: () => void; files: PageFiles }> {
   let at = -1;
   const site = sceneSite(sceneFile, inputFile, before, opts, () => at);
   const conns = opts.onConnection ? counted(opts.onConnection) : undefined;
@@ -97,7 +100,9 @@ export function serve(sceneFile: string, inputFile: string | undefined, port: nu
     server.once('error', fail);
     server.listen(port, '127.0.0.1', () => {
       at = (server.address() as import('node:net').AddressInfo).port;
-      ok({ port: at, close: () => { site.close(); drop(); server.close(); server.closeAllConnections(); } });
+      const origin = `http://127.0.0.1:${at}`;
+      const files: PageFiles = { prefix: `${origin}/`, answer: (url) => { const path = url.slice(origin.length); return path.startsWith('/relay') ? Promise.resolve(undefined) : answer(site, path); } };
+      ok({ port: at, files, close: () => { site.close(); drop(); server.close(); server.closeAllConnections(); } });
     });
   });
 }
@@ -292,6 +297,8 @@ export async function mount(sceneFile: string, inputFile: string | undefined, op
 
 /** What a site answered a GET with, in this process (mount's `answer`). */
 export interface Answer { status: number; headers: Record<string, string>; body: Buffer }
+/** A server's answers to a page's GETs of URLs under `prefix`, as src/chrome.ts `open` takes them (`serve`). */
+export interface PageFiles { prefix: string; answer: (url: string) => Promise<Answer | undefined> }
 
 /**
  * A GET of one of a mount's paths (below its base), answered by the site without a connection:
