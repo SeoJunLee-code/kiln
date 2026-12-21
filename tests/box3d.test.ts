@@ -166,3 +166,24 @@ for (const game of ['proof/standard/game', 'proof/standard-agent/run1/game']) {
     assert.match(r.text, /load=level3\.kiln/);
   });
 }
+
+// Box3D's shape cast stops its linear slop (0.005) short of contact and meets bodies that far beyond the sweep; the
+// backend hands src/rigid.ts the distance to contact, as Rapier does. Before, a mover that passed a cone by 4 mm in
+// TTVG S2's race struck it, and the recorded race did not finish (#290's check).
+test('box3d: a cast gives the distance to contact, and misses a body just beyond its reach', { skip }, () => {
+  const r = run('world physics=box3d\nentity c\n  pos 2 0 0\n  box 1 1 1\n  rigid\n', { ticks: 1 });
+  const world = (r.world.link as Link).world;
+  // An unturned unit box centred at x = 0 going +x: its front (x = 0.5) is 1.5 from the body's face (x = 2).
+  const hit = world.cast([0.5, 0.5, 0.5], [0, 0.5, 0.5], [1, 0, 0], 3);
+  assert.ok(hit && Math.abs(hit.dist - 1.5) < 1e-4, `dist ${hit?.dist}`);
+  assert.equal(world.cast([0.5, 0.5, 0.5], [0, 0.5, 0.5], [1, 0, 0], 1.497), null);
+  freeLink(r.world);
+});
+
+test('box3d: TTVG S2\'s race (proof/ttvg/s2-min) finishes with its recorded input at the tick Rapier does', { skip }, async () => {
+  const game = root('proof/ttvg/s2-min/game'), dir = mkdtempSync(join(tmpdir(), 'kiln-box3d-s2-'));
+  for (const f of readdirSync(game)) writeFileSync(join(dir, f), f.endsWith('.kiln') ? readFileSync(join(game, f), 'utf8').replace(/physics=rapier/g, 'physics=box3d') : readFileSync(join(game, f)));
+  const r = await command('test', { file: join(dir, 'race.kiln'), inputFile: join(dir, 'race.input') });
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /event finish by 2500 -- tick 2472/);
+});

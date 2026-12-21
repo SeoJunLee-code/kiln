@@ -8,13 +8,13 @@
 
 **[브라우저에서 예제 플레이하기](https://seojunlee-code.github.io/kiln/)** — 이 저장소를 `kiln build`로 빌드한 결과입니다. 메뉴에서 장면을 고를 수 있고, 휴대폰에서는 화면 버튼이 나옵니다. **[진행도](https://seojunlee-code.github.io/kiln/progress/)**: 점수판, 로드맵, 외부 사람들이 한 일, Kiln으로 만든 게임.
 
-## 숫자 세 개와 직접 다시 내는 법 (v0.1.0)
+## 숫자와 직접 다시 내는 법 (v0.1.0)
 
 | 무엇 | 숫자 | 새 체크아웃에서 돌릴 것(Node 24) |
 |---|---|---|
 | 어느 기계에서나 같은 결과 | 예제 장면 46개가 Linux·macOS·Windows에서 같은 마지막 상태 해시로 재생된다(CI). 내 기계에서는 `ok hashes match`가 나와야 한다 | `node scripts/hashes.ts --check` |
 | 엔진이 자기 레벨을 깬다 | `kiln solve`가 Platformer 데모 1레벨을 상태 30,623개 만에 335틱에서 깬다. 스레드 1개든 4개든 같다 | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
-| 2D 물리, 전체 틱 | `physics=box2d`(Kiln이 직접 WebAssembly로 빌드한 Box2D v3, 4스레드)의 Kiln 전체 틱을 전의 Rapier Kiln(main 6c08eca)과 비교, 틱 p95, 4코어 클라우드 VM 한 대에서 번갈아 새 프로세스 5회 중앙값: 몸체 22,020개 329 → 8.19 ms(40배), 몸체 5,051개 피라미드 81.8 → 3.18 ms(26배), Box2D 벤치 6개 장면 9~40배(1스레드 9.6~20배). 시간은 기계마다 다르고 주장하는 것은 배수다 | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <6c08eca 체크아웃> --engines kiln-base,kiln-box2d,kiln-box2d-t4 --repeats 5 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([절차](docs/PHYS2D30-2026-12-19.ko.md)) |
+| 2D 물리, 전체 틱 | `physics=box2d`(Kiln이 직접 WebAssembly로 빌드한 Box2D v3, 4스레드)의 Kiln 전체 틱을 전의 Rapier Kiln(main 6c08eca)과 비교, 틱 p95, 4코어 클라우드 VM(Intel Xeon 2.10 GHz, Linux, Node 24) 한 대에서 번갈아 새 프로세스 5회 중앙값. 2026-12-21 재현 두 번(Kiln f9ef7e9, 94b6e97), 4스레드 대 kiln-base: Box2D 벤치 6개 장면 10.1~35.5배(몸체 22,020개 many_pyramids 35.5배, 몸체 5,051개 pyramid 22.5배)와 12.5~37.8배(37.8배, 23.9배), 모든 장면에서 5번 모두 해시 같음. 시간은 기계마다 다르고 주장하는 것은 배수다 | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <6c08eca 체크아웃> --engines kiln-base,kiln-box2d,kiln-box2d-t4 --repeats 5 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([절차](docs/PHYS2D30-2026-12-19.ko.md)) |
 | 2D 물리, 기본과 빌드 | `physics=`가 없는 2D 강체 장면이 Box2D로 돌고, 빌드한 게임도 같다. Box2D 벤치 6개 장면, main의 Rapier(5e16f08) 대비 같은 p95 방법: 1스레드 9.5~17배, 교차 출처 격리가 없는 페이지가 받는 1스레드 compat 빌드 5.9~10배. 빌드한 2D 물리 게임의 백엔드: Rapier 4.39 MB(gzip 1.66) → Box2D 0.62 MB(gzip 0.23), 페이지가 받는 바이트 4.53 → 0.47 MB | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <5e16f08 체크아웃> --engines kiln-base,kiln-default,kiln-default-t4,kiln-default-compat --repeats 5 --out d.jsonl && node bench/physbench/backend.ts report d.jsonl`; `node bench/box2dweb.ts` ([절차](docs/BOX2D-DEFAULT-2026-12-19.ko.md)) |
 | 3D 물리 백엔드(실패한 결과) | Kiln의 3D 백엔드 Rapier 3D 결정론을 WASM으로 빌드한 Box3D·Jolt(교차 플랫폼 결정론)와 4개 장면(`bench/physics.ts` 더미 1,000·2,000, Box3D 큰 피라미드·피라미드 여럿)에서 비교했다. 백엔드 스텝 p95, 4코어 클라우드 VM 한 대에서 새 프로세스 5회의 중앙값이다. 세 엔진 모두 Linux·macOS·Windows와 1·4스레드에서 같은 해시를 냈다. 1스레드에서 Box3D는 2.5~3.3배, Jolt는 0.5~1.9배 빨라 측정 전에 정한 10배에 못 미쳤고, 3D는 Rapier를 유지한다. 네이티브 Box3D도 3.3~3.9배라 백엔드만 바꿔서는 10배가 안 된다 | `npm ci --prefix bench/physbench && node bench/physbench/backend3d.ts run --repeats 5 --out p3.jsonl && node bench/physbench/backend3d.ts report p3.jsonl` ([결과](docs/PHYS3D-2026-12-19.ko.md)) |
 
