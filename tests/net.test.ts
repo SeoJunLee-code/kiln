@@ -378,3 +378,16 @@ test('net: a peer that drops comes back with its token, replays the game and end
     for (const x of peers) x.c.socket.close();
   } finally { server.close(); }
 });
+
+test('net: a relay closed in the middle of a game lets its process end', () => {
+  // The players' connections end with it; nobody can come back, so no grace time (30 s) is waited out.
+  const code = `const { relay } = await import(${JSON.stringify(new URL('../src/relay.ts', import.meta.url).href)});
+    const r = await relay(0), at = 'ws://127.0.0.1:' + r.port + '/relay?room=r&players=2';
+    await Promise.all([1, 2].map(() => new Promise((ok) => { new WebSocket(at).onmessage = (e) => { if (JSON.parse(e.data).start) ok(); }; })));
+    r.close();
+    console.log('closed');`;
+  const p = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000 });
+  assert.equal(p.stdout, 'closed\n', p.stderr);
+  assert.equal(p.signal, null, 'the process was still waiting 20 s after the relay closed');
+  assert.equal(p.status, 0, p.stderr);
+});

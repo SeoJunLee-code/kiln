@@ -205,7 +205,7 @@ test('browser: --before GITREV runs the engine as it was beside the engine as it
   const e = engineRepo()
   const server = await serve(e.scene, undefined, 0, 'HEAD', { engine: e.root })
   try {
-    const page = await browser.open(`http://127.0.0.1:${server.port}/compare`, { width: 1100, height: 700 })
+    const page = await browser.open(`http://127.0.0.1:${server.port}/compare`, { width: 1100, height: 700 }, { serve: server.files })
     const out = await page.eval<{ marks: string[]; at0: string; errors: string }>(`new Promise((done) => {
       const poll = () => {
         if (!window.compare) return setTimeout(poll, 30)
@@ -225,7 +225,7 @@ test('browser: before and after are stepped together and what differs is listed'
   const g = changed()
   const server = await serve(g.after, undefined, 0, g.before)
   try {
-    const page = await browser.open(`http://127.0.0.1:${server.port}/compare`, { width: 1100, height: 700 })
+    const page = await browser.open(`http://127.0.0.1:${server.port}/compare`, { width: 1100, height: 700 }, { serve: server.files })
     const out = await page.eval<{ at0: string; tick: string; diff: string; was: string; is: string; errors: string }>(`new Promise((done) => {
       const text = (id) => document.getElementById(id).textContent
       const poll = () => {
@@ -256,7 +256,7 @@ test('browser: a value is changed at a tick, kept through a rewind, undone, and 
   const plain = (t: number) => run(scene, { ticks: t }).hash
   const server = await serve(join(dir, 'a.kiln'), undefined, 0)
   try {
-    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused`, { width: 1000, height: 640 })
+    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused`, { width: 1000, height: 640 }, { serve: server.files })
     const out = await page.eval<Record<string, string | number>>(`new Promise((done) => {
       const $ = (id) => document.getElementById(id)
       const type = (text) => { const c = $('change'); c.value = text; c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })) }
@@ -312,7 +312,7 @@ test('browser: an entity is dragged, copied, made and deleted, and tiles are pai
   writeFileSync(join(dir, 'a.kiln'), scene)
   const server = await serve(join(dir, 'a.kiln'), undefined, 0)
   try {
-    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused`, { width: 1000, height: 640 })
+    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused`, { width: 1000, height: 640 }, { serve: server.files })
     const out = await page.eval<Record<string, string | number | boolean | string[]>>(`new Promise((done) => {
       const $ = (id) => document.getElementById(id)
       const poll = async () => {
@@ -422,7 +422,7 @@ test('browser: in the 3D view an entity is dragged along the floor and a floor p
   writeFileSync(join(dir, 'a.kiln'), scene)
   const server = await serve(join(dir, 'a.kiln'), undefined, 0)
   try {
-    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused&offscreen`, { width: 1000, height: 640 })
+    const page = await browser.open(`http://127.0.0.1:${server.port}/?paused&offscreen`, { width: 1000, height: 640 }, { serve: server.files })
     const out = await page.eval<Record<string, string | number | boolean | string[]>>(`new Promise((done) => {
       const $ = (id) => document.getElementById(id)
       const poll = async () => {
