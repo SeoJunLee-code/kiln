@@ -1,0 +1,37 @@
+# Title screen: the game's name, how to play, the best run so far, and Enter to start.
+use ./runner.ts
+
+entity sky
+  pin center
+  box 40 30
+  sprite image=sky.svg
+
+entity name
+  pin top 0 2
+  font 1.2
+  label Sky_Dash
+entity how1
+  pin center 0 -1.2
+  label Hold_Space_(or_Up)_to_fly_up,_let_go_to_fall
+entity how2
+  pin center 0 -0.2
+  label Dodge_the_red_bars,_grab_coins,_P_pauses
+entity best
+  pin center 0 0.8
+  label Best:_{game.run.best}_m
+
+entity game
+  run
+  keep run
+
+entity start
+  pin center 0 2.4
+  box 5 1.2
+  sprite color=#ef476f
+  label Press_Enter
+  button start load:run.kiln key=enter
+
+entity audio
+  sound start:start.wav music=tune.wav mvol=0.3
+
+expect event start by 60

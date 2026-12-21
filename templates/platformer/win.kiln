@@ -1,0 +1,29 @@
+# The end: what you got, and Enter to play again.
+entity sky
+  pin center
+  box 40 30
+  sprite image=sky.svg
+entity panel
+  pin center
+  box 10 5
+  sprite color=#1d2a3a alpha=85
+entity title
+  pin center 0 -1.3
+  font 0.9
+  label You_made_it!
+entity got
+  pin center 0 0
+  label Coins:_{score.tally.n}/6
+entity score
+  tally none
+  keep tally
+entity again
+  pin center 0 1.5
+  box 5 1.2
+  sprite color=#2f8f5b
+  label Press_Enter
+  button again load:title.kiln key=enter
+entity audio
+  sound again:start.wav
+
+expect event again by 60

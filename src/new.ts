@@ -1,9 +1,19 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nodeCommand } from './bundled.ts';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), 'cli.ts').replace(/\\/g, '/');
+const TEMPLATES = resolve(dirname(fileURLToPath(import.meta.url)), '../templates');
+
+/** The starter templates (`kiln new DIR --from NAME`): whole games with art, sound, a title with
+ * the controls, and expects that pass with their inputs. Each is a folder in templates/. */
+export const STARTERS: Record<string, string> = {
+  platformer: 'side view: walk, jump, coins, bats, a flag; lives, win and game-over scenes (2D, tiles)',
+  runner: 'side-scroller: hold Space to fly, bars end the run, coins, distance and best run (2D, script)',
+  race: 'three laps against a computer car: countdown, gates, place, lap times, finish panel (3D)',
+  editor: 'a grid painted with the mouse, buttons with keys, Play/Step/Undo, the Life rule (2D, script)',
+};
 
 // In a bundle Node is not on PATH: the commands name this Node by its path (quoted when it has a space).
 const quoted = (p: string): string => (p.includes(' ') ? `"${p}"` : p);
@@ -39,10 +49,18 @@ expect gone #coin by 600
 expect event win by 600
 `;
 
-const agents = (cli: string, node = 'node'): string => `# Working on this game
+const agents = (cli: string, starter?: { name: string; start: string }, node = 'node'): string => `# Working on this game
 
 This is a [Kiln](https://github.com/SeoJunLee-code/kiln) game: text scenes, run headless, checked by \`expect\` lines.
-
+${starter ? `
+It starts from the starter template \`${starter.name}\`: ${STARTERS[starter.name]}. It already plays:
+\`${node} ${cli} test .\` passes, and \`${node} ${cli} play .\` opens it at \`${starter.start}\`.
+Change it into the game you are asked for; keep its title screen's controls text true, and the art
+(\`.svg\`), sounds (\`.wav\`) and \`ASSETS.md\` rows of whatever you keep.
+` : `
+Starter templates with art, sound and a title screen: \`${node} ${cli} new DIR --from NAME\`, NAME one of
+${Object.keys(STARTERS).join(', ')}. Starting from the nearest one is quicker than from this scene.
+`}
 Read the manual first. It is one short page:
 
 \`\`\`
@@ -96,17 +114,23 @@ ${node} ${cli} build . --out dist
 - A game of several scenes can be played through by one input: \`scene NAME.kiln\` lines split it, and the lines after one are played in that scene when the game loads it, ticks from 0 there (\`guide levels\`). \`test game.kiln --input game.input --follow\` plays it to the end; \`play . --input game.input\` replays it, and \`play\`'s copied input is in this form.
 `;
 
-/** Create a game folder that an agent can start working in: a starter scene, instructions, and the MCP server wired up. */
-export function newGame(dir: string): string[] {
+/** Create a game folder that an agent can start working in: a starter scene (or, with `from`, a
+ * starter template's whole game), instructions, and the MCP server wired up. */
+export function newGame(dir: string, from?: string): string[] {
+  if (from !== undefined && !Object.hasOwn(STARTERS, from)) throw new Error(`no starter template '${from}'; there are: ${Object.keys(STARTERS).join(', ')}`);
   if (existsSync(dir) && readdirSync(dir).length) throw new Error(`'${dir}' exists and is not empty`);
   mkdirSync(dir, { recursive: true });
+  const copied: string[] = [];
+  if (from !== undefined) {
+    for (const f of readdirSync(join(TEMPLATES, from)).sort()) copyFileSync(join(TEMPLATES, from, f), join(dir, f)), copied.push(f);
+  }
+  const start = from === undefined ? 'game.kiln' : (JSON.parse(readFileSync(join(dir, 'kiln.json'), 'utf8')).start as string);
   const files: Record<string, string> = {
-    'game.kiln': SCENE,
-    'kiln.json': '{"start": "game.kiln"}\n',
-    'AGENTS.md': agents(CLI, quoted(nodeCommand())),
+    ...(from === undefined ? { 'game.kiln': SCENE, 'kiln.json': '{"start": "game.kiln"}\n' } : {}),
+    'AGENTS.md': agents(CLI, from === undefined ? undefined : { name: from, start }, quoted(nodeCommand())),
     'CLAUDE.md': '@AGENTS.md\n',
     '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: nodeCommand(), args: [CLI, 'mcp'] } } }, null, 2) + '\n',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
-  return Object.keys(files);
+  return [...copied, ...Object.keys(files).filter((f) => !copied.includes(f))];
 }

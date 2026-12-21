@@ -36,7 +36,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
  * Tests, docs, benchmarks and site stay out. One list, so a package of Kiln made another way
  * (npm's `files`) can take the same.
  */
-export const KILN_FILES = ['package.json', 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD-PARTY.md', 'src', 'web', 'backends', 'examples'];
+export const KILN_FILES = ['package.json', 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD-PARTY.md', 'src', 'web', 'backends', 'examples', 'templates'];
 
 /** Every file under KILN_FILES, sorted, skipping node_modules and dot files. */
 export function kilnFiles(root = ROOT): string[] {

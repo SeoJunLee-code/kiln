@@ -568,6 +568,7 @@ INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter;
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
+new    DIR --from NAME (MCP from=): platformer|runner|race|editor, a game to change
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:

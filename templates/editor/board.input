@@ -1,0 +1,10 @@
+20 pointer 5.5 5.5
+21 mouse down
+24 pointer 6.5 5.5
+27 pointer 7.5 5.5
+30 mouse up
+40 pointer 6.5 4.5
+41 mouse down
+43 mouse up
+100 step tap
+300 play tap

@@ -4,7 +4,7 @@
 //   DIR/node/node scripts/bundle.ts --check DIR [--engine] [--runs 3]
 //
 // --check runs the unpacked bundle the way a player would, with no Node on PATH (it stops if
-// one is found): `kiln new`, `kiln solve` (the starter's input), `kiln test`, the MCP server's answer to initialize, and with
+// one is found): `kiln new`, `kiln solve` (the starter's input), `kiln test`, a starter template, the MCP server's answer to initialize, and with
 // --engine `kiln look` (drawn by the bundle's Electron) against the headless hash. It imports
 // nothing of Kiln, so the Kiln checked is the bundle's. Times are wall-clock ms, every run and
 // the median, as one JSON line at the end.
@@ -65,6 +65,11 @@ async function check(dir: string, engine: boolean, runs: number): Promise<void> 
       tests.push(t.ms);
     }
     result.test = { runs: tests, median: median(tests) };
+    // A starter template (templates/ in the bundle) plays as it comes.
+    const from = kiln('new', 'game2', '--from', 'platformer');
+    const played = from.code === 0 ? kiln('test', 'game2') : from;
+    console.log(played.out.trim().split('\n').slice(-1)[0]);
+    if (played.code !== 0) fail(`kiln new --from platformer, then test:\n${played.out}`);
     // The MCP server as .mcp.json starts it: the time to its answer to initialize.
     const inits: number[] = [];
     for (let i = 0; i < runs; i++) inits.push(await initialize(mcp.command, mcp.args, join(work, 'game')));
