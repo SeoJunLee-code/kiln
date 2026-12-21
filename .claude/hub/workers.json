@@ -620,7 +620,8 @@
     {
       "title": "Box3D threaded build: the same shared-memory growth trap as #326 (about 143 memory.copy with ALLOW_MEMORY_GROWTH in kbox3d.wasm); reproduce, fix as #326 did, and add a spawn timeout to the 3D gate (bench/physbench backend3d.ts)",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRqP28J2GC28y5ZBvH"
     }
   ]
 }
