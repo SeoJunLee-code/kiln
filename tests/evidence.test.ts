@@ -101,7 +101,7 @@ test('scripts/evidence.ts writes a record from real check output, and kiln evide
     assert.match(rec.build.manifest.lite2d, /^[0-9a-f]{64}$/);
     const same = node(['scripts/evidence.ts', '--same', a, a]);
     assert.equal(same.status, 0, same.stdout);
-    assert.match(same.stdout, /^ok same build on /);
+    assert.match(same.stdout, /^ok same build on .* assets=none$/m, 'no asset report in these records: said, not hidden');
     assert.equal(rec.images, null);
     assert.ok(!readFileSync(a, 'utf8').includes(root.replace(/[\\/]$/, '')), 'a path of this machine is in the record');
     const same2 = node(['src/cli.ts', 'evidence', a, a]);

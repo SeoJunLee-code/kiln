@@ -29,7 +29,8 @@ if (args[0] === '--same') {
   for (const d of diffs) console.log(`E K903 ${d}`);
   if (diffs.length) process.exit(1);
   const m = records[0].build!.manifest!;
-  console.log(`ok same build on ${records.map((r) => r.os).join(' ')}: ${Object.entries(m).map(([k, v]) => `${k}=${v.slice(0, 12)}`).join(' ')}`);
+  const parts = records[0].assets ? Object.keys(records[0].assets.files).length : 0;
+  console.log(`ok same build on ${records.map((r) => r.os).join(' ')}: ${Object.entries(m).map(([k, v]) => `${k}=${v.slice(0, 12)}`).join(' ')} assets=${parts ? `${parts} parts agree` : 'none'}`);
   process.exit(0);
 }
 
