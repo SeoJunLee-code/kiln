@@ -9,6 +9,8 @@ name: release
 # failing means no draft. Only the last job may write, and it stops when the version already has a
 # release, a draft or a tag. With `dry` everything up to the texts runs and no zip leaves a runner.
 on:
+  push: # TEMPORARY: the dry run before the merge
+    branches: [claude/release-workflow]
   workflow_dispatch:
     inputs:
       version:
@@ -34,19 +36,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      VERSION: ${{ inputs.version }}
-      COMMIT: ${{ inputs.commit }}
-      DRY: ${{ inputs.dry }}
+      VERSION: ${{ inputs.version || '0.1.0' }}
+      COMMIT: ${{ inputs.commit || github.sha }}
+      DRY: ${{ github.event_name == 'push' || inputs.dry }}
     outputs:
       version: ${{ steps.plan.outputs.version }}
       commit: ${{ steps.plan.outputs.commit }}
     steps:
       - name: A draft is made by main's workflow only
-        if: ${{ !inputs.dry && github.ref != 'refs/heads/main' }}
+        if: ${{ !(github.event_name == 'push' || inputs.dry) && github.ref != 'refs/heads/main' }}
         run: echo "run this from main, or with dry" && exit 1
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -103,7 +105,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.dry }}
+        if: ${{ !(github.event_name == 'push' || inputs.dry) }}
         with:
           name: zips-${{ steps.build.outputs.platform }}
           path: out/zips
@@ -143,7 +145,7 @@ jobs:
           if-no-files-found: error
 
   draft:
-    if: ${{ !inputs.dry && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    if: ${{ !(github.event_name == 'push' || inputs.dry) && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     needs: [plan, bundle, texts]
     runs-on: ubuntu-latest
     timeout-minutes: 30
