@@ -2,14 +2,14 @@
 
 ## 여기서 시작 (30줄 이내, 이것만 읽고 일을 시작할 수 있어야 한다)
 
-- **지금**: main `b0a5722` 이후(v0.1.0 포함, 태그는 아직 없음: 클라우드 세션은 태그를 push하지 못한다(403), 사용자가 GitHub Releases에서 `v0.1.0`을 `6929192`에 만든다). Kiln은 사용자가 배정한 5시간 구간에만 돈다. 사용자가 다시 말하기 전에는 아무것도 시작하지 않는다.
-- **API 키**: 판정 Batch(#265)·사용성 측정(#266)·워크스페이스 헤더(#268) 병합. 첫 실행은 400(키가 워크스페이스에 묶이지 않음)으로 $0. 사용자가 secret `ANTHROPIC_WORKSPACE_ID`를 넣거나 워크스페이스 키로 바꾸면 Actions에서 judge(H3, $2)·agenteval($10)을 돌린다(작업자 세션의 auto mode는 dispatch를 막는다). 계획 `docs/APIKEY-2026-12-18.ko.md`.
+- **재개(2026-12-21 13:38 UTC, 사용자)**: 이번 주 카드 26개(`node scripts/hub.ts list`, 계획 `docs/FORGE-PLAN-2026-12-20.ko.md` 결정 1~16)를 다 하고, 다 하면 묻지 않고 `docs/HUB.ko.md` "대기열이 비면" 순서로 Kiln 개발만. 주간 한도의 10~15%는 예약분(연구 공개 묶음·포트폴리오(12/31)·유튜브 첫 영상, 85%쯤에 전환). API는 승인된 $77 안. 공개·게시·업로드·돈은 하나씩 서준 승인 뒤. 5시간 한도 닿기 전 스스로 저장·멈춤, 주간 한도는 다 써도 됨. 카드마다 사용량 기록, 보고는 일수 대신 주간 한도 대비 비중.
+- **지금**: main `afed26c`(#285 3D box3d 선택형)·`1d53913`(#289 빌드에 compat판)·#292~#296(Forge 계획·CI 문서 길·대기열 규칙). 태그 `v0.1.0`은 사용자가 Releases에서.
+- **API 키**: 12-21 동작 확인. judge run 50813255422(H3 6묶음, 최악 $0.30)의 Submit 성공(전에는 워크스페이스 400). 계획 `docs/APIKEY-2026-12-18.ko.md`, 지출은 `answer.json`의 usd를 HANDOFF 누계에.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합(사이트 #267 병합). 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐, 외부 공개는 짧은 보고. CI 검사 `prbody`(PR 본문 "통과 조건" 절, 사이트·README는 스크린숏·링크 항목)와 되돌린 비율 `node scripts/reverts.ts`(#270, 55개 중 0)가 지킨다.
 - **허브 11 → 12 → 13(2026-12-19; 12는 사용자 지시로 바로 Opus 허브 13에 넘김: 허브·작업자는 Opus, Fable은 조언자만; 모델을 부르는 실험은 구독이 아니라 저장소 API 키로, `docs/HUB.ko.md` 맨 위)**: 근거 https://claude.ai/artifact/FUDPvvkMh7yUZjPYjcksqG. 끝: 카드③(#275, 판정 라운드 473초 = 모델 42.9%·seek 29.0%·종료 대기 9.5%·그림 8.9%), 3D 백엔드 비교(#277), 2D 30배(#276, 30배는 1/6), 조언자 규칙(#279). 글의 P0~P2 표는 채택 안 함.
-- **도는 작업자(`node scripts/hub.ts list`)**: ① (끝) 카드① 판정 묶음: PR #282 병합 `35b7cef`(v1.4 선택형, S1 −56%·S4 차이 없음·S2 +48%, 제작 쪽 미실행 → 결정 6). 지출 API 정가 환산 ≤$24.84/$30(새 규칙 전이라 구독 경로). ② (끝) PR #284 검증 통과, 병합 `8c95c00`(2D 기본 Box2D + 빌드; 세 OS 해시 일치, 1스레드 10.6~18.7배, 받는 바이트 4.53→0.47MB). 후속 후보: Worker 생성자 throw 시 틱 죽음(spawn try/catch), 데스크톱 외부 URL 자원 COEP 차단, pre 스크립트가 첫 틱 전 eye·z를 붙이면 판정 어긋남, README 표 제목 "Three numbers". ③ 3D 틱 `session_013tULnS514tUUQKjRR7SNt2`: PR #285(Box3D 포크 + Kiln 스레드 풀, 1스레드 2.9~4.6배, 4스레드 큰 장면 9.2~11.6배 경계), 채택 = 전 장면 더 빠름 + 해시 + 큰 장면 둘 p95 중앙값 ≥10배(독립 실행 2번: 컨테이너 load1≤2 + CI 러너 가능, steal 빼지 않음), 12/22 밤 종료, 작성자 보고는 기준 충족(큰 장면 4스레드 11.5×/10.4×, 11.0×/13.5×; 10.4×는 잡음 폭 안), 선택형으로 정리됨. ④ PR #285 검증 `session_013tULnTAgQLn3UyeYghSpFR` 판정(12-19): 조건부 병합 가능(opt-in), 큰 두 장면 4스레드 독립 3번 모두 ≥10배(11.3~14.1×), 세 OS 해시 통과. 병합 전 수정(허브 13이 ③에 지시, 동결 해제): A. box3d 회전 몸체 쿼터니언 미정규화로 CPU 100% 멈춤, B. THIRD-PARTY.md Box3D·Box2D MIT 표기. 기본 교체 전: rapier 3D 장면 41개 중 5개 다름(tumble3d=A, level2 둘: 상자 밀면 주인공이 상자 안으로·상자 튕김 결함 의심, S2 s2-min·H3 물리 차이).
-- **3D 틱 작업자 멈춤(12-19 주간 한도; 재개는 서준이 말할 때)**: #289 병합. #290(3D 기본 = box3d): 검증 뒤 허브 병합(위험 S2·H3). 다음: `claude/tick3d-package-1219`(README)를 PR로.
+- **작업자(`node scripts/hub.ts list`)**: 끝: 카드①(#282), 2D 기본 Box2D(#284), 3D box3d 선택형(#285 `afed26c`)·빌드 compat판(#289 `1d53913`). 옛 3D 작업자 `session_013tULnS514tUUQKjRR7SNt2`는 멈춤(pause): 허브 11이 연 세션이라 사용자 전달 지시로는 허브가 깨울 수 없다. 3D 카드는 새 작업자로 이어 간다: #290(3D 기본 = box3d, 위험 S2 녹화 입력 1500틱 cone5 충돌·H3 level3) 독립 검증 → 허브 병합 → 포장 브랜치 `claude/tick3d-package-1219`(README, 스크린숏)를 허브가 PR로(README 2D 숫자 카드와 순서대로). HANDOFF 후속 후보 3개는 "HANDOFF bug candidates" 카드, README 표 제목은 README 2D 숫자 카드에.
 - **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
-- **바로 할 일(허브 13 `session_013tULnQnBkbSvtfmA1S55KP`)**: 작업자 넷의 보고를 받아 병합·HANDOFF 갱신. #284 병합됨 → #285 검증 판정 뒤 3D 작업자에게 "3D 기본 = box3d" 별도 PR(`physics=rapier` 게임은 유지) 시작 알림. #285: 작업자가 A·B·level2 수정(42808bb, dummy 해시 바뀜) → 차이 재검증 통과(large 10.6×·many 12.9×, level2 Rapier와 같은 틱), CI 통과면 허브가 병합 → 3D 작업자가 빌드 싣기·"3D 기본 = box3d"(기본 교체는 독립 검증 뒤 병합), 그 뒤 빌드에 싣기·level2 원인 → "3D 기본 = box3d" PR(결정 7 승인됨). 5시간 한도 경고면 resetsAt+5분 자기 깨우기 예약(하나만). 사용자 메시지는 메인 채팅 `session_013tULnRCFs4Y4e3MKQLNbTX`를 통해 온다.
+- **바로 할 일(허브 13 `session_013tULnQnBkbSvtfmA1S55KP`)**: 첫 묶음($0) #290 검증·Forge F0·카드당 사용량 기록·README 2D 숫자·버그 3개. 의존: F0 → F1·Forge 관문·검사기 → X 데모, 배포 포장 → OS별 압축, 템플릿 → S2 재측정(시리즈별 백엔드 기록). 판정 경로 카드 셋(결정 6·판정 모델 A/B·원장 5개)은 동시에 열지 않는다. 작업자 프롬프트에 "허브 외 세션에 메시지 금지". 5시간 한도 경고면 저장·resetsAt+5분 자기 깨우기 하나. 사용자 메시지는 사용자가 다른 채팅에서 전달한다.
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
 - **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 5, `node scripts/hub.ts`). 한도(사용자 2026-12-19): 구간 수 상한 없음, 5시간 한도 경고면 저장·예약·멈춤, 주간 한도는 다 써도 됨(`docs/HUB.ko.md` "5시간 한도 넘기기").
@@ -20,13 +20,14 @@
 ## 결정 목록 (사용자, 하루 한 번)
 
 1. solve 5초 목표: 지금 구조로 안 닿음(상한 실험 둘 다 미달). 새 구조를 열지, 목표를 바꿀지.
-2. API 키: secret `ANTHROPIC_WORKSPACE_ID` 등록 또는 워크스페이스 키로 교체(12-19 허브 13 재확인: judge run 50457626291도 같은 400, 지출 $0, secret이 비어 있음), 태그 `v0.1.0`을 Releases에서.
+2. (닫힘 12-21) API 키: 사용자가 `ANTHROPIC_WORKSPACE_ID`를 넣어 동작(judge run 50813255422). 태그 `v0.1.0`은 Releases에서.
 3. `prbody` 검사를 저장소 필수 검사(ruleset)로 둘지. 지금은 실패해도 병합 버튼이 막히지 않는다.
 4. (닫힘 12-19) 2D 기본 Box2D + 빌드: PR #284 독립 검증 통과 뒤 병합(`8c95c00`).
-5. (12-19 사용자 답, 기준 고침) 3D Box3D 채택 = 전 장면 Rapier보다 빠름 + 해시 + 큰 장면 둘 p95 중앙값 ≥10배(독립 실행 2번), 도전 전 장면 10배, Box3D 포크 허용. PR #285 진행 `session_013tULnS514tUUQKjRR7SNt2`: 1스레드 2.9~4.6배, 4스레드 큰 장면 9.2~11.6배(경계). 3D 기본 교체·빌드는 보류.
+5. (닫힘 12-19) 3D Box3D 채택 기준(전 장면 Rapier보다 빠름 + 해시 + 큰 장면 둘 p95 ≥10배, 독립 실행 2번) 충족, #285 병합 `afed26c`(선택형). 기본 교체는 ④(b).
 6. 판정 묶음(카드 ①, PR #282 병합 `35b7cef`): v1.4는 선택(`--protocol v1.4`), 기본 v1.3 유지. S1 판정 −56%, S4 차이 없음, S2 +48%(찾지 못한 seek 재시도). trial 우선 글·출력 전문 파일·진전 없는 seek 조기 멈춤을 넣고 S2·S4를 다시 잴지(약 $15, 저장소 API 키로). 제작 쪽 질문 2는 돌리지 않음(상한 7~28%, `docs/EXP-JUDGEBATCH-2026-12-19.ko.md`).
-7. (12-19 사용자 승인) Standard 바이트 예산 4.66MB에서 +0.63MB OK. 3D는 #285 독립 검증 통과 뒤 빌드에 싣는다.
+7. (12-19 사용자 승인) Standard 바이트 예산 4.66MB에서 +0.63MB OK: box3d compat판 싣기에 씀(④(a)).
 8. (12-19 허브 13) 3D를 브라우저 빌드에 실을 때 box3d wasm이 두 판(스레드판 0.64MB, compat 0.62MB). 결정 7(+0.63MB)로는 compat만(브라우저 1스레드, Rapier 대비 3.2~4.6배)이라 그것으로 진행 중. 두 판 모두(격리 페이지 4스레드) 실으려면 Standard 예산 4.66 → 약 5.96MB(+1.30MB)로 올릴지.
+9. (12-20 사용자) Kiln Forge 계획 승인 `docs/FORGE-PLAN-2026-12-20.ko.md`(결정 1~16): 이번 주 카드 26개, API 최대 약 $77, 네이티브 런타임 안 함, 이슈 열기·X 게시·npm 게시·공개 배포는 다시 묻는다. 대기열이 비면·예약분은 `docs/HUB.ko.md`.
 
 ## 이 파일을 쓰는 규칙
 
