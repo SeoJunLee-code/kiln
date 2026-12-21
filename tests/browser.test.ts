@@ -1388,6 +1388,42 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
   }
 });
 
+// 2026-12-21: a page whose policy forbids workers (CSP worker-src) makes `new Worker` throw where it is called, inside the
+// tick that first steps a big world. The tick goes on on one thread, at the same hash.
+test('browser: a built 2D game whose page cannot start workers steps a big world on one thread, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  let crates = 'world gravity=0,30\nentity floor\n  pos -2 41\n  box 64 1\n  solid\n';
+  for (let i = 0; i < 1000; i++) crates += `entity c${i}\n  pos ${(i % 50) * 1.2} ${40 - Math.floor(i / 50) * 1.1}\n  box 1 1\n  rigid\n`;
+  const out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  const src = mkdtempSync(join(tmpdir(), 'kiln-box2d-'));
+  writeFileSync(join(src, 'crates.kiln'), crates);
+  build(join(src, 'crates.kiln'), out);
+  await loadBackend('box2d', 'crates.kiln', crates);
+  const want = run(crates, { ticks: 90 }).hash;
+  const site = await host(out, true);
+  try {
+    const init = `window.tried = 0; window.Worker = class { constructor() { tried++; throw new DOMException("Refused to create a worker (worker-src 'none')", 'SecurityError'); } };`;
+    const page = await browser.open(`${site.url}?paused&offscreen&scene=crates.kiln`, { width: 960, height: 600 }, { init });
+    const got = await page.eval<{ hash: string; build: string; threads: number; tried: number; ready: number; error: string }>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      const b = await import('./engine/backends/box2d/index.js');
+      try { return { hash: kiln.runTo(90), build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: '' }; }
+      catch (e) { return { hash: '', build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: String(e) }; }
+    })()`);
+    assert.equal(got.build, 'deluxe');
+    if (got.threads < 2) return; // one core: no worker is asked for
+    assert.equal(got.error, '');
+    assert.equal(got.tried, 1, 'one failed worker is enough to stop asking');
+    assert.equal(got.ready, 0);
+    assert.equal(got.hash, want);
+  } finally { site.close(); }
+});
+
 // 2026-12-19: a 3D game that names physics=box3d ships Box3D's compat build only (decision 7's budget): a plain page and a
 // cross-origin isolated one both run it, without asking for the threaded files, and reach the hash headless Node does
 // (where the threaded build and Kiln's 3D block mirror, which a build leaves out, run).
