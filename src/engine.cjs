@@ -9,8 +9,10 @@ const { app, BrowserWindow } = require('electron');
 
 const profile = process.argv.find((a) => a.startsWith('--user-data-dir='));
 if (profile) app.setPath('userData', profile.slice('--user-data-dir='.length));
-// Pages stay open with no window shown; Browser.close (or stdin ending) ends the program.
+// Pages stay open with no window shown; stdin ending ends the program.
 app.on('window-all-closed', () => {});
+// With no window to show (no --kiln-window), no Dock icon on macOS either.
+if (!process.argv.includes('--kiln-window')) app.dock?.hide();
 
 app.whenReady().then(() => {
   let buf = '';

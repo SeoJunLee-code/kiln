@@ -133,7 +133,7 @@ export function electronArgs(exe: string, options: LaunchOptions, profile: strin
   return [
     ENGINE_MAIN, '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--force-device-scale-factor=1', '--force-color-profile=srgb', '--hide-scrollbars',
-    ...(linux && !options.window ? ['--ozone-platform=headless'] : []),
+    ...(options.window ? ['--kiln-window'] : linux ? ['--ozone-platform=headless'] : []),
     ...(linux && !setuid ? ['--no-sandbox'] : []),
     ...(options.args ?? []),
   ];
