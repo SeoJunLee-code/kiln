@@ -525,7 +525,8 @@
       "title": "Share link: a game small enough (scene and scripts, no big assets) goes whole in the link's # part to a player page on the Kiln site, so nothing is uploaded; a bigger game builds to a folder for GitHub Pages or itch.io; kiln share prints the link ($0; posting anything public waits for the owner)",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPfcMGm6AmoHsVga6n"
     },
     {
       "title": "README 2D physics numbers: replace the headline 40x and 26x with the range a 4-core cloud VM reproduced on 2026-12-21 (Kiln f9ef7e9, Box2D 4 threads vs kiln-base, p95, 5 fresh runs: 10.1x to 35.5x; pyramid 22.5x, many_pyramids 35.5x; hashes equal in all 5), naming the machine and the command ($0)",
