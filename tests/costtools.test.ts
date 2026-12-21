@@ -82,11 +82,13 @@ test('ledger: judge runs of two protocols never share a group; builds do', () =>
 });
 
 test('agentrun: the ladder, the class of a spec, routing by price per done pass, and the hand-on words', () => {
-  assert.deepEqual(ladder('sonnet:medium, opus'), [{ model: 'claude-sonnet-5-5', effort: 'medium' }, { model: 'claude-opus-5-5', effort: 'medium' }]);
+  assert.deepEqual(ladder('sonnet:medium, opus'), [{ model: 'claude-sonnet-5-6', effort: 'medium' }, { model: 'claude-opus-5-6', effort: 'medium' }]);
+  assert.deepEqual(ladder('sonnet55:medium,opus55:high,claude-opus-5-5').map((x) => x.model), ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5-5']);
+  for (const m of ['fable', 'opus-5.6', 'sonet:low']) assert.throws(() => ladder(m), /^Error: E K002 unknown model/);
   assert.equal(classify('A small 3D game: a ball rolls down a ramp.'), '3d-physics');
   assert.equal(classify('Three lives and a timer; gravity flips.'), 'rules');
   assert.equal(classify('Walk to the exit.'), '2d');
-  const rungs = ladder('haiku:medium,sonnet:medium');
+  const rungs = ladder('haiku:medium,sonnet55:medium');
   const r = (model: string, usd: number, done: boolean): Run => ({ date: '', spec: 'X', class: '2d', setup: 'kiln', engine: 'e', model, effort: 'medium', usd, turns: 1, output: null, seconds: null, failures: null, done, judge: null });
   // Haiku is cheaper a run but passes one in four: $0.40 a pass. Sonnet passes both: $0.30 a pass.
   const runs = [r('claude-haiku-5-5', 0.1, true), r('claude-haiku-5-5', 0.1, false), r('claude-haiku-5-5', 0.1, false), r('claude-haiku-5-5', 0.1, false), r('claude-sonnet-5-5', 0.3, true), r('claude-sonnet-5-5', 0.3, true)];
@@ -104,8 +106,8 @@ test('agentrun --dry: what would run, and nothing spent', async () => {
   writeFileSync(join(dir, 'spec.md'), '# S\nA 3D ball rolls.\n');
   const said: string[] = [];
   assert.equal(await agentrun(['--spec', join(dir, 'spec.md'), '--out', join(dir, 'runs'), '--models', 'sonnet:medium,opus:high', '--repeat', '2', '--dry'], (s) => said.push(s)), 0);
-  assert.match(said[0], /class 3d-physics; start claude-sonnet-5-5:medium .*2 run\(s\).*at most 2 step\(s\)/);
-  assert.equal(said.filter((s) => /^ {2}step 2: .*--model claude-opus-5-5 --effort high/.test(s)).length, 2);
+  assert.match(said[0], /class 3d-physics; start claude-sonnet-5-6:medium .*2 run\(s\).*at most 2 step\(s\)/);
+  assert.equal(said.filter((s) => /^ {2}step 2: .*--model claude-opus-5-6 --effort high/.test(s)).length, 2);
   assert.equal(await agentrun(['--out', dir, '--dry'], (s) => said.push(s)), 2);
 });
 

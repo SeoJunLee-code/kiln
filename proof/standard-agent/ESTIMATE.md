@@ -7,7 +7,7 @@ Worked out 2026-12-16 with `--dry` only. Nothing was run and nothing was spent.
 The command, from the repository root at `2a5b107`:
 
 ```
-node scripts/agentrun.ts --spec proof/standard-agent/SPEC.md --out ../kiln-runs/standard-agent/runs --name standard-agent --models sonnet:medium --route auto --repeat 3 --dry
+node scripts/agentrun.ts --spec proof/standard-agent/SPEC.md --out ../kiln-runs/standard-agent/runs --name standard-agent --models sonnet55:medium --route auto --repeat 3 --dry
 ```
 
 Its output, unchanged (run in a git worktree, so the paths are under `.claude/worktrees/`):
