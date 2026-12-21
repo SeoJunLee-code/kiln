@@ -623,6 +623,11 @@
       "kind": "core",
       "state": "active",
       "id": "session_013tULnRqP28J2GC28y5ZBvH"
+    },
+    {
+      "title": "Box2D threaded wasm: add the memory.grow(0) size re-read #332 added for box3d (Liftoff atomic trap after another thread grows memory), and the same growth guard for the experimental phys3d wasm (box3d, jolt)",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
