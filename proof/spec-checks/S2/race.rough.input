@@ -1,0 +1,11 @@
+# Off the road to the left, between road and wall, Up held.
+180 up down
+216 left down
+231 left up
+
+# check 8: the road's top speed is 12 (race.go.input)
+expect at 260 player.car.speed <= 6
+expect at 300 player.car.speed == 6
+expect at 360 player.car.speed == 6
+expect at 360 player.pos.x < 4
+expect at 360 player.pos.z < 17

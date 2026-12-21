@@ -21,6 +21,7 @@ Do -> keys in the input; See -> expects on state, on both sides of the act:
   stops, pauses         the same pos or value at two ticks, then another after going on
   disappears            gone #coin by N, or count EVENT == 1 at N
   passes / never passes event NAME by N, reach A B by N / never A B
+  a colour changes      who.sprite.color at two ticks (that it is drawn so: a judge)
   a limit               at N of a long press, and once more later
   twice the same        two NAME.CASE.input files with the same expects
   a new scene opens     event of the button or trigger that loads it

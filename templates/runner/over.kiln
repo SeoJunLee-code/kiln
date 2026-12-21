@@ -46,4 +46,6 @@ entity menu
 entity audio
   sound again:start.wav
 
+# check 9
 expect event menu by 60
+# judge 10: the best distance and New best! are kept from the run before

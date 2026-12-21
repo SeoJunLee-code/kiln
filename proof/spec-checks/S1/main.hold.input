@@ -1,0 +1,15 @@
+10 enter down
+12 enter up
+30 space down
+120 space up
+
+# check 3: rises, faster the longer; stops at the ceiling unharmed; let go, it falls
+expect at 50 hero.pos.y > 5.5
+expect at 60 hero.pos.y > 5.3
+expect at 70 hero.pos.y > 4.7
+expect at 80 hero.pos.y < 3.8
+expect at 90 hero.pos.y < 2.4
+expect at 110 hero.pos.y == 0
+expect at 120 hero.pos.y == 0
+expect at 120 game.game.mode == 1
+expect at 140 hero.pos.y > 0.8
