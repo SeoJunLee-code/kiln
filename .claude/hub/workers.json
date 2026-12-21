@@ -583,7 +583,8 @@
     {
       "title": "Box2D cast slop: add back linear slop and drop hits beyond reach, as #302 did for box3d",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnRuMtJ8iFjVPRCitZy"
     },
     {
       "title": "physgate hang: Box2D 4-thread gate (bench/physbench/backend.ts) sometimes never ends; add a spawn timeout that fails loudly, then find the deadlock (threaded tasks.c suspected)",
