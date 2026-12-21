@@ -5,15 +5,19 @@
 // with the repository's key, never on a subscription.
 //
 //   node bench/judgeab.ts run --out DIR --cap USD --spec S4 [--models claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2] [--reps 3] [--usd 2]
+//       An entry may name its protocol, MODEL@v1.4:REPS:USD (default v1.3): the judge protocol A/B of
+//       docs/EXP-JUDGEBATCH-2026-12-19.ko.md section 7, both arms on this checkout's engine.
 //       judges named SPEC-MODEL-REP (MODEL = sonnet, opus), models in turns (MODEL:REPS:USD sets one
 //       model's count and per-judge cap); before each, stops when what was spent
 //       under DIR plus the next judge's own cap (--usd, also its --max-budget-usd) would pass --cap.
+//   node bench/judgeab.ts plays DIR
+//       every play command of each judge's log, with its machine time and what its seeks said.
 //   node bench/judgeab.ts table DIR... [--json FILE]
 //       every judge under the folders (SPEC-ARM-REP; card ①'s SPEC-A-N read as arm "opus1219"):
 //       per spec and arm the pass rate, price and time medians; agreement per check between arms
 //       and, as the noise floor, between runs of one arm.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GAMES, median, rowOf, spentUnder } from './judgebatch.ts'
@@ -22,27 +26,49 @@ import type { Row } from './judgebatch.ts'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const short = (model: string): string => /opus/.test(model) ? 'opus' : /sonnet/.test(model) ? 'sonnet' : /haiku/.test(model) ? 'haiku' : model.replace(/[^a-z0-9]/gi, '')
 
-/** --models entries: MODEL, MODEL:REPS or MODEL:REPS:USD (that model's own judge count and per-judge cap). */
-export function plan(models: string, reps: number, usd: number): { model: string, rep: number, usd: number }[] {
-  const arms = models.split(',').filter(Boolean).map((m) => { const [model, r, u] = m.split(':'); return { model, reps: r ? Number(r) : reps, usd: u ? Number(u) : usd } })
-  const out: { model: string, rep: number, usd: number }[] = []
-  for (let rep = 1; rep <= Math.max(...arms.map((a) => a.reps)); rep++) for (const a of arms) if (rep <= a.reps) out.push({ model: a.model, rep, usd: a.usd })
+/** --models entries: MODEL, MODEL:REPS or MODEL:REPS:USD (that model's own judge count and per-judge cap); MODEL@v1.4 judges by that protocol, v1.3 when not said. */
+export function plan(models: string, reps: number, usd: number): { model: string, protocol: string, rep: number, usd: number }[] {
+  const arms = models.split(',').filter(Boolean).map((m) => { const [who, r, u] = m.split(':'), [model, protocol = 'v1.3'] = who.split('@'); return { model, protocol, reps: r ? Number(r) : reps, usd: u ? Number(u) : usd } })
+  const out: { model: string, protocol: string, rep: number, usd: number }[] = []
+  for (let rep = 1; rep <= Math.max(...arms.map((a) => a.reps)); rep++) for (const a of arms) if (rep <= a.reps) out.push({ model: a.model, protocol: a.protocol, rep, usd: a.usd })
   return out
+}
+
+/** A judge's arm in its folder name: the model, and the protocol when it is not v1.3 (opus, opusv14). */
+export const armName = (model: string, protocol: string): string => short(model) + (protocol === 'v1.3' ? '' : protocol.replace('.', ''))
+
+/** The play commands of a judge's log in order, each with the machine time its trials printed and its seek lines. */
+export function plays(log: string): { command: string, ms: number, seeks: string[] }[] {
+  const by = new Map<string, { command: string, ms: number, seeks: string[] }>()
+  for (const line of log.split('\n')) {
+    let content: unknown
+    try { content = JSON.parse(line).message?.content } catch { continue }
+    if (!Array.isArray(content)) continue
+    for (const c of content as { type: string, id?: string, tool_use_id?: string, input?: { command?: string }, content?: unknown }[]) {
+      if (c.type === 'tool_use' && /(trial|play)\.mjs/.test(c.input?.command ?? '')) by.set(c.id!, { command: c.input!.command!, ms: 0, seeks: [] })
+      const p = c.type === 'tool_result' ? by.get(c.tool_use_id!) : undefined
+      if (!p) continue
+      const text = typeof c.content === 'string' ? c.content : ((c.content ?? []) as { text?: string }[]).map((x) => x.text ?? '').join('\n')
+      p.ms = [...text.matchAll(/ machine_ms=(\d+)/g)].reduce((s, m) => s + Number(m[1]), 0)
+      p.seeks = text.split('\n').filter((l) => /^seek /.test(l)).map((l) => l.slice(0, 220))
+    }
+  }
+  return [...by.values()]
 }
 
 function run(o: Record<string, string>): number {
   const out = resolve(o.out), cap = Number(o.cap), spec = o.spec
   const todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2))
   if (!GAMES[spec] || todo.some((t) => !(t.usd > 0) || !t.model)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`); return 2 }
-  for (const { model, rep, usd } of todo) {
-    const name = `${spec}-${short(model)}-${rep}`
+  for (const { model, protocol, rep, usd } of todo) {
+    const name = `${spec}-${armName(model, protocol)}-${rep}`
     if (existsSync(join(out, name, 'run.json'))) continue
     if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))
     const spent = spentUnder(out)
     if (spent + usd > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${usd} next > cap $${cap}`); return 0 }
     console.log(`# ${name}, spent so far $${spent.toFixed(2)}`)
     const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', spec, '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]),
-      '--out', out, '--name', name, '--cap', String(cap), '--protocol', 'v1.3', '--model', model, '--usd', String(usd)], { stdio: 'inherit' })
+      '--out', out, '--name', name, '--cap', String(cap), '--protocol', protocol, '--model', model, '--usd', String(usd)], { stdio: 'inherit' })
     if (r.status !== 0) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
   }
   console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
@@ -122,6 +148,10 @@ function main(argv: string[]): number {
   const [cmd, ...rest] = argv, o: Record<string, string> = {}, pos: string[] = []
   for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i]; else pos.push(rest[i]) }
   if (cmd === 'run' && o.out && Number(o.cap) > 0 && o.spec) return run(o)
+  if (cmd === 'plays' && pos.length) {
+    for (const d of readdirSync(pos[0]).sort()) if (existsSync(join(pos[0], d, 'judge.jsonl'))) for (const p of plays(readFileSync(join(pos[0], d, 'judge.jsonl'), 'utf8'))) console.log(`JUDGEAB-PLAY ${d} ${p.ms}ms ${JSON.stringify(p.command)}${p.seeks.map((s) => `\nJUDGEAB-SEEK ${d} ${s}`).join('')}`)
+    return 0
+  }
   if (cmd === 'table' && pos.length) { console.log(table(pos, o.json)); return 0 }
   console.log('bench/judgeab.ts run --out DIR --cap USD --spec S1|S2|S4 [--models A,B] [--reps 3] [--usd 2] | table DIR... [--json FILE]')
   return 2

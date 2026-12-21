@@ -1,0 +1,191 @@
+JUDGEAB-PLAY S4-opus-1 0ms "ls && mkdir -p answers && echo '{\"end\":1500,\"shots\":[0,1000],\"events\":[{\"t\":500,\"move\":[5,5]}]}' > p1.json && node play.mjs --plan p1.json --out o1 2>&1 | tail -20"
+JUDGEAB-PLAY S4-opus-1 0ms "cat > p2.json <<'E'\n{\"end\":3800,\"shots\":[600,800,1000,1200,1400,1900,2400,2600,2800,3000,3200,3400,3600],\n\"events\":[{\"t\":500,\"move\":[49,24]},{\"t\":700,\"move\":[708,515]},{\"t\":900,\"move\":[782,45]},\n{\"t\":1100,\"click\":[133,108]},{\"t\":1300,\"click\":[133,108]},\n{\"t\":1500,\"mousedown\":[83,193]},{\"t\":1550,\"move\":[120,193]},{\"t\":1600,\"move\":[150,193]},{\"t\":1650,\"move\":[185,193]},{\"t\":1700,\"move\":[215,193]},{\"t\":1800,\"mouseup\":[235,193]},\n{\"t\":2000,\"mousedown\":[235,193]},{\"t\":2050,\"move\":[200,193]},{\"t\":2100,\"move\":[160,193]},{\"t\":2150,\"move\":[120,193]},{\"t\":2300,\"mouseup\":[83,193]},\n{\"t\":2500,\"click\":[869,197]},{\"t\":2700,\"click\":[218,362]},{\"t\":2900,\"click\":[387,108]},{\"t\":3100,\"click\":[387,108]},\n{\"t\":3300,\"click\":[869,45]},{\"t\":3500,\"click\":[869,45]}]}\nE\nnode trial.mjs --plan p2.json --out o2 2>&1 | tail -20"
+JUDGEAB-PLAY S4-opus-1 2830ms "node trial.mjs --plan p2.json --out o2 2>&1 | tail -20"
+JUDGEAB-PLAY S4-opus-1 0ms "cat > gen.py <<'E'\nimport json\nev=[];sh=[]\nxs=[83,100,117,134,151,167,184,201,218,235]\nev.append({\"t\":500,\"mousedown\":[83,193]})\nfor i,x in enumerate(xs[1:]): ev.append({\"t\":520+i*20,\"move\":[x,193]})\nev.append({\"t\":720,\"mouseup\":[235,193]})\nev.append({\"t\":900,\"mousedown\":[235,193]})\nfor i,x in enumerate(xs[::-1][1:]): ev.append({\"t\":920+i*20,\"move\":[x,193]})\nev.append({\"t\":1120,\"mouseup\":[83,193]})\nsh+=[800,1200]\nev+= [{\"t\":1300,\"click\":[782,197]},{\"t\":1400,\"press\":\"Escape\",\"ms\":50},{\"t\":1500,\"click\":[387,108]}]; sh+=[1350,1600]\nev+= [{\"t\":1700,\"click\":[782,79]},{\"t\":1800,\"click\":[133,108]},{\"t\":1900,\"click\":[167,108]},{\"t\":2000,\"click\":[201,108]},{\"t\":2100,\"click\":[782,79]}]\nfor i in range(4): ev.append({\"t\":2200+i*100,\"click\":[782,147]})\nsh+=[2050,2150,2250,2350,2450,2550]\nev+=[{\"t\":2700,\"click\":[782,79]},{\"t\":2800,\"click\":[782,231]},{\"t\":2900,\"click\":[387,278]},{\"t\":3100,\"click\":[782,45]}]; sh+=[3000,3500,4500]\nev+=[{\"t\":4700,\"click\":[782,79]},{\"t\":4800,\"click\":[782,197]},{\"t\":4900,\"click\":[673,480]},{\"t\":5100,\"click\":[869,113]},{\"t\":5200,\"click\":[869,113]},{\"t\":5300,\"click\":[782,45]},{\"t\":6600,\"click\":[869,45]},{\"t\":6800,\"click\":[782,45]}]\nsh+=[5000,5250,5500,5700,5900,6100,6500,6700,6900,7400]\nfor i in range(5): ev.append({\"t\":7500+i*100,\"click\":[782,113]}); sh.append(7550+i*100)\nev.append({\"t\":8000,\"click\":[782,45]}); sh+=[9000,11000]\nfor t,end in [(11100,13100),(13200,14200),(14300,15300),(15400,16400)]:\n    ev.append({\"t\":t,\"click\":[869,113]}); sh+=[t+50,end]\nev.append({\"t\":16500,\"click\":[869,113]}); sh.append(16550)\njson.dump({\"end\":16700,\"shots\":sh,\"events\":ev},open(\"p3.json\",\"w\"))\nprint(len(sh))\nE\npython3 gen.py && node trial.mjs --plan p3.json --out o3 2>&1 | sed -E 's/\"Play\" \"Step\" \"Clear\" \"Random\" \"Slower\" \"Faster\" \"Undo\" \"Glider\" \"Blinker\" \"Block\" //; s/\\| most.*shapes//'"
+JUDGEAB-PLAY S4-opus-1 0ms "python3 gen.py && node trial.mjs --plan p3.json --out o3 2>&1 | sed -E 's/\"Play\" \"Step\" \"Clear\" \"Random\" \"Slower\" \"Faster\" \"Undo\" \"Glider\" \"Blinker\" \"Block\" //; s/\\| most.*shapes//'"
+JUDGEAB-PLAY S4-opus-1 0ms "node trial.mjs --plan p3.json --out o3 > o3.txt 2>&1"
+JUDGEAB-PLAY S4-opus-1 0ms "node trial.mjs --plan p3.json --out o3 > o3.txt 2>&1; grep -oE 't=[0-9]+ |\"(Play|Pause|Generation|Alive|Cell|Speed|Stable)[^\"]*\"|errors.*' o3.txt | tr '\\n' ' ' | sed 's/t=/\\nt=/g'"
+JUDGEAB-PLAY S4-opus-1 0ms "node trial.mjs --plan p3.json --out o3 > o3.txt 2>&1; grep -oE 't=[0-9]+ |\"(Play|Pause|Generation|Alive|Cell|Speed|Stable)[^\"]*\"|errors.*' o3.txt | tr '\\n' ' ' | sed 's/t=/\\nt=/g'"
+JUDGEAB-PLAY S4-opus-1 0ms "node trial.mjs --plan p4.json --out o4 > o4.txt 2>&1; node trial.mjs --plan p4.json --out o5 > o5.txt 2>&1; for f in o4 o5; do grep -oE 't=[0-9]+ tick=[0-9]+ hash=[0-9a-f]+|\"(Play|Pause|Generation|Alive|Speed|Stable)[^\"]*\"|errors.*' $f.txt | tr '\\n' ' ' | sed 's/t=/\\nt=/g'; echo; done"
+JUDGEAB-PLAY S4-opus-1 0ms "node trial.mjs --plan p4.json --out o4 > o4.txt 2>&1; node trial.mjs --plan p4.json --out o5 > o5.txt 2>&1; grep -ohE 't=[0-9]+ tick=[0-9]+ hash=[0-9a-f]+|\"(Play|Pause|Generation|Alive|Speed|Stable)[^\"]*\"|errors.*' o4.txt o5.txt | tr '\\n' ' ' | sed 's/t=/\\nt=/g'"
+JUDGEAB-PLAY S4-opus-2 1118ms "ls && echo '{\"end\":1000,\"shots\":[500],\"events\":[{\"t\":200,\"move\":[5,5]}]}' > p1.json && node trial.mjs --plan p1.json --out o1 2>&1 | tail -20"
+JUDGEAB-PLAY S4-opus-2 0ms "cat > p2.json <<'E'\n{\"end\":6200,\"shots\":[300,500,700,900,1100,1600,2100,2300,2500,2700,2900,3100,3500,3800,4500,6100],\n\"events\":[{\"t\":200,\"move\":[49,25]},{\"t\":400,\"move\":[707,513]},{\"t\":600,\"move\":[782,45]},\n{\"t\":800,\"click\":[218,194]},{\"t\":1000,\"click\":[218,194]},\n{\"t\":1200,\"mousedown\":[83,110]},{\"t\":1300,\"move\":[150,110]},{\"t\":1400,\"move\":[200,110]},{\"t\":1500,\"mouseup\":[235,110]},\n{\"t\":1700,\"mousedown\":[235,110]},{\"t\":1800,\"move\":[150,110]},{\"t\":1900,\"move\":[100,110]},{\"t\":2000,\"mouseup\":[83,110]},\n{\"t\":2200,\"click\":[869,197]},{\"t\":2400,\"click\":[218,278]},{\"t\":2600,\"click\":[387,362]},\n{\"t\":2800,\"click\":[869,45]},{\"t\":3000,\"click\":[869,45]},\n{\"t\":3200,\"click\":[782,79]},{\"t\":3300,\"click\":[782,231]},{\"t\":3400,\"click\":[218,194]},{\"t\":3600,\"click\":[782,45]}]}\nE\nnode trial.mjs --plan p2.json --out o2 2>&1 | sed 's/\"Play\" \"Step\" \"Clear\" \"Random\" \"Slower\" \"Faster\" \"Undo\" \"Glider\" \"Blinker\" \"Block\"//'"
+JUDGEAB-PLAY S4-opus-2 0ms "node trial.mjs --plan p2.json --out o2 2>&1 | sed 's/\"Play\" \"Step\" \"Clear\" \"Random\" \"Slower\" \"Faster\" \"Undo\" \"Glider\" \"Blinker\" \"Block\"//'"
+JUDGEAB-PLAY S4-opus-2 2590ms "node trial.mjs --plan p2.json --out o2 2>&1 | cut -c1-40,160-300"
+JUDGEAB-PLAY S4-opus-2 0ms "node trial.mjs --plan p2.json --out o2 2>&1 | grep -o 't=[0-9]* \\|\"Generation.*shapes'"
+JUDGEAB-PLAY S4-opus-2 0ms "node trial.mjs --plan p3.json --out o3 2>&1 | grep -o '^[a-z]* t=[0-9]* \\|\"Generation.*| most\\|errors.*'"
+JUDGEAB-PLAY S4-opus-2 0ms "node trial.mjs --plan p4.json --out o4 2>&1 | grep -o '^[a-z]* t=[0-9]* .\\{14\\}\\|\"Pa[a-z]*\"\\|\"Generation.*| most\\|errors.*'; node trial.mjs --plan p5.json --out o5 2>&1 | grep -o '^[a-z]* t=[0-9]* .\\{14\\}\\|\"Generation.*| most\\|errors.*'"
+JUDGEAB-PLAY S4-opus-3 1075ms "ls && echo '{\"end\":1000,\"shots\":[500],\"events\":[{\"t\":200,\"move\":[480,270]}]}' > p1.json && node trial.mjs --plan p1.json --out r1 2>&1 | tail -20"
+JUDGEAB-PLAY S4-opus-3 0ms "cat > pA.json <<'E'\n{\"end\":5000,\"shots\":[200,400,600,800,1000,1400,1800,2000,2200,2400,2600,2800,3300,3500,3700,3900,4100,4300,4700],\n\"events\":[{\"t\":100,\"move\":[49,25]},{\"t\":300,\"move\":[707,515]},{\"t\":500,\"move\":[782,46]},\n{\"t\":700,\"click\":[125,110]},{\"t\":900,\"click\":[125,110]},\n{\"t\":1100,\"mousedown\":[83,76]},{\"t\":1150,\"move\":[130,76]},{\"t\":1200,\"move\":[180,76]},{\"t\":1250,\"move\":[235,76]},{\"t\":1300,\"mouseup\":[235,76]},\n{\"t\":1500,\"mousedown\":[235,76]},{\"t\":1550,\"move\":[180,76]},{\"t\":1600,\"move\":[130,76]},{\"t\":1650,\"move\":[83,76]},{\"t\":1700,\"mouseup\":[83,76]},\n{\"t\":1900,\"click\":[869,197]},{\"t\":2100,\"click\":[218,194]},{\"t\":2300,\"click\":[378,363]},\n{\"t\":2500,\"click\":[869,46]},{\"t\":2700,\"click\":[869,46]},\n{\"t\":2900,\"click\":[782,80]},{\"t\":3000,\"click\":[66,42]},{\"t\":3100,\"click\":[83,59]},{\"t\":3200,\"click\":[100,76]},\n{\"t\":3400,\"click\":[782,80]},{\"t\":3600,\"click\":[782,147]},{\"t\":3800,\"click\":[782,147]},{\"t\":4000,\"click\":[782,147]},{\"t\":4200,\"click\":[782,147]},\n{\"t\":4400,\"click\":[782,197]},{\"t\":4500,\"press\":\"Escape\",\"ms\":50},{\"t\":4600,\"click\":[378,363]}]}\nE\nnode trial.mjs --plan pA.json --out rA 2>&1 | sed 's/\"Play\" \"Step\" \"Clear\" \"Random\" \"Slower\" \"Faster\" \"Undo\" \"Glider\" \"Blinker\" \"Block\" //'"
+JUDGEAB-PLAY S4-opus-3 0ms "node trial.mjs --plan pA.json --out rA 2>&1 | sed 's/\"Play\" \"Step\" \"Clear\" \"Random\" \"Slower\" \"Faster\" \"Undo\" \"Glider\" \"Blinker\" \"Block\" //'"
+JUDGEAB-PLAY S4-opus-3 2846ms "node trial.mjs --plan pA.json --out rA 2>&1 | cut -c1-40,170-"
+JUDGEAB-PLAY S4-opus-3 0ms "node trial.mjs --plan pA.json --out rA 2>&1 | grep -o 't=[0-9]* \\|\"Block\".*|\\|sheet.*'"
+JUDGEAB-PLAY S4-opus-3 0ms "node trial.mjs --plan pB.json --out rB 2>&1 | grep -o '^[a-z]* t=[0-9]* \\|\"Pause\"\\|\"Generation.*|\\|sheet.*\\|error.*'| paste -sd' ' | sed 's/ \\(line\\|shot\\) t=/\\n\\1 t=/g'"
+JUDGEAB-PLAY S4-opus-3 0ms "node trial.mjs --plan pB.json --out rB 2>&1 | grep -o '^[a-z]* t=[0-9]* \\|\"Pause\"\\|\"Generation.*|\\|sheet.*\\|error.*'| paste -d' ' - - "
+JUDGEAB-PLAY S4-opus-3 0ms "node trial.mjs --plan pC.json --out rC 2>&1 | grep -o '^[a-z]* t=[0-9]* \\|\"Pause\"\\|\"Generation.*|\\|sheet.*\\|error.*'| paste -d' ' - - "
+JUDGEAB-PLAY S4-opus-3 0ms "node play.mjs --plan pA.json --out pAreal 2>&1 | grep -iv '^.*\\.png$' | tail -5"
+JUDGEAB-PLAY S4-opus-3 0ms "node play.mjs --plan pA.json --out pAreal 2>&1 | tail -4"
+JUDGEAB-PLAY S4-opusv14-1 1058ms "echo '{\"end\":1000,\"shots\":[500],\"events\":[{\"t\":200,\"move\":[100,100]}]}' > p0.json && node trial.mjs --plan p0.json --out d0"
+JUDGEAB-PLAY S4-opusv14-1 0ms "node trial.mjs --plan plans.json --out d1 2>&1 | cut -c1-260"
+JUDGEAB-PLAY S4-opusv14-1 0ms "node play.mjs --plan p0.json --out dp 2>&1 | tail -5"
+JUDGEAB-PLAY S4-opusv14-2 1062ms "ls && echo '{\"end\":1000,\"shots\":[500],\"events\":[{\"t\":200,\"move\":[480,270]}]}' > p0.json && node trial.mjs --plan p0.json --out r0"
+JUDGEAB-PLAY S4-opusv14-2 0ms "node trial.mjs --plan plans.json --out R 2>&1 | sed -E 's/ \\| [0-9]+ shapes//; s/\"Play\" \"Step\" \"Clear\" \"Random\" \"Slower\" \"Faster\" \"Undo\" \"Glider\" \"Blinker\" \"Block\" //; s/\"(Pause)\" \"Step\".*\"Block\" /\\1 /'"
+JUDGEAB-PLAY S4-opusv14-2 10642ms "node trial.mjs --plan plans.json --out R"
+JUDGEAB-PLAY S4-opusv14-3 1089ms "ls && echo '{\"end\":500,\"shots\":[100],\"events\":[]}' > p0.json && node trial.mjs --plan p0.json --out r0"
+JUDGEAB-PLAY S4-opusv14-3 8772ms "node trial.mjs --plan plans.json --out r1 2>&1 | cut -c1-400"
+JUDGEAB-PLAY S4-opusv14-3 0ms "node play.mjs --plan p0.json --out rp 2>&1 | tail -5"
+JUDGEAB-PLAY S2-opus-1 0ms "ls && mkdir -p answers && cat > p1.json <<'E'\n{\"end\":14000,\"shots\":[0,1500,2500,3500,4500,6000,9000,12000,13900],\"every\":500,\n\"events\":[{\"t\":800,\"press\":\"Enter\",\"ms\":100},{\"t\":1200,\"down\":\"ArrowUp\"},{\"t\":9000,\"up\":\"ArrowUp\"}]}\nE\nnode trial.mjs --plan p1.json --out o1 2>&1 | tail -40"
+JUDGEAB-PLAY S2-opus-1 17827ms "mkdir -p answers; node trial.mjs --plan p1.json --out o1 2>&1 | tail -45"
+JUDGEAB-PLAY S2-opus-1 43733ms "timeout 900 node trial.mjs --plan p2.json --out o2 2>&1 | tail -30"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=4400: NOT SEEN (stopped early after 9164 plays: the last 2016 reached almost no new place (1070 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" 
+JUDGEAB-PLAY S2-opus-1 0ms "for d in 1400 1700 2000; do for len in 500 900; do\ns=$((4300+d)); e=$((s+len));\ncat > q_${d}_${len}.json <<E\n{\"end\":12000,\"shots\":[6000,8000,10000,12000],\"every\":500,\"events\":[{\"t\":800,\"press\":\"Enter\",\"ms\":100},{\"t\":4300,\"down\":\"ArrowUp\"},{\"t\":$s,\"down\":\"ArrowLeft\"},{\"t\":$e,\"up\":\"ArrowLeft\"}]}\nE\n(node trial.mjs --plan q_${d}_${len}.json --out oq_${d}_${len} > lq_${d}_${len}.txt 2>&1 &) ; done; done; sleep 60; for f in lq_*; do echo == $f; grep -E \"^line|^shot\" $f | awk -F'\"' '$0~/t=(7|8|9|10|11|12)[05]00 /{print $0}' | cut -c1-90; done"
+JUDGEAB-PLAY S2-opus-1 0ms "for d in 1400 1700 2000; do for len in 500 900; do s=$((4300+d)); e=$((s+len)); node gen.mjs q_${d}_${len}.json 12000 500 \"12000\" \"4300:down:ArrowUp $s:down:ArrowLeft $e:up:ArrowLeft\"; node trial.mjs --plan q_${d}_${len}.json --out oq_${d}_${len} > lq_${d}_${len}.txt 2>&1 & done; done; wait; for f in lq_*; do echo == $f; grep -E \"^(line|shot)\" $f | sed -n '10,24p' | sed -E 's/tick=[0-9]+ hash=[0-9a-f]+ //; s/\\| most.*//'; done"
+JUDGEAB-PLAY S2-opus-1 0ms "node gen.mjs va.json 11000 500 \"11000\" \"4300:down:ArrowUp 5700:down:ArrowLeft 6200:up:ArrowLeft\" && node trial.mjs --plan va.json --out ova | grep -E \"t=(6|7|8|9|10|11)[05]00 \" | sed -E 's/tick=[0-9]+ hash=[0-9a-f]+ //; s/\\| most.*//'"
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p3.json --out o3 2>&1 | grep -E \"t=([6-9]|1[0-4])[05]00 \" | cut -c1-110"
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p4.json --out o4 2>&1 | grep -E \"t=([5-9]|1[0-1])[0-9]{3} \" | cut -c1-100"
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p5.json --out o5 2>&1 | grep -vE \"^line\" | cut -c1-400"
+JUDGEAB-PLAY S2-opus-1 16586ms "node trial.mjs --plan p5.json --out o5 2>&1 | grep -vE \"^line\" | cut -c1-400"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=4400: NOT SEEN (stopped early after 2010 plays: the keys move nothing at the moment this seek starts (a title, a countdown?), so every play looks the same; the same seek gives the same answer again,
+JUDGEAB-PLAY S2-opus-1 24447ms "node trial.mjs --plan p5.json --out o5 2>&1 | grep -vE \"^line\" | cut -c1-400"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-PLAY S2-opus-1 79821ms "node trial.mjs --plan p6.json --out o6 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=5300 (24433): NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 67033 ms); later times count from 67033 ms
+JUDGEAB-PLAY S2-opus-1 0ms "node -e \"const f=require('fs');const p=JSON.parse(f.readFileSync('o5/plan.json'));p.end=26000;p.every=500;p.shots=[];for(let t=5000;t<=26000;t+=750)p.shots.push(t);f.writeFileSync('p7.json',JSON.stringify(p))\"; node trial.mjs --plan p7.json --out o7 2>&1 | grep -E \"^line|^shot\" | sed -n '10,60p' | cut -c1-90"
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p7.json --out o7 2>&1 | grep -E \"^line|^shot\" | sed -n '10,60p' | cut -c1-95"
+JUDGEAB-PLAY S2-opus-1 72248ms "node trial.mjs --plan p8.json --out o8 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=5300 (24433): NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 51183 ms); later times count from 51183 ms
+JUDGEAB-PLAY S2-opus-1 144968ms "node trial.mjs --plan p8.json --out o8 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=5300 (24433): NOT SEEN (not found within 90000 ms; the longest play lasted to 114433 ms); later times count from 114433 ms
+JUDGEAB-PLAY S2-opus-1 11849ms "node trial.mjs --plan p8.json --out o8 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=1600: NOT SEEN (stopped early after 2010 plays: the keys move nothing at the moment this seek starts (a title, a countdown?), so every play looks the same; the same seek gives the same answer again,
+JUDGEAB-PLAY S2-opus-1 110002ms "node trial.mjs --plan p8.json --out o8 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=6900 (26033): seen at 50017 ms (found after 5533 plays); later times count from 50017 ms
+JUDGEAB-SEEK S2-opus-1 seek "Finished" from t=8600 (51717): NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 94317 ms); later times count from 94317 ms
+JUDGEAB-PLAY S2-opus-1 73871ms "node trial.mjs --plan p8.json --out o8 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=6900 (26033): seen at 50017 ms (found after 5533 plays); later times count from 50017 ms
+JUDGEAB-SEEK S2-opus-1 seek "Finished" from t=8800 (51917): NOT SEEN (not found within 120000 ms; the longest play lasted to 172217 ms); later times count from 172217 ms
+JUDGEAB-PLAY S2-opus-1 125731ms "node trial.mjs --plan p8.json --out o8 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=6900 (26033): seen at 50017 ms (found after 5533 plays); later times count from 50017 ms
+JUDGEAB-SEEK S2-opus-1 seek "Finished" from t=8600 (51717): seen at 106900 ms (found after 9694 plays); later times count from 106900 ms
+JUDGEAB-PLAY S2-opus-1 131547ms "node trial.mjs --plan p8.json --out o9 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opus-1 seek "Lap 2/3" from t=5200: seen at 24333 ms (found after 4387 plays); later times count from 24333 ms
+JUDGEAB-SEEK S2-opus-1 seek "Lap 3/3" from t=6900 (26033): seen at 50017 ms (found after 5533 plays); later times count from 50017 ms
+JUDGEAB-SEEK S2-opus-1 seek "Finished" from t=8600 (51717): seen at 106900 ms (found after 9694 plays); later times count from 106900 ms
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p10.json --out o10 2>&1 | grep -E \"t=(5[6-9]|6[0-9]|7[0-9])00 \" | cut -c1-100"
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p11.json --out o11 2>&1 | grep -E \"t=([4-9]|1[0-6])[0-9]00 \" | cut -c1-90"
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p12.json --out o12 2>&1 | grep -E \"t=([8-9]|1[0-9])[0-9]00 \" | cut -c1-90"
+JUDGEAB-PLAY S2-opus-1 0ms "node trial.mjs --plan p13.json --out o13 2>&1 | grep -E \"^shot\" | cut -c1-90"
+JUDGEAB-PLAY S2-opus-2 0ms "ls && mkdir -p answers && cat > p1.json <<'E'\n{\"end\": 16000, \"every\": 500, \"shots\": [0, 1500, 2500, 3500, 4500, 6000, 8000, 10000, 12000, 14000, 15900],\n \"events\": [{\"t\": 1000, \"press\": \"Enter\", \"ms\": 100}, {\"t\": 1300, \"down\": \"ArrowUp\"}, {\"t\": 10000, \"up\": \"ArrowUp\"}]}\nE\nnode trial.mjs --plan p1.json --out t1 2>&1 | tail -60"
+JUDGEAB-PLAY S2-opus-2 7240ms "node trial.mjs --plan p1.json --out t1 2>&1 | tail -60"
+JUDGEAB-PLAY S2-opus-2 8704ms "node trial.mjs --plan p2.json --out t2 2>&1 | grep -v \"^line\" | tail -30"
+JUDGEAB-PLAY S2-opus-2 0ms "timeout 600 node trial.mjs --plan p3.json --out t3 2>&1 | grep -v \"^line\" | tail -15"
+JUDGEAB-PLAY S2-opus-2 0ms "sed -i 's/\"end\": 3000/\"end\": 9000/; s/\\[0, 2000\\]/[0, 2000, 5000, 6000]/' p3.json && timeout 600 node trial.mjs --plan p3.json --out t3 2>&1 | grep -v \"^line\" | tail -15"
+JUDGEAB-PLAY S2-opus-2 17480ms "timeout 600 node trial.mjs --plan p3.json --out t3 2>&1 | grep -v \"^line\" | tail -15"
+JUDGEAB-SEEK S2-opus-2 seek "Lap 2/3" from t=4900: NOT SEEN (stopped early after 3412 plays: the last 2016 reached almost no new place (272 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan p4.json --out t4 2>&1 | grep -E \"^(line|shot)\" | awk '$2>=\"t=6\"' | cut -c1-120 | tail -40"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan p4.json --out t4 2>&1 | grep -E \"^(line|shot)\" | tail -26"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan p5.json --out t5 2>&1 | grep -E \"^(shot)|error\" | cut -c1-110"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan a.json --out ta 2>&1 | grep -E \"^(line|shot)\" | cut -c1-90 | tail -18"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan a.json --out ta 2>&1 | grep -E \"^(line|shot)\" | cut -c1-90 | tail -24"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan a.json --out ta 2>&1 | grep -E \"^(line|shot)\" | cut -c1-90 | tail -26"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan a.json --out ta 2>&1 | grep -E \"^(line|shot)\" | cut -c1-90 | tail -26"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan a.json --out ta 2>&1 | grep -E \"^(line|shot)\" | cut -c1-90 | tail -23"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan a.json --out ta 2>&1 | grep -E \"^(line|shot)\" | cut -c1-90 | tail -46 | head -30"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan b.json --out tb 2>&1 | grep -E \"^(line|shot)\" | cut -c37-90 | tail -38"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan c.json --out tc 2>&1 | grep -E \"^(line|shot)\" | cut -c37-80 | head -40 | tail -24"
+JUDGEAB-PLAY S2-opus-2 0ms "node play.mjs --plan a.json --out pa 2>&1 | tail -15"
+JUDGEAB-PLAY S2-opus-2 0ms "node play.mjs --plan d.json --out pd 2>&1 | tail -3; node trial.mjs --plan d.json --out td 2>&1 | grep -E \"^shot\" | cut -c37-100"
+JUDGEAB-PLAY S2-opus-2 0ms "node play.mjs --plan e.json --out pe 2>&1 | tail -2"
+JUDGEAB-PLAY S2-opus-2 73813ms "timeout 500 node trial.mjs --plan f.json --out tf 2>&1 | grep -vE \"^line\" | cut -c1-400 | tail -6"
+JUDGEAB-SEEK S2-opus-2 seek "Lap 2/3" from t=4900: NOT SEEN (not found within 60000 ms; the longest play lasted to 65400 ms); later times count from 65400 ms
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan a.json --out ta 2>&1 | grep -E \"^(line|shot)\" | cut -c37-90 | tail -40"
+JUDGEAB-PLAY S2-opus-2 0ms "node trial.mjs --plan g.json --out tg 2>&1 | grep -E \"^(shot)\" | cut -c37-90"
+JUDGEAB-PLAY S2-opus-3 0ms "cat > p1.json <<'E'\n{\"end\": 16000, \"shots\": [0, 1500, 2200, 3000, 3800, 4600, 6000, 8000, 10000, 12000, 14000, 15900],\n \"events\": [{\"t\": 1000, \"press\": \"Enter\", \"ms\": 100}, {\"t\": 1300, \"down\": \"ArrowUp\"}, {\"t\": 11000, \"up\": \"ArrowUp\"}]}\nE\nnode play.mjs --plan p1.json --out r1"
+JUDGEAB-PLAY S2-opus-3 0ms "node play.mjs --plan p1.json --out r1"
+JUDGEAB-PLAY S2-opus-3 7597ms "node trial.mjs --plan p2.json --out r2"
+JUDGEAB-PLAY S2-opus-3 0ms "node play.mjs --plan r2/plan.json --out r2p"
+JUDGEAB-PLAY S2-opus-3 7002ms "node trial.mjs --plan p3.json --out r3"
+JUDGEAB-PLAY S2-opus-3 11076ms "node trial.mjs --plan p4.json --out r4 | grep -v \"Press Enter\""
+JUDGEAB-PLAY S2-opus-3 17669ms "node trial.mjs --plan p5.json --out r5 | grep -v \"Press Enter\" | tail -40"
+JUDGEAB-SEEK S2-opus-3 seek "Lap 2/3" from t=4800: NOT SEEN (stopped early after 3412 plays: the last 2016 reached almost no new place (272 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p6.json --out r6 | grep shot"
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p7.json --out r7 | grep -E \"t=(7|8|9|10)\""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p8.json --out r8 | grep -E \"t=(7|8|9|10)[0-9]{3} \""
+JUDGEAB-PLAY S2-opus-3 0ms "python3 - <<'E'\nimport json\np=json.load(open('p8.json'))\np['end']=12700; p['shots']=[10300,10600,10900,11200,11500,11800,12100,12400,12700]\njson.dump(p,open('p9.json','w'))\nE\nnode trial.mjs --plan p9.json --out r9 | grep -E \"t=(10|11|12)[0-9]{3} \""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p9.json --out r9 | grep -E \"t=1[0-2][0-9]{3} \""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p10.json --out r10 | grep -E \"^shot|sheet|error\" "
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p11.json --out r11 | grep -E \"t=([5-9]|1[01])[0-9]{3} \""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p11.json --out r11 | grep -E \"t=([5-9]|1[01])[0-9]{3} \""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p12.json --out r12 | grep -E \"t=3[2-8][0-9]{3} \""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p13.json --out r13 | grep -E \"^shot\""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p13.json --out r13b | grep -E \"^shot\""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p14.json --out r14 | grep -E \"t=([5-9]|10)[0-9]{3} \" | cut -c1-110"
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p15.json --out r15 | grep -E \"seek|stopped|ok\""
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p15.json --out r15 2>&1 | tail -5"
+JUDGEAB-PLAY S2-opus-3 17929ms "sed -i 's/\"end\": 3000/\"end\": 6000/' p15.json && node trial.mjs --plan p15.json --out r15 2>&1 | grep -E \"seek|stopped|ok|E \""
+JUDGEAB-SEEK S2-opus-3 seek "Lap 2/3" from t=4800: NOT SEEN (stopped early after 7908 plays: the last 2016 reached almost no new place (409 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p16.json --out r16 | grep -E \"t=1[2-6][0-9]{3} \" | cut -c1-100"
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p17.json --out r17 | grep -E \"t=1[4-9][0-9]{3} \" | cut -c1-90"
+JUDGEAB-PLAY S2-opus-3 0ms "node trial.mjs --plan p18.json --out r18 | grep -E \"^shot\" | cut -c1-90"
+JUDGEAB-PLAY S2-opus-3 30617ms "node trial.mjs --plan p19.json --out r19 2>&1 | grep -E \"seek|stopped|ok|E \" | cut -c1-400"
+JUDGEAB-SEEK S2-opus-3 seek "Lap 2/3" from t=18100: NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 31000 ms); later times count from 31000 ms
+JUDGEAB-PLAY S2-opusv14-1 16974ms "node trial.mjs --plan p1.json --out r1 2>&1 | cut -c1-300 | head -150"
+JUDGEAB-SEEK S2-opusv14-1 seek "Finished" from t=0: NOT SEEN (stopped early after 2004 plays: the keys move nothing at the moment this seek starts (a title, a countdown?), so every play looks the same; the same seek gives the same answer again, s
+JUDGEAB-PLAY S2-opusv14-1 0ms "node trial.mjs --plan p2.json --out r2 2>&1 | grep -v \"^line\" | cut -c1-260; for n in 2 5; do echo \"== $n\"; grep -o '\"Lap [^|]*' r2/$n/lines.txt | head -60 | tr '\\n' ';'; done"
+JUDGEAB-PLAY S2-opusv14-1 85997ms "node trial.mjs --plan p2.json --out r2 2>&1 | grep -v \"^line\" | cut -c1-260"
+JUDGEAB-SEEK S2-opusv14-1 seek "Lap 2/3" from t=4500: NOT SEEN (stopped early after 3508 plays: the last 2016 reached almost no new place (277 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-PLAY S2-opusv14-1 83486ms "node trial.mjs --plan p3.json --out r3 2>&1 | grep -v \"^line\" | cut -c1-260"
+JUDGEAB-SEEK S2-opusv14-1 seek "Lap 2/3" from t=4800: seen at 18967 ms (found after 5197 plays); later times count from 18967 ms
+JUDGEAB-SEEK S2-opusv14-1 seek "Lap 2/3" from t=4800: seen at 34300 ms (found after 5322 plays); later times count from 34300 ms
+JUDGEAB-PLAY S2-opusv14-1 56862ms "node trial.mjs --plan p4.json --out r4 2>&1 | grep -v \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opusv14-1 seek "Lap 3/3" from t=19000: seen at 33733 ms (found after 5421 plays); later times count from 33733 ms
+JUDGEAB-SEEK S2-opusv14-1 seek "Finished" from t=19100 (33833): seen at 48467 ms (found after 5305 plays); later times count from 48467 ms
+JUDGEAB-PLAY S2-opusv14-1 58195ms "node trial.mjs --plan p5.json --out r5 2>&1 | grep -v \"^line\" | cut -c1-260"
+JUDGEAB-SEEK S2-opusv14-1 seek "Lap 3/3" from t=23500: seen at 35150 ms (found after 4229 plays); later times count from 35150 ms
+JUDGEAB-SEEK S2-opusv14-1 seek "Finished" from t=23600 (35250): seen at 56150 ms (found after 7765 plays); later times count from 56150 ms
+JUDGEAB-PLAY S2-opusv14-2 19340ms "node trial.mjs --plan p1.json --out r1 2>&1 | grep -v \"^  t=.*every\" | head -150"
+JUDGEAB-PLAY S2-opusv14-2 79937ms "node trial.mjs --plan p2.json --out r2 2>&1 | grep -vE \"^line\" | cut -c1-200"
+JUDGEAB-SEEK S2-opusv14-2 seek "Lap 2/3" from t=4300: NOT SEEN (stopped early after 3412 plays: the last 2016 reached almost no new place (270 in all); the same seek gives the same answer again, so change it (start it at anoth
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p3.json --out r3 2>&1 | grep -E \"^(==|line|shot)\" | grep -vE \"t=([0-5][0-9]{3}|[0-9]{1,3}) \" | cut -c1-110"
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p3.json --out r3 2>&1 | grep -E \"^(==|line t=[6-9]|line t=1|shot)\" | cut -c1-110"
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p4.json --out r4 2>&1 | grep -E \"^(==|seek|plan|shot)\" | cut -c1-400"
+JUDGEAB-PLAY S2-opusv14-2 266314ms "sed -i 's/\"end\": 3000/\"end\": 6000/' p4.json && node trial.mjs --plan p4.json --out r4 2>&1 | grep -vE \"^line\" | cut -c1-400"
+JUDGEAB-SEEK S2-opusv14-2 seek "Lap 2/3" from t=4300: NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 57800 ms); later times count from 57800 ms
+JUDGEAB-SEEK S2-opusv14-2 seek "Lap 2/3" from t=4300: NOT SEEN (stopped early after 4683 plays: the last 2016 reached almost no new place (273 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-SEEK S2-opusv14-2 seek "Lap 2/3" from t=4300: NOT SEEN (stopped early after 7065 plays: the last 2040 reached almost no new place (726 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-SEEK S2-opusv14-2 seek "Lap 2/3" from t=4300: NOT SEEN (stopped by the safety clock (120 s) after 7005 plays, before the 10000 plays it may try: the result depends on this machine; the longest play lasted to 79300 ms); later times count f
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p5.json --out r5 2>&1 | grep -E \"^(==|line t=[7-9]|line t=1|shot)\" | cut -c1-100"
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p6.json --out r6 2>&1 | grep -E \"^(==|line t=9|line t=1[0-4]|shot)\" | cut -c1-100"
+JUDGEAB-PLAY S2-opusv14-2 127565ms "node trial.mjs --plan p7.json --out r7 2>&1 | grep -vE \"^line\" | cut -c1-300"
+JUDGEAB-SEEK S2-opusv14-2 seek "Lap 2/3" from t=9000: NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 35750 ms); later times count from 35750 ms
+JUDGEAB-SEEK S2-opusv14-2 seek "Lap 2/3" from t=9000: NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 62500 ms); later times count from 62500 ms
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p8.json --out r8 2>&1 | grep -E \"^(==|line t=[4-9]|line t=1|shot|err)\" | cut -c1-100"
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p9.json --out r9 2>&1 | grep -E \"^(==|line t=[5-9]|shot|err)\" | cut -c1-90"
+JUDGEAB-PLAY S2-opusv14-2 0ms "node trial.mjs --plan p10.json --out r10 2>&1 | grep -E \"^(==|line t=[7-9]|line t=1|shot|err|sheet)\" | cut -c1-90"
+JUDGEAB-PLAY S2-opusv14-3 0ms "node trial.mjs --plan p1.json --out r1 2>&1 | grep -v '^\\s*$' | head -300"
+JUDGEAB-PLAY S2-opusv14-3 34287ms "node trial.mjs --plan p1.json --out r1"
+JUDGEAB-PLAY S2-opusv14-3 8700ms "node trial.mjs --plan p2.json --out r2"
+JUDGEAB-SEEK S2-opusv14-3 seek "Lap 3/3" from t=0: NOT SEEN (stopped early after 2004 plays: the keys move nothing at the moment this seek starts (a title, a countdown?), so every play looks the same; the same seek gives the same answer again, so
+JUDGEAB-PLAY S2-opusv14-3 16488ms "node trial.mjs --plan p3.json --out r3"
+JUDGEAB-SEEK S2-opusv14-3 seek "Lap 2/3" from t=4300: NOT SEEN (stopped early after 3412 plays: the last 2016 reached almost no new place (270 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-PLAY S2-opusv14-3 39482ms "node trial.mjs --plan p4.json --out r4"
+JUDGEAB-SEEK S2-opusv14-3 seek "Lap 2/3" from t=4300: NOT SEEN (stopped early after 7065 plays: the last 2040 reached almost no new place (726 in all); the same seek gives the same answer again, so change it (start it at another moment, "avoid" t
+JUDGEAB-PLAY S2-opusv14-3 19151ms "node trial.mjs --plan p5.json --out r5 | grep -v '^line'"
+JUDGEAB-PLAY S2-opusv14-3 55260ms "node trial.mjs --plan p6.json --out r6 | grep -v '^line'"
+JUDGEAB-SEEK S2-opusv14-3 seek "Lap 2/3" from t=5300: NOT SEEN (not found in 10000 plays (the limit, "tries"); the longest play lasted to 32050 ms); later times count from 32050 ms
+JUDGEAB-SEEK S2-opusv14-3 seek "Lap 2/3" from t=5300: seen at 18017 ms (found after 2182 plays); later times count from 18017 ms
+JUDGEAB-PLAY S2-opusv14-3 19642ms "node trial.mjs --plan p7.json --out r7 | grep -v '^line'"
+JUDGEAB-PLAY S2-opusv14-3 29875ms "node trial.mjs --plan p8.json --out r8 | grep -v '^line'"
+JUDGEAB-SEEK S2-opusv14-3 seek "Lap 3/3" from t=18600: seen at 42600 ms (found after 4278 plays); later times count from 42600 ms
+JUDGEAB-PLAY S2-opusv14-3 20632ms "node trial.mjs --plan p9.json --out r9 | grep -v '^line'"
+JUDGEAB-SEEK S2-opusv14-3 seek "Finished" from t=42700: seen at 59550 ms (found after 2869 plays); later times count from 59550 ms
+JUDGEAB-PLAY S2-opusv14-3 0ms "node trial.mjs --plan p10.json --out r10 | grep sheet"
+JUDGEAB-PLAY S2-opusv14-3 29707ms "node trial.mjs --plan p11.json --out r11 | grep -v '^line'"
+JUDGEAB-PLAY S2-opusv14-3 23382ms "node trial.mjs --plan p12.json --out r12 | grep -v '^line'"
+JUDGEAB-PLAY S2-opusv14-3 9178ms "node trial.mjs --plan p13.json --out r13 | grep -v '^line'"

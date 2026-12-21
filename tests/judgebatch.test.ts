@@ -49,6 +49,8 @@ test('trial command: a list of plans (in one file or several) plays each into OU
   assert.deepEqual(heads, [`== play 1 (${a}[0]) -> ${join(out, '1')}`, `== play 2 (${a}[1]) -> ${join(out, '2')}`, `== play 3 (${b}) -> ${join(out, '3')}`]);
   for (const n of [1, 2, 3]) assert.ok(existsSync(join(out, String(n), 'plan.json')));
   assert.equal(r.text.split('\n').filter((l) => l.startsWith('ok trial')).length, 3);
+  // Each play's folder keeps everything it printed, so nothing has to be played again to be read again.
+  assert.equal([1, 2, 3].map((n) => readFileSync(join(out, String(n), 'lines.txt'), 'utf8')).join(''), r.text);
   // One plan alone plays into OUT itself, as before.
   const one = await trialCommand([GAME, '--plan', b, '--out', join(dir, 'one'), '--no-pictures']);
   assert.ok(!one.text.includes('== play') && existsSync(join(dir, 'one', 'plan.json')));
@@ -86,11 +88,15 @@ test('judge v1.4: both engines get the few-steps text in place of one file per a
   const kiln = judgePrompt(spec, 'node play.mjs', '/w', { trial: 'node trial.mjs', answers: true, batch: true });
   const godot = judgePrompt(spec, 'node play.mjs', '/w', { answers: true, batch: true });
   for (const p of [kiln, godot]) {
-    assert.ok(p.includes('## Work in a few large steps') && p.includes('/w/answers/all.json') && p.includes('node play.mjs --plan PLANS.json --out DIR'));
-    assert.ok(!p.includes('{TRIAL_TOO}') && !p.includes('Write each answer as soon as you decide it'));
+    assert.ok(p.includes('## Work in a few large steps') && p.includes('/w/answers/all.json'));
+    assert.ok(!/\{(PLAY|PLAYBOX|TRIAL_NOTES|TRIAL|WORK)\}/.test(p) && !p.includes('Write each answer as soon as you decide it'));
     assert.ok(p.indexOf('## Work in a few large steps') < p.indexOf('## Your answer'));
   }
-  assert.ok(kiln.includes('`node trial.mjs --plan PLANS.json --out DIR`, takes the same list'));
+  // Step 2 names the command without the clock for Kiln (a judge given the play box there played its list in real time, 2026-12-19).
+  const step2 = (p: string): string => /^2\. .*$/m.exec(p.slice(p.indexOf('## Work in a few large steps')))![0];
+  assert.ok(step2(kiln).startsWith('2. Play the whole list in one call: `node trial.mjs --plan PLANS.json --out DIR`.'));
+  assert.ok(step2(kiln).includes('DIR/N/lines.txt') && step2(kiln).includes('NOT SEEN'));
+  assert.ok(step2(godot).startsWith('2. Play the whole list in one call: `node play.mjs --plan PLANS.json --out DIR`.') && !step2(godot).includes('lines.txt'));
   assert.ok(!godot.includes('trial.mjs'));
   const v13 = judgePrompt(spec, 'node play.mjs', '/w', { trial: 'node trial.mjs', answers: true });
   assert.ok(v13.includes('Write each answer as soon as you decide it') && !v13.includes('few large steps'));
