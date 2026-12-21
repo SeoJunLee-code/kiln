@@ -1,8 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { kilnScript, nodeCommand } from './bundled.ts';
 
-const CLI = resolve(dirname(fileURLToPath(import.meta.url)), 'cli.ts').replace(/\\/g, '/');
+const CLI = kilnScript();
 const TEMPLATES = resolve(dirname(fileURLToPath(import.meta.url)), '../templates');
 
 /** The starter templates (`kiln new DIR --from NAME`): whole games with art, sound, a title with
@@ -13,6 +14,9 @@ export const STARTERS: Record<string, string> = {
   race: 'three laps against a computer car: countdown, gates, place, lap times, finish panel (3D)',
   editor: 'a grid painted with the mouse, buttons with keys, Play/Step/Undo, the Life rule (2D, script)',
 };
+
+// In a bundle Node is not on PATH: the commands name this Node by its path (quoted when it has a space).
+const quoted = (p: string): string => (p.includes(' ') ? `"${p}"` : p);
 
 const SCENE = `# Starter level. Change the picture, keep the expects true.
 world hz=60
@@ -45,22 +49,22 @@ expect gone #coin by 600
 expect event win by 600
 `;
 
-const agents = (cli: string, starter?: { name: string; start: string }): string => `# Working on this game
+const agents = (cli: string, starter?: { name: string; start: string }, node = 'node'): string => `# Working on this game
 
 This is a [Kiln](https://github.com/SeoJunLee-code/kiln) game: text scenes, run headless, checked by \`expect\` lines.
 ${starter ? `
 It starts from the starter template \`${starter.name}\`: ${STARTERS[starter.name]}. It already plays:
-\`node ${cli} test .\` passes, and \`node ${cli} play .\` opens it at \`${starter.start}\`.
+\`${node} ${cli} test .\` passes, and \`${node} ${cli} play .\` opens it at \`${starter.start}\`.
 Change it into the game you are asked for; keep its title screen's controls text true, and the art
 (\`.svg\`), sounds (\`.wav\`) and \`ASSETS.md\` rows of whatever you keep.
 ` : `
-Starter templates with art, sound and a title screen: \`node ${cli} new DIR --from NAME\`, NAME one of
+Starter templates with art, sound and a title screen: \`${node} ${cli} new DIR --from NAME\`, NAME one of
 ${Object.keys(STARTERS).join(', ')}. Starting from the nearest one is quicker than from this scene.
 `}
 Read the manual first. It is one short page:
 
 \`\`\`
-node ${cli} guide
+${node} ${cli} guide
 \`\`\`
 
 If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the shell: \`cmd=guide\`, then \`apply\`, \`solve\`, \`done\`.
@@ -92,12 +96,12 @@ Then look at each scene once. Stop when \`done\` passes and the pictures show wh
 ## Commands
 
 \`\`\`
-node ${cli} check game.kiln
-node ${cli} solve game.kiln --out game.input
-node ${cli} test game.kiln --input game.input --view
-node ${cli} done .
-node ${cli} play .
-node ${cli} build . --out dist
+${node} ${cli} check game.kiln
+${node} ${cli} solve game.kiln --out game.input
+${node} ${cli} test game.kiln --input game.input --view
+${node} ${cli} done .
+${node} ${cli} play .
+${node} ${cli} build . --out dist
 \`\`\`
 
 ## Rules
@@ -123,9 +127,9 @@ export function newGame(dir: string, from?: string): string[] {
   const start = from === undefined ? 'game.kiln' : (JSON.parse(readFileSync(join(dir, 'kiln.json'), 'utf8')).start as string);
   const files: Record<string, string> = {
     ...(from === undefined ? { 'game.kiln': SCENE, 'kiln.json': '{"start": "game.kiln"}\n' } : {}),
-    'AGENTS.md': agents(CLI, from === undefined ? undefined : { name: from, start }),
+    'AGENTS.md': agents(CLI, from === undefined ? undefined : { name: from, start }, quoted(nodeCommand())),
     'CLAUDE.md': '@AGENTS.md\n',
-    '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: 'node', args: [CLI, 'mcp'] } } }, null, 2) + '\n',
+    '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: nodeCommand(), args: [CLI, 'mcp'] } } }, null, 2) + '\n',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   return [...copied, ...Object.keys(files).filter((f) => !copied.includes(f))];

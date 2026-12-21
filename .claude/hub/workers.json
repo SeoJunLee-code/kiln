@@ -448,14 +448,14 @@
       "title": "HANDOFF bug candidates: worker spawn throw, desktop COEP, pre-script judge drift",
       "kind": "feature",
       "lane": "fixes",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPzyAtboo1aQCRaLBb"
     },
     {
       "title": "December absorb: evidence assets, manifest provenance, budget warning, collision shape, KPI page, platform boundary table, desktop hash, solve/playtest split",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTHEoUJJ5gt6mPNmxv"
     },
     {
@@ -490,7 +490,8 @@
       "title": "Next step after a failed solve or done: the answer says why (unreachable, budget, which check) and what to try next; measure failed calls and turns per build on recorded logs ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnTdde731bUTgg9TYiP"
     },
     {
       "title": "Spec checks to tests: turn a spec's pass checks into kiln test expects on game state where the state can show them, so a user verifies without an AI judge; report the share of checks covered ($0)",
@@ -502,13 +503,14 @@
       "title": "One-line start: npx kiln-engine new mygame works on a clean machine with Node 24 (package bin, files list, CI on three OSes); publishing to npm waits for the owner ($0)",
       "kind": "feature",
       "lane": "ship",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPUaaLoRtYWrkyDMPW"
     },
     {
       "title": "Per-OS download: one zip per OS (Windows, macOS, Linux) with Node and Kiln inside; unzip and run kiln new, kiln test and the MCP server with nothing else installed, checked in CI on clean runners; a second variant carries the browser engine from the desktop packaging card (Electron or Tauri) so it runs with no Chrome or Edge, with size and start time measured for both; unsigned, and public release waits for the owner ($0)",
       "kind": "feature",
       "lane": "ship",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSMGs27B5hvBTTcAe1"
     },
     {
@@ -557,7 +559,7 @@
     {
       "title": "PR #290 검증 (3D 기본 box3d)",
       "kind": "verify",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPnkDDJ1CRkHk9h599"
     },
     {
@@ -569,8 +571,38 @@
     {
       "title": "Kiln hub 15",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRCFrbtGKadhsyTmid"
+    },
+    {
+      "title": "PR #290 re-check: independent verification of box3d default + cast slop fix",
+      "kind": "verify",
+      "state": "done",
+      "id": "session_013tULnR9mHhrboQcYxBdt9n"
+    },
+    {
+      "title": "Box2D cast slop: add back linear slop and drop hits beyond reach, as #302 did for box3d",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnRuMtJ8iFjVPRCitZy"
+    },
+    {
+      "title": "physgate hang: Box2D 4-thread gate (bench/physbench/backend.ts) sometimes never ends; add a spawn timeout that fails loudly, then find the deadlock (threaded tasks.c suspected)",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnTDvNR2QduHaH44K1e"
+    },
+    {
+      "title": "#322 for #290: the page runs the backend the build chose (stamp physics= into the built scene, or ship both engines for scripted rigid scenes); merge main (#300) first; stop rule in #322 pass conditions",
+      "kind": "core",
+      "state": "active",
+      "id": "session_013tULnQgsXKgvDfbKbV5sWq"
+    },
+    {
+      "title": "Kiln hub 16",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnTQAGeotwLZgp5z6ur"
     }
   ]
 }

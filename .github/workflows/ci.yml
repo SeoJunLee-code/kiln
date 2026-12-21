@@ -162,3 +162,81 @@ jobs:
       - run: node --test tests/package.test.ts
         env:
           KILN_ELECTRON_TEST: '1'
+
+  # The one-line start before the package is on npm: the tgz `npm pack` makes, run by
+  # `npx --yes ./kiln-engine-*.tgz new mygame` in an empty folder with a fresh npm cache, then
+  # solve, test, a starter template and the MCP server as the written .mcp.json starts it
+  # (scripts/npxcheck.ts). Sizes and first/second npx times go to this log; nothing is published.
+  npx:
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/npxcheck.ts --runs 3
+
+  # Kiln for each OS as one zip with Node inside (scripts/bundle.ts), and the engine edition with
+  # Electron too. Each is unpacked with the OS's own tool and run with no Node on PATH: kiln new,
+  # solve, test, the MCP server's initialize, and (engine) kiln look drawn by the bundled Electron
+  # at the headless hash. Sizes and times go to this log; nothing is uploaded.
+  bundle:
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: build both zips
+        shell: bash
+        run: |
+          p=$(node -p "process.platform + '-' + process.arch")
+          node scripts/bundle.ts --platform "$p" --out "$RUNNER_TEMP/base.zip"
+          node scripts/bundle.ts --platform "$p" --engine --out "$RUNNER_TEMP/engine.zip"
+      - name: unpack (unzip, ditto)
+        if: runner.os != 'Windows'
+        run: |
+          for e in base engine; do
+            mkdir -p "$RUNNER_TEMP/$e"
+            if [ "$RUNNER_OS" = macOS ]; then ditto -x -k "$RUNNER_TEMP/$e.zip" "$RUNNER_TEMP/$e"; else unzip -q "$RUNNER_TEMP/$e.zip" -d "$RUNNER_TEMP/$e"; fi
+            echo "$e unpacked bytes: $(du -sk "$RUNNER_TEMP/$e" | cut -f1)k"
+          done
+      - name: unpack (Expand-Archive)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($e in 'base', 'engine') {
+            Expand-Archive "$env:RUNNER_TEMP\$e.zip" "$env:RUNNER_TEMP\$e"
+            $n = (Get-ChildItem -Recurse -File "$env:RUNNER_TEMP\$e" | Measure-Object -Sum Length).Sum
+            "$e unpacked bytes: $n"
+          }
+      - name: check with no Node on PATH
+        if: runner.os != 'Windows'
+        run: |
+          for e in base engine; do
+            d=$(ls -d "$RUNNER_TEMP/$e"/kiln-*)
+            env -i HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin "$d/node/node" scripts/bundle.ts --check "$d" $([ $e = engine ] && echo --engine)
+          done
+      - name: check with no Node on PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($e in 'base', 'engine') {
+            $d = (Get-ChildItem -Directory "$env:RUNNER_TEMP\$e")[0].FullName
+            $extra = if ($e -eq 'engine') { '--engine' } else { '' }
+            & "$d\node\node.exe" scripts\bundle.ts --check $d $extra
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }

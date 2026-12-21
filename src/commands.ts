@@ -30,6 +30,7 @@ import type { FuzzRuns } from './fuzz.ts';
 import type { Mods } from './run.ts';
 import { fmtFx } from './fx.ts';
 import { registry } from './world.ts';
+import { failNext, nextLines } from './failnext.ts';
 import type { World } from './world.ts';
 
 /** --follow gives up after this many scenes: a scene that loads itself would go on for ever. */
@@ -106,6 +107,8 @@ export interface CmdArgs {
   follow?: boolean;
   /** solve: ticks each key choice is held (default 5) */
   stepTicks?: number;
+  /** solve, done: the reply as it is, without the why= and next: lines a failure gets (src/failnext.ts) */
+  bare?: boolean;
   /** solve: give up after this many distinct states (default 200000) */
   maxStates?: number;
   /** guide: print this part of the manual instead of the core */
@@ -424,6 +427,20 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   const out: string[] = [];
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
+  // A failed solve or done says why, from a fixed list, and what to try next, before its last line
+  // (src/failnext.ts). Its first and last lines are as they were: callers read them.
+  if ((cmd === 'solve' || cmd === 'done') && !a.bare) {
+    const r = await command(cmd, { ...a, bare: true });
+    const lines = r.text.trimEnd().split('\n');
+    // A call its arguments refuse (K001-K009, one line with its own hint) is left as it is.
+    if (r.code === 0 || (lines.length < 2 && /^E K00\d/.test(lines[0]))) return r;
+    let scene = a.scene;
+    try { if (scene === undefined && cmd === 'solve' && a.file) scene = readFileSync(a.file, 'utf8'); } catch { /* the reply already says the file is not there */ }
+    const more = nextLines(failNext(cmd, r.text, { file: a.file, scene, step: a.stepTicks, input: a.input !== undefined || a.inputFile !== undefined }));
+    // A one-line reply (E K131, E K133) is its first line and its last: the lines go after it.
+    const keep = lines.length < 2 ? 1 : lines.length - 1;
+    return { text: [...lines.slice(0, keep), ...more, ...lines.slice(keep)].join('\n') + '\n', code: r.code };
+  }
   // run, test --threads K: the kernel's plain runs over K threads (src/lanes.ts), the same hash; then one thread again.
   // A thread that fails ends the run with E K004 (it does not hang, and does not print a hash).
   if ((cmd === 'run' || cmd === 'test') && a.threads !== undefined && a.threads !== 1) {

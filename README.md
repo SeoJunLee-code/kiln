@@ -87,6 +87,17 @@ node src/cli.ts new ../mygame
 
 This writes a starter scene, an `AGENTS.md` (and `CLAUDE.md`) that tells an agent how to work with Kiln, and a `.mcp.json` that connects the engine as an MCP tool. Open the folder in Claude Code, or any agent that reads those files, and ask for a game.
 
+**One line, no clone (not on npm yet).** Once the package is published, which waits for the maintainer's approval, this will be `npx kiln-engine new mygame`. Until then the same works from a packed copy, and CI runs it on Linux, macOS and Windows ([scripts/npxcheck.ts](scripts/npxcheck.ts)):
+
+```
+npm pack                                  # in a checkout: kiln-engine-0.1.0.tgz, about 1.8 MB
+npx --yes ./kiln-engine-0.1.0.tgz new mygame
+npx --yes ./kiln-engine-0.1.0.tgz solve mygame/game.kiln --out mygame/game.input
+npx --yes ./kiln-engine-0.1.0.tgz test mygame
+```
+
+The `AGENTS.md` and `.mcp.json` it writes start the installed copy with `node`. Installed this way Kiln has no Rapier backend, so `physics=rapier` and 3D physics scenes still need a checkout with `npm ci --prefix backends/rapier`; 2D physics (Box2D) needs nothing.
+
 ## Ship it
 
 ```
