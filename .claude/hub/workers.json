@@ -597,7 +597,7 @@
     {
       "title": "#322 for #290: the page runs the backend the build chose (stamp physics= into the built scene, or ship both engines for scripted rigid scenes); merge main (#300) first; stop rule in #322 pass conditions",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQgsXKgvDfbKbV5sWq"
     },
     {
@@ -609,6 +609,11 @@
     {
       "title": "Box2D built page vs headless hash: a falling box resting on a non-rigid vel mover gives a different hash in the built page (3ac7ee4f) than headless (9cc756b9) on main 031c2f5; find the cause and add a browser test",
       "kind": "core",
+      "state": "queued"
+    },
+    {
+      "title": "Merge #290 (3D default box3d, now with #322 7a87916): reopen if the owner agrees, run its own CI with physgate, sha-pinned merge, then a packaging README PR",
+      "kind": "verify",
       "state": "queued"
     }
   ]
