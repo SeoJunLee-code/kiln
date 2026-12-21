@@ -503,7 +503,7 @@
       "title": "One-line start: npx kiln-engine new mygame works on a clean machine with Node 24 (package bin, files list, CI on three OSes); publishing to npm waits for the owner ($0)",
       "kind": "feature",
       "lane": "ship",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPUaaLoRtYWrkyDMPW"
     },
     {
