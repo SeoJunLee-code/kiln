@@ -55,7 +55,7 @@ try {
     const runs: Seen[] = [];
     for (let i = 0; i < 3; i++) {
       const report = join(temp, `e${i}.json`);
-      const a = ['--report', report, '--hash', String(TICK), ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])];
+      const a = ['--report', report, '--hash', String(TICK)];
       const t0 = performance.now();
       const child = launch(join(dir, pkg.program), a);
       // Timed to the report appearing (as Tauri's is timed to its report), not to the program's exit.

@@ -6,22 +6,14 @@
 // a packaged game has no console on Windows, so the answer goes to a file.
 'use strict';
 const { app, BrowserWindow } = require('electron');
-const { statSync, writeFileSync } = require('node:fs');
-const { dirname, join } = require('node:path');
+const { writeFileSync } = require('node:fs');
 
 const flag = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
-/** Called before the app is ready: where the game keeps what it saves, and Linux's sandbox. */
+/** Called before the app is ready: where the game keeps what it saves. (On Linux the sandbox
+ * is settled before this runs, by the script that starts Electron: package.ts linuxStart.) */
 exports.prepare = (profile) => {
   app.setPath('userData', profile);
-  // A zip cannot keep chrome-sandbox setuid root, and Ubuntu 24.04 refuses the namespace
-  // sandbox to programs it does not know. Without one of the two Electron stops at start, so
-  // a package unzipped as is runs without it; the window shows only this game's own server.
-  if (process.platform === 'linux') {
-    let setuid = false;
-    try { const s = statSync(join(dirname(process.execPath), 'chrome-sandbox')); setuid = s.uid === 0 && (s.mode & 0o4000) !== 0; } catch { /* none */ }
-    if (!setuid) app.commandLine.appendSwitch('no-sandbox');
-  }
 };
 
 const PROBE = `(async () => {

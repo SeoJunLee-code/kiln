@@ -77,7 +77,9 @@ test('package: where Electron, the program and the game go on each platform', ()
   assert.equal(win.rename('resources/default_app.asar'), undefined);
   assert.equal(win.rename('locales/en-US.pak'), 'maze/locales/en-US.pak');
   assert.equal(win.app, 'maze/resources/app/');
-  assert.equal(layout('linux-x64', 'maze').program, 'maze/maze');
+  const linux = layout('linux-x64', 'maze');
+  assert.equal(linux.program, 'maze/maze');
+  assert.equal(linux.rename('electron'), 'maze/maze.bin');
   const mac = layout('darwin-arm64', 'maze');
   assert.equal(mac.rename('Electron.app/Contents/MacOS/Electron'), 'maze.app/Contents/MacOS/Electron');
   assert.equal(mac.rename('LICENSE'), undefined);
@@ -118,8 +120,6 @@ test('package: the game in Electron reaches the same state hash as headless, wit
       const report = join(dir, `${name}.json`);
       const program = join(out, pkg.program);
       const args = ['--report', report, '--hash', String(tick)];
-      // As root Electron stops without --no-sandbox before any of the app runs (a container).
-      if (process.getuid?.() === 0) args.push('--no-sandbox');
       const linux = process.platform === 'linux' && !process.env.DISPLAY;
       const r = spawnSync(linux ? 'xvfb-run' : program, linux ? ['-a', program, ...args] : args, { encoding: 'utf8', timeout: 120_000, env: { ...process.env, KILN_BROWSER: '/nonexistent' } });
       assert.ok(existsSync(report), `${name}: no report (exit ${r.status}) ${r.stderr?.slice(-2000)}`);

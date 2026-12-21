@@ -81,13 +81,29 @@ export function layout(platform: string, title: string): { rename: (name: string
     };
   }
   const exe = platform.startsWith('win32') ? '.exe' : '';
+  // On Linux the program is a script (linuxStart) that starts Electron, renamed TITLE.bin.
+  const program = platform.startsWith('linux') ? `${title}.bin` : `${title}${exe}`;
   return {
     // Electron's own sample app is left out: resources/app takes its place.
-    rename: (n) => (n === 'resources/default_app.asar' ? undefined : `${title}/${n === `electron${exe}` ? `${title}${exe}` : n}`),
+    rename: (n) => (n === 'resources/default_app.asar' ? undefined : `${title}/${n === `electron${exe}` ? program : n}`),
     app: `${title}/resources/app/`,
     program: `${title}/${title}${exe}`,
   };
 }
+
+/**
+ * The program a Linux player starts. A zip cannot keep chrome-sandbox setuid root, and where
+ * the namespace sandbox is refused too (Ubuntu 24.04's AppArmor) Chromium stops before any of
+ * the app runs. So without a setuid helper Electron is started with --no-sandbox, here, on its
+ * command line; the window shows only this game's own server.
+ */
+export const linuxStart = (title: string): string => `#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+if [ -u "$here/chrome-sandbox" ] && [ "$(stat -c %u "$here/chrome-sandbox")" = 0 ]; then
+  exec "$here/${title}.bin" "$@"
+fi
+exec "$here/${title}.bin" --no-sandbox "$@"
+`;
 
 /** The game in Electron for `platform`, as one zip. */
 export async function electron(sceneFile: string, outZip: string, opts: { platform?: string; panel?: boolean } = {}): Promise<{ out: string; platform: string; program: string; files: number; bytes: number; skipped: string[] }> {
@@ -102,6 +118,7 @@ export async function electron(sceneFile: string, outZip: string, opts: { platfo
       const name = at.rename(e.name);
       if (name !== undefined) entries.push({ ...e, name });
     }
+    if (platform.startsWith('linux')) entries.push(entry(at.program, Buffer.from(linuxStart(title)), 0o100755));
     entries.push(entry(`${at.app}package.json`, Buffer.from(JSON.stringify({ name: title, productName: title, version: '1.0.0', main: 'launcher.cjs', private: true }))));
     for (const f of ['launcher.cjs', 'window.cjs']) entries.push(entry(at.app + f, readFileSync(here(f))));
     for (const f of [...files, 'kiln-desktop.json']) entries.push(entry(`${at.app}game/${f}`, readFileSync(join(temp, f))));
