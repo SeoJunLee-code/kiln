@@ -34,6 +34,8 @@ jobs:
       # The optional physics backend: one pinned package, used by the rigid-body example.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       - run: node src/cli.ts build examples/arena3d.kiln --out site --panel
+      # The page a `kiln share` link opens, at /play/: the game is in the link, nothing is stored here.
+      - run: node src/cli.ts share --player site/play
       # The progress page: scoreboard, roadmap, gallery and the numbers about people from outside.
       # Static, no server. If the API cannot be read the page says so and still builds.
       - name: Progress page

@@ -12,6 +12,33 @@ import { FIND_GUIDE } from './parts/findguide.ts';
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
   find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
+  share: {
+    about: 'a game as a link, or on a host',
+    text: `kiln share DIR        prints a link that holds the whole game, packed after its #. The Kiln
+                      site's player page opens it; the game is not uploaded anywhere.
+It takes the first scene (kiln.json) and what it names: scenes, scripts, images, sounds,
+models. A file only a script's computed name reaches is listed as left out: write its whole
+name somewhere in the script.
+At most 32000 characters, about 24 KB packed: most games of scenes, scripts and SVG. The last
+line says which chats take a message that long (Discord 2000, Telegram 4096).
+Too big, or --out DIR: a folder any static host serves, with the steps for GitHub Pages and
+itch.io printed. kiln build DIR --out NAME.zip is itch.io's form. Kiln publishes nothing itself.
+To make it smaller: SVG or tiles for PNG, no sound or a short one, .obj for .glb.
+
+SAFETY
+Opening a link and pressing Play runs the scripts of whoever made it. The page says so, waits
+for Play, and runs the game in a frame with no origin: it reaches no cookies or storage of the
+site, nor the page around it. It can still draw anything, keep the computer busy, and reach
+other hosts over WebRTC (so it can learn your IP address and send out what you type in it). Open links from people you know; type no password into a game.
+In a link: save lasts until the page closes, files on other sites do not load, no network play.
+Anyone with the link has the game's scenes and scripts, and it cannot be taken back: put no
+keys or private text in one.
+A link plays on the engine the site has that day, so a later Kiln may play it differently.
+
+YOUR OWN PLAYER PAGE
+kiln share --player DIR writes it (serve with Access-Control-Allow-Origin: *);
+kiln share GAME --site ADDRESS makes links to it.`,
+  },
   shapes: {
     about: 'slopes, circles, capsules, bouncing',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y:
