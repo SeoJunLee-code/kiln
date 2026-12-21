@@ -742,13 +742,15 @@
       "title": "Structure A1: every spec check carries a proof, an expect that fails on a broken copy; no judge, prototype in lab/verify-proof ($0)",
       "kind": "core",
       "lane": "structure",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPhb9y3HNqx2XSUa2n"
     },
     {
       "title": "Structure A2: screen checks from the draw list and spec-free property probes; no judge, prototype in lab/verify-probe ($0)",
       "kind": "core",
       "lane": "structure",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnS8nXXwGgzyxSLYZuC"
     },
     {
       "title": "Structure B1: the model writes about 1,000 tokens of design and the engine expands it to a game, prototype in lab/make-delta (API cap $5)",
@@ -778,7 +780,8 @@
       "title": "Structure review 2: re-measure prototypes C in fresh processes, hashes and quality ($0)",
       "kind": "verify",
       "lane": "structure",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPnnhFGqNMfqFDi8pH"
     },
     {
       "title": "Box2D movers with cargo: one design for a pace platform that carries a crate over a row (found by six reviews of #325; keep the platform at its height as Rapier does), table test first ($0; after #325)",
