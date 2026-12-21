@@ -14,7 +14,9 @@ const sea = require('node:sea');
 // Inside Electron (`kiln desktop --engine electron`) the game is the folder beside this file,
 // and the window is Electron's own (window.cjs).
 const electron = !!process.versions.electron;
-const args = process.argv.slice(electron && require('electron').app.isPackaged ? 1 : 2);
+// A packaged Electron has no app path on its command line (process.defaultApp is unset); app.isPackaged
+// goes by the program's name, which in a macOS package is still Electron.
+const args = process.argv.slice(electron && !process.defaultApp ? 1 : 2);
 const dir = electron ? join(__dirname, 'game') : sea.isSea() ? undefined : args.shift();
 const asset = (name) => (dir === undefined ? Buffer.from(sea.getRawAsset(name)) : readFileSync(join(dir, name)));
 const info = JSON.parse(asset('kiln-desktop.json').toString('utf8'));
