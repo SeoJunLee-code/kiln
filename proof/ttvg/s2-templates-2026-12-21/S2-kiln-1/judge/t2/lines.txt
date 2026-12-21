@@ -1,0 +1,12 @@
+shot t=0 tick=1 hash=b41189ff "Lap Race" "Press Enter" | most #14161a | 1 shapes  shot-000000.png
+line t=1000 tick=60 hash=12c7214c "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=2000 tick=23 hash=913aa7fa "Lap 1/3 0.0 s 2nd 0" "3" | most #b5483a | 421 shapes
+shot t=3000 tick=83 hash=6cb057a0 "Lap 1/3 0.0 s 2nd 0" "2" | most #b5483a | 421 shapes  shot-003000.png
+line t=4000 tick=143 hash=1997ca49 "Lap 1/3 0.0 s 2nd 0" "1" | most #b5483a | 421 shapes
+seek "Lap 2/3" from t=5000: seen at 16467 ms (found after 4098 plays); later times count from 16467 ms
+line t=5000 (16467) tick=891 hash=66f01533 "Lap 2/3 11.8 s 2nd 9" | most #b5483a | 362 shapes
+shot t=5900 (17367) tick=945 hash=340b31b6 "Lap 2/3 12.7 s 2nd 6" | most #b5483a | 274 shapes  shot-005900.png
+line t=6000 (17467) tick=951 hash=b3b78bff "Lap 2/3 12.8 s 2nd 6" | most #b5483a | 268 shapes
+sheet-1.png: row 1: t=0, t=3000, t=5900
+errors and warnings: none
+ok trial game_ms=17467 machine_ms=40392 hash=b3b78bff pictures=3 -> t2/plan.json (the play box replays it), t2/evidence.json (kiln prove --replay)

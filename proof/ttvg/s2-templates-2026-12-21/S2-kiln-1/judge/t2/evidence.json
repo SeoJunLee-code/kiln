@@ -1,0 +1,218 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 5000.000000000002,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7000.000000000038,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7250.000000000043,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7750.000000000052,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7750.000000000052,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8000.000000000056,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8000.000000000056,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8250.000000000058,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8250.000000000058,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8750.00000000004,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8750.00000000004,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9250.000000000022,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9250.000000000022,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9500.000000000013,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9750.000000000004,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9999.999999999995,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9999.999999999995,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10499.999999999976,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10749.999999999967,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 10999.999999999958,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 11249.999999999949,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 11499.99999999994,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 11499.99999999994,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12499.999999999904,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12499.999999999904,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 12999.999999999885,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 12999.999999999885,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 14249.99999999984,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 14249.99999999984,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 14749.999999999822,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 14749.999999999822,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15749.999999999785,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15749.999999999785,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 16249.999999999767,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 16249.999999999767,
+   "e": "down",
+   "key": "ArrowUp"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "53990d9d"
+  },
+  {
+   "scene": "game.kiln",
+   "input": "203 up down\n323 up up\n338 up down\n368 up up\n368 right down\n383 right up\n383 up down\n398 up up\n398 right down\n428 right up\n428 up down\n458 up up\n458 right down\n473 right up\n488 right down\n503 right up\n503 up down\n533 up up\n548 left down\n563 left up\n578 left down\n593 left up\n593 up down\n653 up up\n653 right down\n683 right up\n683 up down\n758 up up\n758 right down\n788 right up\n788 up down\n848 up up\n848 right down\n878 right up\n878 up down\n",
+   "ticks": 951,
+   "hash": "b3b78bff"
+  }
+ ],
+ "end": {
+  "ms": 17466.666666666508,
+  "tick": 951,
+  "hash": "b3b78bff",
+  "texts": [
+   "Lap 2/3   12.8 s   2nd   6"
+  ]
+ }
+}
