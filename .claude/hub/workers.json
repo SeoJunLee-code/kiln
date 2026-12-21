@@ -646,6 +646,11 @@
       "title": "Browser tests that fail now and then in CI: 'two pages play one game through the relay' (windows, job 157126307383, Runtime.evaluate did not answer in 30000ms) and 'a scene with sound plays its samples' (ubuntu on main ccd9f97, job 157116682724, Inspected target navigated or closed); find each cause and fix it, no skip and no retry ($0)",
       "kind": "core",
       "state": "queued"
+    },
+    {
+      "title": "Box2D mover stops on a row of touching crates (#325 review): 8 rigid 1x1 crates in a row, hero ctrl 4 12 holding right stops at x=5.20 until a jump, 31 of 60 runs placed flush; Rapier 0 of 60; crates tilt by millimetres and the next raised corner is a hit; goal 0 stuck and 0 inside on the review's scenes with no new tunnelling ($0)",
+      "kind": "core",
+      "state": "queued"
     }
   ]
 }
