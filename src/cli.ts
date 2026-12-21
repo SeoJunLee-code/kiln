@@ -370,7 +370,7 @@ if (cmd === 'mcp') {
   process.exitCode = cmd ? 2 : 0;
 } else {
   const a: CmdArgs = {};
-  let fields: string | undefined;
+  let fields: string | undefined, json = false;
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i];
     if (!k.startsWith('--')) {
@@ -398,6 +398,8 @@ if (cmd === 'mcp') {
     else if (k === '--set') a.set = rest[++i] ?? '';
     else if (k === '--save') a.save = true;
     else if (k === '--spec') a.spec = rest[++i] ?? '';
+    // test, solve, done --json: the reply as one line of JSON. apply --json FILE (and a FILE.json after any): arguments.
+    else if (k === '--json' && cmd !== 'apply' && !/\.json$/.test(rest[i + 1] ?? '')) json = true;
     else if (k === '--json') {
       try { Object.assign(a, JSON.parse((await import('node:fs')).readFileSync(rest[++i], 'utf8'))); }
       catch (e) { console.log(`E K002 --json: ${(e as Error).message}`); process.exit(2); }
@@ -423,7 +425,8 @@ if (cmd === 'mcp') {
   }
   if (cmd === 'guide') { a.topic = a.file; a.file = undefined; }
   if (fields !== undefined) a.focus = `${a.focus ?? ''}.${fields}`;
+  if (json) a.nears = [];
   const r = await command(cmd, a);
-  process.stdout.write(r.text);
+  process.stdout.write(json ? `${JSON.stringify({ cmd, ok: r.code === 0, code: r.code, near: a.nears, text: r.text })}\n` : r.text);
   process.exitCode = r.code;
 }
