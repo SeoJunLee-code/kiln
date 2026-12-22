@@ -1,6 +1,6 @@
 // PhysX driver of the physics comparison (public SDK, CPU only). This is PhysX, the engine under Unity's 3D physics. It is not Unity.
 //   physx SCENE.txt SOLVER(pgs|tgs) POSITION_ITERATIONS VELOCITY_ITERATIONS SUBSTEPS ARTICULATE(0|1|2: and its hinges without friction) [THREADS]
-// THREADS given: prints the milliseconds of every tick on one line and the last state on the next. 1 is the calling thread, more are workers beside it.
+// THREADS given: prints the milliseconds of every tick on one line, how many bodies were awake after it on the next, then the last state. 1 is the calling thread, more are workers beside it.
 // Reads scenes.ts `plain`, prints the 13 numbers of each dynamic body after every tick, a line a tick.
 #include <chrono>
 #include <cstdio>
@@ -40,10 +40,14 @@ int main( int argc, char** argv )
 	PxInitExtensions( *px, nullptr );
 	PxSceneDesc d( px->getTolerancesScale() ); // everything not set below is the SDK's default
 	d.gravity = PxVec3( 0, -10, 0 );
-	d.cpuDispatcher = PxDefaultCpuDispatcherCreate( threads > 1 ? threads : 0 );
-	d.filterShader = filter;
+	d.cpuDispatcher = PxDefaultCpuDispatcherCreate( getenv( "PHYSX_WORKERS" ) ? atoi( getenv( "PHYSX_WORKERS" ) ) : threads > 1 ? threads : 0 );
+	bool ccd = false; // the SDK leaves it off: it costs time, so only a scene with a body that asks for it pays
+	for ( const B& b : bs ) ccd |= b.ccd != 0;
+	d.filterShader = ccd ? filter : PxDefaultSimulationFilterShader;
+	// For trying what suits PhysX best: PHYSX_BROAD=sap|abp|pabp, PHYSX_WORKERS=N. Unset: the SDK's own.
+	if ( const char* b = getenv( "PHYSX_BROAD" ) ) d.broadPhaseType = !strcmp( b, "sap" ) ? PxBroadPhaseType::eSAP : !strcmp( b, "abp" ) ? PxBroadPhaseType::eABP : PxBroadPhaseType::ePABP;
 	d.solverType = tgs ? PxSolverType::eTGS : PxSolverType::ePGS;
-	d.flags |= PxSceneFlag::eENABLE_CCD;
+	if ( ccd ) d.flags |= PxSceneFlag::eENABLE_CCD;
 	PxScene* sc = px->createScene( d );
 
 	std::vector<PxRigidActor*> as( nb, nullptr );
@@ -95,6 +99,7 @@ int main( int argc, char** argv )
 		PxRevoluteJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
 	}
 	std::vector<PxTransform> seen( nb );
+	std::vector<int> awake;
 	for ( int t = 0; t < ticks; t++ )
 	{
 		const auto t0 = std::chrono::steady_clock::now();
@@ -103,7 +108,12 @@ int main( int argc, char** argv )
 		{
 			for ( int i = 0; i < nb; i++ ) seen[i] = as[i]->getGlobalPose(); // a game reads them too, as Kiln's tick does
 			printf( "%.6g ", std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - t0 ).count() );
+			int n = 0;
+			for ( PxRigidActor* a : as ) if ( PxRigidDynamic* y = a->is<PxRigidDynamic>() ) n += !y->isSleeping();
+			awake.push_back( n );
 			if ( t < ticks - 1 ) continue;
+			printf( "\n" );
+			for ( int k : awake ) printf( "%d ", k );
 			printf( "\n" );
 		}
 		for ( int i = 0; i < nb; i++ ) if ( bs[i].dyn )
