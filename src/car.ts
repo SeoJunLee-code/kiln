@@ -10,6 +10,7 @@
 // agent wrote 230 lines of this by hand, and its keys were wrong).
 import { ONE, fmtFx, isqrt, mul, sinCos, wrapDeg } from './fx.ts';
 import { driving, labels, overlap, reach, tileRows } from './sim.ts';
+/*pass*/import { lets } from './sim.ts';/*/pass*/
 import { BUILTIN, registry } from './world.ts';
 import type { Vals, World } from './world.ts';
 
@@ -190,6 +191,7 @@ function knock(w: World, id: number, loose: number[], meant: [number, number]): 
   const p: Vals = w.get(id, 'pos')!, b: Vals = w.get(id, 'box')!, near = (ONE >> 2) + Math.trunc((2 * (Math.abs(meant[0]) + Math.abs(meant[1]))) / w.hz);
   let hit = false;
   for (const r of loose) {
+    /*pass*/if (lets(w, id, r)) continue;/*/pass*/
     const q: Vals = w.get(r, 'pos')!, e: Vals = w.get(r, 'box')!;
     if (q.x > p.x + b.w + near || q.x + e.w < p.x - near || q.y > p.y + b.h + near || q.y + e.h < p.y - near || q.z > p.z + b.d + near || q.z + e.d < p.z - near) continue;
     const v: Vals | undefined = w.get(r, 'vel');
@@ -208,7 +210,7 @@ function apart(w: World, cars: number[]): void {
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
     const a = cars[i], b = cars[j];
     const ap: Vals = w.get(a, 'pos')!, ab: Vals = w.get(a, 'box')!, bp: Vals = w.get(b, 'pos')!, bb: Vals = w.get(b, 'box')!;
-    if (!overlap(ap, ab, bp, bb)) continue;
+    if (!overlap(ap, ab, bp, bb)/*pass*/ || lets(w, a, b)/*/pass*/) continue;
     const ox = Math.min(ap.x + ab.w, bp.x + bb.w) - Math.max(ap.x, bp.x), oz = Math.min(ap.z + ab.d, bp.z + bb.d) - Math.max(ap.z, bp.z);
     const axis = ox <= oz ? 0 : 2, f = axis ? 'z' : 'x', gap = (axis ? oz : ox) + 1;
     const way = ap[f] + (axis ? ab.d : ab.w) / 2 <= bp[f] + (axis ? bb.d : bb.w) / 2 ? -1 : 1;
