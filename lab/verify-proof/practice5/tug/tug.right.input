@@ -1,0 +1,110 @@
+# 한 판씩 나눠 갖고 셋째 판에 오른쪽이 이긴다.
+190 f down
+193 f up
+196 f down
+199 f up
+202 f down
+205 f up
+208 f down
+211 f up
+214 f down
+217 f up
+220 f down
+223 f up
+226 f down
+229 f up
+232 f down
+235 f up
+238 f down
+241 f up
+244 f down
+247 f up
+250 f down
+253 f up
+256 f down
+259 f up
+262 f down
+265 f up
+268 f down
+271 f up
+274 f down
+277 f up
+280 f down
+283 f up
+610 j down
+613 j up
+616 j down
+619 j up
+622 j down
+625 j up
+628 j down
+631 j up
+634 j down
+637 j up
+640 j down
+643 j up
+646 j down
+649 j up
+652 j down
+655 j up
+658 j down
+661 j up
+664 j down
+667 j up
+670 j down
+673 j up
+676 j down
+679 j up
+682 j down
+685 j up
+688 j down
+691 j up
+694 j down
+697 j up
+700 j down
+703 j up
+1030 j down
+1033 j up
+1036 j down
+1039 j up
+1042 j down
+1045 j up
+1048 j down
+1051 j up
+1054 j down
+1057 j up
+1060 j down
+1063 j up
+1066 j down
+1069 j up
+1072 j down
+1075 j up
+1078 j down
+1081 j up
+1084 j down
+1087 j up
+1090 j down
+1093 j up
+1096 j down
+1099 j up
+1102 j down
+1105 j up
+1108 j down
+1111 j up
+1114 j down
+1117 j up
+1120 j down
+1123 j up
+
+# check 5
+expect at 300 game.match.left == 1
+expect at 300 game.match.right == 0
+expect at 720 game.match.right == 1
+expect at 720 flag.pos.x == 14.85
+expect at 720 call.label.text == 2판은_오른쪽_승!
+
+# check 6
+expect count over == 0 at 1100
+expect at 1140 game.match.right == 2
+expect at 1140 call.label.text == 오른쪽_최종_승리!
+expect count over == 1 at 1300

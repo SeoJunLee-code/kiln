@@ -1,0 +1,11 @@
+30 enter down
+33 enter up
+
+# check 7
+expect at 1 title.label.text == The_ghost_has_you
+
+# check 8
+expect at 1 go.label.text == Enter:_play_again
+expect count again == 0 at 29
+expect event again by 32
+expect event load by 32

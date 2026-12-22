@@ -1,0 +1,297 @@
+# 첫날 당근 넷, 사흘째 거두어 60원에 팔고 호박 넷, 이레째 거두어 200원.
+20 right down
+23 down down
+23 right up
+43 right down
+43 down up
+44 right up
+45 space down
+49 space up
+54 space down
+58 space up
+62 right down
+91 right up
+92 space down
+96 space up
+101 space down
+105 space up
+109 right down
+138 right up
+139 space down
+143 space up
+148 space down
+152 space up
+156 right down
+184 right up
+185 space down
+189 space up
+194 space down
+198 space up
+202 up down
+220 left down
+220 up up
+345 up down
+345 left up
+350 up up
+351 space down
+355 space up
+359 right down
+397 down down
+397 right up
+420 right down
+420 down up
+421 right up
+422 space down
+426 space up
+430 right down
+459 right up
+460 space down
+464 space up
+468 right down
+497 right up
+498 space down
+502 space up
+506 right down
+534 right up
+535 space down
+539 space up
+543 up down
+561 left down
+561 up up
+686 up down
+686 left up
+691 up up
+692 space down
+696 space up
+700 right down
+738 down down
+738 right up
+761 right down
+761 down up
+762 right up
+763 space down
+767 space up
+771 right down
+800 right up
+801 space down
+805 space up
+809 right down
+838 right up
+839 space down
+843 space up
+847 right down
+875 right up
+876 space down
+880 space up
+884 up down
+902 right down
+902 up up
+940 up down
+940 right up
+945 up up
+946 space down
+950 space up
+954 2 down
+955 left down
+955 2 up
+1074 down down
+1074 left up
+1097 left down
+1097 down up
+1098 left up
+1099 space down
+1103 space up
+1107 up down
+1125 right down
+1125 up up
+1147 up down
+1147 right up
+1152 up up
+1153 space down
+1157 space up
+1161 left down
+1182 down down
+1182 left up
+1205 left down
+1205 down up
+1206 left up
+1207 space down
+1211 space up
+1215 right down
+1240 right up
+1241 space down
+1245 space up
+1250 space down
+1254 space up
+1258 right down
+1287 right up
+1288 space down
+1292 space up
+1297 space down
+1301 space up
+1305 right down
+1333 right up
+1334 space down
+1338 space up
+1343 space down
+1347 space up
+1351 up down
+1369 left down
+1369 up up
+1494 up down
+1494 left up
+1499 up up
+1500 space down
+1504 space up
+1508 right down
+1546 down down
+1546 right up
+1569 right down
+1569 down up
+1570 right up
+1571 space down
+1575 space up
+1579 right down
+1608 right up
+1609 space down
+1613 space up
+1617 right down
+1646 right up
+1647 space down
+1651 space up
+1655 right down
+1683 right up
+1684 space down
+1688 space up
+1692 up down
+1710 left down
+1710 up up
+1835 up down
+1835 left up
+1840 up up
+1841 space down
+1845 space up
+1849 right down
+1914 right up
+1915 space down
+1919 space up
+1923 left down
+1944 down down
+1944 left up
+1967 left down
+1967 down up
+1968 left up
+1969 space down
+1973 space up
+1977 right down
+2002 right up
+2003 space down
+2007 space up
+2011 right down
+2040 right up
+2041 space down
+2045 space up
+2049 right down
+2077 right up
+2078 space down
+2082 space up
+2086 up down
+2104 left down
+2104 up up
+2229 up down
+2229 left up
+2234 up up
+2235 space down
+2239 space up
+2243 right down
+2281 down down
+2281 right up
+2304 right down
+2304 down up
+2305 right up
+2306 space down
+2310 space up
+2314 right down
+2343 right up
+2344 space down
+2348 space up
+2352 right down
+2381 right up
+2382 space down
+2386 space up
+2390 right down
+2418 right up
+2419 space down
+2423 space up
+2427 up down
+2445 left down
+2445 up up
+2570 up down
+2570 left up
+2575 up up
+2576 space down
+2580 space up
+2584 right down
+2622 down down
+2622 right up
+2645 right down
+2645 down up
+2646 right up
+2647 space down
+2651 space up
+2655 right down
+2684 right up
+2685 space down
+2689 space up
+2693 right down
+2722 right up
+2723 space down
+2727 space up
+2731 right down
+2759 right up
+2760 space down
+2764 space up
+2768 up down
+2786 right down
+2786 up up
+2824 up down
+2824 right up
+2829 up up
+2830 space down
+
+# check 5
+expect at 350 game.farm.day == 1
+expect at 350 game.farm.energy == 12
+expect at 353 game.farm.day == 2
+expect at 353 day.label.text == 2일째_/_7일
+expect at 353 game.farm.energy == 20
+expect at 350 plot1.plot.age == 0
+expect at 353 plot1.plot.age == 1
+expect at 353 plot1.plot.wet == 0
+expect at 353 plot5.plot.kind == 0
+
+# check 4
+expect at 1150 game.farm.water == 0
+expect at 1155 game.farm.water == 8
+expect at 1210 game.farm.water == 7
+
+# check 6
+expect at 762 game.farm.carrots == 0
+expect at 765 game.farm.carrots == 1
+expect at 765 plot1.plot.kind == 0
+expect at 940 game.farm.carrots == 4
+expect at 940 game.farm.money == 0
+expect at 948 game.farm.money == 60
+expect at 948 game.farm.carrots == 0
+expect at 948 news.label.text == 60원에_팔았어요
+expect at 2570 plot1.plot.age == 3
+expect at 2580 plot1.plot.age == 4
+expect at 2650 game.farm.pumpkins == 1
+
+# check 7
+expect at 2828 game.farm.day == 7
+expect at 2828 game.farm.money == 0
+expect count won == 0 at 2830
+expect event won by 2831
+expect event load by 2832
+expect count lost == 0 at 2832

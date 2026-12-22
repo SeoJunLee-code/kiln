@@ -1,0 +1,28 @@
+# A little left of the middle takes seven, straight down the middle takes the other three.
+20 left down
+25 left up
+30 space down
+33 space up
+340 space down
+343 space up
+660 enter down
+663 enter up
+
+# check 4
+expect at 100 game.bowl.down == 0
+expect at 335 game.bowl.down == 7
+expect at 335 score.label.text == Pins_down_7_/_10
+expect at 335 throws.label.text == Throw_2_of_3
+expect at 335 ball.pos.z > 2.1
+expect gone pin1 by 335
+
+# check 5
+expect count win == 0 at 640
+expect event win by 642
+expect at 650 score.label.text == Pins_down_10_/_10
+expect at 650 told.label.text == All_ten_pins_down!_You_win
+expect count lose == 0 at 650
+
+# check 7
+expect event again by 662
+expect event load by 662

@@ -1,0 +1,20 @@
+# 진 화면: 30초가 지났다. Enter로 다시.
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#5a2430
+entity title
+  pin center 0 -2.4
+  font 1
+  label 시간_끝! color=#ffd23f
+entity line
+  pin center 0 -0.8
+  label 30초가_지났어요._다_못_잡았어요._졌어요.
+entity again
+  pin center 0 1.6
+  box 7 1.3
+  sprite color=#a23b4a
+  label Enter:_다시_하기
+  button again load:yard.kiln key=enter

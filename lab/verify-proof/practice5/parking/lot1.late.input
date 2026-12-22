@@ -1,0 +1,12 @@
+# 아무것도 누르지 않는다.
+
+# check 1
+expect at 1 stage.label.text == 1단계_/_2단계
+expect at 1 bumps.tally.n == 3
+expect at 1 help.label.text == 위:_앞으로__아래:_브레이크·뒤로__왼쪽/오른쪽:_핸들
+expect at 600 car.pos.x == 2.2
+
+# check 8
+expect count late == 0 at 2399
+expect event late by 2400
+expect event load by 2400

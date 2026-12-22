@@ -1,0 +1,31 @@
+# 오른쪽, 왼쪽, 아래, 위; 오른쪽 끝 울타리까지; Enter로 처음부터.
+10 right down
+40 right up
+60 left down
+120 left up
+130 down down
+150 down up
+160 up down
+190 up up
+200 right down
+320 right up
+360 enter down
+363 enter up
+
+# check 2
+expect at 9 me.pos.x == 10.6
+expect at 40 me.pos.x > 13.4
+expect at 59 me.pos.x < 13.7
+expect at 120 me.pos.x < 8
+expect at 130 me.pos.y == 8.6
+expect at 150 me.pos.y > 10
+expect at 150 me.pos.y < 10.3
+expect at 190 me.pos.y < 8
+expect at 320 me.pos.x < 16.3
+
+# check 7
+expect at 359 clock.timer.left < 1450
+expect event again by 361
+expect at 362 me.pos.x == 10.6
+expect at 362 clock.timer.left > 1790
+expect at 362 left.tally.n == 3

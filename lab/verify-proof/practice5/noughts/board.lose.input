@@ -1,0 +1,19 @@
+# 1, 2 (blocked), 9 leaves the diagonal 3 5 7 open.
+20 1 down
+23 1 up
+60 2 down
+63 2 up
+100 9 down
+103 9 up
+
+# check 4
+expect at 95 mark3.label.text == O
+
+# check 6
+expect count lose == 0 at 130
+expect event lose by 131
+expect at 135 told.label.text == The_computer_wins__Enter:_next_round
+expect at 135 cell3.sprite.color == #ffe28a
+expect at 135 cell5.sprite.color == #ffe28a
+expect at 135 cell7.sprite.color == #ffe28a
+expect at 135 score.label.text == You_0___Computer_1___Draws_0

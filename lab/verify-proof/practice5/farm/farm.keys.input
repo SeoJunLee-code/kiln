@@ -1,0 +1,64 @@
+# 왼쪽, 위(집 앞에서 막힌다), 오른쪽, 아래; 첫 밭에 당근, 둘째 밭에 호박을 심고 물을 두 번, 셋째 밭은 돈이 없다.
+20 left down
+30 left up
+40 up down
+50 up up
+60 right down
+84 right up
+90 down down
+113 down up
+120 space down
+124 space up
+140 2 down
+144 2 up
+160 right down
+189 right up
+200 space down
+204 space up
+220 space down
+224 space up
+240 space down
+244 space up
+260 right down
+288 right up
+300 space down
+304 space up
+320 1 down
+324 1 up
+340 space down
+344 space up
+
+# check 1
+expect at 1 day.label.text == 1일째_/_7일
+expect at 1 money.label.text == 돈_20_/_200원
+expect at 1 energy.label.text == 힘_20
+expect at 1 can.label.text == 물_8
+expect at 1 bag.label.text == 바구니:_당근_0_호박_0
+
+# check 2
+expect at 19 farmer.pos.x == 5.5
+expect at 35 farmer.pos.x < 4.7
+expect at 55 farmer.pos.y == 3.8
+expect at 87 farmer.pos.x > 6.5
+expect at 118 farmer.pos.y > 5.5
+expect at 130 seed.label.text == 씨:_[1_당근_5원]__2_호박_15원
+expect at 150 seed.label.text == 씨:_1_당근_5원__[2_호박_15원]
+
+# check 3
+expect at 119 plot1.plot.kind == 0
+expect at 130 plot1.plot.kind == 1
+expect at 130 game.farm.money == 15
+expect at 130 game.farm.energy == 19
+expect at 210 plot2.plot.kind == 2
+expect at 210 game.farm.money == 0
+expect at 310 plot3.plot.kind == 0
+expect at 310 news.label.text == 돈이_모자라요
+
+# check 4
+expect at 210 plot2.sprite.color == #a9764a
+expect at 230 plot2.plot.wet == 1
+expect at 230 plot2.sprite.color == #4a2f1c
+expect at 230 game.farm.water == 7
+expect at 230 game.farm.energy == 17
+expect at 250 game.farm.water == 7
+expect at 250 news.label.text == 오늘은_물을_먹었어요

@@ -74,7 +74,7 @@ async function reader(dir: string, game: string, first: Verdict): Promise<Verdic
     for (const x of put.filter((y) => !(y.after ?? y.replace))) { const last = rows.findLastIndex((l) => /^\|\s*\d+\s*\|/.test(l)), k = Math.max(...rows.map((l) => +(/^\|\s*(\d+)\s*\|/.exec(l)?.[1] ?? 0))) + 1; rows = [...rows.slice(0, last + 1), `| ${k} | rule | none | it does its part | (decided) |`, ...rows.slice(last + 1)]; files.set(x.file, `${files.get(x.file)!.trimEnd()}\n\n# check ${k}\n${x.line}\n`); }
     for (const [f, t] of files) if (/\.(kiln|input)$/.test(f)) writeFileSync(join(dir, f), t);
     writeFileSync(join(dir, 'CHECKS.md'), `${rows.join('\n')}\n${free.map((x) => `> not asked: "${x}": the request does not speak of it\n`).join('')}`);
-    v = await verify(dir, { budget: 5 });
+    v = await verify(dir, { budget: 1 });
   }
   return v;
 }
@@ -93,7 +93,7 @@ async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Judge
     await agree(dir, way);
     failed = way !== 'kept' && remember(dir, expects(), [], list0).bent.length > 0;
   }
-  const now = await verify(dir, { budget: 5 }), a = ANSWER[now.answer];
+  const now = await verify(dir, { budget: d ? 1 : 5 }), a = ANSWER[now.answer];
   if (a !== 'unproved') return { now, machine: a, memory: a === 'right' && failed ? 'unproved' : a, liar: a, liarMemory: a === 'right' && failed ? 'unproved' : a, reader: a, by: now, extra: now.extra?.length ?? 0 };
   const m = ANSWER[(await complete(copy())).v.answer], l = ANSWER[(await complete(copy(), true)).v.answer], by = await reader(copy(), game, now);
   return { now, machine: m, memory: m === 'right' && failed ? 'unproved' : m, liar: l, liarMemory: l === 'right' && failed ? 'unproved' : l, reader: ANSWER[by.answer], by, extra: by.extra?.length ?? 0 };

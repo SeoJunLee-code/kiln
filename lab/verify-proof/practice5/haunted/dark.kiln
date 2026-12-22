@@ -1,0 +1,30 @@
+# A bad end: the stairs without a light.
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#050507
+
+entity title
+  pin top 0 1.2
+  font 0.8
+  label You_fell_in_the_dark color=#ff6b6b
+entity line1
+  pin center 0 -2.6
+  label A_step_is_missing._You_never_saw_it. color=#d7dbe6
+entity line2
+  pin center 0 -1.7
+  label The_house_keeps_you._Try_another_way. color=#d7dbe6
+
+entity choices
+  pin bottom 0 -0.5
+  label Choices_made:_% color=#8a93a8
+  tally pick
+  keep tally
+
+entity go
+  pin center 0 1.8
+  box 9 1.3
+  sprite color=#7a2f3b
+  label Enter:_play_again
+  button again load:house.kiln key=enter

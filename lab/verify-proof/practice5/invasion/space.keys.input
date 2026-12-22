@@ -1,0 +1,37 @@
+# Left to the edge, right to the edge, back a little; Space held, then pressed three times.
+20 left down
+100 left up
+110 right down
+230 right up
+240 left down
+268 left up
+280 space down
+350 space up
+360 space down
+363 space up
+380 space down
+383 space up
+400 space down
+403 space up
+
+# check 1
+expect at 1 score.label.text == Score_0
+expect at 1 waves.label.text == Wave_1_/_3
+expect at 1 lives.label.text == Lives_3
+expect at 1 told.label.text == Wave_1
+
+# check 2
+expect at 19 ship.pos.x == 8.3
+expect at 40 ship.pos.x < 7
+expect at 99 ship.pos.x == 0.5
+expect at 170 ship.pos.x > 7
+expect at 238 ship.pos.x > 16
+expect at 238 ship.pos.x < 16.2
+
+# check 3
+expect count shoot == 0 at 280
+expect count shoot == 1 at 282
+expect at 290 shot1.pos.y < 11
+expect at 290 shot1.pos.x > 13
+expect count shoot == 1 at 359
+expect count shoot == 4 at 410

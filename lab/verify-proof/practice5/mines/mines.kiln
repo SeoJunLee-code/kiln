@@ -1,0 +1,308 @@
+# 지뢰찾기: 마우스로 9x9 칸을 연다. 지뢰 10개. 규칙은 mines.ts에.
+use ./mines.ts
+world hz=60 seed=5
+
+entity game
+  mine
+
+entity top
+  pos -1.5 -3
+  box 12 2.7
+  sprite color=#263238
+entity bottom
+  pos -1.5 9.3
+  box 12 3.3
+  sprite color=#263238
+entity title
+  pos 4.5 -1.7
+  font 0.8
+  label 지뢰찾기 color=#ffd54f
+entity left
+  pos 1.4 -0.6
+  font 0.5
+  label 남은_지뢰_10 color=#ffffff
+entity clock
+  pos 7.8 -0.6
+  font 0.5
+  label 시간_0초 color=#ffffff
+entity board
+  pos 0 0
+  tiles solid= paint=h:#7f93a3,H:#768a9a,o:#e8e2d4,O:#dfd8c8,f:#d97706,m:#7f1d1d,x:#ef4444
+    hHhHhHhHh
+    HhHhHhHhH
+    hHhHhHhHh
+    HhHhHhHhH
+    hHhHhHhHh
+    HhHhHhHhH
+    hHhHhHhHh
+    HhHhHhHhH
+    hHhHhHhHh
+# 칸마다 글자 하나: 숫자, 깃발(!), 지뢰(*)
+prefab num
+  font 0.62
+  label _
+entity num0
+  like num
+  pos 0.5 1.05
+entity num1
+  like num
+  pos 1.5 1.05
+entity num2
+  like num
+  pos 2.5 1.05
+entity num3
+  like num
+  pos 3.5 1.05
+entity num4
+  like num
+  pos 4.5 1.05
+entity num5
+  like num
+  pos 5.5 1.05
+entity num6
+  like num
+  pos 6.5 1.05
+entity num7
+  like num
+  pos 7.5 1.05
+entity num8
+  like num
+  pos 8.5 1.05
+entity num9
+  like num
+  pos 0.5 2.05
+entity num10
+  like num
+  pos 1.5 2.05
+entity num11
+  like num
+  pos 2.5 2.05
+entity num12
+  like num
+  pos 3.5 2.05
+entity num13
+  like num
+  pos 4.5 2.05
+entity num14
+  like num
+  pos 5.5 2.05
+entity num15
+  like num
+  pos 6.5 2.05
+entity num16
+  like num
+  pos 7.5 2.05
+entity num17
+  like num
+  pos 8.5 2.05
+entity num18
+  like num
+  pos 0.5 3.05
+entity num19
+  like num
+  pos 1.5 3.05
+entity num20
+  like num
+  pos 2.5 3.05
+entity num21
+  like num
+  pos 3.5 3.05
+entity num22
+  like num
+  pos 4.5 3.05
+entity num23
+  like num
+  pos 5.5 3.05
+entity num24
+  like num
+  pos 6.5 3.05
+entity num25
+  like num
+  pos 7.5 3.05
+entity num26
+  like num
+  pos 8.5 3.05
+entity num27
+  like num
+  pos 0.5 4.05
+entity num28
+  like num
+  pos 1.5 4.05
+entity num29
+  like num
+  pos 2.5 4.05
+entity num30
+  like num
+  pos 3.5 4.05
+entity num31
+  like num
+  pos 4.5 4.05
+entity num32
+  like num
+  pos 5.5 4.05
+entity num33
+  like num
+  pos 6.5 4.05
+entity num34
+  like num
+  pos 7.5 4.05
+entity num35
+  like num
+  pos 8.5 4.05
+entity num36
+  like num
+  pos 0.5 5.05
+entity num37
+  like num
+  pos 1.5 5.05
+entity num38
+  like num
+  pos 2.5 5.05
+entity num39
+  like num
+  pos 3.5 5.05
+entity num40
+  like num
+  pos 4.5 5.05
+entity num41
+  like num
+  pos 5.5 5.05
+entity num42
+  like num
+  pos 6.5 5.05
+entity num43
+  like num
+  pos 7.5 5.05
+entity num44
+  like num
+  pos 8.5 5.05
+entity num45
+  like num
+  pos 0.5 6.05
+entity num46
+  like num
+  pos 1.5 6.05
+entity num47
+  like num
+  pos 2.5 6.05
+entity num48
+  like num
+  pos 3.5 6.05
+entity num49
+  like num
+  pos 4.5 6.05
+entity num50
+  like num
+  pos 5.5 6.05
+entity num51
+  like num
+  pos 6.5 6.05
+entity num52
+  like num
+  pos 7.5 6.05
+entity num53
+  like num
+  pos 8.5 6.05
+entity num54
+  like num
+  pos 0.5 7.05
+entity num55
+  like num
+  pos 1.5 7.05
+entity num56
+  like num
+  pos 2.5 7.05
+entity num57
+  like num
+  pos 3.5 7.05
+entity num58
+  like num
+  pos 4.5 7.05
+entity num59
+  like num
+  pos 5.5 7.05
+entity num60
+  like num
+  pos 6.5 7.05
+entity num61
+  like num
+  pos 7.5 7.05
+entity num62
+  like num
+  pos 8.5 7.05
+entity num63
+  like num
+  pos 0.5 8.05
+entity num64
+  like num
+  pos 1.5 8.05
+entity num65
+  like num
+  pos 2.5 8.05
+entity num66
+  like num
+  pos 3.5 8.05
+entity num67
+  like num
+  pos 4.5 8.05
+entity num68
+  like num
+  pos 5.5 8.05
+entity num69
+  like num
+  pos 6.5 8.05
+entity num70
+  like num
+  pos 7.5 8.05
+entity num71
+  like num
+  pos 8.5 8.05
+entity num72
+  like num
+  pos 0.5 9.05
+entity num73
+  like num
+  pos 1.5 9.05
+entity num74
+  like num
+  pos 2.5 9.05
+entity num75
+  like num
+  pos 3.5 9.05
+entity num76
+  like num
+  pos 4.5 9.05
+entity num77
+  like num
+  pos 5.5 9.05
+entity num78
+  like num
+  pos 6.5 9.05
+entity num79
+  like num
+  pos 7.5 9.05
+entity num80
+  like num
+  pos 8.5 9.05
+entity told
+  pos 4.5 10
+  font 0.5
+  label 지뢰가_없는_칸을_모두_열어요 color=#ffd54f
+entity help
+  pos 4.5 10.8
+  font 0.42
+  label 클릭:_열기___F:_마우스_아래_칸에_깃발 color=#cfd8dc
+entity new
+  pos 2.5 11.2
+  box 4 1.1
+  sprite color=#455a64
+  label R:_새_게임
+  button new key=r
+
+# check 1
+expect at 1 title.label.text == 지뢰찾기
+expect at 1 left.label.text == 남은_지뢰_10
+expect at 1 clock.label.text == 시간_0초
+expect at 1 help.label.text == 클릭:_열기___F:_마우스_아래_칸에_깃발
+expect at 90 clock.label.text == 시간_0초
+expect at 90 game.mine.mode == 0

@@ -1,0 +1,36 @@
+# All three waves are down.
+use ./invasion.ts
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#12382f
+entity game
+  fight
+  keep fight
+entity name
+  pin center 0 -3
+  font 1.1
+  label You_saved_the_sky! color=#7bed9f
+entity line
+  pin center 0 -1.4
+  font 0.6
+  label All_three_waves_are_down._You_win color=#ffffff
+entity score
+  pin center 0 -0.4
+  font 0.7
+  label Score_{game.fight.score} color=#fff27a
+entity again
+  pin center 0 2.4
+  box 6 1.3
+  sprite color=#2f8f6b
+  label Enter:_play_again
+  button again load:space.kiln key=enter
+
+# check 7
+expect at 1 name.label.text == You_saved_the_sky!
+expect at 1 again.label.text == Enter:_play_again
+expect count again == 0 at 20
+expect event again by 21
+expect event load by 21

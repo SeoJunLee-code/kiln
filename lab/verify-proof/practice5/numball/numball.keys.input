@@ -1,0 +1,34 @@
+# 4, 7, 지우기, 4(또), Enter(모자람), 5, 6, 8(넷째).
+20 4 down
+23 4 up
+30 7 down
+33 7 up
+40 backspace down
+43 backspace up
+50 4 down
+53 4 up
+60 enter down
+63 enter up
+70 5 down
+73 5 up
+80 6 down
+83 6 up
+90 8 down
+93 8 up
+
+# check 2
+expect at 19 slot1.label.text == _
+expect at 25 slot1.label.text == 4
+expect at 35 slot2.label.text == 7
+expect at 45 slot2.label.text == _
+expect at 45 slot1.label.text == 4
+expect at 75 slot2.label.text == 5
+expect at 85 slot3.label.text == 6
+expect at 95 slot3.label.text == 6
+
+# check 3
+expect at 55 slot2.label.text == _
+expect at 55 say.label.text == 같은_숫자는_두_번_못_써요
+expect at 65 say.label.text == 아직_세_개가_아니에요
+expect at 65 game.game.tries == 0
+expect at 65 left.label.text == 남은_기회_9

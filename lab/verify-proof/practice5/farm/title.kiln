@@ -1,0 +1,50 @@
+# 제목: 할 일과 키, Enter로 시작.
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#35552f
+entity name
+  pin center 0 -3.8
+  font 1.2
+  label 일주일_농장 color=#ffe08a
+entity how1
+  pin center 0 -2.2
+  font 0.5
+  label 7일_안에_200원을_모으면_성공! color=#ffffff
+entity how2
+  pin center 0 -1.3
+  font 0.45
+  label 씨를_심고_물을_주고_집에서_자면_자라요 color=#ffffff
+entity how3
+  pin center 0 -0.5
+  font 0.45
+  label 다_자라면_거두어_가게에_팔아요 color=#ffffff
+entity how4
+  pin center 0 0.4
+  font 0.45
+  label 당근_5원→15원,_물_주고_2밤 color=#ffb066
+entity how5
+  pin center 0 1.2
+  font 0.45
+  label 호박_15원→50원,_물_주고_4밤 color=#ffb066
+entity how6
+  pin center 0 2.1
+  font 0.45
+  label 방향키:_걷기__Space:_일하기__1_2:_씨_고르기 color=#c9f2a5
+entity start
+  pin center 0 3.6
+  box 6 1.3
+  sprite color=#c9564a
+  label Enter:_시작
+  button start load:farm.kiln key=enter
+
+# check 1
+expect at 1 name.label.text == 일주일_농장
+expect at 1 how1.label.text == 7일_안에_200원을_모으면_성공!
+expect at 1 how6.label.text == 방향키:_걷기__Space:_일하기__1_2:_씨_고르기
+expect at 1 start.label.text == Enter:_시작
+expect count start == 0 at 20
+expect event start by 21
+expect event load by 21

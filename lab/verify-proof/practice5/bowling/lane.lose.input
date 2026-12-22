@@ -1,0 +1,20 @@
+# Far right first, then twice down the middle: one pin stays. A fourth press does nothing.
+20 right down
+72 right up
+80 space down
+83 space up
+390 space down
+393 space up
+700 space down
+703 space up
+1020 space down
+1023 space up
+
+# check 6
+expect at 1000 throws.label.text == Throw_3_of_3
+expect count lose == 0 at 999
+expect event lose by 1002
+expect at 1010 told.label.text == Only_9_down._You_lose
+expect at 1060 ball.pos.z > 2.1
+expect count roll == 3 at 1060
+expect count win == 0 at 1060

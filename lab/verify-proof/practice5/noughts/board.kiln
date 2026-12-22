@@ -1,0 +1,154 @@
+# Tic-tac-toe against the computer: you are X, the keys 1 to 9 are the squares. The rules are in rules.ts.
+use ./rules.ts
+world hz=60
+
+entity game
+  round
+
+entity paper
+  pos 0 0
+  box 14 15.5
+  sprite color=#22313f
+entity title
+  pos 7 1.5
+  font 0.9
+  label Tic-Tac-Toe color=#ffe28a
+entity score
+  pos 7 2.5
+  font 0.5
+  label You_0___Computer_0___Draws_0 color=#ffffff
+
+entity cell1
+  pos 2.4 3.1
+  box 3 3
+  sprite color=#f6f1e7
+entity key1
+  pos 2.8 3.85
+  font 0.45
+  label 1 color=#8b8577
+entity mark1
+  pos 3.9 6.35
+  font 2.2
+  label _
+
+entity cell2
+  pos 5.5 3.1
+  box 3 3
+  sprite color=#f6f1e7
+entity key2
+  pos 5.9 3.85
+  font 0.45
+  label 2 color=#8b8577
+entity mark2
+  pos 7 6.35
+  font 2.2
+  label _
+
+entity cell3
+  pos 8.6 3.1
+  box 3 3
+  sprite color=#f6f1e7
+entity key3
+  pos 9 3.85
+  font 0.45
+  label 3 color=#8b8577
+entity mark3
+  pos 10.1 6.35
+  font 2.2
+  label _
+
+entity cell4
+  pos 2.4 6.2
+  box 3 3
+  sprite color=#f6f1e7
+entity key4
+  pos 2.8 6.95
+  font 0.45
+  label 4 color=#8b8577
+entity mark4
+  pos 3.9 9.45
+  font 2.2
+  label _
+
+entity cell5
+  pos 5.5 6.2
+  box 3 3
+  sprite color=#f6f1e7
+entity key5
+  pos 5.9 6.95
+  font 0.45
+  label 5 color=#8b8577
+entity mark5
+  pos 7 9.45
+  font 2.2
+  label _
+
+entity cell6
+  pos 8.6 6.2
+  box 3 3
+  sprite color=#f6f1e7
+entity key6
+  pos 9 6.95
+  font 0.45
+  label 6 color=#8b8577
+entity mark6
+  pos 10.1 9.45
+  font 2.2
+  label _
+
+entity cell7
+  pos 2.4 9.3
+  box 3 3
+  sprite color=#f6f1e7
+entity key7
+  pos 2.8 10.05
+  font 0.45
+  label 7 color=#8b8577
+entity mark7
+  pos 3.9 12.55
+  font 2.2
+  label _
+
+entity cell8
+  pos 5.5 9.3
+  box 3 3
+  sprite color=#f6f1e7
+entity key8
+  pos 5.9 10.05
+  font 0.45
+  label 8 color=#8b8577
+entity mark8
+  pos 7 12.55
+  font 2.2
+  label _
+
+entity cell9
+  pos 8.6 9.3
+  box 3 3
+  sprite color=#f6f1e7
+entity key9
+  pos 9 10.05
+  font 0.45
+  label 9 color=#8b8577
+entity mark9
+  pos 10.1 12.55
+  font 2.2
+  label _
+
+entity told
+  pos 7 13.5
+  font 0.6
+  label Your_turn:_press_1_to_9 color=#ffffff
+entity help
+  pos 7 14.7
+  font 0.45
+  label You_are_X._Three_in_a_row_wins. color=#b9c6d2
+
+# check 1
+expect at 1 title.label.text == Tic-Tac-Toe
+expect at 1 told.label.text == Your_turn:_press_1_to_9
+expect at 1 help.label.text == You_are_X._Three_in_a_row_wins.
+expect at 1 key1.label.text == 1
+expect at 1 key9.label.text == 9
+expect at 120 mark5.label.text == _
+expect at 120 score.label.text == You_0___Computer_0___Draws_0

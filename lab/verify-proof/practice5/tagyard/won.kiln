@@ -1,0 +1,20 @@
+# 이긴 화면: 셋을 다 잡았다. Enter로 다시.
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#1f5f3a
+entity title
+  pin center 0 -2.4
+  font 1
+  label 다_잡았다! color=#ffd23f
+entity line
+  pin center 0 -0.8
+  label 30초_안에_셋을_모두_잡았어요._이겼어요!
+entity again
+  pin center 0 1.6
+  box 7 1.3
+  sprite color=#2f8f57
+  label Enter:_다시_하기
+  button again load:yard.kiln key=enter

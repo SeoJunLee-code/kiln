@@ -1,0 +1,29 @@
+# The ship only gets out of the way: the aliens come down to it.
+540 right down
+545 right up
+2610 left down
+2616 left up
+2921 right down
+2924 right up
+2989 right down
+2998 right up
+3590 left down
+3599 left up
+3989 right down
+3995 right up
+4329 left down
+4332 left up
+5426 left down
+5432 left up
+5555 right down
+5564 right up
+5783 left down
+5792 left up
+5926 right down
+5935 right up
+
+# check 8
+expect at 6830 game.fight.lives == 2
+expect count lost == 0 at 6833
+expect event lost by 6834
+expect event load by 6834

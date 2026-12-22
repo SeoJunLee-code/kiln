@@ -1,0 +1,76 @@
+# The shortest way to each of the ten apples, then Enter.
+20 right down
+21 right up
+92 up down
+93 up up
+104 left down
+105 left up
+200 up down
+201 up up
+212 right down
+213 right up
+256 down down
+257 down up
+300 left down
+301 left up
+344 up down
+345 up up
+399 right down
+400 right up
+499 down down
+500 down up
+539 left down
+540 left up
+609 up down
+610 up up
+619 left down
+620 left up
+673 down down
+674 down up
+691 right down
+692 right up
+799 up down
+800 up up
+808 right down
+809 right up
+816 down down
+817 down up
+832 left down
+833 left up
+848 down down
+849 down up
+864 left down
+865 left up
+880 up down
+881 up up
+1000 enter down
+1003 enter up
+
+# check 3
+expect at 80 score.label.text == Apples_0_/_10
+expect at 82 score.label.text == Apples_1_/_10
+expect at 79 snake.snake.apple == 107
+expect at 82 snake.snake.apple == 67
+expect at 82 snake.snake.body == 107,106,105,104
+
+# check 4: twelve ticks to a step after one apple, eight after eight
+expect at 82 snake.snake.body == 107,106,105,104
+expect at 92 snake.snake.body == 107,106,105,104
+expect at 94 snake.snake.body == 91,107,106,105
+expect at 841 snake.snake.eaten == 8
+expect at 842 snake.snake.body == 155,156,157,141,125,124,140,139,138,137,136
+expect at 848 snake.snake.body == 155,156,157,141,125,124,140,139,138,137,136
+expect at 850 snake.snake.body == 171,155,156,157,141,125,124,140,139,138,137
+
+# check 5
+expect count win == 0 at 928
+expect event win by 929
+expect at 935 score.label.text == Apples_10_/_10
+expect at 935 told.label.text == You_win!_10_apples__-__Enter:_again
+expect at 990 snake.snake.body == 73,89,105,121,137,153,169,185,186,187,171,155,156
+
+# check 8
+expect event again by 1001
+expect at 1005 snake.snake.body == 101,100,99
+expect at 1005 score.label.text == Apples_0_/_10
+expect at 1100 told.label.text == Press_an_arrow_key_to_start

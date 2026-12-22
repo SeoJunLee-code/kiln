@@ -1,0 +1,38 @@
+# Title: the name, the aim, the keys, Enter to start.
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#0a1024
+entity name
+  pin center 0 -3.2
+  font 1.3
+  label Star_Guard color=#5ee0ff
+entity how1
+  pin center 0 -1.5
+  font 0.5
+  label Shoot_down_all_three_waves_of_aliens color=#ffffff
+entity how2
+  pin center 0 -0.7
+  font 0.5
+  label Left_/_Right:_move____Space:_shoot color=#ffffff
+entity how3
+  pin center 0 0.1
+  font 0.5
+  label 3_lives._Do_not_let_them_land! color=#ffffff
+entity start
+  pin center 0 2.4
+  box 6 1.3
+  sprite color=#d1495b
+  label Enter:_start
+  button start load:space.kiln key=enter
+
+# check 1
+expect at 1 name.label.text == Star_Guard
+expect at 1 how1.label.text == Shoot_down_all_three_waves_of_aliens
+expect at 1 how2.label.text == Left_/_Right:_move____Space:_shoot
+expect at 1 start.label.text == Enter:_start
+expect count start == 0 at 20
+expect event start by 21
+expect event load by 21

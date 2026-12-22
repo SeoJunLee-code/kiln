@@ -15,7 +15,7 @@ import type { Verdict } from './verify.ts';
 /** Puts the offered lines into the promise at `at`, round by round. `deny`: says of every rule nobody promises that nobody asked for it. Gives what was put, each answer on the way, and the last. */
 export async function complete(at: string, deny = false): Promise<{ put: string[]; told: string[]; v: Verdict }> {
   const put: string[] = [], text = (f: string): string => readFileSync(join(at, f), 'utf8'), told: string[] = [];
-  let v = await verify(at, { budget: 60 }), round = 0;
+  let v = await verify(at, { budget: 1 }), round = 0;
   told.push(v.answer);
   while (v.answer === 'not proved' && round++ < 6) {
     const was = put.length, list = join(at, 'CHECKS.md');
@@ -35,7 +35,7 @@ export async function complete(at: string, deny = false): Promise<{ put: string[
       put.push(`${a.to} new check ${n}: ${a.line}`);
     }
     if (put.length === was) break;
-    v = await verify(at, { budget: 60 });
+    v = await verify(at, { budget: 1 });
     told.push(v.answer);
   }
   return { put, told, v };

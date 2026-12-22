@@ -1,0 +1,219 @@
+# Star Guard: the fight. Fifteen aliens a wave, three waves, three lives. The rules are in invasion.ts.
+use ./invasion.ts
+world hz=60 seed=3
+
+entity game
+  fight
+  keep fight
+entity cam
+  pos 8.9 7.4
+  box 0.2 0.2
+  camera 18 15.6
+
+entity space
+  pos 0 0
+  box 18 15
+  sprite color=#0a1024
+entity star1
+  pos 4.5 2.5
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star2
+  pos 7.2 3.0
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star3
+  pos 1.6 5.7
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star4
+  pos 16.0 9.9
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star5
+  pos 13.4 3.8
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star6
+  pos 9.6 4.3
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star7
+  pos 3.4 2.5
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star8
+  pos 4.1 11.2
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star9
+  pos 14.5 10.0
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star10
+  pos 14.0 3.5
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star11
+  pos 5.7 8.0
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star12
+  pos 12.9 10.5
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star13
+  pos 15.4 2.3
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity star14
+  pos 10.7 8.5
+  box 0.08 0.08
+  sprite color=#7f8bb5
+entity ground
+  pos 0 14
+  box 18 1
+  sprite color=#24406b
+
+entity ship
+  pos 8.3 13
+  box 1.4 0.8
+  sprite color=#5ee0ff
+entity gun
+  parent ship 0 -0.55
+  box 0.3 0.4
+  sprite color=#5ee0ff
+
+prefab alien
+  box 1.2 0.9
+  tag alien
+prefab shot
+  box 0.2 0.6
+  tag shot
+  sprite color=#fff27a
+prefab bomb
+  box 0.3 0.5
+  tag bomb
+  sprite color=#ff5d73
+entity alien1
+  like alien
+  pos 2 1.5
+  alien 0 0
+  sprite M #d46bff
+entity alien2
+  like alien
+  pos 4 1.5
+  alien 1 0
+  sprite M #d46bff
+entity alien3
+  like alien
+  pos 6 1.5
+  alien 2 0
+  sprite M #d46bff
+entity alien4
+  like alien
+  pos 8 1.5
+  alien 3 0
+  sprite M #d46bff
+entity alien5
+  like alien
+  pos 10 1.5
+  alien 4 0
+  sprite M #d46bff
+entity alien6
+  like alien
+  pos 2 2.8
+  alien 0 1
+  sprite M #ff9f43
+entity alien7
+  like alien
+  pos 4 2.8
+  alien 1 1
+  sprite M #ff9f43
+entity alien8
+  like alien
+  pos 6 2.8
+  alien 2 1
+  sprite M #ff9f43
+entity alien9
+  like alien
+  pos 8 2.8
+  alien 3 1
+  sprite M #ff9f43
+entity alien10
+  like alien
+  pos 10 2.8
+  alien 4 1
+  sprite M #ff9f43
+entity alien11
+  like alien
+  pos 2 4.1
+  alien 0 2
+  sprite M #7bed9f
+entity alien12
+  like alien
+  pos 4 4.1
+  alien 1 2
+  sprite M #7bed9f
+entity alien13
+  like alien
+  pos 6 4.1
+  alien 2 2
+  sprite M #7bed9f
+entity alien14
+  like alien
+  pos 8 4.1
+  alien 3 2
+  sprite M #7bed9f
+entity alien15
+  like alien
+  pos 10 4.1
+  alien 4 2
+  sprite M #7bed9f
+entity shot1
+  like shot
+  pos 0 -50
+entity shot2
+  like shot
+  pos 0 -50
+entity shot3
+  like shot
+  pos 0 -50
+entity bomb1
+  like bomb
+  pos 0 -50
+entity bomb2
+  like bomb
+  pos 0 -50
+entity bomb3
+  like bomb
+  pos 0 -50
+entity bomb4
+  like bomb
+  pos 0 -50
+
+entity score
+  pos 2.6 0.9
+  font 0.6
+  label Score_0 color=#ffffff
+entity waves
+  pos 9 0.9
+  font 0.6
+  label Wave_1_/_3 color=#ffffff
+entity lives
+  pos 15.6 0.9
+  font 0.6
+  label Lives_3 color=#ffffff
+entity told
+  pos 9 9
+  font 1.2
+  label Wave_1 color=#fff27a
+entity help
+  pos 9 14.8
+  font 0.5
+  label Left_/_Right:_move_____Space:_shoot color=#ffffff
+
+entity won
+  when won load:won.kiln
+entity lost
+  when lost load:lost.kiln

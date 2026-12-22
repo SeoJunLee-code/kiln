@@ -1,0 +1,270 @@
+# 일주일 농장: 농장. 규칙은 farm.ts에, 여기는 자리와 모양.
+use ./farm.ts
+world hz=60 seed=8
+
+entity game
+  farm
+  keep farm
+entity cam
+  pos 9.9 6.7
+  box 0.2 0.2
+  camera 20.4 17.8
+
+# 땅
+entity grass
+  pos 0 0
+  box 20 13.2
+  sprite color=#6fae57
+entity path
+  pos 0 3.9
+  box 20 1.5
+  sprite color=#d9bf8c
+
+# 울타리: 농부가 밖으로 나가지 못한다
+prefab fence
+  solid
+  sprite color=#7a5533
+entity fenceN
+  like fence
+  pos 0 -0.2
+  box 20 0.2
+entity fenceS
+  like fence
+  pos 0 13
+  box 20 0.2
+entity fenceW
+  like fence
+  pos 0 0
+  box 0.2 13
+entity fenceE
+  like fence
+  pos 19.8 0
+  box 0.2 13
+
+# 집: 문 앞에서 Space로 잔다
+entity house
+  pos 0.8 1.2
+  box 4 2.6
+  solid
+entity housewall
+  pos 0.8 1.2
+  box 4 2.6
+  sprite color=#c9564a
+entity roof
+  pos 0.5 0.3
+  box 4.6 1.1
+  sprite color=#7d2f2a
+entity door
+  pos 2.3 2.4
+  box 1 1.4
+  sprite color=#4b2a1a
+entity housename
+  pos 2.8 2.2
+  font 0.55
+  label 집 color=#ffffff
+entity bedspot
+  pos 0.8 3.8
+  box 4 1.6
+  spot bed
+  sprite color=#e9d5a8
+
+# 우물: 물뿌리개를 채운다
+entity well
+  pos 7.6 1.8
+  box 2 2
+  solid
+entity wellstone
+  pos 7.6 1.8
+  box 2 2
+  sprite color=#8d99a6
+entity wellwater
+  pos 8 2.2
+  box 1.2 1.2
+  sprite color=#2f80c2
+entity wellname
+  pos 8.6 1.6
+  font 0.55
+  label 우물 color=#1d2b1a
+entity wellspot
+  pos 7 3.8
+  box 3.2 1.6
+  spot well
+  sprite color=#e9d5a8
+
+# 가게: 바구니를 판다
+entity shop
+  pos 14.4 1.4
+  box 4.6 2.4
+  solid
+entity shopwall
+  pos 14.4 1.4
+  box 4.6 2.4
+  sprite color=#e9c46a
+entity awning
+  pos 14.1 0.6
+  box 5.2 0.9
+  sprite color=#2a9d8f
+entity shopname
+  pos 16.7 2.9
+  font 0.55
+  label 가게 color=#3b2a10
+entity shopspot
+  pos 14.4 3.8
+  box 4.6 1.6
+  spot shop
+  sprite color=#e9d5a8
+
+# 밭 열두 칸과 그 위의 작물
+prefab plot
+  box 1.8 1.8
+  tag plot
+  plot
+  sprite color=#8a5a34
+prefab crop
+  box 0.4 0.4
+  sprite color=#5fbf4a
+entity plot1
+  like plot
+  pos 5.5 5.9
+entity plot2
+  like plot
+  pos 7.9 5.9
+entity plot3
+  like plot
+  pos 10.3 5.9
+entity plot4
+  like plot
+  pos 12.7 5.9
+entity plot5
+  like plot
+  pos 5.5 8.2
+entity plot6
+  like plot
+  pos 7.9 8.2
+entity plot7
+  like plot
+  pos 10.3 8.2
+entity plot8
+  like plot
+  pos 12.7 8.2
+entity plot9
+  like plot
+  pos 5.5 10.5
+entity plot10
+  like plot
+  pos 7.9 10.5
+entity plot11
+  like plot
+  pos 10.3 10.5
+entity plot12
+  like plot
+  pos 12.7 10.5
+entity crop1
+  like crop
+  pos 0 -60
+entity crop2
+  like crop
+  pos 0 -60
+entity crop3
+  like crop
+  pos 0 -60
+entity crop4
+  like crop
+  pos 0 -60
+entity crop5
+  like crop
+  pos 0 -60
+entity crop6
+  like crop
+  pos 0 -60
+entity crop7
+  like crop
+  pos 0 -60
+entity crop8
+  like crop
+  pos 0 -60
+entity crop9
+  like crop
+  pos 0 -60
+entity crop10
+  like crop
+  pos 0 -60
+entity crop11
+  like crop
+  pos 0 -60
+entity crop12
+  like crop
+  pos 0 -60
+
+# 농부
+entity farmer
+  pos 5.5 4.1
+  box 0.8 1.1
+  vel
+  ctrl 5
+  sprite color=#2b59c3
+entity hat
+  parent farmer 0 -0.6
+  box 1.1 0.25
+  sprite color=#f4d35e
+
+# 위쪽 살림판
+entity board
+  pos 0 -2
+  box 20 1.8
+  sprite color=#2b3a2a
+entity day
+  pos 2.3 -1
+  font 0.5
+  label 1일째_/_7일 color=#ffffff
+entity money
+  pos 7 -1
+  font 0.5
+  label 돈_20_/_200원 color=#ffe08a
+entity energy
+  pos 10.6 -1
+  font 0.5
+  label 힘_20 color=#ff9d8a
+entity can
+  pos 12.6 -1
+  font 0.5
+  label 물_8 color=#8fd0ff
+entity bag
+  pos 16.6 -1
+  font 0.5
+  label 바구니:_당근_0_호박_0 color=#ffffff
+entity seed
+  pos 5 -0.25
+  font 0.5
+  label 씨:_[1_당근_5원]__2_호박_15원 color=#c9f2a5
+entity keys
+  pos 14.6 -0.25
+  font 0.45
+  label 방향키:_걷기__Space:_일하기__1_2:_씨 color=#c9d6c2
+
+# 아래쪽 알림판
+entity under
+  pos 0 13.3
+  box 20 2.4
+  sprite color=#2b3a2a
+entity hint
+  pos 10 14.2
+  font 0.55
+  label _ color=#ffffff
+entity news
+  pos 10 15.2
+  font 0.55
+  label 밭에_당근을_심어_봐요 color=#ffe08a
+
+# 밤: 자면 화면이 어두워졌다가 밝아진다
+entity night
+  pin center
+  box 60 40
+  sprite color=#0b1026 alpha=0
+  tween sprite.alpha 90 0.3 on=sleep
+  tween sprite.alpha 0 0.6
+
+entity won
+  when won load:won.kiln
+entity lost
+  when lost load:lost.kiln

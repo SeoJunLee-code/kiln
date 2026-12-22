@@ -1,0 +1,63 @@
+# 답은 251: 123, 346, 215, 251. 그다음 새 판의 첫 숫자.
+20 1 down
+23 1 up
+30 2 down
+33 2 up
+40 3 down
+43 3 up
+50 enter down
+53 enter up
+70 3 down
+73 3 up
+80 4 down
+83 4 up
+90 6 down
+93 6 up
+100 enter down
+103 enter up
+120 2 down
+123 2 up
+130 1 down
+133 1 up
+140 5 down
+143 5 up
+150 enter down
+153 enter up
+170 2 down
+173 2 up
+180 5 down
+183 5 up
+190 1 down
+193 1 up
+200 enter down
+203 enter up
+240 7 down
+243 7 up
+250 enter down
+253 enter up
+260 3 down
+263 3 up
+
+# check 4
+expect at 45 row1.label.text == _
+expect at 55 row1.label.text == 1회__1_2_3__0스트라이크_2볼
+expect at 55 left.label.text == 남은_기회_8
+expect at 55 slot1.label.text == _
+expect at 105 row2.label.text == 2회__3_4_6__아웃
+expect at 155 row3.label.text == 3회__2_1_5__1스트라이크_2볼
+expect at 155 left.label.text == 남은_기회_6
+
+# check 5
+expect count win == 0 at 199
+expect at 205 row4.label.text == 4회__2_5_1__3스트라이크_0볼
+expect at 205 say.label.text == 정답!_4번_만에_맞혔어요._Enter:_새_판
+expect event win by 201
+
+# check 7
+expect at 245 slot1.label.text == _
+expect event again by 251
+expect at 255 row1.label.text == _
+expect at 255 row4.label.text == _
+expect at 255 left.label.text == 남은_기회_9
+expect at 265 slot1.label.text == 3
+expect at 265 game.game.secret != 251

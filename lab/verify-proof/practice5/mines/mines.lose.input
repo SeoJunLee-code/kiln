@@ -1,0 +1,27 @@
+# 가운데를 연 뒤 맨 윗줄 넷째 칸의 지뢰를 밟고, 다른 칸을 클릭하고, 새 게임 단추를 누른다.
+20 pointer 4.5 4.5
+30 mouse down
+33 mouse up
+60 pointer 3.5 0.5
+63 mouse down
+64 mouse up
+100 pointer 0.5 0.5
+103 mouse down
+106 mouse up
+140 new tap
+
+# check 6
+expect count boom == 0 at 62
+expect event boom by 64
+expect at 70 told.label.text == 펑!_지뢰를_밟았어요
+expect at 70 num3.label.text == *
+expect at 70 num14.label.text == *
+expect at 70 num79.label.text == *
+expect at 110 num0.label.text == _
+expect count open == 1 at 130
+
+# check 7
+expect at 145 told.label.text == 지뢰가_없는_칸을_모두_열어요
+expect at 145 num3.label.text == _
+expect at 145 num6.label.text == _
+expect at 145 clock.label.text == 시간_0초

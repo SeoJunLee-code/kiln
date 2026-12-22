@@ -1,0 +1,55 @@
+# Snake: eat ten apples, do not run into the wall or into yourself. The rules are in snake.ts.
+use ./snake.ts
+world hz=60 seed=11
+
+entity snake
+  snake
+
+entity top
+  pos 0 -2.7
+  box 18 2.5
+  sprite color=#1b2a21
+entity bottom
+  pos 0 14.2
+  box 18 2.3
+  sprite color=#1b2a21
+entity title
+  pos 9 -1.4
+  font 0.9
+  label Snake color=#a7e163
+entity score
+  pos 9 -0.4
+  font 0.55
+  label Apples_0_/_10 color=#ffffff
+entity field
+  pos 0 0
+  tiles solid= paint=#:#5b4636,.:#25402b,H:#f2f7a1,o:#8bc34a,A:#e53935,X:#ff9800
+    ##################
+    #................#
+    #................#
+    #................#
+    #................#
+    #................#
+    #................#
+    #..ooH.....A.....#
+    #................#
+    #................#
+    #................#
+    #................#
+    #................#
+    ##################
+entity told
+  pos 9 15.2
+  font 0.6
+  label Press_an_arrow_key_to_start color=#ffffff
+entity help
+  pos 9 16.1
+  font 0.45
+  label Arrow_keys:_turn___Wall_or_your_own_tail:_the_end color=#9fb3a4
+
+# check 1
+expect at 1 title.label.text == Snake
+expect at 1 score.label.text == Apples_0_/_10
+expect at 1 told.label.text == Press_an_arrow_key_to_start
+expect at 200 snake.snake.body == 101,100,99
+expect at 200 snake.snake.apple == 107

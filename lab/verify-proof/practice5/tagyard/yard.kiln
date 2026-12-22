@@ -1,0 +1,93 @@
+# 술래잡기: 내가 술래. 30초 안에 도망 다니는 아이 셋을 모두 잡는다. 스크립트 없음.
+world hz=60
+
+entity yard
+  pos 0 0
+  tiles solid=#T paint=#:#6b4f3a,.:#4f8f52,T:#245c33
+    ######################
+    #....................#
+    #....................#
+    #...T..........TT....#
+    #...T..........TT....#
+    #........TT..........#
+    #........TT..........#
+    #..TT............T...#
+    #................T...#
+    #....................#
+    #....................#
+    ######################
+
+entity me
+  pos 10.6 8.6
+  box 0.8 0.8
+  vel
+  ctrl 6
+  sprite @ #ffd23f
+  label 술래 color=#ffd23f
+
+prefab kid
+  box 0.8 0.8
+  tag kid
+  trigger me caught despawn-self
+entity minsu
+  like kid
+  pos 6 1.5
+  vel
+  pace x 6 19.8 5
+  sprite color=#ff7aa2
+  label 민수
+entity jiwoo
+  like kid
+  pos 19.6 9
+  vel
+  pace y 3 9.6 4
+  sprite color=#7ad7ff
+  label 지우
+entity hana
+  like kid
+  pos 1.4 2
+  vel
+  pace y 1.4 9.8 5.5
+  sprite color=#ffffff
+  label 하나
+
+entity left
+  pin top-left 0.4 0.2
+  label 남은_아이:_%
+  tally caught 3 -1 then=won
+entity clock
+  pin top-right -0.4 0.2
+  label 남은_시간:_%초
+  timer 30 late
+entity goal
+  pin top 0 1.2
+  label 도망_다니는_셋을_30초_안에_모두_잡아요 color=#ffd23f
+entity help
+  pin bottom-left 0.4 -0.3
+  label 방향키:_뛰기
+
+entity won
+  when won load:won.kiln
+entity late
+  when late load:late.kiln
+
+entity again
+  pin bottom-right -0.3 -0.2
+  box 6 0.9
+  sprite color=#33415c
+  label Enter:_처음부터_다시
+  button again reset:all key=enter
+
+# check 1
+expect at 1 goal.label.text == 도망_다니는_셋을_30초_안에_모두_잡아요
+expect at 1 help.label.text == 방향키:_뛰기
+expect at 1 left.tally.n == 3
+
+# check 3: 민수는 옆으로, 지우와 하나는 위아래로 왔다 갔다 한다
+expect at 0 minsu.pos.x == 6
+expect at 60 minsu.pos.x > 10
+expect at 300 minsu.pos.x < 14
+expect at 100 jiwoo.pos.y < 5
+expect at 60 hana.pos.y > 6
+expect at 120 hana.pos.y < 7
+expect count caught == 0 at 600
