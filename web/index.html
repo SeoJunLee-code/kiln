@@ -13,8 +13,8 @@
   /* touch-action: a finger dragged over the game swings a 3D view (eye drag=1) rather than scroll the page. */
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   canvas[hidden] { display: none; }
-  /* On-screen controls for touch devices. */
-  #pad { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 14px; pointer-events: none; }
+  /* On-screen controls for touch devices: over the 2D canvas also where that is the screen's layer of a 3D game (web/player.ts `draw`), which took every touch meant for them. */
+  #pad { position: absolute; z-index: 2; inset: auto 0 0 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 14px; pointer-events: none; }
   #pad[hidden] { display: none; }
   #pad .dirs { display: grid; grid-template: repeat(3, 52px) / repeat(3, 52px); gap: 4px; }
   #pad button { pointer-events: auto; width: 52px; height: 52px; padding: 0; font-size: 20px; border-radius: 10px; background: rgba(28, 31, 37, .8); touch-action: none; user-select: none; -webkit-user-select: none; }

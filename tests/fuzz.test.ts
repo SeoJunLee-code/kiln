@@ -162,3 +162,24 @@ test('fuzz --threads: the runs shared out over threads give the same text as one
   const r = await command('fuzz', { file: game({ 'g.kiln': ROOM }), runs: 100000, ticks: 600, budget: 1, threads: 3 });
   assert.match(r.text, /^ok runs=\d+\/100000 \(budget\) errors=0 warnings=0 /m);
 });
+
+test('fuzz: a script that reads where the mouse is gets it, on the things that are on the screen; many buttons are pressed often', async () => {
+  const script = `export default (k) => {
+  k.system((w) => {
+    if (w.tick === 1) { const id = w.spawn('gem'); w.add(id, 'pos', { x: k.fx(4), y: k.fx(3), z: 0 }); w.add(id, 'box', { w: k.ONE, h: k.ONE, d: k.ONE }); w.add(id, 'sprite', { color: 'red' }); }
+    const at = w.pointer;
+    if (w.on('mouse') && at && at.x >= k.fx(4) && at.x < k.fx(5) && at.y >= k.fx(3) && at.y < k.fx(4)) w.get(w.ids.get('nobody'), 'pos').x = 0;
+  });
+};
+`, scene = 'use ./g.ts\nworld hz=60\nentity cam\n  pos 8 5\n  box 0 0\n  camera 16 10\nentity far\n  pos 40 40\n  box 1 1\n  sprite color=blue\n';
+  const r = await command('fuzz', { file: game({ 'g.kiln': scene, 'g.ts': script }), runs: 5 });
+  assert.equal(r.code, 1, r.text);
+  assert.match(r.text, /keys mouse$/m);
+  assert.match(r.text, /^ {2}\d+ pointer 4(\.\d+)? 3(\.\d+)?\n {2}\d+ mouse down$/m);
+  assert.doesNotMatch(r.text, / pointer 40/);
+
+  const cards = Array.from({ length: 12 }, (_, i) => `entity c${i}\n  pos ${i} 0\n  box 1 1\n  button open\n`).join(''), hero = 'entity p\n  pos 0 5\n  box 1 1\n  vel\n  ctrl 4\n';
+  const { pressesOf } = await import('../src/fuzz.ts'), lines = inputFor(1, 1, pressesOf(hero + cards, { file: 'g.kiln' }), 0, 2000).split('\n'), taps = lines.filter((l) => l.endsWith(' tap')).length;
+  assert.ok(taps > 40, `${taps} taps in 2000 ticks`);
+  assert.equal(pressesOf(hero, { file: 'g.kiln' }).spots, undefined);
+});

@@ -473,7 +473,7 @@ nothing emits (K351).`,
 WORLD (w)
 query(...comps)  match(name or #tag)  ids.get(name)  names[id]
 get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
-spawn(name) -> id   throws if the name is taken: put w.tick or a count in it
+spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
 on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
 rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
@@ -567,7 +567,7 @@ SCENE
 world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
-prefab NAME                         components without pos, for tiles spawn= or like NAME
+prefab NAME                         components, for w.spawn, tiles spawn= or like NAME
 use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
@@ -621,7 +621,7 @@ diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, test, loads, play-through
 prove  DIR checks.ts: the spec's screen checks (guide prove)
 map    what uses what; --focus NAME
-fuzz   random keys (--runs N --seed S): throws, escapes, broken nevers
+fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
 try    S --at 60 --code JS: script code in that tick (guide script)

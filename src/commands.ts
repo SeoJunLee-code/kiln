@@ -835,9 +835,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (cmd === 'check') {
       // The scene and its expect lines are read together, so one reply names what is wrong in both.
-      const s = read(text, file);
+      const s = read(text, file), said = s.uses.map((u) => { try { return readFileSync(join(dirname(file), u), 'utf8'); } catch { return ''; } }).join('\n');
       // Files can only be checked when the scene came from disk.
-      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)));
+      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)), said);
       // A model is read the way the player will read it, so what it would lose shows up here.
       const isModel = (id: number): boolean => /\.(gltf|glb)$/i.test((s.world.get(id, 'sprite')?.mesh as string) ?? '');
       for (const id of s.world.query('clip')) if (!isModel(id)) warnings.push({ code: 'K315', file, line: s.at.get(`${id} clip`) ?? 0, msg: `'clip' on '${s.world.names[id]}' needs a glTF mesh` });
@@ -901,7 +901,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         // The search starts with every key up, so the joined input lets go of what was still held.
         const held = [...pre.world.pressed].sort();
         pre.world.pressed.clear();
-        from = serialize(pre.world, scene.expects, scene.uses);
+        from = serialize(pre.world, scene.expects, scene.uses, true);
         lead = [...input.split(/\r?\n/).filter((l) => /^\s*\d+\s/.test(l)).map((l) => l.trim()), ...held.map((k) => `${pre.world.tick} ${k} up`)].join('\n') + '\n';
       }
       // A scene tried several ways (3D, a rolled ball) has its ways run side by side, each on a
@@ -973,12 +973,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       return done(0);
     }
     if (cmd === 'fuzz') {
-      const { caseInput, fuzz, fuzzMerge, fuzzRuns, keysOf, which } = await import('./fuzz.ts');
+      const { caseInput, fuzz, fuzzMerge, fuzzRuns, keysOf, pointed, which } = await import('./fuzz.ts');
       for (const k of ['runs', 'seed', 'case'] as const) if (a[k] !== undefined && !(Number.isInteger(a[k]) && a[k]! >= (k === 'seed' ? 0 : 1))) return out.push(`E K002 ${k} must be a ${k === 'seed' ? 'non-negative' : 'positive'} integer`), done(2);
       const scripts = parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
       const o = { file, mods, scripts, runs: a.runs, seed: a.seed, ticks: a.ticks, budgetMs: (a.budget ?? BUDGET_S) * 1000, explain: (e: Error) => runtimeError(e, dirname(file)) };
       const keys = keysOf(text, file, scripts);
-      if (!keys.moves.length && !keys.taps.length) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
+      if (!keys.moves.length && !keys.taps.length && !pointed(scripts)) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
       // case=N: that run's input, played as test plays an input file.
       if (a.case !== undefined) {
         const c = caseInput(text, o, a.case);
@@ -997,7 +997,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         const parts = await shareOut<FuzzRuns>(jobs, threads, async (j) => fuzzRuns(text, o, (j as typeof jobs[number]).runs, began, (j as typeof jobs[number]).again));
         f = fuzzMerge(text, o, parts);
       } else f = fuzz(text, o);
-      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`)];
+      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`), ...(pointed(scripts) ? ['mouse'] : [])];
       out.push(`fuzz ${f.runs} run${f.runs === 1 ? '' : 's'} of ${f.ticks} ticks, seed ${a.seed ?? 1}, keys ${[...new Set(said)].join(' ')}${keys.players > 1 ? ` for ${keys.players} players` : ''}`);
       f.errors.forEach((e, i) => {
         out.push(`${e.line} -- ${which(e.runs, f.runs)}${i === 0 && e.input ? `; input of run ${e.runs[0]}:` : ''}`);
@@ -1124,7 +1124,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     if (a.observe) out.push(observe(r.world).trimEnd());
     if (a.view) out.push(view(r.world).trimEnd());
     if (a.top) out.push(view(r.world, 'xz').trimEnd());
-    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses));
+    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses, true));
     if (a.before !== undefined) {
       if (a.scene !== undefined || a.follow) return out.push('E K002 before needs a scene file and no follow'), done(2);
       const { divergence } = await import('./before.ts');

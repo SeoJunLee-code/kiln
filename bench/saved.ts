@@ -11,11 +11,12 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { launch } from '../src/chrome.ts';
 import { mount } from '../src/serve.ts';
 
 const args = process.argv.slice(2), opt = (k: string): string | undefined => { const i = args.indexOf(k); return i < 0 ? undefined : args[i + 1]; };
-const ROOT = new URL('../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), rounds = Number(opt('--rounds') ?? 5), only = opt('--only')?.split(',');
+const ROOT = fileURLToPath(new URL('../', import.meta.url)), rounds = Number(opt('--rounds') ?? 5), only = opt('--only')?.split(',');
 const GAMES = [
   { name: 'S1', kind: '2D', dir: 'proof/spec-checks/S1', scene: 'main.kiln', file: 'run.ts', from: 'Math.trunc(k.fx(14) / w.hz)', to: 'Math.trunc(k.fx(13) / w.hz)', ticks: [1200] },
   { name: 'editor', kind: '2D', dir: 'templates/editor', scene: 'board.kiln', file: 'editor.ts', from: 'g.speed = 2', to: 'g.speed = 1', ticks: [1200] },

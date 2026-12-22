@@ -793,14 +793,14 @@
       "title": "Development speed: measure what macOS CI waits, repeated reviews and hub handovers cost in minutes, then remove the biggest first ($0)",
       "kind": "core",
       "lane": "speed",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSrSJ2wrNVxirXKdw1"
     },
     {
       "title": "Sentence M1: sentence to meaning table to composed parts with a winning input, no model, inside an open window; lab/sentence-make ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPhb9y3HNqx2XSUa2n"
     },
     {
@@ -852,7 +852,8 @@
       "title": "Look and sound: how a first screen is told from a person's game, measured, then parts that close the gap ($0)",
       "kind": "feature",
       "lane": "look",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPTw8VP4rFxrCzYH48"
     },
     {
       "title": "Making cost and time: compare ways to cut what a model writes and reads for one game, from saved runs first ($0; paid runs need the owner's yes)",
@@ -965,6 +966,25 @@
       "lane": "site",
       "state": "active",
       "id": "session_013tULnTpDsaafUJkXkLX6zX"
+    },
+    {
+      "title": "Development speed 2: the first pull request CI without macOS, then the 10-minute drill again, timed step by step ($0)",
+      "kind": "feature",
+      "lane": "devspeed",
+      "state": "active",
+      "id": "session_013tULnPfZd69W92E2CLtoH4"
+    },
+    {
+      "title": "expect takes a text value with a blank in it (race wheel time: check 10 is still a judge check) ($0)",
+      "kind": "feature",
+      "lane": "expect",
+      "state": "queued"
+    },
+    {
+      "title": "Solve race: seeds from pilot first (docs/SOLVE-RACE-2026-12-22.ko.md), one search against another on the same clock ($0)",
+      "kind": "core",
+      "lane": "solve",
+      "state": "queued"
     }
   ]
 }
