@@ -65,3 +65,7 @@ $P --root OLD --only posthoc --out a.json; $P --root NEW --only posthoc --out b.
 node lab/review-382/scenes.ts --root NEW --physics box3d --seed 38202 --runs 600 --only "roof/over all" --out c.json
 node bench/physbench/movergate3.ts --root DIR --physics box3d --only row|lift --runs 360 --seed 7101..7105 --out F   # 새 것의 bench로; 모아서 makers.ts
 ```
+
+## 둘째 부분 (봉인)
+
+#382에 올 커밋(box3d의 `cast`)을 볼 장면, 씨앗, 기준은 그 커밋을 보기 전에 고정해 `part2.sealed`에 봉인했다. 연 것의 SHA-256은 `part2.sha256`이다. 보고할 때 평문을 함께 올린다. 여는 법: `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in part2.sealed -pass file:열쇠 -out part2.tar`(열쇠는 허브 20에게만).
