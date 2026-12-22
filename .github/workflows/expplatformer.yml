@@ -1,0 +1,49 @@
+name: expplatformer
+# An experiment, not to be merged: why `demo platformer: solve wins level1` takes twice as long on macOS since #290.
+on:
+  push:
+    branches: [claude/exp-mac-platformer]
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [pair, whole]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
+      - run: node bench/chromestart.ts --warm
+      - run: node -p "'cores ' + require('os').availableParallelism() + ' ' + require('os').cpus()[0].model"
+      - if: matrix.what == 'pair'
+        shell: bash
+        run: |
+          one() { node --test --test-reporter=spec --test-name-pattern='demo platformer: solve wins level1' tests/demos.test.ts | grep -E '^[✔✖] demo' | sed "s/^/$1 /"; }
+          for i in 1 2 3; do
+            one alone
+            ( while [ ! -e stop ]; do node --test --test-reporter=spec --test-name-pattern='a built game with rigid bodies and scripts runs on the backend' tests/browser.test.ts | grep -E '^[✔✖] browser' | sed 's/^/beside: /'; done ) & sleep 3
+            one beside-browser
+            touch stop; wait; rm stop
+            ( while [ ! -e stop ]; do node --test --test-reporter=spec --test-name-pattern='demo platformer: solve wins level2' tests/demos.test.ts > /dev/null; done ) & sleep 1
+            one beside-a-solve
+            touch stop; wait; rm stop
+          done
+      - if: matrix.what == 'whole'
+        shell: bash
+        run: |
+          # Every 3 s: which test files run, and the processor each of the busiest processes has.
+          ( while [ ! -e stop ]; do echo "@ $(date +%s) load $(sysctl -n vm.loadavg)"; ps -Ao pid,ppid,pcpu,args -r | awk 'NR>1 && NR<9 {print $3, $1, substr($0, index($0,$4), 150)}'; ps -Ao args | grep -oE 'tests/[a-z0-9]+\.test\.ts$' | sort -u | sed 's/^/F /'; sleep 3; done > load.txt ) &
+          node scripts/testparts.ts --part 1 --of 1 > files.txt
+          node --test --test-reporter=spec $(cat files.txt) > tests.log || true
+          touch stop; wait
+          grep -E '^[✔✖] demo platformer: solve|^✖' tests.log
+          echo "=== files"; tr '\n' ' ' < files.txt
+          echo "=== while demos.test.ts ran"
+          awk '/^@/ {if (keep) printf "%s", b; b=""; keep=0} {b=b $0 "\n"} /^F tests\/demos/ {keep=1} END {if (keep) printf "%s", b}' load.txt
