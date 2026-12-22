@@ -17,7 +17,7 @@ const root = (f: string): string => fileURLToPath(new URL(`../${f}`, import.meta
 const at = (w: World, name: string, comp: string, f: string): number => (w.get(w.ids.get(name)!, comp)![f] as number) / ONE;
 const BUILT: Record<string, string> = { box2d: 'box2d/kbox2d.wasm', box3d: 'box3d/kbox3d.wasm', rapier: 'rapier/node_modules' };
 const EYE = 'entity view\n  pos 0 -20 0\n  eye 0 -20 40\n';
-const mapOf = (rows: string[], more = ''): string => `entity map\n  pos 0 0 0\n  tiles solid=#${more}\n${rows.map((r) => `    ${r}\n`).join('')}`;
+const mapOf = (rows: string[], more = ''): string => `entity map\n  pos 0 0 0\n  tiles solid=#${more || ' depth=1'}\n${rows.map((r) => `    ${r}\n`).join('')}`;
 const one = (x: number, y: number, z: number, w: number, h: number, d: number): string => `entity one\n  pos ${x} ${y} ${z}\n  box ${w} ${h} ${d}\n  solid\n`;
 
 // Each face something can slide along, with the walls behind it that split it when tiles were laid as cells or as large rectangles.
@@ -35,17 +35,44 @@ for (const on of ['box2d', 'box3d', 'rapier']) {
   const skip = existsSync(root(`backends/${BUILT[on]}`)) ? false : `the ${on} backend is not installed`;
   test(`tiles (${on}): what slides or rolls along them goes as along one solid`, { skip }, async () => {
     await loadBackend(on);
-    for (const s of SLIDES) {
-      if (s.deep ? on === 'box2d' : on === 'box3d') continue;
-      for (const [body, box] of [['friction=0', '1 1 1'], ['ball', '1 1 1']]) for (const v of [1, 6, s.deep ? 9 : 20]) for (const k of [0, 0.31]) {
+    for (const s of SLIDES) for (const deep of s.deep ? [true] : on === 'rapier' ? [false, true] : [on === 'box3d']) {
+      if (deep && on === 'box2d') continue;
+      for (const size of [1, 0.25]) for (const body of ['friction=0', 'ball']) for (const v of [1, 6, deep ? 9 : 20]) for (const k of [0, 0.31]) {
+        // (The numbers of places and sizes, for cells of this size.)
+        const sized = (t: string): string => t.replace(/-?\d+(\.\d+)?/g, (x) => `${Number(x) * size}`);
         const go = (ground: string): number[] => {
-          const w = parseScene(`world hz=60 gravity=${s.g} physics=${on}\n${s.deep ? EYE : ''}${ground}entity c\n  pos ${s.at(k)}\n  box ${box}\n  rigid ${body}\n  vel ${s.along === 'x' ? `${v} 0` : `0 ${v}`}\n`).world, out: number[] = [];
-          for (let t = 0; t < Math.min(240, (30 / v) * 60); t++) { step(w); out.push(at(w, 'c', 'vel', s.along)); }
+          const w = parseScene(`world hz=60 gravity=${s.g} physics=${on}\n${deep ? EYE : ''}${ground}entity c\n  pos ${sized(s.at(k))}\n  box ${sized('1 1 1')}\n  rigid ${body}\n  vel ${sized(s.along === 'x' ? `${v} 0` : `0 ${v}`)}\n`).world, out: number[] = [];
+          for (let t = 0; t < Math.min(240, (30 / v) * 60); t++) { step(w); out.push(at(w, 'c', 'vel', s.along) / size); }
           freeLink(w);
           return out;
         };
-        const want = go(s.one), got = go(s.map), t = got.findIndex((x, i) => Math.abs(x - want[i]) > 0.02 * v);
-        assert.equal(t, -1, `${on}, ${s.what}, ${body} at ${v}: ${got[t]} at tick ${t}, over one solid ${want[t]}`);
+        const want = go(sized(s.one)), got = go(sized(s.map).replace('solid=#', `solid=# size=${size}`)), t = got.findIndex((x, i) => Math.abs(x - want[i]) > 0.02 * v);
+        assert.equal(t, -1, `${on}${deep ? ' 3D' : ''}, ${s.what}, cells of ${size}, ${body} at ${v}: ${got[t]} at tick ${t}, over one solid ${want[t]}`);
+      }
+    }
+  });
+
+  test(`tiles (${on}): in rooms of small and large cells a crate rests on each wall, not in it, and without bounce it does not hop as it lands`, { skip }, async () => {
+    await loadBackend(on);
+    for (const deep of on === 'rapier' ? [false, true] : [on === 'box3d']) {
+      const head = (g: string): string => `world hz=60 gravity=${g} physics=${on}\n${deep ? EYE : ''}`, z = (v: number): string => (deep ? ` ${v}` : '');
+      const room = [line.slice(0, 12), ...Array.from({ length: 6 }, () => '#..........#'), line.slice(0, 12)];
+      for (const size of [0.1, 0.25, 0.5, 0.6, 1, 2]) for (const [g, axis, want] of [['0,20', 'y', 6.5], ['0,-20', 'y', 1], ['20,0', 'x', 10.5], ['-20,0', 'x', 1]] as [string, string, number][]) {
+        const w = parseScene(`${head(g)}entity map\n  pos 0 0${z(-2 * size)}\n  tiles solid=# size=${size} depth=${4 * size}\n${room.map((r) => `    ${r}\n`).join('')}entity c\n  pos ${5 * size} ${4 * size}${z(0)}\n  box ${size / 2} ${size / 2} ${size / 2}\n  rigid\n`).world;
+        for (let t = 0; t < 200; t++) step(w);
+        const got = at(w, 'c', 'pos', axis);
+        assert.ok(Math.abs(got - want * size) < 0.1 * size + 0.02, `${on}${deep ? ' 3D' : ''}, cells of ${size}, gravity ${g}: at ${got}, wanted ${want * size}`);
+        freeLink(w);
+      }
+      // Dropped on steps and holes: once it has come down it does not go up again.
+      let seed = 9;
+      const rnd = (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % 65521 % n;
+      for (let i = 0; i < 60; i++) {
+        const rows = Array.from({ length: 5 }, (_, r) => Array.from({ length: 14 }, () => (r === 4 || (r > 1 && rnd(10) < 3) ? '#' : '.')).join(''));
+        const w = parseScene(`${head('0,20')}entity map\n  pos 0 0${z(-2)}\n  tiles solid=# depth=4\n${rows.map((r) => `    ${r}\n`).join('')}entity c\n  pos ${1 + rnd(120) / 10} -3${z(0)}\n  box 0.8 0.8 0.8\n  rigid\n`).world;
+        let low = -9;
+        for (let t = 0; t < 150; t++) { step(w); const y = at(w, 'c', 'pos', 'y'); low = Math.max(low, y); assert.ok(low - y < 0.35, `${on}${deep ? ' 3D' : ''}, ground ${i}: up again by ${low - y}\n${rows.join('\n')}`); }
+        freeLink(w);
       }
     }
   });

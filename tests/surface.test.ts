@@ -133,8 +133,7 @@ for (const [on, deep] of [['box2d', false], ['rapier', false], ['box3d', true], 
       }
       freeLink(w);
     }
-    // (Rapier brakes or pushes a few such slabs: 41 of 934 in 3D on 2026-12-22, most of them just past the 0.2.)
-    assert.ok(off.length <= (on === 'rapier' ? cells / 15 : 0), `${off.length} of ${cells} cells: ${off.slice(0, 5).join('; ')}`);
+    assert.deepEqual(off, [], `of ${cells} cells`);
   });
 
   test(`surface (${where}): written while the game runs, it leaves alone who goes through whom and what hangs from it`, { skip }, async () => {
@@ -329,6 +328,10 @@ test('surface: check says where it does nothing and whom it does not move', asyn
   assert.match(await said(`world gravity=0,20\n${ice.replace('friction=0.05', 'bounce=1.5')}${hero}`), /^W K390 .*bounce from 0 to 1/m);
   assert.match(await said(`world gravity=0,20\n${ice.replace('friction=0.05', 'friction=0.05 chars=~')}${hero}`), /^W K390 .*has no tiles/m);
   assert.match(await said(`world gravity=0,20\nentity map\n  pos 0 5\n  surface friction=0.05 chars=~\n  tiles\n    ####\n${hero}`), /^W K390 .*for '~', which its tiles do not have as solid/m);
+  // Boxes alone cannot carry a crate over that edge.
+  const both = (physics: string, chars: string): string => `world gravity=0,20 physics=${physics}\nentity map\n  pos 0 5\n  surface friction=0.05${chars}\n  tiles solid=#~\n    ##~~\nentity c\n  pos 0 0\n  box 1 1\n  rigid\n`;
+  assert.match(await said(both('rapier', ' chars=~')), /^W K390 .*on physics=rapier a rigid body is often stopped/m);
+  for (const text of [both('box2d', ' chars=~'), both('rapier', '')]) assert.doesNotMatch(await said(text), /K390/);
   // The words an agent tries first.
   assert.match(await said(`world gravity=0,20\n${ice.replace('surface friction=0.05', 'bounce 0.9')}${hero}`), /^W K390 .*'bounce' on 'ice', a solid that stands still.*surface bounce=0.9/m);
   assert.match(await said(`world gravity=0,20\n${ice.replace('surface friction=0.05', 'friction 0.1')}${hero}`), /^W K390 .*'friction' on 'ice'.*surface friction=0.05/m);

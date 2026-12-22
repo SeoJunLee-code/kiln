@@ -131,7 +131,8 @@ gravity it stays down. Every side of it bounces, but keys held against a wall wi
 Up held as it lands: the hero leaves at its jump speed or its bounce, whichever is faster.
 On a mover, bounce and friction are its own (guide shapes). A script may change a surface while
 the game runs (w.get(id, 'surface').friction = 0.5: the ice melts), add one or drop it.
-physics=rapier: once a scene has a surface, all its rigid friction goes by the root of the product.
+physics=rapier: once a scene has a surface, all its rigid friction goes by the root of the product;
+and where chars= tiles meet others a rigid body is often stopped (not on Box2D, seldom on Box3D).
 check warns of one that does nothing, and of who does not slide on it (K390).`,
   },
   cars: {

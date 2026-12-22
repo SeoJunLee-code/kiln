@@ -130,6 +130,11 @@ export interface BackendWorld {
    * always take it so and have none of this; Rapier takes the mean (src/rigid.ts `sync`). Called again, it does nothing.
    */
   mix?(): void;
+  /**
+   * Its contacts with a hull are not to be built on (Rapier: worked out step by step, they come out askew, and on a long thin hull
+   * wrong, so that a crate at rest sank through a wall): a tile map is given it as boxes alone (src/rigid.ts `lay`).
+   */
+  boxes?: true;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
   /** The whole state, restorable exactly, and its size in bytes. */

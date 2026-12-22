@@ -387,6 +387,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       else if (chars && !tl) warn('K390', `${at} names characters, and '${name}' has no tiles`, 'drop chars=');
       else if (tl && [...chars].some((c) => !solid.includes(c))) warn('K390', `${at} is for '${[...chars].find((c) => !solid.includes(c))}', which its tiles do not have as solid`, `tiles solid=${tl.solid}${[...chars].filter((c) => !solid.includes(c)).join('')}`);
       if ((sf.friction as number) < 0 || (sf.bounce as number) < 0 || (sf.bounce as number) > ONE) warn('K390', `${at}: friction is 0 or more, bounce from 0 to 1 (above 1 every landing is faster than the last)`, 'ice: friction=0.05. A trampoline: bounce=0.9');
+      if (tl && chars && w.physics === 'rapier' && w.query('rigid').length && [...solid].some((c) => !chars.includes(c) && (tl.rows as string).includes(c))) warn('K390', `${at}: on physics=rapier a rigid body is often stopped where these tiles meet the others`, 'leave out physics= (Box2D and Box3D carry it over)');
       if ((sf.friction as number) < ONE / 2) {
         const keys = w.query('ctrl', 'vel').filter((m) => !w.has(m, 'rigid')), stiff = keys.find((m) => !w.has(m, 'body') || !(w.gy > 0));
         if (stiff !== undefined) warn('K390', `${at}: '${w.names[stiff]}' does not slide on it, as ${w.gy > 0 ? 'it has no body' : 'no gravity pulls it down (y)'}`, w.gy > 0 ? `add body to '${w.names[stiff]}'` : 'slippery ground is for games with gravity; without, a script sets vel');
