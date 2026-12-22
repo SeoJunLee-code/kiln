@@ -143,9 +143,10 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
         e.a = ref(name);
         if (!fd) {
           // The component or, when that is right, the field: whichever is misspelt, said and fixed by name.
-          const def = registry.get(comp), m = def ? meant(field, def.fields.map((x) => x.name)) : meant(comp, registry.keys());
+          /*play*/ const def = registry.get(comp), m = def ? meant(field, def.fields.map((x) => x.name)) : meant(comp, registry.keys());
           const fix = m.fix && { from: t[2], to: def ? `${name}.${comp}.${m.fix.to}` : `${name}.${m.fix.to}.${field}` };
-          err('K111', `unknown field '${comp}.${field}'`, m.hint, fix);
+          err('K111', `unknown field '${comp}.${field}'`, m.hint, fix); /*/play*/
+          if (!diags.length) err('K111', t[2]);   // a built game's
         }
         else {
           const v = fd.type === 'str' ? said(t[4]) : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
