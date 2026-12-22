@@ -3,21 +3,22 @@
 import { createInterface } from 'node:readline';
 import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
-import { COMMANDS, command } from './commands.ts';
+import { BUDGET_S, COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
 import { argsSaid, engineArgs, noted } from './mcpargs.ts';
 import { Session } from './session.ts';
 import type { Answer } from './session.ts';
 import type { Seen } from './look.ts';
 
-// A client gives up on a call after some minutes and drops the server with it, so the
-// server gives up first and says why.
-const LIMIT_MS = Number(process.env.KILN_TIMEOUT_MS) || 240_000;
+// A client stops waiting for a call: Claude Code moves one to the background after 120 s, and the
+// agent goes on without its answer (6 solves of the recorded S2 builds). So every call is answered
+// before that, counted from when it came in: calls sent together wait for each other here.
+const LIMIT_MS = Number(process.env.KILN_TIMEOUT_MS) || 110_000;
 
 type Reply = { text: string; code: number };
 
 /** Run a command that loads the game's scripts in a new thread (see worker.ts). */
-function fresh(cmd: string, args: CmdArgs): Promise<Reply> {
+function fresh(cmd: string, args: CmdArgs, left: number): Promise<Reply> {
   return new Promise((ok) => {
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { workerData: { cmd, args }, stdout: true });
     worker.stdout.resume();
@@ -30,8 +31,8 @@ function fresh(cmd: string, args: CmdArgs): Promise<Reply> {
       void worker.terminate();
     };
     const fail = (why: string, hint: string): void => end({ text: `E K005 ${cmd} ${why} (hint: ${hint})\nfail\n`, code: 2 });
-    const timer = setTimeout(() => fail(`stopped after ${LIMIT_MS / 1000} s`,
-      cmd === 'solve' ? 'solve a smaller scene, or give a larger step' : 'run fewer ticks, or look for a loop that never ends in a script'), LIMIT_MS);
+    const timer = setTimeout(() => fail(`stopped after ${Math.round(left / 1000)} s`,
+      cmd === 'solve' ? 'solve a smaller scene, or give a larger step' : 'run fewer ticks, or look for a loop that never ends in a script'), left);
     worker.once('message', end);
     worker.once('error', (e: Error) => fail(`crashed: ${e.message.split('\n')[0]}`, 'the server is still up'));
     worker.once('exit', (code) => fail(`stopped without a reply, exit ${code}`, 'a script must not end the process'));
@@ -112,10 +113,18 @@ function sceneText(a: Record<string, unknown>): string {
 }
 
 /** One engine command. guide reads no game; every other command may import scripts, so it runs in a thread of its own. */
-const engine = (cmd: string, a: Record<string, unknown>): Promise<Reply> => (cmd === 'guide' ? command : fresh)(cmd, engineArgs(a, LIMIT_MS));
+async function engine(cmd: string, a: Record<string, unknown>, since: number): Promise<Reply> {
+  if (cmd === 'guide') return command(cmd, engineArgs(a, LIMIT_MS));
+  const left = Math.max(1000, LIMIT_MS - (performance.now() - since));
+  const asked = typeof a.budget === 'number' ? a.budget : /^(solve|fuzz|vary)$/.test(cmd) ? BUDGET_S : undefined;
+  const args = engineArgs({ ...a, budget: asked }, left), r = await fresh(cmd, args, left);
+  if (cmd !== 'solve' || asked === args.budget || !/^fail gave up after \d+ s\b/m.test(r.text)) return r;
+  return { ...r, text: noted(cmd, r.text, `note: searched ${args.budget} s of the ${asked} asked, so that this call is answered before the client stops waiting; to go on from here: out=FILE, then input_file=FILE`) };
+}
 const send = (m: unknown): void => void process.stdout.write(JSON.stringify(m) + '\n');
 
-async function handle(msg: Msg): Promise<unknown> {
+/** `since`: when the message came in. */
+async function handle(msg: Msg, since: number): Promise<unknown> {
   switch (msg.method) {
     case 'initialize':
       return {
@@ -141,7 +150,7 @@ async function handle(msg: Msg): Promise<unknown> {
       const again = session.recall(key);
       if (again) return reply(again);
       // look answers with the picture itself, so the agent sees the frame without a second call.
-      const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args);
+      const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args, since);
       if (said.note) fresh.text = noted(cmd, fresh.text, said.note);
       return reply(session.answer(call, key, fresh, a));
     }
@@ -157,8 +166,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   let msg: Msg;
   try { msg = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
   if (msg.id === undefined) return; // notification
+  const since = performance.now();
   queue = queue.then(async () => {
-    try { send({ jsonrpc: '2.0', id: msg.id, result: await handle(msg) }); }
+    try { send({ jsonrpc: '2.0', id: msg.id, result: await handle(msg, since) }); }
     catch (e) {
       const err = e as { code?: number; message?: string };
       send({ jsonrpc: '2.0', id: msg.id, error: { code: err.code ?? -32603, message: err.message ?? String(e) } });

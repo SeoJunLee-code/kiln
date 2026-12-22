@@ -938,6 +938,21 @@ test('mcp: a command that does not end is stopped with an error, and the server 
   assert.match(await server.call({ cmd: 'check', scene: 'entity a\n  pos 1 1\n' }), /^ok /m);
 });
 
+test('mcp: a search is answered before the client stops waiting, and says what it left out', async (t) => {
+  const scene = fileURLToPath(new URL('../proof/demos/dodge/play.kiln', import.meta.url)); // no answer in its first seconds
+  const server = client({ KILN_TIMEOUT_MS: '23000' }), began = performance.now();
+  t.after(server.close);
+  // Sent together: the second waits for the first, and its own time counts from when it was sent.
+  const [one, two] = await Promise.all([server.call({ cmd: 'solve', file: scene, budget: 120 }), server.call({ cmd: 'solve', file: scene, budget: 121 })]);
+  assert.ok(performance.now() - began < 23000);
+  for (const [r, asked] of [[one, 120], [two, 121]] as const) {
+    assert.match(r, new RegExp(`^note: searched [1-3] s of the ${asked} asked, .* out=FILE, then input_file=FILE$`, 'm'));
+    assert.match(r.trimEnd().split('\n').at(-1)!, /^fail tick=\d+ states=\d+/, 'the verdict stays the last line');
+  }
+  // A search that had all it asked for says nothing of it.
+  assert.doesNotMatch(await server.call({ cmd: 'solve', file: scene, budget: 1 }), /^note: searched/m);
+});
+
 test('command: a script that throws while running is reported with its file and line', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-throw-'));
   const scene = join(dir, 's.kiln');
