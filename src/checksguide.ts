@@ -13,7 +13,8 @@ A comment above expects says which row they show, in the scene or in a NAME.CASE
   (a blank line ends it; "# check 1, 2" is both)
   # judge 1: the coin is gold       what of row 1 no state shows: a person looks
 test DIR (--spec FILE: another list) then says of each row: pass, part (a judge note is left),
-judge, open (no expect says anything of it) or FAIL.
+judge, open (no expect says anything of it) or FAIL. N is a row of the game's CHECKS.md: a starter
+brings its own rows, so write your spec's rows there first.
 Do -> keys in the input; See -> expects on state, on both sides of the act:
   a text shows          at N who.label.text == Run_over    (spaces are _; a {who.comp.field}
                         label keeps its braces: check the field)
