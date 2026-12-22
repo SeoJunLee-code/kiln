@@ -32,7 +32,9 @@ export function boundsOf(w: World): Bounds {
     const rows = tileRows(w.get(id, 'tiles')!), size = num(w, id, 'tiles', 'size');
     take(id, Math.max(...rows.map((s) => s.length)) * size, rows.length * size);
   }
-  return l <= r ? { x: l - .5, y: t - .5, w: r - l + 1, h: d - t + 1 } : { x: 0, y: 0, w: 1, h: 1 };
+  // One with nothing in it: the unit at the origin.
+  if (l > r) l = t = r = d = .5;
+  return { x: l - .5, y: t - .5, w: r - l + 1, h: d - t + 1 };
 }
 
 /** The tile maps the 2D view draws. */
@@ -92,8 +94,8 @@ export function rectOf(w: World, id: number, view: View2): number[] {
     : [(cw - bw) * side(where, X) / 2 + num(w, id, 'pin', 'dx') * u, (ch - bh) * side(where, Y) / 2 + num(w, id, 'pin', 'dy') * u, bw, bh, u, t];
 }
 
-/** The middle of a polygon's corners, in pixels from its pos (`c`: x,y pairs in units): where its glyph goes, inside it and not on its slope. */
-export const middleOf = (c: number[], u: number): number[] => [0, 1].map((k) => c.reduce((s, n, i) => s + +(i % 2 === k) * n, 0) * 2 * u / c.length);
+/** The middle of a polygon's corners, in pixels (`c`: x,y pairs in units from x, y): where its glyph goes, inside it and not on its slope. */
+export const middleOf = (c: number[], x: number, y: number, u: number): number[] => [x, y].map((at, k) => at + c.reduce((s, n, i) => s + +(i % 2 === k) * n, 0) * 2 * u / c.length);
 /** A polygon's corners, or none for one that does not name three (check says K338): that is drawn as its box. */
 export const cornersOf = (w: World, id: number): number[] => { const c = String(w.get(id, 'poly')?.pts).split(',').map(Number), n = c.length; return n > 5 && n % 2 < 1 && !c.some(isNaN) ? c : []; };
 

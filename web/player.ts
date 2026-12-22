@@ -101,7 +101,8 @@ const renew = (names: Set<string>, base: URL): Promise<unknown> => {
   return Promise.all(came);
 };/*/play*/
 // ?paused starts stopped at tick 0, so a check can step to an exact tick itself.
-let paused = new URLSearchParams(location.search).has('paused');
+const asked = new URLSearchParams(location.search);
+let paused = asked.has('paused');
 // Events already reacted to (sound, scene change).
 let heard = 0, leaving = false, muted = false, beeps = 0;
 /*play*/let taking = 0;/*/play*/ // pictures being taken (kiln.shot)
@@ -129,7 +130,7 @@ let bounds: Bounds;
 try {
   const cfg = await (await fetch('config.json')).json();
   // ?scene=NAME opens another scene from the same folder (live input only).
-  const asked = new URLSearchParams(location.search), other = asked.get('scene');
+  const other = asked.get('scene');
   // Saves, globals and scenes left with `stay` (src/stay.ts): only a game with the part `stay` carries this.
   // The first scene starts from what was saved on disk; later ones from what is handed over, which has it too.
   /*stay*/const stay = await import('../src/stay.ts'), disk = `kiln ${GAME}`;
@@ -391,8 +392,7 @@ try {
     e.b = d.slice();
     const near = (i: number, side: string): boolean => Math.abs(d[i] - a[i]) <= span * (1 + num(world, id, 'box', side));
     if (share < 1 && near(0, 'w') && near(1, 'h')) {
-      d[0] = a[0] + (d[0] - a[0]) * share;
-      d[1] = a[1] + (d[1] - a[1]) * share;
+      for (let i = 0; i < 2; i++) d[i] = a[i] + (d[i] - a[i]) * share;
       // A turn goes the short way round.
       d[2] = a[2] + ((((d[2] - a[2]) % 360) + 540) % 360 - 180) * share;
     }
@@ -485,9 +485,10 @@ try {
     const dpr = window.devicePixelRatio || 1;
     const cw = canvas.clientWidth, ch = canvas.clientHeight;
     /*ui*/const L = ui.layout(world);/*/ui*/
-    if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
-      canvas.width = Math.round(cw * dpr);
-      canvas.height = Math.round(ch * dpr);
+    const wide = Math.round(cw * dpr), high = Math.round(ch * dpr);
+    if (canvas.width !== wide || canvas.height !== high) {
+      canvas.width = wide;
+      canvas.height = high;
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, cw, ch);
@@ -531,19 +532,20 @@ try {
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
-      g.fillStyle = (world.has(id, 'solid') || world.has(id, 'button')) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color;
+      g.fillStyle = color !== 'white' ? color : world.has(id, 'solid') || world.has(id, 'button') ? '#3a404b' : '#d7dbe2';
       /*ui*/ui.tint(g, world, id, stateOf(id, [x, y, w, h]));/*/ui*/
       const im = sp?.image ? image(sp.image as string) : null;
       // In 2D only a turn about z shows; it goes around the box's centre.
       const turn = deg * (Math.PI / 180);
+      let gx = x + w / 2, gy = y + h / 2;
       // A sheet of frames shows one of them, mirrored when the entity looks left.
       const an = im && world.get(id, 'anim'), flip = an && an.face === -1;
       if (turn || an) {
         g.save();
-        g.translate(x + w / 2, y + h / 2);
+        g.translate(gx, gy);
         g.rotate(turn);
         if (flip) g.scale(-1, 1);
-        g.translate(-(x + w / 2), -(y + h / 2));
+        g.translate(-gx, -gy);
       }
       if (an) {
         // The whole sheet is drawn behind a window one frame wide. (A source rectangle
@@ -559,23 +561,22 @@ try {
         // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
         // (check says K338). Its glyph goes in the middle of its corners: inside it, not on its slope.
         const c = cornersOf(world, id), n = c.length;
-        let gx = w / 2, gy = h / 2;
         if (world.has(id, 'round')) {
           g.beginPath();
           // On a box that is not square: a capsule (the part capsule).
-          /*capsule*/w !== h ? g.roundRect(x, y, w, h, Math.min(w, h) / 2) : /*/capsule*/g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
+          /*capsule*/w !== h ? g.roundRect(x, y, w, h, Math.min(w, h) / 2) : /*/capsule*/g.arc(gx, gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
           g.fill();
           /*art*/if (art) ar.shape(g, color === 'white' ? art.land : color, y, h, u);/*/art*/
         } else if (n) {
           g.beginPath();
           for (let i = 0; i < n; i += 2) g.lineTo(x + c[i] * u, y + c[i + 1] * u);
-          [gx, gy] = middleOf(c, u);
+          [gx, gy] = middleOf(c, x, y, u);
           g.fill();
           /*art*/if (art) { g.closePath(); ar.shape(g, color === 'white' ? art.land : color, y, h, u); }/*/art*/
         } else g.fillRect(x, y, w, h);
         if (/*art*/!art && /*/art*/sp?.glyph) {
           g.fillStyle = '#14161a';
-          write(sp.glyph as string, { px: Math.min(w, h) * 0.7, x: x + gx, y: y + gy, align: 'center', base: 'middle' });
+          write(sp.glyph as string, { px: Math.min(w, h) * 0.7, x: gx, y: gy, align: 'center', base: 'middle' });
         }
       }
       if (turn || an) g.restore();
@@ -586,11 +587,11 @@ try {
     /*art*/const title = art && ar.titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));/*/art*/
     for (const id of world.query('label')) if (placed(world, id, view)) {
       /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
-      const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
-      /*widgets*/if (wd.rich(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/widgets*/
-      /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/
+      const l = world.get(id, 'label')!, r = rect(id);
+      /*widgets*/if (wd.rich(g, world, id, r, L.has(id))) continue;/*/widgets*/
+      /*ui*/if (ui.label(g, world, id, r, L.has(id))) continue;/*/ui*/
       g.fillStyle = l.color === 'white' ? '#d7dbe2' : (l.color as string);
-      write(labelText(world, id), wordsOf(world, id, [x, y, w, h, u]));
+      write(labelText(world, id), wordsOf(world, id, r));
     }
     /*art*/if (art) ar.ink(g, false);/*/art*/
     // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
@@ -815,8 +816,9 @@ try {
     const ex = $('expects');
     ex.replaceChildren(...expects.map((e) => {
       const d = document.createElement('div');
-      d.className = e.ok === undefined ? 'open' : e.ok ? 'pass' : 'fail';
-      d.textContent = `${e.ok === undefined ? '....' : e.ok ? 'pass' : 'FAIL'} ${e.text}${e.ok === undefined || !e.note ? '' : ` -- ${e.note}`}`;
+      const [how, says] = e.ok === undefined ? ['open', '....'] : e.ok ? ['pass', 'pass'] : ['fail', 'FAIL'];
+      d.className = how;
+      d.textContent = `${says} ${e.text}${how === 'open' || !e.note ? '' : ` -- ${e.note}`}`;
       return d;
     }));
     if (!expects.length) ex.textContent = '(scene has no expect lines)';
@@ -905,7 +907,7 @@ try {
   /*ui*/ui.hook(canvas, () => world, rect, press, wake);/*/ui*/
   // Touch controls: shown where the main pointer is a finger (or with ?pad=1 to try them).
   const pad = $('pad');
-  pad.hidden = !(matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('pad'));
+  pad.hidden = !(matchMedia('(pointer: coarse)').matches || asked.has('pad'));
   for (const b of pad.querySelectorAll<HTMLButtonElement>('button')) {
     const action = b.dataset.action!;
     const set = (down: boolean) => (e: Event): void => {

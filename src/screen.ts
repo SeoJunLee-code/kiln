@@ -188,7 +188,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     }
     items.push(it);
     if (sp?.glyph && !image && (!seen || seen.letter)) {
-      const px = seen?.letter || Math.min(w, h) * 0.7, s = sp.glyph as string, [gx, gy] = pts.length ? middleOf(pts, un) : [w / 2, h / 2], [mx, my] = about(x + gx, y + gy);
+      const px = seen?.letter || Math.min(w, h) * 0.7, s = sp.glyph as string, [gx, gy] = pts.length ? middleOf(pts, x, y, un) : [x + w / 2, y + h / 2], [mx, my] = about(gx, gy);
       add({ id, kind: 'text', text: s, color: BG, ...textBox(s, px, mx, my, 'center', 'middle', !!art), ...(turn ? { turn } : {}), ...(it.pinned ? { pinned: true } : {}) });
     }
   }
