@@ -1,6 +1,10 @@
 import { existsSync, statSync } from 'node:fs';
-import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
+import { keepCompiled, saveCompiled } from './startcache.ts';
+
+// Before the engine is imported, so that import is below it and not at the top.
+keepCompiled();
+const { COMMANDS, command } = await import('./commands.ts');
 
 const HELP = `kiln <command> [scene] [options]
   check SCENE|DIR        parse and validate only; says the edition (lite, standard) the game needs,
@@ -180,6 +184,9 @@ options:
                          write the values into the scene file
   --events               print emitted events
   --out FILE             write the final state as a scene file
+
+For a quicker start Kiln keeps what Node compiled in the temporary folder, in kiln-cache (a few MB, for this user
+alone; safe to delete). NODE_DISABLE_COMPILE_CACHE=1 turns it off, NODE_COMPILE_CACHE=DIR puts it elsewhere.
 `;
 
 // Node announces each experimental API once on stderr. An agent pays for every line it reads,
@@ -196,6 +203,7 @@ if (['play', 'build', 'share', 'desktop', 'look'].includes(cmd) && rest[0] && !r
 }
 if (cmd === 'mcp') {
   await import('./mcp.ts');
+  saveCompiled();
 } else if (cmd === 'relay') {
   const flag = (name: string, other: string): string => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : other);
   const { relay } = await import('./relay.ts');
@@ -401,6 +409,7 @@ if (cmd === 'mcp') {
   try {
     const { port } = await serve(rest[0], input, Number(flag('--port') ?? 5207), before, { watch: true });
     console.log(`ok play http://localhost:${port}/${before === undefined ? '' : 'compare'}`);
+    saveCompiled();
   } catch (e) {
     console.log((e as Error).message.startsWith('E ') ? (e as Error).message : `E K004 ${(e as Error).message}`);
     process.exitCode = 2;
