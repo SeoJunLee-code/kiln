@@ -1,7 +1,7 @@
 // kiln prove without a browser: the player model (keys, the page's own keys, clicks, scene
 // loads), the screen it reads, witness search, verdicts and evidence that replays.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -292,4 +292,34 @@ export default (c) => {
   const bad = await proveCommand([dir, join(dir, 'slow.ts'), '--page', 'V1']);
   assert.equal(bad.code, 2);
   assert.match(bad.text, /--page takes v1 or v2/);
+});
+
+test('the S1 checks: a climb that gets faster and then holds a top speed is not called wrong, and one that never gets faster is', async () => {
+  const at = (x: string): string => fileURLToPath(new URL(`../proof/${x}`, import.meta.url)), made = at('ttvg/v12/S1-kiln-1/run/game'), script = readFileSync(join(made, 'game.ts'), 'utf8'), push = '      g.vy += Math.trunc(acc / w.hz);';
+  assert.ok(script.includes(push));
+  const row = async (text: string): Promise<{ v: string; why: string }> => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-s1-'));
+    cpSync(made, dir, { recursive: true });
+    writeFileSync(join(dir, 'game.ts'), text);
+    return (await prove(dir, at('prove/checks/S1.ts'), { only: [3] })).rows[0];
+  };
+  const as = await row(script);
+  assert.equal(as.v, 'unknown', as.why);
+  assert.match(as.why, /rises faster for 0\.27 s, then holds a top speed/);
+  assert.equal((await row(script.replace('if (g.vy < -F(6)) g.vy = -F(6);', ''))).v, 'pass');
+  for (const wrong of ['      g.vy = acc > 0 ? F(6) : -F(6);', '      if (acc < 0) g.vy += Math.trunc(acc / w.hz); else if (g.vy < 0) g.vy = 0;']) assert.equal((await row(script.replace(push, wrong))).v, 'fail', wrong);
+});
+
+test('the S1 checks: a game drawn in a part of the page, that keeps what was picked up at its side, passes; its bugs do not', async () => {
+  const at = (x: string): string => fileURLToPath(new URL(`../proof/${x}`, import.meta.url)), made = at('ttvg/v12/S1-kiln-2/run/game'), script = readFileSync(join(made, 'run.ts'), 'utf8');
+  const fails = async (was: string, now: string, only: number[]): Promise<number[]> => {
+    assert.ok(script.includes(was), was);
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-s1-'));
+    cpSync(made, dir, { recursive: true });
+    writeFileSync(join(dir, 'run.ts'), script.replace(was, () => now));
+    return (await prove(dir, at('prove/checks/S1.ts'), { only })).rows.filter((r) => r.v !== 'pass').map((r) => r.n);
+  };
+  assert.deepEqual(await fails('g.coins++;', 'g.coins++;', [4, 5, 7, 10, 11]), []);
+  assert.deepEqual(await fails('{ g.coins++; park(w, id); }', '{ if (!o.dir) { g.coins++; o.dir = 1; } }', [5]), [5]);
+  assert.deepEqual(await fails('g.dist = 0; g.coins = 0;', 'g.dist = g.best ? k.fx(40) : 0; g.coins = 0;', [7]), [7]);
 });
