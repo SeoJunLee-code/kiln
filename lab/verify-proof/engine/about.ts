@@ -26,6 +26,13 @@ export function numbersIn(row: string, keys: Set<string> = new Set()): number[] 
   return [...out].filter((v) => v >= 2 && !out.has(v + 1));
 }
 
+/** The word or figure by which a row says a number, if it does. */
+export function wordOf(row: string, v: number): string | undefined {
+  const s = row.replace(/`[^`]*`/g, ' ');
+  if (new RegExp(`(?<![\\d.])${v}(?![\\d.])`).test(s)) return String(v);
+  for (const [w, n] of Object.entries(COUNT)) if (n === v && (/[a-z]/.test(w) ? new RegExp(`\\b${w}\\b`, 'i').test(s) : numbersIn(s).includes(v) && s.includes(w))) return w;
+  return v === 1 ? /\bone\b|하나/i.exec(s)?.[0] : v === 0 ? /\bnone\b|\bzero\b|\bempty\b/i.exec(s)?.[0] : undefined;
+}
 /** What a copy is of: the thing its line belongs to, the event it gives or waits for, who it is about, the name of its number. */
 export function touches(k: Copy): Set<string> {
   const l = k.was, own = [k.block ?? '', ...(/^ {2}trigger (\S+) ([\w-]+)/.exec(l)?.slice(1) ?? []), /^ {2}(?:tally|when|button) ([A-Za-z][\w-]*)/.exec(l)?.[1] ?? '', /^ {2}timer \S+ ([\w-]+)/.exec(l)?.[1] ?? '', ...[...l.matchAll(/\b(\w+)(?==\d)/g)].map((m) => m[1]).filter((w) => !FORMAT.has(w)), ...[...l.matchAll(/(?:emit:|then=)([\w-]+)/g)].map((m) => m[1])];

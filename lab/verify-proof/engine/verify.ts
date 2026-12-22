@@ -48,6 +48,8 @@ export interface Verdict {
   /** each copy and what became of it, for slow.ts */
   copyStates?: [number, string][];
   hidden?: Hidden[]; adds?: Add[];
+  /** by case file, tick and field: what it is with nothing pressed */
+  idle?: Record<string, Record<number, Record<string, string>>>;
   /** of each check, where its first expect is */
   first?: Record<number, { from: string; line: number }>;
   /** rules whose taking out a person would notice and no expect can say */
@@ -416,7 +418,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     ms.all = Math.round(now() - began);
     return {
       answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || odd.length || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.length || late || !rows.length ? 'not proved' : 'right by its promise',
-      look: seen, unlike: odd, twice, rows, unpromised, untouched, looks: onlyLooks, failed, hidden, self, adds, unsaid, untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
+      look: seen, unlike: odd, twice, rows, unpromised, untouched, looks: onlyLooks, failed, hidden, self, adds, unsaid, idle: Object.fromEntries([...still].flatMap(([i, p]) => (p.record ? [[game.cases[i].from, p.record.at]] : []))), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
       copies: { all: must.length + more.length, played: state.size, must: must.length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }

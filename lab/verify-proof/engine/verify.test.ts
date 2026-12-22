@@ -7,8 +7,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { prove } from '../prove.ts';
+import { asked } from './ask.ts';
 import { demands, numbersIn, unlike } from './about.ts';
 import { copiesOf } from './copies.ts';
+import { letGo, remember } from './memory.ts';
 import { verify } from './verify.ts';
 
 const HERE = fileURLToPath(new URL('..', import.meta.url));
@@ -37,7 +39,7 @@ test('an engine part that is not there makes no game wrong, and says what to ins
 });
 
 test('a promise that does not hold: the line, what was seen, and a change that was played', async () => {
-  const v = await answer('jump', [['jump.kiln', 'tally fell 3 -1', 'tally fell 4 -1']]);
+  const v = await changed('jump', [['jump.kiln', 'tally fell 3 -1', 'tally fell 4 -1']], (d) => verify(d, { budget: 5 }));
   assert.equal(v.answer, 'wrong');
   assert.match(v.mend!.where[0].text, /tally fell 4 -1/);
   assert.equal(v.mend!.fix[0].now, 'tally fell 3 -1 then=dead');
@@ -96,4 +98,46 @@ test('the answer says which side is to be changed: an end nobody sees is the gam
   assert.ok(unseen.length && unseen.every((u) => u.mend === 'game' && u.do), JSON.stringify(unseen));
   const loose = (await of([['jump.win.input', 'expect count win == 0 at 182\nexpect event win by 184\nexpect event load by 184\n', 'expect at 100 hero.pos.x > 5\n']])).unwatched.filter((u) => !u.looks);
   assert.ok(loose.length && loose.every((u) => u.mend !== 'game'), JSON.stringify(loose));
+});
+
+test('what the game does now is not told: a line that is offered has a blank, and a number only when the row says it', () => {
+  assert.deepEqual(asked('expect count fell == 2 at 305', 'Fall. The third fall ends it.'), { expect: 'expect count fell == ? at 305', ask: "how many times is 'fell' to have come at tick 305 of this play (5.1 s)?" });
+  const three = asked('expect at 90 lives.tally.n == 3', 'Start with three lives.');
+  assert.equal(three.expect, 'expect at 90 lives.tally.n == 3'); assert.equal(three.from, 'three');
+  assert.equal(asked('expect event dead by 305', 'x').expect, 'expect event ? by 305');
+  assert.equal(asked('expect gone coin by 40', 'x').expect, 'expect gone ? by 40');
+  assert.equal(asked('expect at 90 say.label.text == Score_12', 'The score goes up.').expect, 'expect at 90 say.label.text == Score_?');
+  assert.equal(asked('expect at 90 say.label.text == Pionts_12', 'The score goes up.').expect, 'expect at 90 say.label.text == ?');
+  assert.equal(asked('expect at 90 hero.pos.x == 141.5', 'It goes right.', '100').expect, 'expect at 90 hero.pos.x ? 100');
+  assert.ok(!JSON.stringify(asked('expect at 90 hero.pos.x == 141.5', 'It goes right.')).includes('141'));
+});
+
+test('nothing in an answer that is not proved tells the value to paste', async () => {
+  await changed('jump', [['jump.fall.input', 'expect at 90 lives.tally.n == 3', 'expect at 90 lives.tally.n != 77'], ['jump.fall.input', 'expect at 200 lives.tally.n == 2\n', ''], ['jump.fall.input', 'expect count fell == 2 at 305\nexpect count dead == 0 at 305\n', '']], async (dir) => {
+    const files = Object.fromEntries(readdirSync(dir).filter((f) => /\.(kiln|input|ts|md)$/.test(f)).map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
+    const p = await prove({ dir, files, checks: [...files['CHECKS.md'].matchAll(/^\|\s*(\d+)/gm)].map((m) => +m[1]), before: [], still: [] }, 5000);
+    const pastes = [...p.lines.flatMap((l) => l.loose.map((x) => x.paste)), ...p.unwatched.map((u) => u.paste)].filter((x) => x !== undefined), tos = p.lines.flatMap((l) => l.loose.map((x) => x.to ?? ''));
+    assert.ok(pastes.length + tos.filter(Boolean).length > 0, 'something is offered');
+    for (const x of pastes) assert.ok(x.expect.includes('?') || x.from, JSON.stringify(x));
+    for (const t of tos) assert.doesNotMatch(t, /expect /);
+  });
+});
+
+test('a promise that failed and was made to fit the game is remembered, until it is back or the request’s words let it go', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-test-')), old = process.env.KILN_PROMISES, list = '> request: catch coins, miss three and it ends\n';
+  process.env.KILN_PROMISES = join(dir, 'memory');
+  try {
+    const was = { n: 4, line: 'a.input: expect count miss == 3 at 90' }, fit = { n: 4, line: 'a.input: expect count miss == 2 at 90' };
+    assert.deepEqual(remember(dir, [was], [{ ...was, actual: 'it was 2' }], list).bent, []);
+    const b = remember(dir, [fit], [], list).bent;
+    assert.deepEqual(b, [{ n: 4, was: was.line, actual: 'it was 2', now: [fit.line] }]);
+    assert.deepEqual(remember(dir, [], [], list).bent[0].now, [], 'taken out');
+    assert.equal(remember(dir, [fit], [], `${list}> changed 4: "miss three": counted from one`).bent[0].words, 'miss three');
+    assert.equal(letGo(`${list}> changed 4: "miss two": no words of the request`).size, 0);
+    assert.deepEqual(remember(dir, [was], [], list).bent, [], 'back, and it holds');
+    assert.deepEqual(remember(dir, [fit], [], list).bent, [], 'it held; what is written after that is no fitting');
+    const file = join(dir, 'memory', readdirSync(join(dir, 'memory'))[0]);
+    writeFileSync(file, readFileSync(file, 'utf8').replace('it was 2', 'it was 3'));
+    assert.equal(remember(dir, [was], [], list).cut, true);
+  } finally { if (old === undefined) delete process.env.KILN_PROMISES; else process.env.KILN_PROMISES = old; rmSync(dir, { recursive: true, force: true }); }
 });

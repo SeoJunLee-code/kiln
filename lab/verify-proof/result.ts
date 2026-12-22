@@ -30,8 +30,16 @@ export interface Fail {
  */
 export type Why = 'unbroken' | 'no-act' | 'blunt' | 'looser' | 'not-run';
 export interface Loose { why: Why; at: Spot; before?: string; to?: string; paste?: Paste }
-/** A line of the promise that would show it, ready to be put in: it holds on the game and fails on the copy that was missed. */
-export interface Paste { file: string; expect: string }
+/** A line of the promise that would show it: with the right value it fails on the copy that was missed. */
+export interface Paste {
+  file: string;
+  /** With a `?` where a value belongs: the prover does not say what the game does now, it asks what was asked for. */
+  expect: string;
+  /** The question the `?` stands for, to be answered from the request. */
+  ask?: string;
+  /** The word of the row that a value in it was taken from. */
+  from?: string;
+}
 
 export interface Line { n: number; fails: Fail[]; loose: Loose[]; /** Copies that made it fail, of those that changed the play of its cases. */ broke: number; changed: number }
 
