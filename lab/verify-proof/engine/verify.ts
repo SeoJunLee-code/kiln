@@ -339,6 +339,16 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       }
     });
     lap('lines');
+    // "Press before the start: nothing moves." It holds with nothing pressed, and says something all the same when there is a
+    // broken copy that fails it only because of the keys.
+    const byKeys = new Set<number>();
+    await each(checks.filter((n) => !none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n)), async (n) => {
+      for (const kid of [...broke.get(n)!].slice(0, 12)) for (const c of game.cases.filter((x) => x.tags.some((t) => t.n === n))) {
+        if (byKeys.has(n)) return;
+        const r = await hands.do({ id: id++, what: 'still', copy: kid, cases: [c.id], until: Infinity }), held = r !== 'hung' && r.still?.[0] && !r.still[0].error && !r.still[0].failed.some((f) => tags(c, f.line).includes(n));
+        if (held) { const keyed = await hands.do({ id: id++, what: 'copy', copy: kid, cases: [c.id], whole: true, until: Infinity }); if (keyed !== 'hung' && !keyed.played[0]?.error && keyed.played[0]?.failed.some((f) => tags(c, f.line).includes(n))) byKeys.add(n); }
+      }
+    });
     const scenes = [...game.files.keys()].filter((f) => f.endsWith('.kiln'));
     /** Scenes that a play of an end row is played in: what an end screen opens is the way back, not the end. */
     const ends0 = new Set(game.cases.filter((c) => c.tags.some((x) => /^(win|lose)$/.test(game.rows[x.n]?.is ?? ''))).map((c) => c.scene));
@@ -418,7 +428,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       }
       for (const { v, at } of about.get(n)!.lacks) { const text = at ? `it says ${v}, and ${at.file}:${at.line} '${at.was.trim()}' has another number` : `it says ${v}, and neither a rule of the game nor an expect of it has that number`; guesses.push(`check ${n}: ${text}`); }
       // A game is lost by doing nothing as well as by doing wrong.
-      if (!none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && offer(x, still.get(x.id)!.record!, n, ofRow(n)).length), [add, ...or] = c ? offer(c, still.get(c.id)!.record!, n, ofRow(n)) : []; loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add, or } : first) }); }
+      if (!none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n) && !byKeys.has(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && offer(x, still.get(x.id)!.record!, n, ofRow(n)).length), [add, ...or] = c ? offer(c, still.get(c.id)!.record!, n, ofRow(n)) : []; loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add, or } : first) }); }
       // An event is asked for by its name alone, and more than one thing gives it: it comes with nothing pressed, of another one.
       if (!none.has(n) && game.rows[n]?.is !== 'lose') for (const c of mine) for (const x of c.tags.filter((y) => y.n === n)) {
         const line = game.files.get(c.from)!.split('\n')[x.line - 1].trim(), m = /^expect (?:event (\S+) by|count (\S+) (?:>=?|==) \d+ at) (\d+)$/.exec(line), e = m?.[1] ?? m?.[2], by = m?.[3], idle = still.get(c.id);

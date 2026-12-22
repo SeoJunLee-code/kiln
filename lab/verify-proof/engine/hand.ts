@@ -246,7 +246,7 @@ parentPort!.on('message', async (j: Job) => {
       for (let i = 0; i < 2; i++) r.played.push((await play(files, c, { keys: true, stop: false, mods: m, whole: true })).p);
       continue;
     }
-    if (j.what === 'still') { (r.still ??= []).push((await play(files, c, { keys: false, stop: 'all' })).p); continue; }
+    if (j.what === 'still') { (r.still ??= []).push((await play(files, c, { keys: false, stop: 'all', changed: k?.file })).p); continue; }
     if (j.what === 'right') {
       // First with nothing pressed (sieve 2), from a copy of the script: that also has the engine compiled before lines are
       // counted. A function first compiled while they are stays 1.4 times slower for every later play of the thread.
