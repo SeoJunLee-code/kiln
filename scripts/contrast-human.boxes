@@ -1,0 +1,45 @@
+# Things in screens of games people made, for `node scripts/contrast.ts --boxes scripts/contrast-human.boxes DIR` (docs/FIRST-SCREEN-2026-12-22.ko.md).
+# Written down by eye on 2026-12-22 before any was measured. The screens are the ones of scripts/firstscreen-capture.py that show the game being
+# played (18 of 37: the others stand at a menu or a story), and are not in this repository. Which things: the one the player moves, then the one
+# nearest to it of each other kind that is met, taken, shot or avoided, two kinds at most; what is only stood on is none.
+# screen thing x y w h
+abe player 517 102 80 118
+amoebax piece 389 226 40 40
+amoebax piece2 388 265 42 43
+burgerspace player 321 322 28 28
+burgerspace egg 540 322 28 28
+burgerspace lettuce 128 131 30 28
+caveexpress player 390 237 52 80
+caveexpress crate 136 293 32 32
+cavepacker player 305 356 28 60
+cavepacker crate 482 354 62 62
+cavepacker goal 674 354 60 64
+chromium-bsu player 377 381 46 44
+chromium-bsu foe 322 376 46 70
+chromium-bsu mine 264 243 32 36
+frozen-bubble bubble 302 390 31 31
+frozen-bubble wall 304 128 32 32
+garden-of-coloured-lights player 308 312 22 28
+garden-of-coloured-lights foe 538 246 32 32
+gnujump player 290 416 24 34
+gweled gem 463 381 44 44
+gweled gem2 399 380 46 46
+gweled gem3 333 379 48 48
+hex-a-hop player 76 201 30 60
+holotz-castle player 272 303 16 18
+holotz-castle key 252 300 18 18
+kobodeluxe player 246 227 26 32
+kobodeluxe core 138 385 20 22
+kobodeluxe ring 228 458 14 14
+mirrormagic player 120 281 30 28
+mirrormagic mirror 24 280 32 32
+mirrormagic kettle 344 152 32 32
+open-invaders player 142 622 44 44
+open-invaders foe 213 340 34 34
+open-invaders shield 168 502 146 94
+powermanga player 374 0 70 80
+powermanga foe 580 23 44 35
+ri-li train 330 510 30 28
+sdl-ball player 481 737 62 12
+sdl-ball ball 505 722 14 14
+sdl-ball brick 473 495 36 20
