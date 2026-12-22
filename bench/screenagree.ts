@@ -17,11 +17,11 @@ import { decodePng } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
 import { imageLook } from '../src/imagelook.ts';
 import { run } from '../src/run.ts';
-import '../src/racer.ts';
 import { parseScene } from '../src/scene.ts';
 import { at, boundsOf, colorAt, hit, rgbOf, screenOf } from '../src/screen.ts';
 import type { ImageLook, Item, Screen } from '../src/screen.ts';
 import { hash } from '../src/sim.ts';
+import { registry } from '../src/world.ts';
 import type { World } from '../src/world.ts';
 
 /** A text as the page wrote it: its box in pixels, by its font's size and its measured width. */
@@ -121,7 +121,11 @@ if (import.meta.main) {
   const args = process.argv.slice(2), opt = (k: string, d: string): string => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
   const ticks = opt('--ticks', '2,90,600').split(',').map(Number), to = opt('--out', '');
   const scenes = args[0] === '-' ? readFileSync(0, 'utf8').split('\n').filter(Boolean) : args, browser = await launch({ args: GPU_SWITCHES }), all: Agreed[] = [], slow: [number, string][] = [];
+  // The components a game's scripts define are its own: the next game starts without them.
+  const own = new Map(registry);
   for (const file of scenes) {
+    registry.clear();
+    for (const [k, d] of own) registry.set(k, d);
     const began = performance.now();
     try { all.push(...await agreed(file, browser, ticks)); } catch (e) { all.push({ scene: file, tick: -1, mode: '', art: false, points: 0, bad: 0, texts: 0, badTexts: 0, parted: [], error: (e as Error).message.split('\n')[0].slice(0, 200) }); }
     slow.push([performance.now() - began, file]);
