@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
+import { argsSaid, engineArgs, noted } from './mcpargs.ts';
 import { Session } from './session.ts';
 import type { Answer } from './session.ts';
 import type { Seen } from './look.ts';
@@ -111,34 +112,7 @@ function sceneText(a: Record<string, unknown>): string {
 }
 
 /** One engine command. guide reads no game; every other command may import scripts, so it runs in a thread of its own. */
-function engine(cmd: string, a: Record<string, unknown>): Promise<Reply> {
-  return (cmd === 'guide' ? command : fresh)(cmd, {
-    file: a.file as string | undefined,
-    scene: a.scene as string | undefined,
-    input: a.input as string | undefined,
-    inputFile: a.input_file as string | undefined,
-    ticks: a.ticks as number | undefined,
-    before: a.before as string | undefined,
-    topic: a.topic as string | undefined,
-    edition: a.edition as string | undefined,
-    // tune: step is the grain of the value, a number as a scene writes it; save=true writes it.
-    stepTicks: a.cmd === 'tune' ? undefined : a.step as number | undefined,
-    grain: a.cmd === 'tune' && a.step !== undefined ? String(a.step) : undefined,
-    what: a.what as string | undefined, min: a.min as number | undefined, max: a.max as number | undefined, cuts: a.cuts as number | undefined,
-    write: a.cmd === 'tune' ? !!(a.write ?? a.save) : undefined,
-    files: a.files as CmdArgs['files'], edits: a.edits as CmdArgs['edits'], test: a.test as boolean | undefined,
-    // apply mode: one property, not three, for the bytes of the tool definition sent every turn.
-    preview: a.mode === 'preview' || undefined, keep: a.mode === 'keep' ? 'pass' : undefined, undo: a.mode === 'undo' || undefined,
-    watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined,
-    // A search must end, with its furthest attempt, before the server stops waiting for it.
-    budget: typeof a.budget === 'number' ? Math.min(a.budget, Math.max(1, Math.floor(LIMIT_MS / 1000) - 20)) : undefined,
-    maxStates: a.max_states as number | undefined, out: a.out as string | undefined,
-    solve: a.solve as boolean | undefined, focus: a.focus as string | undefined,
-    code: a.code as string | undefined, set: a.set as string | undefined, save: a.cmd === 'tune' ? undefined : a.save as boolean | undefined,
-    runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined, rewind: a.rewind as number | undefined, json: a.json as boolean | undefined,
-    view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
-  });
-}
+const engine = (cmd: string, a: Record<string, unknown>): Promise<Reply> => (cmd === 'guide' ? command : fresh)(cmd, engineArgs(a, LIMIT_MS));
 const send = (m: unknown): void => void process.stdout.write(JSON.stringify(m) + '\n');
 
 async function handle(msg: Msg): Promise<unknown> {
@@ -157,6 +131,8 @@ async function handle(msg: Msg): Promise<unknown> {
       if (msg.params?.name !== 'kiln') throw { code: -32602, message: `unknown tool '${msg.params?.name}'` };
       const a = (msg.params.arguments ?? {}) as Record<string, unknown>;
       const call = ++session.calls;
+      const said = argsSaid(a);
+      if (said.error) return reply({ text: said.error, code: 2 });
       if (a.cmd === 'more') return reply(session.more(a.id));
       // detail=text is a picture in characters: a run, with no browser.
       const cmd = a.cmd === 'look' && a.detail === 'text' ? 'run' : String(a.cmd);
@@ -166,6 +142,7 @@ async function handle(msg: Msg): Promise<unknown> {
       if (again) return reply(again);
       // look answers with the picture itself, so the agent sees the frame without a second call.
       const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args);
+      if (said.note) fresh.text = noted(cmd, fresh.text, said.note);
       return reply(session.answer(call, key, fresh, a));
     }
     default:

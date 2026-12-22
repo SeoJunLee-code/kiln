@@ -2199,8 +2199,11 @@ test('browser: a player one of whose files does not arrive says so', { skip }, a
   // The same pages, but the connection a module is asked for on is cut: the browser drops all the player's modules then.
   const cut = createServer(async (req, res) => {
     if (req.url === '/engine/src/scene.ts') return void req.socket.destroy();
-    const r = await fetch(`http://127.0.0.1:${site.port}${req.url}`);
-    res.writeHead(r.status, { 'content-type': r.headers.get('content-type')! }).end(Buffer.from(await r.arrayBuffer()));
+    // A module still on its way when the page has said so is cut off by the end of the test: nobody is left to hear of it.
+    try {
+      const r = await fetch(`http://127.0.0.1:${site.port}${req.url}`);
+      res.writeHead(r.status, { 'content-type': r.headers.get('content-type')! }).end(Buffer.from(await r.arrayBuffer()));
+    } catch { req.socket.destroy(); }
   });
   await new Promise<void>((ok) => cut.listen(0, '127.0.0.1', ok));
   try {
