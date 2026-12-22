@@ -336,7 +336,8 @@ solve taps buttons too, also ones a script spawns later. Check the picture with 
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
 unpinned labels and buttons are not drawn there.
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
-moves); w.on('mouse') while its button is down: hover, drag, the cell under it. Input file:
+moves); w.on('mouse') while its button is down: hover, drag, the cell under it. A quick drag is
+many cells on a tick later: take every cell between (templates/editor). Input file:
 30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up
 2D sprite alpha=N: opacity in percent, which a tween eases: a black box pinned over
 the view with tween sprite.alpha 100 0.3 on=EVENT is a fade to black. sprite
