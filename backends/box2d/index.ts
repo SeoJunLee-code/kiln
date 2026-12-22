@@ -13,7 +13,7 @@
 // or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads). A built game ships
 // both (src/build.ts): a cross-origin isolated page (kiln serve, kiln desktop, a host that sends COOP and COEP)
 // runs the threaded one on up to 4 cores, any other page the compat one; the state is the same bit for bit.
-import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
@@ -44,6 +44,7 @@ interface Kb {
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
   kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number): number;
+  kb_filter(categoryLow: number, categoryHigh: number, maskLow: number, maskHigh: number): void; kb_body_filter(i: number, wg: number): void;
   kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, user: number): void;
   kb_body_destroy(i: number, wg: number): void;
   kb_shape_box(i: number, wg: number, hx: number, hy: number, density: number, friction: number, bounce: number): void;
@@ -115,6 +116,11 @@ function spawn(): number {
 const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads')).Worker : null;
 
 const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
+/** What the next filter given or cast made is (kb/glue.c); without `as`, Box2D's own default, which meets everything. */
+const filterBy = (as?: Lets): void => {
+  if (as) X.kb_filter(as.group < 32 ? 1 << as.group : 0, as.group < 32 ? 0 : 1 << (as.group - 32), as.low, as.high);
+  else X.kb_filter(1, 0, -1, -1);
+};
 // KILN_BOX2D_PROFILE=1: Box2D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX2D_PROFILE ? new Float64Array(23) : null;
 let profiled = 0;
@@ -361,10 +367,20 @@ function wrap(s: State): BackendWorld {
       X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], s.dt, 1);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+    groups: 64,
+    filter(key: number, as: Lets): void {
+      const b = bodies.get(key);
+      if (!b) return;
+      filterBy(as);
+      X.kb_body_filter(b.index1, b.wg);
+      filterBy();
+    },
+    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets): { dist: number; key: number } | null {
+      if (as) filterBy(as);
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
       const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
+      if (as) filterBy();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
