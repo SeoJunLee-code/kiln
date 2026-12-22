@@ -124,6 +124,13 @@ export const isElectron = (exe: string): boolean => exe === bundled()?.engine ||
 const ENGINE_MAIN = fileURLToPath(new URL('engine.cjs', import.meta.url));
 
 /**
+ * A page keeps running when another is opened after it, or its window is covered. Without these a browser holds
+ * the page behind back, and on macOS with every core busy its process then got no time at all: a page that had just
+ * drawn did not answer for 10 s, in 8 rounds of 8, and in none of 8 with these (macos-latest, 2026-12-22).
+ */
+export const AWAKE = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
+
+/**
  * The switches Electron is started with. Its pages draw offscreen, and on Linux with no window
  * asked for it needs no display at all (Ozone's headless platform). A zip cannot keep Linux's
  * chrome-sandbox setuid root, and without it Chromium stops before any page (src/package.ts
@@ -136,7 +143,7 @@ export function electronArgs(exe: string, options: LaunchOptions, profile: strin
   try { const s = statSync(join(dirname(exe), 'chrome-sandbox')); setuid = (s.mode & 0o4000) !== 0 && s.uid === 0; } catch { /* none */ }
   return [
     ENGINE_MAIN, '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--kiln-port=${port}`, `--kiln-parent=${process.pid}`,
-    '--force-device-scale-factor=1', '--force-color-profile=srgb', '--hide-scrollbars',
+    '--force-device-scale-factor=1', '--force-color-profile=srgb', ...AWAKE, '--hide-scrollbars',
     ...(options.window ? ['--kiln-window'] : linux ? ['--ozone-platform=headless'] : []),
     ...(linux && !setuid ? ['--no-sandbox'] : []),
     ...(options.args ?? []),
@@ -149,7 +156,7 @@ export function launchArgs(options: LaunchOptions, profile: string): string[] {
     ...(options.window ? [`--window-size=${options.window.width},${options.window.height}`, '--window-position=0,0'] : ['--headless=new']),
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars',
-    '--force-device-scale-factor=1', '--force-color-profile=srgb',
+    '--force-device-scale-factor=1', '--force-color-profile=srgb', ...AWAKE,
     // A page answered over DevTools (OpenOptions `serve`) has no address of its own, and Chrome kept it from
     // opening a socket to 127.0.0.1 (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS): the relay of a network game.
     '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets',
