@@ -7,11 +7,12 @@
 //                                                           a checkout against limits.json; exit 1 when anything is outside. --first:
 //                                                           the first seed (a review takes one nobody was told); --variant: scenes.ts `vary`
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { median, option } from './engine.ts';
 import { child, pool } from './pool.ts';
 import { ALL } from './scenes.ts';
 
-const HERE = new URL('../..', import.meta.url).pathname, LIMITS = new URL('./limits.json', import.meta.url);
+const HERE = fileURLToPath(new URL('../..', import.meta.url)), LIMITS = new URL('./limits.json', import.meta.url);
 /**
  * How each value is held to the spread of the reference's own eleven runs (written on 2026-12-22, before any prototype):
  *  most   lower is better: the middle of the candidate's runs at most 1.10 x the reference's largest + floor, and no single run above 1.25 x + 2 floors

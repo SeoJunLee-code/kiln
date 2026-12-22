@@ -5,9 +5,10 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { option } from './engine.ts';
 
-const HERE = new URL('../..', import.meta.url).pathname, BASE = 'eddb7ec';
+const HERE = fileURLToPath(new URL('../..', import.meta.url)), BASE = 'eddb7ec';
 const B2 = 'backends/box2d/index.ts', B3 = 'backends/box3d/index.ts';
 const SUB = 'const SUBSTEPS = 4;', STEP2 = 'X.kb_world_step(world, s.dt, SUBSTEPS);', AFTER2 = 'X.kb_block_update_moved(block, world);', STEP3 = 'M._k3_world_step(world, st.dt, SUBSTEPS);';
 type Edit = [file: string, from: string, to: string];
@@ -51,7 +52,7 @@ const one = (m: Mutant): Promise<void> => new Promise((done) => {
     if (!text.includes(from)) throw new Error(`${m.id}: ${file} has no '${from}'`);
     writeFileSync(join(root, file), text.replace(from, () => to));
   }
-  const p = spawn(process.execPath, [new URL(m.check[0], import.meta.url).pathname, ...m.check.slice(1), '--root', root]);
+  const p = spawn(process.execPath, [fileURLToPath(new URL(m.check[0], import.meta.url)), ...m.check.slice(1), '--root', root]);
   let out = '';
   p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
   p.on('close', (status) => {
