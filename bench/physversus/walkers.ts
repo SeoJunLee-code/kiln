@@ -3,9 +3,9 @@
 // Unity 2D has no character of its own in what we could read, so this is 3D only.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const opt = (k: string, d: string): string => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
-const root = opt('root', new URL('../..', import.meta.url).pathname), at = (p: string): Promise<any> => import(pathToFileURL(`${root}/${p}`).href), here = new URL('.', import.meta.url).pathname;
+const root = opt('root', fileURLToPath(new URL('../..', import.meta.url))), at = (p: string): Promise<any> => import(pathToFileURL(`${root}/${p}`).href), here = fileURLToPath(new URL('.', import.meta.url));
 const { parseScene } = await at('src/scene.ts'), { step } = await at('src/sim.ts'), { loadBackend } = await at('src/physics.ts'); await at('src/round.ts');
 await loadBackend('box3d');
 const RAD = Math.PI / 180, SPEED = 3, STEP = 0.3, LIMIT = 45, W = 0.3, H = 1.8, n = (x: number): string => String(+x.toFixed(6));

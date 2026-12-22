@@ -87,6 +87,19 @@ test('of a rule that is not there: what waits for it, by its name', async () => 
   });
 });
 
+test('of a key that a field or the focus takes it is not said that nothing takes it', async () => {
+  const says = async (line: string, key: string): Promise<string> => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-wrong-field-'));
+    try {
+      writeFileSync(join(dir, 'a.kiln'), `world hz=60\n\nentity name\n  pin center\n  box 6 1\n  label Name\n  ${line}\nentity n\n  pin top\n  label %\n  tally sent 0\n\nexpect at 20 n.tally.n == 1\n`);
+      writeFileSync(join(dir, 'a.input'), `5 ${key} down\n7 ${key} up\n`);
+      return (await command('test', { file: dir, why: true })).text;
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  for (const key of ['enter', 'k']) assert.doesNotMatch(await says('field max=8 event=sent', key), /and nothing in a\.kiln takes it/, key);
+  assert.match(await says('sprite color=red', 'enter'), /the play presses 'enter', and nothing in a\.kiln takes it/);
+});
+
 test('a change that makes a script loop for ever is ended by its turns, and a game where nothing holds yet is not searched', async () => {
   const script = `export default (k) => {
   k.system((w) => {

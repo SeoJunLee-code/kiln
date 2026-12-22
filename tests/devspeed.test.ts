@@ -48,18 +48,24 @@ test('ci.yml: made faster without a check less: every check on three OSes, and o
     for (const c of checks) assert.ok(j.includes(c), `${name}: ${c}`);
   }
   assert.ok(jobs.get('same-build')!.includes('scripts/evidence.ts --same') && jobs.get('same-build')!.includes('scripts/testparts.ts --join'));
-  // The parts of Windows and of Ubuntu are 1..N of N, each once; macOS is whole, and only what cios.mjs says is left out.
-  for (const os of ['windows', 'ubuntu']) {
-    const w = [...jobs.get('test')!.matchAll(new RegExp(`${os}-latest, part: (\\d+), of: (\\d+)`, 'g'))].map((m) => [+m[1], +m[2]]);
-    assert.deepEqual(w, w.map((_, i) => [i + 1, w.length]));
-    assert.ok(w.length > 1);
-  }
-  assert.ok(!/macos-latest, part/.test(y) && jobs.get('test')!.includes('--of ${{ matrix.of || 1 }}'));
+  // The parts are 1..N of N, each once, on every OS; only what cios.mjs says is left out. Ubuntu's and macOS's are the
+  // matrix itself: an `include` line for macOS would bring back what `exclude` took out.
+  const t = jobs.get('test')!, w = [...t.matchAll(/windows-latest, part: (\d+), of: (\d+)/g)].map((m) => [+m[1], +m[2]]);
+  assert.deepEqual(w, w.map((_, i) => [i + 1, w.length]));
+  assert.ok(w.length > 1);
+  const [, part, of] = /\n {8}os: \[ubuntu-latest, macos-latest\]\n(?: {8}#.*\n)* {8}part: \[(.*)\]\n {8}of: \[(\d+)\]\n/.exec(t)!;
+  assert.deepEqual(part.split(', ').map(Number), Array.from({ length: +of }, (_, i) => i + 1));
+  assert.ok(!/\{ os: (?:ubuntu|macos)/.test(t) && t.includes('--part ${{ matrix.part }} --of ${{ matrix.of }} '));
   assert.equal(y.match(/exclude: .*/g)!.join('\n'), Array(2).fill('exclude: ${{ fromJSON(needs.scope.outputs.skip) }}').join('\n'));
   assert.ok(jobs.get('same-build')!.includes('--oses ${{ needs.scope.outputs.oses }}'));
   // Main's pushes share a group in which nothing that runs is stopped; a run started again, and a train, are apart from it.
   assert.ok(y.includes("\n  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main') || github.sha }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"));
   assert.ok(!y.includes('continue-on-error'));
+  // A job that hangs is stopped, in every workflow a pull request runs.
+  for (const w of ['ci', 'images', 'physgate', 'triage', 'prbody']) {
+    const t = readFileSync(new URL(`../.github/workflows/${w}.yml`, import.meta.url), 'utf8');
+    assert.equal(t.match(/^ {4}timeout-minutes: \d+/gm)?.length, t.match(/^ {4}runs-on:/gm)!.length, w);
+  }
 });
 
 test('checks.ts sees a command dropped on one OS, and not that jobs were joined', () => {

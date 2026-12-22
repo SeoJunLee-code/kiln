@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { type Hub, type Run, cars, clean, couple, gitIn, land, squashText, unpassed } from '../scripts/train.ts';
+import { fileURLToPath } from 'node:url';
+import { type Hub, type Run, cars, clean, couple, gitIn, land, notYet, quick, squashText, unpassed } from '../scripts/train.ts';
 
 /** A repository with main and three branches: a and b go together, c conflicts with a. */
 function repo(): { dir: string; git: ReturnType<typeof gitIn>; head: Record<string, string> } {
@@ -40,6 +41,28 @@ test('train: heads are squashed in order, a conflict is left out, and main lands
     assert.deepEqual(await land(github(git, heads), base, read.cars, true), [1, 2]);
     assert.equal(git('rev-parse', 'main^{tree}'), git('rev-parse', 'train^{tree}'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('train: a pull request that fails a quick check on this train is left out by name; a start that fails stops it', () => {
+  const { dir, git, head } = repo();
+  try {
+    const prs = [{ number: 1, head: head.a, title: 'A' }, { number: 2, head: head.b, title: 'B' }], has = (f: string): boolean => git('ls-files').split('\n').includes(f);
+    // Each is fine alone; together they are not, and the one that came second is out.
+    const both = (): string => (has('a2') && has('b2') ? 'too long' : '');
+    const t = couple(git, 'main', prs, both), u = couple(git, 'main', [...prs].reverse(), both);
+    assert.deepEqual([t.cars.map((c) => c.number), t.out], [[1], [{ number: 2, why: 'fails here: too long' }]]);
+    assert.deepEqual([u.cars.map((c) => c.number), u.out], [[2], [{ number: 1, why: 'fails here: too long' }]]);
+    assert.equal(git('rev-parse', 'HEAD'), u.cars[0].commit);
+    assert.equal(git('status', '--porcelain'), '');
+    assert.throws(() => couple(git, 'main', prs, () => 'too long'), /main fails before any pull request is on it: too long/);
+    // The check itself: what a failing test says, and a test that is not there or is skipped is no pass.
+    writeFileSync(join(dir, 'q.test.js'), "const { test } = require('node:test');\ntest('good (1)', () => {});\ntest('long', () => { throw new Error('6833 characters'); });\ntest('off', { skip: true }, () => {});\n");
+    assert.equal(quick(dir, [['q.test.js', 'good (1)']]), '');
+    assert.match(quick(dir, [['q.test.js', 'good (1)'], ['q.test.js', 'long']]), /^q\.test\.js "long": .*6833 characters/);
+    for (const gone of ['good', 'off']) assert.match(quick(dir, [['q.test.js', gone]]), /no such test here/, gone);
+    assert.notEqual(quick(dir, [['gone.test.js', 'good (1)']]), '');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(quick(fileURLToPath(new URL('../', import.meta.url))), '', 'the checks are here, by these names, and pass');
 });
 
 test('train: nothing merges without CI, on a moved main or with a changed head; a tree that differs stops the rest', async () => {
@@ -108,8 +131,22 @@ test('ci.yml runs whole on a train', () => {
   assert.match(y, /github\.event_name \}\}" != pull_request \]; then echo docs_only=false/);
 });
 
+test('train: a pull request waits for its own CI when that runs macOS, and never goes on with one that failed', () => {
+  const run = (status: string, conclusion: string | null = null) => ({ status, conclusion }), ok = run('completed', 'success');
+  for (const mac of [true, false]) {
+    assert.equal(notYet([ok], mac), '');
+    for (const c of ['failure', 'cancelled', 'timed_out']) assert.equal(notYet([run('completed', c)], mac), `its own CI is ${c}`);
+    assert.equal(notYet([ok, run('completed', 'failure')], mac), 'its own CI is failure');
+  }
+  assert.match(notYet([run('in_progress')], true), /has not ended/);
+  assert.match(notYet([ok, run('queued')], true), /has not ended/);
+  assert.match(notYet([], true), /has not begun/);
+  // Without macOS the train may start beside it, or before it.
+  for (const runs of [[run('in_progress')], [run('queued')], []]) assert.equal(notYet(runs, false), '');
+});
+
 test('train: a run that ended in success without a test on each OS has not passed', () => {
-  const ok = ['scope', 'test (ubuntu-latest, 1, 2)', 'test (ubuntu-latest, 2, 2)', 'test (macos-latest, 1)', 'test (windows-latest, 1, 5)', 'package (ubuntu-latest)', 'package (macos-latest)', 'package (windows-latest)', 'same-build'];
+  const ok = ['scope', 'test (ubuntu-latest, 1, 2)', 'test (ubuntu-latest, 2, 2)', 'test (macos-latest, 1, 2)', 'test (macos-latest, 2, 2)', ...[1, 2, 3, 4, 5].map((k) => `test (windows-latest, ${k}, 5)`), 'package (ubuntu-latest)', 'package (macos-latest)', 'package (windows-latest)', 'same-build'];
   const run = (jobs: string[], odd: Record<string, string | null> = {}, conclusion = 'success'): Run => ({ status: 'completed', conclusion, jobs: [...jobs.map((name) => ({ name, conclusion: name in odd ? odd[name] : 'success' })), { name: 'docs', conclusion: 'skipped' }] });
   assert.equal(unpassed([run(ok)]), '');
   assert.equal(unpassed([]), 'no run');
@@ -121,6 +158,13 @@ test('train: a run that ended in success without a test on each OS has not passe
     const one = ok.findLast((n) => n.startsWith(`${job} (${os}`))!;
     assert.equal(unpassed([run(ok, { [one]: 'skipped' })]), `${one} is skipped`);
   }
+  // One part that is not there, though the others passed and the run says success.
+  for (const gone of ok.filter((n) => n.startsWith('test'))) {
+    const [, os, k, n] = /\((\w+)-latest, (\d), (\d)\)/.exec(gone)!;
+    assert.equal(unpassed([run(ok.filter((x) => x !== gone))]), `no part ${k} of ${n} of test ${os}`);
+  }
+  // As the jobs were named before macOS had parts.
+  assert.equal(unpassed([run(ok.filter((n) => !/(ubuntu-latest, 1|macos-latest, \d), 2/.test(n)).concat('test (ubuntu-latest, 1)', 'test (macos-latest, 1)'))]), '');
   assert.equal(unpassed([run(ok), run(ok.filter((n) => !n.includes('macos')))]), 'no job test macos', 'every run of the commit');
   // A docs-only pull request alone on a train: a push runs everything, so its run has them too.
   assert.equal(unpassed([run(['scope'])]), 'no job test ubuntu');

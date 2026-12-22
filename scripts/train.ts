@@ -3,7 +3,10 @@
 //
 //   node scripts/train.ts build 12 15 18 [--on COMMIT] [--push]   a branch claude/train-ID: main (or the train before) and each
 //                                                                 PR squashed onto it in order, one commit each.
-//                                                                 --push starts ci.yml on it
+//                                                                 --push starts ci.yml on it. After each PR the quick
+//                                                                 checks (QUICK) run; one that fails them is left out
+//                                                                 One whose own CI failed, or runs macOS and has not
+//                                                                 passed yet, is left out too; --anyway takes it
 //   node scripts/train.ts halves BRANCH                           a train that failed: the two `build` commands to run next
 //   node scripts/train.ts land BRANCH [--merge]                   after its CI passed: squash-merge its PRs in order
 //
@@ -12,8 +15,9 @@
 // is still at the head that was built; and after every merge main's tree is, by its git hash, the train's tree at that
 // step. A PR is merged with the text its commit on the train has, so main's CI is never skipped by a word in it. The first thing that is not so stops it, before the next merge. So the tree main ends on is the one CI passed.
 // Without --merge it only checks and says what it would do.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { leftOut } from './cios.mjs';
 
 export type Car = { number: number; head: string; commit: string; tree: string; title: string; message: string };
 export type Git = (...args: string[]) => string;
@@ -38,10 +42,32 @@ export function squashText(n: number, title: string, commits: string[]): { title
   return { title: `${clean(title).replace(/\s+/g, ' ').slice(0, 200)} (#${n})`, message: [...said, last.join('\n')].filter(Boolean).join('\n\n') };
 }
 
-/** Squash each head onto `base` in the checkout `git` works in (detached). One that conflicts is left out, and the rest go on. */
-export function couple(git: Git, base: string, prs: { number: number; head: string; title: string; commits?: string[] }[]): { cars: Car[]; out: { number: number; why: string }[] } {
+/**
+ * Tests that take a second and have failed a train, by file and name: what two pull requests can break together though each
+ * passed alone, on an older main. Add one when a train fails on it (2026-12-22: the guide's length, 6,833 of 6,800; 8 minutes lost).
+ */
+export const QUICK: [file: string, name: string][] = [['tests/m1.test.ts', 'guide: the core and its topics cover every component and command, and each stays small']];
+
+/** What the quick checks say against the checkout at `dir`, or ''. One that is no longer there under its name says so: it would pass by running nothing. */
+export function quick(dir: string, checks = QUICK): string {
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  for (const [file, name] of checks) {
+    const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, file], { cwd: dir, env, encoding: 'utf8', timeout: 30000 });
+    if (r.status === 0 && /^ok \d+ - (?!.*# SKIP)/m.test(r.stdout) && r.stdout.includes(` - ${name}`)) continue;
+    const why = r.error?.message ?? /^ +error: (.+)$/m.exec(r.stdout)?.[1] ?? (r.status === 0 ? 'no such test here' : `exit ${r.status}`);
+    return `${file} "${name}": ${why}`;
+  }
+  return '';
+}
+
+/**
+ * Squash each head onto `base` in the checkout `git` works in (detached). One that conflicts, or after which `check` has
+ * something to say, is left out, and the rest go on.
+ */
+export function couple(git: Git, base: string, prs: { number: number; head: string; title: string; commits?: string[] }[], check: () => string = () => ''): { cars: Car[]; out: { number: number; why: string }[] } {
   git('checkout', '-q', '--detach', base);
-  const from = git('rev-parse', 'HEAD');
+  const from = git('rev-parse', 'HEAD'), before = check();
+  if (before) throw new Error(`${base} fails before any pull request is on it: ${before}`);
   const cars: Car[] = [], out: { number: number; why: string }[] = [];
   for (const p of prs) {
     try { git('merge', '--squash', '-q', p.head); } catch {
@@ -54,6 +80,8 @@ export function couple(git: Git, base: string, prs: { number: number; head: stri
     // The text it will be merged with, then the record `land` reads back.
     const text = squashText(p.number, p.title, p.commits ?? []);
     git('commit', '-q', '--cleanup=verbatim', '-m', text.title, ...(text.message ? ['-m', text.message] : []), '-m', `Train-PR: ${p.number}\nTrain-Head: ${git('rev-parse', p.head)}\nTrain-Base: ${from}`);
+    const why = check();
+    if (why) { git('reset', '-q', '--hard', 'HEAD^'); out.push({ number: p.number, why: `fails here: ${why}` }); continue; }
     cars.push({ number: p.number, head: git('rev-parse', p.head), commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}'), ...text });
   }
   return { cars, out };
@@ -85,9 +113,26 @@ export function unpassed(runs: Run[]): string {
       if (!js.length) return `no job ${want.replace('(', '').trim()}`;
       const bad = js.find((j) => j.conclusion !== 'success');
       if (bad) return `${bad.name} is ${bad.conclusion ?? 'not done'}`;
+      // "test (OS, K, N)": parts 1..N, each there. One without N is the first, or the whole.
+      const at = js.map((j) => /, (\d+)(?:, (\d+))?\)$/.exec(j.name)).filter((m) => m !== null), n = Math.max(0, ...at.map((m) => Number(m[2] ?? 1)));
+      for (let k = 1; k <= n; k++) if (!at.some((m) => Number(m[1]) === k)) return `no part ${k} of ${n} of ${want.replace('(', '').trim()}`;
     }
   }
   return '';
+}
+
+/**
+ * Why a pull request should not go on a train yet, or ''. `mac`: its own CI runs macOS (scripts/cios.mjs), as it touches what
+ * has failed there alone; then all of that run must have passed on this head, for the train would only find it out later and
+ * lose every other pull request's time (#479, 2026-12-22: 11 minutes, by a macOS part that was still running). One without
+ * macOS goes on while its CI runs: the train runs all of that and more at the same time.
+ */
+export function notYet(runs: { status: string; conclusion: string | null }[], mac: boolean): string {
+  const bad = runs.find((r) => r.status === 'completed' && r.conclusion !== 'success');
+  if (bad) return `its own CI is ${bad.conclusion}`;
+  if (!mac) return '';
+  if (!runs.length) return 'its own CI, which runs macOS, has not begun';
+  return runs.some((r) => r.status !== 'completed') ? 'its own CI, which runs macOS, has not ended' : '';
 }
 
 export interface Hub {
@@ -129,12 +174,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (git('status', '--porcelain')) throw new Error('this checkout has changes: use a worktree of its own');
       git('fetch', '-q', 'origin', 'main');
       const prs = numbers.map((n) => { const p = api(`pulls/${n}`); if (p.state !== 'open') throw new Error(`#${n} is ${p.state}`); git('fetch', '-q', 'origin', `refs/pull/${n}/head`); return { number: n, head: p.head.sha as string, title: p.title as string, commits: (api(`pulls/${n}/commits?per_page=100`) as any[]).map((c) => c.commit.message as string) }; });
+      const early = argv.includes('--anyway') ? [] : prs.flatMap((p) => {
+        const files = git('diff', '--name-only', `origin/main...${p.head}`).split('\n').filter(Boolean);
+        const why = notYet(api(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${p.head}`).workflow_runs, !leftOut('pull_request', files).length);
+        return why ? [{ number: p.number, why: `${why} (--anyway takes it)` }] : [];
+      });
       // Back to where this checkout was, whatever happens: the script itself may not be on the train.
       let was = git('rev-parse', '--abbrev-ref', 'HEAD'); if (was === 'HEAD') was = git('rev-parse', 'HEAD');
       let t: ReturnType<typeof couple>, end = '';
-      try { t = couple(git, on, prs); end = git('rev-parse', 'HEAD'); } finally { git('checkout', '-q', was); }
+      try { t = couple(git, on, prs.filter((p) => !early.some((e) => e.number === p.number)), () => quick(root)); end = git('rev-parse', 'HEAD'); } finally { git('checkout', '-q', was); }
       const name = `claude/train-${t.cars.map((c) => c.number).join('-').slice(0, 60)}-${end.slice(0, 7)}`;
-      for (const o of t.out) console.log(`left out #${o.number}: ${o.why}`);
+      for (const o of [...early, ...t.out]) console.log(`left out #${o.number}: ${o.why}`);
       if (!t.cars.length) throw new Error('no car is left');
       git('branch', '-f', name, end);
       if (argv.includes('--push')) git('push', '-q', 'origin', name);

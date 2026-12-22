@@ -11,7 +11,7 @@ import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
 import { Game, Player } from '../src/prove.ts';
-import { Requests, type Site, host, openSite, started } from './site.ts';
+import { Requests, type Site, host, listen, openSite, started } from './site.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
 
@@ -1185,7 +1185,13 @@ test('browser: a saved change runs the input again on the new code at the same t
     assert.match(await p.eval<string>('document.getElementById("state").textContent'), new RegExp(`reload differs first at tick ${headless.at}`));
 
     // A change to the scene itself: the guard starts elsewhere, so they differ before any step.
-    assert.equal((await save('patrol.kiln', text.replace('  pos 2 1\n', '  pos 3 1\n'))).at, 0);
+    const moved = text.replace('  pos 2 1\n', '  pos 3 1\n');
+    assert.equal((await save('patrol.kiln', moved)).at, 0);
+    // The same bytes again, as when a system gives notice of one save twice (macos-latest, run 51052206977: `at` was
+    // missing): no reload, which would hold the new code against itself, and what the save changed stays told.
+    for (const [f, t] of [['patrol.kiln', moved], ['patrol.ts', faster]]) { writeFileSync(join(game, f), t); await new Promise((r) => setTimeout(r, 150)); }
+    assert.equal((await p.eval<unknown[]>('kiln.reloads()')).length, seen);
+    assert.match(await p.eval<string>('document.getElementById("state").textContent'), /reload differs first at tick 0/);
 
     // A script that does not load leaves the game where it was, on the code it had.
     const before = await p.eval<string>('kiln.hash()');
@@ -1773,6 +1779,38 @@ test('browser: a desktop game shows a picture from another site and stays cross-
   } finally { child?.kill(); far.close(); far.closeAllConnections(); }
 });
 
+// 2026-12-22: a built game drew a model on another site as its box: the build said the player loads it from there, and left
+// out the glTF reader, which it brought only for a model file in the folder.
+test('browser: a built game draws a model from another site as it draws the same one from its folder', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { readFileSync: read, copyFileSync } = await import('node:fs');
+  const ex = (f: string): string => fileURLToPath(new URL(`../examples/${f}`, import.meta.url));
+  const far = await listen((url) => ({ path: url, body: read(ex(url.slice(1))) }), { 'access-control-allow-origin': '*' });
+  const scene = (at: string): string => `entity cam\n  pos 0 0 0\n  eye 0 -3 8\n${['crate.glb', 'totem.gltf', 'rock.meshopt.glb'].map((f, i) => `entity m${i}\n  pos ${i * 2.5 - 3.5} 0 0\n  box 2 2 2\n  sprite white mesh=${at}${f}\n`).join('')}`;
+  const shown = async (text: string, files: string[], how?: string): Promise<{ png: string; errors: string[]; parts: string[]; remote: string[] }> => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-farm-')), out = join(dir, 'out');
+    writeFileSync(join(dir, 'a.kiln'), text);
+    if (how) writeFileSync(join(dir, 'a.ts'), how);
+    for (const f of files) copyFileSync(ex(f), join(dir, f));
+    const made = build(join(dir, 'a.kiln'), out), site = await host(out, false);
+    try {
+      const page = await openSite(browser, site, '?paused&offscreen&renderer=webgpu', { width: 480, height: 300 });
+      return { png: await page.eval<string>('(async () => { kiln.runTo(2); return (await kiln.shot()).png; })()'), errors: page.errors(), parts: made.parts, remote: made.remote };
+    } finally { site.close(); }
+  };
+  try {
+    const files = ['crate.glb', 'totem.gltf', 'rock.meshopt.glb'], near = await shown(scene(''), [...files, 'totem.bin', 'totem.png', 'totem_n.png']), there = await shown(scene(far.url), []);
+    assert.deepEqual([near.errors, there.errors, there.remote], [[], [], files.map((f) => far.url + f).sort()]);
+    assert.equal(there.png, near.png, 'the same picture');
+    assert.notEqual(near.png, (await shown(scene('').replace(/ mesh=\S+/g, ''), [])).png, 'and not that of the boxes');
+    // Named by a script alone.
+    const by = `export default (k) => k.system((w) => { for (const id of w.query('sprite')) w.get(id, 'sprite').mesh = '${far.url}' + ['crate.glb', 'totem.gltf', 'rock.meshopt.glb'][+w.names[id].slice(1)]; });\n`;
+    assert.ok(!(await shown(`use ./a.ts\n${scene('').replace(/ mesh=\S+/g, '')}`, [], by)).parts.includes('gltf'), 'an address put together is not seen');
+    const whole = await shown(`use ./a.ts\n${scene('').replace(/ mesh=\S+/g, '')}`, [], by.replace(`'${far.url}' + ['crate.glb', 'totem.gltf', 'rock.meshopt.glb']`, JSON.stringify(files.map((f) => far.url + f))));
+    assert.equal(whole.png, near.png, 'named by a script');
+  } finally { far.close(); }
+});
+
 // 2026-12-21: a 2D scene runs on Box2D unasked, judged from its text. A pre script that lifts something off z = 0 (or adds an
 // eye) before the first tick makes it 3D: run and test stop with K104, and a built page used to drop that check and step it
 // flat. It stops with the same K104 now.
@@ -1839,6 +1877,39 @@ test('browser: a built 2D game whose page cannot start workers steps a big world
       assert.equal(got.hash, want, how);
     } finally { site.close(); }
   }
+});
+
+// A built page goes back by the input it recorded, to the states a run of that input has. (Until
+// 2026-12-22 nothing tested that in a build.)
+test('browser: a built page goes back to an earlier tick and on again, and takes other input from there', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const text = 'world hz=60 gravity=0,20\nentity cam\n  pos 0 0\n  camera 24 16\nentity floor\n  pos -12 6\n  box 24 1\n  solid\n  sprite white\nentity hero\n  pos 0 5\n  box 1 1\n  vel\n  body\n  ctrl 5 9\n  sprite red\nentity go\n  pos 4 -6\n  box 4 2\n  button Go reset:hero\n';
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-back-')), out = join(dir, 'out');
+  writeFileSync(join(dir, 'g.kiln'), text);
+  build(join(dir, 'g.kiln'), out);
+  const site = await host(out, false);
+  try {
+    const page = await openSite(browser, site, '?paused&offscreen', { width: 640, height: 400 });
+    const key = (type: string, k: string): string => `dispatchEvent(new KeyboardEvent('${type}', { key: '${k}' }))`, now = '[kiln.world.tick, kiln.hash()]';
+    const click = "(() => { const c = document.getElementById('view'), r = c.getBoundingClientRect(); for (const t of ['pointermove', 'pointerdown', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { clientX: r.left + 450, clientY: r.top + 80, bubbles: true })); })()";
+    await page.eval(`kiln.runTo(10), ${key('keydown', 'ArrowRight')}, kiln.runTo(30), ${key('keydown', 'z')}, kiln.runTo(40), ${key('keyup', 'z')}, ${click}, kiln.runTo(70), ${key('keyup', 'ArrowRight')}, kiln.runTo(100), 0`);
+    const input = await page.eval<string>('kiln.inputLog()');
+    assert.match(input, /^10 right down\n30 a down\n.*\n40 .*70 right up$/s);
+    const at = (t: number, i = input): [number, string] => [t, run(text, { input: i, ticks: t, file: 'g.kiln' }).hash];
+    assert.deepEqual(await page.eval(now), at(100));
+    for (const t of [35, 90, 0, 60]) assert.deepEqual(await page.eval(`kiln.seek(${t}), ${now}`), at(t), `at ${t}`);
+    // From 60 on another way: what was pressed after it is forgotten.
+    await page.eval(`${key('keydown', 'ArrowLeft')}, kiln.runTo(80), ${key('keyup', 'ArrowLeft')}, kiln.runTo(120), 0`);
+    const other = await page.eval<string>('kiln.inputLog()');
+    assert.match(other, /60 left down\n80 left up$/);
+    assert.deepEqual(await page.eval(now), at(120, other));
+    assert.deepEqual(await page.eval(`kiln.seek(50), kiln.seek(110), ${now}`), at(110, other));
+    assert.deepEqual(page.errors(), []);
+  } finally { site.close(); }
 });
 
 // 2026-12-19: a 3D game that names physics=box3d ships Box3D's compat build only (decision 7's budget): a plain page and a
@@ -2377,19 +2448,21 @@ test('browser: two pages play one game through the relay of play, and stay in st
     await joins(one, 1);
     const two = await other.open(url, { width: 640, height: 400 }, { serve: site.files });
     await joins(two, 2);
-    // Player 2 holds right for a while: player 1 sees it move.
+    // Player 2 holds right for 60 ticks from when it pressed (until tick 60, a page slow to start held it too
+    // short to get there): player 1 sees it move.
     const PLAY2 = `(async () => {
       const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
       await wait(() => window.kiln?.net());
+      const from = kiln.world.tick;
       dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-      await wait(() => window.kiln?.world.tick > 60);
+      await wait(() => kiln.world.tick > from + 60);
       dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }));
-      await wait(() => window.kiln?.world.tick > 120 && kiln.net()?.confirmed > 100);
+      await wait(() => kiln.net().inputText().includes('right up') && kiln.net().confirmed > 100);
       const s = kiln.net();
       return { desync: s.desync, text: s.inputText(), tick: kiln.world.tick };
     })()`;
     const WATCH = `(async () => {
-      for (let i = 0; i < 1500 && !(window.kiln?.net() && kiln.world.tick > 120 && kiln.net().confirmed > 100); i++) await new Promise((r) => setTimeout(r, 20));
+      for (let i = 0; i < 1500 && !(window.kiln?.net() && kiln.net().inputText().includes('right up') && kiln.net().confirmed > 100); i++) await new Promise((r) => setTimeout(r, 20));
       const s = kiln.net();
       return { desync: s.desync, text: s.inputText(), tick: kiln.world.tick, b: kiln.world.get(kiln.world.ids.get('b'), 'pos').x };
     })()`;
@@ -2401,6 +2474,76 @@ test('browser: two pages play one game through the relay of play, and stay in st
     assert.deepEqual([one.errors(), two.errors()], [[], []]);
     assert.deepEqual(conns.filter((c) => c.requests > 0), [], 'a file of the pages was asked for over TCP');
   } finally { await other?.close(); site.close(); }
+});
+
+test('browser: two pages talk: what is tapped and typed goes to the other, and each sees only its own line', { skip }, async () => {
+  const { serve } = await import('../src/serve.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-talk-'));
+  writeFileSync(join(dir, 'talk.ts'), `export default (k) => k.system((w) => {
+    for (const e of w.events) if (e.tick === w.tick && e.name === 'said') {
+      const f = w.get(w.ids.get(e.a), 'field'), log = w.get(w.ids.get('log'), 'label');
+      log.text += '_' + w.get(w.ids.get(e.a), 'for').player + ':' + f.text;
+      f.text = '';
+    }
+  }, 'post');`);
+  writeFileSync(join(dir, 'talk.kiln'), `world players=2
+entity log
+  pin top 0 1
+  label Log
+entity dice
+  pin center
+  box 4 2
+  button roll key=r
+  tally roll
+  label %
+${[1, 2].map((p) => `entity line${p}\n  pin bottom\n  box 8 1\n  label Say\n  field event=said max=30\n  for ${p}\n`).join('')}use ./talk.ts\n`);
+  const site = await serve(join(dir, 'talk.kiln'), undefined, 0), other = await launch({ args: GPU_SWITCHES });
+  try {
+    const url = `http://127.0.0.1:${site.port}/?net&offscreen`, size = { width: 640, height: 400 };
+    const joined = (page: Page, n: number): Promise<boolean> => page.eval<boolean>(`(async () => {
+      for (let i = 0; i < 900 && !document.getElementById('state').textContent.includes('player ${n} of 2'); i++) await new Promise((r) => setTimeout(r, 20));
+      return document.getElementById('state').textContent.includes('player ${n} of 2');
+    })()`);
+    const one = await browser.open(url, size, { serve: site.files });
+    assert.ok(await joined(one, 1));
+    const two = await other.open(url, size, { serve: site.files });
+    assert.ok(await joined(two, 2));
+    // Player 1 clicks the dice, player 2 presses its key. Then each clicks its line, types faster than a tick is long, and enter.
+    const talk = (p: number, words: string): string => `(async () => {
+      const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); return ok(); };
+      await wait(() => window.kiln?.net() && kiln.world.tick > 5);
+      const w = kiln.world, view = document.querySelector('canvas'), at = view.getBoundingClientRect(), u = Math.min(at.width, at.height) / 12;
+      const click = (x, y) => { view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: at.left + x, clientY: at.top + y })); dispatchEvent(new PointerEvent('pointerup')); };
+      const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+      const line = w.ids.get('line${p}'), field = () => w.get(line, 'field').text;
+      ${p === 1 ? 'click(at.width / 2, at.height / 2);' : "key('r');"}
+      click(at.width / 2, at.height - u / 2);
+      await wait(() => w.has(line, 'focus'));
+      for (const c of ${JSON.stringify(words)}) key(c);
+      const typed = await wait(() => field() === ${JSON.stringify(words)}) || field();
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await wait(() => field() === '');
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+      const log = () => w.get(w.ids.get('log'), 'label').text, n = () => w.get(w.ids.get('dice'), 'tally').n;
+      await wait(() => log().includes('1:') && log().includes('2:') && n() === 2);
+      return { typed };
+    })()`;
+    const [a, b] = await Promise.all([one.eval<{ typed: unknown }>(talk(1, 'hello')), two.eval<{ typed: unknown }>(talk(2, '안녕2'))]);
+    assert.deepEqual([a.typed, b.typed], [true, true]);
+    const END = `(async () => {
+      const lines = () => kiln.net().inputText().split('\\n');
+      for (let i = 0; i < 1500 && !(lines().some((l) => / 1:dice tap/.test(l)) && kiln.net().confirmed > 60); i++) await new Promise((r) => setTimeout(r, 20));
+      return { desync: kiln.net().desync, log: kiln.world.get(kiln.world.ids.get('log'), 'label').text, taps: lines().filter((l) => l.endsWith(' tap')).map((l) => l.replace(/^\\d+ /, '')) };
+    })()`;
+    type End = { desync: number | null; log: string; taps: string[] };
+    const [x, y] = [await one.eval<End>(END), await two.eval<End>(END)];
+    assert.deepEqual([x.desync, y.desync], [null, null]);
+    assert.deepEqual(y.taps, x.taps);
+    assert.equal(y.log, x.log);
+    assert.deepEqual(x.log.split('_').sort(), ['1:hello', '2:안녕2', 'Log']);
+    assert.deepEqual([...new Set(x.taps.map((l) => l.replace(/=.*/, '=')))].sort(), ['1:dice tap', '1:line1 tap', '1:line1=', '2:dice tap', '2:line2 tap', '2:line2='].sort());
+    assert.deepEqual([one.errors(), two.errors()], [[], []]);
+  } finally { await other.close(); site.close(); }
 });
 
 test('browser: a player one of whose files does not arrive says so', { skip }, async () => {

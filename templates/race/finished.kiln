@@ -1,17 +1,9 @@
 # Finished: place, total time and the three lap times; Enter goes back to the title.
-entity sky
-  pin center
-  box 40 30
-  sprite color=#16324f
+entity look
+  art dusk
 entity race
   race laps=3 gates=gate
   keep race
-entity player
-  pos 0 0 0
-  vel
-  box 1 1 1
-  car
-  keep car
 
 entity panel
   pin center
@@ -23,7 +15,7 @@ entity title
   label Finished!
 entity info
   pin center 0 -0.9
-  label {player.car.place:th}_place___Total_{race.race.total:1}_s
+  label {race.race.place:th}_place___Total_{race.race.total:1}_s
 entity laps
   pin center 0 0.2
   label Laps:_{race.race.times}
@@ -38,5 +30,5 @@ entity audio
 
 # check 10
 expect event back by 60
-expect at 1 info.label.text == {player.car.place:th}_place___Total_{race.race.total:1}_s
+expect at 1 info.label.text == {race.race.place:th}_place___Total_{race.race.total:1}_s
 expect at 1 laps.label.text == Laps:_{race.race.times}

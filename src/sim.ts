@@ -1,10 +1,11 @@
-import { ONE, fdiv, isqrt, mul, sinCos24, tickShare, wrapDeg } from './fx.ts';
+import { ONE, fdiv, isqrt, mul/*quat*/, sinCos24/*/quat*/, tickShare, wrapDeg } from './fx.ts';
 import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
 import type { Table } from './store.ts';
 /*play*/import { mem, sab } from './store.ts';/*/play*/
+/*net*/import { whose } from './world.ts';/*/net*/
 import type { Vals, World } from './world.ts';
 /*crowd*/import { boxEnd, boxMoves, boxReady, rested } from './kernel.ts';/*/crowd*/
 
@@ -12,7 +13,8 @@ export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
 /**
  * Keys a game can ask for by name besides the actions: every letter but a and b (those names are
  * the actions; the A key walks left, B presses b), digits, and the keys below. The browser player
- * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`).
+ * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`), but
+ * not in a game that asks for w, s or d by name (src/letters.ts).
  * Not sent over the network (net games use the actions).
  */
 export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];
@@ -134,10 +136,12 @@ export const ask = (...comps: string[]): Ask => {
 export const ANIMS = ask('anim');
 /*arm*/const EYES = ask('eye');/*/arm*/
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
-const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
+const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot')/*quat*/, QUAT = ask('quat')/*/quat*/;
 const DRIFT = ask('solid', 'pos', 'vel');
 /** The box solids that moved this tick: pos, box, vel and `pace` (or nothing), one after another. `SLID`: the ids of the others that did. */
 const DRIFTS: Vals[] = [], SLID: number[] = [];
+/*pass*//** Which entity each four of DRIFTS are of. */
+const DRIFTER: number[] = [];/*/pass*/
 // What tick of its second step is on and how many a second has, for `part`: step sets them after the scripts' hooks.
 let partK = 0, partHz = 1;
 /*crowd*/
@@ -416,7 +420,7 @@ export const round: {
  * turned for show, that nothing meets, goes as its box: the step is then the same with or without turnbox.ts, and a game
  * built without it (src/build.ts `turnedMet`, which reads the folder for the same) never needs it.
  */
-export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT)) || turnedMet(w, find(w, QUAT))/*/turned*/);
+export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT))/*quat*/ || turnedMet(w, find(w, QUAT))/*/quat*//*/turned*/);
 /*turned*/
 function turnedMet(w: World, ids: number[]): boolean {
   const vel = w.comps.get('vel'), rigid = w.comps.get('rigid');
@@ -685,6 +689,9 @@ function solids(w: World): SolidIndex {
   return (lastIndex = index);
 }
 
+/** The solids' index as the solids stand now, for whoever asks between two ticks or from a script (src/ray.ts). */
+/*ray*/export const solidsOf = solids;/*/ray*/
+
 /** A solid was put somewhere else in the middle of a tick (what it had caught stopped it): the tick's index is told where it now is. */
 export function reindex(w: World): void { current(w, SOLID, now.index); }
 
@@ -827,8 +834,10 @@ export function blockers(w: World, self: number, index: SolidIndex, maps: number
   const out = into.list;
   let n = gather(index, self, lo, hi), made = 0;
   for (let i = 0; i < n; i++) out[i] = index.box[FOUND[i]];
+  /*pass*/if (passes) n = sieve(w, self, out, n);/*/pass*/
   for (let k = 0, all = maps; k < all.length; k++) {
     const m = all[k];
+    /*pass*/if (lets(w, self, m)) continue;/*/pass*/
     const t: Vals = w.get(m, 'tiles')!, mp: Vals = w.get(m, 'pos')!;
     const size = t.size, solid = t.solid, rows = tileRows(t)/*oneway*/, oc: string = ow ? w.get(m, 'oneway')?.chars ?? '' : ''/*/oneway*/;
     // Rows run along `vi` (y, or z for a floor plan); `wi` is the axis the cells are extruded on.
@@ -936,7 +945,7 @@ function shove(w: World, crate: Block, a: number, want: number): number {
   for (let i = 0; i < 3; i++) { SHOVE_AT[i] = crate[i]; SHOVE_SIZE[i] = crate[i + 3]; }
   let to = reach(crate[6], SHOVE_AT, SHOVE_SIZE, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want);
+    const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want, crate[6]);
     if (hit) to = from + hit.go;
   }
   // The same array sits in the index, so later queries this tick see the crate where it now is.
@@ -947,7 +956,7 @@ function shove(w: World, crate: Block, a: number, want: number): number {
   return to - from;
 }
 
-const TURNED: [number, number] = [0, 0];
+/*quat*/const TURNED: [number, number] = [0, 0];
 
 /**
  * Turn a quaternion component by the angle vector (tx, ty, tz), in degrees about the world
@@ -971,7 +980,7 @@ export function spinQuat(q: Vals, tx: number, ty: number, tz: number): void {
   const len = isqrt(px * px + py * py + pz * pz + pw * pw);
   if (len === 0) return;
   q.x = Math.round((px * ONE) / len); q.y = Math.round((py * ONE) / len); q.z = Math.round((pz * ONE) / len); q.w = Math.round((pw * ONE) / len);
-}
+}/*/quat*/
 
 const held = (w: World, action: string, player: number): number => (w.on(action, player) ? 1 : 0);
 const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as string | undefined) ?? '';
@@ -1021,6 +1030,45 @@ function drop(w: World, id: number): boolean {
 }
 /*/oneway*/
 
+/*pass*/
+// What goes through what (the component `pass`). `passes`: whether the world of this tick has any, set as the tick begins.
+let passes = false;
+const REFS = new Map<string, string[]>();
+/** The names and #tags a `pass` lists. */
+export function refsOf(what: string): string[] {
+  let r = REFS.get(what);
+  if (!r) REFS.set(what, r = what.split(',').filter(Boolean));
+  return r;
+}
+/** Whether `a` lists `b`, by its name or its #tag. */
+function lists(w: World, a: number, b: number): boolean {
+  const p: Vals | undefined = w.get(a, 'pass');
+  if (!p) return false;
+  const tag: string | undefined = w.get(b, 'tag')?.name, name = w.names[b], refs = refsOf(p.what);
+  for (let i = 0; i < refs.length; i++) {
+    const r = refs[i];
+    if (r === name || (r[0] === '#' && r.length - 1 === tag?.length && r.endsWith(tag))) return true;
+  }
+  return false;
+}
+/** Whether `a` and `b` go through each other: one of them lists the other. */
+export const lets = (w: World, a: number, b: number): boolean => passes && (lists(w, a, b) || lists(w, b, a));
+/** What says which solids let the mover `id` through, as text: two movers with the same meet the same (src/nav.ts keeps what it found by it). */
+export function passKey(w: World, id: number): string {
+  if (!passes) return '';
+  const name = w.names[id]!;
+  let named = '';
+  for (const p of w.comps.get('pass')!.values()) if (refsOf(p.what as string).includes(name)) { named = name; break; }
+  return ` ${w.get(id, 'pass')?.what ?? ''} #${tagOf(w, id)} ${named}`;
+}
+/** Of the `n` blockers in `out`, those that `self` does not go through, in their order: how many. */
+function sieve(w: World, self: number, out: Block[], n: number): number {
+  let k = 0;
+  for (let i = 0; i < n; i++) if (!lets(w, self, out[i][6])) out[k++] = out[i];
+  return k;
+}
+/*/pass*/
+
 /** `stopped`, by the outlines the two have: the mover `id` going `way` along `a`, and `r` in its way. */
 const halt = (id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number =>
   /*oneway*/ow && thru(r, a, way, cur[a], size) ? to : /*/oneway*/shaped ? round.stop!(id, to, way, cur, size, a, r) : stopped(to, way, cur, size, a, r);
@@ -1035,6 +1083,50 @@ function onto(id: number, cur: number[], size: number[], far: number, to: number
   }
   return ride;
 }
+
+/*blocked*/
+// What stopped each side of a mover with `blocked` (the part `blocked`). `stops`: whether the world has any, set as the movers begin.
+let stops = false;
+/** The side of a mover that meets what is in its way along each axis: going back along it, then forth. */
+const SIDES = [['left', 'right'], ['up', 'down'], ['back', 'front']];
+const BLOCKED = ask('blocked');
+/** Nothing has stopped any of them yet this tick. */
+function unstopped(w: World): void {
+  const ids = find(w, BLOCKED);
+  stops = ids.length > 0;
+  for (let n = 0; n < ids.length; n++) {
+    const t: Vals = w.get(ids[n], 'blocked')!, who = `'${w.names[ids[n]]}'`;
+    if (w.has(ids[n], 'rigid')) throw new KilnFail([{ code: 'K143', file: 'scene', line: 0, msg: `${who} is rigid: blocked cannot say what stops a rigid body yet`, hint: 'put blocked on the mover that meets it' }]);
+    for (const s of SIDES) for (const k of s) if (t[k]) t[k] = '';
+  }
+}
+/** Which map the tile's box `r`, in the way of `id`, is of (the lowest id, if two lie there). */
+function mapOf(w: World, id: number, r: Block): number {
+  for (const m of now.maps) {
+    /*pass*/if (lets(w, id, m)) continue;/*/pass*/
+    const p: Vals = w.get(m, 'pos')!, t: Vals = w.get(m, 'tiles')!, v = t.plane === 'xz' ? 2 : 1;
+    const c = (r[0] - p.x) / t.size, l = (r[v] - p[P[v]]) / t.size, row = tileRows(t)[l], u = 3 - v;
+    if (r[3] === t.size && r[u] === p[P[u]] && Number.isInteger(c) && row?.[c] !== undefined && (t.solid.includes(row[c])/*oneway*/ || (w.get(m, 'oneway')?.chars as string | undefined)?.includes(row[c])/*/oneway*/)) return m;
+  }
+  return -1;
+}
+/**
+ * The mover `id`, going `way` along `a` from `cur` towards `far`, was stopped at `to`: by the rigid body `under`, or by whichever
+ * of `hits` stops it there. Its name goes to that side: of several (a crate it pushes and a wall behind another) the lowest id's.
+ */
+function stoppedBy(w: World, id: number, cur: number[], size: number[], a: number, way: number, far: number, to: number, hits: Block[], under: number): void {
+  const t: Vals | undefined = w.get(id, 'blocked');
+  if (!t) return;
+  let by = under;
+  if (by < 0) for (let n = 0; n < hits.length; n++) {
+    if (halt(id, far, way, cur, size, a, hits[n]) !== to) continue;
+    const o = hits[n][6] < 0 ? mapOf(w, id, hits[n]) : hits[n][6];
+    if (o >= 0 && (by < 0 || o < by)) by = o;
+  }
+  const side = SIDES[a][way > 0 ? 1 : 0], had = w.ids.get(t[side]);
+  if (by >= 0 && !(had !== undefined && had < by)) t[side] = w.names[by];
+}
+/*/blocked*/
 
 // What this tick's sweeps go through: the world, its solids and its maps.
 export const now = {} as { w: World; index: SolidIndex; maps: number[] };
@@ -1058,7 +1150,7 @@ function climb(w: World, id: number, cur: number[], size: number[], a: number, w
   cur[1] = up;
   let to = reach(id, cur, size, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, want);
+    const hit = physicsSweep(w, cur, size, a, to - from, want, id);
     if (hit) to = from + hit.go;
   }
   if (want > 0 ? to <= got : to >= got) { cur[1] = y0; return false; }
@@ -1113,7 +1205,7 @@ function nudge(id: number, a: number, want: number): number {
   let to = reach(id, cur, size, a, (from + want) | 0, want, true);
   to = want > 0 ? Math.max(from, to) : Math.min(from, to);
   if (to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, 0);
+    const hit = physicsSweep(w, cur, size, a, to - from, 0, id);
     if (hit) to = from + hit.go;
   }
   p[P[a]] = to;
@@ -1134,7 +1226,7 @@ const missing = (what: string): Error => new Error(`${what} is used but its part
 export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
 
 /*ui*//** Filled in by ui.ts, in a game with a button, a grid, a focus, a slider or a field: what input sets and the focus. */
-export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined; tick?: (w: World, from: number) => void } = {};/*/ui*/
+export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined; tick?: (w: World, from: number) => void/*net*/; takes?: (w: World, id: number) => boolean; gone?: (w: World, id: number) => boolean/*/net*/ } = {};/*/ui*/
 /** Filled in by kin.ts when a game that uses `parent` loads it; `pose` by pose.ts, for `clip fade=`. */
 export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void; pose?: (w: World) => void } = {};
 
@@ -1153,6 +1245,7 @@ const NEXT: number[] = [], OTHER: number[] = [];
 /**
  * A pair w.overlaps holds, if its trigger would still look at it (both are there with pos and
  * box, and the one is what the other waits for): taken out once the two no longer touch.
+ * A trigger with `exit` lets go of one it would no longer look at too: that one has left as well.
  */
 function parted(key: string): void {
   const w = now.w;
@@ -1168,15 +1261,30 @@ function parted(key: string): void {
   if (t === undefined || o === undefined || t === o) return;
   const tr: Vals | undefined = w.get(t, 'trigger'), tp: Vals | undefined = w.get(t, 'pos'), tb: Vals | undefined = w.get(t, 'box');
   const op: Vals | undefined = w.get(o, 'pos'), ob: Vals | undefined = w.get(o, 'box');
-  if (!tr || !tp || !tb || !op || !ob) return;
+  /*exit*/const says: string | undefined = tr?.exit;/*/exit*/
+  if (!tr || !tp || !tb || !op || !ob) return/*exit*/ says ? leave(w, key, t, o) : undefined/*/exit*/;
   const ref: string = tr.target;
   if (ref[0] === '#') {
     const name = w.get(o, 'tag')?.name as string | undefined;
-    if (name === undefined || name.length !== ref.length - 1 || !ref.endsWith(name)) return;
-  } else if (ref !== s[1]) return;
+    if (name === undefined || name.length !== ref.length - 1 || !ref.endsWith(name)) return/*exit*/ says ? leave(w, key, t, o) : undefined/*/exit*/;
+  } else if (ref !== s[1]) return/*exit*/ says ? leave(w, key, t, o) : undefined/*/exit*/;
   const near = overlap(tp, tb, op, ob);
-  if (!(shaped ? round.meets!(w, t, o, near) : near)) w.overlaps.delete(key);
+  if (shaped ? round.meets!(w, t, o, near) : near) return;
+  /*exit*/if (says) return leave(w, key, t, o);/*/exit*/
+  w.overlaps.delete(key);
 }
+/*exit*/
+// The pairs that parted this tick at a trigger with `exit`: trigger, then what left it.
+const LEFT: number[] = [];
+function leave(w: World, key: string, t: number, o: number): void { w.overlaps.delete(key); LEFT.push(t, o); }
+/** Says who left which trigger: by the trigger's id, then by theirs, whatever the order the pairs were kept in. */
+function farewell(w: World): void {
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < LEFT.length; i += 2) pairs.push([LEFT[i], LEFT[i + 1]]);
+  trim(LEFT, 0);
+  for (const [t, o] of pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1])) w.emit(w.get(t, 'trigger')!.exit as string, w.names[t]!, w.names[o]!);
+}
+/*/exit*/
 
 /** The triggers of `index` waiting for `ref` that `o` (at `p`, of size `b`) is at: each a pair, after the first `pairs`. Returns how many there are now. */
 function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, br: number, pairs: number): number {
@@ -1237,6 +1345,7 @@ function meet(w: World): void {
   const pt = w.comps.get('pos'), bt = w.comps.get('box');
   SEEK[0] = rd(pt, X); SEEK[1] = rd(pt, Y); SEEK[2] = rd(pt, Z); SEEK[3] = rd(bt, W_); SEEK[4] = rd(bt, H_); SEEK[5] = rd(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
+  /*exit*/if (LEFT.length) farewell(w);/*/exit*/
   /*crowd*/for (let a = 0; a < 3; a++) {
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < n; i++) { const b = index.box[i], x = b[a], y = x + b[a + 3]; lo = Math.min(lo, x, y); hi = Math.max(hi, x, y); }
@@ -1352,6 +1461,7 @@ function rideFor(w: World, n: number): void {
 function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], size: number[]): void {
   for (let m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, -1) : /*/crowd*/0; m >= 0 && m < DRIFTS.length; m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, m) : /*/crowd*/m + 4) {
     const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+    /*pass*/if (lets(w, id, DRIFTER[m >> 2])) continue;/*/pass*/
     axes: for (let a = 0; a < 3; a++) {
       // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
       const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
@@ -1426,6 +1536,7 @@ function widened(pt: Table | undefined, vt: Table | undefined, PX: Col, PY: Col,
  * no measurable time (bench/crowd.ts the same), but a profile could not say where the time went.
  */
 function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: number): void {
+  /*blocked*/unstopped(w);/*/blocked*/
   const bounces = w.comps.get('bounce');
   // Slower than gravity makes it in two ticks, a mover that is stopped has come to rest: that speed along each axis.
   const rest0 = (2 * Math.abs(w.gx)) / w.hz, rest1 = (2 * Math.abs(w.gy)) / w.hz, rest2 = (2 * Math.abs(w.gz)) / w.hz;
@@ -1482,14 +1593,14 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
         let on = -1;
         for (let i = 0, found = gather(index, -1, lo, hi); i < found; i++) {
           const s = index.ids[FOUND[i]], m = slotOf(s);
-          if (m < 0) continue;
+          if (m < 0/*pass*/ || lets(w, id, s)/*/pass*/) continue;
           const q = DRIFTS[m], e = DRIFTS[m + 1], y = DRIFTS[m + 2].y as number;
           if (y > 0 && foot === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) on = s;
         }
         if (on >= 0) BR[bo] = w.names[on]!;
       } else/*/crowd*/ for (let k = 0, drift = DRIFT.out; k < drift.length; k++) {
         const s = drift[k], q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
-        if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) BR[bo] = w.names[s]!;
+        if (e && /*pass*/!lets(w, id, s) && /*/pass*/y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) BR[bo] = w.names[s]!;
       }
     }
     if (body && BR[bo]) {
@@ -1549,13 +1660,14 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
         for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (d[a] > 0 ? r[a] < near[a] : r[a] > near[a]) near = r;
         // `to` is where the mover would end up without crates; anything past where it touches the nearest is the shove.
         const contact = halt(id, to, d[a], cur, size, a, near);
+        /*blocked*/if (stops && contact !== to) stoppedBy(w, id, cur, size, a, d[a], free, contact, crates, -1);/*/blocked*/
         if (contact !== to) to = contact + shove(w, near, a, to - contact);
         for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (r !== near) to = halt(id, to, d[a], cur, size, a, r);
       }
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
       // backend knows exactly, so it is asked how far this box can go before touching one.
       if (w.physics && to !== from) {
-        const hit = physicsSweep(w, cur, size, a, to - from, d[a]);
+        const hit = physicsSweep(w, cur, size, a, to - from, d[a], id);
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.
@@ -1575,6 +1687,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
           ride = onto(id, cur, size, free, to, hits);
           if (under >= 0 && (ride < 0 || under < ride)) ride = under;
         }
+        /*blocked*/if (stops) stoppedBy(w, id, cur, size, a, d[a], free, to, hits, under);/*/blocked*/
         if (shaped) to = round.slide!(id, cur, size, a, to, free);
       }
       cur[a] = to;
@@ -1582,7 +1695,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
     if (body && BS[bo] && BG[bo] && !grounded && w.gy > 0 && d[1] >= 0) {
       const far = (cur[1] + BS[bo]) | 0, down = reach(id, cur, size, 1, far, 1);
-      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list); cur[1] = down; grounded = 1; VY[vr] = 0; }
+      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list);/*blocked*/ if (stops) stoppedBy(w, id, cur, size, 1, 1, far, down, SHOVE_HITS.list, -1);/*/blocked*/ cur[1] = down; grounded = 1; VY[vr] = 0; }
     }
     // Friction takes so much of its speed a second: from a body under gravity only on the ground.
     const fr = rows[5][n];
@@ -1613,6 +1726,8 @@ export function step(w: World, script?: InputScript): void {
   if (w.origin === undefined) w.origin = w.tick === 0 && rules.begin ? rules.begin(w) : '';
   // What was tapped or newly pressed this tick: buttons answer to these further down.
   let fresh: string[] | undefined;
+  // Which players tapped what (`2:play`), each once: two who press one button in one tick are two presses.
+  /*net*/let who: string[] | undefined;/*/net*/
   const pressed = script?.get(w.tick);
   if (pressed) for (const [action, down] of pressed) {
     if (action[0] === '@') { const [x, y] = action.slice(1).split(','); w.pointer = { x: +x | 0, y: +y | 0 }; continue; }
@@ -1625,6 +1740,20 @@ export function step(w: World, script?: InputScript): void {
     }
     /*/pad*/
     /*arm*/if (action[0] === '^') { const [x, z] = action.slice(1).split(','); for (const id of w.query('eye')) Object.assign(w.get(id, 'eye')!, { wx: +x, wz: +z }); continue; }/*/arm*/
+    // What player N tapped (`tap:N:play`) counts unless the control is for another; from there on it is a tap like any.
+    /*net*/
+    const by = /^tap:(\d+):(([\w-]+).*)$/s.exec(action);
+    if (by) {
+      const id = w.ids.get(by[3]), o = id === undefined ? 0 : whose(w, id);
+      // Only what is there and could be pressed there: a peer may send any name.
+      if (id !== undefined && (!o || o === +by[1]) && (w.has(id, 'button')/*ui*/ || ui.takes?.(w, id)/*/ui*/)/*ui*/ && !ui.gone?.(w, id)/*/ui*//*pause*/ && (w.paused || !w.has(id, 'menu'))/*/pause*/) {
+        // A text from another is characters: where labels are BBCode, its brackets begin none.
+        (fresh ??= []).push(`tap:${w.comps.get('rich')?.size ? by[2].replace(/\[/g, '(') : by[2]}`);
+        if (!(who ??= []).includes(`${by[1]}:${by[2]}`)) who.push(`${by[1]}:${by[2]}`);
+      }
+      continue;
+    }
+    /*/net*/
     if (down) (fresh ??= []).push(action);
     if (action[3] === ':') continue;
     if (down) w.pressed.add(action);
@@ -1634,6 +1763,7 @@ export function step(w: World, script?: InputScript): void {
   const k = w.tick % w.hz;
   /*play*/probe.at?.('input');/*/play*/
   /*oneway*/ow = w.comps.get('oneway')?.size ? (w.gy < 0 ? -1 : 1) : 0;/*/oneway*/
+  /*pass*/passes = !!w.comps.get('pass')?.size;/*/pass*/
   // While the game is paused (the part `pause`) the tick goes on, but only its buttons, `when`s and tallies answer.
   /*pause*/if (!w.paused) {/*/pause*/
 
@@ -1693,6 +1823,8 @@ export function step(w: World, script?: InputScript): void {
   /*play*/probe.at?.('nav');/*/play*/
 
   for (let n = 0; n < w.pre.length; n++) w.pre[n](w);
+  // (A script may have given something its first: a shot goes through who fired it from its first tick.)
+  /*pass*/if (w.pre.length) passes = !!w.comps.get('pass')?.size;/*/pass*/
   /*play*/probe.at?.('pre');/*/play*/
 
   // Which way an animated sprite looks is state: it has to survive a save, and standing
@@ -1739,6 +1871,7 @@ export function step(w: World, script?: InputScript): void {
     // By name, not p[P[a]]: a key read from a list made this loop five times slower (bench/CROWD.md).
     p.x = edge(p.x + part(v.x), v, 'x'); p.y = edge(p.y + part(v.y), v, 'y'); p.z = edge(p.z + part(v.z), v, 'z');
     if (b && !w.has(id, 'poly') && !w.has(id, 'round')) {
+      /*pass*/DRIFTER[DRIFTS.length >> 2] = id;/*/pass*/
       DRIFTS.push(p, b, v, w.get(id, 'pace')!);
       /*oneway*/if (ow && w.has(id, 'oneway')) OWD.add(p);/*/oneway*/
       /*crowd*/
@@ -1781,14 +1914,14 @@ export function step(w: World, script?: InputScript): void {
     const r = ROT.r[0][n];
     if (SP[r]) A[r] = wrapDeg(A[r] + part(SP[r]));
   }
-  for (let n = 0, ids = find(w, QUAT), rigid = w.physics ? w.comps.get('rigid') : undefined; n < ids.length; n++) {
+  /*quat*/for (let n = 0, ids = find(w, QUAT), rigid = w.physics ? w.comps.get('rigid') : undefined; n < ids.length; n++) {
     const id = ids[n];
     // A rigid body's turn is the backend's (src/rigid.ts): asked first, before its component is.
     if (rigid?.has(id)) continue;
     const q: Vals = w.get(id, 'quat')!;
     // (A turn of nothing leaves it as it is.)
     spinQuat(q, part(q.sx), part(q.sy), part(q.sz));
-  }
+  }/*/quat*/
   // What a parent carries goes where it is now, turned as it is now (src/kin.ts: a part, there when a
   // scene or script names `parent`; it does nothing in a world without one).
   kin.carry?.(w);
@@ -1806,7 +1939,11 @@ export function step(w: World, script?: InputScript): void {
   if (fresh) for (let n = 0, ids = find(w, BUTTON); n < ids.length; n++) {
     const id = ids[n];
     const b: Vals = w.get(id, 'button')!, name = w.names[id]!;
-    if (!fresh.includes(`tap:${name}`) && !fresh.includes(b.key)/*pause*/ || w.has(id, 'menu') && !was/*/pause*/) continue;
+    if (!fresh.includes(`tap:${name}`) && !fresh.includes(/*net*/whose(w, id) > 1 ? `${whose(w, id)}:${b.key}` : /*/net*/b.key)/*pause*/ || w.has(id, 'menu') && !was/*/pause*/) continue;
+    /*net*/for (let n = who?.filter((x) => x.slice(x.indexOf(':') + 1) === name).length ?? 0; n > 1; n--) {
+      w.events.push({ tick: w.tick, name: b.event, a: name, b: '' });
+      act(w, b.action, id, undefined, name, b.event);
+    }/*/net*/
     w.events.push({ tick: w.tick, name: b.event, a: name, b: '' });
     act(w, b.action, id, undefined, name, b.event);
   }

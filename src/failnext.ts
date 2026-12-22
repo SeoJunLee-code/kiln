@@ -90,6 +90,11 @@ function solveNext(lines: string[], ctx: Ctx): Next[] {
       { why: 'unreachable', say: `see where the best run stopped: solve ${file} --out ${name}.best.input, then look ${file} --input ${name}.best.input`, tag: 'cmd:run|look' },
     ];
   }
+  // A race is driven round, not searched (src/racer.ts): chance has a part in it, so more time does help, and a goal halfway does not.
+  if (/ races driven, /.test(note)) return [
+    { why: 'time', say: `not found is not impossible: solve ${file} --budget 180 drives it more ways (on the command line: over MCP a call stops at 90 s and would drive the same ones again)`, tag: 'cmd:solve' },
+    { why: 'time', say: `or see how near the best drive came: solve ${file} --out ${name}.best.input, then test ${file} --input ${name}.best.input; only where it is far off, give \`${open || 'the goal'}\` in ${at} a later tick`, tag: `edit:${file}|cmd:test` },
+  ];
   const kind = /^gave up after \d+ s\b/.test(note) ? 'time' : /^gave up after \d+ states/.test(note) ? 'states' : '';
   if (kind) {
     // In the recorded runs (TTVG S2 v13), a longer budget or step after this failed again; what

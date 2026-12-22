@@ -2,19 +2,22 @@ import { ONE, fmtFx } from './fx.ts';
 import { evalTick, finish, lastTick, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { freeLink } from './physics.ts';
-import { KilnFail, kept, parseScene, suggest, take } from './scene.ts';
+import { KilnFail, expectWords, kept, parseScene, suggest, take } from './scene.ts';
 import type { Diag, RawExpect, Scene } from './scene.ts';
 import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
+import { whose } from './world.ts';
 import type { System, World } from './world.ts';
 import './kin.ts';
 import './nav.ts';
 import './pose.ts';
 import './round.ts';
 import './rules.ts';
+import './ray.ts';
 import './car.ts';
 import './clips.ts';
 import './ui.ts';
 import './widgets.ts';
+import './art.ts';
 import { arrive, back, more, saves, stored, write } from './stay.ts';
 
 export interface RunResult {
@@ -40,7 +43,7 @@ export function splitInput(text: string): { input: string; expects: RawExpect[] 
   const expects: RawExpect[] = [];
   const input = text.split(/\r?\n/).map((l, i) => {
     const m = /^\s*expect\s+(.*?)\s*$/.exec(l);
-    if (m) expects.push({ line: i + 1, text: m[1].split(/\s+/).join(' ') });
+    if (m) expects.push({ line: i + 1, text: expectWords(m[1]).join(' ') });
     return m ? '' : l;
   }).join('\n');
   return { input, expects };
@@ -91,7 +94,7 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   const scripted = world.pre.length + world.post.length > 0;
   const tapLine = (tick: number, name: string): number => own!.input.split(/\r?\n/).findIndex((l) => {
     const t = l.replace(/#.*$/, '').trim().split(/\s+/);
-    return +t[0] === tick && (t[1] === name || /^[=@^]/.test(t[1]?.slice(name.length) ?? '') && t[1].startsWith(name)) && t[2] === 'tap';
+    return +t[0] === tick && /^(?:\d+:)?([\w-]+)/.exec(t[1] ?? '')?.[1] === name && t[2] === 'tap';
   }) + 1;
   const notButton = (tick: number, name: string, then?: number, set = false): KilnFail => {
     if (world.physics) freeLink(world);
@@ -99,12 +102,16 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
     return new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: tapLine(tick, name), msg: `input taps '${name}'${at}, which is not an entity with 'button'${at && ' then'}${set ? " to set: no 'slider', 'field' or 'grid'" : ''}`, hint: suggest(name, buttons) ?? (buttons.length ? `buttons: ${buttons.join(' ')}` : `the scene has no button${at}`) }]);
   };
   const later = new Map<number, string[]>();
-  for (const [tick, actions] of script ?? []) for (const [action] of actions) {
+  for (const [tick, actions] of script ?? []) for (const [said] of actions) {
+    // N:play is player N's tap: one on a control that is for another does nothing.
+    const by = /^tap:(\d+):/.exec(said)?.[1], action = by ? said.replace(`${by}:`, '') : said;
     // NAME=VALUE sets a slider, a field or a grid's scroll, NAME@N a field's caret, NAME^N its scroll (src/ui.ts).
     const set = action.search(/[=@^]/), name = action[3] === ':' ? action.slice(4, set < 0 ? undefined : set) : '', ids = name ? world.match(name) : [];
     // NAME@N only a field with edit (or lines) takes.
     const caret = name && /[@^]/.test(action[set]) ? (id: number): boolean => !!(world.get(id, 'field')?.edit || world.get(id, 'field')?.lines > 1) : undefined;
     if (caret && !scripted && !ids.some(caret)) throw new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: tapLine(tick, name), msg: `input places a caret in '${name}', which is not a field with edit=1 or lines=`, hint: 'e.g. field edit=1' }]);
+    const to = by && !scripted && ids[0] !== undefined ? whose(world, ids[0]) : 0;
+    if (to && to !== +by!) throw new KilnFail([{ code: 'K201', file: opts.inputFile ?? 'input', line: tapLine(tick, name), msg: `player ${by} taps '${name}', which is for player ${to}`, hint: `${to}:${name} tap` }]);
     if (!name || (scripted ? ids.length : ids.some((id) => (set < 0 ? CONTROLS : ['slider', 'field', 'grid', 'tabs', 'list', 'rich']).some((c) => world.has(id, c))))) continue;
     if (scripted && set > 0) continue;
     if (!scripted) throw notButton(tick, name, undefined, set > 0);

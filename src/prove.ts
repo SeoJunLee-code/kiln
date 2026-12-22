@@ -17,14 +17,16 @@ import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ONE } from './fx.ts';
 import { cloneWorld } from './solve.ts';
+import { listen, meant } from './letters.ts';
 import { startScene } from './gamemap.ts';
 import { loadMods } from './load.ts';
 import { freeLink, loadBackend, physicsOf, restoreLink, saveLink } from './physics.ts';
+import type { SavedLink } from './physics.ts';
 import type { Mods } from './run.ts';
 import { kept, parseScene, take } from './scene.ts';
-import { at as seenAt, boundsOf, colorIn, css, rgbOf, screenOf } from './screen.ts';
-import { decodePng } from './png.ts';
-import type { Bounds, Item, Screen, View } from './screen.ts';
+import { imageLook } from './imagelook.ts';
+import { at as seenAt, boundsOf, colorAt, colorIn, css, rgbOf, screenOf } from './screen.ts';
+import type { Bounds, ImageLook, Item, Screen, View, Pointer } from './screen.ts';
 import { hash, parseInput, step } from './sim.ts';
 import type { InputScript } from './sim.ts';
 import type { World } from './world.ts';
@@ -53,7 +55,7 @@ export type Page = 'v1' | 'v2';
 export const KEYS_V2: Record<string, string> = { ...KEYS, b: 'b' };
 /** The page's own names for keys that are not letters (web/player.ts NAMED). */
 export const NAMED: Record<string, string> = { ' ': 'space', Escape: 'escape', Tab: 'tab', Shift: 'shift', Backspace: 'backspace', Delete: 'delete', '-': 'minus', '_': 'minus', '+': 'plus', '=': 'plus', ',': 'comma', '.': 'period', '/': 'slash' };
-const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-zC-Z0-9]$/.test(key) ? key.toLowerCase() : undefined);
+const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-z0-9]$/.test(key) ? key : undefined);
 
 /** Names a check may use for a key, besides the browser's own (KeyboardEvent.key). */
 const ALIAS: Record<string, string> = { Space: ' ', Spacebar: ' ', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Esc: 'Escape', Return: 'Enter', Minus: '-', Plus: '+' };
@@ -70,9 +72,10 @@ export class Game {
   entry: string;
   private looks = new Map<string, { color: string; grid?: string[] } | undefined>();
   /** A picture's main colour, read once from the game folder (src/screen.ts ImageLook). */
-  look = (path: string): { color: string; grid?: string[] } | undefined => {
-    if (!this.looks.has(path)) this.looks.set(path, imageLook(join(this.dir, path)));
-    return this.looks.get(path);
+  look: ImageLook = (path, part) => {
+    const k = part ? `${path} ${part.at} ${part.cols} ${part.rows}` : path;
+    if (!this.looks.has(k)) this.looks.set(k, imageLook(join(this.dir, path), part));
+    return this.looks.get(k);
   };
   /** Warnings and errors `kiln check` gives for the folder: what starting it would print. */
   warnings: string[] = [];
@@ -99,67 +102,6 @@ export class Game {
     }
     return g;
   }
-}
-
-/**
- * A picture's main colour as a person sees it from afar: the colour seen at most points of an
- * SVG (rect, circle, ellipse; a polygon or path by its box; later shapes over earlier), or a PNG's
- * mean colour over its opaque pixels. Undefined when the file cannot be read.
- */
-export function imageLook(file: string): { color: string; grid?: string[] } | undefined {
-  let bytes: Buffer;
-  try { bytes = readFileSync(file); } catch { return undefined; }
-  if (/\.png$/i.test(file)) {
-    try {
-      const p = decodePng(bytes);
-      const mean = (x0: number, y0: number, x1: number, y1: number): string => {
-        let r = 0, g = 0, b = 0, n = 0;
-        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * p.width + x) * 4; if (p.rgba[i + 3] > 127) { r += p.rgba[i]; g += p.rgba[i + 1]; b += p.rgba[i + 2]; n++; } }
-        if (!n) return 'transparent';
-        const h = (v: number): string => Math.round(v / n).toString(16).padStart(2, '0');
-        return `#${h(r)}${h(g)}${h(b)}`;
-      };
-      const grid: string[] = [];
-      for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
-        const x0 = Math.floor((i * p.width) / 16), y0 = Math.floor((j * p.height) / 16);
-        grid.push(mean(x0, y0, Math.max(x0 + 1, Math.floor(((i + 1) * p.width) / 16)), Math.max(y0 + 1, Math.floor(((j + 1) * p.height) / 16))));
-      }
-      return { color: mean(0, 0, p.width, p.height), grid };
-    } catch { return undefined; }
-  }
-  if (!/\.svg$/i.test(file)) return undefined;
-  // Sampled on a 16 x 16 grid over the view box: at each point the last shape that covers it (a
-  // later shape is drawn over an earlier one); the colour seen at most points wins.
-  const text = bytes.toString('utf8'), vb = /viewBox\s*=\s*["']([^"']+)["']/.exec(text)?.[1].trim().split(/[\s,]+/).map(Number);
-  const [vx, vy, vw, vh] = vb && vb.length === 4 ? vb : [0, 0, Number(/\swidth\s*=\s*["']?([\d.]+)/.exec(text)?.[1] ?? 100), Number(/\sheight\s*=\s*["']?([\d.]+)/.exec(text)?.[1] ?? 100)];
-  const shapes: { c: string; hit: (x: number, y: number) => boolean }[] = [];
-  for (const m of text.matchAll(/<(rect|circle|ellipse|polygon|path)\b([^>]*)>/g)) {
-    const at = (n: string, d = NaN): number => { const v = Number(new RegExp(`\\s${n}\\s*=\\s*["']?(-?[\\d.]+)`).exec(m[2])?.[1]); return Number.isFinite(v) ? v : d; };
-    const fill = /\sfill\s*=\s*["']([^"']+)["']/.exec(m[2])?.[1] ?? /fill\s*:\s*([^;"']+)/.exec(m[2])?.[1] ?? 'black';
-    if (fill === 'none' || fill === 'transparent') continue;
-    const c = css(fill.trim());
-    if (m[1] === 'rect') { const x = at('x', 0), y = at('y', 0), w = at('width', vw), h = at('height', vh); shapes.push({ c, hit: (px, py) => px >= x && px < x + w && py >= y && py < y + h }); }
-    else if (m[1] === 'circle') { const cx = at('cx', 0), cy = at('cy', 0), r = at('r', 0); shapes.push({ c, hit: (px, py) => (px - cx) ** 2 + (py - cy) ** 2 <= r * r }); }
-    else if (m[1] === 'ellipse') { const cx = at('cx', 0), cy = at('cy', 0), rx = at('rx', 0), ry = at('ry', 0); shapes.push({ c, hit: (px, py) => rx > 0 && ry > 0 && ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1 }); }
-    else {
-      // A polygon or path: the box of its numbers (a path's commands are not followed).
-      const nums = (/\s(?:points|d)\s*=\s*["']([^"']+)["']/.exec(m[2])?.[1].match(/-?[\d.]+/g) ?? []).map(Number);
-      const xs = nums.filter((_, i) => !(i % 2)), ys = nums.filter((_, i) => i % 2);
-      if (xs.length < 2) continue;
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      shapes.push({ c, hit: (px, py) => px >= x0 && px <= x1 && py >= y0 && py <= y1 });
-    }
-  }
-  const seen = new Map<string, number>(), grid: string[] = [];
-  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
-    const x = vx + ((i + 0.5) * vw) / 16, y = vy + ((j + 0.5) * vh) / 16;
-    let c: string | undefined;
-    for (const sh of shapes) if (sh.hit(x, y)) c = sh.c;
-    grid.push(c ?? 'transparent');
-    if (c) seen.set(c, (seen.get(c) ?? 0) + 1);
-  }
-  const main = [...seen].sort((x, y) => y[1] - x[1])[0]?.[0];
-  return main ? { color: main, grid } : undefined;
 }
 
 // ---------------------------------------------------------------- what the screen shows
@@ -198,7 +140,7 @@ export class Seen {
   /** What is seen at a pixel (not text): the top item in 2D, the nearest box along the ray in 3D. */
   at(x: number, y: number): Item | undefined { return seenAt(this.raw, x, y); }
   /** The colour seen at a pixel (the background where nothing is drawn). */
-  colorAt(x: number, y: number): string { const it = this.at(x, y); return it ? colorIn(it, x, y) : this.raw.background; }
+  colorAt(x: number, y: number): string { return colorAt(this.raw, x, y); }
   /** Things a click would reach: buttons, with the text drawn on or over each when there is one. */
   buttons(): (Item & { label?: string })[] {
     const texts = this.texts();
@@ -282,7 +224,7 @@ export const colorDistance = (a: string, b: string): number => { const x = rgbOf
 // ---------------------------------------------------------------- the player
 
 /** What a person did, at what time since the program started (ms). The evidence's first half. */
-export type Act = { t: number; e: 'down' | 'up'; key: string } | { t: number; e: 'click' | 'move' | 'press' | 'release'; x: number; y: number } | { t: number; e: 'restart' };
+export type Act = { t: number; e: 'down' | 'up'; key: string; code?: string } | { t: number; e: 'click' | 'move' | 'press' | 'release'; x: number; y: number } | { t: number; e: 'restart' };
 /** One scene's stretch of a play: its input as the engine reads it (`kiln run SCENE --input`), and where it ended. */
 export interface Segment { scene: string; keep?: string; input: string; ticks: number; hash: string }
 export interface Evidence { game: string; start: string; view: View; page?: Page; acts: Act[]; segments: Segment[]; end: { ms: number; tick: number; hash: string; texts: string[] } }
@@ -292,7 +234,16 @@ export interface Evidence { game: string; start: string; view: View; page?: Page
  * while the page is paused (P) time goes by and the world does not.
  */
 export class Player {
-  world!: World;
+  /** Those made or taken up again since it was set, so that the end of a row can lay them by (`proveQuiet`). */
+  static made?: Set<Player>;
+  private here!: World;
+  private laidBy?: SavedLink | null;
+  /** The game's world. One laid by gets its physics back as it was the moment it is looked at. */
+  get world(): World {
+    if (this.laidBy !== undefined) { const s = this.laidBy; this.laidBy = undefined; restoreLink(this.here, s); Player.made?.add(this); }
+    return this.here;
+  }
+  set world(w: World) { this.here = w; }
   /** ms since the program was started */
   ms = 0;
   private scene = '';
@@ -304,12 +255,16 @@ export class Player {
   private log: string[] = [];
   private held = new Set<string>();
   private down = new Set<string>();
+  /** What each key that is down gave (web/player.ts `downs`), and what the scripts ask for (src/letters.ts). */
+  private gave = new Map<string, string[]>();
+  private asks = new Set<string>();
   private paused = false;
   private muted = false;
   private awake = false;
   private leaving: { at: number; scene: string; keep: string; end: { ticks: number; hash: string } } | null = null;
   private seen: Seen | undefined;
   private heardFrom = 0;
+  private pointer: Pointer | undefined;
   acts: Act[] = [];
   segments: Segment[] = [];
   /** Errors the page would show or print: a script that throws, a scene that cannot be read. */
@@ -322,6 +277,7 @@ export class Player {
   /** The program as it opens. */
   static open(game: Game, view: View = { width: 960, height: 540 }, page: Page = 'v2'): Player {
     const p = new Player(game, view);
+    Player.made?.add(p);
     p.page = page;
     p.reset(game.entry, undefined);
     return p;
@@ -335,6 +291,8 @@ export class Player {
     this.handed = handed;
     const parsed = parseScene(back(s.text, scene, handed), scene);
     this.world = parsed.world;
+    this.asks = new Set();
+    listen(this.here, this.asks);
     arrive(this.world, handed);
     this.store = stored(handed);
     if (handed) take(this.world, handed);
@@ -399,18 +357,19 @@ export class Player {
 
   // ---- what a person does
 
-  /** A key goes down (browser key name: 'Enter', ' ' or 'Space', 'ArrowUp', 'p', 'Escape', '-', ...). */
-  keyDown(key: string): this {
+  /** A key goes down (browser key name: 'Enter', ' ' or 'Space', 'ArrowUp', 'p', 'Escape', '-', ...); `code`: its place on the keyboard, when its character is not Latin or Shift changes it. */
+  keyDown(key: string, code = ''): this {
     const k = ALIAS[key] ?? key;
-    if (this.down.has(k)) return this;
-    this.down.add(k);
-    this.acts.push({ t: this.ms, e: 'down', key: k });
+    if (this.down.has(code || k)) return this;
+    this.down.add(code || k);
+    this.acts.push({ t: this.ms, e: 'down', key: k, ...(code && { code }) });
     this.seen = undefined;
     if (this.page === 'v2') {
       this.awake = true;
-      const a = KEYS_V2[k.length === 1 ? k.toLowerCase() : k], n = named(k);
-      if (a) this.press(a, true);
-      if (n) this.press(n, true);
+      const c = k[1] ? k : k.toLowerCase(), at = KEYS_V2[c] || named(c) ? c : code.replace(/Key|Digit/, '').toLowerCase();
+      const gives = meant(at, [KEYS_V2[at], named(at)!].filter(Boolean), this.world, this.asks);
+      this.gave.set(code || k, gives);
+      for (const a of gives) this.press(a, true);
       return this;
     }
     // The page's own keys come first: R starts the scene again, P pauses the page, M mutes it.
@@ -422,14 +381,14 @@ export class Player {
     if (a) this.press(a, true);
     return this;
   }
-  keyUp(key: string): this {
+  keyUp(key: string, code = ''): this {
     const k = ALIAS[key] ?? key;
-    if (!this.down.delete(k)) return this;
-    this.acts.push({ t: this.ms, e: 'up', key: k });
+    if (!this.down.delete(code || k)) return this;
+    this.acts.push({ t: this.ms, e: 'up', key: k, ...(code && { code }) });
     if (this.page === 'v2') {
-      const a = KEYS_V2[k.length === 1 ? k.toLowerCase() : k], n = named(k);
-      if (a) this.press(a, false);
-      if (n) this.press(n, false);
+      const id = code || k, gives = this.gave.get(id) ?? [];
+      this.gave.delete(id);
+      for (const a of gives) if (![...this.gave.values()].flat().includes(a)) this.press(a, false);
       return this;
     }
     const a = KEYS[k];
@@ -459,6 +418,7 @@ export class Player {
       // The page: the pointer moves there, the button goes down (the pointer and `mouse`, and a tap
       // on every button there), and comes up at once.
       this.acts.push({ t: this.ms, e: 'click', x: r(px), y: r(py) });
+      this.over(px, py);
       this.point(px, py);
       this.pressAt(px, py);
       if (this.game.scenes.get(this.scene)!.mouse) this.press('mouse', false);
@@ -499,8 +459,10 @@ export class Player {
     list.push([at, true]);
     this.script.set(t, list);
   }
+  /** Where the pointer is on the page (v2: a control under it looks another way, in every game). */
+  private over(x: number, y: number, down = this.pointer?.down ?? false): void { if (this.page === 'v2') { this.pointer = { x, y, down }; this.seen = undefined; } }
   /** The pointer moves to a pixel (v1: the page sent no pointer moves; v2: a game whose scripts read the pointer gets it). */
-  move(x: number, y: number): this { this.acts.push({ t: this.ms, e: 'move', x, y }); this.point(x, y); return this; }
+  move(x: number, y: number): this { this.acts.push({ t: this.ms, e: 'move', x, y }); this.over(x, y); this.point(x, y); return this; }
   /** Press at the first point, move through the rest, let go at the last (v1: the page sent the press as a click and nothing else). */
   drag(points: [number, number][], seconds = 0.5): this {
     if (this.page === 'v1') {
@@ -520,6 +482,7 @@ export class Player {
   mouseDown(x: number, y: number): this {
     if (this.page === 'v1') return this.click(x, y);
     this.acts.push({ t: this.ms, e: 'press', x, y });
+    this.over(x, y, true);
     this.point(x, y);
     this.pressAt(x, y);
     return this;
@@ -528,6 +491,7 @@ export class Player {
   mouseUp(x: number, y: number): this {
     if (this.page === 'v1') return this;
     this.acts.push({ t: this.ms, e: 'release', x, y });
+    this.over(x, y, false);
     if (this.game.scenes.get(this.scene)!.mouse) this.press('mouse', false);
     return this;
   }
@@ -542,9 +506,11 @@ export class Player {
     this.acts.push({ t: this.ms, e: 'restart' });
     this.segments.push(this.close());
     this.down.clear();
+    this.gave.clear();
     this.paused = false;
     this.muted = false;
     this.awake = false;
+    this.pointer = undefined;
     this.reset(this.game.entry, undefined);
     return this;
   }
@@ -554,7 +520,7 @@ export class Player {
   /** The screen now. */
   screen(): Seen {
     if (!this.seen) {
-      const s = screenOf(this.world, this.bounds, this.view, this.heardFrom, this.game.look);
+      const s = screenOf(this.world, this.bounds, this.view, this.heardFrom, this.game.look, this.pointer);
       if (!this.awake || this.muted) s.heard = [];
       this.seen = new Seen(s);
     }
@@ -588,12 +554,17 @@ export class Player {
   fork(): Player {
     const c = Object.create(Player.prototype) as Player;
     Object.assign(c, this);
-    c.world = cloneWorld(this.world);
-    if (this.world.physics) restoreLink(c.world, saveLink(this.world));
+    c.world = cloneWorld(this.here);
+    c.laidBy = undefined;
+    if (this.here.physics) restoreLink(c.here, this.laidBy !== undefined ? this.laidBy : saveLink(this.here));
+    Player.made?.add(c);
     c.script = new Map([...this.script].map(([t, a]) => [t, a.slice()]));
     c.log = this.log.slice();
     c.held = new Set(this.held);
     c.down = new Set(this.down);
+    c.gave = new Map(this.gave);
+    c.asks = new Set(this.asks);
+    listen(c.here, c.asks);
     c.acts = this.acts.slice();
     c.segments = this.segments.slice();
     c.errors = this.errors.slice();
@@ -602,7 +573,12 @@ export class Player {
     return c;
   }
   /** Free what a copy holds outside the garbage collector (a physics world). */
-  dispose(): void { if (this.world?.physics) freeLink(this.world); }
+  dispose(): void { Player.made?.delete(this); this.laidBy = undefined; if (this.here?.physics) freeLink(this.here); }
+  /**
+   * Keep its physics as a saved state, not as a world of the backend: Box2D and Box3D hold 128 at once, and a search keeps more
+   * plays than that waiting. It can still be played on, copied and looked at.
+   */
+  layBy(): void { if (this.here?.physics && this.laidBy === undefined) { this.laidBy = saveLink(this.here); freeLink(this.here); } }
 
   /** The play so far, as evidence anyone can play again. */
   evidence(): Evidence {
@@ -657,6 +633,7 @@ export class Player {
           seen.add(key);
           if (novel) { const cell = novel(c); if (cells.has(cell)) { c.dispose(); continue; } cells.add(cell); }
           next.push({ p: c, score: o.score ? o.score(c.screen()) : 0 });
+          c.layBy();
         }
       }
       for (const q of frontier) q.p.dispose();
@@ -808,6 +785,7 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
     const r0 = performance.now();
     if (r.human !== undefined) { out.rows.push({ n: r.n, v: 'human', why: r.human, ms: 0 }); continue; }
     let p: Player | undefined;
+    const made = Player.made = new Set<Player>();
     try {
       p = c.open();
       const v = r.fn!(p, c);
@@ -819,6 +797,10 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
       else if (e instanceof Unseen) out.rows.push({ n: r.n, v: 'fail', why: err.message, ms: performance.now() - r0, evidence: ev });
       else if (p?.errors.length) out.rows.push({ n: r.n, v: 'fail', why: `the game threw: ${p.errors[0]}`, ms: performance.now() - r0, evidence: ev });
       else out.rows.push({ n: r.n, v: 'unknown', why: `the check itself failed: ${err.message.split('\n')[0]}`, ms: performance.now() - r0, evidence: ev });
+    } finally {
+      // A check may keep a play for a later row: it is laid by, not freed.
+      Player.made = undefined;
+      for (const q of made) q.layBy();
     }
   }
   out.ms = performance.now() - t0;
@@ -830,7 +812,7 @@ export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; 
   const game = await Game.open(dir, ev.start), p = Player.open(game, ev.view, ev.page ?? 'v2'), lines: string[] = [];
   for (const a of ev.acts) {
     while (p.ms < a.t - 1e-6) p.frame();
-    if (a.e === 'down') p.keyDown(a.key); else if (a.e === 'up') p.keyUp(a.key);
+    if (a.e === 'down') p.keyDown(a.key, a.code); else if (a.e === 'up') p.keyUp(a.key, a.code);
     else if (a.e === 'click') p.click(a.x, a.y); else if (a.e === 'move') p.move(a.x, a.y);
     else if (a.e === 'press') p.mouseDown(a.x, a.y); else if (a.e === 'release') p.mouseUp(a.x, a.y); else p.restart();
   }
@@ -878,5 +860,5 @@ export async function proveCommand(args: string[]): Promise<{ text: string; code
 }
 
 export type { Item, Screen, View };
-export { colorIn };
+export { colorIn, imageLook };
 void parseInput;

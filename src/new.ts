@@ -36,6 +36,10 @@ prefab exit
   trigger hero win load:won.kiln
   sprite E limegreen
 
+entity look
+  art forest
+  sound coin:kit/coin,win:kit/win music=kit/happy
+
 entity map
   pos 0 0
   tiles spawn=@:hero,o:coin,E:exit
@@ -55,9 +59,13 @@ expect event win by 600
 const WON = `# The exit opens this scene.
 world hz=60
 
+entity look
+  art forest
+  sound again:kit/start music=kit/calm
 entity won
   pin center 0 -1
   label You_won!
+  font 1.3
 entity again
   pin center 0 1
   box 5 1.2
@@ -147,6 +155,22 @@ ${node} ${cli} share .          # a link that holds the whole game (guide share)
 - A level is not done until \`solve\` or a recorded input proves it can be finished.
 - A game of several scenes can be played through by one input: \`scene NAME.kiln\` lines split it, and the lines after one are played in that scene when the game loads it, ticks from 0 there (\`guide levels\`). \`test game.kiln --input game.input --follow\` plays it to the end; \`play . --input game.input\` replays it, and \`play\`'s copied input is in this form.
 `;
+
+export interface Starter { name: string; rows: Set<string>; expects: Set<string> }
+const plain = (l: string): string => l.replace(/\s+/g, ' ').trim();
+/** The numbered rows of a table, each as one line. */
+export const rowsOf = (t: string): string[] => t.split(/\r?\n/).filter((l) => /^\|\s*\d+\s*\|/.test(l)).map(plain);
+export const expectsOf = (t: string): string[] => t.split(/\r?\n/).filter((l) => /^\s*expect\s/.test(l)).map(plain);
+/** The starter a CHECKS.md came with: the one that has the most of its rows, word for word. What is still as it came says nothing of what was asked for. */
+export function starterOf(checks: string): Starter | undefined {
+  const mine = rowsOf(checks), all: [string, string, string[]][] = [['new', CHECKS, [SCENE, WON]]];
+  for (const n of Object.keys(STARTERS)) {
+    const d = join(TEMPLATES, n);
+    if (existsSync(join(d, 'CHECKS.md'))) all.push([n, readFileSync(join(d, 'CHECKS.md'), 'utf8'), readdirSync(d).filter((f) => /\.(kiln|input)$/.test(f)).map((f) => readFileSync(join(d, f), 'utf8'))]);
+  }
+  const best = all.map(([name, rows, files]) => ({ name, rows: new Set(rowsOf(rows)), files })).map((s) => ({ ...s, n: mine.filter((r) => s.rows.has(r)).length })).sort((a, b) => b.n - a.n)[0];
+  return best.n ? { name: best.name, rows: best.rows, expects: new Set(best.files.flatMap(expectsOf)) } : undefined;
+}
 
 /** Create a game folder that an agent can start working in: a starter scene (or, with `from`, a
  * starter template's whole game), instructions, and the MCP server wired up. */

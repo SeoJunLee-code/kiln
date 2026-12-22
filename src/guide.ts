@@ -79,7 +79,7 @@ not about z (K352) or spinning (K353). The 3D view draws round as a disc
 and a poly as a prism.`,
   },
   platform: {
-    about: 'one-way, pause',
+    about: 'one-way, layers, pause',
     text: `A one-way platform (Godot's one_way_collision): oneway on a solid, or oneway chars=- on
 tiles (those characters, solid= or not), blocks only what comes down onto its top along
 gravity. Jumping up through it, or walking along inside it, goes free.
@@ -91,6 +91,18 @@ entity ledge
 A ctrl body standing on one-way solids alone drops through with down and up held (not off
 one that sinks). One that moves (pace) lifts what stands on it but pushes nothing aside.
 check warns of oneway on what is not solid, or on tiles with no chars (K369).
+LAYERS (Godot's collision_layer and mask, Unity's matrix): a tag is the layer, and pass lists
+who goes through whom (names, #tags); everything else blocks. For solids, tiles, movers, crates.
+entity gate               ghosts go through it, all others are stopped
+  pos 5 0
+  box 1 4
+  solid
+  pass #ghost,hero
+One side saying it is enough (or pass gate on the hero). To nav, what its walker passes is open
+ground: a ghost's way leads through the gate, a guard's round it. A trigger still sees both.
+Movers without solid never block each other: no pass. In a script: w.add(id, 'pass', { what: 'hero' }).
+Rigid bodies: physics=rapier only, so far; on Box2D and Box3D the run stops and says so.
+check warns of a name or #tag that nothing has (K386).
 PAUSE (Godot's tree.paused): the action pause pauses the game (or, paused, goes on); resume
 goes on. It is state: saved, hashed, replayed. Paused, the tick counts on but nothing moves
 and no trigger, timer or script runs; only buttons, when and tallies answer.
@@ -124,6 +136,7 @@ dir: heading in degrees, 0 is -z, 90 is +x.
 A race: an entity with race laps=3 gates=gate count=3 end=finish. Gates are entities tagged
 gate, in name order (gate1 is the line); a lap counts only through all of them in order.
 No car moves before Go; it emits go, lap (a: the car) and its end when the player finishes.
+Not a rival's: expect event lap of player by 1200. solve FILE --out NAME.input drives the race.
 Show values with label: {NAME.comp.field}, :1 one decimal, :th a place (1st):
 entity hud
   pin top-left 0.3 0.3
@@ -133,7 +146,7 @@ entity call
   label {race.race.call}             3, 2, 1, Go, then nothing
 entity over
   when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}
-A title scene first? kiln.json {"start":"title.kiln"}.`,
+Opened again it starts anew.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
@@ -151,10 +164,11 @@ with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
 ccd=1 for bullets. 2D (no eye): bodies stay on x/y, rot turned.
-A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
+A ramp: solid + quat, or solid + rot 20 axis=x. Rigid bodies
 roll on it as drawn, and so do movers.
-A physics scene saved as text mid-run does not continue exactly: rerun it.
-Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
+A physics scene saved as text mid-run does not go on exactly: rerun it.
+Layers (who goes through whom): pass, guide platform.
+Joints (hinge, rope, spring): guide joints.`,
   },
   joints: {
     about: 'hinges, sliders, ropes, springs',
@@ -173,7 +187,9 @@ The load is what holds the body up: its mass times (change of speed - gravity) l
 pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density 1 under
 gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
 Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
-is emitted once, for when/tally.`,
+is emitted once, for when/tally.
+Joints have no friction: a doll's arm held clear of the floor by two of them turns for ever and
+the doll never sleeps. Give each part of a doll rigid spin=0.5.`,
   },
   nav: {
     about: 'finding a way',
@@ -202,8 +218,11 @@ navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (tel
 lifts, ladders): its way may go through it.`,
   },
   net: {
-    about: 'network play',
-    text: `world players=2 (to 64) and ctrl ... player=N, one entity per player:
+    about: 'online, local two',
+    text: `Two on one keyboard: a script reads w.on('w') 's' 'a' 'd' for one, 'up' 'down' 'left' 'right' for the other.
+W A S D walk as the arrows do in a game that asks for none of w s d; in one that does, a key asked for
+by name (a button's key= too) is only that. Fire: 'space' and 'enter'; without 'space', Space is 'a'.
+A NETWORK  world players=2 (to 64) and ctrl ... player=N, one entity per player:
   world players=2
   entity red
     ctrl 6 player=1
@@ -213,14 +232,20 @@ Input files name other players' actions 2:left, 3:a; scripts read w.on('left', 2
 test and replay work on a network game without a network. Playing: open the game on each
 machine with ?net (the relay of \`play\` itself) or ?net=ws://HOST:8787/relay after
 "kiln relay"; &room=NAME separates games, &room=* takes any open room for as many players
-(or makes one). The first to join is player 1. Lobby: GET /relay/rooms lists rooms as JSON
+(or makes one). The first to join is player 1. Sent: arrows, a, b, enter, taps, sliders, typing; not
+other keys (a button key=c is) nor the mouse. Input files: 2:play tap. A name or a chat line each:
+  entity name2
+    pin left
+    box 4 1
+    field event=named       expect event named of name2 by 90
+    for 2                   only player 2 sees it and types in it
+ Lobby: GET /relay/rooms lists rooms as JSON
 (room, players, joined, started). A tab whose connection drops comes back to its seat when
 loaded again within 30 s: it replays the room's inputs from the start and catches up. While
 a player is away the others play on and the relay says that player holds nothing; after
 the grace time the game is over.
 Peers send only inputs and roll back (src/net.ts), so scripts must keep what matters in the
-world, never in variables: synctest finds what is not (it goes back and runs again). Taps on
-buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
+world, never in variables: synctest finds what is not (it goes back and runs again). Authoritative server: "kiln relay --scene game.kiln" runs each room's
 game itself at the world's rate and decides every tick; an input that comes after its tick
 ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
 differs, or that comes back, is given the server's state (with rigid bodies: its backend's decisions
@@ -243,6 +268,22 @@ A*3: A held three steps; >ACTION: done as a frame shows; !: once, held, then ACT
 Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=navy grow=0
 (a drip), particles on=coin count=16 gravity=6 hit=0.5 image=spark.png add=1 (a burst that
 bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
+  },
+  art: {
+    about: 'every 2D scene: a look in a line',
+    text: `entity look
+  art hills               or forest city cave sea space dusk room
+That one line gives a backdrop with depth that moves, ground with a surface, buttons, outlined
+text, and things drawn as what their glyph says, breathing and looking where they go:
+@ hero   ! foe   o coin   * gem   k key   + heart   F flag   E D door
+^ spikes ~ liquid   # crate   = plank (a big solid: ground)
+sprite ! crimson: a crimson foe. A size of your own: its box. Without a glyph: ctrl is a hero,
+pace or nav a foe, push a crate, solid ground, trigger ... despawn-self a coin.
+Colours: art hills sky=#f7b267 land=#7a4a2b lit=#ffd166 (lit: grass tops, windows, light).
+image= is still drawn as the image; tiles paint=#:COLOR keeps the colour. Lay no background
+box of your own. A title (the top label of the middle column) is drawn big; font 1.3 sets it.
+It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
+is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
   },
   '3d': {
     about: 'lamps, sky, characters',
@@ -291,6 +332,7 @@ One input for the whole game: a line scene NAME.kiln ends the part before it, an
 follows is played in NAME when the game loads it, ticks from 0 there. A scene line
 before any input names the first scene. test START --input game.input --follow plays it
 to the end; E K137 if a part's scene is not the one loaded, or parts are left over.
+test DIR plays a NAME.CASE.input with such lines: the next part asks what was handed on.
 play's copied input is in this form, and play --input replays it.`,
   },
   rules: {
@@ -314,6 +356,8 @@ entity over
   when dead load:gameover.kiln
 reset:NAME or reset:#tag puts back only those (reset:ball: back to the start, nothing
 else changes). emit:EVENT turns one event into another: when timeout emit:fell.
+trigger #crate on exit=off    a plate: off as each crate leaves it (moved, despawned or put
+                              elsewhere; not by reset:all). entity gate: when off ...
 Actions join with +. Rules answer each other within the same tick. A label on the tally or
 timer entity shows its number where it has %. Check them as anything else:
 expect event dead by 900          expect at 300 lives.tally.n == 2
@@ -426,6 +470,10 @@ entity audio
   sound coin:coin.wav,hit:hit.wav music=tune.ogg vol=0.8 mvol=0.4
 EVENT:FILE plays the file each time that event is emitted (a trigger's event, a script's
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
+No file needed: kit/NAME is made by the engine.
+  sound coin:kit/coin,hurt:kit/hit,start:kit/start,win:kit/win music=kit/happy
+sounds: coin gem jump land step hit shoot boom power door click start win lose
+music:  calm happy chase night cave
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
 After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
@@ -437,7 +485,7 @@ which also fades the scene's music in. With any of these (or fade=0), the music 
 a scene is left and the next scene's music goes on where it was if it is the same file; a
 game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
-there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
+there. kit/ music brings a button that mutes, and stops in a hidden tab. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
   },
   pad: {
@@ -481,20 +529,21 @@ nothing emits (K351).`,
 WORLD (w)
 query(...comps)  match(name or #tag)  ids.get(name)  names[id]
 get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
-spawn(name) -> id   throws if the name is taken: put w.tick or a count in it
+spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
-on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
+ray(from, to) what is between: guide rays
+on(name) held: an action, a key ('p' '1') 'mouse'; wasd: guide net  pointer {x,y} fx|null
 rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
-RULES  no floats, no Math.random or Date; keep state in components, not in variables.
+RULES  no floats, Math.random or Date; state in components, not variables.
 console.log shows in the reply.
 IDIOMS  a runner; entities game (game), hud (pos label), hero (pos box), #rock (pos box vel)
 export default (k) => {
   k.component('game', 'run state', ['mode', 'was', 'score'].map((name) => ({ name, type: 'int', def: 0 })));
   k.system((w) => {
     const g = w.get(w.ids.get('game'), 'game');
-    const press = w.on('a') && !g.was;   // down this tick; on() alone: held
+    const press = w.on('a') && !g.was;   // new press; on() alone: held
     g.was = w.on('a') ? 1 : 0;
     if (press && g.mode !== 1) { g.mode = 1; g.score = 0; }   // mode: 0 title, 1 play, 2 over
     const hp = w.get(w.ids.get('hero'), 'pos'), hb = w.get(w.ids.get('hero'), 'box');
@@ -508,8 +557,35 @@ export default (k) => {
   });
 };
 UNITS  Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
-w.rand() % 6: 0 to 5.
 TRY  kiln try S --at 60 --code JS runs code in tick 60: its value, what it changed, the expects after.`,
+  },
+  rays: {
+    about: 'what is between',
+    text: `w.ray(from, to, { pass, also }) in a script: the nearest thing that blocks between two places,
+or null. from, to: an entity's id (its middle) or [x, y, z] in fixed-point.
+Solids, solid tiles and rigid bodies block, by their outline as it stands turned. Movers do not:
+  also: '#foe'       meets these besides (names, #tags, joined by commas)
+  pass: '#glass,me'  goes through these, as the component pass (guide platform)
+Never met: from and to themselves, what from has pass for, a thing the ray begins in.
+It gives { id, x, y, z, nx, ny, nz, dist }, fixed-point: what (of tiles, the map), where, which
+way its side faces there (1 long), how far. As near: the lower id.
+A guard sees the hero          if (!w.ray(guard, hero)) ...
+A ledge ahead (feet at y, front at x)   if (!w.ray([x, y, z], [x, y + k.fx(1), z])) turn round
+A laser                        const hit = w.ray([x, y, z], [x + k.fx(20), y, z], { also: '#foe' });
+                               if (hit && w.match('#foe').includes(hit.id)) w.despawn(hit.id)
+A camera kept before walls     const h = w.ray(hero, [cx, cy, cz]); if (h) put it at h.x h.y h.z
+In k.system(fn) it sees where the last tick left everything (and what scripts moved since); in
+k.system(fn, 'post') where this tick did, rigid bodies too.
+Cast all rays, then move things: after a pos is written the next ray sorts every solid anew.
+A rigid hull or mesh in its way stops the run (K142), for now: name it in pass.
+BLOCKED (Godot's is_on_wall, get_slide_collision): the word blocked on a mover (vel, box, not solid).
+Each tick the engine writes who stopped it on each side: left right up down (y) back (-z) front (+z).
+  expect at 60 hero.blocked.right == wall      of tiles, the map's name; of several, the lowest id's
+  expect at 90 hero.blocked.right == none      nothing stops it there
+  if (w.get(hero, 'blocked').left) ...         '' while nothing stops that side
+A side counts only in a tick the mover goes that way: beside a wall, not walking into it, left and
+right are empty; gravity keeps down filled on the ground. A crate it pushes counts, and a rigid body that
+stops it does; blocked on a rigid body itself stops the run (K143), for now.`,
   },
   import: {
     about: 'a project from another engine (Godot 4), a 3D part',
@@ -517,6 +593,8 @@ TRY  kiln try S --at 60 --code JS runs code in tick 60: its value, what it chang
 tools/gltf-validator) and the shape: hole K371, edge of 3+ faces K372, no-area
 face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes; a budget line
 (over 100000 triangles K380, over 8 MB once drawn K381); collider box|hull: the rigid shape to give it.
+One on another site: mesh=https://.../NAME.glb, the address written whole, in the scene or a script
+(a build looks for it); that site must let others read it (CORS).
 CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
 and writes a scene per .tscn, its images, a stub NAME.ts per script and IMPORT.md: every node and
 value, moved, close (how it differs) or not moved (why). It runs check on DIR.
@@ -528,6 +606,7 @@ PORTING A SCRIPT  the stub lists its nodes, the values set on them, its signals,
   CharacterBody2D + move_and_slide   often no script: ctrl speed jump=N and body (step=)
   Input.is_action_pressed("jump")    w.on('up'): IMPORT.md maps each action to a Kiln one
   velocity, position (pixels)        vel in units/second, pos the corner (not the centre); /px
+  body_exited                        exit=EVENT on that trigger
   body_entered -> _on_x              the import made a trigger that emits _on_x: read w.events,
                                      or give it action=despawn-self, or count it with tally
   queue_free()                       w.despawn(id)
@@ -557,7 +636,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = comps || (name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : '');
+    const named = `${name === 'net' ? `world players=N${comps && ' '}` : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray ' : ''}${comps}`;
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }
@@ -572,14 +651,14 @@ A scene is a text file, NAME.kiln, run headless: same scene + same input, same r
 new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
-world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
+world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
-prefab NAME                         components without pos, for tiles spawn= or like NAME
+prefab NAME                         components, for w.spawn, tiles spawn= or like NAME
 use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
-A game is its folder; with several scenes kiln.json {"start":"title.kiln"} names the first (play DIR).
+A game is its folder; kiln.json {"start":"title.kiln"} names its first scene (play DIR).
 Units: 1 = one cell. y grows DOWN (up = smaller y). z: depth, 3D only.
 
 COMPONENTS
@@ -588,7 +667,7 @@ ${schemaText('').trimEnd()}
 MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=a,b,c at once) before use
 ${topicIndex()}
 
-TILES  rows under the tiles line, indented 4 spaces, a character per cell, '.' empty
+TILES  rows under the tiles line, 4 spaces in, a character a cell, '.' empty
 entity map
   pos 0 0
   tiles spawn=@:hero,o:coin
@@ -597,14 +676,14 @@ entity map
     #####
 One spawned prefab keeps its name (hero); more are numbered (coin1, coin2): use a #tag.
 
-EXPECT  A and B are entity names or #tags; N is a tick
-expect reach A B by N    A overlaps B at some tick <= N
+EXPECT  A, B: entity names or #tags; N: a tick
+expect reach A B by N    A overlaps B by tick N
 expect never A B         A never overlaps B
-expect gone A by N       A (or all with that #tag) was despawned
-expect event NAME by N   a trigger emitted NAME
-expect count NAME OP VALUE at N   NAME events emitted by tick N
-expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
-# check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)
+expect gone A by N       A (every #tag) was despawned
+expect event NAME by N   NAME emitted; NAME of WHO: by WHO
+expect count NAME OP VALUE at N   how many by tick N
+expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"
+# check 5  above expects: check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
@@ -613,7 +692,7 @@ COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
-       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
+       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs
 run    no judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
@@ -632,23 +711,23 @@ map    what uses what; --focus NAME
 fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
-try    S --at 60 --code JS: script code in that tick (guide script)
+try    S --at 60 --code JS: script code in that tick
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
-ok ... / fail ... last line of every command
+ok ... / fail ... always the last line
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...) all at once; fix all, rerun
 fix {"edits":[..]}   sure fixes: give them to apply as is
-W CODE file message (hint: ...) runs, but part of it does nothing
+W CODE file message (hint: ...) runs, but a part does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
-   the furthest attempt: fix the level there.
+   the furthest try: fix the level there.
 3. done.
 
 SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.

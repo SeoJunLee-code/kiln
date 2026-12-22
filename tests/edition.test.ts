@@ -3,13 +3,14 @@ import { appendFileSync, mkdtempSync, readFileSync, readdirSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { command } from '../src/commands.ts';
 import { axes, lowest, needs, why } from '../src/edition.ts';
 import { lodOf } from '../src/lod.ts';
 import { vramOf } from '../src/vram.ts';
 import { parseScene, schemaText } from '../src/scene.ts';
 
-const root = (p: string): string => new URL(`../${p}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const editionOf = (text: string): string => lowest(needs(parseScene(text), text));
 const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 /** What check calls a `rot` or `quat` on a box met turned (src/edition.ts). */
@@ -251,7 +252,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-17 (glTF vertex colours, points and lines): both are parts, `tint` and `lines`, brought only by a model that
 // has them (src/build.ts `modelParts`): Standard 4,649,472 → 4,649,448, a game with a model (rig3d) 157,738 → 157,689.
 // Standard's budget 4,650,000 → 4,660,000 by the user's decision of 2026-12-16 (room for the rest of ⑤a); 2D and 3D stay.
-const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_660_000 };
+// 2026-12-22 (Rapier's WebAssembly as a file, not as base64 text): Standard 4,659,548 → 3,624,377, which is the number without
+// the 1,035,299 bytes that carrying it as base64 added. The budget comes down with it, 4,660,000 → 3,685,000 (about 60,000
+// of room for what is to come), so that the room is not filled again unseen. 2D and 3D are the same bytes and stay.
+const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 3_685_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
@@ -415,6 +419,10 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(solid.engineBytes <= BUDGET.lite3d, `3D Lite engine is ${solid.engineBytes} bytes, budget ${BUDGET.lite3d}`);
   assert.ok(solid.engineGzip <= GZIP.lite3d, `3D Lite engine sends ${solid.engineGzip} bytes gzipped, budget ${GZIP.lite3d}`);
+  // 2026-12-22: what only a model or an environment map needs is left out of a game without: 3D Lite with a turned box went from
+  // 52,636 to 51,220 gzipped. The budgets stay. (The reader of input files stays too: the tests replay in built pages.)
+  const says = (b: { out: string }, f: string, what: RegExp): boolean => what.test(readFileSync(join(b.out, 'engine', f), 'utf8'));
+  assert.deepEqual([says(solid, 'web/gpu.js', /addModel|mipLevelCount|environment/), says(solid, 'web/view3.js', /loadGltf|environment/)], [false, false]);
   // The camera's arm (2026-12-17): keeping clear of walls, easing, pointer lock and the keys' walk by a view turned off a quarter
   // are the part `arm` (web/arm.ts and what is marked /*arm*/), brought by an eye that names them.
   const arm = (line: string): boolean => usedParts('a.kiln', `entity a\n  pos 0 0 0\n  ${line}\n`).includes('arm');
@@ -734,7 +742,8 @@ test('edition: turning in 3D for show is Lite and fits the Lite 3D budget; a tur
     assert.match(r.text, / edition=lite /);
     assert.deepEqual([base.parts, b.parts], [['3d'], ['3d', 'turned']], turn);
     assert.ok(b.engineBytes <= BUDGET.lite3d && b.engineGzip <= GZIP.lite3d, `${turn}: ${b.engineBytes} bytes (gzip ${b.engineGzip}), budget ${BUDGET.lite3d} (${GZIP.lite3d})`);
-    assert.ok(b.engineBytes - base.engineBytes < 1_000, `${turn}: the part turned is ${b.engineBytes - base.engineBytes} bytes`);
+    // A quat brings the sines and the turning by a quaternion too, which every game carried until 2026-12-22 (the mark `quat`).
+    assert.ok(b.engineBytes - base.engineBytes < (turn.startsWith('quat') ? 3_000 : 1_000), `${turn}: turning is ${b.engineBytes - base.engineBytes} bytes`);
   }
   // Met turned: Standard, with why, and the build carries turnbox (over the Lite 3D budget).
   for (const [turn, line] of [['quat 0.25882 0 0 0.96593\nsolid', 'quat'], ['quat sy=90\ntrigger hero hit', 'quat'], ['rot 25 axis=y\nsolid', 'rot']]) {
@@ -772,4 +781,43 @@ test('edition: turning in 3D for show is Lite and fits the Lite 3D budget; a tur
   assert.equal(one.hash, two.hash);
   // Written down on Linux (2026-12-17); CI runs this on the three systems. A change to arena3d changes these on purpose.
   assert.deepEqual([one.hash, ['x', 'y', 'z', 'w'].map((k) => one.world.get(id, 'quat')![k])], ['ebb0c58a', [8806, 15409, 3300, -63001]]);
+});
+
+test('edition: whatever word a game uses, its build calls nothing that was left out of it', async () => {
+  const { MARKS, build } = await import('../src/build.ts');
+  const { registry } = await import('../src/world.ts');
+  const seen = new Set<string>(), bad: string[] = [], known = new Map<string, string[]>();
+  /** The names a source file declares at its top level inside a mark: a statement of its own, or one more on a line (`, B = 2`). */
+  const marked = (f: string): string[] => {
+    let names = known.get(f);
+    if (!names) {
+      const code = readFileSync(root(f), 'utf8').replace(/^(?:\/\/| ?\*|\/\*\*).*$/gm, '');
+      const spans = [...code.matchAll(new RegExp(`^(.*)/\\*(${MARKS.join('|')})\\*/([^]*?)/\\*/\\2\\*/`, 'gm'))];
+      names = spans.flatMap(([, before, , body]) => [
+        ...[...body.matchAll(/^(?:export )?(?:const|let|function|class)\s+(\w+)/gm)].map((m) => m[1]),
+        ...(/^(?:export )?(?:const|let)\s/.test(before) ? [...body.matchAll(/^,\s*(\w+)\s*[=:]/g)].map((m) => m[1]) : [])]);
+      known.set(f, names);
+    }
+    return names;
+  };
+  const look = async (what: string, dir: string, scene: string): Promise<void> => {
+    const out = mkdtempSync(join(tmpdir(), 'kiln-out-')), js = build(join(dir, scene), out).written.filter((f) => /^engine\/.*\.js$/.test(f));
+    const is = js.map((f) => f + readFileSync(join(out, f), 'utf8')).join('\0');
+    if (seen.has(is)) return;
+    seen.add(is);
+    for (const f of js) {
+      const code = readFileSync(join(out, f), 'utf8');
+      for (const n of marked(f.slice(7).replace(/\.js$/, '.ts'))) if (!new RegExp(`(?:\\b(?:const|let|function|class) |,)${n}\\b(?=[=(:;, {])`).test(code) && new RegExp(`(?<![.}\\w'"\`/])${n}(?![\\w'"\`:-])`).test(code)) bad.push(`${what}: ${f}: ${n} is used and was left out`);
+      // Imports are matched to exports before a module runs; what a page's module then misses in Node is no matter here.
+      await import(pathToFileURL(join(out, f)).href).catch((e: Error) => { if (/does not provide an export|Cannot find module/.test(e.message)) bad.push(`${what}: ${f}: ${e.message}`); });
+    }
+  };
+  for (const name of registry.keys()) {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-word-'));
+    writeFileSync(join(dir, 'a.ts'), `export default (k) => { k.system((w) => { w.query('${name}'); }); };\n`);
+    writeFileSync(join(dir, 'a.kiln'), 'use ./a.ts\nentity a\n  pos 0 0\n  box 1 1\n');
+    await look(name, dir, 'a.kiln');
+  }
+  assert.ok(seen.size > 15, `${seen.size} different engines`);
+  assert.deepEqual(bad, []);
 });

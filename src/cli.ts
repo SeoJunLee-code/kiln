@@ -1,6 +1,10 @@
 import { existsSync, statSync } from 'node:fs';
-import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
+import { keepCompiled, saveCompiled } from './startcache.ts';
+
+// Before the engine is imported, so that import is below it and not at the top.
+keepCompiled();
+const { COMMANDS, command } = await import('./commands.ts');
 
 const HELP = `kiln <command> [scene] [options]
   check SCENE|DIR        parse and validate only; says the edition (lite, standard) the game needs,
@@ -65,7 +69,9 @@ const HELP = `kiln <command> [scene] [options]
                          --preview: the diff and verdict worked out on a copy, nothing written; --keep pass: put
                          the files back when check or test fails; --undo: put back what the last apply replaced
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
-                         from the first scene, in one verdict
+                         from the first scene, in one verdict. It answers in about five seconds and says what it
+                         had no time to look at; --budget SECONDS gives it more. --seen: what can be counted
+                         on its screens too (one colour, texts over each other, no picture, no sound)
   map DIR                the folder in a few lines: scenes, scripts, inputs, what loads and uses what
                          (--focus NAME: the lines that define and use an entity, component or event)
   diff SCENE --input A --against B
@@ -145,7 +151,9 @@ const HELP = `kiln <command> [scene] [options]
   build SCENE|DIR --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
                          --panel keeps the developer's side panel, which ?panel also shows;
                          --edition lite|standard carries every part of that edition, not only the
-                         game's: standard is the whole engine, lite refuses a Standard game), and
+                         game's: standard is the whole engine, lite refuses a Standard game;
+                         --isolate: rigid bodies on up to 4 threads on a host that sends no headers, as
+                         GitHub Pages: a service worker, sw.js, adds them, and the first visit loads twice), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
                          (a made file: its Generator, Version, Spec hash and Seed columns).
                          --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form).
@@ -181,6 +189,9 @@ options:
                          write the values into the scene file
   --events               print emitted events
   --out FILE             write the final state as a scene file
+
+For a quicker start Kiln keeps what Node compiled in the temporary folder, in kiln-cache (a few MB, for this user
+alone; safe to delete). NODE_DISABLE_COMPILE_CACHE=1 turns it off, NODE_COMPILE_CACHE=DIR puts it elsewhere.
 `;
 
 // Node announces each experimental API once on stderr. An agent pays for every line it reads,
@@ -197,6 +208,7 @@ if (['play', 'build', 'share', 'desktop', 'look'].includes(cmd) && rest[0] && !r
 }
 if (cmd === 'mcp') {
   await import('./mcp.ts');
+  saveCompiled();
 } else if (cmd === 'relay') {
   const flag = (name: string, other: string): string => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : other);
   const { relay } = await import('./relay.ts');
@@ -251,6 +263,7 @@ if (cmd === 'mcp') {
     // One zip with index.html at its root: what itch.io and other game sites take.
     const { html5 } = await import('./package.ts');
     try {
+      if (rest.includes('--isolate')) throw new Error('--isolate is for a folder on a host of its own, not a zip: a game site shows it in a frame, where its own setting decides (itch.io: SharedArrayBuffer support)');
       const z = html5(rest[0], out, { panel: rest.includes('--panel') });
       if (z.skipped.length) console.log(`W K301 not copied (not a game asset): ${z.skipped.join(' ')}`);
       for (const w of z.warnings) console.log(w);
@@ -263,7 +276,7 @@ if (cmd === 'mcp') {
   } else {
     const { build } = await import('./build.ts');
     try {
-      const b = build(rest[0], out, { panel: rest.includes('--panel'), edition });
+      const b = build(rest[0], out, { panel: rest.includes('--panel'), edition, isolate: rest.includes('--isolate') });
       if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
       for (const w of b.warnings) console.log(w);
       if (b.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${b.remote.join(' ')}`);
@@ -402,6 +415,7 @@ if (cmd === 'mcp') {
   try {
     const { port } = await serve(rest[0], input, Number(flag('--port') ?? 5207), before, { watch: true });
     console.log(`ok play http://localhost:${port}/${before === undefined ? '' : 'compare'}`);
+    saveCompiled();
   } catch (e) {
     console.log((e as Error).message.startsWith('E ') ? (e as Error).message : `E K004 ${(e as Error).message}`);
     process.exitCode = 2;
@@ -453,6 +467,7 @@ if (cmd === 'mcp') {
     // tune: the grain and the range are numbers as a scene writes them (0.05, -3).
     else if (cmd === 'tune' && (k === '--step' || k === '--min' || k === '--max')) a[({ '--step': 'grain', '--min': 'min', '--max': 'max' } as const)[k]] = rest[++i] ?? '';
     else if (k === '--write') a.write = true;
+    else if (k === '--seen') a.seen = true;
     else if (k === '--rounds') {
       if (!/^\d+$/.test(rest[++i] ?? '')) { console.log('E K002 --rounds must be a non-negative integer'); process.exit(2); }
       a.rounds = +rest[i];

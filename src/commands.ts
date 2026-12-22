@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GCProfiler } from 'node:v8';
@@ -12,21 +12,24 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
-import { checkLines, checksFile, checksIn, ofList, shortNote, tagsOf } from './speccheck.ts';
+import { checkLines, checksFile, checksIn, ofList, shortNote, specOf, tagsOf } from './speccheck.ts';
 import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
+import { owning } from './owned.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
+import { longest, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
 import type { SolveOptions, SolveResult } from './solve.ts';
-import { shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { raceInThreads, shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { raceNext, raced } from './racer.ts';
 import { SHARE_AFTER_MS, solveThreads, solveThreadsFor } from './solvethreads.ts';
 import { STAGES, hash, parseInput, probe, step } from './sim.ts';
 import { sampled } from './sample.ts';
@@ -124,6 +127,8 @@ export interface CmdArgs {
   bare?: boolean;
   /** test, done, apply: when an expect does not hold, find by playing which line decides it and what would mend it (src/proof/wrong.ts): up to 3 s more. What a person or an agent calls asks for it; a program that calls many does not */
   why?: boolean;
+  /** done: what can be counted on its screens as well (src/looks.ts) */
+  seen?: boolean;
   /** test, solve, done, apply: filled with what the near: notes say, as numbers (kiln test --json) */
   nears?: (Near & { file: string })[];
   /** solve: give up after this many distinct states (default 200000) */
@@ -132,7 +137,7 @@ export interface CmdArgs {
   topic?: string;
   /** check: the largest edition the game may need (lite, standard); more is an error */
   edition?: string;
-  /** solve: seconds before it gives up and reports the furthest attempt (default 45) */
+  /** solve: seconds before it gives up and reports the furthest attempt (default 45). done, test: seconds for what is looked for by playing on, instead of what is left of five */
   budget?: number;
   /** run, test, apply: values to print as the run goes: "ball.pos,lives.tally.n" */
   watch?: string;
@@ -399,7 +404,7 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * scene that is there; the game plays through from its first scene (test --follow).
  * A person still has to look at it: none of this sees the screen.
  */
-async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean): Promise<{ text: string; code: number }> {
+async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean, budget?: number, seen?: boolean): Promise<{ text: string; code: number }> {
   const began = performance.now();
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
@@ -441,7 +446,7 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   } else item('play-through', checked.code !== 2, scenes.length > 1 ? 'not run: check failed' : `one scene, ${first}`);
 
   // A written spec beside the game (SPEC.md here, one folder up, or where the command runs): what it names that no file mentions.
-  const specFile = [join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md'), 'SPEC.md'].find((f) => existsSync(f));
+  const specFile = specOf(dir);
   if (specFile) {
     const text = (d: string): string => readdirSync(d, { withFileTypes: true }).map((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' ? text(join(d, e.name))
       : /\.(kiln|ts|js|mjs|input)$/.test(e.name) ? readFileSync(join(d, e.name), 'utf8') : '').join('\n');
@@ -455,12 +460,26 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   // What the game's own `# judge` notes leave to a person: no line above looked at it (this stops nothing).
   const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
   if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
+  // Before the rest is told, which takes the time that is left.
+  // The variable is for the trial that asks whether this line is of any use (docs/EXP-ASKED-2026-12-22.ko.md).
+  const ask = why && checked.code !== 2 && !process.env.KILN_TRIAL_UNASKED ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
   // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
-  if (why && !open.length) {
-    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4600 - (performance.now() - began)));
-    if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
+  // A scene that has no expect is no reason to stop: what is there is played all the same.
+  if (why && open.every((i) => i.name === 'expects')) {
+    const more = await (await import('./proof/told.ts')).told(dir, budget ? budget * 1000 : Math.max(500, 4200 - (performance.now() - began)));
+    if (more.length) lines.push(`${open.length ? 'the expects there are hold' : 'every expect holds'}, which does not make the game right. Found by playing it, and stops nothing:`, ...more.map((l) => `  ${l}`));
   }
-  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
+  // What can be counted on its screens (src/looks.ts), for who asks: it stops nothing.
+  if (seen && checked.code !== 2) {
+    const { firstScreen, looksOf, quiet, tellLooks } = await import('./looks.ts'), notes: import('./looks.ts').LookNote[] = [], read = (f: string): [string, string] => [join(dir, f), readFileSync(join(dir, f), 'utf8')];
+    try { if (existsSync(join(dir, first))) notes.push(...await firstScreen(...read(first))); } catch { /* what does not run is said above */ }
+    notes.push(...quiet(names.map((f) => [f, read(f)[1]])));
+    for (const f of names) try { notes.push(...await looksOf(...read(f))); } catch { /* as above */ }
+    lines.push(...tellLooks(notes));
+  }
+  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
+  if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
+  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
 
@@ -499,13 +518,15 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
 }
 
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
-export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
+export const command = (cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> => owning(() => answer(cmd, a));
+
+async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [], began = performance.now();
   /** Of the expects of a game that did not hold: the line that decides it. The whole answer is due in 5 s. */
   const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => {
     const notes = new Map(out.flatMap((l) => { const m = /\bFAIL (.*?):(\d+) .*? -- (.*)$/.exec(l); return m ? [[`${basename(m[1])}:${m[2]}`, m[3]] as const] : []; }));
     (await import('./proof/memory.ts')).failed(resolve(dir), failed.flatMap((f) => f.lines.map((line) => ({ from: f.from, line, note: notes.get(`${f.from}:${line}`) ?? '' }))));
-    return (await import('./proof/wrong.ts')).whyWrong(dir, failed, Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
+    return (await import('./proof/wrong.ts')).whyWrong(dir, failed, a.budget ? a.budget * 1000 : Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
   };
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
@@ -595,7 +616,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
           ran.push({ from: judged(input, f), failed: new Set() });
           continue;
         }
-        const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow, ticks: a.ticks, nears: a.nears } : { file: join(a.file, f), edition: a.edition });
+        // An input that goes on in the next scenes is played through them: alone, its first part would pass for the whole.
+        const goesOn = cmd === 'test' && existsSync(input) && segments(readFileSync(input, 'utf8')) !== undefined;
+        const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow || goesOn, ticks: a.ticks, nears: a.nears } : { file: join(a.file, f), edition: a.edition });
         const lines = r.text.trimEnd().split('\n');
         runs++;
         if (label !== f) cases++;
@@ -639,7 +662,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
-  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why, a.budget, a.seen);
   // `check part.glb` (.gltf, .obj): a 3D part, by itself: the glTF spec (the validator) and its shape.
   if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf|obj)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
@@ -790,11 +813,14 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
   // One input played across scenes: `scene NAME.kiln` lines split it, and each part's ticks start at
   // that scene's tick 0 (see segments). An input without them is one scene's, as it always was.
+  let asks = false;
   const parts = input === undefined ? undefined : segments(input);
   if (typeof parts === 'string') return out.push(`E K137 ${a.inputFile ?? 'input'}:${parts}`), done(2);
   if (parts) {
     const head = parts.shift()!;
     if (head.scene && head.scene !== basename(file)) return out.push(`E K137 the input starts in '${head.scene}' (line ${head.line}), but the run starts in ${basename(file)} (hint: the first scene line names the scene the input starts in; input before it is that scene's)`), done(2);
+    // Where the input has expects of its own, a scene's are not read: they were written for another play.
+    if (parts.length && a.follow && cmd === 'test') { asks = splitInput(input!).expects.length > 0; if (asks && !splitInput(head.text).expects.length) text = unasked(text); }
     input = head.text;
   }
   if (a.ticks !== undefined && !(Number.isInteger(a.ticks) && a.ticks >= 0)) return out.push('E K002 ticks must be a non-negative integer'), done(2);
@@ -835,9 +861,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (cmd === 'check') {
       // The scene and its expect lines are read together, so one reply names what is wrong in both.
-      const s = read(text, file);
+      const s = read(text, file), said = s.uses.map((u) => { try { return readFileSync(join(dirname(file), u), 'utf8'); } catch { return ''; } }).join('\n');
       // Files can only be checked when the scene came from disk.
-      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)));
+      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)), said);
       // A model is read the way the player will read it, so what it would lose shows up here.
       const isModel = (id: number): boolean => /\.(gltf|glb)$/i.test((s.world.get(id, 'sprite')?.mesh as string) ?? '');
       for (const id of s.world.query('clip')) if (!isModel(id)) warnings.push({ code: 'K315', file, line: s.at.get(`${id} clip`) ?? 0, msg: `'clip' on '${s.world.names[id]}' needs a glTF mesh` });
@@ -901,7 +927,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         // The search starts with every key up, so the joined input lets go of what was still held.
         const held = [...pre.world.pressed].sort();
         pre.world.pressed.clear();
-        from = serialize(pre.world, scene.expects, scene.uses);
+        from = serialize(pre.world, scene.expects, scene.uses, true);
         lead = [...input.split(/\r?\n/).filter((l) => /^\s*\d+\s/.test(l)).map((l) => l.trim()), ...held.map((k) => `${pre.world.tick} ${k} up`)].join('\n') + '\n';
       }
       // A scene tried several ways (3D, a rolled ball) has its ways run side by side, each on a
@@ -914,7 +940,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // (src/solvethreads.ts); the answer and every line are the same, so nothing says how many.
       const ways = solvePlan(from, so).tries.length, threads = ways > 1 ? threadsFor(ways, a.threads) : a.threads === undefined ? solveThreadsFor() : Math.max(1, Math.min(64, Math.floor(a.threads) || 1)), said = ways > 1 ? ` threads=${threads}` : '';
       const began = performance.now();
-      const s = ways > 1 ? await solveInThreads(from, so, threads, text) : await solveThreads(from, so, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
+      // A race is driven round (src/racer.ts): the search does not find its way round one, and has what time is left, if any.
+      const share = raced(from, file), driven = share ? await raceInThreads(from, { ...so, budgetMs: so.budgetMs * share }, threadsFor(availableParallelism(), a.threads), text) : undefined;
+      const rest = driven ? { ...so, budgetMs: Math.max(1, so.budgetMs - (performance.now() - began)) } : so;
+      const sought: SolveResult = driven && (driven.ok || share === 1) ? driven : ways > 1 ? await solveInThreads(from, rest, threads, text) : await solveThreads(from, rest, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
+      const s = driven && !sought.ok ? driven : sought;
       // near: lines go before the last one, as why= and next: do; the first and the last stay as they are.
       const near = (ns: Near[]): string[] => {
         a.nears?.push(...ns.map((n) => ({ file, ...n })));
@@ -1063,7 +1093,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (ats ? ats.has(w.tick) : w.tick % w.hz === 0 && samples.length < 10) samples.push(watched(w, paths));
       else last = watched(w, paths);
     };
-    let r = run(text, { input, file, inputFile: a.inputFile, ticks, mods, each });
+    // A part that another follows is played until it loads the next scene, not only to its last expect.
+    const until = (scene: string, part: string | undefined): number | undefined => (a.ticks === undefined && a.follow && parts?.length && part !== undefined ? longest(part, splitInput(part).expects.length ? part : scene) : ticks);
+    let r = run(text, { input, file, inputFile: a.inputFile, ticks: until(text, input), mods, each });
     const first = r;
     // A change that was asked for and not made leaves a run that is not the one asked about.
     setErrs.push(...unreached(sets, start, r.world.tick));
@@ -1080,7 +1112,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         const note = [e.note, e.ok ? '' : nearNote(near, e)].filter(Boolean).join('; ');
         out.push(`${e.ok ? 'pass' : 'FAIL'} ${r.from}:${e.line} ${e.text}${note ? ` -- ${note}` : ''}`);
       }
-      if (!r.expects.length) out.push(`W K300 ${file} has no expect lines`);
+      if (!r.expects.length && !asks) out.push(`W K300 ${file} has no expect lines`);
     };
     report(r, file, [text, { input, file, inputFile: a.inputFile, mods, each: sets.length ? (w) => void applySets(w, sets) : undefined }]);
     // --follow: when the scene loads another, go on in that one with its own NAME.input, as a
@@ -1108,12 +1140,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // Watched values of each scene come before the line that closes it, and go on in the next.
       if (paths.length) { out.push(...samples, ...(last ? [last] : [])); samples.length = 0; last = ''; }
       out.push(`scene ${path.at(-1)} tick=${r.world.tick} hash=${r.hash} passed=${r.expects.length} load=${r.load}`);
-      const t = readFileSync(next, 'utf8'), m = await loadMods(t, next);
+      const src = readFileSync(next, 'utf8'), m = await loadMods(src, next), t = asks && !(seg && splitInput(seg.text).expects.length) ? unasked(src) : src;
       await loadBackend(physicsOf(t), next, t);
       // A scene the one input does not reach (its parts all played) is played with no input, not its own NAME.input.
-      const own = parts ? seg?.text : existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined;
+      const file1 = !parts && existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, cut = file1 === undefined ? undefined : segments(file1), own = parts ? seg?.text : Array.isArray(cut) ? cut[0].text : file1;
       const opts = { input: own, file: next, inputFile: parts ? a.inputFile : nextInput, mods: m, kept: r.kept };
-      r = run(t, { ...opts, ticks: a.ticks, each });
+      r = run(t, { ...opts, ticks: until(t, own) ?? a.ticks, each });
       report(r, next, [t, opts]);
       path.push(basename(next));
     }
@@ -1124,7 +1156,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     if (a.observe) out.push(observe(r.world).trimEnd());
     if (a.view) out.push(view(r.world).trimEnd());
     if (a.top) out.push(view(r.world, 'xz').trimEnd());
-    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses));
+    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses, true));
     if (a.before !== undefined) {
       if (a.scene !== undefined || a.follow) return out.push('E K002 before needs a scene file and no follow'), done(2);
       const { divergence } = await import('./before.ts');
@@ -1146,6 +1178,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const own = file.replace(/\.kiln$/, '.input'), stem = basename(own, '.input');
       if (a.inputFile === undefined ? !existsSync(own) : resolve(dirname(a.inputFile)) === resolve(dirname(file)) && basename(a.inputFile).startsWith(`${stem}.`)) out.push(...await wrong(dirname(file), [{ from: basename(r.from), lines: r.expects.filter((e) => !e.ok).map((e) => e.line) }]));
     }
+    // A race that is not won: solve drives it (src/racer.ts).
+    const drive = bad && a.scene === undefined && !a.follow && !sets.length && a.before === undefined ? raceNext(text, file, r.expects.filter((e) => !e.ok)) : undefined;
+    if (drive) out.push(`next: ${drive}`);
     // The hash of a run with changes is not the scene's own: the verdict says so.
     out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}`);
     return done(bad ? 1 : 0);
@@ -1182,28 +1217,4 @@ function previewDiff(base: string, copy: string): string[] {
   return out;
 }
 
-/**
- * One input for a game played through several scenes: a `scene NAME.kiln` line ends the part
- * before it, and what follows is the input of the scene NAME that the game loads next, its ticks
- * counted from that scene's tick 0. A scene line before any input names the scene the input starts
- * in. Each part keeps the file's line numbers (the other parts' lines are blank). An input without
- * scene lines gives undefined; a malformed scene line gives `LINE message`.
- */
-export function segments(text: string): { scene: string; line: number; text: string }[] | string | undefined {
-  const lines = text.split(/\r?\n/), out: { scene: string; line: number; text: string }[] = [];
-  let at = 0, scene = '', line = 0, bad = '';
-  const cut = (to: number): void => { out.push({ scene, line, text: lines.map((l, i) => (i >= at && i < to ? l : '')).join('\n') }); };
-  lines.forEach((l, i) => {
-    const s = l.replace(/#.*$/, '').trim();
-    if (!/^scene\b/.test(s)) return;
-    const m = /^scene\s+(\S+\.kiln)$/.exec(s);
-    if (!m) { bad ||= `${i + 1} a scene line is 'scene NAME.kiln', got '${s}'`; return; }
-    // A scene line before any input names the first scene rather than ending an empty part.
-    if (line || lines.slice(0, i).some((x) => x.replace(/#.*$/, '').trim())) cut(i);
-    at = i + 1; scene = m[1]; line = i + 1;
-  });
-  if (bad) return bad;
-  if (!line) return undefined;
-  cut(lines.length);
-  return out;
-}
+export { segments };

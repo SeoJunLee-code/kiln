@@ -72,10 +72,11 @@ entity c
 // `warm` ticks the last live frame is held against the settled picture of the same tick (the
 // first only gives the scene as it starts). Sent back: for each, the pixels far (more than `far`
 // in some channel) from the picture, the worst of them, the mean of all channels' differences,
-// and how many pixels the scene changed from first to last (the size of what moves).
+// and how many pixels the scene changed from first to last (the size of what moves). It stops after
+// each picture, and going on is a new call.
 const PAGE = `
 window.L = {
-  async run(text, key, ticks, warm, far) {
+  async *run(text, key, ticks, warm, far) {
     const { parseScene } = await import('./engine/src/scene.ts');
     const { step } = await import('./engine/src/sim.ts');
     const m = await import('./engine/web/view3.ts');
@@ -96,10 +97,11 @@ window.L = {
       // frames run \`warm\` ticks, a screen's worth of history, before the next is held against one.
       for (let i = 1; i < warm; i++) await next();
       const live = await next(), pic = (await view.read()).rgba;
-      if (!first) { first = pic; continue; }
+      if (!first) { first = pic; yield; continue; }
       const [n, d] = far1(live, pic);
       trail.push(n); worst = Math.max(worst, n); mean += d; counted++;
       last = pic;
+      yield;
     }
     canvas.remove();
     return { renderer: 'webgpu', worst, mean: mean / counted, trail, moved: far1(first, last)[0], pixels: first.length / 4 };
@@ -111,7 +113,12 @@ test('browser 3D (webgpu): temporal upscaling leaves no trail behind a moving bo
   try {
     await player.page.eval(`(() => {${PAGE}})()`);
     for (const [key, text] of [['box', BOX], ['camera', CAMERA]] as const) {
-      const r = await player.page.eval<{ renderer: string; worst: number; mean: number; trail: number[]; moved: number; pixels: number }>(`L.run(${JSON.stringify(text)}, '${key}', 60, 10, 48)`);
+      // One call for each picture that is held against its frame (`yield`), not one for all six: that went past the 30 s a call
+      // may take on a busy machine.
+      type Held = { renderer: string; worst: number; mean: number; trail: number[]; moved: number; pixels: number };
+      await player.page.eval(`void (L.going = L.run(${JSON.stringify(text)}, '${key}', 60, 10, 48))`);
+      let r: Held | undefined;
+      while (!r) r = (await player.page.eval<{ value?: Held }>(`L.going.next()`)).value;
       if (r.renderer !== 'webgpu') return; // no WebGPU here (Windows CI)
       if (process.env.SHOW) console.log(key, r);
       // What moves covers some 1,700 pixels. Measured here (Chromium's software WebGPU, 2026-12-08),

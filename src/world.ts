@@ -21,6 +21,8 @@ export type Comp = Record<string, number | string>;
 export type Vals = Record<string, any>;
 export interface GameEvent { tick: number; name: string; a: string; b: string }
 export type System = (w: World) => void;
+/** What a ray met: the entity (a tile's map), where, which way its side faces there (length 65536), and how far that is. All fixed-point. */
+export interface Hit { id: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; dist: number }
 
 /** What `rigid` and `joint` accept. */
 export const SHAPES = ['box', 'ball', 'capsule', 'cylinder', 'cone', 'hull', 'mesh'];
@@ -46,6 +48,12 @@ defineComponent('push', 'on a solid: movers shove it instead of stopping (one at
 // Only a game with the part `oneway` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts).
 /*oneway*/defineComponent('oneway', 'on a solid: blocks only what comes down onto its top along gravity (a one-way platform); a ctrl body on it drops through with down and up. On tiles: chars, the characters that do so',
   [f('chars', 'str', '')], 'platform');/*/oneway*/
+// Only a game with the part `blocked` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the kernel and src/expect.ts).
+/*blocked*/defineComponent('blocked', 'on a mover: engine-set each tick to the name of what stopped its left, right, up, down (y), back (-z), front (+z) side; \'\': nothing did (none in an expect)',
+  [f('left', 'str', ''), f('right', 'str', ''), f('up', 'str', ''), f('down', 'str', ''), f('back', 'str', ''), f('front', 'str', '')], 'rays');/*/blocked*/
+// Only a game with the part `pass` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the bodies' in src/rigid.ts).
+/*pass*/defineComponent('pass', 'what: names or #tags, joined by commas. It and they go through each other: neither blocks, pushes or carries the other (one side says it), and nav takes it for open ground. For solids, tiles, movers, crates; rigid: physics=rapier only. The rest blocks as before; triggers see both',
+  [f('what', 'str')], 'platform');/*/pass*/
 defineComponent('round', 'its outline is the circle inside its box (not square: a capsule), for blocking, triggers and reach; x and y only', [], 'shapes');
 defineComponent('poly', 'outline: polygon, corners x,y from pos (0,2,4,0,4,2: a ramp); may bend inwards. poly turned: its box as rot or quat turns it (a ramp in 3D)', [f('pts', 'str')], 'shapes');
 defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
@@ -70,8 +78,8 @@ defineComponent('navlink', 'mesh walkers go to TO (guide nav)',
   [f('to', 'str'), f('event', 'str', ''), f('oneway', 'int', 0)], 'nav', ['world', 'standard']);
 /*/nav*/
 defineComponent('tag', 'group label; refer to it as #name', [f('name', 'str')]);
-defineComponent('trigger', 'emits event when target (entity name or #tag) starts overlapping. action: none, despawn-self, despawn-other, despawn:REF, load:FILE (emits load, then FILE opens); join with +',
-  [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')]);
+defineComponent('trigger', 'emits event when target (name or #tag) starts overlapping. action: despawn-self, despawn-other, despawn:REF, load:FILE (emits load, opens FILE); join with +. exit: event as it leaves',
+  [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')/*exit*/, f('exit', 'str', '')/*/exit*/]);
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
 // alpha and parallax (2D) are the parts `alpha` and `parallax`: a game that names neither carries neither field. They are
@@ -136,6 +144,12 @@ defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is
   [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768), f('tracks', 'str', ''), f('fade', 'fx', 0), f('buses', 'str', '')], 'audio');
 defineComponent('button', 'a click or tap on its box, or pressing `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: an action (a b enter ...) or a key (c, escape, 1, ...). Its label is drawn inside the box. In 3D it needs pin',
   [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')], 'ui');
+/*net*/defineComponent('for', 'in a network game: a control or a label (or a grid with all in it) only player N sees, and only N\'s taps, typing and key= reach', [f('player', 'int')], 'net');
+/** The player an entity is `for`, itself or by the grid it is in; 0: everyone. */
+export const whose = (w: World, id: number): number => {
+  for (let i: number | undefined = id, n = 0; i !== undefined && n < 9; i = w.ids.get(w.get(i, 'in')?.grid as string), n++) if (w.has(i, 'for')) return w.get(i, 'for')!.player as number;
+  return 0;
+};/*/net*/
 // Only a game with the part `pause` carries it (src/build.ts, MARKED; the step, the scene text and the player are marked too).
 /*pause*/defineComponent('menu', 'drawn, and its button heard, only while the game is paused (actions pause, resume)', [], 'platform');/*/pause*/
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',
@@ -151,6 +165,20 @@ export const BUILTIN = new Map(registry);
 function rising(ids: number[]): boolean {
   for (let i = 1; i < ids.length; i++) if (!(ids[i - 1] < ids[i])) return false;
   return true;
+}
+/*/play*/
+
+/** A scene's prefabs: each one's component lines, as words. */
+export type Prefabs = Map<string, { tok: string[]; line: number }[]>;
+
+/** What an entity can be called. */
+export const NAME = /^[A-Za-z_][\w-]*$/;
+/*play*/
+/** What to write instead of a name no entity can have. */
+function misnamed(name: string | null | undefined): string {
+  if (!name) return "a new entity needs a name: w.spawn('shot' + w.tick)";
+  const near = `${name}`.replace(/[^\w-]+/g, '_').replace(/^_+(?=[A-Za-z])|(?<=\w)_+$/g, '').replace(/^(?=[\d-])/, 'n');
+  return `'${name}' cannot name an entity (letters, digits, _ or -, no digit first), its state could not be saved: write '${near}'`;
 }
 /*/play*/
 
@@ -215,8 +243,42 @@ export class World {
     this.events.push({ tick: this.tick, name, a, b });
   }
 
+  /*make*//** The scene's prefabs, for `spawn`. They are the scene's file, not state: not in a hash. */
+  prefabs?: Prefabs;
+  /** Puts a prefab's components on an entity a script made. Set by src/scene.ts, which reads component lines. */
+  static take?: (w: World, id: number, name: string, lines: { tok: string[]; line: number }[]) => void;/*/make*/
+
+  /*ray*//**
+   * For scripts: the nearest thing that blocks between two places (an entity's id: its middle; or [x, y, z] in fixed-point), or
+   * null. Solids, solid tiles and rigid bodies block. `pass` lists what it goes through and `also` what it meets besides (names
+   * and #tags, as in a `pass` component). Not met: the two entities, what the first goes through itself, a thing the ray begins in.
+   */
+  ray(from: number | number[], to: number | number[], how?: { pass?: string; also?: string }): Hit | null { return World.cast!(this, from, to, how); }
+  /** Set by src/ray.ts. */
+  static cast?: (w: World, from: unknown, to: unknown, how?: { pass?: string; also?: string }) => Hit | null;/*/ray*/
+
+  /**
+   * A new entity, for scripts. A prefab's name: it has the prefab's components, and is named as the prefab, or
+   * coin2, coin3 and so on (the first that is free). Any other name: it has none, and the name must be free.
+   */
   spawn(name: string): number {
-    if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);
+    /*make*/const from = this.prefabs?.get(name);
+    if (from) {
+      let free = name;
+      for (let n = 2; this.ids.has(free); n++) free = name + n;
+      const id = this.born(free);
+      World.take!(this, id, name, from);
+      return id;
+    }/*/make*/
+    return this.born(name);
+  }
+
+  /** A new entity with nothing on it, whatever its name: what the engine itself makes. */
+  born(name: string): number {
+    // (Any other name makes a state whose text cannot be read back, and none at all one that is in no text and no hash.)
+    /*play*/if (!NAME.test(name ?? '')) throw new Error(misnamed(name));
+    if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);/*/play*/
+    if (this.ids.has(name) || !NAME.test(name ?? '')) throw new Error(name);   // a built game's, as few bytes as it can
     const id = this.names.length;
     this.names.push(name);
     this.ids.set(name, id);
@@ -230,7 +292,15 @@ export class World {
     this.ids.delete(n);
     for (const m of this.comps.values()) m.delete(id);
     this.version++;
-    for (const k of [...this.overlaps]) if (k.split(':').includes(n)) this.overlaps.delete(k);
+    /*exit*/const from: number[] = [];/*/exit*/
+    for (const k of [...this.overlaps]) {
+      const pair = k.split(':');
+      if (!pair.includes(n)) continue;
+      this.overlaps.delete(k);
+      /*exit*/if (pair[1] === n) from.push(this.ids.get(pair[0]) ?? id);/*/exit*/
+    }
+    // What is gone has left every trigger it was in (one that is gone itself says nothing), lowest id first.
+    /*exit*/for (const t of from.sort((a, b) => a - b)) { const e = this.get(t, 'trigger')?.exit; if (e) this.emit(e as string, this.names[t]!, n); }/*/exit*/
   }
 
   /** Puts a component on an entity: the fields of `data` are copied in. What comes back is the component as the world holds it. */

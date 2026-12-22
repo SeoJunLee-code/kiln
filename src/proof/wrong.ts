@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { Hands } from './hands.ts';
 import { absent, mends } from './mends.ts';
 import type { Change, Mend } from './mends.ts';
-import { open, touches } from './plays.ts';
+import { open, partAt, touches } from './plays.ts';
 
 const now = (): number => performance.timeOrigin + performance.now();
 /** Lines told. */
@@ -46,7 +46,7 @@ export function edit(text: string, c: Change): { path: string; old: string; new:
 export async function whyWrong(where: string, failed: { from: string; lines: number[] }[], ms: number): Promise<string[]> {
   const until = now() + ms, dir = resolve(where), game = open(dir);
   if (failed.reduce((n, f) => n + f.lines.length, 0) > MANY) return [];
-  const tmp = mkdtempSync(join(tmpdir(), 'kiln-wrong-')), hands = new Hands(dir, tmp, Math.max(1, Math.min(4, availableParallelism())));
+  const tmp = mkdtempSync(join(tmpdir(), 'kiln-wrong-')), hands = new Hands(dir, tmp, Math.max(1, Math.min(4, availableParallelism())), Math.max(1, ms / 5000));
   try {
     const mine = game.cases.filter((c) => failed.some((f) => f.from === c.from)), lines = new Map<number, Record<string, Set<number>>>();
     const bad = (await Promise.all(mine.map(async (c) => {
@@ -58,7 +58,7 @@ export async function whyWrong(where: string, failed: { from: string; lines: num
     if (!bad.length) return [];
     // The nearest cause first: the expect that failed the earliest.
     const one = bad.sort((a, b) => a.tick - b.tick || a.line - b.line)[0], { c } = one, textOf = (from: string, line: number): string => game.files.get(from)!.split('\n')[line - 1].trim();
-    const said = textOf(c.from, one.line), input = c.input ? game.files.get(c.input)! : '', list = mends(game.files, c.scene, [said], input, lines.get(c.id));
+    const said = textOf(c.from, one.line), { scene, input } = partAt(game, c, one.line), list = mends(game.files, scene, [said], input, lines.get(c.id));
     const got: Mend[] = [], sigs = new Map<Mend, Record<number, string>>();
     let i = 0;
     const places = (): string[] => [...new Set(got.map((k) => `${k.file}:${k.line}`))];
@@ -73,7 +73,7 @@ export async function whyWrong(where: string, failed: { from: string; lines: num
     got.sort((a, b) => nth.get(a.id)! - nth.get(b.id)!);
     const kept = got.filter((k) => { const at = `${k.file}:${k.line}`; if (told.size < TOLD) told.add(at); return told.has(at); }).sort((a, b) => +(a.now === '') - +(b.now === '') || a.near - b.near || a.id - b.id);
     // Of a rule or a thing that is not there, there is no line to point at: what waits for it is said.
-    const lack = absent(game.files, c.scene, bad.filter((b) => b.c.scene === c.scene).map((b) => textOf(b.c.from, b.line)), input).slice(0, 2).map((x) => `  missing ${x.text}`), head = `why ${c.from}:${one.line} ${said}`;
+    const lack = absent(game.files, scene, bad.filter((b) => partAt(game, b.c, b.line).scene === scene).map((b) => textOf(b.c.from, b.line)), input).slice(0, 2).map((x) => `  missing ${x.text}`), head = `why ${c.from}:${one.line} ${said}`;
     if (!got.length) return lack.length ? [head, ...lack] : [`${head}: ${i < list.length ? `none of the ${i} one-line changes there was time for mends it, of ${list.length}` : `no one-line change of the game mends it (${i} played)`}`];
     const place = `${head}: ${[...new Set(kept.map((x) => `${x.file}:${x.line}`))].join(' or ')}`;
     if (kept.some((x) => apart(sigs.get(kept[0])!, sigs.get(x)!))) return [place, ...lack, `  each of these makes every expect hold, and they play differently, so no edit is offered (an expect that tells them apart would settle it; the cause may be elsewhere): ${holding(kept)}`];

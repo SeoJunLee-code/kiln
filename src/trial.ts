@@ -236,6 +236,7 @@ export function seek(from: Player, s: Seek, cap = 120): SeekOut {
         if (race && before(key, bestKey) < 0) gain = true;
         if (race && better(q, key)) keepBest(q, key);
         next.push({ p: q, at, k, ahead: race ? key : undefined });
+        q.layBy();
       }
     }
     for (const f of front) f.p.dispose();

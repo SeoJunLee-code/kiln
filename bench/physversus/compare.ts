@@ -2,13 +2,14 @@
 //   node bench/physversus/compare.ts [--dim 2 | --vs godot2|jolt|godot3] [--scenes a,b] [--out FILE.jsonl]     (needs setup.sh)
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { measure } from './ruler.ts';
 import type { Errors } from './ruler.ts';
 import { SCENES, plain, sceneOf } from './scenes.ts';
 import type { Run } from './scenes.ts';
 
 const opt = (k: string): string | undefined => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : process.argv[i + 1]; };
-const here = new URL('.', import.meta.url).pathname, deps = `${here}.deps`;
+const here = fileURLToPath(new URL('.', import.meta.url)), deps = `${here}.deps`;
 /**
  * name, its part in the verdict, what it is, how to run it. PhysX: solver, position and velocity iterations, substeps, articulation.
  * Kiln passes a figure when it is no worse than both the other engine's default and the one setting its documents

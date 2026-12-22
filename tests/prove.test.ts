@@ -1,7 +1,7 @@
 // kiln prove without a browser: the player model (keys, the page's own keys, clicks, scene
 // loads), the screen it reads, witness search, verdicts and evidence that replays.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -99,7 +99,7 @@ test('prove: the key tables are the player page\'s, and the page takes no key fo
   };
   assert.deepEqual(table('KEYS'), KEYS_V2);
   assert.deepEqual(table('NAMED'), NAMED);
-  assert.match(src, /named = \(key: string\): string \| undefined => NAMED\[key\] \?\? \(\/\^\[c-zC-Z0-9\]\$\/\.test\(key\)/);
+  assert.match(src, /named = \(key: string\): string \| undefined => NAMED\[key\] \?\? \(\/\^\[c-z0-9\]\$\/\.test\(key\)/);
   assert.doesNotMatch(src, /e\.key === 'p'/);
 });
 
@@ -292,4 +292,52 @@ export default (c) => {
   const bad = await proveCommand([dir, join(dir, 'slow.ts'), '--page', 'V1']);
   assert.equal(bad.code, 2);
   assert.match(bad.text, /--page takes v1 or v2/);
+});
+
+test('the S1 checks: a climb that gets faster and then holds a top speed is not called wrong, and one that never gets faster is', async () => {
+  const at = (x: string): string => fileURLToPath(new URL(`../proof/${x}`, import.meta.url)), made = at('ttvg/v12/S1-kiln-1/run/game'), script = readFileSync(join(made, 'game.ts'), 'utf8'), push = '      g.vy += Math.trunc(acc / w.hz);';
+  assert.ok(script.includes(push));
+  const row = async (text: string): Promise<{ v: string; why: string }> => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-s1-'));
+    cpSync(made, dir, { recursive: true });
+    writeFileSync(join(dir, 'game.ts'), text);
+    return (await prove(dir, at('prove/checks/S1.ts'), { only: [3] })).rows[0];
+  };
+  const as = await row(script);
+  assert.equal(as.v, 'unknown', as.why);
+  assert.match(as.why, /rises faster for 0\.27 s, then holds a top speed/);
+  assert.equal((await row(script.replace('if (g.vy < -F(6)) g.vy = -F(6);', ''))).v, 'pass');
+  for (const wrong of ['      g.vy = acc > 0 ? F(6) : -F(6);', '      if (acc < 0) g.vy += Math.trunc(acc / w.hz); else if (g.vy < 0) g.vy = 0;']) assert.equal((await row(script.replace(push, wrong))).v, 'fail', wrong);
+});
+
+test('the S1 checks: a game drawn in a part of the page, that keeps what was picked up at its side, passes; its bugs do not', async () => {
+  const at = (x: string): string => fileURLToPath(new URL(`../proof/${x}`, import.meta.url)), made = at('ttvg/v12/S1-kiln-2/run/game'), script = readFileSync(join(made, 'run.ts'), 'utf8');
+  const fails = async (was: string, now: string, only: number[]): Promise<number[]> => {
+    assert.ok(script.includes(was), was);
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-s1-'));
+    cpSync(made, dir, { recursive: true });
+    writeFileSync(join(dir, 'run.ts'), script.replace(was, () => now));
+    return (await prove(dir, at('prove/checks/S1.ts'), { only })).rows.filter((r) => r.v !== 'pass').map((r) => r.n);
+  };
+  assert.deepEqual(await fails('g.coins++;', 'g.coins++;', [4, 5, 7, 10, 11]), []);
+  assert.deepEqual(await fails('{ g.coins++; park(w, id); }', '{ if (!o.dir) { g.coins++; o.dir = 1; } }', [5]), [5]);
+  assert.deepEqual(await fails('g.dist = 0; g.coins = 0;', 'g.dist = g.best ? k.fx(40) : 0; g.coins = 0;', [7]), [7]);
+});
+
+test('the S1 checks: a game whose end is another scene (the runner starter) is read as one that ends where it was played', async () => {
+  const at = (x: string): string => fileURLToPath(new URL(`../${x}`, import.meta.url)), made = at('templates/runner');
+  const [bar, again, same, pause] = (await prove(made, at('proof/prove/checks/S1.ts'), { only: [6, 7, 8, 9] })).rows.map((r) => `${r.n} ${r.v} ${r.why}`);
+  assert.match(bar, /^6 pass touching nothing, the run ended on a bar .*Run over \| 17 m/);
+  assert.match(again, /^7 pass .*new run from 0 m, 0 coins/);
+  assert.match(same, /^8 pass both runs ended at 17 m against the same obstacle/);
+  assert.match(pause, /^9 pass P at 12 m: "Paused/);
+  // A panel with another distance than the run's: that is the reason given, not what follows from it.
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-runner-')), script = readFileSync(join(made, 'runner.ts'), 'utf8'), was = 'g.last = g.dist;';
+  assert.ok(script.includes(was));
+  cpSync(made, dir, { recursive: true });
+  writeFileSync(join(dir, 'runner.ts'), script.replace(was, 'g.last = 0;'));
+  for (const r of (await prove(dir, at('proof/prove/checks/S1.ts'), { only: [6, 7] })).rows) {
+    assert.equal(r.v, 'fail');
+    assert.match(r.why, /the panel says 0 m, and the run had shown \d\d m when it ended/);
+  }
 });
