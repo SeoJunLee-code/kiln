@@ -1217,6 +1217,36 @@ test('browser: a long play is drawn on its way to its tick, says so, and comes t
   } finally { await player.close(); }
 });
 
+test('browser: clicks made while the new code catches up land where they were made, each in a tick of its own', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'click.kiln');
+  // Writes down where the pointer is each time the button goes down.
+  writeFileSync(join(game, 'click.ts'), "export default (k) => { k.component('hits', 'where it was clicked', [{ name: 'at', type: 'str', def: '' }]); k.system((w) => { const on = w.pressed.has('mouse'); for (const id of w.query('hits')) { const h = w.get(id, 'hits'); if (on && !h.at.endsWith('!')) h.at += `${Math.round(w.pointer.x / k.ONE)},${Math.round(w.pointer.y / k.ONE)}!`; if (!on && h.at.endsWith('!')) h.at = h.at.slice(0, -1) + ';'; } }); };\n");
+  const text = 'world hz=60\nuse ./click.ts\nentity field\n  pos 0 0\n  box 40 30\n  hits\n';
+  writeFileSync(scene, text);
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  try {
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    // Clicks at places of the world: the view shows the field whole, with half a unit round it (`bounds` in web/player.ts).
+    await p.eval(`(() => {
+      const c = document.getElementById('view'), s = Math.min(c.clientWidth / 41, c.clientHeight / 31), left = (c.clientWidth - 41 * s) / 2, top = (c.clientHeight - 31 * s) / 2, box = c.getBoundingClientRect();
+      window.mouse = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: box.left + left + (x + 0.5) * s, clientY: box.top + top + (y + 0.5) * s }));
+      window.click = (x, y) => { mouse('pointermove', x, y); mouse('pointerdown', x, y); mouse('pointerup', x, y); };
+      const f = window.fetch; window.asked = 0;
+      window.fetch = (...a) => { if (/\\/v\\/\\d+\\/game\\//.test(String(a[0])) && !window.asked++) { click(23, 16); click(5, 7); mouse('pointermove', 30, 3); mouse('pointermove', 31, 4); } return f(...a); };
+    })(), click(2, 3), kiln.runTo(30), 0`);
+    assert.equal(await p.eval<string>("kiln.world.get(kiln.world.ids.get('field'), 'hits').at"), '2,3;');
+    writeFileSync(scene, `# saved again\n${text}`);
+    for (let i = 0; i < 250 && !(await p.eval<number>('kiln.reloads().length')); i++) await new Promise((r) => setTimeout(r, 20));
+    // One made after it was there waits its turn behind the others.
+    await p.eval('click(12, 20), kiln.runTo(60), 0');
+    assert.equal(await p.eval<string>("kiln.world.get(kiln.world.ids.get('field'), 'hits').at"), '2,3;23,16;5,7;12,20;');
+    const { run } = await import('../src/run.ts'), { loadMods } = await import('../src/load.ts');
+    const log = await p.eval<string>('kiln.inputLog()');
+    assert.equal(await p.eval<string>('kiln.hash()'), run(`# saved again\n${text}`, { input: log, ticks: 60, file: scene, mods: await loadMods(text, scene) }).hash, log);
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
 test('browser: a picture saved again is drawn in the running game, and a save in steps ends in what was saved last', { skip }, async () => {
   const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'pic.kiln');
   const sky = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${color}"/></svg>`;

@@ -219,7 +219,22 @@ try {
   // While a reload runs on to the tick the game was at, no tick is played and a key waits.
   // Until the new code is there nothing is drawn either: a slow 3D view would hold its loading back.
   let catching = false, fetching = false, goal = 0;
-  const missed: (() => void)[] = [];/*/play*/
+  // What was pressed and pointed at meanwhile, in its order. It goes in from the next tick on, one press a tick with
+  // the pointer where it was at that press: a tick has one pointer, so two clicks in one would both be at the second.
+  const missed: { move: boolean; f: () => void }[] = [];
+  let giving = false;
+  const late = (f: () => void, move = false): boolean => {
+    if (giving || (!catching && !missed.length)) return false;
+    // Of moves with no press between them only the last counts.
+    if (move && missed.at(-1)?.move) missed.pop();
+    missed.push({ move, f });
+    return true;
+  };
+  const give = (): void => {
+    giving = true;
+    for (let m; (m = missed.shift());) { m.f(); if (!m.move) break; }
+    giving = false;
+  };/*/play*/
   const reset = (): void => {
     if (world) freeLink(world);
     const s = parseScene(/*stay*/stay.back(/*/stay*/sceneText/*stay*/, cfg.scene, handed ?? '')/*/stay*/, cfg.scene);
@@ -259,6 +274,7 @@ try {
   };
 
   const tick = (): void => {
+    /*play*/if (missed.length) give();/*/play*/
     if (!net) step(world, script);
     else if (!net.step()) return;
     // A rollback takes events back.
@@ -314,7 +330,7 @@ try {
     ahead = world.tick;
   };
   const press = (key: string, down: boolean): void => {
-    /*play*/if (catching) return void missed.push(() => press(key, down));/*/play*/
+    /*play*/if (late(() => press(key, down))) return;/*/play*/
     // A tap on a button (tap:NAME) is not held: every one counts.
     const tap = key[3] === ':', action = turned.get(key) ?? (down && !canvas3.hidden ? view3!.key(key) : key);
     if (!down) turned.delete(key);
@@ -725,7 +741,6 @@ try {
     }
     catching = fetching = false;
     if (ran) for (const k of down) held.add(k);
-    for (const f of missed.splice(0)) f();
     if (r.error) return report();
     // Not waited for: the next change of a file is shown first.
     comparing = true;
@@ -837,8 +852,12 @@ try {
   // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
   // recorded as `TICK pointer X Y` at most once a tick, and replayed.
   const point = (e: PointerEvent): void => {
-    if (!mouse || replay !== null || !canvas3.hidden || scale <= 0/*play*/ || catching/*/play*/) return;
+    if (!mouse || replay !== null || !canvas3.hidden || scale <= 0) return;
     const x = Math.round(((e.offsetX - ox) / scale) * ONE), y = Math.round(((e.offsetY - oy) / scale) * ONE);
+    pointed(x, y);
+  };
+  const pointed = (x: number, y: number): void => {
+    /*play*/if (late(() => pointed(x, y), true)) return;/*/play*/
     const now = script.get(world.tick)?.find((s) => s[0][0] === '@');
     if (now ? now[0] === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
     cut();
@@ -881,7 +900,7 @@ try {
     for (const up of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(up, set(false));
   }
 
-  $('restart').onclick = () => void (net/*play*/ || (catching && missed.push(reset))/*/play*/ || reset());
+  $('restart').onclick = () => void (net/*play*/ || late(reset)/*/play*/ || reset());
   $('pause').onclick = () => void (paused = !paused);
   $('mute').onclick = () => void sounds?.mute((muted = !muted));
   $('copy').onclick = () => navigator.clipboard.writeText(/*play*/before + /*/play*/log.join('\n') + '\n');
