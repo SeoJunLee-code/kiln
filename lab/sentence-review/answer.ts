@@ -1,8 +1,8 @@
 // The 5 s clock and what the answer is worth: a game and its promise handed to the engine, until it says right or wrong.
 //   node lab/sentence-review/answer.ts --cases CASES.json [--server "node src/cli.ts mcp"] [--call JSON] [--cli "node src/cli.ts test DIR"]
 //                                      [--runs 5] [--only a,b] [--out FILE.jsonl]
-// CASES: [{ "id", "dir", "truth": "right" | "wrong", "at"?: "cat.ts:14", "was"?: "the line as it should be", "hash"? }]. A wrong game has one
-// planted fault; `at` is its line. DIR (and GAME in --call, by default {"cmd":"test","file":"GAME"}) is a fresh copy of it, so that nothing is
+// CASES: [{ "id", "dir", "truth": "right" | "wrong", "at"?: "cat.ts:14", "was"?: "the line as it should be" }]. A wrong game has one
+// planted fault; `at` is its line, or a list where any will do (a line taken out: the ones on both sides of it). DIR (and GAME in --call, by default {"cmd":"test","file":"GAME"}) is a fresh copy of it, so that nothing is
 // left from before. Every run is a new server, asked for its tools first, so that it is up; --cli measures a new process instead.
 // No model is called. The answer is read as lab/verify-proof/PROMISE.ko.md 3 writes it; its last line is `ok` or `fail`, or `ok ...` / `fail ...`.
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,7 +11,7 @@ import os from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
-interface Case { id: string; dir: string; truth: 'right' | 'wrong'; at?: string; was?: string }
+interface Case { id: string; dir: string; truth: 'right' | 'wrong'; at?: string | string[]; was?: string }
 const ROOT = new URL('../..', import.meta.url).pathname, opt = (k: string, d?: string): string | undefined => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 if (!opt('cases')) { console.error('usage: answer.ts --cases CASES.json (see the header)'); process.exit(2); }
 const only = opt('only')?.split(','), cases = (JSON.parse(readFileSync(opt('cases')!, 'utf8')) as Case[]).filter((c) => !only || only.includes(c.id));
@@ -59,8 +59,8 @@ for (const c of cases) {
   let place = '', fix = '';
   if (c.truth === 'wrong') {
     if (says === 'fail') { n.caught++; if (!r.lacks.length) n.told++; }
-    if (c.at) { n.planted++; const ok = r.where.includes(c.at); if (ok) n.hit++; if (ok && r.where.length <= 3) n.hit3++; place = `${ok ? '맞음' : '틀림'}(${r.where.length}곳)`; }
-    if (c.at && c.was !== undefined) { const now = readFileSync(join(resolve(ROOT, c.dir), c.at.split(':')[0]), 'utf8').split('\n')[Number(c.at.split(':')[1]) - 1] ?? '', good = r.fixes.some((f) => f.at === c.at && now.replace(f.from, () => f.to).trim() === c.was!.trim()); if (good) n.fixed++; fix = good ? '원래대로' : r.fixes.length ? '다른 것' : '없음'; }
+    if (c.at) { n.planted++; const ok = [c.at].flat().some((a) => r.where.includes(a)); if (ok) n.hit++; if (ok && r.where.length <= 3) n.hit3++; place = `${ok ? '맞음' : '틀림'}(${r.where.length}곳)`; }
+    if (typeof c.at === 'string' && c.was !== undefined) { const [file, line] = c.at.split(':'), now = readFileSync(join(resolve(ROOT, c.dir), file), 'utf8').split('\n')[Number(line) - 1] ?? '', good = r.fixes.some((f) => f.at === c.at && now.replace(f.from, () => f.to).trim() === c.was!.trim()); if (good) n.fixed++; fix = good ? '원래대로' : r.fixes.length ? '다른 것' : '없음'; }
   }
   console.log(`| ${c.id} | ${c.truth === 'right' ? '옳음' : '틀림'} | ${says}${c.truth === 'wrong' && says === 'ok' ? ' **거짓 통과**' : c.truth === 'right' && says === 'fail' ? ' 거짓 불합격' : ''} | ${rs.some((x) => x.error) ? '답 없음' : ms.toFixed(0)} | ${place} | ${fix} | ${says === 'fail' || says === 'none' ? r.lacks.join(', ') : ''} |`);
 }
