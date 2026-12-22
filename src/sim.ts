@@ -12,7 +12,8 @@ export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
 /**
  * Keys a game can ask for by name besides the actions: every letter but a and b (those names are
  * the actions; the A key walks left, B presses b), digits, and the keys below. The browser player
- * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`).
+ * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`), but
+ * not in a game that asks for w, s or d by name (src/letters.ts).
  * Not sent over the network (net games use the actions).
  */
 export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];
