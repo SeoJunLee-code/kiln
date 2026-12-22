@@ -70,7 +70,7 @@ export function rowOf(dir: string, name: string): Row | undefined {
   // A result unlocked from a job log has no judge.jsonl: run.json then says how the run went. An older run.json does not, and is no row.
   const r = JSON.parse(readFileSync(runFile, 'utf8')), short = !existsSync(log)
   if (short && typeof r.valid !== 'boolean') return undefined
-  const text = short ? '' : readFileSync(log, 'utf8'), c = short ? { seconds: r.seconds ?? 0, modelSeconds: r.modelSeconds ?? 0, toolSeconds: 0 } : cost(text)
+  const text = short ? '' : readFileSync(log, 'utf8'), c = short ? { seconds: typeof r.seconds === 'number' ? r.seconds : NaN, modelSeconds: r.modelSeconds ?? 0, toolSeconds: 0 } : cost(text)
   const reqs = requests(text), tokensIn = reqs.reduce((s, q) => s + q.input + q.write5m + q.write1h + q.read, 0), tokensOut = reqs.reduce((s, q) => s + q.output, 0)
   const [spec, arm] = name.split('-')
   const v = r.verdict ?? {}
