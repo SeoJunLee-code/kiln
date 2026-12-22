@@ -87,6 +87,31 @@ test('what the scoreboard names is there: test files, examples, reference images
   assert.deepEqual(missing, [], 'named in docs/PARITY.md and not in the repository')
 })
 
+// docs/GODOT-DEMOS.ko.md: Godot's official demos, each one possible now, blocked, or not known.
+test('the table of Godot demos: its sums are its rows, what is possible names its ground, what is blocked its feature', () => {
+  const demos = readFileSync(join(root, 'docs/GODOT-DEMOS.ko.md'), 'utf8').replace(/\r\n/g, '\n');
+  const kinds = demos.slice(demos.indexOf('## 데모마다')).split(/^### /m).slice(1).map((part) => {
+    const lines = part.split('\n').filter((l) => l.startsWith('| `')).map((l) => l.slice(1, -1).split('|').map((c) => c.trim()));
+    return { kind: part.split('\n')[0], lines };
+  });
+  const all = kinds.flatMap((k) => k.lines), names = all.map((l) => l[0]);
+  assert.equal(new Set(names).size, names.length, 'a demo is listed twice');
+  const sums = (lines: string[][]) => [...['가능', '막힘', '모름'].map((s) => lines.filter((l) => l[2] === s).length), lines.length];
+  for (const { kind, lines } of [...kinds, { kind: '모두', lines: all }]) {
+    const said = new RegExp(`^\\| ${kind} \\| (\\d+) \\| (\\d+) \\| (\\d+) \\| (\\d+) \\|$`, 'm').exec(demos);
+    assert.ok(said, `no sum for ${kind}`);
+    assert.deepEqual(said.slice(1).map(Number), sums(lines), kind);
+  }
+  const [can, blocked, unknown, n] = sums(all);
+  assert.equal(can + blocked + unknown, n, 'a row that is none of the three');
+  assert.ok(demos.includes(`**가능 ${can}, 막힘 ${blocked}, 모름 ${unknown}.**`), 'the sentence at the top');
+  for (const [name, , now, why] of all) {
+    assert.ok(why, `${name}: nothing in the last column`);
+    if (now === '가능') assert.match(why, /^(지음|읽음|GDScript판을 읽음)/, `${name}: possible on what ground?`);
+    for (const m of why.matchAll(/\]\(([^)]+)\)/g)) assert.ok(existsSync(join(root, 'docs', m[1])), `${name}: ${m[1]}`);
+  }
+})
+
 test('the rows that left with Ultra are not counted', () => {
   const left = text.slice(text.indexOf('## Left with Ultra'))
   assert.ok(left.length > 100, 'the section is missing')
