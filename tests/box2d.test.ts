@@ -94,6 +94,27 @@ test('box2d: a body pushed back by a mover it ran into has its new speed the sam
   assert.ok(rigid('out').includes('planarBlock'));
 });
 
+// Box2D has no z: the step leaves a body's as it is, and only the cache check (`synctest`) looks at it. Before 2026-12-22
+// the check cut half the depth to a whole number, where the backend was given all of it, and so called a body wrong whose
+// depth is an odd number of 1/65536 (0.3 is): K164 at the first tick, with nothing wrong in the game.
+test('box2d: synctest takes a body of any depth, wherever its z is put', { skip }, () => {
+  for (const depth of ['0.3', '1', '2.7']) {
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box2d\nentity floor\n  pos -5 5\n  box 20 1\n  solid\nentity a\n  pos 0 0\n  box 0.3 0.3 ${depth}\n  rigid\n`).world;
+    const p = w.get(w.ids.get('a')!, 'pos')!;
+    probe.check = true;
+    try {
+      for (let t = 0; t < 60; t++) {
+        if (t === 20) p.x = 65537;
+        step(w);
+        assert.equal(p.z, 0, `depth ${depth}, tick ${t}`);
+      }
+      // A z that did move would still be caught.
+      p.z = 7;
+      assert.throws(() => step(w), /cache check failed .*value 2/, `depth ${depth}`);
+    } finally { probe.check = false; }
+  }
+});
+
 // Four threads take a world from PAR_MIN dynamic bodies on (1000; 1 here, so the room's world moves onto them at its first step).
 test('box2d: one thread and four, and the build without SIMD, give the same hash', { skip }, () => {
   const runs = [{}, { KILN_PHYS_THREADS: '4' }, { KILN_PHYS_THREADS: '4', KILN_BOX2D_PAR_MIN: '1' }, { KILN_BOX2D_BUILD: 'compat' }].map((extra) => {
