@@ -416,6 +416,10 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([solid.parts, solid.web], [['3d'], ['gl.js', 'gpu.js', 'graph.js', 'mesh.js', 'player.js', 'view3.js']]);
   assert.ok(solid.engineBytes <= BUDGET.lite3d, `3D Lite engine is ${solid.engineBytes} bytes, budget ${BUDGET.lite3d}`);
   assert.ok(solid.engineGzip <= GZIP.lite3d, `3D Lite engine sends ${solid.engineGzip} bytes gzipped, budget ${GZIP.lite3d}`);
+  // 2026-12-22: what only a model or an environment map needs is left out of a game without: 3D Lite with a turned box went from
+  // 52,636 to 51,220 gzipped. The budgets stay. (The reader of input files stays too: the tests replay in built pages.)
+  const says = (b: { out: string }, f: string, what: RegExp): boolean => what.test(readFileSync(join(b.out, 'engine', f), 'utf8'));
+  assert.deepEqual([says(solid, 'web/gpu.js', /addModel|mipLevelCount|environment/), says(solid, 'web/view3.js', /loadGltf|environment/)], [false, false]);
   // The camera's arm (2026-12-17): keeping clear of walls, easing, pointer lock and the keys' walk by a view turned off a quarter
   // are the part `arm` (web/arm.ts and what is marked /*arm*/), brought by an eye that names them.
   const arm = (line: string): boolean => usedParts('a.kiln', `entity a\n  pos 0 0 0\n  ${line}\n`).includes('arm');
