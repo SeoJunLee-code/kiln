@@ -57,6 +57,8 @@ export function answer(o: { dir: string; scenes: string[]; told: Told; kept?: Ke
     const looks = proof.unwatched.filter((x) => x.looks);
     if (looks.length) out.push(`note: ${looks.length} lines that change only how it looks are watched by no check (not held against it): ${looks.slice(0, 6).map((l) => `${l.file}:${l.line}`).join(' ')}${looks.length > 6 ? ' ...' : ''}`);
   }
+  // Once, however many there are: such a line is made from what the game does now, right or wrong.
+  if (out.some((l) => l.startsWith('  paste   '))) out.push('note: hold each paste line against the request before you put it in: it says what the game does now, so in a wrong game it makes the wrong thing the promise');
   for (const n of proof?.notes ?? []) out.push(`note: ${n}`);
   const { nobody, strange } = apart(told);
   if (nobody.length) out.push(`note: words of the request no check stands for: ${nobody.join(', ')}`);

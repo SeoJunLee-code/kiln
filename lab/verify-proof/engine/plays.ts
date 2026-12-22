@@ -7,7 +7,19 @@ import type { SpecCheck } from '../../../src/speccheck.ts';
 import { splitInput } from '../../../src/run.ts';
 
 export interface Case { id: number; scene: string; input?: string; from: string; tags: { n: number; line: number }[] }
-export interface Promised { dir: string; files: Map<string, string>; cases: Case[]; checks: SpecCheck[] }
+export interface Promised { dir: string; files: Map<string, string>; cases: Case[]; checks: SpecCheck[]; /** What each row says is to be seen. */ see: Record<number, string> }
+
+/** The `See` cell of each row, by the name of its column (a list without one: its last). */
+function seesIn(text: string): Record<number, string> {
+  const out: Record<number, string> = {};
+  let at = -1;
+  for (const l of text.split(/\r?\n/)) {
+    if (!/^\s*\|/.test(l)) { at = -1; continue; }
+    const c = l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((x) => x.trim());
+    if (c[0] === '#') { at = c.findIndex((x) => /^see$/i.test(x)); if (at < 0) at = c.length - 1; } else if (at > 0 && /^\d+$/.test(c[0])) out[+c[0]] ??= c[at] ?? '';
+  }
+  return out;
+}
 
 /** `row`: only the plays that show this check. */
 export function open(dir: string, row?: number): Promised {
@@ -24,6 +36,6 @@ export function open(dir: string, row?: number): Promised {
       cases.push({ id: cases.length, scene, ...(text === undefined ? {} : { input }), from, tags });
     }
   }
-  const spec = checksFile(dir);
-  return { dir, files, cases, checks: spec && existsSync(spec) ? checksIn(readFileSync(spec, 'utf8')) : [] };
+  const spec = checksFile(dir), text = spec && existsSync(spec) ? readFileSync(spec, 'utf8') : '';
+  return { dir, files, cases, checks: text ? checksIn(text) : [], see: seesIn(text) };
 }

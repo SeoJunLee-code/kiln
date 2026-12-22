@@ -1,52 +1,75 @@
 // The prover of result.ts: is the game what its promise says, and does the promise say anything. No
 // model and no judge; the work is in engine/ (verify.ts says how). Here only the shape is made.
-//
-// What result.ts has no place for yet is given beside it (`More`), and is also put where the outcome
-// cannot miss it: an error of the engine's own is a failure of the first check, and a rule that no
-// play comes to, or a thing the player never sees, stands among the unwatched with its own `why`.
-import { existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { tagsIn } from '../../src/speccheck.ts';
 import type { Copy } from './engine/copies.ts';
 import { before, verify } from './engine/verify.ts';
-import type { Place } from './engine/verify.ts';
+import type { Place, Verdict } from './engine/verify.ts';
 import type { Fail, Line, Loose, Proof, Prover, Spot } from './result.ts';
 
-export interface More extends Proof {
-  /** Of the rest of the scripts (what they add, by how much): tried as time allows, no part of the verdict. */
-  rest: { played: number; of: number };
-  /** Said of the game whatever it promises. */
-  errors: string[]; unseen: string[]; notes: string[];
+/** The first line of a check, as it is now. */
+const own = (v: Verdict, n: number, line: (f: string, n: number) => Spot): Spot => { const at = v.first?.[n]; return at ? line(at.from, at.line) : { file: '', line: 0, text: '' }; };
+
+/**
+ * Sieve 5: the check as it was (`FILE: expect ...`), put in the place of what it is now, in a copy of the game as it is
+ * now. When more broken copies broke it then, it has been loosened: the lines as they were. One that
+ * does not hold of the game as it is now says nothing here: a tick is often put right once the game is there (what was
+ * changed is told beside the answer all the same).
+ */
+async function looser(dir: string, w: { n: number; was: string[] }): Promise<string | undefined> {
+  const tmp = mkdtempSync(join(tmpdir(), 'kiln-before-')), at = join(tmp, 'game');
+  try {
+    cpSync(dir, at, { recursive: true });
+    const by = new Map<string, string[]>();
+    for (const l of w.was) { const m = /^(\S+?):\s*(expect .*)$/.exec(l); if (m) (by.get(m[1]) ?? by.set(m[1], []).get(m[1])!).push(m[2]); }
+    if (!by.size) return undefined;
+    for (const f of readdirSync(at).filter((x) => /\.(kiln|input)$/.test(x))) {
+      const text = readFileSync(join(at, f), 'utf8'), gone = new Set(tagsIn(text, f).filter((t) => t.kind === 'check' && t.n === w.n).flatMap((t) => t.expects)), old = by.get(f);
+      if (gone.size || old) writeFileSync(join(at, f), `${text.split(/\r?\n/).filter((_, i) => !gone.has(i + 1)).join('\n').trimEnd()}\n${old ? `\n# check ${w.n}\n${old.join('\n')}\n` : ''}`);
+    }
+    const o = { budget: 5, row: w.n, count: true }, then = await verify(at, o), now = await verify(dir, o);
+    return !then.failed.length && (then.rows[0]?.broke ?? 0) > (now.rows[0]?.broke ?? 0) ? w.was.filter((l) => /: expect /.test(l)).join('; ') : undefined;
+  } catch { return undefined; } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
-export const prove: Prover = async ({ dir, files, checks, still, before: was }, ms): Promise<More> => {
+export const prove: Prover = async ({ dir, files, checks, still, before: was }, ms): Promise<Proof> => {
   const t0 = performance.now(), line = (file: string, n: number): Spot => ({ file, line: n, text: (files[file] ?? (existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8') : '')).split(/\r?\n/)[n - 1] ?? '' });
   const v = await verify(dir, { budget: ms / 1000, began: performance.timeOrigin + t0, still }), spot = (k: Copy | Place): Spot => line(k.file, k.line);
   const best = v.mend?.fix[0], fix = best && { at: spot(best), to: best.now ?? '' };
   const lines: Line[] = checks.map((n) => {
     const r = v.rows.find((x) => x.n === n), fails: Fail[] = v.failed.filter((f) => f.check.includes(n)).map((f) => ({ at: line(f.from, f.line), actual: f.note, where: (v.mend?.of1[`${f.case} ${f.line}`] ?? []).slice(0, 5).map(spot), saw: before(f), ...(fix ? { fix } : {}) }));
-    const loose: Loose[] = (r?.loose ?? []).map((l) => ({ why: l.why, at: line(l.from, l.line), ...(l.to ? { to: l.to } : {}) }));
+    const loose: Loose[] = (r?.loose ?? []).filter((l) => l.why !== 'blind').map((l) => ({ why: l.why as Loose['why'], at: line(l.from, l.line), ...(l.to ? { to: l.to } : {}), ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }));
     return { n, fails, loose, broke: r?.broke ?? 0, changed: r?.changed ?? 0 };
   });
-  // An expect under no check, and what is wrong whatever is promised, fail the first check: the game is to be changed.
-  const first = lines[0], error = (e: string): Fail => { const m = /([\w.-]+\.\w+)(?::(\d+))?/.exec(e); return { at: m ? line(m[1], +(m[2] ?? 1)) : { file: '', line: 0, text: '' }, actual: e, where: m?.[2] ? [line(m[1], +m[2])] : [], saw: [] }; };
-  if (first) {
-    first.fails.push(...v.failed.filter((f) => !f.check.length).map((f) => ({ at: line(f.from, f.line), actual: f.note, where: (v.mend?.of1[`${f.case} ${f.line}`] ?? []).slice(0, 5).map(spot), saw: before(f), ...(fix ? { fix } : {}) })));
-    first.fails.push(...[...(v.look?.errors ?? []), ...v.twice].map(error));
+  // An expect under no check is a promise all the same: it stands with the first.
+  lines[0]?.fails.push(...v.failed.filter((f) => !f.check.length).map((f) => ({ at: line(f.from, f.line), actual: f.note, where: (v.mend?.of1[`${f.case} ${f.line}`] ?? []).slice(0, 5).map(spot), saw: before(f), ...(fix ? { fix } : {}) })));
+  // Loosened since it was first told? Only of a check that holds, and only when its lines are others than they were.
+  if (v.answer !== 'wrong') for (const w of was) {
+    const l = lines.find((x) => x.n === w.n), old = l && (await looser(dir, w));
+    if (l && old) l.loose.push({ why: 'looser', at: l.loose[0]?.at ?? own(v, w.n, line), before: old });
   }
-  // Loosened since it was first told: fewer of the same broken copies break it now. (What it caught then is played in what time is left.)
-  void was;
+  const rest = { played: v.copies.played - v.copies.must + v.copies.late, of: v.answer === 'wrong' ? 0 : v.copies.all - v.copies.must, told: (v.rest ?? []).filter((k, i, xs) => xs.findIndex((x) => x.file === k.file && x.line === k.line) === i) };
   const seen = new Set<string>(), once = <T extends Spot>(xs: T[]): T[] => xs.filter((x) => { const k = `${x.file}:${x.line} ${x.text}`; return !seen.has(k) && seen.add(k); });
   return {
     lines,
     unwatched: once([
-      ...v.unpromised.map((k) => ({ ...spot(k), looks: false })),
+      ...v.unpromised.map((k) => { const a = v.adds?.find((x) => x.file === k.file && x.at === k.line); return { ...spot(k), looks: false, ...(a ? { paste: { file: a.to, expect: a.line } } : {}) }; }),
+      ...v.rows.flatMap((r) => (r.loose ?? []).filter((l) => l.why === 'blind').map((l) => ({ ...line(l.from, l.line), looks: false, why: `check ${r.n} speaks of what is to be seen, and its expects ask of nothing that is on the screen`, ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }))),
       ...v.untouched.map((k) => ({ ...spot(k), looks: false, why: 'no play of the promise comes to it' })),
       ...(v.look?.unseen ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'a person cannot see it' })),
+      ...(v.hidden ?? []).map((h) => ({ ...line(h.from, h.line), looks: false, why: `check ${h.n} names '${h.name}', and on the screen it is ${h.how === 'covered' ? 'behind something' : 'outside of what is shown'} then` })),
+      ...(v.self ?? []).map((f) => ({ ...line(f.from, f.line), looks: false, why: `it does not hold (${f.note}), but the player draws an edge on a control under the pointer by itself, so the state does not say what a person sees` })),
       ...(v.looks ?? []).map((k) => ({ ...spot(k), looks: true })),
     ]),
     copies: { played: v.copies.must - v.copies.late, of: v.copies.must },
-    rest: { played: v.copies.played - v.copies.must + v.copies.late, of: v.copies.all - v.copies.must },
-    errors: [...(v.look?.errors ?? []), ...v.twice], unseen: v.look?.unseen ?? [], notes: v.look?.notes ?? [],
+    errors: [...(v.look?.errors ?? []), ...v.twice],
+    notes: [
+      ...(v.look?.notes ?? []),
+      ...(v.unsaid ?? []).map((k) => `no expect can say what ${k.file}:${k.line} '${k.was.trim()}' does (the engine fills it in as it draws): a person has to look`),
+      ...(rest.of ? [`${rest.played} of ${rest.of} more copies, each with one sum or number of a script another one, played as time allowed; no part of the verdict${rest.told.length ? `. Changed and noticed by no check: ${rest.told.slice(0, 5).map((k) => `${k.file}:${k.line}`).join(' ')}${rest.told.length > 5 ? ` and ${rest.told.length - 5} more` : ''}` : ''}`] : []),
+    ],
     ms: Math.round(performance.now() - t0),
   };
 };

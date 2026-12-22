@@ -1,21 +1,35 @@
 // What is wrong with a game whatever it promises: what `kiln check` and the mesh checker call an
 // error, and what a person would trip over (a thing never seen, a text covered, a key that the
 // screen names and that does nothing). Lines of the game where they are known.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { command } from '../../../src/commands.ts';
+import { startScene } from '../../../src/gamemap.ts';
 import { checkMesh } from '../../../src/meshcheck.ts';
 import { folder } from '../../sentence-proof/folder.ts';
 
 /** `errors`: the engine's own; the game is wrong. `unseen`: it cannot be right by what it shows. `notes`: may be so on purpose. */
 export interface Looked { errors: string[]; unseen: string[]; notes: string[] }
+/** `kiln check` warns of these: a file that is not next to the scene, one that cannot be read. */
+const GONE = new Set(['K312', 'K382']);
 /** Said of a picture that is a matter of taste or of measure, not of being there: a note. */
 const TASTE = /colour of what is around|too small|stands far|left the level|one text over/;
 
 export async function look(dir: string): Promise<Looked> {
   const errors: string[] = [], notes: string[] = [];
   const r = await command('check', { file: dir });
-  for (const l of r.text.split('\n')) if (/^\s*(\S+: )?E K\d+/.test(l)) errors.push(l.trim()); else if (/^\s*(\S+: )?W K\d+/.test(l)) notes.push(l.trim());
+  for (const l of r.text.split('\n')) {
+    // `SCENE W K312 PATH/SCENE words (hint: ...)`: a file that is named and is not there, or is broken, is a fault of the game.
+    const m = /(?:^|\s)([EW]) (K\d+) (.*)$/.exec(l), said = m && `${m[1]} ${m[2]} ${m[3].replaceAll(`${dir}/`, '')}`;
+    if (said) (m[1] === 'E' || GONE.has(m[2]) ? errors : notes).push(said);
+  }
+  const start = startScene(dir), scenes = readdirSync(dir).filter((f) => f.endsWith('.kiln')).sort(), first = start.scene ?? scenes[0];
+  if (start.error) errors.push(start.error);
+  // From the first scene on through the scenes it opens, as a person plays: no expect can say which scene a `load` opens.
+  if (!errors.length && scenes.length > 1) {
+    const input = join(dir, first.replace(/\.kiln$/, '.input')), p = await command('test', { file: join(dir, first), inputFile: existsSync(input) ? input : undefined, follow: true });
+    if (p.code) errors.push(`played from ${first} through the scenes it opens: ${p.text.trim().split('\n').filter((l) => /FAIL|E K|^fail/.test(l)).slice(0, 2).join('; ').replaceAll(`${dir}/`, '')}`);
+  }
   for (const f of readdirSync(dir).filter((x) => /\.(glb|gltf|obj)$/.test(x))) try {
     const m = await checkMesh(new Uint8Array(readFileSync(join(dir, f))), f, async (uri) => new Uint8Array(readFileSync(join(dir, uri))));
     errors.push(...m.errors.map((d) => `E ${d.code} ${f} ${d.msg}`)); notes.push(...m.warnings.map((d) => `W ${d.code} ${f} ${d.msg}`));

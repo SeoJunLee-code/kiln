@@ -92,7 +92,7 @@ interface Kind { name: string; best: Look; text: boolean; pinned: boolean; plays
 function plays(s: Scene, inputs: string[], look: (p: string) => ReturnType<typeof imageLook>, quick = false): string[] {
   const out: string[] = [], kinds = new Map<string, Kind>(), over = new Map<string, number>(), both = new Map<string, number>();
   let fixed = true, lay = '', heroSeen = 0, heroFrames = 0;
-  for (const input of inputs.length ? inputs.slice(0, 4) : ['']) {
+  for (const input of inputs.length ? inputs.slice(0, quick ? 2 : 4) : ['']) {
     const script = parseInput(input, s.file), last = Math.max(0, ...script.keys()), ticks = Math.min(quick ? LONG / 3 : LONG, Math.max(last + 60, 180)), ends: string[] = [];
     for (let round = 0; round < (quick ? 1 : 2); round++) {
       const w = fresh(s), b = boundsOf(w), box = bounds(w), start = w.tick, every = Math.max(1, Math.floor(ticks / (quick ? FRAMES / 3 : FRAMES)));

@@ -89,6 +89,11 @@ test('why nobody watches a line, a line to paste, and notes', async () => {
   assert.match(r.text, /nobody watches cat.kiln:9 {2}when dead\n {2}why {5}no play of the promise comes to it\n.*\n {2}paste {3}in cat.a.input: expect count dead == 1 at 300/);
   assert.match(r.text, /nobody watches the score is under the sky\n {2}why {5}a person cannot see it/);
   assert.match(r.text, /^note: one scene$/m);
+  // Said once with one line to paste or several, and not without any.
+  const warned = (t: string): number => t.split('against the request before you put it in').length - 1, u = { file: 'cat.kiln', line: 9, text: 'when dead', looks: false, paste: { file: 'cat.a.input', expect: 'expect count dead == 1 at 300' } };
+  assert.equal(warned(r.text), 1);
+  assert.equal(warned((await judged(all({ unwatched: [u, { ...u, line: 10 }] }))).text), 1);
+  assert.equal(warned((await judged(all())).text), 0);
 });
 
 test('a line that changes only the looks is told and not held against it', async () => {
