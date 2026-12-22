@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GCProfiler } from 'node:v8';
@@ -26,7 +26,8 @@ import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
 import type { SolveOptions, SolveResult } from './solve.ts';
-import { shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { raceInThreads, shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { raced } from './racer.ts';
 import { SHARE_AFTER_MS, solveThreads, solveThreadsFor } from './solvethreads.ts';
 import { STAGES, hash, parseInput, probe, step } from './sim.ts';
 import { sampled } from './sample.ts';
@@ -923,7 +924,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // (src/solvethreads.ts); the answer and every line are the same, so nothing says how many.
       const ways = solvePlan(from, so).tries.length, threads = ways > 1 ? threadsFor(ways, a.threads) : a.threads === undefined ? solveThreadsFor() : Math.max(1, Math.min(64, Math.floor(a.threads) || 1)), said = ways > 1 ? ` threads=${threads}` : '';
       const began = performance.now();
-      const s = ways > 1 ? await solveInThreads(from, so, threads, text) : await solveThreads(from, so, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
+      // A race is driven round (src/racer.ts): the search does not find its way round one, and has what time is left, if any.
+      const share = raced(from, file), driven = share ? await raceInThreads(from, { ...so, budgetMs: so.budgetMs * share }, threadsFor(availableParallelism(), a.threads), text) : undefined;
+      const rest = driven ? { ...so, budgetMs: Math.max(1, so.budgetMs - (performance.now() - began)) } : so;
+      const sought: SolveResult = driven && (driven.ok || share === 1) ? driven : ways > 1 ? await solveInThreads(from, rest, threads, text) : await solveThreads(from, rest, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
+      const s = driven && !sought.ok ? driven : sought;
       // near: lines go before the last one, as why= and next: do; the first and the last stay as they are.
       const near = (ns: Near[]): string[] => {
         a.nears?.push(...ns.map((n) => ({ file, ...n })));
