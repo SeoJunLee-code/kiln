@@ -142,7 +142,7 @@ export function sceneSite(sceneFile: string, inputFile: string | undefined, befo
   const here = (name: string): Buffer | null => { try { return readFileSync(resolve(gameDir, name)); } catch { return null; } };
   const made = new Map<string, Buffer>();
   const send = (res: import('node:http').ServerResponse, status: number, type: string, body: string | Buffer): void => {
-    res.writeHead(status, { 'content-type': /^(image\/(png|jpeg|webp|gif)|audio\/\w+|model\/gltf-binary|application\/octet-stream)$/.test(type) ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store' });
+    res.writeHead(status, { 'content-type': /^(image\/(png|jpeg|webp|gif)|audio\/\w+|model\/gltf-binary|application\/(octet-stream|wasm))$/.test(type) ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store' });
     res.end(body);
   };
   const file = (res: import('node:http').ServerResponse, base: string, rel: string): void => {

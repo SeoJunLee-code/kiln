@@ -81,9 +81,9 @@ const image = (path: string): HTMLImageElement | null => {
 };
 /*play*/// Pictures saved again, from a path not asked before: the browser gives one it has by its address, whatever the
 // server says. The one before is drawn until the new one is there; of two on their way the later one counts.
-const PICTURE = /\.(svg|png|jpe?g|webp|gif)$/i, latest = new Map<string, HTMLImageElement>();
-const renew = (files: string[], base: URL): Promise<unknown> => {
-  const names = new Set(files.map((f) => new URL(f, GAME).href)), came: Promise<void>[] = [];
+const latest = new Map<string, HTMLImageElement>();
+const renew = (names: Set<string>, base: URL): Promise<unknown> => {
+  const came: Promise<void>[] = [];
   for (const path of images.keys()) if (names.has(new URL(path, GAME).href)) {
     const made = new Image();
     latest.set(path, made);
@@ -171,16 +171,17 @@ try {
     return mods;
   };
   const scripts = async (text: string, base: URL): Promise<Mods> => used(await found(text, base));
-  // A built game that does not use navigation was built without it.
-  if (cfg.nav !== false) await import('../src/nav.ts');
-  if (cfg.parent !== false) await import('../src/kin.ts');
+  // A built game that does not use navigation was built without it, and without the line that asks for it (the
+  // marks). A shared game runs on the whole engine, where `cfg` says what it does without (web/shareframe.ts).
+  /*nav*/if (cfg.nav !== false) await import('../src/nav.ts');/*/nav*/
+  /*parent*/if (cfg.parent !== false) await import('../src/kin.ts');/*/parent*/
   // Crossfades between a model's clips: only a build with the part `pose` keeps this line.
   /*pose*/await import('../src/pose.ts');/*/pose*/
   // Nor does one without `timer`, `when` or `reset:` carry those.
-  if (cfg.rules !== false) await import('../src/rules.ts');
-  if (cfg.clips !== false) await import('../src/clips.ts');
+  /*rules*/if (cfg.rules !== false) await import('../src/rules.ts');/*/rules*/
+  /*clips*/if (cfg.clips !== false) await import('../src/clips.ts');/*/clips*/
   // Nor does one without `car` or `race` carry driving.
-  if (cfg.car !== false) await import('../src/car.ts');
+  /*car*/if (cfg.car !== false) await import('../src/car.ts');/*/car*/
   if (cfg.round !== false) await import('../src/round.ts');
   // Boxes a rot or quat turns that something meets as turned, in a game with nothing round and no polygon (round.ts brings it).
   /*turned*/else if (cfg.turnbox) await import('../src/turnbox.ts');/*/turned*/
@@ -678,8 +679,18 @@ try {
   let version = 0, asks = 0, comparing = false, queue = Promise.resolve();
   // The new code on the screen: when its first picture was drawn and when it was at the tick the game was at.
   const news: { files: string[]; first: number; there: number }[] = [];
-  type Defs = typeof registry;
-  const define = (defs: Defs): void => { registry.clear(); for (const [k, v] of defs) registry.set(k, v); };
+  // What a code is beside its scene and scripts: the components it defines and, once a scene has rigid bodies shaped by a
+  // model (src/shapes.ts), those shapes.
+  let shapes: typeof import('../src/shapes.ts') | undefined;
+  const shapely = async (text: string): Promise<void> => { if (/^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) shapes ??= await import('../src/shapes.ts'); };
+  interface Defs { parts: typeof registry; models?: typeof import('../src/shapes.ts').MODELS }
+  const defined = (): Defs => ({ parts: new Map(registry), models: shapes && new Map(shapes.MODELS) });
+  const define = (defs: Defs): void => {
+    registry.clear();
+    for (const [k, v] of defs.parts) registry.set(k, v);
+    if (shapes && defs.models) { shapes.MODELS.clear(); for (const [k, v] of defs.models) shapes.MODELS.set(k, v); }
+  };
+  const SHOWN = /\.(svg|png|jpe?g|webp|gif|mp3|ogg|wav)$/i, MODEL = /\.(obj|gltf|glb|bin)$/i;
   // The next frame; a page nobody looks at has none, and goes on without.
   const soon = (): Promise<unknown> => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 200); });
   const ends = (w: World): boolean => w.events.some((e) => e.name === 'load' && !!e.a);
@@ -687,18 +698,24 @@ try {
     // A new path each time, so a script and what it imports are fetched again, not taken from the cache.
     const base = new URL(`v/${++asks}/game/`, location.href), r: Reload = { files, tick: 0, reached: 0 };
     const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); };
-    const pictures = renew(files, base);
-    // Nothing of the state comes from a picture: only the drawing changes, and the game goes on.
-    if (files.every((f) => PICTURE.test(f))) {
-      await pictures;
-      const now = Date.now();
-      news.push({ files, first: now, there: now });
+    const names = new Set(files.map((f) => new URL(f, GAME).href)), pictures = renew(names, base), tunes = sounds?.renew?.(names), meshes = view3?.renew?.(names);
+    await shapely(sceneText);
+    // Nothing of the state comes from a picture, a sound or a model that is only drawn: what is seen and heard changes,
+    // and the game goes on. A model that shapes a rigid body (or a file beside one) is run again like a scene.
+    const bodies = shapes ? shapes.shapeModels(sceneText).map((m) => new URL(m, GAME).href) : [];
+    if (files.every((f) => SHOWN.test(f) || (MODEL.test(f) && !bodies.includes(new URL(f, GAME).href) && !(bodies.length && /\.bin$/i.test(f))))) {
+      await Promise.all([pictures, tunes]);
+      const wrong = await meshes, now = Date.now();
+      // One that cannot be read leaves the model that was there.
+      if (wrong?.length) r.error = wrong.join('; ');
+      $('error').textContent = r.error ? `reload: ${r.error}` : '';
+      if (!r.error) news.push({ files, first: now, there: now });
       r.tick = r.reached = world.tick;
       r.at = null;
       return report();
     }
     const mine = ++version;
-    const text0 = sceneText, mods0 = mods, defs0 = new Map(registry);
+    const text0 = sceneText, mods0 = mods, defs0 = defined();
     // The keys held go on being held: the run from the start lets go of them (`reset`), and their letting go would be lost.
     const down = [...held];
     let ran = false;
@@ -709,6 +726,7 @@ try {
       if (!res.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
       const text = await res.text(), next = await scripts(text, base);
       await loadBackend(physicsOf(text), cfg.scene);
+      await shapely(text);
       const t = (r.tick = goal = world.tick);
       sceneText = text;
       mods = next;
@@ -744,7 +762,7 @@ try {
     if (r.error) return report();
     // Not waited for: the next change of a file is shown first.
     comparing = true;
-    void differs(r, mine, [text0, mods0, defs0], sceneText, new Map(registry)).finally(() => { if (mine === version) comparing = false; report(); });
+    void differs(r, mine, [text0, mods0, defs0], sceneText, defined()).finally(() => { if (mine === version) comparing = false; report(); });
   };
   // The first tick up to `r.reached` at which the two codes differ, on worlds of its own. The game
   // plays on between its slices, on the definitions it has.
@@ -831,10 +849,11 @@ try {
   }
 
   reset();
-  if (asked.has('net') && world.players > 1 && replay === null) {
+  // Only a build with a scene for two or more (`world players=`) keeps this.
+  /*net*/if (asked.has('net') && world.players > 1 && replay === null) {
     // A session is driven from the start and cannot be restarted or stepped back by one side.
     net = (await part(import('./netplay.ts')))?.join(asked.get('net')!, asked.get('room') ?? cfg.scene, world.players, () => world, held) ?? null;
-  }
+  }/*/net*/
   // Every key belongs to the game: restarting, pausing and muting are the page's buttons (the
   // developer page's), never keys a game might want (P to pause its own way, R to restart, M).
   // With Shift a letter comes as a capital: the same key.
@@ -1002,13 +1021,12 @@ try {
       /*/play*/
     },
   });
-  try { sessionStorage.removeItem('kiln again'); } catch { /* nothing kept */ }
+  (window as any).kilnLost?.();
 } catch (e) {
-  // A file that did not arrive (what fetch and import say of it in Chrome, Firefox and Safari), before the game ran.
-  const lost = e instanceof TypeError && /fetch|dynamically imported|Load failed|Importing a module/.test(e.message);
   // The panel is where an error is read.
   document.body.classList.remove('bare');
   $('error').textContent = (e as Error).message;
-  if (lost) (window as unknown as { kilnLost: (what: string) => void }).kilnLost((e as Error).message);
+  // A file that did not arrive opens the page once more (index.html).
+  (window as any).kilnLost?.(e);
   throw e;
 }

@@ -21,18 +21,25 @@
 import { readFileSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { MessageChannel, Worker, isMainThread, receiveMessageOnPort, workerData } from 'node:worker_threads';
 
 const argv = process.argv.slice(2), opt = (k: string, def: string): string => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1]! : def; };
 const PAGE = 65536, STACK = 1 << 20;
 // What the two threads tell each other: the round begun; the worker's answer (1: size right, 2: size old); the pages the
 // memory has; the round whose growth is done; the round whose second world waits for the worker (-round: another round).
+// A round's memory (16 MB written to, more after its growths) is freed when neither thread holds it. Left to themselves the two let
+// some 400 pile up, 6 to 7 GB, which a Windows runner refused ("could not allocate memory"): both collect every other round.
+setFlagsFromString('--expose-gc');
+const collect = runInNewContext('gc') as () => void, EVERY = 2;
 const ROUND = 0, SAID = 1, PAGES = 2, GROWN = 3, JOIN = 4;
 
 if (!isMainThread) {
   const { module, flags: f, port } = workerData as { module: WebAssembly.Module; flags: Int32Array; port: Parameters<typeof receiveMessageOnPort>[0] };
   Atomics.store(f, SAID, 1); Atomics.notify(f, SAID);
   for (let round = 1; ; round++) {
+    if (round % EVERY === 0) collect();
     while (Atomics.load(f, ROUND) !== round);
     // Taking the message is what hands over the memory.
     const { memory, stack } = receiveMessageOnPort(port)!.message as { memory: WebAssembly.Memory; stack: number };
@@ -100,6 +107,7 @@ if (!isMainThread) {
   const said = (f: Int32Array): boolean => { Atomics.wait(f, SAID, 0); return Atomics.exchange(f, SAID, 0) === 2; };
   let t = start(), rounds = 0, missed = 0, joined = 0, ok = 0, bad = 0;
   while (joined < hits && now() < until) {
+    if (rounds % EVERY === 0) collect();
     const { x, memory } = open(), { f } = t, stack = x.kb_alloc(STACK) + STACK;
     // The start of the heap filled, then a world's worth of freed blocks.
     while (x.kb_alloc(PAGE - 32) < 254 * PAGE);
