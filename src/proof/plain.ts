@@ -1,6 +1,7 @@
 // What is wrong whatever was asked for, told from general rules and not from any game: a script that throws, and a screen
-// nothing leads out of. Four more were here for a day and rang on none of 80 planted defects: a text nobody meant to write, a
-// count past its own end, a second game that goes otherwise, a jump after a pause (lab/verify-proof/ways/DRAW4.ko.md, PR #356).
+// nothing leads out of. Five more were here for a day. Four rang on none of 80 planted defects: a text nobody meant to write, a
+// count past its own end, a second game that goes otherwise, a jump after a pause. The fifth, a key that a text names and that
+// does nothing, was wrong each of the four times it rang on games of others: "Right: 0" counts right answers (docs in PR #356).
 import { played as run } from '../owned.ts';
 import { KEY_NAMES, labelText, tileRows } from '../sim.ts';
 import type { World } from '../world.ts';

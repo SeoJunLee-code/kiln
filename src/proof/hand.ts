@@ -18,7 +18,6 @@ import type { World } from '../world.ts';
 import { Late, across, after, drag, gaps, held, lost, shown, within } from './again.ts';
 import type { Left, Leg } from './again.ts';
 import { counted, tick } from './loops.ts';
-import { dead } from './keys.ts';
 import { past } from './past.ts';
 import { plain } from './plain.ts';
 import { apply } from './mends.ts';
@@ -36,7 +35,7 @@ export interface Job {
    *  one than `sigs`? `again`: one case, looked at after its end and its restarts; more, one after another; `to`: into that scene. */
   what: 'right' | 'mend' | 'still' | 'copy' | 'again';
   cases: number[]; put?: Change; first?: { case: number; line: number }; until: number;
-  sigs?: Record<number, string>; to?: string; /** with `to`, further on in the game: what of the first case does it not take over? The others are of the same scene */ on?: boolean; ends?: { over: number; others: string[] }; /** with `again`: only these keys, held; or only the gaps in the walls */ hold?: string[]; gaps?: boolean; /** with `again`: only a drag, by a place found on the screen */ drag?: boolean; /** with `again` and `to`: the first so many cases are a way that ends in `to`, and what is read past each load of it is told; the others are of the first one's scene */ past?: number; /** with `again`: the first so many, all of one scene, are held against the keys its texts name */ says?: number; /** with `again`: only what is wrong whatever was asked for */ plain?: boolean; /** with `again`: it ends at `until`, wherever it is, and is `late` */ strict?: boolean; /** with `past`: told from this one of them on; no play comes to the first of them */ from?: number; loose?: boolean; /** with `past`: after those, in this scene, this button is tapped */ press?: { scene: string; name: string }; /** how long each case is, by its expects */ lasts?: number[];
+  sigs?: Record<number, string>; to?: string; /** with `to`, further on in the game: what of the first case does it not take over? The others are of the same scene */ on?: boolean; ends?: { over: number; others: string[] }; /** with `again`: only these keys, held; or only the gaps in the walls */ hold?: string[]; gaps?: boolean; /** with `again`: only a drag, by a place found on the screen */ drag?: boolean; /** with `again` and `to`: the first so many cases are a way that ends in `to`, and what is read past each load of it is told; the others are of the first one's scene */ past?: number; /** with `again`: only what is wrong whatever was asked for */ plain?: boolean; /** with `again`: it ends at `until`, wherever it is, and is `late` */ strict?: boolean; /** with `past`: told from this one of them on; no play comes to the first of them */ from?: number; loose?: boolean; /** with `past`: after those, in this scene, this button is tapped */ press?: { scene: string; name: string }; /** how long each case is, by its expects */ lasts?: number[];
 }
 export interface Reply { id: number; played: Played[]; lines?: Record<number, Record<string, number[]>>; flips?: boolean; mends?: boolean; /** with `mends`: the `sig` of each case played */ sigs?: Record<number, string>; noticed?: boolean; changed?: boolean; late?: boolean; left?: Left[] }
 
@@ -166,7 +165,7 @@ parentPort!.on('message', async (j: Job) => {
     for (const [i, id] of j.cases.entries()) legs.push({ ...(await leg(game.cases[id].scene, firstInput(game, game.cases[id]))), lasts: j.lasts?.[i] });
     const l = legs[0];
     const until = j.until, tick = j.strict ? (): void => { on(); if (performance.timeOrigin + performance.now() > until) throw new Late(); } : on;
-    try { r.left = j.says ? dead(legs, j.says, tick) : j.plain ? await (async () => {
+    try { r.left = j.plain ? await (async () => {
       const { pressesOf, inputFor } = await import('../fuzz.ts'), keys = pressesOf(l.text, { file: l.file, mods: l.mods, scripts: usesOf(l.text).map((u) => game.files.get(u) ?? '').join('\n') });
       return plain(l, [...legs.map((x) => x.input ?? ''), ...Array.from({ length: 6 }, (_, i) => inputFor(i + 1, 600, keys, 0, 600))], keys, tick);
     })() : j.past !== undefined ? past([...legs.slice(0, j.past), ...(j.press ? [await leg(j.press.scene, `5 ${j.press.name} tap`)] : [])], await leg(j.to!), legs.slice(j.past), j.from ?? 0, !!j.loose, on) : j.drag ? drag({ ...l, spots: ((await import('../fuzz.ts')).pressesOf(l.text, { file: l.file, mods: l.mods, scripts: 'pointer' }).spots ?? []).map((s) => s.map((v) => v / ONE)) }, on) : j.gaps ? gaps(l, on) : j.hold ? j.hold.flatMap((k) => held(l, k, on)) : j.to !== undefined && j.on ? lost(l, legs.slice(1), await leg(j.to), on) : j.to !== undefined ? shown(legs, await leg(j.to), on) : legs.length > 1 ? across(legs, on) : [...within(l, (await play(game.files, game.cases[j.cases[0]], { mods: async () => l.mods }))!.ticks, on), ...(j.ends ? after(l, j.ends.over, j.ends.others, on) : []), ...drag(l, on)]; } catch (e) { if (!(e instanceof Late)) throw e; r.late = true; }

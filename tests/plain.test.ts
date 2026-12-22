@@ -1,4 +1,4 @@
-// What `done` tells that is wrong whatever was asked for (src/proof/plain.ts, src/proof/keys.ts): each rule on a small game that breaks it, and on the same game mended.
+// What `done` tells that is wrong whatever was asked for (src/proof/plain.ts): each rule on a small game that breaks it, and on the same game mended.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -60,16 +60,10 @@ test('an end screen that nothing leads out of is told, and one with a way back i
   assert.doesNotMatch(await says({ ...round({ back: true, fresh: true }), 'scrap.kiln': 'entity x\n  pos 0 0\nexpect at 1 x.pos.x == 0\n' }), /nothing leads out/);
 });
 
-test('a key that a text names and that does nothing is told', async () => {
-  const keyed = (k: string): Record<string, string> => { const g = counted('`${n.n}`'); return { ...g, 'main.kiln': g['main.kiln'].replace('entity box', `entity help\n  pin bottom\n  label ${k}\nentity box`) }; };
-  assert.match(await says(keyed('Press_M_for_the_map')), /^wrong whatever was asked for: main\.kiln says "Press M for the map", and M does nothing/m);
-  assert.doesNotMatch(await says(keyed('Right:_go')), /does nothing/);
-});
-
-test('a word that may be a key and may be something else is not read as one', async () => {
+test('what a text says is not read: a count called Right is no arrow', async () => {
   // The quiz that was told "Right does nothing": it counts right answers.
-  for (const label of ['Right:_%', 'Left:_%', 'A:_%', 'Arrows:_%', 'Space:_%']) {
+  for (const label of ['Right:_%', 'A:_%']) {
     const quiz = `world hz=60\nentity view\n  pos 8 5\n  box 0 0\n  camera 16 10\nentity points\n  pin top-right -0.5 0.3\n  label ${label}\n  tally yes\nentity a\n  pin center 0 0\n  box 8 1.1\n  sprite color=#577590\n  label 1:_Yes\n  button yes key=1\n\nexpect at 5 points.tally.n == 0\n`;
-    assert.doesNotMatch(await says({ 'count.kiln': quiz, 'count.yes.input': '20 1 down\n24 1 up\n\nexpect at 18 points.tally.n == 0\nexpect at 30 points.tally.n == 1\n' }), /does nothing/, label);
+    assert.doesNotMatch(await says({ 'count.kiln': quiz, 'count.yes.input': '20 1 down\n24 1 up\n\nexpect at 18 points.tally.n == 0\nexpect at 30 points.tally.n == 1\n' }), /wrong whatever|does nothing/, label);
   }
 });

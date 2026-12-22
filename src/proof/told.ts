@@ -98,13 +98,12 @@ export async function told(where: string, ms: number): Promise<string[]> {
       return !!r;
     });
     const again = (o: { cases: number[] } & Omit<Job, 'id' | 'what' | 'until' | 'cases'>) => () => hands.do({ what: 'again', until, strict: true, lasts: o.cases.map((id) => right.get(id)?.ticks ?? 0), ...o }, 5000);
-    // The keys each scene's texts name, with the plays of the other scenes after its own; and each scene for itself.
+    // Each scene for itself.
     const scenes = [...new Set(cases.map((c) => c.scene))], of = (f: string, n: number): number[] => cases.filter((c) => c.scene === f).slice(0, n).map((c) => c.id);
     // A scene that nothing opens is a scrap somebody left behind: no one gets to its screen.
     const opened = (f: string): boolean => f === first || [...g.files].some(([o, x]) => o !== f && /\.(kiln|ts)$/.test(o) && x.includes(f));
     const rules = [
       ...scenes.filter(opened).map((f) => again({ cases: of(f, 4), plain: true })),
-      ...scenes.filter((f) => /^ {2}label\b/m.test(g.files.get(f)!)).map((f) => { const own = of(f, 6); return again({ cases: [...own, ...cases.filter((c) => c.scene !== f).map((c) => c.id)], says: own.length }); }),
     ];
     // First what is told most often of a game that is wrong: a panel that shows nothing of the play before it.
     const jobs = [...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...pairs, ...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
