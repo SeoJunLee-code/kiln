@@ -41,8 +41,12 @@ export interface Verdict {
   /** each copy and what became of it, for slow.ts */
   copyStates?: [number, string][];
   hidden?: Hidden[]; adds?: Add[];
+  /** of each check, where its first expect is */
+  first?: Record<number, { from: string; line: number }>;
   /** rules whose taking out a person would notice and no expect can say */
   unsaid?: Copy[];
+  /** of the rest of the scripts, those that changed a play and no promise noticed: told only */
+  rest?: Copy[];
   /** expects that do not hold in the state, where the player draws a look of its own: neither right nor wrong */
   self?: Verdict['failed'];
 }
@@ -181,8 +185,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       if (right.get(c.id)!.failed.length) return false;
       if (k.file.endsWith('.ts')) return !!ran.get(c.id)?.[k.file]?.has(k.line);
       if (c.scene !== k.file) return false;
-      // A rule about an event that never comes in this play cannot matter in it (unless a script reads the rules).
-      const e = /^ {2}(?:trigger \S+|tally|when) ([\w-]+)/.exec(k.was)?.[1];
+      // A rule about an event that never comes in this play cannot matter in it (unless a script reads the rules). A tally can: its number is shown all the same.
+      const e = /^ {2}(?:trigger \S+|when) ([\w-]+)/.exec(k.was)?.[1];
       return !e || events.get(c.id)!.has(e) || [...game.files].some(([f, x]) => f.endsWith('.ts') && /['"`](trigger|tally|when)['"`]/.test(x));
     };
     // A copy that throws or cannot be read fails whatever is asked of it: it is seen, and says nothing for any promise.
@@ -242,7 +246,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       if (!broke.get(n)!.size) { why.push(`none of the ${copies.length} broken copies breaks it`); const c = mine.find((x) => other.get(x.id)?.size), k = c && [...other.get(c.id)!].find((x) => others.get(x)?.has(c.id)); loose.push({ why: 'unbroken', ...first, ...(c && k !== undefined ? { add: offer(c, others.get(k)!.get(c.id)!) } : {}) }); }
       if (!none.has(n) && idleHolds(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && tells(right.get(x.id)!.record!, still.get(x.id)!.record!)); loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: offer(c, still.get(c.id)!.record!) } : first) }); }
       // What is to be seen is said of the screen: a row that speaks of it and whose expects name nothing that is on it says less than it promises.
-      const see = game.checks.find((c) => c.n === n)?.text.split(' -> ').at(-1) ?? '';
+      const see = game.see[n] ?? '';
       if (ON_SCREEN.test(see) && !mine.some((c) => (right.get(c.id)!.sight ?? []).some((x) => x.how !== 'nothing to see' && tags(c, x.line).includes(n)) || c.tags.some((x) => x.n === n && /expect (gone|event load|count load)\b/.test(game.files.get(c.from)!.split('\n')[x.line - 1])))) {
         const by = mine.flatMap((c) => { const r = still.get(c.id)?.record, line = r && tells(right.get(c.id)!.record!, r, undefined, true); return line ? [{ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: line }] : []; })[0];
         why.push('it speaks of what is to be seen, and its expects ask of nothing on the screen'); loose.push({ why: 'blind', ...(by ?? first) });
@@ -263,7 +267,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     ms.all = Math.round(now() - began);
     return {
       answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.length || late || !rows.length ? 'not proved' : 'right by its promise',
-      look: seen, twice, rows, unpromised, untouched, looks: onlyLooks, failed, hidden, self, adds, unsaid, ms, copyStates: [...state],
+      look: seen, twice, rows, unpromised, untouched, looks: onlyLooks, failed, hidden, self, adds, unsaid, rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
       copies: { all: copies.length, played: state.size, must: copies.filter((k) => k.kind !== 'script').length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }
