@@ -20,7 +20,8 @@ export const testFiles = (root = ROOT): string[] => readdirSync(join(root, 'test
 export function parts(files: string[], times: Record<string, number>, n: number): string[][] {
   const known = files.map((f) => times[f]).filter((t) => t !== undefined), usual = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1;
   const out = Array.from({ length: n }, () => ({ sum: 0, files: [] as string[] }));
-  const cost = (f: string): number => times[f] ?? usual;
+  // Half a second to start each file is not in its own time; 33 files take less than 0.1 s.
+  const cost = (f: string): number => (times[f] ?? usual) + 0.5;
   for (const f of [...files].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
     const least = out.reduce((a, b) => (b.sum < a.sum ? b : a));
     least.files.push(f); least.sum += cost(f);
