@@ -7,10 +7,14 @@ const EFFORT = {
   feature: 'medium',   // a feature with a clear spec and its tests, measurements
   research: 'medium',  // research, docs, promo, video
   mechanical: 'low',   // reruns, ledger, moving files, renames
-  hub: 'medium',       // a successor hub (2026-12-19 user: the hub is Opus too; Fable is the advisor only)
+  hub: 'medium',       // a successor hub (2026-12-19 user: the hub is Opus too)
 };
 const MODEL = 'opus';
 const MODEL_OF = {};
+const MAX = 8; // workers at once when workers.json does not say (2026-12-21 user)
+
+/** The workers that take a slot, and how many slots there are. Hubs do not take one. */
+const slots = (reg) => ({ active: (reg.workers || []).filter((x) => x.state === 'active' && x.kind !== 'hub'), max: reg.max || MAX });
 
 /** Can a worker be opened for this create_session input? Returns the registry with it active. */
 function decide(reg, input) {
@@ -18,8 +22,7 @@ function decide(reg, input) {
   const ws = reg.workers || [];
   const w = ws.find((x) => x.title === title && x.state === 'queued');
   if (!w) return { ok: false, why: `"${title}" is not queued. First: node scripts/hub.ts queue "${title}" --kind KIND (kinds: ${Object.keys(EFFORT).join(', ')})` };
-  const active = ws.filter((x) => x.state === 'active' && x.kind !== 'hub'); // hubs do not take a worker slot
-  const max = reg.max || 5;
+  const { active, max } = slots(reg);
   if (w.kind !== 'hub' && active.length >= max) return { ok: false, why: `${active.length} workers active (max ${max}): ${active.map((x) => x.title).join('; ')}. Finish or pause one (node scripts/hub.ts done|pause TITLE), or the user raises max.` };
   const want = EFFORT[w.kind];
   if (!want) return { ok: false, why: `unknown kind ${w.kind}` };
@@ -30,4 +33,4 @@ function decide(reg, input) {
   return { ok: true, reg: next };
 }
 
-module.exports = { EFFORT, MODEL, decide };
+module.exports = { EFFORT, MODEL, MAX, slots, decide };

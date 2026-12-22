@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play box run 8, shot-000000.png: title 'Lap Race' and 'Press Enter'; the play box printed no errors or warnings"
+    },
+    "2": {
+      "v": "pass",
+      "why": "trials 1/2: 3, 2, 1, Go shown in the 3D scene ahead of the blue car; Speed 0 and the same view all through the countdown while Up was held"
+    },
+    "3": {
+      "v": "pass",
+      "why": "trials 4/9: holding Up raises Speed to a ceiling of 12; the camera stays behind the car through the corners; the HUD shows Lap 1/3, a running time like 9.8 s, 1st/2nd and Speed"
+    },
+    "4": {
+      "v": "pass",
+      "why": "trial 10: Up released at Speed 6, which fell evenly 5,4,3,2,1,0 within about 1.2 s"
+    },
+    "5": {
+      "v": "pass",
+      "why": "trial 2, shots 4000 vs 5400: Left held at rest after Go and the view did not change, Speed 0; trials 4/9: moving, the car and camera turn right and left through the corners"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial 2: Down held from rest gives Speed -2 to -6 and the view moves back past the start bar"
+    },
+    "7": {
+      "v": "pass",
+      "why": "trial 13: car hit the wall end at an angle and Speed fell 6 to 1, it stayed on the track side, reversed and drove on at Speed 6 (8.8 s); trial 1: a head-on hit stops the car short of the wall, no passing through. A clear turn aside was not seen"
+    },
+    "8": {
+      "v": "pass",
+      "why": "trial 12, shots 5800/6500: on the green strip by the wall with Up held, Speed holds at 6, against 12 on the road"
+    },
+    "9": {
+      "v": "pass",
+      "why": "trial 1: a cone is knocked and lies tilted (shots 9000-15900); play box run 15: knocked cones at x 858 and about 910 lie tilted and stay put from 9.2 s to 37.2 s"
+    },
+    "10": {
+      "v": "pass",
+      "why": "trial 9, 16.8 s: on the ramp at Speed 12; at 17.8 s it lands on the road beyond at Speed 12 (trial 4, 7.8 s, shows the gap of sky under the car)"
+    },
+    "11": {
+      "v": "pass",
+      "why": "trial 16: met the ramp at Speed 8 with no key held, dropped below the road (8.3-8.8 s, sky view), then at 9.3 s stands still before the ramp"
+    },
+    "12": {
+      "v": "pass",
+      "why": "play box run 15, player idle: the red car runs to the far end (6.7 s), passes the ramp spot (9.2 s) and is back at the start by 16.7 s without help. Then it sits pushing the parked player car"
+    },
+    "13": {
+      "v": "pass",
+      "why": "trial 11, shots 1.1-1.8 s: blue steered into red; the cars press side by side with both at Speed 0 and no overlap"
+    },
+    "14": {
+      "v": "pass",
+      "why": "trial 5: crossed the start bar forward, reversed back across it, drove forward across again; the HUD stayed at Lap 1/3"
+    },
+    "15": {
+      "v": "pass",
+      "why": "trial 4/9: after a full lap over the ramp the HUD reads Lap 2/3 at 10.8 s, and Lap 3/3 at 20.8 s"
+    },
+    "16": {
+      "v": "fail",
+      "why": "trial 9 (t=35000): the finish panel shows 'Finished', 'Place 0th', 'Total 0.0 s', 'Laps' with no lap times; Enter does go to the title (t=36000)"
+    },
+    "17": {
+      "v": "pass",
+      "why": "play box run 8, shot-003000.png: about 11 orange cones at the start; trial 9: right-hand corners seen and every lap needed both Left and Right, giving more than four corners. Left corners are inferred, not clearly pictured"
+    }
+  },
+  "plays": 16
+}

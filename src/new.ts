@@ -33,7 +33,7 @@ prefab coin
   sprite o gold
 prefab exit
   box 0.8 0.8
-  trigger hero win
+  trigger hero win load:won.kiln
   sprite E limegreen
 
 entity map
@@ -51,6 +51,24 @@ expect gone #coin by 600
 expect event win by 600
 `;
 
+// What the exit opens: a player has to see that it is won.
+const WON = `# The exit opens this scene.
+world hz=60
+
+entity won
+  pin center 0 -1
+  label You_won!
+entity again
+  pin center 0 1
+  box 5 1.2
+  sprite color=#2f8f5b
+  label Press_Enter
+  button again load:game.kiln key=enter
+
+# check 3
+expect event again by 60
+`;
+
 const CHECKS = `# What this game must do
 
 Each row is "do this, see that". The expect lines under a \`# check N\` comment show row N, so \`test .\`
@@ -59,7 +77,8 @@ answers for it; \`# judge N: why\` leaves it to a person (\`guide checks\`). Cha
 | # | Do | See |
 |---|---|---|
 | 1 | Walk over the coins. | Each disappears. |
-| 2 | Walk to the exit. | The game is won. |
+| 2 | Walk to the exit. | \`You won!\` |
+| 3 | Press Enter there. | It starts again. |
 `;
 
 const agents = (cli: string, starter?: { name: string; start: string }, node = 'node'): string => `# Working on this game
@@ -141,7 +160,7 @@ export function newGame(dir: string, from?: string): string[] {
   }
   const start = from === undefined ? 'game.kiln' : (JSON.parse(readFileSync(join(dir, 'kiln.json'), 'utf8')).start as string);
   const files: Record<string, string> = {
-    ...(from === undefined ? { 'game.kiln': SCENE, 'kiln.json': '{"start": "game.kiln"}\n', 'CHECKS.md': CHECKS } : {}),
+    ...(from === undefined ? { 'game.kiln': SCENE, 'won.kiln': WON, 'won.input': '10 enter down\n12 enter up\n', 'kiln.json': '{"start": "game.kiln"}\n', 'CHECKS.md': CHECKS } : {}),
     'AGENTS.md': agents(CLI, from === undefined ? undefined : { name: from, start }, quoted(nodeCommand())),
     'CLAUDE.md': '@AGENTS.md\n',
     '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: nodeCommand(), args: [CLI, 'mcp'] } } }, null, 2) + '\n',

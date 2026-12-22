@@ -300,7 +300,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
             if (p.length < 2 || p.length > 3 || p.includes(null)) err('K104', line, `world gravity must be X,Y or X,Y,Z`, 'e.g. gravity=0,20');
             else { world.gx = p[0]!; world.gy = p[1]!; world.gz = p[2] ?? 0; }
           } else if (k === 'physics') {
-            if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`, 'valid: physics=rapier (2D or 3D), physics=box2d (2D), physics=box3d (3D, experiment)');
+            if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`, 'valid: physics=box3d (3D, the default), physics=box2d (2D, the default), physics=rapier (2D or 3D)');
             else { world.physics = v; at.set('physics', line); }
           } else err('K103', line, `unknown world setting '${k}'`, 'valid: hz, gravity, seed, tick, physics, players');
         }
@@ -499,8 +499,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
       err('K105', at.get(`${id} rigid`) ?? 0, `rigid shape=${shape} on '${world.names[id]}' needs a model: sprite mesh=FILE (.obj, .gltf or .glb)`);
     }
   } /*/play*/
-  // A 2D scene with rigid bodies (or a prefab that brings one) and no backend named runs on Box2D (docs/BOX2D-DEFAULT-2026-12-19.ko.md).
-  if (!world.physics && (world.query('rigid').length || Array.from(prefabs.values()).some((ls) => ls.some((l) => l.tok[0] === 'rigid'))) && flatScene(world)) world.physics = 'box2d';
+  // A scene with rigid bodies (or a prefab that brings one) and no backend named runs on Box2D when it is 2D
+  // (docs/BOX2D-DEFAULT-2026-12-19.ko.md), on Box3D when it is 3D (docs/TICK3D-2026-12-19.ko.md, 2026-12-19).
+  if (!world.physics && (world.query('rigid').length || Array.from(prefabs.values()).some((ls) => ls.some((l) => l.tok[0] === 'rigid')))) world.physics = flatScene(world) ? 'box2d' : 'box3d';
   // What a parent carries stands where it holds it from the first tick on (src/kin.ts).
   held.carry?.(world, 1);
   const scene: Scene = { world, expects, uses, at };

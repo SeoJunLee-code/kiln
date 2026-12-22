@@ -1,0 +1,23 @@
+# As push.kiln, the crate 0.39 further on: a hero walks into a crate and pushes it along the floor to the far wall (bench/physbench/swap2d.ts).
+world gravity=0,30
+entity map
+  pos 0 0
+  tiles
+    ####################
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    ####################
+entity hero
+  pos 1.5 4
+  box 0.8 1
+  vel
+  body
+  ctrl 4 10
+entity crate
+  pos 6.39 4
+  box 1 1
+  rigid
+expect at 300 crate.pos.x >= 17.9
+expect at 300 hero.pos.x <= 17.25
