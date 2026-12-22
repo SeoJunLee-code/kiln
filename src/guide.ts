@@ -509,7 +509,7 @@ nothing emits (K351).`,
 WORLD (w)
 query(...comps)  match(name or #tag)  ids.get(name)  names[id]
 get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
-spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken, or not letters digits _ -
+spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
 ray(from, to) what is between: guide rays
 on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null

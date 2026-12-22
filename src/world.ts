@@ -270,9 +270,9 @@ export class World {
   /** A new entity with nothing on it, whatever its name: what the engine itself makes. */
   born(name: string): number {
     // (Any other name makes a state whose text cannot be read back, and none at all one that is in no text and no hash.)
-    /*play*/if (!name || !NAME.test(name)) throw new Error(misnamed(name));/*/play*/
-    if (!name || !NAME.test(name)) throw new Error(`bad name '${name}'`);   // a built game's
-    if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);
+    /*play*/if (!NAME.test(name ?? '')) throw new Error(misnamed(name));
+    if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);/*/play*/
+    if (this.ids.has(name) || !NAME.test(name ?? '')) throw new Error(name);   // a built game's, as few bytes as it can
     const id = this.names.length;
     this.names.push(name);
     this.ids.set(name, id);
