@@ -18,7 +18,8 @@
 //   node scripts/ttvg.ts time LOG.jsonl...                where each build's time went
 //   node scripts/ttvg.ts table DIR                        the results table from DIR/*/series.json
 //   node scripts/ttvg.ts facts DIR                        one line per build log under DIR/*/: tokens, dollars,
-//        turns, seconds, and the starter template it took (cmd=new from=NAME), read from the log alone
+//        turns, seconds, the starter templates cmd=new made (by the files its reply names) and the ones
+//        it was asked for, read from the log alone
 //   node scripts/ttvg.ts sample --seed SEED DIR           SAMPLE.md: two series per engine for a person
 //
 // The judge never gets the build log, done.txt, summary.json or the game's source: it gets the
@@ -91,25 +92,39 @@ export function seriesSpent(dir: string): number {
   return readSeries(dir).reduce((s, x) => s + x.rounds.reduce((t, r) => t + (r.build?.usd ?? 0) + (r.judge?.usd ?? 0), 0), 0)
 }
 
+/** The files of a starter template (templates/NAME), none when there is no such one. */
+const templateFiles = (name: string): string[] => { try { return readdirSync(join(ROOT, 'templates', name)) } catch { return [] } }
+
 /** Each build log in a folder under DIR (build-N.jsonl): its tokens and dollars by agentcost, and the
- * starter templates the builder took with the kiln tool's cmd=new (from=NAME), in order. */
+ * starter templates its cmd=new calls really made, in order ('(bare)': the plain starter scene), beside what they asked for. */
 export function buildFacts(dir: string): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = []
   for (const s of readdirSync(dir).sort()) {
     if (!statSync(join(dir, s)).isDirectory()) continue
     for (const f of readdirSync(join(dir, s)).filter((x) => /^build-\d+\.jsonl$/.test(x)).sort()) {
       const log = readFileSync(join(dir, s, f), 'utf8'), c = cost(log)
-      const from = [...log.matchAll(/"cmd":\s*"new"[^}]*?"from":\s*"([\w-]+)"|"from":\s*"([\w-]+)"[^}]*?"cmd":\s*"new"/g)].map((m) => m[1] ?? m[2])
-      const bare = /"cmd":\s*"new"/.test(log) && !from.length
       // The kiln tool's commands in the order the builder called them (each tool call once, by its id).
-      const ids = new Set<string>(), cmds: string[] = []
+      // A template counts by the files the reply says were made, not by the from= that was asked: until
+      // 2026-12-22 the tool dropped from= and made the bare starter scene.
+      const news = new Map<string, string>(), cmds: string[] = [], template: string[] = [], asked: string[] = [], ids = new Set<string>()
+      type Part = { type?: string, id?: string, name?: string, input?: { cmd?: string, from?: string }, tool_use_id?: string, content?: unknown }
       for (const line of log.split('\n')) {
-        if (!line.includes('"tool_use"')) continue
-        let m: { message?: { content?: { type?: string, id?: string, name?: string, input?: { cmd?: string } }[] } }
+        if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) continue
+        let m: { message?: { content?: Part[] } }
         try { m = JSON.parse(line) } catch { continue }
-        for (const c of m.message?.content ?? []) if (c.type === 'tool_use' && c.id && !ids.has(c.id) && /kiln/.test(c.name ?? '')) { ids.add(c.id); cmds.push(c.input?.cmd ?? '?') }
+        if (!Array.isArray(m.message?.content)) continue
+        for (const c of m.message.content) {
+          if (c.type === 'tool_use' && c.id && !ids.has(c.id) && /kiln/.test(c.name ?? '')) {
+            ids.add(c.id); cmds.push(c.input?.cmd ?? '?')
+            if (c.input?.cmd === 'new') { news.set(c.id, c.input.from ?? ''); asked.push(c.input.from ?? '(bare)') }
+          } else if (c.type === 'tool_result' && c.tool_use_id && news.has(c.tool_use_id)) {
+            const made = /ok created [^\n"]*?: ([^\n"\\]*)/.exec(JSON.stringify(c.content))?.[1].split(' '), from = news.get(c.tool_use_id)!
+            news.delete(c.tool_use_id)
+            if (made) template.push(from && templateFiles(from).length && templateFiles(from).every((f) => made.includes(f)) ? from : '(bare)')
+          }
+        }
       }
-      out.push({ series: s, round: Number(/\d+/.exec(f)![0]), cmds: cmds.join(' '), template: from.length ? from : bare ? ['(bare)'] : [], input: c.input, cacheWrite: c.cacheWrite, cacheRead: c.cacheRead, output: c.output, usd: +c.usd.toFixed(4), turns: c.turns, seconds: Math.round(c.seconds) })
+      out.push({ series: s, round: Number(/\d+/.exec(f)![0]), cmds: cmds.join(' '), template, asked, input: c.input, cacheWrite: c.cacheWrite, cacheRead: c.cacheRead, output: c.output, usd: +c.usd.toFixed(4), turns: c.turns, seconds: Math.round(c.seconds) })
     }
   }
   return out

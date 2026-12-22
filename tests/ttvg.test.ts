@@ -3,7 +3,7 @@
 // an agent, a browser or Godot (the capped-run test starts a stand-in for the agent: a node script).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -277,13 +277,17 @@ test('the play box sends arrows by the names Godot knows, and minus, equal and p
   assert.throws(() => steps({ ...plan, events: [{ t: 1, press: 'Pluss' }] }), /one of/)
 })
 
-test('facts: a build log says which starter template the builder took with cmd=new', () => {
+test('facts: a starter template counts by the files that were made, not by the from= that was asked', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ttvg-facts-'))
-  mkdirSync(join(dir, 'S4-kiln-1')); mkdirSync(join(dir, 'S1-kiln-1'))
+  mkdirSync(join(dir, 'S4-kiln-1')); mkdirSync(join(dir, 'S2-kiln-1')); mkdirSync(join(dir, 'S1-kiln-1'))
   const use = (input: object, id = 't1'): string => JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id, name: 'mcp__kiln__kiln', input }], usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })
-  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' }, 't2')}\n`)
+  const said = (text: string, id: string): string => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text }] }] } })
+  const made = [...readdirSync(new URL('../templates/editor', import.meta.url)), 'AGENTS.md'].join(' ')
+  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' }, 't2')}\n${said(`ok created game from editor: ${made}\n`, 't2')}\n`)
+  // As the tool answered on 2026-12-21: from= dropped, the bare scene made. Then a call that failed.
+  writeFileSync(join(dir, 'S2-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'new', file: 'game', from: 'race' })}\n${said('ok created game: game.kiln kiln.json CHECKS.md AGENTS.md CLAUDE.md .mcp.json\n', 't1')}\n${use({ cmd: 'new', file: 'game', from: 'race' }, 't2')}\n${said("E K004 'game' exists and is not empty", 't2')}\n`)
   writeFileSync(join(dir, 'S1-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n`)
   writeFileSync(join(dir, 'notes.txt'), 'a file, not a series')
   const f = buildFacts(dir)
-  assert.deepEqual(f.map((x) => [x.series, x.round, x.template, x.cmds]), [['S1-kiln-1', 0, [], 'guide'], ['S4-kiln-1', 0, ['editor'], 'guide new']])
+  assert.deepEqual(f.map((x) => [x.series, x.round, x.template, x.asked, x.cmds]), [['S1-kiln-1', 0, [], [], 'guide'], ['S2-kiln-1', 0, ['(bare)'], ['race', 'race'], 'new new'], ['S4-kiln-1', 0, ['editor'], ['editor'], 'guide new']])
 })
