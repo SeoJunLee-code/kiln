@@ -287,8 +287,20 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     }
   });
 
+  // A browser that is gone answers nothing: what waits on it fails now, and so does what is asked after. Each call used to
+  // wait out its whole limit, `Browser.close` too when the browser left before its answer (5 of 96 closes on a busy
+  // machine, 30 s each, 2026-12-22).
+  let gone = false;
+  const left = (method: string): Error => new Error(`${method}: the browser is gone`);
+  socket.addEventListener('close', () => {
+    gone = true;
+    for (const entry of waiting.values()) entry.fail(left(entry.method));
+    waiting.clear();
+  });
+
   const send = (method: string, params: object = {}, sessionId?: string): Promise<any> =>
     new Promise((ok, fail) => {
+      if (gone) { fail(left(method)); return; }
       const id = nextId++;
       const timer = setTimeout(() => { waiting.delete(id); fail(new Error(`${method} did not answer in ${timeout}ms${unanswered(method, params, sessionId)}`)); }, timeout);
       waiting.set(id, {
@@ -431,7 +443,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       // The kill timer is cleared once the browser exits: left running it kept every command
       // that drew a picture alive about 3 s after its work (docs/EXP-JUDGESTAGES-2026-12-19.ko.md).
       await new Promise<void>((ok) => {
-        if (child.exitCode !== null) { how = 'exit'; ok(); return; }
+        if (child.exitCode !== null || child.signalCode !== null) { how = 'exit'; ok(); return; }
         // SIGKILL: a browser that is stopped takes no other signal, and its DevTools connection then kept this process alive.
         const kill = setTimeout(() => { how ??= 'kill'; child.kill('SIGKILL'); ok(); }, 3000);
         child.once('exit', () => { clearTimeout(kill); how ??= 'exit'; ok(); });
