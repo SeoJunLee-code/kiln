@@ -1,0 +1,19 @@
+# bench/feelspot.ts (docs/PLAYFEEL-2026-12-22.ko.md §10): where the hands lose the most, held against another player
+WRONG proof/demos/dodge/play.kiln part 12: 56/80 (opened hit player creep12); shaken 0.00 0.00 0.03 0.33 0.00 0.00 0.25 0.38 0.63 0.05 0.00 [0.00] mean 0.14, by luck 0.33
+WRONG proof/lite/game/level3.kiln part 3: 22/80 (opened caught guard1 hero); shaken 0.00 0.00 [0.00] 0.00 0.00 0.00 0.00 0.20 0.38 0.97 0.90 0.53 mean 0.25, by luck 0.33
+- proof/standard-agent/run1/game/level3.kiln: nothing to tell (at most 0/80)
+WRONG proof/standard/game/level3.kiln part 1: 40/80 (moved caught wolf hero); shaken [0.00] 0.00 0.00 0.00 0.00 0.00 0.00 0.23 0.35 0.00 0.05 0.00 mean 0.05, by luck 0.17
+holds proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln part 8: 14/20 (moved fell pit ball); shaken 0.00 0.42 0.80 0.93 0.93 0.95 0.60 [0.78] 0.65 0.57 0.60 0.40 mean 0.64, by luck 0.50
+- proof/demos/platformer/level1.kiln: nothing to tell (at most 12/80)
+WRONG proof/lite/game/test_crate.kiln part 7: 24/80 (opened caught guard1 hero); shaken 0.00 0.00 0.00 0.00 0.00 0.00 [0.00] 0.00 0.00 0.00 0.00 0.00 mean 0.00, by luck 0.00
+WRONG proof/lite/rerun/level3.kiln part 1: 18/80 (opened caught guard2 hero); shaken [0.30] 0.65 0.55 0.75 0.75 0.28 0.05 0.35 0.33 0.03 0.50 0.40 mean 0.41, by luck 0.42
+WRONG proof/compare/h2-start/kiln/level3.kiln part 1: 18/80 (opened caught guard2 hero); shaken [0.30] 0.65 0.55 0.75 0.75 0.28 0.05 0.35 0.33 0.03 0.50 0.40 mean 0.41, by luck 0.42
+WRONG proof/demos/platformer/level2.kiln part 2: 35/80 (moved hurt spike5 hero); shaken 0.28 [0.38] 0.72 0.80 0.35 0.07 0.00 0.25 0.90 0.55 0.72 0.00 mean 0.42, by luck 0.42
+- proof/demos/rpg/game.kiln: the hands got stuck
+holds proof/standard/game/level1.kiln part 4: 31/80 (moved fell pit hero); shaken 0.00 0.23 0.25 [0.55] 0.40 0.50 0.30 0.55 0.33 0.25 0.03 0.13 mean 0.29, by luck 0.50
+WRONG proof/ttvg/s2-templates-2026-12-21/S2-kiln-1/run/game/game.kiln part 2: 20/20 (stopped); shaken 0.00 [0.00] 0.00 0.00 0.00 0.23 0.00 0.00 0.00 0.00 0.00 0.00 mean 0.02, by luck 0.08
+WRONG proof/ttvg/v13-s2-2026-12-17/S2-kiln-3-rejudge/judge-2/judged-game/race.kiln part 2: 20/20 (stopped); shaken 0.00 [0.00] 0.00 0.00 0.42 0.00 0.00 0.00 0.00 0.00 0.00 0.07 mean 0.04, by luck 0.17
+- proof/demos/platformer/level3.kiln: nothing to tell (at most 12/80)
+- proof/lite/game/level1.kiln: nothing to tell (at most 0/80)
+holds proof/standard-agent/run1/game/level2.kiln part 2: 13/20 (moved fell pit hero); shaken 0.05 [0.13] 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 mean 0.01, by luck 0.17
+WRONG proof/standard/game/level2.kiln part 6: 17/20 (moved fell pit hero); shaken 0.00 0.00 0.00 0.00 0.00 [0.00] 0.57 0.00 0.00 0.00 0.00 0.00 mean 0.05, by luck 0.08
