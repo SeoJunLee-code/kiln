@@ -87,13 +87,25 @@ test('why nobody watches a line, a line to paste, and notes', async () => {
   const r = await judged(all({ unwatched: [{ file: 'cat.kiln', line: 9, text: 'when dead', looks: false, why: 'no play of the promise comes to it', paste: { file: 'cat.a.input', expect: 'expect count dead == 1 at 300' } }, { file: '', line: 0, text: 'the score is under the sky', looks: false, why: 'a person cannot see it' }], notes: ['one scene'] }));
   assert.equal(r.outcome, 'unproved');
   assert.match(r.text, /nobody watches cat.kiln:9 {2}when dead\n {2}why {5}no play of the promise comes to it\n.*\n {2}paste {3}in cat.a.input: expect count dead == 1 at 300/);
-  assert.match(r.text, /nobody watches the score is under the sky\n {2}why {5}a person cannot see it/);
+  assert.match(r.text, /not judged: the score is under the sky\n {2}why {5}a person cannot see it/);
   assert.match(r.text, /^note: one scene$/m);
   // Said once with one line to paste or several, and not without any.
   const warned = (t: string): number => t.split('against the request before you put it in').length - 1, u = { file: 'cat.kiln', line: 9, text: 'when dead', looks: false, paste: { file: 'cat.a.input', expect: 'expect count dead == 1 at 300' } };
   assert.equal(warned(r.text), 1);
   assert.equal(warned((await judged(all({ unwatched: [u, { ...u, line: 10 }] }))).text), 1);
   assert.equal(warned((await judged(all())).text), 0);
+});
+
+test('the last line points at the side that is to be changed', async () => {
+  const end = async (more: Partial<Proof>): Promise<string> => { const r = await judged(all(more)); assert.equal(r.outcome, 'unproved'); return r.text.trim().split('\n').at(-1)!; };
+  const won = { file: 'cat.a.input', line: 5, text: 'expect count win == 1 at 90', looks: false, why: 'nothing on the screen shows it', mend: 'game' as const, do: 'show that it is won: a label, or load: a scene' }, rule = { file: 'cat.kiln', line: 9, text: 'when dead', looks: false };
+  assert.match(await end({ unwatched: [won] }), /^unproved: change the game where it says "mend the game" above, not CHECKS\.md/);
+  assert.match(await end({ unwatched: [won, rule] }), /^unproved: change the game .* above, and CHECKS\.md and its expects for the rest/);
+  assert.match(await end({ unwatched: [won], lines: [line(1), line(2), line(3, { loose: [{ why: 'unbroken', at }] })] }), /and CHECKS\.md and its expects for the rest/);
+  assert.match(await end({ unwatched: [rule] }), /^unproved: change CHECKS\.md and its expects/);
+  // A part of the engine is not there: nothing was judged, and nobody is to blame.
+  assert.match(await end({ unwatched: [{ file: '', line: 0, text: 'physics backend rapier', looks: false, why: 'the engine lacks a part of its own', do: 'install it and prove again' }], lines: [], copies: { played: 0, of: 0 } }), /neither the game nor the promise is at fault/);
+  assert.match((await judged(all({ unwatched: [won] }))).text, /^mend the game: cat\.a\.input:5 .*\n {2}why {5}nothing on the screen shows it\n {2}fix {5}show that it is won: a label, or load: a scene$/m);
 });
 
 test('a line that changes only the looks is told and not held against it', async () => {

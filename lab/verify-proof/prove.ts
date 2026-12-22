@@ -9,6 +9,8 @@ import { before, verify } from './engine/verify.ts';
 import type { Place, Verdict } from './engine/verify.ts';
 import type { Fail, Line, Loose, Proof, Prover, Spot } from './result.ts';
 
+/** Reasons result.ts has no word for: told among the unwatched, with their own. */
+const APART = new Set<string>(['blind', 'off', 'number', 'seen']);
 /** The first line of a check, as it is now. */
 const own = (v: Verdict, n: number, line: (f: string, n: number) => Spot): Spot => { const at = v.first?.[n]; return at ? line(at.from, at.line) : { file: '', line: 0, text: '' }; };
 
@@ -40,9 +42,12 @@ export const prove: Prover = async ({ dir, files, checks, still, before: was }, 
   const best = v.mend?.fix[0], fix = best && { at: spot(best), to: best.now ?? '' };
   const lines: Line[] = checks.map((n) => {
     const r = v.rows.find((x) => x.n === n), fails: Fail[] = v.failed.filter((f) => f.check.includes(n)).map((f) => ({ at: line(f.from, f.line), actual: f.note, where: (v.mend?.of1[`${f.case} ${f.line}`] ?? []).slice(0, 5).map(spot), saw: before(f), ...(fix ? { fix } : {}) }));
-    const loose: Loose[] = (r?.loose ?? []).filter((l) => l.why !== 'blind').map((l) => ({ why: l.why as Loose['why'], at: line(l.from, l.line), ...(l.to ? { to: l.to } : {}), ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }));
+    const loose: Loose[] = (r?.loose ?? []).filter((l) => !APART.has(l.why)).map((l) => ({ why: l.why as Loose['why'], at: line(l.from, l.line), ...(l.to ? { to: l.to } : {}), ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }));
     return { n, fails, loose, broke: r?.broke ?? 0, changed: r?.changed ?? 0 };
   });
+  // A line that is not there cannot be pointed at: what waits for it is said, with the first promise that failed.
+  const f0 = v.mend && lines.flatMap((l) => l.fails).find((f) => f.at.file === v.mend!.of.from && f.at.line === v.mend!.of.line);
+  if (f0 && v.mend!.absent.length) f0.actual += `; missing: ${v.mend!.absent.map((x) => x.text).join('; ')}`;
   // An expect under no check is a promise all the same: it stands with the first.
   lines[0]?.fails.push(...v.failed.filter((f) => !f.check.length).map((f) => ({ at: line(f.from, f.line), actual: f.note, where: (v.mend?.of1[`${f.case} ${f.line}`] ?? []).slice(0, 5).map(spot), saw: before(f), ...(fix ? { fix } : {}) })));
   // Loosened since it was first told? Only of a check that holds, and only when its lines are others than they were.
@@ -55,12 +60,14 @@ export const prove: Prover = async ({ dir, files, checks, still, before: was }, 
   return {
     lines,
     unwatched: once([
+      ...(v.cannot ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'the engine lacks a part of its own on this machine, so nothing was judged', do: 'install it (npm ci --prefix backends/rapier) and prove again: neither the game nor the promise is at fault' })),
       ...v.unpromised.map((k) => { const a = v.adds?.find((x) => x.file === k.file && x.at === k.line); return { ...spot(k), looks: false, ...(a ? { paste: { file: a.to, expect: a.line } } : {}) }; }),
-      ...v.rows.flatMap((r) => (r.loose ?? []).filter((l) => l.why === 'blind').map((l) => ({ ...line(l.from, l.line), looks: false, why: `check ${r.n} speaks of what is to be seen, and its expects ask of nothing that is on the screen`, ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }))),
-      ...v.untouched.map((k) => ({ ...spot(k), looks: false, why: 'no play of the promise comes to it' })),
-      ...(v.look?.unseen ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'a person cannot see it' })),
-      ...(v.hidden ?? []).map((h) => ({ ...line(h.from, h.line), looks: false, why: `check ${h.n} names '${h.name}', and on the screen it is ${h.how === 'covered' ? 'behind something' : 'outside of what is shown'} then` })),
-      ...(v.self ?? []).map((f) => ({ ...line(f.from, f.line), looks: false, why: `it does not hold (${f.note}), but the player draws an edge on a control under the pointer by itself, so the state does not say what a person sees` })),
+      ...v.rows.flatMap((r) => (r.loose ?? []).filter((l) => APART.has(l.why)).map((l) => ({ ...line(l.from, l.line), looks: false, why: `check ${r.n}: ${l.text ?? 'it speaks of what is to be seen, and its expects ask of nothing that is on the screen'}`, ...(l.mend ? { mend: l.mend } : {}), ...(l.do ? { do: l.do } : l.why === 'blind' ? { do: 'expect what is on the screen: NAME.label.text, a thing gone, a scene that opens' } : l.add ? {} : { do: 'expect the thing itself that the row speaks of: what changes, to how much, and at which tick' }), ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }))),
+      ...v.untouched.map((k) => ({ ...spot(k), looks: false, why: 'no play of the promise comes to it', mend: 'promise' as const, do: 'a case (NAME.CASE.input) that comes to it, and a check for what it does; or take the line out of the game' })),
+      ...(v.look?.unseen ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'a person playing meets this', mend: 'game' as const, do: /: ./.test(x) ? x.slice(x.indexOf(': ') + 2) : 'put it where it can be seen, or make it do what it says' })),
+      ...(v.unlike ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'things of one kind by their names, and they do not do the same', mend: 'game' as const, do: 'give it what the others have, or a name of its own' })),
+      ...(v.hidden ?? []).map((h) => ({ ...line(h.from, h.line), looks: false, why: `check ${h.n} names '${h.name}', and on the screen it is ${h.how === 'covered' ? 'behind something' : h.how === 'blends' ? 'of the colour of what is around it' : h.how === 'clear' ? 'transparent' : 'outside of what is shown'} then`, mend: 'game' as const, do: h.hint ?? 'put it where it can be seen then, or give it a colour of its own' })),
+      ...(v.self ?? []).map((f) => ({ ...line(f.from, f.line), looks: false, why: `it does not hold (${f.note}), but the player draws an edge on a control under the pointer by itself, so the state does not say what a person sees`, do: 'expect what the control does, not its colour, or give it a theme' })),
       ...(v.looks ?? []).map((k) => ({ ...spot(k), looks: true })),
     ]),
     copies: { played: v.copies.must - v.copies.late, of: v.copies.must },
@@ -68,6 +75,7 @@ export const prove: Prover = async ({ dir, files, checks, still, before: was }, 
     notes: [
       ...(v.look?.notes ?? []),
       ...(v.unsaid ?? []).map((k) => `no expect can say what ${k.file}:${k.line} '${k.was.trim()}' does (the engine fills it in as it draws): a person has to look`),
+      ...(v.untested?.length ? [`no play tells ${v.untested.length} condition${v.untested.length > 1 ? 's' : ''} from the opposite: ${v.untested.slice(0, 4).map((k) => `${k.file}:${k.line} ${k.what}`).join('; ')}`] : []),
       ...(rest.of ? [`${rest.played} of ${rest.of} more copies, each with one sum or number of a script another one, played as time allowed; no part of the verdict${rest.told.length ? `. Changed and noticed by no check: ${rest.told.slice(0, 5).map((k) => `${k.file}:${k.line}`).join(' ')}${rest.told.length > 5 ? ` and ${rest.told.length - 5} more` : ''}` : ''}`] : []),
     ],
     ms: Math.round(performance.now() - t0),

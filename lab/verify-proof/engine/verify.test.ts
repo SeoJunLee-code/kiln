@@ -1,0 +1,99 @@
+// node --test lab/verify-proof/engine/verify.test.ts
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { prove } from '../prove.ts';
+import { demands, numbersIn, unlike } from './about.ts';
+import { copiesOf } from './copies.ts';
+import { verify } from './verify.ts';
+
+const HERE = fileURLToPath(new URL('..', import.meta.url));
+/** A practice game, changed. */
+async function changed<T>(game: string, edits: [file: string, from: string, to: string][], f: (dir: string) => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-test-'));
+  try {
+    cpSync(join(HERE, 'practice', game), dir, { recursive: true });
+    for (const [file, a, b] of edits) { const t = readFileSync(join(dir, file), 'utf8'); assert.ok(t.includes(a), `${file} has '${a}'`); writeFileSync(join(dir, file), t.replace(a, () => b)); }
+    return await f(dir);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+const answer = (game: string, edits: [string, string, string][] = []): Promise<Awaited<ReturnType<typeof verify>>> => changed(game, edits, (d) => verify(d, { budget: 1 }));
+
+test('a right game with a promise that says something is right, with a camera that stands by itself and a text that never changes', async () => {
+  const v = await answer('gold');
+  assert.equal(v.answer, 'right by its promise', JSON.stringify({ rows: v.rows, look: v.look, hidden: v.hidden }));
+});
+
+test('an engine part that is not there makes no game wrong, and says what to install', () => {
+  // As on a machine where backends/rapier was never installed: the package cannot be found, in any thread.
+  const hook = `data:text/javascript,${encodeURIComponent("import { registerHooks } from 'node:module'; registerHooks({ resolve(s, c, n) { if (s.includes('rapier3d')) throw Object.assign(new Error(\"Cannot find package '\" + s + \"'\"), { code: 'ERR_MODULE_NOT_FOUND' }); return n(s, c); } });")}`;
+  const r = spawnSync(process.execPath, ['--no-warnings', join(HERE, 'engine/verify.ts'), join(HERE, 'practice/roll'), '--json'], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: `--import=${hook}` } }), v = JSON.parse(r.stdout) as Awaited<ReturnType<typeof verify>>;
+  assert.equal(v.answer, 'not proved');
+  assert.match(v.cannot![0], /npm ci --prefix backends\/rapier/);
+});
+
+test('a promise that does not hold: the line, what was seen, and a change that was played', async () => {
+  const v = await answer('jump', [['jump.kiln', 'tally fell 3 -1', 'tally fell 4 -1']]);
+  assert.equal(v.answer, 'wrong');
+  assert.match(v.mend!.where[0].text, /tally fell 4 -1/);
+  assert.equal(v.mend!.fix[0].now, 'tally fell 3 -1 then=dead');
+});
+
+test('a rule that is gone is named by what waits for it', async () => {
+  const v = await answer('jump', [['jump.kiln', '  trigger hero win load:won.kiln\n', '']]);
+  assert.equal(v.answer, 'wrong');
+  assert.ok(v.mend!.absent.some((x) => x.name === 'win'), JSON.stringify(v.mend!.absent));
+});
+
+test('a game that ends at the second fall, with its promise made to agree, is not proved', async () => {
+  const v = await answer('jump', [['jump.kiln', 'tally fell 3 -1', 'tally fell 2 -1'], ['jump.fall.input', 'expect at 90 lives.tally.n == 3\nexpect at 200 lives.tally.n == 2', 'expect at 90 lives.tally.n == 2\nexpect at 200 lives.tally.n == 1'], ['jump.fall.input', 'expect count fell == 2 at 305\nexpect count dead == 0 at 305\n', '']]);
+  assert.equal(v.answer, 'not proved');
+  assert.ok(v.rows.find((r) => r.n === 4)!.why.some((w) => /says 3/.test(w)), JSON.stringify(v.rows));
+});
+
+test('what a person cannot see is not proved: an end that shows nothing, and a thing of the ground’s colour', async () => {
+  assert.equal((await answer('jump', [['jump.kiln', '  when dead load:lost.kiln\n', ''], ['jump.fall.input', 'expect event load by 307\n', '']])).answer, 'not proved');
+  const v = await answer('jump', [['jump.kiln', 'color=tomato', 'color=#141518']]);
+  assert.equal(v.answer, 'not proved');
+  assert.ok(v.hidden!.some((h) => h.name === 'hero' && h.how === 'blends'), JSON.stringify(v.hidden));
+});
+
+test('a line that is offered holds on the game and fails without the rule', async () => {
+  const less: [string, string, string][] = [['jump.win.input', 'expect event win by 184\nexpect event load by 184\n', 'expect at 100 hero.pos.x > 5\n']];
+  const v = await answer('jump', less), row = v.rows.find((r) => r.n === 5)!, line = row.loose!.find((l) => l.add)?.add;
+  assert.ok(line, JSON.stringify(row));
+  const again = await answer('jump', [...less, ['jump.win.input', 'expect at 100 hero.pos.x > 5', `expect at 100 hero.pos.x > 5\n${line}`]]);
+  assert.ok(!again.rows.find((r) => r.n === 5)!.loose!.some((l) => l.why === 'off' || l.why === 'unbroken'), JSON.stringify(again.rows));
+  assert.equal(again.failed.length, 0);
+});
+
+test('the numbers a row says', () => {
+  assert.deepEqual(numbersIn('Lose three lives.'), [3]);
+  assert.deepEqual(numbersIn('at the fifth bite, not at the fourth: five'), [5]);
+  assert.deepEqual(numbersIn('다섯째에서 열린다. 넷째에서는 아니다. 다섯 개'), [5]);
+  assert.deepEqual(numbersIn('1, 2, 5, 10, 30 a second and `Generation 7`'), []);
+  assert.deepEqual(numbersIn('press 2 and light three lamps', new Set(['2'])), [3]);
+});
+
+test('things of one kind that do not do the same', () => {
+  const wall = (n: string, solid: boolean): string => `entity ${n}\n  pos 0 0\n  box 1 1\n${solid ? '  solid\n' : ''}`;
+  assert.equal(unlike(wall('wall_left', true) + wall('wall_right', true)).length, 0);
+  assert.equal(unlike(wall('wall_left', false) + wall('wall_right', true)).length, 1);
+});
+
+test('a row asks for a copy of its number both ways', () => {
+  const files = new Map([['a.kiln', 'world hz=60\n\nentity lives\n  tally fell 3 -1 then=dead\n']]), d = demands(1, 'Lose three lives | it is over', ['expect event dead by 9'], copiesOf(files));
+  assert.deepEqual(d.list.filter((x) => x.kind === 'number').map((x) => x.copies[0].by).sort(), [-1, 1]);
+});
+
+test('the answer says which side is to be changed: an end nobody sees is the game, a line too loose the promise', async () => {
+  const of = (edits: [string, string, string][]): Promise<Awaited<ReturnType<typeof prove>>> => changed('jump', edits, (d) => prove({ dir: d, files: Object.fromEntries(readdirSync(d).filter((f) => /\.(kiln|input|md)$/.test(f)).map((f) => [f, readFileSync(join(d, f), 'utf8')])), checks: [1, 2, 3, 4, 5, 6, 7], still: [6, 7], before: [] }, 4000));
+  const unseen = (await of([['jump.kiln', '  when dead load:lost.kiln\n', ''], ['jump.fall.input', 'expect event load by 307\n', '']])).unwatched.filter((u) => !u.looks);
+  assert.ok(unseen.length && unseen.every((u) => u.mend === 'game' && u.do), JSON.stringify(unseen));
+  const loose = (await of([['jump.win.input', 'expect count win == 0 at 182\nexpect event win by 184\nexpect event load by 184\n', 'expect at 100 hero.pos.x > 5\n']])).unwatched.filter((u) => !u.looks);
+  assert.ok(loose.length && loose.every((u) => u.mend !== 'game'), JSON.stringify(loose));
+});

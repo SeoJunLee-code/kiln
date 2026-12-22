@@ -45,7 +45,7 @@ if (isMainThread) for (const dir of process.argv.slice(2)) {
 } else {
   const { dir, tmp, lane } = workerData as { dir: string; tmp: string; lane: string }, game = open(dir), copies = copiesOf(game.files);
   let n = 0;
-  const end = (r: RunResult): string => { const w = r.world; return `${r.tick} ${w.events.map((e) => `${e.tick} ${e.name} ${e.a} ${e.b}`).join('|')} ${w.names.map((name, id) => { const p = w.get(id, 'pos'), b = w.get(id, 'box'), s = w.get(id, 'sprite'); return name == null ? '' : `${name} ${p?.x} ${p?.y} ${p?.z} ${b?.w} ${b?.h} ${s?.color} ${s?.image} ${s?.glyph} ${w.has(id, 'label') ? labelText(w, id) : ''} ${w.get(id, 'tiles')?.rows ?? ''}`; }).join('|')}`; };
+  const end = (r: RunResult): string => { const w = r.world; return `${w.tick} ${w.events.map((e) => `${e.tick} ${e.name} ${e.a} ${e.b}`).join('|')} ${w.names.map((name, id) => { const p = w.get(id, 'pos'), b = w.get(id, 'box'), s = w.get(id, 'sprite'); return name == null ? '' : `${name} ${p?.x} ${p?.y} ${p?.z} ${b?.w} ${b?.h} ${s?.color} ${s?.image} ${s?.glyph} ${w.has(id, 'label') ? labelText(w, id) : ''} ${w.get(id, 'tiles')?.rows ?? ''}`; }).join('|')}`; };
   const play = async (files: Map<string, string>, i: number): Promise<{ r: RunResult; end: string } | undefined> => {
     const c = game.cases[i], at = join(tmp, `${lane}-${n++}`);
     mkdirSync(at);

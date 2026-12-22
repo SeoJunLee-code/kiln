@@ -128,6 +128,8 @@ function plays(s: Scene, inputs: string[], look: (p: string) => ReturnType<typeo
     const listed = new Set<number>();
     for (const it of f.items) {
       if (it.id < 0 || it.color === 'transparent' || w.names[it.id] == null || w.has(it.id, 'menu')) continue;
+      // A thing without a size and without a look (a camera that stands by itself) is not there to be seen.
+      if (it.kind !== 'text' && !(it.w > 0 && it.h > 0) && !w.has(it.id, 'sprite')) continue;
       if (it.kind === 'text') { if (w.has(it.id, 'label') && it.text !== w.get(it.id, 'sprite')?.glyph && it.text!.trim()) add(it.id, true, lookAt(p, it), !!it.pinned); continue; }
       const mine = of(it.id), l = lookAt(p, it, (id) => id >= 0 && of(id) === mine);
       listed.add(it.id);
