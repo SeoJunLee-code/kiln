@@ -101,18 +101,18 @@ export const shaped: {
 /**
  * Read the models a scene's rigid bodies take their shape from (for loadBackend), beside the scene
  * `file`; `read` is given each name as the scene writes it, and by default reads from disk. In the
- * player, which hands over only the scene's name, the scene is read from its game/ folder (web/player.ts,
- * src/serve.ts) and the models beside it.
+ * player they are read from its game/ folder (web/player.ts, src/serve.ts), and so is the scene when only its
+ * name is handed over.
  */
 export async function models(file: string, text?: string, read?: (path: string) => Promise<Uint8Array>): Promise<void> {
-  if (!text && typeof document === 'object') {
+  if (!read && typeof document === 'object') {
     const at = new URL(file, new URL('game/', location.href)), get = async (url: URL): Promise<Response> => {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${r.status}`);
       return r;
     };
-    try { text = await (await get(at)).text(); } catch { return; }
-    read ??= async (path) => new Uint8Array(await (await get(new URL(path, at))).arrayBuffer());
+    if (!text) try { text = await (await get(at)).text(); } catch { return; }
+    read = async (path) => new Uint8Array(await (await get(new URL(path, at))).arrayBuffer());
   }
   // The part that reads them only for a scene that has such a body: a build ships it only then.
   if (text && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) await (await import('./shapes.ts')).loadShapes(text, file, read);
