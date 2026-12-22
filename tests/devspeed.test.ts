@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { commands, gone, testNames } from '../lab/devspeed/checks.ts';
 import { newest } from '../lab/devspeed/mainqueue.ts';
+import { leftOut } from '../scripts/cios.mjs';
 import { finish } from '../lab/devspeed/queue.ts';
 import { type Job, type Pr, type Run, activeHours, chain, cutIdle, gaps, stagesOf } from '../lab/devspeed/stages.ts';
 
@@ -45,10 +48,15 @@ test('ci.yml: made faster without a check less: every check on three OSes, and o
     for (const c of checks) assert.ok(j.includes(c), `${name}: ${c}`);
   }
   assert.ok(jobs.get('same-build')!.includes('scripts/evidence.ts --same') && jobs.get('same-build')!.includes('scripts/testparts.ts --join'));
-  // Windows' parts are 1..N of N, each once.
-  const w = [...jobs.get('test')!.matchAll(/windows-latest, part: (\d+), of: (\d+)/g)].map((m) => [+m[1], +m[2]]);
-  assert.deepEqual(w, w.map((_, i) => [i + 1, w.length]));
-  assert.ok(w.length > 1);
+  // The parts of Windows and of Ubuntu are 1..N of N, each once; macOS is whole, and only what cios.mjs says is left out.
+  for (const os of ['windows', 'ubuntu']) {
+    const w = [...jobs.get('test')!.matchAll(new RegExp(`${os}-latest, part: (\\d+), of: (\\d+)`, 'g'))].map((m) => [+m[1], +m[2]]);
+    assert.deepEqual(w, w.map((_, i) => [i + 1, w.length]));
+    assert.ok(w.length > 1);
+  }
+  assert.ok(!/macos-latest, part/.test(y) && jobs.get('test')!.includes('--of ${{ matrix.of || 1 }}'));
+  assert.equal(y.match(/exclude: .*/g)!.join('\n'), Array(2).fill('exclude: ${{ fromJSON(needs.scope.outputs.skip) }}').join('\n'));
+  assert.ok(jobs.get('same-build')!.includes('--oses ${{ needs.scope.outputs.oses }}'));
   // Main's pushes share a group in which nothing that runs is stopped; a run started again, and a train, are apart from it.
   assert.ok(y.includes("\n  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main') || github.sha }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"));
   assert.ok(!y.includes('continue-on-error'));
@@ -74,4 +82,14 @@ test('the queue: jobs wait for places; one pull request alone ends with its long
 test("main's queue: the run that runs ends, the newest that waits is next and answers for those before it", () => {
   assert.deepEqual(newest([0, 2, 4, 6, 100], 10), { merges: [1, 3, 1], waits: [10, 18, 16, 14, 10] });
   assert.deepEqual(newest([0, 5, 12], 10), { merges: [1, 1, 1], waits: [10, 15, 18] });
+});
+
+test('cios: only a pull request leaves an OS out, only macOS, and not when it touches what fails there alone', () => {
+  assert.deepEqual(leftOut('pull_request', ['src/solve.ts', 'web/player.ts', 'docs/STATE.md']), ['macos-latest']);
+  assert.deepEqual(leftOut('push', ['src/solve.ts']), []);
+  assert.deepEqual(leftOut('push', []), []);
+  for (const f of ['backends/box2d/index.ts', 'src/chrome.ts', 'src/package.ts', 'src/window.cjs', 'web/gpu.ts', 'web/gl.ts', '.github/workflows/ci.yml', '.github/actions/bundlecheck/action.yml', 'scripts/cios.mjs']) assert.deepEqual(leftOut('pull_request', ['README.md', f]), [], f);
+  const say = (event: string, files: string): string => execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/cios.mjs', import.meta.url)), event], { input: files, encoding: 'utf8' });
+  assert.equal(say('pull_request', 'src/solve.ts\n'), 'skip=[{"os":"macos-latest"}]\noses=ubuntu-latest,windows-latest\n');
+  assert.equal(say('push', ''), 'skip=[]\noses=ubuntu-latest,macos-latest,windows-latest\n');
 });
