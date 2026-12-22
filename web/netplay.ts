@@ -5,7 +5,7 @@
 // to its seat when it is loaded again within the relay's grace time. A relay that runs the
 // game itself (`kiln relay --scene`) says so when the game starts: the Session then predicts
 // and takes that server's word, and its state when this tab joins late or goes wrong.
-import { Session, maskOf } from '../src/net.ts';
+import { Session, goodTaps, maskOf, someTaps } from '../src/net.ts';
 import type { World } from '../src/world.ts';
 
 export interface Net {
@@ -14,6 +14,10 @@ export interface Net {
   /** One line for the panel. */
   status(): string;
   session(): Session | null;
+  /** A button tapped or a control set (`play`, `name=Ada`): sent with the next tick. */
+  tap(what: string): void;
+  /** Which player this page is; 0 until the relay said. */
+  me(): number;
 }
 
 /** Ticks run in one step at most while a peer that came back replays the game so far. */
@@ -25,6 +29,8 @@ const AGAIN = 500;
 /** `at` is the relay's address ('' for the server this page came from); room '*' takes any open room. */
 export function join(at: string, room: string, players: number, world: () => World, held: Set<string>): Net {
   const base = at || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`, key = `kiln-net ${base} ${room}`;
+  // What was tapped and not yet sent.
+  let taps: string[] = [];
   let socket: WebSocket | null = null, session: Session | null = null, me = 0, told = 'connecting';
   const keep = (seat: { room: string; token: string } | null): void => {
     try { if (seat) sessionStorage.setItem(key, JSON.stringify(seat)); else sessionStorage.removeItem(key); } catch { /* no storage: no coming back */ }
@@ -48,6 +54,7 @@ export function join(at: string, room: string, players: number, world: () => Wor
       const m = JSON.parse(e.data as string);
       if (m.you) { me = m.you; keep({ room: m.room, token: m.token }); told = `player ${me} of ${players} in room ${m.room}, waiting for the others`; }
       else if (m.start) {
+        taps = [];
         session = new Session(world(), { player: me, players, server: m.server === true });
         told = `player ${me} of ${players}${m.server ? ', server' : ''}`;
       }
@@ -74,7 +81,9 @@ export function join(at: string, room: string, players: number, world: () => Wor
       if (!session) return false;
       let ran = false, more = true;
       for (let n = 0; more && n < CATCH_UP; n++) {
-        send(session.local(maskOf(held)));
+        const now = someTaps(taps), said = session.local(maskOf(held), now);
+        if (said) send(said);
+        else taps.unshift(...now);
         more = session.advance();
         ran ||= more;
         send(session.check());
@@ -84,5 +93,13 @@ export function join(at: string, room: string, players: number, world: () => Wor
     },
     status: () => (session?.desync != null ? `${told}; OUT OF SYNC since tick ${session.desync}` : told),
     session: () => session,
+    tap(what) {
+      if (!session || !goodTaps([what])) return;
+      // A text typed or a slider drawn on within a tick is set once, to what it came to.
+      const to = /^[\w-]+=(?!~)/.exec(what)?.[0], last = taps.at(-1);
+      if (to && last?.startsWith(to) && last[to.length] !== '~') taps.pop();
+      taps.push(what);
+    },
+    me: () => me,
   };
 }

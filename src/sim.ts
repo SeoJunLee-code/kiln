@@ -5,6 +5,7 @@ import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
 import type { Table } from './store.ts';
 /*play*/import { mem, sab } from './store.ts';/*/play*/
+/*net*/import { whose } from './world.ts';/*/net*/
 import type { Vals, World } from './world.ts';
 /*crowd*/import { boxEnd, boxMoves, boxReady, rested } from './kernel.ts';/*/crowd*/
 
@@ -1725,6 +1726,8 @@ export function step(w: World, script?: InputScript): void {
   if (w.origin === undefined) w.origin = w.tick === 0 && rules.begin ? rules.begin(w) : '';
   // What was tapped or newly pressed this tick: buttons answer to these further down.
   let fresh: string[] | undefined;
+  // Which players tapped what (`2:play`), each once: two who press one button in one tick are two presses.
+  /*net*/let who: string[] | undefined;/*/net*/
   const pressed = script?.get(w.tick);
   if (pressed) for (const [action, down] of pressed) {
     if (action[0] === '@') { const [x, y] = action.slice(1).split(','); w.pointer = { x: +x | 0, y: +y | 0 }; continue; }
@@ -1737,6 +1740,18 @@ export function step(w: World, script?: InputScript): void {
     }
     /*/pad*/
     /*arm*/if (action[0] === '^') { const [x, z] = action.slice(1).split(','); for (const id of w.query('eye')) Object.assign(w.get(id, 'eye')!, { wx: +x, wz: +z }); continue; }/*/arm*/
+    // What player N tapped (`tap:N:play`) counts unless the control is for another; from there on it is a tap like any.
+    /*net*/
+    const by = /^tap:(\d+):(([\w-]+).*)$/s.exec(action);
+    if (by) {
+      const id = w.ids.get(by[3]), o = id === undefined ? 0 : whose(w, id);
+      if (!o || o === +by[1]) {
+        (fresh ??= []).push(`tap:${by[2]}`);
+        if (!(who ??= []).includes(`${by[1]}:${by[2]}`)) who.push(`${by[1]}:${by[2]}`);
+      }
+      continue;
+    }
+    /*/net*/
     if (down) (fresh ??= []).push(action);
     if (action[3] === ':') continue;
     if (down) w.pressed.add(action);
@@ -1922,7 +1937,11 @@ export function step(w: World, script?: InputScript): void {
   if (fresh) for (let n = 0, ids = find(w, BUTTON); n < ids.length; n++) {
     const id = ids[n];
     const b: Vals = w.get(id, 'button')!, name = w.names[id]!;
-    if (!fresh.includes(`tap:${name}`) && !fresh.includes(b.key)/*pause*/ || w.has(id, 'menu') && !was/*/pause*/) continue;
+    if (!fresh.includes(`tap:${name}`) && !fresh.includes(/*net*/whose(w, id) > 1 ? `${whose(w, id)}:${b.key}` : /*/net*/b.key)/*pause*/ || w.has(id, 'menu') && !was/*/pause*/) continue;
+    /*net*/for (let n = who?.filter((x) => x.slice(x.indexOf(':') + 1) === name).length ?? 0; n > 1; n--) {
+      w.events.push({ tick: w.tick, name: b.event, a: name, b: '' });
+      act(w, b.action, id, undefined, name, b.event);
+    }/*/net*/
     w.events.push({ tick: w.tick, name: b.event, a: name, b: '' });
     act(w, b.action, id, undefined, name, b.event);
   }

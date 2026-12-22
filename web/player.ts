@@ -12,6 +12,8 @@ import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
+/*net*/import { ACTIONS } from '../src/sim.ts';
+import { whose } from '../src/world.ts';/*/net*/
 /*letters*/import { listen, meant } from '../src/letters.ts';/*/letters*/
 /*play*/import { asked as asksFor } from '../src/letters.ts';
 import { physicsHash } from '../src/physics.ts';
@@ -354,6 +356,11 @@ try {
     const tap = key[3] === ':', action = turned.get(key) ?? (down && !canvas3.hidden ? view3!.key(key) : key);
     if (!down) turned.delete(key);
     if (replay !== null || (!tap && held.has(action) === down)) return;
+    /*net*/
+    // In a network game a tap goes with the next tick, and so does a key a button asks for (of keys only the actions are sent).
+    if (net && tap) return net.tap(action.slice(4));
+    if (net && down && !ACTIONS.includes(action)) for (const id of world.query('button')) if (world.get(id, 'button')!.key === action && !others(id)) net.tap(world.names[id]!);
+    /*/net*/
     if (down) turned.set(key, action);
     cut();
     // Let go in the same tick it went down (a click, a quick tap): it is held for that tick and
@@ -416,8 +423,11 @@ try {
     }
     return d;
   };
+  // In a network game: what is for another player is not on this page.
+  /*net*/const others = (id: number): boolean => !!net && ![0, net.me()].includes(whose(world, id));/*/net*/
   /** Where an entity is on the screen as drawn: left, top, width, height, the pixels of one of its units, its turn in degrees. */
   const rect = (id: number): number[] => {
+    /*net*/if (others(id)) return [0, 0, 0, 0, 1, 0];/*/net*/
     // A cell is where its grid puts it, from where the outer grid is drawn, which is as big as its cells (src/ui.ts).
     /*ui*/const c = L.get(id);
     if (c && c[5] !== id) { const r = rect(c[5]); return c.length ? [r[0] + c[0] * r[4], r[1] + c[1] * r[4], c[2] * r[4], c[3] * r[4], r[4], 0] : [0, 0, 0, 0, 1, 0]; }/*/ui*/
@@ -566,7 +576,7 @@ try {
     }
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     // A pause menu (`menu`, the part `pause`) is drawn only while the game is paused.
-    const placed = (id: number): boolean => /*pause*/world.has(id, 'menu') && !world.paused ? false : /*/pause*//*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
+    const placed = (id: number): boolean => /*net*/others(id) ? false : /*/net*//*pause*/world.has(id, 'menu') && !world.paused ? false : /*/pause*//*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
     const layer = (id: number): number => /*parallax*/!world.has(id, 'pin') && (world.get(id, 'sprite')?.parallax ?? 100) < 100 ? -1 : /*/parallax*//*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
       if (layer(id) >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
@@ -885,6 +895,7 @@ try {
   /*net*/if (asked.has('net') && world.players > 1 && replay === null) {
     // A session is driven from the start and cannot be restarted or stepped back by one side.
     net = (await part(import('./netplay.ts')))?.join(asked.get('net')!, asked.get('room') ?? cfg.scene, world.players, () => world, held) ?? null;
+    /*ui*/if (net) Object.assign(ui.pointer, { lag: 2, sees: (id: number) => !others(id) });/*/ui*/
   }/*/net*/
   // Every key belongs to the game: restarting, pausing and muting are the page's buttons (the
   // developer page's), never keys a game might want (P to pause its own way, R to restart, M).
