@@ -34,6 +34,13 @@
 - Reference pictures (tests/images, from the CI artifact), and what changed in them:
 - Engine bytes of a built game (tests/edition.test.ts):
 
+## CHANGELOG
+
+<!-- What a user of Kiln notices, one "- " line each, or "none". Do not edit CHANGELOG.md itself:
+     scripts/changelog.ts gathers these lines before a release. -->
+
+- 
+
 ## Not checked
 
 <!-- What you could not run or did not look at: a GPU, a phone, Windows, a person playing. -->
