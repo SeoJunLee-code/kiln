@@ -12,7 +12,7 @@
 //
 // Not drawn here: particles (dots), the panel beside the game, the 3D lighting (a 3D item has
 // the colour it was given, not the shade it is lit to), animation frames of a sheet.
-import { artOf } from './art.ts';
+import { artOf, titleOf } from './art.ts';
 import { ONE } from './fx.ts';
 import { paintOf } from './scene.ts';
 import { labelText, tileRows } from './sim.ts';
@@ -206,10 +206,11 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
       items.push({ id, kind: 'text', text: s, color: BG, ...textBox(s, size, x + w / 2, y + h / 2, 'center', 'middle'), order: items.length, ...(it.pinned ? { pinned: true } : {}) });
     }
   }
+  const title = art && titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));
   for (const id of world.query('label').filter(placed)) {
     const l = world.get(id, 'label')!, [x, y, w, h, un] = rect(id);
     const where = world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '', mid = where || world.has(id, 'button');
-    const size = Math.max(11, un * 0.42);
+    const size = id === title?.id ? title.size * un : Math.max(11, un * 0.42);
     const align = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
     const base = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
     const text = labelText(world, id);

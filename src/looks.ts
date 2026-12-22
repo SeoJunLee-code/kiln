@@ -2,6 +2,7 @@
 // `done` tells one of them at a time and stops for none: these are facts, and whether a screen looks right is for eyes
 // (docs/FIRST-SCREEN-2026-12-22.ko.md: games people made have them too, less often).
 //   first   the first screen: how much of it is one colour, and whether anything moves in five seconds
+//   quiet   a game in which something happens and no scene has `sound`
 //   title   a menu whose every text is the usual size
 //   cut     a text wider than a phone held upright
 //   over    a text written over another
@@ -17,7 +18,7 @@ import { labelText } from './sim.ts';
 import { linesOf } from './ui.ts';
 import type { World } from './world.ts';
 
-export interface LookNote { file: string; line: number; kind: 'first' | 'title' | 'cut' | 'over'; say: string; fix: string }
+export interface LookNote { file: string; line: number; kind: 'first' | 'quiet' | 'title' | 'cut' | 'over'; say: string; fix: string }
 
 const VIEW = { width: 960, height: 600 };
 /** Units across the shorter side of the view: what a pinned thing's unit is a twelfth of (web/player.ts). */
@@ -75,6 +76,16 @@ export async function firstScreen(file: string, source: string): Promise<LookNot
   return [{ file: basename(file), line, kind: 'first', say: `the first screen: ${facts.join(', ')}`, fix: three ? 'an entity with `sky #87b5e8`' : 'an entity with `art hills` (or forest city cave sea space dusk room: guide art)' }];
 }
 
+/** A game no scene of which has a sound of its own, though something in it emits an event. `scenes`: each one's name and text. */
+export function quiet(scenes: [file: string, text: string][]): LookNote[] {
+  if (scenes.some(([, t]) => /^\s+sound\s/m.test(t))) return [];
+  for (const [file, t] of scenes) {
+    const rows = t.split(/\r?\n/), i = rows.findIndex((l) => /^\s+(trigger|button)\s/.test(l)), m = i < 0 ? null : /^\s+trigger\s+\S+\s+([\w-]+)|^\s+button\s+([\w-]+)/.exec(rows[i]), name = m?.[1] ?? m?.[2];
+    if (name) return [{ file, line: i + 1, kind: 'quiet', say: `'${name}', as every event, is a plain beep, and there is no music`, fix: `an entity in each scene with \`sound ${name}:kit/${m![1] ? 'coin' : 'start'} music=kit/calm\` (no file needed: guide audio)` }];
+  }
+  return [];
+}
+
 /** What there is to say of the texts of one scene. A scene that does not load has nothing said of it: `check` does. */
 export async function looksOf(file: string, source: string): Promise<LookNote[]> {
   await loadBackend(physicsOf(source), file);
@@ -87,7 +98,7 @@ export async function looksOf(file: string, source: string): Promise<LookNote[]>
   // A menu: something to press that opens a scene, and nobody to steer.
   const menu = w.query('button').some((id) => String(w.get(id, 'button')!.action).includes('load:')) && !['ctrl', 'drive', 'car'].some((c) => w.query(c).length);
   const heads = all.filter((t) => t.pinned && !w.has(t.id, 'button'));
-  if (menu && heads.length && all.every((t) => t.size < 0.6)) {
+  if (menu && !w.query('art').length && heads.length && all.every((t) => t.size < 0.6)) {
     const top = heads.reduce((a, b) => (b.y < a.y ? b : a));
     note(at(top.id, 'label'), 'title', `the title ${short(top.text)} is no bigger than the rest`, `under it: font 1.3`);
   }

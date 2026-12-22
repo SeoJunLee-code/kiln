@@ -316,11 +316,14 @@ try {
 
   // Browsers only allow sound after a key or click, so that is when it starts.
   const wake = (): void => {
-    if (audio) return;
+    // A finger's press may not count for a browser until it is lifted: asked again then.
+    if (audio) return void (audio.state === 'suspended' && !document.hidden && audio.resume());
     audio = new AudioContext();
     const id = world.query('sound')[0];
     /*mix*/const from = asked.get('music') ? { file: asked.get('music')!, at: Number(asked.get('at')) || 0 } : null;/*/mix*/
     if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!/*mix*/, from/*/mix*/); return sounds?.ready; }));
+    // A game with music of the engine's own has a button that turns the sound off, and is silent in a hidden tab.
+    /*synth*/if (id !== undefined) void loading.at(-1)!.then(() => part(import('./synth.ts'))).then((m) => m?.hush(audio!, $('stage'), () => (sounds?.mute((muted = !muted)), muted)));/*/synth*/
   };
 
   // Over the 3D view an arrow goes by it (up: away from the camera), and is let go as what it
@@ -523,7 +526,7 @@ try {
     scale = Math.min(cw / vw, ch / vh);
     ox = (cw - vw * scale) / 2 - vx * scale;
     oy = (ch - vh * scale) / 2 - vy * scale;
-    /*art*/if (art) ar.back(g, art, cw, ch, vx * scale, vy * scale, world, image);/*/art*/
+    /*art*/if (art) ar.back(g, art, cw, ch, vx * scale, vy * scale, world, image, scale, ox, oy);/*/art*/
     /*parallax*/px = vx * scale; py = vy * scale;/*/parallax*/
     tiles = () => { for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
       const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!;
@@ -613,8 +616,9 @@ try {
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
     tiles();
     dots?.draw(g, world, scale, ox, oy, image);
+    /*art*/const title = art && ar.titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));/*/art*/
     for (const id of world.query('label').filter(placed)) {
-      /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.25 : 0.72);/*/art*/
+      /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
       /*widgets*/if (wd.rich(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/
@@ -907,7 +911,7 @@ try {
   };
   canvas.addEventListener('pointermove', point);
   canvas.addEventListener('pointerdown', (e) => { wake(); if (mouse) { point(e); press('mouse', true); } });
-  addEventListener('pointerup', () => void (mouse && press('mouse', false)));
+  addEventListener('pointerup', () => { if (audio) wake(); if (mouse) press('mouse', false); });
   // A click or tap on a button's box, as drawn, is input like a key: recorded and replayed.
   canvas.addEventListener('pointerdown', (e) => {
     for (const id of world.query('button', 'box')) {

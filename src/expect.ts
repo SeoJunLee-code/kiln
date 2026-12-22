@@ -1,5 +1,5 @@
 import { fmtFx, parseFx } from './fx.ts';
-import { KilnFail, meant } from './scene.ts';
+import { KilnFail, expectWords, meant } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
 import { meets } from './sim.ts';
 /*play*/import { changes } from './store.ts';
@@ -12,6 +12,7 @@ export interface Expect {
   text: string;
   kind: 'reach' | 'never' | 'at' | 'event' | 'gone' | 'count';
   a: string;
+  /** reach, never: what `a` meets. event, count: whose event it must be (`of WHO`), or '' for anyone's. */
   b: string;
   /** deadline tick; Infinity = whole run */
   by: number;
@@ -35,7 +36,62 @@ const OPS: Record<string, (a: number | string, b: number | string) => boolean> =
   '<': (a, b) => a < b, '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b,
   '==': (a, b) => a === b, '!=': (a, b) => a !== b,
 };
-const USAGE = `forms: reach A B by N | never A B | gone A by N | event NAME by N | count NAME OP VALUE at N | at N A.comp.field OP VALUE`;
+/*play*/ const USAGE = `forms: reach A B by N | never A B | gone A by N | event NAME [of WHO] by N | count NAME [of WHO] OP VALUE at N | at N A.comp.field OP VALUE`; /*/play*/
+
+/** What a word says: a quoted one with a space in it without its marks, any other as it is (`"GO"` is four characters). */
+const said = (word: string): string => (/\s/.test(word) ? word.slice(1, -1) : word);
+
+/*play*/
+/** A text as an expect line asks for it. */
+const asked = (v: string): string => (/\s/.test(v) ? `"${v}"` : v);
+const bare = (v: string): string => /^(["']).*\1$/.exec(v) ? v.slice(1, -1) : v;
+
+/** `event lap by player by 900`: `of` is the word that was meant. `event lap player by 900` can be a name with a space too: both are said, no edit. */
+function whose(t: string[], w: World): { hint: string; fix?: Diag['fix'] } | undefined {
+  const end = t[0] === 'event' && t[t.length - 2] === 'by' ? t.length - 2 : t[0] === 'count' && t[t.length - 2] === 'at' ? t.length - 4 : 0;
+  if ((end !== 3 && end !== 4) || !w.ids.has(t[end - 1])) return undefined;
+  const to = `${t[1]} of ${t[end - 1]}`;
+  const line = (what: string): string => `expect ${t[0]} ${what} ${t.slice(end).join(' ')}`;
+  if (end === 3) return { hint: `whose event it is: ${line(to)}; one name with a space: ${line(`"${t[1]} ${t[2]}"`)}` };
+  return { hint: `whose event it is: ${line(to)}`, fix: { from: t.slice(1, end).join(' '), to } };
+}
+
+/**
+ * The entity whose `lap` a line should ask for, when it asks for anyone's: the first car the player drives, where the
+ * computer drives another. A rival's lap passed `expect event lap by N` with no key pressed (docs/SOLVE-RACE-2026-12-22.ko.md).
+ */
+export function lapOf(w: World, e: Pick<Expect, 'kind' | 'a' | 'b' | 'op' | 'val'>): string | undefined {
+  if (e.a !== 'lap' || e.b || (e.kind !== 'event' && !(e.kind === 'count' && (e.op === '>' || (e.val as number) > 0) && e.op[0] !== '<'))) return undefined;
+  if (!w.query('race').length) return undefined;
+  const cars = w.query('car'), mine = cars.find((id) => !w.get(id, 'car')!.path);
+  return mine !== undefined && cars.some((id) => w.get(id, 'car')!.path) ? w.names[mine]! : undefined;
+}
+
+/** A text or event name with spaces and no quotes (or not the right ones) around it: the line that was meant, and the edit. */
+function spaced(t: string[]): { hint: string; fix: Diag['fix'] } | undefined {
+  const n = t.length, tail = t[0] === 'event' && t[n - 2] === 'by' ? n - 2 : t[0] === 'count' && t[n - 2] === 'at' ? n - 4 : 0;
+  const [a, b] = t[0] === 'at' ? [4, n] : [1, t[tail - 2] === 'of' ? tail - 2 : tail];
+  if (b - a < 2) return undefined;
+  if (t[0] === 'at' && (!OPS[t[3]] || registry.get(t[2].split('.')[1])?.fields.find((f) => f.name === t[2].split('.')[2])?.type !== 'str')) return undefined;
+  const from = t.slice(a, b).join(' '), text = from.replace(/^["']|["']$/g, ''), to = asked(text);
+  if (text.includes('"')) return undefined;
+  return { hint: `text with a space goes in quotes: expect ${[...t.slice(0, a), to, ...t.slice(b)].join(' ')}`, fix: { from, to } };
+}
+
+/**
+ * What to write when a text was compared with what only looks like it: the quotes of a word without a space are part
+ * of the word, a label keeps the `_` it is drawn without, and a scene line writes a space as %20. The verdict stays.
+ */
+function meantText(e: Expect, v: string): string {
+  const val = e.val as string;
+  if (v === val) return '';
+  const line = `write expect at ${e.by} ${e.path.join('.')} ${e.op} ${asked(v)}`;
+  const plain = (s: string): string => bare(s).replace(/%20|_/g, ' ');
+  if (v !== '' && !/[\n\r]|"/.test(v) && plain(v) === plain(val)) return `; ${line}`;
+  if (val === '""') return `; "" is two quote marks here, not empty text: ask for the text itself`;
+  return /^"[^"]*$/.test(val) ? `; the quote does not close on the line (a # before a space starts a comment)` : '';
+}
+/*/play*/
 
 /**
  * Expectation forms (A/B are entity names or #tags):
@@ -43,15 +99,17 @@ const USAGE = `forms: reach A B by N | never A B | gone A by N | event NAME by N
  *   never A B           A never overlaps B during the run
  *   gone A by N         A has been despawned by tick N
  *   event NAME by N     a trigger emitted NAME by tick N
+ *   event NAME of WHO by N   ... and it was WHO's: the one that gave it, or touched the trigger that did (also after count NAME)
  *   count NAME OP V at N   the number of NAME events emitted up to tick N compares true
  *   at N A.comp.field OP VALUE
+ * A text value or event name with a space in it goes in quotes: at 60 over.label.text == "Game Over".
  */
 export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect[] {
   const diags: Diag[] = [];
   const out: Expect[] = [];
   for (const r of raw) {
     const err = (code: string, msg: string, hint?: string, fix?: Diag['fix']) => diags.push(fix ? { code, file, line: r.line, msg, hint, fix } : { code, file, line: r.line, msg, hint });
-    const t = r.text.split(/\s+/);
+    const t = expectWords(r.text);
     const e: Expect = { line: r.line, text: r.text, kind: 'reach', a: '', b: '', by: Infinity, path: [], op: '', val: 0, note: '', best: Infinity/*play*/, nt: -1, nx: 0, ny: 0, nz: 0/*/play*/ };
     const int = (s: string | undefined): number => (/^\d+$/.test(s ?? '') ? +s! : NaN);
     const ref = (s: string): string => {
@@ -60,12 +118,18 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
       else { const m = meant(s, w.ids.keys()); err('K110', `'${s}' matches no entity`, m.hint, m.fix); }
       return s;
     };
+    // Whose event: `of WHO` goes out of the words and into `b`. (A line with it was one word too many or two before.)
+    if (t[2] === 'of' && ((t[0] === 'event' && t.length === 6) || (t[0] === 'count' && t.length === 8))) {
+      e.b = t[3];
+      /*play*/ if (e.b[0] === '#') err('K111', `'of ${e.b}': an event is of one entity`, 'name it: expect event lap of player by 900'); else /*/play*/ref(e.b);
+      t.splice(2, 2);
+    }
     if (t[0] === 'reach' && t.length === 5 && t[3] === 'by') { e.a = ref(t[1]); e.b = ref(t[2]); e.by = int(t[4]); }
     else if (t[0] === 'never' && t.length === 3) { e.kind = 'never'; e.a = ref(t[1]); e.b = ref(t[2]); }
     else if (t[0] === 'gone' && t.length === 4 && t[2] === 'by') { e.kind = 'gone'; e.a = ref(t[1]); e.by = int(t[3]); }
-    else if (t[0] === 'event' && t.length === 4 && t[2] === 'by') { e.kind = 'event'; e.a = t[1]; e.by = int(t[3]); }
+    else if (t[0] === 'event' && t.length === 4 && t[2] === 'by') { e.kind = 'event'; e.a = said(t[1]); e.by = int(t[3]); }
     else if (t[0] === 'count' && t.length === 6 && t[4] === 'at') {
-      e.kind = 'count'; e.a = t[1]; e.op = t[2]; e.by = int(t[5]);
+      e.kind = 'count'; e.a = said(t[1]); e.op = t[2]; e.by = int(t[5]);
       e.val = int(t[3]);
       if (Number.isNaN(e.val)) err('K104', `'${t[3]}' is not a valid count`);
       if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
@@ -79,24 +143,34 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
         e.a = ref(name);
         if (!fd) {
           // The component or, when that is right, the field: whichever is misspelt, said and fixed by name.
-          const def = registry.get(comp), m = def ? meant(field, def.fields.map((x) => x.name)) : meant(comp, registry.keys());
+          /*play*/ const def = registry.get(comp), having = [...registry.values()].filter((d) => d.fields.some((x) => x.name === field)).map((d) => d.name);
+          // (Of the components, those that have such a field: `poss.x` is pos, not pass.)
+          const m = def ? meant(field, def.fields.map((x) => x.name)) : meant(comp, having.length ? having : registry.keys());
           const fix = m.fix && { from: t[2], to: def ? `${name}.${comp}.${m.fix.to}` : `${name}.${m.fix.to}.${field}` };
-          err('K111', `unknown field '${comp}.${field}'`, m.hint, fix);
+          err('K111', `unknown field '${comp}.${field}'`, m.hint, fix); /*/play*/
+          if (!diags.length) err('K111', t[2]);   // a built game's
         }
         else {
-          const v = fd.type === 'str' ? t[4] : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
+          const v = fd.type === 'str' ? said(t[4]) : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
           if (v === null || Number.isNaN(v)) err('K104', `'${t[4]}' is not a valid value for ${comp}.${field}`);
           else e.val = v;
         }
       }
       if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
-    } else { err('K111', `cannot parse 'expect ${r.text}'`, USAGE); continue; }
+    } else {
+      // A built game's expects were checked when it was built: what helps to write one is left out of it, as in scene.ts.
+      /*play*/ const m = whose(t, w) ?? spaced(t); err('K111', `cannot parse 'expect ${r.text}'`, m?.hint ?? USAGE, m?.fix); continue; /*/play*/
+      err('K111', r.text); continue;
+    }
     if (Number.isNaN(e.by)) err('K104', `tick must be a non-negative integer`);
     out.push(e);
   }
   if (diags.length) throw new KilnFail(diags);
   return out;
 }
+
+/** Is `x` an event this line is about: by its name and, with `of WHO`, by the one that gave it or touched what did. */
+export const heard = (e: Expect, x: { name: string; a: string; b: string }): boolean => x.name === e.a && (!e.b || x.a === e.b || x.b === e.b);
 
 /** Last tick the run must reach to decide every expectation. */
 export const lastTick = (es: Expect[]): number => es.reduce((m, e) => (Number.isFinite(e.by) ? Math.max(m, e.by) : m), 0);
@@ -174,6 +248,14 @@ function written(e: Expect): void {
 }
 /*/play*/
 
+/*play*/
+/** Whose the event was, when it was not the one's a line asks for. */
+function others(w: World, e: Expect): string {
+  const who = [...new Set(w.events.filter((x) => x.name === e.a).map((x) => x.a).filter(Boolean))];
+  return who.length ? `; ${e.a} was ${who.slice(0, 4).join(', ')}'s, not ${e.b}'s` : '';
+}
+/*/play*/
+
 /** Evaluate after every step (and once before the first). */
 export function evalTick(w: World, es: Expect[]): void {
   for (const e of es) {
@@ -195,14 +277,18 @@ export function evalTick(w: World, es: Expect[]): void {
       if (!w.match(e.a).length) { e.ok = true; e.note = `tick ${w.tick}`; }
       else if (w.tick >= e.by) { e.ok = false; e.note = `still alive, ${where(w, e.a)}`; }
     } else if (e.kind === 'event') {
-      const ev = w.events.find((x) => x.name === e.a);
-      if (ev) { e.ok = true; e.note = `tick ${ev.tick}`; }
-      else if (w.tick >= e.by) { e.ok = false; e.note = `events so far: ${[...new Set(w.events.map((x) => x.name))].join(' ') || 'none'}`; }
+      const ev = w.events.find((x) => heard(e, x));
+      if (ev) {
+        e.ok = true; e.note = `tick ${ev.tick}`;
+        /*play*/ const mine = lapOf(w, e); if (mine && ev.a !== mine) e.note += `, by ${ev.a}: for ${mine}'s own write expect event lap of ${mine} by ${e.by}`; /*/play*/
+      }
+      else if (w.tick >= e.by) { e.ok = false; e.note = `events so far: ${[...new Set(w.events.map((x) => x.name))].join(' ') || 'none'}`/*play*/ + (e.b ? others(w, e) : '')/*/play*/; }
     } else if (e.kind === 'count') {
       if (w.tick !== e.by) continue;
-      const n = w.events.filter((x) => x.name === e.a).length;
+      const n = w.events.filter((x) => heard(e, x)).length;
       e.ok = OPS[e.op](n, e.val);
       e.note = `actual ${n}`;
+      /*play*/ const mine = lapOf(w, e); if (mine) e.note += `, any car's: for ${mine}'s own write expect count lap of ${mine} ${e.op} ${e.val} at ${e.by}`; /*/play*/
     } else if (w.tick === e.by) {
       const [name, comp, field] = e.path;
       const id = w.match(name)[0];
@@ -211,6 +297,7 @@ export function evalTick(w: World, es: Expect[]): void {
       const v = c[field];
       e.ok = OPS[e.op](v, e.val);
       e.note = `actual ${typeof v === 'number' && registry.get(comp)!.fields.find((x) => x.name === field)!.type === 'fx' ? fmtFx(v) : v}`;
+      /*play*/ if (typeof v === 'string' && typeof e.val === 'string') e.note += meantText(e, v); /*/play*/
     }
   }
 }
@@ -227,7 +314,7 @@ export function finish(es: Expect[], w?: World, load?: string): void {
     written(e);
     e.ok = e.kind === 'never';
     if (e.kind === 'count' && w && load !== undefined) {
-      const n = w.events.filter((x) => x.name === e.a).length;
+      const n = w.events.filter((x) => heard(e, x)).length;
       e.ok = OPS[e.op](n, e.val);
       e.note = `actual ${n}, scene ended at tick ${w.tick} (load ${load})`;
     } else if (e.kind === 'at' || e.kind === 'count') e.note = w && load !== undefined ? `scene ended at tick ${w.tick} (load ${load}), before tick ${e.by}` : `run ended before tick ${e.by}`;

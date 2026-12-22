@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ofThing } from '../scripts/contrast.ts';
+import { ofBoard, ofThing } from '../scripts/contrast.ts';
 import { stats } from '../scripts/firstscreen.ts';
-import { KINDS, PICTURES, pictureOf } from '../src/art.ts';
+import { KINDS, PICTURES, pictureOf, titleOf } from '../src/art.ts';
 import { build, usedParts } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
@@ -16,6 +16,7 @@ import { look } from '../src/look.ts';
 import { firstScreen, looksOf, tellLooks } from '../src/looks.ts';
 import { run } from '../src/run.ts';
 import { parseScene } from '../src/scene.ts';
+import { labelText } from '../src/sim.ts';
 import { boundsOf, screenOf } from '../src/screen.ts';
 
 const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url));
@@ -52,6 +53,15 @@ entity map
     ############
 expect gone coin by 200
 `;
+const MENU = `entity name
+  pin center 0 -2
+  label Lap_Race
+entity start
+  pin center 0 1
+  box 6 1.2
+  label Press_Enter
+  button start load:race.kiln key=enter
+`;
 const ART = 'entity look\n  art hills\n';
 const INPUT = '5 right down\n60 up down\n70 up up\n120 right up\n';
 
@@ -79,7 +89,8 @@ test('art: only a game that names it carries it, and what it weighs', () => {
   assert.ok(!without.parts.includes('art') && one.parts.includes('art'));
   assert.doesNotMatch(without.js, /art\.js|\bart\b/);
   assert.doesNotMatch(one.js, /\/\*\/?art\*\//);
-  assert.ok(one.bytes - without.bytes < 20_000, `the part is ${one.bytes - without.bytes} bytes`);
+  // 20,000 until 2026-12-22: boards kept as they are and a title sized to its room are 2,300 (measured 20,976).
+  assert.ok(one.bytes - without.bytes < 22_000, `the part is ${one.bytes - without.bytes} bytes`);
 });
 
 test('art: a glyph is its picture, and without one what a thing does says what it is', () => {
@@ -133,16 +144,39 @@ test('art: every kind is drawn without an error, the same twice, moves by itself
   } finally { await browser.close(); }
 });
 
+test('art: the lines of a board are as alike as they were, with a sheet under it and without', { skip }, async () => {
+  const cells = Array.from({ length: 80 }, (_, i) => `entity c${i}\n  pos ${i % 10} ${Math.floor(i / 10)}\n  box 0.94 0.94\n  sprite color=#1b2230\n  button cell\n`).join('');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-board-')), browser = await launch({});
+  try {
+    const read = async (text: string): Promise<{ line: number; even: number }> => {
+      writeFileSync(join(dir, 'a.kiln'), text);
+      const { picture } = await look(join(dir, 'a.kiln'), { tick: 30, browser, closePage: true }), w = parseScene(text).world;
+      return ofBoard(picture, screenOf(w, boundsOf(w), picture).items.filter((i) => i.kind !== 'text' && w.names[i.id]?.startsWith('c')))!;
+    };
+    for (const sheet of ['', 'entity bg\n  pos -0.2 -0.2\n  box 10.4 8.4\n  sprite color=#586174\n']) {
+      const was = await read(sheet + cells), now = await read(sheet + cells + ART);
+      assert.ok(Math.abs(now.line - was.line) < 0.02 && now.even >= was.even - 0.02, JSON.stringify({ sheet, was, now }));
+    }
+  } finally { await browser.close(); }
+});
+
+test('art: the top words of the middle column are the title, as big as there is room for; a number, a corner and a size of its own are not', () => {
+  const of = (text: string, across = 16): [string, number] | null => { const w = parseScene(text).world, t = titleOf(w, across, (i) => labelText(w, i)); return t && [w.names[t.id]!, +t.size.toFixed(2)]; };
+  assert.deepEqual(of(MENU + ART), ['name', 1.35]);
+  assert.equal(of(MENU), null, 'only with art');
+  assert.equal(of(MENU.replace('Lap_Race', 'Level_1') + ART), null);
+  assert.equal(of(MENU.replace('center 0 -2', 'top-left') + ART), null);
+  assert.equal(of(MENU.replace('  label Lap_Race\n', '  label Lap_Race\n  font 0.6\n') + ART), null);
+  assert.equal(of(`${ART}entity only\n  pin center\n  label Get_Ready\n`), null, 'words with nothing under them');
+  // On a phone held upright it is no wider than the screen.
+  const [, size] = of(MENU.replace('Lap_Race', 'The_Long_Race_Home') + ART, 12)!;
+  assert.ok(size * 18 * 0.62 <= 11.1 && size > 0.9, `${size}`);
+  // The display list has it at that size.
+  const w = parseScene(MENU + ART).world, words = screenOf(w, boundsOf(w), { width: 960, height: 600 }).items.filter((i) => i.kind === 'text');
+  assert.deepEqual(words.map((i) => Math.round(i.h)).sort((a, b) => b - a), [68, 21]);
+});
+
 const kinds = async (text: string, file = 'a.kiln'): Promise<string[]> => (await looksOf(file, text)).map((n) => `${n.line} ${n.kind}`);
-const MENU = `entity name
-  pin center 0 -2
-  label Lap_Race
-entity start
-  pin center 0 1
-  box 6 1.2
-  label Press_Enter
-  button start load:race.kiln key=enter
-`;
 test('looks: a title like the rest, a text cut and one over another, each with its line', async () => {
   assert.deepEqual(await kinds(MENU), ['3 title']);
   assert.deepEqual(await kinds(MENU.replace('  label Lap_Race\n', '  label Lap_Race\n  font 1.3\n')), []);
