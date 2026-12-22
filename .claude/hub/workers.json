@@ -614,7 +614,7 @@
     {
       "title": "Box2D built page vs headless hash: a falling box resting on a non-rigid vel mover gives a different hash in the built page (3ac7ee4f) than headless (9cc756b9) on main 031c2f5; find the cause and add a browser test",
       "kind": "core",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Merge #290 (3D default box3d, now with #322 7a87916): reopen if the owner agrees, run its own CI with physgate, sha-pinned merge, then a packaging README PR",
@@ -853,7 +853,7 @@
       "title": "Look and sound: how a first screen is told from a person's game, measured, then parts that close the gap ($0)",
       "kind": "feature",
       "lane": "look",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPTw8VP4rFxrCzYH48"
     },
     {
@@ -867,7 +867,8 @@
       "title": "Screen list vs player: src/screen.ts misses the far-background order (parallax under 100) and the font size, so kiln prove says the runner's floor is hidden; make it say what the player draws, test both ($0)",
       "kind": "core",
       "lane": "engine",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQbR7BRGRYYLCYrvD4"
     },
     {
       "title": "Editor template: title, generation count and help are cut off in a 1080p window; fix and test at 1080p ($0)",
@@ -906,7 +907,7 @@
       "title": "Packaging gives up on one 5xx answer while it fetches a pinned file (502 from GitHub in CI job 157247785929): ask again a few times with a pause for 5xx and a cut connection only, the SHA check stays, and say what to do when it still fails ($0)",
       "kind": "mechanical",
       "lane": "release",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Packaging README after #290 (box3d is the 3D default): what a packaged 3D game holds and weighs now ($0)",
@@ -1005,7 +1006,7 @@
       "title": "Physics: ragdolls that never fall asleep on box3d (33 of 150 on main still tremble after 20 s): find what keeps them awake; no forced sleep ($0; after #399 and #409)",
       "kind": "core",
       "lane": "physics",
-      "state": "queued"
+      "state": "done"
     }
   ]
 }

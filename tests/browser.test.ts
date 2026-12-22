@@ -11,7 +11,7 @@ import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
 import { Game, Player } from '../src/prove.ts';
-import { Requests, type Site, host, openSite, started } from './site.ts';
+import { Requests, type Site, host, listen, openSite, started } from './site.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
 
@@ -1777,6 +1777,38 @@ test('browser: a desktop game shows a picture from another site and stays cross-
     assert.equal(got.isolated, true);
     assert.equal(got.loaded, true, 'the picture on another site was blocked');
   } finally { child?.kill(); far.close(); far.closeAllConnections(); }
+});
+
+// 2026-12-22: a built game drew a model on another site as its box: the build said the player loads it from there, and left
+// out the glTF reader, which it brought only for a model file in the folder.
+test('browser: a built game draws a model from another site as it draws the same one from its folder', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { readFileSync: read, copyFileSync } = await import('node:fs');
+  const ex = (f: string): string => fileURLToPath(new URL(`../examples/${f}`, import.meta.url));
+  const far = await listen((url) => ({ path: url, body: read(ex(url.slice(1))) }), { 'access-control-allow-origin': '*' });
+  const scene = (at: string): string => `entity cam\n  pos 0 0 0\n  eye 0 -3 8\n${['crate.glb', 'totem.gltf', 'rock.meshopt.glb'].map((f, i) => `entity m${i}\n  pos ${i * 2.5 - 3.5} 0 0\n  box 2 2 2\n  sprite white mesh=${at}${f}\n`).join('')}`;
+  const shown = async (text: string, files: string[], how?: string): Promise<{ png: string; errors: string[]; parts: string[]; remote: string[] }> => {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-farm-')), out = join(dir, 'out');
+    writeFileSync(join(dir, 'a.kiln'), text);
+    if (how) writeFileSync(join(dir, 'a.ts'), how);
+    for (const f of files) copyFileSync(ex(f), join(dir, f));
+    const made = build(join(dir, 'a.kiln'), out), site = await host(out, false);
+    try {
+      const page = await openSite(browser, site, '?paused&offscreen&renderer=webgpu', { width: 480, height: 300 });
+      return { png: await page.eval<string>('(async () => { kiln.runTo(2); return (await kiln.shot()).png; })()'), errors: page.errors(), parts: made.parts, remote: made.remote };
+    } finally { site.close(); }
+  };
+  try {
+    const files = ['crate.glb', 'totem.gltf', 'rock.meshopt.glb'], near = await shown(scene(''), [...files, 'totem.bin', 'totem.png', 'totem_n.png']), there = await shown(scene(far.url), []);
+    assert.deepEqual([near.errors, there.errors, there.remote], [[], [], files.map((f) => far.url + f).sort()]);
+    assert.equal(there.png, near.png, 'the same picture');
+    assert.notEqual(near.png, (await shown(scene('').replace(/ mesh=\S+/g, ''), [])).png, 'and not that of the boxes');
+    // Named by a script alone.
+    const by = `export default (k) => k.system((w) => { for (const id of w.query('sprite')) w.get(id, 'sprite').mesh = '${far.url}' + ['crate.glb', 'totem.gltf', 'rock.meshopt.glb'][+w.names[id].slice(1)]; });\n`;
+    assert.ok(!(await shown(`use ./a.ts\n${scene('').replace(/ mesh=\S+/g, '')}`, [], by)).parts.includes('gltf'), 'an address put together is not seen');
+    const whole = await shown(`use ./a.ts\n${scene('').replace(/ mesh=\S+/g, '')}`, [], by.replace(`'${far.url}' + ['crate.glb', 'totem.gltf', 'rock.meshopt.glb']`, JSON.stringify(files.map((f) => far.url + f))));
+    assert.equal(whole.png, near.png, 'named by a script');
+  } finally { far.close(); }
 });
 
 // 2026-12-21: a 2D scene runs on Box2D unasked, judged from its text. A pre script that lifts something off z = 0 (or adds an

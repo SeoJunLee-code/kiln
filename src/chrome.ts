@@ -182,7 +182,24 @@ const starts: Started[] = [];
 /** The starts of this process so far, oldest first. */
 export const launches = (): readonly Started[] => starts;
 
+/** A browser that a signal ended before it was up. */
+class Died extends Error {}
+
+/**
+ * Starts a browser. One that a signal ends before it is up is started once more, and that is said on stderr: on macOS CI it
+ * was seen twice in 846 runs (2026-12-21 and 22), the second time within 125 ms; nothing of ours was found that could have sent the
+ * signal, and 1,772 starts made there to find out why all came up. Nothing else is tried again: not a browser that exits with a code, is too slow, or
+ * is asked to stop (Ctrl-C reaches it too).
+ */
 export async function launch(options: LaunchOptions = {}): Promise<Browser> {
+  try { return await startOne(options); } catch (e) {
+    if (!(e instanceof Died)) throw e;
+    process.stderr.write(`kiln: ${e.message}; started once more\n`);
+    return startOne(options);
+  }
+}
+
+async function startOne(options: LaunchOptions): Promise<Browser> {
   const exe = findChrome();
   if (!exe) throw new Error('no Chrome or Edge found; set KILN_CHROME to the browser executable');
   const timeout = options.timeout ?? 30000, start = options.start ?? Math.max(timeout, COLD_START);
@@ -208,7 +225,8 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   // and node --test waits for the file to exit (a CI job once sat six hours on it).
   const abandon = (e: unknown): never => {
     child.stderr.destroy();
-    child.once('exit', () => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder left behind is harmless */ } });
+    const clear = (): void => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder left behind is harmless */ } };
+    if (child.exitCode === null && child.signalCode === null) child.once('exit', clear); else clear();
     child.kill();
     setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }, 3000).unref();
     child.unref();
@@ -234,7 +252,12 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const found = /DevTools listening on (ws:\/\/\S+)/.exec(seen);
       if (found) { listening = true; listenedAt = at; clearTimeout(timer); ok(found[1]); }
     });
-    child.once('exit', (code) => { clearTimeout(timer); fail(new Error(`browser exited with ${code}: ${seen.slice(-300)}`)); });
+    // Which signal: SIGTRAP, SIGABRT and SIGSEGV are the browser's own, SIGKILL is another's or the system's.
+    child.once('exit', (code, signal) => {
+      clearTimeout(timer);
+      const said = `browser ${signal ? `ended by ${signal}` : `exited with ${code}`} ${Math.round(performance.now() - spawned)} ms after it was started: ${seen.slice(-300) || 'it printed nothing'}`;
+      fail(signal && !['SIGINT', 'SIGTERM', 'SIGHUP'].includes(signal) ? new Died(said) : new Error(said));
+    });
   }).catch(abandon);
 
   // The handshake gets the same limit: a browser that printed its address and then stalls answered nothing before.
@@ -287,8 +310,20 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     }
   });
 
+  // A browser that is gone answers nothing: what waits on it fails now, and so does what is asked after. Each call used to
+  // wait out its whole limit, `Browser.close` too when the browser left before its answer (5 of 96 closes on a busy
+  // machine, 30 s each, 2026-12-22).
+  let gone = false;
+  const left = (method: string): Error => new Error(`${method}: the browser is gone`);
+  socket.addEventListener('close', () => {
+    gone = true;
+    for (const entry of waiting.values()) entry.fail(left(entry.method));
+    waiting.clear();
+  });
+
   const send = (method: string, params: object = {}, sessionId?: string): Promise<any> =>
     new Promise((ok, fail) => {
+      if (gone) { fail(left(method)); return; }
       const id = nextId++;
       const timer = setTimeout(() => { waiting.delete(id); fail(new Error(`${method} did not answer in ${timeout}ms${unanswered(method, params, sessionId)}`)); }, timeout);
       waiting.set(id, {
@@ -431,8 +466,9 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       // The kill timer is cleared once the browser exits: left running it kept every command
       // that drew a picture alive about 3 s after its work (docs/EXP-JUDGESTAGES-2026-12-19.ko.md).
       await new Promise<void>((ok) => {
-        if (child.exitCode !== null) { how = 'exit'; ok(); return; }
-        const kill = setTimeout(() => { how ??= 'kill'; child.kill(); ok(); }, 3000);
+        if (child.exitCode !== null || child.signalCode !== null) { how = 'exit'; ok(); return; }
+        // SIGKILL: a browser that is stopped takes no other signal, and its DevTools connection then kept this process alive.
+        const kill = setTimeout(() => { how ??= 'kill'; child.kill('SIGKILL'); ok(); }, 3000);
         child.once('exit', () => { clearTimeout(kill); how ??= 'exit'; ok(); });
       });
       // Let go of it, as `abandon` does: one of its own processes can outlive it with the pipe it was given in hand, and

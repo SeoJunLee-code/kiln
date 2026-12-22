@@ -46,7 +46,7 @@ export function edit(text: string, c: Change): { path: string; old: string; new:
 export async function whyWrong(where: string, failed: { from: string; lines: number[] }[], ms: number): Promise<string[]> {
   const until = now() + ms, dir = resolve(where), game = open(dir);
   if (failed.reduce((n, f) => n + f.lines.length, 0) > MANY) return [];
-  const tmp = mkdtempSync(join(tmpdir(), 'kiln-wrong-')), hands = new Hands(dir, tmp, Math.max(1, Math.min(4, availableParallelism())));
+  const tmp = mkdtempSync(join(tmpdir(), 'kiln-wrong-')), hands = new Hands(dir, tmp, Math.max(1, Math.min(4, availableParallelism())), Math.max(1, ms / 5000));
   try {
     const mine = game.cases.filter((c) => failed.some((f) => f.from === c.from)), lines = new Map<number, Record<string, Set<number>>>();
     const bad = (await Promise.all(mine.map(async (c) => {

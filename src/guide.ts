@@ -137,7 +137,8 @@ entity call
   pin center
   label {race.race.call}             3, 2, 1, Go, then nothing
 entity over
-  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}`,
+  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}
+Opened again it starts anew.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
@@ -209,8 +210,11 @@ navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (tel
 lifts, ladders): its way may go through it.`,
   },
   net: {
-    about: 'network play',
-    text: `world players=2 (to 64) and ctrl ... player=N, one entity per player:
+    about: 'network or shared keys',
+    text: `Two on one keyboard: a script reads w.on('w') 's' 'a' 'd' for one, 'up' 'down' 'left' 'right' for the other.
+W A S D walk as the arrows do in a game that asks for none of w s d; in one that does, a key asked for
+by name (a button's key= too) is only that. Fire: 'space' and 'enter'; without 'space', Space is 'a'.
+A NETWORK  world players=2 (to 64) and ctrl ... player=N, one entity per player:
   world players=2
   entity red
     ctrl 6 player=1
@@ -514,7 +518,7 @@ get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
 spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
 ray(from, to) what is between: guide rays
-on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
+on(name) held: an action, a key ('p' '1') 'mouse'; wasd: guide net  pointer {x,y} fx|null
 rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
@@ -525,7 +529,7 @@ export default (k) => {
   k.component('game', 'run state', ['mode', 'was', 'score'].map((name) => ({ name, type: 'int', def: 0 })));
   k.system((w) => {
     const g = w.get(w.ids.get('game'), 'game');
-    const press = w.on('a') && !g.was;   // down this tick; on() alone: held
+    const press = w.on('a') && !g.was;   // new press; on() alone: held
     g.was = w.on('a') ? 1 : 0;
     if (press && g.mode !== 1) { g.mode = 1; g.score = 0; }   // mode: 0 title, 1 play, 2 over
     const hp = w.get(w.ids.get('hero'), 'pos'), hb = w.get(w.ids.get('hero'), 'box');
@@ -575,6 +579,8 @@ stops it does; blocked on a rigid body itself stops the run (K143), for now.`,
 tools/gltf-validator) and the shape: hole K371, edge of 3+ faces K372, no-area
 face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes; a budget line
 (over 100000 triangles K380, over 8 MB once drawn K381); collider box|hull: the rigid shape to give it.
+One on another site: mesh=https://.../NAME.glb, the address written whole, in the scene or a script
+(a build looks for it); that site must let others read it (CORS).
 CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
 and writes a scene per .tscn, its images, a stub NAME.ts per script and IMPORT.md: every node and
 value, moved, close (how it differs) or not moved (why). It runs check on DIR.

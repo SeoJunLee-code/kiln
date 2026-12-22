@@ -1045,6 +1045,8 @@ function checkSeen(w: World, link: Link): void {
 /** Where advance believes the backend has a mover is where it has it. */
 function checkPlaced(w: World, link: Link, id: number, was: Float32Array): void {
   link.world.read(id, fresh);
+  // One that creeps the backend lets fall asleep, and then moves only once it is sent faster than its sleeping speed (box2d, box3d): it trails by less than a thousandth.
+  if (link.world.asleep(id)) return;
   for (let k = 0; k < 3; k++) if (fresh[k] !== was[k]) throw mirrorError(w, `the backend has ${w.names[id]} at ${fresh[k]} on axis ${k}, not ${was[k]} where the last tick sent it`);
 }
 

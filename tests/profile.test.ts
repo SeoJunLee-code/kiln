@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LEAST, SCENES as FRAME_SCENES, ciframes } from '../bench/ciframes.ts';
+import { LEAST, SCENES as FRAME_SCENES, ciframes, clockSet } from '../bench/ciframes.ts';
 import { build } from '../src/build.ts';
 import { findChrome } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
@@ -100,13 +100,15 @@ test('profile: the command says stages, counts, bytes and the hash run gives', a
 
 // A game with two systems: one spends its time in a loop, the other makes a new
 // array every tick. The profile names both by function, file and line, and the run still hashes as run's.
+// (busy is given enough to do that the sampler, which reads the stack now and then, sees it on a busy machine too: with a
+// fifth of it a Windows run saw nothing, "none sampled".)
 test('profile: the game\'s functions by time, and the functions that make bytes, each by file and line', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-profile-'));
   writeFileSync(join(dir, 'game.ts'), [
     "export default (k: any): void => {",
     "  let kept: number[] = [];",
     "  function slowSum(n: number): number { let s = 0; for (let i = 0; i < n; i++) s = (s + i * i) % 1000003; return s; }",
-    "  k.system(function busy(w: any) { if (slowSum(20000) < 0) w.tick = -1; });",
+    "  k.system(function busy(w: any) { if (slowSum(100000) < 0) w.tick = -1; });",
     "  k.system(function hoard() { kept = new Array(64).fill(0).map((x, i) => x + i); });",
     "};",
     "",
@@ -172,6 +174,12 @@ test('profile: a built game carries no stage marks', () => {
   const files = build(join(body, 'tumble3d.kiln'), out3).written.filter((f) => /^engine\/src\/.*\.js$/.test(f));
   assert.ok(files.includes('engine/src/rigid.js'), files.join(' '));
   for (const f of files) assert.doesNotMatch(readFileSync(join(out3, f), 'utf8'), /probe|STAGES/, f);
+});
+
+test('ciframes: the thread clock is read from once it is set, not from the 0 it says before', async () => {
+  const says = [0, 0, 0, 286.7, 293.4];
+  assert.equal(await clockSet(async () => says.shift()!, 1), 286.7);
+  assert.deepEqual(says, [293.4]);
 });
 
 // The frame times CI keeps: a short run of bench/ciframes.ts in a headless browser measures every

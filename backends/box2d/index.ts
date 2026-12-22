@@ -235,6 +235,9 @@ interface State {
   /** Dynamic bodies' slots in the state block. */
   slots: Map<number, number>; block: number;
   joints: Map<number, Held>;
+  /** Where each kinematic body was last sent, as Box2D holds it (x, y, cos, sin), and which of them have a speed since, to be taken from them
+   * when they stop (`hold`). Box2D keeps the speed, so a world put back without these would let one that stops drift on. */
+  sent?: Map<number, Float32Array>; moving?: Set<number>;
 }
 
 const makeWorld = (gravity: number[], threaded = false): number => X.kb_world_create(gravity[0], gravity[1], threaded && spawn() > 0 ? 1 : 0);
@@ -257,12 +260,13 @@ function restoreInto(world: number, image: Uint8Array): boolean {
   return ok;
 }
 
+const copied = (m?: Map<number, Float32Array>): Map<number, Float32Array> => new Map([...(m ?? [])].map(([k, v]) => [k, v.slice()]));
+
 function wrap(s: State): BackendWorld {
   const { bodies, kinds, zs, slots, joints } = s;
   const world = s.world, block = s.block;
   let threaded = !!s.threaded;
-  // Where each kinematic body was last sent, as Box2D holds it (x, y, cos, sin), and those moving towards it.
-  const sent = new Map<number, Float32Array>(), moving = new Set<number>();
+  const sent = copied(s.sent), moving = new Set(s.moving);
   // Dynamic bodies put somewhere or given a speed since the last step: their slots are read again after it.
   const placed = new Set<number>();
   let view = new Float32Array(0), viewPtr = -1, viewPages = -1, viewCount = -1;
@@ -456,7 +460,7 @@ function wrap(s: State): BackendWorld {
       const raw = (m: Map<number, Id>) => new Map([...m].map(([k, v]) => [k, { index1: v.index1, generation: v.generation }]));
       return {
         bytes: snapshot.length,
-        state: { snapshot, dt: s.dt, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])) },
+        state: { snapshot, dt: s.dt, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])), sent: copied(sent), moving: new Set(moving) },
       };
     },
     planarBlock: (): Float32Array => blockOf(),
@@ -472,7 +476,7 @@ const backend: Backend = {
     return wrap({ world: makeWorld(gravity), dt, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
   },
   restore(state: unknown): BackendWorld {
-    const st = state as { snapshot: Uint8Array; dt: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }> };
+    const st = state as { snapshot: Uint8Array; dt: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }>; sent: Map<number, Float32Array>; moving: Set<number> };
     let dynamic = 0;
     for (const k of st.kinds.values()) if (k === 'dynamic') dynamic++;
     const threaded = THREADS > 1 && dynamic >= PAR_MIN, world = makeWorld(st.gravity, threaded);
@@ -486,7 +490,7 @@ const backend: Backend = {
     }
     const joints = new Map<number, Held>();
     for (const [k, j] of st.joints) joints.set(k, { ...j, id: idOf(j.id.index1, w0, j.id.generation) });
-    return wrap({ world, dt: st.dt, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints });
+    return wrap({ world, dt: st.dt, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints, sent: st.sent, moving: st.moving });
   },
 };
 export default backend;
