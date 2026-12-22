@@ -59,7 +59,8 @@ test('phone page: opened once, it measures 2D and 3D by itself and ends where a 
   assert.equal(ends.length, 2);
   for (const h of ends) assert.ok(text.includes(`끝 상태: ${h} (컴퓨터와 같음)`), text);
   // The service worker made it isolated: both had their threads though the host sent no headers.
-  for (const [d, backend] of [['2D', 'box2d'], ['3D', 'box3d']]) assert.match(text, new RegExp(`${d}, 강체 200개 \\(${backend}, ${Math.min(4, availableParallelism())}스레드(까지)?\\)`));
+  const cores = availableParallelism();
+  for (const [d, backend, n] of [['2D', 'box2d', cores], ['3D', 'box3d', Math.max(1, cores - 1)]] as const) assert.match(text, new RegExp(`${d}, 강체 200개 \\(${backend}, ${Math.min(4, n)}스레드(까지)?\\)`));
   assert.equal(text.match(/가장 느린 틱: [\d.]+ ms/g)?.length, 2);
   assert.equal(text.match(/몸체 만들기\(1틱째\): [\d.]+ ms/g)?.length, 2);
   assert.ok(!text.includes('주의:'), text);

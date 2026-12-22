@@ -80,8 +80,12 @@ let memory = asked === 'deluxe' ? sharedMemory() : null;
 /** Whether workers can share the module's memory. */
 const together = !!memory;
 const nav = (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator;
-/** The threads a big world steps on: KILN_PHYS_THREADS in Node (1 unless set); on a cross-origin isolated page the machine's cores, up to 4. */
-export const THREADS = together ? Math.max(1, (isNode ? Number(env?.KILN_PHYS_THREADS ?? 1) : Math.min(4, nav?.hardwareConcurrency ?? 1)) | 0) : 1;
+/**
+ * The threads a big world may step on: KILN_PHYS_THREADS in Node (1 unless set); on a cross-origin isolated page one fewer than
+ * the machine's cores, up to 4. Once started a worker looks for work at every step, wanted or not, so one more than there are
+ * cores slows every step from then on; and Safari says 4 on a machine of 3.
+ */
+export const THREADS = together ? Math.max(1, (isNode ? Number(env?.KILN_PHYS_THREADS ?? 1) : Math.min(4, (nav?.hardwareConcurrency ?? 1) - 1)) | 0) : 1;
 /** On a page: workers that are up and taking tasks. A world steps on this thread alone until then, to the same hash. */
 export let READY = 0;
 let refused = false;
