@@ -42,6 +42,12 @@ const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
 const spread = (n: number): number[] => Array.from({ length: n }, (_, i) => i - (n - 1) / 2);
 const zero = (n: number): number[] => new Array<number>(n).fill(0);
 
+/** `n` pieces in rows of `cols`: each one's step across and down. */
+const grid = (n: number, cols: number): [number[], number[]] => {
+  const u = spread(cols), v = spread(Math.ceil(n / cols)).reverse();
+  return [Array.from({ length: n }, (_, i) => u[i % cols]), Array.from({ length: n }, (_, i) => v[Math.floor(i / cols)])];
+};
+
 /** The ways `count` pieces can be set out: per axis, each piece's step from the part's middle. */
 function patternsOf(p: Part): Pattern[] {
   const n = p.count, row = p.place.filter((w) => w.word === 'row'), ring = p.place.filter((w) => w.word === 'ring');
@@ -93,16 +99,19 @@ function patternsOf(p: Part): Pattern[] {
   if (has('sides')) {
     if (n === 2) return [at(half, zero(n), zero(n), 0)];
     const m = n / 2, k = Array.from({ length: n }, (_, i) => spread(m)[i % m]);
-    return [at(half, zero(n), k, 0), at(half, k, zero(n), 0.02)];
+    const out = [at(half, zero(n), k, 0), at(half, k, zero(n), 0.02)];
+    if (m >= 4) { const [u, v] = grid(m, Math.ceil(Math.sqrt(m))), both = (c: number[]): number[] => Array.from({ length: n }, (_, i) => c[i % m]); out.push(at(half, both(v), both(u), 0.03)); }
+    return out;
   }
   if (n === 1) return [at([0], [0], [0], 0)];
   // Several, and no word on how: a line, or for four and more a grid.
   const upright = has('front') || has('back') || has('inside'), flank = has('left') || has('right');
   const costs = upright ? [0, 0.05, 0.3] : flank ? [0.3, 0.05, 0] : [0, 0.25, 0.1];
   const out = [0, 1, 2].map((a) => along(a, spread(n), costs[a]));
-  if (n >= 4 && n % 2 === 0) {
-    const m = n / 2, k = Array.from({ length: n }, (_, i) => spread(m)[i % m]);
-    out.push(upright ? at(k, half, zero(n), 0.02) : flank ? at(zero(n), half, k, 0.02) : at(k, zero(n), half, -0.02));
+  if (n >= 4) for (const cols of new Set([Math.ceil(n / 2), Math.ceil(Math.sqrt(n)), 2])) {
+    // As even as it can be: full rows before a short one, and long rows before short ones up to a square.
+    const [u, v] = grid(n, cols), cost = (n % cols ? 0.1 : 0) + (n > 10 && cols === Math.ceil(n / 2) ? 0.05 : 0);
+    out.push(upright ? at(u, v, zero(n), 0.02 + cost) : flank ? at(zero(n), v, u, 0.02 + cost) : at(u, zero(n), v, -0.02 + cost));
   }
   return out;
 }
@@ -231,6 +240,10 @@ class Model {
     items.forEach((it, i) => {
       const { s, m, off } = this.vars[i], p = it.part, n = p.count, pat = cfg.patterns[i], size = p.size, tiny = size.thick !== undefined || size.long !== undefined;
       const least = bare ? 1e-4 : size.long !== undefined ? Math.min(LEAST, (size.long / long) * 0.5) : LEAST * grain;
+      // Thin both ways across, as a wire is: long enough that its surface still counts.
+      const free = [0, 1, 2].filter((a) => size[DIMS[a]] === undefined), skin = 2 * (est[0] * est[1] + est[1] * est[2] + est[0] * est[2]);
+      const [across, round] = free.length === 1 ? [0, 1, 2].filter((a) => a !== free[0]).reduce(([x, y], a) => [x * size[DIMS[a]]! / long, y + size[DIMS[a]]! / long], [1, 0]) : [0, 0];
+      if (grain > 1 && round && !tiny) rows.push(Lin.num(Math.min(0.6 * est[free[0]], (0.0006 * skin - across) / round)).minus(s[free[0]]));
       for (let a = 0; a < 3; a++) {
         if (size[DIMS[a]] === undefined) {
           rows.push(Lin.num(size.thick !== undefined ? size.thick / long : least).minus(s[a]));
@@ -269,7 +282,7 @@ class Model {
         if (pat.turn) le(s[pat.ring[1]], s[pat.ring[0]]);
       }
       // Pieces of one part next to each other: clear of each other, or joined by a hair.
-      if (n > 1) {
+      if (n > 1 && (!bare || p.place.some((w) => ['row', 'ring', 'corners', 'sides'].includes(w.word)))) {
         const near = pat.ring ? spread(n).map((_, j) => [j, (j + 1) % n]) : this.neighbours(pat.k, n);
         const seen = new Set<string>();
         for (const [i0, j0] of near) {

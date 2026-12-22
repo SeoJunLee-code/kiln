@@ -136,7 +136,8 @@ export function draw(spec: Spec, l: Layout, extra: Color, plain: Plain): Drawn[]
         const proud = 0.004, cut = [lo, ...round.map((q) => q[1]).filter((h) => h > lo + 1e-6 && h < hi - 1e-6), hi].map((h) => [widthAt(round, h) / wide, (h - lo) / (hi - lo)]);
         const wideBox: Box = { lo: [...b.lo], hi: [...b.hi] };
         for (const a of [0, 2]) { const m = (o.lo[a] + o.hi[a]) / 2, half = ((o.hi[a] - o.lo[a]) / 2) * wide + proud; wideBox.lo[a] = m - half; wideBox.hi[a] = m + half; }
-        solid = turned(wideBox, cut, 1);
+        // At the very tip of a ball a band has no width left to turn: a block then.
+        solid = !(wide > 1e-3) || cut.some(([r, h], i) => i > 0 && (h - cut[i - 1][1] < 1e-6 || r + cut[i - 1][0] < 1e-3)) || lo >= hi ? block(b, 0) : turned(wideBox, cut.map(([r, h]) => [r < 1e-6 ? 0 : r, h]), 1);
       } else if (p.open === 'top' && p.hint.shape === 'round' && !plain.boxed.has(p.part)) {
         const s = b.lo.map((v, a) => b.hi[a] - v), r = 1 - (2 * WALL) / Math.min(s[0], s[2]);
         solid = turned(b, [[1, 0], [1, 1], [r, 1], [r, WALL / s[1]]], 1);
