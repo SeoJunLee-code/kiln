@@ -42,14 +42,18 @@ await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, as
 rmSync(tmp, { recursive: true, force: true });
 
 const base = new Map(runs.filter((r) => !r.m).map((r) => [r.game, r.said!]));
+/** The proof has five seconds: a game not done by then has failed it, and that is said apart. */
+const LATE = 5000;
+for (const r of runs) if (r.ms > LATE && !r.said!.signals.includes('hangs')) r.said!.signals.push('late');
 const fresh = (r: Run): string[] => r.said!.signals.filter((s) => !base.get(r.game)!.signals.includes(s));
 const has = (r: Run, parts: string[]): boolean => fresh(r).some((s) => parts.includes(s.split(' ')[0]) || s === 'hangs');
-const OLD = ['check', 'test', 'mesh', 'open'], NEW = ['see', 'keys', 'level'];
+const OLD = ['check', 'test', 'mesh', 'open', 'late'], NEW = ['see', 'keys', 'level'];
 const pct = (a: number, b: number): string => `${a}/${b} (${Math.round((100 * a) / b)}%)`;
 const med = (x: number[], q = 0.5): number => [...x].sort((a, b) => a - b)[Math.floor(x.length * q)] ?? 0;
 for (const seed of seeds) {
   const rs = runs.filter((r) => r.m && r.seed === seed);
-  console.log(`seed ${seed}: caught ${pct(rs.filter((r) => fresh(r).length).length, rs.length)}; by the engine's own checks ${rs.filter((r) => has(r, OLD)).length}, only by the plays ${rs.filter((r) => has(r, NEW) && !has(r, OLD)).length}`);
+  const late = rs.filter((r) => fresh(r).length && fresh(r).every((s) => s === 'late' || s === 'hangs'));
+  console.log(`seed ${seed}: caught ${pct(rs.filter((r) => fresh(r).length).length, rs.length)}, ${late.length} of them only by not being done in 5 s${late.length ? ` (${late.map((r) => `${r.m!.id} ${r.game.name} ${(r.ms / 1000).toFixed(1)} s`).join(', ')})` : ''}; by the engine's own checks ${rs.filter((r) => has(r, OLD)).length}, only by the plays ${rs.filter((r) => has(r, NEW) && !has(r, OLD)).length}`);
 }
 const ms = runs.filter((r) => r.m);
 console.log(`\n| kind | n | caught | own checks | plays |\n|---|---|---|---|---|`);
@@ -57,6 +61,7 @@ for (const k of Object.keys(KINDS)) { const rs = ms.filter((r) => r.m!.kind === 
 console.log(`| all | ${ms.length} | ${pct(ms.filter((r) => fresh(r).length).length, ms.length)} | ${ms.filter((r) => has(r, OLD)).length} | ${ms.filter((r) => has(r, NEW)).length} |`);
 const alarms = [...base].flatMap(([g, s]) => s.signals.filter((x) => NEW.includes(x.split(' ')[0])).map((x) => `  ${g.name}: ${x}`));
 console.log(`\nsaid of the ${base.size} right games by the plays (${alarms.length}):\n${alarms.join('\n')}`);
+console.log(`right games over 5 s: ${runs.filter((r) => !r.m && r.ms > LATE).map((r) => r.game.name).join(', ') || 'none'}`);
 const t = runs.map((r) => r.ms), parts: Record<string, number> = {};
 for (const r of runs) for (const [k, v] of Object.entries(r.said!.ms)) parts[k] = (parts[k] ?? 0) + v / runs.length;
 console.log(`\none game, one thread, ms: median ${med(t).toFixed(0)}, p95 ${med(t, 0.95).toFixed(0)}, slowest ${Math.max(...t).toFixed(0)} (${runs.find((r) => r.ms === Math.max(...t))!.game.name}); mean by part ${Object.entries(parts).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', ')}; all ${((performance.now() - t0) / 1000).toFixed(1)} s`);
