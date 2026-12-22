@@ -1,0 +1,130 @@
+# Sky Dash: hold Space or Up to fly, dodge the bars, grab the coins.
+# The rules are in runner.ts (speed, bars and coins that come back ahead); the look is here.
+world hz=60 gravity=0,30 seed=7
+use ./runner.ts
+
+entity bg
+  pos -28 -34
+  box 80 80
+  sprite color=#1d3557 parallax=0
+entity skyline
+  pos -8 5
+  box 40 6
+  sprite image=city.svg parallax=0
+
+entity game
+  run
+  keep run
+
+entity cam
+  pos 12 6
+  box 0 0
+  camera 24 12
+
+entity ceiling
+  pos -20 0
+  box 20000 1
+  solid
+  sprite = #3d405b
+entity floor
+  pos -20 11
+  box 20000 1
+  solid
+  sprite = #3d405b
+
+entity hero
+  pos 4 6
+  box 0.8 0.8
+  vel
+  body
+  sprite @ white hero.svg
+
+prefab bar
+  box 1 4
+  tag bar
+  sprite glyph=# color=#e63946 image=bar.svg
+prefab coin
+  box 0.6 0.6
+  tag coin
+  sprite o gold coin.svg
+
+entity bar1
+  like bar
+  pos 22 7
+entity bar2
+  like bar
+  pos 31 1
+entity bar3
+  like bar
+  pos 40 4
+  box 1 2
+entity bar4
+  like bar
+  pos 49 6
+  box 1 5
+entity bar5
+  like bar
+  pos 58 1
+  box 1 5
+entity bar6
+  like bar
+  pos 67 5
+  box 1 2
+prefab sweeper
+  box 1 2
+  tag sweeper
+  sprite glyph=S color=#f4a261
+entity sweep1
+  like sweeper
+  pos 26.5 5
+entity sweep2
+  like sweeper
+  pos 44.5 5
+entity coin1
+  like coin
+  pos 12 10.2
+entity coin2
+  like coin
+  pos 26 3
+entity coin3
+  like coin
+  pos 35 8
+entity coin4
+  like coin
+  pos 44 8
+entity coin5
+  like coin
+  pos 53 3
+entity coin6
+  like coin
+  pos 62 8
+
+entity score
+  pin top-left 0.3 0.3
+  label {game.run.dist}_m____Coins:_{coins.tally.n}
+entity coins
+  tally coin
+  keep tally
+entity help
+  pin bottom 0 -0.3
+  label Space/Up:_fly____P:_pause
+entity pause
+  pin top-right -0.3 0.3
+  box 2.6 0.9
+  sprite color=#3d405b
+  label P:_pause
+  button paused pause key=p
+entity paused
+  pin center
+  menu
+  label Paused_-_P_to_go_on
+
+entity over
+  when crash load:over.kiln
+
+entity audio
+  sound coin:coin.wav,crash:crash.wav music=tune.wav mvol=0.3
+
+expect event coin by 120
+expect event crash by 1500
+expect at 300 game.run.dist > 20
