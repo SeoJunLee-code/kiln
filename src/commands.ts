@@ -122,6 +122,8 @@ export interface CmdArgs {
   stepTicks?: number;
   /** solve, done: the reply as it is, without the why= and next: lines a failure gets (src/failnext.ts) */
   bare?: boolean;
+  /** test, done, apply: when an expect does not hold, find by playing which line decides it and what would mend it (src/proof/wrong.ts): up to 3 s more. What a person or an agent calls asks for it; a program that calls many does not */
+  why?: boolean;
   /** test, solve, done, apply: filled with what the near: notes say, as numbers (kiln test --json) */
   nears?: (Near & { file: string })[];
   /** solve: give up after this many distinct states (default 200000) */
@@ -397,13 +399,14 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * scene that is there; the game plays through from its first scene (test --follow).
  * A person still has to look at it: none of this sees the screen.
  */
-async function finished(target: string, edition?: string, nears?: CmdArgs['nears']): Promise<{ text: string; code: number }> {
+async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean): Promise<{ text: string; code: number }> {
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
   if (!names.length) return { text: `E K001 no .kiln files in ${dir}${scenesBelow(dir)}\nfail done\n`, code: 2 };
   const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
   const item = (name: string, ok: boolean, say: string, detail: string[] = []): void => void items.push({ name, ok, say, detail: ok ? [] : detail.slice(0, 12) });
+  const reasons = (t: string): string[] => t.split('\n').filter((l) => /^why |^  (?:missing|try) /.test(l));
   const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
 
   const checked = await command('check', { file: dir, edition });
@@ -417,10 +420,10 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   item('expects', !silent.length, silent.length ? `no expect lines in ${silent.join(', ')}` : `every scene (${scenes.length}) has some`, silent.map((f) => `${f}: say what working means with expect lines`));
 
   if (checked.code !== 2) {
-    const tested = await command('test', { file: dir, nears });
+    const tested = await command('test', { file: dir, nears, why });
     const last = tested.text.trimEnd().split('\n').at(-1) ?? '';
     const lacking = scenes.filter((s) => !s.input && /^expect (reach|gone|event) /m.test(readFileSync(join(dir, s.file), 'utf8'))).map((s) => s.file);
-    item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
+    item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...reasons(tested.text), ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
   } else item('test', false, 'not run: check failed');
 
   const lost = scenes.flatMap((s) => s.loads.filter((l) => !existsSync(join(dir, l))).map((l) => `${s.file} loads ${l}, which is not there`));
@@ -491,7 +494,9 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
 
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
-  const out: string[] = [];
+  const out: string[] = [], began = performance.now();
+  /** Of the expects of a game that did not hold: the line that decides it. The whole answer is due in 5 s. */
+  const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => (await import('./proof/wrong.ts')).whyWrong(dir, failed, Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
   // A failed solve or done says why, from a fixed list, and what to try next, before its last line
@@ -606,6 +611,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (checks.length) out.push(...checkLines(basename(spec), checks, here, ran));
       else if (a.spec !== undefined) out.push(`W ${spec} has no numbered checks (a table headed | # | Do | See |, or a numbered list)`);
     }
+    // Only of plain plays: one of --ticks, --at or into the next scene is not the play an expect is written for.
+    if (cmd === 'test' && a.why && worst === 1 && !a.follow && a.ticks === undefined) out.push(...await wrong(a.file, ran.flatMap((r) => (r.failed?.size ? [{ from: r.from, lines: [...r.failed] }] : []))));
     // A game is its folder, so its edition is the largest any of its scenes needs.
     out.push(`${worst ? 'fail' : 'ok'} scenes=${scenes.length}${cases ? ` cases=${cases}` : ''} passed=${passed} failed=${runs - passed}${cmd === 'check' && !worst ? ` edition=${EDITIONS[edition]}` : ''}`);
     return done(worst);
@@ -622,7 +629,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
-  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why);
   // `check part.glb` (.gltf, .obj): a 3D part, by itself: the glTF spec (the validator) and its shape.
   if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf|obj)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
@@ -756,7 +763,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (a.solve) record();
     if (a.test === false) return out.push('ok applied, not tested'), done(0);
-    const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks, nears: a.nears });
+    const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks, nears: a.nears, why: a.why });
     out.push(...tested.text.trimEnd().split('\n').map((l) => `test ${l}`));
     return finish(tested.code);
   }
@@ -1123,6 +1130,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         if (w.lines) writeFileSync(file, w.text);
         out.push(`saved ${basename(file)} lines=${w.lines}`);
       }
+    }
+    // The same for one scene, when the play is one of the game's own: its NAME.input or a NAME.CASE.input beside it.
+    if (bad && a.why && a.scene === undefined && a.input === undefined && !a.follow && !sets.length && a.ticks === undefined && a.before === undefined) {
+      const own = file.replace(/\.kiln$/, '.input'), stem = basename(own, '.input');
+      if (a.inputFile === undefined ? !existsSync(own) : resolve(dirname(a.inputFile)) === resolve(dirname(file)) && basename(a.inputFile).startsWith(`${stem}.`)) out.push(...await wrong(dirname(file), [{ from: basename(r.from), lines: r.expects.filter((e) => !e.ok).map((e) => e.line) }]));
     }
     // The hash of a run with changes is not the scene's own: the verdict says so.
     out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}`);
