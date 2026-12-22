@@ -1,0 +1,9 @@
+0 right down
+10 right up
+20 left down
+40 left up
+
+# check 1
+expect at 0 hero.pos.x == 9.5
+expect at 10 hero.pos.x == 10.5
+expect at 40 hero.pos.x == 8.5

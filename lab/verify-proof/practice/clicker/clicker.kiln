@@ -1,0 +1,24 @@
+world hz=60 gravity=0,0 seed=1
+
+entity cookie
+  pos 8 4
+  box 4 4
+  sprite color=chocolate
+  button bite
+
+entity count
+  pin top 0 1
+  label Bites_% white
+  tally bite hit=5 then=full
+
+entity zero
+  pos 2 9
+  box 3 1
+  sprite color=#335577
+  label Clear_(C)
+  button clear key=c
+
+entity wipe
+  when clear reset:count
+entity rules
+  when full load:full.kiln

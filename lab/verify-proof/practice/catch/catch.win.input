@@ -1,0 +1,19 @@
+0 left down
+30 left up
+97 right down
+142 right up
+193 left down
+244 left up
+289 right down
+340 right up
+
+# check 2
+expect at 95 game.game.caught == 0
+expect at 97 game.game.caught == 1
+expect at 97 game.label.text == Caught_1__Missed_0
+
+# check 3
+expect count win == 0 at 383
+expect count eat == 3 at 383
+expect event win by 385
+expect event load by 386

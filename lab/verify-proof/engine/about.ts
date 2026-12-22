@@ -1,0 +1,60 @@
+// What a row of the promise is about, as far as that can be told without knowing what words mean:
+// the names of the game that its cells use, and the numbers they say. From these come the demands:
+// broken copies of which at least one must make the row's own expects fail. An expect that fails only
+// on copies that have nothing to do with the row shows nothing of the row.
+import type { Copy } from './copies.ts';
+
+/** `any`: of all the copies one. `about`: of those that touch what the row names. `number`: of those that make a number it says one more, or one less. */
+export interface Demand { n: number; kind: 'any' | 'about' | 'number'; copies: Copy[]; says: string }
+
+const SMALL = new Set('a an the and or then to of in on at by is it its be as with from for into out off up down left right not no nor every each any all one more less than that this them they there here when while if so very go goes come comes get gets let press pressed hold held key keys button click move moves start starts end ends game play plays screen show shows shown see seen look text label new again other back first last next same time times seconds second'.split(' '));
+/** Words of the format itself, not of a game. */
+const FORMAT = new Set('trigger tally when button push race ctrl drive car solid timer bounce nav pace body impulse force rigid vel thing rule pos box sprite label pin tag color image emit then hit despawn self load reset anim freeze const let if else for return get set has add math min max floor'.split(' '));
+export const stem = (w: string): string => { const x = w.toLowerCase().replace(/\d+$/, ''); return x.length > 4 && /ies$/.test(x) ? `${x.slice(0, -3)}y` : x.length > 4 && /(ing|ed)$/.test(x) ? x.replace(/(ing|ed)$/, '') : x.length > 3 && /[^s]s$/.test(x) ? x.slice(0, -1) : x; };
+const words = (s: string): string[] => (s.match(/[A-Za-z]+|[가-힣]+/g) ?? []).map(stem).filter((w) => w.length > 1);
+
+const COUNT: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, thirty: 30, twice: 2, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20, 서른: 30 };
+/** The numbers a row says of the game, without those it quotes (a text on the screen), a list of them, and without one: "one more" is what counting is. */
+export function numbersIn(row: string): number[] {
+  const s = row.replace(/`[^`]*`|"[^"]*"|“[^”]*”/g, ' ').replace(/\d+(?:,\s*\d+)+/g, ' '), out = new Set<number>();
+  for (const m of s.matchAll(/(?<![\w.,:x×-])(\d+)(?![\w.:x×]|,\d)/g)) out.add(+m[1]);
+  for (const m of s.matchAll(/[A-Za-z]+/g)) if (COUNT[m[0].toLowerCase()]) out.add(COUNT[m[0].toLowerCase()]);
+  for (const m of s.matchAll(/(?<![가-힣])(두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열|스무|서른)(?=\s*(번|개|마리|명|칸|초|판|바퀴|목숨|째|을|이|가|은|를|\s))/g)) out.add(COUNT[m[1]]);
+  // "At the fifth, not at the fourth": the four only says that it is five.
+  return [...out].filter((v) => v >= 2 && !out.has(v + 1));
+}
+
+/** What a copy is of: the thing its line belongs to, the event it gives or waits for, who it is about, the name of its number. */
+export function touches(k: Copy): Set<string> {
+  const l = k.was, own = [k.block ?? '', ...(/^ {2}trigger (\S+) ([\w-]+)/.exec(l)?.slice(1) ?? []), /^ {2}(?:tally|when|button) ([A-Za-z][\w-]*)/.exec(l)?.[1] ?? '', /^ {2}timer \S+ ([\w-]+)/.exec(l)?.[1] ?? '', ...[...l.matchAll(/\b(\w+)(?==\d)/g)].map((m) => m[1]).filter((w) => !FORMAT.has(w)), ...[...l.matchAll(/(?:emit:|then=)([\w-]+)/g)].map((m) => m[1])];
+  // A condition of a script is about the names in it.
+  if (k.file.endsWith('.ts')) own.push(...(l.replace(/\/\/.*$/, '').match(/[A-Za-z]{3,}/g) ?? []).filter((w) => !FORMAT.has(w)));
+  return new Set(words(own.join(' ').replace(/[-_.#]/g, ' ')));
+}
+
+/** What the expects of a row ask of, and what gives it: the things and events they name, and what the lines that give those events are of. */
+function asked(asks: string[], copies: Copy[]): Set<string> {
+  const names = new Set(asks.flatMap((a) => /^expect (?:at \d+ ([\w-]+)\.([\w-]+)|(?:count|event|gone|never|reach) #?([\w-]+))/.exec(a)?.slice(1).filter(Boolean) ?? []).flatMap((x) => words(x.replace(/[-_]/g, ' '))));
+  for (const a of asks) for (const w of words((/ (?:==|!=) (\S+)$/.exec(a)?.[1] ?? '').replace(/_/g, ' '))) names.add(w);
+  const out = new Set(names);
+  for (const k of copies) if (k.kind === 'rule' && /^ {2}(trigger|tally|when|timer|button)\b/.test(k.was) && [...touches(k)].some((w) => names.has(w))) for (const w of touches(k)) out.add(w);
+  return out;
+}
+
+/** `row`: its cells but for the number and the kind. `asks`: its expects. `plain`: it is of what is there to begin with (a thing, nothing done), not of a rule. */
+export function demands(n: number, row: string, asks: string[], copies: Copy[], plain = false): { list: Demand[]; names: Set<string>; lacks: number[] } {
+  const said = new Set(words(row.replace(/`[^`]*`/g, ' ')).filter((w) => !SMALL.has(w))), must = copies.filter((k) => k.kind !== 'script' && k.kind !== 'thing');
+  const about = must.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), names = new Set(about.flatMap((k) => [...touches(k)].filter((w) => said.has(w))));
+  const list: Demand[] = [{ n, kind: 'any', copies, says: '' }];
+  if (plain) return { list, names, lacks: [] };
+  const by = asked(asks, copies);
+  if (about.length && ![...names].some((w) => by.has(w))) list.push({ n, kind: 'about', copies: about, says: [...names].map((x) => `'${x}'`).join(', ') });
+  const lacks: number[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number), ticks = asks.flatMap((a) => a.match(/(?:at|by) (\d+)/g) ?? []).map((t) => +t.slice(3));
+  for (const v of numbersIn(row)) {
+    const has = must.filter((k) => k.kind === 'number' && k.value === v), near = has.filter((k) => [...touches(k)].some((w) => said.has(w))), use = near.length ? near : names.size ? [] : has.filter((k) => k.file.endsWith('.kiln'));
+    if (use.length) for (const by of [1, -1] as const) { const one = use.filter((k) => k.by === by); if (one.length) list.push({ n, kind: 'number', copies: one, says: String(v) }); }
+    // The number is nowhere: neither a rule of the game nor what an expect asks for (a time may be asked for by its tick).
+    else if (!has.length && !values.includes(v) && !ticks.some((t) => Math.abs(t - v * 60) <= 30)) lacks.push(v);
+  }
+  return { list, names, lacks };
+}

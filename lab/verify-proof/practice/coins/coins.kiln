@@ -1,0 +1,48 @@
+world hz=60 gravity=0,0 seed=1
+
+entity hero
+  pos 1 5
+  box 0.8 0.8
+  sprite color=tomato
+  vel
+  ctrl 6 0
+
+prefab coin
+  box 0.6 0.6
+  sprite color=gold
+  tag coin
+  trigger hero coin despawn-self
+
+entity coin1
+  like coin
+  pos 3 5
+entity coin2
+  like coin
+  pos 5 5
+entity coin3
+  like coin
+  pos 7 5
+entity coin4
+  like coin
+  pos 9 5
+entity coin5
+  like coin
+  pos 11 5
+
+entity door
+  pos 14 4
+  box 0.5 3
+  sprite color=saddlebrown
+  solid
+  when open despawn-self
+
+entity score
+  pin top-left 0.5 0.5
+  label Coins_% white
+  tally coin hit=5 then=open
+
+entity exit
+  pos 17 4.5
+  box 1 2
+  sprite color=limegreen
+  trigger hero win load:won.kiln

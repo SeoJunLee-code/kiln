@@ -1,0 +1,34 @@
+world hz=60 gravity=0,0 seed=1
+
+entity road
+  pos 0 3
+  box 20 5
+  sprite color=dimgray
+
+entity hero
+  pos 9.6 10
+  box 0.8 0.8
+  sprite color=tomato
+  vel
+  ctrl 5 0
+
+entity car1
+  pos 1 6
+  box 2 1
+  sprite color=crimson
+  vel
+  pace x 0 18 8
+  trigger hero hit load:lost.kiln
+entity car2
+  pos 15 4
+  box 2 1
+  sprite color=royalblue
+  vel
+  pace x 0 18 5
+  trigger hero hit load:lost.kiln
+
+entity home
+  pos 8 0.5
+  box 4 1
+  sprite color=limegreen
+  trigger hero win load:won.kiln

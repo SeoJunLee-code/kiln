@@ -1,0 +1,6 @@
+
+# check 7
+expect count fell == 0 at 1199
+expect event fell by 1201
+expect at 1199 lives.tally.n == 3
+expect at 1205 lives.tally.n == 2

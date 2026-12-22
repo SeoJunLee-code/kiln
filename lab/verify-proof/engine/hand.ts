@@ -29,7 +29,7 @@ export interface Failed { line: number; tick: number; note: string; self?: boole
 /** `sig`: how the play ended, to tell whether anything changed at all. */
 export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; record?: Record_ }
 /** `sigs`: how the right plays ended. `only`: of the play, just the expects of this check. `mend`: does `put` make the expect `first` hold, which others of `bad`, and then does every play hold? */
-export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'twice' | 'mend' | 'look'; cases: number[]; copy?: number; put?: Copy; only?: number; sigs?: Record<number, string>; first?: { case: number; line: number }; bad?: { case: number; line: number }[]; until: number }
+export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'twice' | 'mend' | 'look'; cases: number[]; copy?: number; put?: Copy; only?: number; /** to its end, whatever fails, with its record */ whole?: boolean; sigs?: Record<number, string>; first?: { case: number; line: number }; bad?: { case: number; line: number }[]; until: number }
 export interface Reply { id: number; look?: Looked; flips?: boolean; mends?: boolean; turned?: string[]; played: Played[]; still?: Played[]; late: boolean; events?: Record<number, string[]>; lines?: Record<number, Record<string, number[]>>; notes?: Record<number, Record<number, Note>> }
 /** How a promise held in the right play. `whole`: what it asks of is a whole number; `counts`: it is a count (of things, or a tally). */
 export interface Note { note: string; by: number; op: string; whole: boolean; counts: boolean }
@@ -98,7 +98,7 @@ async function modsOf(files: Map<string, string>, scene: string, changed?: strin
 }
 
 /** `keys` false: the same play with nothing pressed. `stop`: at the first expect that fails, or (all) when one of every check has. */
-async function play(files: Map<string, string>, c: Case, o: { keys: boolean; stop: boolean | 'all'; mods?: Mods; changed?: string; only?: number; line?: number; all?: boolean; until?: number; whole?: boolean }): Promise<{ p: Played; late?: boolean; world?: World; expects: Expect[] }> {
+async function play(files: Map<string, string>, c: Case, o: { keys: boolean; stop: boolean | 'all'; mods?: Mods; changed?: string; only?: number; line?: number; all?: boolean; until?: number; whole?: boolean; sight?: boolean }): Promise<{ p: Played; late?: boolean; world?: World; expects: Expect[] }> {
   const t0 = performance.now(), out: Played = { case: c.id, failed: [], ticks: 0, sig: '', ms: 0 }, text = files.get(c.scene)!;
   let expects: Expect[] = [], world: World | undefined, late = false, start: Places = new Map();
   try {
@@ -114,7 +114,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     let asked: Map<number, { line: number; name: string }[]> | undefined, see: ((w: World, a: { line: number; name: string }[]) => Sight[]) | undefined;
     let marks = new Set<number>();
     // An event is counted from the tick it is first there after, which is not always the one written on it.
-    const met: Record_['events'] = [], at: Record_['at'] = {}, self = new Set<number>(), eyes = !o.stop && c.tags.length ? (await import('./sight.ts')).eyes : undefined;
+    const met: Record_['events'] = [], at: Record_['at'] = {}, self = new Set<number>(), eyes = o.sight && c.tags.length ? (await import('./sight.ts')).eyes : undefined;
     const each = (w: World): void => {
       world = w;
       on();
@@ -225,7 +225,7 @@ parentPort!.on('message', async (j: Job) => {
       // counted. A function first compiled while they are stays 1.4 times slower for every later play of the thread.
       const uses = /^use\s/m.test(files.get(c.scene)!), used = uses ? [...files.keys()].find((f) => f.endsWith('.ts')) : undefined;
       if (uses) (r.still ??= []).push((await play(files, c, { keys: false, stop: 'all', changed: used })).p);
-      const go = (): ReturnType<typeof play> => play(files, c, { keys: true, stop: false, changed: used, whole: uses }), { got, lines } = uses ? await covered(go) : { got: await go(), lines: {} };
+      const go = (): ReturnType<typeof play> => play(files, c, { keys: true, stop: false, changed: used, whole: uses, sight: true }), { got, lines } = uses ? await covered(go) : { got: await go(), lines: {} };
       r.played.push(got.p);
       (r.lines ??= {})[id] = lines;
       (r.events ??= {})[id] = [...new Set(got.world?.events.map((e) => e.name) ?? [])];
@@ -233,7 +233,8 @@ parentPort!.on('message', async (j: Job) => {
       continue;
     }
     if (!mods.has(c.scene)) try { mods.set(c.scene, (await modsOf(files, c.scene, k?.file)).mods); } catch { /* said by play */ }
-    const { p, late } = await play(files, c, { keys: true, stop: true, mods: mods.get(c.scene), changed: k?.file, only: j.only, until: j.until });
+    const { p, late } = await play(files, c, { keys: true, stop: !j.whole, mods: mods.get(c.scene), changed: k?.file, only: j.only, until: j.until });
+    if (j.whole) { r.played.push(p); continue; }
     if (late) { r.late = true; break; }
     // A record is asked for only of a play that went on to its end otherwise than the right one.
     if (p.failed.length || p.sig === j.sigs?.[id]) delete p.record;

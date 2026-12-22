@@ -1,0 +1,6 @@
+0 right down
+
+# check 2
+expect at 200 hero.pos.x == 13.2
+expect at 200 bars.pos.x == 14
+expect count win == 0 at 200

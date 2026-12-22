@@ -1,0 +1,40 @@
+world hz=60 gravity=0,30 seed=1
+
+entity hero
+  pos 1 7
+  box 0.8 1
+  sprite color=tomato
+  vel
+  body
+  ctrl 5 12
+  camera 20 12 limit=1
+
+entity floor1
+  pos 0 9
+  box 7 1
+  sprite color=darkolivegreen
+  solid
+entity floor2
+  pos 9 9
+  box 11 1
+  sprite color=darkolivegreen
+  solid
+
+entity pit
+  pos 0 13
+  box 20 1
+  trigger hero fell
+
+entity lives
+  pin top-left 0.5 0.5
+  label Lives_% white
+  tally fell 3 -1 then=dead
+  when fell reset:hero
+entity over
+  when dead load:lost.kiln
+
+entity flag
+  pos 17 7
+  box 0.5 2
+  sprite color=gold
+  trigger hero win load:won.kiln

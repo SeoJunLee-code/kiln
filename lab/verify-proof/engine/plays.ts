@@ -7,16 +7,17 @@ import type { SpecCheck } from '../../../src/speccheck.ts';
 import { splitInput } from '../../../src/run.ts';
 
 export interface Case { id: number; scene: string; input?: string; from: string; tags: { n: number; line: number }[] }
-export interface Promised { dir: string; files: Map<string, string>; cases: Case[]; checks: SpecCheck[]; /** What each row says is to be seen. */ see: Record<number, string> }
+export interface Promised { dir: string; files: Map<string, string>; cases: Case[]; checks: SpecCheck[]; /** Each row: its kind, what it says is to be seen, and all it says. */ rows: Record<number, { is: string; see: string; text: string }> }
 
-/** The `See` cell of each row, by the name of its column (a list without one: its last). */
-function seesIn(text: string): Record<number, string> {
-  const out: Record<number, string> = {};
-  let at = -1;
+/** Each row by its number: the cell under `See` (a list without that column: its last), and all cells but the number, the kind and what stands in brackets. */
+function rowsIn(text: string): Promised['rows'] {
+  const out: Promised['rows'] = {};
+  let at = -1, is = -1;
   for (const l of text.split(/\r?\n/)) {
     if (!/^\s*\|/.test(l)) { at = -1; continue; }
     const c = l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((x) => x.trim());
-    if (c[0] === '#') { at = c.findIndex((x) => /^see$/i.test(x)); if (at < 0) at = c.length - 1; } else if (at > 0 && /^\d+$/.test(c[0])) out[+c[0]] ??= c[at] ?? '';
+    if (c[0] === '#') { at = c.findIndex((x) => /^see$/i.test(x)); if (at < 0) at = c.length - 1; is = c.findIndex((x) => /^is$/i.test(x)); }
+    else if (at > 0 && /^\d+$/.test(c[0])) out[+c[0]] ??= { is: is < 0 ? '' : c[is]?.toLowerCase() ?? '', see: c[at] ?? '', text: c.filter((x, i) => i && i !== is && !/^\(.*\)$/.test(x)).join(' | ') };
   }
   return out;
 }
@@ -37,5 +38,5 @@ export function open(dir: string, row?: number): Promised {
     }
   }
   const spec = checksFile(dir), text = spec && existsSync(spec) ? readFileSync(spec, 'utf8') : '';
-  return { dir, files, cases, checks: text ? checksIn(text) : [], see: seesIn(text) };
+  return { dir, files, cases, checks: text ? checksIn(text) : [], rows: rowsIn(text) };
 }

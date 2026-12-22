@@ -1,0 +1,44 @@
+world hz=60 gravity=0,0 seed=1
+
+entity hero
+  pos 9.6 9
+  box 0.8 0.8
+  sprite color=deepskyblue
+  vel
+  ctrl 6 0
+
+entity wall_left
+  pos 0 0
+  box 0.5 12
+  sprite color=gray
+  solid
+entity wall_right
+  pos 19.5 0
+  box 0.5 12
+  sprite color=gray
+  solid
+
+entity ball1
+  pos 2 4
+  box 1 1
+  sprite color=crimson
+  vel
+  pace x 1 18 7
+  trigger hero hit
+entity ball2
+  pos 9 6
+  box 1 1
+  sprite color=orange
+  vel
+  pace y 1 10 2
+  trigger hero hit
+
+entity clock
+  pin top 0 0.5
+  label Left_% white
+  timer 10 survived
+
+entity over
+  when hit load:lost.kiln
+entity good
+  when survived load:won.kiln

@@ -1,0 +1,15 @@
+world hz=60 gravity=0,0 seed=1
+
+entity name
+  pin center 0 -3
+  label Cross_the_road white
+entity how
+  pin center 0 -1
+  label Up:_walk____Enter:_start white
+entity start
+  pos 8 7
+  box 4 1
+  sprite color=#335577
+  label Start
+  button start load:flow.kiln key=enter
+

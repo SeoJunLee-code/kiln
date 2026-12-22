@@ -1,0 +1,9 @@
+5 enter down
+
+# check 8
+expect count again == 0 at 4
+expect event again by 6
+expect event load by 6
+
+# check 7
+expect at 0 text.label.text == Home_safe

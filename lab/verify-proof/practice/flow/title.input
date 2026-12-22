@@ -1,0 +1,11 @@
+5 enter down
+6 enter up
+
+# check 2
+expect count start == 0 at 4
+expect event start by 6
+expect event load by 6
+
+# check 1
+expect at 0 name.label.text == Cross_the_road
+expect at 0 how.label.text == Up:_walk____Enter:_start

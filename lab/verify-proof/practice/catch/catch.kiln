@@ -1,0 +1,25 @@
+world hz=60 gravity=0,0 seed=7
+use ./catch.ts
+
+entity cat
+  pos 9 10
+  box 2 1
+  sprite color=orange
+  vel
+  ctrl 9 0
+
+entity fish
+  pos 5 0
+  box 0.8 0.5
+  sprite color=silver
+  vel 0 6
+
+entity game
+  pin top-left 0.5 0.5
+  game
+  label Caught_0__Missed_0 white
+
+entity won
+  when win load:won.kiln
+entity lost
+  when lose load:lost.kiln

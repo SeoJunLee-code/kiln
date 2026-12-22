@@ -1,0 +1,21 @@
+0 right down
+
+# check 1
+expect at 0 hero.pos.x == 1
+expect at 10 hero.pos.x == 2
+
+# check 2
+expect at 12 score.tally.n == 0
+expect at 13 score.tally.n == 1
+expect gone coin1 by 13
+
+# check 3
+expect count open == 0 at 92
+expect count open == 1 at 93
+expect gone door by 93
+expect at 92 door.pos.x == 14
+
+# check 4
+expect count win == 0 at 152
+expect event win by 153
+expect event load by 153
