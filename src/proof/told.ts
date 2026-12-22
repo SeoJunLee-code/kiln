@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { startScene } from '../gamemap.ts';
 import { tapped } from './again.ts';
 import type { Left } from './again.ts';
-import type { Played } from './hand.ts';
+import type { Job, Played } from './hand.ts';
 import { Hands } from './hands.ts';
 import { copiesOf } from './lines.ts';
 import type { Copy } from './lines.ts';
@@ -97,7 +97,22 @@ export async function told(where: string, ms: number): Promise<string[]> {
       beyond[i] = r?.left ?? [];
       return !!r;
     });
-    const jobs = [...pairs, ...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
+    const again = (o: { cases: number[] } & Omit<Job, 'id' | 'what' | 'until' | 'cases'>) => () => hands.do({ what: 'again', until, lasts: o.cases.map((id) => right.get(id)!.ticks), ...o }, 5000);
+    // The keys each scene's texts name, with the plays of the other scenes after its own; a pause, where a scene speaks of one; and each scene for itself.
+    const scenes = [...new Set(cases.map((c) => c.scene))], of = (f: string, n: number): number[] => cases.filter((c) => c.scene === f).slice(0, n).map((c) => c.id), digits = [...g.files].some(([f, x]) => /\.(kiln|ts)$/.test(f) && /\bkey=[1-9]\b|['"`][1-9]['"`]/.test(x));
+    const rules = [
+      ...scenes.map((f) => again({ cases: of(f, 4), plain: true })),
+      ...scenes.filter((f) => /^ {2}label\b/m.test(g.files.get(f)!)).map((f) => { const own = of(f, 6); return again({ cases: [...own, ...cases.filter((c) => c.scene !== f).map((c) => c.id)], says: own.length, digits }); }),
+      ...scenes.filter((f) => [f, ...usesOf(g.files.get(f)!)].some((x) => /paus/i.test(g.files.get(x) ?? ''))).map((f) => again({ cases: of(f, 3), pause: true })),
+      // Round once and into the same scene again: the shortest way back by the plays there are.
+      ...[...new Map(loads.map((a) => [a.c.scene, a] as const)).values()].slice(0, 6).flatMap((a) => {
+        const way = wayTo(a.c.scene), back = new Map<string, number[]>([[a.to, []]]);
+        for (const [f, ids] of back) if (f !== a.c.scene && ids.length < 6) for (const b of loads) if (b.c.scene === f && !back.has(b.to)) back.set(b.to, [...ids, b.c.id]);
+        const round = back.get(a.c.scene);
+        return way && round ? [again({ cases: [...way, a.c.id, ...round, a.c.id], second: way.length })] : [];
+      }),
+    ];
+    const jobs = [...pairs, ...rules, ...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
       const p = right.get(c.id)!, own = p.events.find(([, n]) => WON.test(n) || LOST.test(n)), others = own && [...new Set([...g.files.values()].flatMap((t) => [...t.matchAll(/\b(\w+)\b/g)].map((m) => m[1])))].filter((n) => (WON.test(own[1]) ? LOST : WON).test(n));
       return hands.do({ what: 'again', cases: [c.id], until, ...(own && others!.length && !p.opened && !c.parts ? { ends: { over: own[0], others: others! } } : {}) }, 5000);
     })];
@@ -126,6 +141,9 @@ export async function told(where: string, ms: number): Promise<string[]> {
       const [from, to] = load.split(' '), rank = x.past!.ended ? 0 : (depth.get(to) ?? 0) <= (depth.get(from) ?? 0) ? 1 : 2, s = seen.get(x.past!.to) ?? seen.set(x.past!.to, { ways: [], rank }).get(x.past!.to)!;
       s.ways.push(x.past!.way); s.rank = Math.min(s.rank, rank);
     }
+    const wrong = left.filter((x) => x.plain);
+    if (wrong.length) out.push(`wrong whatever was asked for: ${some(wrong.map((x) => x.text!), '; ')}`);
+    for (const x of wrong) left.splice(left.indexOf(x), 1);
     if (left.length) out.push(`played again or on: ${some(left.map((x) => x.text ?? `${x.key} was ${x.was} at the first start and is another one after ${x.at}`), '; ')}`);
     const there = [...seen].sort((a, b) => a[1].rank - b[1].rank).map(([to, s]) => `${s.ways.slice(0, 2).join(' or ')} > ${to}`);
     if (there.length) out.push(`past a load, where no expect looks (this is what is there, not that it is right; a NAME.CASE.input asks there after a line scene OTHER.kiln): ${some(there, '; ', 400)}`);
