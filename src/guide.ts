@@ -555,13 +555,14 @@ In k.system(fn) it sees where the last tick left everything (and what scripts mo
 k.system(fn, 'post') where this tick did, rigid bodies too.
 Cast all rays, then move things: after a pos is written the next ray sorts every solid anew.
 A rigid hull or mesh in its way stops the run (K142), for now: name it in pass.
-TOUCH (Godot's is_on_wall, get_slide_collision): the word touch on a mover (vel, box, not solid).
+BLOCKED (Godot's is_on_wall, get_slide_collision): the word blocked on a mover (vel, box, not solid).
 Each tick the engine writes who stopped it on each side: left right up down (y) back (-z) front (+z).
-  expect at 60 hero.touch.right == wall        of tiles, the map's name; of several, the lowest id's
-  if (w.get(hero, 'touch').left) ...           '' while nothing stops that side
+  expect at 60 hero.blocked.right == wall      of tiles, the map's name; of several, the lowest id's
+  expect at 90 hero.blocked.right == none      nothing stops it there
+  if (w.get(hero, 'blocked').left) ...         '' while nothing stops that side
 A side counts only in a tick the mover goes that way: beside a wall, not walking into it, left and
-right are ''; gravity keeps down filled on the ground. A crate it pushes counts, and a rigid body that
-stops it does; touch on a rigid body itself stops the run (K143), for now.`,
+right are empty; gravity keeps down filled on the ground. A crate it pushes counts, and a rigid body that
+stops it does; blocked on a rigid body itself stops the run (K143), for now.`,
   },
   import: {
     about: 'a project from another engine (Godot 4), a 3D part',

@@ -374,11 +374,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (w.has(id, 'rigid') && (w.physics === 'box2d' || w.physics === 'box3d') && (w.has(id, 'pass') || w.query('pass').some((o) => refsOf(w.get(o, 'pass')!.what as string).some((r) => w.match(r).includes(id))))) {
       warn('K387', `'${name}' is rigid and ${w.has(id, 'pass') ? 'has pass' : 'a pass lists it'}, which physics=${w.physics} cannot do yet: the run stops there`, 'write physics=rapier on the world line, or drop the pass (movers, solids and tiles can have it on any backend)');
     }
-    if (w.has(id, 'touch')) {
-      if (w.has(id, 'rigid')) warn('K389', `'${name}' is rigid, and touch cannot say what a rigid body touches yet: the run stops there`, 'put touch on the mover that meets it, or drop it');
+    if (w.has(id, 'blocked')) {
+      if (w.ids.has('none')) warn('K389', `blocked on '${name}': an expect reads none as nothing in the way, and an entity here is called none`, 'give that entity another name');
+      if (w.has(id, 'rigid')) warn('K389', `'${name}' is rigid, and blocked cannot say what stops a rigid body yet: the run stops there`, 'put blocked on the mover that meets it, or drop it');
       else if (!scene.uses.length) {
         const is = ['car', 'solid'].find((c) => w.has(id, c)), no = ['vel', 'box'].find((c) => !w.has(id, c));
-        if (is || no) warn('K389', `touch on '${name}', which ${is ? `is ${is === 'car' ? 'a car' : is}` : `has no ${no}`}, says nothing: it is for movers (vel and box, not solid)`, is ? 'put touch on the mover that meets it, or drop it' : `add ${no} to '${name}', or drop touch`);
+        if (is || no) warn('K389', `blocked on '${name}', which ${is ? `is ${is === 'car' ? 'a car' : is}` : `has no ${no}`}, says nothing: it is for movers (vel and box, not solid)`, is ? 'put blocked on the mover that meets it, or drop it' : `add ${no} to '${name}', or drop blocked`);
       }
     }
     const ps = w.get(id, 'pass');
