@@ -462,7 +462,7 @@ export function remoteFiles(text: string): string[] {
   return [...new Set(found ?? [])].sort();
 }
 
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; /** The player keeps what `play` does when a file changes: the page of `kiln share` (src/share.ts), never a game's own build. */ live?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -544,7 +544,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const todo = ['web/player.ts'], seen = new Set(todo);
   while (todo.length) {
     const rel = todo.pop()!;
-    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')), marks);
+    const code = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8'));
+    const js = unplay(rel, opts.live && rel === 'web/player.ts' ? code.replace(/\/\*\/?play\*\//g, '') : code, marks);
     for (const m of [...js.matchAll(IMPORT), ...js.matchAll(LAZY)]) {
       const dep = posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
       if (seen.has(dep) || (dep in PARTS && !parts.has(PARTS[dep]))) continue;

@@ -201,6 +201,8 @@ try {
   /*/pad*/
   // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
   // script loads): a state is written out, and hashed, in the order components were defined.
+  // A 3D view readies itself while the scripts and the backend are on their way.
+  if (/^\s+eye\b/m.test(sceneText)) wantView3();
   let mods = await scripts(sceneText, GAME);
   // The backend once the scripts are in, so the scene parses and says which (as the reload below asks). A built scene
   // with rigid bodies names it on its world line, as `build` chose it (src/build.ts `stamp`), so a built page never
@@ -697,7 +699,8 @@ try {
   const reload = async (files: string[]): Promise<void> => {
     // A new path each time, so a script and what it imports are fetched again, not taken from the cache.
     const base = new URL(`v/${++asks}/game/`, location.href), r: Reload = { files, tick: 0, reached: 0 };
-    const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); };
+    // The page around a shared game hears of it by the event (web/shareframe.ts).
+    const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); dispatchEvent(new CustomEvent('kiln reload', { detail: r })); };
     const names = new Set(files.map((f) => new URL(f, GAME).href)), pictures = renew(names, base), tunes = sounds?.renew?.(names), meshes = view3?.renew?.(names);
     await shapely(sceneText);
     // Nothing of the state comes from a picture, a sound or a model that is only drawn: what is seen and heard changes,
@@ -759,7 +762,8 @@ try {
     }
     catching = fetching = false;
     if (ran) for (const k of down) held.add(k);
-    if (r.error) return report();
+    // A shared game (web/shareframe.ts) is changed by a person who looks at it: its frames are the game's, not a comparison's.
+    if (r.error || cfg.built) return report();
     // Not waited for: the next change of a file is shown first.
     comparing = true;
     void differs(r, mine, [text0, mods0, defs0], sceneText, defined()).finally(() => { if (mine === version) comparing = false; report(); });
@@ -928,9 +932,13 @@ try {
 
   // Fixed-step loop: wall-clock time only decides how many ticks to run, never what a tick does.
   // A frame drawn between ticks shows the share of the next tick that has gone by.
-  let last = performance.now(), acc = 0;
+  let last = performance.now(), acc = 0, blind = 2;
   const frame = (now: number): void => {
     /*play*/if (fetching) return void requestAnimationFrame(frame);/*/play*/
+    // No tick is played until the 3D view is there and has drawn once, and that drawing's time (shaders are made in it) is not
+    // caught up on: the game would run on unseen, and on a slow machine its ticks held the view and the first key back.
+    if (view3Asked && view3 === undefined) blind = 3;
+    if (blind && blind--) last = now;
     const ms = Math.min(now - last, 250);
     acc += ms;
     last = now;

@@ -1,6 +1,6 @@
 // How long from a press on a `kiln share` link to playing: a new browser with nothing kept, a phone's screen, a
 // processor four times slower, and Chrome's own "Fast 4G" and "Slow 4G".
-//   node bench/linkplay.ts [--net fast|slow|fast,slow] [--games main|all|NAME,NAME] [--rounds 5] [--page DIR] [--json FILE] [--shots DIR] [--timeline]
+//   node bench/linkplay.ts [--net fast|slow|fast,slow] [--games main|all|NAME,NAME] [--rounds 5] [--page DIR] [--json FILE] [--shots DIR] [--timeline] [--profile]
 // Two times, both from the start of the navigation (the press on the link):
 //   picture   the first picture of the game itself (of a 3D game: in 3D)
 //   played    the first tick whose state is not what it would have been without the player's finger. That tick is found
@@ -9,7 +9,8 @@
 // there. So what a person takes to read and to reach is not in the number; what the page makes them wait is.
 // The pages are served as GitHub Pages serves them (HTTP/2, gzip, max-age=600, any origin; looked at 2026-12-22), from
 // this machine, with the browser's own throttling. That throttling delays each request; it has no DNS, TCP or TLS.
-// The sandboxed frame stays in the page's process (as on phones), so that the two share one line and one processor.
+// The sandboxed frame stays in the page's process, so that the two share one line and one processor. The browser slows
+// the page's thread only, not its workers nor what draws 3D (here a program on the processor: there is no graphics card).
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createSecureServer } from 'node:http2';
@@ -50,7 +51,7 @@ const longest = (): string => {
   let x = 1;
   const noise = (n: number): Buffer => Buffer.from(Array.from({ length: n }, () => (x = (x * 48271) % 2147483647) & 255));
   const bare = shareLink(made('longest', 'examples/tumble3d.kiln', (t) => t)).length;
-  return made('longest', 'examples/tumble3d.kiln', (t) => `${t}\n# with noise.wav, a file of noise\n`, { 'noise.wav': noise(Math.floor((LONGEST - bare - 150) * 0.75)) });
+  return made('longest', 'examples/tumble3d.kiln', (t) => `${t}\n# with noise.wav, a file of noise\n`, { 'noise.wav': noise(Math.floor((LONGEST - bare - 200) * 0.72)) });
 };
 const EXAMPLES = readdirSync(join(ROOT, 'examples')).filter((f) => f.endsWith('.kiln')).map((f) => f.slice(0, -5));
 // The examples name no game on Box2D or Box3D (2026-12-22): a crate pushed along a floor, and the ball of roll3d.
@@ -99,6 +100,13 @@ const INIT = (three: boolean): string => `(() => {
 export interface Row { game: string; kind: string; link: number; net: string; ready: number[]; picture: number[]; played: number[] }
 const middle = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1];
 
+/** Where the page's own thread was until the first picture: the functions with the most time of their own. */
+function busiest(profile: { nodes: { id: number; callFrame: { functionName: string; url: string; lineNumber: number } }[]; samples: number[]; timeDeltas: number[] }): void {
+  const ms = new Map<string, number>(), names = new Map(profile.nodes.map((n) => [n.id, `${n.callFrame.functionName || '(top)'} ${n.callFrame.url.replace(/^.*\/play\//, '')}:${n.callFrame.lineNumber + 1}`]));
+  profile.samples.forEach((id, i) => ms.set(names.get(id)!, (ms.get(names.get(id)!) ?? 0) + profile.timeDeltas[i] / 1000));
+  for (const [n, t] of [...ms].sort((a, b) => b[1] - a[1]).slice(0, 14)) console.log(`  ${String(Math.round(t)).padStart(6)} ms  ${n}`);
+}
+
 async function main(): Promise<void> {
   const page = opt('--page') ? resolve(opt('--page')!) : join(temp, 'page');
   if (!opt('--page')) sharePlayer(page);
@@ -124,9 +132,8 @@ async function main(): Promise<void> {
       for (const k of PAD) { const at = parts(await hashes(file, `20 ${k} down`, 60), idle); if (at >= 0) answers.push([k, at]); }
       if (!answers.length) { left.push(`${name}: no button of the pad changes it in its first second`); continue; }
       const key = answers.sort((a, b) => a[1] - b[1])[0][0];
-      for (const net of nets) {
+      for (const net of nets) try {
         const row: Row = { game: name, kind: `${three ? '3D' : '2D'}${physics && ` ${physics}`}`, link: link.length, net, ready: [], picture: [], played: [] };
-        rows.push(row);
         for (let r = 0; r < rounds; r++) {
           process.stderr.write(`\r${name} ${net} ${r + 1}/${rounds}        `);
           const browser = await launch({ timeout: 120000, args: ['--ignore-certificate-errors', '--enable-unsafe-swiftshader', '--disable-background-networking', '--disable-features=LocalNetworkAccessChecks,IsolateSandboxedIframes', ...process.getuid?.() === 0 ? ['--no-sandbox'] : []] });
@@ -138,12 +145,16 @@ async function main(): Promise<void> {
             await p.send('Network.enable');
             await p.send('Network.emulateNetworkConditions', { offline: false, ...NETS[net], name: undefined });
             const touch = (x: number, y: number): Promise<unknown> => p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }), up = (): Promise<unknown> => p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            const profile = args.includes('--profile') && r === 0;
+            if (profile) { await p.send('Profiler.enable'); await p.send('Profiler.setSamplingInterval', { interval: 500 }); await p.send('Profiler.start'); }
             await p.send('Page.navigate', { url: link.url });
             const ready = await p.eval<{ at: number; x: number; y: number }>('bench.ready');
             if (r === 0 && opt('--shots')) writeFileSync(join(opt('--shots')!, `${name}-${net}-page.png`), await p.screenshot());
             await touch(ready.x, ready.y);
             await up();
-            const first = await p.eval<{ at: number; x: number; y: number; pad: Record<string, number[]> }>('bench.first');
+            const first = await p.eval<{ at: number; x: number; y: number; pad: Record<string, number[]> } | null>('Promise.race([bench.first, new Promise((ok) => setTimeout(ok, 20000, null))])');
+            if (!first) { writeFileSync(join(tmpdir(), 'linkplay-stuck.png'), await p.screenshot()); throw new Error(`${name} ${net}: no first picture in 20 s (${join(tmpdir(), 'linkplay-stuck.png')}); the page said: ${p.errors().join(' | ') || 'nothing'}`); }
+            if (profile) busiest((await p.send('Profiler.stop')).profile);
             const [x, y, w] = first.pad[key];
             if (!w) throw new Error(`${name}: the pad is not on the screen`);
             await touch(first.x + x, first.y + y);
@@ -163,7 +174,8 @@ async function main(): Promise<void> {
             }
           } finally { await browser.close(); }
         }
-      }
+        rows.push(row);
+      } catch (e) { left.push((e as Error).message); }
     }
   } finally { server.close(); }
   process.stderr.write('\r'.padEnd(50) + '\r');

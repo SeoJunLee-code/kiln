@@ -156,6 +156,7 @@ const HELP = `kiln <command> [scene] [options]
                          link (32000 characters) is built to a folder (--out DIR, default NAME-web) with how to put it on
                          GitHub Pages or itch.io; --out asks for the folder outright. --site URL: another
                          player page, which --player DIR writes. guide share
+  share LINK --out DIR   the game of a link (or of a .txt that holds one) as a folder: change it, share DIR again
   desktop SCENE --out FILE
                          one executable that runs the game in a window of the installed
                          Chrome or Edge (needs Node 25.5+ to build; --node PATH, --console, --panel).
@@ -273,9 +274,9 @@ if (cmd === 'mcp') {
     }
   }
 } else if (cmd === 'share' && rest[0]) {
-  const { shareCommand } = await import('./share.ts');
+  const { linkIn, openLink, shareCommand } = await import('./share.ts');
   try {
-    const r = shareCommand(rest);
+    const r = linkIn(rest[0]) ? await openLink(rest) : shareCommand(rest);
     process.stdout.write(r.text);
     process.exitCode = r.code;
   } catch (e) {

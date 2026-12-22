@@ -2,7 +2,7 @@
 // anything that is not whole and well formed; and in a real browser the page runs the game to the same state as a
 // headless run, in a frame that reaches neither the site's storage nor the page around it.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,8 +14,8 @@ import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser, Page } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
 import { GPU_SWITCHES } from '../src/look.ts';
-import { fits, gameFiles, shareCommand, shareLink, sharePlayer } from '../src/share.ts';
-import { LONGEST, MOST_BYTES, fragment, layout, nameOk, unpack } from '../web/link.ts';
+import { fits, gameFiles, linkIn, openLink, shareCommand, shareLink, sharePlayer } from '../src/share.ts';
+import { LONGEST, MOST_BYTES, fragment, layout, nameOk, pack, unpack } from '../web/link.ts';
 
 const ex = (name: string): string => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
 const folder = (files: Record<string, string>): string => {
@@ -84,6 +84,32 @@ test('share: the command prints a link, or for a big game a folder and how to pu
   assert.doesNotMatch(fits(2001), /any chat/);
 });
 
+test('share: a link opens as a game folder that is the same link again, changed or not', async () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'kiln-share-test-')), 'game'), l = shareLink(ex('patrol.kiln'));
+  const r = await openLink([l.url, '--out', out]);
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(readdirSync(out).sort(), ['kiln.json', 'patrol.kiln', 'patrol.ts']);
+  assert.equal(shareLink(join(out, 'patrol.kiln')).url, l.url);
+  assert.equal((await command('test', { file: join(out, 'patrol.kiln'), inputFile: ex('patrol.input') })).code, 0, 'it runs as a game of this machine');
+  // Two scripts, one of which names the other; and the link taken from what `kiln share` printed, kept in a file.
+  const two = folder({ 'one.kiln': 'world hz=60\nuse ./rule.ts\nentity a\n  pos 0 0\n', 'rule.ts': "import { by } from './by.ts';\nexport default (k: any): void => { k.system(() => by); };\n", 'by.ts': 'export const by: number = 2;\n' });
+  const kept = join(two, 'said.txt'), again = join(two, 'again');
+  writeFileSync(kept, shareCommand([join(two, 'one.kiln')]).text);
+  assert.equal((await openLink([kept, '--out', again])).code, 0);
+  assert.match(readFileSync(join(again, 'rule.ts'), 'utf8'), /from\s*'\.\/by\.ts'/);
+  assert.equal(shareLink(join(again, 'one.kiln')).url, linkIn(kept));
+  assert.match((await openLink([l.url, '--out', out])).text, /^E K004/, 'a folder with something in it is left alone');
+  assert.match((await openLink([l.url])).text, /^E K002/);
+  assert.match((await openLink([`${l.url.slice(0, 90)}`, '--out', join(two, 'cut')])).text, /^E K001 .*cut off/);
+  assert.ok(!existsSync(join(two, 'cut')));
+  assert.equal(linkIn(ex('patrol.kiln')), undefined);
+  // A name that is no game was taken for the folder one stands in, all of which was then built.
+  assert.match(shareCommand(['no-such-game', '--out', join(two, 'none')]).text, /^E K001/);
+  // What a browser packs reads as what `kiln share` packs.
+  const g = await unpack(new URL(l.url).hash);
+  assert.deepEqual(await unpack(await pack(g)), g);
+});
+
 test('share: most examples fit in a link', () => {
   const rows = readdirSync(ex('')).filter((f) => f.endsWith('.kiln')).map((f) => shareLink(ex(f)));
   const link = rows.filter((l) => !l.why).length, chat = rows.filter((l) => l.length <= 2000).length;
@@ -104,11 +130,18 @@ const PROBE = `<script>{
   const failed = [], send = (r) => fetch('report', { method: 'POST', body: JSON.stringify({ query: location.search, origin: self.origin, ...r }) });
   addEventListener('unhandledrejection', (e) => failed.push(String(e.reason)));
   document.addEventListener('securitypolicyviolation', (e) => /elsewhere/.test(e.blockedURI) || failed.push(e.violatedDirective + ' ' + e.blockedURI));
+  // The game goes on and its text is changed (?live): a mark of this document, and the state at tick 60 after each change.
+  const live = (send) => {
+    const mark = String(Math.random()), at60 = () => kiln.world.tick < 60 ? kiln.runTo(60) : (kiln.seek(60), kiln.hash());
+    addEventListener('kiln reload', (e) => send({ mark, change: e.detail.error ?? 'ok', hash: at60(), tick: kiln.world.tick }));
+    send({ mark, hash: at60() });
+  };
   const wait = setInterval(async () => {
     const error = document.getElementById('error').textContent;
     if (error) { clearInterval(wait); return void send({ error }); }
     if (!window.kiln) return;
     clearInterval(wait);
+    if (/live/.test(location.search)) return void live(send);
     const seen = failed.slice(), got = {};
     for (const [k, f] of Object.entries(tries)) try { f(); got[k] = 'reached'; } catch (e) { got[k] = e.name; }
     got.out = await fetch('/elsewhere').then(() => 'reached', () => 'refused');
@@ -118,7 +151,8 @@ const PROBE = `<script>{
     let hash;
     try { hash = kiln.runTo(60); } catch (e) { return void send({ got, error: String(e && e.stack) }); }
     const cut = failed.length, shot = await Promise.race([kiln.shot().catch((e) => ({ renderer: String(e && e.stack) })), new Promise((r) => setTimeout(r, 8000, { renderer: 'no picture in 8 s' }))]);
-    send({ got, hash, image, tick: kiln.world.tick, full: document.fullscreenEnabled, renderer: shot.renderer, error: [...seen, ...failed.slice(cut)].join('; ') });
+    const b = document.querySelector('#pad [data-action=right]'), r = b.getBoundingClientRect(), pad = r.width ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b : null;
+    send({ got, hash, image, pad, tick: kiln.world.tick, full: document.fullscreenEnabled, renderer: shot.renderer, error: [...seen, ...failed.slice(cut)].join('; ') });
     // Another site, to the browser: localhost is not 127.0.0.1.
     if (/leave/.test(location.search)) location.href = 'http://localhost:' + new URL(location.href).port + '/elsewhere';
   }, 20);
@@ -161,7 +195,10 @@ async function played(url: string, more?: (page: Page) => Promise<void>): Promis
   const page = await browser.open(url);
   try {
     await until('the Play button', () => page.eval<boolean>(`!document.getElementById('play').hidden`));
-    assert.equal(await page.eval(`document.querySelectorAll('iframe').length`), 0, 'nothing runs before Play');
+    // The frame is there with the engine, and has nothing of the link: neither in its address nor told.
+    assert.match(await page.eval<string>(`document.querySelector('iframe').src`), /\/frame\.html[^#]*#[\w.]{0,60}$/);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(reports.length, 0, 'nothing runs before Play');
     await page.eval(`document.getElementById('play').click()`);
     const r = await until(`a report from ${url.slice(0, 60)}`, () => reports[0]);
     await more?.(page);
@@ -173,11 +210,14 @@ const headless = async (file: string): Promise<string> => /hash=(\w+)/.exec((awa
 test('share browser: a link plays to the same state at tick 60 as a headless run', { skip }, async () => {
   // WebGL2 for 3D: Chrome's software adapter loses the device on a WebGPU canvas (tests/browser.test.ts).
   // A script, 2D Box2D or plain, an image, a 3D scene with .obj meshes, one with a glTF model, a template with sounds.
-  const games = [ex('patrol.kiln'), ex('garden.kiln'), ex('marbles.kiln'), ex('robot.kiln'), ex('arena3d.kiln'), ex('glow3d.kiln'), fileURLToPath(new URL('../templates/platformer/title.kiln', import.meta.url)), fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url))];
+  const games = [ex('patrol.kiln'), ex('garden.kiln'), ex('marbles.kiln'), ex('robot.kiln'), ex('arena3d.kiln'), ex('glow3d.kiln'), fileURLToPath(new URL('../templates/platformer/title.kiln', import.meta.url)), fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url)),
+    // Rigid bodies on each backend. roll3d has a turned box and nothing round: the page went by the link's word for it
+    // and left out src/round.ts, which the engine it has asks for there, and the game stopped as it began.
+    ex('roll3d.kiln'), join(folder({ 'roll.3d.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.3d.kiln'), fileURLToPath(new URL('../bench/physbench/swap2d/push.kiln', import.meta.url))];
   for (const f of games) {
     const l = shareLink(f, site), r = await played(l.url.replace('#', '?paused&renderer=webgl2#'));
     assert.deepEqual([r.tick, r.hash, r.error], [60, await headless(f), ''], f);
-    assert.equal(r.renderer, /3d\.kiln$/.test(f) ? 'webgl2' : '2d', f);
+    assert.equal(r.renderer, /3d\b/.test(f) ? 'webgl2' : '2d', f);
     if (/garden/.test(f)) assert.ok(r.image > 0, 'an image of the link is an image');
   }
 });
@@ -225,4 +265,88 @@ test('share browser: a bad link says so and offers nothing to play', { skip }, a
     assert.match(await until('the message', () => page.eval<string>(`document.getElementById('what').textContent`)), /cut off/);
     assert.equal(await page.eval(`document.getElementById('play').hidden`), true);
   } finally { await page.close(); }
+});
+
+test('share browser: the buttons on the screen are over the score of a 3D game, not under it', { skip }, async () => {
+  const r = await played(shareLink(ex('roll3d.kiln'), site).url.replace('#', '?paused&pad&renderer=webgl2#'));
+  assert.equal(r.pad, true);
+});
+
+test('share browser: a game changed on the page goes on changed, and its new link is that game', { skip }, async () => {
+  const files = {
+    'one.kiln': 'world hz=60\nuse ./rule.ts\nentity hero\n  pos 0 0\n  box 1 1\n  vel 1 0\n',
+    'rule.ts': "import { by } from './by.ts';\nexport default (k: any): void => { k.system((w: any) => { w.get(w.ids.get('hero'), 'vel').y = by * w.tick; }); };\n", 'by.ts': 'export const by: number = 100;\n',
+  }, dir = folder(files);
+  reports.length = 0;
+  const page = await browser.open(shareLink(join(dir, 'one.kiln'), site).url.replace('#', '?paused&live#'));
+  let changed: string, last: string;
+  const type = (file: string, from: string, to: string): Promise<unknown> => page.eval(`(() => { const f = document.getElementById('file'), t = document.getElementById('text'); f.value = ${JSON.stringify(file)}; f.onchange(); if (!t.value.includes(${JSON.stringify(from)})) throw new Error('no such text: ' + t.value); t.value = t.value.replace(${JSON.stringify(from)}, ${JSON.stringify(to)}); t.oninput(); })()`);
+  const answer = async (n: number): Promise<Record<string, any>> => until(`answer ${n}`, () => reports[n]);
+  const note = (what: RegExp): Promise<string | false> => until(`the page to say ${what}`, async () => { const t = await page.eval<string>(`document.getElementById('note').textContent`); return what.test(t) && t; });
+  try {
+    await until('the Play button', () => page.eval<boolean>(`!document.getElementById('play').hidden`));
+    await page.eval(`document.getElementById('play').click()`);
+    const first = await answer(0);
+    assert.equal(first.hash, await headless(join(dir, 'one.kiln')));
+    // A scene, then a script that another imports.
+    await type('one.kiln', 'vel 1 0', 'vel 2 0');
+    const scene = await answer(1);
+    await note(/Changed/);
+    await type('by.js', '100', '300');
+    const script = await answer(2);
+    await until('the new address', () => page.eval<boolean>(`!document.getElementById('note').textContent.includes('Changing')`));
+    // Each in a folder of its own: this process keeps a script it has loaded.
+    const with2 = files['one.kiln'].replace('vel 1 0', 'vel 2 0');
+    assert.deepEqual([scene.change, scene.hash], ['ok', await headless(join(folder({ ...files, 'one.kiln': with2 }), 'one.kiln'))]);
+    assert.deepEqual([script.change, script.hash], ['ok', await headless(join(folder({ ...files, 'one.kiln': with2, 'by.ts': files['by.ts'].replace('100', '300') }), 'one.kiln'))]);
+    assert.notEqual(script.hash, scene.hash);
+    changed = await page.eval<string>('location.href');
+    last = script.hash;
+    // Text that does not load, in a scene and in a script: the game before goes on, and the reason is on the page.
+    await type('one.kiln', 'box 1 1', 'bax 1 1');
+    const bad = await answer(3);
+    assert.match(bad.change, /bax/);
+    assert.equal(bad.hash, script.hash);
+    assert.match(await note(/Not changed/) as string, /bax/);
+    await type('one.kiln', 'bax 1 1', 'box 1 1');
+    assert.deepEqual([(await answer(4)).change, reports[4].hash], ['ok', script.hash]);
+    await type('rule.js', 'export default', 'export default (');
+    const broken = await answer(5);
+    assert.notEqual(broken.change, 'ok');
+    assert.equal(broken.hash, script.hash);
+    await note(/Not changed/);
+    assert.deepEqual(new Set(reports.map((r) => r.mark)).size, 1, 'the frame was never loaded again');
+    assert.equal(await page.eval('location.href').then((h) => (h as string).length), changed.length);
+  } finally { await page.close(); }
+  // The new link: in another page, and as a folder on this machine.
+  const other = await played(changed.replace('&live', ''));
+  assert.deepEqual([other.hash, other.error], [last, '']);
+  const out = join(dir, 'opened');
+  assert.equal((await openLink([changed, '--out', out])).code, 0);
+  assert.equal(await headless(join(out, 'one.kiln')), other.hash);
+});
+
+test('share browser: a script of a link sends no request to another site, whichever way it asks', { skip }, async () => {
+  // A connection may still be opened, without a word on it (docs/SHARE.md): by an iframe, and by WebRTC, which does send.
+  const got: string[] = [], out = createServer((req, res) => { got.push(req.url!); res.writeHead(200, { 'access-control-allow-origin': '*' }).end('1'); });
+  await new Promise<void>((r) => out.listen(0, '127.0.0.1', r));
+  const x = `http://127.0.0.1:${(out.address() as AddressInfo).port}`;
+  const make = (tag: string, set: string): string => `(() => { const e = document.createElement('${tag}'); ${set}; document.body.append(e); return e; })()`;
+  const tries = [
+    `fetch('${x}/fetch').catch(() => {})`, `navigator.sendBeacon('${x}/beacon', 'x')`, `new WebSocket('${x.replace('http', 'ws')}/socket')`, `new Image().src = '${x}/image'`, `import('${x}/import').catch(() => {})`,
+    make('script', `e.src = '${x}/script'`), make('style', `e.textContent = '@import url(${x}/css); @font-face { font-family: q; src: url(${x}/font) } body { font-family: q; background: url(${x}/ground) }'`),
+    make('video', `e.src = '${x}/video'`), make('iframe', `e.src = '${x}/iframe'`), make('iframe', `e.srcdoc = '<img src=${x}/inner>'`),
+    ...['prefetch', 'preload', 'preconnect'].map((r) => make('link', `e.rel = '${r}'; e.as = 'image'; e.href = '${x}/${r}'`)), make('form', `e.action = '${x}/form'`) + '.submit()',
+    make('script', `e.type = 'speculationrules'; e.textContent = '{"prefetch":[{"source":"list","urls":["${x}/rules"]}]}'`), `new Worker(URL.createObjectURL(new Blob(["fetch('${x}/worker'); importScripts('${x}/worked')"])))`,
+    `open('${x}/open')`, ...['_top', '_blank', '_self'].map((t) => make('a', `e.target = '${t}'; e.href = '${x}/a${t}'`) + '.click()'), make('meta', `e.httpEquiv = 'refresh'; e.content = '0;url=${x}/meta'`), `location.href = '${x}/self'`,
+  ];
+  const dir = folder({ 'a.kiln': 'world hz=60\nuse ./a.ts\nentity a\n  pos 0 0\n  box 1 1\n', 'a.ts': `export default (k: any): void => { k.system((w: any) => { if (w.tick === 59) for (const f of [${tries.map((t) => `() => ${t}`).join(',\n')}]) try { f(); } catch { /* refused */ } }); };\n` });
+  try {
+    const r = await played(shareLink(join(dir, 'a.kiln'), site).url.replace('#', '?paused#'), async (page) => {
+      await new Promise((done) => setTimeout(done, 1000));
+      assert.equal(await page.eval('location.pathname'), '/play/');
+    });
+    assert.equal(r.tick, 60);
+    assert.deepEqual(got, []);
+  } finally { out.closeAllConnections(); out.close(); }
 });

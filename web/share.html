@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src SCRIPT; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
@@ -26,13 +26,32 @@
   [hidden] { display: none !important; }
   footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .95rem; }
   a { color: var(--accent); }
-  #game { display: none; height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
-  #bar { display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding: .3rem 12px; border-bottom: 1px solid var(--line); font-size: .85rem; line-height: 1.35; }
-  #stop { background: none; color: var(--fg); border: 1px solid var(--line); padding: .15rem .8rem; flex: none; }
+  /* The frame is laid out before Play (its size is the game's), under the page and not seen. */
+  #game { position: fixed; inset: 0; visibility: hidden; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  #bar { display: flex; gap: .5rem; align-items: center; padding: .3rem 12px; border-bottom: 1px solid var(--line); font-size: .85rem; line-height: 1.35; }
+  #said { flex: 1; }
+  #game button { background: none; color: var(--fg); border: 1px solid var(--line); padding: .15rem .8rem; flex: none; }
+  #game button:disabled { opacity: .5; cursor: default; }
   #stage { min-height: 0; }
   iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #edit { display: none; min-height: 0; padding: 8px 12px; gap: 6px; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); font-size: .85rem; }
+  #edit > div { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  /* 16px: a phone zooms the page into a smaller field. */
+  select, textarea { font: 16px/1.45 ui-monospace, Consolas, monospace; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .5rem; }
+  select { flex: 1; min-width: 6rem; }
+  textarea { width: 100%; height: 100%; resize: none; white-space: pre; overflow: auto; }
+  select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  #note { margin: 0; color: var(--muted); max-height: 6em; overflow: auto; }
+  #note.bad { color: var(--accent); }
   body.playing main { display: none; }
-  body.playing #game { display: grid; }
+  body.playing #game { visibility: visible; }
+  body.changing #game { grid-template: auto minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); }
+  body.changing #edit { display: grid; }
+  @media (min-width: 800px) {
+    body.changing #game { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(22rem, 38%); }
+    body.changing #bar { grid-column: 1 / -1; }
+    body.changing #edit { border-left: 1px solid var(--line); }
+  }
 </style>
 </head>
 <body>
@@ -45,7 +64,15 @@
 <noscript><p>This page needs JavaScript to run the game in the link.</p></noscript>
 <footer><a id="about" href="https://seojunlee-code.github.io/kiln/about/">What is Kiln?</a></footer>
 </main>
-<div id="game"><div id="bar"><span id="said"></span><button id="stop" type="button">Close</button></div><div id="stage"></div></div>
-<script type="module" src="page/share.js"></script>
+<div id="game">
+<div id="bar"><span id="said"></span><button id="change" type="button">Change</button><button id="stop" type="button">Close</button></div>
+<div id="stage"></div>
+<div id="edit">
+<div><select id="file"></select><button id="again" type="button">Restart</button><button id="copy" type="button">Copy new link</button></div>
+<textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+<p id="note" role="status"></p>
+</div>
+</div>
+<script type="module">PAGE</script>
 </body>
 </html>
