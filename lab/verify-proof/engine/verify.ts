@@ -289,6 +289,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     const scenes = [...game.files.keys()].filter((f) => f.endsWith('.kiln'));
     /** Scenes that a play of an end row is played in: what an end screen opens is the way back, not the end. */
     const ends0 = new Set(game.cases.filter((c) => c.tags.some((x) => /^(win|lose)$/.test(game.rows[x.n]?.is ?? ''))).map((c) => c.scene));
+    const first0 = startScene(dir).scene;
     const labels = (f: string): string => [...(game.files.get(f) ?? '').matchAll(/^ {2}label (\S+)/gm)].map((m) => m[1]).sort().join('|');
     const openedBy = (is: string): Set<string> => new Set(game.cases.filter((c) => c.tags.some((x) => game.rows[x.n]?.is === is)).flatMap((c) => right.get(c.id)!.opened ?? []));
     /** What a person would see of the row on the screen, held against what it says. */
@@ -301,6 +302,9 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       const strays = opened.filter((f) => !named.includes(f) && !mine.some((c) => c.scene === f));
       if (named.length && strays.length && lines.some((l) => /expect (event|count) load\b/.test(l))) out.push(`it speaks of ${named.join(', ')}, and what opens is ${strays.join(', ')}`);
       if (row.is === 'win' || row.is === 'lose') {
+        // The end screen it reads is the one its own play opens.
+        const read = mine.map((c) => c.scene).find((f) => ends0.has(f) && opened.length && !opened.includes(f) && f !== first0 && mine.filter((c) => c.scene === f).every((c) => { const to = right.get(c.id)!.opened; return !to || mine.some((d) => d.scene === to); }));
+        if (read) out.push(`it reads the screen of ${read}, and what its play opens is ${opened.join(', ')}`);
         const both = [...openedBy('win')].filter((f) => openedBy('lose').has(f) && opened.includes(f) && !mine.some((c) => c.scene === f) && !ends0.has(f));
         if (both.length) out.push(`winning and losing open the same scene, ${both.join(', ')}`);
         const alike = [...openedBy('win')].flatMap((f) => [...openedBy('lose')].filter((g) => g !== f && opened.includes(row.is === 'win' ? f : g) && !ends0.has(f) && !ends0.has(g) && labels(f) && labels(f) === labels(g)).map((g) => `${f} and ${g}`));

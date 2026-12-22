@@ -59,7 +59,7 @@ function ownEdge(w: World, e: Expect): boolean {
   const [name, comp] = e.path, id = w.ids.get(name);
   if (id === undefined || comp !== 'sprite' || !['button', 'slider', 'field'].some((x) => w.has(id, x)) || w.has(id, 'theme')) return false;
   const p = w.get(id, 'pos'), b = w.get(id, 'box'), at = w.pointer, k = w.get(id, 'button')?.key as string;
-  return (!!k && w.pressed.has(k)) || (!!at && (w.has(id, 'pin') || (!!p && !!b && at.x >= p.x && at.x < p.x + b.w && at.y >= p.y && at.y < p.y + b.h)));
+  return (!!k && w.pressed.has(k)) || (!!at && (w.has(id, 'pin') || (!!p && !!b && at.x >= +p.x && at.x < +p.x + +b.w && at.y >= +p.y && at.y < +p.y + +b.h)));
 }
 
 /** What moves: its place is part of the play. What stands still from beginning to end is only somewhere: a look. */
