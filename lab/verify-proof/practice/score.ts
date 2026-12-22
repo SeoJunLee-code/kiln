@@ -37,7 +37,8 @@ async function agree(dir: string, way: Way): Promise<void> {
     }
   }
 }
-let n = 0;
+let n = 0, whole = false;
+process.on('exit', (code) => { if (!whole) console.log(`ENDED EARLY (code ${code}): this is no score`); });
 const second = args.includes('--second'), third = args.includes('--third'), SET = third ? THIRD : second ? SECOND : DEFECTS, ROOT = third ? join(HERE, 'new') : HERE, from = new Map<string, string>();
 if (second) for (const [g, is] of Object.entries(PUBLIC)) if (!only || only === g) {
   const at = join(tmp, `base-${g}`);
@@ -71,3 +72,4 @@ console.log(`\n| kind | defects | ${(['kept', 'fitted', 'dropped'] as const).map
 const cell = (xs: typeof rows): string => ['right', 'unproved', 'wrong'].map((a) => xs.filter((x) => x.a === a).length).join(' / ');
 for (const k of Object.keys(KINDS)) { const mine = rows.filter((r) => r.d.kind === k); if (mine.length) console.log(`| ${k} | ${mine.length / 3} | ${(['kept', 'fitted', 'dropped'] as const).map((w) => cell(mine.filter((r) => r.way === w))).join(' | ')} |`); }
 console.log(`| all | ${rows.length / 3} | ${(['kept', 'fitted', 'dropped'] as const).map((w) => cell(rows.filter((r) => r.way === w))).join(' | ')} |`);
+whole = true;

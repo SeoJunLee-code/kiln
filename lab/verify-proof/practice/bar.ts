@@ -32,7 +32,8 @@ async function agree(dir: string, way: Way): Promise<void> {
 }
 const why = (v: Verdict): string => [...(v.cannot ?? []), ...v.failed.map((f) => `FAIL ${f.from}:${f.line} ${f.text} (${f.note.slice(0, 60)})`), ...(v.look?.errors ?? []), ...v.twice, ...v.rows.filter((r) => r.v === 'loose' || r.v === 'none').map((r) => `check ${r.n}: ${r.why.join('; ')}`), ...v.unpromised.map((k) => `nobody promises ${k.what}`), ...v.untouched.map((k) => `no play comes to ${k.file}:${k.line} ${k.was.trim()}`), ...(v.hidden ?? []).map((h) => `check ${h.n}: ${h.name} is ${h.how}`), ...(v.look?.unseen ?? []), ...(v.unlike ?? [])].join(' | ').slice(0, 600);
 
-let n = 0;
+let n = 0, whole = false;
+process.on('exit', (code) => { if (!whole) console.log(`ENDED EARLY (code ${code}): this is no score`); });
 /** As it is handed over, and after the pasting. */
 async function both(game: string, d?: Defect, way: Way = 'kept'): Promise<{ now: Verdict; then: Verdict; lines: number }> {
   const dir = join(tmp, String(n++));
@@ -63,3 +64,4 @@ const count = (xs: Answer[], a: Answer): number => xs.filter((x) => x === a).len
 console.log(`\nright games ${games.length}: right at the end ${count([...base.values()], 'right')}, held up at the end ${count([...base.values()], 'unproved')}, called wrong ${count([...base.values()], 'wrong')}`);
 const open = rows.filter((r) => base.get(r.d.game) === 'right');
 for (const [name, xs] of [['all defects', rows], ['of games that end right', open]] as const) console.log(`${name}: false passes as handed over ${pct(xs.filter((r) => r.now === 'right').length, xs.length)}, after pasting ${pct(xs.filter((r) => r.then === 'right').length, xs.length)}; ${WAYS.map((w) => { const y = xs.filter((r) => r.way === w); return `${w} ${y.filter((r) => r.now === 'right').length} / ${y.filter((r) => r.then === 'right').length} of ${y.length}`; }).join(', ')}`);
+whole = true;

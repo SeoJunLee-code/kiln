@@ -88,7 +88,7 @@ const ON_SCREEN = /보이|보인|보여|화면|글자|글씨|문구|색|표시|�
 class Hands {
   /** What each thread's answer goes to: one listener for as long as it lives. */
   private busy = new Map<Worker, (r: Reply | 'hung') => void>();
-  private free: Worker[] = []; private wait: ((w: Worker) => void)[] = []; private n = 0; private all = new Set<Worker>(); private beats = new Map<Worker, Int32Array>(); private timers = new Set<ReturnType<typeof setInterval>>();
+  private free: Worker[] = []; private wait: ((w: Worker) => void)[] = []; private n = 0; private all = new Set<Worker>(); private beats = new Map<Worker, Int32Array>(); private timers = new Set<ReturnType<typeof setInterval>>(); private closing: Promise<number>[] = []; private closed = false;
   private dir: string; private tmp: string;
   private row?: number;
   constructor(dir: string, tmp: string, threads: number, row?: number) { this.row = row; this.dir = dir; this.tmp = tmp; for (let i = 0; i < threads; i++) this.add(); }
@@ -101,9 +101,10 @@ class Hands {
   private give(w: Worker): void { const f = this.wait.shift(); if (f) f(w); else this.free.push(w); }
   /** Hung: no tick got done for `quiet` ms (a thread that has not started yet is not one). */
   async do(j: Job, quiet = 1000): Promise<Reply | 'hung'> {
+    if (this.closed) return 'hung';
     const w = this.free.pop() ?? (await new Promise<Worker>((ok) => this.wait.push(ok))), beat = this.beats.get(w)!;
     return new Promise((ok) => {
-      const end = (r: Reply | 'hung'): void => { clearInterval(timer); this.timers.delete(timer); this.busy.delete(w); if (r === 'hung') { this.all.delete(w); void w.terminate(); this.add(); } else this.give(w); ok(r); };
+      const end = (r: Reply | 'hung'): void => { clearInterval(timer); this.timers.delete(timer); this.busy.delete(w); if (r === 'hung') { this.all.delete(w); this.closing.push(w.terminate()); if (!this.closed) this.add(); } else this.give(w); ok(r); };
       let last = Atomics.load(beat, 0), since = now();
       const timer = setInterval(() => { const n = Atomics.load(beat, 0); if (n !== last || n === 0) { last = n; since = now(); } else if (now() - since > quiet) end('hung'); }, 50);
       this.timers.add(timer);
@@ -111,7 +112,16 @@ class Hands {
       w.postMessage(j);
     });
   }
-  async close(): Promise<void> { for (const t of this.timers) clearInterval(t); await Promise.all([...this.all].map((w) => w.terminate())); }
+  /** Whatever still waits is answered (as hung), and no thread is waited for longer than two seconds: a proof must end, and say so. */
+  async close(): Promise<void> {
+    this.closed = true;
+    for (const t of this.timers) clearInterval(t);
+    for (const f of [...this.busy.values()]) f('hung');
+    for (const w of this.all) this.closing.push(w.terminate());
+    let t: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all(this.closing), new Promise((ok) => { t = setTimeout(ok, 2000); })]);
+    clearTimeout(t);
+  }
 }
 
 /** `row`: only this row of the promise, by its own plays (loose.ts asks so). `sieve` false: is it wrong, and where; not whether the promise says anything (planted.ts).
@@ -320,10 +330,12 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       }
       // A count that goes up is one that can be read, and reads as it is.
       for (const c of mine) for (const x of c.tags.filter((y) => y.n === n)) {
-        const m = /^expect at (\d+) ([\w-]+)\.([\w-]+)\.([\w-]+) == (-?\d+)$/.exec(game.files.get(c.from)!.split('\n')[x.line - 1].trim()), texts = m && right.get(c.id)!.texts?.[+m[1]];
+        const m = /^expect at (\d+) ([\w-]+)\.([\w-]+)\.([\w-]+) == (-?\d{1,9})$/.exec(game.files.get(c.from)!.split('\n')[x.line - 1].trim()), texts = m && right.get(c.id)!.texts?.[+m[1]];
         if (!m || !texts || /^(pos|vel|box|sprite|label|timer)$/.test(m[3])) continue;
         const v = +m[5], names = m[3] === 'tally' ? [stem(m[2])] : [stem(m[4])], said = texts.flatMap(pairs).filter(([w]) => names.includes(w));
-        if (said.length && said.every(([, k]) => k !== v)) wrong(`${m[2]}.${m[3]}.${m[4]} is ${v} at ${m[1]}, and the screen says '${said[0][0]} ${said[0][1]}'`, 'write the number that it is');
+        // Where two things have such a number (two cars, each with its laps), the text may well be of the other.
+        const owners = (game.files.get(c.scene)!.match(new RegExp(`^ {2}${m[3]}\\b`, 'gm')) ?? []).length;
+        if (said.length && (m[3] === 'tally' || owners < 2) && said.every(([, k]) => k !== v)) wrong(`${m[2]}.${m[3]}.${m[4]} is ${v} at ${m[1]}, and the screen says '${said[0][0]} ${said[0][1]}'`, 'write the number that it is');
         else if (COUNTS.test(row.see) && (m[3] === 'tally' || words.has(stem(m[4]))) && !said.length && !texts.some((t) => new RegExp(`(?<!\\d)${v}(?!\\d)`).test(t))) wrong(`${m[2]}.${m[3]}.${m[4]} is ${v} at ${m[1]}, and no text on the screen says ${v}`, `show it: a label with % on ${m[2]}`);
       }
       // One more is one more, and what is gone is asked to be gone (or where it is then).
@@ -433,7 +445,10 @@ export const before = (f: Verdict['failed'][number]): { tick: number; name: stri
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // Counted from when the process began: its start is part of the five seconds.
   const args = process.argv.slice(2), opt = (k: string): string | undefined => { const i = args.indexOf(k); return i < 0 ? undefined : args[i + 1]; };
+  let told = false;
+  process.on('exit', (code) => { if (!told) { console.log('not proved: the proof ended before it had an answer'); process.exitCode = code || 2; } });
   const v = await verify(args[0], { budget: +(opt('--budget') ?? 5), threads: opt('--threads') ? +opt('--threads')! : undefined, began: performance.timeOrigin });
+  told = true;
   if (args.includes('--json')) console.log(JSON.stringify(v));
   else if (v.answer === 'wrong' && !v.mend) console.log([...v.look!.errors, ...v.twice].map((x) => `wrong whatever is promised  ${x}`).join('\n') + `\nms ${Object.entries(v.ms).map(([k, x]) => `${k} ${x}`).join(', ')}\nwrong`);
   else {
