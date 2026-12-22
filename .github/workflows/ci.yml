@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the head it replaced: 45% of the macOS minutes
+# of 2026-12-18..21 went to such heads (lab/devspeed). The head that is merged always has its own
+# whole run, and a push to main is a group of its own, so it is never stopped.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # A pull request that changes only words (Markdown, docs/, the hub's card list) cannot change
   # an OS's behaviour or a state hash, so it skips the three-OS run and runs, on Linux only, the
@@ -83,7 +90,7 @@ jobs:
         env:
           KILN_LAUNCH_TIMES: ${{ github.workspace }}/launches.jsonl
       - name: Slowest browser starts
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           [ -s launches.jsonl ] || exit 0
@@ -91,12 +98,12 @@ jobs:
           node -e "const l=require('fs').readFileSync('launches.jsonl','utf8').trim().split('\n').map(JSON.parse).sort((a,b)=>b.connected-a.connected);for(const x of l.slice(0,5))console.log(JSON.stringify(x))"
       # The same scene and input must give the same state hash on every OS.
       - name: Check example hashes
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: node scripts/hashes.ts --check | tee hashes.log
       # Did the affected-test selection leave out a test that failed in this full run? (ROADMAP N3)
       - name: Tests the affected selection missed
-        if: always() && github.event_name == 'pull_request' && runner.os == 'Linux'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && runner.os == 'Linux' }}
         shell: bash
         run: |
           out=$(node scripts/repomap.ts --missed tests.log $(git diff --name-only HEAD^1 HEAD))
@@ -104,7 +111,7 @@ jobs:
           if grep -q '^W K902' <<<"$out"; then echo "::warning::$(grep '^W K902' <<<"$out")"; fi
       # One evidence record for this run and OS (ROADMAP N1): compare two with `kiln evidence A B`.
       - name: Evidence record
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           node bench/kilnbench.ts --quick > bench.json || true
@@ -122,7 +129,7 @@ jobs:
           [ -s mutation.json ] && args+=(--mutation mutation.json)
           node scripts/evidence.ts --out evidence.json "${args[@]}"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: evidence-${{ matrix.os }}
           path: evidence.json
@@ -131,7 +138,7 @@ jobs:
   # hash (ROADMAP N4) and each example's state hash.
   same-build:
     needs: [scope, test]
-    if: always() && needs.scope.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -144,8 +151,10 @@ jobs:
           path: records
       - run: node scripts/evidence.ts --same records/*/evidence.json
 
-  # `kiln desktop` needs a Node that can build single executables (25.5 or newer).
-  desktop:
+  # What a player or a newcomer gets, on each OS. One job, not three: an account runs five macOS
+  # jobs at a time, and three jobs of a minute each waited up to 39 minutes for a place
+  # (lab/devspeed). Each part runs even when one before it failed, so one run shows every failure.
+  package:
     needs: scope
     if: needs.scope.outputs.docs_only != 'true'
     strategy:
@@ -155,62 +164,46 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # `kiln desktop` needs a Node that can build single executables (25.5 or newer).
       - uses: actions/setup-node@v4
         with:
           node-version: 26
       # The examples folder is built whole, and one of its scenes names the backend.
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-      - run: node --test tests/desktop.test.ts
+      - name: desktop
+        run: node --test tests/desktop.test.ts
       # The game packaged with its own browser engine (Electron, `kiln desktop --engine electron`),
       # unzipped and run to a tick on each OS: the hash headless Kiln reaches, from inside Electron.
-      - run: node --test tests/package.test.ts
+      - name: desktop with Electron
+        if: ${{ !cancelled() }}
+        run: node --test tests/package.test.ts
         env:
           KILN_ELECTRON_TEST: '1'
-
-  # The one-line start before the package is on npm: the tgz `npm pack` makes, run by
-  # `npx --yes ./kiln-engine-*.tgz new mygame` in an empty folder with a fresh npm cache, then
-  # solve, test, a starter template and the MCP server as the written .mcp.json starts it
-  # (scripts/npxcheck.ts). Sizes and first/second npx times go to this log; nothing is published.
-  npx:
-    needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
+      # npx and the zips are for Node 24, the version Kiln asks for.
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version: 24
-      - run: node scripts/npxcheck.ts --runs 3
-
-  # Kiln for each OS as one zip with Node inside (scripts/bundle.ts), and the engine edition with
-  # Electron too. Each is unpacked with the OS's own tool and run with no Node on PATH: kiln new,
-  # solve, test, the MCP server's initialize, and (engine) kiln look drawn by the bundled Electron
-  # at the headless hash. Sizes and times go to this log; nothing is uploaded.
-  bundle:
-    needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
+      # The one-line start before the package is on npm: the tgz `npm pack` makes, run by
+      # `npx --yes ./kiln-engine-*.tgz new mygame` in an empty folder with a fresh npm cache, then
+      # solve, test, a starter template and the MCP server as the written .mcp.json starts it
+      # (scripts/npxcheck.ts). Sizes and first/second npx times go to this log; nothing is published.
+      - name: npx
+        if: ${{ !cancelled() }}
+        run: node scripts/npxcheck.ts --runs 3
+      # Kiln for each OS as one zip with Node inside (scripts/bundle.ts), and the engine edition with
+      # Electron too. Each is unpacked with the OS's own tool and run with no Node on PATH: kiln new,
+      # solve, test, the MCP server's initialize, and (engine) kiln look drawn by the bundled Electron
+      # at the headless hash. Sizes and times go to this log; nothing is uploaded.
       - name: build both zips
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           p=$(node -p "process.platform + '-' + process.arch")
           node scripts/bundle.ts --platform "$p" --out "$RUNNER_TEMP/base.zip"
           node scripts/bundle.ts --platform "$p" --engine --out "$RUNNER_TEMP/engine.zip"
       - name: unpack (unzip, ditto)
-        if: runner.os != 'Windows'
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: |
           for e in base engine; do
             mkdir -p "$RUNNER_TEMP/$e"
@@ -218,7 +211,7 @@ jobs:
             echo "$e unpacked bytes: $(du -sk "$RUNNER_TEMP/$e" | cut -f1)k"
           done
       - name: unpack (Expand-Archive)
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
         run: |
           foreach ($e in 'base', 'engine') {
@@ -227,14 +220,14 @@ jobs:
             "$e unpacked bytes: $n"
           }
       - name: check with no Node on PATH
-        if: runner.os != 'Windows'
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: |
           for e in base engine; do
             d=$(ls -d "$RUNNER_TEMP/$e"/kiln-*)
             env -i HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin "$d/node/node" scripts/bundle.ts --check "$d" $([ $e = engine ] && echo --engine)
           done
       - name: check with no Node on PATH
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
         run: |
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
