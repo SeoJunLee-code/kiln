@@ -14,7 +14,7 @@ import { Hands } from './hands.ts';
 import { copiesOf } from './lines.ts';
 import type { Copy } from './lines.ts';
 import { bent } from './memory.ts';
-import { open, usesOf } from './plays.ts';
+import { firstInput, open, scenesOf, usesOf } from './plays.ts';
 import { pointed } from '../fuzz.ts';
 
 const now = (): number => performance.timeOrigin + performance.now();
@@ -40,7 +40,8 @@ export async function told(where: string, ms: number): Promise<string[]> {
       if (!r || r.played[0].failed.length) return;
       right.set(c.id, r.played[0]); ran.set(c.id, Object.fromEntries(Object.entries(r.lines![c.id]).map(([f, l]) => [f, new Set(l)])));
     }));
-    const cases = g.cases.filter((c) => right.has(c.id));
+    // A play through several scenes is played as the others are when a line is tried (`every`). Where a scene is looked at by itself, by the plays of it alone if it has any.
+    const every = g.cases.filter((c) => right.has(c.id)), cases = every.filter((c) => !c.parts || !every.some((o) => o.scene === c.scene && !o.parts));
 
     // Played again, and played on.
     const left: Left[] = [], take = (xs?: Left[]): void => { for (const x of xs ?? []) if (!left.some((y) => y.key === x.key)) left.push(x); }, keeps = (f: string): boolean => /^ {2}keep /m.test(g.files.get(f)!), ways: number[][] = [], first = startScene(dir).scene;
@@ -59,7 +60,7 @@ export async function told(where: string, ms: number): Promise<string[]> {
     const further = [...new Map(cases.flatMap((c) => { const to = right.get(c.id)!.opened; return to !== undefined && (depth.get(to) ?? 0) > (depth.get(c.scene) ?? Infinity) ? [[`${c.scene} ${to}`, { c, to }] as const] : []; })).values()].slice(0, 12);
     // Each key once in a scene, by the play that taps it first; the walls once a scene.
     const holds = new Map<number, string[]>(), taken = new Set<string>(), walled = [...g.files].filter(([f, t]) => f.endsWith('.kiln') && /^ {2}tiles\b/m.test(t) && /^ {2}ctrl\b/m.test(t)).flatMap(([f]) => cases.find((c) => c.scene === f)?.id ?? []);
-    for (const c of cases) if (c.input) for (const k of tapped(g.files.get(c.input)!)) if (!taken.has(`${c.scene} ${k}`)) { taken.add(`${c.scene} ${k}`); (holds.get(c.id) ?? holds.set(c.id, []).get(c.id)!).push(k); }
+    for (const c of cases) if (c.input) for (const k of tapped(firstInput(g, c)!)) if (!taken.has(`${c.scene} ${k}`)) { taken.add(`${c.scene} ${k}`); (holds.get(c.id) ?? holds.set(c.id, []).get(c.id)!).push(k); }
     // A scene whose scripts read where the mouse is, and none of whose plays presses it.
     const undrawn = [...g.files].filter(([f, t]) => f.endsWith('.kiln') && pointed(usesOf(t).map((u) => g.files.get(u) ?? '').join('\n')) && !g.cases.some((c) => c.scene === f && /^\s*\d+\s+mouse\s+(down|tap)/m.test(g.files.get(c.input ?? '') ?? ''))).flatMap(([f]) => cases.find((c) => c.scene === f)?.id ?? []);
     // A scene that others open, and that opens nothing but itself.
@@ -69,11 +70,11 @@ export async function told(where: string, ms: number): Promise<string[]> {
     }
     const jobs = [...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
       const p = right.get(c.id)!, own = p.events.find(([, n]) => WON.test(n) || LOST.test(n)), others = own && [...new Set([...g.files.values()].flatMap((t) => [...t.matchAll(/\b(\w+)\b/g)].map((m) => m[1])))].filter((n) => (WON.test(own[1]) ? LOST : WON).test(n));
-      return hands.do({ what: 'again', cases: [c.id], until, ...(own && others!.length && !p.opened ? { ends: { over: own[0], others: others! } } : {}) }, 5000);
+      return hands.do({ what: 'again', cases: [c.id], until, ...(own && others!.length && !p.opened && !c.parts ? { ends: { over: own[0], others: others! } } : {}) }, 5000);
     })];
     // An event asked for by its name alone, that another thing gives with nothing pressed.
     const names = (c: (typeof cases)[number]): RegExpExecArray[] => textOf(c.from).map((l) => /^expect (?:event (\S+) by|count (\S+) (?:>=?|==) [1-9]\d* at) (\d+)$/.exec(l)).filter((m): m is RegExpExecArray => !!m && (m[1] ?? m[2]) !== 'load'), whose: string[] = [];
-    const idle = cases.filter((c) => c.input && names(c).length).map((c) => async () => {
+    const idle = cases.filter((c) => c.input && !c.parts && names(c).length).map((c) => async () => {
       const r = await hands.do({ what: 'still', cases: [c.id], until: Infinity }, 5000), p = r?.played[0];
       if (!p) return;
       for (const m of names(c)) {
@@ -92,9 +93,9 @@ export async function told(where: string, ms: number): Promise<string[]> {
     const uses = (k: Copy, c: (typeof cases)[number]): boolean => {
       if (k.file.endsWith('.ts')) return !!ran.get(c.id)![k.file]?.has(k.line);
       const e = /^ {2}(?:trigger \S+|when) ([\w-]+)/.exec(k.was)?.[1];
-      return c.scene === k.file && (!e || right.get(c.id)!.events.some((x) => x[1] === e));
+      return scenesOf(c).includes(k.file) && (!e || right.get(c.id)!.events.some((x) => x[1] === e));
     };
-    const all = copiesOf(g.files), sigs = Object.fromEntries([...right].map(([i, p]) => [i, p.sig!])), free: Copy[] = [], short = [...cases].sort((a, b) => right.get(a.id)!.ticks - right.get(b.id)!.ticks);
+    const all = copiesOf(g.files), sigs = Object.fromEntries([...right].map(([i, p]) => [i, p.sig!])), free: Copy[] = [], short = [...every].sort((a, b) => right.get(a.id)!.ticks - right.get(b.id)!.ticks);
     let i = 0, looked = 0;
     await Promise.all(Array.from({ length: 4 }, async () => {
       while (i < all.length && now() < until) {
