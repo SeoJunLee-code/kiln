@@ -204,7 +204,7 @@ test('race (S2 lines 7-11): the recorded race wins three laps in order; the laps
   assert.equal(fin.get(fin.ids.get('race')!, 'race')!.times, race.times);
   assert.equal(labelText(fin, fin.ids.get('laps')!), `Laps ${race.times}`);
   // The same race to the bit on every OS CI runs (fixed-point driving; rapier for the cones).
-  assert.equal(run(scene, { input, ticks: 2400 }).hash, 'd46363a0');
+  assert.equal(run(scene, { input, ticks: 2400 }).hash, '156457aa');
   // Nobody at the keys: the computer car finishes three laps by itself, slower than the recorded player.
   const alone = run(scene, { ticks: 3400 }).world, rival = car(alone, 'rival');
   assert.ok(rival.fin > 0, 'the computer car finished');

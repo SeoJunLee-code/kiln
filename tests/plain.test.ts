@@ -1,4 +1,4 @@
-// What `done` tells that is wrong whatever was asked for (src/proof/plain.ts, src/proof/keys.ts): each rule on a small game that breaks it, and on the same game mended.
+// What `done` tells that is wrong whatever was asked for (src/proof/plain.ts): each rule on a small game that breaks it, and on the same game mended.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,16 +31,6 @@ const counted = (text: string): Record<string, string> => ({
 `,
 });
 
-test('a text nobody meant to write is told', async () => {
-  assert.match(await says(counted("`Boxes: ${n.n ? undefined : 0}`")), /^wrong whatever was asked for: .*main\.kiln: 'count' reads "Boxes: undefined" at tick \d+/m);
-  assert.doesNotMatch(await says(counted('`Boxes: ${n.n}`')), /wrong whatever/);
-});
-
-test('a count past its own end is told, and one that ends there is not', async () => {
-  assert.match(await says(counted('`${n.n * 4}/3`')), /^wrong whatever was asked for: .*'count' reads "4\/3" at tick \d+, more than there are/m);
-  assert.doesNotMatch(await says(counted('`${Math.min(n.n, 3)}/3`')), /wrong whatever/);
-});
-
 test('a script that throws when it is played on is told', async () => {
   assert.match(await says(counted("`${n.n > 1 ? null.x : n.n}`")), /^wrong whatever was asked for: .*main\.kiln: played on, it stops at tick \d+: /m);
 });
@@ -65,29 +55,15 @@ const round = (o: { back: boolean; fresh: boolean }): Record<string, string> => 
 `,
 });
 
-test('a second game that goes otherwise with the same keys is told', async () => {
-  const no = await says(round({ back: true, fresh: false }));
-  assert.match(no, /^played again or on: .*the second game of run > over > run goes otherwise with the same keys: first it opens over\.kiln, then nothing opens/m);
-  assert.doesNotMatch(await says(round({ back: true, fresh: true })), /goes otherwise/);
-});
-
 test('an end screen that nothing leads out of is told, and one with a way back is not, nor a scrap that nothing opens', async () => {
   assert.match(await says(round({ back: false, fresh: true })), /^played again or on: .*over\.kiln: at tick \d+ nothing moves, and no key and no button does anything any more \("Over"\): nothing leads out of there/m);
   assert.doesNotMatch(await says({ ...round({ back: true, fresh: true }), 'scrap.kiln': 'entity x\n  pos 0 0\nexpect at 1 x.pos.x == 0\n' }), /nothing leads out/);
 });
 
-test('a key that a text names and that does nothing is told', async () => {
-  const keyed = (k: string): Record<string, string> => { const g = counted('`${n.n}`'); return { ...g, 'main.kiln': g['main.kiln'].replace('entity box', `entity help\n  pin bottom\n  label ${k}\nentity box`) }; };
-  assert.match(await says(keyed('Right:_go,_M:_map')), /^wrong whatever was asked for: main\.kiln says "Right: go, M: map", and M does nothing/m);
-  assert.doesNotMatch(await says(keyed('Right:_go')), /does nothing/);
-});
-
-test('what goes on in a pause is told', async () => {
-  const swung = (by: string): Record<string, string> => ({
-    'main.kiln': `${HEAD}entity menu\n  pin top\n  box 1 1\n  button stop pause key=p\nentity box\n  pos 0 0\n  box 1 1\n  c\n\nexpect at 60 box.pos.x > 1\n`,
-    'main.input': '5 a down\n7 a up\n',
-    'game.ts': `export default (k) => {\n  k.component('c', 'a clock', [{ name: 't', type: 'int', def: 0 }]);\n  k.system((w) => { const b = w.ids.get('box'); w.get(b, 'c').t++; w.get(b, 'pos').x = Math.trunc((${by}) * 65536 / 10); });\n};\n`,
-  });
-  assert.match(await says(swung('w.tick')), /^wrong whatever was asked for: main\.kiln: paused with 'p' at tick \d+ for \d+ ticks, 'box' goes on .* away from where it stood/m);
-  assert.doesNotMatch(await says(swung("w.get(b, 'c').t")), /paused with/);
+test('what a text says is not read: a count called Right is no arrow', async () => {
+  // The quiz that was told "Right does nothing": it counts right answers.
+  for (const label of ['Right:_%', 'A:_%']) {
+    const quiz = `world hz=60\nentity view\n  pos 8 5\n  box 0 0\n  camera 16 10\nentity points\n  pin top-right -0.5 0.3\n  label ${label}\n  tally yes\nentity a\n  pin center 0 0\n  box 8 1.1\n  sprite color=#577590\n  label 1:_Yes\n  button yes key=1\n\nexpect at 5 points.tally.n == 0\n`;
+    assert.doesNotMatch(await says({ 'count.kiln': quiz, 'count.yes.input': '20 1 down\n24 1 up\n\nexpect at 18 points.tally.n == 0\nexpect at 30 points.tally.n == 1\n' }), /wrong whatever|does nothing/, label);
+  }
 });

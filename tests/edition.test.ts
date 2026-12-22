@@ -252,7 +252,10 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-17 (glTF vertex colours, points and lines): both are parts, `tint` and `lines`, brought only by a model that
 // has them (src/build.ts `modelParts`): Standard 4,649,472 → 4,649,448, a game with a model (rig3d) 157,738 → 157,689.
 // Standard's budget 4,650,000 → 4,660,000 by the user's decision of 2026-12-16 (room for the rest of ⑤a); 2D and 3D stay.
-const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 4_660_000 };
+// 2026-12-22 (Rapier's WebAssembly as a file, not as base64 text): Standard 4,659,548 → 3,624,377, which is the number without
+// the 1,035,299 bytes that carrying it as base64 added. The budget comes down with it, 4,660,000 → 3,685,000 (about 60,000
+// of room for what is to come), so that the room is not filled again unseen. 2D and 3D are the same bytes and stay.
+const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 3_685_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.

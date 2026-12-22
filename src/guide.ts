@@ -236,7 +236,7 @@ navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (tel
 lifts, ladders): its way may go through it.`,
   },
   net: {
-    about: 'network or shared keys',
+    about: 'online, local two',
     text: `Two on one keyboard: a script reads w.on('w') 's' 'a' 'd' for one, 'up' 'down' 'left' 'right' for the other.
 W A S D walk as the arrows do in a game that asks for none of w s d; in one that does, a key asked for
 by name (a button's key= too) is only that. Fire: 'space' and 'enter'; without 'space', Space is 'a'.
@@ -250,14 +250,20 @@ Input files name other players' actions 2:left, 3:a; scripts read w.on('left', 2
 test and replay work on a network game without a network. Playing: open the game on each
 machine with ?net (the relay of \`play\` itself) or ?net=ws://HOST:8787/relay after
 "kiln relay"; &room=NAME separates games, &room=* takes any open room for as many players
-(or makes one). The first to join is player 1. Lobby: GET /relay/rooms lists rooms as JSON
+(or makes one). The first to join is player 1. Sent: arrows, a, b, enter, taps, sliders, typing; not
+other keys (a button key=c is) nor the mouse. Input files: 2:play tap. A name or a chat line each:
+  entity name2
+    pin left
+    box 4 1
+    field event=named       expect event named of name2 by 90
+    for 2                   only player 2 sees it and types in it
+ Lobby: GET /relay/rooms lists rooms as JSON
 (room, players, joined, started). A tab whose connection drops comes back to its seat when
 loaded again within 30 s: it replays the room's inputs from the start and catches up. While
 a player is away the others play on and the relay says that player holds nothing; after
 the grace time the game is over.
 Peers send only inputs and roll back (src/net.ts), so scripts must keep what matters in the
-world, never in variables: synctest finds what is not (it goes back and runs again). Taps on
-buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
+world, never in variables: synctest finds what is not (it goes back and runs again). Authoritative server: "kiln relay --scene game.kiln" runs each room's
 game itself at the world's rate and decides every tick; an input that comes after its tick
 ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
 differs, or that comes back, is given the server's state (with rigid bodies: its backend's decisions
@@ -648,7 +654,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = `${name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray ' : ''}${comps}`;
+    const named = `${name === 'net' ? `world players=N${comps && ' '}` : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray ' : ''}${comps}`;
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }

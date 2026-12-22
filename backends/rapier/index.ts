@@ -177,8 +177,6 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       if (b.kind === 'dynamic') { fresh.add(key); dynamic = null; }
     },
     removeBody(key: number): void {
-      // (`dropTiles` in src/rigid.ts asks for cells that have no body of their own; for a handle there is none of, Rapier gives body 0.)
-      /*surface*/if (!handles.has(key)) return;/*/surface*/
       const b = body(key);
       if (b) world.removeRigidBody(b);
       keys.delete(handles.get(key)!);

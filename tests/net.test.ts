@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
-import { Authority, Session } from '../src/net.ts';
+import { Authority, Session, goodTaps, someTaps } from '../src/net.ts';
 import type { Message } from '../src/net.ts';
 import { loadBackend } from '../src/physics.ts';
 import { relay } from '../src/relay.ts';
@@ -192,8 +192,275 @@ test('net: the server takes only what is its own: not another player, not a tick
   assert.deepEqual([peer.world.tick, peer.rollbacks], [3, 1]);
 });
 
+// A button, a slider and a text line for each player: what is tapped and typed goes with the inputs.
+const TALK = `world players=3 seed=3
+entity bell
+  pin top
+  box 4 1
+  button rang
+  label %
+  tally rang
+entity how
+  pin left
+  box 4 1
+  slider max=9 event=set
+` + [1, 2, 3].map((p) => `entity line${p}
+  pin bottom
+  box 6 1
+  field event=said max=40
+  for ${p}
+`).join('');
+
+/** What a player does now and then: rings, sets the slider, types into a line of theirs, or tries another's. */
+const does = (random: () => number, p: number): string[] => {
+  const n = Math.floor(random() * 40);
+  return n > 3 ? [] : [['bell'], [`how=${Math.floor(random() * 10)}`], [`line${p}=안녕_${Math.floor(random() * 99)}`, 'bell'], [`line${(p % 3) + 1}=stolen`]][n];
+};
+
+test('net: taps, sliders and typing go with the inputs: three peers over a slow network reach one state, which the input script reproduces', () => {
+  const random = dice(23), sessions = [1, 2, 3].map((player) => new Session(parseScene(TALK).world, { player, players: 3 }));
+  const mail: { due: number; to: number; m: Message }[] = [], last = new Map<string, number>();
+  let said = 0;
+  for (let round = 0; round < 460; round++) {
+    for (let i = mail.findIndex((x) => x.due <= round); i >= 0; i = mail.findIndex((x) => x.due <= round)) sessions[mail[i].to].receive(mail.splice(i, 1)[0].m);
+    sessions.forEach((s, i) => {
+      if (s.world.tick >= 400) return s.settle();
+      const taps = round < 380 ? does(random, i + 1) : [], m = s.local(0, taps);
+      s.advance();
+      if (m && taps.length) said++;
+      for (let to = 0; m && to < 3; to++) if (to !== i) {
+        const due = Math.max(last.get(`${i} ${to}`) ?? 0, round + Math.floor(random() * 9));
+        last.set(`${i} ${to}`, due);
+        mail.push({ due, to, m });
+      }
+    });
+  }
+  const [a, b, c] = sessions.map((s) => s.world);
+  assert.ok(said > 60 && sessions[0].rollbacks > 10, `${said} taps, ${sessions[0].rollbacks} rollbacks: the test did not test`);
+  assert.deepEqual([a.tick, hash(b), hash(c)], [400, hash(a), hash(a)]);
+  const text = sessions[1].inputText();
+  assert.equal(sessions[2].inputText(), text);
+  assert.match(text, /^\d+ 1:bell tap$/m);
+  assert.match(text, /^\d+ 2:line2=안녕_\d+ tap$/m);
+  assert.match(text, /^\d+ 2:line3=stolen tap$/m);
+  const replay = run(TALK, { input: text.replace(/.*=stolen tap\n/g, ''), ticks: 400 });
+  assert.equal(replay.hash, hash(a), 'a tap on what is for another did something');
+  for (const p of [1, 2, 3]) assert.match(String(a.get(a.ids.get(`line${p}`)!, 'field')!.text), /^안녕/);
+});
+
+test('net: with an authoritative server a tap that comes late counts in the next tick, once, and a peer that comes back hears of every one', () => {
+  const server = new Authority(parseScene(TALK).world), peer = new Session(parseScene(TALK).world, { player: 1, players: 3, server: true });
+  const say = (m: Message | null): void => { if (m) server.receive(1, m); };
+  // The peer predicts its own tap; the server, already past that tick, gives it to a later one.
+  const m = peer.local(0, ['bell'])!;
+  assert.deepEqual(m, { p: 1, t: 2, k: 0, e: ['bell'] });
+  for (let i = 0; i < 3; i++) peer.advance();
+  assert.equal(peer.world.get(peer.world.ids.get('bell')!, 'tally')!.n, 1);
+  const told: Message[] = [];
+  for (let i = 0; i < 5; i++) told.push(server.step());
+  say(m);
+  server.receive(2, { t: 5, k: 0, e: ['line2=hi', 'line1=stolen'] });
+  told.push(server.step());
+  assert.deepEqual(told.at(-1), { t: 5, e: ['1:bell', '2:line2=hi', '2:line1=stolen'] });
+  for (const d of told) peer.receive(d);
+  while (peer.world.tick < 6) peer.advance();
+  assert.equal(hash(peer.world), hash(server.world));
+  assert.equal(server.world.get(server.world.ids.get('bell')!, 'tally')!.n, 1);
+  assert.equal(server.world.get(server.world.ids.get('line1')!, 'field')!.text, '');
+  assert.equal(server.inputText(), '5 1:bell tap\n5 2:line2=hi tap\n5 2:line1=stolen tap\n');
+  assert.equal(peer.inputText(), server.inputText());
+  // Nonsense, too many at once and words that would be other input lines are not taken.
+  for (const e of [['a b'], ['x#'], ['bell\n9 left down'], 'bell', [], [7], new Array(17).fill('bell'), ['line1=' + 'x'.repeat(1000)], ['2:bell']]) server.receive(3, { t: 9, k: 0, e } as Message);
+  for (let i = 0; i < 6; i++) server.step();
+  assert.equal(server.inputText().split('\n').length, 4);
+  // A queue goes out in frames the relay takes, in order and whole.
+  const queue = Array.from({ length: 40 }, (_, i) => `line1=${'가'.repeat(i * 20)}`), whole = [...queue], out: string[] = [];
+  while (queue.length) { const part = someTaps(queue); assert.ok(Buffer.byteLength(JSON.stringify(part)) < 4000, 'too long for a frame'); out.push(...part); }
+  assert.deepEqual(out, whole);
+});
+
+test('net: each player has a focus of their own; a tap for another player is an error in an input file, and so is a player the world has not', async () => {
+  const w = (input: string, ticks: number) => run(TALK, { input, ticks }).world;
+  const both = w('5 1:line1 tap\n6 2:line2 tap\n8 2:line2=hey tap\n9 2:enter down\n10 1:line1=yo tap\n11 enter down\n', 20);
+  assert.deepEqual(both.query('focus').map((id) => both.names[id]), ['line1', 'line2']);
+  assert.deepEqual(both.events.map((e) => `${e.name} ${e.a}`), ['said line2', 'said line1']);
+  // Two who press one button in one tick are two presses; one who does it twice in a tick is one, as with no network.
+  const bells = (input: string): unknown => { const x = w(input, 20); return x.get(x.ids.get('bell')!, 'tally')!.n; };
+  assert.deepEqual([bells('5 1:bell tap\n5 2:bell tap\n5 3:bell tap\n'), bells('5 2:bell tap\n5 2:bell tap\n'), bells('5 bell tap\n5 bell tap\n')], [3, 1, 1]);
+  const once = run(TALK.replace('button rang', 'button rang despawn-self+emit:gone'), { input: '5 1:bell tap\n5 2:bell tap\n', ticks: 20 }).world;
+  assert.deepEqual([once.ids.has('bell'), once.events.map((e) => e.name)], [false, ['rang', 'gone', 'rang', 'gone']]);
+  assert.throws(() => w('5 2:line1=no tap\n', 9), (e: KilnFail) => /player 2 taps 'line1', which is for player 1/.test(e.diags[0].msg) && e.diags[0].line === 1);
+  assert.throws(() => w('5 2:nobody tap\n', 9), (e: KilnFail) => /input taps 'nobody'/.test(e.diags[0].msg));
+  assert.match((await command('check', { scene: TALK.replace('for 3', 'for 4') })).text, /^W K324 .*'line3' is for player 4, but the world has 3/m);
+});
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const skip = existsSync(join(root, 'backends/rapier/node_modules')) ? false : 'the rapier backend is not installed';
+
+test('net: only what is on the page can be pressed by a player of a network game, and a text from one is characters', () => {
+  const scene = `world players=2
+entity pages
+  pin top
+  box 8 1
+  tabs
+entity first
+  pin center
+  box 3 1
+  page pages One
+  button one
+entity second
+  pin center
+  box 3 1
+  page pages Two
+  button two
+entity menu
+  pin left
+  grid show=1
+entity top
+  in menu
+  box 3 1
+  button top
+entity low
+  in menu
+  box 3 1
+  button low
+entity esc
+  pin right
+  box 3 1
+  button resumed resume
+  menu
+entity rock
+  pos 0 0
+  box 1 1
+entity name
+  pin bottom
+  box 4 1
+  field max=20
+entity line
+  pin bottom-right
+  label [b]hi[/b]
+  rich
+`;
+  const heard = (names: string[]): string => run(scene, { input: names.map((n, i) => `${i + 3} 2:${n} tap\n`).join(''), ticks: 20 }).world.events.map((e) => e.name).join();
+  assert.equal(heard(['first', 'second', 'top', 'low', 'esc']), 'one,top');
+  assert.equal(heard(['pages=1', 'first', 'second', 'menu=1', 'top', 'low']), 'two,low');
+  // Names a peer makes up do nothing, live too, where no input file is checked.
+  const live = new Session(parseScene(scene).world, { player: 1, players: 2, delay: 0 });
+  live.receive({ p: 2, t: 0, k: 0, e: ['rock', 'nobody', 'rock=9', 'name=[b]Ada[/b]'] });
+  live.local(0);
+  live.advance();
+  assert.deepEqual([live.world.events, live.world.get(live.world.ids.get('name')!, 'field')!.text], [[], '(b]Ada(/b]']);
+  const bad = ['\u0007', '\u009b', '\u202e', '\u2066', '\ud83d', '\n', ' '].map((c) => goodTaps([`name=a${c}b`]));
+  assert.deepEqual(bad, bad.map(() => false));
+  assert.ok(goodTaps(['name=안녕_🙂_é_[url=x]_%']));
+});
+
+test('net: what is for another player is not on the screen the engine works out either, by the rule the page draws by', async () => {
+  const { boundsOf, screenOf } = await import('../src/screen.ts');
+  const w = parseScene(`${TALK}entity hand2\n  pin right\n  grid\n  for 2\nentity card\n  in hand2\n  box 2 1\n  label Ace\n`).world;
+  const seen = (me?: number): string => {
+    const s = screenOf(w, boundsOf(w), { width: 640, height: 400, me });
+    return [...new Set(s.items.map((i) => w.names[i.id]!))].filter((n) => /line|card/.test(n)).sort().join();
+  };
+  assert.deepEqual([seen(1), seen(2), seen(3), seen()], ['line1', 'card,line2', 'line3', 'card,line1,line2,line3']);
+});
+
+test('net: a page and a relay, or two pages, of different versions say so instead of parting without a word', async () => {
+  const server = await relay(0), at = `ws://127.0.0.1:${server.port}/relay?players=2`;
+  try {
+    const now = client(`${at}&room=a&v=2`);
+    assert.equal((await now.next(1))[0].v, 2);
+    const old = client(`${at}&room=a`), said = (await old.next(1))[0];
+    assert.equal(said.full, true);
+    assert.match(String(said.why), /this page speaks version 1 .* and the room version 2/);
+    // Pages of one version still meet, and a quick match does not put two versions together.
+    const quick = client(at), other = client(`${at}&v=2`);
+    assert.deepEqual([(await quick.next(1))[0].you, (await other.next(1))[0].room], [1, 'a']);
+    for (const c of [now, old, quick, other]) c.socket.close();
+  } finally { server.close(); }
+  const served = await relay(0, '127.0.0.1', { authority: { scene: SCENE } });
+  try { assert.match(String((await client(`ws://127.0.0.1:${served.port}/relay?players=3`).next(1))[0].why), /this server version 2/); } finally { served.close(); }
+  // A relay from before versions: the page stops there and says why.
+  const g = globalThis as Record<string, unknown>, kept = [g.WebSocket, g.sessionStorage, g.location];
+  let closed = false;
+  g.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  g.location = { protocol: 'http:', host: 'x' };
+  g.WebSocket = class { onmessage?: (e: { data: string }) => void; close() { closed = true; } constructor() { setTimeout(() => this.onmessage?.({ data: '{"you":1,"room":"r","token":"t"}' })); } };
+  try {
+    const { join: enter } = await import('../web/netplay.ts');
+    const net = enter('ws://x/relay', 'r', 2, () => parseScene(SCENE).world, new Set());
+    await until(() => closed, 'the page to leave');
+    assert.match(net.status(), /the relay speaks version 1 of the network game and this page version 2/);
+  } finally { [g.WebSocket, g.sessionStorage, g.location] = kept; }
+});
+
+test('net: a peer that comes back says nothing anew of the ticks it already said, though their history is late', () => {
+  const peers = [1, 2].map((player) => new Session(parseScene(TALK.replace('players=3', 'players=2').replace(/entity line3[^]*$/, '')).world, { player, players: 2 })), sent: Message[] = [];
+  for (let t = 0; t < 20; t++) {
+    const m = peers.map((s, i) => s.local(i ? 0 : 1, t === 4 ? [`line${i + 1}=hey`] : [])!);
+    m.forEach((x, i) => { peers[1 - i].receive(x); sent.push(x); });
+    peers.forEach((s) => s.advance());
+  }
+  const back = new Session(parseScene(TALK.replace('players=3', 'players=2').replace(/entity line3[^]*$/, '')).world, { player: 1, players: 2, said: 22 });
+  // It may run ahead on guesses while nothing has come, but it does not write its own past.
+  for (let t = 0; t < 5; t++) { assert.equal(back.local(8, ['bell']), null); back.advance(); }
+  for (const m of sent) back.receive({ p: m.p, t: m.t, ks: [m.k!], ...(m.e ? { es: [[0, m.e]] } : {}) });
+  while (back.world.tick < 20) { assert.equal(back.local(8), null); back.advance(); }
+  assert.deepEqual([hash(back.world), back.inputText()], [hash(peers[1].world), peers[1].inputText()]);
+  assert.equal(back.local(8, ['bell'])!.t, 22);
+});
+
+test('net: two processes on real connections, late both ways and one cut off in the middle, have the same hashes', async () => {
+  const server = await relay(0), END = 420, two = TALK.replace('players=3', 'players=2').replace(/entity line3[^]*$/, '');
+  // A page of its own: the page's code (web/netplay.ts) over a socket whose messages wait up to 90 ms each way, in order.
+  const page = `
+const { join } = await import(process.argv[1] + 'web/netplay.ts'), { parseScene } = await import(process.argv[1] + 'src/scene.ts');
+await import(process.argv[1] + 'src/ui.ts');
+const [, , at, scene, end, cut, name] = process.argv, store = new Map(), Real = WebSocket, hashes = {};
+globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+globalThis.location = { protocol: 'http:', host: 'x' };
+let real, n = +name * 7919;
+const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+const late = () => { let due = 0; const line = []; return (go) => { line.push(go); due = Math.max(due, performance.now() + random() * 90); setTimeout(() => line.shift()(), due - performance.now()); }; };
+globalThis.WebSocket = class {
+  constructor(url) {
+    const s = real = new Real(url), come = late(), go = late();
+    s.onopen = () => this.onopen?.();
+    s.onmessage = (e) => come(() => this.onmessage?.(e));
+    s.onclose = () => come(() => this.onclose?.());
+    this.send = (m) => { const { t, h } = JSON.parse(m); if (h) hashes[t] = h; go(() => s.readyState === 1 && s.send(m)); };
+  }
+};
+const held = new Set(), enter = () => join(at, 'r', 2, ((w) => () => w)(parseScene(scene).world), held);
+let net = enter(), gone = false, told = false;
+setInterval(() => {
+  const s = net.session();
+  if (random() < 0.04) net.tap(['bell', 'how=' + Math.floor(random() * 9), 'line' + net.me() + '=말' + Math.floor(random() * 99)][Math.floor(random() * 3)]);
+  net.step();
+  // The connection is cut; the page is loaded again a little later and comes back to its seat.
+  if (+cut && !gone && s?.world.tick > cut) { gone = true; real.close(); const w = net; net = { session: () => null, me: () => 0, tap() {}, step() {} }; setTimeout(() => { net = enter(); }, 200); }
+  if (told || !s || s.confirmed < +end + 30 || !hashes[end]) return;
+  told = true;
+  console.log(JSON.stringify({ hashes, desync: s.desync, back: gone, rollbacks: s.rollbacks, text: s.inputText().split('\\n').filter((l) => parseInt(l) < end).join('\\n') + '\\n' }));
+}, 5);`;
+  const { spawn } = await import('node:child_process'), { pathToFileURL } = await import('node:url');
+  const kids = [[0, 1], [150, 2]].map(([cut, name]) => spawn(process.execPath, ['--input-type=module', '-e', page, pathToFileURL(root).href + '/', `ws://127.0.0.1:${server.port}/relay`, two, String(END), String(cut), String(name)], { stdio: ['ignore', 'pipe', 'pipe'] }));
+  try {
+    type Said = { hashes: Record<string, string>; desync: number | null; back: boolean; rollbacks: number; text: string };
+    const [a, b] = await Promise.all(kids.map((k) => new Promise<Said>((ok, no) => {
+      let out = '', err = '';
+      k.stderr.on('data', (d) => { err += d; });
+      k.stdout.on('data', (d) => { out += d; if (out.includes('\n')) ok(JSON.parse(out)); });
+      k.on('exit', () => no(new Error(`a page ended: ${err}`)));
+      setTimeout(() => no(new Error(`a page said nothing: ${err}`)), 30_000).unref();
+    })));
+    assert.deepEqual([a.desync, b.desync, a.back, b.back], [null, null, false, true]);
+    assert.ok(a.rollbacks > 5, `only ${a.rollbacks} rollbacks: the network was not late`);
+    assert.ok((a.text.match(/ [12]:\S+ tap$/gm) ?? []).length > 10, a.text);
+    assert.equal(b.text, a.text);
+    for (const t of [30, 150, 300, END]) assert.deepEqual([a.hashes[t], b.hashes[t]], [run(two, { input: a.text, ticks: t }).hash, a.hashes[t]], `tick ${t}`);
+  } finally { for (const k of kids) { k.removeAllListeners('exit'); k.kill(); } server.close(); }
+});
 
 test('net: rolling back restores rigid bodies and joints exactly', { skip }, async () => {
   await loadBackend('rapier');
@@ -247,9 +514,9 @@ test('net: the relay numbers players, starts when full and passes messages on', 
   const url = `ws://127.0.0.1:${server.port}/relay?room=a&players=2`;
   try {
     const one = client(url);
-    assert.deepEqual({ ...(await one.next(1))[0], token: 'T' }, { you: 1, room: 'a', token: 'T' });
+    assert.deepEqual({ ...(await one.next(1))[0], token: 'T' }, { you: 1, room: 'a', token: 'T', v: 2 });
     const two = client(url);
-    assert.deepEqual((await two.next(2)).map((m) => Object.keys(m).join()), ['you,room,token', 'start']);
+    assert.deepEqual((await two.next(2)).map((m) => Object.keys(m).join()), ['you,room,token,v', 'start']);
     await one.next(2);
     const third = client(url);
     assert.deepEqual(await third.next(1), [{ full: true }]);
@@ -320,7 +587,7 @@ test('net: a wrong token is refused, and after the grace time nobody comes back'
 
 test('net: a peer that drops comes back with its token, replays the game and ends in step with the others', async () => {
   const server = await relay(0, '127.0.0.1', { grace: 10_000 });
-  const at = `ws://127.0.0.1:${server.port}/relay`, END = 300;
+  const at = `ws://127.0.0.1:${server.port}/relay`, END = 300, GAME = `${SCENE}entity bell\n  pin top\n  box 4 1\n  button rang\n`;
   interface Peer { c: ReturnType<typeof client>; read: number; me: number; session: Session | null; held: number; random: () => number }
   const peers: Peer[] = [];
   const connect = async (url: string, seed: number): Promise<Peer> => {
@@ -332,14 +599,14 @@ test('net: a peer that drops comes back with its token, replays the game and end
   const frame = (x: Peer): void => {
     for (; x.read < x.c.got.length; x.read++) {
       const m = x.c.got[x.read];
-      if (m.start) x.session = new Session(parseScene(SCENE).world, { player: x.me, players: 3 });
+      if (m.start) x.session = new Session(parseScene(GAME).world, { player: x.me, players: 3 });
       else if (m.p) x.session?.receive(m as unknown as Message);
     }
     const s = x.session, send = (m: Message | null) => { if (m) x.c.socket.send(JSON.stringify(m)); };
     if (!s) return;
     if (x.random() < 0.1) x.held = Math.floor(x.random() * 16);
     for (let n = 0, more = true; more && n < 120; n++) {
-      if (s.world.tick >= END) { s.settle(); more = false; } else { send(s.local(x.held)); more = s.advance() && s.catching; }
+      if (s.world.tick >= END) { s.settle(); more = false; } else { send(s.local(x.held, x.random() < 0.05 ? ['bell'] : [])); more = s.advance() && s.catching; }
       send(s.check());
     }
   };
@@ -374,7 +641,9 @@ test('net: a peer that drops comes back with its token, replays the game and end
     assert.equal(hash(b.session!.world), hash(a.session!.world));
     assert.equal(hash(back.session!.world), hash(a.session!.world));
     assert.equal(back.session!.inputText(), a.session!.inputText());
-    assert.equal(run(SCENE, { input: a.session!.inputText(), ticks: END }).hash, hash(a.session!.world));
+    assert.match(back.session!.inputText(), /^\d+ 3:bell tap$/m);
+    assert.ok(a.session!.world.events.filter((e) => e.name === 'rang').length > 10, 'nobody rang');
+    assert.equal(run(GAME, { input: a.session!.inputText(), ticks: END }).hash, hash(a.session!.world));
     for (const x of peers) x.c.socket.close();
   } finally { server.close(); }
 });

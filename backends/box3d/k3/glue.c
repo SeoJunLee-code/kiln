@@ -737,7 +737,12 @@ static b3Transform frameOf( const double* f )
 K3 int k3_joint_create( int w, int kind, int a, int b, int ground )
 {
 	World* world = worlds + w;
-	b3JointDef base = { 0 };
+	// Over Box3D's own defaults: a base made of zeros says no stiffness either, and the joint then lets what it holds drift away (a bar on a
+	// hinge opened its pin by 102 mm in 10 s; until 2026-12-22). As stiff as a step carries, which box3d.patch says (joint.c b3PrepareJoint:
+	// 90 Hz at 60 ticks a second, 120 for a slider or a rope), at half Box3D's damping ratio of 2.
+	b3JointDef base = b3DefaultWeldJointDef().base;
+	base.constraintHertz = 240.0f;
+	base.constraintDampingRatio = 1.0f;
 	base.bodyIdA = idOf( a >= 0 ? a : ground );
 	base.bodyIdB = idOf( b );
 	base.localFrameA = frameOf( scratch );

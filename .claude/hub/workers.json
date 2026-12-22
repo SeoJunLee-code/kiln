@@ -372,7 +372,7 @@
     {
       "title": "3D 틱 전체 10배",
       "kind": "core",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnS514tUUQKjRR7SNt2"
     },
     {
@@ -425,18 +425,6 @@
       "lane": "community",
       "state": "done",
       "id": "session_013tULnSS4qwjw5HCWyBbmfG"
-    },
-    {
-      "title": "X demo: Bob parts in a Kiln game, GIF and thread draft",
-      "kind": "research",
-      "lane": "promo",
-      "state": "queued"
-    },
-    {
-      "title": "Ledger: 5 outside techniques (judge cache, judge ladder, prompt caching, failure replay shrink, judge image downscale and crop; API cap $15 for all five)",
-      "kind": "research",
-      "lane": "ledger",
-      "state": "queued"
     },
     {
       "title": "Decision 6: judge batch re-measure S2 and S4 (API about $15)",
@@ -677,7 +665,7 @@
     {
       "title": "Box2D spring joint without stiff= gives no force at all (main has it too, found in #325) while Rapier pulls the partner along: find the default, make both backends agree, test ($0; after #325)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPPcvK7nyj423u8JVu"
     },
     {
@@ -697,7 +685,7 @@
       "title": "5.6 audit fixes, hub tools (#351 items 7, 8, 13, 19, HUB.ko.md size limit, a hook that keeps sealed specs closed) ($0)",
       "kind": "feature",
       "lane": "models56",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnQdimnf7kug5yznjEN"
     },
     {
@@ -713,24 +701,6 @@
       "lane": "release",
       "state": "paused",
       "id": "session_013tULnSrSJ2wrNVxirXKdw1"
-    },
-    {
-      "title": "IMPOSSIBLE retry, checks: kiln done catches 70% of planted bugs (51% now), and one Left with Ultra row in a day ($0; after #340)",
-      "kind": "feature",
-      "lane": "impossible",
-      "state": "queued"
-    },
-    {
-      "title": "Judge model comparison: Opus 5.6 vs Sonnet 5.6 with Opus 5.5 as the link, 23 judges on S1, S2, S4, S4x (API cap $22.5; after the judge-side fixes)",
-      "kind": "mechanical",
-      "lane": "models56",
-      "state": "queued"
-    },
-    {
-      "title": "TTVG takes S3, S5 and S6 for the Godot comparison (#351 item 6) ($0; after the judge-side fixes and the owner's answer on already used specs)",
-      "kind": "feature",
-      "lane": "models56",
-      "state": "queued"
     },
     {
       "title": "Kiln hub 20",
@@ -808,27 +778,15 @@
       "title": "Sentence P1: second reading of the sentence to screen checks, replay, planted defects, varied play, all in 5 s; lab/sentence-proof ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnS8nXXwGgzyxSLYZuC"
     },
     {
       "title": "Sentence review: 20 sealed sentences and the clock, by someone who makes neither the game nor the checks ($0)",
       "kind": "verify",
       "lane": "sentence",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnPnnhFGqNMfqFDi8pH"
-    },
-    {
-      "title": "Sentence M2: a model fills only the empty cells of the meaning table in the background, inside 5 s; lab/sentence-model (API cap $5)",
-      "kind": "core",
-      "lane": "sentence",
-      "state": "queued"
-    },
-    {
-      "title": "Link to play: from a click to a playable game under 3 s with no install, change it there and send it on; measured first, nothing published ($0)",
-      "kind": "feature",
-      "lane": "packaging",
-      "state": "queued"
     },
     {
       "title": "Scoreboard: the six rows that only work get a check in CI that fails when they break ($0)",
@@ -838,16 +796,10 @@
       "id": "session_013tULnPvdj3ukNMoAG9xJKv"
     },
     {
-      "title": "Scoreboard: the twelve rows gated in part to gated in full ($0; after the six)",
-      "kind": "feature",
-      "lane": "parity",
-      "state": "queued"
-    },
-    {
       "title": "Fun: measures on top of solve and played runs that say where a game bores or blocks, with place and reason for an agent; checked against a person's choices ($0)",
       "kind": "feature",
       "lane": "fun",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnSauA5vPLKGPvtEHXm"
     },
     {
@@ -868,20 +820,14 @@
       "title": "Screen list vs player: src/screen.ts misses the far-background order (parallax under 100) and the font size, so kiln prove says the runner's floor is hidden; make it say what the player draws, test both ($0)",
       "kind": "core",
       "lane": "engine",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQbR7BRGRYYLCYrvD4"
-    },
-    {
-      "title": "Editor template: title, generation count and help are cut off in a 1080p window; fix and test at 1080p ($0)",
-      "kind": "feature",
-      "lane": "engine",
-      "state": "queued"
     },
     {
       "title": "3D compare, scorer: 20 sealed phrases and one script that scores both arms blind; no part in making ($0)",
       "kind": "verify",
       "lane": "compare3d",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnTMbVBqftqGVHzEGc9"
     },
     {
@@ -911,12 +857,6 @@
       "state": "done"
     },
     {
-      "title": "Packaging README after #290 (box3d is the 3D default): what a packaged 3D game holds and weighs now ($0)",
-      "kind": "mechanical",
-      "lane": "release",
-      "state": "queued"
-    },
-    {
       "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
       "kind": "verify",
       "lane": "physics",
@@ -927,7 +867,7 @@
       "title": "Godot demos: read the 37 still unknown, a script that makes the order table from the document's rows, then a design for shaders the game writes ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPofHf5kE6zNTcSDCN"
     },
     {
@@ -1009,6 +949,34 @@
       "kind": "core",
       "lane": "physics",
       "state": "done"
+    },
+    {
+      "title": "Room in the Standard build (452 bytes left of 4,660,000): what every example carries and does not use, taken out until at least 20,000 bytes are free, budgets and hashes unchanged ($0)",
+      "kind": "core",
+      "lane": "build",
+      "state": "done",
+      "id": "session_013tULnSHeb8fg4w8PtbnZmq"
+    },
+    {
+      "title": "Physics C3: rigid bodies catch on the seams between floor tiles (a box that should slide 0.99 stops at 0.16), then w.ray at z=0 in 2D hits nothing ($0)",
+      "kind": "core",
+      "lane": "physics",
+      "state": "active",
+      "id": "session_013tULnQVTvmVrainfR5rdD7"
+    },
+    {
+      "title": "Words and pictures that stand in a 3D scene (11 Godot demos wait on them), drawn alike by both 3D renderers and known to the screen list ($0)",
+      "kind": "core",
+      "lane": "demos",
+      "state": "active",
+      "id": "session_013tULnQjKMvVA6C7Snety69"
+    },
+    {
+      "title": "Three ways to one game: the same AI makes unseen requests with plain web code, with Godot and with Kiln; cost, time, defects found, blind quality; design, harness and dry run first ($0)",
+      "kind": "verify",
+      "lane": "proof",
+      "state": "active",
+      "id": "session_013tULnSTwCw6Pd7YwooqLiJ"
     }
   ]
 }

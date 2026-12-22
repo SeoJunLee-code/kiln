@@ -147,6 +147,12 @@ defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is
   [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768), f('tracks', 'str', ''), f('fade', 'fx', 0), f('buses', 'str', '')], 'audio');
 defineComponent('button', 'a click or tap on its box, or pressing `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: an action (a b enter ...) or a key (c, escape, 1, ...). Its label is drawn inside the box. In 3D it needs pin',
   [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')], 'ui');
+/*net*/defineComponent('for', 'in a network game: a control or a label (or a grid with all in it) only player N sees, and only N\'s taps, typing and key= reach', [f('player', 'int')], 'net');
+/** The player an entity is `for`, itself or by the grid it is in; 0: everyone. */
+export const whose = (w: World, id: number): number => {
+  for (let i: number | undefined = id, n = 0; i !== undefined && n < 9; i = w.ids.get(w.get(i, 'in')?.grid as string), n++) if (w.has(i, 'for')) return w.get(i, 'for')!.player as number;
+  return 0;
+};/*/net*/
 // Only a game with the part `pause` carries it (src/build.ts, MARKED; the step, the scene text and the player are marked too).
 /*pause*/defineComponent('menu', 'drawn, and its button heard, only while the game is paused (actions pause, resume)', [], 'platform');/*/pause*/
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right. dx dy: offset; 1 = a twelfth of the shorter side of the view',
