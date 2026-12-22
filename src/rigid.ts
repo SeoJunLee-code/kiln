@@ -51,8 +51,6 @@ function fixedOf(out: Float64Array, to: Int32Array): Int32Array {
   for (let k = 10; k < 13; k++) to[k] = fxDegAt(out, k);
   return to;
 }
-// Tile cells get keys below every entity id: map id and cell index packed into a negative number.
-const cellKey = (map: number, index: number): number => -(map * 1048576 + index) - 1;
 // Asked every tick, so each answer is kept until somebody gains or loses a component (`find`).
 // A loop here may give or take one while it reads its list (a new body's vel and quat, an
 // impulse once spent): the list in hand stays as it was until the same question is asked again.
@@ -274,7 +272,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Map(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -318,12 +316,11 @@ export function sync(w: World, backend: Backend | null): void {
     kinds.set(id, kind);
     link.order = undefined;
   }
-  for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
-    const m = ids[n];
-    if (maps.has(m)) continue;
-    maps.add(m);
-    addTiles(w, world, m);
+  if (scan && maps.size) for (const [m, laid] of maps) if (w.names[m] == null || !w.has(m, 'tiles') || !w.has(m, 'pos')) {
+    for (const n of laid.ids) world.removeBody(tileKey(m, n));
+    maps.delete(m);/*pass*/ link.pass?.of.delete(m);/*/pass*/
   }
+  for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) if (!laidAs(w, ids[n], maps.get(ids[n]))) lay(w, link, ids[n]);
   /*pass*/if (link.pass || w.comps.get('pass')?.size) passSync(w, link);/*/pass*/
   // A joint's ends and its values are looked over again only when the bodies were, or something wrote to a joint.
   const written = w.comps.get('joint')?.writes ?? -1;
@@ -393,24 +390,137 @@ function syncBodies(w: World, link: Link): void {
   }
 }
 
-/**
- * A wall in the backend for each solid cell of tile map `m`. Apart from `sync`: a function made
- * inside it that used its names would make it keep them in an object of their own at every call.
- */
-function addTiles(w: World, world: Link['world'], m: number): void {
-  const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, size = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz';
-  (t.rows as string).split('\n').forEach((row, r) => {
-    for (let c = 0; c < row.length; c++) {
-      if (!(t.solid as string).includes(row[c])) continue;
-      const x = num(p, 'x') + (c + 0.5) * size;
-      world.addBody(cellKey(m, r * 4096 + c), {
-        kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
-        half: flat ? [size / 2, depth / 2, size / 2] : [size / 2, size / 2, depth / 2],
-        at: flat ? [x, num(p, 'y') + depth / 2, num(p, 'z') + (r + 0.5) * size] : [x, num(p, 'y') + (r + 0.5) * size, num(p, 'z') + depth / 2],
-      });
-    }
-  });
+/** Whether tile map `m` still is what its bodies were made from. */
+function laidAs(w: World, m: number, laid: Laid | undefined): boolean {
+  if (!laid) return false;
+  const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, o = laid.of;
+  return t.rows === o[0] && t.solid === o[1] && t.size === o[2] && t.depth === o[3] && t.plane === o[4] && p.x === o[5] && p.y === o[6] && p.z === o[7];
 }
+/** The bodies of tile maps get keys below every entity id: map and number (`outline`) packed into one below zero, a small one
+ * (which a Map finds sooner) unless the map has over 130,000 cells. */
+const tileKey = (m: number, n: number): number => -(n < 1048576 ? m * 1048576 + n : 2 ** 44 + m * 2147483648 + n) - 1;
+/** How far a body of a tile map stays under the faces it does not make, in cells; and how many cells it goes into the wall at most. */
+const UNDER = 0.1, INTO = 4;
+/**
+ * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
+ *
+ * Not one for each cell. A crate that slides sinks into the floor by a hair, and there it met the side of the next cell's box, which
+ * is as high as the floor: at a walk it stopped dead at one seam in a few. So each straight stretch of the outline, from corner to
+ * corner, is the face of one body, and no body has a corner anywhere else on a face: the other sides of it are such stretches too, or
+ * lie inside the wall, or are drawn in under the face (`UNDER`).
+ *
+ * Each is two numbers. i * 8 + kind, for its first cell i: kinds 0 to 3 have the stretch on their top, bottom, left or right, 6 is
+ * n by h cells of the inside or (`deep`, a 3D scene) with 7 of the two broad faces, the top and the bottom of a floor plan. Where such
+ * a face is no rectangle two of these do meet, and a crate that crosses there can still be caught. Then (n * 65536 + h) * 64 + marks:
+ * n cells along the stretch and h into the wall, and of the marks 1 and 2 say that the wall goes on before the stretch and after it,
+ * 4 and 8 that the side there is a stretch itself, 16 that the far side is one or is inside the wall, 32 that it is a block by itself.
+ */
+function outline(cells: Uint8Array, wide: number, deep: boolean): { ids: Int32Array; what: Float64Array } {
+  const ids: number[] = [], what: number[] = [], end = cells.length - wide;
+  // Bit k: the stretch on side k of this cell has its body. `free`: cells no body has inside it yet.
+  const done = new Uint8Array(cells.length), free = cells.slice();
+  const all = (i: number, by: number, n: number, is: number): boolean => { for (; n > 0; n--, i += by) if (cells[i] !== is) return false; return true; };
+  /** How many of the h cells from s on, going `inn`, are bare on the side `to`, if that is one stretch which ends there and the wall after it: else 0. */
+  const bare = (s: number, to: number, inn: number, h: number): number => {
+    let t = 0;
+    while (t < h && !cells[s + t * inn + to]) t++;
+    return (t < h ? all(s + t * inn + to, inn, h - t, 1) : !cells[s + h * inn] || cells[s + h * inn + to]) ? t : 0;
+  };
+  for (let i = wide; i < end; i++) if (cells[i] === 1) for (let k = 0; k < 4; k++) {
+    const by = k < 2 ? 1 : wide, inn = k === 0 ? wide : k === 1 ? -wide : k === 2 ? 1 : -1;
+    if (cells[i - inn] || (cells[i - by] && !cells[i - by - inn]) || done[i] & (1 << k)) continue;
+    let n = 1, h = 1, marks = 0;
+    while (cells[i + n * by] && !cells[i + n * by - inn]) n++;
+    const last = i + (n - 1) * by, on0 = cells[i - by], on1 = cells[last + by];
+    while (all(i + h * inn - on0 * by, by, n + on0 + on1, 1)) h++;
+    // As deep as the wall is if all its sides then are stretches or inside it, else a few cells.
+    for (; ; h = INTO) {
+      const j = i + h * inn, l = last + h * inn, t0 = on0 ? 0 : bare(i, -by, inn, h), t1 = on1 ? 0 : bare(last, by, inn, h);
+      const f0 = on0 ? cells[j - by] : cells[j] || t0 === h || (t0 && cells[j - by]), f1 = on1 ? cells[l + by] : cells[l] || t1 === h || (t1 && cells[l + by]);
+      // Where the far side is drawn in, a side that is bare all the way down to it is too: its corner would be on that face.
+      const far = f0 && f1, most = far ? h : h - 1;
+      marks = on0 + on1 * 2 + (t0 && t0 <= most ? 4 : 0) + (t1 && t1 <= most ? 8 : 0) + (far ? 16 : 0) + (t0 === h && t1 === h && all(j, by, n, 0) ? 32 : 0);
+      if (h <= INTO || ((on0 || t0) && (on1 || t1) && far)) break;
+    }
+    const before = k < 2 ? 4 : 1, across = 1 << (k ^ 1);
+    for (let b = 0, r = i; b < h; b++, r += inn) {
+      if (marks & 4) done[r] |= before;
+      if (marks & 8) done[r + (n - 1) * by] |= before * 2;
+      for (let a = 0, c = r; a < n; a++, c += by) { free[c] = 0; if (marks & 32) cells[c] = 2; if (marks & 16 && b === h - 1) done[c] |= across; }
+    }
+    ids.push(i * 8 + k); what.push((n * 65536 + h) * 64 + marks);
+    if (marks & 32) break;
+  }
+  const left = deep ? cells : free;
+  for (let i = wide; i < end; i++) if (left[i] === 1) {
+    let n = 1, h = 1;
+    while (left[i + n] === 1) n++;
+    next: for (; ; h++) { for (let a = 0; a < n; a++) if (left[i + h * wide + a] !== 1) break next; }
+    for (let b = 0; b < h; b++) left.fill(0, i + b * wide, i + b * wide + n);
+    for (let k = 6; k < (deep ? 8 : 7); k++) { ids.push(i * 8 + k); what.push((n * 65536 + h) * 64); }
+  }
+  return { ids: Int32Array.from(ids), what: Float64Array.from(what) };
+}
+/** Make the bodies of tile map `m` or, once something of it changed, bring them in line: only those that are others than before go or come. */
+function lay(w: World, link: Link, m: number): void {
+  const { world, maps } = link, t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, had = maps.get(m), of = TILE.map((f, k) => (k < 5 ? t[f] : p[f]));
+  const s = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz', deep = !link.flat && !world.planar;
+  const rows = (t.rows as string).split('\n'), solid = t.solid as string, wide = rows.reduce((n, r) => Math.max(n, r.length), 0) + 2;
+  const cells = new Uint8Array(wide * (rows.length + 2));
+  for (let r = 0, ch = -1, is = 0; r < rows.length; r++) for (let c = 0, row = rows[r]; c < row.length; c++) {
+    if (row.charCodeAt(c) !== ch) { ch = row.charCodeAt(c); is = +solid.includes(row[c]); }
+    cells[(r + 1) * wide + c + 1] = is;
+  }
+  const { ids, what } = outline(cells, wide, deep), now = { of, wide, ids, what }, under = Math.min(UNDER * s, depth / 4);
+  // The same grid at the same place: a body with the number and the measures of one from before is that one. Both lists go up by the
+  // number, first the stretches and then the rest, so one walk along both finds what is gone and what is new.
+  const same = !!had && had.wide === wide && had.of.every((v, k) => k < 2 || v === of[k]), old = had?.ids ?? ids.subarray(0, 0), place = (id: number): number => ((id & 7) > 5 ? id + 2147483648 : id);
+  let o = 0;
+  if (!same) for (; o < old.length; o++) world.removeBody(tileKey(m, old[o]));
+  /*pass*/const lets = link.pass?.of.get(m);/*/pass*/
+  // One description, written over for each: a backend reads it at once, and a big map has thousands.
+  const half = [0, 0, 0], at = [0, 0, 0], pts: number[] = [], pieces = [pts], X0 = num(p, 'x'), Y0 = num(p, 'y'), Z0 = num(p, 'z');
+  const body: BodyDesc = { kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5, half, at, hull: undefined };
+  const corner = (a: number, b: number, d: number): void => { if (flat) pts.push(a, d, b); else pts.push(a, b, d); };
+  for (let q = 0; q < ids.length; q++) {
+    for (; o < old.length && place(old[o]) < place(ids[q]); o++) world.removeBody(tileKey(m, old[o]));
+    if (old[o] === ids[q]) {
+      if (had!.what[o++] === what[q]) continue;
+      world.removeBody(tileKey(m, ids[q]));
+    }
+    const kind = ids[q] & 7, i = ids[q] >> 3, marks = what[q] % 64, size = (what[q] - marks) / 64, h = size % 65536, n = (size - h) / 65536;
+    // Along the stretch from a0 to a1, and into the wall from b0 to b1, in cells; where the wall goes on, for half a cell with it.
+    const down = kind === 2 || kind === 3, on0 = marks & 1, on1 = (marks >> 1) & 1, a0 = (down ? (i / wide) | 0 : i % wide) - on0 / 2, a1 = a0 + on0 / 2 + n + on1 / 2;
+    let b0 = down ? i % wide : (i / wide) | 0, b1 = b0 + h;
+    const back = kind > 5 || marks & 16 ? 0 : UNDER;
+    if (kind === 1 || kind === 3) { b1 = b0 + 1; b0 = b1 - h + back; } else b1 -= back;
+    // Half its size, and its middle from the map's corner: along x and along the rows' way, in units; `z`, half its depth.
+    const u = ((down ? b1 - b0 : a1 - a0) / 2) * s, v = ((down ? a1 - a0 : b1 - b0) / 2) * s, x = ((down ? b0 + b1 : a0 + a1) / 2 - 1) * s, y = ((down ? a0 + a1 : b0 + b1) / 2 - 1) * s;
+    const z = depth / 2 - (deep && kind < 6 && !(marks & 32) ? under : 0);
+    pts.length = 0;
+    if (kind < 4 && !(marks & 5 && marks & 10)) {
+      // The far side is shorter by what is drawn in at a corner of the outline.
+      const e = UNDER * s, f = kind & 1 ? -1 : 1, to = down ? v : u, o = f * (down ? u : v), l = marks & 5 ? to : to - e, g = marks & 10 ? to : to - e;
+      for (let d = -z; d <= z; d += 2 * z) {
+        if (down) { corner(-o, -to, d); corner(-o, to, d); corner(o, -l, d); corner(o, g, d); } else { corner(-to, -o, d); corner(to, -o, d); corner(-l, o, d); corner(g, o, d); }
+        if (world.planar) break;
+      }
+    } else if (kind > 5 && deep) {
+      const e = kind > 6 ? z : -z, f = kind > 6 ? under - z : z - under, g = 0.4 * s;
+      for (let a = -1; a < 2; a += 2) for (let b = -1; b < 2; b += 2) { corner(a * u, b * v, e); corner(a * (u - g), b * (v - g), f); }
+    }
+    half[0] = u; half[1] = flat ? z : v; half[2] = flat ? v : z;
+    at[0] = X0 + x; at[1] = flat ? Y0 + depth / 2 : Y0 + y; at[2] = flat ? Z0 + y : Z0 + depth / 2;
+    body.density = 1; body.hull = pts.length ? pieces : undefined;
+    const key = tileKey(m, ids[q]);
+    world.addBody(key, body);
+    /*pass*/if (lets) world.filter!(key, lets);/*/pass*/
+  }
+  for (; o < old.length; o++) world.removeBody(tileKey(m, old[o]));
+  maps.set(m, now);
+}
+/** What of a tile map its bodies are made from (`Laid.of`): the first five of `tiles`, the rest of `pos`. */
+const TILE = ['rows', 'solid', 'size', 'depth', 'plane', 'x', 'y', 'z'];
 
 /*pass*/
 /**
@@ -431,7 +541,7 @@ function passSync(w: World, link: Link): void {
     return g < 0 ? groups.push(by) - 1 : g;
   };
   const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K141', file: 'scene', line: 0, msg, hint }]); };
-  const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
+  const all = [...new Set([...kinds.keys(), ...maps.keys()])], group = all.map(groupOf);
   if (groups.length > (world.groups ?? Infinity)) fail(`pass lists more than ${world.groups! - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
   all.forEach((id, i) => {
     const had = of.get(id), own = pass?.has(id) ? refsOf(w.get(id, 'pass')!.what as string) : [];
@@ -447,14 +557,8 @@ function passSync(w: World, link: Link): void {
     const as: Lets = { group: group[i], low, high };
     of.set(id, as);
     if (kinds.has(id)) world.filter(id, as);
-    if (maps.has(id)) eachCell(w, id, (key) => world.filter!(key, as));
+    if (maps.has(id)) for (const n of maps.get(id)!.ids) world.filter(tileKey(id, n), as);
   });
-}
-
-/** The keys of the bodies `addTiles` makes of map `m`. */
-function eachCell(w: World, m: number, f: (key: number) => void): void {
-  const t = w.get(m, 'tiles')!;
-  (t.rows as string).split('\n').forEach((row, r) => { for (let c = 0; c < row.length; c++) if ((t.solid as string).includes(row[c])) f(cellKey(m, r * 4096 + c)); });
 }
 /*/pass*/
 
