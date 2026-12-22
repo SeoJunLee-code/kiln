@@ -457,8 +457,9 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
   // What can be counted on its screens, one fact at a time (src/looks.ts): it stops nothing either.
   if (checked.code !== 2) {
-    const { firstScreen, looksOf, tellLooks } = await import('./looks.ts'), notes: import('./looks.ts').LookNote[] = [], read = (f: string): [string, string] => [join(dir, f), readFileSync(join(dir, f), 'utf8')];
+    const { firstScreen, looksOf, quiet, tellLooks } = await import('./looks.ts'), notes: import('./looks.ts').LookNote[] = [], read = (f: string): [string, string] => [join(dir, f), readFileSync(join(dir, f), 'utf8')];
     try { if (existsSync(join(dir, first))) notes.push(...await firstScreen(...read(first))); } catch { /* what does not run is said above */ }
+    notes.push(...quiet(names.map((f) => [f, read(f)[1]])));
     for (const f of names) try { notes.push(...await looksOf(...read(f))); } catch { /* as above */ }
     const said = tellLooks(notes);
     if (said) lines.push(said);

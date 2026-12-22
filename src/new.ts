@@ -38,6 +38,7 @@ prefab exit
 
 entity look
   art forest
+  sound coin:kit/coin,win:kit/win music=kit/happy
 
 entity map
   pos 0 0
@@ -60,6 +61,7 @@ world hz=60
 
 entity look
   art forest
+  sound again:kit/start music=kit/calm
 entity won
   pin center 0 -1
   label You_won!
