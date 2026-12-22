@@ -23,6 +23,13 @@ export class KilnFail extends Error {
 
 export interface RawExpect { line: number; text: string }
 /**
+ * The words of an expect. A text value or event name with a space in it goes in quotes and is one word, its marks
+ * kept: `at 60 over.label.text == "Game Over"`, `event "game over" by 60`. No line of this shape was read before quotes
+ * were (it had a word too many), and a quoted value without a space stays what it was, quote marks and all: no expect
+ * changed its meaning (tests/expectquotes.test.ts).
+ */
+export const expectWords = (text: string): string[] => text.match(/"[^"]*\s[^"]*"|\S+/g) ?? [];
+/**
  * `at`: the line each thing was written on, keyed 'ID COMPONENT' or 'physics'. A spawned entity points at its prefab.
  * `prefabs`, `took`: each prefab's lines, and each entity that took one, by `like` or as a tiles spawn.
  * They are for lint (K343): a built game does not carry them.
@@ -319,7 +326,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
         if (tok.length !== 2) return err('K100', line, `expected 'use PATH' (script path relative to the scene file)`);
         uses.push(tok[1]);
       } else if (tok[0] === 'expect') {
-        expects.push({ line, text: tok.slice(1).join(' ') });
+        expects.push({ line, text: expectWords(body).slice(1).join(' ') });
       } else {
         err('K108', line, `unknown directive '${tok[0]}'`,
           registry.has(tok[0]) ? 'components must be indented under an entity' : tok[0] === 'kiln' ? `'kiln N' must be the first line that is not blank or a comment` : suggest(tok[0], ['entity', 'prefab', 'world', 'expect', 'use', 'state', 'kiln']));

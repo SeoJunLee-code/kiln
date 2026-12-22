@@ -611,7 +611,7 @@ expect never A B         A never overlaps B
 expect gone A by N       A (or all with that #tag) was despawned
 expect event NAME by N   a trigger emitted NAME
 expect count NAME OP VALUE at N   NAME events emitted by tick N
-expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
+expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text with a space: == "Game Over"
 # check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
