@@ -1,0 +1,8 @@
+// a crate laid on a slope, friction 0.5 (slides from 26.57 degrees): how far it went in 4 s, against theory
+const [root,PH]=process.argv.slice(2);await import(root+'/src/round.ts');const {parseScene}=await import(root+'/src/scene.ts'),{step}=await import(root+'/src/sim.ts'),{loadBackend,freeLink}=await import(root+'/src/physics.ts');await loadBackend(PH);const F=65536,out=[];const d3=PH!=='box2d';
+const G=+process.argv[4];for(const deg of [26.6,26.8,27,27.5,28,28.5,29]){const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+// slope box 60 long, 1 thick, centre 0,0; crate 1x1 lies on it at -20 along
+const L=20,px=-L*c - -1.0*s*0,ax=[c,s],n=[s,-c];const cx=-L*ax[0]+n[0]*1.0,cy=-L*ax[1]+n[1]*1.0;const z=d3?' -0.5':'',b=d3?' 1':'';
+const turn=d3?`quat 0 0 ${Math.sin(a/2).toFixed(6)} ${Math.cos(a/2).toFixed(6)}`:`rot ${deg}`;const t=`world hz=60 gravity=0,${G} physics=${PH}\n${d3?'entity view\n  pos 0 -20 0\n  eye 0 -20 60\n':''}entity ramp\n  pos -40 -0.5${d3?' -5':''}\n  box 80 1${d3?' 10':''}\n  ${turn}\n  solid\nentity crate\n  pos ${(cx-.5).toFixed(5)} ${(cy-.5).toFixed(5)}${z}\n  box 1 1${b}\n  ${turn}\n  rigid friction=0.5\n`;
+const w=parseScene(t).world,id=w.ids.get('crate'),p=()=>{const q=w.get(id,'pos');return[q.x/F,q.y/F]};for(let i=0;i<10;i++)step(w);const p0=p();let slept=0;for(let i=0;i<600;i++){step(w);if(!slept&&w.link?.world.asleep(id))slept=i}const p1=p();const g=Math.hypot(p1[0]-p0[0],p1[1]-p0[1]);const th=Math.max(0,.5*G*(s-.5*c)*(610/60)**2);out.push(`${deg}: ${g.toFixed(2)}/${th.toFixed(2)}${slept?' slept '+slept:''}`);freeLink(w)}
+console.log(root.split('/').pop(),PH,out.join('  '));process.exit()

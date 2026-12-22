@@ -1,0 +1,1 @@
+- **Moving rigid bodies allocate nothing on Box2D and Box3D** (2026-12-22): a tick in which bodies move and are pushed by movers made 192 to 6,212 bytes of objects in the test scenes; it makes none once V8 has optimized it. Hashes are the same. A backend's `cast` may be given an object to answer in (src/physics.ts).

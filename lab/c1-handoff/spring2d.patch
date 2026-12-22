@@ -1,0 +1,20 @@
+diff --git a/backends/box2d/index.ts b/backends/box2d/index.ts
+index 26cedf3c..f69d1617 100644
+--- a/backends/box2d/index.ts
++++ b/backends/box2d/index.ts
+@@ -322,11 +322,11 @@ function wrap(s: State): BackendWorld {
+         h[S + 8] = j.length;
+         if (j.kind === 'rope') h[S + 9] = 1;
+         else {
+-          // Kiln's stiffness and damping (per unit of length and of speed) as Box2D's frequency and damping ratio, by this body's mass.
+-          const m = X.kb_body_mass(b.index1, b.wg) || 1;
++          // Kiln's stiffness and damping (per unit of length and of speed) as the frequency and damping ratio of a mass of 1 (kb/box2d.patch
++          // makes them those of what the spring moves).
+           h[S + 9] = 2;
+-          h[S + 10] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
+-          h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;
++          h[S + 10] = Math.sqrt(Math.max(0, j.stiff)) / (2 * Math.PI);
++          h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff)) : 0;
+         }
+       }
+       X.kb_joint_create(world, JOINT_KIND[j.kind] ?? 2, a.index1, a.wg, b.index1, b.wg);
