@@ -73,9 +73,10 @@ export interface BackendWorld {
   /**
    * How far an unturned box (half sizes, centre `at`) can go along the unit vector `dir`, up
    * to `max`, before it touches a dynamic body, and which body; null when nothing is in the way.
-   * A box that already overlaps a body is stopped only if it is moving further in.
+   * A box that already overlaps a body is stopped only if it is moving further in. `lift`: asked for a mover without `body`, which
+   * Box3D still tells 10 mm too much of what is round (as it did everyone): a lift that hears it right loses a capsule more often, till #382.
    */
-  cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null;
+  cast(half: number[], at: number[], dir: number[], max: number, lift?: boolean): { dist: number; key: number } | null;
   /** Change a dynamic body's motion by an impulse through its centre of mass. */
   /** `at`: the world point it acts on; left out, the centre of mass (no turning). */
   push(key: number, impulse: number[], at?: number[]): void;
@@ -94,6 +95,10 @@ export interface BackendWorld {
   touching(key: number): { key: number; j: number[] }[];
   /** A load moves a mover without `body` (a lift, a plate) against gravity: wrong, kept for Box3D until #382 (src/rigid.ts `pressed`, docs/MOVER-PUSH-2026-12-22.ko.md). */
   loadLifts?: true;
+  /** How much thinner than asked, in units, `cast` casts its box all round, if it does. */
+  near?: number;
+  /** What the solid bodies that `key` touches gave it in the last step, summed: read before the next call. */
+  braced?(key: number): number[];
   /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`. */
   contacts(key: number, out: number[]): void;
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
@@ -220,8 +225,8 @@ export function physicsSync(w: World): void {
   const backend = w.link ? null : backendOf(w);
   rigid!.sync(w, backend);
 }
-export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null =>
-  rigid!.sweep(w, cur, size, a, want, pace);
+export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, walker = false): { go: number; id: number } | null =>
+  rigid!.sweep(w, cur, size, a, want, pace, walker);
 export const physicsStep = (w: World, nudge: (id: number, a: number, want: number) => number): void => rigid!.advance(w, nudge);
 
 /** The backend's exact state as 8 hex digits, or '' when the world has no physics running. */

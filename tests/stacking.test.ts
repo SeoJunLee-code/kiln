@@ -28,3 +28,21 @@ test('box3d: ten crates and a pyramid stand, hardly lower than they were set dow
     assert.equal(g.moving, 0, `${name}: still moving`);
   }
 });
+// Two pushes a sub-step throw what overlaps apart faster too: at the speed Box3D parts at (3 units a second), 1.4 a second here, and 1.1 with one push.
+// So two moving bodies part at half that, and what a floor holds comes out of it as fast as before.
+test('box3d: crates set down inside each other or in the floor come out soon, and are not thrown', async (t) => {
+  await loadBackend('box3d');
+  for (const [name, at, ticks, fastest] of [['on top', [[0, 0], [0, 0.4]], 40, 1], ['in the floor', [[0, -0.6]], 13, 0.6]] as const) {
+    const w = parseScene(HEAD.replace('0,10', '0,15') + at.map(([x, y], i) => `entity c${i}\n  pos ${x - 0.5} ${-1 - y} -0.5\n  box 1 1 1\n  rigid\n`).join('')).world, ids = at.map((_, i) => w.ids.get(`c${i}`)!);
+    let out = 0, top = 0;
+    for (let i = 1; i <= 120; i++) {
+      step(w);
+      const y = ids.map((id) => (w.get(id, 'pos')!.y as number) / ONE), v = ids.map((id) => w.get(id, 'vel')!);
+      top = Math.max(top, ...v.map((q) => Math.hypot(q.x as number, q.y as number, q.z as number) / ONE));
+      if ((at.length > 1 ? 1 - (y[0]! - y[1]!) : y[0]! + 1) > 0.01) out = i;
+    }
+    freeLink(w);
+    t.diagnostic(`${name}: out after ${out} ticks, ${top.toFixed(2)} a second at most`);
+    assert.ok(out <= ticks && top < fastest, `${name}: out after ${out} ticks, ${top.toFixed(2)} a second`);
+  }
+});

@@ -427,11 +427,11 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
  * weighted by their masses, the mover's being its box volume.
  */
-export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null {
+export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, walker: boolean): { go: number; id: number } | null {
   const { world } = w.link as Link;
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE);
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, !walker);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
@@ -440,7 +440,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
     const thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
-    hit = world.cast(thin, from, dir, (want * sign) / ONE);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE, !walker);
   }
   if (!hit) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
@@ -499,6 +499,12 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
+        put = !!world.cast(WIDE, VEC, DIR, len, !w.has(id, 'body'));
+      } else if (len > 0 && world.near && w.has(id, 'body')) {
+        // A walker on one leg went by a body that reaches into its way by less than the backend's cast sees: driven on, it would strike
+        // that sliver head on, and a crate held between it and a wall was shot back at it.
+        VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
+        for (let k = 0; k < 3; k++) if (DIR[k]) { WIDE[k] = half[k] - REACH / 2; VEC[k] -= DIR[k] * REACH / 2; } else WIDE[k] = half[k] + world.near + (k === 1 ? 0 : REACH);
         put = !!world.cast(WIDE, VEC, DIR, len);
       }
     }
@@ -904,6 +910,8 @@ function snap(w: World, link: Link): void {
   }
 }
 
+/** How fast, in units a second, a walker is moved out of what a wall holds against it: as Box3D parts what overlaps. */
+const APART = 3;
 /**
  * The mover `id` takes its share of what the bodies in `touched` gave it (see `advance`). Apart from
  * `advance`, which runs every tick: what is done only while something presses on a mover would, the
@@ -914,13 +922,21 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
   // Known to be wrong, and kept for now: on Box3D a load on a mover without `body` (a lift, a plate that paces) moves it against
   // gravity, not along, as while that backend's blows had the wrong sign. The right rule (nothing moves such a mover along
   // gravity) comes with the rest of what lifts need (#382); alone, or with the load's push the right way, lifts lose more of what they carry.
-  const lifted = world.loadLifts && !w.has(id, 'body');
+  const lifted = world.loadLifts && !w.has(id, 'body'), walker = !!world.braced && w.has(id, 'body');
   for (let i = 0; i < touched.length; i++) {
-    const t = touched[i], its = world.mass(t.key), back = VEC;
+    const t = touched[i], its = world.mass(t.key), back = VEC, held = walker ? world.braced!(t.key) : undefined;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
     for (let a = 0; a < 3; a++) {
-      const j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], want = toFx(j / (mine + its) / w.hz);
+      let j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], out = 0;
+      // What a wall presses into the body that it holds against a walker is no blow of the body's: the backend drives a mover as if
+      // nothing could stop it, and the wall answers for all of that. It moves the walker out of the body, and no more.
+      if (held && !(a === 0 ? w.gx : a === 1 ? w.gy : w.gz) && held[a] * j > 0) {
+        const wall = Math.abs(held[a]) < Math.abs(j) ? held[a] : j, most = toFx(APART / w.hz);
+        out = Math.max(-most, Math.min(most, toFx(wall / (mine + its) / w.hz)));
+        j -= wall;
+      }
+      const want = toFx(j / (mine + its) / w.hz) + out;
       if (want === 0) continue;
       const went = nudge(id, a, want);
       if (went === 0) continue;

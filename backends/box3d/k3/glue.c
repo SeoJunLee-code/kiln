@@ -635,6 +635,8 @@ typedef struct Cast
 	double dx, dy, dz;
 	// The box (centre, half sizes): an overlap at the start says no normal, and the box against the body's bounds says which way they meet.
 	double ox, oy, oz, hx, hy, hz;
+	// Twice Box3D's linear slop, as a part of the way.
+	double twice;
 } Cast;
 
 static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t material, int triangle, int child,
@@ -677,25 +679,39 @@ static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fract
 		if ( into <= 0.0 )
 			return -1.0f;
 	}
+	// Box3D stops a cast its linear slop short of a hull, but that far inside anything round (b3ShapeCast's target): there it is given
+	// back twice, along the way, and the row says for every shape how far the box is from touching less one slop.
+	b3ShapeType type = b3Shape_GetType( shapeId );
+	double at = fraction;
+	if ( fraction > 0.0f && ( type == b3_sphereShape || type == b3_capsuleShape ) )
+	{
+		double head = -( (double)normal.x * c->dx + (double)normal.y * c->dy + (double)normal.z * c->dz );
+		at -= c->twice / ( head > 0.1 ? head : 0.1 );
+		if ( at < 0.0 )
+			at = 0.0;
+	}
 	if ( c->count < c->capacity )
 	{
 		double* row = scratch + 2 * c->count++;
 		row[0] = (double)handleOf( c->world, body );
-		row[1] = fraction;
+		row[1] = at;
 	}
-	// The sweep goes on only up to this hit: nearer ones may still come.
-	return fraction;
+	// The sweep goes on only a little past this hit: nearer ones may still come, and a round one is found later than it is met.
+	double on = at + 2.0 * c->twice;
+	return on < 1.0 ? (float)on : 1.0f;
 }
 
-/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. */
+/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. `round`: what is
+round is told where it is (see castHit). */
 K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float oy, float oz, float tx, float ty, float tz, double dx,
-						  double dy, double dz )
+						  double dy, double dz, int round )
 {
 	b3Vec3 pts[8];
 	for ( int i = 0; i < 8; ++i )
 		pts[i] = (b3Vec3){ ( i & 1 ) ? hx : -hx, ( i & 2 ) ? hy : -hy, ( i & 4 ) ? hz : -hz };
 	b3ShapeProxy proxy = { pts, 8, 0.0f };
-	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz };
+	double way = sqrt( (double)tx * tx + (double)ty * ty + (double)tz * tz );
+	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz, round && way > 0.0 ? 2.0 * B3_LINEAR_SLOP / way : 0.0 };
 	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, b3DefaultQueryFilter(), castHit, &c );
 	return c.count;
 }

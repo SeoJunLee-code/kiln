@@ -1058,7 +1058,7 @@ function climb(w: World, id: number, cur: number[], size: number[], a: number, w
   cur[1] = up;
   let to = reach(id, cur, size, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, want);
+    const hit = physicsSweep(w, cur, size, a, to - from, want, true);
     if (hit) to = from + hit.go;
   }
   if (want > 0 ? to <= got : to >= got) { cur[1] = y0; return false; }
@@ -1113,7 +1113,7 @@ function nudge(id: number, a: number, want: number): number {
   let to = reach(id, cur, size, a, (from + want) | 0, want, true);
   to = want > 0 ? Math.max(from, to) : Math.min(from, to);
   if (to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, 0);
+    const hit = physicsSweep(w, cur, size, a, to - from, 0, w.has(id, 'body'));
     if (hit) to = from + hit.go;
   }
   p[P[a]] = to;
@@ -1555,7 +1555,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
       // backend knows exactly, so it is asked how far this box can go before touching one.
       if (w.physics && to !== from) {
-        const hit = physicsSweep(w, cur, size, a, to - from, d[a]);
+        const hit = physicsSweep(w, cur, size, a, to - from, d[a], w.has(id, 'body'));
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.

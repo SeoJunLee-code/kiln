@@ -39,3 +39,24 @@ for (const backend of ['rapier', 'box3d']) {
     for (const l of plate) assert.match(l, /: stopped 0\/3, deep 0\/3/);
   });
 }
+
+// A hero walks into two bodies and holds them against a wall, key down. Until 2026-12-22 the wall's answer to its own push came back to it as a
+// blow (and it struck a ball's side that its sweep had passed by): with contacts as stiff as now it was thrown back 0.28 to 0.61 units here.
+const BRACED: [string, string][] = [
+  ['a crate and a ball', 'entity b0\n  pos 0.15 -0.9 -0.516\n  box 0.9 0.9 1.2\n  rigid box density=1.32\nentity b1\n  pos 1.25 -0.9 -0.719\n  box 0.9 0.9 0.9\n  rigid ball density=3.47\n'],
+  ['two crates', 'entity b0\n  pos 0.15 -0.9 -0.841\n  box 0.9 0.9 1.2\n  rigid box density=0.76\nentity b1\n  pos 1.25 -0.9 -0.312\n  box 0.9 0.9 1.2\n  rigid box density=3.16\n'],
+  ['a ball between crates', 'entity b0\n  pos 0.15 -0.9 -0.842\n  box 0.9 0.9 1.2\n  rigid box density=0.95\nentity b1\n  pos 1.25 -0.9 -0.266\n  box 0.9 0.9 0.9\n  rigid ball density=2.7\nentity b2\n  pos 2.35 -0.9 -0.755\n  box 0.9 0.9 1.2\n  rigid box density=1.92\n'],
+];
+test('box3d: a hero that presses bodies against a wall is not thrown back by them', async () => {
+  const { loadBackend, freeLink } = await import('../src/physics.ts'), { parseScene } = await import('../src/scene.ts'), { parseInput, step } = await import('../src/sim.ts');
+  await loadBackend('box3d');
+  const keys = parseInput('10 right down\n');
+  for (const [name, bodies] of BRACED) {
+    const w = parseScene(`world hz=60 gravity=0,30 physics=box3d\nentity floor\n  pos -20 0 -20\n  box 40 1 40\n  solid\nentity wall\n  pos 4 -6 -6\n  box 1 6 12\n  solid\nentity hero\n  pos -1.4 -1 -0.4\n  box 0.8 1 0.8\n  vel\n  body\n  ctrl 4 12 xz\n${bodies}`).world, hero = w.ids.get('hero')!;
+    let far = -9, back = 0;
+    for (let i = 0; i < 300; i++) { step(w, keys); const x = (w.get(hero, 'pos')!.x as number) / 65536; back = Math.max(back, far - x); far = Math.max(far, x); }
+    freeLink(w);
+    assert.ok(back < 0.15, `${name}: thrown back ${back.toFixed(2)}`);
+    assert.ok(far > 0.5, `${name}: went only to ${far.toFixed(2)}`);
+  }
+});
