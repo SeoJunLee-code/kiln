@@ -1,0 +1,33 @@
+# Walk round the object to the green goal. Keys: left, right, up, down.
+world hz=60 gravity=0,30
+
+entity player
+  pos -2.525 -1.7 -0.175
+  box 0.6 1.7 0.6
+  vel
+  body
+  ctrl 4 0 xz
+  sprite @ dodgerblue
+
+entity view
+  pos 0 -0.575 0
+  eye 0 -2.4 4.425
+
+entity floor
+  pos -4.525 0 -3.425
+  box 9.45 1 6.85
+  solid
+  sprite color=dimgray
+
+entity object
+  pos -0.425 -1.15 -0.425
+  box 0.85 1.15 0.85
+  solid
+  sprite mesh=object.glb
+
+entity goal
+  pos 1.925 -1 -0.375
+  box 1 1 1
+  sprite color=limegreen
+
+expect reach player goal by 600

@@ -1,0 +1,48 @@
+# "ferris wheel": walk round it to the goal.
+# Made by scripts/make3d.ts. 1 unit = 1 m, y grows down.
+world hz=60 gravity=0,30
+
+entity floor
+  pos -8.799783 0 -5.405916
+  box 18.999552 1 10.811832
+  solid
+  sprite color=darkseagreen
+
+entity player
+  pos -7.199804 -1.6 -0.25
+  box 0.5 1.6 0.5
+  vel
+  body
+  ctrl 5.599944 0 xz
+  sprite @ dodgerblue
+
+entity view
+  pos 0.839992 -1.679983 0
+  box 0 0 0
+  eye 0 -5.919837 12.305653
+  sky #9fb8c8 light=1
+
+entity goal
+  pos 7.399797 -0.5 -0.5
+  box 1 0.5 1
+  sprite color=gold
+
+# What it bumps into: the whole object, as one box (a trigger with no sprite is not drawn).
+entity object_block
+  pos -1.799895 -4.199979 -1.205979
+  box 3.599706 4.199958 2.411916
+  solid
+  trigger player bumped
+
+entity object
+  pos -0.539979 -4.199979 -1.205979
+  box 1.079958 4.199958 1.781958
+  sprite mesh=body.glb
+
+entity object_moving1
+  pos -1.799895 -3.899937 0.576042
+  box 3.599706 3.59979 0.629895
+  sprite mesh=moving1.glb
+  rot 0 -270 z
+
+expect reach player goal by 1200

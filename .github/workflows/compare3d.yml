@@ -1,0 +1,34 @@
+name: compare3d
+
+# Item 6 of the 3D comparison (bench/compare3d/CONTRACT.ko.md): the scenes in bench/compare3d/pack/RUN/WORD,
+# played on three OSes from the same bytes and keys. Pushing a pack without [skip ci] runs this;
+# score.ts --merge reads the three hashes-OS files it leaves.
+on:
+  push:
+    branches: [claude/compare3d-score]
+    paths: ['bench/compare3d/pack/**']
+
+permissions:
+  contents: read
+
+jobs:
+  hashes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - shell: bash
+        run: |
+          mkdir -p out
+          for run in bench/compare3d/pack/*/; do node bench/compare3d/oshash.ts "$run" "out/$(basename "$run")-$RUNNER_OS.json"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hashes-${{ matrix.os }}
+          path: out

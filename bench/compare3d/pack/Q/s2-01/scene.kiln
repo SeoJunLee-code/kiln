@@ -1,0 +1,61 @@
+# "drawbridge": walk round it to the goal. Stepping on the plate sets it going.
+# Made by scripts/make3d.ts. 1 unit = 1 m, y grows down.
+world hz=60 gravity=0,30
+
+entity floor
+  pos -6.066576 0 -2.939944
+  box 13.066471 1 5.879888
+  solid
+  sprite color=darkseagreen
+
+entity player
+  pos -5.166597 -1.6 -0.25
+  box 0.5 1.6 0.5
+  vel
+  body
+  ctrl 3.733277 0 xz
+  sprite @ dodgerblue
+
+entity view
+  pos 0.559992 -0.759989 0
+  box 0 0 0
+  eye 0 -4.106605 7.83987
+  sky #9fb8c8 light=1
+
+entity goal
+  pos 5.133256 -0.5 -0.5
+  box 1 0.5 1
+  sprite color=gold
+
+entity plate
+  pos -3.826609 -0.02 -2.939944
+  box 0.373328 0.02 5.879888
+  trigger player go
+  sprite color=slategray
+
+# What it bumps into: the whole object, as one box (a trigger with no sprite is not drawn).
+entity object_block
+  pos -1.399986 -1.899986 -0.139986
+  box 2.799958 1.899972 0.279972
+  solid
+  trigger player bumped
+
+entity object
+  pos -1.399986 -1.899986 -0.139986
+  box 2.799958 1.899972 0.279972
+  sprite mesh=body.glb
+
+entity hinge1
+  pos -0.005 -0.005042 -0.005
+  box 0.01 0.01 0.01
+  rot 0 0 x
+  tween rot.angle -75 1 on=go event=moved
+
+entity object_moving1
+  pos -1.119958 -1.899958 -0.083958
+  box 2.239916 1.899916 0.167916
+  parent hinge1 0 -0.949958 0
+  sprite mesh=moving1.glb
+
+expect event moved by 1200
+expect reach player goal by 1200

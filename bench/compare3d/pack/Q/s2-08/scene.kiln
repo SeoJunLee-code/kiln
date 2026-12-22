@@ -1,0 +1,55 @@
+# "승강기": walk round it to the goal. Stepping on the plate sets it going.
+# Made by scripts/make3d.ts. 1 unit = 1 m, y grows down.
+world hz=60 gravity=0,30
+
+entity floor
+  pos -6.491471 0 -3.556264
+  box 14.116241 1 7.112528
+  solid
+  sprite color=darkseagreen
+
+entity player
+  pos -5.291522 -1.6 -0.25
+  box 0.5 1.6 0.5
+  vel
+  body
+  ctrl 4.533197 0 xz
+  sprite @ dodgerblue
+
+entity view
+  pos 0.67998 -1.359959 0
+  box 0 0 0
+  eye 0 -4.286537 8.193624
+  sky #9fb8c8 light=1
+
+entity goal
+  pos 5.358172 -0.5 -0.5
+  box 1 0.5 1
+  sprite color=gold
+
+entity plate
+  pos -3.771553 -0.02 -3.556264
+  box 0.45332 0.02 7.112528
+  trigger player go
+  sprite color=slategray
+
+# What it bumps into: the whole object, as one box (a trigger with no sprite is not drawn).
+entity object_block
+  pos -0.824983 -3.399915 -0.156349
+  box 1.649949 3.399898 0.312732
+  solid
+  trigger player bumped
+
+entity object
+  pos -0.824983 -0.101983 -0.156349
+  box 1.649949 0.101966 0.312732
+  sprite mesh=body.glb
+
+entity object_moving1
+  pos -0.824915 -3.399915 -0.156315
+  box 1.64983 3.29783 0.31263
+  sprite mesh=moving1.glb
+  tween pos.y -4.849915 1 on=go event=moved
+
+expect event moved by 1200
+expect reach player goal by 1200

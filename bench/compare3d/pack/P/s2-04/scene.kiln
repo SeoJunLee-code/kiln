@@ -1,0 +1,109 @@
+# Walk right, round the object, to the flag.
+world hz=60
+use ./stage.ts
+
+entity player
+  pos -5.615 -1.6 -0.32
+  box 0.64 1.6 0.64
+  vel
+  ctrl 3.2 plane=xz
+  rot 90 axis=y
+  sprite mesh=player.glb
+
+entity goal
+  pos 3.505 -2.08 -0.64
+  box 1.28 2.08 1.28
+  trigger player win
+  sprite mesh=goal.glb
+
+entity object_fixed
+  pos -1.175 -2.15 -0.645
+  box 2.35 2.15 1.29
+  sprite mesh=object_fixed.glb
+
+entity object_moving_1
+  pos -1.09745 -2.07245 -0.56745
+  box 1.00847 1.9949 1.1349
+  parent hinge_1 0 0 0
+  sprite mesh=object_moving_1.glb
+
+entity hinge_1
+  pos -0.59372 -1.0755 -0.0005
+  box 0.001 0.001 0.001
+  moves x=0.65
+
+entity object_moving_2
+  pos 0.08898 -2.07245 -0.56745
+  box 1.00847 1.9949 1.1349
+  parent hinge_2 0 0 0
+  sprite mesh=object_moving_2.glb
+
+entity hinge_2
+  pos 0.59272 -1.0755 -0.0005
+  box 0.001 0.001 0.001
+  moves x=0.65
+
+entity object_block
+  pos -1.175 -2.15 -0.645
+  box 2.35 2.15 1.29
+  solid
+  trigger player bump
+
+entity kerb_left
+  pos -6.767 -0.192 -3.397
+  box 0.192 0.192 6.794
+  solid
+  sprite color=#e9dcc0
+
+entity kerb_right
+  pos 5.425 -0.192 -3.397
+  box 0.192 0.192 6.794
+  solid
+  sprite color=#e9dcc0
+
+entity kerb_back
+  pos -6.575 -0.192 -3.397
+  box 12 0.192 0.192
+  solid
+  sprite color=#e9dcc0
+
+entity kerb_front
+  pos -6.575 -0.192 3.205
+  box 12 0.192 0.192
+  solid
+  sprite color=#e9dcc0
+
+entity ground
+  pos -9.455 0 -8.965
+  box 17.76 0.32 13.61
+  sprite color=#8dbb74
+
+entity tree_1
+  pos -6.095 -3.2 -5.557
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity tree_2
+  pos -2.855 -3.2 -6.277
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity tree_3
+  pos 0.865 -3.2 -5.557
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity tree_4
+  pos 3.865 -3.2 -6.277
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity view
+  pos -2.6475 -0.903 0
+  eye 0 -2.75987 7.21612
+  stage line=-3.695 ticks=120 mid=0
+
+entity air
+  sky #a9d8f0 light=1 fog=60
+
+expect reach player goal by 700
