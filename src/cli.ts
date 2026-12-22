@@ -150,7 +150,9 @@ const HELP = `kiln <command> [scene] [options]
   build SCENE|DIR --out DIR  write a folder any static web host can serve (player, engine, the scene's folder;
                          --panel keeps the developer's side panel, which ?panel also shows;
                          --edition lite|standard carries every part of that edition, not only the
-                         game's: standard is the whole engine, lite refuses a Standard game), and
+                         game's: standard is the whole engine, lite refuses a Standard game;
+                         --isolate: rigid bodies on up to 4 threads on a host that sends no headers, as
+                         GitHub Pages: a service worker, sw.js, adds them, and the first visit loads twice), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
                          (a made file: its Generator, Version, Spec hash and Seed columns).
                          --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form).
@@ -259,6 +261,7 @@ if (cmd === 'mcp') {
     // One zip with index.html at its root: what itch.io and other game sites take.
     const { html5 } = await import('./package.ts');
     try {
+      if (rest.includes('--isolate')) throw new Error('--isolate is for a folder on a host of its own, not a zip: a game site shows it in a frame, where its own setting decides (itch.io: SharedArrayBuffer support)');
       const z = html5(rest[0], out, { panel: rest.includes('--panel') });
       if (z.skipped.length) console.log(`W K301 not copied (not a game asset): ${z.skipped.join(' ')}`);
       for (const w of z.warnings) console.log(w);
@@ -271,7 +274,7 @@ if (cmd === 'mcp') {
   } else {
     const { build } = await import('./build.ts');
     try {
-      const b = build(rest[0], out, { panel: rest.includes('--panel'), edition });
+      const b = build(rest[0], out, { panel: rest.includes('--panel'), edition, isolate: rest.includes('--isolate') });
       if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
       for (const w of b.warnings) console.log(w);
       if (b.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${b.remote.join(' ')}`);
