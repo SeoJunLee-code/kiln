@@ -1,0 +1,31 @@
+1 s1 win 1@156 32ms lose 2@5401 249ms 문어가 다리 여덟 개로 주문 들어온 초밥을 손님에게 나르는 식당 게임
+2 s1 win 1@169 13ms lose 2@5401 255ms 90초 안에 도서관에 흩어진 책 12권을 제자리 책장에 꽂아줘
+3 s1 win 1@82 7ms lose 2@49 2ms 손전등 하나 들고 불 꺼진 병원을 빠져나가는 으스스한 공포 게임 만들어 주세요
+4 not understood: 밭에 씨 뿌리고 물 주다가 밤이 되면 몰려오는 두더지를 막는 농사+디펜스 게임
+5 not understood: 화살표가 내려오면 박자에 맞춰 방향키를 누르는 리듬 게임인데 춤추는 게 할머니야
+6 not understood: 같은 색 젤리 4개를 붙이면 터지는 퍼즐
+7 s1 win 1@75 9ms lose 2@41 3ms 나는 도둑이고 경비원 시야를 피해서 박물관에서 그림 세 점을 훔쳐 나오는 거야
+8 not understood: 용사랑 슬라임이 번갈아 가며 공격하는 턴제 전투, 물약은 딱 3개만 쓸 수 있음
+9 not understood: 우주정거장 산소가 점점 줄어드는데 고장 난 곳을 찾아다니며 고치는 게임입니다
+10 s1 win 1@397 12ms lose 2@82 2ms 펭귄이 얼음 위를 미끄러져서 벽에 부딪힐 때까지 안 멈추는 퍼즐 게임, 물고기까지 가면 클
+11 s1 win 2@5401 87ms lose 2@5401 85ms 둘이서 한 키보드로 하는 씨름, 상대를 모래판 밖으로 밀어내면 1점이고 3점 먼저 따면 승
+12 s1 win 1@85 9ms lose 2@46 2ms 비 오는 날 우산 쓴 달팽이가 천천히 집에 가는 잔잔한 게임
+13 s1 win 1@670 17ms lose 2@5401 135ms 낚싯줄을 내려서 깊은 바다 물고기를 낚고 번 돈으로 더 긴 낚싯줄을 사는 게임
+14 s1 win 1@2701 63ms lose 2@472 10ms 떨어지는 한글 단어를 바닥에 닿기 전에 타자로 쳐서 없애는데 목숨은 5개
+15 s1 win 1@671 18ms lose 2@208 5ms 김치 전사가 냉장고 속 곰팡이 괴물들을 고춧가루 총으로 쏘며 한 층씩 내려가는 로그라이크
+16 not understood: a game where you're a lighthouse keeper turning the light so ships don't crash at night
+17 not understood: Mini golf with 9 holes and as few shots as possible
+18 s1 win 1@180 9ms lose 2@86 30ms A grumpy troll guards his bridge and asks traveler
+19 not understood: tower defense but the towers are vegetables and the enemies are hungry rabbits, 10 waves
+20 not understood: Make a pinball table with a haunted carnival theme
+21 not understood: platformer where you can flip gravity to walk on the ceiling, with spikes and 5 short levels
+22 s1 win 2@246 4ms lose 2@246 4ms You run a tiny potion shop and mix 2 ingredients t
+23 s1 win 2@5401 46ms lose 2@5401 42ms a sheepdog herds 20 sheep into a pen before sunset
+24 s1 win 1@82 4ms lose 2@46 1ms Memory card game but every time you get a pair wro
+25 s1 win 1@82 1ms lose 2@5401 52ms land a small moon rocket gently on the pad without
+26 s1 win 1@2701 46ms lose 1@2701 46ms A lonely robot in a rainy city collects 7 lost mem
+27 s1 win 1@86 2ms lose 2@5401 83ms drive a pizza scooter around town from above and m
+28 not understood: Bullet hell where you're a moth dodging streetlight beams and the boss is a giant lamp
+29 not understood: solitaire but with dice: roll 5, keep the ones you want, 3 rolls per turn, beat 200 points
+30 s1 win 1@2701 101ms lose 2@33 1ms Boxing match between two kangaroos, me vs the comp
+games 18 won 15 lost 17
