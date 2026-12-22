@@ -891,7 +891,7 @@
       "title": "3D compare, block 1, arm B: one session splits the same mission into small cards and merges them (stop at $45 of usage or 6 h in all; API $0)",
       "kind": "core",
       "lane": "compare3d",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPUoUKwNePtVGutFfD"
     },
     {
