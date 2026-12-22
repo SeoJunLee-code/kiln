@@ -3,8 +3,10 @@
 // of a script is another one. Nothing is drawn by lot, so what was and was not tried can be said.
 // A copy changes one place of the game, never a promise (an expect, an input).
 
-/** `use`: how the first tick the line can matter at is known (see where.ts). */
-export interface Copy { id: number; kind: 'rule' | 'number' | 'script'; file: string; line: number; was: string; now: string; what: string; at?: [number, number] }
+/** `rule` a scene line taken out, `cond` a condition of a script turned round, `number` a number of a scene rule,
+ *  `script` a sum or a number of a script. The verdict needs the first three; of the last, as many as there is time for:
+ *  what a script adds and by how much is as often a size or a place as a rule. */
+export interface Copy { id: number; kind: 'rule' | 'cond' | 'number' | 'script'; file: string; line: number; was: string; now: string; what: string; at?: [number, number] }
 
 /** Lines that make something happen. Those that only place, size or draw a thing are not among them. */
 const RULES = new Set(['trigger', 'tally', 'when', 'button', 'push', 'race', 'ctrl', 'drive', 'car', 'solid', 'timer', 'bounce', 'nav', 'pace', 'body', 'impulse', 'force', 'rigid', 'vel', 'thing', 'rule']);
@@ -41,8 +43,10 @@ export function scriptCopies(file: string, text: string): Omit<Copy, 'id'>[] {
     // Not inside a comment or a text.
     const code = l.replace(/\/\/.*$/, (c) => ' '.repeat(c.length)).replace(/'[^']*'|"[^"]*"|`[^`]*`/g, (c) => c[0] + '\u0001'.repeat(c.length - 2) + c[0]);
     for (const [re, to] of OPS) for (const m of code.matchAll(re)) {
+      // A loop that counts the wrong way never ends: that copy would show nothing of any promise.
+      if (m[0] === '++' && /\bfor \([^)]*$/.test(code.slice(0, m.index))) continue;
       const now = l.slice(0, m.index) + to(m[0]) + l.slice(m.index + m[0].length);
-      out.push({ kind: 'script', file, line: i + 1, was: l, now, what: `'${m[0].trim()}' -> '${to(m[0]).trim()}' in '${l.trim().slice(0, 80)}'`, at: [m.index, m.index + m[0].length] });
+      out.push({ kind: /^ (?:[<>]=?|[!=]==|&&|\|\|) $/.test(m[0]) ? 'cond' : 'script', file, line: i + 1, was: l, now, what: `'${m[0].trim()}' -> '${to(m[0]).trim()}' in '${l.trim().slice(0, 80)}'`, at: [m.index, m.index + m[0].length] });
     }
   });
   return out;
@@ -51,8 +55,8 @@ export function scriptCopies(file: string, text: string): Omit<Copy, 'id'>[] {
 export function copiesOf(files: Map<string, string>): Copy[] {
   const out: Omit<Copy, 'id'>[] = [];
   for (const [f, t] of [...files].sort((a, b) => (a[0] < b[0] ? -1 : 1))) out.push(...(f.endsWith('.kiln') ? sceneCopies(f, t) : f.endsWith('.ts') ? scriptCopies(f, t) : []));
-  // Rules first, then their numbers, then scripts: what is not tried when the time is up is the last.
-  const rank = { rule: 0, number: 1, script: 2 };
+  // Rules first, then conditions, then the rules' numbers, then the rest of the scripts: what is not tried when the time is up is the last.
+  const rank = { rule: 0, cond: 1, number: 2, script: 3 };
   return out.sort((a, b) => rank[a.kind] - rank[b.kind]).map((c, id) => ({ id, ...c }));
 }
 export const apply = (text: string, c: Copy): string => { const l = text.split('\n'); if (c.now === '' && c.kind === 'rule') l.splice(c.line - 1, 1, ''); else l[c.line - 1] = c.now; return l.join('\n'); };
