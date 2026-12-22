@@ -23,7 +23,10 @@ export const GAMES: Record<string, string> = {
   S4: 'proof/ttvg/v12/S4-kiln-1/run/game',
   S1: 'proof/ttvg/v12/S1-kiln-3/run/game',
   S2: 'proof/ttvg/v12/S2-kiln-1/run/game',
+  S4x: 'proof/ttvg/s4x/game',
 }
+/** The spec a game is judged by: S4x is a copy of the S4 game with defects put in (proof/ttvg/s4x/README.ko.md; which checks they break is not written in the repository). */
+export const specOf = (game: string): string => game.replace(/x$/, '')
 /** Both protocols are named, so the arms stay what they were whatever ttvg.ts's default is. */
 export const ARMS = [{ arm: 'A', protocol: 'v1.3' }, { arm: 'B', protocol: 'v1.4' }] as const
 const JUDGE_CAP = 2
@@ -48,7 +51,7 @@ function run(o: Record<string, string>): number {
     const kiln = a.arm === 'A' ? main : ROOT
     console.log(`# ${name} (${a.protocol}), spent so far $${spent.toFixed(2)}`)
     const ledger = join(a.arm === 'A' ? main : ROOT, 'bench', 'agent-runs.jsonl'), before = existsSync(ledger) ? readFileSync(ledger, 'utf8').length : 0
-    const r = spawnSync(process.execPath, [script, 'judge', '--spec', spec, '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]), '--out', out, '--name', name, '--cap', String(cap), '--protocol', a.protocol, '--kiln', kiln], { stdio: 'inherit' })
+    const r = spawnSync(process.execPath, [script, 'judge', '--spec', specOf(spec), '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]), '--out', out, '--name', name, '--cap', String(cap), '--protocol', a.protocol, '--kiln', kiln], { stdio: 'inherit' })
     // main's ttvg.ts writes its ledger line in main's checkout: copied here, so this ledger holds every judge.
     if (a.arm === 'A' && existsSync(ledger)) appendFileSync(LEDGER, readFileSync(ledger, 'utf8').slice(before))
     if (r.status !== 0) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
@@ -63,8 +66,11 @@ export interface Row { name: string, spec: string, arm: string, protocol: string
 
 export function rowOf(dir: string, name: string): Row | undefined {
   const runFile = join(dir, name, 'run.json'), log = join(dir, name, 'judge.jsonl')
-  if (!existsSync(runFile) || !existsSync(log)) return undefined
-  const r = JSON.parse(readFileSync(runFile, 'utf8')), text = readFileSync(log, 'utf8'), c = cost(text)
+  if (!existsSync(runFile)) return undefined
+  // A result unlocked from a job log has no judge.jsonl: run.json then says how the run went. An older run.json does not, and is no row.
+  const r = JSON.parse(readFileSync(runFile, 'utf8')), short = !existsSync(log)
+  if (short && typeof r.valid !== 'boolean') return undefined
+  const text = short ? '' : readFileSync(log, 'utf8'), c = short ? { seconds: r.seconds ?? 0, modelSeconds: r.modelSeconds ?? 0, toolSeconds: 0 } : cost(text)
   const reqs = requests(text), tokensIn = reqs.reduce((s, q) => s + q.input + q.write5m + q.write1h + q.read, 0), tokensOut = reqs.reduce((s, q) => s + q.output, 0)
   const [spec, arm] = name.split('-')
   const v = r.verdict ?? {}

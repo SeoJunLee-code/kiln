@@ -1,0 +1,7 @@
+line t=0 tick=1 hash=b41189ff "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=4000 tick=143 hash=1997ca49 "Lap 1/3 0.0 s 2nd 0" "1" | most #b5483a | 421 shapes
+seek "^1st Total" from t=5000: NOT SEEN (not found in 10000 plays (the limit, "tries"); the furthest play: lap 3, gate 5, at 31750 ms, "Lap 3/3 27.1 s 1st 12" | most #b5483a | 204 shapes); later times count from 31750 ms
+plan stopped after the seek: "Lap 3/3 27.1 s 1st 12" | most #b5483a | 204 shapes
+note: plan.json has no shot; the play box wants at least one
+errors and warnings: none
+ok trial game_ms=31750 machine_ms=114808 hash=e2cd5355 pictures=0 -> t5/plan.json (the play box replays it), t5/evidence.json (kiln prove --replay)

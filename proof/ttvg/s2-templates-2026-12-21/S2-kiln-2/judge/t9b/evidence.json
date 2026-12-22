@@ -1,0 +1,256 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 500.0000000000002,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 600,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 4549.999999999994,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5550.000000000012,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5550.000000000012,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 5800.000000000016,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 5800.000000000016,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6300.0000000000255,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6300.0000000000255,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6550.00000000003,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6550.00000000003,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6800.000000000035,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6800.000000000035,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7050.000000000039,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7050.000000000039,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 7550.000000000048,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 7550.000000000048,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7800.000000000053,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7800.000000000053,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8050.000000000057,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8050.000000000057,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8300.000000000056,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8300.000000000056,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8800.000000000038,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8800.000000000038,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9050.00000000003,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9050.00000000003,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9550.000000000011,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9550.000000000011,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9800.000000000002,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9800.000000000002,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10299.999999999984,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10299.999999999984,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10549.999999999975,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10549.999999999975,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10799.999999999965,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 11399.999999999944,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 11599.999999999936,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12099.999999999918,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12299.99999999991,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12799.999999999893,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12999.999999999885,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 13499.999999999867,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 13699.99999999986,
+   "e": "up",
+   "key": "ArrowUp"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "30 enter down\n",
+   "ticks": 31,
+   "hash": "481bca33"
+  },
+  {
+   "scene": "game.kiln",
+   "input": "205 up down\n265 up up\n265 right down\n280 right up\n280 up down\n310 up up\n310 right down\n325 right up\n325 up down\n340 up up\n340 right down\n355 right up\n355 left down\n385 left up\n385 up down\n400 up up\n400 left down\n415 left up\n415 up down\n430 up up\n430 right down\n460 right up\n460 up down\n475 up up\n475 right down\n505 right up\n505 up down\n520 up up\n520 right down\n550 right up\n550 up down\n565 up up\n565 right down\n580 right up\n616 up down\n628 up up\n658 up down\n670 up up\n700 up down\n712 up up\n742 up down\n754 up up\n",
+   "ticks": 892,
+   "hash": "d0ba75ab"
+  }
+ ],
+ "end": {
+  "ms": 15999.999999999776,
+  "tick": 892,
+  "hash": "d0ba75ab",
+  "texts": [
+   "Lap 1/3",
+   "11.8 s",
+   "1st",
+   "Speed 0"
+  ]
+ }
+}

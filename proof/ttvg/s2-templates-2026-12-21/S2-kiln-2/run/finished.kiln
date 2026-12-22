@@ -1,0 +1,40 @@
+entity panel
+  pin center
+  box 9 6
+  sprite color=#223
+  label Finished
+
+entity placeinfo
+  pin center 0 -1
+  label Place_{player.car.place:th}
+
+entity totalinfo
+  pin center 0 0.2
+  label Total_{race.race.total:1}_s
+
+entity lapinfo
+  pin center 0 1.4
+  label Laps_{race.race.times}
+
+entity back
+  pin bottom 0 -1
+  box 6 1.2
+  sprite color=teal
+  label Enter_to_title
+  button back load:game.kiln key=enter
+
+entity race
+  race laps=3
+  keep race
+
+entity player
+  pos 0 0 0
+  box 1 1 1
+  vel
+  car
+  keep car
+
+# check 11
+expect at 10 panel.label.text == Finished
+# judge 11: Enter loads game.kiln; seen in a follow run
+expect at 10 placeinfo.label.text == Place_{player.car.place:th}

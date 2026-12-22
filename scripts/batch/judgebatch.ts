@@ -41,7 +41,8 @@ import type { Run } from '../ledger.ts';
 export const MODEL = 'claude-opus-5-5';
 /** Opus 5.5 thinks always; effort is the one control (its default is medium too, said here so it is seen). */
 export const EFFORT = 'medium';
-export const MAX_TOKENS = 4000;
+/** Thinking counts against it, so a judge that thinks long needs the room: a reply cut here is a void answer. It also sets the worst cost. */
+export const MAX_TOKENS = 8000;
 export const MAX_USD = 8, MAX_PACKETS = 150;
 
 /** A packet folder's name as a batch request id: letters, digits, _ and -, at most 64. */
