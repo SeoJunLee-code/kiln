@@ -9,7 +9,8 @@ import { splitInput } from '../../../src/run.ts';
 export interface Case { id: number; scene: string; input?: string; from: string; tags: { n: number; line: number }[] }
 export interface Promised { dir: string; files: Map<string, string>; cases: Case[]; checks: SpecCheck[] }
 
-export function open(dir: string): Promised {
+/** `row`: only the plays that show this check. */
+export function open(dir: string, row?: number): Promised {
   const all = readdirSync(dir).sort(), files = new Map<string, string>();
   for (const f of all) if (/\.(kiln|ts|input|json)$/.test(f)) files.set(f, readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n'));
   const scenes = all.filter((f) => f.endsWith('.kiln')), cases: Case[] = [];
@@ -19,6 +20,7 @@ export function open(dir: string): Promised {
       const text = files.get(input), own = text !== undefined && splitInput(text).expects.length > 0, from = own ? input : scene;
       // The expects of the scene file are for its own input; another case without expects of its own says nothing.
       const tags = tagsIn(files.get(from)!, from).filter((t) => t.kind === 'check').flatMap((t) => t.expects.map((line) => ({ n: t.n, line })));
+      if (row !== undefined && !tags.some((t) => t.n === row)) continue;
       cases.push({ id: cases.length, scene, ...(text === undefined ? {} : { input }), from, tags });
     }
   }
