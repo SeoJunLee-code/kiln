@@ -4,7 +4,8 @@
 //   node bench/physversus/godot.ts SCENE.txt flat|jolt|godot3 TICKS_A_SECOND [THREADS [server]]     THREADS: time the ticks; server: without nodes
 import { spawnSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-const [scene, engine, rate, threads, bare] = process.argv.slice(2), here = new URL('.', import.meta.url).pathname, dir = `${here}.deps/godot`;
+import { fileURLToPath } from 'node:url';
+const [scene, engine, rate, threads, bare] = process.argv.slice(2), here = fileURLToPath(new URL('.', import.meta.url)), dir = `${here}.deps/godot`;
 const project = `${dir}/${engine}-${rate}-${threads ?? 'all'}`, out = `${project}/out-${process.pid}.txt`;
 mkdirSync(project, { recursive: true });
 let changed = false;

@@ -1,7 +1,7 @@
 # Godot driver of the physics comparison, run by godot.ts: builds a scene from scenes.ts `plain` out of Godot's own nodes and writes the
 # 13 numbers of each body that moves after every tick (1/60 s), y up, in metres, a line a tick.
 # It is the only node of the project's only scene, as godot.ts makes it. Arguments after `--`: SCENE.txt OUT 2|3 [time [server]]
-# server: no nodes, the bodies are made in the PhysicsServer straight away (boxes only, no joints): the physics alone.
+# server: no nodes, the bodies are made in the PhysicsServer straight away (boxes and plain hinges only): the physics alone.
 # 2D: 100 pixels are a metre (Godot's gravity of 980 pixels then is what it is meant to be) and y is down. Everything the scene does not say is
 # the project's default, but damping, which the scenes have none of. Friction pairs as the lesser of two, bounce as the sum: only what moves has it.
 extends Node
@@ -56,6 +56,7 @@ func _ready() -> void:
 	add_child(ground)
 	for i in nh:
 		var a := lines[1 + nb + i].split(" ")
+		if bare: hinge(rids[int(a[0])], ground.get_rid() if a[1] == "-1" else rids[int(a[1])], Vector3(num(a, 2), num(a, 3), num(a, 4))); continue
 		var j := {a = bodies[int(a[0])], b = ground if a[1] == "-1" else bodies[int(a[1])], p = Vector3(num(a, 2), num(a, 3), num(a, 4)), limit = num(a, 5), speed = num(a, 6), torque = num(a, 7), kind = int(a[8]), length = num(a, 9), stiff = num(a, 10)}
 		if flat: joint2(j)
 		else: joint3(j)
@@ -118,6 +119,15 @@ func server3(r: Dictionary, mu: float) -> RID:
 		S.body_set_param(b, S.BODY_PARAM_LINEAR_DAMP_MODE, S.BODY_DAMP_MODE_REPLACE); S.body_set_param(b, S.BODY_PARAM_ANGULAR_DAMP_MODE, S.BODY_DAMP_MODE_REPLACE); S.body_set_param(b, S.BODY_PARAM_LINEAR_DAMP, 0.0); S.body_set_param(b, S.BODY_PARAM_ANGULAR_DAMP, 0.0)
 	S.body_set_state(b, S.BODY_STATE_TRANSFORM, Transform3D(Basis(Vector3(0, 0, 1), r.turn), r.p)); S.body_set_space(b, get_viewport().world_3d.space)
 	return b
+
+func hinge(a: RID, b: RID, p: Vector3) -> void: # as PinJoint2D and HingeJoint3D make theirs, joined bodies not touching
+	if flat:
+		var S := PhysicsServer2D; var j := S.joint_create()
+		S.joint_make_pin(j, Vector2(p.x, -p.y) * PX, b, a); S.joint_disable_collisions_between_bodies(j, true)
+	else:
+		var S := PhysicsServer3D; var j := S.joint_create(); var at := Transform3D(Basis(), p)
+		var xb: Transform3D = S.body_get_state(b, S.BODY_STATE_TRANSFORM); var xa: Transform3D = S.body_get_state(a, S.BODY_STATE_TRANSFORM)
+		S.joint_make_hinge(j, b, xb.affine_inverse() * at, a, xa.affine_inverse() * at); S.joint_disable_collisions_between_bodies(j, true)
 
 func joint2(j: Dictionary) -> void:
 	var n: Joint2D

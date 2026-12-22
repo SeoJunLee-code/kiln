@@ -1,4 +1,4 @@
-// Speed, 3D: the whole tick of a heap falling, new processes taken in turn, with exactly the settings whose quality compare.ts measures.
+// Speed, 3D: the whole tick of a heap falling (or --scenes chains800,wall820: joints, and a stack), new processes taken in turn, with exactly the settings whose quality compare.ts measures.
 //   node bench/physversus/speed.ts [--dim 2] [--vs godot [--layers]] [--only TEXT] [--runs 5] [--scenes a,b] [--threads 1,4] [--out FILE.jsonl]     nothing else may run (about 10 min)
 // Kiln is WASM in Node and its tick includes its own layer; PhysX is native code: two columns, never one figure. The first
 // tick (it makes the bodies) is left out. A body asleep costs nothing and the engines let bodies sleep at different times, so
@@ -6,10 +6,12 @@
 // every body awake. The p95 of all ticks, as a game would see it, stands beside it. Each is the middle run (least-most).
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { FLATS, HEAPS, dynamics, plain } from './scenes.ts';
+import { fileURLToPath } from 'node:url';
+import { FLATS, HEAPS, dynamics, plain, sceneOf } from './scenes.ts';
+import type { Scene } from './scenes.ts';
 
 const opt = (k: string, d: string): string => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
-const here = new URL('.', import.meta.url).pathname, deps = `${here}.deps`, runs = Number(opt('runs', '5')), lines: string[] = [];
+const here = fileURLToPath(new URL('.', import.meta.url)), deps = `${here}.deps`, runs = Number(opt('runs', '5')), lines: string[] = [];
 interface Out { ms: number[]; awake: number[]; end: number[] }
 /** alone: it has one thread and no more, so it is timed with one and left out of the rest. */
 type Side = [string, (id: string, th: number) => Out, 'alone'?];
@@ -55,9 +57,20 @@ function state(end: number[], edge: number): { deep: number; out: number } {
   }
   return { deep, out };
 }
-console.log('| scene | threads | side | all awake for all: ticks | p95 ms | slowest ms | as shipped, all ticks: p95 ms | slowest ms | fewest awake | in the floor, mm | out of the yard |\n|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|');
+/** How far the two ends of a hinge are from each other at the end, at worst (mm). */
+function apart(s: Scene, end: number[]): number {
+  const list = dynamics(s), by = new Map(list.map((b, i) => [b.name, i]));
+  const at = (name: string, p: number[]): number[] => { // where the point p of the world, as placed, has gone with the body (nothing in these scenes is placed turned)
+    if (!name) return p;
+    const i = by.get(name)!, [x, y, z, a, b, c, w] = end.slice(13 * i, 13 * i + 7), [u, v, t] = p.map((k, n) => k - list[i].at[n]);
+    const e = 2 * (b * t - c * v), f = 2 * (c * u - a * t), g = 2 * (a * v - b * u);
+    return [x + u + w * e + b * g - c * f, y + v + w * f + c * e - a * g, z + t + w * g + a * f - b * e];
+  };
+  return 1000 * Math.max(0, ...s.hinges.map((h) => { const p = at(h.a, h.at), q = at(h.b, h.at); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }));
+}
+console.log('| scene | threads | side | all awake for all: ticks | p95 ms | slowest ms | as shipped, all ticks: p95 ms | slowest ms | fewest awake | in the floor, mm | out of the yard | joints open, mm |\n|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
 for (const id of opt('scenes', Object.keys(heaps).join(',')).split(',')) {
-  const s = heaps[id](), count = dynamics(s).length, edge = s.bodies[0].half[0];
+  const s = sceneOf(id), count = dynamics(s).length, edge = s.bodies[0].half[0];
   writeFileSync(`${deps}/${id}.txt`, plain(s));
   for (const th of opt('threads', '1,4').split(',').map(Number)) {
     const got: Out[][] = SIDES.map(() => []), out = (i: number): boolean => th > 1 && SIDES[i][2] === 'alone';
@@ -71,9 +84,9 @@ for (const id of opt('scenes', Object.keys(heaps).join(',')).split(',')) {
     const until = Math.min(...got.flat().map((o) => { const t = o.awake.findIndex((n) => n < count); return t < 0 ? s.ticks : t; }));
     got.forEach((g, i) => {
       if (out(i)) return;
-      const rows = g.map((o, run) => { const a = sorted(o.ms, until), b = sorted(o.ms, s.ticks); return { scene: id, threads: th, side: SIDES[i][0], run, until, p95: p95(a), max: a[a.length - 1], allP95: p95(b), allMax: b[b.length - 1], awake: Math.min(...o.awake), ...state(o.end, edge) }; });
+      const rows = g.map((o, run) => { const a = sorted(o.ms, until), b = sorted(o.ms, s.ticks); return { scene: id, threads: th, side: SIDES[i][0], run, until, p95: p95(a), max: a[a.length - 1], allP95: p95(b), allMax: b[b.length - 1], awake: Math.min(...o.awake), ...(s.hinges.length ? { deep: 0, out: 0 } : state(o.end, edge)), open: apart(s, o.end) }; });
       lines.push(...rows.map((x) => JSON.stringify(x)));
-      console.log(`| ${id} | ${th} | ${SIDES[i][0]} | ${until - 1} | ${mid(rows.map((x) => x.p95))} | ${mid(rows.map((x) => x.max))} | ${mid(rows.map((x) => x.allP95))} | ${mid(rows.map((x) => x.allMax))} | ${Math.min(...rows.map((x) => x.awake))} of ${count} | ${rows[0].deep.toPrecision(3)} | ${rows[0].out} |`);
+      console.log(`| ${id} | ${th} | ${SIDES[i][0]} | ${until - 1} | ${mid(rows.map((x) => x.p95))} | ${mid(rows.map((x) => x.max))} | ${mid(rows.map((x) => x.allP95))} | ${mid(rows.map((x) => x.allMax))} | ${Math.min(...rows.map((x) => x.awake))} of ${count} | ${rows[0].deep.toPrecision(3)} | ${rows[0].out} | ${s.hinges.length ? rows[0].open.toPrecision(3) : ''} |`);
     });
   }
 }
