@@ -471,7 +471,8 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
   // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
   if (why && !open.length) {
-    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4200 - (performance.now() - began)));
+    // KILN_DONE_MS: for the tests of what is told, which a busy machine would otherwise not get to (tests/told.test.ts).
+    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, (Number(process.env.KILN_DONE_MS) || 4200) - (performance.now() - began)));
     if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
   }
   // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.

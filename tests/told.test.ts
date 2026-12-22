@@ -15,6 +15,9 @@ async function folder<T>(files: Record<string, string>, f: (dir: string) => Prom
   const dir = mkdtempSync(join(tmpdir(), 'kiln-told-test-'));
   try { if (from) cpSync(from, dir, { recursive: true }); for (const [n, t] of Object.entries(files)) writeFileSync(join(dir, n), t); return await f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
+// `done` tells what it finds in about 4 s. These tests hold what it finds, so they give it the time it needs: on a busy machine
+// it got to "0 of 5" of the lines it looks at and told nothing. How long it takes by itself is a test of its own, below.
+process.env.KILN_DONE_MS = '60000';
 const done = (dir: string): ReturnType<typeof command> => command('done', { file: dir, why: true });
 
 /** Two scenes: a run that ends at tick 30, and a panel. As the runner starter had it (#411): `wrong` writes the panel's numbers when it is too late. */
@@ -95,11 +98,14 @@ test('what is left of the play before, a quick drag, and the other end after the
   await folder({ 'e.kiln': 'world hz=60 gravity=0,0 seed=1\n\nentity a\n  timer 1 won\nentity b\n  timer 2 lost\n\nexpect event won by 61\n', 'e.input': '1 right down\n' }, async (dir) => assert.match((await done(dir)).text, /the play ends at tick 60, and with nothing more pressed 'lost' comes at 120, which is the other end/));
 });
 
-test('what is told is short, and the answer comes within 5 s', async () => {
-  for (const t of ['runner', 'race', 'platformer', 'editor']) {
-    const dir = fileURLToPath(new URL(`../templates/${t}`, import.meta.url)), began = performance.now(), r = await done(dir), more = r.text.length - (await command('done', { file: dir })).text.length;
+test('what is told is short, and the answer comes within 5 s', async (t) => {
+  const given = process.env.KILN_DONE_MS;
+  delete process.env.KILN_DONE_MS;
+  t.after(() => { process.env.KILN_DONE_MS = given; });
+  for (const name of ['runner', 'race', 'platformer', 'editor']) {
+    const dir = fileURLToPath(new URL(`../templates/${name}`, import.meta.url)), began = performance.now(), r = await done(dir), more = r.text.length - (await command('done', { file: dir })).text.length;
     assert.equal(r.code, 0, r.text);
-    assert.ok(more < 1800, `${t}: ${more} characters`);
+    assert.ok(more < 1800, `${name}: ${more} characters`);
     assert.ok(performance.now() - began < 12_000);
   }
 });
