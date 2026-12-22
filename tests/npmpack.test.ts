@@ -2,7 +2,7 @@
 // where Node strips none itself. What it says and makes is what the checkout does.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -72,10 +72,15 @@ test('npm package: commands say what they say in the checkout, a game script in 
   same('guide'); same('schema');
 });
 
-test('npm package: its own examples run, scripts and all', () => {
-  const r = spawnSync(process.execPath, [join(kiln, 'bin/kiln.js'), 'run', join(kiln, 'examples/patrol.kiln')], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stdout);
-  assert.equal(/hash=\w+/.exec(r.stdout)![0], /hash=\w+/.exec(say('checkout', ['run', join(ROOT, 'examples/patrol.kiln')]))![0]);
+test('npm package: its own examples run, scripts and all, by the folder\'s own name and through a link', () => {
+  const want = /hash=\w+/.exec(say('checkout', ['run', join(ROOT, 'examples/patrol.kiln')]))![0], link = join(top, 'linked');
+  // As pnpm and `npm link` install, and as macOS names its temporary folder. (A junction needs no rights on Windows.)
+  symlinkSync(kiln, link, 'junction');
+  for (const at of [kiln, link]) for (const scene of [kiln, link]) {
+    const r = spawnSync(process.execPath, [join(at, 'bin/kiln.js'), 'run', join(scene, 'examples/patrol.kiln')], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout);
+    assert.equal(/hash=\w+/.exec(r.stdout)![0], want);
+  }
 });
 
 test('npm package: a built game is byte for byte the one the checkout builds', () => {

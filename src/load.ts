@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { useScript } from './api.ts';
@@ -41,7 +41,9 @@ export async function loadMods(sceneText: string, sceneFile: string): Promise<Mo
     try {
       // A game inside Kiln's own npm package (its examples): Node strips no types there, and the package has its engine
       // stripped already but not its games (scripts/npmpack.ts). A game of the user's is outside, and Node does it.
-      if (path.startsWith(KILN) && fromPackage(path)) await import(new URL('../bin/hooks.js', import.meta.url).href);
+      // By their real names, as Node loads them: the scene may be named through a link.
+      const real = realpathSync(path);
+      if (real.startsWith(KILN) && fromPackage(real)) await import(new URL('../bin/hooks.js', import.meta.url).href);
       const mod = await import(pathToFileURL(path).href);
       if (typeof mod.default !== 'function') err('K123', `script '${m[1]}' has no default export function`, 'export default (k) => { k.system((w) => { ... }) }');
       else {
