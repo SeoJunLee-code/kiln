@@ -12,7 +12,7 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
-import { checkLines, checksFile, checksIn, ofList, shortNote, tagsOf } from './speccheck.ts';
+import { checkLines, checksFile, checksIn, ofList, shortNote, specOf, tagsOf } from './speccheck.ts';
 import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
@@ -20,6 +20,7 @@ import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
+import { longest, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
@@ -442,7 +443,7 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   } else item('play-through', checked.code !== 2, scenes.length > 1 ? 'not run: check failed' : `one scene, ${first}`);
 
   // A written spec beside the game (SPEC.md here, one folder up, or where the command runs): what it names that no file mentions.
-  const specFile = [join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md'), 'SPEC.md'].find((f) => existsSync(f));
+  const specFile = specOf(dir);
   if (specFile) {
     const text = (d: string): string => readdirSync(d, { withFileTypes: true }).map((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' ? text(join(d, e.name))
       : /\.(kiln|ts|js|mjs|input)$/.test(e.name) ? readFileSync(join(d, e.name), 'utf8') : '').join('\n');
@@ -608,7 +609,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
           ran.push({ from: judged(input, f), failed: new Set() });
           continue;
         }
-        const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow, ticks: a.ticks, nears: a.nears } : { file: join(a.file, f), edition: a.edition });
+        // An input that goes on in the next scenes is played through them: alone, its first part would pass for the whole.
+        const goesOn = cmd === 'test' && existsSync(input) && segments(readFileSync(input, 'utf8')) !== undefined;
+        const r = await command(cmd, cmd === 'test' ? { file: join(a.file, f), inputFile: existsSync(input) ? input : undefined, watch: a.watch, at: a.at, events: a.events, follow: a.follow || goesOn, ticks: a.ticks, nears: a.nears } : { file: join(a.file, f), edition: a.edition });
         const lines = r.text.trimEnd().split('\n');
         runs++;
         if (label !== f) cases++;
@@ -803,11 +806,14 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   }
   // One input played across scenes: `scene NAME.kiln` lines split it, and each part's ticks start at
   // that scene's tick 0 (see segments). An input without them is one scene's, as it always was.
+  let asks = false;
   const parts = input === undefined ? undefined : segments(input);
   if (typeof parts === 'string') return out.push(`E K137 ${a.inputFile ?? 'input'}:${parts}`), done(2);
   if (parts) {
     const head = parts.shift()!;
     if (head.scene && head.scene !== basename(file)) return out.push(`E K137 the input starts in '${head.scene}' (line ${head.line}), but the run starts in ${basename(file)} (hint: the first scene line names the scene the input starts in; input before it is that scene's)`), done(2);
+    // Where the input has expects of its own, a scene's are not read: they were written for another play.
+    if (parts.length && a.follow && cmd === 'test') { asks = splitInput(input!).expects.length > 0; if (asks && !splitInput(head.text).expects.length) text = unasked(text); }
     input = head.text;
   }
   if (a.ticks !== undefined && !(Number.isInteger(a.ticks) && a.ticks >= 0)) return out.push('E K002 ticks must be a non-negative integer'), done(2);
@@ -1080,7 +1086,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (ats ? ats.has(w.tick) : w.tick % w.hz === 0 && samples.length < 10) samples.push(watched(w, paths));
       else last = watched(w, paths);
     };
-    let r = run(text, { input, file, inputFile: a.inputFile, ticks, mods, each });
+    // A part that another follows is played until it loads the next scene, not only to its last expect.
+    const until = (scene: string, part: string | undefined): number | undefined => (a.ticks === undefined && a.follow && parts?.length && part !== undefined ? longest(part, splitInput(part).expects.length ? part : scene) : ticks);
+    let r = run(text, { input, file, inputFile: a.inputFile, ticks: until(text, input), mods, each });
     const first = r;
     // A change that was asked for and not made leaves a run that is not the one asked about.
     setErrs.push(...unreached(sets, start, r.world.tick));
@@ -1097,7 +1105,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         const note = [e.note, e.ok ? '' : nearNote(near, e)].filter(Boolean).join('; ');
         out.push(`${e.ok ? 'pass' : 'FAIL'} ${r.from}:${e.line} ${e.text}${note ? ` -- ${note}` : ''}`);
       }
-      if (!r.expects.length) out.push(`W K300 ${file} has no expect lines`);
+      if (!r.expects.length && !asks) out.push(`W K300 ${file} has no expect lines`);
     };
     report(r, file, [text, { input, file, inputFile: a.inputFile, mods, each: sets.length ? (w) => void applySets(w, sets) : undefined }]);
     // --follow: when the scene loads another, go on in that one with its own NAME.input, as a
@@ -1125,12 +1133,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // Watched values of each scene come before the line that closes it, and go on in the next.
       if (paths.length) { out.push(...samples, ...(last ? [last] : [])); samples.length = 0; last = ''; }
       out.push(`scene ${path.at(-1)} tick=${r.world.tick} hash=${r.hash} passed=${r.expects.length} load=${r.load}`);
-      const t = readFileSync(next, 'utf8'), m = await loadMods(t, next);
+      const src = readFileSync(next, 'utf8'), m = await loadMods(src, next), t = asks && !(seg && splitInput(seg.text).expects.length) ? unasked(src) : src;
       await loadBackend(physicsOf(t), next, t);
       // A scene the one input does not reach (its parts all played) is played with no input, not its own NAME.input.
-      const own = parts ? seg?.text : existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined;
+      const file1 = !parts && existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, cut = file1 === undefined ? undefined : segments(file1), own = parts ? seg?.text : Array.isArray(cut) ? cut[0].text : file1;
       const opts = { input: own, file: next, inputFile: parts ? a.inputFile : nextInput, mods: m, kept: r.kept };
-      r = run(t, { ...opts, ticks: a.ticks, each });
+      r = run(t, { ...opts, ticks: until(t, own) ?? a.ticks, each });
       report(r, next, [t, opts]);
       path.push(basename(next));
     }
@@ -1202,28 +1210,4 @@ function previewDiff(base: string, copy: string): string[] {
   return out;
 }
 
-/**
- * One input for a game played through several scenes: a `scene NAME.kiln` line ends the part
- * before it, and what follows is the input of the scene NAME that the game loads next, its ticks
- * counted from that scene's tick 0. A scene line before any input names the scene the input starts
- * in. Each part keeps the file's line numbers (the other parts' lines are blank). An input without
- * scene lines gives undefined; a malformed scene line gives `LINE message`.
- */
-export function segments(text: string): { scene: string; line: number; text: string }[] | string | undefined {
-  const lines = text.split(/\r?\n/), out: { scene: string; line: number; text: string }[] = [];
-  let at = 0, scene = '', line = 0, bad = '';
-  const cut = (to: number): void => { out.push({ scene, line, text: lines.map((l, i) => (i >= at && i < to ? l : '')).join('\n') }); };
-  lines.forEach((l, i) => {
-    const s = l.replace(/#.*$/, '').trim();
-    if (!/^scene\b/.test(s)) return;
-    const m = /^scene\s+(\S+\.kiln)$/.exec(s);
-    if (!m) { bad ||= `${i + 1} a scene line is 'scene NAME.kiln', got '${s}'`; return; }
-    // A scene line before any input names the first scene rather than ending an empty part.
-    if (line || lines.slice(0, i).some((x) => x.replace(/#.*$/, '').trim())) cut(i);
-    at = i + 1; scene = m[1]; line = i + 1;
-  });
-  if (bad) return bad;
-  if (!line) return undefined;
-  cut(lines.length);
-  return out;
-}
+export { segments };

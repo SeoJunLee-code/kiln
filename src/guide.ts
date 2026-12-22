@@ -299,6 +299,7 @@ One input for the whole game: a line scene NAME.kiln ends the part before it, an
 follows is played in NAME when the game loads it, ticks from 0 there. A scene line
 before any input names the first scene. test START --input game.input --follow plays it
 to the end; E K137 if a part's scene is not the one loaded, or parts are left over.
+test DIR plays a NAME.CASE.input with such lines: the next part asks what was handed on.
 play's copied input is in this form, and play --input replays it.`,
   },
   rules: {

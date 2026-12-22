@@ -5,17 +5,17 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { loadMods } from '../load.ts';
-import { starterOf } from '../new.ts';
+import { expectsOf, rowsOf, starterOf } from '../new.ts';
 import { freeLink, loadBackend, physicsOf } from '../physics.ts';
 import { ONE } from '../fx.ts';
 import { run } from '../run.ts';
 import type { Mods } from '../run.ts';
 import { labelText } from '../sim.ts';
-import { checksFile, checksIn, ofList, tagsOf } from '../speccheck.ts';
+import { checksIn, ofList, specOf, tagsOf } from '../speccheck.ts';
 import type { SpecCheck } from '../speccheck.ts';
 import { registry } from '../world.ts';
 import type { World } from '../world.ts';
-import { open } from './plays.ts';
+import { firstInput, open } from './plays.ts';
 import type { Case, Game } from './plays.ts';
 
 const HOW = 'one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks)';
@@ -45,7 +45,7 @@ async function play(g: Game, c: Case, ticks: number, each: (w: World) => void): 
   let w: World | undefined;
   try {
     await loadBackend(physicsOf(text), file, text, async (p) => new Uint8Array(readFileSync(join(g.dir, p))));
-    const mods: Mods = await loadMods(text, file), input = c.input && g.files.get(c.input)!.split('\n').filter((l) => /^\s*\d+\s/.test(l)).join('\n');
+    const mods: Mods = await loadMods(text, file), input = firstInput(g, c)?.split('\n').filter((l) => /^\s*\d+\s/.test(l)).join('\n');
     run(text, { input, file, mods, ticks, each: (x) => { w = x; each(x); } });
   } catch { /* what does not run is said by the test */ }
   if (w?.physics) freeLink(w);
@@ -71,7 +71,7 @@ interface Shown { scene: string; path: string; says: string; words: string[]; /*
 async function written(g: Game): Promise<Shown[]> {
   const out: Shown[] = [];
   for (const scene of [...g.files.keys()].filter((f) => f.endsWith('.kiln'))) {
-    const c = g.cases.find((x) => x.scene === scene)!, text = g.files.get(scene)!, last = Math.max(0, ...[...(g.files.get(c.input ?? '') ?? '').matchAll(/^\s*(\d+)\s/gm)].map((m) => +m[1])), by = new Map<string, Shown>();
+    const c = g.cases.find((x) => x.scene === scene)!, text = g.files.get(scene)!, last = Math.max(0, ...[...(firstInput(g, c) ?? '').matchAll(/^\s*(\d+)\s/gm)].map((m) => +m[1])), by = new Map<string, Shown>();
     await play(g, c, Math.min(1200, last + 30), (w) => {
       if (w.tick % 10 && w.tick > 2) return;
       for (const id of w.query('label')) {
@@ -89,16 +89,16 @@ async function written(g: Game): Promise<Shown[]> {
 
 export interface Asked { first: string; more: string[] }
 /** What to say first, and what of the screen the rows seem to speak of; nothing when every row has an expect or is left to a person. */
-export async function asked(dir: string, spec = checksFile(dir)): Promise<Asked | undefined> {
-  const mine = join(dir, 'CHECKS.md'), own = existsSync(mine) ? readFileSync(mine, 'utf8') : '', from = own && starterOf(own), other = [join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md'), 'SPEC.md'].find((f) => existsSync(f));
-  // The rows a starter came with are not the request's.
-  const file = spec === mine || spec === undefined ? (from && other ? other : own ? mine : other) : spec, checks: SpecCheck[] = file === undefined ? [] : checksIn(readFileSync(file, 'utf8'));
+export async function asked(dir: string): Promise<Asked | undefined> {
+  const mine = join(dir, 'CHECKS.md'), own = existsSync(mine) ? readFileSync(mine, 'utf8') : '', from = own ? starterOf(own) : undefined, came = (n: number): boolean => !!from && rowsOf(own).some((r) => +r.slice(1).split('|')[0] === n && from.rows.has(r));
+  // The rows a starter came with, word for word, are not the request's.
+  const left = checksIn(own).filter((c) => !came(c.n)), file = left.length ? mine : specOf(dir) ?? (own ? mine : undefined), checks: SpecCheck[] = file === undefined ? [] : file === mine ? left : checksIn(readFileSync(file, 'utf8'));
+  if (from && file === mine && !left.length) return { first: `CHECKS.md has only the rows the starter '${from.name}' came with, so nothing says what of the request is not tested: write the request into it, ${HOW}`, more: [] };
   if (file === undefined || !checks.length) return { first: `the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, ${HOW}`, more: [] };
-  if (from && file === mine) return { first: `CHECKS.md has only the rows the starter '${from}' came with, so nothing says what of the request is not tested: write the request into it, ${HOW}`, more: [] };
   const g = open(dir), tags = ofList(tagsOf(dir, [...g.files.keys()]), checks, file === mine ? checks : checksIn(own))[0], played = new Set(g.cases.map((c) => c.from));
   const missing: SpecCheck[] = [], judged: number[] = [];
   for (const c of checks) {
-    const its = tags.filter((t) => t.n === c.n), said = its.filter((t) => t.kind === 'check' && played.has(t.file)).flatMap((t) => t.expects.map((l) => ({ from: t.file, text: g.files.get(t.file)!.split('\n')[l - 1] }))).filter((e) => !empty(e.text, g));
+    const its = tags.filter((t) => t.n === c.n), said = its.filter((t) => t.kind === 'check' && played.has(t.file)).flatMap((t) => t.expects.map((l) => ({ from: t.file, text: g.files.get(t.file)!.split('\n')[l - 1] }))).filter((e) => !empty(e.text, g) && !from?.expects.has(expectsOf(e.text)[0]));
     if (said.length && said.every((e) => loose(e.text))) {
       let none = true;
       for (const f of new Set(said.map((e) => e.from))) if (none) none = await always(g, g.cases.find((x) => x.from === f)!, said.filter((e) => e.from === f).map((e) => loose(e.text)!));
@@ -111,7 +111,7 @@ export async function asked(dir: string, spec = checksFile(dir)): Promise<Asked 
   let list = '', n = 0;
   for (const c of missing) { const one = `${c.n} "${cut(c.text.replace(/\s+/g, ' '), 48)}"`; if (n && list.length + one.length > ROOM) break; list += (n++ ? ', ' : '') + one; }
   if (n < missing.length) list += `, and ${missing.slice(n).map((c) => c.n).join(' ')}`;
-  const first = `${missing.length} of ${checks.length} lines of the request (${basename(file)}) have no expect under a "# check N" that can fail: ${list}${judged.length ? ` (${judged.length} more left to a person by # judge)` : ''}${from ? `. CHECKS.md and its "# check" comments are the starter '${from}''s: write the request's rows into it, and number them anew` : ''}`;
+  const first = `${missing.length} of ${checks.length} lines of the request (${basename(file)}) have no expect under a "# check N" that can fail: ${list}${judged.length ? ` (${judged.length} more left to a person by # judge)` : ''}${from ? file === mine ? `. Rows and expects still as the starter '${from.name}' had them are not counted` : `. CHECKS.md and its "# check" comments are the starter '${from.name}''s: write the request's rows into it, and number them anew` : ''}`;
   const all = await written(g), often = new Map<string, number>(), more: string[] = [];
   for (const s of all) for (const w of s.words) often.set(w, (often.get(w) ?? 0) + 1);
   for (const c of missing) {
@@ -119,6 +119,6 @@ export async function asked(dir: string, spec = checksFile(dir)): Promise<Asked 
     const its = words(c.text), near = all.filter((s) => s.moves || c.text.toLowerCase().includes(s.says.toLowerCase())).map((s) => ({ s, n: s.words.filter((w) => its.includes(w)).reduce((a, w) => a + 1 / often.get(w)!, 0) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).filter((x, i, l) => l.findIndex((y) => y.s.path === x.s.path) === i).slice(0, 2);
     if (near.length) more.push(`${c.n}: "# check ${c.n}", then ${near.map(({ s }) => `\`expect at N ${s.path} == ?\` (now "${cut(s.says, 24)}", ${s.scene})`).join(', ')}`);
   }
-  if (more.length) more.unshift('put for ? what the request says, not what is there now: a wrong game would pass that too. A NAME.CASE.input presses keys');
+  if (more.length) more.unshift('put for ? what the request says, not what is there now: a wrong game would pass that too. A NAME.CASE.input presses keys, and after a line `scene OTHER.kiln` goes on in the scene that is loaded, with what it is handed');
   return { first, more };
 }
