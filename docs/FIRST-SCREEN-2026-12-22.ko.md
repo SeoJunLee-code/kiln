@@ -1,0 +1,180 @@
+# 첫 화면: 사람이 만든 게임과 무엇이 다른가 (2026-12-22)
+
+목표 10번("첫 화면만 봐서는 AI가 만든 게임인 줄 모른다")을 재는 법과 첫 측정이다. 모델 판정은 쓰지 않았다. API 지출 $0.
+
+## 결론
+
+에이전트가 Kiln으로 만든 게임의 첫 화면은 **열 칸 중 아홉 칸이 아무것도 없는 한 색**이다. 사람이 만든 게임은 설계용에서 0칸, 확인용에서 두 칸 남짓이다.
+비교 실험의 게임 26개(H3·S1·S2·S4)는 전부 그림, 소리, 글자 크기 지정, 입자가 0개였다. 엔진에 있는 기능을 에이전트가 쓰지 않은 것이다.
+
+단, 여기서 고정한 "밋밋함" 규칙은 **사람이 만든 게임인지 가려내는 판정기로는 쓸 수 없다**(확인용 사람 게임 21개 중 10개가 걸렸다). 틈의 크기를 재는 데만 쓴다.
+
+## 잣대
+
+`node scripts/firstscreen.ts 이름=폴더 ...`가 PNG의 픽셀만 센다. 모든 화면은 먼저 세로 360으로 줄인다.
+
+| 이름 | 뜻 |
+|---|---|
+| one | 가장 많은 색 하나가 덮는 넓이 |
+| flat | 12x12 칸 중 안이 한 색인 칸 |
+| soft | 조금씩 변하는 칸(그러데이션, 옅은 무늬) |
+| busy | 뚜렷한 선이나 그림이 있는 칸 |
+| colors | 실제로 쓰는 색 수(채널당 4비트 색의 엔트로피) |
+| hues | 화면의 0.5% 이상을 차지하는 색상 계열(12개 중) |
+| dark | 아주 어두운 넓이 |
+| moving | 아무 키도 누르지 않은 0.5초 동안 변한 넓이 |
+
+티 셋: flat > 0.3, colors < 6, moving < 0.0005. 둘 이상이면 `plain`. 설계용만 보고 정했고, 커밋 463dcda로 고정한 뒤 확인용을 쟀다. 그 뒤로 문턱은 고치지 않았다.
+
+## 화면
+
+- 사람: 우분투 24.04 꾸러미의 공개 라이선스 게임 44개를 골라 설치해 실행했다. 창이 뜬 37개를 썼다. 뜨지 않은 것: funnyboat, solarwolf, monsterz, pathological, bouncy, tecnoballz, lbreakout2(파이썬 게임은 이 컨테이너의 파이썬 판과 pygame이 맞지 않는다).
+- Kiln: proof의 에이전트 게임 32개(봉인한 것은 열지 않았다)와 템플릿에서 나온 6개. 틱 60과 90, 입력 없음.
+- 나눔: 이름의 SHA-256 첫 자리가 짝수면 설계용, 홀수면 확인용. 템플릿은 따로 둔다.
+- Kiln 쪽 화면은 전체를 나누기 전에 한 번 훑어봤다. 사람 쪽 확인용은 고정한 뒤에 처음 열었다.
+
+## 첫 화면(중앙값)
+
+P는 사람 화면 하나가 Kiln 화면 하나보다 클 확률이다(0.5면 차이 없음).
+
+| | 사람 설계 16 | Kiln 설계 16 | P | 사람 확인 21 | Kiln 확인 16 | P | 템플릿 6 |
+|---|---|---|---|---|---|---|---|
+| one | 0.329 | 0.774 | 0.14 | 0.638 | 0.894 | 0.35 | 0.729 |
+| **flat** | **0.000** | **0.887** | **0.02** | **0.239** | **0.917** | **0.10** | 0.649 |
+| soft | 0.341 | 0.002 | 0.82 | 0.255 | 0.002 | 0.82 | 0.148 |
+| **busy** | **0.423** | **0.099** | **0.82** | **0.428** | **0.072** | **0.89** | 0.134 |
+| colors | 14.3 | 1.7 | 0.94 | 9.0 | 1.5 | 0.76 | 3.0 |
+| hues | 2.5 | 1.0 | 0.88 | 3.0 | 1.0 | 0.81 | 1.5 |
+| dark | 0.075 | 0.763 | 0.17 | 0.669 | 0.894 | 0.38 | 0.099 |
+| **moving** | **0.008** | **0.000** | **0.88** | **0.002** | **0.000** | **0.73** | 0.000 |
+| plain | 2/16 | 16/16 | | 10/21 | 16/16 | | 6/6 |
+
+## 가장 크게 벌어진 셋
+
+| 틈 | 숫자(설계 / 확인) | 어느 게임 | 왜 |
+|---|---|---|---|
+| 빈 바탕, 한 색 사각형 | flat: 사람 0% / 24%, Kiln 89% / 92% | H3-noroll-1 메뉴 97%, S2c-1 제목 95% | 배경을 적지 않으면 `#14161a` 한 색이고, 상자와 타일은 한 색으로 칠한다 |
+| 그린 것이 없음 | busy: 사람 42% / 43%, Kiln 10% / 7% | S2 제목 화면 9개, H3 메뉴 6개 | 그림을 쓴 게임이 비교 실험 26개 중 0개. 제목도 본문과 같은 0.42칸 고정폭 글자다(font 0개) |
+| 멈춰 있고 소리가 없음 | moving: 사람 0.8% / 0.2%, Kiln 0% / 0% | 32개 중 30개가 문턱 아래 | 입자, tween, anim, sound가 26개 중 0개. 소리는 엔진이 사건마다 내는 짧은 음뿐이다 |
+
+## 한계
+
+- 확인용에서 걸린 사람 게임 10개 중 5개(berusky, holotz-castle, open-invaders, sdl-ball, viruskiller)는 11초에 찍은 창이 설정 질문, 로고, 라이선스, 도움말이거나 밝아지는 중이었다. 나머지는 실제로 단색이 넓은 화면이다. 확인용을 본 뒤에 안 사실이라 표에서 빼지 않았다.
+- 사람 쪽은 대부분 2000년대 리눅스 게임이다. 요즘 상업 게임의 첫 화면을 대표하지 않는다.
+- 비교 실험의 게임은 명세의 검사를 통과하려고 만든 것이다. 명세가 겉모습을 요구했는지는 확인하지 않았다.
+- 색 간격, 정렬, 글자 크기의 단계는 픽셀만으로 사람 쪽을 믿을 만하게 셀 수 없어 표에 넣지 않았다. 소리의 겹침도 재지 않았다.
+- 잡음을 화면 가득 뿌리면 이 숫자는 다 좋아진다. 그래서 숫자는 목표가 아니고, 전후 그림을 함께 본다.
+
+## 쓰지 않은 곳
+
+- kenney.nl: 이 컨테이너에서 403. 우회하지 않았다.
+- opengameart.org: robots.txt가 `Claude-Code`, `Claude-User`를 이름으로 막는다(`Disallow: /`). 확인하기 전에 검색 페이지 하나를 받았고, 지웠고 쓰지 않았다.
+- commons.wikimedia.org: 이 환경의 네트워크가 막는다.
+
+## 출처(사람)
+
+그림은 저장소에 넣지 않는다. 다시 찍는 법: `python3 scripts/firstscreen-capture.py 폴더 목록 4 80`. supertux만 `supertux2 --window --geometry 800x600`으로 띄웠다. 움직이는 화면이라 다시 찍으면 PNG의 SHA는 달라진다.
+
+| 꾸러미 | 판 | 반 | 라이선스(꾸러미의 copyright가 적은 것) | 받은 곳 archive.ubuntu.com/ubuntu/ | .deb SHA-256 | 첫 화면 PNG SHA-256(앞 16자) |
+|---|---|---|---|---|---|---|
+| amoebax | 0.2.1+dfsg-6 | 설계 | GPL-3+; GPL-2+; Free-Art-License-1.2 | pool/universe/a/amoebax/amoebax_0.2.1+dfsg-6_amd64.deb | 817581d8458062b7575c3d42835aca7bd8d73097d99b7aa81d36be8fa3886111 | 876a480d7959eaa9 |
+| barrage | 1.0.5-1 | 설계 | GPL-2+ | pool/universe/b/barrage/barrage_1.0.5-1_amd64.deb | 3143ddfd6f2ccd8e65288fbf43e8dde1391be3f6835ec0594c09b7e28cb60d08 | 6f101266d8e4ea18 |
+| blobwars | 2.00-4ubuntu1 | 설계 | CC-BY-3.0; GPL-2+; public-domain; CC-BY-SA-3.0; fair-use | pool/universe/b/blobwars/blobwars_2.00-4ubuntu1_amd64.deb | cc11f0840cf416e001bc3ad21060030d5c829bdb9cf5432fb7a89631799db8fc | a8b2e40c252d77b5 |
+| briquolo | 0.5.7-11build2 | 설계 | GPL-2+; LGPL-2+; Bitstream-Vera-Fonts-Copyright | pool/universe/b/briquolo/briquolo_0.5.7-11build2_amd64.deb | d4c088552ce3aaf842c55cd95b4d017b802527621257e475b3fe68246b74e057 | fba70767460c21d4 |
+| caveexpress | 2.5.2-2 | 설계 | GPL-3+; zlib; CC-BY-SA-4.0; Apache-2.0; BSD-3-clause-Dogon | pool/universe/c/caveexpress/caveexpress_2.5.2-2_amd64.deb | 844c8cd3fb8d2e8ba2ae9b0941bc2c5262444b6b9d2b96878726c0e0971e305d | 9dda884f7aa394c8 |
+| cavepacker | 2.5.2-2 | 설계 | GPL-3+; zlib; CC-BY-SA-4.0; Apache-2.0; BSD-3-clause-Dogon | pool/universe/c/caveexpress/cavepacker_2.5.2-2_amd64.deb | d3305cf62b74dab00d3f222fbd043f8fe1bb255f4e28c6fe26ee64197c61146a | a9d547d6ed3ce840 |
+| ceferino | 0.97.8+svn37-3 | 설계 | GPL-2+; GPL-2 | pool/universe/c/ceferino/ceferino_0.97.8+svn37-3_amd64.deb | dfb76edfa249f826568cb74d40a37bf91f0928407679a471e37e8eb5456611d1 | ad6d6933466710f0 |
+| enigma | 1.30+dfsg-1build2 | 설계 | GPL-2+; Old-Lua-Vendored | pool/universe/e/enigma/enigma_1.30+dfsg-1build2_amd64.deb | ae1d45c13a6cb5d4834de54d1ff4cb21a43d4a0c299cf15b7b7358f40520090a | 1ebc107d417d825e |
+| fillets-ng | 1.0.1-4build2 | 설계 |  GNU General Public License | pool/universe/f/fillets-ng/fillets-ng_1.0.1-4build2_amd64.deb | 2ba1594e2ec8e298ca6f13b4a495dff460ede4f7902871ed9e0c8a39df2f378c | df4d0ed3cb932596 |
+| garden-of-coloured-lights | 1.0.9-2build3 | 설계 | GPL-3.0+ | pool/universe/g/garden-of-coloured-lights/garden-of-coloured-lights_1.0.9-2build3_amd64.deb | d1789751d2755e2da1afd5f4adaa538f613e799f6d37423d0cd8610ae8b22ea9 | b83f3ce6f7274c45 |
+| mirrormagic | 3.3.0+dfsg1-1 | 설계 | GPL | pool/universe/m/mirrormagic/mirrormagic_3.3.0+dfsg1-1_amd64.deb | 976fd6414e45349f842628992db90ca9bd0986029fddbf6383bd8f11dc9bfe9e | 1f891902fbd24dd9 |
+| numptyphysics | 0.3.10-0.2ubuntu3 | 설계 | GPL-3+; ZLIB; Expat; BSD-3-clause; public-domain | pool/universe/n/numptyphysics/numptyphysics_0.3.10-0.2ubuntu3_amd64.deb | 33faa07062e77aa073aeab3b78e8da9c704bf62f0a3cff8b8395372a24798bf7 | 041b0aca96d36d58 |
+| pingus | 0.7.6-6build2 | 설계 |  GNU General Public License | pool/universe/p/pingus/pingus_0.7.6-6build2_amd64.deb | ab02ee8ec1df068208e4870940be984f9232ccc2f4be279bfcc70f7475fcd80c | 842e7d4d1a64b24c |
+| ri-li | 3.1.4-1build2 | 설계 | GPL-3; GPL-2 or GPL-3; GPL-2; CC0-1.0 | pool/universe/r/ri-li/ri-li_3.1.4-1build2_amd64.deb | 079bba18692d47af8ca2b07150b1335d0393670c3de880c324bb689573ed1fb3 | 75e40602b0807ad0 |
+| starfighter | 2.4-1 | 설계 | CC-BY-3.0; public-domain; GPL-2+; CC-BY-SA-3.0; GPL-3+ or CC-BY-SA-3.0 | pool/universe/s/starfighter/starfighter_2.4-1_amd64.deb | c78a2c4195be5109cb6c31867d760b846b3baf81ca5e17f171e5f9660c951f66 | d503b2314bfe96ab |
+| supertux | 0.6.3-2build4 | 설계 | GPL-3+; GPL-2+; zlib; OFL-1.1; MIT | pool/universe/s/supertux/supertux_0.6.3-2build4_amd64.deb | 8c482c6c8993e966fee6fa7c6375a0e9876f294a6b7202de21aa2a4369521052 | 5af05f27a999683c |
+| abe | 1.1+dfsg-5 | 확인 | GPL-2+ | pool/universe/a/abe/abe_1.1+dfsg-5_amd64.deb | 7f6735514077d647bf9d786285eec29d1e7901848c8f8b5c123c412617100042 | 40e54e492cab2102 |
+| berusky | 1.7.2-3build2 | 확인 | GPL-2+; CC0-1.0 | pool/universe/b/berusky/berusky_1.7.2-3build2_amd64.deb | 29669138dfebe6f33a6d62561b127ddf05c0fc300aa50fb0d9619cbb80b45947 | 272d3a0336a1f620 |
+| burgerspace | 1.9.5-1build1 | 확인 | GPL-2+ | pool/universe/b/burgerspace/burgerspace_1.9.5-1build1_amd64.deb | 9166bbc0f5f7c90bdf728daa57dceeab351def3835dada5e7989993dfcbbccaf | 36f57704bd3ec48f |
+| chromium-bsu | 0.9.16.1-3 | 확인 | Clarified-Artistic; Expat | pool/universe/c/chromium-bsu/chromium-bsu_0.9.16.1-3_amd64.deb | 253b8a25086e803a1f6bdc0c7ae616e5642d8612de6a338297db92cfaee6c169 | faf10f953058895f |
+| dangen | 0.5-7 | 확인 | GPL-2-or-Artistic-License-2.0beta5; Expat | pool/universe/d/dangen/dangen_0.5-7_amd64.deb | d7950cb027544988a3e7d926561418fc0153c7759e055d57c6fc198269fb9d95 | ab93221d2b89af18 |
+| freedroidrpg | 1.0-1build2 | 확인 | GPL-3; GPL-2+; Expat; BSD-3-clause; CC0-1.0 | pool/universe/f/freedroidrpg/freedroidrpg_1.0-1build2_amd64.deb | 6720ac3021abb85dd798720c2984b0d878edb77407fd5577f61db45a1fbc9bc8 | 35b497af2afd4062 |
+| frozen-bubble | 2.212-12build5 | 확인 | GPL-2 | pool/universe/f/frozen-bubble/frozen-bubble_2.212-12build5_amd64.deb | c7f68d95ed39721540cd8ba9c6dc5abd1ee39232381c807122374f1c5cd72c7a | dcd75b067a9721e7 |
+| gnujump | 1.0.8-3.1 | 확인 | GPL-3+; LGPL-2.1; LGPL-2+; GPL-2+ | pool/universe/g/gnujump/gnujump_1.0.8-3.1_amd64.deb | 2ed5911baf69775f28d260212667ba7c2d2e666bae0f6629f19ec295f8e5d2f2 | 999539845246d37c |
+| gweled | 1.0~beta1-1 | 확인 | GPL-2+ | pool/universe/g/gweled/gweled_1.0~beta1-1_amd64.deb | 5b205c3c87bfd772eed8b974ad07567737fa4fbbb9f8f9ab16171ae6efdf2d1d | cdef4c407b13d4ce |
+| hex-a-hop | 1.1.0+git20140926-2 | 확인 | GPL-2+; LGPL-3+; LGPL-2+; CC0-1.0; CC-BY-SA-3.0 | pool/universe/h/hex-a-hop/hex-a-hop_1.1.0+git20140926-2_amd64.deb | df9f6ac1bdf1e97f1c3bb206d464040fcdb0b38493fbe9597ee660ab9945b155 | 4dcbb9feb23fe435 |
+| holotz-castle | 1.3.14-12 | 확인 | GPL-2+; LGPL-2+ | pool/universe/h/holotz-castle/holotz-castle_1.3.14-12_amd64.deb | 988f2e59914159f0e752b290445a236293377689eb36878feabcbece5d604b62 | 0fff75e7ac54c882 |
+| kobodeluxe | 0.5.1-10build1 | 확인 |  LGPL | pool/universe/k/kobodeluxe/kobodeluxe_0.5.1-10build1_amd64.deb | 31e8939bfaa7c69e59a2137cf3a063cf0e1aca9c7853ed737ae81b6ee5e79b10 | 79d7cee2855a5731 |
+| ltris | 1.2.8-1 | 확인 | GNU GPL (/usr/share/common-licenses/GPL) | pool/universe/l/ltris/ltris_1.2.8-1_amd64.deb | 3c57eb0cfc2e7cfa295d79b01de952fcbdaf1d26ed3016fa4d2bcf6e24bdc6b7 | f9b6e98d330ab914 |
+| open-invaders | 0.3-8build2 | 확인 | GPL-2+ | pool/universe/o/open-invaders/open-invaders_0.3-8build2_amd64.deb | b2e1505c72edd4884e4b8e18c316e1748abc7635e89a87b20079510922cf9238 | 7f9d52209a475da4 |
+| powermanga | 0.93.1-6build2 | 확인 | GPL-3+; GPL-2+ | pool/universe/p/powermanga/powermanga_0.93.1-6build2_amd64.deb | c7b5d2e1cc51b7ea7f4ff1d9830e01b852a579c83159b009eb5f9b99b7422f74 | 7db4a49be743a670 |
+| sdl-ball | 1.04+dfsg-1 | 확인 | GPL-3+; GPL-2; Artistic; GPL-3 | pool/universe/s/sdl-ball/sdl-ball_1.04+dfsg-1_amd64.deb | 21dbd75f02aeb51697d84ad3abea38820f9ad465499a934bbd5c4386049156f1 | e42085c3a12eb856 |
+| toppler | 1.3-2 | 확인 |  GPL-2 | pool/universe/t/toppler/toppler_1.3-2_amd64.deb | 84a6f0f85a7b53fe06c7ac83db817d2b52252f127bd25c8beba858546ba37d1b | f8ca2fb431fbba71 |
+| trophy | 2.0.4-1build1 | 확인 | GPL-2 | pool/universe/t/trophy/trophy_2.0.4-1build1_amd64.deb | ff452e5425ce54a71c3a907db722fe10d7f092bf421869cd07913fc62e5c316f | 9eb1618961440c2e |
+| tuxpuck | 0.8.2-12build2 | 확인 | GPL-2 | pool/universe/t/tuxpuck/tuxpuck_0.8.2-12build2_amd64.deb | 5fb0af77de6167592cbd5898b066e1651b2e2b2c9c2e17210c234d4d17880b3c | efa48ca170504069 |
+| viruskiller | 1.03-1+dfsg1-2build1 | 확인 | GPL-2+; other | pool/universe/v/viruskiller/viruskiller_1.03-1+dfsg1-2build1_amd64.deb | c4069e60f2de4c4ca72a8d36472baceaf175b7b2625b736e56c64caf11d59513 | 3a1fc0d303fbd671 |
+| xmoto | 0.6.2+repack-2build3 | 확인 | MIT; GPL-2+; BSD-3-clause; LGPL-2.1+; BSD-2-clause | pool/universe/x/xmoto/xmoto_0.6.2+repack-2build3_amd64.deb | 61f87d7c66e31cd331ab3231cb3bd47dc46ca77e0ccad8650c5ad61c10231eef | 342ae68c97addd2b |
+
+## 화면 목록(Kiln)
+
+| 이름 | 반 | 무엇 | 장면 |
+|---|---|---|---|
+| H3-norecipes-1 | 설계 | 첫 화면 | `proof/compare/runs-2026-12-03/H3-norecipes-1/game/menu.kiln` |
+| H3-norecipes-1 | 설계 | 플레이 | `proof/compare/runs-2026-12-03/H3-norecipes-1/game/level1.kiln` |
+| H3-norecipes-2 | 확인 | 첫 화면 | `proof/compare/runs-2026-12-03/H3-norecipes-2/game/menu.kiln` |
+| H3-norecipes-2 | 확인 | 플레이 | `proof/compare/runs-2026-12-03/H3-norecipes-2/game/level1.kiln` |
+| H3-norecipes-3 | 설계 | 첫 화면 | `proof/compare/runs-2026-12-03/H3-norecipes-3/game/menu.kiln` |
+| H3-norecipes-3 | 설계 | 플레이 | `proof/compare/runs-2026-12-03/H3-norecipes-3/game/level1.kiln` |
+| H3-noroll-1 | 설계 | 첫 화면 | `proof/compare/runs-2026-12-03/H3-noroll-1/game/menu.kiln` |
+| H3-noroll-1 | 설계 | 플레이 | `proof/compare/runs-2026-12-03/H3-noroll-1/game/level1.kiln` |
+| H3-noroll-2 | 확인 | 첫 화면 | `proof/compare/runs-2026-12-03/H3-noroll-2/game/menu.kiln` |
+| H3-noroll-2 | 확인 | 플레이 | `proof/compare/runs-2026-12-03/H3-noroll-2/game/level1.kiln` |
+| H3-noroll-3 | 설계 | 첫 화면 | `proof/compare/runs-2026-12-03/H3-noroll-3/game/menu.kiln` |
+| H3-noroll-3 | 설계 | 플레이 | `proof/compare/runs-2026-12-03/H3-noroll-3/game/level1.kiln` |
+| S1a-1 | 확인 | 첫 화면 | `proof/compare/runs-2026-12-03/S1-1/game/main.kiln` |
+| S1a-2 | 확인 | 첫 화면 | `proof/compare/runs-2026-12-03/S1-2/game/main.kiln` |
+| S1a-3 | 설계 | 첫 화면 | `proof/compare/runs-2026-12-03/S1-3/game/runner.kiln` |
+| S2a-1 | 확인 | 첫 화면 | `proof/compare/runs-2026-12-03/S2-1/game/title.kiln` |
+| S2a-1 | 확인 | 플레이 | `proof/compare/runs-2026-12-03/S2-1/game/race.kiln` |
+| S1b-1 | 설계 | 첫 화면 | `proof/ttvg/v12/S1-kiln-1/run/game/main.kiln` |
+| S2b-1 | 확인 | 첫 화면 | `proof/ttvg/v12/S2-kiln-1/run/game/title.kiln` |
+| S2b-1 | 확인 | 플레이 | `proof/ttvg/v12/S2-kiln-1/run/game/race.kiln` |
+| S2c-1 | 설계 | 첫 화면 | `proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/run/game/title.kiln` |
+| S2c-1 | 설계 | 플레이 | `proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/run/game/race.kiln` |
+| S2a-2 | 확인 | 첫 화면 | `proof/compare/runs-2026-12-03/S2-2/game/title.kiln` |
+| S2a-2 | 확인 | 플레이 | `proof/compare/runs-2026-12-03/S2-2/game/race.kiln` |
+| S1b-2 | 확인 | 첫 화면 | `proof/ttvg/v12/S1-kiln-2/run/game/main.kiln` |
+| S2b-2 | 설계 | 첫 화면 | `proof/ttvg/v12/S2-kiln-2/run/game/title.kiln` |
+| S2b-2 | 설계 | 플레이 | `proof/ttvg/v12/S2-kiln-2/run/game/race.kiln` |
+| S2c-2 | 설계 | 첫 화면 | `proof/ttvg/v13-s2-2026-12-17/S2-kiln-2/run/game/title.kiln` |
+| S2c-2 | 설계 | 플레이 | `proof/ttvg/v13-s2-2026-12-17/S2-kiln-2/run/game/race.kiln` |
+| S2a-3 | 확인 | 첫 화면 | `proof/compare/runs-2026-12-03/S2-3/game/title.kiln` |
+| S2a-3 | 확인 | 플레이 | `proof/compare/runs-2026-12-03/S2-3/game/race.kiln` |
+| S1b-3 | 확인 | 첫 화면 | `proof/ttvg/v12/S1-kiln-3/run/game/main.kiln` |
+| S2b-3 | 설계 | 첫 화면 | `proof/ttvg/v12/S2-kiln-3/run/game/title.kiln` |
+| S2b-3 | 설계 | 플레이 | `proof/ttvg/v12/S2-kiln-3/run/game/race.kiln` |
+| S2c-3 | 확인 | 첫 화면 | `proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game/title.kiln` |
+| S2c-3 | 확인 | 플레이 | `proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game/race.kiln` |
+| S4a-1 | 설계 | 첫 화면 | `proof/compare/runs-2026-12-03/S4-1/game/main.kiln` |
+| S4a-2 | 설계 | 첫 화면 | `proof/compare/runs-2026-12-03/S4-2/game/main.kiln` |
+| S4b-1 | 설계 | 첫 화면 | `proof/ttvg/v12/S4-kiln-1/run/game/life.kiln` |
+| S4b-2 | 설계 | 첫 화면 | `proof/ttvg/v12/S4-kiln-2/run/game/life.kiln` |
+| S4b-3 | 설계 | 첫 화면 | `proof/ttvg/v12/S4-kiln-3/run/game/main.kiln` |
+| lite | 설계 | 첫 화면 | `proof/lite/game/level1.kiln` |
+| standard | 확인 | 첫 화면 | `proof/standard/game/level1.kiln` |
+| stdagent | 확인 | 첫 화면 | `proof/standard-agent/run1/game/game.kiln` |
+| dodge | 확인 | 첫 화면 | `proof/demos/dodge/title.kiln` |
+| dodge | 확인 | 플레이 | `proof/demos/dodge/play.kiln` |
+| demoplat | 확인 | 첫 화면 | `proof/demos/platformer/level1.kiln` |
+| rpg | 확인 | 첫 화면 | `proof/demos/rpg/game.kiln` |
+| T-platformer | 템플릿 | 첫 화면 | `templates/platformer/title.kiln` |
+| T-platformer | 템플릿 | 플레이 | `templates/platformer/level.kiln` |
+| T-runner | 템플릿 | 첫 화면 | `templates/runner/title.kiln` |
+| T-runner | 템플릿 | 플레이 | `templates/runner/run.kiln` |
+| T-race | 템플릿 | 첫 화면 | `templates/race/title.kiln` |
+| T-race | 템플릿 | 플레이 | `templates/race/race.kiln` |
+| T-editor | 템플릿 | 첫 화면 | `templates/editor/board.kiln` |
+| T-S2d-1 | 템플릿 | 첫 화면 | `proof/ttvg/s2-templates-2026-12-21/S2-kiln-1/run/game/title.kiln` |
+| T-S2d-1 | 템플릿 | 플레이 | `proof/ttvg/s2-templates-2026-12-21/S2-kiln-1/run/game/game.kiln` |
+| T-S2d-2 | 템플릿 | 첫 화면 | `proof/ttvg/s2-templates-2026-12-21/S2-kiln-2/run/game/title.kiln` |
+| T-S2d-2 | 템플릿 | 플레이 | `proof/ttvg/s2-templates-2026-12-21/S2-kiln-2/run/game/game.kiln` |
