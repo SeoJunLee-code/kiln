@@ -23,7 +23,7 @@ async function clip(file: string): Promise<string> {
     writeFileSync(input, p.keys);
     // From where the game goes: not its title.
     const enter = /^(\d+) enter down/m.exec(p.keys), from = s.start + (enter && +enter[1] < 120 ? +enter[1] + 2 : 0);
-    const player = await openPlayer(resolve(file), { inputFile: input, width: W, height: H });
+    const player = await openPlayer(resolve(file), { inputFile: input, width: W, height: H / 0.6 }); // the page gives the game six tenths of its height
     try {
       for (let t = from; t < s.start + p.ticks && shots.length * EVERY < TICKS; t += EVERY) {
         const png = await player.page.eval<string>(`(async () => { kiln.runTo(${t}); return (await kiln.shot()).png; })()`), to = join(dir, `${String(shots.length).padStart(4, '0')}.png`);
