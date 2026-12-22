@@ -36,6 +36,8 @@ const value = (l: Lin, x: number[]): number => l.t.reduce((s, [v, a]) => s + a *
 interface Rule { id: number; e: Lin; eq: boolean; w: number }
 const HARD = 1e5, REACH = 1e4, APART = 300;
 
+/** Table cells gone over so far: the search stops by this and not by a clock, so that a spec is always the same bytes. */
+let work = 0;
 /**
  * All unknowns are at least 0. Primal simplex; every rule brings its own start: how far it is over and
  * how far short, two unknowns whose columns differ only in sign. The table keeps only the columns that
@@ -70,6 +72,7 @@ function simplex(rules: Rule[], vars: number[]): number[] {
     }
     if (l < 0) break;
     // The one that goes out takes its column.
+    work += m * W;
     const lo = l * W, p = 1 / T[lo + at], out = basis[l], k = d[e];
     let c = 0; T[lo + at] = 1;
     for (let j = 0; j < W; j++) if (T[lo + j] !== 0) { T[lo + j] *= p; nz[c++] = j; }
@@ -394,9 +397,9 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
     for (let a = 0; a < 3; a++) if (fixed[a] !== undefined) {
       const was = now, rules = M.rules.length, fresh = !held.has(`${a}false`) && !held.has(`${a}true`);
       const to = (k: number, top: boolean): void => { M.eq(top ? hi[k][a] : lo[k][a], top ? T[a] : con(0), REACH); };
-      const cheapest = (add: (k: number) => void, limit: number): ReturnType<Model['peek']> | undefined => {
+      const cheapest = (add: (k: number) => void, limit: number, single = false): ReturnType<Model['peek']> | undefined => {
         let best: ReturnType<Model['peek']> | undefined;
-        for (let k = 0; k < q.length; k++) { const t = M.peek(() => { add(k); }); if (t.r.hard <= now.hard + 1e-7 && t.r.cost < (best?.r.cost ?? limit)) best = t; }
+        for (let k = 0; k < q.length; k++) { if (single && q[k].n > 1) continue; const t = M.peek(() => { add(k); }); if (t.r.hard <= now.hard + 1e-7 && t.r.cost < (best?.r.cost ?? limit)) best = t; }
         return best;
       };
       for (const top of [false, true]) {
@@ -406,10 +409,10 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
         const best = cheapest((k) => { to(k, top); }, now.cost + 2500);
         if (best) { M.rules.push(...best.rules); now = best.r; }
       }
-      // One part from end to end looks better than two that each go to a side.
+      // One part from end to end may cost less than the cheapest for one side and then the cheapest for the other.
       if (!fresh || M.rules.length < rules + 2) continue;
       const two = { now, rules: M.rules.splice(rules) }; now = was;
-      const one = cheapest((k) => { to(k, false); to(k, true); }, two.now.cost + 1.5);
+      const one = cheapest((k) => { to(k, false); to(k, true); }, two.now.cost, true);
       if (one) { M.rules.push(...one.rules); now = one.r; } else { M.rules.push(...two.rules); now = two.now; }
     }
   };
@@ -717,15 +720,18 @@ function scale(spec: Spec): { L: number; fixed: (number | undefined)[]; T0: numb
   return { L, fixed, T0 };
 }
 
+/** Each half of the search (exact, then bent) may take this much work: about 4 s, and only objects of some twenty pieces come near it. */
+const ENOUGH = 3e9;
 export interface Tried { plan: Plan; wrong: string[]; tries: number }
 /** The best plan found, and what the ruler still finds wrong with it (nothing, when it is right). */
 export function attempt(spec: Spec, limit = 60): Tried {
+  work = 0; let enough = ENOUGH;
   const { L, fixed, T0 } = scale(spec), q = read(spec, L);
   for (const p of q) p.picks = picks(p, T0, fixed);
   let tries = 0, spent = 0, last = Infinity, best: (Tried & { score: number }) | undefined;
   const seen = new Set<string>();
   const go = (at: number[], loose: boolean): boolean => {
-    const key = `${loose}${at}`; last = Infinity; if (seen.has(key) || tries - spent >= limit) return false; seen.add(key); tries++;
+    const key = `${loose}${at}`; last = Infinity; if (seen.has(key) || tries - spent >= limit || (best && work > enough)) return false; seen.add(key); tries++;
     const pick = at.map((i, k) => q[k].picks[i]);
     return one(pick, loose) || (tiny.length > 0 && one(pick, loose, tiny));
   };
@@ -751,7 +757,7 @@ export function attempt(spec: Spec, limit = 60): Tried {
     }
     for (let j = 0; j < q.length && !done; j++) for (let k = j + 1; k < q.length && !done; k++) for (let i = 0; i < q[j].picks.length && !done; i++) for (let l = 0; l < q[k].picks.length && !done; l++) { const b = [...at]; b[j] = i; b[k] = l; done = go(b, loose); }
     if (done) break;
-    spent = tries;
+    spent = tries; enough = work + ENOUGH;
   }
   return { plan: best!.plan, wrong: best!.wrong, tries };
 }
