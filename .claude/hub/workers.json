@@ -664,7 +664,7 @@
     {
       "title": "Kiln hub 18",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQsxXHjHnGQ1bSZgVF"
     },
     {
@@ -800,19 +800,22 @@
       "title": "Sentence M1: sentence to meaning table to composed parts with a winning input, no model, inside an open window; lab/sentence-make ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPhb9y3HNqx2XSUa2n"
     },
     {
       "title": "Sentence P1: second reading of the sentence to screen checks, replay, planted defects, varied play, all in 5 s; lab/sentence-proof ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnS8nXXwGgzyxSLYZuC"
     },
     {
       "title": "Sentence review: 20 sealed sentences and the clock, by someone who makes neither the game nor the checks ($0)",
       "kind": "verify",
       "lane": "sentence",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPnnhFGqNMfqFDi8pH"
     },
     {
       "title": "Sentence M2: a model fills only the empty cells of the meaning table in the background, inside 5 s; lab/sentence-model (API cap $5)",
