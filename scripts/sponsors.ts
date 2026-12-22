@@ -3,6 +3,10 @@
 // and of the two READMEs, between marker comments:
 //   <!-- kiln:support:start --> ... <!-- kiln:support:end -->     the account and what donations fund
 //   <!-- kiln:sponsors:start --> ... <!-- kiln:sponsors:end -->   the sponsor list
+// The sponsor page (website/ko/support/index.html) has two more, and other words in the first two:
+//   <!-- kiln:count:start --> ...   how many sponsors there are, of the goal
+//   <!-- kiln:art:start --> ...     the kiln, with one hole lit a sponsor (scripts/kilnfire.ts)
+// and the scenes of its fire, website/ko/support/fire/kiln-*.kiln, are written whole.
 // Everything outside the markers is written by hand and left alone.
 //   node scripts/sponsors.ts            rewrite the regions
 //   node scripts/sponsors.ts --check    exit 1 if a file is not what the data gives (CI and tests)
@@ -13,6 +17,7 @@
 // Procedure: docs/SPONSORS.md.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { HOLES, scene, SHAPES, svg, type ShapeName } from './kilnfire.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 export const DATA = 'website/sponsors.json';
@@ -28,15 +33,23 @@ export interface Data {
   sponsors: Sponsor[];
 }
 export type Lang = 'en' | 'ko';
-export type Kind = 'html' | 'md';
+/** `page`: the sponsor page, Korean only. */
+export type Kind = 'html' | 'md' | 'page';
 export const TARGETS: { file: string; kind: Kind; lang: Lang }[] = [
   { file: 'website/index.html', kind: 'html', lang: 'en' },
   { file: 'website/ko/index.html', kind: 'html', lang: 'ko' },
+  { file: 'website/ko/support/index.html', kind: 'page', lang: 'ko' },
   { file: 'README.md', kind: 'md', lang: 'en' },
   { file: 'README.ko.md', kind: 'md', lang: 'ko' },
 ];
 export const REGIONS = ['support', 'sponsors'] as const;
-export type Region = (typeof REGIONS)[number];
+const PAGE_REGIONS = ['support', 'sponsors', 'count', 'art'] as const;
+export type Region = (typeof PAGE_REGIONS)[number];
+/** The scenes of the sponsor page's fire: whole files made from the data. */
+export const scenes = (data: Data): { file: string; text: string }[] =>
+  (Object.keys(SHAPES) as ShapeName[]).map((k) => ({ file: `website/ko/support/fire/kiln-${k}.kiln`, text: scene(k, lit(data)) }));
+/** Holes lit: one a sponsor, and no more than there are. */
+const lit = (data: Data): number => Math.min(HOLES, data.sponsors.length);
 
 /** Plain one-line text: no control characters, no surrounding spaces, at most `max` characters. */
 const text = (s: unknown, max: number, empty: boolean): s is string =>
@@ -116,8 +129,32 @@ const WORDS = {
   },
 } as const;
 
+/** The sponsor page's regions: the account with its copy button, the names, the count and the picture. */
+function renderPage(data: Data, region: Region): string {
+  const { bank, holder, number } = data.account, ready = !!(bank && holder && number);
+  if (region === 'count') return `\n<p class="count">지금 후원자 <b>${data.sponsors.length}명</b>. 목표는 100명, 300만 원입니다.</p>\n`;
+  if (region === 'art') return `\n${(Object.keys(SHAPES) as ShapeName[]).map((k) => svg(k, lit(data))).join('\n')}\n`;
+  if (region === 'sponsors') {
+    const list = ordered(data.sponsors);
+    if (!list.length) return '\n<p class="none">아직 후원자가 없습니다.</p>\n';
+    return `\n<ul class="names">\n${list.map((s) => `<li>${escHtml(s.name)} <time datetime="${s.date}">${s.date}</time>${s.note ? ` <span class="note">${escHtml(s.note)}</span>` : ''}</li>`).join('\n')}\n</ul>\n`;
+  }
+  const dd = (v: string, id = ''): string => (v ? `<dd${id}>${escHtml(v)}</dd>` : '<dd class="empty">준비 중</dd>');
+  return `
+${ready ? '' : '<p class="wait">계좌를 준비하고 있습니다. 번호가 여기에 올라오기 전에는 보내지 말아 주세요.</p>\n'}<dl class="account">
+<div><dt>은행</dt>${dd(bank)}</div>
+<div><dt>예금주</dt>${dd(holder)}</div>
+<div><dt>계좌번호</dt>${dd(number, ' id="number"')}</div>
+</dl>
+<p class="copy"><button type="button" id="copy"${ready ? '' : ' disabled'}>${ready ? '계좌번호 복사' : '계좌 준비 중'}</button><span id="copied" role="status"></span></p>
+<h3>후원금을 쓰는 곳</h3>
+<p>${data.uses.ko ? escHtml(data.uses.ko) : '준비 중'}</p>
+`;
+}
+
 /** The text that goes between one region's markers (without the markers, starting and ending with a newline). */
 export function renderRegion(data: Data, region: Region, kind: Kind, lang: Lang): string {
+  if (kind === 'page') return renderPage(data, region);
   const w = WORDS[lang];
   const rows: [string, string][] = [
     [w.bank, data.account.bank],
@@ -163,7 +200,7 @@ export const marker = (region: Region, end: 'start' | 'end'): string => `<!-- ki
 /** The file with each region rewritten; throws if a marker is missing or appears twice. */
 export function applyRegions(fileText: string, data: Data, kind: Kind, lang: Lang, file = 'file'): string {
   let out = fileText;
-  for (const region of REGIONS) {
+  for (const region of kind === 'page' ? PAGE_REGIONS : REGIONS) {
     const start = marker(region, 'start'), end = marker(region, 'end');
     const i = out.indexOf(start), j = out.indexOf(end);
     if (i < 0 || j < 0 || j < i || out.indexOf(start, i + 1) >= 0 || out.indexOf(end, j + 1) >= 0) {
@@ -190,10 +227,11 @@ export function loadData(dir = root): Data {
 /** The files whose generated regions differ from what the data gives. */
 export function stale(dir = root): string[] {
   const data = loadData(dir);
-  return TARGETS.filter((t) => {
-    const now = readFileSync(dir + t.file, 'utf8');
-    return applyRegions(now, data, t.kind, t.lang, t.file) !== now;
-  }).map((t) => t.file);
+  const read = (file: string): string => { try { return readFileSync(dir + file, 'utf8'); } catch { return ''; } };
+  return [
+    ...TARGETS.filter((t) => { const now = read(t.file); return applyRegions(now, data, t.kind, t.lang, t.file) !== now; }),
+    ...scenes(data).filter((s) => read(s.file) !== s.text),
+  ].map((t) => t.file);
 }
 
 function main(): void {
@@ -205,7 +243,7 @@ function main(): void {
         console.error(`out of date with ${DATA}: ${files.join(', ')}\nrun: node scripts/sponsors.ts`);
         process.exit(1);
       }
-      console.log(`ok: ${TARGETS.length} files match ${DATA}`);
+      console.log(`ok: ${TARGETS.length + scenes(loadData()).length} files match ${DATA}`);
       return;
     }
     const data = loadData();
@@ -215,6 +253,7 @@ function main(): void {
       if (next !== now) writeFileSync(root + t.file, next);
       console.log(`${next !== now ? 'wrote' : 'same '} ${t.file}`);
     }
+    for (const s of scenes(data)) writeFileSync(root + s.file, s.text);
     console.log(`${data.sponsors.length} sponsors`);
   } catch (e) {
     console.error((e as Error).message);

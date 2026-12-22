@@ -377,7 +377,7 @@ The account details have not been filled in yet. Please do not send anything unt
 - **Account holder:** _(Not filled in yet)_
 - **Account number:** _(Not filled in yet)_
 
-**What donations are used for:** _(Not filled in yet)_
+**What donations are used for:** Donations that arrive after 16 January 2027 are spent only on running the agents that build Kiln. What earlier donations are spent on will be written here once it is decided.
 <!-- kiln:support:end -->
 
 Sponsors are listed only in the form they agreed to (a name, a nickname, or not at all). Amounts are not published. How a sponsor is added: [docs/SPONSORS.md](docs/SPONSORS.md).

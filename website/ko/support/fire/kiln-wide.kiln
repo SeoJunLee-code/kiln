@@ -1,0 +1,28 @@
+# The fire of the sponsor page, written by scripts/sponsors.ts from website/sponsors.json. Do not edit.
+# A climbing kiln: the firebox burns on its own; each sponsor lights one stoke hole, lowest first.
+world hz=60
+
+entity glow
+  pos 3.64 7.93
+  box 0.02 0.02
+  particles rate=9 angle=270 spread=60 speed=0.35 life=1 size=1.5 grow=0.7 image=glow.png add=1
+
+entity fire
+  pos 3.58 7.87
+  box 0.02 0.02
+  particles rate=36 angle=274 spread=26 speed=1.9 life=0.75 size=0.42 grow=0.1 image=flame.png add=1
+
+entity fire2
+  pos 3.78 7.87
+  box 0.02 0.02
+  particles rate=30 angle=270 spread=20 speed=2.5 life=0.7 size=0.34 grow=0.05 image=flame.png add=1
+
+entity sparks
+  pos 3.68 7.65
+  box 0.02 0.02
+  particles rate=7 angle=292 spread=58 speed=1.7 life=2.6 gravity=-0.12 size=0.045 color=#ffe9a8 to=#e2481a grow=0.4
+
+entity smoke
+  pos 15.08 3.07
+  box 0.02 0.02
+  particles rate=5 angle=296 spread=26 speed=0.5 life=3.4 gravity=-0.05 size=0.34 grow=3.2 image=smoke.png

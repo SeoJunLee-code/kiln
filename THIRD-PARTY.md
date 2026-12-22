@@ -47,3 +47,9 @@ DEALINGS IN THE SOFTWARE.
 Box2D: Copyright (c) 2022 Erin Catto. Box3D: Copyright (c) 2026 Erin Catto. Both under the MIT License, whose text is
 the one in the Godot notice above with these copyright lines; the full files, with the notices of the code inside
 them, are `backends/box2d/LICENSE` and `backends/box3d/LICENSE`.
+
+## Hahmlet notice
+
+The heading font of the sponsor page, `website/ko/support/hahmlet-kiln.woff2`, is Hahmlet 700 cut down to 42 letters.
+Copyright 2020 The Hahmlet Project Authors, SIL Open Font License 1.1: `website/ko/support/hahmlet-LICENSE.txt`. It is
+only on the website, not in the engine or a built game.
