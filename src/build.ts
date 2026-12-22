@@ -204,13 +204,13 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
 // which is not a part: a game with a physics backend or that names one of them carries it. The mirrors of backends that hand their bodies over in one block (`block`) in src/rigid.ts, not a part either: a game with box2d or box3d carries them. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. The 2D camera held inside the level (`limit`), a sprite's opacity (`alpha`) and its parallax (`parallax`) in world.ts and the player. The player's lines that ask for nav.ts, kin.ts (`parent`), rules.ts, clips.ts (`clips`), car.ts and netplay.ts (`net`). A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|exit|ray|pause|art|synth|block|make)\*\/([^]*?)\/\*\/\1\*\//g;
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|blocked|exit|ray|pause|art|synth|block|make)\*\/([^]*?)\/\*\/\1\*\//g;
 // A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
 const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|exit|ray|pause|art|synth|block|make)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|blocked|exit|ray|pause|art|synth|block|make)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -305,6 +305,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         scene has `oneway`, or a script names 'oneway'
  *   pass  not a module: what goes through what (the component `pass`, marked in world.ts, the step, the kernel, src/rigid.ts,
  *         src/turnbox.ts, src/car.ts and src/nav.ts): some scene has `pass`, or a script names 'pass'
+ *   blocked  not a module: movers that say what stopped each of their sides (the component `blocked`, marked in world.ts, the
+ *         step and the kernel): some scene has `blocked`, or a script names 'blocked'
  *   exit  not a module: a trigger that says who leaves it (the field `exit`, marked in world.ts, the step and rules.ts):
  *         some scene's trigger has exit= (or a fourth value), or a script names 'trigger' and exit
  *   ray   rays between two places (src/ray.ts, and `ray` in world.ts, marked): a script calls .ray(
@@ -442,6 +444,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]oneway['"`]/.test(code) : /^\s+oneway(\s|$)/m.test(code)) found.push('oneway');
   if (script ? /['"`]trigger['"`]/.test(code) && /\bexit\b/.test(code) : /^[ \t]+trigger\b([^\n]*[ \t]exit=|([ \t]+(?!#(?![\w-]))[^\s=]+){4})/m.test(code)) found.push('exit');
   if (script && /\.ray\s*\(/.test(code)) found.push('ray');
+  if (script ? /['"`]blocked['"`]/.test(code) : /^\s+blocked(\s|$)/m.test(code)) found.push('blocked');
   if (script ? /['"`]pass['"`]/.test(code) : /^\s+pass(\s|$)/m.test(code)) found.push('pass');
   if (script ? /\.paused\b|['"`](menu|pause|resume)['"`]/.test(code) : /^\s+menu(\s|$)|^\s+(trigger|button|timer|when)\b.*[\s=+](pause|resume)(\s|\+|$)/m.test(code)) found.push('pause');
   // The 2D view's three small parts (2026-12-17): the camera held inside the level, a sprite's opacity, its parallax.
