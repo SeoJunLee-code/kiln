@@ -86,7 +86,7 @@ export const COMMANDS = ['new', 'check', 'run', 'test', 'solve', 'tune', 'vary',
 /** Seconds solve and fuzz give themselves when not told: under the minute an agent's tool call may
  * last (H1 and H3, 2026-12-02: clients that stop a call at 60 s cut off solve's 60), with room for
  * the replay that checks an answer and for starting the threads. */
-const BUDGET_S = 45;
+export const BUDGET_S = 45;
 /** States per way in solve's first round (solvePlan `rounds`): a count, not seconds, so the
  * answer is the same with any number of threads on any machine. 2026-12-03, one after another:
  * proof level 3 15.5 s -> 1.7 s (3,642 states, the same input); every other 3D example the same
