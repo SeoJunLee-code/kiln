@@ -105,6 +105,14 @@ export class Planner {
     });
   }
 
+  /** The least a side the spec leaves open may be, for a piece to have the surface that is counted (1/2000 of the whole's; here with room to spare). */
+  least(i: number): number {
+    const T = this.T, need = 0.0012 * 2.6 * (T[0] * T[1] + T[1] * T[2] + T[0] * T[2]), own = this.size[i].filter((v): v is number => v !== undefined);
+    if (!own.length && this.thick[i] !== undefined) own.push(this.thick[i]!);
+    const d = own.length === 0 ? Math.sqrt(need / 6) : own.length === 1 ? (-own[0] * 4 + Math.sqrt(16 * own[0] ** 2 + 8 * need)) / 4 : own.length === 2 ? (need - 2 * own[0] * own[1]) / (2 * (own[0] + own[1])) : 0;
+    return Math.min(Math.max(LEAST, d) * (this.wheel(i) ? 1.35 : 1), 0.15);
+  }
+
   axis(i: number): number { const m = this.parts[i].move; return m ? AXES.indexOf(m.axis) : -1; }
   words(i: number): string[] { return this.parts[i].place?.map((w) => w.word) ?? []; }
   isInside(i: number, r: number): boolean { return !!this.parts[i].place?.some((w) => w.word === 'inside' && w.of === this.parts[r].role); }
@@ -238,7 +246,8 @@ export class Planner {
     const out: Choice[] = [];
     for (const { arr, bias } of arrs) {
       // A blade lies along its arm and is thin through the ring: neither is a choice.
-      if (arr.k === 'ring' && arr.radial) { out.push({ arr, bias, ...(this.thick[i] !== undefined ? { thin: arr.a } : {}) }); if (this.thick[i] !== undefined && this.size[i][arr.a] === undefined) out.push({ arr, bias: bias + 0.3, thin: -1 }); continue; }
+      if (arr.k === 'ring' && arr.radial) { out.push({ arr, bias, ...(this.thick[i] !== undefined ? { thin: arr.a } : {}) }); // Thin the other way only where every arm lies along an axis: a slanting one's box is not thin.
+        if (this.thick[i] !== undefined && this.size[i][arr.a] === undefined && Array.from({ length: n }, (_, k) => Math.abs(Math.sin(2 * (arr.phase + 2 * Math.PI * k / n)))).every((x) => x < 1e-9)) out.push({ arr, bias: bias + 0.3, thin: -1 }); continue; }
       const free = [0, 1, 2];
       const thins = this.thick[i] === undefined ? [undefined] : free.filter((a) => this.size[i][a] === undefined || Math.abs(this.size[i][a]! - this.thick[i]!) < 1e-9);
       const longs = this.long[i] === undefined ? [undefined] : free.filter((a) => this.size[i][a] === undefined || Math.abs(this.size[i][a]! - this.long[i]!) < 1e-9);
@@ -358,11 +367,12 @@ export class Planner {
         if (radial && a !== ring) continue;
         const own = this.size[i][a];
         if (own !== undefined) { said(s[a], own, field(i, `size.${DIMS[a]}`)); continue; }
-        m.most(sub(num(LEAST), s[a]), this.thick[i] !== undefined && this.thick[i]! < LEAST ? 0 : FIRM);
+        m.most(sub(num(pick.thin === a ? 0 : this.least(i)), s[a]), FIRM);
+        m.most(sub(num(pick.thin === a ? 0 : 0.006), s[a]), HARD, field(i, 'size'));
         if (pick.thin === a || pick.long === a) continue;
         m.goal(sub(s[a], num(w[a])), 0.6, 1);
       }
-      if (radial) { m.most(sub(num(LEAST), blade[i]!.wide), FIRM); m.most(sub(num(LEAST * 2), blade[i]!.len[0]), FIRM); }
+      if (radial) { m.most(sub(num(pick.thin === -1 ? 0 : LEAST), blade[i]!.wide), FIRM); m.most(sub(num(LEAST * 2), blade[i]!.len[0]), FIRM); }
       if (this.thick[i] !== undefined) {
         const t = this.thick[i]!;
         if (radial) {
@@ -532,7 +542,12 @@ export class Planner {
         if (this.S[a] === undefined) continue;
         const holds = set.holds.filter((h) => h.a !== a);
         const l = this.plan({ ...set, holds }), e = this.extent(l, a);
-        if (e[0] < 0.004 && e[1] > l.size[a] - 0.004) { set.holds = holds; now = l; continue; }
+        if (e[0] < 0.004 && e[1] > l.size[a] - 0.004) {
+          // Reached as it is: kept so while the other axes are seen to.
+          set.holds = [...holds, { a, hi: false, p: this.end(l, a, false) }, { a, hi: true, p: this.end(l, a, true) }];
+          now = this.plan(set);
+          continue;
+        }
         now = { ...now, cost: Infinity };
         const free = this.parts.map((_, i) => i);
         for (const p of e[0] < 0.004 ? [-1] : free) for (const q of e[1] > l.size[a] - 0.004 ? [-1] : free) {

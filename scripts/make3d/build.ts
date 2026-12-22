@@ -101,6 +101,12 @@ export function build(spec: Spec, plan: Planner, l: Layout): Built {
     }
     const g = gap(a.mesh, b.mesh);
     ways.push({ p: g.p, q: g.q, t: 0.028 }, { p: g.p, q: g.q, t: 0.014 });
+    // One within the other: from its middle straight out to the other's faces.
+    if (!apart.length) for (const [x, y] of [[a, b], [b, a]]) for (const k of [0, 1, 2]) for (const up of [true, false]) {
+      const m = [0, 1, 2].map((j) => (Math.max(x.lo[j], y.lo[j]) + Math.min(x.hi[j], y.hi[j])) / 2) as V3, p = [...m] as V3, q = [...m] as V3;
+      p[k] = up ? x.hi[k] : x.lo[k]; q[k] = up ? y.hi[k] : y.lo[k];
+      if (up ? q[k] > p[k] : q[k] < p[k]) ways.push({ p, q, t: 0.028 });
+    }
     // Where their faces cross or lie close: a rod along the place.
     if (g.d < 0.03) for (const t of [0.014, 0.01]) for (const long of [0.2, 0.1, 0.05]) for (const k of [0, 1, 2]) {
       const m = [0, 1, 2].map((j) => (g.p[j] + g.q[j]) / 2), p = [...m] as V3, q = [...m] as V3;
@@ -201,7 +207,7 @@ export function build(spec: Spec, plan: Planner, l: Layout): Built {
         else if (flat && word !== 'front' && word !== 'back') pivot[0] = main.lo[0];
       }
     }
-    // Which way: the one that stays above the ground and out of what stands still, then forward or up.
+    // Which way: the one that stays above the ground and out of what stands still, then forward or up (what lies on something opens to the back).
     const rest = bits.filter((b) => b.group === 0), whole = box3(mine);
     const cost = (sign: number): number => {
       const pts: V3[] = [];
@@ -212,7 +218,7 @@ export function build(spec: Spec, plan: Planner, l: Layout): Built {
       const lo = [0, 1, 2].map((k) => Math.min(...pts.map((p) => p[k]))), hi = [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k])));
       let hit = 0;
       for (const b of rest) if (b.part >= 0) hit += [0, 1, 2].reduce((v, k) => v * Math.max(0, Math.min(hi[k], b.hi[k]) - Math.max(lo[k], b.lo[k])), 1);
-      return Math.max(0, -lo[1]) * 10 + hit * 5 - (lo[2] + hi[2]) * 0.05 - (lo[1] + hi[1]) * 0.01;
+      return Math.max(0, -lo[1]) * 10 + hit * 5 - (lo[2] + hi[2]) * (word === 'above' && a === 0 ? -0.05 : 0.05) - (lo[1] + hi[1]) * 0.01;
     };
     return { kind: m.kind, axis: a, sign: cost(1) <= cost(-1) ? 1 : -1, amount, pivot };
   }
