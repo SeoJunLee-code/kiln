@@ -220,8 +220,10 @@ export const MARKS = [
   'crowd',
   'dof',
   'edit',
+  'env',
   'exit',
   'fog',
+  'gltf',
   'gltfx',
   'grade',
   'hover',
@@ -270,7 +272,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Engine modules a game may do without, and the part each belongs to. A game ships a
  * part only if it uses it (docs/EDITIONS.md, rule 4):
  *   3d    the 3D view and the two renderers: some scene or script has `eye`
- *   gltf  the glTF reader: a model file is in the game folder
+ *   gltf  the glTF reader, and what the 3D view and its WebGPU renderer do with a model (marked): a model file is in the game
+ *         folder
  *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
  *   tint  not a module: vertex colours in the glTF reader and the renderer (marked): some model file has COLOR_0
  *   lines  not a module: points and lines drawn as small solids in the glTF reader (marked): some model file has a

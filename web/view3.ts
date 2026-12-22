@@ -80,7 +80,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     if (!r.ok) throw new Error(`${r.status}`);
     return new Uint8Array(await r.arrayBuffer());
   };
-  // glTF models are drawn only by a renderer with addModel; elsewhere the box shows.
+  /*gltf*/// glTF models are drawn only by a renderer with addModel; elsewhere the box shows.
   /*play*/// What each model was read from beside its own file, and which reading of it is the last (`renew`).
   const beside = new Map<string, Set<string>>(), turn = new Map<string, number>();
   let failed: string[] = [];/*/play*/
@@ -106,12 +106,14 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       console.error(`mesh ${path}: ${(e as Error).message}`);
       /*play*/failed.push(`mesh ${path}: ${(e as Error).message}`);/*/play*/
     }
-  };
+  };/*/gltf*/
   const loadObj = (path: string): Promise<void> => fetch(new URL(path, game)).then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) { renderer.addMesh(path, t); drawn = []; } }).catch(() => {});
   const wantMesh = (path: string): string => {
     if (!meshAsked.has(path)) {
       meshAsked.add(path);
-      loading.push(isModel(path) ? loadModel(path) : loadObj(path));
+      if (!isModel(path)) loading.push(loadObj(path));
+      // A build without a model file has no reader of them: one it names all the same is said, and drawn as its box.
+      else /*gltf*/if (loading.push(loadModel(path)) < 0) /*/gltf*/console.error(`mesh ${path}: not in this build`);
     }
     return path;
   };
@@ -226,7 +228,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const u = (n: number): number => n / ONE, [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // Models load with those once the sky asks for them; one loaded before is loaded again.
     const want = (sky?.lod ? 1 : 0)/*vram*/ | (sky?.vram ? 2 : 0)/*/vram*/;
-    if (want & ~extra) { extra |= want; for (const p of meshAsked) if (isModel(p)) loading.push(loadModel(p)); }
+    if (want & ~extra) { extra |= want; /*gltf*/for (const p of meshAsked) if (isModel(p)) loading.push(loadModel(p));/*/gltf*/ }
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. In another world, or with time gone back, nothing is on its way from anywhere.
     const gone = world === seenWorld ? world.tick - seenTick : -1;
@@ -335,12 +337,12 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       /*spot*/const w = l.d && turn(l.d.map((k, a) => k * b.s[a])), m = w ? Math.hypot(...w) || 1 : 1;/*/spot*/
       lamps.push({ p: turn(v).map((k, a) => b.p[a] + b.s[a] / 2 + k), color: l.color, range: l.range * Math.max(...b.s)/*spot*/, a: w ? aimAt(w.map((k) => k / m), l.cone!, l.soft!) : [0, 0, 0, -1]/*/spot*/ });
     }/*/gltfx*/
-    // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
+    /*env*/// The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
       meshAsked.add(sky.env as string);
       /*play*/env = sky.env as string;/*/play*/
       loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b, sky.backdrop !== 0)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
-    }
+    }/*/env*/
     // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
     // upscaling), the sun's cascades, clustered lamps, culling on the GPU.
     // Grading (the part grade): bright, contrast, sat, vignette, neutral where a sky added by a script lacks them.
