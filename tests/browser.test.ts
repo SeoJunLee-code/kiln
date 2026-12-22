@@ -1248,6 +1248,104 @@ test('browser: a picture saved again is drawn in the running game, and a save in
   } finally { await player.close(); }
 });
 
+for (const renderer of ['webgl2', 'webgpu']) test(`browser: a model saved again is drawn in the running game (${renderer})`, { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'model.kiln'), shape = (f: string): Buffer => readFileSync(new URL(`fixtures/shapes/${f}`, import.meta.url));
+  // An OBJ is drawn by both; a glTF model only by WebGPU, where it is a box otherwise. `side.gltf` has its buffer in a file beside it.
+  const text = `world hz=60\nentity a\n  pos -3 0 0\n  box 2 2 2\n  sprite mesh=a.obj\nentity b\n  pos 1 0 0\n  box 2 2 2\n  sprite mesh=b.glb\nentity c\n  pos -1 -3 0\n  box 2 2 2\n  sprite mesh=side.gltf\nentity eye\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -4 12\n`;
+  const flat = (y: number): Buffer => Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, y, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1]).buffer);
+  const side = JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [{ bufferView: 0, componentType: 5126, count: 6, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }], bufferViews: [{ buffer: 0, byteLength: 72 }], buffers: [{ uri: 'side.bin', byteLength: 72 }] });
+  writeFileSync(scene, text); writeFileSync(join(game, 'a.obj'), shape('tetra.obj')); writeFileSync(join(game, 'b.glb'), readFileSync(ex('crate.glb'))); writeFileSync(join(game, 'side.gltf'), side); writeFileSync(join(game, 'side.bin'), flat(1));
+  const query = `renderer=${renderer}`, player = await openPlayer(scene, { browser, watch: true, query }), p = player.page;
+  const shot = (q = p): Promise<{ renderer: string; png: string }> => q.eval('kiln.shot()');
+  try {
+    let last = await shot();
+    if (last.renderer !== renderer) return; // no WebGPU here
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    let seen = 0;
+    const save = async (name: string, data: Buffer): Promise<{ at: number | null; error?: string }> => {
+      writeFileSync(join(game, name), data);
+      for (let i = 0; i < 250 && (await p.eval<number>('kiln.reloads().length')) <= seen; i++) await new Promise((r) => setTimeout(r, 20));
+      return (await p.eval<{ at: number | null; error?: string }[]>('kiln.reloads()'))[seen++];
+    };
+    for (const [name, data] of [['a.obj', shape('bowl.obj')], ...renderer === 'webgpu' ? [['b.glb', readFileSync(ex('ball.glb'))], ['side.bin', flat(0.4)]] : []] as [string, Buffer][]) {
+      const r = await save(name, data), now = await shot();
+      assert.equal(r.at, null); assert.equal(r.error, undefined);
+      assert.notEqual(now.png, last.png, `${name} looks as before`);
+      last = now;
+      // The picture is the one of a page opened now.
+      const fresh = await openPlayer(scene, { browser, query });
+      try { assert.equal((await shot(fresh.page)).png, now.png, `${name}: not the picture of a page opened now`); } finally { await fresh.close(); }
+    }
+    assert.deepEqual(p.errors(), []);
+    if (renderer === 'webgpu') {
+      // One cut short: said, and the model that was there stays.
+      assert.match((await save('b.glb', readFileSync(ex('ball.glb')).subarray(0, 900))).error ?? '', /mesh b\.glb: /);
+      assert.equal((await shot()).png, last.png);
+      assert.match(await p.eval<string>('document.getElementById("error").textContent'), /^reload: mesh b\.glb/);
+    }
+  } finally { await player.close(); }
+});
+
+test('browser: a model that shapes a rigid body, saved again: the game runs again on the new shape, held against the old', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'fall.kiln'), shape = (f: string): string => readFileSync(new URL(`fixtures/shapes/${f}`, import.meta.url), 'utf8');
+  const text = 'world hz=60 gravity=0,30 physics=box3d\nentity floor\n  pos -10 10 -10\n  box 20 1 20\n  solid\nentity t\n  pos 0 4 -1\n  box 2 2 2\n  rigid hull\n  quat 1 0 0 0\n  sprite color=teal mesh=t.obj\nentity eye\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -6 24\n';
+  // The tetrahedron, and one with its tip moved.
+  const tetra = shape('tetra.obj'), other = tetra.replace(/^v .*$/m, 'v 0.9 0.1 0.8');
+  assert.notEqual(other, tetra);
+  writeFileSync(scene, text); writeFileSync(join(game, 't.obj'), tetra);
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  try {
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    const was = await p.eval<string>('kiln.runTo(150)'), { run } = await import('../src/run.ts'), { loadBackend, physicsOf } = await import('../src/physics.ts');
+    const headless = async (): Promise<string> => { await loadBackend(physicsOf(text), scene, text); return run(text, { ticks: 150, file: scene }).hash; };
+    assert.equal(was, await headless());
+    writeFileSync(join(game, 't.obj'), other);
+    for (let i = 0; i < 500 && !(await p.eval<number>('kiln.reloads().length')); i++) await new Promise((r) => setTimeout(r, 20));
+    const [r] = await p.eval<{ tick: number; at: number | null; reached: number; error?: string }[]>('kiln.reloads()'), now = await p.eval<string>('kiln.hash()');
+    assert.equal(r.error, undefined);
+    assert.notEqual(now, was);
+    assert.equal(now, await headless());
+    // They fall alike until one touches: the old shape is still the old one's in the comparison.
+    assert.ok(r.at !== null && r.at > 0 && r.at < 150 && r.reached === 150, JSON.stringify(r));
+    // And back: the first state again.
+    writeFileSync(join(game, 't.obj'), tetra);
+    for (let i = 0; i < 500 && (await p.eval<number>('kiln.reloads().length')) < 2; i++) await new Promise((q) => setTimeout(q, 20));
+    assert.equal(await p.eval<string>('kiln.hash()'), was);
+    assert.equal((await p.eval<{ at: number | null }[]>('kiln.reloads()'))[1].at, r.at);
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
+test('browser: a sound saved again is the one that plays next, and the track that plays goes on with it', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'tune.kiln');
+  // Silence of so many samples at 8000 a second: its length tells which file it is.
+  const wav = (n: number): Buffer => { const b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); return b; };
+  writeFileSync(join(game, 'hit.wav'), wav(800)); writeFileSync(join(game, 'song.wav'), wav(16000));
+  writeFileSync(scene, 'world hz=60\nentity band\n  pos 0 0\n  sound hit:hit.wav song.wav\nentity hero\n  pos 0 0\n  vel 6\n  box 1 1\nentity g1\n  pos 5 0\n  box 1 1\n  trigger hero hit\nentity g2\n  pos 12 0\n  box 1 1\n  trigger hero hit\n');
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  const until = async (what: string): Promise<void> => { for (let i = 0; i < 250 && !(await p.eval<boolean>(what)); i++) await new Promise((r) => setTimeout(r, 20)); assert.ok(await p.eval<boolean>(what), what); };
+  try {
+    await until('kiln.watching()');
+    // Each source as it starts: how long its sound is, whether it loops, how far in it starts.
+    // And a clock to set: the page's own stands still until somebody has clicked in it.
+    await p.eval(`window.clock = 0, Object.defineProperty(BaseAudioContext.prototype, 'currentTime', { get: () => clock }), (() => { const s = AudioBufferSourceNode.prototype.start; window.began = []; AudioBufferSourceNode.prototype.start = function (w, at) { began.push([this.buffer.duration, this.loop, at ?? 0]); return s.call(this, w, at); }; })(), dispatchEvent(new KeyboardEvent('keydown', { key: 'q' })), 0`);
+    await until('began.length === 1');
+    await p.eval('kiln.runTo(60), 0');
+    assert.deepEqual(await p.eval<number[][]>('began.map((b) => b.slice(0, 2))'), [[2, true], [0.1, false]]);
+    writeFileSync(join(game, 'hit.wav'), wav(1600));
+    await until('kiln.reloads().length === 1');
+    assert.equal(await p.eval<number>('kiln.world.tick'), 60);
+    assert.equal(await p.eval<number>('began.length'), 2, 'what is saved does not play by itself');
+    await p.eval('kiln.runTo(130), 0');
+    assert.deepEqual(await p.eval<number[]>('began[2].slice(0, 2)'), [0.2, false]);
+    await p.eval('window.clock = 1.25, 0');
+    writeFileSync(join(game, 'song.wav'), wav(24000));
+    await until('kiln.reloads().length === 2');
+    assert.deepEqual(await p.eval<number[]>('began[3]'), [3, true, 1.25], 'it goes on from where it was');
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
 test('browser: rotation changes what is drawn, in 2D and by WebGPU', { skip }, async () => {
   for (const [scene, query, renderer] of [['windmill', '', '2d'], ['orrery3d', 'renderer=webgpu', 'webgpu']]) {
     const player = await openPlayer(ex(`${scene}.kiln`), { inputFile: ex(`${scene}.input`), browser, query });
