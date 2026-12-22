@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync, readdirSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { command } from '../src/commands.ts';
 import { axes, lowest, needs, why } from '../src/edition.ts';
 import { lodOf } from '../src/lod.ts';
@@ -777,4 +777,43 @@ test('edition: turning in 3D for show is Lite and fits the Lite 3D budget; a tur
   assert.equal(one.hash, two.hash);
   // Written down on Linux (2026-12-17); CI runs this on the three systems. A change to arena3d changes these on purpose.
   assert.deepEqual([one.hash, ['x', 'y', 'z', 'w'].map((k) => one.world.get(id, 'quat')![k])], ['ebb0c58a', [8806, 15409, 3300, -63001]]);
+});
+
+test('edition: whatever word a game uses, its build calls nothing that was left out of it', async () => {
+  const { MARKS, build } = await import('../src/build.ts');
+  const { registry } = await import('../src/world.ts');
+  const seen = new Set<string>(), bad: string[] = [], known = new Map<string, string[]>();
+  /** The names a source file declares at its top level inside a mark: a statement of its own, or one more on a line (`, B = 2`). */
+  const marked = (f: string): string[] => {
+    let names = known.get(f);
+    if (!names) {
+      const code = readFileSync(root(f), 'utf8').replace(/^(?:\/\/| ?\*|\/\*\*).*$/gm, '');
+      const spans = [...code.matchAll(new RegExp(`^(.*)/\\*(${MARKS.join('|')})\\*/([^]*?)/\\*/\\2\\*/`, 'gm'))];
+      names = spans.flatMap(([, before, , body]) => [
+        ...[...body.matchAll(/^(?:export )?(?:const|let|function|class)\s+(\w+)/gm)].map((m) => m[1]),
+        ...(/^(?:export )?(?:const|let)\s/.test(before) ? [...body.matchAll(/^,\s*(\w+)\s*[=:]/g)].map((m) => m[1]) : [])]);
+      known.set(f, names);
+    }
+    return names;
+  };
+  const look = async (what: string, dir: string, scene: string): Promise<void> => {
+    const out = mkdtempSync(join(tmpdir(), 'kiln-out-')), js = build(join(dir, scene), out).written.filter((f) => /^engine\/.*\.js$/.test(f));
+    const is = js.map((f) => f + readFileSync(join(out, f), 'utf8')).join('\0');
+    if (seen.has(is)) return;
+    seen.add(is);
+    for (const f of js) {
+      const code = readFileSync(join(out, f), 'utf8');
+      for (const n of marked(f.slice(7).replace(/\.js$/, '.ts'))) if (!new RegExp(`(?:\\b(?:const|let|function|class) |,)${n}\\b(?=[=(:;, {])`).test(code) && new RegExp(`(?<![.}\\w'"\`/])${n}(?![\\w'"\`:-])`).test(code)) bad.push(`${what}: ${f}: ${n} is used and was left out`);
+      // Imports are matched to exports before a module runs; what a page's module then misses in Node is no matter here.
+      await import(pathToFileURL(join(out, f)).href).catch((e: Error) => { if (/does not provide an export|Cannot find module/.test(e.message)) bad.push(`${what}: ${f}: ${e.message}`); });
+    }
+  };
+  for (const name of registry.keys()) {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-word-'));
+    writeFileSync(join(dir, 'a.ts'), `export default (k) => { k.system((w) => { w.query('${name}'); }); };\n`);
+    writeFileSync(join(dir, 'a.kiln'), 'use ./a.ts\nentity a\n  pos 0 0\n  box 1 1\n');
+    await look(name, dir, 'a.kiln');
+  }
+  assert.ok(seen.size > 15, `${seen.size} different engines`);
+  assert.deepEqual(bad, []);
 });
