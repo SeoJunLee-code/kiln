@@ -5,7 +5,7 @@ import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
-import { engineArgs } from './mcpargs.ts';
+import { argsSaid, engineArgs, noted } from './mcpargs.ts';
 import { Session } from './session.ts';
 import type { Answer } from './session.ts';
 import type { Seen } from './look.ts';
@@ -131,6 +131,8 @@ async function handle(msg: Msg): Promise<unknown> {
       if (msg.params?.name !== 'kiln') throw { code: -32602, message: `unknown tool '${msg.params?.name}'` };
       const a = (msg.params.arguments ?? {}) as Record<string, unknown>;
       const call = ++session.calls;
+      const said = argsSaid(a);
+      if (said.error) return reply({ text: said.error, code: 2 });
       if (a.cmd === 'more') return reply(session.more(a.id));
       // detail=text is a picture in characters: a run, with no browser.
       const cmd = a.cmd === 'look' && a.detail === 'text' ? 'run' : String(a.cmd);
@@ -140,6 +142,7 @@ async function handle(msg: Msg): Promise<unknown> {
       if (again) return reply(again);
       // look answers with the picture itself, so the agent sees the frame without a second call.
       const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args);
+      if (said.note) fresh.text = noted(cmd, fresh.text, said.note);
       return reply(session.answer(call, key, fresh, a));
     }
     default:
