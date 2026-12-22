@@ -1,35 +1,17 @@
-name: browsers
-
-# Rigid bodies in real Safari (macOS) and Firefox (Linux): a built game on a plain host and on a cross-origin isolated one
-# reaches the hash headless Kiln does (scripts/browsers.ts). Chrome is in ci.yml. Only when the backends change.
+name: scratch-safari
 on:
-  pull_request:
-    paths: ['backends/box2d/**', 'backends/box3d/**', 'scripts/browsers.ts', 'bench/bodies.ts', '.github/workflows/browsers.yml']
-  workflow_dispatch:
-
+  push:
+    branches: [claude/scratch-safari]
 permissions:
   contents: read
-
-concurrency:
-  group: browsers-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   bodies:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-latest, browser: safari }
-          - { os: ubuntu-latest, browser: firefox }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - if: matrix.browser == 'safari'
-        run: sudo safaridriver --enable
-      # One thread and as many as the page takes, in turn: the slowest tick is to be no worse for the threads.
-      - run: node scripts/browsers.ts ${{ matrix.browser }} --cores 1,0,1,0,1,0
+      - run: sudo safaridriver --enable
+      - run: node scripts/browsers.ts safari --cores 1,3,4,3,4,1,4,1,3,1,3,4,3,4,1,4,1,3

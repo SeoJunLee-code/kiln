@@ -63,7 +63,7 @@ async function measure(ticks: number, backend: string, file: string, cores: numb
   const up = Math.round(performance.now() - asked);
   for (let i = 2; i <= ticks; i++) { tick(); await new Promise((r) => setTimeout(r)); }
   const s = ms.slice(1).sort((x, y) => x - y), at = (q: number): number => +s[Math.min(s.length - 1, Math.floor(q * s.length))].toFixed(1);
-  return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), when: ms.indexOf(Math.max(...ms.slice(1))) + 1, over: s.filter((x) => x > 1000 / 60).length };
+  return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), p99: at(0.99), top5: ms.map((v, i) => [Math.round(v), i + 1]).slice(1).sort((x, y) => y[0]! - x[0]!).slice(0, 5).join(' '), when: ms.indexOf(Math.max(...ms.slice(1))) + 1, over: s.filter((x) => x > 1000 / 60).length };
 }
 
 /** The game itself, playing in the page: how long after the backend is there its workers are up. */
@@ -93,10 +93,10 @@ try {
   session = `/session/${made.sessionId}`;
   console.log(`${made.capabilities.browserName} ${made.capabilities.browserVersion}, on ${availableParallelism()} cores, ${N} bodies, ${TICKS} ticks`);
   await ask('POST', `${session}/timeouts`, { script: WAIT, pageLoad: 60_000 });
-  for (const s of scenes) {
+  for (const s of scenes.slice(1)) {
     await loadBackend(s.backend, s.file, s.text);
     const want = run(s.text, { ticks: TICKS }).hash;
-    for (const isolated of [false, true]) {
+    for (const isolated of [true]) {
       const site = await host(out, isolated), at = `${s.backend} ${isolated ? 'isolated' : 'plain'}`;
       try {
         for (const cores of isolated ? CORES : [0]) {
