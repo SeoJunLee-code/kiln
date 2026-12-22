@@ -110,4 +110,11 @@ v1.2 play box와 #146 뒤의 Kiln 엔진(`main` `6fa7b87`)으로 18개를 처음
 
 ## v1.3 판정 (2026-12-16)
 
-판정만 바꾼 판은 [`PROTOCOL-v1.3.ko.md`](PROTOCOL-v1.3.ko.md)에 따로 적었다: 검사별 답을 그때그때 파일로(두 엔진), Kiln 판정자의 `kiln trial`, 상한에 끊긴 실행의 비용을 usage로 읽기. `scripts/ttvg.ts`의 기본이 v1.3이고 `--protocol v1.2`가 이 파일의 판정이다.
+판정만 바꾼 판은 [`PROTOCOL-v1.3.ko.md`](PROTOCOL-v1.3.ko.md)에 따로 적었다: 검사별 답을 그때그때 파일로(두 엔진), Kiln 판정자의 `kiln trial`, 상한에 끊긴 실행의 비용을 usage로 읽기. `--protocol v1.2`가 이 파일의 판정이다.
+
+## v1.4 판정이 기본 (2026-12-21)
+
+2026-12-21, PR #339부터 `scripts/ttvg.ts`의 기본 판정은 v1.4([`JUDGE-BATCH.md`](JUDGE-BATCH.md))이고 `--protocol v1.3`은 그대로 돈다. 한계: 빨라진다는 근거는 S4뿐(−32%), S2는 차이 없음(−4%), 팔마다 3번(Kiln 게임만; 고친 v1.4로 S1과 Godot 판정은 재지 않음). 근거는 [`docs/EXP-JUDGEBATCH-2026-12-19.ko.md`](../../docs/EXP-JUDGEBATCH-2026-12-19.ko.md) 7절.
+
+- v1.3과 v1.4로 잰 시간·값은 같은 중앙값에 넣지 않는다. `ttvg.ts table`과 `ledger.ts report`가 기록에 남은 이름(`protocol`, 원장 `source`)으로 나눈다. 옛 기록의 이름은 고치지 않았다: `v12/`는 v1.2로 판정했지만 기록은 `v1`이다.
+- 이름이 같아도 2026-12-19의 v1.4(원장 10줄)는 `JUDGE-BATCH.md`를 고치기 전 글이다. 원장 표는 둘을 가르지 못하므로 날짜로 가른다.

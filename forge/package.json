@@ -1,9 +1,0 @@
-{
-  "name": "kiln-forge",
-  "private": true,
-  "type": "module",
-  "description": "Optional part of Kiln Forge: the Khronos glTF-Validator, pinned.",
-  "dependencies": {
-    "gltf-validator": "2.0.0-dev.3.10"
-  }
-}

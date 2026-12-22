@@ -5,17 +5,17 @@
 
 English | [한국어](README.ko.md)
 
-An open-source game engine whose primary user is an AI agent, not a person in a GUI editor.
+Kiln is an open-source game engine built for AI agents: a game is a few short text files, the same input gives the same result on Linux, macOS and Windows, and the engine tests, plays and finishes its own levels without a window. Agents start from [SKILL.md](SKILL.md).
 
 **[Play the examples in your browser](https://seojunlee-code.github.io/kiln/)** — built from this repository by `kiln build`; pick a scene from the menu. It has on-screen buttons on a phone. **[Progress](https://seojunlee-code.github.io/kiln/progress/)**: the scoreboard, the roadmap, what outside people have done, and games made with Kiln.
 
-## Three numbers, and how to get them yourself (v0.1.0)
+## The numbers, and how to get them yourself (v0.1.0)
 
 | What | Number | Run this in a fresh checkout (Node 24) |
 |---|---|---|
 | Same result on every machine | 46 example scenes replay to the same final state hash on Linux, macOS and Windows (CI); your machine must print `ok hashes match` | `node scripts/hashes.ts --check` |
 | The engine finishes its own levels | `kiln solve` wins level 1 of the Platformer demo at tick 335 after 30,623 states, the same with 1 or 4 threads | `node src/cli.ts solve proof/demos/platformer/level1.kiln` |
-| 2D physics, whole tick | Kiln's whole tick with `physics=box2d` (Box2D v3 built to WebAssembly by Kiln itself, 4 threads) against Kiln with Rapier before (main 6c08eca), p95 per tick, median of 5 fresh processes taken in turn on one 4-core cloud VM: 22,020 bodies 329 → 8.19 ms (40×), 5,051-body pyramid 81.8 → 3.18 ms (26×); the six Box2D benchmark scenes 9× to 40× (one thread 9.6× to 20×). Times differ by machine; the ratio is what is claimed | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <checkout of 6c08eca> --engines kiln-base,kiln-box2d,kiln-box2d-t4 --repeats 5 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([steps](docs/PHYS2D30-2026-12-19.ko.md)) |
+| 2D physics, whole tick | Kiln's whole tick with `physics=box2d` (Box2D v3 built to WebAssembly by Kiln itself, 4 threads) against Kiln with Rapier before (main 6c08eca), p95 per tick, median of 5 fresh processes taken in turn on one 4-core cloud VM (Intel Xeon 2.10 GHz, Linux, Node 24). Two re-runs on 2026-12-21, Kiln f9ef7e9 and 94b6e97, 4 threads against kiln-base: six Box2D benchmark scenes 10.1× to 35.5× (22,020-body many_pyramids 35.5×, 5,051-body pyramid 22.5×) and 12.5× to 37.8× (37.8×, 23.9×); all 5 repeats gave the same hash in every scene. Times differ by machine; the ratio is what is claimed | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <checkout of 6c08eca> --engines kiln-base,kiln-box2d,kiln-box2d-t4 --repeats 5 --out p.jsonl && node bench/physbench/backend.ts report p.jsonl` ([steps](docs/PHYS2D30-2026-12-19.ko.md)) |
 | 2D physics, default and built | A 2D scene with rigid bodies and no `physics=` runs on Box2D, also in a built game. Six Box2D benchmark scenes against main's Rapier (5e16f08), same p95 method: 9.5× to 17× on one thread, 5.9× to 10× in the single-thread compat build that a page without cross-origin isolation gets. A built 2D physics game's backend: Rapier 4.39 MB (gzip 1.66) → Box2D 0.62 MB (gzip 0.23); the page fetches 4.53 → 0.47 MB | `npm ci --prefix backends/rapier && node bench/physbench/backend.ts run --base <checkout of 5e16f08> --engines kiln-base,kiln-default,kiln-default-t4,kiln-default-compat --repeats 5 --out d.jsonl && node bench/physbench/backend.ts report d.jsonl`; `node bench/box2dweb.ts` ([steps](docs/BOX2D-DEFAULT-2026-12-19.ko.md)) |
 | 3D physics backend (negative result) | Rapier 3D deterministic (Kiln's 3D backend) against Box3D and Jolt (cross-platform deterministic), both built to WASM, on four scenes (1,000 and 2,000 crates from `bench/physics.ts`, Box3D's large pyramid and many pyramids), backend step p95, median of 5 fresh processes on one 4-core cloud VM. Every engine gives the same hashes on Linux, macOS and Windows, and the same at 1 and 4 threads. At 1 thread Box3D is 2.5× to 3.3× faster and Jolt 0.5× to 1.9×. That is below the 10× bar set before measuring, so 3D stays on Rapier. Native Box3D is only 3.3× to 3.9× faster, so swapping the backend alone cannot reach 10× | `npm ci --prefix bench/physbench && node bench/physbench/backend3d.ts run --repeats 5 --out p3.jsonl && node bench/physbench/backend3d.ts report p3.jsonl` ([result](docs/PHYS3D-2026-12-19.ko.md)) |
 
@@ -86,6 +86,17 @@ node src/cli.ts new ../mygame
 ```
 
 This writes a starter scene, an `AGENTS.md` (and `CLAUDE.md`) that tells an agent how to work with Kiln, and a `.mcp.json` that connects the engine as an MCP tool. Open the folder in Claude Code, or any agent that reads those files, and ask for a game.
+
+**One line, no clone (not on npm yet).** Once the package is published, which waits for the maintainer's approval, this will be `npx kiln-engine new mygame`. Until then the same works from a packed copy, and CI runs it on Linux, macOS and Windows ([scripts/npxcheck.ts](scripts/npxcheck.ts)):
+
+```
+npm pack                                  # in a checkout: kiln-engine-0.1.0.tgz, about 1.8 MB
+npx --yes ./kiln-engine-0.1.0.tgz new mygame
+npx --yes ./kiln-engine-0.1.0.tgz solve mygame/game.kiln --out mygame/game.input
+npx --yes ./kiln-engine-0.1.0.tgz test mygame
+```
+
+The `AGENTS.md` and `.mcp.json` it writes start the installed copy with `node`. Installed this way Kiln has no Rapier backend, so `physics=rapier` and 3D physics scenes still need a checkout with `npm ci --prefix backends/rapier`; 2D physics (Box2D) needs nothing.
 
 ## Ship it
 

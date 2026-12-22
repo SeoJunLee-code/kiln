@@ -1,0 +1,95 @@
+name: judgeab
+
+# Judge model A/B (docs/EXP-JUDGEAB-2026-12-21.ko.md): the TTVG judge (scripts/ttvg.ts judge,
+# its default protocol, with the play box and kiln trial) run by one model and another on card ①'s fixed
+# games, through Claude Code with the repository's Anthropic key. By hand only, nothing on a push,
+# a pull request or a schedule. Without the secret ANTHROPIC_API_KEY the first step says so and
+# the job ends there, green, having spent nothing.
+#
+# One job per spec, in parallel. Each job's spending stops at cap_per_spec: before every judge,
+# what was spent plus that judge's own cap (usd_per_judge, which is also Claude Code's
+# --max-budget-usd) must fit. So the whole run spends at most cap_per_spec × the number of specs.
+# The table also goes to the job log; judgeabread.yml prints every judge's answers from the artifacts.
+on:
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: Specs as a JSON list
+        default: '["S1","S2","S4"]'
+      models:
+        description: Judging models in turn order, comma-separated; MODEL:REPS:USD sets one model's count and per-judge cap, MODEL@v1.3:REPS:USD its judge protocol (scripts/ttvg.ts's default, v1.4, when not said)
+        default: claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2
+      reps:
+        description: Judges per model and spec
+        default: '3'
+      cap_per_spec:
+        description: Dollars at most per spec (all its judges)
+        default: '5'
+      usd_per_judge:
+        description: Dollars at most per judge
+        default: '2'
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: ${{ fromJSON(inputs.specs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      OUT: out/judgeab
+    steps:
+      - name: Key
+        id: key
+        shell: bash
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "키 없음: secret ANTHROPIC_API_KEY is not set, nothing was sent." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "has=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "has=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.has == 'yes'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.has == 'yes'
+        with:
+          node-version: 24
+      - name: Tools
+        if: steps.key.outputs.has == 'yes'
+        run: |
+          npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+          npm i -g @anthropic-ai/claude-code@2.1.353 --no-audit --no-fund
+          claude --version
+          google-chrome --version
+      - name: Judges
+        if: steps.key.outputs.has == 'yes'
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: |
+          # A key not scoped to a workspace names it on every request (scripts/batch/judgebatch.ts clientOptions).
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          node bench/judgeab.ts run --out "$OUT" --spec "${{ matrix.spec }}" --models "${{ inputs.models }}" \
+            --reps "${{ inputs.reps }}" --cap "${{ inputs.cap_per_spec }}" --usd "${{ inputs.usd_per_judge }}"
+      - name: Summary
+        if: always() && steps.key.outputs.has == 'yes'
+        shell: bash
+        run: |
+          mkdir -p "$OUT"
+          git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- > "$OUT/ledger-lines.jsonl" || true
+          { echo "## judgeab ${{ matrix.spec }}"; echo; node bench/judgeab.ts table "$OUT" || true; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.has == 'yes'
+        with:
+          name: judgeab-${{ matrix.spec }}
+          path: |
+            out/judgeab
+            !out/judgeab/*/judged-game

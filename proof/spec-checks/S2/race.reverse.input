@@ -1,0 +1,7 @@
+190 down down
+
+# check 6
+expect at 188 player.pos.z == 31.5
+expect at 230 player.car.speed < -5
+expect at 230 player.pos.z > 33
+expect at 300 player.pos.z > 40

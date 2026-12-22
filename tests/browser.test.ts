@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
-import type { Browser } from '../src/chrome.ts';
+import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
@@ -311,9 +311,15 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.deepEqual(heard.events, ['coin', 'coin', 'stairs', 'load']);
     assert.deepEqual(heard.after, ['tune.wav', 'coin.wav', 'coin.wav', 'door.wav']);
     assert.deepEqual(player.page.errors(), []);
+  } finally { await player.close(); }
 
+  // The page above reached the stairs, whose `load` opens the next scene 0.6 s later: a call still
+  // running in it then fails ("Inspected target navigated or closed"). The rest is asked of a page
+  // of the same scene that stays at tick 0, and so stays where it is.
+  const still = await openPlayer(ex('level1.kiln'), { browser });
+  try {
     // What comes out, rendered to a buffer instead of a speaker: the peak of each stretch of time.
-    const mix = (c: string, act = ''): Promise<number[]> => player.page.eval<number[]>(`(async () => {
+    const mix = (c: string, act = ''): Promise<number[]> => still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(1, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), ${c});
@@ -337,9 +343,9 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.deepEqual(await mix(`{ on: 'coin:coin.wav', music: 'tune.wav', vol: 65536, mvol: 65536 }`, 's.mute(true);'), [0, 0, 0]);
     // A file that is not there is reported and silent; the rest plays.
     assert.deepEqual(await mix(`{ on: 'coin:coin.wav,nothing:nope.wav', music: '', vol: 65536, mvol: 65536 }`), [sample, 0, 0]);
-    assert.match(player.page.errors().join('\n'), /sound nope\.wav: 404/);
+    assert.match(still.page.errors().join('\n'), /sound nope\.wav: 404/);
     // Each sample its own volume, pitch, bus and place; a stereo buffer, the peak of each side.
-    const two = (c: string, act: string, from = 'null'): Promise<number[]> => player.page.eval<number[]>(`(async () => {
+    const two = (c: string, act: string, from = 'null'): Promise<number[]> => still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(2, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), ${c}, ${from});
@@ -363,7 +369,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     const bus = await at('coin:coin.wav#ui', ", buses: 'ui:0.5'");
     assert.ok(Math.abs(bus[0] * 2 - l1) <= 2, `bus ui at 0.5 halves it: ${bus[0]}`);
     // A spread of pitch is drawn from the tick: the same tick plays at the same rate, another tick at another.
-    const rates = await player.page.eval<number[]>(`(async () => {
+    const rates = await still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: 'coin:coin.wav^1.5~0.2', music: '', vol: 65536, mvol: 65536 });
       await s.ready;
@@ -378,7 +384,7 @@ test('browser: a scene with sound plays its samples on their events and loops it
     const cut = await music(", tracks: 'over:-'", "s.play('over');");
     assert.deepEqual([cut[3], cut[4]], [0, 0], 'over:- stops it');
     // fade=1: the music comes in over a second, and goes over a second from the event at 1.5 s.
-    const faded = await player.page.eval<number[]>(`(async () => {
+    const faded = await still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const ctx = new OfflineAudioContext(1, 24000, 8000);
       const s = makeSounds(ctx, new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, tracks: 'over:-', fade: 65536 });
@@ -391,19 +397,43 @@ test('browser: a scene with sound plays its samples on their events and loops it
     assert.ok(faded[0] < faded[1] / 4 && faded[2] > 0 && faded[2] < faded[1] && faded[3] === 0, `in over a second, out over a second: ${faded}`);
     const swapped = await music(", tracks: 'boss:coin.wav'", "s.play('boss');");
     assert.ok(swapped[0] > 20 && swapped[4] > 20 && swapped[3] > 20, `boss swaps the track to coin.wav, which loops: ${swapped}`);
-    const where = await player.page.eval<number[]>(`(async () => {
+    const where = await still.page.eval<number[]>(`(async () => {
       const { makeSounds } = await import('./engine/web/audio.ts');
       const go = async (from) => { const s = makeSounds(new OfflineAudioContext(1, 800, 8000), new URL('game/', location.href), { on: '', music: 'tune.wav', vol: 65536, mvol: 65536, fade: 32768 }, from); await s.ready; return s.music().at; };
       return [await go({ file: 'tune.wav', at: 1.25 }), await go({ file: 'other.wav', at: 1.25 }), await go(null)];
     })()`);
     assert.deepEqual(where.map((x) => Math.round(x * 100) / 100), [1.25, 0, 0], 'the same track goes on where the scene before left it; another starts from its beginning');
-  } finally { await player.close(); }
+  } finally { await still.close(); }
 
   // A scene without sound keeps the tones and never asks for the part.
   const plain = await openPlayer(ex('maze.kiln'), { browser });
   try {
     assert.deepEqual(await plain.page.eval<string[]>(`(async () => { dispatchEvent(new KeyboardEvent('keydown', { key: 'q' })); return [...await kiln.sounds(), ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('audio'))]; })()`), []);
   } finally { await plain.close(); }
+});
+
+// `look` draws a scene that ends (load) at the tick it ends, and the page opens the next scene 0.6 s after that tick.
+test('browser: a picture that takes longer than the page stays after a load is still taken, and then the page leaves', { skip }, async () => {
+  const player = await openPlayer(ex('level1.kiln'), { inputFile: ex('level1.input'), browser });
+  try {
+    // The sounds, which a picture waits for with everything else that is loading, take 1.5 s to come.
+    const got = await player.page.eval<{ png: string; ms: number }>(`(async () => {
+      const was = window.fetch;
+      window.fetch = async (...a) => { await new Promise((r) => setTimeout(r, 1500)); return was(...a); };
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'q' }));
+      kiln.runTo(200);
+      const t = performance.now(), { png } = await kiln.shot();
+      return { png: png.slice(0, 22), ms: performance.now() - t };
+    })()`);
+    assert.ok(got.ms > 1000, `the picture was to take longer than 0.6 s, not ${got.ms} ms`);
+    assert.equal(got.png, 'data:image/png;base64,');
+    let where = '';
+    for (let i = 0; i < 100 && !where.includes('level2.kiln'); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      try { where = await player.page.eval<string>('location.search'); } catch { /* the page is navigating */ }
+    }
+    assert.match(where, /scene=level2\.kiln/);
+  } finally { await player.close(); }
 });
 
 test('browser: a positional sample is panned by where its entity is in the view, and fades away out of it', { skip }, async () => {
@@ -1241,7 +1271,7 @@ test('browser: lights are seen by WebGPU, on the plain material and on a model',
 });
 
 // A host that knows nothing about Kiln: files by extension, under a sub-path as on a project page.
-async function host(out: string, isolated = false): Promise<{ url: string; close: () => void }> {
+async function host(out: string, isolated = false, headers: Record<string, string> = {}): Promise<{ url: string; close: () => void }> {
   const { createServer } = await import('node:http');
   const { join, extname } = await import('node:path');
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -1249,7 +1279,7 @@ async function host(out: string, isolated = false): Promise<{ url: string; close
     const path = decodeURIComponent(new URL(req.url!, 'http://x').pathname).replace(/^\/site\//, '').replace(/\.\./g, '') || 'index.html';
     try {
       const body = readFileSync(join(out, path));
-      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream', ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}) });
+      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream', ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}), ...headers });
       res.end(body);
     } catch { res.writeHead(404); res.end(); }
   });
@@ -1388,6 +1418,103 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
   }
 });
 
+// 2026-12-21: kiln desktop's page is cross-origin isolated (Box2D's threads). With COEP require-corp a picture on another site
+// that sends no Cross-Origin-Resource-Policy was blocked and the sprite fell back to its box; credentialless loads it.
+test('browser: a desktop game shows a picture from another site and stays cross-origin isolated', { skip }, async () => {
+  const { stage } = await import('../src/desktop.ts');
+  const { createServer } = await import('node:http');
+  const src = mkdtempSync(join(tmpdir(), 'kiln-far-')), dir = mkdtempSync(join(tmpdir(), 'kiln-far-stage-'));
+  const far = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'image/svg+xml' }); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>'); });
+  await new Promise<void>((ok) => far.listen(0, '127.0.0.1', ok));
+  const art = `http://127.0.0.1:${(far.address() as import('node:net').AddressInfo).port}/hero.svg`;
+  writeFileSync(join(src, 'farart.kiln'), `entity a\n  pos 0 0\n  box 1 1\n  sprite @ white ${art}\n`);
+  let child: ReturnType<typeof spawn> | undefined;
+  try {
+    assert.deepEqual(stage(join(src, 'farart.kiln'), dir).remote, [art]);
+    child = spawn(process.execPath, [fileURLToPath(new URL('../src/launcher.cjs', import.meta.url)), dir, '--serve']);
+    const url = await new Promise<string>((ok, no) => { child!.stdout!.once('data', (d) => ok(/http:\S+/.exec(String(d))![0])); child!.once('exit', () => no(new Error('launcher stopped'))); });
+    const page = await browser.open(`${url}?paused&offscreen`, { width: 960, height: 600 });
+    const got = await page.eval<{ isolated: boolean; loaded: boolean }>(`(async () => {
+      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+      const im = new Image();
+      const loaded = await new Promise((r) => { im.onload = () => r(im.naturalWidth > 0); im.onerror = () => r(false); im.src = ${JSON.stringify(art)}; });
+      return { isolated: crossOriginIsolated, loaded };
+    })()`);
+    assert.equal(got.isolated, true);
+    assert.equal(got.loaded, true, 'the picture on another site was blocked');
+  } finally { child?.kill(); far.close(); far.closeAllConnections(); }
+});
+
+// 2026-12-21: a 2D scene runs on Box2D unasked, judged from its text. A pre script that lifts something off z = 0 (or adds an
+// eye) before the first tick makes it 3D: run and test stop with K104, and a built page used to drop that check and step it
+// flat. It stops with the same K104 now.
+test('browser: a built game whose pre script makes its 2D scene 3D before the first tick stops with K104, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { command } = await import('../src/commands.ts');
+  const src = mkdtempSync(join(tmpdir(), 'kiln-lift-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  writeFileSync(join(src, 'lift.ts'), "export default (k) => {\n  let done = false;\n  k.system((w) => {\n    if (done) return;\n    done = true;\n    for (const id of w.query('solid')) w.get(id, 'pos').z = 65536;\n  });\n};\n");
+  // The same with an eye: a script adds one to the crate.
+  writeFileSync(join(src, 'look.ts'), "export default (k) => {\n  let done = false;\n  k.system((w) => {\n    if (done) return;\n    done = true;\n    w.add(w.ids.get('crate'), 'eye', {});\n  });\n};\n");
+  const body = 'world gravity=0,30\nentity floor\n  pos 0 10\n  box 20 1\n  solid\nentity crate\n  pos 0 0\n  box 1 1\n  rigid\n';
+  writeFileSync(join(src, 'lift.kiln'), `use ./lift.ts\n${body}`);
+  writeFileSync(join(src, 'look.kiln'), `use ./look.ts\n${body}`);
+  for (const scene of ['lift.kiln', 'look.kiln']) assert.match((await command('run', { file: join(src, scene), ticks: 10 })).text, /^E K104 .*physics=box2d is 2D only/m, scene);
+  build(join(src, 'lift.kiln'), out);
+  const site = await host(out);
+  try {
+    for (const scene of ['lift.kiln', 'look.kiln']) {
+      const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
+      const got = await page.eval<string>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        try { return 'ran to ' + kiln.runTo(10); } catch (e) { return String(e?.message ?? e) + ' ' + JSON.stringify(e?.diags ?? ''); }
+      })()`);
+      assert.match(got, /K104/, `${scene}: ${got}`);
+    }
+  } finally { site.close(); }
+});
+
+// 2026-12-21: a page that cannot start workers. Where `new Worker` throws (a SecurityError, as some browsers and policies give)
+// it threw inside the tick that first steps a big world and killed it; now the world steps on one thread, at the same hash.
+// Chrome under a real CSP worker-src 'none' makes the workers and fails them later: they never come up, and the world steps
+// on the stepping thread, at the same hash.
+test('browser: a built 2D game whose page cannot start workers steps a big world on one thread, as headless', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { loadBackend } = await import('../src/physics.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  let crates = 'world gravity=0,30\nentity floor\n  pos -2 41\n  box 64 1\n  solid\n';
+  for (let i = 0; i < 1000; i++) crates += `entity c${i}\n  pos ${(i % 50) * 1.2} ${40 - Math.floor(i / 50) * 1.1}\n  box 1 1\n  rigid\n`;
+  const out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  const src = mkdtempSync(join(tmpdir(), 'kiln-box2d-'));
+  writeFileSync(join(src, 'crates.kiln'), crates);
+  build(join(src, 'crates.kiln'), out);
+  await loadBackend('box2d', 'crates.kiln', crates);
+  const want = run(crates, { ticks: 90 }).hash;
+  for (const how of ['throws', 'csp'] as const) {
+    const site = await host(out, true, how === 'csp' ? { 'content-security-policy': "worker-src 'none'" } : {});
+    try {
+      const init = how === 'throws'
+        ? `window.tried = 0; window.Worker = class { constructor() { tried++; throw new DOMException("Refused to create a worker (worker-src 'none')", 'SecurityError'); } };`
+        : `window.tried = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { tried++; super(...a); } };`;
+      const page = await browser.open(`${site.url}?paused&offscreen&scene=crates.kiln`, { width: 960, height: 600 }, { init });
+      const got = await page.eval<{ hash: string; build: string; threads: number; tried: number; ready: number; error: string }>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        const b = await import('./engine/backends/box2d/index.js');
+        try { kiln.runTo(1); await new Promise((r) => setTimeout(r, 300)); return { hash: kiln.runTo(90), build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: '' }; }
+        catch (e) { return { hash: '', build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: String(e) }; }
+      })()`);
+      assert.equal(got.build, 'deluxe', how);
+      if (got.threads < 2) return; // one core: no worker is asked for
+      assert.equal(got.error, '', how);
+      assert.equal(got.tried, how === 'throws' ? 1 : got.threads - 1, `${how}: one failed worker is enough to stop asking`);
+      assert.equal(got.ready, 0, how);
+      assert.equal(got.hash, want, how);
+    } finally { site.close(); }
+  }
+});
+
 // 2026-12-19: a 3D game that names physics=box3d ships Box3D's compat build only (decision 7's budget): a plain page and a
 // cross-origin isolated one both run it, without asking for the threaded files, and reach the hash headless Node does
 // (where the threaded build and Kiln's 3D block mirror, which a build leaves out, run).
@@ -1430,6 +1557,82 @@ test('browser: a built 3D game runs on Box3D, the compat build on plain and isol
       }
     } finally { site.close(); }
   }
+});
+
+// 2026-12-21 (#290's second check, #322's three reviews): a scene with rigid bodies, no backend named and scripts. The
+// build asks which backend with the scene's scripts loaded, one process per scene (src/backendof.ts), and writes its
+// answer into the built scene as physics= (src/build.ts `stamp`), so the page never chooses on its own. Each game here
+// is built, opened, and checked against headless (`kiln run` in a process of its own, so no script stays loaded here):
+// the backend the page runs on, its hash at tick 60, no errors, and the build's warnings. Before: the page chose from
+// the eye alone, or the build chose from the text by hand, or read a script's console.log as its answer, or judged one
+// scene with another's scripts still loaded, and the page stopped with K130.
+test('browser: a built game with rigid bodies and scripts runs on the backend headless runs it on', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { execFileSync } = await import('node:child_process');
+  // A component only the script defines, so the scene does not parse without it.
+  const stroll = "export default (k: any): void => { k.component('stroll', 'walks', [{ name: 'speed', type: 'fx' }]); };\n";
+  const fx = (name: string, def: number | string, type = 'fx'): string => `{ name: '${name}', type: '${type}', def: ${JSON.stringify(def)} }`;
+  const rigidFields = [fx('shape', 'box', 'str'), fx('density', 65536), fx('bounce', 0), fx('friction', 32768), fx('damp', 0), fx('spin', 0), fx('ccd', 0, 'int')];
+  const floor = 'world hz=60 gravity=0,15,0\nuse ./s.ts\nentity floor\n  pos -5 1\n  box 10 1 10\n  solid\nentity guard\n  pos 3 -1\n  stroll 2\n';
+  const crate = (pos: string, ind = '  '): string => `entity crate\n${ind}pos ${pos}\n${ind}box 1 1 1\n${ind}rigid\n`;
+  type Game = { name: string; files: Record<string, string>; entry?: string; physics: string; warn?: RegExp; headless?: false; ms?: number };
+  const games: Game[] = [
+    // The second check's scenes, and the table in #322: indent, z by name, a prefab no entity takes, a floor plan.
+    { name: 'control', files: { 's.ts': stroll, 'game.kiln': floor + crate('0 -3 2') }, physics: 'box3d' },
+    { name: 'tabs, z by name', files: { 's.ts': stroll, 'game.kiln': (floor + crate('x=0.5 y=-3 z=2')).replace(/\n {2}/g, '\n\t') }, physics: 'box3d' },
+    { name: '4 spaces', files: { 's.ts': stroll, 'game.kiln': (floor + crate('0 -3 2')).replace(/\n {2}/g, '\n    ') }, physics: 'box3d' },
+    { name: 'prefab no entity takes, with quat or eye', files: { 's.ts': stroll, 'game.kiln': `prefab q\n  quat 0 0 0.38 0.92\nprefab v\n  eye 0 -5 10\n${floor}${crate('0 -3')}` }, physics: 'box2d' },
+    { name: 'floor plan spawns a rigid prefab', files: { 's.ts': stroll, 'game.kiln': `prefab c\n  box 1 1 1\n  rigid\n${floor}entity map\n  pos 0 -4\n  tiles 1 plane=xz spawn=c:c\n    .c\n    c.\n` }, physics: 'box3d' },
+    // The first review of #322: pos z= then numbers, a comment after a number, a tile map's spawns at its z, one row of
+    // a floor plan (tile rows indented by 4 spaces are the floor plans' own rows above).
+    { name: 'pos z=0 1 2 3', files: { 's.ts': stroll, 'game.kiln': floor + crate('z=0 1 2 3') }, physics: 'box3d' },
+    { name: '2# comment', files: { 's.ts': stroll, 'game.kiln': floor + crate('0 -3 2# up') }, physics: 'box3d' },
+    { name: 'tile map at z = 2', files: { 's.ts': stroll, 'game.kiln': `prefab c\n  box 1 1\n  rigid\n${floor}entity map\n  pos 0 -4 2\n  vel\n  tiles 1 spawn=c:c\n    .c\n` }, physics: 'box3d' },
+    { name: 'one row of a floor plan', files: { 's.ts': stroll, 'game.kiln': `prefab c\n  box 1 1 1\n  rigid\n${floor}entity map\n  pos 0 -4\n  tiles 1 plane=xz spawn=c:c\n    .c\n` }, physics: 'box2d' },
+    // The second review of #322 (A, B): a script that redefines vel or rigid with a field more.
+    { name: 'A: vel with grip', files: { 's.ts': `export default (k: any): void => { k.component('vel', 'moves', [${[fx('x', 0), fx('y', 0), fx('z', 0), fx('grip', 0)].join(', ')}]); };\n`, 'game.kiln': 'world gravity=0,15,0\nuse ./s.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid\nentity mover\n  pos 0 0 2\n  box 1 1\n  vel 1 0 0 grip=2\n' }, physics: 'box2d' },
+    { name: 'B: rigid with team', files: { 's.ts': `export default (k: any): void => { k.component('rigid', 'falls', [${[...rigidFields, fx('team', 0, 'int')].join(', ')}]); };\n`, 'game.kiln': 'world gravity=0,15,0\nuse ./s.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid team=2\n' }, physics: 'box2d' },
+    // The third review of #322. ①: a script that prints (the build read that line as its answer).
+    { name: '① a script that prints', files: { 's.ts': `export default (k: any): void => { console.log('box3d'); ${stroll.slice(stroll.indexOf('k.component'), stroll.lastIndexOf('}'))} k.system(() => { console.log('box3d'); }); };\n`, 'game.kiln': floor + crate('0 -3') }, physics: 'box2d' },
+    // ②: a word headless refuses (K121), inside a block comment: not run, so not refused.
+    { name: '② a block comment', files: { 's.ts': `/* Not Math.random() nor Date.now():\n   w.rand() and w.tick. */\n${stroll}`, 'game.kiln': floor + crate('0 -3 2') }, physics: 'box3d' },
+    // ③ and ④: b.kiln is 2D and is judged with its own scripts only, not with a.kiln's (one process judged every scene,
+    // in turn, so a.ts's pos stayed defined); a.kiln parses without its script, which makes pos stand at z = 1 unless
+    // told otherwise, so it is 3D (④: supported, the build asks every scene with rigid bodies, scripts and no physics=).
+    { name: '③ b after a', entry: 'b.kiln', files: { 'a.ts': `export default (k: any): void => { k.component('pos', 'where', [${[fx('x', 0), fx('y', 0), fx('z', 65536)].join(', ')}]); };\n`, 'a.kiln': 'world gravity=0,15\nuse ./a.ts\nentity floor\n  pos -5 1\n  box 10 1 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1 1\n  rigid\n', 'b.ts': "export default (k: any): void => { k.component('tag2', 'marks', []); };\n", 'b.kiln': 'world gravity=0,15\nuse ./b.ts\nentity floor\n  pos -5 1\n  box 10 1\n  solid\nentity crate\n  pos 0 -3\n  box 1 1\n  rigid\n' }, physics: 'box2d' },
+    { name: '④ a script changes what pos defaults to', entry: 'a.kiln', files: {}, physics: 'box3d' },
+    // No answer in time (a script that never ends loading where there is no page): the build guesses, and says so.
+    { name: 'timeout', files: { 's.ts': `export default (k: any): void => { if (typeof document === 'undefined') for (;;) {} ${stroll.slice(stroll.indexOf('k.component'), stroll.lastIndexOf('}'))} };\n`, 'game.kiln': floor + crate('0 -3') }, physics: 'box2d', warn: /^W K302 game\.kiln: .* as box2d, because they gave no answer within 2 s/, headless: false, ms: 2000 },
+  ];
+  const named = (n: string): Game => games.find((g) => g.name.startsWith(n))!;
+  named('④').files = named('③').files;
+  const kiln = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  for (const g of games) {
+    const src = mkdtempSync(join(tmpdir(), 'kiln-backendof-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+    for (const [f, t] of Object.entries(g.files)) writeFileSync(join(src, f), t);
+    const entry = g.entry ?? 'game.kiln';
+    const made = build(join(src, entry), out, { scriptMs: g.ms });
+    if (g.warn) assert.match(made.warnings.join('\n'), g.warn, g.name); else assert.deepEqual(made.warnings, [], g.name);
+    assert.ok(made.parts.includes(g.physics), `${g.name}: ${made.parts.join(' ')}`);
+    assert.match(readFileSync(join(out, 'game', entry), 'utf8'), new RegExp(`^world physics=${g.physics}\\b`, 'm'), g.name);
+    const want = g.headless === false ? '' : /hash=(\w+)/.exec(execFileSync(process.execPath, [kiln, 'run', join(src, entry), '--ticks', '60'], { encoding: 'utf8' }))?.[1];
+    const site = await host(out);
+    try {
+      const page = await browser.open(`${site.url}?paused&offscreen${g.entry ? `&scene=${g.entry}` : ''}`, { width: 960, height: 600 });
+      const got = await page.eval<{ hash: string; physics: string }>(`(async () => {
+        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+        return window.kiln ? { hash: kiln.runTo(60), physics: kiln.world.physics } : { hash: '', physics: '' };
+      })()`);
+      assert.deepEqual(page.errors(), [], g.name);
+      assert.equal(got.physics, g.physics, g.name);
+      if (want !== '') assert.equal(got.hash, want, g.name); else assert.ok(got.hash, g.name);
+    } finally { site.close(); }
+  }
+  // A script that throws: the build guesses from the scene without it, and says so.
+  const src = mkdtempSync(join(tmpdir(), 'kiln-backendof-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  writeFileSync(join(src, 's.ts'), 'export default (k: any): void => { throw new Error("no"); };\n');
+  writeFileSync(join(src, 'game.kiln'), named('A:').files['game.kiln']!);
+  assert.match(build(join(src, 'game.kiln'), out).warnings.join('\n'), /^W K302 game\.kiln: its physics backend is guessed from the scene without its scripts, as box3d, because they did not load: /m);
 });
 
 // Rules 2 and 4 of docs/EDITIONS.md together: a game is built with only the parts it uses,
@@ -1830,16 +2033,29 @@ test('browser: two pages play one game through the relay of play, and stay in st
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'kiln-net-'));
   writeFileSync(join(dir, 'duel.kiln'), 'world players=2\nentity a\n  pos 0 0\n  box 1 1\n  vel\n  ctrl 3\nentity b\n  pos 5 0\n  box 1 1\n  vel\n  ctrl 3 player=2\n');
-  const site = await serve(join(dir, 'duel.kiln'), undefined, 0);
+  const conns: { requests: number }[] = [];
+  const site = await serve(join(dir, 'duel.kiln'), undefined, 0, undefined, { onConnection: (c) => conns.push(c) });
   let other: Awaited<ReturnType<typeof launch>> | undefined;
   try {
     const url = `http://127.0.0.1:${site.port}/?net&offscreen`;
     // A second browser: a tab behind another one does not run its frames.
     other = await launch({ args: GPU_SWITCHES });
-    const one = await browser.open(url, { width: 640, height: 400 });
+    // The pages' files come over DevTools: over TCP a Windows browser failed to connect for one of the
+    // player's modules in about one page of 6,000 (net::ERR_NO_BUFFER_SPACE), and the player never ran.
+    // The relay is what this test is of, and its sockets are real.
+    const one = await browser.open(url, { width: 640, height: 400 }, { serve: site.files });
     // The relay numbers players as they arrive: the first page must be in before the second.
-    await one.eval(`(async () => { for (let i = 0; i < 900 && !document.body.textContent.includes('player 1 of 2'); i++) await new Promise((r) => setTimeout(r, 20)); })()`);
-    const two = await other.open(url, { width: 640, height: 400 });
+    const joins = async (page: Page, n: number): Promise<void> => {
+      const said = await page.eval<string>(`(async () => {
+        const text = (id) => document.getElementById(id).textContent;
+        for (let i = 0; i < 900 && !text('state').includes('player ${n} of 2') && !text('error'); i++) await new Promise((r) => setTimeout(r, 20));
+        return text('error') || text('state');
+      })()`);
+      assert.ok(said.includes(`player ${n} of 2`), `page ${n} did not join: ${JSON.stringify(said)} ${page.errors().join('; ')}`);
+    };
+    await joins(one, 1);
+    const two = await other.open(url, { width: 640, height: 400 }, { serve: site.files });
+    await joins(two, 2);
     // Player 2 holds right for a while: player 1 sees it move.
     const PLAY2 = `(async () => {
       const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
@@ -1862,7 +2078,26 @@ test('browser: two pages play one game through the relay of play, and stay in st
     assert.equal(watched.text, played.text);
     assert.ok(watched.b > 6 * 65536, `b is at ${watched.b / 65536}`);
     assert.deepEqual([one.errors(), two.errors()], [[], []]);
+    assert.deepEqual(conns.filter((c) => c.requests > 0), [], 'a file of the pages was asked for over TCP');
   } finally { await other?.close(); site.close(); }
+});
+
+test('browser: a player one of whose files does not arrive says so', { skip }, async () => {
+  const { serve } = await import('../src/serve.ts');
+  const { createServer } = await import('node:http');
+  const site = await serve(ex('maze.kiln'), undefined, 0);
+  // The same pages, but the connection a module is asked for on is cut: the browser drops all the player's modules then.
+  const cut = createServer(async (req, res) => {
+    if (req.url === '/engine/src/scene.ts') return void req.socket.destroy();
+    const r = await fetch(`http://127.0.0.1:${site.port}${req.url}`);
+    res.writeHead(r.status, { 'content-type': r.headers.get('content-type')! }).end(Buffer.from(await r.arrayBuffer()));
+  });
+  await new Promise<void>((ok) => cut.listen(0, '127.0.0.1', ok));
+  try {
+    const page = await browser.open(`http://127.0.0.1:${(cut.address() as { port: number }).port}/?paused`, { width: 640, height: 400 });
+    const said = await page.eval<string>(`(async () => { for (let i = 0; i < 500 && !window.kiln && !document.getElementById('error').textContent; i++) await new Promise((r) => setTimeout(r, 20)); return document.getElementById('error').textContent; })()`);
+    assert.match(said, /^the player did not start: one of its files did not arrive/);
+  } finally { cut.close(); cut.closeAllConnections(); site.close(); }
 });
 
 test('browser: over a 3D view the pinned score, lives and timer are drawn, and look shows them', { skip }, async () => {

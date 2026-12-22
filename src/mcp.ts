@@ -40,46 +40,48 @@ function fresh(cmd: string, args: CmdArgs): Promise<Reply> {
 const TOOL = {
   name: 'kiln',
   description:
-    'Kiln game engine. Call cmd=guide first (the manual). cmd: check (validate), run (headless; state hash), ' +
+    'Kiln game engine. Call cmd=guide first (the manual). cmd: new (file=DIR from=NAME: a game to start from, first), check (validate), run (headless; state hash), ' +
     'test (judge the expect lines), solve (find an input meeting the expects), ' +
-    'tune (a value of what=ball.vel.y in min..max that passes the expects; save=true keeps it), ' +
-    'schema (component reference), look (picture of the game view at tick=ticks), ' +
-    'apply (write files and/or exact edits, then check and test the folder, one call: use it for every change), ' +
-    'diff (first tick two runs differ, and how), done (is the game finished), ' +
-    'map (scenes, scripts, what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), synctest (rollback check), more (all of a folded answer). ' +
-    'Errors: lines E CODE file:line.',
+    'tune (a value of what=ball.vel.y in min..max passing the expects; save=true keeps it), ' +
+    'vary (table of outcomes, set="foe.pace.speed=2,3; gravity=20,30"), ' +
+    'schema (component reference), look (picture at tick=ticks), ' +
+    'apply (write files, exact edits, then check and test: use it for every change), ' +
+    'diff (first tick two runs differ), done (is the game finished), ' +
+    'map (what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), synctest (rollback check), try (run code=JS in tick at=), more (all of a folded answer).',
   inputSchema: {
     type: 'object',
     properties: {
       cmd: { type: 'string', enum: [...COMMANDS, 'look', 'more'] },
-      file: { type: 'string', description: 'scene file (look: or .glb)' },
+      file: { type: 'string', description: 'scene file (look: or .glb; new: folder)' },
+      from: { type: 'string', description: 'new: platformer|runner|race|editor' },
       scene: { type: 'string', description: 'scene text, instead of file' },
       input: { type: 'string', description: '"TICK ACTION down|up" lines' },
       input_file: { type: 'string' },
       topic: { type: 'string', description: 'guide: parts it lists; several: script,ui' },
-      edition: { type: 'string', description: 'check: lite|standard; more is an error' },
+      edition: { type: 'string', description: 'check: lite|standard' },
       ticks: { type: 'integer', minimum: 0 },
       step: { type: 'number', description: 'solve: ticks per key choice (5); tune: grain' },
       what: { type: 'string' },
       min: { type: 'number' },
       max: { type: 'number' },
-      view: { type: 'boolean', description: 'append ASCII picture of the end' },
-      top: { type: 'boolean', description: 'append ASCII floor plan (x/z) for 3D' },
-      observe: { type: 'boolean', description: 'append one line per entity' },
-      events: { type: 'boolean', description: 'append emitted events' },
-      before: { type: 'string', description: 'test, run: older scene file or git revision: first tick that differs' },
+      view: { type: 'boolean', description: 'ASCII picture of the end' },
+      top: { type: 'boolean', description: 'ASCII floor plan (x/z) for 3D' },
+      observe: { type: 'boolean', description: 'one line per entity' },
+      events: { type: 'boolean', description: 'emitted events' },
+      before: { type: 'string', description: 'test, run: older file or git revision: first tick that differs' },
       follow: { type: 'boolean', description: 'test, run: go on into a scene it loads, with its NAME.input' },
-      files: { type: 'array', description: 'apply: files to write whole, paths inside the game folder', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
-      edits: { type: 'array', description: 'apply: exact replacements in existing files; old must match once', items: { type: 'object', properties: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'] } },
+      files: { type: 'array', description: 'apply: whole files, paths in the game folder', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
+      edits: { type: 'array', description: 'apply: exact replacements; old must match once', items: { type: 'object', properties: { path: { type: 'string' }, old: { type: 'string' }, new: { type: 'string' } }, required: ['path', 'old', 'new'] } },
       test: { type: 'boolean', description: 'apply: false = write and check only' },
       mode: { enum: ['preview', 'keep', 'undo'], description: 'apply: preview (diff+verdict, no write), keep (undone if it fails), undo (last apply)' },
       watch: { type: 'string', description: 'run, test, apply: values to print, e.g. "ball.pos,lives.tally.n"; a name alone: all of it' },
-      at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second)' },
-      against: { type: 'string', description: 'diff: other input file, scene file or git revision' },
+      at: { type: 'string', description: 'with watch: ticks, e.g. "0,60,120" (default: each second); try: one tick' },
+      code: { type: 'string', description: 'try: script code, with w and k' },
+      against: { type: 'string', description: 'diff: other input, scene or git revision' },
       set: { type: 'string', description: 'run, test: "120 ball vel y=-3" lines; save=true keeps them' },
-      budget: { type: 'integer', minimum: 1, description: 'solve, fuzz: seconds before giving up (45)' },
+      budget: { type: 'integer', minimum: 1, description: 'solve, fuzz: seconds (45)' },
       out: { type: 'string', description: 'solve: write the input found; run, test: final state' },
-      solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing' },
+      solve: { type: 'boolean', description: 'apply: write NAME.input by solve where missing; vary: too' },
       detail: { type: 'string', description: 'look: low (default), full, x,y,w,h or text' },
       focus: { type: 'string', description: 'map: where a name is used; schema: COMP[.a,b]' },
       id: { type: 'integer', description: 'more: call number' },
@@ -132,8 +134,8 @@ function engine(cmd: string, a: Record<string, unknown>): Promise<Reply> {
     budget: typeof a.budget === 'number' ? Math.min(a.budget, Math.max(1, Math.floor(LIMIT_MS / 1000) - 20)) : undefined,
     maxStates: a.max_states as number | undefined, out: a.out as string | undefined,
     solve: a.solve as boolean | undefined, focus: a.focus as string | undefined,
-    set: a.set as string | undefined, save: a.cmd === 'tune' ? undefined : a.save as boolean | undefined,
-    runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined, rewind: a.rewind as number | undefined,
+    code: a.code as string | undefined, set: a.set as string | undefined, save: a.cmd === 'tune' ? undefined : a.save as boolean | undefined,
+    runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined, rewind: a.rewind as number | undefined, json: a.json as boolean | undefined,
     view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
   });
 }

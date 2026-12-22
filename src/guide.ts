@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { CHECKS_TOPIC } from './checksguide.ts';
 import { PROVE_TOPIC } from './proveguide.ts';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
@@ -11,6 +12,33 @@ import { FIND_GUIDE } from './parts/findguide.ts';
  */
 export const TOPICS: Record<string, { about: string; text: string }> = {
   find: { about: 'a sketch: the engine fills its holes', text: FIND_GUIDE },
+  share: {
+    about: 'a game as a link, or on a host',
+    text: `kiln share DIR        prints a link that holds the whole game, packed after its #. The Kiln
+                      site's player page opens it; the game is not uploaded anywhere.
+It takes the first scene (kiln.json) and what it names: scenes, scripts, images, sounds,
+models. A file only a script's computed name reaches is listed as left out: write its whole
+name somewhere in the script.
+At most 32000 characters, about 24 KB packed: most games of scenes, scripts and SVG. The last
+line says which chats take a message that long (Discord 2000, Telegram 4096).
+Too big, or --out DIR: a folder any static host serves, with the steps for GitHub Pages and
+itch.io printed. kiln build DIR --out NAME.zip is itch.io's form. Kiln publishes nothing itself.
+To make it smaller: SVG or tiles for PNG, no sound or a short one, .obj for .glb.
+
+SAFETY
+Opening a link and pressing Play runs the scripts of whoever made it. The page says so, waits
+for Play, and runs the game in a frame with no origin: it reaches no cookies or storage of the
+site, nor the page around it. It can still draw anything, keep the computer busy, and reach
+other hosts over WebRTC (so it can learn your IP address and send out what you type in it). Open links from people you know; type no password into a game.
+In a link: save lasts until the page closes, files on other sites do not load, no network play.
+Anyone with the link has the game's scenes and scripts, and it cannot be taken back: put no
+keys or private text in one.
+A link plays on the engine the site has that day, so a later Kiln may play it differently.
+
+YOUR OWN PLAYER PAGE
+kiln share --player DIR writes it (serve with Access-Control-Allow-Origin: *);
+kiln share GAME --site ADDRESS makes links to it.`,
+  },
   shapes: {
     about: 'slopes, circles, capsules, bouncing',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y:
@@ -101,7 +129,7 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
-    text: `3D: physics=rapier on the world line (2D: Box2D unasked). rigid + pos + box is a dynamic body.
+    text: `3D: Box3D, 2D: Box2D (physics=rapier: Rapier). rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
 bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
@@ -187,7 +215,7 @@ world, never in variables: synctest finds what is not (it goes back and runs aga
 buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
 game itself at the world's rate and decides every tick; an input that comes after its tick
 ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
-differs, or that comes back, is given the server's state (with physics=rapier: its decisions
+differs, or that comes back, is given the server's state (with rigid bodies: its backend's decisions
 from the start). Measured to 64 players (bench/NET.md). State is not hidden from a peer;
 solve only presses for player 1.`,
   },
@@ -433,13 +461,13 @@ nothing emits (K351).`,
   script: {
     about: 'the API of a use script',
     text: `export default (k) => {
-  k.component('lamp', 'doc', [{ name: 'on', type: 'int', def: 0 }]);   // types: fx int str
-  k.system((w) => {                          // every tick, before movement
-    for (const id of w.query('lamp', 'pos')) {       // ids, ascending
-      const lamp = w.get(id, 'lamp');       // live: assign to its fields; a copy is w.read(id, 'lamp'), not {...lamp}
+  k.component('lamp', 'doc', [{ name: 'on', type: 'int', def: 0 }]);  // types: fx int str
+  k.system((w) => {   // every tick, before movement
+    for (const id of w.query('lamp', 'pos')) {   // ids, ascending
+      const lamp = w.get(id, 'lamp');   // live: assign to its fields; a copy is w.read(id, 'lamp'), not {...lamp}
     }
   });
-  k.system((w) => {}, 'post');               // after triggers
+  k.system((w) => {}, 'post');   // after triggers
 };
 WORLD (w)
 query(...comps)  match(name or #tag)  ids.get(name)  names[id]
@@ -447,7 +475,7 @@ get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
 spawn(name) -> id   throws if the name is taken: put w.tick or a count in it
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
 on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
-rand() uint32   tick   hz   gx gy gz   events: {tick, name, a, b}[] so far
+rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
 RULES  no floats, no Math.random or Date; keep state in components, not in variables.
@@ -457,11 +485,11 @@ export default (k) => {
   k.component('game', 'run state', ['mode', 'was', 'score'].map((name) => ({ name, type: 'int', def: 0 })));
   k.system((w) => {
     const g = w.get(w.ids.get('game'), 'game');
-    const press = w.on('a') && !g.was;    // down this tick; on() alone: held
+    const press = w.on('a') && !g.was;   // down this tick; on() alone: held
     g.was = w.on('a') ? 1 : 0;
     if (press && g.mode !== 1) { g.mode = 1; g.score = 0; }   // mode: 0 title, 1 play, 2 over
     const hp = w.get(w.ids.get('hero'), 'pos'), hb = w.get(w.ids.get('hero'), 'box');
-    for (const id of w.match('#rock')) {  // a pool: put back what scrolled off, no spawn
+    for (const id of w.match('#rock')) {  // a pool: put back, no spawn
       const p = w.get(id, 'pos'), b = w.get(id, 'box');
       w.get(id, 'vel').x = g.mode === 1 ? k.fx(-6) : 0;
       if (p.x < k.fx(-2)) { p.x = k.fx(20); p.y = w.rand() % k.fx(8); g.score += 1; }
@@ -470,12 +498,17 @@ export default (k) => {
     w.get(w.ids.get('hud'), 'label').text = ['press_a', 'score_' + g.score, 'over_' + g.score][g.mode];
   });
 };
-UNITS  n * k.ONE: n units as fx. Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
-w.rand() % 6: 0 to 5.`,
+UNITS  Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
+w.rand() % 6: 0 to 5.
+TRY  kiln try S --at 60 --code JS runs code in tick 60: its value, what it changed, the expects after.`,
   },
   import: {
-    about: 'a project from another engine (Godot 4)',
-    text: `CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
+    about: 'a project from another engine (Godot 4), a 3D part',
+    text: `A 3D part: check part.glb (.gltf .obj): the glTF spec (K377 error, K378 warning; npm ci --prefix
+tools/gltf-validator) and the shape: hole K371, edge of 3+ faces K372, no-area
+face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes; a budget line
+(over 100000 triangles K380, over 8 MB once drawn K381); collider box|hull: the rigid shape to give it.
+CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
 and writes a scene per .tscn, its images, a stub NAME.ts per script and IMPORT.md: every node and
 value, moved, close (how it differs) or not moved (why). It runs check on DIR.
 --px N: source pixels per cell (default: the tile size, else 16). --json: the report as JSON.
@@ -497,6 +530,7 @@ Drop what a component does already (gravity, walking, jumping, despawning): solv
 Then expect lines for the goal, test, solve (guide).`,
   },
   prove: PROVE_TOPIC,
+  checks: CHECKS_TOPIC,
 };
 
 /** One part of the manual. Its component list is generated from the registry. */
@@ -526,6 +560,7 @@ function topicIndex(): string {
 export function guideText(): string {
   return `KILN GUIDE
 A scene is a text file, NAME.kiln, run headless: same scene + same input, same result.
+new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
 world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
@@ -560,6 +595,7 @@ expect gone A by N       A (or all with that #tag) was despawned
 expect event NAME by N   a trigger emitted NAME
 expect count NAME OP VALUE at N   NAME events emitted by tick N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
+# check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
@@ -569,42 +605,44 @@ check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
        opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
-run    run without judging; --ticks N
+run    no judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
+vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
 schema components (COMP, COMP.a,b: just those)
-look   picture of the view: --tick N --input FILE. MCP detail=low (default:
-       changes only) | full | x,y,w,h | text (no browser)
+look   picture: --tick N --input FILE. MCP detail=low (default: changes only)
+       | full | x,y,w,h | text (no browser)
 play   (CLI) in a browser
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
-done   finished? check, expects, tests, loads, play-through
-prove  DIR checks.ts: the spec's screen checks as a judge plays them (guide prove)
-map    scenes, scripts, what uses what; --focus NAME: its uses
-fuzz   random keys (--runs N --seed S): scripts that throw, escapes, never broken
+done   finished? check, expects, test, loads, play-through
+prove  DIR checks.ts: the spec's screen checks (guide prove)
+map    what uses what; --focus NAME
+fuzz   random keys (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
+try    S --at 60 --code JS: script code in that tick (guide script)
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
-ok ... / fail ...        last line of every command
+ok ... / fail ... last line of every command
 pass|FAIL file:line EXPECT -- what happened
-E CODE file:line message (hint: ...)   all at once; fix all, rerun
+E CODE file:line message (hint: ...) all at once; fix all, rerun
 fix {"edits":[..]}   sure fixes: give them to apply as is
-W CODE file message (hint: ...)   runs, but part of it does nothing
+W CODE file message (hint: ...) runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
-   the furthest attempt: fix the level there. Keep apply passing.
-3. done: is it finished?
+   the furthest attempt: fix the level there.
+3. done.
 
-SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.
+SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.
 `;
 }
 

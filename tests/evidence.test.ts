@@ -101,7 +101,7 @@ test('scripts/evidence.ts writes a record from real check output, and kiln evide
     assert.match(rec.build.manifest.lite2d, /^[0-9a-f]{64}$/);
     const same = node(['scripts/evidence.ts', '--same', a, a]);
     assert.equal(same.status, 0, same.stdout);
-    assert.match(same.stdout, /^ok same build on /);
+    assert.match(same.stdout, /^ok same build on .* assets=none$/m, 'no asset report in these records: said, not hidden');
     assert.equal(rec.images, null);
     assert.ok(!readFileSync(a, 'utf8').includes(root.replace(/[\\/]$/, '')), 'a path of this machine is in the record');
     const same2 = node(['src/cli.ts', 'evidence', a, a]);
@@ -131,4 +131,30 @@ test('frames: the record keeps each scene\'s frame times, and the CI job measure
   const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
   assert.match(ci, /node bench\/ciframes\.ts > frames\.json/);
   assert.match(ci, /--frames frames\.json/);
+});
+
+test('assets: the record keeps what check says of each 3D part, diff names a change, and the OSes must agree', () => {
+  const r = node(['scripts/assetreport.ts']);
+  assert.equal(r.status, 0, r.stderr);
+  const bench = BENCH.replace('"lite2d.gzip":28193', '"lite2d.gzip":28193,"lite2d.manifest":"' + 'ab'.repeat(32) + '"');
+  const lin = make({ commit: 'a'.repeat(40), os: 'linux', hashes: HASHES, bench, assets: r.stdout });
+  const crate = lin.assets?.files['examples/crate.glb'];
+  assert.deepEqual([crate?.triangles, crate?.bytes, crate?.collider], [12, 33608, 'box']);
+  assert.match(crate?.digest ?? '', /^[0-9a-f]{64}$/);
+  assert.ok(lin.assets?.files['examples/rock.glb'], 'every part under examples/ is in the report');
+  assert.deepEqual(problems(lin), []);
+  // The same bytes on another OS: nothing to say. A part whose check changed: diff and --same name it.
+  assert.deepEqual(disagreements([lin, { ...lin, os: 'darwin' }]), []);
+  const changed = structuredClone(lin);
+  changed.os = 'win32';
+  changed.assets!.files['examples/crate.glb'] = { ...crate!, codes: ['K380'], digest: '0'.repeat(64) };
+  assert.match(diff(lin, changed).join('\n'), /assets: examples\/crate\.glb (clean|K\d+(\+K\d+)*) -> K380/);
+  assert.deepEqual(disagreements([lin, changed]), [`asset report examples/crate.glb: linux=${crate!.digest.slice(0, 12)} win32=000000000000`]);
+  assert.deepEqual(disagreements([lin, { ...lin, os: 'darwin', assets: null }]), ['asset report: missing on darwin']);
+  // Not run: null, and a record without the field (before 2026-12-21) is still a record.
+  assert.equal(make({ commit: 'c', os: 'linux' }).assets, null);
+  assert.equal(make({ commit: 'c', os: 'linux', assets: '{"kilnAssets":1,"files":{}}' }).assets, null);
+  const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.match(ci, /node scripts\/assetreport\.ts > assets\.json/);
+  assert.match(ci, /--assets assets\.json/);
 });

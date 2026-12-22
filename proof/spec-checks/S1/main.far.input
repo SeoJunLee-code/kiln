@@ -1,0 +1,81 @@
+# A run steered past 1000 m (the input was found by a search over 10-tick holds of Space).
+10 enter down
+12 enter up
+20 space down
+40 space up
+60 space down
+80 space up
+100 space down
+120 space up
+150 space down
+190 space up
+220 space down
+240 space up
+260 space down
+280 space up
+300 space down
+320 space up
+340 space down
+360 space up
+380 space down
+400 space up
+420 space down
+430 space up
+440 space down
+450 space up
+460 space down
+490 space up
+520 space down
+530 space up
+540 space down
+560 space up
+580 space down
+600 space up
+620 space down
+640 space up
+660 space down
+680 space up
+700 space down
+710 space up
+720 space down
+740 space up
+760 space down
+780 space up
+790 space down
+800 space up
+820 space down
+840 space up
+860 space down
+880 space up
+
+# check 4: a floating bar, one from the ceiling, one from the floor, a sweeper that goes down and up, a coin
+expect at 100 bar1.pos.y > 2.9
+expect at 100 bar1.box.h == 1.5
+expect at 220 bar2.pos.y == 0
+expect at 300 bar3.pos.y > 4.89
+expect at 300 bar3.box.h > 4.1
+expect at 510 sw1.pos.y > 6.6
+expect at 528 sw1.pos.y == 7.5
+expect at 540 sw1.pos.y < 7
+expect at 440 coin4.pos.x > 15
+
+# check 5
+expect at 517 coin4.pos.x > 2
+expect at 517 hud_coins.label.text == Coins_0
+expect at 528 coin4.pos.x == -20
+expect at 528 hud_coins.label.text == Coins_1
+
+# check 10: another colour past 500 m and past 1000 m, and more than twice the speed
+expect at 60 bg.sprite.color == midnightblue
+expect at 60 game.game.speed == 393216
+expect at 440 bg.sprite.color == midnightblue
+expect at 500 hud_dist.label.text == Distance_509_m
+expect at 500 bg.sprite.color == darkgreen
+expect at 825 bg.sprite.color == darkgreen
+expect at 840 hud_dist.label.text == Distance_1020_m
+expect at 840 bg.sprite.color == indigo
+expect at 880 game.game.speed > 786432
+
+# check 12: this run gets through 1088 m
+expect at 880 game.game.mode == 1
+# judge 12: what comes after 1088 m, and that a person gets through too

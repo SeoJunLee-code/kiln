@@ -1,0 +1,35 @@
+# Title screen: the game's name, how to play, and Enter to start.
+entity sky
+  pin center
+  box 40 30
+  sprite image=sky.svg
+
+entity name
+  pin top 0 2
+  font 1.2
+  label Coin_Hill color=#13263a
+
+entity how1
+  pin center 0 -0.9
+  label Left/Right_or_A/D:_walk____Up_or_W:_jump color=#13263a
+entity how2
+  pin center 0 0.1
+  label Grab_every_coin,_mind_the_bats,_reach_the_flag color=#13263a
+
+entity start
+  pin center 0 2
+  box 5 1.2
+  sprite color=#2f8f5b
+  label Press_Enter
+  button start load:level.kiln key=enter
+
+entity audio
+  sound start:start.wav music=tune.wav mvol=0.3
+
+# check 1
+expect at 1 name.label.text == Coin_Hill
+expect at 1 how1.label.text == Left/Right_or_A/D:_walk____Up_or_W:_jump
+expect at 1 start.label.text == Press_Enter
+expect event start by 60
+
+# judge 9: how it looks, sounds and feels

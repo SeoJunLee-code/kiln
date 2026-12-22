@@ -3,8 +3,8 @@
 Three parts made by [Bob](https://github.com/Bndrwe/bob) (MIT), an outside 3D modeler, go through
 every gate before a game uses them, in one command:
 
-    npm ci --prefix forge          # once: the Khronos glTF-Validator (optional part, Apache-2.0)
-    node scripts/forge.ts          # Bob script -> GLB -> validator -> kiln check -> rigid-body scene -> solve -> hash
+    npm ci --prefix tools/gltf-validator   # once: the Khronos glTF-Validator (optional part, Apache-2.0)
+    node scripts/forge.ts                  # Bob script -> GLB -> validator -> kiln check -> rigid-body scene -> solve -> hash
 
 It ends in `ok forge parts=3 ...` and exits 0, or names what failed (`E K5xx`) and exits 1.
 `--write` replaces the committed GLBs, `f0.input` and `HASH` with what the run made; `--bob PATH`
@@ -42,11 +42,11 @@ Bob guards some cases itself: one `range` too long (`range too long`) and endles
 (`recursion too deep`) end with an error; two ranges of 1e5 nested run until the time limit
 stops them (`tests/forge.test.ts`).
 
-## Measured (2026-12-21, Linux cloud container)
+## Measured (2026-12-22, Linux cloud container)
 
 Each part takes Bob 2 to 5 ms (`bob crate ms=…`); its GLB is 4,700 (crate), 8,632 (barrel) and 1,660
 (ramp) bytes, byte for byte the same over three runs. Validator: 0 errors, 0 warnings, 0 infos on
-each. `check`: `warnings=0`. `solve`: tick 100, 22 states. Hash at tick 600: `f645a2e2`.
+each. `check`: `warnings=0`. `solve`: tick 100, 22 states. The hash at tick 600 is in `HASH`.
 
 ## Codes
 

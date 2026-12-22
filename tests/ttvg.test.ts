@@ -2,11 +2,13 @@
 // and the fix round are given, the verdict reader, the table and the sample. Nothing here starts
 // an agent, a browser or Godot (the capped-run test starts a stand-in for the agent: a node script).
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { BUILD_PROMPT, FIX_PROMPT, cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, roundPrompts, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
+import { fileURLToPath } from 'node:url'
+import { BUILD_PROMPT, FIX_PROMPT, buildFacts, cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, roundPrompts, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
 import { godotAutoload, steps, timeline } from '../scripts/ttvg/playbox.ts'
 
 const SPEC = `# A spec\n\nintro\n\n---\n\n# Game\n\nDo things.\n\n---\n\n## Screen pass checks\n\n| # | Do | See |\n|---|---|---|\n| 1 | Start. | A title. |\n| 2 | Press Enter. | It runs. |\n| 3 | Press P. | Paused. |\n`
@@ -62,8 +64,10 @@ test('a verdict is the last JSON with checks; a missing or odd answer is unsure'
   assert.equal(parseVerdict('no json at all', 2).checks['1'].v, 'unsure')
 })
 
-test('v1.3 is the default judge: answers written as it goes for both engines, kiln trial for Kiln only; v1.2 is the play box alone', () => {
-  assert.equal(PROTOCOL, 'v1.3')
+test('v1.4 is the default judge, in ttvg.ts and in the ttvg workflow; v1.3 is answers written as it goes for both engines, kiln trial for Kiln only; v1.2 is the play box alone', () => {
+  assert.equal(PROTOCOL, 'v1.4')
+  const input = /\n {6}protocol:\n[\s\S]*?default: '([^']+)'/.exec(readFileSync(new URL('../.github/workflows/ttvg.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n'))
+  assert.equal(input?.[1], PROTOCOL)
   assert.deepEqual(judgeKit('v1.3', 'kiln'), { trial: true, answers: true, batch: false })
   assert.deepEqual(judgeKit('v1.3', 'godot'), { trial: false, answers: true, batch: false })
   assert.deepEqual(judgeKit('v1.2', 'kiln'), { trial: false, answers: false, batch: false })
@@ -177,8 +181,58 @@ test('the table counts a failed series as infinite time and gives the ratio with
   const r = ratios(cs)
   assert.equal(r[0].ratio, 2)
   assert.equal(r[0].low, null) // the slowest Kiln series never passed
-  assert.match(tableText(all), /\| S1 \| kiln \| 3 \| 2\/3 \| 3:20 \[1:40–∞\]/)
+  assert.match(tableText(all), /\| S1 \| kiln \| v1 \| 3 \| 2\/3 \| 3:20 \[1:40–∞\]/)
   assert.equal(ratios(cells(all.slice(0, 5))).length, 0, 'fewer than three series: no ratio')
+})
+
+test('series judged by two protocols share no cell, no median and no ratio', () => {
+  const by = (protocol: string, r: SeriesRecord): SeriesRecord => ({ ...r, protocol })
+  const kiln = [1, 2, 3].map((n) => by('v1.4', rec('S1', 'kiln', n, 100))), old = [1, 2, 3].map((n) => by('v1.3', rec('S1', 'kiln', n, 300)))
+  const godot = [1, 2, 3].map((n) => by('v1.3', rec('S1', 'godot', n, 600)))
+  assert.deepEqual(cells([...kiln, ...old]).map((c) => [c.protocol, c.n, median(c.ttvg)]), [['v1.3', 3, 300], ['v1.4', 3, 100]])
+  assert.equal(ratios(cells([...kiln, ...godot])).length, 0, 'Kiln v1.4 against Godot v1.3 is no ratio')
+  assert.deepEqual(ratios(cells([...kiln, ...old, ...godot])).map((r) => [r.protocol, r.ratio]), [['v1.3', 2]])
+  assert.match(tableText([...kiln, ...old]), /\| S1 \| kiln \| v1\.3 \| 3 [\s\S]*\| S1 \| kiln \| v1\.4 \| 3 /)
+})
+
+const TTVG = fileURLToPath(new URL('../scripts/ttvg.ts', import.meta.url))
+// The output of `judge --dry` holds a sealed spec, so these tests look at its first line only and print none of it.
+const ttvg = (args: string[], env: Record<string, string> = {}): { status: number | null, first: string } => {
+  const r = spawnSync(process.execPath, [TTVG, ...args], { encoding: 'utf8', env: { ...process.env, ...env } })
+  return { status: r.status, first: r.stdout.split('\n')[0] }
+}
+
+test('judge and series take v1.4 when no protocol is said, v1.3 when it is, and refuse a name they do not know', () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'ttvg-protocol-')), 'out')
+  const judge = ['judge', '--spec', 'S4', '--engine', 'kiln', '--game', '.', '--out', out, '--name', 'x', '--dry'], series = ['series', '--spec', 'S4', '--engine', 'kiln', '--rep', '1', '--out', out, '--dry']
+  assert.match(ttvg(judge).first, /protocol v1\.4, kiln trial/)
+  assert.match(ttvg([...judge, '--protocol', 'v1.3']).first, /protocol v1\.3, kiln trial/)
+  const dry = (args: string[]): string | undefined => /# judge \(protocol (\S+?),/.exec(spawnSync(process.execPath, [TTVG, ...args], { encoding: 'utf8' }).stdout)?.[1]
+  assert.equal(dry(series), 'v1.4')
+  assert.equal(dry([...series, '--protocol', 'v1.3']), 'v1.3')
+  for (const args of [judge, series]) for (const p of ['v1.5', '1.4', '']) assert.deepEqual(ttvg([...args, '--protocol', p]), { status: 2, first: `unknown protocol '${p}': one of v1.2, v1.3, v1.4` })
+  assert.equal(existsSync(out), false)
+})
+
+test('every judge record names its protocol: run.json, series.json and the ledger lines', { skip: process.platform === 'win32' && 'the stand-in for claude is a #! script' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ttvg-record-')), ledger = join(dir, 'ledger.jsonl'), game = join(dir, 'game'), fake = join(dir, 'claude')
+  mkdirSync(game)
+  // It stands in for both the builder and the judge, says every check passes, and costs nothing.
+  const reply = JSON.stringify({ checks: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, { v: 'pass', why: 'stand-in' }])) })
+  writeFileSync(fake, `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ type: 'result', subtype: 'success', result: reply, total_cost_usd: 0, num_turns: 1, usage: {} }))})\n`)
+  chmodSync(fake, 0o755)
+  const json = (f: string): Record<string, unknown> => JSON.parse(readFileSync(f, 'utf8'))
+  const env = { KILN_LEDGER: ledger }
+  for (const [said, want] of [[[], 'v1.4'], [['--protocol', 'v1.3'], 'v1.3']] as const) {
+    const out = join(dir, want)
+    writeFileSync(ledger, '')
+    assert.equal(ttvg(['judge', '--spec', 'S4', '--engine', 'kiln', '--game', game, '--out', join(out, 'judge'), '--name', 'x', '--cap', '5', '--claude', fake, ...said], env).status, 0)
+    assert.equal(ttvg(['series', '--spec', 'S4', '--engine', 'kiln', '--rep', '1', '--out', join(out, 'series'), '--claude', fake, ...said], env).status, 0)
+    assert.equal(json(join(out, 'judge', 'x', 'run.json')).protocol, want)
+    assert.equal(json(join(out, 'series', 'S4-kiln-1', 'series.json')).protocol, want)
+    const lines = readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    assert.deepEqual(lines.map((l) => [l.setup, l.source]), [['judge-kiln-trial', `ttvg-${want}`], ['kiln', `ttvg-${want}`], ['judge-kiln-trial', `ttvg-${want}`]])
+  }
 })
 
 test('the sample is fixed by the seed: two per engine, no spec twice within an engine', () => {
@@ -221,4 +275,15 @@ test('the play box sends arrows by the names Godot knows, and minus, equal and p
   assert.match(gd, /"down", "Minus"/)
   assert.match(gd, /e\.shift_pressed = name == "Plus"/)
   assert.throws(() => steps({ ...plan, events: [{ t: 1, press: 'Pluss' }] }), /one of/)
+})
+
+test('facts: a build log says which starter template the builder took with cmd=new', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ttvg-facts-'))
+  mkdirSync(join(dir, 'S4-kiln-1')); mkdirSync(join(dir, 'S1-kiln-1'))
+  const use = (input: object, id = 't1'): string => JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id, name: 'mcp__kiln__kiln', input }], usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })
+  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' }, 't2')}\n`)
+  writeFileSync(join(dir, 'S1-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n`)
+  writeFileSync(join(dir, 'notes.txt'), 'a file, not a series')
+  const f = buildFacts(dir)
+  assert.deepEqual(f.map((x) => [x.series, x.round, x.template, x.cmds]), [['S1-kiln-1', 0, [], 'guide'], ['S4-kiln-1', 0, ['editor'], 'guide new']])
 })

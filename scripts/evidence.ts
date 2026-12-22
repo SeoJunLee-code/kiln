@@ -1,5 +1,5 @@
 // Writes one evidence record (ROADMAP N1) from what the checks of a CI job printed.
-//   node scripts/evidence.ts --out evidence.json [--tests LOG] [--hashes LOG] [--images LOG] [--bench JSON] [--frames JSON]
+//   node scripts/evidence.ts --out evidence.json [--tests LOG] [--hashes LOG] [--images LOG] [--bench JSON] [--frames JSON] [--assets JSON] [--mutation JSON]
 // A part not given is null in the record and its release check says "absent".
 // Compare two records with `kiln evidence A B`.
 //   node scripts/evidence.ts --same A.json B.json C.json
@@ -29,7 +29,8 @@ if (args[0] === '--same') {
   for (const d of diffs) console.log(`E K903 ${d}`);
   if (diffs.length) process.exit(1);
   const m = records[0].build!.manifest!;
-  console.log(`ok same build on ${records.map((r) => r.os).join(' ')}: ${Object.entries(m).map(([k, v]) => `${k}=${v.slice(0, 12)}`).join(' ')}`);
+  const parts = records[0].assets ? Object.keys(records[0].assets.files).length : 0;
+  console.log(`ok same build on ${records.map((r) => r.os).join(' ')}: ${Object.entries(m).map(([k, v]) => `${k}=${v.slice(0, 12)}`).join(' ')} assets=${parts ? `${parts} parts agree` : 'none'}`);
   process.exit(0);
 }
 
@@ -41,7 +42,7 @@ if (!commit) {
   } catch { commit = 'unknown'; }
 }
 
-const e = make({ commit, os: platform(), tests: read('--tests'), hashes: read('--hashes'), images: read('--images'), bench: read('--bench'), frames: read('--frames') });
+const e = make({ commit, os: platform(), tests: read('--tests'), hashes: read('--hashes'), images: read('--images'), bench: read('--bench'), frames: read('--frames'), assets: read('--assets'), mutation: read('--mutation') });
 const bad = problems(e);
 if (bad.length) { console.log(`E K901 evidence record malformed: ${bad.join('; ')}`); process.exit(1); }
 const text = JSON.stringify(e, null, 2) + '\n';

@@ -68,6 +68,8 @@ if (PROFILE) {
 }
 /** Dynamic bodies from which a world is solved on the threads (KILN_BOX3D_PAR_MIN, for tests): a smaller one costs more to hand out than it saves. */
 const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
+/** Box3D's B3_LINEAR_SLOP (0.005 m, one length unit a metre): how far apart its shape cast stops (see `cast`). */
+const SLOP = 0.005;
 /** Box3D's own default (its benchmarks and samples). */
 const SUBSTEPS = 4;
 export const STRIDE = 16;
@@ -217,7 +219,13 @@ function wrap(st: State): BackendWorld {
       const n = M._k3_world_cast_box(world, half[0], half[1], half[2], at[0], at[1], at[2], dir[0] * max, dir[1] * max, dir[2] * max, dir[0], dir[1], dir[2]), s = f64();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
-        const dist = s[S + 2 * i + 1] * max, key = keyOf.get(s[S + 2 * i])!;
+        // Box3D's cast stops where the shapes are its linear slop apart, not where they touch (b3ShapeCast's target),
+        // and so also meets bodies up to that much beyond the sweep. The caller (src/rigid.ts `sweep`) reads the
+        // distance to contact, as Rapier gives it: the slop is added back (exact for a face met head on, as an unturned
+        // box going along an axis meets one), and a body that the box would not reach is not met. An overlap at the
+        // start stays 0.
+        const f = s[S + 2 * i + 1], dist = f > 0 ? f * max + SLOP : 0, key = keyOf.get(s[S + 2 * i])!;
+        if (dist > max) continue;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;

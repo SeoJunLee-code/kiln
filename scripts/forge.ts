@@ -14,7 +14,7 @@
 //   node scripts/forge.ts --write          also replace the committed GLBs, answer and hash with what this run made
 //   node scripts/forge.ts --bob PATH       use this Bob binary (it must be the pinned one)
 //
-// The validator is an optional part, as backends/rapier is: npm ci --prefix forge.
+// The validator is an optional part, as backends/rapier is: npm ci --prefix tools/gltf-validator.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -175,10 +175,10 @@ export function partProblems(name: string, report: Record<string, unknown>): str
 export interface Validation { errors: number; warnings: number; infos: number; messages: string[] }
 let validator: { validateBytes(b: Uint8Array, o?: object): Promise<{ issues: { numErrors: number; numWarnings: number; numInfos: number; messages: { code: string; message: string; severity: number; pointer?: string }[] } }> } | null | undefined;
 
-/** The Khronos glTF-Validator's verdict on a GLB, or undefined when the optional part is not installed (npm ci --prefix forge). */
+/** The Khronos glTF-Validator's verdict on a GLB, or undefined when the optional part is not installed (npm ci --prefix tools/gltf-validator). */
 export async function validate(bytes: Uint8Array): Promise<Validation | undefined> {
   if (validator === undefined) {
-    const at = join(DIR, 'node_modules', 'gltf-validator', 'index.js');
+    const at = root('tools/gltf-validator/node_modules/gltf-validator/index.js');
     validator = existsSync(at) ? (await import(new URL(`file://${at.replace(/\\/g, '/').replace(/^(?=[A-Za-z]:)/, '/')}`).href)).default : null;
   }
   if (!validator) return undefined;
@@ -221,7 +221,7 @@ export async function forge(o: ForgeOptions = {}): Promise<{ code: number; lines
     const file = join(DIR, `${name}.glb`);
     if (!existsSync(file)) { fail(`E K504 forge/${name}.glb is missing`); continue; }
     const v = await validate(new Uint8Array(readFileSync(file)));
-    if (!v) { lines.push(`W K504 validator skipped: not installed (npm ci --prefix forge)`); break; }
+    if (!v) { lines.push(`W K504 validator skipped: not installed (npm ci --prefix tools/gltf-validator)`); break; }
     for (const m of v.messages) fail(`E K504 ${name}.glb: ${m}`);
     lines.push(`validator ${name}.glb errors=${v.errors} warnings=${v.warnings} infos=${v.infos}`);
   }

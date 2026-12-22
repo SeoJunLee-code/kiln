@@ -23,6 +23,7 @@ export const GAMES: Record<string, string> = {
   S1: 'proof/ttvg/v12/S1-kiln-3/run/game',
   S2: 'proof/ttvg/v12/S2-kiln-1/run/game',
 }
+/** Both protocols are named, so the arms stay what they were whatever ttvg.ts's default is. */
 export const ARMS = [{ arm: 'A', protocol: 'v1.3' }, { arm: 'B', protocol: 'v1.4' }] as const
 const JUDGE_CAP = 2
 

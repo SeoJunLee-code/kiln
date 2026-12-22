@@ -81,6 +81,7 @@ const image = (path: string): HTMLImageElement | null => {
 let paused = new URLSearchParams(location.search).has('paused');
 // Events already reacted to (sound, scene change).
 let heard = 0, leaving = false, muted = false, beeps = 0;
+/*play*/let taking = 0;/*/play*/ // pictures being taken (kiln.shot)
 let audio: AudioContext | null = null;
 // Samples and music, for a scene with a `sound` component: it then has no tones.
 let sounds: Sounds | null | undefined, tuned = false;
@@ -145,7 +146,6 @@ try {
     }
     return mods;
   };
-  await loadBackend(physicsOf(sceneText), cfg.scene);
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
   if (cfg.parent !== false) await import('../src/kin.ts');
@@ -176,6 +176,10 @@ try {
   // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
   // script loads): a state is written out, and hashed, in the order components were defined.
   let mods = await scripts(sceneText, GAME);
+  // The backend once the scripts are in, so the scene parses and says which (as the reload below asks). A built scene
+  // with rigid bodies names it on its world line, as `build` chose it (src/build.ts `stamp`), so a built page never
+  // chooses on its own: before, it could choose otherwise than the build had, and stopped with K130.
+  await loadBackend(physicsOf(sceneText), cfg.scene);
 
   /*arm*/let aimed = '';/*/arm*/
   const reset = (): void => {
@@ -240,10 +244,13 @@ try {
         const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
         // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
         /*mix*/sounds?.leave(0.5);/*/mix*/
-        setTimeout(() => {
+        const go = (): void => {
+          // A picture being taken (`look` at the tick a scene ends, on a slow machine) is let finish: leaving would end it.
+          /*play*/if (taking) return void setTimeout(go, 50);/*/play*/
           /*mix*/const m = sounds?.music();/*/mix*/
           location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*play*/ + on/*/play*//*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
-        }, 600);
+        };
+        setTimeout(go, 600);
       }
     }
   };
@@ -431,6 +438,8 @@ try {
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, cw, ch);
+    // The level's tiles go over a far layer (a sprite with parallax below 100) and under everything else.
+    let tiles = (): void => {};
     if (!hud) {
     g.fillStyle = '#14161a';
     g.fillRect(0, 0, cw, ch);
@@ -453,7 +462,7 @@ try {
     ox = (cw - vw * scale) / 2 - vx * scale;
     oy = (ch - vh * scale) / 2 - vy * scale;
     /*parallax*/px = vx * scale; py = vy * scale;/*/parallax*/
-    for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
+    tiles = () => { for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
       const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!;
       const size = ((t.size as number) / ONE) * scale;
       const paint = paintOf(t.paint as string);
@@ -469,13 +478,14 @@ try {
           else g.fillRect(x, y, size + 0.5, size + 0.5);
         }
       });
-    }
+    } };
     }
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     // A pause menu (`menu`, the part `pause`) is drawn only while the game is paused.
     const placed = (id: number): boolean => /*pause*/world.has(id, 'menu') && !world.paused ? false : /*/pause*//*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
-    const layer = (id: number): number => /*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
+    const layer = (id: number): number => /*parallax*/!world.has(id, 'pin') && (world.get(id, 'sprite')?.parallax ?? 100) < 100 ? -1 : /*/parallax*//*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
     for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
+      if (layer(id) >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
@@ -530,6 +540,7 @@ try {
       if (turn || an) g.restore();
     }
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
+    tiles();
     dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
@@ -798,6 +809,8 @@ try {
       /*mix*/starts: async () => { await Promise.all(loading); return sounds?.starts ?? []; },/*/mix*/
       /** The game view as a PNG data URL, once every asset the frame asks for has arrived. */
       shot: async () => {
+        /*play*/taking++;
+        try {/*/play*/
         draw();
         // Arriving assets can ask for more, so wait until a draw adds nothing new.
         for (let seen = -1; seen !== loading.length;) { seen = loading.length; await Promise.all(loading); draw(); }
@@ -816,6 +829,7 @@ try {
         // The screen's layer of a 3D game goes over the picture, as it does on the page.
         if (!canvas.hidden) c2.drawImage(canvas, 0, 0, copy.width, copy.height);
         return { renderer: view3!.name, png: copy.toDataURL('image/png') };
+        /*play*/} finally { taking--; }/*/play*/
       },
       expects: () => expects.map((e) => `${e.ok === undefined ? 'open' : e.ok ? 'pass' : 'FAIL'} ${e.text}`),
       /*play*/

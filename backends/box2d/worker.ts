@@ -15,7 +15,12 @@ async function start({ module, memory, stack }: Start): Promise<void> {
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
 if (isNode) {
   const { workerData } = await import('node:worker_threads');
-  await start(workerData as Start);
+  // A worker that throws (a wasm trap in a task) never finishes the task it took, so the stepping thread waits on
+  // it for good and never reaches the event loop that would report the error: write it to stderr at once.
+  await start(workerData as Start).catch(async (e: Error) => {
+    (await import('node:fs')).writeSync(2, `kiln: a box2d worker stopped: ${e?.stack ?? e}\n`);
+    throw e;
+  });
 } else {
   (globalThis as unknown as { onmessage: (e: MessageEvent<Start>) => void }).onmessage = (e) => void start(e.data);
 }

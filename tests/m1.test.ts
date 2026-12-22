@@ -292,11 +292,11 @@ test('guide: the core and its topics cover every component and command, and each
     assert.equal(t.code, 0);
     // guide find is read in place of the core guide (a sketch, not a scene), so it carries more
     assert.ok(t.text.length < (topic === 'find' ? 8000 : 2500), `guide ${topic} is ${t.text.length} characters`);
-    if (topic !== 'script' && topic !== 'net' && topic !== 'import' && topic !== 'prove' && topic !== 'find') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
+    if (topic !== 'script' && topic !== 'net' && topic !== 'import' && topic !== 'prove' && topic !== 'checks' && topic !== 'find' && topic !== 'share') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find shapes platform cars physics joints nav net view 3d levels rules ui menus widgets audio pad script import prove recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find share shapes platform cars physics joints nav net view 3d levels rules ui menus widgets audio pad script import prove checks recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
@@ -314,12 +314,17 @@ test('guide: the core and its topics cover every component and command, and each
   // it starts in (kiln.json; three S2 games of three could not be started without it), and one line names `guide cars`.
   // 6,510 since one input across scenes (2026-12-17, Standard proof check B): where the one-file
   // form is described is named on the --follow line (the form itself is in guide levels).
-  assert.ok(own.length > 5000 && own.length < 6510, `core guide is ${own.length} characters`);
+  // 6,600 since starter templates (2026-12-21, FORGE-PLAN decision 11): one line naming
+  // new --from, a game that already plays with art and sound, to change instead of starting bare.
+  // 6,680 since # check (2026-12-21, FORGE-PLAN decision 11): one line, how the spec's checks are
+  // tied to expects, so that test says which of them it shows without a judge.
+  // 6,800 since build runs scripts (2026-12-21, #322): one line saying so, an exposure a builder has to know of.
+  assert.ok(own.length > 5000 && own.length < 6800, `core guide is ${own.length} characters`);
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(own.length < 6510, `guide is ${own.length} characters`);
+  assert.ok(own.length < 6800, `guide is ${own.length} characters`);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {
@@ -361,7 +366,7 @@ test('new: a fresh game folder checks, solves, and points an agent at the engine
   const { newGame } = await import('../src/new.ts');
   const { readFileSync: read } = await import('node:fs');
   const dir = join(mkdtempSync(join(tmpdir(), 'kiln-new-')), 'mygame');
-  assert.deepEqual(newGame(dir), ['game.kiln', 'kiln.json', 'AGENTS.md', 'CLAUDE.md', '.mcp.json']);
+  assert.deepEqual(newGame(dir), ['game.kiln', 'kiln.json', 'CHECKS.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json']);
 
   assert.equal((await command('check', { file: join(dir, 'game.kiln') })).code, 0);
   const solved = await command('solve', { file: join(dir, 'game.kiln') });
@@ -601,6 +606,10 @@ test('check: every example is free of warnings, and a missing asset is noticed',
   const r = await command('check', { file: join(dir, 's.kiln') });
   assert.match(r.text, /^W K312 .*uses image 'hero\.png', which is not next to the scene$/m);
   assert.match(r.text, /^W K312 .*loads 'next\.kiln', which is not next to the scene$/m);
+  // A file on another site: a built game and kiln desktop do not carry it, and check says so rather than "not next to the scene".
+  writeFileSync(join(dir, 'u.kiln'), 'entity a\n  pos 0 0\n  box 1 1\n  sprite @ white https://example.com/hero.png\n');
+  const u = await command('check', { file: join(dir, 'u.kiln') });
+  assert.match(u.text, /^W K312 .*uses image 'https:\/\/example\.com\/hero\.png', which is on another site \(a built game and kiln desktop do not carry it\) \(hint: save the file next to the scene and name it there\)$/m, u.text);
 });
 
 test('tiles paint: a color or image per character, checked and kept through a save', async () => {

@@ -1,0 +1,39 @@
+name: ttvgread
+
+# Prints what a ttvg run's artifact holds (its table, each build's tokens and the starter
+# template it took, its ledger lines, its verdicts) into this job's log, which a session can
+# read when the artifact store is outside its network. Reads only; spends nothing.
+#   gh api -X POST repos/seojunlee-code/kiln/actions/workflows/ttvgread.yml/dispatches -f ref=main -f 'inputs[run_id]=RUN'
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The ttvg run whose artifact to read
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: ttvg
+          path: art
+      - name: Facts
+        shell: bash
+        run: |
+          node scripts/ttvg.ts table art || true
+          node scripts/ttvg.ts facts art
+          sed 's/^/TTVG-LEDGER /' art/ledger-lines.jsonl || true
+          for f in art/*/verdict-*.json; do echo "TTVG-VERDICT $f $(tr -d '\n' < "$f")"; done

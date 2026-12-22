@@ -1,5 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +20,56 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SIDE: Record<string, (file: string) => Uint8Array> = { lod: lodOf, bc: (f) => vramOf(f, 'bc'), etc2: (f) => vramOf(f, 'etc2') };
 /** What a game folder may contribute to a build. Anything else (dotfiles, notes, keys) stays out of the published folder. */
 export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|txt|ttf|otf|woff2?)$/i;
+
+/** How long `build` waits for a scene's scripts to load in a process of their own (ms) before it guesses. */
+export const SCRIPT_MS = 30_000;
+
+/**
+ * The physics backend each scene runs on, as the game will ask with its scripts loaded (run, test, and a page that has
+ * not had one written in). A scene with rigid bodies, no `physics=` and scripts (`use`) is asked in a process of its own
+ * per scene that loads its scripts first (src/backendof.ts): a script can define a component the scene uses, add a field
+ * to rigid or vel, or change what pos defaults to, and each changes what the scene is. Other scenes are asked here. Only
+ * when the scripts do not load, or give no answer within `ms`, does the build guess from the scene without them, and
+ * says so (W K302). `build` writes the answer into the built scene (`stamp`), so the page never chooses again.
+ */
+export function backendsOf(gameDir: string, scenes: string[], warnings: string[], ms = SCRIPT_MS): string[] {
+  const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
+  const child = fileURLToPath(new URL(`./backendof${ext}`, import.meta.url));
+  let temp: string | undefined;
+  try {
+    return scenes.map((f) => {
+      const text = readFileSync(join(gameDir, f), 'utf8');
+      if (!/^\s+rigid(\s|$)/m.test(text) || /^world\b.*\sphysics=/m.test(text) || !/^use\s+\S+\s*$/m.test(text)) return physicsOf(text);
+      temp ??= mkdtempSync(join(tmpdir(), 'kiln-backendof-'));
+      const answer = join(temp, `${scenes.indexOf(f)}.json`);
+      // The scripts' own output (console.log) goes nowhere: the answer comes back in a file.
+      const r = spawnSync(process.execPath, [child, join(gameDir, f), answer], { stdio: 'ignore', timeout: ms, windowsHide: true });
+      let why: string;
+      if (r.error && (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') why = `they gave no answer within ${ms / 1000} s`;
+      else if (!existsSync(answer)) why = r.error ? r.error.message : `loading them ended with ${r.signal ?? `exit code ${r.status}`} and no answer`;
+      else {
+        const said = JSON.parse(readFileSync(answer, 'utf8')) as { physics?: string; error?: string };
+        if (said.physics !== undefined) return said.physics;
+        why = `they did not load: ${said.error}`;
+      }
+      const guess = physicsOf(text);
+      warnings.push(`W K302 ${f}: its physics backend is guessed from the scene without its scripts, as ${guess || 'none'}, because ${why} (hint: name it on the world line, physics=box2d or physics=box3d)`);
+      return guess;
+    });
+  } finally {
+    if (temp) rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A scene's text with the backend the build chose written on its world line (a new world line at the end when it has
+ * none, so no line moves), for a scene that names none: the built page reads it and does not choose again.
+ */
+export function stamp(text: string, physics: string): string {
+  if (!physics || /^world\b.*\sphysics=/m.test(text)) return text;
+  if (/^world(?=[ \t]|\r?$)/m.test(text)) return text.replace(/^world(?=[ \t]|\r?$)/m, `world physics=${physics}`);
+  return `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}world physics=${physics}\n`;
+}
 
 // What a backend's adapter loads at run time, relative to backends/NAME: the engine itself and its license.
 const BACKEND_FILES: Record<string, string[]> = {
@@ -80,24 +132,43 @@ export function modelParts(bytes: Uint8Array | null): string[] {
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
  * per group of files, `| \`name\`, \`name\` | origin | licence |`, the licence cell optional. A
  * row without a licence takes the file's own `License: X` line. Names are paths from the game
- * folder; a name the build does not publish is not in the manifest. */
-export function credits(text: string): Map<string, { source: string; license?: string }> {
-  const out = new Map<string, { source: string; license?: string }>();
+ * folder; a name the build does not publish is not in the manifest.
+ * A file made by a program (Kiln Forge: a part from its spec) says so in columns named by the
+ * table's header: `Generator`, `Version`, `Spec` (the file it was made from, or its SHA-256) and
+ * `Seed`, each in any order after the licence. An empty cell says nothing. */
+export function credits(text: string): Map<string, Credit> {
+  const out = new Map<string, Credit>();
   const whole = text.match(/^Licen[cs]e:\s*(.+?)\s*$/im)?.[1];
   const plain = (cell: string) => cell.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`/g, '').replace(/\s+/g, ' ').trim();
-  for (const line of text.split('\n')) {
+  const lines = text.split('\n');
+  let named: Record<number, (typeof MADE)[number]> = {};
+  for (const [i, line] of lines.entries()) {
     const cells = line.match(/^\|(.*)\|\s*$/)?.[1].split('|');
-    if (!cells || cells.length < 2) continue;
+    if (!cells || cells.length < 2) { named = {}; continue; }
+    // A header row (the row above |---|): which columns say how a file was made.
+    if (/^\|[\s:|-]+\|\s*$/.test(lines[i + 1] ?? '')) {
+      named = {};
+      cells.forEach((c, k) => { const m = MADE.find((n) => n.toLowerCase() === plain(c).toLowerCase()); if (k >= 2 && m) named[k] = m; });
+      continue;
+    }
     const names = [...cells[0].matchAll(/`([^`]+)`/g)].map((m) => m[1]);
     const source = plain(cells[1]);
     if (!names.length || !source) continue;
-    const license = (cells[2] && plain(cells[2])) || whole;
-    for (const n of names) out.set(posix.normalize(n), license ? { source, license } : { source });
+    const license = (cells[2] && !named[2] && plain(cells[2])) || whole;
+    const made: Partial<Credit> = {};
+    for (const [k, what] of Object.entries(named)) {
+      const v = plain(cells[+k] ?? '');
+      if (v) made[what.toLowerCase() as 'generator' | 'version' | 'spec' | 'seed'] = v;
+    }
+    for (const n of names) out.set(posix.normalize(n), { source, ...(license ? { license } : {}), ...made });
   }
   return out;
 }
+const MADE = ['Generator', 'Version', 'Spec', 'Seed'] as const;
+export type Credit = { source: string; license?: string; generator?: string; version?: string; spec?: string; seed?: string };
 
-export type ManifestFile = { path: string; bytes: number; sha256: string; source?: string; license?: string };
+/** One published file. `generator`, `version`, `specSha256` and `seed` say how a made file was made (ASSETS.md columns). */
+export type ManifestFile = { path: string; bytes: number; sha256: string; source?: string; license?: string; generator?: string; version?: string; specSha256?: string; seed?: string };
 export const MANIFEST = 'manifest.json';
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 // The gzip size of a file by its SHA-256, kept for the process: one engine file is the same in many builds (the
@@ -332,7 +403,8 @@ export function usedParts(file: string, text: string): string[] {
   const found = (script ? IN_SCRIPT : IN_SCENE).filter(([, re]) => re.test(code)).map(([part]) => part);
   if (/reset:/.test(code) && !found.includes('rules')) found.push('rules');
   if (!script && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(code)) found.push('shapes');
-  if (!script && physicsOf(code) && !/^\s+eye(\s|$)/m.test(code)) found.push('flat');
+  // A rigid line counts though the scene does not parse here (a script redefines rigid): src/rigid.ts asks for flat.ts so.
+  if (!script && (physicsOf(code) || /^\s+rigid(\s|$)/m.test(code)) && !/^\s+eye(\s|$)/m.test(code)) found.push('flat');
   if (!script && !found.includes('car') && /^\s+label\s+\S*\{[\w-]+\.\w+\.\w+/m.test(code)) found.push('car');
   if (script ? /\bclips\b|anim:/.test(code) : /^\s+anim\b.*\s(clips=)?[A-Za-z_][\w-]*:\d|\banim:/m.test(code)) found.push('clips');
   if (script ? /['"`](bloom|ao|taa)['"`]/.test(code) : /^\s+sky\b.*\s(bloom|ao|taa)=(?!0*(\.0*)?(\s|$))/m.test(code)) found.push('post');
@@ -379,7 +451,18 @@ export function usedParts(file: string, text: string): string[] {
  *   OUT/index.html, OUT/config.json, OUT/engine/..., OUT/game/...
  * Returns the paths written, relative to OUT, and the names of files it left out.
  */
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition } = {}): { written: string[]; skipped: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+/**
+ * Asset files a scene names on another site (an http or https address ending in a file type a game carries, as
+ * ASSETS; a sound's @ ^ ~ # ! after it are not part of it). A build does not carry them: the player loads them from
+ * that site. A link a label opens or a relay address is not an asset and is not listed.
+ */
+export function remoteFiles(text: string): string[] {
+  const found = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+    .match(/\bhttps?:\/\/[^\s,]+?\.(?:svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|ttf|otf|woff2?)(?=[\s,@^~#!]|$)/gim);
+  return [...new Set(found ?? [])].sort();
+}
+
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -394,6 +477,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const gameDir = dirname(resolve(sceneFile));
   const scenes: string[] = [];
   const skipped: string[] = [];
+  // Lines for the one who builds, as `W Kxxx ...` (src/cli.ts prints them).
+  const warnings: string[] = [];
   const parts = new Set<string>();
   const texts: [string, string][] = [];
   const copy = (rel: string): void => {
@@ -429,7 +514,9 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('round') && turns.some(([f]) => f.endsWith('.ts'))) parts.add('capsule');
 
   // A scene that names a physics backend ships it, and the engine's side of it.
-  const named = scenes.map((f) => physicsOf(readFileSync(join(gameDir, f), 'utf8')));
+  const named = backendsOf(gameDir, scenes, warnings, opts.scriptMs);
+  // Each built scene names the backend chosen here, so the page loads that one and does not choose again.
+  scenes.forEach((f, i) => { const t = readFileSync(join(gameDir, f), 'utf8'), s = stamp(t, named[i]!); if (s !== t) writeFileSync(join(outDir, 'game', f), s); });
   const backends = new Set(named.filter((n) => n in BACKEND_FILES));
   // Under a named edition (docs/EDITIONS.md rule 1, a game of a lower edition runs under a higher one): the game's own
   // parts and every part of that edition. Lite refuses a game that needs Standard, as `check --edition lite` does.
@@ -484,7 +571,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // when that is known. Its own hash names the build: the same input gives the same bytes, on
   // every OS, so two builds are the same game exactly when their manifest hashes are equal.
   const kiln = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).license as string;
-  const given = existsSync(join(gameDir, 'ASSETS.md')) ? credits(readFileSync(join(gameDir, 'ASSETS.md'), 'utf8')) : new Map();
+  const given: Map<string, Credit> = existsSync(join(gameDir, 'ASSETS.md')) ? credits(readFileSync(join(gameDir, 'ASSETS.md'), 'utf8')) : new Map();
   const PKG = /^engine\/backends\/([^/]+)\/(node_modules\/((?:@[^/]+\/)?[^/]+))\//;
   const files: ManifestFile[] = [...new Set(written)].sort().map((rel) => {
     const data = readFileSync(join(outDir, rel));
@@ -500,12 +587,22 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       f.source = 'kiln';
       f.license = kiln;
     } else if (rel.startsWith('game/') && given.has(rel.slice(5))) {
-      Object.assign(f, given.get(rel.slice(5)));
+      const { spec, ...c } = given.get(rel.slice(5))!;
+      Object.assign(f, c);
+      // The spec by its bytes: the file it names in the game folder, or the SHA-256 written in.
+      if (spec) {
+        const from = /^[0-9a-f]{64}$/.test(spec) ? spec : existsSync(join(gameDir, spec)) ? sha256(readFileSync(join(gameDir, spec))) : undefined;
+        if (!from) throw new Error(`ASSETS.md: the spec of ${rel.slice(5)}, ${spec}, is not a file in ${gameDir} nor a SHA-256`);
+        const seed = f.seed;
+        delete f.seed;
+        Object.assign(f, { specSha256: from }, seed !== undefined ? { seed } : {});
+      }
     }
     return f;
   });
   const text = '{"kilnManifest":1,"files":[\n' + files.map((f) => JSON.stringify(f)).join(',\n') + '\n]}\n';
   writeFileSync(join(outDir, MANIFEST), text);
   written.push(MANIFEST);
-  return { written, skipped, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
+  const remote = [...new Set(texts.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => remoteFiles(t)))].sort();
+  return { written, skipped, remote, warnings, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
 }

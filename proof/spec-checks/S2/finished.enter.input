@@ -1,0 +1,5 @@
+5 enter down
+8 enter up
+
+# check 16: Enter leads to the title
+expect event back by 20

@@ -1,0 +1,86 @@
+# Coin Hill: walk and jump, collect the coins, keep off the bats, reach the flag.
+# Change the map below (# grass, = dirt, o coin, b bat, F flag, @ you), keep the expects true.
+world hz=60 gravity=0,30
+
+entity sky
+  pos -12 -11
+  box 40 30
+  sprite image=sky.svg parallax=0
+
+prefab hero
+  box 0.8 1
+  vel
+  body
+  ctrl 5 12
+  camera 16 9 limit=1
+  sprite @ white hero.svg
+  anim 4 idle=1 fps=10
+prefab coin
+  box 0.6 0.6
+  tag coin
+  trigger hero coin despawn-self
+  sprite o gold coin.svg
+prefab bat
+  box 1 0.6
+  vel
+  pace x -2 2 2
+  tag bat
+  trigger hero hurt
+  sprite b violet bat.svg
+  anim 2 fps=6
+prefab flag
+  box 1 2
+  trigger hero win
+  sprite F limegreen flag.svg
+
+entity map
+  pos 0 0
+  tiles solid=#= spawn=@:hero,o:coin,b:bat,F:flag paint=#:grass.svg,=:dirt.svg
+    ........................................
+    ........................................
+    .....................b..................
+    ....................o...................
+    ...........o.......###..................
+    ..........###..............o..===...o...
+    .....o................................F.
+    .@.............b.........###.......o....
+    ####...#######....#####..===...#########
+    ====...=======....=====..===...=========
+    ====...=======....=====..===...=========
+    ====...=======....=====..===...=========
+
+entity pit
+  pos -5 12.4
+  box 50 2
+  trigger hero fell
+  sprite ~ #2a6fb0
+
+entity lives
+  tally fell 3 -1 then=dead
+  pin top-right -0.3 0.3
+  label Lives:_% color=#13263a
+entity back
+  when fell reset:hero
+entity bitten
+  when hurt emit:fell
+entity score
+  tally coin
+  keep tally
+  pin top-left 0.3 0.3
+  label Coins:_%/6 color=#13263a
+entity help
+  pin bottom 0 -0.3
+  label Arrows_or_WASD:_move_and_jump color=#13263a
+
+entity win
+  when win load:win.kiln
+entity over
+  when dead load:over.kiln
+
+entity audio
+  sound coin:coin.wav,fell:fall.wav,win:win.wav music=tune.wav mvol=0.3
+
+expect event coin by 900
+# check 7
+expect event win by 1500
+expect never hero pit

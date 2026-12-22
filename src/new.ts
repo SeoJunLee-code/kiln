@@ -1,8 +1,22 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { kilnScript, nodeCommand } from './bundled.ts';
 
-const CLI = resolve(dirname(fileURLToPath(import.meta.url)), 'cli.ts').replace(/\\/g, '/');
+const CLI = kilnScript();
+const TEMPLATES = resolve(dirname(fileURLToPath(import.meta.url)), '../templates');
+
+/** The starter templates (`kiln new DIR --from NAME`): whole games with art, sound, a title with
+ * the controls, and expects that pass with their inputs. Each is a folder in templates/. */
+export const STARTERS: Record<string, string> = {
+  platformer: 'side view: walk, jump, coins, bats, a flag; lives, win and game-over scenes (2D, tiles)',
+  runner: 'side-scroller: hold Space to fly, bars end the run, coins, distance and best run (2D, script)',
+  race: 'three laps against a computer car: countdown, gates, place, lap times, finish panel (3D)',
+  editor: 'a grid painted with the mouse, buttons with keys, Play/Step/Undo, the Life rule (2D, script)',
+};
+
+// In a bundle Node is not on PATH: the commands name this Node by its path (quoted when it has a space).
+const quoted = (p: string): string => (p.includes(' ') ? `"${p}"` : p);
 
 const SCENE = `# Starter level. Change the picture, keep the expects true.
 world hz=60
@@ -31,18 +45,39 @@ entity map
     #o#...#E#
     #########
 
+# check 1
 expect gone #coin by 600
+# check 2
 expect event win by 600
 `;
 
-const agents = (cli: string): string => `# Working on this game
+const CHECKS = `# What this game must do
+
+Each row is "do this, see that". The expect lines under a \`# check N\` comment show row N, so \`test .\`
+answers for it; \`# judge N: why\` leaves it to a person (\`guide checks\`). Change the rows with the game.
+
+| # | Do | See |
+|---|---|---|
+| 1 | Walk over the coins. | Each disappears. |
+| 2 | Walk to the exit. | The game is won. |
+`;
+
+const agents = (cli: string, starter?: { name: string; start: string }, node = 'node'): string => `# Working on this game
 
 This is a [Kiln](https://github.com/SeoJunLee-code/kiln) game: text scenes, run headless, checked by \`expect\` lines.
-
+${starter ? `
+It starts from the starter template \`${starter.name}\`: ${STARTERS[starter.name]}. It already plays:
+\`${node} ${cli} test .\` passes, and \`${node} ${cli} play .\` opens it at \`${starter.start}\`.
+Change it into the game you are asked for; keep its title screen's controls text true, and the art
+(\`.svg\`), sounds (\`.wav\`) and \`ASSETS.md\` rows of whatever you keep.
+` : `
+Starter templates with art, sound and a title screen: \`${node} ${cli} new DIR --from NAME\`, NAME one of
+${Object.keys(STARTERS).join(', ')}. Starting from the nearest one is quicker than from this scene.
+`}
 Read the manual first. It is one short page:
 
 \`\`\`
-node ${cli} guide
+${node} ${cli} guide
 \`\`\`
 
 If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the shell: \`cmd=guide\`, then \`apply\`, \`solve\`, \`done\`.
@@ -50,7 +85,8 @@ If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the
 
 ## Loop
 
-1. Say what "working" means as \`expect\` lines in the scene, before building it.
+1. Say what "working" means as \`expect\` lines in the scene, before building it. Keep the pass checks as rows of \`CHECKS.md\`,
+   and put \`# check N\` above the expects that show row N: \`test .\` then says which rows still need a person (\`guide checks\`).
 2. Write and check in one call: \`apply\` (files and edits, then check and test). Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
 3. \`solve\` it, or \`apply\` with \`solve=true\`, which writes \`NAME.input\` for each scene that has goals and no input.
    If it fails, the message says which goal is still open; fix the level, not the check.
@@ -74,12 +110,13 @@ Then look at each scene once. Stop when \`done\` passes and the pictures show wh
 ## Commands
 
 \`\`\`
-node ${cli} check game.kiln
-node ${cli} solve game.kiln --out game.input
-node ${cli} test game.kiln --input game.input --view
-node ${cli} done .
-node ${cli} play .
-node ${cli} build . --out dist
+${node} ${cli} check game.kiln
+${node} ${cli} solve game.kiln --out game.input
+${node} ${cli} test game.kiln --input game.input --view
+${node} ${cli} done .
+${node} ${cli} play .
+${node} ${cli} build . --out dist
+${node} ${cli} share .          # a link that holds the whole game (guide share)
 \`\`\`
 
 ## Rules
@@ -92,17 +129,23 @@ node ${cli} build . --out dist
 - A game of several scenes can be played through by one input: \`scene NAME.kiln\` lines split it, and the lines after one are played in that scene when the game loads it, ticks from 0 there (\`guide levels\`). \`test game.kiln --input game.input --follow\` plays it to the end; \`play . --input game.input\` replays it, and \`play\`'s copied input is in this form.
 `;
 
-/** Create a game folder that an agent can start working in: a starter scene, instructions, and the MCP server wired up. */
-export function newGame(dir: string): string[] {
+/** Create a game folder that an agent can start working in: a starter scene (or, with `from`, a
+ * starter template's whole game), instructions, and the MCP server wired up. */
+export function newGame(dir: string, from?: string): string[] {
+  if (from !== undefined && !Object.hasOwn(STARTERS, from)) throw new Error(`no starter template '${from}'; there are: ${Object.keys(STARTERS).join(', ')}`);
   if (existsSync(dir) && readdirSync(dir).length) throw new Error(`'${dir}' exists and is not empty`);
   mkdirSync(dir, { recursive: true });
+  const copied: string[] = [];
+  if (from !== undefined) {
+    for (const f of readdirSync(join(TEMPLATES, from)).sort()) copyFileSync(join(TEMPLATES, from, f), join(dir, f)), copied.push(f);
+  }
+  const start = from === undefined ? 'game.kiln' : (JSON.parse(readFileSync(join(dir, 'kiln.json'), 'utf8')).start as string);
   const files: Record<string, string> = {
-    'game.kiln': SCENE,
-    'kiln.json': '{"start": "game.kiln"}\n',
-    'AGENTS.md': agents(CLI),
+    ...(from === undefined ? { 'game.kiln': SCENE, 'kiln.json': '{"start": "game.kiln"}\n', 'CHECKS.md': CHECKS } : {}),
+    'AGENTS.md': agents(CLI, from === undefined ? undefined : { name: from, start }, quoted(nodeCommand())),
     'CLAUDE.md': '@AGENTS.md\n',
-    '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: 'node', args: [CLI, 'mcp'] } } }, null, 2) + '\n',
+    '.mcp.json': JSON.stringify({ mcpServers: { kiln: { command: nodeCommand(), args: [CLI, 'mcp'] } } }, null, 2) + '\n',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
-  return Object.keys(files);
+  return [...copied, ...Object.keys(files).filter((f) => !copied.includes(f))];
 }
