@@ -708,7 +708,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
           const step = c.pat.apart[a] ? c.spread[a].mul(c.pat.apart[a] * 0.55) : undefined;
           if (posts[i]) {
             const other = [0, 2].find((b) => c.sides.full[b] !== undefined);
-            if (a === 1) near(one, word(p, 'corners') && !word(p, 'below') ? 0.12 : N[1] * 0.8, 0.2);
+            if (a === 1) near(one, (word(p, 'corners') && !word(p, 'below')) || refOf(i).some(stem) ? 0.12 : N[1] * 0.8, refOf(i).some(stem) ? 0.7 : 0.2);
             else { near(one, other !== undefined ? c.sides.full[other]! : 0.08, 1); near(size(i, a), N[a] * 0.9, 0.4); }
           } else if (row && step) { near(one, step, 0.8); if (a !== 1 && p.size?.height !== undefined && !words.some((q) => q.word === 'inside')) most(one, (p.size.height / L) * 0.4, 3); near(size(i, a), N[a] * 0.8, 0.3); }
           else if (i === main && !words.length && a !== 1) near(one, N[a] * 0.9, 1.5);
@@ -717,8 +717,8 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         }
         if (rods[i] >= 0) { if (a !== rods[i]) near(one, p.size!.thick! / L, 3); else near(one, N[a] * 0.7, 0.4); }
         else if (pole(i) && a !== 1) near(one, 0.12 * Math.min(1, 2 * N[0]), 1.5);
-        else if (a === 1 && !held && above(i).some((q) => posts[q] || above(q).length)) near(one, 0.12 * N[1], 0.7);
-        else if (a === 1 && legs && !held) near(one, 0.07, 0.7);
+        else if (a === 1 && !held && above(i).some((q) => posts[q] || (above(q).length && !below(i).length))) near(one, 0.12 * N[1], 0.7);
+        else if (a === 1 && legs && !held && !stem(i)) near(one, 0.07, 0.7);
         else if (a === 1 && !held && below(i).some(stem)) near(one, 0.15 * N[1], 0.7);
         else if (flat && a === 1 && stack) near(one, above(i).length && below(i).length && !below(i).includes(main) ? N[1] * 0.6 : 0.2 * N[1], above(i).length ? 0.2 : 0.6);
         else if (flat && (word(p, 'front') || word(p, 'back')) && a === 2) near(one, 0.05, 0.8);
