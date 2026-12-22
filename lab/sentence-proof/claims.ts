@@ -1,12 +1,51 @@
 // Each line of the meaning table, held to what was on the screen in the plays. A line is `ok` only
-// when what it says was seen to happen and never seen to fail to; one never put to the test is
-// `unknown`, and that counts as a failure. A failure says where in the sentence, what was seen and
+// when what it says was seen to happen and never seen to fail to. One never put to the test, and any
+// part of the sentence that is in no line of the table, is `open`: not confirmed, and never a pass. A failure says where in the sentence, what was seen and
 // when, the keys that show it again, and what to change if that is known.
 import type { At, Do, Handed, Rule, Table, Thing, When } from './table.ts';
 import type { Frame, Spot, Trace } from './play.ts';
 import { VIEW } from './play.ts';
 
-export interface Claim { id: string; v: 'ok' | 'fail' | 'unknown'; why: string; at?: At | null; play?: string; ms?: number; fix?: string }
+/**
+ * The word for the whole game: `pass` only when every line is ok and every word of the sentence is in
+ * a line. `open`: nothing was seen to be wrong, and something was not confirmed. A rule handed over by
+ * a model or an agent (rules.json) that no line of this side's own table asks for changes nothing here:
+ * it can neither close an open word nor make a pass.
+ */
+export function verdict(cs: Claim[]): 'pass' | 'open' | 'fail' {
+  return cs.some((c) => c.v === 'fail') ? 'fail' : !cs.length || cs.some((c) => c.v === 'open') ? 'open' : 'pass';
+}
+/** Words that change what the words next to them mean: read only when what they say is in the table, wherever they stand. */
+const TURNS: [RegExp, (t: Table) => boolean][] = [
+  [/^(only|just)$|만$/i, (t) => t.things.some((x) => t.things.some((y) => y !== x && x.look?.color && y.look?.color && x.look.color !== y.look.color))],
+  [/^(every|all|each)$|^(모두|전부|모든|다)$/i, (t) => t.rules.some((r) => r.when[0] === 'none' || r.when[0] === 'cover')],
+  [/^(before|until|till)$|^(전에|때까지|까지)$/i, (t) => t.rules.some((r) => ['after', 'leave'].includes(r.when[0] as string) || (r.when[0] === 'count' && r.when[2] === '<=')) ],
+  [/^first$|^먼저$/i, (t) => t.rules.some((r) => r.do.some((d) => d[0] === 'win' && d[1] === 1))],
+  [/^(without|not|never|don't|no)$|^(안|못|말고|없이|않고)$/i, (t) => t.rules.some((r) => r.by === 'said' && r.do.some((d) => d[0] === 'lose' || (d[0] === 'add' && (d[2] as number) < 0)))],
+  [/^(above|top)$|^(위|위에서|하늘에서|하늘)$/i, (t) => t.place.some((p) => p.kind === 'from-top') || t.things.some((x) => x.move === 'down')],
+  [/^(both|sides?)$|^(양쪽|양쪽에서|양옆에서|사방에서)$/i, (t) => t.place.some((p) => p.kind === 'from-sides')],
+  [/^(faster|quicker)$|^(빨라지|점점)/i, (t) => t.rules.some((r) => r.do.some((d) => d[0] === 'faster' || d[0] === 'grow'))],
+  [/^back$/i, (t) => t.rules.some((r) => r.do.some((d) => d[0] === 'push') || r.when.includes('start') || !!r.if)],
+  [/^(up|down)$/i, (t) => t.place.some((p) => p.kind === 'under') || t.things.some((x) => x.move === 'up' || x.move === 'down')],
+  [/^(while|then)$/i, () => true],
+  [/^(red|green|blue|yellow|white|black|purple|orange|pink|gold|golden|brown|gray|grey)$/i, (t) => t.things.some((x) => x.look?.color)],
+  [/^(more|less|most|least|fewer|than|or|some|same|different)$|^(더|보다|가장|또는|같은|다른|번갈아)$/i, () => false],
+];
+/** What of the sentence is in no line of the table: words outside every clause that came to one, numbers that are nowhere in it, and words that turn a meaning which is not there. */
+export function uncovered(table: Table, isFunction: (w: string) => boolean): Claim[] {
+  const spans = [...table.things, ...table.place, ...table.counts, ...table.rules, ...table.feel, ...table.unread].map((x) => x.at).concat(table.covers ?? [], table.noLose ?? null).filter((x): x is At => !!x), out: Claim[] = [];
+  const nums = new Set((JSON.stringify([table.things.map((x) => x.n), table.place.map((x) => x.n), table.counts.map((x) => x.start), table.rules.map((r) => [r.when, r.if, r.do])]).match(/\d+/g) ?? []).map(Number));
+  for (const m of table.text.matchAll(/[^\s,.;:!?()"'—–]+(?:'[a-z]+)?/g)) {
+    const at: At = [m.index, m.index + m[0].length], w = m[0], say = (why: string): void => void out.push({ id: 'read', v: 'open', at, why: `"${w}" ${why}`, fix: 'say it another way, or have a person look at that part' });
+    const turn = TURNS.find(([re]) => re.test(w)), n = /^\d+/.exec(w)?.[0];
+    if (turn) { if (!turn[1](table)) say('changes what is meant, and nothing in the table says so'); continue; }
+    if (n && !nums.has(+n) && !nums.has(+n * 60)) { say('is a number that is nowhere in the table'); continue; }
+    if (!isFunction(w.toLowerCase()) && !spans.some(([a, b]) => a < at[1] && at[0] < b)) say('is in no line of the table');
+  }
+  return out;
+}
+
+export interface Claim { id: string; v: 'ok' | 'fail' | 'open'; why: string; at?: At | null; play?: string; ms?: number; fix?: string }
 /** ms within which what a rule does is seen; ms after a lost life in which another need not follow; frames of firm contact that must have done something. */
 const SOON = 250, SPARED = 2500, FIRM = 7;
 
@@ -59,11 +98,11 @@ export function claims(table: Table, h: Handed, traces: Trace[]): Claim[] {
   mine = new Set(table.things.filter((x) => x.who).map((x) => x.id));
   const out: Claim[] = [], plays: Play[] = traces.map((t) => ({ t, ev: events(t), first: t.frames.find((f) => Object.keys(f.n).length || f.things.size)?.ms ?? 0 }));
   for (const p of plays) for (const e of p.t.errors) out.push({ id: 'runs', v: 'fail', why: `the game threw: ${e}`, play: p.t.name });
-  for (const u of table.unread) out.push({ id: 'read', v: 'unknown', at: u.at, why: `not understood: "${table.text.slice(...u.at)}" (${u.why})`, fix: 'say it another way, or add it to the reading' });
+  for (const u of table.unread) out.push({ id: 'read', v: 'open', at: u.at, why: `not understood: "${table.text.slice(...u.at)}" (${u.why})`, fix: 'say it another way, or add it to the reading' });
   for (const x of table.things) out.push(thing(x, h, plays));
   for (const c of table.counts) if (c.at && c.start !== null) {
     const first = plays[0]?.t.frames.find((f) => f.n[c.id] !== undefined)?.n[c.id], id = `count ${c.id}`;
-    out.push(first === undefined ? { id, v: 'unknown', at: c.at, why: 'its number is not on the screen', fix: `says: ${c.id}` } : first === c.start ? { id, v: 'ok', at: c.at, why: `starts at ${first}` } : { id, v: 'fail', at: c.at, why: `${c.start} said, the screen starts at ${first}`, play: plays[0].t.name, fix: `the start of ${c.id}` });
+    out.push(first === undefined ? { id, v: 'open', at: c.at, why: 'its number is not on the screen', fix: `says: ${c.id}` } : first === c.start ? { id, v: 'ok', at: c.at, why: `starts at ${first}` } : { id, v: 'fail', at: c.at, why: `${c.start} said, the screen starts at ${first}`, play: plays[0].t.name, fix: `the start of ${c.id}` });
   }
   table.rules.forEach((r, i) => out.push(rule(r, i, table, h, plays)));
   out.push(...ends(table, plays), ...unsaid(table, plays));
@@ -74,10 +113,10 @@ export function claims(table: Table, h: Handed, traces: Trace[]): Claim[] {
 
 function thing(x: Thing, h: Handed, plays: Play[]): Claim {
   const id = `thing ${x.id}`, say = (v: Claim['v'], why: string, fix?: string): Claim => ({ id, v, why, at: x.at, fix });
-  if (!h.look.some((l) => l.id === x.id)) return say('unknown', 'the maker does not say what it looks like', `look: add ${x.id}`);
+  if (!h.look.some((l) => l.id === x.id)) return say('open', 'the maker does not say what it looks like', `look: add ${x.id}`);
   let most = 0;
   for (const { t } of plays) for (const f of t.frames) most = Math.max(most, all(f, x.id).length);
-  if (!most) return x.id === 'shot' ? say('unknown', 'nothing was shot in the plays') : say('fail', 'never on the screen in any play', 'its place, its look, or the view');
+  if (!most) return x.id === 'shot' ? say('open', 'nothing was shot in the plays') : say('fail', 'never on the screen in any play', 'its place, its look, or the view');
   // Few enough to be on the screen together: "two ghosts" are two. So many to gather may come one after another.
   if (typeof x.n === 'number' && x.n <= 4 && x.who === 0 && x.by === 'said' && x.move !== 'down' && most !== x.n && x.at) return say('fail', `${x.n} said, at most ${most} seen at once`, 'how many of it the scene has');
   const way = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[x.move];
@@ -89,7 +128,7 @@ function thing(x: Thing, h: Handed, plays: Play[]): Claim {
       const by = new Map(all(b, x.id).map((s) => [s.id, s]));
       for (const s of all(a, x.id)) { const y = by.get(s.id); if (!y) continue; of++; const dx = y.x - s.x, dy = y.y - s.y; if (way ? dx * way[0] + dy * way[1] > 1 && Math.abs(way[0] ? dy : dx) <= Math.hypot(dx, dy) * 0.9 : x.move === 'across' ? Math.abs(dx) > 1 && Math.abs(dx) > Math.abs(dy) : Math.hypot(dx, dy) > 1) ok++; }
     }
-    if (!of) return say('unknown', `never followed long enough to see it move ${x.move}`);
+    if (!of) return say('open', `never followed long enough to see it move ${x.move}`);
     if (ok < of * (way || x.move === 'across' ? 0.6 : 0.3)) return say('fail', `${x.move} said, seen in ${ok} of ${of} looks`, 'its movement');
   }
   return say('ok', `seen, at most ${most} at once${x.move === 'still' || x.who ? '' : `, ${x.move}`}`);
@@ -132,7 +171,7 @@ function rule(r: Rule, i: number, table: Table, h: Handed, plays: Play[]): Claim
   }
   if (happened) return say('ok', `seen ${happened} time${happened > 1 ? 's' : ''}`);
   if (r.by === 'open' && r.when.includes(null)) return say('ok', 'the maker chose the number; its end is looked at below');
-  return say('unknown', met ? `it came to it, and ${what} was not seen` : 'never came to it in the plays');
+  return say('open', met ? `it came to it, and ${what} was not seen` : 'never came to it in the plays');
   void table; void h;
 }
 
@@ -188,13 +227,13 @@ function quicker(p: Play, id: string): boolean {
 }
 function every(r: Rule, plays: Play[], say: (v: Claim['v'], why: string, p?: Play, ms?: number, fix?: string) => Claim): Claim {
   const [what, A, N] = r.do[0], long = plays.filter((p) => p.t.frames.length > 180);
-  if (!long.length) return say('unknown', 'no play is long enough to see it');
+  if (!long.length) return say('open', 'no play is long enough to see it');
   if (what === 'add') {
     const p = long.find((x) => x.ev.filter((e) => e.kind === 'count' && e.of === A && Math.sign(e.by) === Math.sign(N as number)).length >= 2);
     return p ? say('ok', `${A} goes ${(N as number) < 0 ? 'down' : 'up'} by itself`, p) : say('fail', `${A} does not go ${(N as number) < 0 ? 'down' : 'up'} by itself`, long[0], undefined, `a count of ${A} on the screen that changes with time`);
   }
   if (what === 'faster') return long.some((p) => quicker(p, A as string)) ? say('ok', 'quicker late in a play than early') : say('fail', `${A} is no quicker late in a play than early`, long[0], undefined, 'its speed over time');
-  return long.some((p) => did(r.do[0], r, p, 1)) ? say('ok', 'seen') : say('unknown', 'not seen in the plays');
+  return long.some((p) => did(r.do[0], r, p, 1)) ? say('ok', 'seen') : say('open', 'not seen in the plays');
 }
 
 // ---------------------------------------------------------------- ends, and what nobody said
@@ -203,7 +242,7 @@ function ends(table: Table, plays: Play[]): Claim[] {
   const out: Claim[] = [], two = table.rules.some((r) => r.do.some((d) => d[0] === 'win' && d[1] === 1));
   for (const side of two ? ['win 1', 'win 2'] : ['win', ...(table.noLose ? [] : ['lose'])]) {
     const p = plays.find((x) => x.t.name === side || (two && x.t.name === (side === 'win 1' ? 'win' : 'lose')));
-    if (!p) out.push({ id: `end ${side}`, v: 'unknown', why: `the maker hands over no play that ends in ${side}`, fix: `${side}: an input that gets there` });
+    if (!p) out.push({ id: `end ${side}`, v: 'open', why: `the maker hands over no play that ends in ${side}`, fix: `${side}: an input that gets there` });
     else if (p.t.end !== side) out.push({ id: `end ${side}`, v: 'fail', why: p.t.end ? `the play handed over for ${side} ends in ${p.t.end}` : `the play handed over for ${side} does not end`, play: p.t.name, fix: 'the input, or the words shown at the end' });
     else out.push({ id: `end ${side}`, v: 'ok', why: `shown at ${(p.t.endMs! / 1000).toFixed(1)} s`, play: p.t.name });
   }
@@ -233,7 +272,7 @@ export function keyClaims(table: Table, h: Handed, idle: Trace, held: Trace[]): 
   const mid = (f: Frame | undefined, id?: string): [number, number] | undefined => { const s = all(f, id)[0]; return s && [s.x + s.w / 2, s.y + s.h / 2]; };
   for (const k of h.keys) {
     const t = held.find((x) => x.name === `${k.key} held`), bad = (why: string): void => void out.push({ id: `key ${k.key}`, v: 'fail', why, play: t?.name, fix: `the key ${k.key}: ${k.does}` });
-    if (!t) { out.push({ id: `key ${k.key}`, v: 'unknown', why: 'not tried' }); continue; }
+    if (!t) { out.push({ id: `key ${k.key}`, v: 'open', why: 'not tried' }); continue; }
     if (t.hash === idle.hash) { bad('it does nothing'); continue; }
     const mine = who(k.who), other = who(k.who === 1 ? 2 : 1), way = ({ left: [0, -1], right: [0, 1], up: [1, -1], down: [1, 1], jump: [1, -1] } as Record<string, [number, number]>)[k.does];
     if (way && mine) {

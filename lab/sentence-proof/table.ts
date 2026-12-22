@@ -8,7 +8,9 @@ export interface Count { id: string; start: number | null; at?: At | null; by?: 
 export type When = (string | number | null)[];
 export type Do = (string | number | null)[];
 export interface Rule { when: When; if?: When; do: Do[]; at: At | null; by: By }
-export interface Table { v: 1; text: string; ok: boolean; things: Thing[]; place: Place[]; counts: Count[]; rules: Rule[]; feel: { at: At }[]; unread: { at: At; why: 'word' | 'rule' | 'conflict' }[]; noLose?: At }
+export interface Table { v: 1; text: string; ok: boolean; things: Thing[]; place: Place[]; counts: Count[]; rules: Rule[]; feel: { at: At }[]; unread: { at: At; why: 'word' | 'rule' | 'conflict' }[]; noLose?: At;
+  /** This side's reading only: the stretch of the sentence each clause that came to a line was read from. */
+  covers?: At[] }
 
 /** Keys as a browser names them, by time since the program opened. */
 export interface KeyAct { ms: number; key: string; down: boolean }

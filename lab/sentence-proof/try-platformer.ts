@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../../src/prove.ts';
-import { claims, keyClaims } from './claims.ts';
+import { claims, keyClaims, verdict } from './claims.ts';
 import { play } from './play.ts';
 import type { Handed, KeyAct, Table } from './table.ts';
 
@@ -36,6 +36,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const t0 = performance.now(), g = await Game.open(process.argv[2] ?? dir), t1 = performance.now();
   const plays = [play(g, handed, 'win', handed.win, 40), play(g, handed, 'lose', handed.lose!, 40)];
   const go = handed.win.slice(0, 2), idle = play(g, handed, 'idle', go, 1.75), held = handed.keys.map((k) => play(g, handed, `${k.key} held`, [...go, { ms: 1400, key: k.key, down: true }], 1.75));
-  for (const c of [...claims(table, handed, plays), ...keyClaims(table, handed, idle, held)]) console.log(c.v.padEnd(8), c.id.padEnd(30), c.why, c.at && c.v !== 'ok' ? `["${table.text.slice(...c.at)}"]` : '', c.v !== 'ok' && c.fix ? `fix: ${c.fix}` : '');
+  const all = [...claims(table, handed, plays), ...keyClaims(table, handed, idle, held)];
+  for (const c of all) console.log(c.v.padEnd(8), c.id.padEnd(30), c.why, c.at && c.v !== 'ok' ? `["${table.text.slice(...c.at)}"]` : '', c.v !== 'ok' && c.fix ? `fix: ${c.fix}` : '');
+  console.log(verdict(all));
   console.log(`open ${(t1 - t0).toFixed(0)} ms, plays and claims ${(performance.now() - t1).toFixed(0)} ms, frames ${plays.map((p) => p.frames.length).join(' ')}`);
 }

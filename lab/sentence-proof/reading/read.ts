@@ -90,6 +90,13 @@ class Build {
     this.ends();
     this.moves();
     this.unread();
+    // Which words each clause that came to something was made of: from its first part to its last.
+    t.covers = fs.filter((f) => this.told.has(f) || ['fall', 'come', 'chase', 'roam', 'move', 'lit', 'bounce'].includes(f.v)).map((f) => {
+      const parts = [f, f.subj, ...f.obj, f.to, f.off, f.n, f.then, f.then?.n, ...(f.then?.obj ?? [])].filter((x): x is Frame | NP => !!x).map((x) => x.at);
+      return [Math.min(...parts.map((a) => a[0])), Math.max(...parts.map((a) => a[1]))] as At;
+    });
+    for (const g of p.genre) t.feel.push({ at: g.at });
+    if (p.players) t.covers.push(p.players);
     // No rule said, nothing to move, or most of it not understood: not a game.
     const said = t.rules.some((r) => r.by === 'said'), n = this.p.words.filter((w) => !this.isFunction(w.low)).length;
     if (!said || (t.unread.length && t.unread.length / Math.max(1, n) > 0.5)) return { ...t, ok: false, things: [], place: [], counts: [], rules: [], feel: [] };

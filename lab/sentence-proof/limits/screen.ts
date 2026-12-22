@@ -13,7 +13,7 @@ import { step } from '../../../src/sim.ts';
 import { drawn, paint } from '../draw.ts';
 
 const dir = fileURLToPath(new URL('../../../templates/runner/', import.meta.url)), file = dir + 'run.kiln', text = readFileSync(file, 'utf8');
-const w = parseScene(text, 'run.kiln').world, mods = await loadMods(text, file), b = boundsOf(w);
+const mods = await loadMods(text, file), w = parseScene(text, 'run.kiln').world, b = boundsOf(w);
 w.pre = mods.pre; w.post = mods.post;
 for (let i = 0; i < 60; i++) step(w);
 const browser = await launch({ args: GPU_SWITCHES }), pic = (await look(file, { tick: 60, browser, width: 960, height: 540 })).picture;

@@ -53,6 +53,7 @@ export async function folder(dir: string, only?: string): Promise<Said> {
   });
   const looks = new Map<string, ReturnType<typeof imageLook>>();
   const look = (p: string): ReturnType<typeof imageLook> => { if (!looks.has(p)) looks.set(p, imageLook(join(dir, p))); return looks.get(p); };
+  const scenes: Scene[] = [];
   for (const file of files.filter((f) => f.endsWith('.kiln') && (!only || f === only)).sort()) {
     let s: Scene | undefined;
     await part('open', async () => {
@@ -64,12 +65,16 @@ export async function folder(dir: string, only?: string): Promise<Said> {
       return [];
     });
     if (!s || signals.some((x) => x.startsWith('open threw'))) continue;
-    const scene = s, stem = file.replace(/\.kiln$/, ''), inputs = files.filter((f) => f === `${stem}.input` || (f.startsWith(`${stem}.`) && f.endsWith('.input') && !existsSync(join(dir, f.replace(/\.input$/, '.kiln'))))).map((f) => splitInput(readFileSync(join(dir, f), 'utf8')).input);
+    const scene = s;
+    scenes.push(scene);
+    const stem = file.replace(/\.kiln$/, ''), inputs = files.filter((f) => f === `${stem}.input` || (f.startsWith(`${stem}.`) && f.endsWith('.input') && !existsSync(join(dir, f.replace(/\.input$/, '.kiln'))))).map((f) => splitInput(readFileSync(join(dir, f), 'utf8')).input);
     await part('see', () => plays(scene, inputs, look));
     await part('keys', () => keys(scene));
     await part('level', () => level(scene));
   }
-  return { signals: [...new Set(signals)], ms };
+  // A title says the keys of the scene it opens: a key is dead only when it is dead in every scene.
+  const alive = (x: string): boolean => { const m = /^keys the screen names (\w+), and it does nothing$/.exec(x); return !!m && scenes.some((s) => works(s, m[1]) === 'yes'); };
+  return { signals: [...new Set(signals)].filter((x) => !alive(x)), ms };
 }
 
 const fresh = (s: Scene): World => { const w = parseScene(s.text, s.file).world; w.pre = s.mods.pre; w.post = s.mods.post; return w; };
@@ -207,15 +212,16 @@ function keys(s: Scene): string[] {
     for (const k of SAID) if (k.names.some((n) => new RegExp(`(^|[^a-z])${n}([^a-z]|$)`, 'i').test(t))) told.add(k.key);
     for (const m of t.matchAll(/(?:^|[^A-Za-z])(?:press |hit )?([A-Z])(?=:| to |$)/g)) if (/press |hit /i.test(m[0]) || t[m.index + m[0].length] === ':') told.add(m[1].toLowerCase());
   }
-  for (const k of told) {
-    // The page gives a key as its action and by its own name (web/player.ts).
-    const acts = k === 'enter' ? ['enter'] : k === 'space' ? ['a', 'space'] : LETTER[k] ? [LETTER[k], k].filter((x, i) => !i || /^[c-z0-9]$/.test(x)) : [k];
-    let w: World | undefined;
-    try { w = held(s, acts, HOLD, settle); if (state(w) === still) out.push(`the screen names ${k}, and it does nothing`); } catch { out.push(`the screen names ${k}, and it is no key`); }
-    if (w) done(w);
-  }
+  for (const k of told) { const r = works(s, k, idle, still, settle); if (r !== 'yes') out.push(r === 'dead' ? `${NAMES}${k}, and it does nothing` : `the screen names ${k}, and it is no key`); }
   done(idle); done(base);
   return out;
+}
+const NAMES = 'the screen names ';
+/** Does the key, as the page gives it (as its action and by its own name, web/player.ts), change anything in this scene? */
+function works(s: Scene, k: string, idle?: World, still?: string, settle?: number): 'yes' | 'dead' | 'no key' {
+  const base = fresh(s), wait = settle ?? (base.gy || base.gx || base.physics ? 30 : 2), was = still ?? state(idle ?? held(s, [], HOLD, wait));
+  const acts = k === 'enter' ? ['enter'] : k === 'space' ? ['a', 'space'] : LETTER[k] ? [LETTER[k], k].filter((x, i) => !i || /^[c-z0-9]$/.test(x)) : [k];
+  try { const w = held(s, acts, HOLD, wait), same = state(w) === was; if (w.physics) freeLink(w); return same ? 'dead' : 'yes'; } catch { return 'no key'; } finally { if (base.physics) freeLink(base); }
 }
 /** What a key changed, but for the key itself being down (the state records that). */
 const state = (w: World): string => `${serialize(w).replace(/^state .*\n?/gm, (l) => l.replace(/ ?pressed=\S*/, '').replace(/^state\s*$/, ''))} ${physicsHash(w)} ${w.events.map((e) => `${e.name} ${e.a ?? ''}`).join()} ${w.paused}`;
