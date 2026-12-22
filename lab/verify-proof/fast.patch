@@ -1,0 +1,251 @@
+--- a/src/serve.ts
++++ b/src/serve.ts
+@@ -190,7 +190,8 @@
+   };
+ 
+   // Pages told of changed game files. The folder is watched while one of them is open; a burst
+-  // of writes (an editor saves in steps) goes out as one event once it has been quiet 60 ms.
++  // of writes (an editor saves in steps) goes out as one event once it has been quiet 8 ms, or 60 ms
++  // while a file is empty (cut before it is written). A write that comes later is an event of its own.
+   const pages = new Set<import('node:http').ServerResponse>(), changed = new Set<string>();
+   let watcher: FSWatcher | undefined, quiet: ReturnType<typeof setTimeout> | undefined;
+   const tell = (): void => {
+@@ -207,7 +208,7 @@
+       if (!rel || !asset(rel, here)) return;
+       changed.add(rel);
+       clearTimeout(quiet);
+-      quiet = setTimeout(tell, 60);
++      quiet = setTimeout(tell, [...changed].some((f) => here(f)?.length === 0) ? 60 : 8);
+     }).on('error', () => unwatch());
+     req.on('close', () => { pages.delete(res); if (!pages.size) unwatch(); });
+   };
+--- a/web/player.ts
++++ b/web/player.ts
+@@ -12,7 +12,9 @@
+ import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
+ import type { InputScript } from '../src/sim.ts';
+ import type { World } from '../src/world.ts';
+-/*play*/import { registry } from '../src/world.ts';/*/play*/
++/*play*/import { physicsHash } from '../src/physics.ts';
++import { serialize } from '../src/scene.ts';
++import { registry } from '../src/world.ts';/*/play*/
+ 
+ const KEYS: Record<string, string> = {
+   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+@@ -179,6 +181,19 @@
+   let mods = await scripts(sceneText, GAME);
+ 
+   /*arm*/let aimed = '';/*/arm*/
++  /*play*/// Another code's world at its start, beside the one that plays (a reload holds two together).
++  const fresh = (text: string, m: Mods): World => {
++    const w = parseScene(/*stay*/stay.back(/*/stay*/text/*stay*/, cfg.scene, handed ?? '')/*/stay*/, cfg.scene).world;
++    /*stay*/stay.arrive(w, handed ?? '');/*/stay*/
++    if (handed) take(w, handed);
++    w.pre = m.pre;
++    w.post = m.post;
++    return w;
++  };
++  // While a reload runs on to the tick the game was at, no tick is played and a key waits.
++  // Until the new code is there nothing is drawn either: a slow 3D view would hold its loading back.
++  let catching = false, fetching = false;
++  const missed: (() => void)[] = [];/*/play*/
+   const reset = (): void => {
+     if (world) freeLink(world);
+     const s = parseScene(/*stay*/stay.back(/*/stay*/sceneText/*stay*/, cfg.scene, handed ?? '')/*/stay*/, cfg.scene);
+@@ -273,6 +288,7 @@
+     ahead = world.tick;
+   };
+   const press = (key: string, down: boolean): void => {
++    /*play*/if (catching) return void missed.push(() => press(key, down));/*/play*/
+     // A tap on a button (tap:NAME) is not held: every one counts.
+     const tap = key[3] === ':', action = turned.get(key) ?? (down && !canvas3.hidden ? view3!.key(key) : key);
+     if (!down) turned.delete(key);
+@@ -566,8 +582,8 @@
+ 
+   // To any tick, silently. Going back runs again from the start with the same input, which
+   // gives the same states. It stops where a scene is loaded. A reload (`play`) runs again from
+-  // the start (`from0`) and is given each world on the way (`each`).
+-  const forward = (t: number/*play*/, from0 = false, each?: (w: World) => void/*/play*/): void => {
++  // the start (`from0`), is given each world on the way (`each`) and may stop at a time (`until`).
++  const forward = (t: number/*play*/, from0 = false, each?: (w: World) => void, until = Infinity/*/play*/): void => {
+     if (t < world.tick/*play*/ || from0/*/play*/) {
+       const was = log, last = ahead;
+       reset();
+@@ -577,7 +593,7 @@
+       /*play*/each?.(world);/*/play*/
+     }
+     const over = (): boolean => world.events.some((e) => e.name === 'load' && !!e.a);
+-    while (world.tick < t && !over()) { step(world, script); evalTick(world, expects); /*play*/changes?.(world); each?.(world);/*/play*/ dots?.update(world); }
++    while (world.tick < t && !over()/*play*/ && performance.now() < until/*/play*/) { step(world, script); evalTick(world, expects); /*play*/changes?.(world); each?.(world);/*/play*/ dots?.update(world); }
+     heard = world.events.length;
+   };
+   // To any tick, back or forward, paused.
+@@ -605,43 +621,56 @@
+ 
+   // A game file saved while the game plays (borrow 41). The input so far runs again on the new
+   // scene and scripts up to the tick the game is at, and the game goes on from there, paused or
+-  // not as it was. Each tick of that run is held against the same tick run again on the code
+-  // before, and the first that differs is told (`at`: 0 when they differ before any step; null
+-  // when none does). A scene or script that does not load leaves the game on the code it had.
+-  interface Reload { files: string[]; tick: number; at: number | null; reached: number; error?: string }
+-  const reloads: Reload[] = [];
++  // not as it was. That run is drawn as it goes: after `SLICE` ms the picture so far, then on.
++  // Once it is there, each tick is held against the same tick run again on the code before, a
++  // little in each frame, and the first that differs is told (`at`: 0 when they differ before any
++  // step; null when none does; no `at` when a file changed again before that was known). A scene or
++  // script that does not load leaves the game on the code it had.
++  interface Reload { files: string[]; tick: number; at?: number | null; reached: number; error?: string }
++  const reloads: Reload[] = [], SLICE = 30;
+   const said = (r: Reload): string => r.error ? `failed, the code before goes on: ${r.error}`
+-    : `${r.at === null ? `same through tick ${r.reached}` : `differs first at tick ${r.at}`}${r.reached < r.tick ? `, ends at tick ${r.reached}` : ''}`;
++    : `${r.at === undefined ? 'not compared: changed again' : r.at === null ? `same through tick ${r.reached}` : `differs first at tick ${r.at}`}${r.reached < r.tick ? `, ends at tick ${r.reached}` : ''}`;
+   // The panel's base for a save is the scene as now read.
+   let reread: ((text: string) => void) | undefined;
+   let version = 0, queue = Promise.resolve();
++  // The new code on the screen: when its first picture was drawn and when it was at the tick the game was at.
++  const news: { files: string[]; first: number; there: number }[] = [];
++  type Defs = typeof registry;
++  const define = (defs: Defs): void => { registry.clear(); for (const [k, v] of defs) registry.set(k, v); };
++  const soon = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(r));
++  const ends = (w: World): boolean => w.events.some((e) => e.name === 'load' && !!e.a);
+   const reload = async (files: string[]): Promise<void> => {
+-    const r: Reload = { files, tick: 0, at: null, reached: 0 };
++    const r: Reload = { files, tick: 0, reached: 0 }, mine = ++version;
+     const text0 = sceneText, mods0 = mods, defs0 = new Map(registry);
+     // A new path each time, so a script and what it imports are fetched again, not taken from the cache.
+-    const base = new URL(`v/${++version}/game/`, location.href);
+-    let defs1: typeof defs0 | undefined;
+-    const define = (defs: typeof defs0): void => { registry.clear(); for (const [k, v] of defs) registry.set(k, v); };
++    const base = new URL(`v/${mine}/game/`, location.href);
++    let ran = false;
++    catching = fetching = true;
++    const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); };
+     try {
+       const res = await fetch(new URL(cfg.scene, base));
+       if (!res.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
+       const text = await res.text(), next = await scripts(text, base);
+       await loadBackend(physicsOf(text), cfg.scene);
+-      // From here nothing waits, so no frame ticks on between the two runs. A script defines its
+-      // components when imported: the old run has the old ones.
+-      defs1 = new Map(registry);
+-      define(defs0);
+-      const t = (r.tick = world.tick), was: string[] = [];
+-      forward(t, true, (w) => void was.push(hash(w)));
+-      define(defs1);
++      const t = (r.tick = world.tick);
+       sceneText = text;
+       mods = next;
+       images.clear();
+       reread?.(text);
+-      let n = 0;
+-      forward(t, true, (w) => { if (r.at === null && hash(w) !== was[n]) r.at = n; n++; });
++      ran = true;
++      const n = { files, first: 0, there: 0 };
++      for (let until = performance.now() + SLICE, start = true; ; until = performance.now() + 2 * SLICE) {
++        forward(t, start, undefined, until);
++        start = fetching = false;
++        if (world.tick >= t || ends(world)) break;
++        // The page's own frame draws it: a second drawing would only make a slow 3D view slower.
++        await soon();
++        if (!n.first) { n.first = Date.now(); news.push(n); }
++      }
+       r.reached = world.tick;
+       $('error').textContent = '';
++      n.there = Date.now();
++      if (!n.first) { n.first = n.there; news.push(n); }
+     } catch (e) {
+       r.error = (e as Error).message.split('\n')[0];
+       // A script may have defined components before it failed.
+@@ -649,13 +678,53 @@
+       sceneText = text0;
+       mods = mods0;
+       // The new code failed while it ran: back to the old, at the same tick.
+-      if (defs1) forward(r.tick, true);
++      if (ran) forward(r.tick, true);
+       $('error').textContent = `reload: ${r.error}`;
+     }
+-    reloads.push(r);
+-    console.info(`reload ${files.join(' ')}: ${said(r)}`);
+-    draw();
+-    hud();
++    catching = fetching = false;
++    for (const f of missed.splice(0)) f();
++    if (r.error) return report();
++    // Not waited for: the next change of a file is shown first.
++    void differs(r, mine, [text0, mods0, defs0], [sceneText, mods, new Map(registry)]).finally(report);
++  };
++  // The first tick up to `r.reached` at which the two codes differ, on worlds of its own. The game
++  // plays on between its slices, on the definitions it has.
++  const whole = (w: World): string => serialize(w) + physicsHash(w);
++  type Code = [text: string, mods: Mods, defs: Defs];
++  const differs = async (r: Reload, mine: number, a: Code, b: Code): Promise<void> => {
++    const input = replay === null ? log.filter((l) => parseInt(l) < r.reached).join('\n') : replay;
++    // The picture goes out first.
++    await soon();
++    await soon();
++    if (mine !== version) return;
++    const now = b[2], [x, y] = [a, b].map(([text, m, defs]) => {
++      define(defs);
++      const w = fresh(text, m);
++      changes?.(w);
++      return { w, defs, input: parseInput(input, 'input') };
++    }) as [Side, Side];
++    interface Side { w: World; defs: Defs; input: InputScript }
++    const on = (s: Side): void => { if (s.w.tick < r.reached && !ends(s.w)) { define(s.defs); step(s.w, s.input); changes?.(s.w); } };
++    try {
++      for (let until = performance.now() + 6; ;) {
++        define(x.defs);
++        const was = whole(x.w);
++        define(y.defs);
++        if (was !== whole(y.w)) { r.at = y.w.tick; return; }
++        if (y.w.tick >= r.reached || ends(y.w)) { r.at = null; return; }
++        on(x);
++        on(y);
++        if (performance.now() < until) continue;
++        define(now);
++        await soon();
++        if (mine !== version) return;
++        until = performance.now() + 6;
++      }
++    } finally {
++      if (mine === version) define(now);
++      freeLink(x.w);
++      freeLink(y.w);
++    }
+   };
+   const changed = cfg.watch ? new EventSource('changes') : null;
+   // A network game is the same on both sides: one side does not change its code alone.
+@@ -711,7 +780,7 @@
+   // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
+   // recorded as `TICK pointer X Y` at most once a tick, and replayed.
+   const point = (e: PointerEvent): void => {
+-    if (!mouse || replay !== null || !canvas3.hidden || scale <= 0) return;
++    if (!mouse || replay !== null || !canvas3.hidden || scale <= 0/*play*/ || catching/*/play*/) return;
+     const x = Math.round(((e.offsetX - ox) / scale) * ONE), y = Math.round(((e.offsetY - oy) / scale) * ONE);
+     const now = script.get(world.tick)?.find((s) => s[0][0] === '@');
+     if (now ? now[0] === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
+@@ -764,13 +833,14 @@
+   // A frame drawn between ticks shows the share of the next tick that has gone by.
+   let last = performance.now(), acc = 0;
+   const frame = (now: number): void => {
++    /*play*/if (fetching) return void requestAnimationFrame(frame);/*/play*/
+     const ms = Math.min(now - last, 250);
+     acc += ms;
+     last = now;
+     const dt = 1000 / world.hz;
+     pads(ms);
+     /*play*/const t0 = performance.now();/*/play*/
+-    while (acc >= dt) { acc -= dt; if (!paused) tick(); }
++    while (acc >= dt) { acc -= dt; if (!paused/*play*/ && !catching/*/play*/) tick(); }
+     /*play*/const t1 = performance.now();/*/play*/
+     draw(paused ? 1 : acc / dt, true);
+     /*play*/
+@@ -847,6 +917,8 @@
+       },
+       /** What each reload found: the files, the tick it ran to, the first that differs (null: none), the tick reached. */
+       reloads: () => reloads.slice(),
++      /** When each reload's first picture was drawn, and its picture at the tick the game was at (Date.now()). */
++      news: () => news.slice(),
+       /** Whether the server is telling this page of changed files (`play`). */
+       watching: () => changed?.readyState === EventSource.OPEN,
+       /** Each file of the game the page fetched: its bytes over the wire and in all, and the milliseconds it took. */
