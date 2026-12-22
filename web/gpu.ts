@@ -86,7 +86,7 @@ struct Varying {
   @builtin(position) clip: vec4f,
   @location(0) normal: vec3f, @location(1) world: vec3f, @location(2) shadow: vec4f, @location(3) color: vec3f,
   @location(4) uv: vec2f,
-  /*paved*/@location(5) q: vec2f, @location(6) @interpolate(flat) seed: f32,
+  /*paved*/@location(8) q: vec2f, @location(9) @interpolate(flat) seed: f32,
 /*/paved*/};
 const PI = 3.14159265;
 const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);

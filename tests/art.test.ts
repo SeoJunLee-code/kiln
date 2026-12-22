@@ -178,6 +178,9 @@ test('art: in 3D what stands still has slabs, the same in both renderers; what m
     for (const more of ['  vel\n', '  trigger look hit\n']) assert.equal(compare((await at(box(more))).picture, (await at(box(more) + LOOK)).picture).changed, 0, `slabs on a box with ${more}`);
     const gpu = await at(box('  solid\n') + LOOK, 'webgpu');
     if (gpu.renderer === 'webgpu') assert.ok(compare(laid.picture, gpu.picture, 8).changed <= 0.005, `WebGPU differs in ${compare(laid.picture, gpu.picture, 8).changed}`);
+    // The post effects write the same shader again with parts of their own.
+    const sky = 'entity s\n  sky #87b5e8 bloom=1 ao=1 taa=1\n', both = await at(box('  solid\n') + LOOK + sky, 'webgpu'), bare = await at(box('  solid\n') + sky, 'webgpu');
+    if (both.renderer === 'webgpu') assert.ok(compare(both.picture, bare.picture, 4).changed > 0.05, 'no slabs under the post effects');
   } finally { await browser.close(); }
 });
 
