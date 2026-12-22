@@ -80,7 +80,7 @@ export function sharePlayer(out: string): { files: number; bytes: number } {
   try {
     writeFileSync(join(temp, 'none.kiln'), 'world hz=60\n');
     // Every part: which ones a link's game needs is known only when it is opened.
-    const b = build(join(temp, 'none.kiln'), join(temp, 'out'), { edition: 'standard' });
+    const b = build(join(temp, 'none.kiln'), join(temp, 'out'), { edition: 'standard', ahead: false }); // the page opens a game of a link, not this one
     const js = (f: string): string => stripTypeScriptTypes(readFileSync(join(WEB, f), 'utf8'));
     const page = readFileSync(join(temp, 'out/index.html'), 'utf8');
     const old = /<script type="importmap">\s*\{ "imports": (\{[^<]*?\}) \}\s*<\/script>\s*<script type="module" src="engine\/web\/player\.js"><\/script>/;
