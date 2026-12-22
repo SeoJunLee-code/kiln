@@ -67,6 +67,7 @@ function emitted(w: Scene['world']): Set<string> {
   const out = new Set<string>(['load']);
   for (const comp of ['trigger', 'button', 'timer', 'nav', 'slider', 'field', 'tabs', 'list', 'tween', 'rich']) for (const c of w.comps.get(comp)?.values() ?? []) if (c.event) out.add(c.event as string);
   for (const c of w.comps.get('tally')?.values() ?? []) if (c.then) out.add(c.then as string);
+  for (const c of w.comps.get('trigger')?.values() ?? []) if (c.exit) out.add(c.exit as string);
   // A joint that may break says so when it does.
   for (const c of w.comps.get('joint')?.values() ?? []) if (c.break) out.add(c.event as string);
   // A race says go, each lap, and its end (car.ts).
@@ -168,6 +169,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
     const tr = w.get(id, 'trigger');
     if (tr) {
+      if (tr.exit && (tr.action as string).split('+').includes('despawn-self')) warn('K388', `trigger on '${name}' has exit=${tr.exit}, but it despawns itself as '${tr.target}' comes in, so it never sees it leave`, 'drop despawn-self or exit');
       const refs = [tr.target as string, ...(tr.action as string).split('+').filter((a) => a.startsWith('despawn:')).map((a) => a.slice(8))];
       for (const ref of refs) {
         if (!w.match(ref).length) warn('K311', `trigger on '${name}' refers to '${ref}', which matches no entity`, ref.startsWith('#') ? 'no entity has that tag' : suggest(ref, w.ids.keys()));
@@ -207,7 +209,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const pt = w.get(id, 'particles');
     if (pt) {
       const on = pt.on as string;
-      const heard = new Set(['load', ...w.query('trigger').map((t) => w.get(t, 'trigger')!.event as string), ...w.query('button').map((t) => w.get(t, 'button')!.event as string)]);
+      const heard = new Set(['load', ...w.query('trigger').flatMap((t) => [w.get(t, 'trigger')!.event as string, w.get(t, 'trigger')!.exit as string]), ...w.query('button').map((t) => w.get(t, 'button')!.event as string)]);
       if ((pt.rate as number) <= 0 && !on) warn('K332', `particles on '${name}' have neither rate= nor on=, so there are none`, 'e.g. particles rate=20, or particles on=coin');
       else if ((pt.life as number) <= 0 || (pt.size as number) <= 0 || (on && (pt.count as number) < 1)) warn('K332', `particles on '${name}' need life, size and count above 0`);
       else if (on && !scene.uses.length && !heard.has(on)) warn('K326', `particles on '${name}' burst on '${on}', which no trigger or button here emits`, suggest(on, heard));

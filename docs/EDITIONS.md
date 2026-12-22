@@ -172,6 +172,8 @@ Since then the 2D Lite game has grown to 67,497 bytes with gamepad, audio and UI
 
 2026-12-22: what goes through what is a part, `pass` (the component `pass`, marked in `src/world.ts`, `src/sim.ts`, `src/kernel.ts`, `src/rigid.ts`, `src/turnbox.ts`, `src/car.ts` and `src/nav.ts`): a scene that has it, or a script that names it, brings it, 1,329 bytes on 2D Lite. A game without it carries 24 bytes more than before (the mover's id handed to the backend).
 
+2026-12-22: a trigger that says who leaves it is a part, `exit` (the field `exit`, marked in `src/world.ts`, `src/sim.ts` and `src/rules.ts`): a scene whose trigger has it, or a script that names it, brings it, 686 bytes on 2D Lite.
+
 2026-12-22: rays are a part, `ray` (`src/ray.ts`, and `ray` marked in `src/world.ts`, `src/sim.ts` and the player): a script that calls `.ray(` brings it. A game without it carries none of it.
 
 2026-12-22: what stopped a mover on each side is a part, `blocked` (the component `blocked`, marked in `src/world.ts`, `src/sim.ts`, `src/expect.ts` and `src/kernel.ts`): a scene that has it, or a script that names it, brings it, 1,712 bytes on 2D Lite. A game without it carries none of it. With one in the world, movers go one by one, not through the kernel (`src/kernel.ts`), as with `pass`: the median tick at 10,000 movers goes from 0.5 to 3.1 ms.
