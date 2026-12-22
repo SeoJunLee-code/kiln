@@ -2,6 +2,7 @@
 // No model is called: this is a stored record replayed, not a new measurement.
 // - What it cost: the log is read again, and must give the ledger's line; and the price worked out from
 //   each request's tokens must be what the provider billed.
+// The rows it stands beside stay at works in docs/PARITY.md: only new runs measure them.
 // - What it did: every call the agent made to Kiln is sent again, in order, to today's MCP server in a
 //   folder that starts as the agent's did. The engine must refuse what it refused then, let each repair
 //   through, and end with `done` passing on the same game. An engine change that would have stopped this

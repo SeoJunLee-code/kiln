@@ -112,6 +112,14 @@ test('the table of Godot demos: its sums are its rows, what is possible names it
   }
 })
 
+test('a row at none that counts Godot demos gives the count of the table of demos', () => {
+  const demos = readFileSync(join(root, 'docs/GODOT-DEMOS.ko.md'), 'utf8').replace(/\r\n/g, '\n');
+  const blocked = demos.split('\n').filter((l) => l.startsWith('| `')).map((l) => l.slice(1, -1).split('|').map((c) => c.trim())).filter((l) => l[2] === '막힘').map((l) => l[3].split(', '));
+  const said = [...text.matchAll(/\| none \| (\d+) of Godot's (\d+) official demos need it \([^"]*"([^"]+)"\)/g)];
+  assert.equal(said.length, 5);
+  for (const [, n, , feature] of said) assert.equal(+n, blocked.filter((b) => b.includes(feature)).length, feature);
+})
+
 test('the rows that left with Ultra are not counted', () => {
   const left = text.slice(text.indexOf('## Left with Ultra'))
   assert.ok(left.length > 100, 'the section is missing')

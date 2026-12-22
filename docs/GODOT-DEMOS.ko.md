@@ -2,12 +2,12 @@
 
 목표는 "Godot으로 만들 수 있는 게임은 에이전트가 Kiln으로 혼자 만들 수 있다"이다(사용자, 2026-12-22). 이 표는 그 거리를 Godot 공식 데모로 잰다. 2026-12-22에 [godotengine/godot-demo-projects](https://github.com/godotengine/godot-demo-projects) `64e8cd6`(2026-12-11)의 프로젝트 140개를 모두 적었다.
 
-**가능 18, 막힘 74, 모름 48.** 모름이 많은 것은 이름만 보고 짐작하지 않았기 때문이다.
+**가능 18, 막힘 74, 모름 48.** 가능 가운데 4개는 다시 만들어 본 것이고, **14개는 스크립트를 읽고 내린 판단이다**. 모름이 많은 것은 이름만 보고 짐작하지 않았기 때문이다.
 
 ## 칸의 뜻
 
 - **가능**: `proof/demos`에 다시 만들었거나(지음), 데모의 스크립트를 읽고 쓰는 기능이 모두 Kiln에 있음을 확인했다(읽음). "읽음"은 아직 만든 것이 아니고, 에이전트가 혼자 만들었다는 뜻도 아니다.
-- **막힘**: 데모가 보여 주려는 기능이 Kiln에 없다. 설명과 쓰는 노드로 그 기능을 정한 뒤, `src/`·`web/`과 컴포넌트 목록에서 찾아 없는 것을 확인했다. 막는 것이 여럿이면 가장 큰 것 하나만 적었다.
+- **막힘**: 데모가 보여 주려는 기능이 Kiln에 없다. 설명과 쓰는 노드로 그 기능을 정한 뒤, `src/`·`web/`과 컴포넌트 목록에서 찾아 없는 것을 확인했다. 장면에 놓인 노드 가운데 Kiln에 없는 것도 함께 적었다. 다른 것으로 바꿔도 되는 노드(CSG로 만든 벽, 절차적 하늘)는 세지 않았다.
 - **모름**: 위 둘을 확인하지 못했다. 무엇을 보면 정해지는지 적었다.
 
 데모는 기능을 보여 주는 견본이 많아서 이 수는 "만들 수 있는 게임의 비율"이 아니다.
@@ -30,43 +30,38 @@
 | 편집기 | 0 | 1 | 1 | 2 |
 | 모두 | 18 | 74 | 48 | 140 |
 
-## 무엇이 막는가
+## 다음 하나를 하면 몇 개가 새로 열리나
 
-둘 이상을 막는 기능:
+한 데모에 필요한 기능이 여럿이면 모두 있어야 열린다. 순서는 매번 새로 열리는 데모가 가장 많은 기능을 고른 것이고, 같으면 걸린 데모가 많은 쪽이다. 만드는 비용은 넣지 않았다. 둘 이상에 걸린 기능만 적었다.
 
-| 막는 기능 | 데모 |
-|---|---|
-| XR | 10 |
-| 창·운영체제 다루기 | 8 |
-| 사용자 셰이더 | 7 |
-| 화면 속 화면 | 5 |
-| 소리 효과·분석·입력 | 5 |
-| 3D 안의 글자·그림 | 3 |
-| 번역 자원 | 3 |
-| 육각·마름모 타일 | 2 |
-| 실행 중 그림에 그리기 | 2 |
-| 2D 조명 | 2 |
-| 3D 입자 끌개·꼬리 | 2 |
-| WebRTC | 2 |
-| 여러 손가락 | 2 |
-| 앱 안 결제 | 2 |
+| 순서 | 기능 | 걸린 데모 | 이것만 하면 열림 | 이 순서로 하면 새로 열림 | 누계 |
+|---|---|---|---|---|---|
+| 1 | 사용자 셰이더 | 19 | 5 | 5 | 5 |
+| 2 | XR | 11 | 3 | 5 | 10 |
+| 3 | 화면 속 화면 | 13 | 3 | 6 | 16 |
+| 4 | 3D 안의 글자·그림 | 10 | 1 | 7 | 23 |
+| 5 | 번역 자원 | 3 | 3 | 3 | 26 |
+| 6 | 2D 조명 | 3 | 2 | 2 | 28 |
+| 7 | 창 다루기 | 2 | 2 | 2 | 30 |
+| 8 | 육각·마름모 타일 | 2 | 1 | 2 | 32 |
+| 9 | 여러 손가락 | 2 | 1 | 2 | 34 |
+| 10 | 앱 안 결제 | 2 | 2 | 2 | 36 |
+| 11 | WebRTC | 2 | 2 | 2 | 38 |
+| 12 | 반사 프로브 | 4 | 0 | 1 | 39 |
+| 13 | 데칼 | 4 | 0 | 1 | 40 |
+| 14 | 3D 입자 끌개·꼬리 | 2 | 0 | 2 | 42 |
+| 15 | 파일 고르기 | 2 | 0 | 1 | 43 |
+| 16 | 실행 중 그림에 그리기 | 2 | 0 | 2 | 45 |
+| 17 | 전역 조명 | 2 | 0 | 1 | 46 |
+| 18 | 3D에서 가리킨 곳 | 2 | 0 | 1 | 47 |
 
-하나씩 막는 기능: 스크립트로 그리기, 2D 후처리, 2D 뼈대, 3D에서 가리킨 곳, 래그돌, 소프트바디, 바퀴 차량 물리, 큰 좌표, CSG, 데칼, 전역 조명, 면광원·물리 하늘, 차폐 컬링, 물리 단위 빛, 톤매퍼 고르기·LUT, 가변 음영률, 부피 안개, HDR 출력, 편집기 플러그인.
+데모 하나에만 걸린 기능: 편집기 플러그인, 펜 압력, 톤매퍼 고르기·LUT, 큰 좌표, 차폐 컬링, 운영체제 정보, 실행 중 메시 만들기, 스크립트로 그리기, 소프트바디, 소리 효과, 소리 장치 고르기, 소리 분석, 소리 만들어 내기, 부피 안개, 바퀴 차량 물리, 물리 단위 빛, 면광원·물리 하늘, 마이크, 래그돌, 기울기 센서, 글 읽어 주기, 가변 음영률, MIDI, HDR 출력, CSG, 2D 후처리, 2D 뼈대.
 
-## 다음 카드(일부 12줄)의 순서
+"열림"은 적어 둔 기능이 다 생긴다는 뜻이다. 만들어 보면 다른 이유가 나올 수 있다. XR은 데모 폴더 하나가 통째로 XR이라 수가 크다.
 
-데모가 걸리는 줄부터 하면 이 순서다. 괄호는 걸리는 데모다.
+## 일부 줄과의 관계
 
-1. **UI**: 색 고르기 칸, 키 바꾸기, 화면 비율, 글자 방향(`gui/`의 모름 11개). 데모가 가장 많이 걸리고, 먼저 읽어서 모름을 정할 수 있다.
-2. **후처리**: 2D 빛 번짐, 부피 안개, LUT(`2d/glow`, `3d/volumetric_fog`, `3d/tonemap_color_correction`).
-3. **빛과 그림자**: 면광원(`3d/lights_and_shadows`).
-4. **뼈대 애니메이션과 IK**: 네 가지 IK(`3d/ik`).
-5. **PBR 재질**: 재질 구슬(`3d/material_testers`).
-6. **데스크톱 실행 파일**: 창 다루기(`misc/multiple_windows`, `misc/window_management`).
-
-나머지 여섯 줄(틱당 할당, 병렬 시뮬레이션, MCP 서버, 처음 달라지는 틱, glTF 가져오기, 다른 엔진에서 가져오기)은 이 표의 데모가 요구하지 않는다.
-
-**12줄만으로는 목표에 닿지 않는다.** 데모를 많이 막는 기능인 XR, 사용자 셰이더, 화면 속 화면(분할 화면 포함), 3D 안의 글자·그림, 2D 조명은 `docs/PARITY.md`에 줄이 없다. 줄을 더할지, 목표에서 뺄지는 정해야 한다.
+`docs/PARITY.md`의 원래 일부 12줄 가운데 막힌 데모가 걸린 것은 셋이다: 후처리(`2d/glow`, `3d/volumetric_fog`, `3d/tonemap_color_correction`, `misc/hdr_output`), 빛과 그림자(`3d/lights_and_shadows`), 데스크톱 실행 파일(`misc/multiple_windows`, `misc/window_management`). UI, IK, PBR 줄에는 모름인 데모가 걸려 있어 읽어 봐야 순서가 정해진다. 데모를 가장 많이 여는 기능은 12줄 밖에 있어, 그중 다섯(XR, 사용자 셰이더, 화면 속 화면, 3D 글자, 2D 조명)을 점수판에 none으로 더했다.
 
 ## 데모마다
 
@@ -85,7 +80,7 @@
 | `2d/navigation` | 누른 자리로 길 찾아가기 | 가능 | 읽음, 작은 장면으로 돌려 봄: `nav`가 가는 개체를 스크립트가 옮김 |
 | `2d/bullet_shower` | 탄 500개와 마우스를 따르는 주인공 | 가능 | 읽음: 움직임, 원 겹침, `w.pointer` |
 | `2d/hexagonal_map` | 육각 타일 위 걷기 | 막힘 | 육각·마름모 타일 |
-| `2d/isometric` | 마름모 타일, 앞뒤 가림, 2D 조명 | 막힘 | 육각·마름모 타일 |
+| `2d/isometric` | 마름모 타일, 앞뒤 가림, 2D 조명 | 막힘 | 육각·마름모 타일, 2D 조명 |
 | `2d/navigation_astar` | 격자 길 찾기와 부드러운 조향, 길을 선으로 그림 | 모름 | 스크립트가 찾은 길을 읽을 수 있는지 |
 | `2d/navigation_mesh_chunks` | 조각으로 나눈 길 찾기 면 | 모름 | 실행 중 조각을 잇는 일 |
 | `2d/finite_state_machine` | 상태 기계 캐릭터 | 모름 | 스크립트로 될 듯하나 상태 파일을 읽지 않음 |
@@ -101,7 +96,7 @@
 | 데모 | 내용 | 지금 | 근거, 막는 기능, 또는 볼 것 |
 |---|---|---|---|
 | `2d/custom_drawing` | 선·호·글자를 스크립트로 그리기 | 막힘 | 스크립트로 그리기 |
-| `2d/drawable_textures` | 그림에 칠하기 | 막힘 | 실행 중 그림에 그리기 |
+| `2d/drawable_textures` | 그림에 칠하기 | 막힘 | 실행 중 그림에 그리기, 화면 속 화면 |
 | `2d/glow` | 2D 화면의 빛 번짐 | 막힘 | 2D 후처리 |
 | `2d/light2d_as_mask` | 2D 빛으로 가리기 | 막힘 | 2D 조명 |
 | `2d/lights_and_shadows` | 2D 빛과 그림자 | 막힘 | 2D 조명 |
@@ -118,12 +113,12 @@
 | `3d/squash_the_creeps` | 밟기 게임 | 가능 | 읽음, 작은 장면으로 돌려 봄: 밟으면 사라지고 튀어 오름 |
 | `mono/squash_the_creeps` | 위와 같은 게임, C# | 가능 | GDScript판을 읽음 |
 | `3d/kinematic_character` | 3D 걷기·점프 | 가능 | 읽음: `ctrl plane=xz`, `eye`, `tiles plane=xz` |
-| `3d/navigation` | 누른 자리로 3D 길 찾기 | 막힘 | 3D에서 가리킨 곳 |
-| `3d/ragdoll_physics` | 래그돌 | 막힘 | 래그돌 |
+| `3d/navigation` | 누른 자리로 3D 길 찾기 | 막힘 | 3D에서 가리킨 곳, 실행 중 메시 만들기 |
+| `3d/ragdoll_physics` | 래그돌 | 막힘 | 래그돌, 전역 조명 |
 | `3d/soft_body_physics` | 천과 말랑한 물체 | 막힘 | 소프트바디 |
-| `3d/truck_town` | 바퀴와 서스펜션 트럭, 견인 | 막힘 | 바퀴 차량 물리 |
+| `3d/truck_town` | 바퀴와 서스펜션 트럭, 견인 | 막힘 | 바퀴 차량 물리, 데칼 |
 | `3d/waypoints` | 3D 물체를 따라다니는 이름표 | 막힘 | 3D 안의 글자·그림 |
-| `misc/large_world_coordinates` | 아주 먼 좌표 | 막힘 | 큰 좌표 |
+| `misc/large_world_coordinates` | 아주 먼 좌표 | 막힘 | 큰 좌표, 3D 안의 글자·그림 |
 | `3d/platformer` | 3D 플랫포머 | 모름 | 읽지 않음(586줄) |
 | `3d/rigidbody_character` | 강체 주인공과 떨어지는 상자 | 모름 | 강체를 걷는 주인공으로 쓰는 일 |
 | `3d/navigation_mesh_chunks` | 조각으로 나눈 3D 길 찾기 면 | 모름 | 실행 중 조각을 잇는 일 |
@@ -137,24 +132,24 @@
 | 데모 | 내용 | 지금 | 근거, 막는 기능, 또는 볼 것 |
 |---|---|---|---|
 | `3d/csg` | 도형 더하고 빼기 | 막힘 | CSG |
-| `3d/decals` | 데칼 | 막힘 | 데칼 |
-| `3d/global_illumination` | 전역 조명 | 막힘 | 전역 조명 |
-| `3d/labels_and_texts` | 3D 글자 | 막힘 | 3D 안의 글자·그림 |
-| `3d/sprites` | 3D 안의 2D 그림 | 막힘 | 3D 안의 글자·그림 |
+| `3d/decals` | 데칼 | 막힘 | 데칼, 반사 프로브 |
+| `3d/global_illumination` | 전역 조명 | 막힘 | 전역 조명, 반사 프로브, 데칼 |
+| `3d/labels_and_texts` | 3D 글자 | 막힘 | 3D 안의 글자·그림, 사용자 셰이더 |
+| `3d/sprites` | 3D 안의 2D 그림 | 막힘 | 3D 안의 글자·그림, 사용자 셰이더 |
 | `3d/lights_and_shadows` | 면광원, 번지는 그림자, 물리 하늘 | 막힘 | 면광원·물리 하늘 |
 | `3d/occlusion_culling_mesh_lod` | 가린 물체 빼기와 LOD | 막힘 | 차폐 컬링 |
-| `3d/particles` | 끌개·꼬리·SDF 충돌 입자 | 막힘 | 3D 입자 끌개·꼬리 |
-| `3d/trails` | 3D 꼬리 | 막힘 | 3D 입자 끌개·꼬리 |
+| `3d/particles` | 끌개·꼬리·SDF 충돌 입자 | 막힘 | 3D 입자 끌개·꼬리, 데칼 |
+| `3d/trails` | 3D 꼬리 | 막힘 | 3D 입자 끌개·꼬리, 사용자 셰이더, 3D 안의 글자·그림 |
 | `3d/physical_light_camera_units` | 실제 단위의 빛과 카메라 | 막힘 | 물리 단위 빛 |
-| `3d/procedural_materials` | 셰이더로 만드는 재질 | 막힘 | 사용자 셰이더 |
-| `3d/sky_shaders` | 셰이더 구름 하늘 | 막힘 | 사용자 셰이더 |
-| `3d/tonemap_color_correction` | 톤매퍼 고르기, 3D LUT | 막힘 | 톤매퍼 고르기·LUT |
-| `3d/variable_rate_shading` | 가변 음영률 | 막힘 | 가변 음영률 |
-| `3d/volumetric_fog` | 부피 안개 | 막힘 | 부피 안개 |
+| `3d/procedural_materials` | 셰이더로 만드는 재질 | 막힘 | 사용자 셰이더, 화면 속 화면, 반사 프로브 |
+| `3d/sky_shaders` | 셰이더 구름 하늘 | 막힘 | 사용자 셰이더, 3D 안의 글자·그림 |
+| `3d/tonemap_color_correction` | 톤매퍼 고르기, 3D LUT | 막힘 | 톤매퍼 고르기·LUT, 사용자 셰이더, 3D 안의 글자·그림, 반사 프로브 |
+| `3d/variable_rate_shading` | 가변 음영률 | 막힘 | 가변 음영률, XR |
+| `3d/volumetric_fog` | 부피 안개 | 막힘 | 부피 안개, 사용자 셰이더 |
 | `compute/heightmap` | 컴퓨트 셰이더 지형 | 막힘 | 사용자 셰이더 |
 | `compute/post_shader` | 컴퓨트 후처리 | 막힘 | 사용자 셰이더 |
 | `compute/texture` | 컴퓨트 텍스처 물결 | 막힘 | 사용자 셰이더 |
-| `misc/hdr_output` | HDR 화면 출력 | 막힘 | HDR 출력 |
+| `misc/hdr_output` | HDR 화면 출력 | 막힘 | HDR 출력, 사용자 셰이더, 화면 속 화면 |
 | `3d/antialiasing` | 안티에일리어싱 비교 | 모름 | `taa` 말고 무엇이 꼭 필요한지 |
 | `3d/graphics_settings` | 그래픽 설정 메뉴 | 모름 | 실행 중 바꿀 수 있는 설정 |
 | `3d/material_testers` | 재질 구슬 | 모름 | 재질마다 확인해야 함 |
@@ -167,8 +162,8 @@
 |---|---|---|---|
 | `viewport/2d_in_3d` | 3D 안의 2D 화면 | 막힘 | 화면 속 화면 |
 | `viewport/3d_in_2d` | 2D 안의 3D 화면 | 막힘 | 화면 속 화면 |
-| `viewport/gui_in_3d` | 3D 안의 메뉴 | 막힘 | 화면 속 화면 |
-| `viewport/dynamic_split_screen` | 움직이는 분할 화면 | 막힘 | 화면 속 화면 |
+| `viewport/gui_in_3d` | 3D 안의 메뉴 | 막힘 | 화면 속 화면, 3D에서 가리킨 곳 |
+| `viewport/dynamic_split_screen` | 움직이는 분할 화면 | 막힘 | 화면 속 화면, 사용자 셰이더, 3D 안의 글자·그림 |
 | `viewport/split_screen_input` | 분할 화면 입력 | 막힘 | 화면 속 화면 |
 | `viewport/3d_scaling` | 3D만 낮은 해상도로 | 모름 | `taa`의 화면 비율로 되는지 |
 | `viewport/screen_capture` | 게임 안에서 화면 찍기 | 모름 | 스크립트가 화면을 읽을 수 있는지 |
@@ -177,13 +172,13 @@
 
 | 데모 | 내용 | 지금 | 근거, 막는 기능, 또는 볼 것 |
 |---|---|---|---|
-| `audio/audio_effects` | 울림·필터 같은 효과 | 막힘 | 소리 효과·분석·입력 |
-| `audio/spectrum` | 주파수 막대 | 막힘 | 소리 효과·분석·입력 |
-| `audio/generator` | 소리 만들어 내기 | 막힘 | 소리 효과·분석·입력 |
-| `audio/mic_record` | 마이크 녹음 | 막힘 | 소리 효과·분석·입력 |
-| `audio/midi_piano` | MIDI 건반 | 막힘 | 소리 효과·분석·입력 |
-| `audio/device_changer` | 소리 장치 고르기 | 막힘 | 창·운영체제 다루기 |
-| `audio/text_to_speech` | 글 읽어 주기 | 막힘 | 창·운영체제 다루기 |
+| `audio/audio_effects` | 울림·필터 같은 효과 | 막힘 | 소리 효과 |
+| `audio/spectrum` | 주파수 막대 | 막힘 | 소리 분석 |
+| `audio/generator` | 소리 만들어 내기 | 막힘 | 소리 만들어 내기 |
+| `audio/mic_record` | 마이크 녹음 | 막힘 | 마이크 |
+| `audio/midi_piano` | MIDI 건반 | 막힘 | MIDI |
+| `audio/device_changer` | 소리 장치 고르기 | 막힘 | 소리 장치 고르기 |
+| `audio/text_to_speech` | 글 읽어 주기 | 막힘 | 글 읽어 주기 |
 | `audio/bpm_sync` | 박자 맞추기 | 모름 | 틱과 소리의 어긋남 |
 | `audio/rhythm_game` | 리듬 게임 | 모름 | 틱과 소리의 어긋남 |
 
@@ -191,7 +186,7 @@
 
 | 데모 | 내용 | 지금 | 근거, 막는 기능, 또는 볼 것 |
 |---|---|---|---|
-| `gui/gd_paint` | 그림판 | 막힘 | 실행 중 그림에 그리기 |
+| `gui/gd_paint` | 그림판 | 막힘 | 실행 중 그림에 그리기, 파일 고르기 |
 | `gui/translation` | 여러 언어 | 막힘 | 번역 자원 |
 | `gui/pseudolocalization` | 가짜 번역 시험 | 막힘 | 번역 자원 |
 | `gui/ui_mirroring` | 오른쪽에서 왼쪽으로 놓는 메뉴 | 막힘 | 번역 자원 |
@@ -214,7 +209,7 @@
 | `loading/scene_changer` | 장면 바꾸기 | 가능 | 읽음: `button`과 `load:` |
 | `loading/autoload` | 장면을 넘어 남는 개체로 장면 바꾸기 | 가능 | 읽음: `global`과 `load:` |
 | `loading/serialization` | 저장과 불러오기 | 가능 | 읽음: `save` (파일 형식 ini·JSON은 고를 수 없음) |
-| `loading/runtime_save_load` | 실행 중 파일 열기 | 막힘 | 창·운영체제 다루기 |
+| `loading/runtime_save_load` | 실행 중 파일 열기 | 막힘 | 파일 고르기, 화면 속 화면 |
 | `loading/load_threaded` | 뒤에서 불러오기 | 모름 | 읽지 않음 |
 | `loading/threads` | 스레드로 그림 불러오기 | 모름 | 읽지 않음 |
 | `misc/pause` | 멈춤 | 모름 | 멈춘 동안에도 움직이는 개체를 따로 정하기 |
@@ -236,15 +231,15 @@
 
 | 데모 | 내용 | 지금 | 근거, 막는 기능, 또는 볼 것 |
 |---|---|---|---|
-| `mobile/multitouch_cubes` | 두 손가락 몸짓 | 막힘 | 여러 손가락 |
+| `mobile/multitouch_cubes` | 두 손가락 몸짓 | 막힘 | 여러 손가락, 화면 속 화면 |
 | `mobile/multitouch_view` | 누른 점 모두 보기 | 막힘 | 여러 손가락 |
-| `mobile/sensors` | 기울기·자이로 | 막힘 | 창·운영체제 다루기 |
+| `mobile/sensors` | 기울기·자이로 | 막힘 | 기울기 센서 |
 | `mobile/android_iap` | 앱 안 결제 | 막힘 | 앱 안 결제 |
 | `mono/android_iap` | 앱 안 결제, C# | 막힘 | 앱 안 결제 |
-| `misc/graphics_tablet_input` | 펜 압력 | 막힘 | 창·운영체제 다루기 |
-| `misc/multiple_windows` | 여러 창 | 막힘 | 창·운영체제 다루기 |
-| `misc/window_management` | 창 다루기 | 막힘 | 창·운영체제 다루기 |
-| `misc/os_test` | 운영체제 정보 | 막힘 | 창·운영체제 다루기 |
+| `misc/graphics_tablet_input` | 펜 압력 | 막힘 | 펜 압력 |
+| `misc/multiple_windows` | 여러 창 | 막힘 | 창 다루기 |
+| `misc/window_management` | 창 다루기 | 막힘 | 창 다루기 |
+| `misc/os_test` | 운영체제 정보 | 막힘 | 운영체제 정보 |
 | `misc/joypads` | 패드 시험 도구 | 모름 | 정해지지 않은 단추·축 보기 |
 | `misc/custom_logging` | 게임 안 기록 창 | 모름 | 읽지 않음 |
 
@@ -253,14 +248,14 @@
 | 데모 | 내용 | 지금 | 근거, 막는 기능, 또는 볼 것 |
 |---|---|---|---|
 | `xr/mobile_vr_interface_demo` | 휴대전화 VR | 막힘 | XR |
-| `xr/openxr_binding_modifier_demo` | 조작 묶음 | 막힘 | XR |
-| `xr/openxr_character_centric_movement` | 캐릭터 중심 이동 | 막힘 | XR |
-| `xr/openxr_composition_layers` | 합성 층 | 막힘 | XR |
-| `xr/openxr_hand_tracking_demo` | 손 추적 | 막힘 | XR |
-| `xr/openxr_origin_centric_movement` | 원점 중심 이동 | 막힘 | XR |
-| `xr/openxr_passthrough` | 바깥 보기 | 막힘 | XR |
+| `xr/openxr_binding_modifier_demo` | 조작 묶음 | 막힘 | XR, 화면 속 화면 |
+| `xr/openxr_character_centric_movement` | 캐릭터 중심 이동 | 막힘 | XR, 사용자 셰이더 |
+| `xr/openxr_composition_layers` | 합성 층 | 막힘 | XR, 화면 속 화면, 사용자 셰이더 |
+| `xr/openxr_hand_tracking_demo` | 손 추적 | 막힘 | XR, 3D 안의 글자·그림 |
+| `xr/openxr_origin_centric_movement` | 원점 중심 이동 | 막힘 | XR, 사용자 셰이더 |
+| `xr/openxr_passthrough` | 바깥 보기 | 막힘 | XR, 사용자 셰이더, 3D 안의 글자·그림 |
 | `xr/openxr_render_models` | 조종기 모델 | 막힘 | XR |
-| `xr/openxr_spectator_view` | 관전 화면 | 막힘 | XR |
+| `xr/openxr_spectator_view` | 관전 화면 | 막힘 | XR, 화면 속 화면, 사용자 셰이더 |
 | `xr/webxr` | 웹 XR | 막힘 | XR |
 
 ### 편집기
