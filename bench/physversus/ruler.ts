@@ -67,6 +67,24 @@ export function measure(s: Scene, run: Run): Errors {
     const a = run.map((r) => (-2 * Math.atan2(r[5], r[6])) / RAD), stop: number = s.data.stop;
     return { 'past the stop at worst, degrees': Math.max(0, max(a) - stop), 'off the stop in the last second, degrees': max(a.slice(-60).map((x) => Math.abs(x - stop))) };
   }
+  if (s.id === 'cart') {
+    const want: number = s.data.speed;
+    return { 'speed from 2 to 10 s, %': (100 * Math.abs((at(600, 0, 0) - at(120, 0, 0)) / 8 - want)) / want, 'wheel pin open at worst, mm': 1000 * max(run.map((r) => gap(s, r))), 'gone aside, mm': 1000 * Math.abs(at(600, 0, 2)) };
+  }
+  if (s.id === 'platform') {
+    // Where the crate is on the deck: before the turn, and 2 s after it.
+    const on = (t: number): number => at(t, 1, 0) - at(t, 0, 0), turn = run.findIndex((_, k) => k > 60 && at(k + 1, 0, 0) < at(k, 0, 0) - 1e-4), { first, second } = s.data;
+    if (turn < 0) throw new Error('platform: it did not turn');
+    return { 'first slip off by, mm': 1000 * Math.abs(on(turn) + first), 'second slip off by, mm': 1000 * Math.abs(on(turn + 120) - on(turn) - second), 'in the deck or off it, mm': 1000 * max(run.map((_, k) => Math.abs(at(k + 1, 1, 1) - at(k + 1, 0, 1) - 0.5))) };
+  }
+  if (s.id === 'lift') {
+    const off = (t: number): number => max([1, 2, 3].map((i) => Math.abs(at(t, i, 1) - at(t, 0, 1) - (i - 0.25)))), side = (t: number): number => max([1, 2, 3].map((i) => Math.hypot(at(t, i, 0), at(t, i, 2))));
+    return { 'off its place on the lift at worst, mm': 1000 * max(run.map((_, k) => off(k + 1))), 'the same in the last second, mm': 1000 * max(run.slice(-60).map((_, k) => off(last - 59 + k))), 'pushed aside, mm': 1000 * side(last) };
+  }
+  if (s.id === 'doll') {
+    const n = dynamics(s).length, low = (r: number[]): number => max(dynamics(s).flatMap((b, i) => [0, 1, 2, 3, 4, 5, 6, 7].map((c) => -point(r, i, b.half.map((h, k) => ((c >> k) & 1 ? h : -h)))[1])));
+    return { 'joint open at worst, mm': 1000 * max(run.map((r) => gap(s, r))), 'joint open in the last second, mm': 1000 * max(run.slice(-60).map((r) => gap(s, r))), 'deepest in the floor, mm': 1000 * Math.max(0, max(run.map(low))), 'still moving in the last second, mm/s': 1000 * max(run.slice(-60).map((r) => max(Array.from({ length: n }, (_, i) => Math.hypot(get(r, i, 7), get(r, i, 8), get(r, i, 9)))))) };
+  }
   if (s.id === 'motor') {
     const w = run.map((r) => r[12] / RAD), speed: number = s.data.speed;
     return { 'speed at 0.5 s, %': (100 * Math.abs(w[29] - speed / 2)) / (speed / 2), 'speed kept in the last second, %': (100 * max(w.slice(-60).map((x) => Math.abs(x - speed)))) / speed };
@@ -98,7 +116,7 @@ export function measure(s: Scene, run: Run): Errors {
 }
 
 /** The right answer of a scene, written as a run, where it can be written down; `wrong` bends one thing about it. */
-export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; gap?: number; sink?: number; pass?: boolean; creep?: number; past?: number; motor?: number } = {}): Run {
+export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; gap?: number; sink?: number; pass?: boolean; creep?: number; past?: number; motor?: number; slip?: number } = {}): Run {
   const s = SCENES[id](), list = dynamics(s), g = wrong.g ?? G, run: Run = [];
   const angles = id === 'pendulum' ? barAngles({ ...s, ticks: Math.ceil(s.ticks * Math.sqrt(g / G)) + 1 }) : [];
   for (let k = s.every ?? 1; k <= s.ticks; k += s.every ?? 1) {
@@ -116,6 +134,13 @@ export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; 
         w = -Math.sqrt(Math.max(0, (2 * g * 2 * Math.sin(a)) / I)); turn = -a; x = L * Math.cos(a); y = -L * Math.sin(a); vx = -2 * Math.sin(a) * -w; vy = -2 * Math.cos(a) * -w;
       } else if (id.startsWith('chain')) { if (i > 9) x += wrong.gap ?? 0; }
       else if (id === 'pyramid' || id === 'rest') { x += (wrong.creep ?? 0) * t; vx = wrong.creep ?? 0; y -= wrong.sink ?? 0; }
+      else if (id === 'cart') { x += s.data.speed * (wrong.motor ?? 1) * t; vx = s.data.speed; if (i === 1) x += wrong.gap ?? 0; }
+      else if (id === 'platform') {
+        // The turn is looked at once a tick: the deck is at 6 m after tick 180 and goes back from there.
+        const deck = t <= 3 ? 2 * t : 12 - 2 * t, a = 5 * (wrong.slip ?? 1), u = t - 3, t1 = 2 / a, x3 = 6 - 2 / a, t2 = 4 / a;
+        x = i === 0 ? deck : t < t1 ? (a * t * t) / 2 : t <= 3 ? 2 * t - 2 / a : u < t2 ? x3 + 2 * u - (a * u * u) / 2 : x3 + 2 * t2 - (a * t2 * t2) / 2 - 2 * (u - t2);
+      } else if (id === 'lift') y += 2 * t - (i ? (wrong.sink ?? 0) : 0);
+      else if (id === 'doll') { y -= 2; if (b.name === 'head') y += wrong.gap ?? 0; }
       else if (id === 'motor') { const top = s.data.speed * RAD * (wrong.motor ?? 1); w = Math.min(top, t * s.data.speed * RAD * (wrong.motor ?? 1)); turn = 0; }
       else if (id === 'limit') turn = -((s.data.stop as number) + (wrong.past ?? 0)) * RAD * Math.min(1, t);
       else if (id.startsWith('tower')) y -= (wrong.sink ?? 0) * (i + 1);

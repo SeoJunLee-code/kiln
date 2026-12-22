@@ -1,0 +1,20 @@
+shot t=6000 tick=263 hash=a2334ec6 "Lap 1/3 1.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 34 shapes  shot-006000.png
+shot t=7000 tick=323 hash=e4599a4b "Lap 1/3 2.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 34 shapes  shot-007000.png
+shot t=8000 tick=383 hash=311b65e2 "Lap 1/3 3.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 34 shapes  shot-008000.png
+shot t=14000 tick=743 hash=3b8781fe "Lap 1/3 9.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-014000.png
+shot t=15000 tick=803 hash=9755f444 "Lap 1/3 10.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-015000.png
+shot t=16000 tick=863 hash=c0c33456 "Lap 1/3 11.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-016000.png
+shot t=17000 tick=923 hash=a09ecd3b "Lap 1/3 12.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-017000.png
+shot t=18000 tick=983 hash=fbc6a806 "Lap 1/3 13.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-018000.png
+shot t=19000 tick=1043 hash=c51b4b89 "Lap 1/3 14.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 32 shapes  shot-019000.png
+shot t=25000 tick=1403 hash=5c06c6b3 "Lap 1/3 20.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 34 shapes  shot-025000.png
+shot t=26500 tick=1493 hash=9c7b2413 "Lap 1/3 21.9 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-026500.png
+shot t=28000 tick=1583 hash=5e7c8fe8 "Lap 1/3 23.4 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-028000.png
+shot t=29500 tick=1673 hash=08b28549 "Lap 1/3 24.9 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-029500.png
+shot t=30900 tick=1757 hash=6e5a3d2c "Lap 1/3 26.3 s 2nd speed 0" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-030900.png
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+sheet-1.png: row 1: t=6000, t=7000, t=8000; row 2: t=14000, t=15000, t=16000; row 3: t=17000, t=18000, t=19000
+sheet-2.png: row 1: t=25000, t=26500, t=28000; row 2: t=29500, t=30900
+errors and warnings: none
+ok trial game_ms=31000 machine_ms=12828 hash=84acd9d4 pictures=14 -> e12/plan.json (the play box replays it), e12/evidence.json (kiln prove --replay)

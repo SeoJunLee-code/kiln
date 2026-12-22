@@ -1,0 +1,304 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 5000.000000000002,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5750.0000000000155,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5750.0000000000155,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6000.00000000002,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6000.00000000002,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6750.000000000034,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6750.000000000034,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7000.000000000038,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7000.000000000038,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7250.000000000043,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7250.000000000043,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7500.000000000047,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7500.000000000047,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7750.000000000052,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7750.000000000052,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8000.000000000056,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8000.000000000056,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8500.00000000005,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8500.00000000005,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8750.00000000004,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8750.00000000004,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9500.000000000013,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9500.000000000013,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9999.999999999995,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9999.999999999995,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10249.999999999985,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10249.999999999985,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10749.999999999967,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10749.999999999967,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10999.999999999958,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10999.999999999958,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 11499.99999999994,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 11499.99999999994,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 11749.99999999993,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 11749.99999999993,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 11999.999999999922,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 11999.999999999922,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12999.999999999885,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12999.999999999885,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 13249.999999999876,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 13249.999999999876,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 13749.999999999858,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 13749.999999999858,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 14249.99999999984,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 14249.99999999984,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 14499.99999999983,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 14499.99999999983,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 14999.999999999813,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 14999.999999999813,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15249.999999999804,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15249.999999999804,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 15499.999999999794,
+   "e": "up",
+   "key": "ArrowRight"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "03142afb"
+  },
+  {
+   "scene": "race.kiln",
+   "input": "203 up down\n248 up up\n248 right down\n263 right up\n263 up down\n308 up up\n308 right down\n323 right up\n323 up down\n338 up up\n338 right down\n353 right up\n353 up down\n368 up up\n368 right down\n383 right up\n383 up down\n413 up up\n413 left down\n428 left up\n428 up down\n473 up up\n473 right down\n503 right up\n503 up down\n518 up up\n518 right down\n548 right up\n548 up down\n563 up up\n563 right down\n593 right up\n593 up down\n608 up up\n608 right down\n623 right up\n623 up down\n683 up up\n683 left down\n698 left up\n698 up down\n728 up up\n728 right down\n758 right up\n758 up down\n773 up up\n773 right down\n803 right up\n803 up down\n818 up up\n818 right down\n833 right up\n",
+   "ticks": 2339,
+   "hash": "c56621f9"
+  }
+ ],
+ "end": {
+  "ms": 40599.99999999982,
+  "tick": 2339,
+  "hash": "c56621f9",
+  "texts": [
+   "Lap 2/3   36.0 s   1st   speed 0",
+   "Arrows: drive and steer"
+  ]
+ }
+}
