@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the head it replaced: 45% of the macOS minutes
+# of 2026-12-18..21 went to such heads (lab/devspeed). The head that is merged always has its own
+# whole run, and a push to main is a group of its own, so it is never stopped.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # A pull request that changes only words (Markdown, docs/, the hub's card list) cannot change
   # an OS's behaviour or a state hash, so it skips the three-OS run and runs, on Linux only, the
@@ -83,7 +90,7 @@ jobs:
         env:
           KILN_LAUNCH_TIMES: ${{ github.workspace }}/launches.jsonl
       - name: Slowest browser starts
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           [ -s launches.jsonl ] || exit 0
@@ -91,12 +98,12 @@ jobs:
           node -e "const l=require('fs').readFileSync('launches.jsonl','utf8').trim().split('\n').map(JSON.parse).sort((a,b)=>b.connected-a.connected);for(const x of l.slice(0,5))console.log(JSON.stringify(x))"
       # The same scene and input must give the same state hash on every OS.
       - name: Check example hashes
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: node scripts/hashes.ts --check | tee hashes.log
       # Did the affected-test selection leave out a test that failed in this full run? (ROADMAP N3)
       - name: Tests the affected selection missed
-        if: always() && github.event_name == 'pull_request' && runner.os == 'Linux'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && runner.os == 'Linux' }}
         shell: bash
         run: |
           out=$(node scripts/repomap.ts --missed tests.log $(git diff --name-only HEAD^1 HEAD))
@@ -104,7 +111,7 @@ jobs:
           if grep -q '^W K902' <<<"$out"; then echo "::warning::$(grep '^W K902' <<<"$out")"; fi
       # One evidence record for this run and OS (ROADMAP N1): compare two with `kiln evidence A B`.
       - name: Evidence record
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           node bench/kilnbench.ts --quick > bench.json || true
@@ -122,7 +129,7 @@ jobs:
           [ -s mutation.json ] && args+=(--mutation mutation.json)
           node scripts/evidence.ts --out evidence.json "${args[@]}"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: evidence-${{ matrix.os }}
           path: evidence.json
@@ -131,7 +138,7 @@ jobs:
   # hash (ROADMAP N4) and each example's state hash.
   same-build:
     needs: [scope, test]
-    if: always() && needs.scope.outputs.docs_only != 'true'
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

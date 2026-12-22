@@ -1,0 +1,69 @@
+{
+  "written": "2026-12-22, before any stage time was computed; the two entries in 'added' came after the first table",
+  "window": {
+    "since": "2026-12-18T05:50:00Z",
+    "until": "2026-12-21T23:47:00Z",
+    "why": "from the automatic-merge rule (2026-12-18) to the fixed commit eddb7ec"
+  },
+  "card": "a pull request merged into main that is not a record of the hub's own (title starting Hub N, HANDOFF, Plan:)",
+  "recordTitle": "^(Hub \\d+|HANDOFF|Plan:)",
+  "verified": "a session or subagent other than the author said it may be merged, and that is written down (PR comment, PR body, commit, HANDOFF). Copilot's 'unable to review' is no review. No record counts as no review.",
+  "verifiedEvidence": {
+    "273": "PR comments 12-18T13:06 and 13:30: re-check passed, by a separate session",
+    "276": "commit in #281: 'card closed after independent verify (#276)'",
+    "284": "HANDOFF decision 4: merged after independent verification passed",
+    "285": "PR comments of the hub's verification worker; docs/MODELS-56-2026-12-21.ko.md",
+    "332": "commit in #334: 'merged ccd9f97 after an independent review'"
+  },
+  "reverted": "a card that a later commit on main reverts (scripts/reverts.ts) is not counted",
+  "activeHours": "the window without gaps of over 3 hours in which no pull request got a commit, opened or merged (weekly limit, night)",
+  "speed": "verified cards / active hour is the number to raise 20 times; all cards / active hour and both per wall hour are printed beside it",
+  "stages": "from the PR's opening to its merge, every minute in one stage. A head replaced while its CI still ran: work. A head whose CI finished: CI wait and CI run along the chain of jobs that ended last, then what is left is rework (another head followed) or merge wait (the last head)",
+  "hubs": {
+    "11": "2026-12-19T00:41:20Z",
+    "12": "2026-12-19T05:51:06Z",
+    "13": "2026-12-19T06:19:55Z",
+    "14": "2026-12-21T14:28:35Z",
+    "15": "2026-12-21T17:08:40Z",
+    "16": "2026-12-21T18:41:33Z",
+    "17": "2026-12-21T21:24:10Z",
+    "18": "2026-12-21T22:29:03Z",
+    "19": "2026-12-21T23:36:24Z",
+    "20": "2026-12-21T23:43:07Z"
+  },
+  "added": {
+    "idle": "time inside the gaps activeHours leaves out is in no stage (the first table had a weekly-limit night as merge wait)",
+    "sessions": "when the worker's session was made, so the work before the PR opened is seen too; only cards whose session title names the work"
+  },
+  "sessions": {
+    "324": "2026-12-21T18:29:00Z",
+    "336": "2026-12-21T21:09:00Z",
+    "333": "2026-12-21T20:33:00Z",
+    "332": "2026-12-21T20:15:00Z",
+    "331": "2026-12-21T19:48:00Z",
+    "329": "2026-12-21T19:42:00Z",
+    "330": "2026-12-21T19:41:00Z",
+    "323": "2026-12-21T18:05:00Z",
+    "320": "2026-12-21T17:40:00Z",
+    "314": "2026-12-21T16:32:00Z",
+    "310": "2026-12-21T15:30:00Z",
+    "308": "2026-12-21T15:18:00Z",
+    "306": "2026-12-21T14:32:00Z",
+    "303": "2026-12-21T14:32:00Z",
+    "305": "2026-12-21T14:32:00Z",
+    "300": "2026-12-21T13:44:00Z",
+    "298": "2026-12-21T13:44:00Z",
+    "299": "2026-12-21T13:44:00Z",
+    "285": "2026-12-19T04:12:00Z",
+    "284": "2026-12-19T04:11:00Z",
+    "276": "2026-12-19T00:49:00Z",
+    "277": "2026-12-19T00:42:00Z",
+    "275": "2026-12-19T00:42:00Z",
+    "282": "2026-12-19T03:04:00Z",
+    "335": "2026-12-21T21:23:00Z",
+    "338": "2026-12-21T21:56:00Z",
+    "339": "2026-12-21T22:27:00Z",
+    "340": "2026-12-21T22:04:00Z",
+    "263": "2026-12-18T04:01:00Z"
+  }
+}
