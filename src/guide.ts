@@ -180,8 +180,8 @@ pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density
 gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
 Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
 is emitted once, for when/tally.
-Joints have no friction: a doll's arm held clear of the floor by two of them turns for ever and
-the doll never sleeps. Give each part of a doll rigid spin=0.5.`,
+Joints have no friction, but that a ball joint on Box3D stops a body's turning about its own
+length in seconds, so that a doll comes to rest. On Rapier give a doll's parts rigid spin=0.5.`,
   },
   nav: {
     about: 'finding a way',

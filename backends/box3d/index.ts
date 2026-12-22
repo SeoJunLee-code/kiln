@@ -184,10 +184,10 @@ function wrap(st: State): BackendWorld {
       s[S + 10] = j.frameA[0]; s[S + 11] = j.frameA[1]; s[S + 12] = j.frameA[2]; s[S + 13] = j.frameA[3];
       s[S + 14] = j.length;
       if (j.kind === 'spring') {
-        // Kiln's stiffness and damping (per unit of length and of speed) as Box3D's frequency and damping ratio, by this body's mass.
-        const m = M._k3_body_mass(h(j.a)) || 1;
-        s[S + 15] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
-        s[S + 16] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;
+        // Kiln's stiffness and damping (per unit of length and of speed) as the frequency and damping ratio of a mass of 1 (k3/box3d.patch
+        // makes them those of what the spring moves).
+        s[S + 15] = Math.sqrt(Math.max(0, j.stiff)) / (2 * Math.PI);
+        s[S + 16] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff)) : 0;
       }
       const a = j.b === null ? -1 : h(j.b);
       st.joints.set(key, { j: M._k3_joint_create(world, kind, a, h(j.a), st.ground ?? -1), kind, a: j.a, b: j.b ?? Number.NaN });

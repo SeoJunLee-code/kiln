@@ -11,6 +11,57 @@ index c1a89b1..ecc811f 100644
  	#define B2_CPU_WASM
  #else
  	#define B2_CPU_UNKNOWN
+diff --git a/src/distance_joint.c b/src/distance_joint.c
+index 986a3f6..61fc918 100644
+--- a/src/distance_joint.c
++++ b/src/distance_joint.c
+@@ -330,7 +330,22 @@ void b2PrepareDistanceJoint( b2JointSim* base, b2StepContext* context )
+ 	float k = mA + mB + iA * crA * crA + iB * crB * crB;
+ 	joint->axialMass = k > 0.0f ? 1.0f / k : 0.0f;
+ 
+-	joint->distanceSoftness = b2MakeSoft( joint->hertz, joint->dampingRatio, context->h );
++	// Kiln (kb/box2d.patch): the frequency and the damping ratio are those of a mass of 1; what the spring moves is lighter or heavier by k, the
++	// turning of both bodies counted. So a spring pulls with its stiffness times its stretch, whatever hangs on it.
++	float rootK = sqrtf( k );
++	// No faster than 1 radian a sub-step, which a load sags by about its weight's way in one: several faster ones on one light body gain energy.
++	float swing = context->h * 2.0f * B2_PI * rootK * joint->hertz;
++	float slower = b2MaxFloat( swing, 1.0f );
++	joint->distanceSoftness = b2MakeSoft( rootK * joint->hertz / slower, rootK * joint->dampingRatio * slower, context->h );
++	// It pulls by the stretch it has as a sub-step begins, not by the one it will have at its end, which ate the swing by itself (two thirds of
++	// it in 5 s, at 1.2 a second). Not a spring that turns by over 0.2 in a sub-step: several such on one light body gain energy so.
++	joint->ownPull = 0.0f < swing && swing < 0.2f;
++	if ( joint->ownPull )
++	{
++		float a1 = b2MaxFloat( 2.0f * rootK * joint->dampingRatio, 0.0001f );
++		float a3 = 1.0f / ( 1.0f + swing * a1 );
++		joint->distanceSoftness = ( b2Softness ){ context->inv_h * swing / a1, swing * a1 * a3, a3 };
++	}
+ 
+ 	if ( context->enableWarmStarting == false )
+ 	{
+@@ -437,8 +452,9 @@ void b2SolveDistanceJoint( b2JointSim* base, b2StepContext* context, bool useBia
+ 	// - and (joint limit is disabled or limits are not equal)
+ 	if ( joint->enableSpring && ( joint->minLength < joint->maxLength || joint->enableLimit == false ) )
+ 	{
++		// Kiln: a pull by the stretch as the sub-step began is a force, not a correction: the relaxing pass leaves it as it is.
+ 		// spring
+-		if ( joint->hertz > 0.0f )
++		if ( joint->hertz > 0.0f && ( useBias || joint->ownPull == false ) )
+ 		{
+ 			// Cdot = dot(u, v + cross(w, r))
+ 			b2Vec2 vr = b2Add( b2Sub( vB, vA ), b2Sub( b2CrossSV( wB, rB ), b2CrossSV( wA, rA ) ) );
+diff --git a/src/joint.h b/src/joint.h
+index 9a4774f..e8e04f7 100644
+--- a/src/joint.h
++++ b/src/joint.h
+@@ -107,6 +107,7 @@ typedef struct b2DistanceJoint
+ 	b2Vec2 anchorB;
+ 	b2Vec2 deltaCenter;
+ 	b2Softness distanceSoftness;
++	bool ownPull; // Kiln (box2d.patch): b2PrepareDistanceJoint
+ 	float axialMass;
+ 
+ 	bool enableSpring;
 diff --git a/src/timer.c b/src/timer.c
 index 146e46e..49af5ac 100644
 --- a/src/timer.c

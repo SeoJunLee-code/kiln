@@ -82,10 +82,45 @@ index 5ad3751..56f0e9f 100644
  
  				b3FloatW pointMassScale = b3BlendW( massScale, oneW, separated );
 diff --git a/src/distance_joint.c b/src/distance_joint.c
-index b41aa68..470c640 100644
+index b41aa68..dea5e1c 100644
 --- a/src/distance_joint.c
 +++ b/src/distance_joint.c
-@@ -501,6 +501,19 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
+@@ -312,7 +312,22 @@ void b3PrepareDistanceJoint( b3JointSim* base, b3StepContext* context )
+ 	float k = mA + mB + b3Dot( crA, b3MulMV( iA, crA ) ) + b3Dot( crB, b3MulMV( iB, crB ) );
+ 	joint->axialMass = k > 0.0f ? 1.0f / k : 0.0f;
+ 
+-	joint->distanceSoftness = b3MakeSoft( joint->hertz, joint->dampingRatio, context->h );
++	// Kiln (k3/box3d.patch): the frequency and the damping ratio are those of a mass of 1; what the spring moves is lighter or heavier by k, the
++	// turning of both bodies counted. So a spring pulls with its stiffness times its stretch, whatever hangs on it.
++	float rootK = sqrtf( k );
++	// No faster than 1 radian a sub-step, which a load sags by about its weight's way in one: several faster ones on one light body gain energy.
++	float swing = context->h * 2.0f * B3_PI * rootK * joint->hertz;
++	float slower = b3MaxFloat( swing, 1.0f );
++	joint->distanceSoftness = b3MakeSoft( rootK * joint->hertz / slower, rootK * joint->dampingRatio * slower, context->h );
++	// It pulls by the stretch it has as a sub-step begins, not by the one it will have at its end, which ate the swing by itself (two thirds of
++	// it in 5 s, at 1.2 a second). Not a spring that turns by over 0.2 in a sub-step: several such on one light body gain energy so.
++	joint->ownPull = 0.0f < swing && swing < 0.2f;
++	if ( joint->ownPull )
++	{
++		float a1 = b3MaxFloat( 2.0f * rootK * joint->dampingRatio, 0.0001f );
++		float a3 = 1.0f / ( 1.0f + swing * a1 );
++		joint->distanceSoftness = ( b3Softness ){ context->inv_h * swing / a1, swing * a1 * a3, a3 };
++	}
+ 
+ 	if ( context->enableWarmStarting == false )
+ 	{
+@@ -420,8 +435,9 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
+ 	// - and (joint limit is disabled or limits are not equal)
+ 	if ( joint->enableSpring && ( joint->minLength < joint->maxLength || joint->enableLimit == false ) )
+ 	{
++		// Kiln: a pull by the stretch as the sub-step began is a force, not a correction: the relaxing pass leaves it as it is.
+ 		// spring
+-		if ( joint->hertz > 0.0f )
++		if ( joint->hertz > 0.0f && ( useBias || joint->ownPull == false ) )
+ 		{
+ 			// Cdot = dot(u, v + cross(w, r))
+ 			b3Vec3 vr = b3Add( b3Sub( vB, vA ), b3Sub( b3Cross( wB, rB ), b3Cross( wA, rA ) ) );
+@@ -501,6 +517,19 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
  					impulseScale = base->constraintSoftness.impulseScale;
  				}
  
@@ -106,10 +141,10 @@ index b41aa68..470c640 100644
  				float newImpulse = b3MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
 diff --git a/src/joint.c b/src/joint.c
-index bfdbed9..368f2b5 100644
+index bfdbed9..4b1c620 100644
 --- a/src/joint.c
 +++ b/src/joint.c
-@@ -1800,10 +1800,79 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
+@@ -1800,10 +1800,137 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
  }
  #endif
  
@@ -156,7 +191,61 @@ index bfdbed9..368f2b5 100644
 +	sim->invInertiaWorld.cz = b3MulAdd( b3MulSV( c, m.cz ), ( 1.0f - c ) * a.z, ma );
 +}
 +
-+void b3SteadyLinks( b3World* world, float h )
++// Kiln (k3/box3d.patch): a ball joint drags a little on a body that turns about its own length, from the joint through its centre. Nothing else
++// does: an arm held clear of the floor by the shoulder and the hand turned on the spot for ever, and its doll never slept. Swinging is not
++// touched, so a pendulum keeps its swing.
++#define TWIST_DRAG 1.0f
++static void b3DragTwist( b3World* world, const b3JointSim* joint, float dt )
++{
++	b3SolverSet* awakeSet = b3GetFixedSolverSet( world, b3_awakeSet );
++	const b3Body* bodyA = b3Array_Get( world->bodies, joint->bodyIdA );
++	const b3Body* bodyB = b3Array_Get( world->bodies, joint->bodyIdB );
++	if ( bodyB->setIndex != b3_awakeSet )
++	{
++		return;
++	}
++
++	const b3BodySim* simB = b3Array_Get( awakeSet->bodySims, bodyB->localIndex );
++	b3Vec3 r = b3Sub( joint->localFrameB.p, simB->localCenter );
++	float length = b3Length( r );
++	if ( length < B3_LINEAR_SLOP )
++	{
++		return;
++	}
++
++	b3Vec3 a = b3MulSV( 1.0f / length, b3RotateVector( simB->transform.q, r ) );
++	b3BodyState* stateB = b3Array_Get( awakeSet->bodyStates, bodyB->localIndex );
++	b3Vec3 turnB = b3MulMV( simB->invInertiaWorld, a );
++	float twist = b3Dot( stateB->angularVelocity, a ), k = b3Dot( turnB, a );
++	const b3BodySim* simA = NULL;
++	b3BodyState* stateA = NULL;
++	b3Vec3 turnA = b3Vec3_zero;
++	if ( bodyA->setIndex == b3_awakeSet )
++	{
++		simA = b3Array_Get( awakeSet->bodySims, bodyA->localIndex );
++		stateA = b3Array_Get( awakeSet->bodyStates, bodyA->localIndex );
++		turnA = b3MulMV( simA->invInertiaWorld, a );
++		twist -= b3Dot( stateA->angularVelocity, a );
++		k += b3Dot( turnA, a );
++	}
++
++	if ( k <= 0.0f )
++	{
++		return;
++	}
++
++	float impulse = -twist * dt * TWIST_DRAG / ( ( 1.0f + dt * TWIST_DRAG ) * k );
++	if ( stateB->flags & b3_dynamicFlag )
++	{
++		stateB->angularVelocity = b3MulAdd( stateB->angularVelocity, impulse, turnB );
++	}
++	if ( stateA != NULL && ( stateA->flags & b3_dynamicFlag ) )
++	{
++		stateA->angularVelocity = b3MulSub( stateA->angularVelocity, impulse, turnA );
++	}
++}
++
++void b3SteadyLinks( b3World* world, float dt, float h )
 +{
 +	b3SolverSet* awakeSet = b3GetFixedSolverSet( world, b3_awakeSet );
 +	for ( int colorIndex = 0; colorIndex < B3_GRAPH_COLOR_COUNT; ++colorIndex )
@@ -166,6 +255,10 @@ index bfdbed9..368f2b5 100644
 +		for ( int i = 0; i < jointCount; ++i )
 +		{
 +			b3JointSim* joint = joints + i;
++			if ( joint->type == b3_sphericalJoint )
++			{
++				b3DragTwist( world, joint, dt );
++			}
 +			if ( joint->type != b3_sphericalJoint && joint->type != b3_revoluteJoint )
 +			{
 +				continue;
@@ -190,7 +283,7 @@ index bfdbed9..368f2b5 100644
  	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
-@@ -2037,6 +2106,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
+@@ -2037,6 +2164,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
  	b3TracyCZoneEnd( solve_joints );
  }
  
@@ -222,10 +315,18 @@ index bfdbed9..368f2b5 100644
  {
  	b3Body* bodyA = b3Array_Get( world->bodies, joint->edges[0].bodyId );
 diff --git a/src/joint.h b/src/joint.h
-index 20f293b..a9e3a63 100644
+index 20f293b..fe9fff7 100644
 --- a/src/joint.h
 +++ b/src/joint.h
-@@ -408,6 +408,16 @@ typedef struct b3WheelJoint
+@@ -85,6 +85,7 @@ typedef struct b3DistanceJoint
+ 	b3Vec3 anchorB;
+ 	b3Vec3 deltaCenter;
+ 	b3Softness distanceSoftness;
++	bool ownPull; // Kiln (box3d.patch): b3PrepareDistanceJoint
+ 	float axialMass;
+ 
+ 	bool enableSpring;
+@@ -408,6 +409,16 @@ typedef struct b3WheelJoint
  
  /// The base joint class. Joints are used to constraint two bodies together in
  /// various fashions. Some joints also feature limits and motors.
@@ -242,7 +343,7 @@ index 20f293b..a9e3a63 100644
  typedef struct b3JointSim
  {
  	int jointId;
-@@ -434,6 +444,8 @@ typedef struct b3JointSim
+@@ -434,6 +445,8 @@ typedef struct b3JointSim
  
  	bool fixedRotation;
  
@@ -251,7 +352,7 @@ index 20f293b..a9e3a63 100644
  	union
  	{
  		b3DistanceJoint distanceJoint;
-@@ -458,6 +470,16 @@ b3JointSim* b3GetJointSim( b3World* world, b3Joint* joint );
+@@ -458,6 +471,16 @@ b3JointSim* b3GetJointSim( b3World* world, b3Joint* joint );
  b3JointSim* b3GetJointSimCheckType( b3JointId jointId, b3JointType type );
  
  void b3PrepareJoint( b3JointSim* joint, b3StepContext* context );
@@ -264,11 +365,11 @@ index 20f293b..a9e3a63 100644
 +bool b3SolveRevoluteJointAgain( b3JointSim* base, b3StepContext* context );
 +bool b3SolveSphericalJointAgain( b3JointSim* base, b3StepContext* context );
 +void b3SolveJointsAgain_Overflow( b3StepContext* context, int pass );
-+void b3SteadyLinks( b3World* world, float h );
++void b3SteadyLinks( b3World* world, float dt, float h );
  void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context );
  void b3SolveJoint( b3JointSim* joint, b3StepContext* context, bool useBias );
  
-@@ -553,6 +575,56 @@ void b3DrawWheelJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform tra
+@@ -553,6 +576,56 @@ void b3DrawWheelJoint( b3DebugDraw* draw, b3JointSim* base, b3WorldTransform tra
  					   float scale );
  
  // K = [(1/m1 + 1/m2) * eye(2) - skew(r1) * invI1 * skew(r1) - skew(r2) * invI2 * skew(r2)]
@@ -326,7 +427,7 @@ index 20f293b..a9e3a63 100644
  											 b3Vec3 rhs )
  {
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 9e696a3..b0d6a2f 100644
+index 9e696a3..1a7b846 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
 @@ -1128,7 +1128,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
@@ -345,7 +446,7 @@ index 9e696a3..b0d6a2f 100644
  
 +				if ( context->h > 0.0f )
 +				{
-+					b3SteadyLinks( world, context->h );
++					b3SteadyLinks( world, context->dt, context->h );
 +				}
  				b3BeginCollide( context );
  
