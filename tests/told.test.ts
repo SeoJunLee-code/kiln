@@ -1,6 +1,6 @@
 // What `done` tells of a game whose expects all hold: found by playing on, and stopping nothing (src/proof/told.ts).
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
@@ -70,7 +70,7 @@ test('a lap asked for by its name alone is the other car’s as well', async () 
     writeFileSync(at, text.replace(line, 'expect event lap by 1900'));
     const r = await done(dir);
     assert.equal(r.code, 0, r.text);
-    assert.match(r.text, /does not say whose: race\.kiln:\d+ `expect event lap by 1900` holds with nothing pressed, by rival: ask for player's own, as expect at 1900 player\.car\.lap >= 2/);
+    assert.match(r.text, /does not say whose: race\.kiln:\d+ `expect event lap by 1900` holds with nothing pressed, by rival: ask for player's own, as `expect event lap of player by 1900`/);
   }, fileURLToPath(new URL('../templates/race', import.meta.url)));
 });
 
@@ -152,4 +152,15 @@ test('a drag is tried in a game that reads the mouse and has no play with it', a
     const said = (await told(dir, 8000)).join('\n');
     if (on) assert.doesNotMatch(said, /the mouse held/); else assert.match(said, /the mouse held and drawn from 0\.5 0\.5 to 6\.5 0\.5 does one thing in one step and another in ten/);
   });
+});
+
+test('the line told to ask for a text by can be put into that scene as it is, and holds', async () => {
+  for (const name of ['runner', 'race']) await folder({}, async (dir) => {
+    const m = /one is asked for as `(expect at 1 .*?)` in (\S+?\.kiln)/.exec((await told(dir, 8000)).join('\n'))!, file = join(dir, m[2]);
+    const own = file.replace(/\.kiln$/, '.input'), at = existsSync(own) && /^expect /m.test(readFileSync(own, 'utf8')) ? own : file;
+    writeFileSync(at, `${readFileSync(at, 'utf8')}\n${m[1]}\n`);
+    const r = await command('test', { file: dir });
+    assert.equal(r.code, 0, `${name}: ${m[1]}\n${r.text}`);
+    assert.ok(!(await told(dir, 8000)).join('\n').includes(m[0]), 'asked for, it is not told again');
+  }, fileURLToPath(new URL(`../templates/${name}`, import.meta.url)));
 });
