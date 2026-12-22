@@ -1,8 +1,6 @@
 # Finished: place, total time and the three lap times; Enter goes back to the title.
-entity sky
-  pin center
-  box 40 30
-  sprite color=#16324f
+entity look
+  art dusk
 entity race
   race laps=3 gates=gate
   keep race
