@@ -473,6 +473,8 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   const deep = given[2] ?? Math.max(own[2] * 1.1, circle ? w : Math.min(w, tall) * (lean ? 0.12 : P.some((p) => word(p, 'inside') || word(p, 'above') || word(p, 'below') || word(p, 'corners')) ? 0.5 : 0.25) * stretch);
   // Everything below is in shares of the longest side, so its margins are the contract's.
   const L = Math.max(top, given[0] ?? 0, given[1] ?? 0, given[2] ?? 0), N = [w / L, tall / L, deep / L] as V3, fixed = given.map((v) => v !== undefined);
+  // The margins below suit a whole that is not a sheet: on an axis where it is said to be very thin they shrink with it.
+  const fine = N.map((v, a) => (fixed[a] ? Math.min(1, v / 0.06) : 1));
 
   const below = (q: number): number[] => all.filter((p) => refOf(p, 'below').includes(q) || refOf(q, 'above').includes(p));
   const above = (q: number): number[] => all.filter((p) => refOf(p, 'above').includes(q) || refOf(q, 'below').includes(p));
@@ -533,16 +535,16 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       if (turned) { rows.push(eq(h[a], 0)); continue; }
       if (four[i]) {
         const size = c.hi[a].sub(c.lo[a]);
-        rows.push(le(new Lin(thin), h[a]), c.sides.full[a] !== undefined ? eq(size, c.sides.full[a]!) : le(new Lin(c.sides.least), size));
+        rows.push(le(new Lin(thin * fine[a]), h[a]), c.sides.full[a] !== undefined ? eq(size, c.sides.full[a]!) : le(new Lin(c.sides.least), size));
         if (c.sides.most < 100) rows.push(le(size, c.sides.most));
       } else if (c.sides.full[a] !== undefined) rows.push(eq(h[a], c.sides.full[a]! / 2));
-      else { rows.push(le(new Lin(Math.max(c.sides.least / 2, thin)), h[a])); if (c.sides.most < 100) rows.push(le(h[a], c.sides.most / 2)); }
-      if (c.pat.apart[a]) rows.push(le(h[a].mul(2).add([0.012, 0.004, 0.001, 0.001][care]), c.spread[a].mul(c.pat.apart[a])));
+      else { rows.push(le(new Lin(Math.max(c.sides.least / 2, thin * fine[a])), h[a])); if (c.sides.most < 100) rows.push(le(h[a], c.sides.most / 2)); }
+      if (c.pat.apart[a]) rows.push(le(h[a].mul(2).add([0.012, 0.004, 0.001, 0.001][care] * fine[a]), c.spread[a].mul(c.pat.apart[a])));
     }
     if (n < 2) return rows;
-    if (c.pat.tie) rows.push(le(new Lin(0.03), c.spread[c.pat.tie[0]]));
+    if (c.pat.tie) rows.push(le(new Lin(0.03 * Math.min(...c.pat.tie.map((a) => fine[a]))), c.spread[c.pat.tie[0]]));
     for (const a of axisOf(p, 'row')) {
-      rows.push(le(new Lin([0.02, 0.012, 0.005, 0.005][care]), c.spread[a].mul(Math.max(...c.pat.k[a]) - Math.min(...c.pat.k[a])).mul(1 / (n - 1))));
+      rows.push(le(new Lin([0.02, 0.012, 0.005, 0.005][care] * fine[a]), c.spread[a].mul(Math.max(...c.pat.k[a]) - Math.min(...c.pat.k[a])).mul(1 / (n - 1))));
       for (const b of A3) if (b !== a) { const [l, u] = ends(c.pat.k[b]); if (c.pat.k[b][u] > c.pat.k[b][l]) {
         // The line is longer than it is wide, or it would run the other way.
         const off = c.spread[b].mul(c.pat.k[b][u] - c.pat.k[b][l]);
@@ -560,7 +562,8 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       const beyond = (a: number, s: number, pick?: (j: number) => boolean): void => {
         const [l, u] = ends(c.pat.k[a], pick);
         if (l < 0) return;
-        rows.push(s > 0 ? le(d.hi[a].add(clear), c.at(a, l)) : le(c.at(a, u), d.lo[a].add(-clear)));
+        const by = clear > 0 ? clear * fine[a] : clear;
+        rows.push(s > 0 ? le(d.hi[a].add(by), c.at(a, l)) : le(c.at(a, u), d.lo[a].add(-by)));
       };
       if (pl.word === 'above') beyond(1, 1);
       if (pl.word === 'below') beyond(1, -1);
@@ -569,9 +572,9 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       if (pl.word === 'back') beyond(2, -1);
       if (pl.word === 'front') beyond(2, 1);
       if (pl.word === 'sides') { beyond(0, -1, (j) => c.pat.side![j] < 0); beyond(0, 1, (j) => c.pat.side![j] > 0); }
-      if (pl.word === 'inside') for (const a of A3) { const give = [0.004, 0, 0, -0.035][care]; rows.push(le(d.lo[a].add(give), c.lo[a]), le(c.hi[a], d.hi[a].add(-give))); }
+      if (pl.word === 'inside') for (const a of A3) { const give = [0.004 * fine[a], 0, 0, -0.035][care]; rows.push(le(d.lo[a].add(give), c.lo[a]), le(c.hi[a], d.hi[a].add(-give))); }
       if (pl.word === 'corners') [0, 2].forEach((a, e) => {
-        const mid = d.lo[a].add(d.hi[a]).mul(0.5), quarter = d.hi[a].sub(d.lo[a]).mul([0.3, 0.27, 0.255, 0.25][care]).add([0.004, 0.002, 0, -0.03][care]), s = c.pat.corner![e];
+        const mid = d.lo[a].add(d.hi[a]).mul(0.5), quarter = d.hi[a].sub(d.lo[a]).mul([0.3, 0.27, 0.255, 0.25][care]).add([0.004 * fine[a], 0.002 * fine[a], 0, -0.03][care]), s = c.pat.corner![e];
         const [l] = ends(c.pat.k[a], (j) => s[j] > 0), [, u] = ends(c.pat.k[a], (j) => s[j] < 0);
         if (l >= 0) rows.push(le(mid.add(quarter), c.at(a, l)));
         if (u >= 0) rows.push(le(c.at(a, u), mid.sub(quarter)));
@@ -615,9 +618,9 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
     const beside = (i: number, q: number, a: number, s: number, pick?: (j: number) => boolean): void => {
       const c = C[i], d = C[q], [l, u] = ends(c.pat.k[a], pick);
       if (l < 0) return;
-      if (s > 0) near(c.at(a, l).sub(c.half(a, l)), d.hi[a].add(-BITE), 60); else near(c.at(a, u).add(c.half(a, u)), d.lo[a].add(BITE), 60);
+      if (s > 0) near(c.at(a, l).sub(c.half(a, l)), d.hi[a].add(-BITE * fine[a]), 60); else near(c.at(a, u).add(c.half(a, u)), d.lo[a].add(BITE * fine[a]), 60);
       const e = s > 0 ? l : u;
-      least(c.half(a, e), 0.02, 4);
+      least(c.half(a, e), 0.02 * fine[a], 4);
     };
     /** Line i up with q on the axes across from where it touches. */
     const across = (i: number, q: number, a: number): void => {
@@ -633,7 +636,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         // It spans them all, unless another word of its own puts it to one side.
         if (single(i) && !single(q) && a === 1 && refOf(i, ...WORDS_ON[b]).some((o) => o !== q)) continue;
         if (single(i) && !single(q) && a === 1) { most(c.lo[b], d.lo[b], 6); least(c.hi[b], d.hi[b], 6); }
-        else if (single(i) !== single(q)) { least(c.lo[b], d.lo[b].add(0.004), 6); most(c.hi[b], d.hi[b].add(-0.004), 6); }
+        else if (single(i) !== single(q)) { least(c.lo[b], d.lo[b].add(0.004 * fine[b]), 6); most(c.hi[b], d.hi[b].add(-0.004 * fine[b]), 6); }
         else if (!single(i)) { near(c.lo[b], d.lo[b], 1.5); near(c.hi[b], d.hi[b], 1.5); }
         else if (a === 1 && !brothers) near(size(i, b), size(q, b).mul(above(i).length && N[1] >= N[0] ? 0.3 : below(q).length ? 0.5 : 1), 1);
         else { near(size(i, b), size(q, b).mul(a === 1 ? 0.45 : 0.4), 1); least(c.lo[b], d.lo[b], 4); most(c.hi[b], d.hi[b], 4); }
@@ -660,11 +663,11 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         }
         if (pl.word === 'corners') {
           if (words.length === 1) beside(i, q, 1, -1);
-          for (const b of [0, 2]) { least(c.lo[b], d.lo[b].add(0.004), 5); most(c.hi[b], d.hi[b].add(-0.004), 5); near(mid(i, b), mid(q, b), 2); }
+          for (const b of [0, 2]) { least(c.lo[b], d.lo[b].add(0.004 * fine[b]), 5); most(c.hi[b], d.hi[b].add(-0.004 * fine[b]), 5); near(mid(i, b), mid(q, b), 2); }
         }
         if (pl.word === 'inside') {
-          const low = (b: number): Lin => d.lo[b].add(WALL - BITE), high = (b: number): Lin => d.hi[b].add(BITE - WALL);
-          for (const b of A3) { least(c.lo[b], low(b), 12); if (b === 2) most(c.hi[b], d.hi[b].add(-0.02), 12); else most(c.hi[b], high(b), 12); }
+          const low = (b: number): Lin => d.lo[b].add((WALL - BITE) * fine[b]), high = (b: number): Lin => d.hi[b].add((BITE - WALL) * fine[b]);
+          for (const b of A3) { least(c.lo[b], low(b), 12); if (b === 2) most(c.hi[b], d.hi[b].add(-0.02 * fine[b]), 12); else most(c.hi[b], high(b), 12); }
           if (!single(q)) { if (!each(i, q)) for (const b of A3) if (!moves(i, b)) near(size(i, b), size(q, b), b === 1 ? 1 : 6); continue; }
           if (moves(i, 1)) { if (!moves(i, 0)) { near(c.lo[0], low(0), 12); near(c.hi[0], high(0), 12); } if (!moves(i, 2)) near(c.lo[2], low(2), 12); }
           else { near(c.lo[1], low(1), 12); near(size(i, 1), size(q, 1).mul(0.7), 0.5); if (!moves(i, 2)) near(c.lo[2], low(2), 3); }
@@ -808,18 +811,18 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   // Parts that no word sets apart may have landed in one place: part them on the axis that costs least.
   const meet = (i: number, q: number): boolean => Array.from({ length: P[i].count }, (_, j) => j).some((j) => Array.from({ length: P[q].count }, (_, k) => k).some((k) => A3.every((a) => {
     const c = C[i].at(a, j).at(x), h = C[i].half(a, j).at(x), d = C[q].at(a, k).at(x), g = C[q].half(a, k).at(x);
-    return Math.min(c + h, d + g) - Math.max(c - h, d - g) > 2.5 * BITE;
+    return Math.min(c + h, d + g) - Math.max(c - h, d - g) > 2.5 * BITE * fine[a];
   })));
   for (let i = 0; i < P.length; i++) for (let q = 0; q < i; q++) {
     if (refOf(i, 'inside').includes(q) || refOf(q, 'inside').includes(i)) continue;
     if ((strung(i) && strung(q)) || !meet(i, q)) continue;
     let best: { rows: Row[]; x: Float64Array; cost: number } | undefined;
     const parting: Row[][] = [];
-    for (const a of [2, 0, 1]) for (const [u, v] of [[i, q], [q, i]]) parting.push([le(C[u].hi[a], C[v].lo[a].add(BITE))]);
+    for (const a of [2, 0, 1]) for (const [u, v] of [[i, q], [q, i]]) parting.push([le(C[u].hi[a], C[v].lo[a].add(BITE * fine[a]))]);
     // A single one may stand in the gap in the middle of a row: a door between two windows.
     for (const [u, v] of [[i, q], [q, i]]) if (P[u].count === 1 && P[v].count % 2 === 0) for (const a of [0, 2, 1]) if (axisOf(P[v], 'row').includes(a)) {
       const k = C[v].pat.k[a], [, l] = ends(k, (j) => k[j] < 0), [h] = ends(k, (j) => k[j] > 0);
-      parting.push([le(C[v].at(a, l).add(C[v].half(a, l)), C[u].lo[a].add(BITE)), le(C[u].hi[a].add(-BITE), C[v].at(a, h).sub(C[v].half(a, h)))]);
+      parting.push([le(C[v].at(a, l).add(C[v].half(a, l)), C[u].lo[a].add(BITE * fine[a])), le(C[u].hi[a].add(-BITE * fine[a]), C[v].at(a, h).sub(C[v].half(a, h)))]);
     }
     for (const more of parting) {
       const next = [...rows, ...more], y = lp.solve(next);
@@ -955,7 +958,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       for (const k of way) {
         const w3 = t * (1 - 0.05 * (serial % 7) / 7 - 0.03 * way.indexOf(k)), lo = at.map((v) => v - w3) as V3, hi = at.map((v) => v + w3) as V3;
         lo[k] = Math.min(from[k], to[k]) - w3 * 1.02; hi[k] = Math.max(from[k], to[k]) + w3 * 1.02;
-        for (const c of A3) { lo[c] = Math.max(lo[c], low[c] + 1e-4 * L); hi[c] = Math.min(hi[c], high[c] - 1e-4 * L); }
+        for (const c of A3) { lo[c] = Math.max(lo[c], low[c] + 1e-4 * L * fine[c]); hi[c] = Math.min(hi[c], high[c] - 1e-4 * L * fine[c]); }
         list.push(body(block(lo.map((v, c) => (v + hi[c]) / 2) as V3, lo.map((v, c) => (hi[c] - v) / 2) as V3, w3 * 0.2), spare, undefined, undefined, 0.15));
         at[k] = to[k]; serial++;
       }
