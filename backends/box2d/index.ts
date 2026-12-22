@@ -377,6 +377,9 @@ function wrap(s: State): BackendWorld {
       const b = id(key);
       if (at) X.kb_body_impulse(b.index1, b.wg, impulse[0], impulse[1], at[0], at[1], 1);
       else X.kb_body_impulse_center(b.index1, b.wg, impulse[0], impulse[1], 1);
+      // The block says what the body is now: a push after the step, by a mover it ran into, is read straight after (as box3d).
+      const slot = slots.get(key);
+      if (slot !== undefined) X.kb_block_update_slot(block, slot);
     },
     place(key: number, at: number[] | null, rot: number[] | null, vel: number[] | null, spin: number[] | null): void {
       const b = id(key);
