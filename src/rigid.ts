@@ -451,6 +451,11 @@ function rests(w: World, key: number, at: ArrayLike<number>, half: ArrayLike<num
   const d = into(w, key, at, half);
   return d < RESTS && d > -RESTS;
 }
+/** How much of a mover's height (centre `at`, half sizes `half`) body `key` shares, along gravity. */
+function level(w: World, key: number, at: ArrayLike<number>, half: ArrayLike<number>): number {
+  const top = into(w, key, at, half), reach = top - (at[fall] - out[fall]) * up - half[fall];
+  return Math.min(top, half[fall] + reach + (out[fall] - at[fall]) * up);
+}
 /** A box grown by `by`, less the strip at its top where loads lie: `at` and `half` are changed. */
 function topless(at: { [k: number]: number }, half: { [k: number]: number }, by: number): void {
   const strip = Math.min(RESTS + by, half[fall] / 2);
@@ -496,7 +501,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
   // it some way along. Asked again a hair thinner across its way, a body beside it is not met, and
   // the mover slides along it.
-  if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
+  if (hit && (Math.floor(hit.dist * ONE) <= SKIN || beside(w, hit.key, a, from, half))) {
     thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
     hit = world.cast(thin, from, dir, (want * sign) / ONE);
@@ -571,6 +576,12 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
         const hit = world.cast(WIDE, VEC, DIR, len);
         put = !!hit && !(world.lifts && !w.has(id, 'body') && carries(w, hit.key, half, len));
+      } else if (len > 0 && w.has(id, 'body')) {
+        // Straight on, past a body that `sweep` found beside its way, not ahead, though the two are level to a hair: the backend would
+        // take the mover's edge for a blow on that body's side.
+        VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
+        WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
+        put = !!world.cast(WIDE, VEC, DIR, len);
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
@@ -990,7 +1001,12 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
     const t = touched[i], its = world.mass(t.key), back = VEC;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
+    // A corner that passes just over (or under) another: the solver may take it for a blow from the side. What shares hardly
+    // any height with the mover cannot stand in its way, so that is no push.
+    const p = w.get(id, 'pos')!, grazes = hangs && upOf(w) !== 0 && Math.max(Math.abs(t.j[(fall + 1) % 3]), Math.abs(t.j[(fall + 2) % 3])) > Math.abs(t.j[fall])
+      && level(w, t.key, [num(p, 'x') + num(b, 'w') / 2, num(p, 'y') + num(b, 'h') / 2, num(p, 'z') + num(b, 'd') / 2], [num(b, 'w') / 2, num(b, 'h') / 2, num(b, 'd') / 2]) < RESTS;
     for (let a = 0; a < 3; a++) {
+      if (grazes && a !== fall) continue;
       if (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz)) continue;
       const want = toFx(t.j[a] / (mine + its) / w.hz);
       if (want === 0) continue;

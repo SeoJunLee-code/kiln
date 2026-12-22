@@ -139,6 +139,44 @@ typedef struct KbCast
 	double dx, dy, ox, oy, hx, hy;
 } KbCast;
 
+/// The bounds of a dynamic body's shape (a polygon, circle or capsule) as it stands, seen from `at`.
+static b2AABB kbShapeBounds( b2ShapeId shapeId, b2BodyId body, b2Pos at )
+{
+	b2Transform t = b2ToRelativeTransform( b2Body_GetTransform( body ), at );
+	b2Polygon p = { 0 };
+	b2ShapeType type = b2Shape_GetType( shapeId );
+	if ( type == b2_polygonShape )
+	{
+		p = b2Shape_GetPolygon( shapeId );
+	}
+	else if ( type == b2_circleShape )
+	{
+		b2Circle circle = b2Shape_GetCircle( shapeId );
+		p.vertices[0] = circle.center;
+		p.radius = circle.radius;
+		p.count = 1;
+	}
+	else
+	{
+		b2Capsule capsule = b2Shape_GetCapsule( shapeId );
+		p.vertices[0] = capsule.center1;
+		p.vertices[1] = capsule.center2;
+		p.radius = capsule.radius;
+		p.count = 2;
+	}
+	b2AABB b = { b2TransformPoint( t, p.vertices[0] ), b2TransformPoint( t, p.vertices[0] ) };
+	for ( int i = 1; i < p.count; ++i )
+	{
+		b2Vec2 v = b2TransformPoint( t, p.vertices[i] );
+		b.lowerBound = b2Min( b.lowerBound, v );
+		b.upperBound = b2Max( b.upperBound, v );
+	}
+	b2Vec2 r = { p.radius, p.radius };
+	b.lowerBound = b2Sub( b.lowerBound, r );
+	b.upperBound = b2Add( b.upperBound, r );
+	return b;
+}
+
 static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fraction, void* context )
 {
 	(void)point;
@@ -155,11 +193,10 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 		// Box2D gives an overlap at the start no normal. The box is unturned: the axis on which it overlaps the body's
 		// bounds least is the one they meet across, and the box moves further in only if it goes along that axis
 		// towards the body (as backends/box3d/k3/glue.c castHit).
-		b2AABB b = b2Body_ComputeAABB( body );
-		double lx = ( c->ox + c->hx < b.upperBound.x ? c->ox + c->hx : b.upperBound.x ) - ( c->ox - c->hx > b.lowerBound.x ? c->ox - c->hx : b.lowerBound.x );
-		double ly = ( c->oy + c->hy < b.upperBound.y ? c->oy + c->hy : b.upperBound.y ) - ( c->oy - c->hy > b.lowerBound.y ? c->oy - c->hy : b.lowerBound.y );
-		double into = lx < ly ? ( 0.5 * ( (double)b.lowerBound.x + b.upperBound.x ) - c->ox ) * c->dx
-							  : ( 0.5 * ( (double)b.lowerBound.y + b.upperBound.y ) - c->oy ) * c->dy;
+		b2AABB b = kbShapeBounds( shapeId, body, ( b2Pos ){ c->ox, c->oy } );
+		double lx = ( c->hx < b.upperBound.x ? c->hx : b.upperBound.x ) - ( -c->hx > b.lowerBound.x ? -c->hx : b.lowerBound.x );
+		double ly = ( c->hy < b.upperBound.y ? c->hy : b.upperBound.y ) - ( -c->hy > b.lowerBound.y ? -c->hy : b.lowerBound.y );
+		double into = lx < ly ? ( (double)b.lowerBound.x + b.upperBound.x ) * c->dx : ( (double)b.lowerBound.y + b.upperBound.y ) * c->dy;
 		if ( into <= 0.0 )
 		{
 			return -1.0f;
