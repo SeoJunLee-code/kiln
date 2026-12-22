@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { colorName, gap, measure, PALETTE, SHADES, wrong } from '../bench/compare3d/glb.ts'
-import { ITEMS, osItem, readSet, scoreWord } from '../bench/compare3d/score.ts'
+import { ITEMS, osItem, readHashes, readSet, scoreWord } from '../bench/compare3d/score.ts'
 import type { Hashes, Item, Result } from '../bench/compare3d/score.ts'
 import { boxes, FAULTS, WORDS } from './compare3d/handmade.ts'
 import type { Fault } from './compare3d/handmade.ts'
@@ -100,6 +100,9 @@ test('grader: item 6 passes only when three OSes end on one state', () => {
   assert.equal(osItem('w', [run('linux'), run('darwin'), run('win32')]).is, 'pass')
   assert.equal(osItem('w', [run('linux'), run('darwin'), run('win32', 'ab')]).is, 'fail')
   assert.equal(osItem('w', [run('linux'), run('darwin')]).is, 'na')
+  const log = `2026 HASHES a ${JSON.stringify(run('linux'))}\n2026 HASHES b ${JSON.stringify(run('linux', 'ab'))}\n`
+  assert.deepEqual(readHashes(log, 'b'), run('linux', 'ab'))
+  assert.throws(() => readHashes(log), /2 packs/)
   assert.equal(osItem('v', [run('linux'), run('darwin'), run('win32')]).is, 'na')
 })
 

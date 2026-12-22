@@ -2,7 +2,7 @@
 //   node bench/compare3d/oshash.ts PACK OUT.json
 import { spawnSync } from 'node:child_process'
 import { readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Hashes } from './score.ts'
 
@@ -15,3 +15,5 @@ for (const id of readdirSync(pack).sort()) {
   console.log(`${id} ${JSON.stringify(out.words[id])}`)
 }
 writeFileSync(to, JSON.stringify(out))
+// The same in the job's log, which score.ts --merge also reads.
+console.log(`HASHES ${basename(pack)} ${JSON.stringify(out)}`)

@@ -6,7 +6,7 @@
     KILN_BOB=고정된Bob node bench/compare3d/score.ts --root 체크아웃 --set bench/compare3d/practice.json --out 결과
     KILN_SEAL_KEY=열쇠 KILN_BOB=… node bench/compare3d/score.ts --root 체크아웃 --set bench/compare3d/set1.sealed --out 결과
 
-- ⑥(세 OS): 결과의 `pack/`을 이 가지의 `bench/compare3d/pack/이름/`에 넣고 `[skip ci]` 없이 push하면 `compare3d.yml`이 세 OS에서 돌린다. 받은 파일로 `node bench/compare3d/score.ts --merge 결과 --os linux.json,macos.json,windows.json`. pack에는 말이 드러나므로 그 묶음의 **두 방식이 다 끝난 뒤에만** 올린다.
+- ⑥(세 OS): 결과의 `pack/`을 이 가지의 `bench/compare3d/pack/이름/`에 넣고 `[skip ci]` 없이 push하면 `compare3d.yml`이 세 OS에서 돌린다. 세 작업의 로그(`gh api repos/…/actions/jobs/ID/logs`)나 올린 파일로 `node bench/compare3d/score.ts --merge 결과 --os linux.log,macos.log,windows.log --run 이름`. pack에는 말이 드러나므로 그 묶음의 **두 방식이 다 끝난 뒤에만** 올린다.
 - 봉인한 말은 `--show` 없이는 화면에 나오지 않는다. `결과/results.json`에는 늘 있으므로 저장소에 넣지 않는다.
 - 채점기의 채점: `node --test tests/compare3d.test.ts`.
 

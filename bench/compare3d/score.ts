@@ -5,8 +5,8 @@
 //       FILE: practice.json, or set1.sealed / set2.sealed with KILN_SEAL_KEY in the environment.
 //       DIR gets results.json, what the tool made (words/), and pack/ for the three-OS hash run.
 //       A sealed word's text and reasons are printed only with --show; results.json always has them.
-//   node bench/compare3d/score.ts --merge DIR --os LINUX.json,MACOS.json,WINDOWS.json
-//       puts item 6 in: the files oshash.ts wrote on each OS (.github/workflows/compare3d.yml).
+//   node bench/compare3d/score.ts --merge DIR --os LINUX,MACOS,WINDOWS [--run NAME]
+//       puts item 6 in: the files oshash.ts wrote on each OS (.github/workflows/compare3d.yml), or those jobs' logs.
 //
 // The checkout gives only its tool. The engine, the validator and every measure are this checkout's.
 import { spawnSync } from 'node:child_process'
@@ -215,6 +215,13 @@ export async function scoreWord(root: string, word: Word, dir: string, budget = 
 }
 
 export type Hashes = { os: string, words: Record<string, { walk: string, answer: string } | { why: string }> }
+/** What oshash.ts wrote: its file, or the log of the job that ran it (`run`: the pack's name, where the log has several). */
+export function readHashes(text: string, run?: string): Hashes {
+  if (text.startsWith('{')) return JSON.parse(text)
+  const found = [...text.matchAll(/HASHES (\S+) (\{.*\})/g)].filter((m) => run === undefined || m[1] === run)
+  if (found.length !== 1) throw new Error(`E K002 the log has ${found.length} packs${run ? ` named ${run}` : ' (hint: --run NAME)'}`)
+  return JSON.parse(found[0][2])
+}
 /** Item 6: the three OSes end the same bytes and keys on the same state. */
 export function osItem(id: string, runs: Hashes[]): Verdict {
   const seen = new Set(runs.map((r) => r.os))
@@ -241,14 +248,14 @@ async function main(argv: string[]): Promise<number> {
   const show = argv.includes('--show'), merge = opt('--merge')
   if (merge) {
     const at = join(merge, 'results.json'), saved = JSON.parse(readFileSync(at, 'utf8')) as { sealed: boolean, results: Result[] }
-    const runs = (opt('--os') ?? '').split(',').filter(Boolean).map((f) => JSON.parse(readFileSync(f, 'utf8')) as Hashes)
+    const runs = (opt('--os') ?? '').split(',').filter(Boolean).map((f) => readHashes(readFileSync(f, 'utf8'), opt('--run')))
     for (const r of saved.results) if (existsSync(join(merge, 'pack', r.id))) r.items.os = osItem(r.id, runs)
     writeFileSync(at, JSON.stringify(saved, null, 1))
     console.log(table(saved.results, show || !saved.sealed))
     return 0
   }
   const root = opt('--root'), file = opt('--set')
-  if (!root || !file) { console.log('node bench/compare3d/score.ts --root CHECKOUT --set FILE [--out DIR] [--only ID,ID] [--show] | --merge DIR --os A.json,B.json,C.json'); return 2 }
+  if (!root || !file) { console.log('node bench/compare3d/score.ts --root CHECKOUT --set FILE [--out DIR] [--only ID,ID] [--show] | --merge DIR --os A,B,C [--run NAME]'); return 2 }
   const { set, sealed } = readSet(file), only = opt('--only')?.split(','), dir = resolve(opt('--out') ?? mkdtempSync(join(tmpdir(), 'compare3d-out-')))
   mkdirSync(dir, { recursive: true })
   rmSync(join(dir, 'pack'), { recursive: true, force: true }); mkdirSync(join(dir, 'pack'))
