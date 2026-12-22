@@ -407,6 +407,12 @@ const UNDER = 0.1, INTO = 4;
  */
 const RIM = [0.015, 0.05];
 /**
+ * Where all of a side of a broad face meets others it goes on into them by `OVER`, so that there is no gap for a ball to drop into; and
+ * its edge slopes away over `SLOPE` to `LOW` under the face, so that a crate comes onto the next piece from above and not against its
+ * side (not on a backend that takes boxes alone). In cells, found by measuring (lab/tile-seams/README.ko.md).
+ */
+const OVER = 0.8, SLOPE = 0.3, LOW = 0.01;
+/**
  * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
  *
  * Not one for each cell. A crate that slides sinks into the floor by a hair, and there it met the side of the next cell's box, which
@@ -416,9 +422,10 @@ const RIM = [0.015, 0.05];
  *
  * Each is two numbers. i * 8 + kind, for its first cell i: kinds 0 to 3 have the stretch on their top, bottom, left or right, 6 is
  * n by h cells of the inside or (`deep`, a 3D scene) of the two broad faces, the top and the bottom of a floor plan. Where such a face
- * is no rectangle two of these do meet, and a crate that crosses there can still be caught. Then (n * 65536 + h) * 64 + marks:
+ * is no rectangle two of these do meet, and a crate that crosses there loses some speed or, now and then, is still caught. Then (n * 65536 + h) * 256 + marks:
  * n cells along the stretch and h into the wall, and of the marks 1 and 2 say that the wall goes on before the stretch and after it,
  * 4 and 8 that the side there is a stretch itself, 16 that the far side is one or is inside the wall, 32 that it is a block by itself.
+ * Of 6 in 3D they are four times two bits, for what is left, right, above and below: 0 nothing, 1 wall along some of it, 2 along all.
  */
 function outline(cells: Uint8Array, wide: number, deep: boolean): { ids: Int32Array; what: Float64Array } {
   const ids: number[] = [], what: number[] = [], end = cells.length - wide;
@@ -453,16 +460,18 @@ function outline(cells: Uint8Array, wide: number, deep: boolean): { ids: Int32Ar
       if (marks & 8) done[r + (n - 1) * by] |= before * 2;
       for (let a = 0, c = r; a < n; a++, c += by) { free[c] = 0; if (marks & 32) cells[c] = 2; if (marks & 16 && b === h - 1) done[c] |= across; }
     }
-    ids.push(i * 8 + k); what.push((n * 65536 + h) * 64 + marks);
+    ids.push(i * 8 + k); what.push((n * 65536 + h) * 256 + marks);
     if (marks & 32) break;
   }
-  const left = deep ? cells : free;
+  const beside = (i: number, by: number, n: number): number => { let k = 0; for (let a = 0; a < n; a++) if (cells[i + a * by]) k++; return k === n ? 2 : +(k > 0); };
+  const left = deep ? cells.slice() : free;
   for (let i = wide; i < end; i++) if (left[i] === 1) {
     let n = 1, h = 1;
     while (left[i + n] === 1) n++;
     next: for (; ; h++) { for (let a = 0; a < n; a++) if (left[i + h * wide + a] !== 1) break next; }
     for (let b = 0; b < h; b++) left.fill(0, i + b * wide, i + b * wide + n);
-    ids.push(i * 8 + 6); what.push((n * 65536 + h) * 64);
+    const marks = deep ? beside(i - 1, wide, h) + beside(i + n, wide, h) * 4 + beside(i - wide, 1, n) * 16 + beside(i + h * wide, 1, n) * 64 : 0;
+    ids.push(i * 8 + 6); what.push((n * 65536 + h) * 256 + marks);
   }
   return { ids: Int32Array.from(ids), what: Float64Array.from(what) };
 }
@@ -493,14 +502,20 @@ function lay(w: World, link: Link, m: number): void {
       if (had!.what[o++] === what[q]) continue;
       world.removeBody(tileKey(m, ids[q]));
     }
-    const kind = ids[q] & 7, i = ids[q] >> 3, marks = what[q] % 64, size = (what[q] - marks) / 64, h = size % 65536, n = (size - h) / 65536;
+    const kind = ids[q] & 7, i = ids[q] >> 3, marks = what[q] % 256, size = (what[q] - marks) / 256, h = size % 65536, n = (size - h) / 65536;
     // Along the stretch from a0 to a1, and into the wall from b0 to b1, in cells; where the wall goes on, for half a cell with it.
-    const down = kind === 2 || kind === 3, on0 = marks & 1, on1 = (marks >> 1) & 1, first = down ? (i / wide) | 0 : i % wide;
+    const down = kind === 2 || kind === 3, broad = deep && kind > 5, on0 = kind > 5 ? 0 : marks & 1, on1 = kind > 5 ? 0 : (marks >> 1) & 1, first = down ? (i / wide) | 0 : i % wide;
     let a0 = first - on0 / 2, a1 = first + n + on1 / 2;
     let b0 = down ? i % wide : (i / wide) | 0, b1 = b0 + h;
     const back = kind > 5 || marks & 16 ? 0 : UNDER;
     if (kind === 1 || kind === 3) { b1 = b0 + 1; b0 = b1 - h + back; } else b1 -= back;
-    if (kind > 5) { if (deep) { a0 += rim; a1 -= rim; b0 += rim; b1 -= rim; } } else if (world.boxes) {
+    if (broad) {
+      // In under the narrow faces, but where all of a side meets others, over them.
+      a0 += (marks & 3) < 2 ? rim : -OVER;
+      a1 -= (marks & 12) < 8 ? rim : -OVER;
+      b0 += (marks & 48) < 32 ? rim : -OVER;
+      b1 -= marks < 128 ? rim : -OVER;
+    } else if (kind < 6 && world.boxes) {
       if (!(marks & 5)) a0 += rim;
       if (!(marks & 10)) a1 -= rim;
     }
@@ -514,6 +529,15 @@ function lay(w: World, link: Link, m: number): void {
       for (let d = -z; d <= z; d += 2 * z) {
         if (down) { corner(-o, -to, d); corner(-o, to, d); corner(o, -l, d); corner(o, g, d); } else { corner(-to, -o, d); corner(to, -o, d); corner(-l, o, d); corner(g, o, d); }
         if (world.planar) break;
+      }
+    }
+    // (A map so thin that the slopes of the two faces would meet, or nearly, is boxes.)
+    if (broad && marks && !world.boxes && depth > 4 * LOW * s) {
+      const e = LOW * s, k = SLOPE * s;
+      for (const d of [-1, 1]) for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        const p = marks & (a < 0 ? 3 : 12) ? k : 0, q = marks & (b < 0 ? 48 : 192) ? k : 0;
+        corner(a * (u - p), b * (v - q), d * z);
+        if (p || q) corner(a * u, b * v, d * (z - e));
       }
     }
     half[0] = u; half[1] = flat ? z : v; half[2] = flat ? v : z;

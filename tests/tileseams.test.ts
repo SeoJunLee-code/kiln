@@ -110,6 +110,26 @@ for (const on of ['box2d', 'box3d', 'rapier']) {
   });
 }
 
+test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid and a crate is not stopped; one a hair thin holds', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  // The top is made up of several broad pieces: there was a gap where two met, and their sides stopped a crate.
+  const floor = Array.from({ length: 12 }, (_, z) => Array.from({ length: 30 }, (_, x) => ((x % 6 === 4 && z % 5 === 0) || (z === 0 && x % 3 === 0) ? '.' : '#')).join(''));
+  const go = (ground: string, body: string, v: number, z: number, depth = 1): number[] => {
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${ground.replace('DEEP', `${depth}`)}entity c\n  pos 1.75 -0.5 ${z - 0.25}\n  box 0.5 0.5 0.5\n  rigid ${body}\n  vel ${v} 0 0.05\n`).world, out: number[] = [];
+    for (let t = 0; t < (18 / v) * 60; t++) { step(w); out.push(at(w, 'c', 'vel', 'x'), at(w, 'c', 'pos', 'x'), at(w, 'c', 'pos', 'y')); }
+    freeLink(w);
+    return out;
+  };
+  const tiles = mapOf(floor, ' plane=xz depth=DEEP');
+  for (const v of [2, 4, 8]) for (const z of [1.5, 2.37, 3.5]) {
+    const got = go(tiles, 'ball', v, z), want = go(one(0, 0, 0, 30, 1, 12), 'ball', v, z);
+    for (let t = 0; t < got.length; t += 3) assert.ok(Math.abs(got[t] - want[t]) < 0.2 * v, `a ball at ${v}, row ${z}: ${got[t]} at tick ${t / 3}, over one solid ${want[t]}`);
+    const crate = go(tiles, 'friction=0', v, z);
+    assert.ok(crate.at(-2)! > 1.75 + 0.6 * 18, `a crate at ${v}, row ${z}, came to ${crate.at(-2)}`);
+    for (const depth of [1 / 128, 1 / 32, 1 / 16]) assert.ok(go(tiles, '', v, z, depth).at(-1)! < 0, `through a floor ${depth} thick`);
+  }
+});
+
 /** The bodies of the map of a scene, by key, as a backend is given them; `sync` again after a change goes on with the same ones. */
 function laid(deep: boolean): { bodies: Map<number, BodyDesc>; made: number[]; backend: Backend } {
   const bodies = new Map<number, BodyDesc>(), made: number[] = [];
