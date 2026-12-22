@@ -87,3 +87,28 @@ export function mends(files: Map<string, string>, scene: string, said: string[],
   }
   return out.sort((a, b) => a.near - b.near || a.id - b.id);
 }
+
+/**
+ * What is waited for and never given, for a rule or a thing that is not there: there is no line of it to point at.
+ *   an event that an expect of the promise, a tally or a when waits for, and no line of the scene or a script gives
+ *   a key that the play presses, and nothing takes
+ *   a name that an expect asks of, and no entity has
+ */
+export function absent(files: Map<string, string>, scene: string, said: string[], input: string): { name: string; text: string }[] {
+  const text = files.get(scene)!, scripts = [...text.matchAll(/^use \.?\/?(\S+\.ts)/gm)].map((m) => files.get(m[1]) ?? '').join('\n'), out: { name: string; text: string }[] = [];
+  const add = (name: string, t: string): void => { if (!out.some((o) => o.name === name)) out.push({ name, text: t }); };
+  const quoted = (e: string): RegExp => new RegExp(`['"\`]${e}['"\`]`), lines = text.split('\n');
+  // Events the engine's own parts give (a scene's load, a race's go, lap and finish) are not written in the game.
+  const OWN = new Set(['load', 'go', 'lap', 'finish']), gives = (e: string): boolean => OWN.has(e) || new RegExp(`^ {2}(?:trigger \\S+ ${e}\\b|button ${e}\\b|timer \\S+ ${e}\\b|(?:slider|field|list|tabs|tween|menu)\\b.*\\b${e}\\b)|(?:emit:|then=|event=)${e}\\b`, 'm').test(text) || quoted(e).test(scripts) || /emit\(\s*[^'"`\s]/.test(scripts);
+  for (const l of said) { const e = /^expect (?:event|count) ([\w-]+)/.exec(l)?.[1]; if (e && !gives(e)) add(e, `nothing in ${scene} gives the event '${e}': the trigger, button, timer or script line that would is not there`); }
+  // A tally kept from the scene before shows what was counted there.
+  const kept = /^ {2}keep tally\b/m.test(text);
+  lines.forEach((l, i) => { if (kept && /^ {2}tally/.test(l)) return; const e = /^ {2}(?:tally|when) ([A-Za-z][\w-]*)/.exec(l)?.[1]; if (e && e !== 'none' && !gives(e)) add(e, `${scene}:${i + 1} waits for the event '${e}', and nothing gives it`); });
+  const moves = /^ {2}(ctrl|drive|car|push|nav|focus|tabs|list|field)\b/m.test(text), ARROWS = new Set(['left', 'right', 'up', 'down', 'a', 'b']);
+  for (const k of new Set([...input.matchAll(/^\s*\d+\s+(\S+)\s+(?:down|up)\b/gm)].map((m) => m[1]))) {
+    if (new RegExp(`\\bkey=${k.replace(/\W/g, '\\$&')}(?!\\w)`).test(text) || quoted(k).test(scripts) || /\bpressed\b/.test(scripts) || (moves && ARROWS.has(k)) || new RegExp(`^entity ${k.replace(/\W/g, '\\$&')}\\b`, 'm').test(text)) continue;
+    add(k, `the play presses '${k}', and nothing in ${scene} takes it${ARROWS.has(k) ? ' (a ctrl, drive or car line moves a thing by the arrows)' : ` (a button line with key=${k} would)`}`);
+  }
+  for (const l of said) { const n = /^expect at \d+ ([\w-]+)\./.exec(l)?.[1] ?? /^expect (?:gone|never|reach) (#?[\w-]+)/.exec(l)?.[1]; if (n && !new RegExp(n[0] === '#' ? `^ {2}tag ${n.slice(1)}\\b` : `^(?:entity|prefab) ${n}\\b`, 'm').test(text) && !scripts && !/spawn/.test(text)) add(n, `no entity of ${scene} is called '${n}': it is not there`); }
+  return out;
+}

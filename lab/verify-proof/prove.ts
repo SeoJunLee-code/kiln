@@ -43,6 +43,9 @@ export const prove: Prover = async ({ dir, files, checks, still, before: was }, 
     const loose: Loose[] = (r?.loose ?? []).filter((l) => l.why !== 'blind').map((l) => ({ why: l.why as Loose['why'], at: line(l.from, l.line), ...(l.to ? { to: l.to } : {}), ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }));
     return { n, fails, loose, broke: r?.broke ?? 0, changed: r?.changed ?? 0 };
   });
+  // A line that is not there cannot be pointed at: what waits for it is said, with the first promise that failed.
+  const f0 = v.mend && lines.flatMap((l) => l.fails).find((f) => f.at.file === v.mend!.of.from && f.at.line === v.mend!.of.line);
+  if (f0 && v.mend!.absent.length) f0.actual += `; missing: ${v.mend!.absent.map((x) => x.text).join('; ')}`;
   // An expect under no check is a promise all the same: it stands with the first.
   lines[0]?.fails.push(...v.failed.filter((f) => !f.check.length).map((f) => ({ at: line(f.from, f.line), actual: f.note, where: (v.mend?.of1[`${f.case} ${f.line}`] ?? []).slice(0, 5).map(spot), saw: before(f), ...(fix ? { fix } : {}) })));
   // Loosened since it was first told? Only of a check that holds, and only when its lines are others than they were.
@@ -55,6 +58,7 @@ export const prove: Prover = async ({ dir, files, checks, still, before: was }, 
   return {
     lines,
     unwatched: once([
+      ...(v.cannot ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'the engine lacks a part of its own on this machine, so nothing was judged' })),
       ...v.unpromised.map((k) => { const a = v.adds?.find((x) => x.file === k.file && x.at === k.line); return { ...spot(k), looks: false, ...(a ? { paste: { file: a.to, expect: a.line } } : {}) }; }),
       ...v.rows.flatMap((r) => (r.loose ?? []).filter((l) => l.why === 'blind').map((l) => ({ ...line(l.from, l.line), looks: false, why: `check ${r.n} speaks of what is to be seen, and its expects ask of nothing that is on the screen`, ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }))),
       ...v.untouched.map((k) => ({ ...spot(k), looks: false, why: 'no play of the promise comes to it' })),

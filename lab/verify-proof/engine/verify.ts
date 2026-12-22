@@ -18,7 +18,7 @@ import type { Job, Note, Played, Reply } from './hand.ts';
 import type { Looked } from './look.ts';
 import { tells } from './record.ts';
 import type { Record_ } from './record.ts';
-import { mends } from './mends.ts';
+import { absent, mends } from './mends.ts';
 import type { Mend } from './mends.ts';
 import { open } from './plays.ts';
 import type { Case, Promised } from './plays.ts';
@@ -35,8 +35,10 @@ export interface Verdict {
   failed: { check: number[]; from: string; line: number; text: string; note: string; tick: number; scene: string; input?: string; case: number; self?: boolean; saw?: { tick: number; name: string }[] }[];
   /** what is wrong whatever is promised; `twice`: plays that end otherwise the second time */
   look?: Looked; twice: string[];
+  /** why nothing could be judged on this machine */
+  cannot?: string[];
   /** For a wrong game: the lines whose change turns the promise that does not hold, and the changes after which every promise holds. All tried. */
-  mend?: { of: { from: string; line: number }; where: Place[]; fix: Place[]; /** of each expect that failed (`CASE LINE`), the lines that turn it */ of1: Record<string, Place[]>; tried: number; all: number };
+  mend?: { of: { from: string; line: number }; where: Place[]; fix: Place[]; /** of each expect that failed (`CASE LINE`), the lines that turn it */ of1: Record<string, Place[]>; /** waited for and never given: a line or a thing that is not there */ absent: { name: string; text: string }[]; tried: number; all: number };
   ms: Record<string, number>;
   /** each copy and what became of it, for slow.ts */
   copyStates?: [number, string][];
@@ -59,6 +61,8 @@ const now = (): number => performance.timeOrigin + performance.now();
 /** A copy taken out of these says a rule is missing; of the rest (a speed, a wall), only that something would be different. */
 const SAYS = /^ {2}(trigger|tally|when|button|race|timer|rule)\b/;
 
+/** The engine lacks a part of its own here (rapier is not installed): that says nothing of the game. */
+const CANNOT = /\bE K130\b/;
 /** Words of a `See` that speak of the screen. */
 const ON_SCREEN = /보이|보인|보여|화면|글자|글씨|문구|색|표시|뜬다|뜨고|나타|\b(shows?|shown|see[ns]?|screen|text|colou?rs?|appears?|displays?|label|title|reads|says|visible)\b/i;
 /** Threads that take one job at a time; one that hangs is ended, and its job is answered as hung. */
@@ -121,7 +125,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     }));
     await Promise.all(apart);
     lap('right');
-    const every: Verdict['failed'] = game.cases.flatMap((c) => right.get(c.id)!.failed.map((f) => ({ check: tags(c, f.line), from: c.from, line: f.line, text: (game.files.get(c.from) ?? '').split('\n')[f.line - 1]?.trim() ?? '', note: f.note, tick: f.tick, self: f.self, scene: c.scene, input: c.input, case: c.id, saw: right.get(c.id)!.saw }))), failed = every.filter((f) => !f.self), self = every.filter((f) => f.self);
+    const every: Verdict['failed'] = game.cases.flatMap((c) => right.get(c.id)!.failed.map((f) => ({ check: tags(c, f.line), from: c.from, line: f.line, text: (game.files.get(c.from) ?? '').split('\n')[f.line - 1]?.trim() ?? '', note: f.note, tick: f.tick, self: f.self, scene: c.scene, input: c.input, case: c.id, saw: right.get(c.id)!.saw }))), cannot = [...new Set(every.filter((f) => CANNOT.test(f.note)).map((f) => f.note))], failed = every.filter((f) => !f.self && !CANNOT.test(f.note)), self = every.filter((f) => f.self);
     // A promise about a thing nobody can see at any of the times it names it.
     const hidden: Hidden[] = [];
     for (const n of new Set(game.cases.flatMap((c) => c.tags.map((x) => x.n)))) {
@@ -152,7 +156,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       for (const g of got) { if (!where.some((w) => w.file === g.k.file && w.line === g.k.line)) where.push(place(g.k)); if (g.mends) fix.push(place(g.k)); }
       const of1: Record<string, Place[]> = {};
       for (const b of bads) { const key = `${b.case} ${b.line}`, mine = (of1[key] ??= []); if (said.length && b.case === c.id) mine.push(...where.slice(0, said.length)); for (const g of got) if (g.turned.includes(key) && !mine.some((w) => w.file === g.k.file && w.line === g.k.line)) mine.push(place(g.k)); }
-      return { of, where, fix, of1, tried: i, all: list.length };
+      const lack = absent(game.files, bad.scene, [...new Set(failed.filter((f) => f.scene === bad.scene).map((f) => f.text))], bad.input ? game.files.get(bad.input)! : '');
+      return { of, where, fix, of1, absent: lack, tried: i, all: list.length };
     };
     const none = new Set(o.still ?? game.checks.filter((c) => /^(?:\w+ -> )?(none|nothing|가만히|없음)\b/i.test(c.text) || c.text.split(' -> ').some((x) => x.trim() === 'none')).map((c) => c.n));
 
@@ -169,6 +174,11 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       if (r !== 'hung' && r.played.some((p) => p.whole !== right.get(c.id)!.whole)) twice.push(`${c.scene}${c.input ? ` with ${c.input}` : ''}: two plays of it do not end the same (a script reads a clock or a die, or keeps something in a variable of its own)`);
     }));
     lap('twice');
+    if (cannot.length) {
+      void looking;
+      ms.all = Math.round(now() - began);
+      return { answer: 'not proved', cannot, twice, rows: checks.map((n) => ({ n, v: 'none', why: ['it could not be played here'], broke: 0, loose: [] })), unpromised: [], untouched: [], failed: [], ms, copies: { all: copies.length, played: 0, must: copies.filter((k) => k.kind !== 'script').length, late: 0, seen: 0, changed: 0, same: 0, idle: 0, hung: 0 } };
+    }
     if (failed.length) {
       const mend = await repair();
       lap('mend');
@@ -308,6 +318,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const k of v.unsaid ?? []) console.log(`note  no expect can say what this does, a person has to look  ${k.file}:${k.line}  ${k.was.trim()}`);
     for (const k of v.looks ?? []) console.log(`note  only the look changes and nobody promises it  ${k.file}:${k.line}  ${k.kind === 'cond' ? k.what : k.was.trim()}`);
     for (const k of v.untouched) console.log(`rule no play comes to  ${k.file}:${k.line}  ${k.was.trim()}`);
+    for (const x of v.cannot ?? []) console.log(`cannot be judged here  ${x}`);
     for (const x of [...(v.look?.errors ?? []), ...v.twice]) console.log(`wrong whatever is promised  ${x}`);
     for (const x of v.look?.unseen ?? []) console.log(`on the screen  ${x}`);
     for (const h of v.hidden ?? []) console.log(`check ${h.n} names '${h.name}' (${h.from}:${h.line}), and on the screen it is ${h.how}`);
@@ -317,6 +328,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const show = (f: Place): string => `${f.file}:${f.line}  ${f.text || '(an empty line)'}`, f = v.failed.find((x) => x.from === v.mend!.of.from && x.line === v.mend!.of.line)!, d = args[0].replace(/\/$/, '');
       for (const x of v.failed.filter((x) => !x.check.length)) console.log(`expect FAIL  ${x.from}:${x.line} ${x.text} -- ${x.note}`);
       console.log(`first to fail  ${f.from}:${f.line} ${f.text}\n  saw     ${f.note}${f.saw?.length ? `; ${before(f).map((e) => `${e.name} at ${e.tick}`).join(', ')}` : ''}\n  replay  node src/cli.ts test ${d}/${f.scene}${f.input ? ` --input ${d}/${f.input}` : ''} --events`);
+      for (const x of v.mend.absent) console.log(`  missing ${x.text}`);
       for (const w of v.mend.where.slice(0, 5)) console.log(`  where   ${show(w)}`);
       if (v.mend.where.length > 5) console.log(`          and ${v.mend.where.length - 5} more lines whose change turns it`);
       for (const x of v.mend.fix.slice(0, 3)) console.log(`  fix     ${show(x)}  ${x.what}: every promise holds (tried, not guessed)`);
