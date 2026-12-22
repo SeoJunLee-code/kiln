@@ -847,7 +847,7 @@
       "title": "Fun: measures on top of solve and played runs that say where a game bores or blocks, with place and reason for an agent; checked against a person's choices ($0)",
       "kind": "feature",
       "lane": "fun",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnSauA5vPLKGPvtEHXm"
     },
     {
@@ -927,7 +927,7 @@
       "title": "Godot demos: read the 37 still unknown, a script that makes the order table from the document's rows, then a design for shaders the game writes ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPofHf5kE6zNTcSDCN"
     },
     {
@@ -1009,6 +1009,13 @@
       "kind": "core",
       "lane": "physics",
       "state": "done"
+    },
+    {
+      "title": "Room in the Standard build (452 bytes left of 4,660,000): what every example carries and does not use, taken out until at least 20,000 bytes are free, budgets and hashes unchanged ($0)",
+      "kind": "core",
+      "lane": "build",
+      "state": "active",
+      "id": "session_013tULnSHeb8fg4w8PtbnZmq"
     }
   ]
 }
