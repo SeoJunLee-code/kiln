@@ -132,7 +132,7 @@ const WORDS = {
 /** The sponsor page's regions: the account with its copy button, the names, the count and the picture. */
 function renderPage(data: Data, region: Region): string {
   const { bank, holder, number } = data.account, ready = !!(bank && holder && number);
-  if (region === 'count') return `\n<p class="count">지금 후원자 <b>${data.sponsors.length}명</b>. 목표는 100명, 300만 원입니다.</p>\n`;
+  if (region === 'count') return `\n<p class="count">지금 후원자 <b>${data.sponsors.length}명</b>. 목표는 100명, 불꽃 1,000개(300만 원)입니다.</p>\n`;
   if (region === 'art') return `\n${(Object.keys(SHAPES) as ShapeName[]).map((k) => svg(k, lit(data))).join('\n')}\n`;
   if (region === 'sponsors') {
     const list = ordered(data.sponsors);
