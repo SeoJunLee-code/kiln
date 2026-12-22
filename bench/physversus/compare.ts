@@ -1,5 +1,5 @@
 // Quality: every scene on every engine and setting, one ruler. Each run is a new process, done twice: both must be the same.
-//   node bench/physversus/compare.ts [--dim 2] [--scenes a,b] [--out FILE.jsonl]     (needs setup.sh for PhysX)
+//   node bench/physversus/compare.ts [--dim 2 | --vs godot2|jolt|godot3] [--scenes a,b] [--out FILE.jsonl]     (needs setup.sh)
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { measure } from './ruler.ts';
@@ -20,6 +20,16 @@ const JOINTED = ['pendulum', 'chain_light', 'chain'];
 type Part = 'kiln' | 'default' | 'recommended' | 'reference';
 type Side = [string, Part, string, (id: string) => string[], string[]?];
 const b2 = (exe: string, ...a: number[]) => (id: string): string[] => [`${deps}/${exe}`, `${deps}/${id}.txt`, ...a.map(String)];
+const gd = (engine: string, rate: number) => (id: string): string[] => [process.execPath, `${here}godot.ts`, `${deps}/${id}.txt`, engine, String(rate)];
+const godot = (name: string, engine: string, me: Side): Side[] => [me,
+  [`${name} default`, 'default', "a new project's own settings: 60 physics ticks a second", gd(engine, 60)],
+  [`${name} recommended`, 'recommended', "240 physics ticks a second, as many as Kiln's substeps: more ticks are what Godot's page on troubleshooting physics advises for stacks and fast bodies", gd(engine, 240)],
+];
+/** What Godot has no word for, so that there is nothing to compare. */
+const UNSAID: Record<string, string[]> = {
+  godot2: ['rope', 'motor'], // no rope; a 2D motor has no most torque
+  jolt: ['rope'], godot3: ['rope', 'spring'], // the spring of Generic6DOFJoint3D does nothing under Godot Physics
+};
 const FLAT: Side[] = [
   ['Kiln 2D', 'kiln', 'box2d (Box2D 3 as WASM), as shipped: 4 substeps', kiln('box2d')],
   ['Box2D 2.4 default', 'default', "for Unity's Rigidbody 2D: 8 velocity and 3 position iterations, what Box2D's docs/hello.md suggests", b2('box2d2', 8, 3, 1, 0)],
@@ -41,9 +51,11 @@ const SPACE: Side[] = [
 ];
 /** Two figures this close (in their own unit: mm, %, degrees) are the same: Kiln's places are read in 1/65536 m, 0.015 mm. */
 const SAME = 0.02;
-const flat = opt('dim') === '2', SIDES = flat ? FLAT : SPACE, me = flat ? 'Kiln 2D' : 'Kiln 3D';
-if (!existsSync(`${deps}/${flat ? 'box2d2' : 'physx'}`)) throw new Error('nothing to compare with here: bash bench/physversus/setup.sh');
-const ids = opt('scenes')?.split(',') ?? Object.keys(SCENES).filter((id) => !flat || !SCENES[id]().space), lines: string[] = [], lost: string[] = [], tally = [0, 0];
+const vs = opt('vs'), flat = opt('dim') === '2' || vs === 'godot2', me = flat ? 'Kiln 2D' : 'Kiln 3D';
+const SIDES = vs === 'godot2' ? godot('Godot 2D', 'flat', FLAT[0]) : vs === 'jolt' ? godot('Godot Jolt', 'jolt', SPACE[0]) : vs === 'godot3' ? godot('Godot Physics', 'godot3', SPACE[0]) : flat ? FLAT : SPACE;
+if (vs && !UNSAID[vs]) throw new Error(`--vs ${vs}: godot2, jolt or godot3`);
+if (!existsSync(`${deps}/${vs ? 'godot' : flat ? 'box2d2' : 'physx'}`)) throw new Error('nothing to compare with here: bash bench/physversus/setup.sh');
+const ids = opt('scenes')?.split(',') ?? Object.keys(SCENES).filter((id) => (!flat || !SCENES[id]().space) && !(vs && UNSAID[vs].includes(id))), lines: string[] = [], lost: string[] = [], tally = [0, 0];
 const read = (out: string): Run => (out[0] === '[' ? JSON.parse(out) : out.trim().split('\n').map((l) => l.trim().split(' ').map(Number)));
 mkdirSync(deps, { recursive: true });
 console.log(SIDES.map(([n, part, what]) => `- ${n} (${part}): ${what}`).join('\n'));
@@ -71,7 +83,7 @@ for (const id of ids) {
   }
 }
 // Box2D 2.4 keeps crates 15 mm apart, which a scene can allow for: passing against the kinder of the two for each figure is the harder test.
-if (flat) {
+if (flat && !vs) {
   const all = lines.map((l) => JSON.parse(l) as { scene: string; side: string; errors: Errors }), of = (scene: string, side: string, k: string): number => all.find((x) => x.scene === scene && x.side === side)!.errors[k];
   const mine = all.filter((x) => x.side === me).flatMap((x) => Object.keys(x.errors).map((k) => ['default', 'recommended'].every((w) => x.errors[k] <= Math.min(of(x.scene, `Box2D 2.4 ${w}`, k), of(x.scene, `2.4 ${w}, skin allowed for`, k)) + SAME)));
   console.log(`\n${me} passes ${mine.filter(Boolean).length} of ${mine.length} figures when each of the two is also tried with its skin allowed for and the better value counts.`);
