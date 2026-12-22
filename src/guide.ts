@@ -40,7 +40,7 @@ kiln share --player DIR writes it (serve with Access-Control-Allow-Origin: *);
 kiln share GAME --site ADDRESS makes links to it.`,
   },
   shapes: {
-    about: 'slopes, circles, bouncing',
+    about: 'slopes, circles, capsules, bouncing',
     text: `An outline that is not the box, for blocking, triggers and reach in x and y:
   round                  the circle inside the box; in a box that is not square a capsule
   poly 0,2,4,0,4,2       a polygon: corners x,y from pos, inside the box, no spaces

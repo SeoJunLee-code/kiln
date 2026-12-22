@@ -99,6 +99,12 @@ test('check: K331 is quiet where a word can be seen, or may come to be', async (
   const wall = 'entity wall\n  pos -6 -4 -5\n  box 12 4 1\n  solid\n', quiet = async (text: string): Promise<void> => assert.deepEqual(await check(text), [], text);
   await quiet(`${wall}entity it\n  pos -1 -3.4 -3.98\n  box 2 2.8 0.05\n  sprite image=p.svg flat=1\n${EYE}`);
   await quiet(`${wall}entity tree\n  pos 0 -3 -2\n  box 2 3\n  sprite image=p.svg\nentity floor\n  pos -9 0 -9\n  box 18 1 18\n  solid\n${EYE}`);
+  // One side of a board is in the wall, and the camera is on that side: a walker may come round to the other.
+  const board = `${wall}entity it\n  pos -1 -3 -5.05\n  box 2 2 0.2\n  label Hi flat=1\n`;
+  assert.equal((await check(`${board}${EYE}`)).length, 1);
+  await quiet(`${board}entity cam\n  pos 0 -1 0\n  vel\n  ctrl 5 0 xz\n  eye 0 -4 10\n`);
+  // Words wider than the pillar they stand in are seen on both sides of it.
+  await quiet(`entity pillar\n  pos -0.5 -4 -0.5\n  box 1 4 1\n  solid\nentity it\n  pos 0 -2 0\n  label A_long_name_here\n${EYE}`);
   // The camera moves, or can be turned: what it does not see now it may later.
   const far = 'entity it\n  pos 0 -1 30\n  label Hi\n';
   await quiet(`${far}entity cam\n  pos 0 -1 0\n  vel\n  ctrl 5 0 xz\n  eye 0 -4 10\n`);

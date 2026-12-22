@@ -36,19 +36,19 @@ export function signFaults(scene: Scene): SignFault[] {
     const what = g.image ? `the picture of '${w.names[g.id]}'` : `the label of '${w.names[g.id]}'`, by = s.solids!.filter((b) => b.id !== g.id && apart(b, 0) < size && apart(b, 1) < size && apart(b, 2) < size && !gone.has(b.id) && still(w, b.id));
     const near = (p: number[], least: number): number | undefined => by.find((b) => depthIn(b, p) > least)?.id;
     const at = (a: number, b: number): number[] => g.c.map((v, i) => v + g.x[i] * g.w * a + g.y[i] * g.h * b), grid = [-0.42, 0, 0.42].flatMap((a) => [-0.42, 0, 0.42].map((b) => at(a, b)));
-    // Which of its box's two sides a flat one is on is the camera's to say: only one that stands before it for good is held to it.
-    if (g.flat ? fixed : true) {
-      const deep = g.flat ? grid.map((p) => near(p, 0)) : [near(g.c, Math.min(g.w, g.h) / 2)];
-      if (deep.every((id) => id !== undefined)) {
-        out.push({ id: g.id, say: `${what} is inside ${name(deep[0]!)}, where nobody sees it`, fix: g.flat ? `move '${w.names[g.id]}' until its face is outside ${name(deep[0]!)}` : `move '${w.names[g.id]}' out of ${name(deep[0]!)}, or pin pos (over everything: guide sign)` });
-        continue;
-      }
-      // It is cut where the way from its middle to there goes through something.
-      const cut = grid.map((p) => Array.from({ length: 16 }, (_, k) => near(p.map((v, i) => g.c[i] + (v - g.c[i]) * (k + 1) / 16), 0.02)).find((id) => id !== undefined)).filter((id) => id !== undefined);
-      if (g.image && !g.flat && fixed && cut.length > 1) {
-        out.push({ id: g.id, say: `${what} faces the camera, so it leans into ${name(cut[0]!)}, which cuts it`, fix: `flat=1 on its sprite draws it on its box (a poster on a wall); or stand it further from ${name(cut[0]!)}` });
-        continue;
-      }
+    // A flat one is on the side of its box the camera is before: one that moves may come to see the other, which is then asked too.
+    // One that faces a camera that can be turned may be turned any way: it has to lie as deep as it reaches.
+    const b = w.get(g.id, 'box'), p = w.get(g.id, 'pos')!, mid = [[p.x, b?.w], [p.y, b?.h], [p.z, b?.d]].map(([at, size]) => (+at! + +(size ?? 0) / 2) / ONE);
+    const deep = !g.flat && !fixed ? [near(g.c, size / 2)] : (!g.flat || stays ? grid : [...grid, ...grid.map((q) => q.map((v, i) => v - 2 * (g.c[i] - mid[i])))]).map((q) => near(q, 0));
+    if (deep.every((id) => id !== undefined)) {
+      out.push({ id: g.id, say: `${what} is inside ${name(deep[0]!)}, where nobody sees it`, fix: g.flat ? `move '${w.names[g.id]}' until its face is outside ${name(deep[0]!)}` : `move '${w.names[g.id]}' out of ${name(deep[0]!)}, or pin pos (over everything: guide sign)` });
+      continue;
+    }
+    // It is cut where the way from its middle to there goes through something.
+    const cut = grid.map((p) => Array.from({ length: 16 }, (_, k) => near(p.map((v, i) => g.c[i] + (v - g.c[i]) * (k + 1) / 16), 0.02)).find((id) => id !== undefined)).filter((id) => id !== undefined);
+    if (g.image && !g.flat && fixed && cut.length > 1) {
+      out.push({ id: g.id, say: `${what} faces the camera, so it leans into ${name(cut[0]!)}, which cuts it`, fix: `flat=1 on its sprite draws it on its box (a poster on a wall); or stand it further from ${name(cut[0]!)}` });
+      continue;
     }
     if (!stays) continue;
     const { e: from, f, x, up } = s.camera!.cam, d = g.c.map((v, i) => v - from[i]), dot = (a: number[]): number => a[0] * d[0] + a[1] * d[1] + a[2] * d[2], z = dot(f), r = Math.hypot(g.w, g.h) / 2, t = Math.tan((s.camera!.fov * Math.PI) / 360);
