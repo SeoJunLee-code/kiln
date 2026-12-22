@@ -13,6 +13,7 @@ import { patches } from '../bench/versus3/look.ts';
 import { defects } from '../bench/versus3/plant.ts';
 import { WAYS } from '../bench/versus3/player.ts';
 import { draw, requestFile, sha } from '../bench/versus3/pool.ts';
+import { records } from '../bench/versus3/records.ts';
 import { answered, capOf, pairPrompt, pairsOf, parseLook, plan, report, SETS, sign, verdict, type Look, type Row } from '../bench/versus3/run.ts';
 import { checksOf, score } from '../bench/versus3/score.ts';
 import { findChrome } from '../src/chrome.ts';
@@ -50,6 +51,8 @@ test('versus3: a run is as long as until the agent answered, not until its last 
   const log = readFileSync(root('proof/ttvg/v12/S4-godot-1/build-0.jsonl'), 'utf8'), s = answered(log)!;
   assert.ok(s > 150 && s < 260, `${s} s of the 781 that were counted`);
   assert.equal(answered('{"type":"system"}\n'), undefined);
+  const s4 = records(root('proof/ttvg'), ['v12']).filter((r) => r.spec === 'S4'), mid = (e: string): number => s4.filter((r) => r.engine === e).map((r) => r.answered + r.judge).sort((a, b) => a - b)[1];
+  assert.deepEqual([mid('godot'), mid('kiln')], [700, 315], 'the 2.2 of the document');
 });
 
 test('versus3: colours are told by hue, light or dark, and grey is none', () => {
