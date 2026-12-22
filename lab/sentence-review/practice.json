@@ -1,0 +1,16 @@
+[
+ {"id": "1", "sentence": "고양이가 떨어지는 생선을 받아 먹고, 세 번 놓치면 끝나는 게임", "edit": {"sentence": "생선을 더 느리게 떨어뜨려 줘"}},
+ {"id": "2", "sentence": "위에서 내려오는 운석을 쏘아 부수며 60초를 버티는 우주선", "edit": {"sentence": "30초만 버티면 되게"}},
+ {"id": "3", "sentence": "상자를 밀어 불 켜진 칸을 모두 덮으면 이기는 창고 퍼즐", "edit": {"sentence": "상자를 하나 줄여 줘"}},
+ {"id": "4", "sentence": "열쇠를 찾아 문을 열고 유령 둘을 피해 나가는 미로", "edit": {"sentence": "유령을 셋으로"}},
+ {"id": "5", "sentence": "두 사람이 한 키보드로 하는 공 튕기기, 먼저 5점을 내면 승리", "edit": {"sentence": "먼저 3점을 내면 이기게"}},
+ {"id": "6", "sentence": "뱀이 사과를 먹을수록 길어지고 자기 몸에 닿으면 지는 게임", "edit": {"sentence": "뱀이 더 천천히 가게"}},
+ {"id": "7", "sentence": "A frog crosses four lanes of traffic to reach the pond; three lives.", "edit": {"sentence": "Give it five lives."}},
+ {"id": "8", "sentence": "Bounce a ball off a paddle to break every brick.", "edit": {"sentence": "Make the paddle wider."}},
+ {"id": "9", "sentence": "A miner digs down for gems but must climb back up before the air runs out.", "edit": {"sentence": "Twice as much air."}},
+ {"id": "10", "sentence": "Catch only the red apples; a green one costs a point; reach 10 to win.", "edit": {"sentence": "Reach 5 to win."}},
+ {"id": "11", "sentence": "Steer a boat between rocks while the river gets faster and faster.", "edit": {"sentence": "Fewer rocks."}},
+ {"id": "12", "sentence": "Guard a campfire: zombies come from both sides and you push them back until sunrise.", "edit": {"sentence": "Make the zombies slower."}},
+ {"id": "x1", "nonsense": true, "sentence": "의자가 가끔 일곱을 마신다 그러나 위로"},
+ {"id": "x2", "nonsense": true, "sentence": "Seven the of blue quickly if."}
+]
