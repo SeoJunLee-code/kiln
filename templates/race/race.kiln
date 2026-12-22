@@ -205,4 +205,6 @@ expect at 1300 player.car.lap == 2
 # check 10
 expect event finish by 2400
 expect event load by 2400
-# judge 10: the place, the total and the lap times on the panel are the race's
+expect at 2263 race.race.total == 34.7
+expect at 2263 player.car.place == 1
+# judge 10: the lap times on the panel (a text with spaces, which an expect cannot write)

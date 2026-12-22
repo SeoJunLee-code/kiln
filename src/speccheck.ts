@@ -54,7 +54,8 @@ export function tagsIn(text: string, file: string): Tag[] {
 /** The file that lists the game's checks: CHECKS.md in the game folder, else the SPEC.md `done` reads. */
 export const checksFile = (dir: string): string | undefined => [join(dir, 'CHECKS.md'), join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md')].find((f) => existsSync(f));
 
-const short = (s: string): string => (s.length > 110 ? `${s.slice(0, 107)}...` : s);
+/** A note cut to a line's length. */
+export const shortNote = (s: string): string => (s.length > 110 ? `${s.slice(0, 107)}...` : s);
 
 /**
  * What `test DIR` says about the spec's checks. pass: every expect tagged with it ran and held, and
@@ -73,9 +74,9 @@ export function checkLines(spec: string, checks: SpecCheck[], tags: Tag[], ran: 
     const judged = mine.some((t) => t.kind === 'judge');
     const is = bad.length ? 'FAIL' : shown.length ? (judged ? 'part' : 'pass') : judged ? 'judge' : 'open';
     by[is].push(c.n);
-    if (is === 'FAIL') out.push(`check ${c.n} FAIL ${bad.join(' ')} -- ${short(c.text)}`);
-    else if (is === 'open') out.push(`check ${c.n} open -- ${short(c.text)}`);
-    else if (is !== 'pass') out.push(`check ${c.n} ${is}, a person looks: ${why || short(c.text)}`);
+    if (is === 'FAIL') out.push(`check ${c.n} FAIL ${bad.join(' ')} -- ${shortNote(c.text)}`);
+    else if (is === 'open') out.push(`check ${c.n} open -- ${shortNote(c.text)}`);
+    else if (is !== 'pass') out.push(`check ${c.n} ${is}, a person looks: ${why || shortNote(c.text)}`);
   }
   for (const t of tags) {
     if (!checks.some((c) => c.n === t.n)) out.push(`W ${t.file}:${t.line} '# ${t.kind} ${t.n}': ${spec} has no check ${t.n}`);

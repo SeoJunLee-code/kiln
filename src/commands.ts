@@ -12,7 +12,7 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
-import { checkLines, checksFile, checksIn, tagsOf } from './speccheck.ts';
+import { checkLines, checksFile, checksIn, shortNote, tagsOf } from './speccheck.ts';
 import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
@@ -452,6 +452,9 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
 
   const open = items.filter((i) => !i.ok);
   const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
+  // What the game's own `# judge` notes leave to a person: no line above looked at it (this stops nothing).
+  const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
+  if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
   // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
   if (why && !open.length) {
     const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4600 - (performance.now() - began)));

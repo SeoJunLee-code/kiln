@@ -25,7 +25,7 @@ export default (k) => {
       return;
     }
     const hp = w.get(hero, 'pos'), hb = w.get(hero, 'box'), hv = w.get(hero, 'vel');
-    if (w.tick === 0) { g.speed = START; g.dist = 0; g.fresh = 0; }
+    if (w.tick === 0) { g.speed = START; g.dist = 0; g.fresh = 0; w.get(w.ids.get('coins'), 'tally').n = 0; }
     g.speed = Math.min(TOP, g.speed + Math.trunc(FASTER / w.hz));
     hv.x = g.speed;
     if (w.on('space') || w.on('up')) hv.y = Math.max(-MAXV, hv.y - Math.trunc(THRUST / w.hz));
@@ -51,10 +51,10 @@ export default (k) => {
     }
   });
 
-  // After a crash: the best distance so far and whether this run beat it.
+  // The tick after a crash (this system runs once the tick is counted): the best distance so far and whether this run beat it.
   k.system((w) => {
     const g = w.get(w.ids.get('game'), 'run');
-    if (!w.events.some((e) => e.name === 'crash' && e.tick === w.tick)) return;
+    if (!w.events.some((e) => e.name === 'crash' && e.tick === w.tick - 1)) return;
     g.last = g.dist;
     g.fresh = g.dist > g.best ? 1 : 0;
     if (g.fresh) g.best = g.dist;

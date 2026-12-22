@@ -38,3 +38,5 @@ entity audio
 
 # check 10
 expect event back by 60
+expect at 1 info.label.text == {player.car.place:th}_place___Total_{race.race.total:1}_s
+expect at 1 laps.label.text == Laps:_{race.race.times}
