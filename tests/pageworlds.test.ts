@@ -1,7 +1,7 @@
 // A page that stays open keeps one physics world, however long it is played. Box2D and Box3D hold 128 at once and one more stops
 // the game (K144, src/rigid.ts `counted`), so what a page made and did not free would end a long play: starting again, going to
 // another scene, rolling back in a network game, and taking up a saved file in `kiln play`.
-// The counts here keep the test short. KILN_LONG=1 plays them long: 300 scenes, 300 saved files (about 6 minutes).
+// The counts here keep the test short. KILN_LONG=1 plays them long: 300 scenes, 300 saved files (about 5 minutes).
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
