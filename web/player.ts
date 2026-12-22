@@ -171,16 +171,17 @@ try {
     return mods;
   };
   const scripts = async (text: string, base: URL): Promise<Mods> => used(await found(text, base));
-  // A built game that does not use navigation was built without it.
-  if (cfg.nav !== false) await import('../src/nav.ts');
-  if (cfg.parent !== false) await import('../src/kin.ts');
+  // A built game that does not use navigation was built without it, and without the line that asks for it (the
+  // marks). A shared game runs on the whole engine, where `cfg` says what it does without (web/shareframe.ts).
+  /*nav*/if (cfg.nav !== false) await import('../src/nav.ts');/*/nav*/
+  /*parent*/if (cfg.parent !== false) await import('../src/kin.ts');/*/parent*/
   // Crossfades between a model's clips: only a build with the part `pose` keeps this line.
   /*pose*/await import('../src/pose.ts');/*/pose*/
   // Nor does one without `timer`, `when` or `reset:` carry those.
-  if (cfg.rules !== false) await import('../src/rules.ts');
-  if (cfg.clips !== false) await import('../src/clips.ts');
+  /*rules*/if (cfg.rules !== false) await import('../src/rules.ts');/*/rules*/
+  /*clips*/if (cfg.clips !== false) await import('../src/clips.ts');/*/clips*/
   // Nor does one without `car` or `race` carry driving.
-  if (cfg.car !== false) await import('../src/car.ts');
+  /*car*/if (cfg.car !== false) await import('../src/car.ts');/*/car*/
   if (cfg.round !== false) await import('../src/round.ts');
   // Boxes a rot or quat turns that something meets as turned, in a game with nothing round and no polygon (round.ts brings it).
   /*turned*/else if (cfg.turnbox) await import('../src/turnbox.ts');/*/turned*/
@@ -831,10 +832,11 @@ try {
   }
 
   reset();
-  if (asked.has('net') && world.players > 1 && replay === null) {
+  // Only a build with a scene for two or more (`world players=`) keeps this.
+  /*net*/if (asked.has('net') && world.players > 1 && replay === null) {
     // A session is driven from the start and cannot be restarted or stepped back by one side.
     net = (await part(import('./netplay.ts')))?.join(asked.get('net')!, asked.get('room') ?? cfg.scene, world.players, () => world, held) ?? null;
-  }
+  }/*/net*/
   // Every key belongs to the game: restarting, pausing and muting are the page's buttons (the
   // developer page's), never keys a game might want (P to pause its own way, R to restart, M).
   // With Shift a letter comes as a capital: the same key.
@@ -1002,13 +1004,12 @@ try {
       /*/play*/
     },
   });
-  try { sessionStorage.removeItem('kiln again'); } catch { /* nothing kept */ }
+  (window as any).kilnLost?.();
 } catch (e) {
-  // A file that did not arrive (what fetch and import say of it in Chrome, Firefox and Safari), before the game ran.
-  const lost = e instanceof TypeError && /fetch|dynamically imported|Load failed|Importing a module/.test(e.message);
   // The panel is where an error is read.
   document.body.classList.remove('bare');
   $('error').textContent = (e as Error).message;
-  if (lost) (window as unknown as { kilnLost: (what: string) => void }).kilnLost((e as Error).message);
+  // A file that did not arrive opens the page once more (index.html).
+  (window as any).kilnLost?.(e);
   throw e;
 }
