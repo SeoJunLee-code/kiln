@@ -2,7 +2,9 @@
 // same whatever the number of threads. A scene with no race to drive is not touched. The six saved games are timed in
 // docs/SOLVE-RACE-2026-12-22.ko.md; here is a small one, and one with rigid bodies that the plain styles do.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { command } from '../src/commands.ts';
@@ -73,4 +75,23 @@ test('a race that cannot be won says how far the best drive got', async () => {
   // What to do next is for a race: more time, not a goal halfway or keys by hand.
   assert.match(r.text, /^next: not found is not impossible: solve \S+ --budget 180/m, r.text);
   assert.doesNotMatch(r.text, /a part at a time|by hand/);
+});
+
+test('test of a race not won says to have solve drive it, once, with the line it needs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-racenext-')), file = join(dir, 'race.kiln');
+  const say = async (text: string): Promise<string | undefined> => { writeFileSync(file, text); return /^next: (.*)$/m.exec((await command('test', { file })).text)?.[1]; };
+  const drive = "solve race.kiln --out race.input drives me round and writes its keys, within the scene's other expects; then test race.kiln --input race.input";
+  assert.equal(await say(track(['event over by 1500'])), drive);
+  // A lap read from a field is no goal for solve: the line to add is given, and with it solve does the rest.
+  const lap = await say(track(['at 700 me.car.lap == 2']));
+  assert.equal(lap, `add \`expect event lap of me by 700\` to race.kiln, then ${drive}`);
+  writeFileSync(file, `${track(['at 700 me.car.lap == 2'])}${/`(.*)`/.exec(lap!)![1]}\n`);
+  assert.equal((await command('solve', { file, out: join(dir, 'race.input'), threads: 1 })).code, 0);
+  assert.equal((await command('test', { file, inputFile: join(dir, 'race.input') })).code, 0);
+  // Nothing is said where solve cannot drive, or of a line that is not about how far the car got.
+  assert.equal(await say(track(['at 5 me.pos.x == 9'])), undefined);
+  assert.equal(await say(track(['event lap of you by 5'])), undefined);
+  assert.equal(await say(track(['event over by 90']).replace('car top=9', 'car top=9 path=1,1;5,5')), undefined);
+  assert.equal(await say(track(['event over by 90'], false).replace('gates=g', 'gates=none')), undefined);
+  assert.equal(await say('entity a\n  pos 0 0\n\nexpect event finish by 5\n'), undefined);
 });

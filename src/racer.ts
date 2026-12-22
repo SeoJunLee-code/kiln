@@ -64,6 +64,28 @@ export function raced(sceneText: string, file?: string): number {
   return ex.some((e) => e.kind === 'event' && ends.includes(e.a)) ? 1 : ex.some((e) => e.kind === 'reach' && [e.a, e.b].some((r) => w.match(r).includes(id) || r === me)) ? 0.5 : 0;
 }
 
+/**
+ * What to do about expects a race did not meet: have solve drive it, rather than try keys by hand. Said only of a scene
+ * solve can drive (a race with gates or a way round, a car the keys drive) and of a line about how far that car got.
+ * Where the scene has no goal solve would drive to, the line to add comes first.
+ */
+export function raceNext(sceneText: string, file: string, failed: Expect[]): string | undefined {
+  const w = parseScene(sceneText, file).world, id = player(w);
+  if (id === undefined || !ways(w).length) return undefined;
+  const me = w.names[id]!, race = w.names[w.query('race')[0]]!, end = raceOf(w)!.end as string, name = file.replace(/^.*[\\/]/, ''), own = name.replace(/\.kiln$/, '.input');
+  const of = (e: Expect): string | undefined => {
+    if (e.kind === 'event') return [end, 'load', 'lap'].includes(e.a) && (!e.b || e.b === me) ? (e.a === 'lap' ? 'lap' : end) : undefined;
+    if (e.kind !== 'at') return undefined;
+    const [who, comp, field] = e.path;
+    if (who === me && comp === 'car') return field === 'lap' || field === 'gate' ? 'lap' : ['fin', 'place', 'times'].includes(field) ? end : undefined;
+    return who === race && comp === 'race' && ['over', 'total', 'place', 'times'].includes(field) ? end : undefined;
+  };
+  const line = failed.find((e) => of(e));
+  if (!line) return undefined;
+  const add = raced(sceneText, file) === 1 ? '' : `add \`expect event ${of(line)} of ${me} by ${line.by}\` to ${name}, then `;
+  return `${add}solve ${name} --out ${own} drives ${me} round and writes its keys, within the scene's other expects; then test ${name} --input ${own}`;
+}
+
 /** The ways round the scene itself gives: each path the computer drives, then the gates. */
 function ways(w: World): P[][] {
   const race = raceOf(w)!, of = [...ours(w).map((id) => w.get(id, 'car')!.path as string).filter(Boolean), race.gates as string];
