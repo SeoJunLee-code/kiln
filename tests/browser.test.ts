@@ -2039,7 +2039,8 @@ test('browser: a built game with rigid bodies and scripts runs on the backend he
 test('browser: each example that turns a box, built alone, replays to the same hash as headless', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { loadBackend, physicsOf } = await import('../src/physics.ts');
-  const { copyFileSync, existsSync, readdirSync } = await import('node:fs');
+  const { copyFileSync, existsSync } = await import('node:fs');
+  const { needs } = await import('../scripts/gamesize.ts');
   const rapier = existsSync(ex('../backends/rapier/node_modules'));
   let without = 0, alone = 0;
   for (const line of readFileSync(ex('HASHES'), 'utf8').trim().split('\n')) {
@@ -2047,7 +2048,7 @@ test('browser: each example that turns a box, built alone, replays to the same h
     const text = readFileSync(ex(scene), 'utf8');
     if (!/^\s+(rot|quat)\s/m.test(text) || (physicsOf(text) && !rapier)) continue;
     const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
-    for (const f of readdirSync(ex('.'))) if (f === scene || (/\.(glb|gltf|svg|obj|wav|ts)$/.test(f) && text.includes(f))) copyFileSync(ex(f), join(dir, f));
+    for (const f of needs(scene)) copyFileSync(ex(f), join(dir, f));
     const parts = build(join(dir, scene), out).parts;
     if (!parts.includes('turnbox')) without++;
     else if (!parts.includes('round')) alone++;
@@ -2060,7 +2061,8 @@ test('browser: each example that turns a box, built alone, replays to the same h
     try {
       if (physicsOf(text)) await loadBackend(physicsOf(text), scene, text);
       const page = await openSite(browser, site, `?paused&offscreen`, { width: 640, height: 400 });
-      const got = await page.eval<string>(`(async () => { return kiln.runTo(${tick}); })()`);
+      // The picture waits for every file the scene draws with, so one that is missing is among the errors each time.
+      const got = await page.eval<string>(`(async () => { const h = kiln.runTo(${tick}); await kiln.shot(); return h; })()`);
       assert.equal(got, hash, `${scene} built with ${parts.join(',') || 'no parts'}`);
       assert.deepEqual(page.errors(), [], scene);
     } finally { site.close(); }
