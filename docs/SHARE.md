@@ -79,7 +79,7 @@ Every example and template whose game fits in a link and answers the pad was mea
 
 What made it slow and what was done:
 
-- The player's modules were asked for one after another, each a trip to the server (16 modules for a 2D game, 22 for a 3D one). The frame now asks for all of them at once, before Play; which a game needs beyond the usual is read from its text.
+- The player's modules were asked for one after another, each a trip to the server (15 modules for a 2D game, 21 for a 3D one). The frame now asks for all of them at once, before Play; which a game needs beyond the usual is read from its text.
 - Rapier came as 4.4 MB of script with its WebAssembly inside as text. The page sends the same bytes as a file, 1.22 MB instead of 1.68 MB on the line, and asks for it before the frame is there.
 - A 3D game ran on unseen while its view was being made, and its ticks held the view back. No tick is played until the view has drawn once.
 - The first step of Rapier stood still while the browser compiled it (65 ms on a desktop). A worker steps a small world first; what it compiled, the page has too.
