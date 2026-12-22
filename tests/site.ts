@@ -71,7 +71,10 @@ export async function started(page: Page, requests: Requests, wait = 10): Promis
 /** The page at `site.url + query` with its player running. `tcp`: its files over the network, not over DevTools. */
 export async function openSite(browser: Browser, site: Site, query: string, size: { width: number; height: number }, options: OpenOptions & { tcp?: boolean; wait?: number } = {}): Promise<Page> {
   const requests = new Requests(), { tcp, wait, ...rest } = options;
-  const page = await browser.open(`${site.url}${query}`, size, { ...rest, network: requests.network, ...(tcp ? {} : { serve: site.files }) });
+  // A game's page that loses a file opens itself once more (web/index.html). Here a lost file is to be seen, not mended:
+  // the mark that says it has done so is there from the start.
+  const init = `try { sessionStorage.setItem('kiln again', '1'); } catch {}\n${rest.init ?? ''}`;
+  const page = await browser.open(`${site.url}${query}`, size, { ...rest, init, network: requests.network, ...(tcp ? {} : { serve: site.files }) });
   await started(page, requests, wait);
   return page;
 }
