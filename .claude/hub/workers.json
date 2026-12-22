@@ -677,7 +677,8 @@
     {
       "title": "Box2D spring joint without stiff= gives no force at all (main has it too, found in #325) while Rapier pulls the partner along: find the default, make both backends agree, test ($0; after #325)",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPPcvK7nyj423u8JVu"
     },
     {
       "title": "Kiln hub 19",
@@ -926,7 +927,8 @@
       "title": "Godot demos: read the 37 still unknown, a script that makes the order table from the document's rows, then a design for shaders the game writes ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPofHf5kE6zNTcSDCN"
     },
     {
       "title": "Translation tables (lang): one table per game for words, pictures, sounds and right-to-left layout; design on branch claude/godot-order-script, check first what a script already does ($0)",
@@ -973,7 +975,7 @@
       "title": "Development speed 2: the first pull request CI without macOS, then the 10-minute drill again, timed step by step ($0)",
       "kind": "feature",
       "lane": "devspeed",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPfZd69W92E2CLtoH4"
     },
     {
@@ -999,7 +1001,7 @@
       "title": "Physics words an agent lacks: layers and masks, then ray and shape queries, on every backend, 2D and 3D ($0)",
       "kind": "core",
       "lane": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR7QQPTKqCTUbyWn2p"
     },
     {
