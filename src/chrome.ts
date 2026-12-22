@@ -61,6 +61,8 @@ export interface Page {
 export interface OpenTimes { created: number; attached: number; enabled: number; navigated: number; loaded: number }
 
 export interface OpenOptions {
+  /** Given the browser's trace of this page as it comes (`Tracing.dataCollected`, `Tracing.tracingComplete`), once `send('Tracing.start')` has asked for one. */
+  trace?: (method: string, params: any) => void;
   /** Script source run in each new document of the page before its own scripts (Page.addScriptToEvaluateOnNewDocument). */
   init?: string;
   /**
@@ -357,6 +359,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         if (method === 'Fetch.requestPaused' && options.serve) { void answerPaused(options.serve, params, sessionId); return; }
         if (method === 'Page.loadEventFired') loaded();
         if (options.network && method.startsWith('Network.')) options.network(method, params);
+        if (options.trace && method.startsWith('Tracing.')) options.trace(method, params);
         if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails?.exception?.description ?? params.exceptionDetails?.text ?? 'exception');
         if (method === 'Runtime.consoleAPICalled' && params.type === 'error') errors.push(params.args.map((a: any) => a.value ?? a.description ?? '').join(' '));
       };

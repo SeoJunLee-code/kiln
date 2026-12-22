@@ -33,6 +33,8 @@ export interface Sounds {
   played: string[];
   /** Each start with its rate, pan, volume and bus (for checks). */
   starts: Start[];
+  /** Under `play`: files of the game saved again (their addresses). What plays next has the new sound, and the track that plays goes on with it. */
+  renew?(files: Set<string>): Promise<void>;
   /** Settles when every file has arrived (or failed) and the music has started. */
   ready: Promise<void>;
 }
@@ -200,5 +202,13 @@ export function makeSounds(ctx: BaseAudioContext, base: URL, c: Record<string, n
     starts,/*/mix*/
     played,
     ready,
+    /*play*/
+    renew: async (files) => {
+      const mine = [...buffers.keys()].filter((f) => files.has(new URL(f, base).href));
+      await Promise.all(mine.map(load));
+      // The track that plays goes on where it was, with the new sound.
+      if (now && mine.includes(now.file)) { const { src, file, began } = now; src.stop(); now = null; track(file, 0, ctx.currentTime - began); }
+    },
+    /*/play*/
   };
 }
