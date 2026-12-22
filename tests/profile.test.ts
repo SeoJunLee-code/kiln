@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LEAST, SCENES as FRAME_SCENES, ciframes } from '../bench/ciframes.ts';
+import { LEAST, SCENES as FRAME_SCENES, ciframes, clockSet } from '../bench/ciframes.ts';
 import { build } from '../src/build.ts';
 import { findChrome } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
@@ -174,6 +174,12 @@ test('profile: a built game carries no stage marks', () => {
   const files = build(join(body, 'tumble3d.kiln'), out3).written.filter((f) => /^engine\/src\/.*\.js$/.test(f));
   assert.ok(files.includes('engine/src/rigid.js'), files.join(' '));
   for (const f of files) assert.doesNotMatch(readFileSync(join(out3, f), 'utf8'), /probe|STAGES/, f);
+});
+
+test('ciframes: the thread clock is read from once it is set, not from the 0 it says before', async () => {
+  const says = [0, 0, 0, 286.7, 293.4];
+  assert.equal(await clockSet(async () => says.shift()!, 1), 286.7);
+  assert.deepEqual(says, [293.4]);
 });
 
 // The frame times CI keeps: a short run of bench/ciframes.ts in a headless browser measures every
