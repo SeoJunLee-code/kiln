@@ -129,7 +129,7 @@ test('box2d: one thread and four, and the build without SIMD, give the same hash
 // module read nothing from then on: a page's game went another way than headless.
 test('box2d: no array of the module\'s memory is kept over a call into it (made anew after every second call, the same hash)', { skip }, () => {
   const of = (env: Record<string, string>): string => {
-    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box2d'], { encoding: 'utf8', env: { ...process.env, ...env } });
+    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box2d'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };

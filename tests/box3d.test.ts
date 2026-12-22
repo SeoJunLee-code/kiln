@@ -75,7 +75,7 @@ test('box3d: one thread, two and four, the same build alone on a memory of its o
 test('box3d: a world whose steps became short goes back to one thread and stays there, and gets more when they are long again', { skip }, () => {
   // (The second: a world that counts as big, timed as on a page.)
   for (const env of [{}, { KILN_BOX3D_PAR_MIN: '600', KILN_BOX3D_TRY: '1' }]) {
-    const r = spawnSync(process.execPath, [root('tests/fixtures/calm3d.ts')], { encoding: 'utf8', env: { ...process.env, KILN_PHYS_THREADS: '3', ...env } });
+    const r = spawnSync(process.execPath, [root('tests/fixtures/calm3d.ts')], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, KILN_PHYS_THREADS: '3', ...env } });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /^busy [23] \d+\ncalm 1 0\nbusy [23] \d+\ncalm 1 0\n$/);
   }
@@ -85,7 +85,7 @@ test('box3d: a world whose steps became short goes back to one thread and stays 
 // module read nothing from then on: a page's game went another way than headless.
 test('box3d: no array of the module\'s memory is kept over a call into it (made anew after every call, the same hash)', { skip }, () => {
   const of = (env: Record<string, string>): string => {
-    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box3d'], { encoding: 'utf8', env: { ...process.env, ...env } });
+    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box3d'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };

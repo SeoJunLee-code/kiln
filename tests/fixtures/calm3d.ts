@@ -30,4 +30,3 @@ for (const phase of ['busy', 'calm', 'busy', 'calm']) {
   for (let t = 0; t < 160; t++) { if (t === 100) before = changes; step(w); }
   console.log(phase, threads, changes - before);
 }
-process.exit(0);

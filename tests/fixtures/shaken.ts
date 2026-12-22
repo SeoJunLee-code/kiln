@@ -48,4 +48,3 @@ const copy = cloneWorld(w), saved = saveLink(w);
 restoreLink(copy, saved);
 for (let t = 0; t < 30; t++) { step(w); step(copy); }
 console.log(hash(w), hash(copy));
-process.exit(0);
