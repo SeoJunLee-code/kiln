@@ -1,0 +1,170 @@
+
+1. 문어가 다리 여덟 개로 주문 들어온 초밥을 손님에게 나르는 식당 게임
+   ok=true unread 4/10 다리(word) 주문(word) 들어온(word) 식당(word)
+   things t1=문어[1 1 keys-xy] t2=초밥[many  still] t3=손님[many  still] | place  | counts score=0
+     touch t1 t2 > gone t2, add score 1  (said)
+     count score >=  > win  (open)
+     after  > lose  (open)
+
+2. 90초 안에 도서관에 흩어진 책 12권을 제자리 책장에 꽂아줘
+   ok=true unread 3/9 흩어진(word) 제자리(word) 꽂아줘(word)
+   things me=-[1 1 keys-xy] t1=도서관[many  still] t2=책[many  still] t3=12권[many  still] t4=책장[many  still] | place  | counts score=0
+     after 90 > lose  (said)
+     touch me t2 > gone t2, add score 1  (implied)
+     count score >=  > win  (open)
+
+3. 손전등 하나 들고 불 꺼진 병원을 빠져나가는 으스스한 공포 게임 만들어 주세요
+   ok=true unread 4/9 손전등(word) 들고(word) 꺼(rule) 공포(word)
+   things me=-[1 1 keys-xy] t1=불[1  roam] t2=병원[1  still] | place  | counts 
+     touch me t2 > win  (said)
+     touch me t1 > lose  (implied)
+
+4. 밭에 씨 뿌리고 물 주다가 밤이 되면 몰려오는 두더지를 막는 농사+디펜스 게임
+   ok=false unread 10/10 밭에(word) 씨(word) 뿌리고(word) 물(word) 주다가(word) 밤이(word) 되면(word) 몰려오는(word) 두더지를(word) 농사+디펜스(word)
+   things  | place  | counts 
+
+5. 화살표가 내려오면 박자에 맞춰 방향키를 누르는 리듬 게임인데 춤추는 게 할머니야
+   ok=false unread 11/11 화살표가(word) 내려오면(word) 박자에(word) 맞춰(word) 방향키를(word) 누르는(word) 리듬(word) 게임인데(word) 춤추는(word) 게(word) 할머니야(word)
+   things  | place  | counts 
+
+6. 같은 색 젤리 4개를 붙이면 터지는 퍼즐
+   ok=false unread 7/7 같은(word) 색(word) 젤리(word) 4개를(word) 붙이면(word) 터지는(word) 퍼즐(word)
+   things  | place  | counts 
+
+7. 나는 도둑이고 경비원 시야를 피해서 박물관에서 그림 세 점을 훔쳐 나오는 거야
+   ok=true unread 3/12 도둑이고(word) 그림(word) 거야(word)
+   things t1=경비원[1 1 keys-xy] t2=시야[many  roam] t3=박물관[many  still] | place  | counts 
+     touch t1 t2 > lose  (said)
+     touch t1 exit > win  (said)
+
+8. 용사랑 슬라임이 번갈아 가며 공격하는 턴제 전투, 물약은 딱 3개만 쓸 수 있음
+   ok=false unread 13/13 용사랑(word) 슬라임이(word) 번갈아(word) 가며(word) 공격하는(word) 턴제(word) 전투(word) 물약은(word) 딱(word) 3개만(word) 쓸(word) 수(word) 있음(word)
+   things  | place  | counts 
+
+9. 우주정거장 산소가 점점 줄어드는데 고장 난 곳을 찾아다니며 고치는 게임입니다
+   ok=false unread 10/10 우주정거장(word) 산소가(word) 점점(word) 줄어드는데(word) 고장(word) 난(word) 곳을(word) 찾아다니며(word) 고치는(word) 게임입니다(word)
+   things  | place  | counts 
+
+10. 펭귄이 얼음 위를 미끄러져서 벽에 부딪힐 때까지 안 멈추는 퍼즐 게임, 물고기까지 가면 클리어
+   ok=true unread 2/13 부딪힐(word) 때까지(word)
+   things t1=펭귄[1 1 keys-xy] t2=멈추[many  to:t3] t3=물고기[many  still] | place  | counts 
+     touch t2 t3 > win  (said)
+     touch t1 t2 > lose  (implied)
+
+11. 둘이서 한 키보드로 하는 씨름, 상대를 모래판 밖으로 밀어내면 1점이고 3점 먼저 따면 승리
+   ok=true unread 5/13 둘이서(word) 씨름(word) 모래판(word) 1점이고(word) 따면(word)
+   things me=-[1 1 keys-xy] t1=상대[many  still] | place  | counts score=0
+     touch me t1 > push t1  (said)
+     count score >= 3 > win  (said)
+     after  > lose  (open)
+
+12. 비 오는 날 우산 쓴 달팽이가 천천히 집에 가는 잔잔한 게임
+   ok=true unread 4/10 날(word) 우산(word) 쓴(word) 잔잔한(word)
+   things t1=비[many  roam] t2=달팽이[1 1 keys-xy] t3=집[1  still x0.6] | place  | counts 
+     touch t2 t3 > win  (said)
+     touch t2 t1 > lose  (implied)
+
+13. 낚싯줄을 내려서 깊은 바다 물고기를 낚고 번 돈으로 더 긴 낚싯줄을 사는 게임
+   ok=true unread 4/12 내려(rule) 번(word) 긴(word) 사는(word)
+   things me=-[1 1 keys-x] t1=물고기[many  down] t2=돈[many  down] | place  | counts score=0
+     touch me t1 > gone t1, add score 1  (said)
+     touch me t2 > gone t2, add score 1  (implied)
+     count score >=  > win  (open)
+     after  > lose  (open)
+
+14. 떨어지는 한글 단어를 바닥에 닿기 전에 타자로 쳐서 없애는데 목숨은 5개
+   ok=true unread 3/11 한글(word) 쳐서(word) 없애(rule)
+   things me=-[1 1 keys-x] t1=단어[many  down] t2=타자[many  still] | place from-top<t1 | counts life=5
+     touch me t1 > add life -1, back me  (said)
+     count life <= 0 > lose  (said)
+     after  > win  (open)
+
+15. 김치 전사가 냉장고 속 곰팡이 괴물들을 고춧가루 총으로 쏘며 한 층씩 내려가는 로그라이크
+   ok=true unread 5/13 김치(word) 냉장고(word) 속(word) 고춧가루(word) 로그라이크(word)
+   things t1=전사[many  down] t2=곰팡[1 1 keys-x] t3=괴물들[many  down] | place from-top<t1 | counts score=0
+     key shoot > make shot  (said)
+     touch shot t3 > gone t3, gone shot, add score 1  (said)
+     touch t2 t3 > lose  (implied)
+     count score >=  > win  (open)
+
+16. a game where you're a lighthouse keeper turning the light so ships don't crash at night
+   ok=false unread 9/9 you're(word) lighthouse(word) keeper(word) turning(word) light(word) ships(word) don't(word) crash(word) night(word)
+   things  | place  | counts 
+
+17. Mini golf with 9 holes and as few shots as possible
+   ok=false unread 7/7 Mini(word) golf(word) 9(word) holes(word) few(word) shots(word) possible(word)
+   things  | place  | counts 
+
+18. A grumpy troll guards his bridge and asks travelers for the right amount of coins, you play as the troll
+   ok=true unread 3/11 asks(word) travelers(word) amount(word)
+   things t1=grumpy[1  still] t2=troll[1  to:t3] t3=bridge[1  still] t4=right[1  still] t5=coins[many  still] t6=you[1 1 keys-xy] | place  | counts score=0
+     touch t2 t3 > lose  (said)
+     touch t6 t2 > lose  (implied)
+     touch t6 t5 > gone t5, add score 1  (implied)
+     count score >=  > win  (open)
+
+19. tower defense but the towers are vegetables and the enemies are hungry rabbits, 10 waves
+   ok=false unread 9/9 tower(word) defense(word) towers(word) vegetables(word) enemies(word) hungry(word) rabbits(word) 10(word) waves(word)
+   things  | place  | counts 
+
+20. Make a pinball table with a haunted carnival theme
+   ok=false unread 5/5 pinball(word) table(word) haunted(word) carnival(word) theme(word)
+   things  | place  | counts 
+
+21. platformer where you can flip gravity to walk on the ceiling, with spikes and 5 short levels
+   ok=false unread 9/9 platformer(word) flip(word) gravity(word) walk(word) ceiling(word) spikes(word) 5(word) short(word) levels(word)
+   things  | place  | counts 
+
+22. You run a tiny potion shop and mix 2 ingredients to match what each customer wants before they get angry
+   ok=true unread 3/14 shop(word) mix(word) wants(word)
+   things t1=You[1 1 keys-x] t2=potion{"size":"small"}[1  still] t3=ingredients[2  still] t4=customer[many  down] | place  | counts 
+     leave t4 bottom > lose  (said)
+     after  > win  (open)
+
+23. a sheepdog herds 20 sheep into a pen before sunset
+   ok=true unread 1/8 herds(word)
+   things t1=sheepdog[1  still] t2=sheep[1 1 keys-xy] t3=pen[1  still] | place  | counts 
+     after  > lose  (said)
+
+24. Memory card game but every time you get a pair wrong a monster takes a step closer
+   ok=true unread 4/11 Memory(word) card(word) wrong(word) closer(word)
+   things t1=you[1 1 keys-xy] t2=pair[1  still] t3=monster[1  roam] t4=step[1  still] | place  | counts 
+     touch t1 t2 > win  (said)
+     touch t3 t4 > gone t4  (said)
+     touch t1 t3 > lose  (implied)
+
+25. land a small moon rocket gently on the pad without running out of fuel
+   ok=true unread 3/10 gently(word) running out(rule)
+   things t1=moon rocket{"size":"small"}[1 1 keys-xy] t2=pad[1  still] | place  | counts 
+     touch t1 t2 > win  (said)
+     after  > lose  (open)
+
+26. A lonely robot in a rainy city collects 7 lost memories by talking to strangers, sad but hopeful
+   ok=true unread 4/12 talking(word) strangers(word) sad(word) hopeful(word)
+   things t1=robot[1 1 keys-xy] t2=rainy[1  still] t3=city[1  still] t4=memories[7  still] | place  | counts 
+     touch t3 t4 > gone t4  (said)
+     after  > win, lose  (open)
+
+27. drive a pizza scooter around town from above and make 8 deliveries before the pizzas go cold
+   ok=true unread 2/13 scooter(word) town(word)
+   things t1=pizza[1 1 keys-xy] t2=deliveries[8  still] | place  | counts 
+     touch t1 exit > win  (said)
+     after  > lose  (open)
+
+28. Bullet hell where you're a moth dodging streetlight beams and the boss is a giant lamp
+   ok=false unread 10/10 Bullet(word) hell(word) you're(word) moth(word) dodging(word) streetlight(word) beams(word) boss(word) giant(word) lamp(word)
+   things  | place  | counts 
+
+29. solitaire but with dice: roll 5, keep the ones you want, 3 rolls per turn, beat 200 points
+   ok=false unread 14/14 solitaire(word) dice(word) roll(word) 5(word) keep(word) ones(word) want(word) 3(word) rolls(word) per(word) turn(word) beat(word) 200(word) points(word)
+   things  | place  | counts 
+
+30. Boxing match between two kangaroos, me vs the computer, three rounds, with jab, block and a big kick
+   ok=true unread 4/14 Boxing(word) me(word) vs(word) jab(word)
+   things me=-[1 1 keys-xy] t1=kangaroos[2  roam] t2=computer[1  roam] t3=rounds[3  roam] t4=block[1  roam] t5=kick{"size":"big"}[1  roam] | place  | counts 
+     touch me t1 > lose  (said)
+     touch me t2 > lose  (said)
+     touch me t3 > lose  (said)
+     touch me t4 > lose  (said)
+     touch me t5 > lose  (said)
+     after  > win  (open)
