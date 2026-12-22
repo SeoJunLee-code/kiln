@@ -1,0 +1,14 @@
+shot t=7400 tick=347 hash=71518029 "Lap 1/3 2.8 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-007400.png
+shot t=7700 tick=365 hash=f5a1accf "Lap 1/3 3.1 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-007700.png
+shot t=7900 tick=377 hash=bdbd6845 "Lap 1/3 3.3 s 1st speed 12" "Arrows: drive and steer" | most #d9b44a | 28 shapes  shot-007900.png
+shot t=8100 tick=389 hash=7b574754 "Lap 1/3 3.5 s 1st speed 12" "Arrows: drive and steer" | most #d9b44a | 26 shapes  shot-008100.png
+shot t=8300 tick=401 hash=f0f676c9 "Lap 1/3 3.7 s 1st speed 11" "Arrows: drive and steer" | most #8ec5ff | 23 shapes  shot-008300.png
+shot t=8500 tick=413 hash=77ddabae "Lap 1/3 3.9 s 1st speed 12" "Arrows: drive and steer" | most #8ec5ff | 23 shapes  shot-008500.png
+shot t=8700 tick=425 hash=6c9cef0c "Lap 1/3 4.1 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 21 shapes  shot-008700.png
+shot t=8900 tick=437 hash=fcbf2965 "Lap 1/3 4.3 s 1st speed 11" "Arrows: drive and steer" | most #3b3f46 | 24 shapes  shot-008900.png
+shot t=9100 tick=449 hash=d09cde49 "Lap 1/3 4.5 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 22 shapes  shot-009100.png
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+sheet-1.png: row 1: t=7400, t=7700, t=7900; row 2: t=8100, t=8300, t=8500; row 3: t=8700, t=8900, t=9100
+errors and warnings: none
+ok trial game_ms=9200 machine_ms=8491 hash=734e97eb pictures=9 -> e9/plan.json (the play box replays it), e9/evidence.json (kiln prove --replay)

@@ -1,0 +1,176 @@
+name: release
+
+# A draft release with a zip for each OS (decision 12, 2026-12-21; docs/BUNDLE-2026-12-21.ko.md).
+# By hand only: nothing here runs on a push, a tag or a schedule, and nothing here publishes. A
+# person reads the draft and publishes it, and GitHub makes the tag then.
+#
+# Each OS builds its two zips on its own runner, notes their SHA-256, unpacks and runs them
+# (.github/actions/bundlecheck), and hands on those same files; they are not built again. One OS
+# failing means no draft. Only the last job may write, and it stops when the version already has a
+# release, a draft or a tag. With `dry` everything up to the texts runs and no zip leaves a runner.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, as in package.json (0.1.0)
+        required: true
+      commit:
+        description: Commit to release, on main (full 40-digit id)
+        required: true
+      dry:
+        description: Build and check only; attach nothing, make no draft
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ inputs.commit }}
+      DRY: ${{ inputs.dry }}
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      - name: A draft is made by main's workflow only
+        if: ${{ !inputs.dry && github.ref != 'refs/heads/main' }}
+        run: echo "run this from main, or with dry" && exit 1
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.ts plan --version "$VERSION" --commit "$COMMIT" $([ "$DRY" = true ] && echo --dry)
+
+  bundle:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: build both zips
+        id: build
+        shell: bash
+        run: |
+          p=$(node -p "process.platform + '-' + process.arch")
+          node scripts/bundle.ts --platform "$p" --out "out/zips/kiln-$VERSION-$p.zip"
+          node scripts/bundle.ts --platform "$p" --engine --out "out/zips/kiln-$VERSION-$p-engine.zip"
+          mkdir -p out/sums
+          node scripts/release.ts sum out/zips --out "out/sums/$p.txt"
+          echo "platform=$p" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/bundlecheck
+        with:
+          base: ${{ github.workspace }}/out/zips/kiln-${{ env.VERSION }}-${{ steps.build.outputs.platform }}.zip
+          engine: ${{ github.workspace }}/out/zips/kiln-${{ env.VERSION }}-${{ steps.build.outputs.platform }}-engine.zip
+      - name: the checked zips are the built ones
+        shell: bash
+        env:
+          P: ${{ steps.build.outputs.platform }}
+        run: |
+          node scripts/release.ts sum out/zips --out out/after.txt
+          cmp out/after.txt "out/sums/$P.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sums-${{ steps.build.outputs.platform }}
+          path: out/sums
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.dry }}
+        with:
+          name: zips-${{ steps.build.outputs.platform }}
+          path: out/zips
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  texts:
+    needs: [plan, bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sums-*
+          merge-multiple: true
+          path: out/sums
+      - run: |
+          node scripts/release.ts texts --version "$VERSION" --commit "$COMMIT" --sums out/sums --out out/texts
+          { echo '```'; cat out/texts/SHA256SUMS.txt; echo '```'; echo; cat out/texts/notes.md; } >> "$GITHUB_STEP_SUMMARY"
+          cat out/texts/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: texts
+          path: out/texts
+          retention-days: 1
+          if-no-files-found: error
+
+  draft:
+    if: ${{ !inputs.dry && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    needs: [plan, bundle, texts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zips-*
+          merge-multiple: true
+          path: out/zips
+      - uses: actions/download-artifact@v4
+        with:
+          name: texts
+          path: out/texts
+      # shell: bash is bash with pipefail: without it tee would hide a failure.
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.ts draft --version "$VERSION" --commit "$COMMIT" --dir out/zips --texts out/texts | tee -a "$GITHUB_STEP_SUMMARY"
