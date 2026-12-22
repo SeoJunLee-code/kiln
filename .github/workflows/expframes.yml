@@ -22,10 +22,7 @@ jobs:
         with:
           node-version: 24
       - run: |
-          for x in before:d6dbdbb22ee8bde410ade8b9aa83099e91ed1b15 main:2637e2c06f809f3652e4c5b8c3a6bab005db0cca train:7f169cc2467064fcf03828c964d220d95696dc84; do n=${x%%:*}; s=${x#*:}
+          for x in main:2637e2c06f809f3652e4c5b8c3a6bab005db0cca; do n=${x%%:*}; s=${x#*:}
             git fetch -q --depth 1 origin $s && git worktree add -q ../$n $s && npm ci --prefix ../$n/backends/rapier --ignore-scripts --no-audit --no-fund; done
           node -p "require('os').cpus().length+' '+require('os').cpus()[0].model"
-          for i in 1 2 3; do for n in before main train; do node lab/x/wf.ts ../$n 1 $n || true; done; node lab/x/wf.ts ../main 1 main paced || true; done
-          for k in 1 2 3 4; do node -e 'for(;;);' & done
-          for i in 1 2; do node lab/x/wf.ts ../main 1 busy || true; node lab/x/wf.ts ../main 1 busy paced || true; done
-          kill $(jobs -p) || true
+          node lab/x/t0.ts ../main 9
