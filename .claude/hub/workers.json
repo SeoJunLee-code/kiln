@@ -846,7 +846,8 @@
       "title": "Fun: measures on top of solve and played runs that say where a game bores or blocks, with place and reason for an agent; checked against a person's choices ($0)",
       "kind": "feature",
       "lane": "fun",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSauA5vPLKGPvtEHXm"
     },
     {
       "title": "Look and sound: how a first screen is told from a person's game, measured, then parts that close the gap ($0)",
@@ -990,7 +991,7 @@
       "title": "Solve and expect: drive the race with the engine own pilot as seed, whose lap it was, blanks in a value, then the next measured making cost ($0)",
       "kind": "feature",
       "lane": "feature",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnUAYkd9svXZEKEsf9K"
     },
     {
