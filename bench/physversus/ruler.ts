@@ -35,7 +35,8 @@ function gap(s: Scene, row: number[]): number {
     return far(end(h.a), h.b ? end(h.b) : h.at);
   }));
 }
-export function measure(s: Scene, run: Run): Errors {
+/** flat: a 2D run, where a ball is a disc and turns with the inertia of one. */
+export function measure(s: Scene, run: Run, flat = false): Errors {
   if (run.length !== s.ticks / (s.every ?? 1) || run.some((r) => r.length !== N * dynamics(s).length || r.some((x) => !Number.isFinite(x)))) throw new Error(`${s.id}: the run is not ${s.ticks / (s.every ?? 1)} whole states`);
   const at = (t: number, i: number, k: number): number => get(run[t - 1], i, k), last = run.length;
   if (s.id === 'slope') {
@@ -99,7 +100,7 @@ export function measure(s: Scene, run: Run): Errors {
   }
   if (s.id.startsWith('chain')) {
     const list = dynamics(s), m = list.map((b) => (b.density ?? 1) * (b.shape === 'ball' ? (4 / 3) * Math.PI * b.half[0] ** 3 : 8 * b.half[0] * b.half[1] * b.half[2]));
-    const I = list.map((b, i) => m[i] * (b.shape === 'ball' ? 0.4 * b.half[0] ** 2 : (b.half[0] ** 2 + b.half[1] ** 2) / 3)), fall = m.reduce((a, x, i) => a + x * G * list[i].at[0], 0);
+    const I = list.map((b, i) => m[i] * (b.shape === 'ball' ? (flat ? 0.5 : 0.4) * b.half[0] ** 2 : (b.half[0] ** 2 + b.half[1] ** 2) / 3)), fall = m.reduce((a, x, i) => a + x * G * list[i].at[0], 0);
     const energy = run.map((r) => m.reduce((a, x, i) => a + (x * (get(r, i, 7) ** 2 + get(r, i, 8) ** 2 + get(r, i, 9) ** 2) + I[i] * get(r, i, 12) ** 2) / 2 + x * G * get(r, i, 1), 0));
     const open = run.map((r) => gap(s, r));
     return { 'joint open at worst, mm': 1000 * max(open), 'joint open in the last second, mm': 1000 * max(open.slice(-60)), 'energy gained, %': (100 * Math.max(0, max(energy))) / fall };
