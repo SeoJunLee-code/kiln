@@ -109,7 +109,7 @@ test('ci.yml runs whole on a train', () => {
 });
 
 test('train: a run that ended in success without a test on each OS has not passed', () => {
-  const ok = ['scope', 'test (ubuntu-latest, 1, 2)', 'test (ubuntu-latest, 2, 2)', 'test (macos-latest, 1)', 'test (windows-latest, 1, 5)', 'package (ubuntu-latest)', 'package (macos-latest)', 'package (windows-latest)', 'same-build'];
+  const ok = ['scope', 'test (ubuntu-latest, 1, 2)', 'test (ubuntu-latest, 2, 2)', 'test (macos-latest, 1, 2)', 'test (macos-latest, 2, 2)', 'test (windows-latest, 1, 5)', 'package (ubuntu-latest)', 'package (macos-latest)', 'package (windows-latest)', 'same-build'];
   const run = (jobs: string[], odd: Record<string, string | null> = {}, conclusion = 'success'): Run => ({ status: 'completed', conclusion, jobs: [...jobs.map((name) => ({ name, conclusion: name in odd ? odd[name] : 'success' })), { name: 'docs', conclusion: 'skipped' }] });
   assert.equal(unpassed([run(ok)]), '');
   assert.equal(unpassed([]), 'no run');
