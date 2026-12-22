@@ -242,6 +242,7 @@ test('every judge record names its protocol: run.json, series.json and the ledge
     assert.equal(ttvg(['judge', '--spec', 'S4', '--engine', 'kiln', '--game', game, '--out', join(out, 'judge'), '--name', 'x', '--cap', '5', '--claude', fake, ...said], env).status, 0)
     assert.equal(ttvg(['series', '--spec', 'S4', '--engine', 'kiln', '--rep', '1', '--out', join(out, 'series'), '--claude', fake, ...said], env).status, 0)
     assert.equal(json(join(out, 'judge', 'x', 'run.json')).protocol, want)
+    assert.deepEqual([typeof json(join(out, 'judge', 'x', 'run.json')).seconds, json(join(out, 'judge', 'x', 'run.json')).secondsBy], ['number', {}], 'the whole time is not written over by the time by call')
     assert.equal(json(join(out, 'series', 'S4-kiln-1', 'series.json')).protocol, want)
     for (const f of [join(out, 'judge', 'x', 'run.json'), join(out, 'series', 'S4-kiln-1', 'series.json')]) assert.equal(json(f).claudeCode, '2.1.354')
     assert.deepEqual([json(join(out, 'series', 'S4-kiln-1', 'series.json')).build, json(join(out, 'series', 'S4-kiln-1', 'series.json')).judge], [{ model: 'claude-sonnet-5-5', effort: 'medium' }, { model: 'claude-opus-5-5', effort: 'medium' }])

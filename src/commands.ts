@@ -12,7 +12,7 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
-import { checkLines, checksFile, checksIn, tagsOf } from './speccheck.ts';
+import { checkLines, checksFile, checksIn, ofList, shortNote, tagsOf } from './speccheck.ts';
 import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
@@ -448,6 +448,9 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
 
   const open = items.filter((i) => !i.ok);
   const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
+  // What the game's own `# judge` notes leave to a person: no line above looked at it (this stops nothing).
+  const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
+  if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
@@ -596,7 +599,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const spec = cmd === 'test' ? a.spec ?? checksFile(a.file) : undefined, tags = spec === undefined ? [] : tagsOf(a.file, all);
     if (spec !== undefined && (tags.length || a.spec !== undefined)) {
       const checks = checksIn(readFileSync(spec, 'utf8'));
-      if (checks.length) out.push(...checkLines(basename(spec), checks, tags, ran));
+      // Another list than the game's own CHECKS.md: a comment that numbers a row there says nothing of this list's row of that number.
+      const own = join(a.file, 'CHECKS.md'), other = a.spec !== undefined && existsSync(own) && resolve(own) !== resolve(spec);
+      const [here, there] = other ? ofList(tags, checks, checksIn(readFileSync(own, 'utf8'))) : [tags, []];
+      if (there.length && checks.length) out.push(`W ${there.length} '# check N' and '# judge N' comments number rows of CHECKS.md that ${basename(spec)} does not have; they are not counted (write the rows of ${basename(spec)} into CHECKS.md, then number the comments by it)`);
+      if (checks.length) out.push(...checkLines(basename(spec), checks, here, ran));
       else if (a.spec !== undefined) out.push(`W ${spec} has no numbered checks (a table headed | # | Do | See |, or a numbered list)`);
     }
     // A game is its folder, so its edition is the largest any of its scenes needs.
