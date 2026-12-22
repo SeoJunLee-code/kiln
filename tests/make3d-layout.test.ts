@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { shape } from '../src/meshcheck.ts';
 import { factor, glb } from '../scripts/make3d/glb.ts';
 import { attempt, impossible, measure } from '../scripts/make3d/layout.ts';
-import type { Piece, Plan, V3 } from '../scripts/make3d/layout.ts';
+import type { Piece, Plan } from '../scripts/make3d/layout.ts';
 import { bounds } from '../scripts/make3d/shapes.ts';
 import { AXES, COLORS, DIMS, OF_WORDS, checkSpec } from '../scripts/make3d/spec.ts';
 import type { Part, Place, Spec } from '../scripts/make3d/spec.ts';
@@ -214,5 +214,4 @@ test('make3d: random specs that are known to be possible', () => {
 
 test('make3d: the same spec is the same bytes', () => {
   for (const seed of [3, 4, 5]) assert.deepEqual(glb(attempt(possible(seed)).plan.pieces), glb(attempt(possible(seed)).plan.pieces));
-  void ([] as unknown as V3);
 });
