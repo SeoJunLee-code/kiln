@@ -9,6 +9,8 @@
 // a glob that switches .ignore off. This reads words, it is not a sandbox: what it cannot see
 // (a script file that opens a spec, a path put together at run time, copies in old run folders)
 // is listed in tests/sealedhook.test.ts.
+// The copies of S1, S2 and S4 in proof/ttvg/**/run/SPEC.md are left open on purpose: those specs have
+// been used in public and the TTVG judging reads them.
 'use strict';
 const fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
