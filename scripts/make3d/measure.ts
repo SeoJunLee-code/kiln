@@ -329,7 +329,11 @@ function closer(s: number[], t: number[], gap: number): boolean {
   }
   return false;
 }
-const apart = (alo: number[], ahi: number[], blo: number[], bhi: number[]): number => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, alo[k] - bhi[k], blo[k] - ahi[k])));
+function apart(alo: number[], ahi: number[], blo: number[], bhi: number[]): number {
+  let s = 0;
+  for (let k = 0; k < 3; k++) { const d = Math.max(alo[k] - bhi[k], blo[k] - ahi[k]); if (d > 0) s += d * d; }
+  return Math.sqrt(s);
+}
 const span = (t: number[]): [number[], number[]] => [[0, 1, 2].map((k) => Math.min(t[k], t[k + 3], t[k + 6])), [0, 1, 2].map((k) => Math.max(t[k], t[k + 3], t[k + 6]))];
 /** Whether the surfaces of two pieces come within `gap` somewhere. STRICT: a piece floating inside a closed one does not touch it. */
 function touch(a: Piece, b: Piece, gap: number): boolean {

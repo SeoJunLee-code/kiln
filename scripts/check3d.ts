@@ -3,7 +3,8 @@
 //   node scripts/check3d.ts SPEC.json DIR [--json]        a folder already made
 //   node scripts/check3d.ts --suite FILE.json [--only ID,ID] [--jobs N] [--keep DIR] [--no-other]
 // A suite makes each spec of `words` and its `alt` in new empty folders (PATH and HOME only, 120 s),
-// moves them elsewhere and measures them there; an item passes when it does for both. The spec under
+// moves them elsewhere and measures them there; an item passes when it does for both (-spec, -alt: that
+// one does not). The spec under
 // its `other` name is told apart, and so are the wrong specs of `bad`. Item 2 needs
 // `npm ci --prefix tools/gltf-validator`. The ruler itself is scripts/make3d/measure.ts.
 import { spawn } from 'node:child_process';
@@ -107,7 +108,7 @@ async function suite(file: string, only: string[], jobs: number, keep: string | 
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(jobs, tasks.length) }, async () => { while (next < tasks.length) await tasks[next++](); }));
 
-  const NUMS = [1, 2, 3, 4, 5], cell = (a: boolean, b: boolean): string => (a && b ? 'ok' : a ? 'ALT' : b ? 'SPEC' : 'FAIL');
+  const NUMS = [1, 2, 3, 4, 5], cell = (a: boolean, b: boolean): string => (a && b ? 'ok' : a ? '-alt' : b ? '-spec' : 'FAIL');
   console.log(`${'id'.padEnd(8)}${NUMS.map((i) => String(i).padEnd(6)).join('')}${others ? 'other ' : ''}s     name`);
   const sum = NUMS.map(() => 0);
   let full = 0;
