@@ -1,5 +1,5 @@
 // Speed, 3D: the whole tick of a heap falling, new processes taken in turn, with exactly the settings whose quality compare.ts measures.
-//   node bench/physversus/speed.ts [--dim 2] [--vs godot] [--only TEXT] [--runs 5] [--scenes a,b] [--threads 1,4] [--out FILE.jsonl]     nothing else may run (about 10 min)
+//   node bench/physversus/speed.ts [--dim 2] [--vs godot [--layers]] [--only TEXT] [--runs 5] [--scenes a,b] [--threads 1,4] [--out FILE.jsonl]     nothing else may run (about 10 min)
 // Kiln is WASM in Node and its tick includes its own layer; PhysX is native code: two columns, never one figure. The first
 // tick (it makes the bodies) is left out. A body asleep costs nothing and the engines let bodies sleep at different times, so
 // the figure to compare is over the ticks before the first at which any side has a body asleep: the same ticks for all, with
@@ -20,11 +20,17 @@ const native = (exe: string, ...a: (string | number)[]) => (id: string, th: numb
 };
 const kiln = (b: string) => (id: string, th: number): Out => JSON.parse(execFileSync(process.execPath, [`${here}kiln.ts`, id, b, 'time'], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, KILN_PHYS_THREADS: String(th) } }));
 // Godot: from one physics step to the next, headless and as fast as it goes, so its nodes and an idle frame that draws nothing are in it, as Kiln's own layer is in Kiln's.
-const godot = (engine: string, rate: number) => (id: string, th: number): Out => {
-  const [ms, awake, end] = execFileSync(process.execPath, [`${here}godot.ts`, `${deps}/${id}.txt`, engine, String(rate), String(th)], { encoding: 'utf8', maxBuffer: 1 << 28 }).trim().split('\n').map((l) => l.trim().split(' ').map(Number));
+const godot = (engine: string, rate: number, bare = false) => (id: string, th: number): Out => {
+  const [ms, awake, end] = execFileSync(process.execPath, [`${here}godot.ts`, `${deps}/${id}.txt`, engine, String(rate), String(th), ...(bare ? ['server'] : [])], { encoding: 'utf8', maxBuffer: 1 << 28 }).trim().split('\n').map((l) => l.trim().split(' ').map(Number));
   return { ms, awake, end };
 };
-const SIDES: Side[] = opt('vs', '') === 'godot' ? flat ? [
+/** Like layer against like: the physics alone (Kiln: its backend's step, before anything is written back; Godot: bodies of the PhysicsServer, no nodes), and a tick of the game. */
+const alone = (b: string) => (id: string, th: number): Out => { const o = kiln(b)(id, th) as Out & { solver: number[] }; return { ...o, ms: o.solver }; };
+const layers = (k: string, b: string, g: string, e: string): Side[] => [
+  [`Kiln ${k}, physics alone`, alone(b)], [`${g} default, physics alone`, godot(e, 60, true)], [`${g} recommended, physics alone`, godot(e, 240, true)],
+  [`Kiln ${k}, game tick`, kiln(b)], [`${g} default, game tick`, godot(e, 60)], [`${g} recommended, game tick`, godot(e, 240)],
+];
+const SIDES: Side[] = process.argv.includes('--layers') ? flat ? layers('2D', 'box2d', 'Godot 2D', 'flat') : layers('3D', 'box3d', 'Godot Jolt', 'jolt') : opt('vs', '') === 'godot' ? flat ? [
   ['Kiln 2D (WASM, box2d)', kiln('box2d')], ['Godot 2D default (native)', godot('flat', 60)], ['Godot 2D recommended (native)', godot('flat', 240)],
 ] : [
   ['Kiln 3D (WASM, box3d)', kiln('box3d')], ['Godot Jolt default (native)', godot('jolt', 60)], ['Godot Jolt recommended (native)', godot('jolt', 240)], ['Godot Physics default (native)', godot('godot3', 60)], ['Godot Physics recommended (native)', godot('godot3', 240)],

@@ -1,10 +1,10 @@
 // One Godot run: makes a project of one scene with godot.gd in it (no setting but the engine, the tick rate and the threads is other than the
 // default), runs it and prints what it wrote. By default with Godot's release build, what a finished game ships with (its export template): the
 // download everybody knows is the editor, built with checks a game does not have. GODOT_EDITOR=1 runs that one.
-//   node bench/physversus/godot.ts SCENE.txt flat|jolt|godot3 TICKS_A_SECOND [THREADS]     THREADS: time the ticks
+//   node bench/physversus/godot.ts SCENE.txt flat|jolt|godot3 TICKS_A_SECOND [THREADS [server]]     THREADS: time the ticks; server: without nodes
 import { spawnSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-const [scene, engine, rate, threads] = process.argv.slice(2), here = new URL('.', import.meta.url).pathname, dir = `${here}.deps/godot`;
+const [scene, engine, rate, threads, bare] = process.argv.slice(2), here = new URL('.', import.meta.url).pathname, dir = `${here}.deps/godot`;
 const project = `${dir}/${engine}-${rate}-${threads ?? 'all'}`, out = `${project}/out-${process.pid}.txt`;
 mkdirSync(project, { recursive: true });
 let changed = false;
@@ -20,7 +20,7 @@ if (!editor && (changed || !existsSync(`${game}.pck`))) { // the release build t
   if (!existsSync(`${game}.pck`)) { console.error(p.stdout + p.stderr); process.exit(1); }
   if (!existsSync(game)) linkSync(`${dir}/templates/linux_release.x86_64`, game);
 }
-const r = spawnSync(editor ? tool : game, ['--headless', '--fixed-fps', '60', ...(editor ? ['--path', project] : []), '--', scene, out, engine === 'flat' ? '2' : '3', ...(threads ? ['time'] : [])], { encoding: 'utf8', cwd: project, timeout: 600000 });
+const r = spawnSync(editor ? tool : game, ['--headless', '--fixed-fps', '60', ...(editor ? ['--path', project] : []), '--', scene, out, engine === 'flat' ? '2' : '3', ...(threads ? ['time', ...(bare ? ['server'] : [])] : [])], { encoding: 'utf8', cwd: project, timeout: 600000 });
 if (r.status !== 0 || /ERROR/.test(r.stderr)) { console.error(r.stdout + r.stderr); process.exit(1); }
 process.stdout.write(readFileSync(out, 'utf8'));
 rmSync(out);

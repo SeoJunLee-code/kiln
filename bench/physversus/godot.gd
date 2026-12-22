@@ -1,6 +1,7 @@
 # Godot driver of the physics comparison, run by godot.ts: builds a scene from scenes.ts `plain` out of Godot's own nodes and writes the
 # 13 numbers of each body that moves after every tick (1/60 s), y up, in metres, a line a tick.
-# It is the only node of the project's only scene, as godot.ts makes it. Arguments after `--`: SCENE.txt OUT 2|3 [time]
+# It is the only node of the project's only scene, as godot.ts makes it. Arguments after `--`: SCENE.txt OUT 2|3 [time [server]]
+# server: no nodes, the bodies are made in the PhysicsServer straight away (boxes only, no joints): the physics alone.
 # 2D: 100 pixels are a metre (Godot's gravity of 980 pixels then is what it is meant to be) and y is down. Everything the scene does not say is
 # the project's default, but damping, which the scenes have none of. Friction pairs as the lesser of two, bounce as the sum: only what moves has it.
 extends Node
@@ -16,6 +17,9 @@ var every: int
 var sub: int # physics ticks to one of the scene's
 var frame := 0
 var timing := false
+var bare := false
+var rids: Array[RID] = []
+var shapes := {}
 var jolt: bool = ProjectSettings.get_setting("physics/3d/physics_engine") == "Jolt Physics"
 var ms := PackedFloat64Array()
 var awake := PackedInt32Array()
@@ -29,6 +33,7 @@ func _ready() -> void:
 	var args := FileAccess.get_file_as_string("res://args.txt").split(" ") if web else OS.get_cmdline_user_args()
 	flat = args[2] == "2"
 	timing = args.size() > 3 and args[3] == "time"
+	bare = args.size() > 4 and args[4] == "server"
 	out = FileAccess.open("user://out.txt" if web else args[1], FileAccess.WRITE)
 	sub = Engine.physics_ticks_per_second / 60
 	var lines := FileAccess.get_file_as_string(args[0]).strip_edges().split("\n")
@@ -43,8 +48,10 @@ func _ready() -> void:
 			density = num(a, 9), e = num(a, 10), v = Vector3(num(a, 11), num(a, 12), num(a, 13)), ccd = a[14] == "1", axis = int(a[15]), lo = num(a, 16), hi = num(a, 17), speed = num(a, 18)}
 		rows.append(r)
 		if r.kind == 2: paced.append(i)
+		if bare: rids.append(server2(r, mu) if flat else server3(r, mu)); continue
 		bodies.append(body2(r, mu) if flat else body3(r, mu))
 		add_child(bodies[i])
+		rids.append(bodies[i].get_rid())
 	var ground: Node = StaticBody2D.new() if flat else StaticBody3D.new()
 	add_child(ground)
 	for i in nh:
@@ -90,6 +97,28 @@ func body3(r: Dictionary, mu: float) -> Node:
 	b.add_child(c); b.position = r.p; b.rotation = Vector3(0, 0, r.turn)
 	return b
 
+func server2(r: Dictionary, mu: float) -> RID:
+	var S := PhysicsServer2D; var b := S.body_create()
+	S.body_set_mode(b, S.BODY_MODE_RIGID if r.kind == 1 else S.BODY_MODE_STATIC)
+	if not shapes.has(r.h): shapes[r.h] = S.rectangle_shape_create(); S.shape_set_data(shapes[r.h], Vector2(r.h.x, r.h.y) * PX)
+	S.body_add_shape(b, shapes[r.h]); S.body_set_param(b, S.BODY_PARAM_FRICTION, mu); S.body_set_param(b, S.BODY_PARAM_BOUNCE, 0.0)
+	if r.kind == 1:
+		S.body_set_param(b, S.BODY_PARAM_MASS, mass(r))
+		S.body_set_param(b, S.BODY_PARAM_LINEAR_DAMP_MODE, S.BODY_DAMP_MODE_REPLACE); S.body_set_param(b, S.BODY_PARAM_ANGULAR_DAMP_MODE, S.BODY_DAMP_MODE_REPLACE); S.body_set_param(b, S.BODY_PARAM_LINEAR_DAMP, 0.0); S.body_set_param(b, S.BODY_PARAM_ANGULAR_DAMP, 0.0)
+	S.body_set_state(b, S.BODY_STATE_TRANSFORM, Transform2D(-r.turn, Vector2(r.p.x, -r.p.y) * PX)); S.body_set_space(b, get_viewport().world_2d.space)
+	return b
+
+func server3(r: Dictionary, mu: float) -> RID:
+	var S := PhysicsServer3D; var b := S.body_create()
+	S.body_set_mode(b, S.BODY_MODE_RIGID if r.kind == 1 else S.BODY_MODE_STATIC)
+	if not shapes.has(r.h): shapes[r.h] = S.box_shape_create(); S.shape_set_data(shapes[r.h], r.h)
+	S.body_add_shape(b, shapes[r.h]); S.body_set_param(b, S.BODY_PARAM_FRICTION, mu); S.body_set_param(b, S.BODY_PARAM_BOUNCE, 0.0)
+	if r.kind == 1:
+		S.body_set_param(b, S.BODY_PARAM_MASS, mass(r))
+		S.body_set_param(b, S.BODY_PARAM_LINEAR_DAMP_MODE, S.BODY_DAMP_MODE_REPLACE); S.body_set_param(b, S.BODY_PARAM_ANGULAR_DAMP_MODE, S.BODY_DAMP_MODE_REPLACE); S.body_set_param(b, S.BODY_PARAM_LINEAR_DAMP, 0.0); S.body_set_param(b, S.BODY_PARAM_ANGULAR_DAMP, 0.0)
+	S.body_set_state(b, S.BODY_STATE_TRANSFORM, Transform3D(Basis(Vector3(0, 0, 1), r.turn), r.p)); S.body_set_space(b, get_viewport().world_3d.space)
+	return b
+
 func joint2(j: Dictionary) -> void:
 	var n: Joint2D
 	if j.kind == 2: push_error("no rope in Godot 2D"); get_tree().quit(3); return
@@ -132,7 +161,7 @@ func tick() -> void:
 			var drawn := Engine.get_process_frames()
 			ms.append((now - last) / 1000.0 * (-1 if web and drawn != seen else 1)); seen = drawn # below 0: a frame was drawn, and the screen waited for, in between
 			var n := 0
-			for i in bodies.size(): if rows[i].kind == 1 and not bodies[i].sleeping: n += 1
+			for i in rows.size(): if rows[i].kind == 1 and not (PhysicsServer2D.body_get_state(rids[i], PhysicsServer2D.BODY_STATE_SLEEPING) if flat else PhysicsServer3D.body_get_state(rids[i], PhysicsServer3D.BODY_STATE_SLEEPING)): n += 1
 			awake.append(n)
 			if t == ticks: out.store_line(" ".join(Array(ms))); out.store_line(" ".join(Array(awake))); write()
 			last = Time.get_ticks_usec() # counting the awake is not the engine's time
@@ -155,9 +184,9 @@ func done() -> void:
 
 func write() -> void:
 	var a := PackedStringArray()
-	for i in bodies.size():
+	for i in rows.size():
 		if rows[i].kind == 0: continue
-		var id: RID = bodies[i].get_rid()
+		var id := rids[i]
 		if flat:
 			var x: Transform2D = PhysicsServer2D.body_get_state(id, PhysicsServer2D.BODY_STATE_TRANSFORM); var v: Vector2 = PhysicsServer2D.body_get_state(id, PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY); var w: float = PhysicsServer2D.body_get_state(id, PhysicsServer2D.BODY_STATE_ANGULAR_VELOCITY)
 			var h := -x.get_rotation() / 2
