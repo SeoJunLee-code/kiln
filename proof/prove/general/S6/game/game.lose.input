@@ -1,0 +1,27 @@
+# The paddle runs from the ball: three lives go, Game over shows the score, Enter starts again.
+expect count lost == 3 at 310
+expect event over by 310
+expect at 310 game.game.lives == 0
+expect at 310 game.game.mode == 2
+expect at 310 p_title.label.text == Game_over
+expect at 310 p_score.label.text == Score_60
+expect at 310 hud_lives.label.text == Lives_0
+expect at 330 game.game.lives == 3
+expect at 330 game.game.score == 0
+expect at 330 game.game.mode == 0
+expect at 330 panel.pos.x == -100
+expect at 310 p_again.pos.x == 7
+20 a down
+21 left down
+21 a up
+51 left up
+120 a down
+121 right down
+121 a up
+181 right up
+220 a down
+221 left down
+221 a up
+281 left up
+320 enter down
+322 enter up
