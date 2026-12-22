@@ -71,7 +71,7 @@ not about z (K352) or spinning (K353). The 3D view draws round as a disc
 and a poly as a prism.`,
   },
   platform: {
-    about: 'one-way, pause',
+    about: 'one-way, layers, pause',
     text: `A one-way platform (Godot's one_way_collision): oneway on a solid, or oneway chars=- on
 tiles (those characters, solid= or not), blocks only what comes down onto its top along
 gravity. Jumping up through it, or walking along inside it, goes free.
@@ -83,6 +83,18 @@ entity ledge
 A ctrl body standing on one-way solids alone drops through with down and up held (not off
 one that sinks). One that moves (pace) lifts what stands on it but pushes nothing aside.
 check warns of oneway on what is not solid, or on tiles with no chars (K369).
+LAYERS (Godot's collision_layer and mask, Unity's matrix): a tag is the layer, and pass lists
+who goes through whom (names, #tags); everything else blocks. For solids, tiles, movers, crates.
+entity gate               ghosts go through it, all others are stopped
+  pos 5 0
+  box 1 4
+  solid
+  pass #ghost,hero
+One side saying it is enough (or pass gate on the hero). To nav, what its walker passes is open
+ground: a ghost's way leads through the gate, a guard's round it. A trigger still sees both.
+Movers without solid never block each other: no pass. In a script: w.add(id, 'pass', { what: 'hero' }).
+Rigid bodies: physics=rapier only, so far; on Box2D and Box3D the run stops and says so.
+check warns of a name or #tag that nothing has (K386).
 PAUSE (Godot's tree.paused): the action pause pauses the game (or, paused, goes on); resume
 goes on. It is state: saved, hashed, replayed. Paused, the tick counts on but nothing moves
 and no trigger, timer or script runs; only buttons, when and tallies answer.
@@ -143,10 +155,11 @@ with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
 ccd=1 for bullets. 2D (no eye): bodies stay on x/y, rot turned.
-A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
+A ramp: solid + quat, or solid + rot 20 axis=x. Rigid bodies
 roll on it as drawn, and so do movers.
-A physics scene saved as text mid-run does not continue exactly: rerun it.
-Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
+A physics scene saved as text mid-run does not go on exactly: rerun it.
+Layers (who goes through whom): pass, guide platform.
+Joints (hinge, rope, spring): guide joints.`,
   },
   joints: {
     about: 'hinges, sliders, ropes, springs',
@@ -655,7 +668,7 @@ ok ... / fail ... always the last line
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...) all at once; fix all, rerun
 fix {"edits":[..]}   sure fixes: give them to apply as is
-W CODE file message (hint: ...) runs, but part of it does nothing
+W CODE file message (hint: ...) runs, but a part does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
