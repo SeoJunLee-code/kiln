@@ -973,6 +973,18 @@
       "lane": "devspeed",
       "state": "active",
       "id": "session_013tULnPfZd69W92E2CLtoH4"
+    },
+    {
+      "title": "expect takes a text value with a blank in it (race wheel time: check 10 is still a judge check) ($0)",
+      "kind": "feature",
+      "lane": "expect",
+      "state": "queued"
+    },
+    {
+      "title": "Solve race: seeds from pilot first (docs/SOLVE-RACE-2026-12-22.ko.md), one search against another on the same clock ($0)",
+      "kind": "core",
+      "lane": "solve",
+      "state": "queued"
     }
   ]
 }
