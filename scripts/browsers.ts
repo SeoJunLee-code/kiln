@@ -1,5 +1,5 @@
 // Rigid bodies in the browsers other than Chrome, through each one's own WebDriver (no package): real Safari on macOS, Firefox.
-//   node scripts/browsers.ts safari|firefox [--bodies N] [--ticks N]
+//   node scripts/browsers.ts safari|firefox [--bodies N] [--ticks N] [--cores 1,2,4]      --cores: as if the machine had so many
 //
 // A built game is opened on a plain host and on a cross-origin isolated one, and steps bench/bodies.ts's piles on Box2D and Box3D.
 // Each must reach the hash headless Kiln does, the isolated one with its workers up (exit 1 if not); how long a tick took is printed, not judged.
@@ -22,6 +22,7 @@ const DRIVERS: Record<string, { cmd: string[]; caps: Record<string, unknown> }> 
 const which = DRIVERS[args[0]];
 if (!which) { console.error('node scripts/browsers.ts safari|firefox [--bodies N] [--ticks N]'); process.exit(2); }
 const N = opt('--bodies', 10_000), TICKS = opt('--ticks', 300), WAIT = 300_000;
+const CORES = args.includes('--cores') ? args[args.indexOf('--cores') + 1].split(',').map(Number) : [0];
 
 const driver = spawn(which.cmd[0], which.cmd.slice(1), { stdio: ['ignore', 'inherit', 'inherit'] });
 driver.on('error', (e) => { console.error(`${which.cmd[0]}: ${e.message}`); process.exit(2); });
@@ -41,7 +42,8 @@ for (let i = 0; ; i++) {
  * The scene stepped a tick at a time, a turn of the event loop between two (it runs in the page). The first tick asks for the
  * workers; they get up to 5 s to come up before the rest is timed.
  */
-async function measure(ticks: number, backend: string, file: string): Promise<object> {
+async function measure(ticks: number, backend: string, file: string, cores: number): Promise<object> {
+  if (cores) Object.defineProperty(navigator, 'hardwareConcurrency', { value: cores });
   const from = (f: string): Promise<any> => import(new URL(`./engine/${f}`, location.href).href);
   const [{ parseScene }, { hash, step }, { loadBackend }] = await Promise.all([from('src/scene.js'), from('src/sim.js'), from('src/physics.js')]);
   const text = await (await fetch(`./game/${file}`)).text();
@@ -66,7 +68,7 @@ async function play(_ticks: number, backend: string): Promise<object> {
 
 let bad = 0, session = '';
 /** `what` run by the page's own script: one that WebDriver runs has, in Firefox, modules of its own, not the game's. */
-const inPage = async (url: string, what: typeof measure | typeof play, ...given: [number, string, string]): Promise<Record<string, unknown>> => {
+const inPage = async (url: string, what: typeof measure | typeof play, ...given: [number, string, string, number]): Promise<Record<string, unknown>> => {
   await ask('POST', `${session}/url`, { url });
   const code = `(${what.toString()})(...${JSON.stringify(given)}).catch((e) => ({ error: String(e?.stack || e) })).then((got) => { document.documentElement.dataset.got = JSON.stringify({ ...got, isolated: crossOriginIsolated }); dispatchEvent(new Event('got')); });`;
   return JSON.parse(await ask('POST', `${session}/execute/async`, {
@@ -79,6 +81,7 @@ try {
   const scenes = [{ file: 'pile2d.kiln', backend: 'box2d', text: scene2(N) }, { file: 'pile3d.kiln', backend: 'box3d', text: scene(N, 'box3d') }];
   for (const s of scenes) writeFileSync(join(src, s.file), s.text);
   build(join(src, 'pile3d.kiln'), out);
+  writeFileSync(join(out, 'blank.html'), '<!doctype html><title>bodies</title>');
   const made = await ask('POST', '/session', { capabilities: { alwaysMatch: which.caps } });
   session = `/session/${made.sessionId}`;
   console.log(`${made.capabilities.browserName} ${made.capabilities.browserVersion}, ${N} bodies, ${TICKS} ticks`);
@@ -89,10 +92,12 @@ try {
     for (const isolated of [false, true]) {
       const site = await host(out, isolated), at = `${s.backend} ${isolated ? 'isolated' : 'plain'}`;
       try {
-        const got = await inPage(`${site.url}?paused&offscreen&scene=${s.file}`, measure, TICKS, s.backend, s.file);
-        say(got.hash === want && got.isolated === isolated && got.ready === Number(got.threads) - 1, `${at}, want ${want}`, got);
+        for (const cores of isolated ? CORES : [0]) {
+          const got = await inPage(`${site.url}blank.html`, measure, TICKS, s.backend, s.file, cores);
+          say(got.hash === want && got.isolated === isolated && got.ready === Number(got.threads) - 1, `${at}, want ${want}`, got);
+        }
         if (!isolated) continue;
-        const live = await inPage(`${site.url}?scene=${s.file}`, play, TICKS, s.backend, s.file);
+        const live = await inPage(`${site.url}?scene=${s.file}`, play, TICKS, s.backend, s.file, 0);
         say(live.ready === Number(live.threads) - 1 && live.says === '', `${at}, playing`, live);
       } finally { site.close(); }
     }
