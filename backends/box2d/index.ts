@@ -11,7 +11,7 @@
 // memory; a world with PAR_MIN dynamic bodies or more then solves each step on all K (a smaller one costs more
 // to hand out than it saves). The hash does not change. KILN_BOX2D_BUILD=compat loads the build without SIMD
 // or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads). A built game ships
-// both (src/build.ts): a cross-origin isolated page (kiln serve, kiln desktop, a host that sends COOP and COEP)
+// both (src/build.ts): a cross-origin isolated page (kiln desktop, kiln build --isolate, a host that sends COOP and COEP)
 // runs the threaded one on up to 4 cores, any other page the compat one; the state is the same bit for bit.
 import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
 
@@ -309,7 +309,7 @@ function wrap(s: State): BackendWorld {
         bodies.set(GROUND, g); keyOf.set(g.index1, GROUND);
       }
       // The other body is Box2D's first, so that angles, distances and motors read as this one's (as with Rapier).
-      const a = id(j.b ?? GROUND), b = id(j.a), h = scratch();
+      const a = id(j.b ?? GROUND), b = id(j.a), m = j.kind === 'spring' ? X.kb_body_mass(b.index1, b.wg) || 1 : 1, h = scratch();
       h[S] = j.anchorB[0]; h[S + 1] = j.anchorB[1]; cosSin(j.frameB, CS); h[S + 2] = CS[0]; h[S + 3] = CS[1];
       h[S + 4] = j.anchorA[0]; h[S + 5] = j.anchorA[1]; cosSin(j.frameA, CS); h[S + 6] = CS[0]; h[S + 7] = CS[1];
       if (j.kind === 'rope' || j.kind === 'spring') {
@@ -317,7 +317,6 @@ function wrap(s: State): BackendWorld {
         if (j.kind === 'rope') h[S + 9] = 1;
         else {
           // Kiln's stiffness and damping (per unit of length and of speed) as Box2D's frequency and damping ratio, by this body's mass.
-          const m = X.kb_body_mass(b.index1, b.wg) || 1;
           h[S + 9] = 2;
           h[S + 10] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
           h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;

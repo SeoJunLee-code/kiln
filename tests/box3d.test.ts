@@ -71,6 +71,19 @@ test('box3d: one thread, two and four, the same build alone on a memory of its o
   assert.equal(new Set(runs).size, 1, runs.join(' '));
 });
 
+// 2026-12-22 (#498's review): a plain memory's arrays are empty once it is made anew, and a tick that kept one over a call into the
+// module read nothing from then on: a page's game went another way than headless.
+test('box3d: no array of the module\'s memory is kept over a call into it (made anew after every call, the same hash)', { skip }, () => {
+  const of = (env: Record<string, string>): string => {
+    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box3d'], { encoding: 'utf8', env: { ...process.env, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const want = of({});
+  assert.match(want, /^(\w{8}) \1$/, 'the run and one from its saved state');
+  assert.equal(of({ KILN_BOX3D_BUILD: 'alone', SHAKE: '1' }), want);
+});
+
 test('box3d: a saved state continues exactly', { skip }, () => {
   const w = parseScene(PILE).world;
   for (let t = 0; t < 90; t++) step(w);

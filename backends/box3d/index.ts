@@ -136,13 +136,13 @@ const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
  * How many threads a world steps on is tried out where nobody said it (a page, whose browser may say more cores than there are,
  * as Safari does; and a world too small for all of them, in Node too): four steps on as many as now, eight on one more or one
  * fewer, four as now, and the quicker stays, if it is quicker by a tenth. A try slower by a tenth ends after its fourth step,
- * one with a step twice as slow at once.
- * The first try comes after LOOK steps, the next one later each time nothing changed. Steps under BUSY ms are left as they are.
+ * one with a step twice as slow at once. The first try comes after LOOK steps, the next one later each time nothing changed.
+ * Steps under BUSY ms are left as they are, and worlds of fewer than FEW bodies, which gained nothing from a second thread.
  * (A worker too many is not ended: `terminate` stops it some time later, in the middle of a task the step then waits for.)
  * What a clock decides here is only how many threads run, which no hash sees. (KILN_BOX3D_TRY: 0 never tries, 1 tries big
  * worlds in Node too, 2 tries whatever it takes, for tests.)
  */
-const TRY = Number(env?.KILN_BOX3D_TRY ?? (env?.KILN_BOX3D_PAR_MIN ? 0 : isNode ? 0.5 : 1)), BUSY = TRY === 2 ? 0 : 1, LOOK = 4, LATEST = 3600;
+const TRY = Number(env?.KILN_BOX3D_TRY ?? (env?.KILN_BOX3D_PAR_MIN ? 0 : isNode ? 0.5 : 1)), BUSY = TRY === 2 ? 0 : 1, LOOK = 4, LATEST = 3600, FEW = TRY === 2 ? 0 : 500;
 /** Threads a big world starts on: all of them in Node, where they were asked for; on a page two, until a world there found more or fewer quicker. */
 let first = isNode ? THREADS : Math.min(2, THREADS);
 interface Tries { other: number; at: number; now: number; then: number; wait: number; gap: number; fewer: boolean; whole: boolean }
@@ -156,7 +156,11 @@ const SUBSTEPS = 4;
 export const STRIDE = 16;
 const S = M._k3_scratch() >> 3;
 let views: Heap = M;
-/** The memory as arrays, made again when it grew (another thread may have grown it, and a plain memory's old buffer is then empty). */
+/**
+ * The memory as arrays, made again when it grew (another thread may have grown it). A plain memory's old arrays are empty from then
+ * on, and on a page that runs alone from any allocation (k3/mem.c asks for its size by growing it by nothing): none is kept over a
+ * call into the module, here or in src/rigid.ts (tests/fixtures/shaken.ts).
+ */
 const heap = (): Heap => {
   if (!memory) return M;
   const b = memory.buffer;
@@ -241,7 +245,8 @@ function wrap(st: State): BackendWorld {
   const h = (key: number): number => handles.get(key)!;
   const blockOf = (): Float32Array => {
     const p = M._k3_block_data(world) >> 2;
-    return heap().HEAPF32.subarray(p, p + M._k3_block_count(world) * STRIDE);
+    const n = M._k3_block_count(world) * STRIDE;
+    return heap().HEAPF32.subarray(p, p + n);
   };
   return {
     addBody(key: number, b: BodyDesc): void {
@@ -273,7 +278,7 @@ function wrap(st: State): BackendWorld {
       s[S + 14] = j.length;
       if (j.kind === 'spring') {
         // Kiln's stiffness and damping (per unit of length and of speed) as Box3D's frequency and damping ratio, by this body's mass.
-        const m = M._k3_body_mass(h(j.a)) || 1;
+        const m = M._k3_body_mass(h(j.a)) || 1, s = f64();
         s[S + 15] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
         s[S + 16] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;
       }
@@ -347,11 +352,12 @@ function wrap(st: State): BackendWorld {
     },
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
-      const big = slots.size >= PAR_MIN, began = performance.now();
+      const big = slots.size >= PAR_MIN;
       if (big && !st.tries.whole && THREADS > 1) { st.threads = hand(world, first); st.tries = { ...untried(), whole: true }; }
       // (Workers that are not up yet would make the more threads look slow.)
-      if (THREADS === 1 || TRY < (big ? 1 : 0.5) || (!isNode && READY < Math.max(st.threads, st.tries.other) - 1)) M._k3_world_step(world, st.dt, SUBSTEPS);
+      if (THREADS === 1 || slots.size < FEW || TRY < (big ? 1 : 0.5) || (!isNode && READY < Math.max(st.threads, st.tries.other) - 1)) M._k3_world_step(world, st.dt, SUBSTEPS);
       else {
+        const began = performance.now();
         M._k3_world_step(world, st.dt, SUBSTEPS);
         const ms = performance.now() - began, n = st.tries;
         if (!n.other) {
@@ -437,7 +443,7 @@ function wrap(st: State): BackendWorld {
       M._free(p);
       return { bytes: n, state: { image, dt: st.dt, handles: new Map(handles), kinds: new Map(kinds), slots: new Map(slots), joints: new Map(st.joints), ground: st.ground } };
     },
-    spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return heap().HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
+    spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2, n = M._k3_block_count(world) * STRIDE; return heap().HEAP32.subarray(p, p + n); },
     slot: (key: number): number => slots.get(key) ?? -1,
     free(): void { M._k3_world_destroy(world); },
   };

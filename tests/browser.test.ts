@@ -1895,14 +1895,22 @@ test('browser: a built 3D game runs on Box3D, on one thread on a plain host and 
   const src = mkdtempSync(join(tmpdir(), 'kiln-box3d-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
   writeFileSync(join(src, 'bridge.kiln'), bridge);
   writeFileSync(join(src, 'crates.kiln'), crates);
+  // A script that gives most of many bodies, come to rest, a speed in one tick: waking them, the module asks for memory in the
+  // middle of that, and on a plain page its arrays are then made anew.
+  let kicks = 'world hz=60 gravity=0,30 physics=box3d\nuse ./kicks.ts\nentity eye\n  pos 0 -20 -40\n  eye 0 0 0\nentity floor\n  pos -2 0 -2\n  box 60 1 60\n  solid\n';
+  for (let i = 0; i < 1600; i++) kicks += `entity r${i}\n  pos ${(i % 40) * 1.3} -1.5 ${Math.floor(i / 40) * 1.3}\n  box 1 0.9 1\n  rigid\n`;
+  writeFileSync(join(src, 'kicks.kiln'), kicks);
+  writeFileSync(join(src, 'kicks.ts'), "export default (k) => { k.system((w) => { if (w.tick > 59 && w.tick % 30 === 0) for (const id of w.query('rigid')) { if ((id * 7 + w.tick) % 10 > 5) continue; const v = w.get(id, 'vel'); v.y = -(3 + (id * 5 + w.tick) % 7) * 65536; v.x = ((id * 3 + w.tick) % 5 - 2) * 40000; } }); };\n");
   for (const f of ['bowl.obj', 'tetra.obj']) copyFileSync(from(f), join(src, f));
   const made = build(join(src, 'bridge.kiln'), out);
   assert.ok(made.parts.includes('box3d') && !made.parts.includes('rapier'), made.parts.join(' '));
   for (const f of ['index.js', 'kbox3d.mjs', 'kbox3d.wasm', 'LICENSE']) assert.ok(existsSync(join(out, 'engine/backends/box3d', f)), f);
   for (const f of ['kbox3d-compat.mjs', 'kbox3d-compat.wasm']) assert.ok(!existsSync(join(out, 'engine/backends/box3d', f)), `${f} is not shipped`);
   await loadBackend('box3d', join(src, 'bridge.kiln'), bridge);
-  const ticks = { 'bridge.kiln': 90, 'crates.kiln': 40 }, scenes = Object.keys(ticks) as (keyof typeof ticks)[];
-  const want = { 'bridge.kiln': run(bridge, { ticks: 90 }).hash, 'crates.kiln': run(crates, { ticks: 40 }).hash };
+  // (In a process of its own, so that its script does not stay loaded here.)
+  const kicked = /hash=(\w{8})/.exec((await import('node:child_process')).execFileSync(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'run', join(src, 'kicks.kiln'), '--ticks', '130'], { encoding: 'utf8' }))![1]!;
+  const ticks = { 'bridge.kiln': 90, 'crates.kiln': 40, 'kicks.kiln': 130 }, scenes = Object.keys(ticks) as (keyof typeof ticks)[];
+  const want = { 'bridge.kiln': run(bridge, { ticks: 90 }).hash, 'crates.kiln': run(crates, { ticks: 40 }).hash, 'kicks.kiln': kicked };
   const count = 'window.tried = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { tried++; super(...a); } };';
   const hosts = [
     { how: 'plain', isolated: false, headers: {}, init: count },
