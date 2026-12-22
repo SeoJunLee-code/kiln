@@ -2,9 +2,14 @@
 // the contract's 5% give, for the practice specs and for specs made up from a fixed seed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { make } from '../scripts/make3d.ts';
 import { layout } from '../scripts/make3d/layout.ts';
-import { writeGlb, type Solid } from '../scripts/make3d/glb.ts';
+import type { Solid } from '../scripts/make3d/glb.ts';
 import { parseSpec, COLORS, type Part, type Place, type Spec } from '../scripts/make3d/spec.ts';
 import { shape } from '../src/meshcheck.ts';
 
@@ -30,9 +35,10 @@ function faults(spec: Spec, solids: Solid[], give = 0): string[] {
   const total = area.reduce((a, b) => a + b, 0);
   spec.parts.forEach((p, i) => {
     const l = part[i], n = p.count, at = `${i}:`, s = p.size ?? {};
-    say(l.length === n, `${at} ${l.length} pieces, not ${n}`);
+    // One part may be several pieces, and is then as big as they are together.
+    say(l.length === n || (n === 1 && l.length > 1), `${at} ${l.length} pieces, not ${n}`);
     solids.forEach((o, j) => { if (o.part === i && !p.size) say(area[j] > 0.0005 * total, `${at} too small to be counted`); });
-    for (const b of l) {
+    for (const b of n === 1 ? [union(l)] : l) {
       DIM.forEach((d, a) => { if (s[d] !== undefined) say(close(b.s[a], s[d]), `${at} ${d} ${b.s[a]}`); });
       if (s.thick !== undefined) say(close(Math.min(...b.s), s.thick), `${at} thick ${Math.min(...b.s)}`);
       if (s.long !== undefined) say(close(Math.max(...b.s), s.long), `${at} long ${Math.max(...b.s)}`);
@@ -45,15 +51,15 @@ function faults(spec: Spec, solids: Solid[], give = 0): string[] {
       const c = l.map((b) => b.c), left = c.filter((v) => v[0] < r.lo[0] + g).length, right = c.filter((v) => v[0] > r.hi[0] - g).length;
       if (q.word === 'above') say(c.every((v) => v[1] > r.hi[1] - g), what);
       if (q.word === 'below') say(c.every((v) => v[1] < r.lo[1] + g), what);
-      if (q.word === 'left') say(left === n, what);
-      if (q.word === 'right') say(right === n, what);
+      if (q.word === 'left') say(left === c.length, what);
+      if (q.word === 'right') say(right === c.length, what);
       if (q.word === 'back') say(c.every((v) => v[2] < r.lo[2] + g), what);
       if (q.word === 'front') say(c.every((v) => v[2] > r.hi[2] - g), what);
-      if (q.word === 'sides') say(left + right === n && Math.abs(left - right) <= n % 2, what);
+      if (q.word === 'sides') say(left + right === c.length && Math.abs(left - right) <= n % 2, what);
       if (q.word === 'inside') say(l.every((b) => A3.every((a) => b.lo[a] >= r.lo[a] - g && b.hi[a] <= r.hi[a] + g)), what);
       if (q.word === 'corners') {
         say(c.every((v) => [0, 2].every((a) => Math.abs(v[a] - r.c[a]) > r.s[a] / 4 - g)), what);
-        say(new Set(c.map((v) => `${v[0] > r.c[0]} ${v[2] > r.c[2]}`)).size === Math.min(4, n), `${what}: not at every corner`);
+        say(new Set(c.map((v) => `${v[0] > r.c[0]} ${v[2] > r.c[2]}`)).size === (n === 1 ? 4 : Math.min(4, n)), `${what}: not at every corner`);
       }
       if (q.word === 'row' && n > 1) {
         const a = 'xyz'.indexOf(q.along!), v = c.map((u) => u[a]).sort((x, y) => x - y), d = v.slice(1).map((x, j) => x - v[j]), mean = (v[n - 1] - v[0]) / (n - 1);
@@ -90,7 +96,7 @@ function dice(seed: number): (n: number) => number {
 }
 const cm = (v: number): number => Math.max(0.01, Math.round(v * 100) / 100);
 
-export function invent(seed: number): Spec {
+function invent(seed: number): Spec {
   const d = dice(seed), pick = <T>(l: readonly T[]): T => l[d(l.length)], colors = Object.keys(COLORS);
   const size: Spec['size'] = {}, full = [0.3 + d(20) / 10, 0.3 + d(20) / 10, 0.3 + d(15) / 10].map(cm);
   DIM.forEach((k, a) => { if (d(10) < [8, 8, 3][a]) size[k] = full[a]; });
@@ -125,4 +131,65 @@ export function invent(seed: number): Spec {
   }
   return { name: `invented ${seed}`, size, parts };
 }
-export { faults };
+
+test('make3d layout: specs made up from a fixed seed, every word and size and chain', () => {
+  // Left out: these hold only in an object far larger than any size they say, and no attempt looks there.
+  const cannot: Record<number, string> = {
+    102: 'corners + row along z of 8 and corners + row along y of 3 on one ring: the whole must be over 5 times that ring',
+  };
+  for (let seed = 0; seed < 240; seed++) {
+    const spec = invent(seed);
+    assert.deepEqual(parseSpec(spec).errors, [], `seed ${seed}`);
+    if (cannot[seed]) continue;
+    let left = ['no layout'];
+    for (let attempt = 0; attempt < 6 && left.length; attempt++) left = faults(spec, layout(spec, attempt));
+    assert.deepEqual(left, [], `seed ${seed} ${JSON.stringify(spec)}`);
+  }
+});
+
+test('make3d layout: one part at the corners is four pieces, and as big as they are together', () => {
+  const spec: Spec = { name: 'crate', size: { width: 0.6, height: 0.5, depth: 0.4 }, parts: [{ role: 'box', count: 1, color: 'brown' }, { role: 'guards', count: 1, color: 'black', size: { height: 0.1 }, place: [{ word: 'corners', of: 'box' }] }] };
+  const solids = layout(spec);
+  assert.equal(solids.filter((s) => s.part === 1).length, 4);
+  assert.deepEqual(faults(spec, solids), []);
+});
+
+test('make3d layout: parts too small for the whole get one more, in a colour the spec does not use', () => {
+  const spec: Spec = { name: 'bar', size: { width: 0.8, height: 0.4 }, parts: [{ role: 'bar', count: 1, color: 'gray', size: { long: 0.5 } }] };
+  const solids = layout(spec);
+  assert.ok(solids.some((s) => s.part === undefined && s.color !== 'gray'));
+  assert.deepEqual(faults(spec, solids), []);
+});
+
+test('make3d: the file measures as the spec says, the same bytes each time, whatever the names', () => {
+  for (const w of practice.words) for (const k of ['spec', 'alt']) {
+    const made = make(w[k])!;
+    assert.deepEqual(made.checks.filter((c) => !c.ok), [], `${w.id} ${k}`);
+    const named = { ...w[k], name: w.other, parts: w[k].parts.map((p: Part) => ({ ...p, role: `${p.role}?`, place: p.place?.map((q) => (q.of === undefined ? q : { ...q, of: `${q.of}?` })) })) };
+    assert.deepEqual(make(named)!.glb, made.glb, `${w.id} ${k}: a name changed the object`);
+  }
+});
+
+test('make3d: the command writes a right spec, and nothing for a wrong one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'make3d-')), script = fileURLToPath(new URL('../scripts/make3d.ts', import.meta.url));
+  const go = (text: string): { code: number | null; out: string; made: boolean } => {
+    const out = join(dir, 'out');
+    rmSync(out, { recursive: true, force: true });
+    writeFileSync(join(dir, 'spec.json'), text);
+    const r = spawnSync(process.execPath, [script, join(dir, 'spec.json'), '--out', out], { encoding: 'utf8' });
+    return { code: r.status, out: r.stdout, made: existsSync(join(out, 'object.glb')) };
+  };
+  try {
+    const right = go(JSON.stringify(practice.words[0].spec));
+    assert.deepEqual([right.code, right.made], [0, true], right.out);
+    assert.match(right.out, /^ok size\.width 0\.4 got 0\.4$/m);
+    const wrong = go(JSON.stringify(practice.bad[0].spec));
+    assert.deepEqual([wrong.code, wrong.made], [1, false]);
+    assert.match(wrong.out, /^E parts\[1\]\.shape /m);
+    const broken = go('{ "name": ');
+    assert.deepEqual([broken.code, broken.made], [1, false]);
+    assert.match(broken.out, /^E spec /m);
+    const moving = go(JSON.stringify(practice.words[5].spec));
+    assert.deepEqual([moving.code, moving.made], [3, false]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

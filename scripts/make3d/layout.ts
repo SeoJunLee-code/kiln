@@ -448,17 +448,23 @@ export function layout(spec: Spec, attempt = 0): Solid[] {
 }
 
 function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
-  const P = spec.parts, all = P.map((_, i) => i), index = new Map(P.map((p, i) => [p.role, i]));
+  // A part of one may be several pieces: one part at the corners is four, and its size is that of them all.
+  const four = spec.parts.map((p) => p.count === 1 && word(p, 'corners'));
+  const P = spec.parts.map((p, i) => (four[i] ? { ...p, count: 4, place: p.place!.filter((q) => q.of !== undefined) } : p)), all = P.map((_, i) => i), index = new Map(P.map((p, i) => [p.role, i]));
   const refOf = (p: number, ...w: string[]): number[] => refs(P[p], ...w).map((r) => index.get(r)!).filter((r) => r !== undefined && r !== p);
 
   // Sizes the spec leaves open: a guess from what it does say, and different guesses for different attempts.
-  const own = A3.map((a) => Math.max(0, ...P.map((p) => { const s = p.size ?? {}, v = s[DIM[a]] ?? s.thick ?? 0; return v * (axisOf(p, 'row').includes(a) ? p.count * 1.2 : 1); })));
+  const own = A3.map((a) => Math.max(0, ...P.map((p) => { const s = p.size ?? {}, v = s[DIM[a]] ?? s.thick ?? 0;
+    if (a === 2 && word(p, 'sides') && s.long !== undefined && s.depth === undefined) return s.long * Math.ceil(p.count / 2) * 1.25;
+    return v * (axisOf(p, 'row').includes(a) ? p.count * 1.2 : 1); })));
   const longest = Math.max(0, ...P.map((p) => p.size?.long ?? 0));
   const given = DIM.map((d) => spec.size[d]), top = Math.max(0, ...given.map((v) => v ?? 0)) || Math.max(...own, longest) * 1.3 * [1, 2, 4, 8][attempt % 4] || 1;
+  // Small pieces are not counted beside a very large surface: some attempts keep the bodies lean.
+  const lean = attempt % 4 === 1 && P.some((p) => p.count > 1 && p.size !== undefined);
   const circle = P.some((p) => axisOf(p, 'ring').includes(1)), stretch = [1, 1.4, 0.75, 2][attempt % 4];
   const w = given[0] ?? Math.max(own[0] * 1.1, given[2] ?? (given[1] ?? top) * 0.6 * stretch);
   const tall = given[1] ?? Math.max(own[1] * 1.1, w * 0.8 * stretch);
-  const deep = given[2] ?? Math.max(own[2] * 1.1, circle ? w : Math.min(w, tall) * (P.some((p) => word(p, 'inside') || word(p, 'above') || word(p, 'below') || word(p, 'corners')) ? 0.5 : 0.25) * stretch);
+  const deep = given[2] ?? Math.max(own[2] * 1.1, circle ? w : Math.min(w, tall) * (lean ? 0.12 : P.some((p) => word(p, 'inside') || word(p, 'above') || word(p, 'below') || word(p, 'corners')) ? 0.5 : 0.25) * stretch);
   // Everything below is in shares of the longest side, so its margins are the contract's.
   const L = Math.max(top, given[0] ?? 0, given[1] ?? 0, given[2] ?? 0), N = [w / L, tall / L, deep / L] as V3, fixed = given.map((v) => v !== undefined);
 
@@ -506,7 +512,11 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       rows.push(le(low, c.lo[a]), le(c.hi[a], high));
       const turned = c.pat.spoke && a !== c.pat.spoke.about;
       if (turned) { rows.push(eq(h[a], 0)); continue; }
-      if (c.sides.full[a] !== undefined) rows.push(eq(h[a], c.sides.full[a]! / 2));
+      if (four[i]) {
+        const size = c.hi[a].sub(c.lo[a]);
+        rows.push(le(new Lin(thin), h[a]), c.sides.full[a] !== undefined ? eq(size, c.sides.full[a]!) : le(new Lin(c.sides.least), size));
+        if (c.sides.most < 100) rows.push(le(size, c.sides.most));
+      } else if (c.sides.full[a] !== undefined) rows.push(eq(h[a], c.sides.full[a]! / 2));
       else { rows.push(le(new Lin(Math.max(c.sides.least / 2, thin)), h[a])); if (c.sides.most < 100) rows.push(le(h[a], c.sides.most / 2)); }
       if (c.pat.apart[a]) rows.push(le(h[a].mul(2).add([0.012, 0.004, 0.001, 0.001][care]), c.spread[a].mul(c.pat.apart[a])));
     }
@@ -514,7 +524,11 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
     if (c.pat.tie) rows.push(le(new Lin(0.03), c.spread[c.pat.tie[0]]));
     for (const a of axisOf(p, 'row')) {
       rows.push(le(new Lin([0.02, 0.012, 0.005, 0.005][care]), c.spread[a].mul(Math.max(...c.pat.k[a]) - Math.min(...c.pat.k[a])).mul(1 / (n - 1))));
-      for (const b of A3) if (b !== a) { const [l, u] = ends(c.pat.k[b]); if (c.pat.k[b][u] > c.pat.k[b][l]) rows.push(le(c.spread[b].mul(c.pat.k[b][u] - c.pat.k[b][l]), [0.07, 0.085, 0.09, 0.094][care])); }
+      for (const b of A3) if (b !== a) { const [l, u] = ends(c.pat.k[b]); if (c.pat.k[b][u] > c.pat.k[b][l]) {
+        // The line is longer than it is wide, or it would run the other way.
+        const off = c.spread[b].mul(c.pat.k[b][u] - c.pat.k[b][l]);
+        rows.push(le(off, [0.07, 0.085, 0.09, 0.094][care]), le(off.mul(1.2), c.spread[a].mul(Math.max(...c.pat.k[a]) - Math.min(...c.pat.k[a]))));
+      } }
     }
     return rows;
   };
@@ -549,7 +563,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
 
   // Every way to set out each part, the natural one first; another attempt starts further down the list.
   const ways = all.map((i) => {
-    const pats = patterns(P[i], attempt), sides = sidesOf(scaled[i], N, posts[i]), list: [Pattern, Sides][] = [];
+    const pats = patterns(P[i], attempt), sides = sidesOf(scaled[i], N, posts[i] || (P[i].count === 1 && above(i).length > 0 && below(i).length > 0)), list: [Pattern, Sides][] = [];
     for (let sum = 0; sum < pats.length + sides.length - 1; sum++) for (let s = 0; s <= sum && s < sides.length; s++) if (sum - s < pats.length) list.push([pats[sum - s], sides[s]]);
     const skip = attempt < 4 ? 0 : (Math.floor(attempt / 4) * (i + 1)) % Math.max(1, list.length);
     return [...list.slice(skip), ...list.slice(0, skip)].slice(0, 160);
@@ -584,8 +598,8 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         // Boards and blades may be wider than the pole they are on.
         if (a !== 1 && b !== 1 && pole(q)) continue;
         if (c.pat.spoke && b !== c.pat.spoke.about) continue;
-        if (single(i) && !single(q)) { most(c.lo[b], d.lo[b], 6); least(c.hi[b], d.hi[b], 6); }
-        else if (!single(i) && single(q)) { least(c.lo[b], d.lo[b].add(0.004), 6); most(c.hi[b], d.hi[b].add(-0.004), 6); }
+        if (single(i) && !single(q) && a === 1) { most(c.lo[b], d.lo[b], 6); least(c.hi[b], d.hi[b], 6); }
+        else if (single(i) !== single(q)) { least(c.lo[b], d.lo[b].add(0.004), 6); most(c.hi[b], d.hi[b].add(-0.004), 6); }
         else if (!single(i)) { near(c.lo[b], d.lo[b], 1.5); near(c.hi[b], d.hi[b], 1.5); }
         else if (a === 1 && !brothers) near(size(i, b), above(i).length && N[1] >= N[0] ? size(q, b).mul(0.3) : size(q, b), 1);
         else { near(size(i, b), size(q, b).mul(a === 1 ? 0.45 : 0.4), 1); least(c.lo[b], d.lo[b], 4); most(c.hi[b], d.hi[b], 4); }
@@ -607,7 +621,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
           beside(i, q, 0, -1, (j) => c.pat.side![j] < 0); beside(i, q, 0, 1, (j) => c.pat.side![j] > 0);
           if (moves(i, 0)) near(mid(i, 0), mid(q, 0), 2);
           for (const b of [1, 2]) { least(c.lo[b], d.lo[b], moves(i, b) ? 4 : 1); most(c.hi[b], d.hi[b], moves(i, b) ? 4 : 1); near(mid(i, b), mid(q, b), b === 1 ? 0.4 : 2); }
-          if (p.size?.long !== undefined && p.size.height === undefined) near(c.lo[1], 0, 1);
+          if (p.size?.long !== undefined && p.size.height === undefined) { near(c.lo[1], 0, 1); near(size(i, 1), p.size.long / L, 2); if (!moves(i, 2)) near(size(i, 2), p.size.long / L, 2); else near(c.half(2, 0).mul(2), p.size.long / L, 2); }
         }
         if (pl.word === 'corners') {
           if (words.length === 1) beside(i, q, 1, -1);
@@ -631,9 +645,10 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       // Sizes. What takes up the rest of a fixed whole is what costs least here: bodies, posts, the middle of a chain.
       const flat = words.length && !held, stack = above(i).length > 0 || below(i).length > 0;
       for (const a of A3) {
-        if (c.sides.full[a] !== undefined) continue;
+        if (c.sides.full[a] !== undefined && !four[i]) continue;
         const one = c.half(a, 0).mul(2), row = moves(i, a);
-        least(one, 0.03, 3);
+        least(one, Math.min(0.03, c.sides.most), 3);
+        if (c.sides.most < 0.05) least(one, c.sides.most, 1);
         if (n > 1) {
           const step = c.pat.apart[a] ? c.spread[a].mul(c.pat.apart[a] * 0.55) : undefined;
           if (posts[i]) {
@@ -645,10 +660,12 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
           continue;
         }
         if (pole(i) && a !== 1) near(one, 0.12 * Math.min(1, 2 * N[0]), 1.5);
+        else if (a === 1 && !held && above(i).some((q) => posts[q] || above(q).length)) near(one, 0.12 * N[1], 0.7);
         else if (a === 1 && legs && !held) near(one, 0.07, 0.7);
         else if (flat && a === 1 && stack) near(one, above(i).length && below(i).length ? N[1] * 0.6 : 0.2 * N[1], above(i).length ? 0.2 : 0.6);
         else if (flat && (word(p, 'front') || word(p, 'back')) && a === 2) near(one, 0.05, 0.8);
         else if (flat && (word(p, 'left') || word(p, 'right')) && a === 0) near(one, N[0] * 0.25, 0.8);
+        else if (lean && !flat && !held) near(one, a === (N[1] > N[0] ? 1 : 0) ? N[a] : N[a] * 0.12, 1.5);
         else if (!flat) near(one, N[a] * (i === main || held ? 0.95 : 0.4), a !== 1 ? 1.5 : held ? 0.4 : 0.3);
         }
     }
@@ -741,9 +758,9 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   }
 
   // Shapes. Boxes give way to round bars and open cabinets only where the numbers stay the same.
-  const val = (e: Lin): number => e.at(x) * L, boxes = all.map((i) => Array.from({ length: P[i].count }, (_, j) => ({ c: A3.map((a) => val(C[i].at(a, j))) as V3, h: A3.map((a) => C[i].sides.full[a] !== undefined && !C[i].pat.spoke ? (C[i].sides.full[a]! * L) / 2 : val(C[i].half(a, j))) as V3 })));
+  const val = (e: Lin): number => e.at(x) * L, boxes = all.map((i) => Array.from({ length: P[i].count }, (_, j) => ({ c: A3.map((a) => val(C[i].at(a, j))) as V3, h: A3.map((a) => C[i].sides.full[a] !== undefined && !C[i].pat.spoke && !four[i] ? (C[i].sides.full[a]! * L) / 2 : val(C[i].half(a, j))) as V3 })));
   const same = (a: number, b: number): boolean => Math.abs(a - b) < 0.02 * Math.max(a, b);
-  const cut = (i: number, h: V3): number => Math.min(...h) * (0.14 - 0.006 * (i % 9));
+  const cut = (i: number, h: V3): number => Math.min(Math.min(...h) * 0.14, 0.008 * L) * (1 - 0.04 * (i % 11));
   const open: ([number, number] | undefined)[] = all.map(() => undefined);
   const roundAxis = (i: number): number => {
     const p = P[i], h = boxes[i][0].h, near = [i, ...refOf(i), ...all.filter((q) => refOf(q).includes(i))].some((q) => axisOf(P[q], 'ring').includes(1));
