@@ -1,0 +1,7 @@
+# The fire on the sponsor page: a climbing kiln. The firebox at the bottom burns on its own.
+world hz=60
+
+entity firebox
+  pos 1 7
+  box 1 0.4
+  particles rate=40 angle=275 spread=34 speed=2.4 life=0.8 size=0.4 color=#ffe08a to=#d23a12 grow=0.2
