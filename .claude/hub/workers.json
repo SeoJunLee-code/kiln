@@ -692,7 +692,7 @@
       "title": "IMPOSSIBLE retry, physics: moving rigid bodies with 0 bytes a tick, and 10,000 bodies at 60 Hz, on box2d and box3d ($0)",
       "kind": "core",
       "lane": "impossible",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRksAKi5z6Rq33MWyL"
     },
     {
@@ -778,7 +778,7 @@
       "title": "Sentence P1: second reading of the sentence to screen checks, replay, planted defects, varied play, all in 5 s; lab/sentence-proof ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnS8nXXwGgzyxSLYZuC"
     },
     {
@@ -860,7 +860,7 @@
       "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
       "kind": "verify",
       "lane": "physics",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPko9KqVTdgXNFK9H6"
     },
     {
@@ -901,7 +901,7 @@
       "title": "Link to play: from a press on a link to playing in 3 s, change it there and send it again (field goal 7) ($0)",
       "kind": "feature",
       "lane": "build",
-      "state": "paused",
+      "state": "active",
       "id": "session_013tULnSWgQYBb3rpUtgeocq"
     },
     {
@@ -961,7 +961,7 @@
       "title": "Physics C3: rigid bodies catch on the seams between floor tiles (a box that should slide 0.99 stops at 0.16), then w.ray at z=0 in 2D hits nothing ($0)",
       "kind": "core",
       "lane": "physics",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQVTvmVrainfR5rdD7"
     },
     {
@@ -977,6 +977,55 @@
       "lane": "proof",
       "state": "active",
       "id": "session_013tULnSTwCw6Pd7YwooqLiJ"
+    },
+    {
+      "title": "Physics reviewer 2: #498, #526, #520, the joined character fixes, then every physics pull request, with scenes the makers do not see ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnRewxZ41SXRxbKtyo9"
+    },
+    {
+      "title": "Physics line: put the approved character fixes (#409, #450) on the new joints (#399), then the rest of the wasm queue to the end, so release v0.1 can go ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnPecpXcuCZCn9dQbKg"
+    },
+    {
+      "title": "Physics reviewer 3a: the two that change the wasm, #498 (3D threads in the browser) and #532 (character fixes on the new joints) ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnSZECwMMnAjvGATVfi"
+    },
+    {
+      "title": "Physics reviewer 3b: tiles, surfaces and springs, #529, #526, #520, then #382 and the later ones ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnRdF2mNRuabXb79reu"
+    },
+    {
+      "title": "Shaders a game writes: sprites, materials and the whole screen, one text for both renderers, wrong ones named before a run (19 of 140 Godot demos wait on it) ($0)",
+      "kind": "core",
+      "lane": "render",
+      "state": "active",
+      "id": "session_013tULnT6KjGVhKrQMxe327x"
+    },
+    {
+      "title": "Defects an agent meets while building: w.ray in 2D passes under everything at z=0, 'kiln is not defined' on Windows, then what the build records show ($0)",
+      "kind": "core",
+      "lane": "engine",
+      "state": "active",
+      "id": "session_013tULnPzLDyNPkR8SkkLEZw"
+    },
+    {
+      "title": "Physics reviewer 3c: the end of #529 and #526, then #533 to #536 (springs, 2D stacks, pass, lifts) ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnSTmnxeuHgW1k2X5vE"
     }
   ]
 }
