@@ -136,11 +136,12 @@ const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
 /**
  * How many threads a world steps on is tried out where nobody said it (a page, whose browser may say more cores than there are,
  * as Safari does; and a world too small for all of them, in Node too): four steps on as many as now, eight on one more or one
- * fewer, four as now, and the quicker stays, if it is quicker by a tenth. The first try comes after LOOK steps, the next one
- * later each time nothing changed. Steps under BUSY ms are left as they are. What a clock decides here is only how many threads
- * run, which no hash sees. (KILN_BOX3D_TRY: 0 never tries, 1 tries big worlds in Node too, 2 tries whatever it takes, for tests.)
+ * fewer, four as now, and the quicker stays, if it is quicker by a tenth. A try slower by a tenth ends after its fourth step.
+ * The first try comes after LOOK steps, the next one later each time nothing changed. Steps under BUSY ms are left as they are.
+ * What a clock decides here is only how many threads run, which no hash sees. (KILN_BOX3D_TRY: 0 never tries, 1 tries big
+ * worlds in Node too, 2 tries whatever it takes, for tests.)
  */
-const TRY = Number(env?.KILN_BOX3D_TRY ?? (env?.KILN_BOX3D_PAR_MIN ? 0 : isNode ? 0.5 : 1)), BUSY = TRY === 2 ? 0 : 1, LOOK = 4, LATEST = 1200;
+const TRY = Number(env?.KILN_BOX3D_TRY ?? (env?.KILN_BOX3D_PAR_MIN ? 0 : isNode ? 0.5 : 1)), BUSY = TRY === 2 ? 0 : 1, LOOK = 4, LATEST = 3600;
 interface Tries { other: number; at: number; now: number; then: number; wait: number; gap: number; fewer: boolean; whole: boolean; worse: boolean }
 /**
  * A page's workers beyond n - 1 are ended: one more than the machine has cores for wakes at every step, used or not. Between two
@@ -369,9 +370,10 @@ function wrap(st: State): BackendWorld {
         } else {
           if (n.at >= 4 && n.at < 12) n.then += ms; else n.now += ms;
           n.at++;
+          const slower = n.at === 8 && n.then > 1.1 * n.now;
           if (n.at === 4) hand(world, n.other);
-          else if (n.at === 12) hand(world, st.threads);
-          else if (n.at === 16) {
+          else if (n.at === 12 || slower) hand(world, st.threads);
+          if (n.at === 16 || slower) {
             const better = n.then < 0.9 * n.now;
             n.fewer = better === (n.other < st.threads);
             // Fewer were quicker, and now more are slower: the same said twice.

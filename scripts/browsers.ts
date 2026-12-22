@@ -6,6 +6,7 @@
 // (tests/browser.test.ts does the same in Chrome on every push.) Safari needs `sudo safaridriver --enable` once.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scene, scene2 } from '../bench/bodies.ts';
@@ -26,12 +27,18 @@ const CORES = args.includes('--cores') ? args[args.indexOf('--cores') + 1].split
 
 const driver = spawn(which.cmd[0], which.cmd.slice(1), { stdio: ['ignore', 'inherit', 'inherit'] });
 driver.on('error', (e) => { console.error(`${which.cmd[0]}: ${e.message}`); process.exit(2); });
-const ask = async (method: string, path: string, body?: unknown): Promise<any> => {
-  const r = await fetch(`http://127.0.0.1:4460${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(WAIT + 30_000) });
-  const { value } = await r.json() as { value: any };
-  if (!r.ok) throw new Error(`${method} ${path}: ${value?.error}: ${value?.message}`);
-  return value;
-};
+// (Not fetch: it asks again on a connection the driver has closed while the headless run took its time.)
+const ask = (method: string, path: string, body?: unknown): Promise<any> => new Promise((ok, no) => {
+  const text = body === undefined ? '' : JSON.stringify(body);
+  const q = request({ port: 4460, host: '127.0.0.1', path, method, agent: false, timeout: WAIT + 30_000, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) } }, (r) => {
+    let got = '';
+    r.setEncoding('utf8').on('data', (d: string) => { got += d; }).on('end', () => {
+      try { const { value } = JSON.parse(got); if (r.statusCode === 200) ok(value); else no(new Error(`${method} ${path}: ${value?.error}: ${value?.message}`)); } catch (e) { no(e); }
+    });
+  });
+  q.on('error', no).on('timeout', () => q.destroy(new Error(`${method} ${path}: no answer`)));
+  q.end(text);
+});
 for (let i = 0; ; i++) {
   if (await ask('GET', '/status').then((v) => v.ready !== false, () => false)) break;
   if (i > 100) { console.error(`${which.cmd[0]} does not answer`); driver.kill(); process.exit(2); }
