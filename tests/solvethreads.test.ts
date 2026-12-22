@@ -160,3 +160,22 @@ test('solve threads: a script that adds a field to a component keeps the search 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// 2026-12-22: platformer level1 took 21 s with 4 threads and 11 s with one. A node's children come before most that wait
+// there, and nodes were given out ahead without end: 8,192 answers piled up unused, then nothing was given ahead at all.
+test('solve threads: only nodes near their turn are given out, however the search is ordered', { timeout: 120000 }, async () => {
+  const { text, opts } = await options(root('proof/demos/platformer/level1.kiln'), { maxStates: 14000 });
+  const prof = profile(), shared = await solveThreads(text, opts, 4, text, -1, prof);
+  assert.equal(prof.fallback, undefined);
+  assert.ok(prof.taken! > 4000 && prof.sent! < 2 * prof.taken!, `${prof.sent} given out for ${prof.taken} taken`);
+  assert.deepEqual(shared, solve(text, opts));
+});
+
+test('solve threads: a search that goes deep starts no threads, one that goes wide does', { timeout: 60000 }, async () => {
+  const deep = await options(root('examples/bounce.kiln')), wide = await options(DODGE, { stepTicks: 20, maxStates: 3000 });
+  for (const [{ text, opts }, started] of [[deep, undefined], [wide, 256]] as const) {
+    const prof = profile();
+    assert.deepEqual(await solveThreads(text, opts, 4, text, 1, prof), solve(text, opts));
+    assert.equal(prof.started, started);
+  }
+});
