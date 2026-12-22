@@ -15,6 +15,7 @@ import { command } from '../src/commands.ts';
 import { look } from '../src/look.ts';
 import { firstScreen, looksOf, tellLooks } from '../src/looks.ts';
 import { run } from '../src/run.ts';
+import { compare } from '../src/png.ts';
 import { parseScene } from '../src/scene.ts';
 import { labelText } from '../src/sim.ts';
 import { boundsOf, screenOf } from '../src/screen.ts';
@@ -157,6 +158,28 @@ test('art: the lines of a board are as alike as they were, with a sheet under it
       const was = await read(sheet + cells), now = await read(sheet + cells + ART);
       assert.ok(Math.abs(now.line - was.line) < 0.02 && now.even >= was.even - 0.02, JSON.stringify({ sheet, was, now }));
     }
+  } finally { await browser.close(); }
+});
+
+test('art: behind a 3D scene with no sky of its own is the backdrop, the same in both renderers and after a whole turn; a `sky` wins', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const at = async (scene: string, renderer: string) => {
+      const file = join(mkdtempSync(join(tmpdir(), 'kiln-art3-')), 'a.kiln');
+      writeFileSync(file, scene);
+      const r = await look(file, { tick: 30, browser, query: `renderer=${renderer}` });
+      assert.deepEqual(r.errors, []);
+      return r;
+    };
+    const of = (turn: number, more = ''): string => `entity a\n  pos 0 0 0\n  box 2 1 2\n  sprite color=#c04030\n  eye 0 -3 9 turn=${turn}\n${more}`, HILLS = 'entity look\n  art hills\n', SKY = 'entity s\n  sky #87b5e8\n';
+    const flat = (p: Parameters<typeof compare>[0]): number => stats(p).flat;
+    const gl = await at(of(0, HILLS), 'webgl2'), none = await at(of(0), 'webgl2');
+    assert.ok(flat(gl.picture) < flat(none.picture) - 0.2, `${flat(gl.picture)} ${flat(none.picture)}`);
+    assert.ok(compare(gl.picture, (await at(of(90, HILLS), 'webgl2')).picture, 8).changed > 0.02, 'the camera turned and the backdrop did not');
+    assert.ok(compare(gl.picture, (await at(of(360, HILLS), 'webgl2')).picture, 8).changed < 0.001, 'a whole turn is another picture');
+    assert.equal(compare((await at(of(0, SKY + HILLS), 'webgl2')).picture, (await at(of(0, SKY), 'webgl2')).picture).changed, 0, 'a sky of its own was not drawn as it was');
+    const gpu = await at(of(0, HILLS), 'webgpu');
+    if (gpu.renderer === 'webgpu') assert.ok(compare(gl.picture, gpu.picture, 8).changed <= 0.005, `WebGPU differs in ${compare(gl.picture, gpu.picture, 8).changed}`);
   } finally { await browser.close(); }
 });
 
