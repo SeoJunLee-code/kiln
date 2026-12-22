@@ -1,0 +1,91 @@
+name: expcache
+# An experiment, not to be merged: macOS's two parts of the tests with Node's compile cache, empty and then carried over.
+on:
+  push:
+    branches: [claude/exp-mac-cache]
+permissions:
+  contents: read
+jobs:
+  cold:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    env:
+      NODE_COMPILE_CACHE: /tmp/kiln-ci-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
+      - run: node bench/chromestart.ts --warm
+      - name: Tests
+        shell: bash
+        run: |
+          t=$(date +%s)
+          node --test $(node scripts/testparts.ts --part ${{ matrix.part }} --of 2) | tail -9
+          echo "RESULT cold part ${{ matrix.part }}: tests $(( $(date +%s) - t )) s, cache $(du -sm /tmp/kiln-ci-cache | cut -f1) MB in $(find /tmp/kiln-ci-cache -type f | wc -l | tr -d ' ') files"
+      - uses: actions/cache/save@v4
+        with:
+          path: /tmp/kiln-ci-cache
+          key: exp-mac-cache-${{ github.run_id }}-${{ matrix.part }}
+  warm1:
+    needs: cold
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    env:
+      NODE_COMPILE_CACHE: /tmp/kiln-ci-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
+      - uses: actions/cache/restore@v4
+        with:
+          path: /tmp/kiln-ci-cache
+          key: exp-mac-cache-${{ github.run_id }}-${{ matrix.part }}
+      - run: node bench/chromestart.ts --warm
+      - name: Tests
+        shell: bash
+        run: |
+          t=$(date +%s)
+          node --test $(node scripts/testparts.ts --part ${{ matrix.part }} --of 2) | tail -9
+          echo "RESULT warm1 part ${{ matrix.part }}: tests $(( $(date +%s) - t )) s, cache $(du -sm /tmp/kiln-ci-cache | cut -f1) MB in $(find /tmp/kiln-ci-cache -type f | wc -l | tr -d ' ') files"
+  warm2:
+    needs: warm1
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    env:
+      NODE_COMPILE_CACHE: /tmp/kiln-ci-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
+      - uses: actions/cache/restore@v4
+        with:
+          path: /tmp/kiln-ci-cache
+          key: exp-mac-cache-${{ github.run_id }}-${{ matrix.part }}
+      - run: node bench/chromestart.ts --warm
+      - name: Tests
+        shell: bash
+        run: |
+          t=$(date +%s)
+          node --test $(node scripts/testparts.ts --part ${{ matrix.part }} --of 2) | tail -9
+          echo "RESULT warm2 part ${{ matrix.part }}: tests $(( $(date +%s) - t )) s, cache $(du -sm /tmp/kiln-ci-cache | cut -f1) MB in $(find /tmp/kiln-ci-cache -type f | wc -l | tr -d ' ') files"
