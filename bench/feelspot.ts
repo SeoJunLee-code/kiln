@@ -1,5 +1,5 @@
 // Is the place where the hands of src/feel.ts lose the most a hard one for another kind of player, too? One that looks at
-// nothing: the way's own keys, each pressed up to twelve ticks early or late (docs/PLAYFEEL-2026-12-22.ko.md §10).
+// nothing: the way's own keys, each pressed up to six ticks early or late (docs/PLAYFEEL-2026-12-22.ko.md §10).
 //   node bench/feelspot.ts SCENE.kiln ...
 import { ONE } from '../src/fx.ts';
 import { stream } from '../src/fuzz.ts';
@@ -11,8 +11,10 @@ import type { World } from '../src/world.ts';
 import { PARTS, feel } from '../src/feel.ts';
 import { open } from './feel.ts';
 
-const SHAKE = 12, PLAYS = 40;
-let told = 0, wrong = 0, luck = 1;
+const SHAKE = 6, PLAYS = 40;
+let told = 0, wrong = 0;
+/** By luck: how likely so many are wrong, one after another. */
+let odds = [1];
 for (const file of process.argv.slice(2)) {
   const o = await open(file).catch(() => undefined), s = o?.scene;
   if (!s?.way || s.way.ticks < 300) continue;
@@ -49,9 +51,10 @@ for (const file of process.argv.slice(2)) {
     restore(w, was);
   }
   if (w.physics) freeLink(w);
-  const mean = rate.reduce((a, b) => a + b, 0) / PARTS, near = (i: number): boolean => [i - 1, i, i + 1].some((j) => rate[j] > mean), ok = near(f.spotAt), chance = rate.filter((_, i) => near(i)).length / PARTS;
-  told++; if (!ok) wrong++; luck *= chance;
+  const mean = rate.reduce((a, b) => a + b, 0) / PARTS, ok = rate[f.spotAt] > mean, chance = rate.filter((x) => x > mean).length / PARTS;
+  told++; if (!ok) wrong++;
+  odds = [...odds, 0].map((p, i) => p * chance + (i ? odds[i - 1] * (1 - chance) : 0));
   const c = new Map<string, number>(); for (const l of f.parts[f.spotAt].of) { const k = `${l.how} ${l.what[0] ?? ''}`.trim(); c.set(k, (c.get(k) ?? 0) + 1); }
   console.log(`${ok ? 'holds' : 'WRONG'} ${file} part ${f.spotAt + 1}: ${f.parts[f.spotAt].lost}/${n} (${[...c].sort((a, b) => b[1] - a[1])[0]?.[0]}); shaken ${rate.map((x, i) => (i === f.spotAt ? `[${x.toFixed(2)}]` : x.toFixed(2))).join(' ')} mean ${mean.toFixed(2)}, by luck ${chance.toFixed(2)}`);
 }
-console.log(`told=${told} wrong=${wrong} luck=${luck.toPrecision(2)}`);
+console.log(`told=${told} wrong=${wrong} so few wrong by luck ${odds.slice(0, wrong + 1).reduce((a, b) => a + b, 0).toPrecision(2)}`);
