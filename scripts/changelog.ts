@@ -1,6 +1,6 @@
 // The changelog lines of the pull requests merged since the last release, put into CHANGELOG.md. Pull requests do
 // not touch that file themselves (every open one conflicted on it, and each conflict ran CI from the start again):
-// they write their lines under "## CHANGELOG" in the body, and this gathers them before a release.
+// they write their lines under "## Changelog" in the body, and this gathers them before a release.
 //
 //   node scripts/changelog.ts [--since REF] [--to REF] [--write]
 //
@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** The lines under "## CHANGELOG" of a body as list items, [] for "none", or undefined when there is no such section or it is empty. */
+/** The lines under "## Changelog" of a body as list items, [] for "none", or undefined when there is no such section or it is empty. */
 export function entries(body: string): string[] | undefined {
   const text = body.replace(/\r\n?/g, '\n').replace(/<!--[^]*?(?:-->|$)/g, '');
   const m = /^##[ \t]+changelog[ \t]*$/im.exec(text);
@@ -67,6 +67,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   if (argv.includes('--write') && items.length) writeFileSync(file, insert(now, items));
   for (const i of items) for (const l of i.lines) console.log(`+ #${i.number} ${l.slice(0, 140)}`);
-  for (const s of silent) console.log(`W no "## CHANGELOG" in ${s}`);
+  for (const s of silent) console.log(`W no "## Changelog" in ${s}`);
   console.log(`ok changelog ${since}..${to}: merged=${merged.length} added=${items.length} nothing-to-tell=${nothing} already-there=${there} without-section=${silent.length}${argv.includes('--write') ? '' : ' (not written: --write)'}`);
 }

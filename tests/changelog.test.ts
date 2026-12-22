@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { entries, insert, numbers } from '../scripts/changelog.ts';
 
@@ -20,9 +19,9 @@ test('changelog: a body is only copied: no heading, tag, comment or @name of it 
   assert.throws(() => insert('# Changelog\n', []), /no "## Unreleased"/);
 });
 
-test('changelog: merged pull requests by subject; the template asks for the section, empty as it comes', () => {
+test('changelog: merged pull requests by subject; the section as the template leaves it says nothing yet', () => {
   assert.deepEqual(numbers(['A (#12)', 'Revert "A (#12)" (#13)', 'no number', 'B (#9) again', 'A (#12)']), [12, 13]);
-  const template = readFileSync(new URL('../.github/pull_request_template.md', import.meta.url), 'utf8');
-  assert.match(template, /^## CHANGELOG\r?$/m);
-  assert.equal(entries(template), undefined);
+  const left = '## Changelog\n\n<!-- The line CHANGELOG.md should get, or "none". Do not edit CHANGELOG.md in the pull request:\n     every open one would conflict with it. -->\n\n## What moved\n\nnone\n';
+  assert.equal(entries(left), undefined);
+  assert.deepEqual(entries(left.replace('-->\n', '-->\n\nnone\n')), []);
 });
