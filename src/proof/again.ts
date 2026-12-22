@@ -3,13 +3,15 @@
 //   after   an end, and then the other end, with nothing more pressed
 //   drag    the mouse held and drawn over the same way at one go and step by step: a hand is as often quick as slow
 //   shown   a scene shows a value it keeps from the scene before, and in every play that comes to it that is what it is at the start
+//   held    a key the play only taps, held down: an event that then comes again and again
+//   gaps    a map walled all round but for a gap where nothing stands, and the player's thing can walk to it
 //   within  a key after which most of what a play had changed is back as at the start: what is not back with it
 // What is another one is told, and is not called a fault: a best score stays on purpose. (First made and measured in
 // lab/verify-proof, PR #356.)
 import { run } from '../run.ts';
 import type { Mods } from '../run.ts';
 import type { World } from '../world.ts';
-import { labelText } from '../sim.ts';
+import { labelText, tileRows } from '../sim.ts';
 import { fmtFx } from '../fx.ts';
 import { registry } from '../world.ts';
 
@@ -116,6 +118,53 @@ export function drag(l: Leg, on: () => void): Left[] {
     try { const e = run(l.text, { input: [...before, `${t} mouse down`, ...moves, `${t + 16} mouse up`].join('\n'), file: l.file, mods: l.mods, ticks: t + 40, each: (w) => { on(); if (w.tick > t + 17) out.push(drawn(w)); } }); return `${out.join('\n')} ${[...new Set(e.world.events.map((x) => x.name))].sort().join(' ')}`; } catch { return ''; }
   };
   for (const [dx, dy] of [[6, 0], [0, 6]]) { const quick = go(dx, dy, 1), slow = go(dx, dy, 10); if (quick && slow && quick !== slow) return [{ key: 'a quick drag', was: '', at: '', scene: l.scene, text: `the mouse held and drawn from ${n(at.x)} ${n(at.y)} to ${n(at.x + dx)} ${n(at.y + dy)} does one thing in one step and another in ten` }]; }
+  return [];
+}
+
+/** The keys a play presses three times or more and never holds for longer than a tap. */
+export function tapped(input: string): string[] {
+  const by = new Map<string, { n: number; from: number; long: boolean }>();
+  for (const [, t, key, how] of input.matchAll(/^\s*(\d+)\s+(\S+)\s+(down|up)\s*$/gm)) {
+    const k = by.get(key) ?? by.set(key, { n: 0, from: -1, long: false }).get(key)!;
+    if (how === 'down') k.from = +t;
+    else if (k.from >= 0) { k.n++; if (+t - k.from > 8) k.long = true; k.from = -1; }
+  }
+  return [...by].filter(([, k]) => k.n >= 3 && !k.long).map(([key]) => key);
+}
+/** The first press of `key`, held for 80 ticks, against the same press let go: what comes three times more often. */
+export function held(l: Leg, key: string, on: () => void): Left[] {
+  const lines = (l.input ?? '').split('\n'), at = (how: string, from: number): number => { for (const x of lines) { const m = /^\s*(\d+)\s+(\S+)\s+(down|up)\s*$/.exec(x); if (m && m[2] === key && m[3] === how && +m[1] >= from) return +m[1]; } return -1; };
+  const down = at('down', 0), up = at('up', down), before = lines.filter((x) => { const m = /^\s*(\d+)\s/.exec(x); return m && +m[1] <= down; });
+  const come = (to: number): Map<string, number> => { const n = new Map<string, number>(); for (const e of run(l.text, { input: [...before, `${to} ${key} up`].join('\n'), file: l.file, mods: l.mods, ticks: down + 90, each: on }).world.events) if (e.tick >= down) n.set(e.name, (n.get(e.name) ?? 0) + 1); return n; };
+  const tap = come(up), hold = come(down + 80), more = [...hold].filter(([e, n]) => n >= (tap.get(e) ?? 0) + 3);
+  return more.length ? [{ key: `${l.scene} ${key} held`, was: '', at: '', scene: l.scene, text: `${l.scene}: '${key}' is only tapped in the plays, and held down for 80 ticks it gives ${more.map(([e, n]) => `'${e}' ${n} times (tapped once: ${tap.get(e) ?? 0})`).join(', ')}` }] : [];
+}
+
+/** Of a map whose edge is all but closed: the open cells of the edge that what the player moves can walk to, and where nothing (a door, an exit) stands. */
+export function gaps(l: Leg, on: () => void): Left[] {
+  let w: World | undefined;
+  run(l.text, { file: l.file, mods: l.mods, ticks: 1, each: (x) => { on(); w = x; } });
+  for (const id of w!.query('tiles', 'pos')) {
+    const m = w!.get(id, 'tiles')!, p = w!.get(id, 'pos')!, rows = tileRows(m), wide = Math.max(...rows.map((r) => r.length)), flat = m.plane === 'xz', down = flat ? 'z' : 'y', tall = flat ? 'd' : 'h', size = m.size as number, solid = m.solid as string;
+    const shut = (x: number, y: number): boolean => solid.includes(rows[y][x] ?? ' '), edge = (x: number, y: number): boolean => !x || !y || x === wide - 1 || y === rows.length - 1;
+    let all = 0, wall = 0;
+    rows.forEach((_, y) => { for (let x = 0; x < wide; x++) if (edge(x, y)) { all++; if (shut(x, y)) wall++; } });
+    if (!solid || wall === all || wall < all * 0.8) continue;
+    const left = (x: number): number => (p.x as number) + x * size, top = (y: number): number => (p[down] as number) + y * size;
+    const box = (e: number): number[] => { const a = w!.get(e, 'pos')!, b = w!.get(e, 'box'); return [a.x as number, a[down] as number, (b?.w as number) ?? 0, (b?.[tall] as number) ?? 0]; };
+    const stands = (x: number, y: number): boolean => w!.query('box', 'pos').some((e) => { const [a, c, bw, bh] = box(e); return ['trigger', 'solid', 'button'].some((n) => w!.has(e, n)) && a < left(x + 1) && a + bw > left(x) && c < top(y + 1) && c + bh > top(y); });
+    for (const h of w!.query('ctrl', 'pos')) {
+      const [a, c, bw, bh] = box(h), x0 = Math.floor((a + bw / 2 - left(0)) / size), y0 = Math.floor((c + bh / 2 - top(0)) / size);
+      if (x0 < 0 || y0 < 0 || x0 >= wide || y0 >= rows.length) continue;
+      const seen = new Set([y0 * wide + x0]), next = [[x0, y0]], open: string[] = [];
+      while (next.length) {
+        const [x, y] = next.pop()!;
+        if (edge(x, y) && !stands(x, y)) open.push(`row ${y + 1}, column ${x + 1}`);
+        for (const [a, c] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (a >= 0 && c >= 0 && a < wide && c < rows.length && !shut(a, c) && !seen.has(c * wide + a)) { seen.add(c * wide + a); next.push([a, c]); }
+      }
+      if (open.length) return [{ key: `${l.scene} gap`, was: '', at: '', scene: l.scene, text: `${l.scene}: the walls of '${w!.names[id]}' are open at ${open.slice(0, 2).join(' and at ')}${open.length > 2 ? ` and ${open.length - 2} more` : ''}, where nothing stands, and '${w!.names[h]}' can walk there` }];
+    }
+  }
   return [];
 }
 
