@@ -124,7 +124,7 @@ export function applySets(w: World, sets: SetLine[], file = 'set'): string[] {
       if (id !== undefined) { errs.push(`E K156 ${file}:${s.line} there is already an entity '${s.name}' at tick ${w.tick}`); continue; }
       const from = s.values.from ? w.ids.get(s.values.from as string) : undefined;
       if (s.values.from && from === undefined) { errs.push(`E K152 ${file}:${s.line} no entity '${s.values.from}' to copy at tick ${w.tick}`); continue; }
-      const made = w.spawn(s.name);
+      const made = w.born(s.name);
       // Every component the other has at this tick, as it is now: a copy, not shared.
       if (from !== undefined) for (const comp of w.comps.keys()) { const c = w.read(from, comp); if (c) w.add(made, comp, c); }
       w.version++;

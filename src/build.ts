@@ -204,13 +204,13 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
 // which is not a part: a game with a physics backend or that names one of them carries it. The mirrors of backends that hand their bodies over in one block (`block`) in src/rigid.ts, not a part either: a game with box2d or box3d carries them. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. The 2D camera held inside the level (`limit`), a sprite's opacity (`alpha`) and its parallax (`parallax`) in world.ts and the player. The player's lines that ask for nav.ts, kin.ts (`parent`), rules.ts, clips.ts (`clips`), car.ts and netplay.ts (`net`). A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pause|block)\*\/([^]*?)\/\*\/\1\*\//g;
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pause|block|make)\*\/([^]*?)\/\*\/\1\*\//g;
 // A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
 const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pause|block)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pause|block|make)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -300,6 +300,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         more than 16 that are solid and have vel, or more than 16 timers, whens and tallies together, or a script names 'crowd'
  *   oneway  not a module: one-way platforms (the component `oneway`, marked in world.ts, the step and the kernel): some
  *         scene has `oneway`, or a script names 'oneway'
+ *   make    not a module: a script's spawn gives a prefab's components (marked in world.ts and scene.ts): some scene has
+ *         a prefab and some script calls spawn
  *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
  *         `paused`; marked in world.ts, scene.ts, the step and the player): some scene has `menu` or a trigger, button,
  *         timer or when whose action is pause or resume, or a script names 'menu', 'pause', 'resume' or .paused
@@ -508,6 +510,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // A box that a rot or quat turns: the step's test of whether something meets one so (`turned`), turnbox.ts where
   // something does (round.ts builds on it, so it comes with that too), and round.ts's capsules where a script may turn a
   // polygon.
+  if (texts.some(([f, t]) => f.endsWith('.kiln') && /^prefab\s/m.test(t)) && texts.some(([f, t]) => f.endsWith('.ts') && /\bspawn\b/.test(codeOf(f, t)))) parts.add('make');
   const turns = texts.filter(([f, t]) => (f.endsWith('.ts') ? /['"`](rot|quat)['"`]/.test(codeOf(f, t)) : t.split(/^(?=\S)/m).some(turnsBox)));
   if (turns.length) parts.add('turned');
   if (parts.has('round') || turnedMet(texts)) parts.add('turnbox');

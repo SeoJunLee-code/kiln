@@ -135,6 +135,7 @@ export function unpack(p: Packed, like: World): World {
   for (let i = 0; i < ev.length; i += 4) w.events.push({ tick: ev[i] as number, name: ev[i + 1] as string, a: ev[i + 2] as string, b: ev[i + 3] as string });
   w.pre = like.pre;
   w.post = like.post;
+  w.prefabs = like.prefabs;
   for (let i = 0; i < tabs.length; i += 8) {
     const t = new Table(tabs[i] as string, 0), spec = tabs[i + 7] as unknown[];
     t.n = tabs[i + 1] as number; t.size = tabs[i + 2] as number;
