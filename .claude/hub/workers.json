@@ -614,7 +614,7 @@
     {
       "title": "Box2D built page vs headless hash: a falling box resting on a non-rigid vel mover gives a different hash in the built page (3ac7ee4f) than headless (9cc756b9) on main 031c2f5; find the cause and add a browser test",
       "kind": "core",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Merge #290 (3D default box3d, now with #322 7a87916): reopen if the owner agrees, run its own CI with physgate, sha-pinned merge, then a packaging README PR",
@@ -1005,7 +1005,7 @@
       "title": "Physics: ragdolls that never fall asleep on box3d (33 of 150 on main still tremble after 20 s): find what keeps them awake; no forced sleep ($0; after #399 and #409)",
       "kind": "core",
       "lane": "physics",
-      "state": "queued"
+      "state": "done"
     }
   ]
 }
