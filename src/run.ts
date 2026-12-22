@@ -2,7 +2,7 @@ import { ONE, fmtFx } from './fx.ts';
 import { evalTick, finish, lastTick, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { freeLink } from './physics.ts';
-import { KilnFail, kept, parseScene, suggest, take } from './scene.ts';
+import { KilnFail, expectWords, kept, parseScene, suggest, take } from './scene.ts';
 import type { Diag, RawExpect, Scene } from './scene.ts';
 import { hash, parseInput, step, tileAt, tileRows } from './sim.ts';
 import type { System, World } from './world.ts';
@@ -41,7 +41,7 @@ export function splitInput(text: string): { input: string; expects: RawExpect[] 
   const expects: RawExpect[] = [];
   const input = text.split(/\r?\n/).map((l, i) => {
     const m = /^\s*expect\s+(.*?)\s*$/.exec(l);
-    if (m) expects.push({ line: i + 1, text: m[1].split(/\s+/).join(' ') });
+    if (m) expects.push({ line: i + 1, text: expectWords(m[1]).join(' ') });
     return m ? '' : l;
   }).join('\n');
   return { input, expects };
