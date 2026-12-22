@@ -1,0 +1,27 @@
+name: reloadhang
+
+# Once, to see where a page is when "a model saved again is drawn (webgpu)" stops on macOS
+# (spikes/reloadhang/run.ts). Removed with the branch's next commit; it never reaches main.
+on:
+  push:
+    branches: [claude/making-cost]
+    paths: ['spikes/reloadhang/**']
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Alone, then beside busy processes
+        run: |
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          node spikes/reloadhang/run.ts 10
+          for i in 1 2 3; do node -e 'setTimeout(() => process.exit(), 600000); (function f() { for (let i = 0; i < 1e7; i++); setImmediate(f); })()' & done
+          node spikes/reloadhang/run.ts 10
