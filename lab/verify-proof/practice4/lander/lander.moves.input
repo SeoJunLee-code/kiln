@@ -1,0 +1,25 @@
+# up, let go; then left, drift, right
+20 up down
+60 up up
+120 left down
+180 left up
+210 right down
+270 right up
+
+# check 1
+expect at 19 flame.sprite.alpha == 0
+expect at 19 ship.vel.y > 0.4
+expect at 40 flame.sprite.alpha == 100
+expect at 59 ship.vel.y < -0.5
+expect at 62 flame.sprite.alpha == 0
+expect at 119 ship.vel.y > 0.4
+expect at 119 fuel.label.text == Fuel_92
+
+# check 2
+expect at 119 ship.vel.x == 1
+expect at 150 jetr.sprite.alpha == 100
+expect at 179 ship.vel.x < -0.5
+expect at 205 ship.vel.x < -0.5
+expect at 205 jetr.sprite.alpha == 0
+expect at 240 jetl.sprite.alpha == 100
+expect at 240 ship.vel.x > 0.1

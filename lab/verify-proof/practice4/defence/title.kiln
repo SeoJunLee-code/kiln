@@ -1,0 +1,28 @@
+# The first screen: the name, how to play, Enter to start.
+world hz=60
+entity back
+  pin center
+  box 40 30
+  sprite color=#14281d
+entity name
+  pin top 0 1.6
+  font 1.2
+  label Hold_the_Castle color=#fde68a
+entity how1
+  pin center 0 -1.8
+  label Enemies_walk_the_road_to_your_castle_in_5_waves.
+entity how2
+  pin center 0 -0.9
+  label Click_the_grass_to_build_a_tower_with_your_gold.
+entity how3
+  pin center 0 0
+  label Every_enemy_you_stop_pays_gold.
+entity how4
+  pin center 0 0.9
+  label If_10_get_through,_the_castle_falls. color=#fca5a5
+entity start
+  pin center 0 3
+  box 6 1.2
+  sprite color=#15803d
+  label Enter:_start
+  button start load:field.kiln key=enter

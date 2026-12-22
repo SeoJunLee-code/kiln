@@ -1,0 +1,16 @@
+# An end screen: how it went, and Enter to play again.
+world hz=60
+entity back
+  pin center
+  box 40 30
+  sprite color=#14532d
+entity title
+  pin center 0 -1.5
+  font 0.6
+  label The_castle_stands!_You_win. color=#bbf7d0
+entity again
+  pin center 0 1.2
+  box 6 1.2
+  sprite color=#15803d
+  label Enter:_play_again
+  button again load:field.kiln key=enter

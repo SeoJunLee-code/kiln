@@ -1,0 +1,6 @@
+# no key: the ship drifts into the rocks
+
+# check 7
+expect at 200 say.label.text != You_crashed_into_the_rocks!_R:_try_again
+expect at 210 say.label.text == You_crashed_into_the_rocks!_R:_try_again
+expect at 210 ship.sprite.color == #ef4444

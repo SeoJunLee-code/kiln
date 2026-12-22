@@ -1,0 +1,86 @@
+# the same way over, but no braking above the pad; R after the crash
+20 right down
+63 right up
+63 up down
+70 up up
+77 up down
+84 up up
+98 up down
+105 up up
+112 up down
+133 up up
+140 up down
+147 up up
+154 up down
+168 up up
+175 up down
+182 up up
+189 up down
+196 up up
+203 up down
+210 up up
+217 up down
+224 up up
+231 up down
+238 up up
+252 up down
+259 up up
+280 up down
+287 up up
+294 up down
+301 up up
+315 up down
+322 up up
+329 up down
+336 up up
+336 left down
+343 left up
+350 left down
+350 up down
+357 up up
+364 up down
+371 left up
+371 up up
+378 left down
+378 up down
+385 left up
+385 up up
+392 left down
+399 left up
+399 up down
+406 up up
+413 left down
+413 up down
+420 left up
+420 up up
+434 left down
+441 left up
+462 left down
+469 left up
+497 left down
+504 left up
+560 left down
+567 left up
+700 r down
+702 r up
+
+# check 4
+expect at 5 down.label.text == Falling_0.1
+expect at 5 down.label.color == #4ade80
+expect at 570 down.label.color == #f87171
+expect at 5 side.label.text == Sideways_1.0
+expect at 5 side.label.color == #4ade80
+expect at 100 side.label.color == #f87171
+
+# check 6
+expect at 570 ship.vel.y > 3
+expect at 600 say.label.text == Too_fast,_you_crashed!_R:_try_again
+expect at 600 ship.sprite.color == #ef4444
+expect at 690 ship.vel.y == 0
+expect event crash by 600
+expect count landed == 0 at 690
+
+# check 8
+expect at 705 fuel.label.text == Fuel_100
+expect at 705 ship.pos.x < 3
+expect at 705 ship.sprite.color == #e5e7eb

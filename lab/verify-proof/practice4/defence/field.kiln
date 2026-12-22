@@ -1,0 +1,94 @@
+# Hold the Castle, the field. '#' is the road, '.' grass to build on, 'C' the castle.
+# The waves, the towers and the enemies are in defence.ts; the road's corners are listed below.
+world hz=60
+use ./defence.ts
+
+entity game
+  siege
+entity cam
+  pos 9 5.2
+  camera 19 16
+
+entity map
+  pos 0 0
+  tiles solid= paint=.:#3f6b46,#:#a8825a,C:#475569
+    ..................
+    ..................
+    ######............
+    .....#....#####...
+    .....#....#...#...
+    .....#....#...#...
+    .....#....#...#...
+    .....######...#..C
+    ..............###C
+    .................C
+  road 0,2;5,2;5,7;10,7;10,3;14,3;14,8;17,8
+
+entity keep
+  pos 17.1 7.2
+  box 0.8 2.6
+  sprite color=#cbd5e1
+entity gate
+  pos 17.1 8.1
+  box 0.4 0.8
+  sprite color=#1f2937
+entity keepname
+  pos 16.6 6.8
+  font 0.5
+  label Castle color=white
+
+entity cursor
+  pos -5 -5
+  box 1 1
+  sprite color=#4ade80 alpha=0
+
+entity gold
+  pos 2 -1.1
+  font 0.6
+  label Gold_60 color=#fde047
+entity castle
+  pos 9 -1.1
+  font 0.6
+  label Castle_10 color=#fca5a5
+entity wave
+  pos 15.6 -1.1
+  font 0.6
+  label Wave_0/5 color=#e5e7eb
+entity say
+  pos 9 -0.1
+  font 0.5
+  label _ color=white
+
+entity arrow
+  pos 0 10.4
+  box 5 1.2
+  sprite color=#1d4ed8
+  label 1:_Arrow_20_gold
+  button arrow key=1
+entity cannon
+  pos 5.2 10.4
+  box 5.2 1.2
+  sprite color=#334155
+  label 2:_Cannon_50_gold
+  button cannon key=2
+entity next
+  pos 10.6 10.4
+  box 4.2 1.2
+  sprite color=#15803d
+  label N:_next_wave
+  button next key=n
+entity again
+  pos 15 10.4
+  box 3 1.2
+  sprite color=#334155
+  label R:_restart
+  button again load:field.kiln key=r
+entity help
+  pos 9 12.5
+  font 0.5
+  label Pick_a_tower,_then_click_the_grass_beside_the_road color=#cbd5e1
+
+entity saved
+  when won load:won.kiln
+entity fallen
+  when lost load:lost.kiln

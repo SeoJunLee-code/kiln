@@ -4,7 +4,7 @@
 
 | # | Is | Do | See | Words |
 |---|---|---|---|---|
-| 1 | thing | none | A platform in the sky with a red ball and five crates standing on it; "Crates left: 5" and the time | a platform floating in the sky, five crates |
+| 1 | thing | none | A platform in the sky with a red ball and five crates standing on it; "Crates left: 5" and the time | a platform floating in the sky |
 | 2 | control | Press right, left, up, down. | The ball rolls that way, and rolls on a little when the key is let go. | I'm a heavy ball |
 | 3 | rule | Roll into a crate until it goes over the edge. | It falls away and "Crates left" goes down by one. | shove five crates off it |
 | 4 | win | Shove all five off in time. | "All five crates are off. You win!" | shove five crates off it before 45 seconds are up |

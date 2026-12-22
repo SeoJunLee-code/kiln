@@ -14,7 +14,11 @@ entity table
   sprite color=#14532d
 entity net
   pos 7.95 0
-  box 0.1 9
+  box 0.1 2
+  sprite color=#86efac
+entity net2
+  pos 7.95 3.8
+  box 0.1 5.2
   sprite color=#86efac
 entity top
   pos 0 -0.2

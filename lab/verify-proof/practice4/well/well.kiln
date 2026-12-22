@@ -10,7 +10,7 @@ entity water
 
 entity map
   pos 0 0
-  tiles solid=#- paint=#:#57534e,-:#d6a35c,_:#0b1220,.:#1e293b
+  tiles solid=#-= paint=#:#57534e,=:#8b7355,-:#d6a35c,_:#0b1220,.:#1e293b
     ................
     ................
     ................
@@ -41,8 +41,12 @@ entity map
     #__________#####
     #__---_____#####
     #__________#####
-    ################
-    ################
+    #==========#####
+    #__________#####
+    #__________#####
+    #__________#####
+    #__________#####
+    #__________#####
   oneway chars=-
 
 # 움직이는 발판: 양쪽 벽 사이를 오간다
@@ -55,18 +59,13 @@ entity lift
   pace x 1 8.5 2
   sprite color=#22c55e
 
-entity ground
-  pos 0 30
-  box 16 2
-  sprite color=#57534e
-
 entity hero
   pos 2.1 29.1
   box 0.8 0.9
   vel
   body
   ctrl 5 12
-  camera 16 13 limit=0,-1,16,32
+  camera 16 13 limit=0,-1,16,36
   trigger water drown load:drowned.kiln
   sprite color=#fbbf24
 

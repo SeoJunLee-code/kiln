@@ -1,0 +1,72 @@
+# eight blocks and a miss; then a new tower of three and a miss
+67 a down
+68 a up
+122 a down
+123 a up
+189 a down
+190 a up
+252 a down
+253 a up
+312 a down
+313 a up
+361 a down
+362 a up
+421 a down
+422 a up
+471 a down
+472 a up
+549 a down
+550 a up
+589 a down
+590 a up
+657 a down
+658 a up
+712 a down
+713 a up
+772 a down
+773 a up
+872 a down
+873 a up
+
+# check 2
+expect at 60 height.label.text == Height_0
+expect at 68 height.label.text == Height_1
+expect at 68 slider.pos.x == 2.5
+expect at 68 slider.pos.y == -2
+expect at 123 height.label.text == Height_2
+expect at 123 slider.pos.x == -6.5
+
+# check 4
+expect at 60 say.label.text != Perfect!
+expect at 70 say.label.text == Perfect!
+expect at 70 slider.box.w == 4
+
+# check 3
+expect at 121 slider.box.w == 4
+expect at 130 slider.box.w < 3.5
+expect at 130 scrap.box.w > 0.5
+expect at 130 scrap.pos.y > -2
+expect at 140 scrap.pos.y > -1.1
+
+# check 6
+expect at 548 say.label.text != Game_over_-_new_best:_8!
+expect at 551 say.label.text == Game_over_-_new_best:_8!
+expect at 551 height.label.text == Height_8
+expect at 580 slider.sprite.alpha == 0
+expect at 580 slider.pos.x < 1.8
+expect at 580 slider.pos.x > 1.6
+expect event over by 551
+
+# check 8
+expect at 585 help.label.text == Space:_play_again
+expect at 592 height.label.text == Height_0
+expect at 592 slider.box.w == 4
+expect at 592 slider.sprite.alpha == 100
+expect at 592 say.label.text != Game_over_-_new_best:_8!
+
+# check 7
+expect at 472 best.label.text == Best_8
+expect at 592 best.label.text == Best_8
+expect at 875 height.label.text == Height_3
+expect at 875 best.label.text == Best_8
+expect at 875 say.label.text == Game_over

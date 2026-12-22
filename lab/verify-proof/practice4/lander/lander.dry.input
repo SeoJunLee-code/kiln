@@ -1,0 +1,13 @@
+# up is held until long after the fuel is gone
+20 up down
+700 up up
+
+# check 3
+expect at 19 fuel.label.text == Fuel_100
+expect at 200 fuel.label.text == Fuel_64
+expect at 200 flame.sprite.alpha == 100
+expect at 530 fuel.label.text == Fuel_0
+expect at 530 flame.sprite.alpha == 0
+expect at 600 ship.vel.y > 1.5
+expect at 700 ship.pos.y > 6
+expect at 700 fuel.label.text == Fuel_0

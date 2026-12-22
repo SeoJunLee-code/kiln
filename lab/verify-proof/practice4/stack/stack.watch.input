@@ -1,0 +1,10 @@
+# nothing is pressed
+
+# check 1
+expect at 1 slider.pos.x < -6
+expect at 60 slider.pos.x > -3
+expect at 137 slider.pos.x > 2.3
+expect at 190 slider.pos.x < 0
+expect at 270 slider.pos.x < -6
+expect at 400 slider.pos.x > 1.5
+expect at 400 height.label.text == Height_0

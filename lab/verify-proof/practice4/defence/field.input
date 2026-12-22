@@ -1,0 +1,85 @@
+# a whole game: ten towers, five waves
+60 pointer 4.5 4.5
+72 mouse down
+73 mouse up
+84 pointer 6.5 5.5
+96 mouse down
+97 mouse up
+108 pointer 6.5 6.5
+120 mouse down
+121 mouse up
+132 n down
+133 n up
+715 n down
+716 n up
+1133 2 down
+1134 2 up
+1143 pointer 11.5 5.5
+1155 mouse down
+1156 mouse up
+1355 1 down
+1356 1 up
+1365 pointer 9.5 5.5
+1377 mouse down
+1378 mouse up
+1521 n down
+1522 n up
+1808 pointer 4.5 6.5
+1820 mouse down
+1821 mouse up
+2515 2 down
+2516 2 up
+2525 pointer 11.5 4.5
+2537 mouse down
+2538 mouse up
+2549 n down
+2550 n up
+3492 pointer 13.5 5.5
+3504 mouse down
+3505 mouse up
+3858 n down
+3859 n up
+4702 pointer 12.5 4.5
+4714 mouse down
+4715 mouse up
+4829 1 down
+4830 1 up
+4839 pointer 13.5 6.5
+4851 mouse down
+4852 mouse up
+
+# check 1
+expect at 10 gold.label.text == Gold_60
+expect at 10 castle.label.text == Castle_10
+expect at 10 wave.label.text == Wave_0/5
+
+# check 2
+expect at 71 gold.label.text == Gold_60
+expect at 74 gold.label.text == Gold_40
+expect at 74 say.label.text == Arrow_tower_built
+expect at 130 gold.label.text == Gold_0
+expect at 1130 cannon.sprite.color == #334155
+expect at 1140 cannon.sprite.color == #1d4ed8
+expect at 1140 arrow.sprite.color == #334155
+expect at 1158 say.label.text == Cannon_tower_built
+expect count build == 4 at 1160
+
+# check 4
+expect at 140 wave.label.text == Wave_1/5
+expect at 718 wave.label.text == Wave_2/5
+expect at 1524 wave.label.text == Wave_3/5
+expect at 3870 wave.label.text == Wave_5/5
+
+# check 5
+expect count kill == 0 at 200
+expect at 200 gold.label.text == Gold_0
+expect at 715 gold.label.text == Gold_35
+expect count kill == 6 at 715
+
+# check 7
+expect at 5486 wave.label.text == Wave_5/5
+expect at 5486 castle.label.text == Castle_9
+expect count kill == 48 at 5488
+expect count lost == 0 at 5488
+expect event won by 5488
+expect event load by 5489

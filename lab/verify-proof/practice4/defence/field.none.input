@@ -1,0 +1,20 @@
+# no towers: two waves walk into the castle
+60 n down
+61 n up
+1625 n down
+1626 n up
+
+# check 6
+expect count through == 0 at 1300
+expect at 1340 castle.label.text == Castle_10
+expect at 1351 castle.label.text == Castle_9
+expect at 1625 castle.label.text == Castle_4
+expect at 1625 gold.label.text == Gold_60
+
+# check 8
+expect count through == 9 at 2990
+expect at 2990 castle.label.text == Castle_1
+expect count lost == 0 at 2990
+expect count through == 10 at 2997
+expect event lost by 2997
+expect event load by 2998
