@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
+import { Requests, type Site, host, openSite, started } from './site.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
 
@@ -1501,26 +1502,9 @@ test('browser: lights are seen by WebGPU, on the plain material and on a model',
   } finally { await player.close(); }
 });
 
-// A host that knows nothing about Kiln: files by extension, under a sub-path as on a project page.
-async function host(out: string, isolated = false, headers: Record<string, string> = {}): Promise<{ url: string; close: () => void }> {
-  const { createServer } = await import('node:http');
-  const { join, extname } = await import('node:path');
-  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml' };
-  const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url!, 'http://x').pathname).replace(/^\/site\//, '').replace(/\.\./g, '') || 'index.html';
-    try {
-      const body = readFileSync(join(out, path));
-      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream', ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}), ...headers });
-      res.end(body);
-    } catch { res.writeHead(404); res.end(); }
-  });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  const port = (server.address() as import('node:net').AddressInfo).port;
-  return { url: `http://127.0.0.1:${port}/site/`, close: () => { server.close(); server.closeAllConnections(); } };
-}
+// The hosts of built folders below are tests/site.ts: files by extension, under a sub-path as on a project page.
 // Run a built scene to tick 90 with nothing pressed (a built folder has no recorded input).
 const PLAY = `(async () => {
-  for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
   const hash = kiln.runTo(90);
   return { hash, renderer: (await kiln.shot()).renderer };
 })()`;
@@ -1539,7 +1523,7 @@ test('browser: a built folder plays a physics scene and a glTF scene from a plai
   try {
     await loadBackend('rapier');
     for (const scene of ['tumble3d.kiln', 'gallery3d.kiln']) {
-      const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
+      const page = await openSite(browser, site, `?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
       const got = await page.eval<{ hash: string; renderer: string }>(PLAY);
       assert.equal(got.hash, run(readFileSync(ex(scene), 'utf8'), { ticks: 90 }).hash, scene);
       assert.deepEqual(page.errors(), [], scene);
@@ -1563,7 +1547,7 @@ test('browser: a built folder plays rigid bodies shaped by their models and a jo
   const site = await host(out);
   try {
     await loadBackend('rapier', scene, text);
-    const page = await browser.open(`${site.url}?paused&offscreen&scene=bridge.kiln`, { width: 960, height: 600 });
+    const page = await openSite(browser, site, `?paused&offscreen&scene=bridge.kiln`, { width: 960, height: 600 });
     const got = await page.eval<{ hash: string }>(PLAY);
     const want = run(text, { ticks: 90 });
     assert.ok(want.world.events.some((e) => e.name === 'snap'), 'the rope did not snap by tick 90');
@@ -1589,7 +1573,7 @@ test('browser: a built 2D game plays rigid bodies kept on the plane, as headless
   const site = await host(out);
   try {
     await loadBackend('rapier', scene, text);
-    const page = await browser.open(`${site.url}?paused&offscreen&scene=room.kiln`, { width: 960, height: 600 });
+    const page = await openSite(browser, site, `?paused&offscreen&scene=room.kiln`, { width: 960, height: 600 });
     const got = await page.eval<{ hash: string }>(PLAY);
     assert.equal(got.hash, run(text, { ticks: 90 }).hash);
     assert.deepEqual(page.errors(), []);
@@ -1625,11 +1609,10 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
       for (const scene of ['room.kiln', 'crates.kiln']) {
         // Count the workers the page starts, and any that fails.
         const init = `window.workers = 0; window.workerErrors = []; const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); workers++; this.addEventListener('error', (e) => workerErrors.push(String(e.message))); } };`;
-        const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 }, { init });
+        const page = await openSite(browser, site, `?paused&offscreen&scene=${scene}`, { width: 960, height: 600 }, { init });
         // One tick makes the world (and starts the workers of a big one); the page then waits until they are up, as frames
         // would, so that the 89 ticks after it are stepped on them.
         const got = await page.eval<{ hash: string; build: string; threads: number; cores: number; workers: number; ready: number; workerErrors: string[] }>(`(async () => {
-          for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
           const b = await import('./engine/backends/box2d/index.js');
           kiln.runTo(1);
           for (let i = 0; i < 250 && b.READY < workers; i++) await new Promise((r) => setTimeout(r, 20));
@@ -1664,9 +1647,10 @@ test('browser: a desktop game shows a picture from another site and stays cross-
     assert.deepEqual(stage(join(src, 'farart.kiln'), dir).remote, [art]);
     child = spawn(process.execPath, [fileURLToPath(new URL('../src/launcher.cjs', import.meta.url)), dir, '--serve']);
     const url = await new Promise<string>((ok, no) => { child!.stdout!.once('data', (d) => ok(/http:\S+/.exec(String(d))![0])); child!.once('exit', () => no(new Error('launcher stopped'))); });
-    const page = await browser.open(`${url}?paused&offscreen`, { width: 960, height: 600 });
+    // The launcher's own server, over TCP as a player has it.
+    const requests = new Requests(), page = await browser.open(`${url}?paused&offscreen`, { width: 960, height: 600 }, { network: requests.network });
+    await started(page, requests);
     const got = await page.eval<{ isolated: boolean; loaded: boolean }>(`(async () => {
-      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
       const im = new Image();
       const loaded = await new Promise((r) => { im.onload = () => r(im.naturalWidth > 0); im.onerror = () => r(false); im.src = ${JSON.stringify(art)}; });
       return { isolated: crossOriginIsolated, loaded };
@@ -1694,9 +1678,8 @@ test('browser: a built game whose pre script makes its 2D scene 3D before the fi
   const site = await host(out);
   try {
     for (const scene of ['lift.kiln', 'look.kiln']) {
-      const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
+      const page = await openSite(browser, site, `?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
       const got = await page.eval<string>(`(async () => {
-        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
         try { return 'ran to ' + kiln.runTo(10); } catch (e) { return String(e?.message ?? e) + ' ' + JSON.stringify(e?.diags ?? ''); }
       })()`);
       assert.match(got, /K104/, `${scene}: ${got}`);
@@ -1729,9 +1712,8 @@ test('browser: a built 2D game whose page cannot start workers steps a big world
       const init = how === 'throws'
         ? `window.tried = 0; window.Worker = class { constructor() { tried++; throw new DOMException("Refused to create a worker (worker-src 'none')", 'SecurityError'); } };`
         : `window.tried = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { tried++; super(...a); } };`;
-      const page = await browser.open(`${site.url}?paused&offscreen&scene=crates.kiln`, { width: 960, height: 600 }, { init });
+      const page = await openSite(browser, site, `?paused&offscreen&scene=crates.kiln`, { width: 960, height: 600 }, { init });
       const got = await page.eval<{ hash: string; build: string; threads: number; tried: number; ready: number; error: string }>(`(async () => {
-        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
         const b = await import('./engine/backends/box2d/index.js');
         try { kiln.runTo(1); await new Promise((r) => setTimeout(r, 300)); return { hash: kiln.runTo(90), build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: '' }; }
         catch (e) { return { hash: '', build: b.BUILD, threads: b.THREADS, tried, ready: b.READY, error: String(e) }; }
@@ -1774,9 +1756,8 @@ test('browser: a built 3D game runs on Box3D, the compat build on plain and isol
     const site = await host(out, isolated);
     try {
       for (const scene of ['bridge.kiln', 'crates.kiln']) {
-        const page = await browser.open(`${site.url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
+        const page = await openSite(browser, site, `?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
         const got = await page.eval<{ hash: string; build: string; isolated: boolean }>(`(async () => {
-          for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
           const hash = kiln.runTo(90);
           const b = await import('./engine/backends/box3d/index.js');
           return { hash, build: b.BUILD, isolated: crossOriginIsolated };
@@ -1849,9 +1830,8 @@ test('browser: a built game with rigid bodies and scripts runs on the backend he
     const want = g.headless === false ? '' : /hash=(\w+)/.exec(execFileSync(process.execPath, [kiln, 'run', join(src, entry), '--ticks', '60'], { encoding: 'utf8' }))?.[1];
     const site = await host(out);
     try {
-      const page = await browser.open(`${site.url}?paused&offscreen${g.entry ? `&scene=${g.entry}` : ''}`, { width: 960, height: 600 });
+      const page = await openSite(browser, site, `?paused&offscreen${g.entry ? `&scene=${g.entry}` : ''}`, { width: 960, height: 600 });
       const got = await page.eval<{ hash: string; physics: string }>(`(async () => {
-        for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
         return window.kiln ? { hash: kiln.runTo(60), physics: kiln.world.physics } : { hash: '', physics: '' };
       })()`);
       assert.deepEqual(page.errors(), [], g.name);
@@ -1895,8 +1875,8 @@ test('browser: each example that turns a box, built alone, replays to the same h
     const site = await host(out);
     try {
       if (physicsOf(text)) await loadBackend(physicsOf(text), scene, text);
-      const page = await browser.open(`${site.url}?paused&offscreen`, { width: 640, height: 400 });
-      const got = await page.eval<string>(`(async () => { for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20)); return kiln.runTo(${tick}); })()`);
+      const page = await openSite(browser, site, `?paused&offscreen`, { width: 640, height: 400 });
+      const got = await page.eval<string>(`(async () => { return kiln.runTo(${tick}); })()`);
       assert.equal(got, hash, `${scene} built with ${parts.join(',') || 'no parts'}`);
       assert.deepEqual(page.errors(), [], scene);
     } finally { site.close(); }
@@ -1926,23 +1906,23 @@ test('browser: Lite games built without the parts they do not use reach the same
 
   const bare = await host(twoOut), full = await host(flatOut);
   try {
-    const open = async (url: string, scene: string) => {
-      const page = await browser.open(`${url}?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
+    const open = async (site: Site, scene: string) => {
+      const page = await openSite(browser, site, `?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
       return { page, got: await page.eval<{ hash: string; renderer: string }>(PLAY) };
     };
     const want = (scene: string): string => run(readFileSync(ex(scene), 'utf8'), { ticks: 90 }).hash;
 
-    const p2 = await open(bare.url, 'platformer.kiln');
+    const p2 = await open(bare, 'platformer.kiln');
     assert.deepEqual([p2.got.hash, p2.got.renderer], [want('platformer.kiln'), '2d']);
     assert.deepEqual(p2.page.errors(), []);
 
-    const p3 = await open(full.url, 'arena3d.kiln');
+    const p3 = await open(full, 'arena3d.kiln');
     assert.equal(p3.got.hash, want('arena3d.kiln'));
     assert.notEqual(p3.got.renderer, '2d', 'the 3D scene was not drawn in 3D');
     assert.deepEqual(p3.page.errors(), []);
 
     // The state is still right without the renderer; the picture is the 2D view and the page says why.
-    const missing = await open(bare.url, 'arena3d.kiln');
+    const missing = await open(bare, 'arena3d.kiln');
     assert.deepEqual([missing.got.hash, missing.got.renderer], [want('arena3d.kiln'), '2d']);
     assert.ok(missing.page.errors().some((e) => e.includes('engine part missing from this build')), `errors: ${missing.page.errors().join(' | ')}`);
   } finally { bare.close(); full.close(); }
@@ -2050,7 +2030,7 @@ test('browser: a built game with navigation walks the same way as headless', { s
   assert.deepEqual(build(join(dir, 'walk.kiln'), out).parts, ['nav']);
   const site = await host(out);
   try {
-    const page = await browser.open(`${site.url}?paused&offscreen&scene=walk.kiln`, { width: 960, height: 600 });
+    const page = await openSite(browser, site, `?paused&offscreen&scene=walk.kiln`, { width: 960, height: 600 });
     const got = await page.eval<{ hash: string }>(PLAY);
     assert.equal(got.hash, run(text, { ticks: 90 }).hash);
     assert.deepEqual(page.errors(), []);
@@ -2072,7 +2052,7 @@ test('browser: a built game with rules runs them as headless does, and one witho
   assert.ok(b.written.includes('engine/src/rules.js'));
   const site = await host(out);
   try {
-    const page = await browser.open(`${site.url}?paused&offscreen&scene=round.kiln`, { width: 960, height: 600 });
+    const page = await openSite(browser, site, `?paused&offscreen&scene=round.kiln`, { width: 960, height: 600 });
     const got = await page.eval<{ hash: string }>(PLAY);
     assert.equal(got.hash, run(text, { ticks: 90 }).hash);
     assert.deepEqual(page.errors(), []);
@@ -2113,9 +2093,8 @@ entity ramp
   assert.ok(b.written.includes('engine/src/round.js'));
   const site = await host(out);
   try {
-    const page = await browser.open(`${site.url}?paused&offscreen&scene=ramp.kiln`, { width: 960, height: 600 });
+    const page = await openSite(browser, site, `?paused&offscreen&scene=ramp.kiln`, { width: 960, height: 600 });
     const got = await page.eval<{ seen: Record<string, string>; hash: string }>(`(async () => {
-      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
       kiln.runTo(0);
       const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, dpr = devicePixelRatio || 1, g = view.getContext('2d');
       const s = Math.min(cw / 12, ch / 8), ox = (cw - 12 * s) / 2, oy = (ch - 8 * s) / 2;
@@ -2168,9 +2147,8 @@ entity curtain
   assert.ok(['limit', 'alpha', 'parallax'].every((p) => b.parts.includes(p)), `${b.parts}`);
   const site = await host(out);
   try {
-    const page = await browser.open(`${site.url}?paused&offscreen&scene=view.kiln`, { width: 960, height: 600 });
+    const page = await openSite(browser, site, `?paused&offscreen&scene=view.kiln`, { width: 960, height: 600 });
     const got = await page.eval<{ start: Record<string, string>; end: Record<string, string>; hash: string }>(`(async () => {
-      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
       const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, dpr = devicePixelRatio || 1, g = view.getContext('2d');
       const s = Math.min(cw / 12, ch / 8), ox = (cw - 12 * s) / 2, oy = (ch - 8 * s) / 2, un = Math.min(cw, ch) / 12;
       const px = (x, y) => [...g.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data].slice(0, 3).join();
@@ -2238,9 +2216,8 @@ entity post
   assert.deepEqual(b.parts, ['capsule', 'round', 'turnbox', 'turned']);
   const site = await host(out);
   try {
-    const page = await browser.open(`${site.url}?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });
+    const page = await openSite(browser, site, `?paused&offscreen&scene=pill.kiln`, { width: 960, height: 600 });
     const got = await page.eval<{ seen: Record<string, string>; hash: string }>(`(async () => {
-      for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
       kiln.runTo(0);
       const view = document.getElementById('view'), cw = view.clientWidth, ch = view.clientHeight, dpr = devicePixelRatio || 1, g = view.getContext('2d');
       const s = Math.min(cw / 12, ch / 8), ox = (cw - 12 * s) / 2, oy = (ch - 8 * s) / 2;
@@ -2363,15 +2340,15 @@ test('browser: a built game hides the side panel unless asked for', { skip }, as
   const sites = [await host(plain), await host(kept)];
   const panel = `({ shown: getComputedStyle(document.querySelector('aside')).display !== 'none', width: document.getElementById('view').clientWidth })`;
   try {
-    const look = async (url: string): Promise<{ shown: boolean; width: number }> => {
-      const page = await browser.open(url, { width: 960, height: 600 });
-      await page.eval(`(async () => { while (!window.kiln) await new Promise((r) => setTimeout(r, 20)); kiln.runTo(1); })()`);
+    const look = async (site: Site, query: string): Promise<{ shown: boolean; width: number }> => {
+      const page = await openSite(browser, site, query, { width: 960, height: 600 });
+      await page.eval(`(async () => { kiln.runTo(1); })()`);
       return page.eval(panel);
     };
-    assert.deepEqual(await look(`${sites[0].url}?paused`), { shown: false, width: 960 });
-    assert.equal((await look(`${sites[0].url}?paused&panel`)).shown, true);
-    assert.equal((await look(`${sites[1].url}?paused`)).shown, true);
-    const broken = await browser.open(`${sites[0].url}?scene=none.kiln`, { width: 960, height: 600 });
+    assert.deepEqual(await look(sites[0], '?paused'), { shown: false, width: 960 });
+    assert.equal((await look(sites[0], '?paused&panel')).shown, true);
+    assert.equal((await look(sites[1], '?paused')).shown, true);
+    const broken = await browser.open(`${sites[0].url}?scene=none.kiln`, { width: 960, height: 600 }, { serve: sites[0].files });
     await broken.eval(`(async () => { for (let i = 0; i < 300 && !document.getElementById('error').textContent; i++) await new Promise((r) => setTimeout(r, 20)); })()`);
     assert.equal((await broken.eval<{ shown: boolean }>(panel)).shown, true);
   } finally { for (const s of sites) s.close(); }

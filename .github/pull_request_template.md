@@ -25,6 +25,11 @@
 - [ ] a new or changed test fails without this change: `tests/...`
 - [ ] other: <!-- for example node scripts/solveall.ts, bench/kilnbench.ts before and after -->
 
+## Changelog
+
+<!-- The line CHANGELOG.md should get, or "none". Do not edit CHANGELOG.md in the pull request:
+     every open one would conflict with it. -->
+
 ## What moved
 
 <!-- Write "none" where nothing did. -->
