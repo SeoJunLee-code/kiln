@@ -57,6 +57,7 @@ const DEPTH = /*shader*/ `${FRAME}
 //     a spot's (`spot`) to nothing at its cone's edge; less what its shadow (`shade`) hides.
 //   `fn shadowed(lamp: Lamp, to: vec3f) -> f32 {`: How much of a lamp reaches the point `to` from it, by the layer of web/shade.ts that holds
 //     it (k > 0: of six, the face the way from the lamp goes through; k < 0: one); the point is drawn a fiftieth nearer the lamp, against acne.
+//   `fn paved(f: Varying) -> vec3f {`: The slabs of a box that has them, as in web/gl.ts.
 //   `fn neutral(c: vec3f) -> vec3f {`: Khronos PBR Neutral tone mapping: light above 1 rolls off towards white instead of being
 //     cut, so a bright highlight keeps its hue; below about 0.76 colors pass as they are, less a small toe.
 //   `fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f`: Cook-Torrance: GGX distribution, Smith-Schlick visibility, Schlick Fresnel. What a
@@ -136,12 +137,12 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let specular = fresnel * (d * g / (4.0 * nl * nv + 0.0001));
   return ((1.0 - fresnel) * diffuse / PI + specular) * nl;
 }
-/*paved*/fn paved(f: Varying) -> f32 {
+/*paved*/fn paved(f: Varying) -> vec3f {
   let i = vec3i(vec3f(floor(f.q), f.seed));
   var h = u32(i.x) * 374761393u + u32(i.y) * 668265263u + u32(i.z) * 1440662683u;
   h = (h ^ (h >> 13u)) * 1274126177u;
   let w = fwidth(f.q) + 0.0001; let l = (abs(fract(f.q) - 0.5) - 0.48) / w + 0.5;
-  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * (f32(h >> 24u) * 0.0003 - 0.04 - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((f32(h >> 24u) * 0.0004 - 0.051) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
