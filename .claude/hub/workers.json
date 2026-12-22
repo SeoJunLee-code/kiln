@@ -989,7 +989,7 @@
       "title": "Physics line: put the approved character fixes (#409, #450) on the new joints (#399), then the rest of the wasm queue to the end, so release v0.1 can go ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "queued",
+      "state": "active",
       "id": "session_013tULnPecpXcuCZCn9dQbKg"
     },
     {
@@ -1005,6 +1005,20 @@
       "lane": "review",
       "state": "active",
       "id": "session_013tULnRdF2mNRuabXb79reu"
+    },
+    {
+      "title": "Shaders a game writes: sprites, materials and the whole screen, one text for both renderers, wrong ones named before a run (19 of 140 Godot demos wait on it) ($0)",
+      "kind": "core",
+      "lane": "render",
+      "state": "active",
+      "id": "session_013tULnT6KjGVhKrQMxe327x"
+    },
+    {
+      "title": "Defects an agent meets while building: w.ray in 2D passes under everything at z=0, 'kiln is not defined' on Windows, then what the build records show ($0)",
+      "kind": "core",
+      "lane": "engine",
+      "state": "active",
+      "id": "session_013tULnPzLDyNPkR8SkkLEZw"
     }
   ]
 }
