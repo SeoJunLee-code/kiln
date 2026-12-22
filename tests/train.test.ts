@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -52,8 +52,36 @@ test('train: nothing merges without CI, on a moved main or with a changed head; 
       if (how === 'main') slip();
       if (how === 'head') heads[2] = head.c;
       const hub = github(git, heads, { ci: how !== 'ci', twist: how === 'tree' ? slip : undefined });
-      await assert.rejects(land(hub, base, list, true), { ci: /CI has not passed/, main: /main has moved/, head: /#2 is at .*nothing merged/, tree: /^Error: STOP: after #1 main's tree/ }[how]);
+      await assert.rejects(land(hub, base, list, true), { ci: /CI has not passed/, main: /main is not where this train was built/, head: /#2 is at .*nothing merged/, tree: /^Error: STOP: after #1 main's tree/ }[how]);
       assert.deepEqual(hub.merged, how === 'tree' ? [1] : [], how);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
+});
+
+test('train: one built on another has only its own cars, and lands once the one under it has', async () => {
+  const { dir, git, head } = repo();
+  try {
+    const one = couple(git, 'main', [{ number: 1, head: head.a, title: 'A' }]);
+    git('branch', 'under', 'HEAD');
+    couple(git, 'under', [{ number: 2, head: head.b, title: 'B' }]);
+    git('branch', 'over', 'HEAD');
+    const over = cars(git, 'over'), heads = { 1: head.a, 2: head.b }, hub = github(git, heads), at = (c: string): { commit: string; tree: string } => ({ commit: c, tree: git('rev-parse', `${c}^{tree}`) });
+    assert.deepEqual([over.base, over.cars.map((c) => c.number)], [one.cars[0].commit, [2]]);
+    await assert.rejects(land(hub, at(over.base), over.cars, true), /land the train under it first/);
+    const under = cars(git, 'under');
+    assert.deepEqual(await land(hub, at(under.base), under.cars, true), [1]);
+    assert.deepEqual(await land(hub, at(over.base), over.cars, true), [2]);
+    assert.equal(git('rev-parse', 'main^{tree}'), git('rev-parse', 'over^{tree}'));
+    // Something put into the middle of a train is not taken for one of its cars.
+    git('checkout', '-q', '--detach', 'over'); writeFileSync(join(dir, 'x'), 'x'); git('add', '-A'); git('commit', '-q', '-m', 'by hand');
+    couple(git, 'HEAD', []);
+    assert.deepEqual(cars(git, 'HEAD').cars, []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('ci.yml runs whole on a train', () => {
+  const y = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(y, /^on:\n {2}push:\n(?: {4}#.*\n)*? {4}branches: \[main, 'claude\/train-\*'\]\n/m);
+  // Only a pull request may be judged docs-only and skip the three OSes.
+  assert.match(y, /github\.event_name \}\}" != pull_request \]; then echo docs_only=false/);
 });

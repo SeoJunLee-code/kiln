@@ -1,8 +1,9 @@
-// Several reviewed pull requests through one CI run (a merge train). DRAFT: no workflow or rule uses it yet
-// (docs/EXP-DEVSPEED-2026-12-22.ko.md).
+// Several reviewed pull requests through one CI run (a merge train). How the hub uses it: docs/HUB.ko.md "열차";
+// the numbers behind it: docs/EXP-DEVSPEED-2026-12-22.ko.md.
 //
-//   node scripts/train.ts build 12 15 18 [--on COMMIT] [--push]   a branch train/ID: main (or another train) and each
-//                                                                 PR squashed onto it in order, one commit each
+//   node scripts/train.ts build 12 15 18 [--on COMMIT] [--push]   a branch claude/train-ID: main (or the train before) and each
+//                                                                 PR squashed onto it in order, one commit each.
+//                                                                 --push starts ci.yml on it
 //   node scripts/train.ts halves BRANCH                           a train that failed: the two `build` commands to run next
 //   node scripts/train.ts land BRANCH [--merge]                   after its CI passed: squash-merge its PRs in order
 //
@@ -20,6 +21,7 @@ export const gitIn = (cwd: string): Git => (...a) => execFileSync('git', a, { cw
 /** Squash each head onto `base` in the checkout `git` works in (detached). One that conflicts is left out, and the rest go on. */
 export function couple(git: Git, base: string, prs: { number: number; head: string; title: string }[]): { cars: Car[]; out: { number: number; why: string }[] } {
   git('checkout', '-q', '--detach', base);
+  const from = git('rev-parse', 'HEAD');
   const cars: Car[] = [], out: { number: number; why: string }[] = [];
   for (const p of prs) {
     try { git('merge', '--squash', '-q', p.head); } catch {
@@ -30,18 +32,19 @@ export function couple(git: Git, base: string, prs: { number: number; head: stri
     }
     if (!git('status', '--porcelain')) { out.push({ number: p.number, why: 'changes nothing here' }); continue; }
     // The record `land` reads back. The title is a line of text: no newline of it starts a record.
-    git('commit', '-q', '-m', `${p.title.replace(/\s+/g, ' ').slice(0, 200)} (#${p.number})`, '-m', `Train-PR: ${p.number}\nTrain-Head: ${git('rev-parse', p.head)}`);
+    git('commit', '-q', '-m', `${p.title.replace(/\s+/g, ' ').slice(0, 200)} (#${p.number})`, '-m', `Train-PR: ${p.number}\nTrain-Head: ${git('rev-parse', p.head)}\nTrain-Base: ${from}`);
     cars.push({ number: p.number, head: git('rev-parse', p.head), commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}') });
   }
   return { cars, out };
 }
 
-/** The cars of a train built by `couple`, in order, and the commit under the first. */
+/** The cars of a train built by `couple`, in order, and the commit it was built on (which may be another train's last). */
 export function cars(git: Git, branch: string): { base: string; cars: Car[] } {
-  const list: Car[] = []; let at = git('rev-parse', branch);
+  const list: Car[] = []; let at = git('rev-parse', branch), base = '';
   for (;;) {
-    const m = /^Train-PR: (\d+)\nTrain-Head: ([0-9a-f]{40})$/m.exec(git('log', '-1', '--format=%b', at));
-    if (!m) return { base: at, cars: list.reverse() };
+    const m = at === base ? null : /^Train-PR: (\d+)\nTrain-Head: ([0-9a-f]{40})\nTrain-Base: ([0-9a-f]{40})$/m.exec(git('log', '-1', '--format=%b', at));
+    if (!m || (base && m[3] !== base)) { if (base && at !== base) throw new Error(`${branch} was changed since it was built`); return { base: at, cars: list.reverse() }; }
+    base = m[3];
     list.push({ number: +m[1], head: m[2], commit: at, tree: git('rev-parse', `${at}^{tree}`) });
     at = git('rev-parse', `${at}^`);
   }
@@ -60,7 +63,7 @@ export async function land(hub: Hub, base: { commit: string; tree: string }, lis
   if (!last) throw new Error('the train is empty');
   if (!(await hub.passed(last.commit))) throw new Error(`CI has not passed on ${last.commit}`);
   let want = base.tree;
-  if ((await hub.main()).tree !== want) throw new Error('main has moved since the train was built: build it again');
+  if ((await hub.main()).tree !== want) throw new Error('main is not where this train was built: build it again (or land the train under it first)');
   // All of them, before the first merge: half a train on main is a tree nobody tested.
   for (const c of list) { const now = await hub.head(c.number); if (now !== c.head) throw new Error(`#${c.number} is at ${now.slice(0, 7)}, the train has ${c.head.slice(0, 7)}: nothing merged`); }
   const done: number[] = [];
@@ -85,7 +88,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (git('status', '--porcelain')) throw new Error('this checkout has changes: use a worktree of its own');
       git('fetch', '-q', 'origin', 'main');
       const prs = numbers.map((n) => { const p = api(`pulls/${n}`); if (p.state !== 'open') throw new Error(`#${n} is ${p.state}`); git('fetch', '-q', 'origin', `refs/pull/${n}/head`); return { number: n, head: p.head.sha as string, title: p.title as string }; });
-      const t = couple(git, on, prs), name = `train/${numbers.join('-').slice(0, 60)}-${git('rev-parse', '--short', 'HEAD')}`;
+      const t = couple(git, on, prs), name = `claude/train-${numbers.join('-').slice(0, 60)}-${git('rev-parse', '--short', 'HEAD')}`;
       for (const o of t.out) console.log(`left out #${o.number}: ${o.why}`);
       if (!t.cars.length) throw new Error('no car is left');
       git('branch', '-f', name, 'HEAD');
@@ -103,6 +106,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         head: async (n) => api(`pulls/${n}`).head.sha,
         merge: async (n, sha) => { api(`pulls/${n}/merge`, '-X', 'PUT', '-f', 'merge_method=squash', '-f', `sha=${sha}`); },
       };
+      // How long this train waited for macOS runners: the numbers it was chosen by took that as 0.
+      for (const r of api(`actions/workflows/ci.yml/runs?head_sha=${t.cars.at(-1)?.commit}`).workflow_runs) for (const j of api(`actions/runs/${r.id}/jobs?per_page=100`).jobs) if (j.name.includes('macos') && j.completed_at) {
+        const m = (a: string, b: string): string => ((Date.parse(b) - Date.parse(a)) / 60000).toFixed(1);
+        console.log(`${j.name}: waited ${m(j.created_at, j.started_at)} min, ran ${m(j.started_at, j.completed_at)} min`);
+      }
       const write = argv.includes('--merge'), done = await land(hub, { commit: t.base, tree: git('rev-parse', `${t.base}^{tree}`) }, t.cars, write);
       console.log(write ? `ok landed ${done.map((n) => `#${n}`).join(' ')}: main's tree is the one CI passed` : `ok ready to land ${t.cars.map((c) => `#${c.number}`).join(' ')} (nothing merged: --merge)`);
     } else throw new Error('usage: build N... | halves BRANCH | land BRANCH (see the top of the file)');
