@@ -29,26 +29,32 @@ export interface Fail {
  *   not-run   no case played it to its end
  */
 export type Why = 'unbroken' | 'no-act' | 'blunt' | 'looser' | 'not-run';
-export interface Loose { why: Why; at: Spot; before?: string; to?: string }
+export interface Loose { why: Why; at: Spot; before?: string; to?: string; paste?: Paste }
+/** A line of the promise that would show it, ready to be put in: it holds on the game and fails on the copy that was missed. */
+export interface Paste { file: string; expect: string }
 
 export interface Line { n: number; fails: Fail[]; loose: Loose[]; /** Copies that made it fail, of those that changed the play of its cases. */ broke: number; changed: number }
 
 export interface Proof {
   lines: Line[];
   /** Lines whose change changed the play and made no check fail. `looks`: it changes only how things look (a size, a colour, a place on the screen): told, never held against the promise. */
-  unwatched: (Spot & { looks: boolean })[];
+  unwatched: (Spot & { looks: boolean; /** When it is not that: no play comes to it, a person cannot see it. */ why?: string; paste?: Paste })[];
+  /** What is wrong with the game whatever it promises: a file that is not there, a play that comes out otherwise each time. */
+  errors?: string[];
+  /** Said of the game, held against nothing. */
+  notes?: string[];
   copies: { played: number; of: number };
   ms: number;
 }
 
-/** wrong: a check of the promise does not hold, so the game is to be fixed. unproved: all hold, and something is not shown, so the promise is to be fixed. right: neither. */
+/** wrong: a check of the promise does not hold, or the game has an error of its own, so the game is to be fixed. unproved: all hold, and something is not shown, so the promise is to be fixed. right: neither. */
 export type Outcome = 'wrong' | 'unproved' | 'right';
 export const CODE: Record<Outcome, number> = { right: 0, wrong: 1, unproved: 2 };
 
 /** `numbers`: every check the promise lists. One the prover says nothing of is not shown. */
 export function outcomeOf(p: Proof, numbers: number[]): Outcome {
   const by = new Map(p.lines.map((l) => [l.n, l]));
-  if (p.lines.some((l) => l.fails.length)) return 'wrong';
+  if (p.errors?.length || p.lines.some((l) => l.fails.length)) return 'wrong';
   const shown = (n: number): boolean => { const l = by.get(n); return !!l && !l.loose.length && l.broke > 0; };
   if (!numbers.length || !numbers.every(shown) || p.unwatched.some((u) => !u.looks) || p.copies.played < p.copies.of || !p.copies.of) return 'unproved';
   return 'right';

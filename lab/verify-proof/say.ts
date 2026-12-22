@@ -5,9 +5,10 @@ import type { Kept } from './keep.ts';
 import { LIST, apart } from './promise.ts';
 import type { Told } from './promise.ts';
 import { CODE, outcomeOf } from './result.ts';
-import type { Fail, Loose, Outcome, Proof, Spot } from './result.ts';
+import type { Fail, Loose, Outcome, Paste, Proof, Spot } from './result.ts';
 
-const spot = (s: Spot): string => `${s.file}:${s.line}  ${s.text.trim()}`;
+const spot = (s: Spot): string => (s.file ? `${s.file}:${s.line}  ${s.text.trim()}` : s.text.trim());
+const paste = (p?: Paste): string[] => (p ? [`  paste   in ${p.file}: ${p.expect.trim()}`] : []);
 const cut = (s: string, n = 140): string => (s.length > n ? `${s.slice(0, n - 3)}...` : s);
 /** How to see a case again, for a promise line in an input file or in the scene. */
 export const again = (dir: string, scene: string, at: Spot): string => `node src/cli.ts run ${dir}/${scene}${at.file.endsWith('.input') ? ` --input ${dir}/${at.file}` : ''} --events`;
@@ -23,7 +24,7 @@ const LOOSE: Record<Loose['why'], [is: string, fix: string]> = {
 };
 const loose = (l: Loose): string[] => {
   const [is, fix] = LOOSE[l.why];
-  return [`  ${spot(l.at)}`, `  why     ${is}${l.why === 'blunt' && l.to ? `: ${l.to}` : ''}`, ...(l.before ? [`  before  ${l.before}`] : []), `  fix     ${fix}`];
+  return [`  ${spot(l.at)}`, `  why     ${is}${l.why === 'blunt' && l.to ? `: ${l.to}` : ''}`, ...(l.before ? [`  before  ${l.before}`] : []), `  fix     ${fix}`, ...paste(l.paste)];
 };
 const fail = (f: Fail, dir: string, scenes: string[]): string[] => [
   `  ${spot(f.at)} -- ${f.actual}`,
@@ -34,23 +35,29 @@ const fail = (f: Fail, dir: string, scenes: string[]): string[] => [
 ];
 
 /** `proof`: none when the promise cannot be judged as it is written (then `told.faults` says why). */
-export function answer(o: { dir: string; scenes: string[]; told: Told; kept?: Kept; proof?: Proof }): { text: string; outcome: Outcome; code: number } {
-  const { told, proof, kept } = o, out: string[] = [];
+export function answer(o: { dir: string; scenes: string[]; told: Told; kept?: Kept; proof?: Proof; /** From the start of the process or the call, when it is not the prover's own time that is to be told. */ ms?: number }): { text: string; outcome: Outcome; code: number } {
+  const { told, kept } = o, out: string[] = [], errors = o.proof?.errors ?? [];
+  // An error of the game's own stands by itself, not under the check it was handed over with.
+  const proof = o.proof && { ...o.proof, lines: o.proof.lines.map((l) => ({ ...l, fails: l.fails.filter((f) => !errors.includes(f.actual)) })) };
   let outcome: Outcome = 'unproved';
   for (const f of told.faults) out.push(`promise ${f}`);
   if (proof && !told.faults.length) {
     outcome = outcomeOf(proof, told.rows.map((r) => r.n));
+    for (const e of errors) out.push(`error in the game, whatever it promises: ${e}`);
     for (const r of told.rows) {
       const l = proof.lines.find((x) => x.n === r.n), what = cut(`${r.act} -> ${r.see}`, 90);
       if (!l) out.push(`check ${r.n} not shown -- ${what}`, '  why     it was not looked at');
       else if (l.fails.length) out.push(`check ${r.n} WRONG -- ${what}`, ...l.fails.flatMap((f) => fail(f, o.dir, o.scenes)));
+      // Copies are played once every check holds.
+      else if (outcome === 'wrong' && !l.loose.length && !l.changed) out.push(`check ${r.n} held, not sifted`);
       else if (l.loose.length || !l.broke) out.push(`check ${r.n} not shown -- ${what}`, ...l.loose.flatMap(loose), ...(l.loose.length ? [] : ['  why     no broken copy of the game made it fail']));
       else out.push(`check ${r.n} shown: ${l.broke} of ${l.changed} broken copies that change its play make it fail`);
     }
-    for (const u of proof.unwatched.filter((x) => !x.looks)) out.push(`nobody watches ${spot(u)}`, '  why     changed, the game plays otherwise and every check still holds', '  fix     a check for what this line does, or take the line out');
+    for (const u of proof.unwatched.filter((x) => !x.looks)) out.push(`nobody watches ${spot(u)}`, `  why     ${u.why ?? 'changed, the game plays otherwise and every check still holds'}`, u.why ? '  fix     a case that comes to it and a check for what it does, or take it out' : '  fix     a check for what this line does, or take the line out', ...paste(u.paste));
     const looks = proof.unwatched.filter((x) => x.looks);
     if (looks.length) out.push(`note: ${looks.length} lines that change only how it looks are watched by no check (not held against it): ${looks.slice(0, 6).map((l) => `${l.file}:${l.line}`).join(' ')}${looks.length > 6 ? ' ...' : ''}`);
   }
+  for (const n of proof?.notes ?? []) out.push(`note: ${n}`);
   const { nobody, strange } = apart(told);
   if (nobody.length) out.push(`note: words of the request no check stands for: ${nobody.join(', ')}`);
   for (const s of strange) out.push(`note: check ${s.n} stands for '${s.word}', which is not in the request`);
@@ -68,10 +75,10 @@ export function answer(o: { dir: string; scenes: string[]; told: Told; kept?: Ke
     }
   }
   if (proof && !told.faults.length) {
-    const wrong = proof.lines.filter((l) => l.fails.length).length, shown = told.rows.filter((r) => proof.lines.some((l) => l.n === r.n && !l.fails.length && !l.loose.length && l.broke > 0)).length;
-    out.push(`${told.rows.length} checks: ${shown} shown, ${wrong} wrong, ${told.rows.length - shown - wrong} not shown; ${proof.copies.played} of ${proof.copies.of} broken copies played${proof.copies.played < proof.copies.of ? ' (the time ran out: what the others would show is not known)' : ''}; ${(proof.ms / 1000).toFixed(1)} s`);
+    const wrong = proof.lines.filter((l) => l.fails.length).length, shown = told.rows.filter((r) => proof.lines.some((l) => l.n === r.n && !l.fails.length && !l.loose.length && l.broke > 0)).length, held = outcome === 'wrong' ? told.rows.filter((r) => proof.lines.some((l) => l.n === r.n && !l.fails.length && !l.loose.length && !l.changed)).length : 0;
+    out.push(`${told.rows.length} checks: ${shown} shown, ${wrong} wrong, ${held ? `${held} held and not sifted, ` : ''}${told.rows.length - shown - wrong - held} not shown; ${proof.copies.played} of ${proof.copies.of} broken copies played${proof.copies.played < proof.copies.of ? ' (the time ran out: what the others would show is not known)' : ''}; ${((o.ms ?? proof.ms) / 1000).toFixed(1)} s`);
   }
   out.push('not claimed: that the promise is what was asked for');
-  out.push(outcome === 'right' ? 'right: the game does what its promise says' : outcome === 'wrong' ? `wrong: change the game, not ${LIST} and its expects` : `unproved: change ${LIST} and its expects${proof && !told.faults.length ? '; no check was seen to fail' : ''}`);
+  out.push(outcome === 'right' ? 'right: the game does what its promise says' : outcome === 'wrong' ? `wrong: ${errors.length ? 'put right first what is told as an error; ' : ''}change the game, not ${LIST} and its expects` : `unproved: change ${LIST} and its expects${proof && !told.faults.length ? '; no check was seen to fail' : ''}`);
   return { text: `${out.join('\n')}\n`, outcome, code: CODE[outcome] };
 }

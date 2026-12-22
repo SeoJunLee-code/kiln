@@ -81,6 +81,21 @@ test('a reply that was cut off makes a void game, not a wrong one', async () => 
   assert.match(table(got.rows), /\| prove \| 0 \| 1 \| 0 \|/);
 });
 
+test('the prover works in the locked process, and one that fails is no answer to a game', async () => {
+  const d = dir(), says = judge(dir());
+  const files: Record<string, string> = {
+    'CHECKS.md': '> request: walk right\n> no win: a toy\n> no lose: a toy\n| # | Is | Do | See | Words |\n|---|---|---|---|---|\n| 1 | control | press right | it goes right | walk right |\n',
+    'a.kiln': 'world hz=60\nentity cat\n  pos 2 5\n  vel\n  box 1 1\n  ctrl 4\n',
+    'a.right.input': '# check 1\nexpect at 1 cat.pos.x <= 3\nexpect at 20 cat.pos.x > 2\n\n1 right down\n20 right up\n',
+  };
+  for (const [f, t] of Object.entries(files)) writeFileSync(join(d, f), t);
+  const a = says('prove', d);
+  assert.match(a.text.trim().split('\n').at(-1)!, /^(right|unproved)/, a.text);
+  assert.equal(a.broke, undefined);
+  const got = await run({ problems: [problems[0]], models: [M], effort: 'low', max: 4, out: dir(), sys: SYS, log: quiet }, async () => reply(GAME), (arm) => ({ text: arm === 'prove' ? 'Error: no such place' : 'ok', ok: arm === 'test', ms: 1, broke: arm === 'prove' }));
+  assert.deepEqual(got.rows.map((r) => [r.arm, r.ended, r.proof]), [['prove', 'error', 'none'], ['test', 'ok', 'none']]);
+});
+
 test('a script of the model cannot read outside the engine and its game, nor see a key', () => {
   const d = dir(), kept = dir(), secret = join(dir(), 'secret.txt');
   writeFileSync(secret, 'hidden-words'); process.env.ANTHROPIC_API_KEY ??= 'not-a-key-hidden';

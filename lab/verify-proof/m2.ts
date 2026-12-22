@@ -58,19 +58,21 @@ export function filesIn(text: string): { files: Record<string, string>; wrong: s
   return { files, wrong };
 }
 
-export interface Answer { text: string; ok: boolean; ms: number }
+/** `broke`: it was the engine that failed, not the game. */
+export interface Answer { text: string; ok: boolean; ms: number; broke?: boolean }
 export type Judge = (arm: Arm, dir: string) => Answer;
 /**
  * What the engine says. A model's script runs here: in a process that may read only the engine and the game, write
- * only where its record is kept, start no program, and that was given no key.
+ * only where its record is kept and in a temporary folder of its own, start no program, and that was given no key.
  */
 export const judge = (kept: string): Judge => (arm, dir) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'kiln-m2-tmp-'));
   const node = (args: string[]): { code: number; out: string } => {
-    const r = spawnSync(process.execPath, ['--no-warnings', '--permission', `--allow-fs-read=${ROOT}`, `--allow-fs-read=${dir}`, `--allow-fs-read=${kept}`, `--allow-fs-write=${kept}`, '--allow-worker', ...args], { encoding: 'utf8', timeout: 60_000, env: { PATH: process.env.PATH, KILN_PROMISES: kept } });
+    const r = spawnSync(process.execPath, ['--no-warnings', '--permission', `--allow-fs-read=${ROOT}`, `--allow-fs-read=${dir}`, `--allow-fs-read=${kept}`, `--allow-fs-write=${kept}`, `--allow-fs-read=${tmp}`, `--allow-fs-write=${tmp}`, '--allow-worker', ...args], { encoding: 'utf8', timeout: 60_000, env: { PATH: process.env.PATH, KILN_PROMISES: kept, TMPDIR: tmp } });
     return { code: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll(`${dir}/`, '').replaceAll(dir, '.') + (r.error ? `\n${r.error.message}` : '') };
   };
   const t0 = performance.now(), say = (r: { code: number; out: string }): Answer => ({ text: cut(r.out), ok: r.code === 0, ms: performance.now() - t0 });
-  if (arm === 'prove') return say(node([OURS, 'prove', dir]));
+  if (arm === 'prove') { const a = say(node([OURS, 'prove', dir])); return /^(right|wrong|unproved)\b/.test(a.text.trim().split('\n').at(-1)!) ? a : { ...a, broke: true }; }
   const check = node([CLI, 'check', dir]);
   return say(check.code ? check : node([CLI, 'test', dir]));
 };
@@ -146,6 +148,7 @@ export async function run(o: Options, send: Send, by?: Judge): Promise<{ rows: R
         if (files['CHECKS.md'] && row.fixes === 0 && !by) { put('CHECKS.md'); spawnSync(process.execPath, ['--no-warnings', OURS, 'promise', dir], { env: { PATH: process.env.PATH, KILN_PROMISES: kept } }); }
         for (const f of Object.keys(files)) put(f);
         const a: Answer = wrong.length ? { text: wrong.join('\n'), ok: false, ms: 0 } : says(arm, dir);
+        if (a.broke) { row.ended = 'error'; log(`${name} ${arm}: the engine failed: ${a.text.slice(-300)}`); break; }
         if (a.ok) { row.ended = 'ok'; break; }
         if (row.fixes === most) { row.ended = wrong.length ? 'no form' : 'fixes used'; break; }
         const next = await call(model, talk, `The engine says:\n\n${a.text}`, `${name}-${arm}-${row.fixes + 1}`);
@@ -155,7 +158,7 @@ export async function run(o: Options, send: Send, by?: Judge): Promise<{ rows: R
         reply = next.reply; why = next.why;
       }
       const last = says('prove', dir);
-      row.proof = last.text.trim().split('\n').at(-1)!.split(':')[0]; row.proofMs = Math.round(last.ms); row.changed = /^promise changed since then/m.test(last.text);
+      row.proof = last.broke ? 'none' : last.text.trim().split('\n').at(-1)!.split(':')[0]; row.proofMs = Math.round(last.ms); row.changed = /^promise changed since then/m.test(last.text);
       cpSync(dir, join(o.out, 'finished', id), { recursive: true }); rmSync(dir, { recursive: true, force: true });
       arms[id] = { n, model, arm };
       writeFileSync(join(o.out, 'arms.json'), `${JSON.stringify(arms, null, 1)}\n`); writeFileSync(join(o.out, 'finished', id, 'REQUEST.txt'), `${s}\n`);

@@ -71,6 +71,26 @@ test('all hold and something is not shown: unproved, never right', async () => {
   for (const [p, says] of cases) { const r = await judged(all(p)); assert.equal(r.outcome, 'unproved', String(says)); assert.equal(r.code, 2); assert.match(r.text, says); }
 });
 
+test('a game with an error of its own: told by itself, not under a check', async () => {
+  const e = 'cat.svg is not there', fail = { at: { file: '', line: 0, text: '' }, actual: e, where: [], saw: [] };
+  // The prover may still hand it over as a failure of the first check.
+  const r = await judged(all({ lines: [line(1, { fails: [fail], broke: 0, changed: 0 }), line(2, { broke: 0, changed: 0 }), line(3, { broke: 0, changed: 0 })], errors: [e], copies: { played: 0, of: 9 } }));
+  assert.equal(r.outcome, 'wrong');
+  assert.match(r.text, /^error in the game, whatever it promises: cat.svg is not there$/m);
+  assert.doesNotMatch(r.text, /check 1 WRONG/);
+  assert.match(r.text, /check 1 held, not sifted\ncheck 2 held, not sifted/);
+  assert.match(r.text, /0 wrong, 3 held and not sifted, 0 not shown/);
+  assert.match(r.text, /wrong: put right first what is told as an error/);
+});
+
+test('why nobody watches a line, a line to paste, and notes', async () => {
+  const r = await judged(all({ unwatched: [{ file: 'cat.kiln', line: 9, text: 'when dead', looks: false, why: 'no play of the promise comes to it', paste: { file: 'cat.a.input', expect: 'expect count dead == 1 at 300' } }, { file: '', line: 0, text: 'the score is under the sky', looks: false, why: 'a person cannot see it' }], notes: ['one scene'] }));
+  assert.equal(r.outcome, 'unproved');
+  assert.match(r.text, /nobody watches cat.kiln:9 {2}when dead\n {2}why {5}no play of the promise comes to it\n.*\n {2}paste {3}in cat.a.input: expect count dead == 1 at 300/);
+  assert.match(r.text, /nobody watches the score is under the sky\n {2}why {5}a person cannot see it/);
+  assert.match(r.text, /^note: one scene$/m);
+});
+
 test('a line that changes only the looks is told and not held against it', async () => {
   const r = await judged(all({ unwatched: [{ file: 'cat.kiln', line: 7, text: 'box 2 1', looks: true }] }));
   assert.equal(r.outcome, 'right');

@@ -23,13 +23,14 @@ export function promise(dir: string): Out {
   return { text: [...faults.map((f) => `promise ${f}`), `${t.rows.length} checks told; mark ${k.first.mark}${k.changes ? `, changed ${k.changes} time${k.changes === 1 ? '' : 's'} since` : ''}`, faults.length ? 'not yet: the promise cannot be read whole' : 'told', ''].join('\n'), code: faults.length ? 2 : 0 };
 }
 
-export async function prove(dir: string, by?: Prover, ms = LIMIT): Promise<Out> {
-  const t0 = performance.now(), files = filesOf(dir), t = told(files), kept = keep(dir, files), scenes = Object.keys(files).filter((f) => f.endsWith('.kiln'));
+/** `since`: when the time began, by performance.now(): 0 is the start of the process. */
+export async function prove(dir: string, by?: Prover, since = performance.now(), ms = LIMIT): Promise<Out> {
+  const files = filesOf(dir), t = told(files), kept = keep(dir, files), scenes = Object.keys(files).filter((f) => f.endsWith('.kiln'));
   if (!scenes.length) return { text: `${dir}: no .kiln here, so no game to prove\nunproved: write the game first\n`, outcome: 'unproved', code: CODE.unproved };
   const prover = by ?? (await theirs());
   if (!t.faults.length && !prover) return { text: 'no prover here yet (lab/verify-proof/prove.ts)\nunproved\n', outcome: 'unproved', code: CODE.unproved };
-  const proof = t.faults.length ? undefined : await prover!({ dir, files, checks: t.rows.map((r) => r.n), still: t.rows.filter((r) => /^none$/i.test(r.act)).map((r) => r.n), before: kept.now.map(({ n, was }) => ({ n, was })) }, ms - (performance.now() - t0));
-  return answer({ dir, scenes, told: t, kept, proof });
+  const proof = t.faults.length ? undefined : await prover!({ dir, files, checks: t.rows.map((r) => r.n), still: t.rows.filter((r) => /^none$/i.test(r.act)).map((r) => r.n), before: kept.now.map(({ n, was }) => ({ n, was })) }, ms - (performance.now() - since));
+  return answer({ dir, scenes, told: t, kept, proof, ms: performance.now() - since });
 }
 
 /** The form, for an agent that has not seen it. */
