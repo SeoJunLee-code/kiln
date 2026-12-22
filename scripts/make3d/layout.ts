@@ -131,6 +131,7 @@ interface Pick { thick?: number; long?: number; kind: 'one' | 'row' | 'ring' | '
 interface Info {
   p: Part; n: number; rels: Rel[]; sides: number[]; inside: number[]; corners: number[]; row: number; ring: number;
   /** Others stand over or under it, or hang on its sides. */ tray: boolean; post: boolean; size: (number | undefined)[]; thick?: number; long?: number; spin: number; root: boolean; home: number; holds: number[]; radial: boolean; picks: Pick[];
+  /** The part a board rocks on; the part a gate or bridge between two posts swings from; the part whose rim it goes round on. */ rocks: number; gate: number; rim: number; /** What a `gate` is beside: it lies flat. */ deck: boolean;
 }
 const WORD: Record<string, [number, number]> = { above: [1, 1], below: [1, -1], right: [0, 1], left: [0, -1], front: [2, 1], back: [2, -1] };
 const plane = (a: number): [number, number] => a === 0 ? [2, 1] : a === 1 ? [0, 2] : [0, 1];
@@ -144,8 +145,22 @@ function read(spec: Spec, L: number): Info[] {
       sides: of('sides'), inside: of('inside'), corners: of('corners'),
       row: AXES.indexOf(w.find((x) => x.word === 'row')?.along as never), ring: AXES.indexOf(w.find((x) => x.word === 'ring')?.about as never),
       size: DIMS.map((d) => s[d] === undefined ? undefined : s[d]! / L), thick: s.thick === undefined ? undefined : s.thick / L, long: s.long === undefined ? undefined : s.long / L,
-      spin: p.move?.kind === 'spin' ? AXES.indexOf(p.move.axis) : -1, tray: false, post: false, root: false, home: -1, holds: [], radial: false, picks: [],
+      spin: p.move?.kind === 'spin' ? AXES.indexOf(p.move.axis) : -1, tray: false, post: false, root: false, home: -1, holds: [], radial: false, picks: [], rocks: -1, gate: -1, rim: -1, deck: false,
     };
+  });
+  // Read off the fields alone: a single thing alone on another, in something wider than tall, that turns a
+  // little about z is a board on a pivot (upright things that turn like that stand in something tall, or by others).
+  const { width: W, height: H, depth: D } = spec.size;
+  info.forEach((q, i) => {
+    const m = q.p.move, r = q.rels[0], alone = (x: Info): boolean => !x.rels.length && !x.sides.length && !x.inside.length && !x.corners.length;
+    if (m?.kind === 'turn' && m.axis === 'z' && m.amount! <= 45 && q.n === 1 && q.rels.length === 1 && r.a === 1 && r.s > 0 && !q.sides.length && !q.inside.length && q.size[1] === undefined && W !== undefined && (H === undefined || W >= 1.5 * H)
+      && info[r.ref].n === 1 && !info[r.ref].p.move && info.every((o, j) => j === i || !o.rels.some((x) => x.ref === r.ref && x.a === 1 && x.s > 0) && !(o.p.move && o.rels.some((x) => x.ref === i)))) q.rocks = r.ref;
+    // Posts beside a deep deck that turns about x stand up, at the end it turns from.
+    const s = q.sides[0], k = info[s];
+    if (k && q.n === 2 && !q.p.move && q.size[1] === undefined && k.n === 1 && k.p.move?.kind === 'turn' && k.p.move.axis === 'x' && alone(k) && D !== undefined && H !== undefined && D >= H) { q.gate = s; k.deck = true; }
+    // What goes round with one round thing, and says how long it is, is out at its rim.
+    const w = at(q.p.with), o = info[w];
+    if (o && q.ring >= 0 && !q.p.move && o.n === 1 && o.spin === q.ring && q.long !== undefined) q.rim = w;
   });
   // The part the others hang from: the one most pointed at among those with no place of their own.
   const seen = info.map((_, i) => info.reduce((k, q) => k + [...q.rels.map((r) => r.ref), ...q.sides, ...q.inside, ...q.corners].filter((r) => r === i).length + (at(q.p.with) === i ? 0.5 : 0), 0));
@@ -207,7 +222,7 @@ function picks(q: Info, T: number[], fixed: (number | undefined)[]): Pick[] {
     const bar = p.bar;
   let thin: (number | undefined)[] = [undefined], far: (number | undefined)[] = [undefined];
   if (q.thick !== undefined) {
-    thin = bar ? [q.ring] : sorted((a) => (q.tray && n === 1 && a === 1 ? -4 : 0) + (q.post && !q.tray && n === 1 && a === 1 ? 6 : 0) + (q.spin === a ? -9 : 0) + (plate === a && n > 1 ? 3 : 0) + (q.row === a && plate < 0 && (q.inside.length || !leg) ? -5 : 0) + (leg ? (a === 1 ? 5 : -1) : 0) + (dirs.includes(a) && !(hung && n > 1 && a === 1) ? -3 : 0) + (q.sides.length && a === 0 ? -3 : 0)).filter((a) => free.includes(a));
+    thin = bar ? [q.ring] : sorted((a) => (q.tray && n === 1 && a === 1 ? -4 : 0) + (q.post && !q.tray && n === 1 && a === 1 ? (q.deck ? -20 : 6) : 0) + (q.spin === a ? -9 : 0) + (plate === a && n > 1 ? 3 : 0) + (q.row === a && plate < 0 && (q.inside.length || !leg) ? -5 : 0) + (leg ? (a === 1 ? 5 : -1) : 0) + (dirs.includes(a) && !(hung && n > 1 && a === 1) ? -3 : 0) + (q.sides.length && a === 0 ? -3 : 0)).filter((a) => free.includes(a));
     if (close(q.thick) || !thin.length) thin.unshift(undefined);
   }
   if (q.long !== undefined) {
@@ -342,8 +357,8 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
     const base = Math.min(T0[0], T0[2]), hinge = p.p.move?.kind === 'turn' ? plane(AXES.indexOf(p.p.move.axis)) : undefined, flat = hinge ? T0[hinge[0]] < T0[hinge[1]] ? hinge[0] : hinge[1] : -1;
     if (pick[k].bar) {
       const [u, v] = plane(P.axis);
-      for (const l of x.len!) { M.ge(sum([x.r!, 1], [l, -0.5]), con(0.015), 200); want(sum([x.r!, 1], [l, -0.5]), con(0.05), 6); }
-      want(sum([x.r!, 2]), con(0.6 * Math.min(T0[u], T0[v])), 3); want(x.wid!, sum([x.r!, n > 6 ? 0.25 : 0.45]), 2); M.ge(sum([x.r!, Math.min(1.6, 5.2 / n)]), x.wid!, 60);
+      for (const l of x.len!) { M.ge(sum([x.r!, 1], [l, -0.5]), con(0.015), 200); if (p.rim >= 0) want(sum([x.r!, 1], [l, 0.5]), sum([span(p.rim, u), 0.5]), 6); else want(sum([x.r!, 1], [l, -0.5]), con(0.05), 6); }
+      if (p.rim < 0) want(sum([x.r!, 2]), con(0.6 * Math.min(T0[u], T0[v])), 3); want(x.wid!, sum([x.r!, n > 6 ? 0.25 : 0.45]), 2); M.ge(sum([x.r!, Math.min(1.6, 5.2 / n)]), x.wid!, 60);
       want(S[k][0][P.axis], con(Math.min(0.05, T0[P.axis] * 0.3)), 2);
     } else for (let a = 0; a < 3; a++) {
       const s = S[k][0][a], g = step(a);
@@ -357,6 +372,9 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       // The floor a ring stands on reaches under all of it.
       const on = a !== 1 && n === 1 && home < 0 ? q.findIndex((o, j) => o.ring === 1 && o.row < 0 && pick[j].kind === 'ring' && o.rels.some((x) => x.a === 1 && x.s > 0 && x.ref === k && !x.soft) && plane(1).every((b) => p.size[b] === undefined)) : -1;
       if (on >= 0 && pick[on].bar) { want(s, sum([spread[on].r!, 2.1], [spread[on].len![0], 1]), 3); continue; }
+      if (p.gate >= 0 && a > 0) { want(s, con(a === 1 ? 0.85 * T0[1] : 0.3 * T0[1]), 4); continue; }
+      if (a === 0 && p.rocks >= 0) { want(s, T[0], 3); continue; }
+      if (a === 0 && q.some((o) => o.rocks === k)) { want(s, con(0.15 * T0[0]), 3); continue; }
       if (p.spin >= 0 && p.ring < 0) {
         const [u, v] = plane(p.spin);
         if (a === p.spin) want(s, sum([S[k][0][u], home >= 0 ? 0.8 : 0.3]), 2);
@@ -376,15 +394,16 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
     if (!pick[k].bar && P.kind === 'ring' && p.row !== P.axis) { const [u, v] = plane(P.axis); want(sum([x.r!, 2], [S[k][0][u], 1]), con(Math.min(T0[u], T0[v])), 1); }
     for (let a = 0; a < 3; a++) {
       const g = step(a), host = home >= 0 ? home : main;
-      if (g && n > 1 && !p.corners.length && !(twin >= 0 && a === P.axis)) {
+      if (g && n > 1 && !p.corners.length && !(twin >= 0 && a === P.axis) && !(a === 0 && p.gate >= 0)) {
         const room = home >= 0 ? floorIn(home, a) : host >= 0 ? span(host, a) : T[a];
         if (home >= 0 && known(a) && P.kind === 'row') want(sum([g, n]), room, 3); else want(span(k, a), room, 1.5);
       }
       if (home >= 0) {
         if (n === 1 && !dirs.has(a) && a === 1) want(lo[k][1], off(lo[home][1], wall - 0.002), 6); else if (!dirs.has(a)) want(centre(k, a), centre(home, a), 5);
         M.ge(lo[k][a], off(lo[home][a], wall - 0.004), 20); M.ge(off(hi[home][a], 0.004 - wall), hi[k][a], 20);
-      } else if (!dirs.has(a) && host >= 0) {
-        if (!p.root) want(core(k, a), core(host, a), a === 1 && p.sides.length ? 1 : a === 1 && q.some((o) => o.rels.some((x) => x.ref === k && x.a === 1 && !x.soft)) ? 0.4 : 5);
+      } else if (p.gate >= 0 && a > 0) want(lo[k][a], a === 1 ? con(0) : lo[p.gate][a], 5);
+      else if (!dirs.has(a) && host >= 0) {
+        if (!p.root) want(core(k, a), core(host, a), a === 1 && p.sides.length ? 1 : a === 1 && q.some((o) => o.rels.some((x) => x.ref === k && x.a === 1 && !x.soft)) ? 0.4 : p.rim === host ? 40 : 5);
         if (p.rels.length) { const c = centre(k, a); M.ge(c, off(lo[host][a], 0.02), 25); M.ge(off(hi[host][a], -0.02), c, 25); }
         if (a === 1) want(lo[k][1], lo[host][1], 0.5);
       } else if (host < 0) { if (a === 1) want(lo[k][1], con(0), q.some((o) => o.rels.some((x) => x.ref === k && x.a === 1 && x.s > 0)) ? 4 : 0.5); else want(core(k, a), sum([T[a], 0.5]), q.some((o) => o.rels.some((x) => x.a === a)) ? 3 : 30); }
@@ -494,9 +513,12 @@ export function measure(spec: Spec, pieces: Piece[], tol = TOL, least = 0.0005):
       }
     }
   }
-  if (groups(pieces, 0.01 * long).length > 1) out.push('pieces do not touch');
+  if (groups(pieces.filter((p) => p.role || area(p.mesh) >= least * total), 0.01 * long).length > 1) out.push('pieces do not touch');
   return out;
 }
+
+/** No face is worn down to a line, as a rod cut off by the edge of the box can be. */
+const sound = (m: Mesh, long: number): boolean => { for (let i = 0; i < m.idx.length; i += 3) if (area({ pos: m.pos, idx: m.idx.slice(i, i + 3) }) < 1e-8 * long * long) return false; return true; };
 
 /** Pieces that touch, gathered. */
 function groups(pieces: Piece[], within: number): Piece[][] {
@@ -546,7 +568,7 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
   const pieces: Piece[] = [], solid: Box[] = [];
   const shape = (k: number, i: number, b: Box, turn: number): Mesh => {
     const p = q[k], P = pick[k], s = [0, 1, 2].map((a) => b.hi[a] - b.lo[a]), small = Math.min(...s), cut = small * (0.06 + 0.007 * (k % 7) + 0.0013 * (i % 5)) * 0.94 ** turn;
-    if (open[k]) return hollow(b.lo, b.hi, { ...open[k]!, wall: open[k]!.wall * 0.97 ** turn });
+    if (open[k]) return hollow(b.lo, b.hi, { ...open[k]!, wall: Math.min(open[k]!.wall, 0.25 * small) * 0.97 ** turn });
     if (pick[k].bar) {
       const [u, v] = plane(P.axis), d = dir(P.phase + i * 360 / p.n), c = Math.abs(d[0]), e = Math.abs(d[1]), den = c * c - e * e;
       // Back from the box to the bar's length and width; a bar at 45 degrees is taken as long as it can be.
@@ -604,7 +626,7 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
   }
   // A ring that moves as one gets a hub.
   q.forEach((p, k) => {
-    if (!pick[k].bar || (!p.p.move?.together && p.p.move)) return;
+    if (!pick[k].bar || p.rim >= 0 || (!p.p.move?.together && p.p.move)) return;
     const a = pick[k].axis, [u, v] = plane(a), c = boxes[k].map(middle), m = [0, 1, 2].map((b) => c.reduce((s, x) => s + x[b], 0) / c.length), inner = Math.max(...boxes[k].map((b, i) => { const d = dir(pick[k].phase + i * 360 / p.n); return (c[i][u] - m[u]) * d[0] + (c[i][v] - m[v]) * d[1] - Math.max(Math.abs(d[0]) * (b.hi[u] - b.lo[u]), Math.abs(d[1]) * (b.hi[v] - b.lo[v])) / 2; }));
     const r = Math.min(Math.max(inner, 0.01 * long) + 0.02 * long, m[u] - lo[u], hi[u] - m[u], m[v] - lo[v], hi[v] - m[v]), l: V3 = [0, 0, 0], h: V3 = [0, 0, 0], t = (boxes[k][0].hi[a] - boxes[k][0].lo[a]) * 0.12;
     if (r < 0.005 * long) return;
@@ -612,6 +634,7 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
     join(round(l, h, a, r * 0.1), p.p.move ? first[k] : lead[k] >= 0 ? pieces.find((x) => x.role === p.p.role)!.mover : undefined);
   });
   // Bars between what does not touch: first inside each thing that moves, then between all.
+  const total = pieces.reduce((s, p) => s + area(p.mesh), 0);
   const bridge = (set: Piece[], mover?: number): void => {
     for (let guard = 0; guard < 60; guard++) {
       const g = groups(set, 0.003 * long);
@@ -625,10 +648,14 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
       }
       const { p, q: e, A, B, d } = best!, deep = (x: V3, P: Piece): V3 => { const c = middle(P), k = Math.sqrt(far(x, c)) || 1, w = Math.min(1, 0.03 * long / k); return x.map((y, a) => y + (c[a] - y) * w) as V3; };
       let bar: Piece | undefined;
-      for (const edge of [0.3, 0]) for (const [from, to] of bar ? [] : [[p.map((x, a) => x - (e[a] - x) / d * 0.01 * long) as V3, e.map((x, a) => x + (x - p[a]) / d * 0.01 * long) as V3], [deep(p, A), deep(e, B)], [middle(A), middle(B)]]) {
-        const r = 0.012 * long, l = [0, 1, 2].map((a) => Math.min(lo[a] + edge * r, (lo[a] + hi[a]) / 2)), h = [0, 1, 2].map((a) => Math.max(hi[a] - edge * r, (lo[a] + hi[a]) / 2)), hold = (x: V3): V3 => x.map((y, a) => Math.min(h[a], Math.max(l[a], y))) as V3;
+      // Along the gap and on into what is solid (an open box would only be pierced), as far as asked.
+      const on = (more: number): V3[] => [[p, e, A], [e, p, B]].map(([x, y, P]) => (x as V3).map((c, a) => c - ((y as V3)[a] - c) / d * (open[q.findIndex((o) => o.p.role === (P as Piece).role)] ? Math.min(more, 0.03) : more) * long) as V3);
+      // A bar is big enough to count in every file it may be in, by the surface of the whole object.
+      for (const least of [0.0011 * total, 0]) for (const [edge, fat, more] of [[0.3, 1, 0.01], [0, 1, 0.01], [0.3, 1, 0.05], [0.3, 1.4, 0.1], [1, 2, 0.1], [1, 3, 0.1], [1, 4, 0.1]]) for (const [from, to] of bar ? [] : [on(more), [deep(p, A), deep(e, B)], [middle(A), middle(B)]].slice(0, more > 0.01 ? 1 : 3)) {
+        // Every bar is a little thinner or thicker than the last, so that two ends never have a corner at one place.
+        const r = 0.012 * long * fat * (fat > 1 || more > 0.01 ? 1 + 0.011 * (extras % 9) : 1), l = [0, 1, 2].map((a) => Math.min(lo[a] + edge * r, (lo[a] + hi[a]) / 2)), h = [0, 1, 2].map((a) => Math.max(hi[a] - edge * r, (lo[a] + hi[a]) / 2)), hold = (x: V3): V3 => x.map((y, a) => Math.min(h[a], Math.max(l[a], y))) as V3;
         const mesh = rod(hold(from), hold(to), r, lo, hi);
-        if (gap(mesh, A.mesh, 0.003 * long).d <= 0.002 * long && gap(mesh, B.mesh, 0.003 * long).d <= 0.002 * long) { bar = join(mesh, mover); break; }
+        if (area(mesh) >= least && sound(mesh, long) && !pieces.some((y) => meets(y, { index: 0, color: extra, mesh, ...bounds(mesh) }, 2e-5 * long)) && gap(mesh, A.mesh, 0.003 * long).d <= 0.002 * long && gap(mesh, B.mesh, 0.003 * long).d <= 0.002 * long) { bar = join(mesh, mover); break; }
       }
       if (!bar) return;
       set.push(bar);
@@ -646,6 +673,8 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
     m.pivot = middle(body);
     const all = boxes[k].map(middle), group = [0, 1, 2].map((b) => all.reduce((s, c) => s + c[b], 0) / all.length);
     if (m.kind === 'spin') { if (q[k].ring === a && leads.length > 1) m.pivot = [0, 1, 2].map((b) => leads.reduce((s, p) => s + (p.lo[b] + p.hi[b]) / 2, 0) / leads.length) as V3; return; }
+    // A board on a pivot turns where it lies on it.
+    if (q[k].rocks >= 0) { m.pivot = [middle(body)[0], body.lo[1], middle(body)[2]]; return; }
     const dots: V3[] = [];
     for (const p of own) if (p.role) for (const f of [0.02, 0.35, 0.65, 0.98]) for (const g of [0.02, 0.35, 0.65, 0.98]) for (const h of [0.02, 0.35, 0.65, 0.98]) dots.push([f, g, h].map((t, b) => p.lo[b] + (p.hi[b] - p.lo[b]) * t) as V3);
     const start = dots.map(hit);
@@ -713,7 +742,7 @@ function scale(spec: Spec): { L: number; fixed: (number | undefined)[]; T0: numb
     const round = spec.parts.map((p) => p.place?.find((w) => w.word === 'ring')?.about ?? (p.move?.kind === 'spin' && !p.place?.length ? p.move.axis : undefined)).filter((x) => x !== undefined).map((x) => AXES.indexOf(x)).find((x) => x !== a && fixed[3 - a - x] !== undefined);
     const guess = round === undefined ? flat : fixed[3 - a - round]!;
     let need = 0, plain = Infinity;
-    for (const p of spec.parts) { const s = p.size?.[DIMS[a]]; if (s === undefined) continue; const row = p.count > 1 && p.place?.some((w) => w.word === 'row' && w.along === AXES[a]); need = Math.max(need, s / L * (row ? p.count * 1.15 : 1)); if (!p.place?.length) plain = Math.min(plain, s / L); }
+    for (const p of spec.parts) { const s = p.size?.[DIMS[a]] ?? (p.move?.kind === 'spin' && p.move.axis !== AXES[a] && p.place?.some((w) => w.word === 'row' && w.along === AXES[a]) ? p.size?.long : undefined); if (s === undefined) continue; const row = p.count > 1 && p.place?.some((w) => w.word === 'row' && w.along === AXES[a]); need = Math.max(need, s / L * (row ? p.count * 1.15 : 1)); if (!p.place?.length) plain = Math.min(plain, s / L); }
     for (const p of spec.parts) if (p.size?.thick !== undefined) need = Math.max(need, p.size.thick / L);
     return Math.max(Math.min(Math.max(guess, 0.12), plain * 1.4), need);
   });

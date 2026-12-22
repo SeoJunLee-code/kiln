@@ -47,7 +47,7 @@ const NAMES: Record<number, string> = { 1: 'object.glb', 2: 'glTF-Validator', 3:
 /** Measures a folder, one item after another: each line is printed as soon as it is known. Runs in a process of its own (`check`). */
 async function checkHere(specFile: string, dir: string): Promise<number> {
   const [{ measureObject, measureScene }, { command }] = await Promise.all([import('./make3d/measure.ts'), import('../src/commands.ts')]);
-  const spec = JSON.parse(readFileSync(specFile, 'utf8')), object = measureObject(readFileSync(join(dir, 'object.glb')), spec).checks;
+  const spec = readSpec(readFileSync(specFile, 'utf8')).spec!, object = measureObject(readFileSync(join(dir, 'object.glb')), spec).checks;
   let bad = 0;
   const tell = (item: number, why: string[], skipped = ''): void => {
     if (why.length) bad++;
