@@ -620,7 +620,7 @@ try {
     dots?.draw(g, world, scale, ox, oy, image);
     /*art*/const title = art && ar.titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));/*/art*/
     for (const id of world.query('label').filter(placed)) {
-      /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
+      /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : /*paved*/use3 ? 0.5 : /*/paved*/ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
       /*widgets*/if (wd.rich(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/

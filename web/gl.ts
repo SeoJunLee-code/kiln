@@ -61,7 +61,8 @@ vec3 paved() {
   highp vec2 i = floor(v_q);
   vec2 w = fwidth(v_q) + 0.0001, l = (abs(v_q - i - 0.5) - 0.48) / w + 0.5;
   highp float t = fract(dot(vec3(i, v_seed), vec3(0.7549, 0.5698, 0.618)));
-  return 1.0 + clamp(v_seed, 0.0, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  float still = clamp(v_seed, 0.0, 1.0);
+  return 1.0 - 0.3 * still + still * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/void main() {
   vec3 n = normalize(v_normal);
