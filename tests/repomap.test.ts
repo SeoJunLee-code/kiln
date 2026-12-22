@@ -52,6 +52,13 @@ test('repomap: a change reaches the tests that import it, start the CLI on it, o
   assert.deepEqual(affected(['src/png.ts'], idx, read), ['tests/c.test.ts', 'tests/d.test.ts']);
   assert.equal(affected(['package.json'], idx, read), null, 'a change no rule narrows runs everything');
   assert.equal(affected(['src/lonely.ts'], { ...idx, files: { ...idx.files, 'tests/d.test.ts': entry([]) } }, (f) => (f === 'tests/d.test.ts' ? '' : read(f))), null, 'engine code no test reaches runs everything');
+  // A physics backend is imported by a name made while running: what reaches src/physics.ts reaches it (until 2026-12-22
+  // a change to one chose 4 test files, none of them of physics).
+  const phys: Index = { version: 1, files: { ...idx.files, 'src/sim.ts': entry(['src/physics.ts']), 'src/physics.ts': entry([]) } };
+  assert.deepEqual(affected(['backends/box2d/index.ts'], phys, read), ['tests/a.test.ts', 'tests/b.test.ts', 'tests/d.test.ts']);
+  assert.deepEqual(affected(['backends/box2d/kb/world.c'], phys, read), affected(['src/physics.ts'], phys, read));
+  assert.deepEqual(affected(['examples/one.kiln'], idx, (f) => (f === 'tests/c.test.ts' ? "readdirSync('examples')" : read(f))), ['tests/c.test.ts'], 'a test of the whole folder');
+  assert.equal(affected(['forge/one.kiln'], idx, read), null, 'a game the engine is held to that no test names runs everything');
   // ROADMAP N3: a test that reads a file the selection cannot see (here through a path it builds) is
   // left out on purpose; when it fails in the full run, missed names it.
   const log = 'ℹ tests 9\nℹ fail 2\n\n✖ failing tests:\n\ntest at tests/a.test.ts:12:1\n✖ reads the scoreboard (3ms)\n  AssertionError\n\ntest at tests/c.test.ts:4:1\n✖ parity (1ms)\n';

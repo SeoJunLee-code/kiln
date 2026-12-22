@@ -58,6 +58,10 @@ export function shareLink(sceneFile: string, site = SITE): Link {
       if (name.endsWith('.js')) data = Buffer.from(squeeze(data.toString()).replace(/((?:from|import)\s*\(?\s*)(['"])\.\/([^'"]+\.js)\2/g, '$1$2game/$3$2'));
       held.set(name, data);
     }
+    // A turned box that is met brings only src/turnbox.ts to a build, which leaves out what asks round.ts there. The page
+    // of a link has the whole engine, which does ask it, so the link says to load it.
+    // The page loads every part whatever the link says; one of before 2026-12-22, on a site of one's own, goes by it.
+    cfg.round ||= cfg.turnbox;
     const packed: Packed = { scene: cfg.scene, flags: Object.fromEntries(FLAGS.map((k) => [k, !!cfg[k]])), files: held };
     const raw = layout(packed), url = `${site}#${fragment(deflateSync(raw, { level: 9 }))}`;
     const odd = [...held.keys()].filter((n) => !nameOk(n));

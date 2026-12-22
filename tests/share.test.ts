@@ -80,6 +80,10 @@ test('share: the command prints a link, or for a big game a folder and how to pu
   assert.equal(shareCommand([ex('maze.kiln'), '--out', out]).code, 0);
   assert.equal(shareCommand([ex('maze.kiln'), '--site', 'javascript:alert(1)']).code, 2);
   assert.match(shareLink(join(folder({ 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  sprite image=https://example.com/a.png\n' }), 'a.kiln')).why!, /another site/);
+  // A name that is no game was taken for the folder one stands in, all of which was then built.
+  const none = join(out, '..', 'none');
+  assert.match(shareCommand(['no-such-game', '--out', none]).text, /^E K001/);
+  assert.ok(!existsSync(none));
   assert.match(fits(2000), /any chat/);
   assert.doesNotMatch(fits(2001), /any chat/);
 });
@@ -217,8 +221,7 @@ test('share browser: a link plays to the same state at tick 60 as a headless run
   // WebGL2 for 3D: Chrome's software adapter loses the device on a WebGPU canvas (tests/browser.test.ts).
   // A script, 2D Box2D or plain, an image, a 3D scene with .obj meshes, one with a glTF model, a template with sounds.
   const games = [ex('patrol.kiln'), ex('garden.kiln'), ex('marbles.kiln'), ex('robot.kiln'), ex('arena3d.kiln'), ex('glow3d.kiln'), fileURLToPath(new URL('../templates/platformer/title.kiln', import.meta.url)), fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url)),
-    // Rigid bodies on each backend. roll3d has a turned box and nothing round: the page went by the link's word for it
-    // and left out src/round.ts, which the engine it has asks for there, and the game stopped as it began.
+    // Rigid bodies on each backend.
     ex('roll3d.kiln'), join(folder({ 'roll.3d.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.3d.kiln'), fileURLToPath(new URL('../bench/physbench/swap2d/push.kiln', import.meta.url))];
   for (const f of games) {
     const l = shareLink(f, site), r = await played(l.url.replace('#', '?paused&renderer=webgl2#'));
@@ -226,6 +229,13 @@ test('share browser: a link plays to the same state at tick 60 as a headless run
     assert.equal(r.renderer, /3d\b/.test(f) ? 'webgl2' : '2d', f);
     if (/garden/.test(f)) assert.ok(r.image > 0, 'an image of the link is an image');
   }
+});
+
+test('share browser: a link of before 2026-12-22 that says its game does without src/round.ts, which it needs, plays', { skip }, async () => {
+  const f = join(folder({ 'roll.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.kiln'), g = await unpack(new URL(shareLink(f, site).url).hash);
+  g.flags.round = false;
+  const r = await played(`${site}?paused&renderer=webgl2#${await pack(g)}`);
+  assert.deepEqual([r.hash, r.error], [await headless(f), '']);
 });
 
 test('share browser: the frame has no origin, no storage, no way to the page or the network', { skip }, async () => {

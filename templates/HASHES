@@ -1,4 +1,4 @@
-editor/board.kiln tick=400 hash=26f6527c expects=pass
+editor/board.kiln tick=400 hash=1e09d946 expects=pass
 platformer/level.kiln tick=540 hash=03a95a69 expects=pass
 platformer/over.kiln tick=11 hash=903ff34f expects=pass
 platformer/title.kiln tick=11 hash=ab7190f1 expects=pass
@@ -7,5 +7,5 @@ race/finished.kiln tick=11 hash=bd3bc601 expects=pass
 race/race.kiln tick=2263 hash=33e3f69b expects=pass
 race/title.kiln tick=11 hash=505d8db0 expects=pass
 runner/over.kiln tick=11 hash=163392df expects=pass
-runner/run.kiln tick=1327 hash=e3917950 expects=pass
+runner/run.kiln tick=1327 hash=08bff425 expects=pass
 runner/title.kiln tick=11 hash=e6597c79 expects=pass

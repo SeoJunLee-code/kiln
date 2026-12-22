@@ -30,7 +30,7 @@ test('a file no part ran, or two did, or a part that did not end, fails the join
     mkdirSync(join(dir, 'records', 'evidence-windows-latest'), { recursive: true });
     writeFileSync(join(dir, 'records', 'evidence-windows-latest', 'evidence.json'), JSON.stringify(make({ commit: 'c', os: 'win32' })));
   };
-  const joined = (): { code: number | null; out: string } => { const r = spawnSync(process.execPath, [script, '--join', join(dir, 'records'), join(dir, 'parts')], { encoding: 'utf8' }); return { code: r.status, out: r.stdout }; };
+  const joined = (oses = 'windows-latest'): { code: number | null; out: string } => { const r = spawnSync(process.execPath, [script, '--join', join(dir, 'records'), join(dir, 'parts'), '--oses', oses], { encoding: 'utf8' }); return { code: r.status, out: r.stdout }; };
   try {
     lay(half);
     const ok = joined();
@@ -45,6 +45,10 @@ test('a file no part ran, or two did, or a part that did not end, fails the join
     assert.match(joined().out, /ran in 2 parts/);
     lay([half[0]]); // a part whose artifact never came
     assert.equal(joined().code, 1);
+    // An OS the run must have, of which nothing came: not a run with one OS less.
+    lay(half);
+    assert.match(joined('windows-latest,macos-latest').out, /K904 macos-latest: no tests-macos-latest-K folder/);
+    assert.deepEqual([joined('windows-latest,macos-latest').code, joined('').code], [1, 1]);
     lay(half, false);
     assert.match(joined().out, /its tests did not end/);
   } finally { rmSync(dir, { recursive: true, force: true }); }

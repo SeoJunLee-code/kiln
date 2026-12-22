@@ -41,7 +41,7 @@ Running as root in a container (Docker, a cloud machine)? Chrome refuses to star
 | if you changed `solve` | `node scripts/solveall.ts` | `solve` on every example, with states and time, for the pull request |
 | if you changed speed or size | `node --min-semi-space-size=128 --max-semi-space-size=128 bench/kilnbench.ts` | KilnBench, before and after, on the same machine |
 
-CI runs the tests and the hashes on Linux, macOS and Windows, compares pictures on Linux, and builds the demo page. All three workflows (`ci`, `images`, `demo`) must be green.
+CI runs the tests and the hashes on Linux and Windows, compares pictures on Linux, and builds the demo page. macOS runners are few: a pull request runs there too when it touches what fails there alone (`scripts/cios.mjs`), and every one does, with the others it is merged with, before it is merged. All three workflows (`ci`, `images`, `demo`) must be green.
 
 To find code without opening whole files: `node scripts/repomap.ts` (one line per file: lines, exports, imports) and `node scripts/repomap.ts --symbol NAME` (where a name is defined and used).
 

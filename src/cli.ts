@@ -414,6 +414,8 @@ if (cmd === 'mcp') {
   let fields: string | undefined, json = false;
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i];
+    const valueOptions = ['--input', '--trace', '--out', '--before', '--edition', '--watch', '--at', '--code', '--against', '--focus', '--keep', '--set', '--spec', ...(cmd === 'schema' ? ['--fields'] : []), ...(cmd === 'tune' ? ['--step', '--min', '--max'] : [])];
+    if (valueOptions.includes(k) && (rest[i + 1] === undefined || rest[i + 1].startsWith('--'))) { console.log(`E K002 ${k} needs a value`); process.exit(2); }
     if (!k.startsWith('--')) {
       // profile GAME.kiln INPUT: the input may follow the scene without --input.
       if (a.file === undefined) a.file = k;
@@ -470,6 +472,7 @@ if (cmd === 'mcp') {
   if (cmd === 'guide') { a.topic = a.file; a.file = undefined; }
   if (fields !== undefined) a.focus = `${a.focus ?? ''}.${fields}`;
   if (json) a.nears = [];
+  if (cmd === 'test' || cmd === 'done' || cmd === 'apply') a.why = true;
   const r = await command(cmd, a);
   process.stdout.write(json ? `${JSON.stringify({ cmd, ok: r.code === 0, code: r.code, near: [...new Map(a.nears!.map((n) => [JSON.stringify(n), n])).values()], text: r.text })}\n` : r.text);
   process.exitCode = r.code;

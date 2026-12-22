@@ -27,8 +27,7 @@ const rows = GAMES.flatMap((g) => g.ticks.map((ticks) => ({ ...g, ticks, flat: f
 let card = 'not asked (no 3D game)'; const headless = args.includes('--headless') || (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY);
 
 for (let r = 0; r < rounds; r++) {
-  // A window in front of which another comes goes on drawing.
-  const browser = await launch({ ...headless ? {} : { window: { width: 1280, height: 860 } }, args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-pings', ...opt('--chrome')?.split(' ') ?? []] });
+  const browser = await launch({ ...headless ? {} : { window: { width: 1280, height: 860 } }, args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-pings', ...opt('--chrome')?.split(' ') ?? []] });
   try {
     for (const row of rows) {
       if (row.flat) continue;
