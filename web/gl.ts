@@ -155,6 +155,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
   let data = new Float32Array(256 * 20), n = 0, split = 0, fresh = false;
   /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
   let all: boolean | undefined;/*/play*/
+  /*sign*/// Words and pictures in the scene (web/sign.ts): what draws them, and what of them there is.
+  let sign: ReturnType<typeof import('./sign.ts').signsGl> | undefined, quads: import('./sign.ts').Quads;/*/sign*/
   const list = (boxes: Box3[]): void => {
     const from = runs.length;
     for (const b of boxes) {
@@ -185,6 +187,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       if (mesh.length) meshes.set(name, upload(mesh));
       fresh = false;
     },
+    /*sign*/signs(part, q) { sign ??= part.signsGl(gl); quads = q; },/*/sign*/
     draw(boxes, eye, target, fovDeg, _, sky, same) {
       /*play*/const began = performance.now();
       stats.bytes = 0;/*/play*/
@@ -236,6 +239,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);
       pass(split, runs.length);
+      /*sign*/sign?.(quads, vp);/*/sign*/
       /*play*/stats.cpu = performance.now() - began;/*/play*/
     },
   };

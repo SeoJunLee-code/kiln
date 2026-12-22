@@ -16,8 +16,8 @@ import type { Field } from './world.ts';
 /** Fields a component has that the scene writes in its own way, not as name=value: the rows of tiles. */
 const hidden = (comp: string, field: string): boolean => comp === 'tiles' && field === 'rows';
 /** Fields added to a component after scripts had been written that add it whole, read where they are drawn with their
- *  default when left out (sprite alpha and parallax, camera limit: the parts `alpha`, `parallax`, `limit`). */
-const later = (comp: string, field: string): boolean => (comp === 'sprite' && (field === 'alpha' || field === 'parallax')) || (comp === 'camera' && field === 'limit');
+ *  default when left out (sprite alpha and parallax, camera limit, flat: the parts `alpha`, `parallax`, `limit`, `sign`). */
+const later = (comp: string, field: string): boolean => (comp === 'sprite' && (field === 'alpha' || field === 'parallax' || field === 'flat')) || (comp === 'label' && field === 'flat') || (comp === 'camera' && field === 'limit');
 
 export interface Finding { code: string; file: string; line: number; msg: string; hint?: string; error: boolean }
 

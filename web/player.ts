@@ -12,6 +12,7 @@ import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, num, placed, placeOf, rectOf, wordsOf } from '../src/view2.ts';
 import type { Bounds, View2, Words } from '../src/view2.ts';
+/*sign*/import { spots } from '../src/sign.ts';/*/sign*/
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 /*net*/import { ACTIONS } from '../src/sim.ts';
@@ -477,6 +478,7 @@ try {
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
     /*paved*/if (view3?.still) view3.still.moves ??= ar.movers(scriptText);/*/paved*/
+    /*sign*/if (view3?.pics) view3.pics.of ??= image/*net*/, view3.pics.me = net?.me()/*/net*/;/*/sign*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
@@ -535,6 +537,7 @@ try {
     } };
     } else view = { ...view, cw, ch, hud };
     /*ui*/view.cells = L;/*/ui*/
+    /*sign*/view.spots = spots(world, cw, ch, (id) => { if (hud) return view3!.spot!(id); const [x, y] = place(id); return [(x + num(world, id, 'box', 'w') / 2) * view.scale + view.ox - cw / 2, (y + num(world, id, 'box', 'h') / 2) * view.scale + view.oy - ch / 2, 1]; });/*/sign*/
     /*net*/view.me = net?.me();/*/net*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     for (const [far, id] of inOrder(world, view)) {
@@ -598,11 +601,15 @@ try {
     for (const id of world.query('label')) if (placed(world, id, view)) {
       /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
       const l = world.get(id, 'label')!, r = rect(id);
+      /*sign*/// Words over the world at any place of it have a dark edge, to be read on whatever is there.
+      g.shadowColor = '#14161a';
+      g.shadowBlur = view.spots?.has(id) && !world.has(id, 'box') ? 5 * dpr : 0;/*/sign*/
       /*widgets*/if (wd.rich(g, world, id, r, L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, r, L.has(id))) continue;/*/ui*/
       g.fillStyle = l.color === 'white' ? '#d7dbe2' : (l.color as string);
       write(labelText(world, id), wordsOf(world, id, r));
     }
+    /*sign*/g.shadowBlur = 0;/*/sign*/
     /*art*/if (art) ar.ink(g, false);/*/art*/
     // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
     /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c)) && placed(world, id, view)) {

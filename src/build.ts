@@ -272,6 +272,7 @@ export const MARKS = [
   'rows',
   'rules',
   'shade',
+  'sign',
   'sparks',
   'spot',
   'stay',
@@ -395,6 +396,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         a prefab and some script calls spawn
  *   paved  not a module: slabs on what stands still in a 3D view (marked in web/view3.ts and the two renderers): a game with
  *         both `3d` and `art`
+ *   sign  words and pictures that stand in a 3D scene (src/sign.ts, web/sign.ts; what the view, the renderers, the player and
+ *         world.ts have of them is marked), and what is pinned to its own place (`pin pos`, `pin edge`): see `signed`
  *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
  *         `paused`; marked in world.ts, scene.ts, the step and the player): some scene has `menu` or a trigger, button,
  *         timer or when whose action is pause or resume, or a script names 'menu', 'pause', 'resume' or .paused
@@ -407,7 +410,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/sign.ts': 'sign', 'src/sign.ts': 'sign', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['art', 'art'], ['pad', 'pad']];
@@ -546,6 +549,18 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? found.includes('audio') : /^\s+sound\b.*(:[\w./-]+[@^~#!]|\s(tracks|buses|fade)=)/m.test(code)) found.push('mix');
   if (script ? /\b(fade|mix)\b|['"`]ik['"`]/.test(code) : /^[ \t]+(clip\b(.*[ \t](fade|mix)=|([ \t]+[^\s=]+){5})|ik[ \t])/m.test(code)) found.push('pose');
   return found;
+}
+
+/**
+ * Whether a game has words or pictures that stand in a 3D scene, or something pinned to its own place on the screen (the
+ * part `sign`): a scene with an eye has an entity or prefab with a label or a sprite's image and no pin (nor is it a cell of
+ * a grid); a script of a 3D game makes a label or names an image; or some scene or script says `pin pos`, `pin edge` or `flat`.
+ */
+export function signed(files: [file: string, text: string][], three: boolean): boolean {
+  const code = files.map(([f, t]) => [f, codeOf(f, t)] as const), scripts = code.filter(([f]) => f.endsWith('.ts')).map(([, t]) => t).join('\n'), any = /['"`]eye['"`]/.test(scripts);
+  if (/\bwhere\s*[:=]\s*['"`](pos|edge)['"`]|\bflat\s*[:=](?!=)/.test(scripts) || (three && /\blabel\s*:|['"`]label['"`]\s*,\s*[^)\s]|\bimage\s*[:=](?!=)/.test(scripts))) return true;
+  return code.some(([f, t]) => f.endsWith('.kiln') && (/^[ \t]+pin[ \t]+(where=)?(pos|edge)(\s|$)|^[ \t]+(sprite|label)\b.*[ \t]flat=|^[ \t]+label([ \t]+(?!#(?![\w-]))\S+){3}/m.test(t)
+    || (three && (any || /^\s+eye(\s|$)/m.test(t)) && t.split(/^(?=\S)/m).some((b) => /^[ \t]+(label\s|sprite\b.*\.(svg|png|jpe?g|webp|gif)([?\s]|$))/im.test(b) && !/^\s+(pin|in)(\s|$)/m.test(b)))));
 }
 
 /**
@@ -700,6 +715,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
   if (parts.has('3d') && parts.has('art')) parts.add('paved');
+  if (signed(texts, parts.has('3d'))) parts.add('sign');
   // A mark that is not a part, so a game's parts read the same: the definitions of rigid bodies (`body`), carried by a game
   // with a backend or that names one of them.
   const marks = new Set(parts);
