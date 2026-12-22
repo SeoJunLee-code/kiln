@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -139,4 +139,17 @@ test('chrome: a player page gets its files over the DevTools connection, so its 
     watch.close();
     await closeShared();
   }
+});
+
+test('chrome: once closed it is let go: a process of its own that outlives it does not keep this one alive', { skip: skip || (process.platform === 'win32' ? 'the stand-in is a shell script' : false) }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-holder-')), stand = join(dir, 'browser');
+  // The browser, and beside it a process that holds the stderr it was given for 20 s.
+  writeFileSync(stand, `#!/bin/sh\nsleep 20 >/dev/null &\nexec '${findChrome()}' "$@" --no-sandbox\n`, { mode: 0o755 });
+  const script = `const { launch } = await import(${JSON.stringify(new URL('../src/chrome.ts', import.meta.url).href)}); const b = await launch({ start: 60000 }); await b.close(); console.log(Date.now());`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, KILN_CHROME: stand } });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  const code = await new Promise((ok) => child.once('exit', ok)), after = Date.now() - Number(out);
+  assert.equal(code, 0);
+  assert.ok(after < 10000, `ended ${after} ms after the browser was closed`);
 });
