@@ -2,7 +2,7 @@
 
 ## Baseline
 
-main `f7b9e00`. The components `impulse` (one shove on a rigid body) and `force` (a push every tick)
+main `e6835af`. The components `impulse` (one shove on a rigid body) and `force` (a push every tick)
 are in `kiln guide physics` and in the scoreboard, but no scene in the repository uses them:
 
 ```

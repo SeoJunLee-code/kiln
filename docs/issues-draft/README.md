@@ -4,7 +4,7 @@ Six tasks written in the form of `.github/ISSUE_TEMPLATE/task.yml` (baseline, to
 test command). They are files only: opening them as issues is a separate decision
 (docs/FORGE-PLAN-2026-12-20.ko.md, decision 5). None of them repeats an open good first issue (#39 to #49).
 
-Baselines were taken on main `f7b9e00`, Linux, Node 24, in a game made by `kiln new b`
+Baselines were taken on main `e6835af`, Linux, Node 24, in a game made by `kiln new b`
 (`kiln` = `node src/cli.ts`).
 
 | File | Title | Size |

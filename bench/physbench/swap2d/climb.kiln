@@ -1,0 +1,24 @@
+# A hero walks up to a heavy crate, jumps onto it and on over it (bench/physbench/swap2d.ts).
+world gravity=0,30
+entity map
+  pos 0 0
+  tiles
+    ####################
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    ####################
+entity hero
+  pos 1.5 5
+  box 0.8 1
+  vel
+  body
+  ctrl 4 10
+entity crate
+  pos 7 5
+  box 1.2 1
+  rigid density=10
+expect at 150 hero.pos.x > 9
+expect at 150 crate.pos.x < 7.5

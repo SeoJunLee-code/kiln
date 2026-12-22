@@ -17,3 +17,6 @@ bench/physbench/.deps/
 bench/physbench/node_modules/
 bench/audit.jsonl.open
 backends/box3d/k3/.deps/
+
+# The opened control game (proof/ttvg/s4x/README.ko.md): added by force only when a judging run is allowed.
+proof/ttvg/s4x/game/

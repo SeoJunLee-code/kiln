@@ -44,6 +44,13 @@ test('agentcost: requests are counted once each, the cache is read against what 
   assert.ok(k.usdWithoutCache > 0 && priceOf('claude-opus-5-5-20990101')?.input === 4);
 });
 
+test('agentcost: a model has its own price, dated or not; an ID that is not in the list has none', () => {
+  assert.deepEqual(priceOf('claude-opus-5-6'), { input: 4, output: 20, read: 0.2 });
+  assert.deepEqual(priceOf('claude-sonnet-5-6-20261201'), { input: 2, output: 10, read: 0.1 });
+  assert.deepEqual(priceOf('claude-opus-5'), { input: 5, output: 25, read: 0.5 });
+  for (const m of ['claude-opus-5-7', 'claude-opus-5-6-fast', 'claude-sonnet-5-60', '']) assert.equal(priceOf(m), undefined, m);
+});
+
 test('agentcost: answers are put to the tool that gave them, with what reading them again costs', () => {
   const a = attribute(LOG);
   const by = Object.fromEntries(a.byTool.map((s) => [s.key, s]));
@@ -75,11 +82,13 @@ test('ledger: judge runs of two protocols never share a group; builds do', () =>
 });
 
 test('agentrun: the ladder, the class of a spec, routing by price per done pass, and the hand-on words', () => {
-  assert.deepEqual(ladder('sonnet:medium, opus'), [{ model: 'claude-sonnet-5-5', effort: 'medium' }, { model: 'claude-opus-5-5', effort: 'medium' }]);
+  assert.deepEqual(ladder('sonnet:medium, opus'), [{ model: 'claude-sonnet-5-6', effort: 'medium' }, { model: 'claude-opus-5-6', effort: 'medium' }]);
+  assert.deepEqual(ladder('sonnet55:medium,opus55:high,claude-opus-5-5').map((x) => x.model), ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5-5']);
+  for (const m of ['fable', 'opus-5.6', 'sonet:low']) assert.throws(() => ladder(m), /^Error: E K002 unknown model/);
   assert.equal(classify('A small 3D game: a ball rolls down a ramp.'), '3d-physics');
   assert.equal(classify('Three lives and a timer; gravity flips.'), 'rules');
   assert.equal(classify('Walk to the exit.'), '2d');
-  const rungs = ladder('haiku:medium,sonnet:medium');
+  const rungs = ladder('haiku:medium,sonnet55:medium');
   const r = (model: string, usd: number, done: boolean): Run => ({ date: '', spec: 'X', class: '2d', setup: 'kiln', engine: 'e', model, effort: 'medium', usd, turns: 1, output: null, seconds: null, failures: null, done, judge: null });
   // Haiku is cheaper a run but passes one in four: $0.40 a pass. Sonnet passes both: $0.30 a pass.
   const runs = [r('claude-haiku-5-5', 0.1, true), r('claude-haiku-5-5', 0.1, false), r('claude-haiku-5-5', 0.1, false), r('claude-haiku-5-5', 0.1, false), r('claude-sonnet-5-5', 0.3, true), r('claude-sonnet-5-5', 0.3, true)];
@@ -97,8 +106,8 @@ test('agentrun --dry: what would run, and nothing spent', async () => {
   writeFileSync(join(dir, 'spec.md'), '# S\nA 3D ball rolls.\n');
   const said: string[] = [];
   assert.equal(await agentrun(['--spec', join(dir, 'spec.md'), '--out', join(dir, 'runs'), '--models', 'sonnet:medium,opus:high', '--repeat', '2', '--dry'], (s) => said.push(s)), 0);
-  assert.match(said[0], /class 3d-physics; start claude-sonnet-5-5:medium .*2 run\(s\).*at most 2 step\(s\)/);
-  assert.equal(said.filter((s) => /^ {2}step 2: .*--model claude-opus-5-5 --effort high/.test(s)).length, 2);
+  assert.match(said[0], /class 3d-physics; start claude-sonnet-5-6:medium .*2 run\(s\).*at most 2 step\(s\)/);
+  assert.equal(said.filter((s) => /^ {2}step 2: .*--model claude-opus-5-6 --effort high/.test(s)).length, 2);
   assert.equal(await agentrun(['--out', dir, '--dry'], (s) => said.push(s)), 2);
 });
 
@@ -164,10 +173,10 @@ test('judgebatch submit: the worst cost is said first, and over a limit nothing 
   assert.equal(imageTokens(Buffer.from(png(8, 8), 'base64')), 1);
   assert.equal(imageTokens(Buffer.from('not a png')), 4784, 'unreadable counts as the most');
   const one = worstUsd(request(join(out, 'H3-kiln-1')));
-  assert.ok(one > 0.02 && one < 0.05, `4000 tokens out at $10 is $0.04, the words a little more: ${one}`);
+  assert.ok(one > 0.08 && one < 0.09, `8000 tokens out at $10 is $0.08, the words a little more: ${one}`);
   const said: string[] = [];
   assert.equal(await judgebatch(['submit', out, '--max-packets', '1'], (s) => said.push(s)), 2);
-  assert.match(said[0], /^2 packets, claude-opus-5-5: at most \$0\.0\d at batch price \(limit \$8, 1 packets\)$/);
+  assert.match(said[0], /^2 packets, claude-opus-5-5: at most \$0\.1\d at batch price \(limit \$8, 1 packets\)$/);
   assert.match(said.at(-1)!, /^E K004 2 packets is more than --max-packets 1/);
   assert.equal(await judgebatch(['submit', out, '--max-usd', '0.05'], (s) => said.push(s)), 2);
   assert.match(said.at(-1)!, /^E K004 at most \$0\.\d+ is over --max-usd 0\.05: nothing sent/);

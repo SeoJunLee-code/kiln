@@ -1,0 +1,33 @@
+# Result panel after the third lap.
+world hz=60
+
+entity race
+  race
+  keep race
+
+entity head
+  pin top 0 2
+  label Finished
+
+# check 11
+expect at 5 head.label.text == Finished
+expect at 5 back.label.text == Enter_for_title
+
+entity place
+  pin center 0 -1.5
+  label Place_{race.race.place:th}
+
+entity total
+  pin center 0 -0.3
+  label Total_{race.race.total:1}_s
+
+entity laps
+  pin center 0 0.9
+  label Laps_{race.race.times}
+
+entity back
+  pin bottom 0 -1.5
+  box 8 1.5
+  sprite color=teal
+  label Enter_for_title
+  button back load:title.kiln key=enter

@@ -1,0 +1,6 @@
+{
+  "about": "Does the judge as it is now (Opus 5.5, medium, v1.4) find the two defects put into S4x? Up to 7 judges within $3.50, the first one a pilot. What counts was fixed before the run: proof/ttvg/s4x/RUN.ko.md.",
+  "pilot": { "usd": 0.8 },
+  "expect": { "S4x": 0.39 },
+  "games": [{ "spec": "S4x", "cap": 3.5, "models": "claude-opus-5-5@v1.4:7:1.2" }]
+}
