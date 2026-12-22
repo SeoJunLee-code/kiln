@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { command } from '../src/commands.ts';
 import { TURNS, counted } from '../src/proof/loops.ts';
 import { edit } from '../src/proof/wrong.ts';
 
+const memory = mkdtempSync(join(tmpdir(), 'kiln-wrong-memory-'));
+process.env.KILN_PROMISES = memory;
+after(() => rmSync(memory, { recursive: true, force: true }));
 const PIT = `world hz=60 gravity=0,0 seed=1
 
 entity hero

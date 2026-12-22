@@ -400,6 +400,7 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * A person still has to look at it: none of this sees the screen.
  */
 async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean): Promise<{ text: string; code: number }> {
+  const began = performance.now();
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
@@ -451,6 +452,11 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
 
   const open = items.filter((i) => !i.ok);
   const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
+  // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
+  if (why && !open.length) {
+    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4600 - (performance.now() - began)));
+    if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
+  }
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
@@ -493,7 +499,11 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [], began = performance.now();
   /** Of the expects of a game that did not hold: the line that decides it. The whole answer is due in 5 s. */
-  const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => (await import('./proof/wrong.ts')).whyWrong(dir, failed, Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
+  const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => {
+    const notes = new Map(out.flatMap((l) => { const m = /\bFAIL (.*?):(\d+) .*? -- (.*)$/.exec(l); return m ? [[`${basename(m[1])}:${m[2]}`, m[3]] as const] : []; }));
+    (await import('./proof/memory.ts')).failed(resolve(dir), failed.flatMap((f) => f.lines.map((line) => ({ from: f.from, line, note: notes.get(`${f.from}:${line}`) ?? '' }))));
+    return (await import('./proof/wrong.ts')).whyWrong(dir, failed, Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
+  };
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
   // A failed solve or done says why, from a fixed list, and what to try next, before its last line
