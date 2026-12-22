@@ -590,7 +590,7 @@
     {
       "title": "Box2D cast slop: add back linear slop and drop hits beyond reach, as #302 did for box3d",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRuMtJ8iFjVPRCitZy"
     },
     {
@@ -833,7 +833,8 @@
       "title": "Scoreboard: the six rows that only work get a check in CI that fails when they break ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPvdj3ukNMoAG9xJKv"
     },
     {
       "title": "Scoreboard: the twelve rows gated in part to gated in full ($0; after the six)",
