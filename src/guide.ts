@@ -271,8 +271,6 @@ is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
     about: 'lamps, sky, characters',
     text: `An entity with eye draws in 3D (eye changes no collision or solve; look shows
 it). sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model, fitted.
-One on another site: mesh=https://.../NAME.glb, the address written whole in the
-scene or script (a build looks for it), from a site that lets others read (CORS).
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
 Dusk shows lamps: sky #0b1230 light=0.3 (colour, daylight), light orange
@@ -577,6 +575,8 @@ stops it does; blocked on a rigid body itself stops the run (K143), for now.`,
 tools/gltf-validator) and the shape: hole K371, edge of 3+ faces K372, no-area
 face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes; a budget line
 (over 100000 triangles K380, over 8 MB once drawn K381); collider box|hull: the rigid shape to give it.
+One on another site: mesh=https://.../NAME.glb, the address written whole, in the scene or a script
+(a build looks for it); that site must let others read it (CORS).
 CLI: node src/cli.ts import SRC --out DIR reads a Godot 4 project (project.godot, .tscn, .tres)
 and writes a scene per .tscn, its images, a stub NAME.ts per script and IMPORT.md: every node and
 value, moved, close (how it differs) or not moved (why). It runs check on DIR.
