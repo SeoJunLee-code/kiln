@@ -29,6 +29,8 @@ export interface View3 {
   /** The part `arm`: the input line of the way the arrow keys `held` walk, by the view as it stands (see `walk` below). */
   walk?(held: (key: string) => boolean): string;
   read: Renderer3['read'];
+  /** The part `paved`: which entities move (src/art.ts `movers`), put here by the player. */
+  still?: { moves?: (w: World, id: number) => boolean };
   /** Under `play`: files of the game saved again (their addresses): models made from them are read again. What could not be read. */
   renew?(files: Set<string>): Promise<string[]>;
   /** Under `play`: what the renderer's last frame took. */
@@ -183,7 +185,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
   /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
-  /*paved*/const MOVES = ['vel', 'ctrl', 'rigid', 'car', 'push', 'pace', 'nav'];/*/paved*/
+  /*paved*/const still: View3['still'] = {};/*/paved*/
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
@@ -303,7 +305,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
       const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
-      /*paved*/const paved = art && !mesh && !TR[i] && !MOVES.some((n) => world.has(id, n)) ? 1 + (id % 999) : 0;
+      /*paved*/const paved = art && !mesh && !TR[i] && !still!.moves?.(world, id) ? 1 + (id % 999) : 0;
       if (x.paved !== paved) { x.paved = paved; same = false; }/*/paved*/
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
@@ -426,5 +428,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*paved*/still, /*/paved*//*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
 }
