@@ -87,7 +87,9 @@ export function compare(scene: string, w: World, s: Screen, pic: Picture, wrote:
     const b = { x: Math.min(...use.map((q) => q.x)), y: Math.min(...use.map((q) => q.y)), r: Math.max(...use.map((q) => q.x + q.w)), b: Math.max(...use.map((q) => q.y + q.size)) }, k = Math.max(...use.map((q) => q.size)), tol = Math.max(3, k * 0.2);
     const d = [t.x - b.x, t.y - b.y, t.x + t.w - b.r, t.y + t.h - b.b];
     if (size !== undefined && Math.abs(size - k) > 0.5) say('text size', `listed ${size.toFixed(1)}, drawn ${k.toFixed(1)}`);
-    else if (Math.abs(d[1]) > tol || Math.abs(d[3]) > tol || Math.abs(d[0]) > tol + t.w * 0.03 || Math.abs(d[2]) > tol + t.w * 0.03) say('text box', `listed ${[t.x, t.y, t.x + t.w, t.y + t.h].map((v) => v.toFixed()).join()}, drawn ${[b.x, b.y, b.r, b.b].map((v) => v.toFixed()).join()}`);
+    // A monospaced face is 0.6 of its size wide on Linux and macOS and 0.55 on Windows (Consolas): the width is held to a tenth,
+    // and the words to the side they are written from (their left, middle or right), which no face moves.
+    else if (Math.abs(d[1]) > tol || Math.abs(d[3]) > tol || Math.abs(d[2] - d[0]) > tol + t.w * 0.1 || Math.min(Math.abs(d[0]), Math.abs(d[2]), Math.abs(d[0] + d[2]) / 2) > tol) say('text box', `listed ${[t.x, t.y, t.x + t.w, t.y + t.h].map((v) => v.toFixed()).join()}, drawn ${[b.x, b.y, b.r, b.b].map((v) => v.toFixed()).join()}`);
     else if (/^#/.test(use[0].color) && dist(rgbOf(use[0].color), rgbOf(t.color)) > 24 && use.length === 1) say('text colour', `listed ${t.color}, drawn ${use[0].color}`);
   }
   for (const q of left) { out.badTexts++; part('text not listed', `${q.s} ${q.x.toFixed()} ${q.y.toFixed()}`, `'${q.s.slice(0, 40)}' at ${q.x.toFixed()},${q.y.toFixed()}`); }
