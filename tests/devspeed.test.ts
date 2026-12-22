@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type Job, type Pr, type Run, activeHours, chain, cutIdle, gaps, stagesOf } from '../lab/devspeed/stages.ts';
 
@@ -29,4 +30,18 @@ test('hours with nothing happening are not active, and cut out of the clock', ()
   assert.deepEqual(gaps(times, 0, 13 * h), [[2 * h, 12 * h]]);
   const x = cutIdle({ created: new Date(h).toISOString(), merged: new Date(12.5 * h).toISOString(), title: 'x' }, [[2 * h, 12 * h]]);
   assert.equal(Date.parse(x.merged) - Date.parse(x.created), 1.5 * h);
+});
+
+test('ci.yml: made faster without a check less: every check on three OSes, and only a replaced pull request head is stopped', () => {
+  const y = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const jobs = new Map(y.slice(y.indexOf('\njobs:\n')).split(/^ {2}(?=[\w-]+:\n)/m).slice(1).map((j) => [j.split(':')[0], j]));
+  const all = { test: ['tests/*.test.ts', 'scripts/hashes.ts --check', 'scripts/evidence.ts --out'], package: ['tests/desktop.test.ts', 'tests/package.test.ts', "KILN_ELECTRON_TEST: '1'", 'scripts/npxcheck.ts', '--engine --out', '--check'] };
+  for (const [name, checks] of Object.entries(all)) {
+    const j = jobs.get(name)!;
+    assert.match(j, /os: \[ubuntu-latest, macos-latest, windows-latest\]/, name);
+    for (const c of checks) assert.ok(j.includes(c), `${name}: ${c}`);
+  }
+  assert.ok(jobs.get('same-build')!.includes('scripts/evidence.ts --same'));
+  assert.match(y, /group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  assert.ok(!y.includes('continue-on-error'));
 });
