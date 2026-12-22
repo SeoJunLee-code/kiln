@@ -20,3 +20,4 @@ backends/box3d/k3/.deps/
 
 # The opened control game (proof/ttvg/s4x/README.ko.md): added by force only when a judging run is allowed.
 proof/ttvg/s4x/game/
+bench/physversus/.deps/

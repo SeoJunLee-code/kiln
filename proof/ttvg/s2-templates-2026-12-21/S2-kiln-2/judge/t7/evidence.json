@@ -1,0 +1,697 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 500.0000000000002,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 600,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 4549.999999999994,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5550.000000000012,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5550.000000000012,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 5800.000000000016,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 5800.000000000016,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6300.0000000000255,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6300.0000000000255,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6550.00000000003,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6550.00000000003,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6800.000000000035,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6800.000000000035,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7050.000000000039,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7050.000000000039,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 7550.000000000048,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 7550.000000000048,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7800.000000000053,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 7800.000000000053,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8050.000000000057,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 8050.000000000057,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8300.000000000056,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8300.000000000056,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8800.000000000038,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8800.000000000038,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9050.00000000003,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9050.00000000003,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9550.000000000011,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 9550.000000000011,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9800.000000000002,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9800.000000000002,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10299.999999999984,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10299.999999999984,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10549.999999999975,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 10549.999999999975,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10799.999999999965,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 10799.999999999965,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 11799.999999999929,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 11799.999999999929,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 12299.99999999991,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 12299.99999999991,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12799.999999999893,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 12799.999999999893,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 13549.999999999865,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 13549.999999999865,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 14299.999999999838,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 14299.999999999838,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 15049.99999999981,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 15049.99999999981,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15299.999999999802,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15299.999999999802,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 15549.999999999793,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 15549.999999999793,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15799.999999999784,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15799.999999999784,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 16299.999999999765,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 16299.999999999765,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 16799.999999999793,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 16799.999999999793,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 17299.99999999983,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 17299.99999999983,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 18049.999999999884,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 18049.999999999884,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 19299.999999999975,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 19299.999999999975,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 19549.999999999993,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 19549.999999999993,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 19800.00000000001,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 19800.00000000001,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 20050.00000000003,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 20050.00000000003,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 20300.000000000047,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 20300.000000000047,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 21050.000000000102,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 21050.000000000102,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 21300.00000000012,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 21550.00000000014,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 22050.000000000175,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 22050.000000000175,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 22800.00000000023,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 22800.00000000023,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 23050.000000000247,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 23050.000000000247,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 23300.000000000266,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 23300.000000000266,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 23800.000000000302,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 23800.000000000302,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 24050.00000000032,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 24333.333333333674,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 25083.33333333373,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 25083.33333333373,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 25583.333333333765,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 25583.333333333765,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 26083.3333333338,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 26083.3333333338,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 26583.333333333838,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 26583.333333333838,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 27333.333333333892,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 27333.333333333892,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 27833.33333333393,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 27833.33333333393,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 29083.33333333402,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 29083.33333333402,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 29333.333333334038,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 29333.333333334038,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 29583.333333334056,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 29583.333333334056,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 29833.333333334074,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 29833.333333334074,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 30083.333333334092,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 30083.333333334092,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 31083.333333334165,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 31083.333333334165,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 31333.333333334183,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 31333.333333334183,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 31583.3333333342,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 31583.3333333342,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 32083.333333334238,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 32083.333333334238,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 32833.33333333428,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 32833.33333333428,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 33333.33333333421,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 33333.33333333421,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 33583.33333333417,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 33583.33333333417,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 33833.333333334136,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 33833.333333334136,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 34083.3333333341,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 35183.33333333394,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 35283.333333333925,
+   "e": "up",
+   "key": "Enter"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "30 enter down\n",
+   "ticks": 31,
+   "hash": "481bca33"
+  },
+  {
+   "scene": "game.kiln",
+   "input": "205 up down\n265 up up\n265 right down\n280 right up\n280 up down\n310 up up\n310 right down\n325 right up\n325 up down\n340 up up\n340 right down\n355 right up\n355 left down\n385 left up\n385 up down\n400 up up\n400 left down\n415 left up\n415 up down\n430 up up\n430 right down\n460 right up\n460 up down\n475 up up\n475 right down\n505 right up\n505 up down\n520 up up\n520 right down\n550 right up\n550 up down\n565 up up\n565 right down\n580 right up\n580 up down\n640 up up\n640 right down\n670 right up\n670 up down\n700 up up\n700 right down\n745 right up\n745 up down\n790 up up\n790 right down\n835 right up\n835 up down\n850 up up\n850 right down\n865 right up\n865 up down\n880 up up\n880 right down\n910 right up\n910 up down\n940 up up\n940 left down\n970 left up\n970 up down\n1015 up up\n1015 right down\n1090 right up\n1090 up down\n1105 up up\n1105 right down\n1120 right up\n1120 up down\n1135 up up\n1135 right down\n1150 right up\n1150 up down\n1195 up up\n1195 left down\n1210 left up\n1225 up down\n1255 up up\n1255 right down\n1300 right up\n1300 up down\n1315 up up\n1315 right down\n1330 right up\n1330 up down\n1360 up up\n1360 right down\n1375 right up\n1392 right down\n1437 right up\n1437 up down\n1467 up up\n1467 right down\n1497 right up\n1497 up down\n1527 up up\n1527 left down\n1572 left up\n1572 up down\n1602 up up\n1602 right down\n1677 right up\n1677 up down\n1692 up up\n1692 right down\n1707 right up\n1707 up down\n1722 up up\n1722 right down\n1737 right up\n1737 up down\n1797 up up\n1797 left down\n1812 left up\n1812 right down\n1827 right up\n1827 up down\n1857 up up\n1857 right down\n1902 right up\n1902 up down\n1932 up up\n1932 right down\n1947 right up\n1947 up down\n1962 up up\n1962 right down\n",
+   "ticks": 1976,
+   "hash": "3e2edc34"
+  },
+  {
+   "scene": "finished.kiln",
+   "input": "30 enter down\n",
+   "ticks": 31,
+   "hash": "4d1c2e71"
+  },
+  {
+   "scene": "title.kiln",
+   "keep": "entity race\n  race 3 gate 3 finish 31 3",
+   "input": "",
+   "ticks": 35668,
+   "hash": "100602f3"
+  }
+ ],
+ "end": {
+  "ms": 630283.3333333307,
+  "tick": 35668,
+  "hash": "100602f3",
+  "texts": [
+   "Lap Race",
+   "Press Enter"
+  ]
+ }
+}

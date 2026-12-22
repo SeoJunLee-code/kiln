@@ -2,7 +2,8 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    # claude/train-*: several pull requests on one branch, tested together before they are merged (scripts/train.ts).
+    branches: [main, 'claude/train-*']
   pull_request:
 
 permissions:
@@ -10,9 +11,12 @@ permissions:
 
 # A new push to a pull request stops the run of the head it replaced: 45% of the macOS minutes
 # of 2026-12-18..21 went to such heads (lab/devspeed). The head that is merged always has its own
-# whole run, and a push to main is a group of its own, so it is never stopped.
+# whole run. Pushes to main share one group and stop nothing that runs: the one that runs ends, and
+# of those that wait only the newest is kept (GitHub keeps one waiting run a group), so the last
+# commit is always tested whole. A run started again by hand is a group of its own, so looking for
+# the merge that broke main does not push out the newest (docs/HUB.ko.md). Trains are apart too.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main') || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -248,38 +252,8 @@ jobs:
           p=$(node -p "process.platform + '-' + process.arch")
           node scripts/bundle.ts --platform "$p" --out "$RUNNER_TEMP/base.zip"
           node scripts/bundle.ts --platform "$p" --engine --out "$RUNNER_TEMP/engine.zip"
-      - name: unpack (unzip, ditto)
-        if: ${{ !cancelled() && runner.os != 'Windows' }}
-        run: |
-          for e in base engine; do
-            mkdir -p "$RUNNER_TEMP/$e"
-            if [ "$RUNNER_OS" = macOS ]; then ditto -x -k "$RUNNER_TEMP/$e.zip" "$RUNNER_TEMP/$e"; else unzip -q "$RUNNER_TEMP/$e.zip" -d "$RUNNER_TEMP/$e"; fi
-            echo "$e unpacked bytes: $(du -sk "$RUNNER_TEMP/$e" | cut -f1)k"
-          done
-      - name: unpack (Expand-Archive)
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        shell: pwsh
-        run: |
-          foreach ($e in 'base', 'engine') {
-            Expand-Archive "$env:RUNNER_TEMP\$e.zip" "$env:RUNNER_TEMP\$e"
-            $n = (Get-ChildItem -Recurse -File "$env:RUNNER_TEMP\$e" | Measure-Object -Sum Length).Sum
-            "$e unpacked bytes: $n"
-          }
-      - name: check with no Node on PATH
-        if: ${{ !cancelled() && runner.os != 'Windows' }}
-        run: |
-          for e in base engine; do
-            d=$(ls -d "$RUNNER_TEMP/$e"/kiln-*)
-            env -i HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin "$d/node/node" scripts/bundle.ts --check "$d" $([ $e = engine ] && echo --engine)
-          done
-      - name: check with no Node on PATH
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        shell: pwsh
-        run: |
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          foreach ($e in 'base', 'engine') {
-            $d = (Get-ChildItem -Directory "$env:RUNNER_TEMP\$e")[0].FullName
-            $extra = if ($e -eq 'engine') { '--engine' } else { '' }
-            & "$d\node\node.exe" scripts\bundle.ts --check $d $extra
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
+      - uses: ./.github/actions/bundlecheck
+        if: ${{ !cancelled() }}
+        with:
+          base: ${{ runner.temp }}/base.zip
+          engine: ${{ runner.temp }}/engine.zip

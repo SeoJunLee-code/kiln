@@ -1,0 +1,50 @@
+shape box	yes	yes
+shape ball	yes	yes
+shape capsule	yes	yes
+shape cylinder	-	yes
+shape cone	-	yes
+polygon body, bent inwards (L)	yes	yes
+fixed slope by poly	yes	yes
+tile map as ground	yes	yes
+density and mass	yes	yes
+friction of a body	yes	yes
+friction of a fixed solid (ice)	NO	NO
+bounce of a body	yes	yes
+bounce of a fixed solid (trampoline)	NO	NO
+damping of speed and of turning	yes	yes
+fast body stopped by a thin wall (ccd)	yes	yes
+force	yes	yes
+force off the centre turns	yes	yes
+impulse	yes	yes
+a script sets place and speed	script	script
+gravity any way	yes	yes
+gravity scale of one body	NO (unknown field 'gravity' on 'rigid')	NO (unknown field 'gravity' on 'rigid')
+gravity scale by a script	script	script
+one turn or axis locked	NO (unknown field 'lock' on 'rigid')	NO (unknown field 'lock' on 'rigid')
+centre of mass set	NO (unknown field 'com' on 'rigid')	NO (unknown field 'com' on 'rigid')
+collision layers and masks	NO (unknown field 'layer' on 'rigid')	NO (unknown field 'layer' on 'rigid')
+soft body or cloth	NO (unknown component 'soft')	NO (unknown component 'soft')
+asleep when still	yes	yes
+trigger area sees a rigid body	yes	yes
+event when it leaves an area	NO (unknown trigger action 'exit=out')	NO (unknown trigger action 'exit=out')
+event when two rigid bodies touch	yes	yes
+one-way platform for a rigid body	NO	NO
+moving platform carries a rigid body	yes	yes
+joint fixed (weld)	yes	yes
+joint hinge (pin)	yes	yes
+hinge limits	yes	yes
+hinge motor	yes	yes
+joint ball	yes	yes
+joint slider with limits	yes	yes
+slider motor	yes	yes
+joint rope	yes	yes
+joint spring, stiff= given	yes	yes
+joint spring, no stiff=	NO	NO
+joint breaks at a load	yes	yes
+two joints on one body	NO (duplicate component 'joint' on 'a')	NO (duplicate component 'joint' on 'a')
+wheels with motors drive a chassis	yes	yes
+a mover shoves a crate	yes	yes
+a character climbs steps and slopes	yes	yes
+an area pulls (wind, water) by a script	script	script
+steps a second chosen (hz)	yes	yes
+ok features

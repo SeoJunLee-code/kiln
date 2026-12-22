@@ -2,9 +2,12 @@
 // bodies in one block (src/rigid.ts `mirrorPlane`). The same room as tests/rigid2d.test.ts, run on it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from '../src/build.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsHash, restoreLink, saveLink } from '../src/physics.ts';
 import type { Link } from '../src/physics.ts';
@@ -52,6 +55,37 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   assert.ok(Math.abs(at(w, 'over', 'pos', 'y') + 1 - at(w, 'under', 'pos', 'y')) < 0.01);
   assert.equal(hash(w), PINNED);
   freeLink(w);
+});
+
+// A ball falls on a mover: the mover takes its share of the blow after the step, and gives the ball back the rest.
+const PRESSED = `world hz=60 gravity=0,30 physics=box2d
+entity floor
+  pos 0 0
+  box 20 1
+  solid
+entity walker
+  pos 2 -1
+  box 0.8 1
+  vel
+  body
+  pace x 1 18 3
+${Array.from({ length: 10 }, (_, i) => `entity ball${i}\n  pos ${2 + i * 1.6} -${4 + (i % 3)}\n  box 0.8 0.8\n  rigid ${i % 2 ? 'box' : 'ball'}\n`).join('')}`;
+
+// Before 2026-12-22 the block still said the speed from before that push, so the components were a tick behind, here
+// and in every hash, while a built game (no block mirror: each body is read) had the right one: the two hashes differed.
+test('box2d: a body pushed back by a mover it ran into has its new speed the same tick, and a built game ends alike', { skip }, async () => {
+  const w = parseScene(PRESSED).world;
+  probe.check = true;
+  try { for (let t = 0; t < 300; t++) step(w); } finally { probe.check = false; }
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-pressed-'));
+  writeFileSync(join(dir, 'pressed.kiln'), PRESSED);
+  build(join(dir, 'pressed.kiln'), join(dir, 'out'));
+  const from = (rel: string): Promise<any> => import(pathToFileURL(join(dir, 'out/engine/src', rel)).href);
+  const scene = await from('scene.js'), sim = await from('sim.js'), physics = await from('physics.js');
+  await physics.loadBackend('box2d', 'pressed.kiln', PRESSED);
+  const b = scene.parseScene(PRESSED).world;
+  for (let t = 0; t < 300; t++) sim.step(b);
+  assert.equal(sim.hash(b), hash(w));
 });
 
 // Four threads take a world from PAR_MIN dynamic bodies on (1000; 1 here, so the room's world moves onto them at its first step).

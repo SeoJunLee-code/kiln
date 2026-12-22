@@ -1,0 +1,18 @@
+line t=0 tick=1 hash=8e4045d0 "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=1000 tick=60 hash=708a516b "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=2000 tick=52 hash=fc39038c "Lap 1/3" "0.0 s" "1st" "3" "Speed 0" | most #708090 | 167 shapes
+line t=3000 tick=112 hash=55e1ffe1 "Lap 1/3" "0.0 s" "1st" "2" "Speed 0" | most #708090 | 167 shapes
+line t=4000 tick=172 hash=7e4a95a4 "Lap 1/3" "0.0 s" "1st" "1" "Speed 0" | most #708090 | 167 shapes
+seek "Lap 2/3" from t=4300: seen at 14800 ms (found after 3666 plays); later times count from 14800 ms
+shot t=4320 (14820) tick=822 hash=db58dcd8 "Lap 2/3" "10.7 s" "1st" "Speed 12" | most #696969 | 59 shapes  shot-004320.png
+seek "Lap 3/3" from t=4400 (14900): seen at 24600 ms (found after 3445 plays); later times count from 24600 ms
+shot t=4420 (24620) tick=1410 hash=4797652c "Lap 3/3" "20.5 s" "1st" "Speed 9" | most #696969 | 63 shapes  shot-004420.png
+seek "Finished" from t=4500 (24700): seen at 34917 ms (found after 3633 plays); later times count from 34917 ms
+shot t=4520 (34937) tick=2 hash=838ec290 "Finished" "Place 1st" "Total 30.1 s" "Laps 10.6 9.8 9.7" "Enter for title" | most #14161a | 1 shapes  shot-004520.png
+line t=5000 (35417) tick=30 hash=44f613b6 "Finished" "Place 1st" "Total 30.1 s" "Laps 10.6 9.8 9.7" "Enter for title" | most #14161a | 1 shapes
+shot t=5500 (35917) tick=60 hash=4e9b161c "Finished" "Place 1st" "Total 30.1 s" "Laps 10.6 9.8 9.7" "Enter for title" | most #14161a | 1 shapes  shot-005500.png
+line t=6000 (36417) tick=90 hash=711f63b6 "Finished" "Place 1st" "Total 30.1 s" "Laps 10.6 9.8 9.7" "Enter for title" | most #14161a | 1 shapes
+shot t=7000 (37417) tick=22 hash=a9612fb5 "Lap Race" "Press Enter" | most #14161a | 1 shapes  shot-007000.png
+sheet-1.png: row 1: t=4320, t=4420, t=4520; row 2: t=5500, t=7000
+errors and warnings: none
+ok trial game_ms=37917 machine_ms=39236 hash=1a4b2da6 pictures=5 -> t4c/plan.json (the play box replays it), t4c/evidence.json (kiln prove --replay)

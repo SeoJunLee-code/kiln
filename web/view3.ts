@@ -29,6 +29,8 @@ export interface View3 {
   /** The part `arm`: the input line of the way the arrow keys `held` walk, by the view as it stands (see `walk` below). */
   walk?(held: (key: string) => boolean): string;
   read: Renderer3['read'];
+  /** Under `play`: files of the game saved again (their addresses): models made from them are read again. What could not be read. */
+  renew?(files: Set<string>): Promise<string[]>;
   /** Under `play`: what the renderer's last frame took. */
   stats?: Stats;
   /** Under `play`: the things whose boxes (unturned) are under a point of the view (CSS pixels from its top left), nearest first, as drawn last. */
@@ -79,32 +81,57 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return new Uint8Array(await r.arrayBuffer());
   };
   // glTF models are drawn only by a renderer with addModel; elsewhere the box shows.
+  /*play*/// What each model was read from beside its own file, and which reading of it is the last (`renew`).
+  const beside = new Map<string, Set<string>>(), turn = new Map<string, number>();
+  let failed: string[] = [];/*/play*/
   const loadModel = async (path: string): Promise<void> => {
+    /*play*/const mine = (turn.get(path) ?? 0) + 1, from = new Set<string>();
+    turn.set(path, mine);/*/play*/
     try {
       const at = new URL(path, game), reader = await part(import('./gltf.ts'));
       if (!reader) return;
-      const model: Model = await reader.loadGltf(await bytesOf(at), (uri) => bytesOf(new URL(uri, at)));
+      const model: Model = await reader.loadGltf(await bytesOf(at), (uri) => { const u = new URL(uri, at); /*play*/from.add(u.href);/*/play*/ return bytesOf(u); });
       // Its levels of detail, its `.lod` (src/lod.ts); its images in the GPU's block format, its `.bc` or `.etc2` (src/vram.ts; ?vram= picks one in play).
       if (extra & 1) await bytesOf(new URL(`${path}.lod`, game)).then((b) => reader.addLevels(model, b), () => {});
       /*vram*/const family = /*play*/query.get('vram') ?? /*/play*/renderer.vram;
       if (extra & 2 && family) await bytesOf(new URL(`${path}.${family}`, game)).then((b) => reader.addVram(model, b, family), () => {});/*/vram*/
+      /*play*/if (turn.get(path) !== mine) return;
+      beside.set(path, from);/*/play*/
       for (const w of model.warnings) console.warn(`${path}: ${w}`);
-      /*gltfx*/if (model.lights?.length) glows.set(path, model.lights);/*/gltfx*/
+      /*gltfx*/if (model.lights?.length) glows.set(path, model.lights);/*play*/ else glows.delete(path);/*/play*//*/gltfx*/
       await renderer.addModel?.(path, model);
       drawn = [];
     } catch (e) {
       // Reported, so a check sees it; the entity is drawn as its box.
       console.error(`mesh ${path}: ${(e as Error).message}`);
+      /*play*/failed.push(`mesh ${path}: ${(e as Error).message}`);/*/play*/
     }
   };
+  const loadObj = (path: string): Promise<void> => fetch(new URL(path, game)).then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) { renderer.addMesh(path, t); drawn = []; } }).catch(() => {});
   const wantMesh = (path: string): string => {
     if (!meshAsked.has(path)) {
       meshAsked.add(path);
-      if (isModel(path)) loading.push(loadModel(path));
-      else loading.push(fetch(new URL(path, game)).then((r) => (r.ok ? r.text() : '')).then((t) => { if (t) { renderer.addMesh(path, t); drawn = []; } }).catch(() => {}));
+      loading.push(isModel(path) ? loadModel(path) : loadObj(path));
     }
     return path;
   };
+
+  /*play*/
+  let env = '';
+  /** Files of the game saved again (`files`: their addresses): the models read from them, drawn as they were until they are here. What could not be read. */
+  const renew = async (files: Set<string>): Promise<string[]> => {
+    failed = [];
+    const again: Promise<void>[] = [];
+    for (const path of meshAsked) {
+      if (path === env) { if (files.has(new URL(path, game).href)) { meshAsked.delete(path); drawn = []; } continue; }
+      if (!/\.(obj|gltf|glb)$/i.test(path)) continue;
+      if (files.has(new URL(path, game).href) || [...beside.get(path) ?? []].some((u) => files.has(u))) again.push(isModel(path) ? loadModel(path) : loadObj(path));
+    }
+    loading.push(...again);
+    await Promise.all(again);
+    return failed;
+  };
+  /*/play*/
 
   // CSS color name -> rgb 0..1, resolved by the browser and cached.
   const rgbCache = new Map<string, number[]>();
@@ -305,6 +332,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // The environment map is fetched once, like a mesh, and changes the picture when it arrives.
     if (sky?.env && renderer.environment && !meshAsked.has(sky.env as string)) {
       meshAsked.add(sky.env as string);
+      /*play*/env = sky.env as string;/*/play*/
       loading.push(bytesOf(new URL(sky.env as string, game)).then((b) => renderer.environment!(b, sky.backdrop !== 0)).then(() => { drawn = []; }, (err) => console.error(`sky env ${sky.env}: ${err.message}`)));
     }
     // So is a part the sky asks for, the first time it does: post effects (glow, occlusion,
@@ -390,5 +418,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
 }
