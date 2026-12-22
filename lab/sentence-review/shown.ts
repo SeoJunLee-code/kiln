@@ -25,10 +25,12 @@ const CHANGES: { id: string; what: string; scene: string; file: string; find: st
 ];
 const PROBE = `(() => {
   const s = document.createElement('canvas'); s.width = 160; s.height = 90; const g = s.getContext('2d', { willReadFrequently: true });
-  const p = window.__shown = { at: 0, before: 0, frames: 0, dots: 0 };
+  const p = window.__shown = { at: 0, goal: null, there: 0, before: 0, frames: 0, dots: 0 };
   const count = () => { let n = 0; for (const c of document.querySelectorAll('canvas')) { const r = c.getBoundingClientRect(); if (!r.width || !r.height || c.hidden || !c.width) continue; g.clearRect(0, 0, 160, 90); try { g.drawImage(c, 0, 0, 160, 90); } catch { continue; } const d = g.getImageData(0, 0, 160, 90).data; for (let i = 0; i < d.length; i += 4) if (d[i] > 110 && d[i + 2] > 110 && d[i + 1] < 0.45 * Math.min(d[i], d[i + 2]) && Math.abs(d[i] - d[i + 2]) < 60) n++; } return n; };
   // Asked for again after every callback of the frame has run, so that it comes after the game's own drawing.
-  const frame = () => { p.frames++; if (!p.at) { p.dots = count(); if (p.dots > 40) { p.at = -1; const c = new MessageChannel(); c.port1.onmessage = () => { p.at = performance.timeOrigin + performance.now(); }; c.port2.postMessage(0); } } setTimeout(() => requestAnimationFrame(frame), 0); };
+  const paint = (k) => { p[k] = -1; const c = new MessageChannel(); c.port1.onmessage = () => { p[k] = performance.timeOrigin + performance.now(); }; c.port2.postMessage(0); };
+  // there: the change is seen and the game is again at the tick it had when the file was saved.
+  const frame = () => { p.frames++; if (p.at && !p.there && p.goal !== null && (window.kiln?.world?.tick ?? -1) >= p.goal) paint('there'); if (!p.at) { p.dots = count(); if (p.dots > 40) { p.at = -1; const c = new MessageChannel(); c.port1.onmessage = () => { p.at = performance.timeOrigin + performance.now(); }; c.port2.postMessage(0); } } setTimeout(() => requestAnimationFrame(frame), 0); };
   requestAnimationFrame(frame);
 })()`;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)), now = (): number => performance.timeOrigin + performance.now();
@@ -53,21 +55,22 @@ for (let run = 0; run < runs; run++) for (const c of CHANGES.filter((x) => !only
     if (tick) { await page.eval(`(() => { kiln.runTo(${tick}); document.getElementById('pause').click(); })()`); await sleep(500); }
     const look = (): Promise<any> => page.eval<any>('({ ...__shown, tick: window.kiln?.world?.tick ?? null })'), was = await look();
     if (was.at) throw new Error('the colour was there before the change');
+    if (was.tick !== null) await page.eval('void (__shown.goal = kiln.world.tick)');
     writeFileSync(file, put);
     const saved = now(); let s = was;
-    while (!(s.at > 0) && now() - saved < 60000 && !(c.id === 'picture' && now() - saved > 10000)) { await sleep(20); try { s = await look(); } catch { /* the page is being loaded again */ } }
-    Object.assign(row, { ms: s.at > 0 ? s.at - saved : 0, frames: was.frames, tickBefore: was.tick, tickAfter: s.tick, errors: page.errors() });
+    while (!(s.at > 0 && (s.there > 0 || was.tick === null)) && now() - saved < 60000 && !(c.id === 'picture' && now() - saved > 10000)) { await sleep(20); try { s = await look(); } catch { /* the page is being loaded again */ } }
+    Object.assign(row, { ms: s.at > 0 ? s.at - saved : 0, thereMs: s.there > 0 ? s.there - saved : 0, frames: was.frames, tickBefore: was.tick, tickAfter: s.tick, errors: page.errors() });
   } catch (e) { row.error = (e as Error).message; } finally { await browser.close(); try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* gone */ } }
   rows.push(row); if (opt('out')) appendFileSync(opt('out')!, JSON.stringify(row) + '\n');
-  console.error(`${run} ${c.id}: ${row.error ?? `${row.ms.toFixed(0)} ms, tick ${row.tickBefore} -> ${row.tickAfter}`}`);
+  console.error(`${run} ${c.id}: ${row.error ?? `${row.ms.toFixed(0)} ms, at its tick ${row.thereMs.toFixed(0)} ms, tick ${row.tickBefore} -> ${row.tickAfter}`}`);
 }
 const mid = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length / 2) - 1];
-console.log(`창: \`${command}\`, ${os.cpus()[0].model}, ${os.cpus().length}코어, GPU 없음(헤드리스), Node ${process.version}, 새 창 ${runs}번${tick ? `, ${tick}틱까지 돌린 뒤` : ''}\n\n| 고친 것 | 가장 느린 ms | 중앙값 ms | 하던 자리에서 이어짐 |\n|---|---:|---:|---|`);
+console.log(`창: \`${command}\`, ${os.cpus()[0].model}, ${os.cpus().length}코어, GPU 없음(헤드리스), Node ${process.version}, 새 창 ${runs}번${tick ? `, ${tick}틱까지 돌린 뒤` : ''}\n\n| 고친 것 | 새 코드의 첫 그림: 가장 느린 ms | 중앙값 ms | 하던 틱까지: 가장 느린 ms | 중앙값 ms |\n|---|---:|---:|---:|---:|`);
 let slow = 0, lost = 0;
 for (const c of CHANGES) {
   const rs = rows.filter((r) => r.change === c.id); if (!rs.length) continue;
   const never = rs.filter((r) => !r.ms).length, xs = rs.map((r) => r.ms ?? 0); if (never) lost++; slow = Math.max(slow, ...xs);
-  console.log(`| ${c.what} | ${never ? `${never}번 안 뜸${rs[0].error ? ` (${rs[0].error})` : ''}` : Math.max(...xs).toFixed(0)} | ${mid(xs).toFixed(0)} | ${rs.every((r) => r.tickBefore === null) ? '모름' : rs.every((r) => r.tickAfter >= r.tickBefore) ? '예' : '아니오'} |`);
+  console.log(`| ${c.what} | ${never ? `${never}번 안 뜸${rs[0].error ? ` (${rs[0].error})` : ''}` : Math.max(...xs).toFixed(0)} | ${mid(xs).toFixed(0)} | ${rs.some((r) => !r.thereMs) ? '안 옴' : Math.max(...rs.map((r) => r.thereMs)).toFixed(0)} | ${mid(rs.map((r) => r.thereMs ?? 0)).toFixed(0)} |`);
 }
 console.log(`\n**가장 느린 것 ${lost ? '없음(안 뜬 것이 있음)' : `${slow.toFixed(0)} ms`}** (목표 100 ms).`);
 process.exit(0);
