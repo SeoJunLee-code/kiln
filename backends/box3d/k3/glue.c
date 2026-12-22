@@ -493,6 +493,42 @@ K3 void k3_body_destroy( int h )
 	pushInt( &world->freeBodies, &world->freeBodyCount, &world->freeBodyCap, h & LOCAL_MASK );
 }
 
+/** What the next k3_body_filter gives a body, and what a cast is made as: Box3D's category (one bit: the group it is
+ * in) and mask (the groups it meets). The host puts Box3D's defaults back after each use. */
+static uint64_t filterCategory = B3_DEFAULT_CATEGORY_BITS, filterMask = B3_DEFAULT_MASK_BITS;
+
+K3 void k3_filter( int categoryLow, int categoryHigh, int maskLow, int maskHigh )
+{
+	filterCategory = (uint64_t)(uint32_t)categoryLow | (uint64_t)(uint32_t)categoryHigh << 32;
+	filterMask = (uint64_t)(uint32_t)maskLow | (uint64_t)(uint32_t)maskHigh << 32;
+}
+
+/** Gives every shape of the body the filter of k3_filter. What touched it is woken first: a body asleep on something
+ * that no longer holds it has to fall. */
+K3 void k3_body_filter( int h )
+{
+	b3BodyId id = idOf( h );
+	int touching = b3Body_GetContactCapacity( id ), count = b3Body_GetShapeCount( id );
+	b3ContactData* data = malloc( sizeof( b3ContactData ) * (size_t)( touching + 1 ) );
+	touching = b3Body_GetContactData( id, data, touching );
+	for ( int k = 0; k < touching; ++k )
+	{
+		b3Body_SetAwake( b3Shape_GetBody( data[k].shapeIdA ), true );
+		b3Body_SetAwake( b3Shape_GetBody( data[k].shapeIdB ), true );
+	}
+	free( data );
+	b3ShapeId* shapes = malloc( sizeof( b3ShapeId ) * (size_t)( count + 1 ) );
+	count = b3Body_GetShapes( id, shapes, count );
+	for ( int k = 0; k < count; ++k )
+	{
+		b3Filter filter = b3Shape_GetFilter( shapes[k] );
+		filter.categoryBits = filterCategory;
+		filter.maskBits = filterMask;
+		b3Shape_SetFilter( shapes[k], filter, true );
+	}
+	free( shapes );
+}
+
 static b3ShapeDef shapeDef( float density, float friction, float bounce )
 {
 	b3ShapeDef sd = b3DefaultShapeDef();
@@ -693,7 +729,10 @@ K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float o
 		pts[i] = (b3Vec3){ ( i & 1 ) ? hx : -hx, ( i & 2 ) ? hy : -hy, ( i & 4 ) ? hz : -hz };
 	b3ShapeProxy proxy = { pts, 8, 0.0f };
 	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz };
-	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, b3DefaultQueryFilter(), castHit, &c );
+	b3QueryFilter filter = b3DefaultQueryFilter();
+	filter.categoryBits = filterCategory;
+	filter.maskBits = filterMask;
+	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, filter, castHit, &c );
 	return c.count;
 }
 

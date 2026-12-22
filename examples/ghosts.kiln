@@ -1,0 +1,64 @@
+# Seen from the side, on Box2D: what goes through what, without a script. The slimes are rigid
+# balls with `pass #slime`: twelve fall in four columns, and none stands on another. The gates
+# are solid with `pass hero`: they hold the slimes and the crate in, and the hero walks through
+# them and the crate. The slimes do not list the hero, who shoves them or jumps over.
+world hz=60 gravity=0,20
+
+prefab slime
+  box 0.7 0.7
+  rigid ball friction=1 spin=0.9 damp=0.3
+  tag slime
+  pass #slime
+  sprite o limegreen
+
+entity map
+  pos 0 0
+  tiles spawn=s:slime,@:hero size=1
+    ##############################
+    #............................#
+    #.............ssss...........#
+    #.............ssss...........#
+    #.............ssss...........#
+    #............................#
+    #............................#
+    #.@..........................#
+    ##############################
+
+prefab hero
+  box 0.8 0.9
+  vel
+  body
+  ctrl 5 10
+  camera 20 10
+  sprite @ gold
+
+entity gate
+  pos 12 1
+  box 0.6 7
+  solid
+  pass hero
+  sprite = slategray
+
+entity crate
+  pos 9 7
+  box 0.9 0.9
+  rigid
+  pass hero
+  sprite x peru
+
+entity pit
+  pos 19 1
+  box 0.6 7
+  solid
+  pass hero
+  sprite = slategray
+
+entity exit
+  pos 27 7
+  box 1 1
+  trigger hero out
+  sprite > white
+
+expect reach hero exit by 900
+expect never #slime exit
+expect at 300 crate.pos.x >= 8.9

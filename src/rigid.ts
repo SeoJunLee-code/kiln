@@ -2,11 +2,12 @@
 // bodies and joints in step. Loaded with the first backend, so a game without rigid bodies
 // does not carry it. This is the one place in the simulation where floats appear.
 import { ONE, sinCos24 } from './fx.ts';
-import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
+import type { Backend, BodyDesc, JointDesc, Lets, Link } from './physics.ts';
 import { ask, find, round } from './sim.ts';
 import { KilnFail, flatScene } from './scene.ts';
 import { changes } from './store.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
+/*pass*/import { refsOf } from './sim.ts';/*/pass*/
 import type { Comp, World } from './world.ts';
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -255,7 +256,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined, pass: undefined };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -273,7 +274,7 @@ export function sync(w: World, backend: Backend | null): void {
   if (scan) for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n], kind = kinds.get(id);
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);
+      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id); link.pass?.of.delete(id);
       link.order = undefined;
       // The backend let go of the joints that held it.
       for (const [owner, tie] of joints) if (owner === id || tie.to === id) { joints.delete(owner); link.tied = undefined; }
@@ -305,6 +306,7 @@ export function sync(w: World, backend: Backend | null): void {
     maps.add(m);
     addTiles(w, world, m);
   }
+  /*pass*/if (link.pass || w.comps.get('pass')?.size) passSync(w, link);/*/pass*/
   jointSync(w, link);
   link.scanned = stampOf(w, link.scanned ?? []);
 }
@@ -386,6 +388,67 @@ function addTiles(w: World, world: Link['world'], m: number): void {
   });
 }
 
+/*pass*/
+/**
+ * Give the backend's bodies their filters (`pass`): each is in the group of what lists it, and what it lists itself it does not
+ * meet. Only when something that says so changed since the last time; a body whose filter stays is not touched.
+ */
+function passSync(w: World, link: Link): void {
+  const { world, kinds, maps } = link, ps = link.pass ??= { refs: [], groups: [''], of: new Map(), stamp: [] };
+  const now = [w.version, changes.n, w.comps.get('pass')?.writes ?? -1, w.comps.get('tag')?.writes ?? -1];
+  if (now.every((v, i) => v === ps.stamp[i])) return;
+  ps.stamp = now;
+  const { refs, groups, of } = ps;
+  for (const id of w.query('pass')) for (const r of refsOf(w.get(id, 'pass')!.what as string)) if (!refs.includes(r)) refs.push(r);
+  // The place in `refs` of each entity listed by name, and of each #tag listed.
+  const byName = new Map<number, number>(), byTag = new Map<string, number>();
+  refs.forEach((r, i) => { const id = w.ids.get(r); if (r[0] === '#') byTag.set(r.slice(1), i); else if (id !== undefined) byName.set(id, i); });
+  const tags = w.comps.get('tag'), names = tags?.cols[tags.schema.at.get('name')!], listing = w.comps.get('pass');
+  // A body's group by those two (a scene has few kinds of them, and may have 10,000 bodies).
+  const known = new Map<number, number>();
+  const groupOf = (id: number): number => {
+    const r = tags && names ? tags.at(id) : -1, t = r < 0 ? undefined : byTag.get(names![r]), n = byName.get(id);
+    if (t === undefined && n === undefined) return 0;
+    const k = (n ?? -1) * 65536 + (t ?? -1);
+    let g = known.get(k);
+    if (g === undefined) {
+      const by = [n, t].filter((i) => i !== undefined).join();
+      if ((g = groups.indexOf(by)) < 0) g = groups.push(by) - 1;
+      known.set(k, g);
+    }
+    return g;
+  };
+  // (All the groups first: what a body lists may be a group that only a later one brings.)
+  const eachBody = (f: (id: number) => void): void => { for (const id of kinds.keys()) f(id); for (const m of maps) if (!kinds.has(m)) f(m); };
+  eachBody(groupOf);
+  if (groups.length > world.groups) {
+    throw new KilnFail([{ code: 'K132', file: 'scene', line: 0, msg: `pass tells ${groups.length - 1} kinds of bodies apart by name or #tag, and physics=${w.physics} can only ${world.groups - 1}`, hint: 'name a #tag that many share instead of each by its name' }]);
+  }
+  eachBody((id) => {
+    const g = groupOf(id), had = of.get(id);
+    let low = -1, high = -1;
+    if (listing?.has(id)) {
+      const own = refsOf(w.get(id, 'pass')!.what as string).map((r) => `${refs.indexOf(r)}`);
+      groups.forEach((by, o) => {
+        if (!by || !by.split(',').some((i) => own.includes(i))) return;
+        if (o < 32) low &= ~(1 << o); else high &= ~(1 << (o - 32));
+      });
+    }
+    if (had ? had.group === g && had.low === low && had.high === high : !g && low === -1 && high === -1) return;
+    const as: Lets = { group: g, low, high };
+    of.set(id, as);
+    if (kinds.has(id)) world.filter(id, as);
+    if (maps.has(id)) eachCell(w, id, (key) => world.filter(key, as));
+  });
+}
+
+/** The keys of the bodies `addTiles` makes of map `m`. */
+function eachCell(w: World, m: number, f: (key: number) => void): void {
+  const t = w.get(m, 'tiles')!;
+  (t.rows as string).split('\n').forEach((row, r) => { for (let c = 0; c < row.length; c++) if ((t.solid as string).includes(row[c])) f(cellKey(m, r * 4096 + c)); });
+}
+/*/pass*/
+
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 /** Where an impulse or a force acts when it names a point off the centre (world axes); else undefined. */
@@ -421,17 +484,17 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
 }
 
 /**
- * A mover's box (corner `cur`, `size`) wants to go `want` along axis `a`, all in fixed-point;
+ * The box (corner `cur`, `size`) of the mover `id` wants to go `want` along axis `a`, all in fixed-point;
  * `pace` is what it would cover this tick with nothing in its way. If a rigid body is in the
  * way, returns how far it can go instead and which entity stopped it, and gives that body a
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
  * weighted by their masses, the mover's being its box volume.
  */
-export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null {
-  const { world } = w.link as Link;
+export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number): { go: number; id: number } | null {
+  const { world, pass } = w.link as Link, as = pass?.of.get(id);
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE);
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, as);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
@@ -440,7 +503,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
     const thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
-    hit = world.cast(thin, from, dir, (want * sign) / ONE);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE, as);
   }
   if (!hit) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
@@ -499,7 +562,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
-        put = !!world.cast(WIDE, VEC, DIR, len);
+        put = !!world.cast(WIDE, VEC, DIR, len, link.pass?.of.get(id));
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
