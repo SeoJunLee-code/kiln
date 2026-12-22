@@ -6,16 +6,15 @@
 //   title   a menu whose every text is the usual size
 //   cut     a text wider than a phone held upright
 //   over    a text written over another
-import { basename } from 'node:path';
-import { ONE } from './fx.ts';
+import { basename, dirname, join } from 'node:path';
+import { imageLook } from './imagelook.ts';
 import { loadMods } from './load.ts';
 import { loadBackend, physicsOf } from './physics.ts';
 import { run } from './run.ts';
 import { parseScene } from './scene.ts';
 import { at as over, boundsOf, screenOf } from './screen.ts';
-import type { Screen } from './screen.ts';
+import type { ImageLook, Screen } from './screen.ts';
 import { labelText } from './sim.ts';
-import { linesOf } from './ui.ts';
 import type { World } from './world.ts';
 
 export interface LookNote { file: string; line: number; kind: 'first' | 'quiet' | 'title' | 'cut' | 'over'; say: string; fix: string }
@@ -23,28 +22,12 @@ export interface LookNote { file: string; line: number; kind: 'first' | 'quiet' 
 const VIEW = { width: 960, height: 600 };
 /** Units across the shorter side of the view: what a pinned thing's unit is a twelfth of (web/player.ts). */
 const ACROSS = 12;
-/** A character is this wide, of its size: the player's monospace face. */
-const WIDE = 0.6;
 
-interface Text { id: number; name: string; text: string; x: number; y: number; w: number; h: number; size: number; pinned: boolean }
-/** The texts on the screen, in pixels of VIEW. Left out: what a grid, a tab or a pause menu places or hides, and rich text. */
-function texts(w: World, scale: number, ox: number, oy: number): Text[] {
-  const out: Text[] = [], v = (id: number, c: string, f: string): number => ((w.get(id, c)?.[f] as number) ?? 0) / ONE;
-  for (const id of w.query('label')) {
-    if (['in', 'menu', 'page', 'field', 'rich', 'parent'].some((c) => w.has(id, c))) continue;
-    const pin = w.get(id, 'pin'), text = labelText(w, id);
-    if (!text.trim() || (!pin && (!scale || !w.has(id, 'pos')))) continue;
-    const u = pin ? Math.min(VIEW.width, VIEW.height) / ACROSS : scale, where = String(pin?.where ?? ''), size = Math.max(11, u * (w.has(id, 'font') ? v(id, 'font', 'size') : 0.42)), lines = linesOf(w, id, text);
-    const bw = v(id, 'box', 'w') * u, bh = v(id, 'box', 'h') * u, side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
-    const x = pin ? (VIEW.width - bw) * side('left', 'right') + v(id, 'pin', 'dx') * u : v(id, 'pos', 'x') * scale + ox, y = pin ? (VIEW.height - bh) * side('top', 'bottom') + v(id, 'pin', 'dy') * u : v(id, 'pos', 'y') * scale + oy;
-    const tw = Math.max(...lines.map((l) => l.length)) * size * WIDE, th = size * (1 + (lines.length - 1) * 1.43), boxed = w.has(id, 'box');
-    // As web/player.ts draws it: in a button's box, above any other box, at its place when pinned alone.
-    const inside = w.has(id, 'button') || (boxed && (w.has(id, 'font') || w.has(id, 'wrap')));
-    const cx = boxed || !pin ? x + bw / 2 - tw / 2 : where.includes('left') ? x : where.includes('right') ? x - tw : x - tw / 2;
-    const cy = inside ? y + bh / 2 - th / 2 : boxed || !pin ? y - 3 - th : where.includes('top') ? y : where.includes('bottom') ? y - th : y - th / 2;
-    out.push({ id, name: w.names[id]!, text, x: cx, y: cy, w: tw, h: th, size: size / u, pinned: !!pin });
-  }
-  return out;
+interface Text { id: number; text: string; x: number; y: number; w: number; h: number; size: number; pinned: boolean }
+/** The labels on the screen, in pixels of VIEW, their size in units. Left out: what a grid, a tab or a pause menu places or hides, and rich text. */
+function texts(w: World, s: Screen): Text[] {
+  return s.items.filter((i) => i.kind === 'text' && w.has(i.id, 'label') && i.text === labelText(w, i.id) && i.text.trim() && !['in', 'menu', 'page', 'field', 'rich', 'parent'].some((c) => w.has(i.id, c)))
+    .map((i) => ({ id: i.id, text: i.text!, x: i.x, y: i.y, w: i.w, h: i.h, size: i.size! / (i.pinned ? Math.min(s.width, s.height) / ACROSS : s.layout!.scale), pinned: !!i.pinned }));
 }
 
 const short = (s: string): string => `'${s.length > 32 ? `${s.slice(0, 29)}...` : s}'`;
@@ -67,7 +50,9 @@ export async function firstScreen(file: string, source: string): Promise<LookNot
   await loadBackend(physicsOf(source), file);
   const mods = await loadMods(source, file), scene = parseScene(source, file), bounds = boundsOf(scene.world), three = scene.world.query('eye').length > 0;
   if (scene.world.query('art').length && !three) return [];
-  const shot = (ticks: number): Screen => screenOf(run(source, { ticks, file, mods }).world, bounds, VIEW), a = shot(2), share = oneColour(a), facts: string[] = [];
+  // The pictures are read: what is seen through a hole in one is not the picture.
+  const read = new Map<string, ReturnType<typeof imageLook>>(), look: ImageLook = (path, part) => { const k = `${path} ${part?.at} ${part?.cols}`; if (!read.has(k)) read.set(k, imageLook(join(dirname(file), path), part)); return read.get(k); };
+  const shot = (ticks: number): Screen => { const w = run(source, { ticks, file, mods }).world; return screenOf(w, bounds, VIEW, w.events.length, look); }, a = shot(2), share = oneColour(a), facts: string[] = [];
   if (share < 0.5 || (three && scene.world.query('sky').length)) return [];
   facts.push(`${Math.round(share * 100)}% of it is one colour`);
   const still = (s: Screen): string => JSON.stringify(s.items.map((i) => [i.id, i.x, i.y, i.w, i.h, i.color, i.text, i.turn, i.alpha]));
@@ -94,7 +79,7 @@ export async function looksOf(file: string, source: string): Promise<LookNote[]>
   const at = (id: number, c: string): number => scene.at.get(`${id} ${c}`) ?? (rows.findIndex((l) => /^(entity|prefab)\s/.test(l)) + 1 || 1);
   const note = (line: number, kind: LookNote['kind'], say: string, fix: string): void => void out.push({ file: name, line, kind, say, fix });
 
-  const all = texts(w, screen.layout?.scale ?? 0, screen.layout?.ox ?? 0, screen.layout?.oy ?? 0);
+  const all = texts(w, screen);
   // A menu: something to press that opens a scene, and nobody to steer.
   const menu = w.query('button').some((id) => String(w.get(id, 'button')!.action).includes('load:')) && !['ctrl', 'drive', 'car'].some((c) => w.query(c).length);
   const heads = all.filter((t) => t.pinned && !w.has(t.id, 'button'));
@@ -115,8 +100,5 @@ export async function looksOf(file: string, source: string): Promise<LookNote[]>
   return out;
 }
 
-/** What `done` prints: the first note alone, in one line, and how many wait behind it. */
-export const tellLooks = (notes: LookNote[]): string | null => {
-  const n = notes[0], more = notes.length - 1;
-  return n ? `seen, not judged: ${n.file}:${n.line} ${n.say}. To change it: ${n.fix}${more ? ` (${more} more after this one)` : ''}` : null;
-};
+/** What `done --seen` prints: a line for each note. Not said unasked: it stood in 87 of 95 saved games, right ones too (docs/EXP-LOOKUSE-2026-12-22.ko.md). */
+export const tellLooks = (notes: LookNote[]): string[] => notes.map((n) => `seen, not judged: ${n.file}:${n.line} ${n.say}. To change it: ${n.fix}`);

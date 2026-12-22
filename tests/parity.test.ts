@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { faults, lacks, order, rewrite, rowsOf } from '../scripts/godotdemos.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const text = readFileSync(join(root, 'docs/PARITY.md'), 'utf8').replace(/\r\n/g, '\n')
@@ -87,34 +88,25 @@ test('what the scoreboard names is there: test files, examples, reference images
   assert.deepEqual(missing, [], 'named in docs/PARITY.md and not in the repository')
 })
 
-// docs/GODOT-DEMOS.ko.md: Godot's official demos, each one possible now, blocked, or not known.
-test('the table of Godot demos: its sums are its rows, what is possible names its ground, what is blocked its feature', () => {
-  const demos = readFileSync(join(root, 'docs/GODOT-DEMOS.ko.md'), 'utf8').replace(/\r\n/g, '\n');
-  const kinds = demos.slice(demos.indexOf('## 데모마다')).split(/^### /m).slice(1).map((part) => {
-    const lines = part.split('\n').filter((l) => l.startsWith('| `')).map((l) => l.slice(1, -1).split('|').map((c) => c.trim()));
-    return { kind: part.split('\n')[0], lines };
-  });
-  const all = kinds.flatMap((k) => k.lines), names = all.map((l) => l[0]);
-  assert.equal(new Set(names).size, names.length, 'a demo is listed twice');
-  const sums = (lines: string[][]) => [...['가능', '막힘', '모름'].map((s) => lines.filter((l) => l[2] === s).length), lines.length];
-  for (const { kind, lines } of [...kinds, { kind: '모두', lines: all }]) {
-    const said = new RegExp(`^\\| ${kind} \\| (\\d+) \\| (\\d+) \\| (\\d+) \\| (\\d+) \\|$`, 'm').exec(demos);
-    assert.ok(said, `no sum for ${kind}`);
-    assert.deepEqual(said.slice(1).map(Number), sums(lines), kind);
-  }
-  const [can, blocked, unknown, n] = sums(all);
-  assert.equal(can + blocked + unknown, n, 'a row that is none of the three');
-  assert.ok(demos.includes(`**가능 ${can}, 막힘 ${blocked}, 모름 ${unknown}.**`), 'the sentence at the top');
-  for (const [name, , now, why] of all) {
-    assert.ok(why, `${name}: nothing in the last column`);
-    if (now === '가능') assert.match(why, /^(지음|읽음|GDScript판을 읽음)/, `${name}: possible on what ground?`);
-    for (const m of why.matchAll(/\]\(([^)]+)\)/g)) assert.ok(existsSync(join(root, 'docs', m[1])), `${name}: ${m[1]}`);
-  }
+// docs/GODOT-DEMOS.ko.md: Godot's official demos, each one possible now, blocked, not known or not meant for Kiln.
+test('the table of Godot demos: its sums and its order are what its rows give, what is possible names its ground', () => {
+  const demos = readFileSync(join(root, 'docs/GODOT-DEMOS.ko.md'), 'utf8').replace(/\r\n/g, '\n'), all = rowsOf(demos);
+  assert.equal(all.length, 140);
+  assert.deepEqual(faults(all), []);
+  assert.equal(rewrite(demos), demos, 'node scripts/godotdemos.ts --write');
+  assert.doesNotMatch(demos, /\| \? \|$/m, 'a feature without a cost');
+  for (const r of all) for (const m of r.why.matchAll(/\]\(([^)]+)\)/g)) assert.ok(existsSync(join(root, 'docs', m[1])), `${r.name}: ${m[1]}`);
+})
+
+test('the order of what to build next: what newly opens the most demos, then what more demos wait for, XR last', () => {
+  const row = (name: string, why: string) => ({ kind: 'k', name, what: '', state: '막힘', why });
+  const steps = order([row('a', 'x, y'), row('b', 'x (a note, with a comma)'), row('c', 'y, z(p·q)'), row('d', 'XR'), row('e', 'XR'), row('f', 'XR, x'), { ...row('g', 'x'), state: '가능' }]);
+  assert.deepEqual(steps.map((s) => [s.feature, s.wanted, s.alone, s.opens, s.total]), [['x', 3, 1, 1, 1], ['y', 2, 0, 1, 2], ['z(p·q)', 1, 0, 1, 3], ['XR', 3, 2, 3, 6]]);
 })
 
 test('a row at none that counts Godot demos gives the count of the table of demos', () => {
   const demos = readFileSync(join(root, 'docs/GODOT-DEMOS.ko.md'), 'utf8').replace(/\r\n/g, '\n');
-  const blocked = demos.split('\n').filter((l) => l.startsWith('| `')).map((l) => l.slice(1, -1).split('|').map((c) => c.trim())).filter((l) => l[2] === '막힘').map((l) => l[3].split(', '));
+  const blocked = rowsOf(demos).map(lacks);
   const said = [...text.matchAll(/\| none \| (\d+) of Godot's (\d+) official demos need it \([^"]*"([^"]+)"\)/g)];
   assert.equal(said.length, 5);
   for (const [, n, , feature] of said) assert.equal(+n, blocked.filter((b) => b.includes(feature)).length, feature);

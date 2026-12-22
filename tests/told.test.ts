@@ -217,7 +217,6 @@ test('a scene without an expect is said, and the game is played all the same', a
     assert.match(r.text, /^the expects there are hold, which does not make the game right/m);
     assert.match(r.text, /end\.kiln opens nothing but itself/);
     assert.match(r.text, /lamp lit > end reads "Lit: 1"/);
-    // What only counts on its screens comes after what was found by playing.
-    assert.ok(at(/^seen, not judged/) > at(/opens nothing but itself/), r.text);
+    assert.ok(at(/opens nothing but itself/) > at(/^the expects there are hold/), r.text);
   });
 });

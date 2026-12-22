@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { startScene } from '../gamemap.ts';
 import { tapped } from './again.ts';
 import type { Left } from './again.ts';
-import type { Played } from './hand.ts';
+import type { Job, Played } from './hand.ts';
 import { Hands } from './hands.ts';
 import { copiesOf } from './lines.ts';
 import type { Copy } from './lines.ts';
@@ -97,7 +97,16 @@ export async function told(where: string, ms: number): Promise<string[]> {
       beyond[i] = r?.left ?? [];
       return !!r;
     });
-    const jobs = [...pairs, ...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
+    const again = (o: { cases: number[] } & Omit<Job, 'id' | 'what' | 'until' | 'cases'>) => () => hands.do({ what: 'again', until, strict: true, lasts: o.cases.map((id) => right.get(id)?.ticks ?? 0), ...o }, 5000);
+    // Each scene for itself.
+    const scenes = [...new Set(cases.map((c) => c.scene))], of = (f: string, n: number): number[] => cases.filter((c) => c.scene === f).slice(0, n).map((c) => c.id);
+    // A scene that nothing opens is a scrap somebody left behind: no one gets to its screen.
+    const opened = (f: string): boolean => f === first || [...g.files].some(([o, x]) => o !== f && /\.(kiln|ts)$/.test(o) && x.includes(f));
+    const rules = [
+      ...scenes.filter(opened).map((f) => again({ cases: of(f, 4), plain: true })),
+    ];
+    // First what is told most often of a game that is wrong: a panel that shows nothing of the play before it.
+    const jobs = [...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...pairs, ...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
       const p = right.get(c.id)!, own = p.events.find(([, n]) => WON.test(n) || LOST.test(n)), others = own && [...new Set([...g.files.values()].flatMap((t) => [...t.matchAll(/\b(\w+)\b/g)].map((m) => m[1])))].filter((n) => (WON.test(own[1]) ? LOST : WON).test(n));
       return hands.do({ what: 'again', cases: [c.id], until, ...(own && others!.length && !p.opened && !c.parts ? { ends: { over: own[0], others: others! } } : {}) }, 5000);
     })];
@@ -113,8 +122,31 @@ export async function told(where: string, ms: number): Promise<string[]> {
       }
       return true;
     });
-    total += jobs.length + idle.length;
-    await Promise.all([...jobs, ...idle].map(async (j) => { const r = now() < until ? await j() : false; if (r === false || r === undefined) dropped++; else if (typeof r === 'object') take(r.left); }));
+    const playedAll = async (js: (() => Promise<boolean | Awaited<ReturnType<Hands['do']>>>)[]): Promise<void> => { total += js.length; await Promise.all(js.map(async (j) => { const r = now() < until ? await j() : false; if (typeof r === 'object' && !r.late) take(r.left); else if (r !== true) dropped++; })); };
+    await playedAll([...jobs, ...idle]);
+    // Lines that could go, or be turned round, and nothing would fail.
+    const uses = (k: Copy, c: (typeof cases)[number]): boolean => {
+      if (k.file.endsWith('.ts')) return !!ran.get(c.id)![k.file]?.has(k.line);
+      const e = /^ {2}(?:trigger \S+|when) ([\w-]+)/.exec(k.was)?.[1];
+      return scenesOf(c).includes(k.file) && (!e || right.get(c.id)!.events.some((x) => x[1] === e));
+    };
+    const all = copiesOf(g.files), sigs = Object.fromEntries([...right].map(([i, p]) => [i, p.sig!])), free: Copy[] = [], short = [...every].sort((a, b) => right.get(a.id)!.ticks - right.get(b.id)!.ticks);
+    const next = all.slice();
+    let looked = 0;
+    const copies = (to: number): Promise<unknown> => Promise.all(Array.from({ length: 4 }, async () => {
+      while (next.length && now() < to) {
+        const k = next.shift()!, mine = short.filter((c) => uses(k, c)).map((c) => c.id);
+        if (!mine.length) { looked++; continue; }
+        const r = await hands.do({ what: 'copy', cases: mine, put: k, sigs, until: to });
+        if (r?.late) { next.push(k); continue; }
+        looked++;
+        if (r?.changed && !r.noticed) free.push(k);
+      }
+    }));
+    // A quarter of what is left is kept for the rules, which come last: what was told before them is told all the same.
+    await copies(until - (until - now()) / 4);
+    await playedAll(rules);
+    await copies(until);
     if (whose.length) out.push(`does not say whose: ${some(whose, '; ')}`);
     // Said once: that it shows 0 after every play is why it was looked at.
     for (const x of [...left]) if (x.lost && left.some((y) => y.text?.startsWith(`${x.scene} shows `) && y.text.includes(x.lost!))) left.splice(left.indexOf(x), 1);
@@ -126,30 +158,15 @@ export async function told(where: string, ms: number): Promise<string[]> {
       const [from, to] = load.split(' '), rank = x.past!.ended ? 0 : (depth.get(to) ?? 0) <= (depth.get(from) ?? 0) ? 1 : 2, s = seen.get(x.past!.to) ?? seen.set(x.past!.to, { ways: [], rank }).get(x.past!.to)!;
       s.ways.push(x.past!.way); s.rank = Math.min(s.rank, rank);
     }
+    const wrong = left.filter((x) => x.plain);
+    if (wrong.length) out.push(`wrong whatever was asked for: ${some(wrong.map((x) => x.text!), '; ')}`);
+    for (const x of wrong) left.splice(left.indexOf(x), 1);
     if (left.length) out.push(`played again or on: ${some(left.map((x) => x.text ?? `${x.key} was ${x.was} at the first start and is another one after ${x.at}`), '; ')}`);
     const there = [...seen].sort((a, b) => a[1].rank - b[1].rank).map(([to, s]) => `${s.ways.slice(0, 2).join(' or ')} > ${to}`);
     if (there.length) out.push(`past a load, where no expect looks (this is what is there, not that it is right; a NAME.CASE.input asks there after a line scene OTHER.kiln): ${some(there, '; ', 400)}`);
 
     if (shut.length) out.push(`a way out that no play takes: ${some(shut, '; ', 200)}`);
 
-    // Lines that could go, or be turned round, and nothing would fail.
-    const uses = (k: Copy, c: (typeof cases)[number]): boolean => {
-      if (k.file.endsWith('.ts')) return !!ran.get(c.id)![k.file]?.has(k.line);
-      const e = /^ {2}(?:trigger \S+|when) ([\w-]+)/.exec(k.was)?.[1];
-      return scenesOf(c).includes(k.file) && (!e || right.get(c.id)!.events.some((x) => x[1] === e));
-    };
-    const all = copiesOf(g.files), sigs = Object.fromEntries([...right].map(([i, p]) => [i, p.sig!])), free: Copy[] = [], short = [...every].sort((a, b) => right.get(a.id)!.ticks - right.get(b.id)!.ticks);
-    let i = 0, looked = 0;
-    await Promise.all(Array.from({ length: 4 }, async () => {
-      while (i < all.length && now() < until) {
-        const k = all[i++], mine = short.filter((c) => uses(k, c)).map((c) => c.id);
-        if (!mine.length) { looked++; continue; }
-        const r = await hands.do({ what: 'copy', cases: mine, put: k, sigs, until });
-        if (r?.late) continue;
-        looked++;
-        if (r?.changed && !r.noticed) free.push(k);
-      }
-    }));
     const lines = [...new Map(free.sort((a, b) => a.id - b.id).map((k) => [`${k.file}:${k.line}`, k])).values()];
     if (lines.length) out.push(`without it the game plays otherwise, and no expect fails: ${some(lines.map((k) => `${k.file}:${k.line} \`${cut(k.was.trim(), 60)}\`${k.now === '' ? '' : ` (${k.what})`}`), '; ')}`);
     if (looked < all.length) out.push(`(time for ${looked} of ${all.length} such lines and conditions)`);

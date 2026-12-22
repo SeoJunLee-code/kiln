@@ -73,13 +73,15 @@ export function stamp(text: string, physics: string): string {
 
 // What a backend's adapter loads at run time, relative to backends/NAME: the engine itself and its license.
 const BACKEND_FILES: Record<string, string[]> = {
-  rapier: ['node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs', 'node_modules/@dimforge/rapier3d-deterministic-compat/LICENSE'],
+  rapier: ['node_modules/@dimforge/rapier3d-deterministic-compat/LICENSE'], // and its module, by INLINED
   // Kiln's own Box2D build (backends/box2d/kb/build.sh): threads where the page is cross-origin isolated, else compat.
   box2d: ['kbox2d.wasm', 'kbox2d-compat.wasm', 'LICENSE'],
   // Kiln's own Box3D build (backends/box3d/k3/build.sh): the threaded one only. Up to 4 threads where the page is cross-origin
   // isolated; any other page runs the same build on one thread (backends/box3d/index.ts `alone`).
   box3d: ['kbox3d.mjs', 'kbox3d.wasm', 'LICENSE'],
 };
+/** A backend's module that carries its WebAssembly as base64 text inside: shipped as two files (`outlined`). */
+const INLINED: Record<string, string> = { rapier: 'node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs' };
 /** A backend's script beside its index (worker threads), squeezed like the index. */
 const BACKEND_SCRIPTS: Record<string, string[]> = { box2d: ['worker.ts'] };
 /** Where a backend's own files (not a package's) come from: Box2D, compiled by Kiln. */
@@ -98,6 +100,22 @@ export function unnamed(wasm: Uint8Array): Uint8Array {
     p = end;
   }
   return Buffer.concat(keep);
+}
+
+/**
+ * A wasm-bindgen module that carries its WebAssembly as base64 text (Rapier's compat package), as two files: the same
+ * bytes as `wasm`, a file named `file` beside it, and the module, which fetches that file. Text is a third larger than
+ * the bytes it stands for, and compresses worse: Rapier goes from 4,372,012 bytes to 3,336,841, gzipped from 1,650,862
+ * to 1,220,348. Only a build does it: headless runs and `play` load the package as it was installed.
+ */
+export function outlined(module: string, file: string): { js: string; wasm: Buffer } {
+  const call = '.toByteArray("AGFzbQ'; // "\0asm" in base64
+  const at = module.indexOf(call), open = at + call.length - 6, close = module.indexOf('"', open), end = '").buffer';
+  const from = at < 0 ? -1 : module.slice(0, at).search(/[\w$]+$/);
+  if (from < 0 || module.indexOf(call, close) >= 0 || !module.startsWith(end, close)) throw new Error('the module does not carry its WebAssembly as one base64 text, as build expects');
+  // The licence of the package (Apache-2.0) asks that a changed file says so.
+  const note = `/* Changed by Kiln's build: the WebAssembly that stood here as base64 text is in ${file}, the same bytes. */\n`;
+  return { js: `${note}${module.slice(0, from)}new URL("./${file}",import.meta.url)${module.slice(close + end.length)}`, wasm: Buffer.from(module.slice(open, close), 'base64') };
 }
 
 /**
@@ -686,6 +704,11 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       if (!existsSync(from)) throw new Error(`physics backend '${name}' is not installed (install it once: npm ci --prefix backends/${name})`);
       const bytes = readFileSync(from);
       put(`engine/backends/${name}/${rel}`, rel.endsWith('.wasm') ? unnamed(bytes) : bytes);
+    }
+    if (name in INLINED) {
+      const rel = INLINED[name]!, file = `${basename(rel, '.mjs')}.wasm`, { js, wasm } = outlined(readFileSync(join(ROOT, 'backends', name, rel), 'utf8'), file);
+      put(`engine/backends/${name}/${rel}`, js);
+      put(`engine/backends/${name}/${posix.dirname(rel)}/${file}`, wasm);
     }
   }
 
