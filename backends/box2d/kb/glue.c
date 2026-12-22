@@ -368,7 +368,7 @@ KB_EXPORT( kb_body_impulse_center ) void kb_body_impulse_center( int i, int wg, 
 }
 
 /// The body's contacts (at most 64) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
-/// sum of the normal impulses) in scratch. Returns the count.
+/// sum of the normal impulses in the last substep, the same over the whole step) in scratch. Returns the count.
 KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 {
 	b2ContactData data[64];
@@ -377,19 +377,22 @@ KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 	{
 		b2BodyId a = b2Shape_GetBody( data[k].shapeIdA ), b = b2Shape_GetBody( data[k].shapeIdB );
 		const b2Manifold* m = &data[k].manifold;
-		double* row = g_scratch + 7 * k;
+		double* row = g_scratch + 8 * k;
 		row[0] = a.index1;
 		row[1] = b.index1;
 		row[2] = (double)b2Body_GetType( a );
 		row[3] = (double)b2Body_GetType( b );
 		row[4] = m->normal.x;
 		row[5] = m->normal.y;
-		double sum = 0;
+		// The last substep's, and the whole step's (what held a body up for all of its substeps).
+		double last = 0, total = 0;
 		for ( int p = 0; p < m->pointCount; ++p )
 		{
-			sum += m->points[p].normalImpulse;
+			last += m->points[p].normalImpulse;
+			total += m->points[p].totalNormalImpulse;
 		}
-		row[6] = sum;
+		row[6] = last;
+		row[7] = total;
 	}
 	return n;
 }

@@ -407,7 +407,9 @@ function wrap(s: State): BackendWorld {
       const h = scratch();
       let count = 0;
       for (let i = 0; i < n; i++) {
-        const r = S + 7 * i, aMine = keyOf.get(h[r]) === key;
+        // (r + 6: the last substep's impulse only, a quarter of the step's for a body at rest. Its size and its direction
+        // are known to be wrong for movers and are to be put right together: docs/BOX2D-MOVERS-2026-12-22.ko.md.)
+        const r = S + 8 * i, aMine = keyOf.get(h[r]) === key;
         // The other body: skipped unless dynamic.
         if (h[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
         const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 6];
@@ -427,7 +429,7 @@ function wrap(s: State): BackendWorld {
       out[0] = out[1] = out[2] = 0;
       const b = id(key), n = X.kb_body_contacts(b.index1, b.wg), h = scratch();
       for (let i = 0; i < n; i++) {
-        const r = S + 7 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 6];
+        const r = S + 8 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 7];
         out[0] += h[r + 4] * k * sign; out[1] += h[r + 5] * k * sign;
       }
     },
