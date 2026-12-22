@@ -19,6 +19,8 @@ import { registry } from '../world.ts';
 /** What is not said of a game by its numbers: how it is made, and what the engine keeps for itself. */
 const NOT = new Set(['box', 'vel', 'solid', 'tag', 'trigger', 'when', 'button', 'push', 'ctrl', 'pin', 'camera', 'eye', 'sound', 'parent', 'body', 'keep', 'font', 'wrap', 'theme', 'menu', 'focus', 'friction', 'bounce', 'rot', 'quat', 'rigid', 'pace', 'nav', 'light', 'tiles', 'like', 'round', 'poly', 'anim', 'timer']);
 const MANY = 400;
+/** The time is up in the middle of a play (hand.ts). */
+export class Late extends Error {}
 
 export function fields(w: World): Record<string, string> {
   const out: Record<string, string> = {}, many = w.names.length > MANY;
@@ -77,8 +79,8 @@ const shows = (text: string): string[] => {
   const kept = new Set<string>(), keys: string[] = [], blocks = [...text.matchAll(/^entity (\S+)\n((?: {2}.*\n?)*)/gm)];
   for (const [, name, body] of blocks) for (const c of (/^ {2}keep (\S+)/m.exec(body)?.[1] ?? '').split(',').filter(Boolean)) kept.add(`${name}.${c}`);
   for (const [, name, body] of blocks) { const l = /^ {2}label (\S+)/m.exec(body)?.[1] ?? ''; for (const m of l.matchAll(/\{([\w-]+\.\w+\.\w+)/g)) keys.push(m[1]); if (l.includes('%') && /^ {2}tally\b/m.test(body)) keys.push(`${name}.tally.n`); }
-  // A race that is driven again starts at 0 (src/car.ts): that is no loss.
-  const driven = /^ {2}car\b/m.test(text);
+  // A race that is driven again starts at 0 (src/car.ts): that is no loss. On a panel the car is handed on as it finished, and starts nothing.
+  const driven = blocks.some(([, , body]) => /^ {2}car\b/m.test(body) && !/^ {2}keep (\S+,)?car\b/m.test(body));
   return [...new Set(keys)].filter((k) => kept.has(k.split('.').slice(0, 2).join('.')) && !(driven && k.split('.')[1] === 'race'));
 };
 /** `from`: every play that opens the scene `to`. */

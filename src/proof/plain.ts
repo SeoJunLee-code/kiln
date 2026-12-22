@@ -8,6 +8,7 @@ import type { World } from '../world.ts';
 import { ONE } from '../fx.ts';
 import type { Presses } from '../fuzz.ts';
 import type { Left, Leg } from './again.ts';
+import { Late } from './again.ts';
 
 const JUNK = /\bundefined\b|\bNaN\b|\bInfinity\b|\[object/, OF = /(?<![\d.:-])(\d+)\s*(?:\/|of)\s*(\d+)(?![\d.:/])/;
 /** What a person could see change. */
@@ -36,11 +37,11 @@ export function plain(l: Leg, inputs: string[], keys: Presses, on: () => void): 
           else if (of && +of[2] > 0 && +of[1] > +of[2]) say(`over ${who}`, `${name}: '${who}' reads "${cut(t)}" at tick ${w.tick}, more than there are`);
         }
       });
-    } catch (x) { say('throws', `${name}: played on, it stops at tick ${at + 1}: ${cut((x as Error).message.split('\n')[0])}`); continue; }
+    } catch (x) { if (x instanceof Late) throw x; say('throws', `${name}: played on, it stops at tick ${at + 1}: ${cut((x as Error).message.split('\n')[0])}`); continue; }
     if (e.load !== undefined || still.size !== 1 || had.has('stuck')) continue;
     // Nothing moves. All keys at once first: most screens answer one of them.
     const now = [...still][0], t = last + 20;
-    const answers = (lines: string[]): boolean => { let other = false; try { return go(`${base}\n${lines.join('\n')}`, t + 40, (w) => { if (w.tick > t && look(w) !== now) other = true; }).load !== undefined || other; } catch { return true; } };
+    const answers = (lines: string[]): boolean => { let other = false; try { return go(`${base}\n${lines.join('\n')}`, t + 40, (w) => { if (w.tick > t && look(w) !== now) other = true; }).load !== undefined || other; } catch (x) { if (x instanceof Late) throw x; return true; } };
     const press = (ks: string[]): string[] => [...ks.map((k) => `${t} ${k} down`), ...ks.map((k) => `${t + 6} ${k} up`)];
     if (answers(press(EVERY)) || keys.taps.some((b) => answers([`${t} ${b} tap`])) || (keys.spots ?? []).slice(0, 8).some(([x, y, w, h]) => answers([`${t} pointer ${(x + w / 2) / ONE} ${(y + h / 2) / ONE}`, `${t} mouse down`, `${t + 3} mouse up`])) || EVERY.some((k) => answers(press([k])))) continue;
     say('stuck', `${name}: at tick ${last} nothing moves, and no key and no button does anything any more ("${cut(now.split('#')[0].replace(/\|/g, ' ').trim())}"): nothing leads out of there`, false);
