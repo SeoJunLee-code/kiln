@@ -762,6 +762,41 @@ K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float o
 // ---- Meshes (a fixed body's triangles) ---------------------------------------------------------------------------
 // Box3D keeps a pointer to the mesh it is given, so meshes live as long as the module: a scene has few.
 
+static int byEdge( const void* a, const void* b )
+{
+	uint64_t x = *(const uint64_t*)a, y = *(const uint64_t*)b;
+	return ( x > y ) - ( x < y );
+}
+
+/** Whether some edge of the mesh belongs to one triangle alone: a sheet, not the skin of a solid. */
+static bool isSheet( const b3MeshData* mesh )
+{
+	const b3MeshTriangle* triangles = b3GetMeshTriangles( mesh );
+	int count = 3 * mesh->triangleCount;
+	uint64_t* edges = malloc( sizeof( uint64_t ) * (size_t)count );
+	for ( int i = 0; i < mesh->triangleCount; ++i )
+	{
+		int v[3] = { triangles[i].index1, triangles[i].index2, triangles[i].index3 };
+		for ( int k = 0; k < 3; ++k )
+		{
+			uint32_t a = (uint32_t)v[k], b = (uint32_t)v[( k + 1 ) % 3];
+			edges[3 * i + k] = a < b ? (uint64_t)a << 32 | b : (uint64_t)b << 32 | a;
+		}
+	}
+	qsort( edges, (size_t)count, sizeof( uint64_t ), byEdge );
+	bool sheet = false;
+	for ( int i = 0; i < count && !sheet; )
+	{
+		int n = 1;
+		while ( i + n < count && edges[i + n] == edges[i] )
+			n += 1;
+		sheet = n == 1;
+		i += n;
+	}
+	free( edges );
+	return sheet;
+}
+
 /** A triangle mesh of `vertexCount` points (x, y, z float32 at `vertices`) and `triangleCount` triangles (three int32
  * corner indices each at `indices`) as the shape of body h. 0 when the mesh could not be made. */
 K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32_t* indices, int triangleCount, float friction, float bounce )
@@ -772,11 +807,25 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 	def.indices = (int32_t*)indices;
 	def.vertexCount = vertexCount;
 	def.triangleCount = triangleCount;
+	// What touches the edge between two faces that lie flat, or bend inwards, is not to be stopped by it: a ball over a floor of triangles was
+	// thrown off at every one. A model's file has a corner once for each face that is shaded apart: those are one corner here.
+	def.identifyEdges = true;
+	def.weldVertices = true;
+	def.weldTolerance = 1.0e-4f;
 	b3MeshData* mesh = b3CreateMesh( &def, NULL, 0 );
 	if ( mesh == NULL )
 		return 0;
 	b3ShapeDef sd = shapeDef( 1.0f, friction, bounce );
 	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+	// Box3D's triangles stop what comes at their front alone. A sheet (a bowl, a piece of ground) has no inside to say which that is, and what
+	// came at the other side fell through: it is put in once more the other way about.
+	if ( isSheet( mesh ) )
+	{
+		def.clockWiseWinding = true;
+		b3MeshData* back = b3CreateMesh( &def, NULL, 0 );
+		if ( back != NULL )
+			b3CreateMeshShape( idOf( h ), &sd, back, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+	}
 	return 1;
 }
 
