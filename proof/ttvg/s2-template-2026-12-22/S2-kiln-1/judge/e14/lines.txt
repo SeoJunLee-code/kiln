@@ -1,0 +1,12 @@
+shot t=5000 tick=203 hash=8c4b5197 "Lap 1/3 0.4 s 1st speed 3" "Go" "Arrows: drive and steer" | most #3b3f46 | 31 shapes  shot-005000.png
+shot t=5400 tick=227 hash=7c41e7f5 "Lap 1/3 0.8 s 1st speed 6" "Go" "Arrows: drive and steer" | most #3b3f46 | 37 shapes  shot-005400.png
+shot t=5800 tick=251 hash=7acb6b80 "Lap 1/3 1.2 s 1st speed 9" "Arrows: drive and steer" | most #3b3f46 | 43 shapes  shot-005800.png
+shot t=6200 tick=275 hash=b7216f2a "Lap 1/3 1.6 s 1st speed 1" "Arrows: drive and steer" | most #2f6b2a | 34 shapes  shot-006200.png
+shot t=6600 tick=299 hash=374877b2 "Lap 1/3 2.0 s 2nd speed 4" "Arrows: drive and steer" | most #3b3f46 | 31 shapes  shot-006600.png
+shot t=7000 tick=323 hash=c632a5c5 "Lap 1/3 2.4 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 29 shapes  shot-007000.png
+shot t=7500 tick=353 hash=850c4acc "Lap 1/3 2.9 s 1st speed 7" "Arrows: drive and steer" | most #3b3f46 | 27 shapes  shot-007500.png
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+sheet-1.png: row 1: t=5000, t=5400, t=5800; row 2: t=6200, t=6600, t=7000; row 3: t=7500
+errors and warnings: none
+ok trial game_ms=7600 machine_ms=7476 hash=7b42f583 pictures=7 -> e14/plan.json (the play box replays it), e14/evidence.json (kiln prove --replay)

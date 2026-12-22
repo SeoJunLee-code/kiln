@@ -1,0 +1,40 @@
+# Finished: place, total time and the three lap times; Enter goes back to the title.
+entity sky
+  pin center
+  box 40 30
+  sprite color=#16324f
+entity race
+  race laps=3 gates=gate
+  keep race
+entity player
+  pos 0 0 0
+  vel
+  box 1 1 1
+  car
+  keep car
+
+entity panel
+  pin center
+  box 12 6.5
+  sprite color=#0d1b2a
+entity title
+  pin center 0 -2.2
+  font 0.9
+  label Finished
+entity info
+  pin center 0 -0.9
+  label {player.car.place:th}_place___Total_{race.race.total:1}_s
+entity laps
+  pin center 0 0.2
+  label Laps:_{race.race.times}
+entity back
+  pin center 0 1.9
+  box 5 1.2
+  sprite color=#2b6cff
+  label Press_Enter
+  button back load:title.kiln key=enter
+entity audio
+  sound back:start.wav
+
+# check 10
+expect event back by 60

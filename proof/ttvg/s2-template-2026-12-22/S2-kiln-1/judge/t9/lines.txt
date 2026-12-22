@@ -1,0 +1,5 @@
+seek "Lap 1/3 [34]\\.\\d s \\S+ speed (\\d+)" >= 11 from t=5900: NOT SEEN (not found within 6000 ms; the furthest play: lap 1, gate 3, at 12150 ms, "Lap 1/3 7.5 s 1st speed 8" "Arrows: drive and steer" | most #3b3f46 | 42 shapes); later times count from 12150 ms
+plan stopped after the seek: "Lap 1/3 7.5 s 1st speed 8" "Arrows: drive and steer" | most #3b3f46 | 42 shapes
+note: plan.json has no shot; the play box wants at least one
+errors and warnings: none
+ok trial game_ms=12150 machine_ms=6886 hash=3bdcdca9 pictures=0 -> t9/plan.json (the play box replays it), t9/evidence.json (kiln prove --replay)
