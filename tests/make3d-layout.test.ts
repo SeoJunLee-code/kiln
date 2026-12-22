@@ -154,6 +154,16 @@ test('make3d layout: one part at the corners is four pieces, and as big as they 
   assert.deepEqual(faults(spec, solids), []);
 });
 
+test('make3d layout: a whole far thinner than it is long, on any axis', () => {
+  const on = (word: string, more: Place[] = []): Part => ({ role: 'b', count: more.length ? 4 : 1, color: 'red', place: [{ word, of: 'a' }, ...more] });
+  for (const size of [{ width: 20, height: 12, depth: 0.05 }, { width: 20, height: 12, depth: 0.01 }, { width: 20, height: 0.02, depth: 12 }]) {
+    for (const more of [[], [on('front')], [on('inside', [{ word: 'row', along: 'x' }])], [on('above', [{ word: 'corners', of: 'a' }])]]) {
+      const spec: Spec = { name: 'sheet', size, parts: [{ role: 'a', count: 1, color: 'white' }, ...more] };
+      assert.deepEqual(make(spec)?.checks.filter((c) => !c.ok), [], JSON.stringify(spec));
+    }
+  }
+});
+
 test('make3d layout: parts too small for the whole get one more, in a colour the spec does not use', () => {
   const spec: Spec = { name: 'bar', size: { width: 0.8, height: 0.4 }, parts: [{ role: 'bar', count: 1, color: 'gray', size: { long: 0.5 } }] };
   const solids = layout(spec);
