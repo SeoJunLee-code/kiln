@@ -10,20 +10,22 @@ import { loadMods } from '../../../src/load.ts';
 import { freeLink, loadBackend, physicsOf } from '../../../src/physics.ts';
 import { run, splitInput } from '../../../src/run.ts';
 import type { Mods } from '../../../src/run.ts';
-import { parseScene } from '../../../src/scene.ts';
+import { KilnFail, parseScene } from '../../../src/scene.ts';
+import type { Diag } from '../../../src/scene.ts';
 import { labelText } from '../../../src/sim.ts';
 import type { World } from '../../../src/world.ts';
 import { apply, copiesOf } from './copies.ts';
 import type { Copy } from './copies.ts';
+import type { Looked } from './look.ts';
 import { open } from './plays.ts';
 import type { Case } from './plays.ts';
 
 export interface Failed { line: number; tick: number; note: string }
 /** `sig`: how the play ended, to tell whether anything changed at all. */
-export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; ms: number; error?: string }
-/** `only`: of the play, just the expects of this check. */
-export interface Job { id: number; what: 'right' | 'still' | 'copy'; cases: number[]; copy?: number; put?: Copy; only?: number; until: number }
-export interface Reply { id: number; played: Played[]; still?: Played[]; late: boolean; events?: Record<number, string[]>; lines?: Record<number, Record<string, number[]>>; notes?: Record<number, Record<number, { note: string; by: number }>> }
+export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; ms: number; error?: string; diags?: Diag[]; saw?: string[] }
+/** `only`: of the play, just the expects of this check. `mend`: does `put` make the expect `first` hold, and then every play? */
+export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'mend' | 'look'; cases: number[]; copy?: number; put?: Copy; only?: number; first?: { case: number; line: number }; until: number }
+export interface Reply { id: number; look?: Looked; flips?: boolean; mends?: boolean; played: Played[]; still?: Played[]; late: boolean; events?: Record<number, string[]>; lines?: Record<number, Record<string, number[]>>; notes?: Record<number, Record<number, { note: string; by: number }>> }
 
 const { dir, tmp, beat } = workerData as { dir: string; tmp: string; beat?: Int32Array };
 /** Says that this thread is getting on; one that stops saying it is ended (a copy that loops for ever). */
@@ -44,6 +46,13 @@ function seen(w: World): string {
   return `${w.tick} ${(h >>> 0).toString(16)}`;
 }
 
+/** What happened in a play, for who reads why it failed: each event's first ticks and how many there were. */
+function history(w: World): string[] {
+  const m = new Map<string, number[]>();
+  for (const e of w.events) (m.get(e.name) ?? m.set(e.name, []).get(e.name)!).push(e.tick);
+  return [...m].map(([n, t]) => `${n} at ${t.slice(0, 3).join(', ')}${t.length > 3 ? ` … (${t.length} times)` : ''}`);
+}
+
 let made = 0;
 async function modsOf(files: Map<string, string>, scene: string, changed?: string): Promise<{ mods: Mods; file: string }> {
   const text = files.get(scene)!;
@@ -55,8 +64,8 @@ async function modsOf(files: Map<string, string>, scene: string, changed?: strin
   return { mods: await loadMods(text, join(at, scene)), file: join(at, scene) };
 }
 
-/** `keys` false: the same play with nothing pressed. */
-async function play(files: Map<string, string>, c: Case, o: { keys: boolean; stop: boolean; mods?: Mods; changed?: string; only?: number; until?: number }): Promise<{ p: Played; late?: boolean; world?: World; expects: Expect[] }> {
+/** `keys` false: the same play with nothing pressed. `stop`: at the first expect that fails, or (all) when one of every check has. */
+async function play(files: Map<string, string>, c: Case, o: { keys: boolean; stop: boolean | 'all'; mods?: Mods; changed?: string; only?: number; line?: number; all?: boolean; until?: number }): Promise<{ p: Played; late?: boolean; world?: World; expects: Expect[] }> {
   const t0 = performance.now(), out: Played = { case: c.id, failed: [], ticks: 0, sig: '', ms: 0 }, text = files.get(c.scene)!;
   let expects: Expect[] = [], world: World | undefined, late = false;
   try {
@@ -64,7 +73,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     await loadBackend(physicsOf(text), file, text, async (p) => new Uint8Array(readFileSync(join(dir, p))));
     const mods = o.mods ?? (await modsOf(files, c.scene, o.changed)).mods;
     const input = given === undefined || o.keys ? given : given.split('\n').map((l) => (/^\s*(expect\b|#)/.test(l) ? l : '')).join('\n');
-    const mine = c.tags.length ? new Set(c.tags.filter((t) => o.only === undefined || t.n === o.only).map((t) => t.line)) : undefined;
+    const mine = o.line !== undefined ? new Set([o.line]) : o.stop && !o.all && c.tags.length ? new Set(c.tags.filter((t) => o.only === undefined || t.n === o.only).map((t) => t.line)) : undefined;
     let own: Expect[] | undefined, end = 0, heard = 0;
     const raw = given !== undefined && splitInput(given).expects.length ? splitInput(given).expects : undefined;
     // As `run` plays it (every expect read after every tick, over at the last tick one names or when a scene is loaded),
@@ -72,10 +81,10 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     const each = (w: World): void => {
       world = w;
       on();
-      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); end = Math.max(lastTick(o.only === undefined ? every : own), w.tick); heard = w.events.length; }
+      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); end = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); heard = w.events.length; }
       evalTick(w, own);
       if (o.until !== undefined && performance.timeOrigin + performance.now() > o.until) { late = true; throw new Stop(); }
-      if (o.stop && own.some((e) => e.ok === false)) { expects = own; throw new Stop(); }
+      if (o.stop === 'all' ? c.tags.length && c.tags.every((t) => own!.some((e) => e.ok === false && c.tags.some((x) => x.n === t.n && x.line === e.line))) : o.stop && own.some((e) => e.ok === false)) { expects = own; throw new Stop(); }
       let load: string | undefined;
       for (; heard < w.events.length && load === undefined; heard++) if (w.events[heard].name === 'load' && w.events[heard].a) load = w.events[heard].a;
       if (w.tick >= end || load !== undefined) { finish(own, w, load); expects = own; throw new Stop(); }
@@ -84,9 +93,11 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     out.ticks = world!.tick;
     out.failed = expects.filter((e) => e.ok === false).map((e) => ({ line: e.line, tick: Math.min(e.kind === 'never' ? +(/tick (\d+)/.exec(e.note)?.[1] ?? out.ticks) : e.by, out.ticks), note: e.note }));
     if (!out.failed.length) out.sig = seen(world!);
+    else if (!o.stop) out.saw = history(world!);
   } catch (e) {
     // A copy that cannot be read or throws is one nobody would take for right: every promise of the play is broken.
     out.error = (e as Error).message.split('\n')[0];
+    if (e instanceof KilnFail) out.diags = e.diags;
     out.failed = c.tags.map((t) => ({ line: t.line, tick: 0, note: out.error! }));
     if (!out.failed.length) out.failed = [{ line: 0, tick: 0, note: out.error }];
   }
@@ -121,19 +132,40 @@ async function covered<T>(f: () => Promise<T>): Promise<{ got: T; lines: Record<
 
 parentPort!.on('message', async (j: Job) => {
   const r: Reply = { id: j.id, played: [], late: false };
+  if (j.what === 'look') {
+    // Loaded by the one thread that needs it.
+    const { look } = await import('./look.ts');
+    r.look = await look(dir);
+    parentPort!.postMessage(r);
+    return;
+  }
   const k = j.put ?? (j.copy === undefined ? undefined : copies[j.copy]), files = k ? new Map(game.files) : game.files;
   if (k) files.set(k.file, apply(files.get(k.file)!, k));
   const mods = new Map<string, Mods>();
+  if (j.what === 'mend') {
+    const go = async (id: number, line?: number): Promise<boolean | undefined> => {
+      on();
+      const c = game.cases[id];
+      if (!mods.has(c.scene)) try { mods.set(c.scene, (await modsOf(files, c.scene, k!.file)).mods); } catch { return false; }
+      const { p, late } = await play(files, c, { keys: true, stop: true, mods: mods.get(c.scene), changed: k!.file, line, all: true, until: j.until });
+      return late ? undefined : !p.failed.length;
+    };
+    const first = await go(j.first!.case, j.first!.line);
+    r.flips = first === true; r.late = first === undefined;
+    if (first) { r.mends = true; for (const id of j.cases) { const ok = await go(id); if (!ok) { r.mends = false; r.late = ok === undefined; break; } } }
+    parentPort!.postMessage(r);
+    return;
+  }
   for (const id of j.cases) {
     on();
     if (performance.timeOrigin + performance.now() > j.until) { r.late = true; break; }
     const c = game.cases[id];
-    if (j.what === 'still') { (r.still ??= []).push((await play(files, c, { keys: false, stop: false })).p); continue; }
+    if (j.what === 'still') { (r.still ??= []).push((await play(files, c, { keys: false, stop: 'all' })).p); continue; }
     if (j.what === 'right') {
       // First with nothing pressed (sieve 2), from a copy of the script: that also has the engine compiled before lines are
       // counted. A function first compiled while they are stays 1.4 times slower for every later play of the thread.
       const uses = /^use\s/m.test(files.get(c.scene)!), used = uses ? [...files.keys()].find((f) => f.endsWith('.ts')) : undefined;
-      if (uses) (r.still ??= []).push((await play(files, c, { keys: false, stop: false, changed: used })).p);
+      if (uses) (r.still ??= []).push((await play(files, c, { keys: false, stop: 'all', changed: used })).p);
       const go = (): ReturnType<typeof play> => play(files, c, { keys: true, stop: false }), { got, lines } = uses ? await covered(go) : { got: await go(), lines: {} };
       r.played.push(got.p);
       (r.lines ??= {})[id] = lines;

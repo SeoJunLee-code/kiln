@@ -32,7 +32,8 @@ const FRAMES = 24, LONG = 900, HOLD = 24;
 interface Scene { file: string; text: string; mods: Mods; scripts: string }
 type Key = { key: string; names: string[] };
 
-export async function folder(dir: string, only?: string): Promise<Said> {
+/** `quick`: without `kiln check`, the meshes and the game's own expects (who calls has them) and one short play of each input, not two long ones. */
+export async function folder(dir: string, only?: string, quick = false): Promise<Said> {
   const ms: Record<string, number> = {}, signals: string[] = [];
   const part = async (name: string, f: () => Promise<string[]> | string[]): Promise<void> => {
     const t = performance.now();
@@ -40,10 +41,10 @@ export async function folder(dir: string, only?: string): Promise<Said> {
     ms[name] = (ms[name] ?? 0) + performance.now() - t;
   };
   const files = readdirSync(dir);
-  await part('check', async () => { const r = await command('check', { file: dir }); const n = new Map<string, number>(); return [...r.text.matchAll(/(?:^| )([EW] K\d+)\b/gm)].map((m) => { const k = (n.get(m[1]) ?? 0) + 1; n.set(m[1], k); return k > 1 ? `${m[1]} #${k}` : m[1]; }); });
+  if (!quick) await part('check', async () => { const r = await command('check', { file: dir }); const n = new Map<string, number>(); return [...r.text.matchAll(/(?:^| )([EW] K\d+)\b/gm)].map((m) => { const k = (n.get(m[1]) ?? 0) + 1; n.set(m[1], k); return k > 1 ? `${m[1]} #${k}` : m[1]; }); });
   // `kiln done` runs the expects and asks whether the game holds together (every scene reached, nothing left out).
-  await part('test', async () => { const r = await command('done', { file: dir, bare: true }); return [...(r.code ? [`exit ${r.code}`] : []), ...[...r.text.matchAll(/^FAIL (\S+):/gm)].map((m) => m[1])]; });
-  await part('mesh', async () => {
+  if (!quick) await part('test', async () => { const r = await command('done', { file: dir, bare: true }); return [...(r.code ? [`exit ${r.code}`] : []), ...[...r.text.matchAll(/^FAIL (\S+):/gm)].map((m) => m[1])]; });
+  if (!quick) await part('mesh', async () => {
     const out: string[] = [];
     for (const f of files.filter((x) => /\.(glb|gltf|obj)$/.test(x))) {
       const m = await checkMesh(new Uint8Array(readFileSync(join(dir, f))), f, async (uri) => new Uint8Array(readFileSync(join(dir, uri))));
@@ -68,7 +69,7 @@ export async function folder(dir: string, only?: string): Promise<Said> {
     const scene = s;
     scenes.push(scene);
     const stem = file.replace(/\.kiln$/, ''), inputs = files.filter((f) => f === `${stem}.input` || (f.startsWith(`${stem}.`) && f.endsWith('.input') && !existsSync(join(dir, f.replace(/\.input$/, '.kiln'))))).map((f) => splitInput(readFileSync(join(dir, f), 'utf8')).input);
-    await part('see', () => plays(scene, inputs, look));
+    await part('see', () => plays(scene, inputs, look, quick));
     await part('keys', () => keys(scene));
     await part('level', () => level(scene));
   }
@@ -88,31 +89,31 @@ const u = (n: unknown): number => ((n as number) ?? 0) / ONE;
  */
 interface Kind { name: string; best: Look; text: boolean; pinned: boolean; plays: boolean; n: number; shown: number; plain: number }
 
-function plays(s: Scene, inputs: string[], look: (p: string) => ReturnType<typeof imageLook>): string[] {
+function plays(s: Scene, inputs: string[], look: (p: string) => ReturnType<typeof imageLook>, quick = false): string[] {
   const out: string[] = [], kinds = new Map<string, Kind>(), over = new Map<string, number>(), both = new Map<string, number>();
   let fixed = true, lay = '', heroSeen = 0, heroFrames = 0;
   for (const input of inputs.length ? inputs.slice(0, 4) : ['']) {
-    const script = parseInput(input, s.file), last = Math.max(0, ...script.keys()), ticks = Math.min(LONG, Math.max(last + 60, 180)), ends: string[] = [];
-    for (let round = 0; round < 2; round++) {
-      const w = fresh(s), b = boundsOf(w), box = bounds(w), start = w.tick, every = Math.max(1, Math.floor(ticks / FRAMES));
+    const script = parseInput(input, s.file), last = Math.max(0, ...script.keys()), ticks = Math.min(quick ? LONG / 3 : LONG, Math.max(last + 60, 180)), ends: string[] = [];
+    for (let round = 0; round < (quick ? 1 : 2); round++) {
+      const w = fresh(s), b = boundsOf(w), box = bounds(w), start = w.tick, every = Math.max(1, Math.floor(ticks / (quick ? FRAMES / 3 : FRAMES)));
       const hero = w.names[w.query('ctrl')[0] ?? w.query('drive')[0] ?? w.query('car')[0] ?? -1];
       while (w.tick < start + ticks) {
-        if (!round && (w.tick - start) % every === 1) frame(w, drawn(w, b, VIEW, look), hero ?? undefined);
+        if (!round && (w.tick - start) % every === 1) frame(w, drawn(w, b, VIEW, look), hero ?? undefined, quick);
         const from = w.events.length;
         step(w, script);
         if (!round && box) for (const id of w.query('pos', 'vel')) { const p = w.get(id, 'pos')!, a = [p.x, p.y, p.z] as number[]; if (a.some((v, i) => v < box.lo[i] || v > box.hi[i])) out.push(`${w.names[id]} left the level`); }
         if (w.events.slice(from).some((e) => e.name === 'load' && e.a)) break;
       }
-      ends.push(hash(w));
+      if (!quick) ends.push(hash(w));
       if (w.physics) freeLink(w);
     }
-    if (ends[0] !== ends[1]) out.push('two plays of one input end differently');
+    if (!quick && ends[0] !== ends[1]) out.push('two plays of one input end differently');
   }
-  function frame(w: World, f: Screen, hero?: string): void {
+  function frame(w: World, f: Screen, hero?: string, quick = false): void {
     const key = f.mode === '3d' ? f.camera!.eye.join() : `${f.layout?.scale},${f.layout?.ox},${f.layout?.oy}`;
     if (lay && lay !== key) fixed = false;
     lay = key;
-    const p = paint(f), root = new Map<number, number>();
+    const p = paint(f, quick && f.mode === '3d' ? 12 : undefined), root = new Map<number, number>();
     // What is carried by another (a car's body on its frame) is part of it.
     const of = (id: number): number => { let r = root.get(id); if (r === undefined) { r = id; for (let k = 0; k < 8; k++) { const to = w.ids.get(w.get(r, 'parent')?.to as string); if (to === undefined) break; r = to; } root.set(id, r); } return r; };
     const add = (id: number, text: boolean, l: Look, pinned: boolean): void => {

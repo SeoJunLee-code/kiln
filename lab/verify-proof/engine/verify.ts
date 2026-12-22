@@ -8,29 +8,36 @@
 //   node lab/verify-proof/engine/verify.ts GAMEDIR [--budget 5] [--threads 4] [--json]
 import { mkdtempSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setFlagsFromString } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { copiesOf } from './copies.ts';
 import type { Copy } from './copies.ts';
 import type { Job, Played, Reply } from './hand.ts';
+import type { Looked } from './look.ts';
+import { mends } from './mends.ts';
+import type { Mend } from './mends.ts';
 import { open } from './plays.ts';
 import type { Case, Promised } from './plays.ts';
 
-export interface Row { n: number; v: 'shown' | 'FAIL' | 'loose' | 'none' | 'person'; why: string[]; broke: number }
+export interface Row { n: number; v: 'shown' | 'held' | 'FAIL' | 'loose' | 'none' | 'person'; why: string[]; broke: number }
 export interface Verdict {
   answer: 'right by its promise' | 'not proved' | 'wrong';
   rows: Row[];
   /** rules whose taking out changed a play and failed no promise; rules no play comes to */
   unpromised: Copy[]; untouched: Copy[];
   copies: { all: number; played: number; must: number; late: number; seen: number; changed: number; same: number; idle: number; hung: number };
-  failed: { check: number[]; from: string; line: number; text: string; note: string; tick: number; scene: string; input?: string }[];
+  failed: { check: number[]; from: string; line: number; text: string; note: string; tick: number; scene: string; input?: string; saw?: string[] }[];
+  /** what is wrong whatever is promised; `twice`: plays that end otherwise the second time */
+  look?: Looked; twice: string[];
+  /** For a wrong game: the lines whose change turns the promise that does not hold, and the changes after which every promise holds. All tried. */
+  mend?: { of: { from: string; line: number }; where: Place[]; fix: Place[]; tried: number; all: number };
   ms: Record<string, number>;
+  /** each copy and what became of it, for slow.ts */
+  copyStates?: [number, string][];
 }
-// Every copy of a script is new code to compile, and on four busy cores the last step of the compiler (TurboFan)
-// costs more than the short plays win back: without it S4 has a third more plays in the same time, no game fewer.
-setFlagsFromString('--no-opt');
+export interface Place { file: string; line: number; text: string; what: string; now?: string }
 const now = (): number => performance.timeOrigin + performance.now();
 /** A copy taken out of these says a rule is missing; of the rest (a speed, a wall), only that something would be different. */
 const SAYS = /^ {2}(trigger|tally|when|button|race|timer|rule)\b/;
@@ -65,6 +72,10 @@ class Hands {
 
 export async function verify(where: string, o: { budget?: number; threads?: number; began?: number } = {}): Promise<Verdict> {
   const began = o.began ?? now(), until = began + (o.budget ?? 5) * 1000 - 150, dir = resolve(where), game = open(dir), copies = copiesOf(game.files), tmp = mkdtempSync(join(tmpdir(), 'kiln-proof-'));
+  // Every thread lives for some seconds and every copy of a script is new code: on four busy cores the last step of the compiler
+  // (TurboFan) costs more than so short a life wins back. Tried on all seven games: none is slower without it, S4 has a third more
+  // plays, and S2, which has no script, plays its 17 copies instead of 15.
+  setFlagsFromString('--no-opt');
   const threads = o.threads ?? Math.min(4, availableParallelism()), hands = new Hands(dir, tmp, threads), ms: Record<string, number> = {};
   let t = now(), id = 0;
   const lap = (k: string): void => { ms[k] = Math.round(now() - t); t = now(); };
@@ -73,6 +84,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
   const tags = (c: Case, line: number): number[] => c.tags.filter((x) => x.line === line).map((x) => x.n);
   try {
     // 1: the game itself, each case on its own.
+    const looking = hands.do({ id: id++, what: 'look', cases: [], until: Infinity }, 10_000).then((r) => (r === 'hung' ? undefined : r.look));
     const right = new Map<number, Played>(), still = new Map<number, Played>(), ran = new Map<number, Record<string, Set<number>>>(), events = new Map<number, Set<string>>(), notes = new Map<number, Record<number, { note: string; by: number }>>();
     const keyed = (c: Case): boolean => c.tags.length > 0 && !!c.input && /^\s*\d+ /m.test(game.files.get(c.input)!), long = [...game.cases].sort((a, b) => lines(b) - lines(a));
     const apart = long.filter((c) => keyed(c) && !/^use\s/m.test(game.files.get(c.scene)!)).map(async (c) => { const r = await hands.do({ id: id++, what: 'still', cases: [c.id], until: Infinity }, 5000); if (r !== 'hung') still.set(c.id, r.still![0]); });
@@ -87,8 +99,30 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     }));
     await Promise.all(apart);
     lap('right');
-    const failed: Verdict['failed'] = game.cases.flatMap((c) => right.get(c.id)!.failed.map((f) => ({ check: tags(c, f.line), from: c.from, line: f.line, text: (game.files.get(c.from) ?? '').split('\n')[f.line - 1]?.trim() ?? '', note: f.note, tick: f.tick, scene: c.scene, input: c.input })));
+    const failed: Verdict['failed'] = game.cases.flatMap((c) => right.get(c.id)!.failed.map((f) => ({ check: tags(c, f.line), from: c.from, line: f.line, text: (game.files.get(c.from) ?? '').split('\n')[f.line - 1]?.trim() ?? '', note: f.note, tick: f.tick, scene: c.scene, input: c.input, saw: right.get(c.id)!.saw })));
     const checks = game.checks.length ? game.checks.map((c) => c.n) : [...new Set(game.cases.flatMap((c) => c.tags.map((x) => x.n)))].sort((a, b) => a - b);
+    const person = (n: number): boolean => [...game.files.values()].some((x) => new RegExp(`^\\s*# judge (?:\\d+\\s*,\\s*)*${n}\\b`, 'm').test(x));
+    /** The nearest cause first: of the promises that do not hold, the one that failed the earliest, in the shortest play. */
+    const repair = async (): Promise<Verdict['mend']> => {
+      const bad = [...failed].sort((a, b) => a.tick - b.tick || a.line - b.line)[0], c = game.cases.find((x) => x.scene === bad.scene && x.input === bad.input)!, p = right.get(c.id)!, where: Place[] = [], fix: Place[] = [], of = { from: bad.from, line: bad.line };
+      const place = (k: Copy): Place => ({ file: k.file, line: k.line, text: k.was.trim(), what: k.what, now: k.now.trim() });
+      // A game that cannot be read says itself where: its own words, and the name it takes the wrong one for.
+      const said = (p.diags ?? []).flatMap((d) => { const t = game.files.get(basename(d.file))?.split('\n')[d.line - 1]; return t === undefined ? [] : [{ d, file: basename(d.file), t }]; });
+      for (const { d, file, t } of said) where.push({ file, line: d.line, text: t.trim(), what: `${d.msg}${d.hint ? ` (${d.hint})` : ''}` });
+      const names = said.flatMap(({ d, file, t }, i): Mend[] => { const from = d.fix?.from ?? /'([^']+)'/.exec(d.msg)?.[1], to = d.fix?.to ?? /did you mean '([^']+)'/.exec(d.hint ?? '')?.[1]; return from && to && t.includes(from) ? [{ id: -1 - i, kind: 'script', file, line: d.line, was: t, now: t.replace(from, to), what: `'${from}' -> '${to}'`, near: 0 }] : []; });
+      const lines = said.map((x) => `${x.file}:${x.d.line}`), list = [...names, ...mends(game.files, bad.scene, [...new Set(failed.filter((f) => f.scene === bad.scene && f.input === bad.input && f.line === bad.line).map((f) => f.text))], bad.input ? game.files.get(bad.input)! : '', ran.get(c.id)).filter((k) => !lines.length || lines.includes(`${k.file}:${k.line}`))];
+      const every = [...game.cases].sort((a, b) => right.get(a.id)!.ms - right.get(b.id)!.ms).map((x) => x.id), got: { k: Mend; mends: boolean }[] = [];
+      let i = 0;
+      await Promise.all(Array.from({ length: threads }, async () => {
+        while (i < list.length && now() < until && new Set(got.filter((g) => g.mends).map((g) => `${g.k.file}:${g.k.line}`)).size < 3) {
+          const k = list[i++], r = await hands.do({ id: id++, what: 'mend', cases: every, put: k, first: { case: c.id, line: bad.line }, until });
+          if (r !== 'hung' && r.flips) got.push({ k, mends: !!r.mends });
+        }
+      }));
+      got.sort((a, b) => +b.mends - +a.mends || +(a.k.now === '') - +(b.k.now === '') || a.k.near - b.k.near || a.k.id - b.k.id);
+      for (const g of got) { if (!where.some((w) => w.file === g.k.file && w.line === g.k.line)) where.push(place(g.k)); if (g.mends) fix.push(place(g.k)); }
+      return { of, where, fix, tried: i, all: list.length };
+    };
     const none = new Set(game.checks.filter((c) => /^(?:\w+ -> )?(none|nothing|가만히|없음)\b/i.test(c.text) || c.text.split(' -> ').some((x) => x.trim() === 'none')).map((c) => c.n));
 
     // 2: the same with nothing pressed (played along with 1).
@@ -96,6 +130,18 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       const mine = game.cases.filter((c) => c.tags.some((x) => x.n === n));
       return mine.length > 0 && mine.every((c) => { const s = still.get(c.id); return !!s && !s.failed.some((f) => tags(c, f.line).includes(n)); });
     };
+
+    // A script can read a clock or a die: its plays once more, from a file of its own, must end the same.
+    const twice: string[] = [], scripted = game.cases.filter((c) => /^use\s/m.test(game.files.get(c.scene)!) && !right.get(c.id)!.failed.length), ts = [...game.files.keys()].find((f) => f.endsWith('.ts'));
+    if (ts) await Promise.all(scripted.map(async (c) => { const l = game.files.get(ts)!.split('\n')[0], r = await hands.do({ id: id++, what: 'copy', cases: [c.id], put: { id: -1, kind: 'script', file: ts, line: 1, was: l, now: l, what: '' }, until: Infinity }, 5000); if (r !== 'hung' && r.played[0]?.sig !== right.get(c.id)!.sig) twice.push(`${c.scene}${c.input ? ` with ${c.input}` : ''}: two plays of it do not end the same (a script reads a clock, a die, or keeps something between plays)`); }));
+    lap('twice');
+    if (failed.length) {
+      const mend = await repair();
+      lap('mend');
+      ms.all = Math.round(now() - began);
+      const rows = checks.map((n): Row => { const bad = failed.filter((f) => f.check.includes(n)), mine = game.cases.some((c) => c.tags.some((x) => x.n === n)); if (!mine && person(n)) return { n, v: 'person', why: ['no state shows it: a person looks'], broke: 0 }; return bad.length ? { n, v: 'FAIL', why: bad.map((f) => `${f.from}:${f.line} ${f.text} -- ${f.note}`), broke: 0 } : { n, v: 'held', why: mine ? [] : ['no expect says anything of it'], broke: 0 }; });
+      return { answer: 'wrong', look: await looking, twice, rows, unpromised: [], untouched: [], failed, mend, ms, copies: { all: copies.length, played: 0, must: 0, late: 0, seen: 0, changed: 0, same: 0, idle: 0, hung: 0 } };
+    }
 
     const passed = new Set<string>();
     // 3: broken copies, each against the plays its line can matter in, the shortest first, to the first that fails.
@@ -151,10 +197,12 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     await each(more, one);
     lap('more');
 
+    const seen = await looking;
+    lap('look');
     const late = copies.filter((k) => k.kind !== 'script' && !state.has(k.id)).length, count = (s: string): number => [...state.values()].filter((x) => x === s).length;
     const rows = checks.map((n): Row => {
       const mine = game.cases.filter((c) => c.tags.some((x) => x.n === n)), bad = failed.filter((f) => f.check.includes(n)), why: string[] = [];
-      if (!mine.length && [...game.files.values()].some((x) => new RegExp(`^\\s*# judge (?:\\d+\\s*,\\s*)*${n}\\b`, 'm').test(x))) return { n, v: 'person', why: ['no state shows it: a person looks'], broke: 0 };
+      if (!mine.length && person(n)) return { n, v: 'person', why: ['no state shows it: a person looks'], broke: 0 };
       if (!mine.length) return { n, v: 'none', why: ['no expect says anything of it'], broke: 0 };
       if (bad.length) return { n, v: 'FAIL', why: bad.map((f) => `${f.from}:${f.line} ${f.text} -- ${f.note}`), broke: 0 };
       if (!broke.get(n)!.size) why.push(late || cut.has(n) ? 'no copy tried so far broke it, and the time was up' : `none of the ${copies.length} broken copies breaks it`);
@@ -166,8 +214,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     lap('rows');
     ms.all = Math.round(now() - began);
     return {
-      answer: failed.length ? 'wrong' : rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.length || late || !rows.length ? 'not proved' : 'right by its promise',
-      rows, unpromised, untouched, failed, ms,
+      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.length || late || !rows.length ? 'not proved' : 'right by its promise',
+      look: seen, twice, rows, unpromised, untouched, failed, ms, copyStates: [...state],
       copies: { all: copies.length, played: state.size, must: copies.filter((k) => k.kind !== 'script').length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }
@@ -190,10 +238,25 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), opt = (k: string): string | undefined => { const i = args.indexOf(k); return i < 0 ? undefined : args[i + 1]; };
   const v = await verify(args[0], { budget: +(opt('--budget') ?? 5), threads: opt('--threads') ? +opt('--threads')! : undefined, began: performance.timeOrigin });
   if (args.includes('--json')) console.log(JSON.stringify(v));
+  else if (v.answer === 'wrong' && !v.mend) console.log([...v.look!.errors, ...v.twice].map((x) => `wrong whatever is promised  ${x}`).join('\n') + `\nms ${Object.entries(v.ms).map(([k, x]) => `${k} ${x}`).join(', ')}\nwrong`);
   else {
     for (const r of v.rows) console.log(`check ${r.n} ${r.v}${r.v === 'shown' ? `  ${r.broke} broken copies seen` : ''}${r.why.map((w) => `\n    ${w}`).join('')}`);
     for (const k of v.unpromised) console.log(`${k.kind === 'cond' ? 'condition' : 'rule'} nobody promises  ${k.file}:${k.line}  ${k.kind === 'cond' ? k.what : k.was.trim()}`);
     for (const k of v.untouched) console.log(`rule no play comes to  ${k.file}:${k.line}  ${k.was.trim()}`);
+    for (const x of [...(v.look?.errors ?? []), ...v.twice]) console.log(`wrong whatever is promised  ${x}`);
+    for (const x of v.look?.unseen ?? []) console.log(`on the screen  ${x}`);
+    for (const x of v.look?.notes ?? []) console.log(`note  ${x}`);
+    if (v.mend) {
+      const show = (f: Place): string => `${f.file}:${f.line}  ${f.text || '(an empty line)'}`, f = v.failed.find((x) => x.from === v.mend!.of.from && x.line === v.mend!.of.line)!, d = args[0].replace(/\/$/, '');
+      for (const x of v.failed.filter((x) => !x.check.length)) console.log(`expect FAIL  ${x.from}:${x.line} ${x.text} -- ${x.note}`);
+      console.log(`first to fail  ${f.from}:${f.line} ${f.text}\n  saw     ${f.note}${f.saw?.length ? `; ${f.saw.join('; ')}` : ''}\n  replay  node src/cli.ts test ${d}/${f.scene}${f.input ? ` --input ${d}/${f.input}` : ''} --events`);
+      for (const w of v.mend.where.slice(0, 5)) console.log(`  where   ${show(w)}`);
+      if (v.mend.where.length > 5) console.log(`          and ${v.mend.where.length - 5} more lines whose change turns it`);
+      for (const x of v.mend.fix.slice(0, 3)) console.log(`  fix     ${show(x)}  ${x.what}: every promise holds (tried, not guessed)`);
+      if (!v.mend.fix.length) console.log(`  fix     none found: no one change of ${v.mend.tried} tried${v.mend.tried < v.mend.all ? ` (of ${v.mend.all}, the time was up)` : ''} makes every promise hold`);
+      console.log(`ms ${Object.entries(v.ms).map(([k, x]) => `${k} ${x}`).join(', ')}\nnot claimed: that the promise is what was asked for\nwrong`);
+      process.exit(1);
+    }
     const c = v.copies;
     console.log(`copies ${c.must - c.late} of ${c.must} of rules, conditions and their numbers played, ${c.played - c.must + c.late} of ${c.all - c.must} of the rest of the scripts: ${c.seen} seen, ${c.changed} changed a play and no promise, ${c.same} changed nothing, ${c.idle} at lines no play comes to, ${c.hung} hung\nms ${Object.entries(v.ms).map(([k, x]) => `${k} ${x}`).join(', ')}\nnot claimed: that the promise is what was asked for\n${v.answer}`);
   }
