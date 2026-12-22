@@ -223,8 +223,8 @@ export function physicsSync(w: World): void {
   const backend = w.link ? null : backendOf(w);
   rigid!.sync(w, backend);
 }
-export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, lift = -1): { go: number; id: number } | null =>
-  rigid!.sweep(w, cur, size, a, want, pace, lift);
+export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, lift = -1, clear?: (id: number, cur: number[], size: number[], a: number, want: number) => number): { go: number; id: number } | null =>
+  rigid!.sweep(w, cur, size, a, want, pace, lift, clear);
 export const physicsStep = (w: World, nudge: (id: number, a: number, want: number) => number): void => rigid!.advance(w, nudge);
 
 /** The backend's exact state as 8 hex digits, or '' when the world has no physics running. */
