@@ -25,19 +25,20 @@ import { fmtFault, readSpec, type Color, type Spec } from './make3d/spec.ts';
 export interface Made { bytes: Uint8Array; size: number[]; pieces: number; extras: Extra[]; tried: number; strict: boolean }
 
 /** The object for a spec, or what was wrong with the nearest try. */
-export async function makeObject(spec: Spec, seconds = 45): Promise<{ made?: Made; problems: string[] }> {
+export async function makeObject(spec: Spec, seconds = 50): Promise<{ made?: Made; problems: string[] }> {
   const began = performance.now(), left = (): number => seconds * 1000 - (performance.now() - began);
   const spare = (['gray', 'brown', 'black', 'white', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'red'] as Color[]).find((c) => !spec.parts.some((p) => p.color === c));
   const one: Extra[] = ['plate', 'back', 'beam', 'post'];
   // First with the spec's own parts alone; then with one more that joins them, then two.
-  const stages: { extras: Extra[]; loose: number }[] = [{ extras: [], loose: 0 }, { extras: [], loose: 0.04 }];
+  const stages: { extras: Extra[]; loose: number; bulk?: boolean }[] = [{ extras: [], loose: 0 }, { extras: [], loose: 0, bulk: true }, { extras: [], loose: 0.04 }];
   if (spare) for (const extras of [...one.map((e) => [e]), ...one.flatMap((e, i) => one.slice(i + 1).map((f) => [e, f]))]) stages.push({ extras, loose: 0 });
   if (spare) for (const e of one) stages.push({ extras: [e], loose: 0.04 });
   let tried = 0, problems = ['no layout keeps the spec'], fair: Made | undefined;
-  for (const { extras, loose } of stages) {
-    if (left() <= 0) break;
+  // A short look at every stage, then a long one at each.
+  for (const { extras, loose, bulk, nodes, ms } of [...stages.map((s) => ({ ...s, nodes: 300, ms: 1500 })), ...stages.map((s) => ({ ...s, nodes: 6000, ms: 8000 }))]) {
+    if (left() <= 0 || (fair && nodes > 300)) break;
     let seen = 0;
-    for (const l of layouts(spec, { extras, loose, nodes: 1500, until: performance.now() + Math.min(left(), 6000) })) {
+    for (const l of layouts(spec, { extras, loose, bulk, nodes, until: performance.now() + Math.min(left(), ms) })) {
       for (const plain of plainer(l)) {
         const { bytes, size } = glb(draw(spec, l, spare ?? 'gray', plain), l.long);
         tried++;
@@ -71,7 +72,7 @@ export async function main(argv: string[]): Promise<number> {
   if (!spec) { for (const f of faults) console.error(fmtFault(f)); return 1; }
   const moving = spec.parts.findIndex((p) => p.move);
   if (moving >= 0) { console.error(`make3d: parts[${moving}].move is right, but parts that move are not made yet`); return 2; }
-  const no = clash(spec, performance.now() + 15000);
+  const no = clash(spec, performance.now() + 8000);
   if (no) { console.error(fmtFault(no)); return 1; }
 
   const { made, problems } = await makeObject(spec);
@@ -83,7 +84,7 @@ export async function main(argv: string[]): Promise<number> {
   console.log(`object.glb ${made.size.map((v) => Number(v.toFixed(4))).join(' x ')} m, ${made.pieces} pieces${made.extras.length ? ` (${made.extras.length} added to join them)` : ''}, measured against the spec: ok${made.strict ? '' : ' (within the contract, not within the tighter check)'}`);
   const check = kiln('check', path);
   if (check.code !== 0 || !/warnings=0\b/.test(check.text)) { console.error(`make3d: kiln check\n${check.text}`); return 2; }
-  const solve = kiln('solve', path, '--budget', '45');
+  const solve = kiln('solve', path, '--budget', '30');
   if (solve.code !== 0) { console.error(`make3d: kiln solve\n${solve.text}`); return 2; }
   console.log('scene.kiln check: ok, solve: ok');
   return 0;

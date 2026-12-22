@@ -24,43 +24,69 @@ export class Lin {
 const TOL = 1e-9;
 
 export class LP {
-  /** Rows of `row · nonbasic <= b`, each with the variable basic in it; `width` columns are set aside in each. */
-  private a: Float64Array[] = [];
+  /** Rows of `row · nonbasic <= b`, one after another in one array (`rows` of them, `cols.length` wide), each with the variable basic in it. */
+  private a = new Float64Array(0);
   private b: number[] = [];
   private basic: number[] = [];
   /** The variable in each column, and where each variable is: column c as c, row r as ~r. */
   private cols: number[] = [];
   private where: number[] = [];
   private cost: number[] = [];
+  /** How much of `a` is this one's to write. */
+  private room = 0;
   value = 0;
   dead = false;
 
-  copy(): LP {
-    const o = new LP();
-    o.a = this.a.map((r) => r.slice()); o.b = this.b.slice(); o.basic = this.basic.slice(); o.cols = this.cols.slice();
+  /** Arrays no longer used, to be used again: most copies are found to have no answer and dropped at once. */
+  private static spare: Float64Array[] = [];
+  private static scratch = new Float64Array(0);
+  /** Done with: its array may be another's. */
+  drop(): void { if (LP.spare.length < 16) LP.spare.push(this.a); this.a = new Float64Array(0); this.dead = true; }
+  /** A copy, with room for `more` rows. */
+  copy(more = 24): LP {
+    const o = new LP(), n = this.cols.length, used = this.b.length * n, want = used + more * n, i = LP.spare.findIndex((x) => x.length >= want && x.length < want * 1.5);
+    if (i >= 0) { o.a = LP.spare[i]; LP.spare.splice(i, 1); o.a.fill(0, used, want); } else o.a = new Float64Array(want);
+    o.a.set(this.a.subarray(0, used)); o.room = want;
+    o.b = this.b.slice(); o.basic = this.basic.slice(); o.cols = this.cols.slice();
     o.where = this.where.slice(); o.cost = this.cost.slice(); o.value = this.value; o.dead = this.dead;
     return o;
   }
   /** A new variable, 0 or more, at this cost. Variables come before the first row. */
   variable(cost = 0): number {
-    if (this.a.length) throw new Error('make3d lp: a variable after the first row');
+    if (this.b.length) throw new Error('make3d lp: a variable after the first row');
     const v = this.where.length;
     this.where.push(this.cols.length); this.cols.push(v); this.cost.push(cost);
     return v;
   }
   /** e <= 0 */
   le(e: Lin): void {
-    const n = this.cols.length, row = new Float64Array(n);
+    const n = this.cols.length, at = this.b.length * n;
+    if (at + n > this.room) { this.room = Math.max(at + 24 * n, this.room * 2); const wider = new Float64Array(this.room); wider.set(this.a.subarray(0, at)); this.a = wider; }
+    const b = this.row(e, this.a, at);
+    this.where.push(~this.b.length); this.basic.push(this.where.length - 1);
+    this.b.push(b);
+  }
+  /** `e` in the variables that are not basic, added to the zeros at `to[at..]`; and its right side. */
+  private row(e: Lin, to: Float64Array, at: number): number {
+    const n = this.cols.length, a = this.a;
     let b = -e.c;
     for (const [v, k] of e.k) {
       const w = this.where[v];
-      if (w >= 0) { row[w] += k; continue; }
-      const r = this.a[~w];
-      for (let j = 0; j < n; j++) row[j] -= k * r[j];
+      if (w >= 0) { to[at + w] += k; continue; }
+      const r = ~w * n;
+      for (let j = 0; j < n; j++) to[at + j] -= k * a[r + j];
       b -= k * this.b[~w];
     }
-    this.where.push(~this.a.length); this.basic.push(this.where.length - 1);
-    this.a.push(row); this.b.push(b);
+    return b;
+  }
+  /** Whether e <= 0 alone is already against the rows there are (it may be so and not be seen here). */
+  refuses(e: Lin): boolean {
+    const n = this.cols.length;
+    if (LP.scratch.length < n) LP.scratch = new Float64Array(n * 2);
+    const t = LP.scratch; t.fill(0, 0, n);
+    if (this.row(e, t, 0) >= -TOL) return false;
+    for (let j = 0; j < n; j++) if (t[j] < -1e-8) return false;
+    return true;
   }
   ge(e: Lin): void { this.le(e.times(-1)); }
   eq(e: Lin): void { this.le(e); this.le(e.times(-1)); }
@@ -68,17 +94,17 @@ export class LP {
   /** Pivot until every row holds. False when none can: the rows contradict each other. */
   solve(): boolean {
     if (this.dead) return false;
-    const n = this.cols.length;
+    const n = this.cols.length, { a, b, cost, cols } = this;
     for (let step = 0; step < 4000; step++) {
       let r = -1, worst = -TOL;
       // The row furthest from holding; after many steps the first, so that no cycle lasts.
-      for (let i = 0; i < this.b.length; i++) if (this.b[i] < worst) { r = i; if (step > 1500) break; worst = this.b[i]; }
+      for (let i = 0; i < b.length; i++) if (b[i] < worst) { r = i; if (step > 1500) break; worst = b[i]; }
       if (r < 0) return true;
-      const row = this.a[r];
+      const at = r * n;
       let c = -1, best = Infinity;
-      for (let j = 0; j < n; j++) if (row[j] < -1e-8) {
-        const q = this.cost[j] / -row[j];
-        if (q < best - 1e-12 || (q < best + 1e-12 && c >= 0 && (step > 1500 ? this.cols[j] < this.cols[c] : row[j] < row[c]))) { best = Math.min(best, q); c = j; }
+      for (let j = 0; j < n; j++) if (a[at + j] < -1e-8) {
+        const q = cost[j] / -a[at + j];
+        if (q < best - 1e-12 || (q < best + 1e-12 && c >= 0 && (step > 1500 ? cols[j] < cols[c] : a[at + j] < a[at + c]))) { best = Math.min(best, q); c = j; }
       }
       if (c < 0) { this.dead = true; return false; }
       this.pivot(r, c);
@@ -87,21 +113,24 @@ export class LP {
     return false;
   }
   private pivot(r: number, c: number): void {
-    const n = this.cols.length, row = this.a[r], p = 1 / row[c];
-    for (let j = 0; j < n; j++) row[j] *= p;
-    row[c] = p; this.b[r] *= p;
-    for (let i = 0; i < this.a.length; i++) {
+    const n = this.cols.length, a = this.a, at = r * n, p = 1 / a[at + c], cost = this.cost;
+    for (let j = 0; j < n; j++) a[at + j] *= p;
+    a[at + c] = p; this.b[r] *= p;
+    // Most of a row is 0: only the columns that are not are worked on.
+    const live: number[] = [];
+    for (let j = 0; j < n; j++) if (j !== c && a[at + j] !== 0) live.push(j);
+    for (let i = 0; i < this.b.length; i++) {
       if (i === r) continue;
-      const other = this.a[i], k = other[c];
+      const o = i * n, k = a[o + c];
       if (k === 0) continue;
-      for (let j = 0; j < n; j++) other[j] -= k * row[j];
-      other[c] = -k * p;
+      for (let l = 0; l < live.length; l++) { const j = live[l]; a[o + j] -= k * a[at + j]; }
+      a[o + c] = -k * p;
       this.b[i] -= k * this.b[r];
     }
-    const k = this.cost[c];
+    const k = cost[c];
     if (k !== 0) {
-      for (let j = 0; j < n; j++) this.cost[j] = Math.max(0, this.cost[j] - k * row[j]);
-      this.cost[c] = Math.max(0, -k * p);
+      for (const j of live) cost[j] = Math.max(0, cost[j] - k * a[at + j]);
+      cost[c] = Math.max(0, -k * p);
       this.value += k * this.b[r];
     }
     const enter = this.cols[c], leave = this.basic[r];

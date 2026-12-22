@@ -22,9 +22,10 @@ export const WALL = 0.03;
 const LEAST = 0.04;
 
 /** `k`: per axis, each piece's step from the part's middle. `turn`: the pieces whose two sides in the ring's plane are swapped, so that each points outward. */
-interface Pattern { k: number[][]; cost: number; cap?: [number, number]; ring?: [number, number]; turn?: boolean[] }
+interface Pattern { k: number[][]; cost: number; cap?: [number, number]; ring?: [number, number]; turn?: boolean[]; like?: number }
 interface Item { part: Part; hint: Hint; extra?: Extra }
-interface Rows { le: Lin[]; cost: number; tag?: string }
+/** `say` works the rows out when they are wanted: most ways are never looked at. */
+interface Rows { le: Lin[]; say?: () => Lin[]; cost: number; tag?: string }
 interface Config { patterns: Pattern[]; open: Open[]; cost: number }
 
 /** Rows once each: the pieces of a line give the same row many times. */
@@ -183,7 +184,7 @@ interface Vars { s: Lin[]; m: Lin[]; off: (Lin | undefined)[] }
 /** A choice still open: the ways, each a set of rows and what it costs. */
 type Choice = Rows[];
 /** `way`: rows not yet put to `lp`, which is the node's parent's until they are. */
-interface Node { lp: LP; way?: Lin[]; model: Model; cost: number; key: number; open: Choice[]; used: Set<string>; depth: number; seq: number }
+interface Node { lp: LP; way?: Rows; model: Model; cost: number; key: number; open: Choice[]; used: Set<string>; depth: number; seq: number }
 
 export interface LayoutOptions {
   extras?: Extra[];
@@ -191,6 +192,8 @@ export interface LayoutOptions {
   bare?: boolean;
   /** How far a place may be missed, in units: the contract allows 0.05. */
   loose?: number;
+  /** Sides that are free are kept from being so small that a piece is no more than a crumb of the object's surface. */
+  bulk?: boolean;
   /** No more than this many branches looked at. */
   nodes?: number;
   until?: number;
@@ -204,7 +207,7 @@ class Model {
   count = 0;
   /** Branches of it looked at so far. */
   seen = 0;
-  constructor(items: Item[], cfg: Config, long: number, total: (number | undefined)[], est: number[], bare: boolean, loose: number) {
+  constructor(items: Item[], cfg: Config, long: number, total: (number | undefined)[], est: number[], bare: boolean, loose: number, bulk = false) {
     this.items = items; this.cfg = cfg; this.long = long; this.total = total;
     this.by = new Map(items.map((it, i) => [it.part.role, i]));
     const like = likes(items, est, long);
@@ -225,7 +228,7 @@ class Model {
     });
     items.forEach((it, i) => {
       const { s, m, off } = this.vars[i], p = it.part, n = p.count, pat = cfg.patterns[i], size = p.size, tiny = size.thick !== undefined || size.long !== undefined;
-      const least = bare ? 1e-4 : size.long !== undefined ? Math.min(LEAST, (size.long / long) * 0.5) : LEAST;
+      const least = bare ? 1e-4 : size.long !== undefined ? Math.min(LEAST, (size.long / long) * 0.5) : bulk ? LEAST * 1.5 : LEAST;
       for (let a = 0; a < 3; a++) {
         if (size[DIMS[a]] === undefined) {
           rows.push(Lin.num(size.thick !== undefined ? size.thick / long : least).minus(s[a]));
@@ -246,7 +249,7 @@ class Model {
         for (const key of ['thick', 'long'] as const) if (size[key] !== undefined) {
           const t = size[key]! / long;
           if (DIMS.some((d) => size[d] === size[key])) continue;
-          this.choices.push([0, 1, 2].filter((a) => size[DIMS[a]] === undefined).map((a) => ({ le: key === 'thick' ? [s[a].minus(t)] : [Lin.num(t).minus(s[a])], cost: key === 'thick' && line >= 0 && a !== line ? 0.3 : 0 })));
+          this.choices.push([0, 1, 2].filter((a) => size[DIMS[a]] === undefined).map((a) => ({ le: key === 'thick' ? [s[a].minus(t), ...(bulk ? [0, 1, 2].filter((b) => b !== a && size[DIMS[b]] === undefined).map((b) => Lin.num(LEAST * 1.5).minus(s[b])) : [])] : [Lin.num(t).minus(s[a])], cost: key === 'thick' && line >= 0 && a !== line ? 0.3 : 0 })));
         }
       }
       // Round things are as wide one way as the other, across the axis they are turned on.
@@ -282,12 +285,13 @@ class Model {
           if (!bare && !p.place.some((w) => w.word === 'row')) ways.push({ le: [], cost: 1.5 });
           this.choices.push(ways);
         }
-        for (let a = 0; a < 3; a++) if (off[a] && pat.cap?.[0] !== a) {
+        for (let a = 0; a < 3; a++) if (off[a] && pat.cap?.[0] !== a && pat.like === undefined) {
           // Spread out: along the thing it is on, else along the object.
           const reach = this.hi(i, a).minus(this.lo(i, a));
           want(reach.minus(est[a] * (pat.ring ? 0.95 : 0.9)), 0.3, 0.3);
         }
       }
+      if (pat.like !== undefined) for (let a = 0; a < 3; a++) if (off[a]) { const o = this.vars[pat.like].off[a]!; want(m[a].minus(this.vars[pat.like].m[a]), 1); want(off[a]!.minus(o), 1.5); }
       if (pat.k.every((c) => c.every((x) => x === 0)) || n > 1) for (const a of [0, 2]) want(m[a].minus(est[a] / 2), 0.08);
 
       for (const w of p.place) {
@@ -386,16 +390,18 @@ class Model {
   box(i: number, j: number, x: ArrayLike<number>): Box { return { lo: [0, 1, 2].map((a) => this.lo(i, a, j).at(x)), hi: [0, 1, 2].map((a) => this.hi(i, a, j).at(x)) }; }
 
   /** Every way part p can touch part q. */
-  ways(p: number, q: number): Rows[] {
+  ways(p: number, q: number, mirrored = false): Rows[] {
     const { items, cfg } = this, P = items[p], Q = items[q], np = P.part.count, nq = Q.part.count, out: Rows[] = [];
     const least = (it: Item): number => Math.min(...(['width', 'height', 'depth', 'thick'] as const).map((k) => (it.part.size[k] ?? Infinity) / this.long), it.part.size.long === undefined ? LEAST : Math.min(LEAST, it.part.size.long / this.long / 2));
     const lap = Math.min(LAP, least(P) / 3, least(Q) / 3), deep = Math.min(0.03, least(P) * 0.6, least(Q) * 0.6);
-    const pairs: { name: string; of: (i: number) => number[]; cost: number }[] = [{ name: 'all', of: () => spread(nq).map((_, j) => j), cost: 0 }];
+    const pairs: { name: string; only?: number; of: (i: number) => number[]; cost: number }[] = [{ name: 'all', of: () => spread(nq).map((_, j) => j), cost: 0 }];
     if (np > 1 && nq > 1) {
       if (np === nq) pairs.push({ name: 'each', of: (i) => [i], cost: 0.05 });
       else if (np % nq === 0) { pairs.push({ name: 'mod', of: (i) => [i % nq], cost: 0.08 }); pairs.push({ name: 'div', of: (i) => [Math.floor((i * nq) / np)], cost: 0.08 }); }
       else if (nq % np === 0) { pairs.push({ name: 'mod', of: (i) => spread(nq).map((_, j) => j).filter((j) => j % np === i), cost: 0.08 }); pairs.push({ name: 'div', of: (i) => spread(nq).map((_, j) => j).filter((j) => Math.floor((j * np) / nq) === i), cost: 0.08 }); }
     }
+    // Or a single piece of the one against a single piece of the other: enough where the pieces of each hold together.
+    if (np > 1 && nq > 1) for (const i of [0, np - 1]) for (let j = 0; j < nq; j++) pairs.push({ name: `one${i},${j}`, only: i, of: () => [j], cost: 0.3 });
     const said = (a: number, side: number): number => {
       // The spec's own word for the two says where they meet.
       const word = [['right', 'left'], ['above', 'below'], ['front', 'back']][a][side > 0 ? 0 : 1], against = [['left', 'right'], ['below', 'above'], ['back', 'front']][a][side > 0 ? 0 : 1];
@@ -410,19 +416,22 @@ class Model {
         // Side 0: between q's pieces, or round them: each meets the face turned to it.
         const kp = cfg.patterns[p].k[a], kq = cfg.patterns[q].k[a];
         if (side === 0 && !(kp.some((x) => x !== 0) || kq.some((x) => x !== 0))) continue;
-        for (const flush of [true, false]) {
+        for (const flush of mirrored || pair.only !== undefined ? [mirrored ? false : true] : [true, false]) {
+          const mine = pair.only !== undefined ? [pair.only] : side && pair.name === 'all' ? this.ends(p) : spread(np).map((_, k) => k), theirs = (i: number): number[] => (side && pair.name === 'all' ? this.ends(q) : pair.of(i));
+          if (!side && mine.some((i) => theirs(i).some((j) => kp[i] === kq[j]))) continue;
+          const say = (): Lin[] => {
           const le: Lin[] = [];
-          let ok = true;
-          for (const i of side && pair.name === 'all' ? this.ends(p) : spread(np).map((_, k) => k)) for (const j of side && pair.name === 'all' ? this.ends(q) : pair.of(i)) {
+          for (const i of mine) for (const j of theirs(i)) {
             const s = side || Math.sign(kp[i] - kq[j]);
-            if (!s || !ok) { ok = false; break; }
             const face = s > 0 ? this.hi(q, a, j) : this.lo(q, a, j), near = s > 0 ? this.lo(p, a, i) : this.hi(p, a, i), away = s > 0 ? this.hi(p, a, i) : this.lo(p, a, i);
             const sunk = s > 0 ? face.minus(near) : near.minus(face), out_ = s > 0 ? away.minus(face) : face.minus(away);
             le.push(Lin.num(lap).minus(sunk), Lin.num(PROUD * 0.8).minus(out_));
             if (flush) le.push(sunk.minus(lap));
             for (let b = 0; b < 3; b++) if (b !== a) le.push(this.lo(p, b, i).plus(deep).minus(this.hi(q, b, j)), this.lo(q, b, j).plus(deep).minus(this.hi(p, b, i)));
           }
-          if (ok) out.push({ le: once(le), cost: said(a, side || 1) * (side ? 1 : 0.8) + pair.cost + (flush ? 0 : 0.12), tag: `${pair.name}${a}${side}${flush}` });
+          return once(le);
+          };
+          out.push({ le: [], say, cost: said(a, side || 1) * (side ? 1 : 0.8) + pair.cost + (flush ? 0 : 0.12), tag: `${pair.name}${a}${side}${flush}` });
         }
       }
     }
@@ -546,17 +555,23 @@ export function* layouts(spec: Spec, o: LayoutOptions = {}, state: { spent: bool
       if (it.hint.open === 'top' && !onto('above')) opens.unshift({ open: 'top', cost: -0.3 });
       if ((shelves || it.hint.open === 'front') && !onto('front')) opens.unshift({ open: 'front', cost: shelves ? -0.4 : -0.2 });
     }
+    // As many as the thing they are on, and no word on how: one to each of its pieces.
+    const n = it.part.count, on = it.part.place.map((w) => ('of' in w ? items.findIndex((q) => q.part.role === w.of) : -1)).filter((q) => q >= 0 && items[q].part.count === n);
+    const loose = n > 1 && !it.part.place.some((w) => ['row', 'ring', 'corners', 'sides'].includes(w.word));
+    const ways = [...patternsOf(it.part), ...(loose ? on.map((q) => ({ k: [zero(n), zero(n), zero(n)], cost: -0.3, like: q })) : [])];
     const next: Config[] = [];
-    for (const c of configs) for (const p of patternsOf(it.part)) for (const h of opens) next.push({ patterns: [...c.patterns, p], open: [...c.open, h.open], cost: c.cost + p.cost + h.cost });
+    for (const c of configs) for (const p of ways) for (const h of opens) next.push({ patterns: [...c.patterns, p], open: [...c.open, h.open], cost: c.cost + p.cost + h.cost });
     configs = next.sort((a, b) => a.cost - b.cost).slice(0, 120);
   }
+  configs = configs.filter((c) => c.patterns.every((p) => p.like === undefined || c.patterns[p.like].like === undefined))
+    .map((c) => ({ ...c, patterns: c.patterns.map((p) => (p.like === undefined ? p : { ...c.patterns[p.like], cost: p.cost, like: p.like })) }));
   const queue = new Queue();
   let seq = 0;
   // The cheapest first, something for being further along (more, the longer nothing is found), and a way of setting out that has been
   // looked at long without an answer gives room to the others.
   const add = (n: Omit<Node, 'key' | 'seq'>): void => queue.push({ ...n, key: n.cost + n.lp.value - Math.min(0.3, 0.02 + 0.0005 * state.nodes) * n.depth + 0.004 * n.model.seen, seq: seq++ });
   for (const cfg of configs) {
-    const model = new Model(items, cfg, long, total, est, bare, o.loose ?? 0);
+    const model = new Model(items, cfg, long, total, est, bare, o.loose ?? 0, o.bulk);
     if (model.root.solve()) add({ lp: model.root, model, cost: cfg.cost, open: model.choices, used: new Set(), depth: 0 });
   }
   const holds = (ways: Rows, x: Float64Array): boolean => ways.le.every((e) => e.at(x) <= 1e-7);
@@ -564,9 +579,11 @@ export function* layouts(spec: Spec, o: LayoutOptions = {}, state: { spent: bool
     if (state.nodes >= nodes || (o.until !== undefined && performance.now() > o.until)) { state.spent = true; return; }
     if (node.way) {
       // Now it is worth knowing what it costs. When that is more than was thought, it waits its turn again.
-      const lp = node.lp.copy(), was = node.lp.value;
-      for (const e of node.way) lp.le(e);
-      if (!lp.solve()) continue;
+      const more = node.way.say?.() ?? node.way.le, was = node.lp.value;
+      if (more.some((e) => node!.lp.refuses(e))) continue;
+      const lp = node.lp.copy(more.length + 2);
+      for (const e of more) lp.le(e);
+      if (!lp.solve()) { lp.drop(); continue; }
       if (lp.value > was + 1e-6) { queue.push({ ...node, lp, way: undefined, key: node.key + lp.value - was }); continue; }
       node.lp = lp; node.way = undefined;
     }
@@ -589,7 +606,7 @@ export function* layouts(spec: Spec, o: LayoutOptions = {}, state: { spent: bool
       continue;
     }
     for (const way of choice) {
-      add({ lp, way: way.le, model, cost: node.cost + way.cost, open: rest, used, depth: node.depth + 1 });
+      add({ lp, way, model, cost: node.cost + way.cost, open: rest, used, depth: node.depth + 1 });
     }
   }
 }
@@ -613,7 +630,7 @@ function joining(model: Model, boxes: Box[][], used: Set<string>): { ways: Rows[
       return;
     }
     if (mine.has(q) && !list.some((o, k) => o.i === q && !loose.includes(k))) return;
-    ways.push(...model.ways(p, q), ...model.ways(q, p));
+    ways.push(...model.ways(p, q), ...model.ways(q, p, true));
   });
   if (used.size > 24) return { ways: [], key };
   return { ways, key };

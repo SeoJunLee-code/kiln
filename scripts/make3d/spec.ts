@@ -158,7 +158,7 @@ function numbers(spec: Spec, bad: (field: string, why: string) => void): void {
     }
     if (s.long !== undefined) {
       const most = Math.max(...said);
-      if (said.length >= 2 && over(s.long, most)) { big = true; bad(`${at}.size.long`, `its longest side, ${m(s.long)} m, is more than the whole object's longest side, ${m(most)} m`); }
+      if (said.length === 3 && over(s.long, most)) { big = true; bad(`${at}.size.long`, `its longest side, ${m(s.long)} m, is more than the whole object's longest side, ${m(most)} m`); }
       for (const d of DIMS) if (s[d] !== undefined && over(s[d]!, s.long)) bad(`${at}.size.long`, `the longest side, ${m(s.long)} m, is less than its ${d}, ${m(s[d]!)} m`);
     }
     if (DIMS.every((d) => s[d] !== undefined)) {
