@@ -1,5 +1,5 @@
-// One page with the pairs of docs/PLAYFEEL-2026-12-22.ko.md §6: what the ordinary hand sees in 24 seconds of each game, twice as
-// fast. The page names no game and no value, and asks for nothing outside itself: node bench/feelpairs.ts OUT.html [--only N]
+// One page with pairs of games (a list that no one is shown until they are answered): what the ordinary hand sees in 24 seconds of each game, twice as
+// fast. The page names no game and no value, and asks for nothing outside itself: node bench/feelpairs.ts PAIRS.json OUT.html
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,8 +10,7 @@ import { open } from './feel.ts';
 
 /** Ticks of game shown, ticks between two pictures, pictures a second. */
 const TICKS = 1440, EVERY = 6, FPS = 20, W = 480, H = 300;
-const args = process.argv.slice(2), i = args.indexOf('--only'), only = i < 0 ? 0 : +args.splice(i, 2)[1], out = args[0];
-const doc = readFileSync('docs/PLAYFEEL-2026-12-22.ko.md', 'utf8'), pairs = [...doc.matchAll(/^\| (\d+) \| `(\S+\.kiln)` \| `(\S+\.kiln)` \|$/gm)].map((m) => [m[2], m[3]]).slice(0, only || 99);
+const args = process.argv.slice(2), out = args[1], pairs = (JSON.parse(readFileSync(args[0], 'utf8')).pairs as { left: string; right: string }[]).map((p) => [p.left, p.right]);
 const tmp = mkdtempSync(join(tmpdir(), 'kiln-pairs-')), clips = new Map<string, string>();
 
 async function clip(file: string): Promise<string> {
