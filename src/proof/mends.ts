@@ -105,8 +105,10 @@ export function absent(files: Map<string, string>, scene: string, said: string[]
   const kept = /^ {2}keep tally\b/m.test(text);
   lines.forEach((l, i) => { if (kept && /^ {2}tally/.test(l)) return; const e = /^ {2}(?:tally|when) ([A-Za-z][\w-]*)/.exec(l)?.[1]; if (e && e !== 'none' && !gives(e)) add(e, `${scene}:${i + 1} waits for the event '${e}', and nothing gives it`); });
   const moves = /^ {2}(ctrl|drive|car|push|nav|focus|tabs|list|field)\b/m.test(text), ARROWS = new Set(['left', 'right', 'up', 'down', 'a', 'b']);
+  // A field is typed in, with any key; what has the focus is pressed with enter, and tab goes on to the next (src/ui.ts).
+  const typed = /^ {2}field\b/m.test(text), chosen = /^ {2}(focus|tabs|list)\b/m.test(text);
   for (const k of new Set([...input.matchAll(/^\s*\d+\s+(\S+)\s+(?:down|up)\b/gm)].map((m) => m[1]))) {
-    if (new RegExp(`\\bkey=${k.replace(/\W/g, '\\$&')}(?!\\w)`).test(text) || quoted(k).test(scripts) || /\bpressed\b/.test(scripts) || (moves && ARROWS.has(k)) || new RegExp(`^entity ${k.replace(/\W/g, '\\$&')}\\b`, 'm').test(text)) continue;
+    if (typed || (chosen && /^(enter|tab|shift)$/.test(k)) || new RegExp(`\\bkey=${k.replace(/\W/g, '\\$&')}(?!\\w)`).test(text) || quoted(k).test(scripts) || /\bpressed\b/.test(scripts) || (moves && ARROWS.has(k)) || new RegExp(`^entity ${k.replace(/\W/g, '\\$&')}\\b`, 'm').test(text)) continue;
     add(k, `the play presses '${k}', and nothing in ${scene} takes it${ARROWS.has(k) ? ' (a ctrl, drive or car line moves a thing by the arrows)' : ` (a button line with key=${k} would)`}`);
   }
   for (const l of said) { const n = /^expect at \d+ ([\w-]+)\./.exec(l)?.[1] ?? /^expect (?:gone|never|reach) (#?[\w-]+)/.exec(l)?.[1]; if (n && !new RegExp(n[0] === '#' ? `^ {2}tag ${n.slice(1)}\\b` : `^(?:entity|prefab) ${n}\\b`, 'm').test(text) && !scripts && !/spawn/.test(text)) add(n, `no entity of ${scene} is called '${n}': it is not there`); }
