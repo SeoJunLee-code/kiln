@@ -34,8 +34,8 @@ export interface View3 {
   read: Renderer3['read'];
   /** The part `paved`: which entities move (src/art.ts `movers`), put here by the player. */
   still?: { moves?: (w: World, id: number) => boolean };
-  /** The part `sign`: a file's picture, null until it is there (the player's own cache), put here by the player. */
-  pics?: { of?: (path: string) => HTMLImageElement | null };
+  /** The part `sign`: a file's picture, null until it is there (the player's own cache), and in a network game whose page this is (src/view2.ts `hides`), put here by the player. */
+  pics?: { of?: (path: string) => HTMLImageElement | null; me?: number };
   /** The part `sign`: where on the last frame the middle of an entity is (src/sign.ts `seenAt`). */
   spot?(id: number): number[];
   /** Under `play`: files of the game saved again (their addresses): models made from them are read again. What could not be read. */
@@ -406,7 +406,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const [quads, n] = (signs ??= sign.makeSigns(rgb, (p) => pics!.of?.(p) ?? null)).make(world, view, (id) => {
         const c = mid(id), a = (OUT[3] * Math.PI) / 360;
         return { c, s: [...S], q: world.has(id, 'quat') ? OUT.slice(3, 7) : world.has(id, 'rot') ? [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos(a) : k === NOW[4] ? Math.sin(a) : 0)) : undefined };
-      }, eye, lit, renderer.name === 'webgpu' ? lamps : []);
+      }, eye, lit, renderer.name === 'webgpu' ? lamps : [], pics!.me);
       renderer.signs(sign, quads);
       by.push(n);
     }/*/sign*/

@@ -89,3 +89,17 @@ for (const d of DEMOS) {
     });
   }
 }
+
+// Bomber is a network game, so above Lite and not one for `solve`: its rules with both players' recorded input, and its end.
+test('demos: bomber: names and Start reach both players, bombs take rocks and points, and the last rock ends it', async () => {
+  const said = await command('test', { file: dir('bomber') });
+  assert.equal(said.code, 0, said.text);
+  assert.match(said.text, /bomber\.kiln ok tick=400 hash=30ea9ba8 passed=6 failed=0/);
+  assert.match((await command('check', { file: `${dir('bomber')}/bomber.kiln` })).text, /^ok .* warnings=0/m);
+  const { readFileSync } = await import('node:fs'), { run } = await import('../src/run.ts'), { loadMods } = await import('../src/load.ts');
+  // The level with only the first rock left in it.
+  const at = `${dir('bomber')}/bomber.kiln`, text = readFileSync(at, 'utf8'), cut = text.indexOf('#..r') + 4;
+  const last = text.slice(0, cut) + text.slice(cut).replace(/^(?: {4}#|\.)[#.r]*$/gm, (l) => l.replace(/r/g, '.')).replace(/^[.r]*#$/m, (l) => l.replace(/r/g, '.')).replaceAll('rock1', '#rock');
+  const w = run(last, { input: readFileSync(`${dir('bomber')}/bomber.input`, 'utf8'), ticks: 300, mods: await loadMods(last, at), file: at }).world;
+  assert.equal(w.get(w.ids.get('result')!, 'label')!.text, 'The_winner_is_Ada');
+});

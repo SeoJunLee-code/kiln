@@ -9,7 +9,7 @@
 // write it.
 import { ONE, fmtFx } from './fx.ts';
 import { labelText, ui } from './sim.ts';
-import { defineComponent } from './world.ts';
+import { defineComponent/*net*/, whose/*/net*/ } from './world.ts';
 import type { Vals, World } from './world.ts';
 
 defineComponent('grid', 'lays out what is `in` it, cols to a row: a column as wide as its widest, a row as tall as its tallest, gap between, pad round. show=N: N rows at a time, scrolled by wheel, drag or focus (top: the first). A box is its least size',
@@ -206,7 +206,14 @@ function set(w: World, id: number, v: string): void {
 ui.step = (w: World, fresh: string[]): void => {
   let f: number | undefined = w.query('focus')[0];
   for (let i = 0, n = fresh.length; i < n; i++) {
-    const k = fresh[i];
+    let k = fresh[i];
+    // Each player has a focus of their own among what is for them, and player 1 also the one everyone shares.
+    /*net*/
+    const by = /^([1-9]\d?):(.*)$/.exec(k), at = k.startsWith('tap:') ? w.ids.get(/^tap:([\w-]+)/.exec(k)?.[1] ?? '') : undefined;
+    const has = (p: number): number | undefined => w.query('focus').find((id) => whose(w, id) === p);
+    if (by) k = by[2];
+    f = by ? has(+by[1]) : at === undefined ? has(1) ?? has(0) : has(whose(w, at));
+    /*/net*/
     if (k.startsWith('tap:')) {
       const eq = k.indexOf('=')/*edit*/, to = /^tap:([\w-]+)([@^])(\d+)(?:-(\d+))?$/.exec(k)/*/edit*/, id = w.ids.get(/*edit*/to ? to[1] : /*/edit*/eq < 0 ? k.slice(4) : k.slice(4, eq));
       if (id === undefined) continue;
@@ -242,6 +249,11 @@ ui.step = (w: World, fresh: string[]): void => {
   }
 };
 
+/*net*/
+// What a player of a network game may tap or set, and what is out of sight now (a page not shown, a row scrolled away), which nobody can press.
+ui.takes = (w: World, id: number): boolean => control(w, id) || ['grid', 'rich'].some((c) => w.has(id, c));
+ui.gone = (w: World, id: number): boolean => layout(w).get(id)?.length === 0/*widgets*/ || !!ext.hid?.(w, id)/*/widgets*/;
+/*/net*/
 /** What a slider's label shows at %: its n. */
 ui.shown = (w: World, id: number): string | undefined => (w.has(id, 'slider') ? fmtFx(w.get(id, 'slider')!.n as number) : /*widgets*/ext.shown?.(w, id) ?? /*/widgets*/undefined);
 
@@ -269,7 +281,13 @@ function caret(fd: Vals, was: string): void {
 type Rect = (id: number) => number[];
 type Press = (key: string, down: boolean) => void;
 /** Where the pointer is on the 2D canvas, whether it is down, and what a drag holds. */
-export const pointer = { x: -1, y: -1, down: false, drag: -1, from: 0, top: 0, typed: [-1, '', 0] as [number, string, number] };
+export const pointer = { x: -1, y: -1, down: false, drag: -1, from: 0, top: 0, typed: [-9, '', 0] as [number, string, number]/*net*/,
+  /** In a network game: whether this page's player has a control, how many ticks what is typed takes to be state, and the field last tapped. */
+  sees: (_: number): boolean => true, lag: 0, on: -1/*/net*/ };
+/** Whether the text last typed is not yet the field's. */
+const fresher = (w: World): boolean => w.tick - pointer.typed[0] <= /*net*/pointer.lag + /*/net*/0 && w.tick >= pointer.typed[0];
+/** The field typed into. */
+const typing = (w: World): number | undefined => /*net*/w.query('focus', 'field').filter(pointer.sees).sort((a, b) => +(b === pointer.on) - +(a === pointer.on))[0] ?? /*/net*/w.query('focus', 'field')[0];
 const inside = (r: number[], x: number, y: number): boolean => r[2] > 0 && x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
 
 /** The fill of a control's box while it is hovered (`s` 1) or held (2, the player's part `hover` says which), when its theme names one. */
@@ -399,7 +417,7 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
     const w = world();
     Object.assign(pointer, { x: e.offsetX, y: e.offsetY, down: true, drag: -1 });
     for (const id of w.query('slider')) if (inside(rect(id), e.offsetX, e.offsetY)) { pointer.drag = id; set(id, along(w, id, rect(id), e.offsetX)); return; }
-    for (const id of w.query('field')) if (inside(rect(id), e.offsetX, e.offsetY)) { wake(); press(`tap:${w.names[id]}`/*edit*/ + hit(canvas.getContext('2d')!, w, id, rect(id), e.offsetX, e.offsetY)/*/edit*/, true); return; }
+    for (const id of w.query('field')) if (inside(rect(id), e.offsetX, e.offsetY)) { /*net*/if (pointer.on !== id) pointer.typed[0] = -9; pointer.on = id;/*/net*/ wake(); press(`tap:${w.names[id]}`/*edit*/ + hit(canvas.getContext('2d')!, w, id, rect(id), e.offsetX, e.offsetY)/*/edit*/, true); return; }
     const g = scrolled(e.offsetX, e.offsetY);
     if (g !== undefined && !controls(w).some((id) => inside(rect(id), e.offsetX, e.offsetY))) Object.assign(pointer, { drag: g, from: e.offsetY, top: cells(w, g).top });
   });
@@ -431,7 +449,7 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
   // Copy, cut and paste in a field with edit: the page's clipboard. A cut is a Delete of the selection, a paste is typed a
   // character at a time: recorded as typing is, so a replay needs no clipboard.
   for (const k of ['copy', 'cut', 'paste']) document.addEventListener(k, (e) => {
-    const w = world(), f = w.query('focus', 'field')[0], fd: Vals | undefined = w.get(f, 'field'), p = (e as ClipboardEvent).clipboardData!;
+    const w = world(), f = typing(w)!, fd: Vals | undefined = w.get(f, 'field'), p = (e as ClipboardEvent).clipboardData!;
     if (!ed(fd) || /INPUT|TEXTAREA/.test((e.target as Element).tagName)) return;
     e.preventDefault();
     wake();
@@ -449,11 +467,11 @@ export function hook(canvas: HTMLCanvasElement, world: () => World, rect: Rect, 
  * `TICK NAME=TEXT tap`; true when it did, so it is not also pressed as a key. Enter, tab and the arrows are keys.
  */
 export function type(w: World, e: KeyboardEvent, press: Press): boolean {
-  const f = w.query('focus', 'field')[0];
+  const f = typing(w);
   /*edit*/if (f !== undefined && keyed(w, f, e, press)) return true;/*/edit*/
   if (f === undefined || e.ctrlKey || e.metaKey || e.altKey || !(e.key.length === 1 || e.key === 'Backspace'/*caret*/ || e.key === 'Delete'/*/caret*/)) return false;
   e.preventDefault();
-  const fd: Vals = w.get(f, 'field')!, again = pointer.typed[0] === w.tick, was = again ? pointer.typed[1] : (fd.text as string), key = e.key === ' ' || e.key === '#' ? '_' : e.key;
+  const fd: Vals = w.get(f, 'field')!, again = fresher(w), was = again ? pointer.typed[1] : (fd.text as string), key = e.key === ' ' || e.key === '#' ? '_' : e.key;
   let text = (e.key === 'Backspace' ? was.slice(0, -1) : was + key).slice(0, Math.max(0, fd.max)), c = 0;
   /*caret*/
   // At the caret, in place of the selection; a backspace takes the character before it, a delete the one after.
@@ -526,7 +544,7 @@ const ed = (fd?: Vals): boolean => fd?.edit || fd?.lines > 1;
 /** A field's text, its selection a to b and its caret, as typed so far this tick (the step has not yet seen it). */
 const now = (w: World, fd: Vals): [string, number, number, number] => {
   const p = pointer.typed, c = p[2];
-  return (p[0] === w.tick ? [p[1], c, c, c] : [fd.text, ...span(fd, (fd.text as string).length)]) as never;
+  return (fresher(w) ? [p[1], c, c, c] : [fd.text, ...span(fd, (fd.text as string).length)]) as never;
 };
 
 /** A key typed as if pressed: a character, or Delete. */

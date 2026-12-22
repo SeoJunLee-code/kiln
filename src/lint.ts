@@ -182,6 +182,8 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (w.has(id, 'rigid') && !w.physics) warn('K316', `'${name}' has 'rigid' but the world has no physics backend, so it does nothing (a 2D scene runs on Box2D and a 3D one on Box3D unasked)`, 'name a backend on the world line: physics=box3d or physics=rapier');
     const player = (w.get(id, 'ctrl')?.player as number | undefined) ?? 1;
     if (player > w.players) warn('K324', `'${name}' is steered by player ${player}, but the world has ${w.players}`, `add players=${player} to the world line`);
+    const seat = w.get(id, 'for')?.player as number | undefined;
+    if (seat !== undefined && (seat < 1 || seat > w.players)) warn('K324', `'${name}' is for player ${seat}, but the world has ${w.players}`, seat < 1 ? 'players are numbered from 1' : `add players=${seat} to the world line`);
     const nv = w.get(id, 'nav');
     if (nv) {
       if (!w.match(nv.to as string).length) warn('K311', `nav on '${name}' walks to '${nv.to}', which matches no entity`, (nv.to as string).startsWith('#') ? 'no entity has that tag' : suggest(nv.to as string, w.ids.keys()));

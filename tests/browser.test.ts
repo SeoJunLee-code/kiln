@@ -2476,6 +2476,76 @@ test('browser: two pages play one game through the relay of play, and stay in st
   } finally { await other?.close(); site.close(); }
 });
 
+test('browser: two pages talk: what is tapped and typed goes to the other, and each sees only its own line', { skip }, async () => {
+  const { serve } = await import('../src/serve.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-talk-'));
+  writeFileSync(join(dir, 'talk.ts'), `export default (k) => k.system((w) => {
+    for (const e of w.events) if (e.tick === w.tick && e.name === 'said') {
+      const f = w.get(w.ids.get(e.a), 'field'), log = w.get(w.ids.get('log'), 'label');
+      log.text += '_' + w.get(w.ids.get(e.a), 'for').player + ':' + f.text;
+      f.text = '';
+    }
+  }, 'post');`);
+  writeFileSync(join(dir, 'talk.kiln'), `world players=2
+entity log
+  pin top 0 1
+  label Log
+entity dice
+  pin center
+  box 4 2
+  button roll key=r
+  tally roll
+  label %
+${[1, 2].map((p) => `entity line${p}\n  pin bottom\n  box 8 1\n  label Say\n  field event=said max=30\n  for ${p}\n`).join('')}use ./talk.ts\n`);
+  const site = await serve(join(dir, 'talk.kiln'), undefined, 0), other = await launch({ args: GPU_SWITCHES });
+  try {
+    const url = `http://127.0.0.1:${site.port}/?net&offscreen`, size = { width: 640, height: 400 };
+    const joined = (page: Page, n: number): Promise<boolean> => page.eval<boolean>(`(async () => {
+      for (let i = 0; i < 900 && !document.getElementById('state').textContent.includes('player ${n} of 2'); i++) await new Promise((r) => setTimeout(r, 20));
+      return document.getElementById('state').textContent.includes('player ${n} of 2');
+    })()`);
+    const one = await browser.open(url, size, { serve: site.files });
+    assert.ok(await joined(one, 1));
+    const two = await other.open(url, size, { serve: site.files });
+    assert.ok(await joined(two, 2));
+    // Player 1 clicks the dice, player 2 presses its key. Then each clicks its line, types faster than a tick is long, and enter.
+    const talk = (p: number, words: string): string => `(async () => {
+      const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); return ok(); };
+      await wait(() => window.kiln?.net() && kiln.world.tick > 5);
+      const w = kiln.world, view = document.querySelector('canvas'), at = view.getBoundingClientRect(), u = Math.min(at.width, at.height) / 12;
+      const click = (x, y) => { view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: at.left + x, clientY: at.top + y })); dispatchEvent(new PointerEvent('pointerup')); };
+      const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+      const line = w.ids.get('line${p}'), field = () => w.get(line, 'field').text;
+      ${p === 1 ? 'click(at.width / 2, at.height / 2);' : "key('r');"}
+      click(at.width / 2, at.height - u / 2);
+      await wait(() => w.has(line, 'focus'));
+      for (const c of ${JSON.stringify(words)}) key(c);
+      const typed = await wait(() => field() === ${JSON.stringify(words)}) || field();
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await wait(() => field() === '');
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+      const log = () => w.get(w.ids.get('log'), 'label').text, n = () => w.get(w.ids.get('dice'), 'tally').n;
+      await wait(() => log().includes('1:') && log().includes('2:') && n() === 2);
+      return { typed };
+    })()`;
+    const [a, b] = await Promise.all([one.eval<{ typed: unknown }>(talk(1, 'hello')), two.eval<{ typed: unknown }>(talk(2, '안녕2'))]);
+    assert.deepEqual([a.typed, b.typed], [true, true]);
+    const END = `(async () => {
+      const lines = () => kiln.net().inputText().split('\\n');
+      for (let i = 0; i < 1500 && !(lines().some((l) => / 1:dice tap/.test(l)) && kiln.net().confirmed > 60); i++) await new Promise((r) => setTimeout(r, 20));
+      return { desync: kiln.net().desync, log: kiln.world.get(kiln.world.ids.get('log'), 'label').text, taps: lines().filter((l) => l.endsWith(' tap')).map((l) => l.replace(/^\\d+ /, '')) };
+    })()`;
+    type End = { desync: number | null; log: string; taps: string[] };
+    const [x, y] = [await one.eval<End>(END), await two.eval<End>(END)];
+    assert.deepEqual([x.desync, y.desync], [null, null]);
+    assert.deepEqual(y.taps, x.taps);
+    assert.equal(y.log, x.log);
+    assert.deepEqual(x.log.split('_').sort(), ['1:hello', '2:안녕2', 'Log']);
+    assert.deepEqual([...new Set(x.taps.map((l) => l.replace(/=.*/, '=')))].sort(), ['1:dice tap', '1:line1 tap', '1:line1=', '2:dice tap', '2:line2 tap', '2:line2='].sort());
+    assert.deepEqual([one.errors(), two.errors()], [[], []]);
+  } finally { await other.close(); site.close(); }
+});
+
 test('browser: a player one of whose files does not arrive says so', { skip }, async () => {
   const { serve } = await import('../src/serve.ts');
   const { createServer } = await import('node:http');

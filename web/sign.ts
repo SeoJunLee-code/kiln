@@ -8,6 +8,7 @@ import { ONE } from '../src/fx.ts';
 import { corners, LETTER, light, LINE, signs, wideOf } from '../src/sign.ts';
 import type { Cam, Sign, Stand } from '../src/sign.ts';
 /*ui*/import { face } from '../src/ui.ts';/*/ui*/
+/*net*/import { hides } from '../src/view2.ts';/*/net*/
 import type { World } from '../src/world.ts';
 import type { Lamp } from './mesh.ts';
 
@@ -78,11 +79,11 @@ export function makeSigns(rgb: (css: string) => number[], image: (path: string) 
   };
   /**
    * This frame's, and a number that is another when anything of them is. `eye` and the rest are as web/view3.ts gives them to
-   * the renderer: the camera (its last number is how far the fog is), the sky, the lamps the renderer lights with.
+   * the renderer: the camera (its last number is how far the fog is), the sky, the lamps the renderer lights with. `me`: in a network game, whose page it is.
    */
-  const make = (w: World, cam: Cam, stand: (id: number) => Stand, eye: number[], sky: number[], lamps: Lamp[]): [Quads, number] => {
+  const make = (w: World, cam: Cam, stand: (id: number) => Stand, eye: number[], sky: number[], lamps: Lamp[], me?: number): [Quads, number] => {
     frame++;
-    const all = signs(w, cam, stand, (t, id) => { pen.font = font(id, w, 100); return t ? pen.measureText(t).width / 100 : 0; }, rgb, (f) => !!image(f));
+    const all = signs(w, cam, stand, (t, id) => { pen.font = font(id, w, 100); return t ? pen.measureText(t).width / 100 : 0; }, rgb, (f) => !!image(f))/*net*/.filter((s) => !s.lines || !hides(w, s.id, me))/*/net*/;
     const far = (s: Sign): number => Math.hypot(s.c[0] - eye[0], s.c[1] - eye[1], s.c[2] - eye[2]), out: Quads = { data: new Float32Array(all.length * 6 * FLOATS), pics: [] };
     all.sort((a, b) => far(b) - far(a) || a.id - b.id);
     let at = 0;

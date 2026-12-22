@@ -15,6 +15,8 @@ import type { Bounds, View2, Words } from '../src/view2.ts';
 /*sign*/import { spots } from '../src/sign.ts';/*/sign*/
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
+/*net*/import { ACTIONS } from '../src/sim.ts';
+import { hides } from '../src/view2.ts';/*/net*/
 /*letters*/import { listen, meant } from '../src/letters.ts';/*/letters*/
 /*play*/import { asked as asksFor } from '../src/letters.ts';
 import { physicsHash } from '../src/physics.ts';
@@ -345,6 +347,11 @@ try {
     const tap = key[3] === ':', action = turned.get(key) ?? (down && !canvas3.hidden ? view3!.key(key) : key);
     if (!down) turned.delete(key);
     if (replay !== null || (!tap && held.has(action) === down)) return;
+    /*net*/
+    // In a network game a tap goes with the next tick, and so does a key a button asks for (of keys only the actions are sent).
+    if (net && tap) return net.tap(action.slice(4));
+    if (net && down && !ACTIONS.includes(action)) for (const id of world.query('button')) if (world.get(id, 'button')!.key === action && !hides(world, id, view.me)) net.tap(world.names[id]!);
+    /*/net*/
     if (down) turned.set(key, action);
     cut();
     // Let go in the same tick it went down (a click, a quick tap): it is held for that tick and
@@ -469,7 +476,7 @@ try {
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
     /*paved*/if (view3?.still) view3.still.moves ??= ar.movers(scriptText);/*/paved*/
-    /*sign*/if (view3?.pics) view3.pics.of ??= image;/*/sign*/
+    /*sign*/if (view3?.pics) view3.pics.of ??= image/*net*/, view3.pics.me = net?.me()/*/net*/;/*/sign*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
@@ -529,6 +536,7 @@ try {
     } else view = { ...view, cw, ch, hud };
     /*ui*/view.cells = L;/*/ui*/
     /*sign*/view.spots = spots(world, cw, ch, (id) => { if (hud) return view3!.spot!(id); const [x, y] = place(id); return [(x + num(world, id, 'box', 'w') / 2) * view.scale + view.ox - cw / 2, (y + num(world, id, 'box', 'h') / 2) * view.scale + view.oy - ch / 2, 1]; });/*/sign*/
+    /*net*/view.me = net?.me();/*/net*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     for (const [far, id] of inOrder(world, view)) {
       if (far >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
@@ -844,6 +852,7 @@ try {
   /*net*/if (asked.has('net') && world.players > 1 && replay === null) {
     // A session is driven from the start and cannot be restarted or stepped back by one side.
     net = (await part(import('./netplay.ts')))?.join(asked.get('net')!, asked.get('room') ?? cfg.scene, world.players, () => world, held) ?? null;
+    /*ui*/if (net) Object.assign(ui.pointer, { lag: 2, sees: (id: number) => !hides(world, id, view.me) });/*/ui*/
   }/*/net*/
   // Every key belongs to the game: restarting, pausing and muting are the page's buttons (the
   // developer page's), never keys a game might want (P to pause its own way, R to restart, M).
