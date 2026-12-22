@@ -24,6 +24,8 @@ export function answer(sentence: string, out?: string): { ok: boolean; text: str
   L.push(...unread.map((u) => `unread ${u}`));
   L.push(`win ${proof.win ? `game.win.input, tick ${proof.win.tick}` : 'NO INPUT FOUND'}`, `lose ${proof.lose ? `game.lose.input, tick ${proof.lose.tick}` : 'NO INPUT FOUND'}`);
   L.push(unread.length ? 'next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)' : `next: node src/cli.ts test ${dir}; to change it, change a rule or thing line of game.kiln`);
-  L.push(`${proof.win && proof.lose ? 'ok' : 'fail'} read ${ms(m.readMs)}, made ${ms(m.composeMs)}, proved ${ms(proof.ms)}, all ${ms(performance.now() - t0)}; unread ${m.missed.n} of ${m.missed.of} words`);
-  return { ok: !!(proof.win && proof.lose), text: `${L.join('\n')}\n`, dir };
+  // ok: every word came to something in the game, and it is won and lost. Anything less says so.
+  const full = !unread.length && !!proof.win && !!proof.lose;
+  L.push(`${full ? 'ok' : !proof.win || !proof.lose ? 'fail no input that ends it both ways;' : 'part the game leaves out the unread words;'} read ${ms(m.readMs)}, made ${ms(m.composeMs)}, proved ${ms(proof.ms)}, all ${ms(performance.now() - t0)}; unread ${m.missed.n} of ${m.missed.of} words`);
+  return { ok: full, text: `${L.join('\n')}\n`, dir };
 }

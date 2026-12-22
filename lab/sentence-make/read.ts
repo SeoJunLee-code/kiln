@@ -15,8 +15,10 @@ interface Tok { s: number; e: number; w: string; used?: boolean; stop?: boolean 
 interface Num { n: number; unit: string; s: number; e: number; more?: boolean }
 interface NP { s: number; e: number; word: string; noun?: Noun; num?: number; all?: boolean; only?: boolean; color?: string; size?: string; speed?: number; role: Role; pro?: 'you' | 'it' | 'one' | 'all' }
 type Type = 'main' | 'cond' | 'goal' | 'before' | 'until' | 'while' | 'mod' | 'each';
-interface Frame { v: Verb; s: number; e: number; type: Type; subj?: NP; obj?: NP; to?: NP; from?: NP; with?: NP; num?: Num; side?: string; all?: boolean; neg?: boolean; more?: boolean; back?: boolean; sent: number; within?: Num }
-interface Parsed { frames: Frame[]; nps: NP[]; toks: Tok[]; nums: Num[]; feel: [number, number][] }
+interface Frame { v: Verb; s: number; e: number; type: Type; subj?: NP; obj?: NP; to?: NP; from?: NP; with?: NP; num?: Num; side?: string; all?: boolean; neg?: boolean; more?: boolean; back?: boolean; sent: number; within?: Num; speed?: number }
+/** A word that is no thing, verb or number and still says something: it must come out in the table. */
+interface Fact { k: 'all' | 'more' | 'back' | 'neg' | 'side' | 'dir' | 'first' | 'speed' | 'num'; s: number; e: number; n?: number }
+interface Parsed { frames: Frame[]; nps: NP[]; toks: Tok[]; nums: Num[]; feel: [number, number][]; facts: Fact[] }
 
 const COLOR: Record<string, string> = { 빨간: 'red', 빨강: 'red', 붉은: 'red', 초록: 'green', 초록색: 'green', 녹색: 'green', 파란: 'blue', 파랑: 'blue', 푸른: 'blue', 노란: 'yellow', 노랑: 'yellow', 하얀: 'white', 흰: 'white', 검은: 'black', 까만: 'black', 보라색: 'purple', 보라: 'purple', 주황색: 'orange', 주황: 'orange', 분홍: 'pink', 분홍색: 'pink', 황금: 'gold', 금색: 'gold', 갈색: 'brown', 회색: 'gray', 빨간색: 'red', 파란색: 'blue', 노란색: 'yellow',
   red: 'red', green: 'green', blue: 'blue', yellow: 'yellow', white: 'white', black: 'black', purple: 'purple', orange: 'orange', pink: 'pink', golden: 'gold', brown: 'brown', gray: 'gray', grey: 'gray' };
@@ -27,7 +29,7 @@ const FEEL = /^(귀여운|무서운|어두운|캄캄한|신나는|재미있는|�
 
 // ---------------------------------------------------------------- Korean
 const KN: Record<string, number> = { 한: 1, 하나: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20, 스물: 20, 서른: 30, 마흔: 40, 쉰: 50, 백: 100, 십: 10, 이십: 20, 삼십: 30, 육십: 60 };
-const UNIT = '초|분|점|번|개|마리|명|사람|대|판|칸|줄|회|단계|층|송이|장|발|알|차선|목숨';
+const UNIT = '초|분|점|권|벌|켤레|번|개|마리|명|사람|대|판|칸|줄|회|단계|층|송이|장|발|알|차선|목숨';
 const KNUM = new RegExp(`^(\\d+|${Object.keys(KN).sort((a, b) => b.length - a.length).join('|')})(${UNIT})?(.*)$`);
 const ROLE: [RegExp, Role][] = [[/^(이|가|은|는|도|께서|들이|들은|만|만이|이랑은)$/, 'subj'], [/^(을|를|들을|만을)$/, 'obj'], [/^(에|에게|한테|로|으로|들에게|까지)$/, 'to'], [/^(에서|부터|로부터)$/, 'from'], [/^(와|과|랑|이랑|하고|들과)$/, 'with'], [/^(의|들의)$/, 'of'], [/^(들|이나|나|마다|처럼|이라는|라는)?$/, '']];
 const roleOf = (p: string): Role | undefined => ROLE.find(([re]) => re.test(p))?.[1];
@@ -71,8 +73,8 @@ function koNum(ts: Tok[], i: number): (Num & { n2: number; role: Role | undefine
 }
 
 function ko(text: string): Parsed {
-  const ts = toks(text), frames: Frame[] = [], nps: NP[] = [], nums: Num[] = [], feel: [number, number][] = [];
-  let pend: NP[] = [], adj: Partial<NP> = {}, adjs = -1, num: (Num & { tail: string }) | undefined, side: string | undefined, all = false, neg = false, more = false, back = false, open: Frame | undefined, sent = 0, topic: NP | undefined;
+  const ts = toks(text), frames: Frame[] = [], nps: NP[] = [], nums: Num[] = [], feel: [number, number][] = [], facts: Fact[] = [], fact = (k: Fact['k'], i: number): void => void facts.push({ k, s: ts[i].s, e: ts[i].e });
+  let pend: NP[] = [], adj: Partial<NP> = {}, adjs = -1, num: (Num & { tail: string }) | undefined, side: string | undefined, all = false, neg = false, more = false, back = false, pace: number | undefined, open: Frame | undefined, sent = 0, topic: NP | undefined;
   const use = (i: number, n = 1): void => { for (let k = i; k < i + n; k++) ts[k].used = true; };
   const np = (p: NP): void => {
     // A word that describes stands before what it describes: the gap in it is this noun.
@@ -93,38 +95,40 @@ function ko(text: string): Parsed {
     const col = /^(.+?)(은|는|이|가|을|를)$/.exec(w);
     if (col && COLOR[col[1]]) { use(i); np({ s: t.s, e: t.s + col[1].length, word: col[1], color: COLOR[col[1]], role: roleOf(col[2])!, pro: 'one' }); continue; }
     if (SIZE[w]) { adj.size = SIZE[w]; if (adjs < 0) adjs = t.s; use(i); continue; }
+    if (/^(빠르게|빨리|천천히|느리게)$/.test(w)) { pace = SPEED[w]; fact('speed', i); use(i); continue; }
     if (SPEED[w]) { adj.speed = SPEED[w]; use(i); continue; }
     if (FEEL.test(w)) { feel.push([t.s, t.e]); use(i); continue; }
-    if (/^(모두|모든|다|전부|몽땅|싹)$/.test(w)) { all = true; use(i); continue; }
-    if (/^(점점|갈수록|점차|더|계속|차츰)$/.test(w)) { more = true; use(i); continue; }
-    if (/^(다시|도로)$/.test(w)) { back = true; use(i); continue; }
-    if (/^(안|못)$/.test(w)) { neg = true; use(i); continue; }
+    if (/^(모두|모든|다|전부|몽땅|싹)$/.test(w)) { all = true; fact('all', i); use(i); continue; }
+    if (/^(점점|갈수록|점차|더|계속|차츰)$/.test(w)) { more = true; fact('more', i); use(i); continue; }
+    if (/^(다시|도로)$/.test(w)) { back = true; fact('back', i); use(i); continue; }
+    if (/^(안|못)$/.test(w)) { neg = true; fact('neg', i); use(i); continue; }
     // 얼음 위에서: where it is, not a thing in it.
-    if (/^(위에서|위를|속에서|안에서|밑에서)$/.test(w) && pend.at(-1)?.role === '' && ts[i - 1].e === pend.at(-1)!.e) { const q = pend.pop()!; nps.splice(nps.indexOf(q), 1); use(i); continue; }
+    if (/^(위에서|위를|속에서|안에서|밑에서)$/.test(w) && pend.at(-1)?.role === '' && ts[i - 1].e === pend.at(-1)!.e) { const q = pend.pop()!; nps.splice(nps.indexOf(q), 1); feel.push([q.s, q.e]); use(i); continue; }
     if (/^(양쪽|양옆|양|사방|좌우)(에서|으로|에서도)?$/.test(w) || (/^(위|하늘|천장|아래|밑|왼쪽|오른쪽|옆)(에서|에서는|쪽에서)$/.test(w))) {
       side = /^(양|좌우|옆)/.test(w) ? 'sides' : /^사방/.test(w) ? 'any' : /^(위|하늘|천장)/.test(w) ? 'top' : /^(아래|밑)/.test(w) ? 'bottom' : /^왼/.test(w) ? 'left' : 'right';
-      use(i); if (/^쪽에서|^옆에서/.test(next)) use(++i); continue;
+      fact('side', i); use(i); if (/^쪽에서|^옆에서/.test(next)) use(++i); continue;
     }
     if (/^처음부터$/.test(w)) { const g = frames.filter((x) => x.type === 'cond' && x.sent === sent).at(-1); if (g) { frames.push({ v: 'restart', s: t.s, e: t.e, type: 'main', sent }); use(i); if (/^(다시|시작)/.test(next)) use(++i); continue; } }
     if (/^(위로|아래로|밖으로|밖에|앞으로|옆으로|좌우로|위에|안으로|속으로|속을|사이로|사이를|먼저|때|동안|안에|전에)$/.test(w)) {
       if (/^사이/.test(w)) { const o = pend.at(-1); if (o) { frames.push({ v: 'avoid', s: o.s, e: t.e, type: 'main', obj: o, sent }); pend.pop(); } }
       if (w === '안에' && num) { num.tail = '안에'; }
+      if (/^(위로|아래로|밖으로|밖에|앞으로|옆으로|좌우로|위에|안으로|속으로|속을)$/.test(w)) fact('dir', i); else if (w === '먼저') fact('first', i);
       use(i); continue;
     }
     const n = koNum(ts, i);
     // A number with a unit, or one that stands for what was just named (유령 둘을).
     if (n && (n.unit || n.role || n.tail || (/^\d+$/.test(w) || nounOf(next) || koNoun(ts, i + 1) || /^(하나|둘|셋|넷|다섯)$/.test(w)))) {
-      use(i, n.n2);
+      use(i, n.n2); for (let q = i; q < i + n.n2; q++) facts.push({ k: 'num', s: ts[q].s, e: ts[q].e, n: /^(초)$/.test(n.unit) ? n.n : n.unit === '분' ? n.n * 60 : n.n });
       const last = pend.at(-1);
       if (n.unit === '사람' || (n.unit === '명' && !last)) { np({ s: n.s, e: n.e, word: text.slice(n.s, n.e), num: n.n, role: n.role ?? 'subj', pro: 'you' }); }
-      else if (/^(개|마리|대|명|송이|장|알|발|칸|줄)?$/.test(n.unit) && last && last.role !== 'obj' && last.e <= n.s && !(koNoun(ts, i + n.n2) && !n.role && n.unit !== '개' && n.unit !== '마리')) { last.num = n.n; last.role = n.role || last.role; num ??= undefined; }
+      else if (/^(개|마리|대|명|송이|장|알|발|칸|줄)?$/.test(n.unit) && last && (last.role === '' || last.role === 'subj') && last.e <= n.s && !(koNoun(ts, i + n.n2) && !n.role && n.unit !== '개' && n.unit !== '마리')) { last.num = n.n; last.role = n.role || last.role; num ??= undefined; }
       else if (/^(개|마리|대|명|송이|장|알|발)?$/.test(n.unit) && (koNoun(ts, i + n.n2) || !n.unit)) adj.num = n.n;
       else { num = n; nums.push(n); if (n.unit === '초' || n.unit === '분') { num.n *= n.unit === '분' ? 60 : 1; num.unit = '초'; if (/^안에/.test(ts[i + n.n2]?.w ?? '')) { num.tail = '안에'; use(i + n.n2); i++; } else if (/^동안/.test(ts[i + n.n2]?.w ?? '')) { num.tail = '동안'; use(i + n.n2); i++; } } }
       // 별은 10점, : what it is worth, with no verb.
       const lastTok = ts[i + n.n2 - 1];
       if (n.unit === '점' && num && (lastTok.stop || i + n.n2 >= ts.length || /^감점/.test(ts[i + n.n2]?.w ?? '')) && pend.length && !/^점(을|이면)/.test(lastTok.w.replace(/^\d+/, ''))) {
         const cost = /^감점/.test(ts[i + n.n2]?.w ?? ''), g = pend.at(-1)!;
-        frames.push({ v: cost ? 'cost' : 'score', s: n.s, e: n.e, type: 'main', obj: g, num, sent }); if (cost) { use(i + n.n2); i++; }
+        frames.push({ v: cost ? 'cost' : 'score', s: n.s, e: n.e, type: 'main', obj: g, num, sent }); if (cost) { use(i + n.n2); frames.at(-1)!.e = ts[i + n.n2].e; i++; }
         pend = []; num = undefined;
       }
       i += n.n2 - 1; continue;
@@ -145,7 +149,7 @@ function ko(text: string): Parsed {
       use(i);
       let word = w, j = i;
       // ~지 않다, ~지 말다, ~지 못하다: not.
-      if (/지(는|도|를)?$/.test(w) && /^(않|말|못)/.test(next)) { neg = true; use(++j); word = ts[j].w; }
+      if (/지(는|도|를)?$/.test(w) && /^(않|말|못)/.test(next)) { neg = true; use(++j); fact('neg', j); word = ts[j].w; }
       // ~고 있는, ~아 버린, ~어야 한다: the last word has the ending.
       while (/^(있|버리|버린|보|봐|주|줘|줄|가는|가며|가면|한다|하는|하고|해야|합니다|된다|되는|되며|되고|됩니다|수)/.test(ts[j + 1]?.w ?? '') && /(고|아|어|여|야|서|워|해|려|게|을|를|ㄹ|며)$/.test(word) && !(koNoun(ts, j + 1)) && !(ts[j].stop)) { use(++j); word = ts[j].w; }
       let type: Type = 'main', mod = false;
@@ -159,7 +163,8 @@ function ko(text: string): Parsed {
       else if (/(도록|려고|으러|러)$/.test(word)) type = 'goal';
       else if (/(고|며|면서|서|아|어|여|해|워|와|려|다가|지만|거나|게|다|요|라|자|기|음|임)$/.test(word)) type = 'main';
       else if (/(는|던|은)$/.test(word) || jong(last) === 4 || jong(last) === 8) { type = 'mod'; mod = true; }
-      const f: Frame = { v: vk.v, s: t.s, e: t.s + Math.min(w.length, vk.stem.length + (/^(하|되)/.test(vk.rest) ? 1 : 0)), type, sent, neg: neg || undefined, more: more || undefined, all: all || undefined, side, back: back || undefined };
+      const f: Frame = { v: vk.v, s: t.s, e: t.s + Math.min(w.length, vk.stem.length + (/^(하|되)/.test(vk.rest) ? 1 : 0)), type, sent, neg: neg || undefined, more: more || undefined, all: all || undefined, side, back: back || undefined, speed: pace };
+      pace = undefined;
       // 공기가 떨어지다: what runs out does not fall.
       const kept: NP[] = []; // of two subjects the nearer is this verb's: 잠수부가 산소가 떨어지기 전에 올라오는
       for (const p of pend) {
@@ -175,7 +180,7 @@ function ko(text: string): Parsed {
         frames.push(f);
         open = mod ? f : undefined;
         // 불 켜진 칸: a light that is on describes the place, it is no thing.
-        if (mod && f.v === 'light') { for (const q of pend) if (q.role === '' || q.role === 'subj') { nps.splice(nps.indexOf(q), 1); f.subj = undefined; f.obj = undefined; } }
+        if (mod && f.v === 'light') { for (const q of pend) if (q.role === '' || q.role === 'subj') { nps.splice(nps.indexOf(q), 1); feel.push([q.s, q.e], [t.s, t.e]); f.subj = undefined; f.obj = undefined; } }
       }
       pend = kept;
       num = undefined; side = undefined; all = false; neg = false; more = false; back = false;
@@ -191,7 +196,12 @@ function ko(text: string): Parsed {
   }
   // Without a subject of its own a clause goes on with the one before it.
   for (let k = 1; k < frames.length; k++) { const f = frames[k], p = frames[k - 1]; if (!f.subj && p.subj && p.sent === f.sent && p.type !== 'mod' && !['win', 'lose', 'score', 'be'].includes(f.v)) f.subj = p.subj; }
-  return { frames, nps, toks: ts, nums, feel };
+  share(frames);
+  return { frames, nps, toks: ts, nums, feel, facts };
+}
+/** 적을 쏘지 말고 피하는: a verb with no object of its own is done to the one of the verb before it. */
+function share(frames: Frame[]): void {
+  for (let k = 1; k < frames.length; k++) { const f = frames[k], p = frames[k - 1]; if (!f.obj && !f.to && p.obj && p.sent === f.sent && p.type !== 'mod' && ['avoid', 'destroy', 'catch', 'push', 'shoot'].includes(f.v) && ['avoid', 'destroy', 'catch', 'push', 'shoot', 'find'].includes(p.v) && !p.obj.pro) f.obj = p.obj; }
 }
 
 // ---------------------------------------------------------------- English
@@ -202,6 +212,7 @@ const STOPS = /^(and|or|but|then|so|if|when|whenever|once|until|till|before|afte
 
 function en(text: string): Parsed {
   const ts = toks(text), low = ts.map((t) => t.w.toLowerCase()), frames: Frame[] = [], nps: NP[] = [], nums: Num[] = [], feel: [number, number][] = [];
+  const facts: Fact[] = [], fact = (k: Fact['k'], i: number): void => void facts.push({ k, s: ts[i].s, e: ts[i].e });
   const use = (i: number, n = 1): void => { for (let k = i; k < i + n; k++) if (ts[k]) ts[k].used = true; };
   const count = (w: string | undefined): number | undefined => (w === undefined ? undefined : /^\d+$/.test(w) ? +w : ENUM[w]);
   let subj: NP | undefined, cur: Frame | undefined, type: Type = 'main', prep = '', neg = false, sent = 0, side: string | undefined, start = true, want = false, wayMore = false;
@@ -212,7 +223,7 @@ function en(text: string): Parsed {
     for (; k < ts.length; k++) {
       const w = low[k], c = count(w);
       if (DET.test(w) || ALLW.test(w) || w === 'only' || w === 'both') { if (ALLW.test(w)) { a.all = true; if (w === 'everything') return { p: { s: ts[k].s, e: ts[k].e, word: ts[k].w, role: '', pro: 'all', all: true }, n: k - i + 1 }; } if (w === 'only') a.only = true; seen = true; if (low[k + 1] === 'of') k++; continue; }
-      if (c !== undefined && w !== 'one') { a.num = c; seen = true; continue; }
+      if (c !== undefined && w !== 'one') { a.num = c; if (!facts.some((q) => q.s === ts[k].s)) facts.push({ k: 'num', s: ts[k].s, e: ts[k].e, n: c }); seen = true; continue; }
       if (w === 'one' && !nounOf(low[k + 1] ?? '')) return { p: { s: s < 0 ? ts[k].s : s, e: ts[k].e, word: ts[k].w, role: '', pro: 'one', ...a }, n: k - i + 1 };
       if (w === 'one') { a.num = 1; continue; }
       if (COLOR[w] && !(w === 'orange' && !nounOf(low[k + 1] ?? ''))) { a.color = COLOR[w]; if (s < 0) s = ts[k].s; seen = true; if (!low[k + 1] || STOPS.test(low[k + 1]) || verbEn(low[k + 1]) && !nounOf(low[k + 1])) return { p: { s, e: ts[k].e, word: ts[k].w, role: '', pro: 'one', ...a }, n: k - i + 1 }; continue; }
@@ -237,7 +248,7 @@ function en(text: string): Parsed {
     if (/^(it|them|they|he|she|him)$/.test(w)) return { p: { s: ts[k].s, e: ts[k].e, word: ts[k].w, role: '', pro: 'it' }, n: k - i + 1 };
     if (a.num !== undefined && (STOPS.test(w) || PREP.test(w))) return { p: { s: ts[k - 1].s, e: ts[k - 1].e, word: ts[k - 1].w, role: '', num: a.num }, n: k - i };
     // A name it does not know, where only a noun can stand.
-    if (seen && /^[a-z-]{3,}$/.test(w) && !STOPS.test(w) && !PREP.test(w) && !(functionWords.en.words as string[]).includes(w) && !/^(seconds?|minutes?|times?)$/.test(w)) return { p: { s: s < 0 ? ts[k].s : s, e: ts[k].e, word: ts[k].w, role: '', ...a }, n: k - i + 1 };
+    if (seen && !(low[k + 1] && !ts[k].stop && (nounOf(low[k + 1]) || !(STOPS.test(low[k + 1]) || PREP.test(low[k + 1]) || verbEn(low[k + 1]) || (functionWords.en.words as string[]).includes(low[k + 1])))) && /^[a-z-]{3,}$/.test(w) && !STOPS.test(w) && !PREP.test(w) && !(functionWords.en.words as string[]).includes(w) && !/^(seconds?|minutes?|times?)$/.test(w)) return { p: { s: s < 0 ? ts[k].s : s, e: ts[k].e, word: ts[k].w, role: '', ...a }, n: k - i + 1 };
     return undefined;
   };
   /** falling rocks: what is said of the noun before it is a clause of its own. */
@@ -257,7 +268,7 @@ function en(text: string): Parsed {
     if (/^(that|who|which)$/.test(w) && nps.length && (verbEn(nx) || /^(must|can|is|are)$/.test(nx))) { use(i); subj = nps.at(-1); cur = undefined; want = true; prep = ''; continue; }
     if (w === 'first' && nx === 'to') { use(i); continue; }
     if (/^(must|can|should|will|do|just|also|always|too|who|which|there)$/.test(w)) { use(i); want = true; continue; }
-    if (/^(don't|not|never|cannot|can't|no|without)$/.test(w)) { neg = true; want = true; use(i); if (w === 'without') { cur = undefined; prep = ''; } continue; }
+    if (/^(don't|not|never|cannot|can't|no|without)$/.test(w)) { neg = true; want = true; fact('neg', i); use(i); if (w === 'without') { cur = undefined; prep = ''; } continue; }
     if (/^(is|are|was|be|being|gets|get|getting|got|keeps?)$/.test(w) && nx) {
       // are hit by, gets faster
       const cmp = /^(faster|quicker|slower|longer|bigger|larger|harder|taller|more|hit|caught|touched|eaten|bitten|crushed|squashed)$/.exec(nx);
@@ -270,7 +281,7 @@ function en(text: string): Parsed {
       const f = make(/^(faster|quicker)$/.test(w) ? 'faster' : w === 'slower' ? 'slower' : 'grow', i, n);
       f.more = true; cur = f; i += n - 1; start = false; want = false; continue;
     }
-    if (w === 'more' && nx === 'and' && low[i + 2] === 'more') { wayMore = true; use(i, 3); i += 2; continue; }
+    if (w === 'more' && nx === 'and' && low[i + 2] === 'more') { wayMore = true; fact('more', i); use(i, 3); i += 2; continue; }
     // ---- times and counts: 60 seconds, 3 times, 10 points
     const c = count(w);
     if (c !== undefined && /^(seconds?|secs?|minutes?|times?)$/.test(nx)) {
@@ -298,20 +309,21 @@ function en(text: string): Parsed {
         const f = make(v, i); if (wayMore) { f.more = true; wayMore = false; }
         cur = f; prep = ''; start = false; want = false;
         // climb back up, push them back, pick up: the little words go with the verb
-        while (/^(up|down|back|away|off|out|around|over)$/.test(low[i + 1] ?? '') && !ts[i].stop) { i++; if (low[i] === 'back') f.back = true; if (low[i] === 'down' && v === 'dig') f.side = 'bottom'; if (low[i] === 'up' && v === 'climb') f.side = 'top'; if (low[i] === 'over' && v === 'jump') { prep = 'over'; } use(i); }
+        while (/^(up|down|back|away|off|out|around|over)$/.test(low[i + 1] ?? '') && !ts[i].stop) { i++; if (low[i] === 'back') f.back = true; if (low[i] === 'down' && v === 'dig') f.side = 'bottom'; if (low[i] === 'up' && v === 'climb') f.side = 'top'; if (low[i] === 'over' && v === 'jump') { prep = 'over'; } if (/^(up|down)$/.test(low[i])) fact('dir', i); else if (low[i] === 'back') fact('back', i); use(i); }
         continue;
       }
     }
     if (w === 'by' && /ing$/.test(nx) && verbEn(nx)) { use(i); subj = undefined; cur = undefined; type = 'main'; want = true; start = true; prep = ''; continue; }
     if (PREP.test(w)) {
       prep = w; use(i);
+      if (/^(up|down)$/.test(w) && !DET.test(nx)) fact('dir', i); else if (w === 'back') fact('back', i);
       if (w === 'back' && cur) cur.back = true;
-      if (/^(both|every|all) (sides?|directions?)/.test(`${low[i + 1]} ${low[i + 2]}`)) { side = low[i + 1] === 'both' ? 'sides' : 'any'; use(i + 1, 2); i += 2; if (cur) cur.side = side; prep = ''; continue; }
-      if (/^the (left|right|top|sky|bottom|sides|ceiling)$/.test(`${low[i + 1]} ${low[i + 2]}`) && w === 'from') { const d = low[i + 2]; side = d === 'sky' || d === 'ceiling' ? 'top' : d; use(i + 1, 2); i += 2; if (cur) cur.side = side; prep = ''; continue; }
-      if (/^(above|below)$/.test(nx) && w === 'from') { if (cur) cur.side = nx === 'above' ? 'top' : 'bottom'; use(i + 1); i++; prep = ''; continue; }
+      if (/^(both|every|all) (sides?|directions?)/.test(`${low[i + 1]} ${low[i + 2]}`)) { side = low[i + 1] === 'both' ? 'sides' : 'any'; fact('side', i + 1); fact('side', i + 2); use(i + 1, 2); i += 2; if (cur) cur.side = side; prep = ''; continue; }
+      if (/^the (left|right|top|sky|bottom|sides|ceiling)$/.test(`${low[i + 1]} ${low[i + 2]}`) && w === 'from') { const d = low[i + 2]; side = d === 'sky' || d === 'ceiling' ? 'top' : d; fact('side', i + 2); use(i + 1, 2); i += 2; if (cur) cur.side = side; prep = ''; continue; }
+      if (/^(above|below)$/.test(nx) && w === 'from') { if (cur) cur.side = nx === 'above' ? 'top' : 'bottom'; fact('side', i + 1); use(i + 1); i++; prep = ''; continue; }
       continue;
     }
-    if (w === 'above') { if (cur) cur.side = 'top'; use(i); continue; }
+    if (w === 'above') { if (cur) cur.side = 'top'; fact('side', i); use(i); continue; }
     // ---- things
     const q = phrase(i);
     if (q) {
@@ -321,20 +333,22 @@ function en(text: string): Parsed {
       if (p.noun?.kind === 'score') { if (p.num !== undefined || cur) { const n: Num = { n: p.num ?? 1, unit: '점', s: p.s, e: p.e }; nums.push(n); if (cur) { cur.num = n; if (cur.v === 'lose') cur.v = 'cost'; } else frames.push({ v: 'score', s: p.s, e: p.e, type: 'main', num: n, sent }); } i += q.n - 1; prep = ''; continue; }
       nps.push(p);
       if (prep === 'of' && nps.length > 1) { const o = nps.at(-2)!; if (o.noun?.kind === 'place') { if (cur && cur.obj === o) cur.obj = p; else if (subj === o) subj = p; } else p.role = 'of'; }
-      else if (prep === 'between' || prep === 'past' || prep === 'around' || prep === 'among') { if (p.noun?.kind !== 'place') frames.push({ v: 'avoid', s: p.s, e: p.e, type: 'main', obj: p, subj: cur?.obj ?? cur?.subj ?? subj, sent }); }
+      else if (cur?.v === 'runout' && prep === 'of') cur.obj = p;
+      else if (prep === 'between' || prep === 'past' || prep === 'around' || prep === 'among') { if (p.noun?.kind !== 'place' && cur) frames.push({ v: 'avoid', s: p.s, e: p.e, type: 'main', obj: p, subj: cur?.obj ?? cur?.subj ?? subj, sent }); }
       else if (prep === 'through' && p.noun?.kind !== 'place' && p.noun?.kind !== 'door') { frames.push({ v: 'avoid', s: p.s, e: p.e, type: 'main', obj: p, subj: cur?.subj, sent }); }
       else if (cur && prep) { p.role = prep === 'from' ? 'from' : prep === 'with' || prep === 'off' || prep === 'by' ? 'with' : 'to'; if (p.role === 'from') cur.from = p; else if (p.role === 'with') cur.with = p; else if (prep === 'for' && !cur.obj && cur.v !== 'survive') cur.obj = p; else if (!cur.to) cur.to = p; if (prep === 'over' && cur.v === 'jump') { cur.obj = p; } }
       else if (prep && !cur) { /* at the edge of the screen: a place */ }
       else if (cur && !cur.obj && !start) { p.role = 'obj'; cur.obj = p; }
       else if (start && want && cur === undefined && frames.length && !verbEn(low[i + q.n] ?? '') && frames.at(-1)!.obj && !/^(is|are|will|can|must|gets?|that|who)$/.test(low[i + q.n] ?? '')) { frames.push({ ...frames.at(-1)!, obj: p, num: undefined }); }
-      else if (want && cur && cur.obj && !verbEn(low[i + q.n] ?? '')) { frames.push({ ...cur, obj: p, num: undefined }); }
+      else if (want && cur && cur.obj && (!verbEn(low[i + q.n] ?? '') || (/ing$/.test(text.slice(cur.s, cur.e)) && ['win', 'lose'].includes(verbEn(low[i + q.n] ?? '')!)))) { frames.push({ ...cur, obj: p, num: undefined }); }
       else { p.role = 'subj'; subj = p; cur = undefined; if (low[i + q.n] === 'that' || low[i + q.n] === 'who') use(i + q.n); want = true; }
       prep = ''; start = false; i += q.n - 1; continue;
     }
     if (FEEL.test(w)) { feel.push([ts[i].s, ts[i].e]); use(i); continue; }
     if ((functionWords.en.words as string[]).includes(w) || w === 'only') { use(i); continue; }
   }
-  return { frames, nps, toks: ts, nums, feel };
+  share(frames);
+  return { frames, nps, toks: ts, nums, feel, facts };
 }
 
 // ---------------------------------------------------------------- frames to table
@@ -376,7 +390,7 @@ export function read(raw: string): Table {
     lastNoun = n;
   }
   // 성에서 탈출하는, escape the castle: where it plays, no thing in it.
-  for (const f of frames) if (f.v === 'escape') for (const q of [f.from, isKo ? undefined : f.obj]) { const x = q && ids.get(key(q)); if (x && ['ward', 'goal'].includes(q!.noun?.kind ?? '') && !/exit|출구/.test(q!.word)) { t.things.splice(t.things.indexOf(x), 1); ids.delete(key(q!)); } }
+  for (const f of frames) if (f.v === 'escape') for (const q of [f.from, isKo ? undefined : f.obj]) { const x = q && ids.get(key(q)); if (x && ['ward', 'goal'].includes(q!.noun?.kind ?? '') && !/exit|출구/.test(q!.word)) { t.things.splice(t.things.indexOf(x), 1); ids.delete(key(q!)); t.feel.push({ at: [q!.s, q!.e] }); } }
   const kindOf = (x: Thing | undefined): string => (x && nouns.get(x)?.noun?.kind) ?? '';
   const thing = (n: NP | undefined): Thing | undefined => {
     if (!n) return undefined;
@@ -428,7 +442,9 @@ export function read(raw: string): Table {
   // ---- rules
   const span = (...x: ({ s: number; e: number } | undefined)[]): At => { const l = x.filter(Boolean) as { s: number; e: number }[]; return l.length ? [Math.min(...l.map((o) => o.s)), Math.max(...l.map((o) => o.e))] : null; };
   const same = (a: When, b: When): boolean => a.join(':') === b.join(':');
+  let done = 0; // how much the frames have put into the table
   const rule = (when: When, what: (string | number)[][], at: At, by: By = 'said', cond?: When): Rule => {
+    done++;
     let r = t.rules.find((q) => same(q.when, when) && same(q.if ?? [], cond ?? []));
     if (!r) t.rules.push(r = { when, ...(cond ? { if: cond } : {}), do: [], at, by });
     for (const d of what) if (!r.do.some((e) => e[0] === d[0] && e[1] === d[1])) r.do.push(d);
@@ -455,7 +471,18 @@ export function read(raw: string): Table {
   const seconds = (f: Frame): Num | undefined => [f.num, f.within].find((n) => n?.unit === '초');
   const timeOf = (n: NP | undefined): boolean => n?.noun?.kind === 'time';
 
+  for (const f of frames) if (f.speed) { const x = f.subj ? thing(f.subj) : me; if (x) x.speed = f.speed; }
+  /** Not to do a thing the player would not do anyway needs no rule; not to do these is a rule of its own. */
+  const NEG = new Set<Verb>(['catch', 'touch', 'miss', 'avoid']);
+  const idle = new Set<Frame>();
   for (const f of frames) {
+    const was = `${done} ${JSON.stringify(t.things)} ${t.place.length}`;
+    if (f.neg && !NEG.has(f.v)) { if (['shoot', 'throw', 'push', 'destroy'].includes(f.v)) continue; unsaid(f); continue; }
+    if (f.neg && f.v === 'avoid') { unsaid(f); continue; }
+    apply(f);
+    if (was === `${done} ${JSON.stringify(t.things)} ${t.place.length}` && !['be', 'play', 'win', 'lose'].includes(f.v)) idle.add(f);
+  }
+  function apply(f: Frame): void {
     const s = thing(f.subj), o = thing(f.obj), at = span(f, f.obj, f.num), end = outcome.get(f), num = f.num && f.num.unit !== '초' ? f.num.n : undefined, all = !!(f.all || f.obj?.all), x = o && o !== me ? o : s && s !== me ? s : undefined;
     const byMe = !s || s === me || (s.who > 0);
     if (f.within) rule(['after', f.within.n], [['lose']], [f.within.s, f.within.e]);
@@ -463,6 +490,7 @@ export function read(raw: string): Table {
       case 'fall': if (s && s !== me) { s.move = 'down'; if (!t.place.some((q) => q.of === s.id)) t.place.push({ form: 'from-top', at, by: 'said', of: s.id }); if (s.n === 1 && !isKo) s.n = 'many'; } else if (s === me && end) rule(['leave', M, 'bottom'], [[end]], at); else unsaid(f); break;
       case 'rise': if (s && s !== me) s.move = 'up'; else unsaid(f); break;
       case 'come': case 'roam': case 'chase': {
+        if (f.v === 'come' && (!s || s === me) && !o && frames.some((g) => g.v === 'avoid' && g.sent === f.sent)) { done++; break; }
         const who = s && s !== me ? s : !s && o && o !== me && f.v !== 'chase' ? o : undefined;
         if (!who) { if (f.v === 'come' && isKo && (s === me || !s) && uses('catch').length) { rule(['touch', M, 'exit'], [['win']], at); } else if (f.v === 'chase' && o && s === me) { rule(['touch', M, o.id], [['gone', o.id], ['add', 'score', 1]], at); counter('score'); o.move = 'roam'; } else if (f.v !== 'come' || !s) { if (f.v !== 'roam') unsaid(f); } break; }
         const side = f.side, ward = t.things.find((q) => q !== who && kindOf(q) === 'ward');
@@ -577,7 +605,7 @@ export function read(raw: string): Table {
         // Before they reach the ground: past the bottom.
         if (!byMe && s && !goal) { if (['still', 'roam', 'down'].includes(s.move)) s.move = 'down'; rule(['leave', s.id, 'bottom'], [[end ?? 'lose']], at); break; }
         if (!byMe && s) { if (goal) { s.move = `to:${goal.id}`; rule(['touch', s.id, goal.id], [[end ?? 'lose']], at); } break; }
-        if (f.v === 'cross' && !goal) { if (t.things.some((q) => kindOf(q) === 'goal') || uses('reach').length) break; if (f.obj?.noun?.kind === 'place' || has('lanes') || has('river')) { rule(['touch', M, 'exit'], [['win']], at); } else unsaid(f); break; }
+        if (f.v === 'cross' && !goal) { if (t.things.some((q) => kindOf(q) === 'goal') || uses('reach').length) { done++; break; } if (f.obj?.noun?.kind === 'place' || has('lanes') || has('river')) { rule(['touch', M, 'exit'], [['win']], at); } else unsaid(f); break; }
         const got = frames.slice(0, frames.indexOf(f)).find((g) => g.sent === f.sent && ['catch', 'find', 'carry'].includes(g.v) && thing(g.obj) && kindOf(thing(g.obj)) !== 'key'), box = got && t.counts.find((c) => t.rules.some((r) => r.when[2] === thing(got.obj)!.id && r.do.some((d) => d[1] === c.id)));
         const bring: When | undefined = box && f.type !== 'before' ? ['count', box.id, '>=', needs.get(box.id) ?? null] : undefined;
         if (goal && f.v === 'cross') { rule(['touch', M, goal.id], [['win']], at); break; }
@@ -601,7 +629,7 @@ export function read(raw: string): Table {
         if (g) { counter(`have:${g.id}`); rule(['touch', M, g.id], [['gone', g.id], ['add', `have:${g.id}`, 1]], span(nouns.get(g))); }
         break;
       }
-      case 'bounce': { if (o && kindOf(o) !== 'ball' && !ball) unsaid(f); break; }
+      case 'bounce': { if (ball) { ball.move = 'bounce'; done++; } else unsaid(f); break; }
       case 'jump': case 'fly': { if (o && o !== me) rule(['touch', M, o.id], harm(M), at, 'implied'); break; }
       case 'score': {
         if (num === undefined) break;
@@ -636,8 +664,8 @@ export function read(raw: string): Table {
         if (f.type === 'until' && timeOf(f.subj)) rule(['after', null], [['win']], at);
         break;
       }
-      case 'steer': { const g = thing(f.to); if (g && g !== me) rule(['touch', M, g.id], [['win']], at); break; }
-      case 'restart': { const g = frames.slice(0, frames.indexOf(f)).filter((q) => q.type === 'cond').at(-1), w = g && [thing(g.obj), thing(g.to), thing(g.with), thing(g.subj)].find((q) => q && q !== me); const r = w && t.rules.find((q) => q.when[0] === 'touch' && q.when.includes(w.id)); if (r) { r.do = [['back', M]]; } else unsaid(f); break; }
+      case 'steer': { if (o === me || s === me) done++; const g = thing(f.to); if (g && g !== me) rule(['touch', M, g.id], [['win']], at); break; }
+      case 'restart': { const g = frames.slice(0, frames.indexOf(f)).filter((q) => q.type === 'cond').at(-1), w = g && [thing(g.obj), thing(g.to), thing(g.with), thing(g.subj)].find((q) => q && q !== me); const r = w && t.rules.find((q) => q.when[0] === 'touch' && q.when.includes(w.id)); if (r) { r.do = [['back', M]]; done++; } else unsaid(f); break; }
       case 'pull': unsaid(f); break;
     }
   }
@@ -711,19 +739,71 @@ export function read(raw: string): Table {
   const clock = t.rules.filter((r) => r.when[0] === 'after');
   if (clock.length > 1) { const said = clock.find((r) => r.by !== 'open') ?? clock[0]; t.rules = t.rules.filter((r) => r.when[0] !== 'after' || r === said); }
 
-  // ---- what was not understood
-  const marks = t.unread.map((u) => u.at!);
-  for (const k of ts) {
-    const w = isKo ? bare(k.w) : k.w.toLowerCase();
-    if (k.used || words.includes(k.w.toLowerCase()) || words.includes(w)) continue;
-    if (!marks.some((a) => a[0] <= k.s && a[1] >= k.e)) t.unread.push({ at: [k.s, k.e], why: 'word' });
+  // A thing no rule has a use for is not understood: it would only stand there. (Of what comes in the sentence, not
+  // of who the keys move.) What it was takes its place among the unread, and with it the rule of a verb about it.
+  for (const x of [...t.things]) if (!x.who && x.at && !t.rules.some((r) => r.when.includes(x.id) || r.do.some((d) => d.includes(x.id))) && !t.things.some((q) => q.move === `to:${x.id}`)) {
+    t.things.splice(t.things.indexOf(x), 1); t.place = t.place.filter((q) => q.of !== x.id); t.unread.push({ at: x.at, why: nouns.get(x)?.noun ? 'rule' : 'word' });
   }
+
+  // ---- what was not understood
+  audit();
   t.unread.sort((a, b) => a.at![0] - b.at![0]);
   const all = counted(text), miss = all.filter((k) => t.unread.some((u) => u.at![0] < k.e && u.at![1] > k.s));
   const said = t.rules.filter((r) => r.by === 'said').length;
   if (!said || !all.length || miss.length * 2 > all.length || !t.things.some((x) => x.who)) return { v: 1, text, ok: false, things: [], place: [], counts: [], rules: [], feel: [], unread: all.map((k) => ({ at: [k.s, k.e], why: 'word' })) };
-  // What no rule and no key touches is only looked at.
   return t;
+
+  /**
+   * Every word must have come to something. A word that was read and is in no cell of the table (a number, a
+   * `not`, a place, a verb that changed nothing) is as little understood as one that was never read.
+   */
+  function audit(): void {
+    const cells = JSON.stringify([t.rules.map((r) => [r.when, r.if, r.do]), t.counts, t.place.map((q) => q.n), t.things.map((q) => q.n)]), number = (n: number): boolean => new RegExp(`[\\[,:]-?${n}[\\],}]`).test(cells);
+    const does = (d: string, x?: string): boolean => t.rules.some((r) => r.do.some((e) => e[0] === d && (x === undefined || e[1] === x))), when = (w: string): boolean => t.rules.some((r) => r.when[0] === w), said = (d: string): boolean => t.rules.some((r) => r.by !== 'open' && r.do.some((e) => e[0] === d));
+    const NEUTRAL = /^(게임|놀이|퍼즐|대결|시합|키보드|game|puzzle|match|duel|keyboard)$/i;
+    const has = (n: NP): boolean => {
+      if (n.num !== undefined && n.num !== 1 && !number(n.num)) return false;
+      if (n === twoNP) return true;
+      if (n.pro) return n.pro !== 'it' || !!thing(n);
+      switch (n.noun?.kind) {
+        case 'game': return NEUTRAL.test(n.word);
+        case 'place': if (n.noun.form === 'open') { if (!t.feel.some((q) => q.at![0] === n.s)) t.feel.push({ at: [n.s, n.e] }); return true; } return t.place.some((q) => q.form === n.noun!.form);
+        case 'time': return when('after');
+        case 'air': return t.counts.some((c) => c.id === 'air');
+        case 'life': return t.counts.some((c) => c.id === 'life');
+        case 'score': return t.counts.some((c) => c.id.startsWith('score'));
+        case 'shot': return when('key');
+        case 'floor': return t.rules.some((r) => r.when[2] === 'soil' || (r.when[0] === 'leave' && r.when[2] === 'bottom'));
+        case 'body': return when('touch-self');
+        case 'edge': return when('leave');
+      }
+      const x = ids.get(key(n));
+      return !!x && t.things.includes(x);
+    };
+    const fits = (k: Fact): boolean => {
+      switch (k.k) {
+        case 'all': return when('none') || when('cover');
+        case 'more': return does('faster') || does('grow');
+        case 'back': return does('back') || does('push') || t.rules.some((r) => r.when.includes('start'));
+        case 'neg': return !frames.some((f) => f.neg && t.unread.some((u) => u.at![0] === f.s));
+        case 'num': return k.n === 1 || number(k.n!);
+        case 'side': return t.place.some((q) => q.form.startsWith('from-'));
+        case 'first': return two || t.rules.some((r) => r.if);
+        case 'speed': return t.things.some((q) => q.speed !== undefined);
+        case 'dir': return frames.some((f) => ['climb', 'dig', 'fall', 'rise', 'push', 'escape', 'reach', 'cover'].includes(f.v) && !idle.has(f));
+      }
+    };
+    const GLUE = /^(때|때까지|때마다|동안|안에|전에|전까지|까지|쪽에서|옆에서|위에서|위를|속에서|안에서|밑에서|사이로|사이를|시작.*|if|when|whenever|once|until|till|before|while|then|also|just|always|too|there|out|off|over|away|around|across|into|onto|from|between|through|against|under|up|down|back|both|every|each|all|only|not|without|don't|no|never|first|gets?|getting|got|keeps?|being|within|seconds?|cannot|can't|along|inside|past|sides?|directions?|또는|or|own)$/i;
+    for (const k of ts) {
+      if (words.includes(k.w.toLowerCase()) || (isKo && words.includes(bare(k.w)))) continue;
+      if (t.unread.some((u) => u.at![0] < k.e && u.at![1] > k.s)) continue;
+      const on = (x: { s: number; e: number }): boolean => x.s < k.e && x.e > k.s, fs = frames.filter(on), ns = nps.filter(on), ms = p.nums.filter(on), as = p.facts.filter(on), feels = t.feel.some((q) => q.at![0] < k.e && q.at![1] > k.s);
+      if (!k.used) { t.unread.push({ at: [k.s, k.e], why: 'word' }); continue; }
+      if (feels) continue;
+      const bad = as.some((x) => !fits(x)) || ms.some((x) => !number(x.n)) || ns.some((x) => !has(x)) || (fs.length > 0 && fs.every((f) => idle.has(f) || (f.v === 'win' && !said('win')) || (f.v === 'lose' && !said('lose'))));
+      if (bad || (!fs.length && !ns.length && !ms.length && !as.length && !feels && !(COLOR[k.w.toLowerCase()] ?? SIZE[k.w.toLowerCase()] ?? SPEED[k.w.toLowerCase()]) && !GLUE.test(k.w))) t.unread.push({ at: [k.s, k.e], why: 'rule' });
+    }
+  }
 }
 
 const bare = (w: string): string => { for (const p of functionWords.ko.particles as string[]) if (w.length - p.length >= 1 && w.endsWith(p)) return w.slice(0, -p.length); return w; };

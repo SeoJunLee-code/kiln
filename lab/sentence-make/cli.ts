@@ -7,5 +7,5 @@ let text: string | undefined;
 if (!args.includes('--here')) try { text = await (await fetch(`http://127.0.0.1:${opt('--port') ?? 4790}/make`, { method: 'POST', body: JSON.stringify({ sentence, out }) })).text(); } catch { /* none is running */ }
 text ??= (await import('./answer.ts')).answer(sentence, out).text;
 process.stdout.write(text);
-process.exitCode = /^fail/m.test(text) ? 1 : 0;
+process.exitCode = /^ok/m.test(text) ? 0 : 1;
 export {};
