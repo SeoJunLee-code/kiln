@@ -204,13 +204,13 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
 // which is not a part: a game with a physics backend or that names one of them carries it. The mirrors of backends that hand their bodies over in one block (`block`) in src/rigid.ts, not a part either: a game with box2d or box3d carries them. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. The 2D camera held inside the level (`limit`), a sprite's opacity (`alpha`) and its parallax (`parallax`) in world.ts and the player. The player's lines that ask for nav.ts, kin.ts (`parent`), rules.ts, clips.ts (`clips`), car.ts and netplay.ts (`net`). A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|blocked|exit|ray|pause|art|synth|block|make)\*\/([^]*?)\/\*\/\1\*\//g;
+const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltf|env|typed|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|blocked|exit|ray|pause|art|synth|block|make)\*\/([^]*?)\/\*\/\1\*\//g;
 // A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
 const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|blocked|exit|ray|pause|art|synth|block|make)\*\//.exec(out)?.[1];
+  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltf|env|typed|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|blocked|exit|ray|pause|art|synth|block|make)\*\//.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -220,7 +220,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Engine modules a game may do without, and the part each belongs to. A game ships a
  * part only if it uses it (docs/EDITIONS.md, rule 4):
  *   3d    the 3D view and the two renderers: some scene or script has `eye`
- *   gltf  the glTF reader: a model file is in the game folder
+ *   gltf  the glTF reader, and what the 3D view and its WebGPU renderer do with a model (marked): a model file is in the game
+ *         folder
  *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
  *   tint  not a module: vertex colours in the glTF reader and the renderer (marked): some model file has COLOR_0
  *   lines  not a module: points and lines drawn as small solids in the glTF reader (marked): some model file has a
@@ -555,6 +556,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('rigid') || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](rigid|joint|impulse|force|drive)['"`]/ : /^\s+(rigid|joint|impulse|force|drive)(\s|$)/m).test(codeOf(f, t)))) marks.add('body');
   // A backend that hands its bodies over in one block (box2d, box3d): src/rigid.ts then reads that, not body by body.
   if (parts.has('box2d') || parts.has('box3d')) marks.add('block');
+  // A view's walk and a pad's sticks are written down as lines of input and read back (`parseInput`); a build replays no file.
+  if (parts.has('arm') || parts.has('pad')) marks.add('typed');
 
   // Engine: what the player imports, found by following imports after types are stripped;
   // of the parts it fetches later, only the ones this game uses. Engine files go out

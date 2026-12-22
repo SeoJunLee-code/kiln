@@ -9,7 +9,8 @@ import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsOf } from '../src/physics.ts';
 import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
-import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
+import { frameOf, hash, labelText, step, tileRows } from '../src/sim.ts';
+/*typed*/import { parseInput } from '../src/sim.ts';/*/typed*/
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 /*play*/import { physicsHash } from '../src/physics.ts';
@@ -251,7 +252,7 @@ try {
     world.pre = mods.pre;
     world.post = mods.post;
     expects = parseExpects(s.expects, world, cfg.scene);
-    script = replay === null ? new Map() : parseInput(replay, 'input');
+    script = /*play*/replay !== null ? parseInput(replay, 'input') : /*/play*/new Map();
     log = [];
     ahead = 0;
     held.clear();
