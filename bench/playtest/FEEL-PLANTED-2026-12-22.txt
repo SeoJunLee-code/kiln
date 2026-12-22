@@ -1,3 +1,4 @@
+# proof/, the first test (2026-12-22), with how many of twenty plays each plant ended
 ok   still       0.52 -> 0.71 proof/lite/game/level1.kiln
 MISS early spot  0.00 -> 0.00 proof/lite/game/level1.kiln hit=0
 MISS early rise  0.00 -> 0.00 proof/lite/game/level1.kiln hit=0
@@ -72,3 +73,204 @@ late rise: 9/12, of those it took hold in 9/9
 late spot: 8/12, of those it took hold in 8/9
 safe gap: 6/8
 still: 12/12
+# the three scenes with rigid bodies (one was not finished)
+ok   still       0.07 -> 0.45 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
+MISS safe gap    0.42 -> 0.51 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
+MISS early spot  0.00 -> 1.00 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
+ok   early rise  0.00 -> -0.02 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
+MISS late spot   0.00 -> 0.00 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
+MISS late rise   0.00 -> 0.00 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
+ok   still       0.00 -> 0.28 proof/standard-agent/run1/game/level2.kiln
+MISS safe gap    0.35 -> 0.78 proof/standard-agent/run1/game/level2.kiln
+MISS early spot  0.00 -> 0.00 proof/standard-agent/run1/game/level2.kiln
+MISS early rise  0.00 -> 0.00 proof/standard-agent/run1/game/level2.kiln
+ok   late spot   0.00 -> 9.00 proof/standard-agent/run1/game/level2.kiln
+ok   late rise   0.00 -> 0.25 proof/standard-agent/run1/game/level2.kiln
+# scenes of tests/corpusgen.ts, once, by the rule written before (docs/PLAYFEEL-2026-12-22.ko.md §7)
+ok   still       0.62 -> 0.78 corpus/3d_01.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_01.kiln hit=17
+ok   early rise  0.00 -> -0.14 corpus/3d_01.kiln hit=17
+ok   late spot   0.00 -> 8.00 corpus/3d_01.kiln hit=8
+ok   late rise   0.00 -> 0.05 corpus/3d_01.kiln hit=8
+ok   still       0.60 -> 0.78 corpus/3d_00.kiln
+MISS early spot  0.00 -> 1.00 corpus/3d_00.kiln hit=3 (took no hold)
+ok   early rise  0.00 -> -0.03 corpus/3d_00.kiln hit=3 (took no hold)
+ok   late spot   0.00 -> 9.00 corpus/3d_00.kiln hit=15
+ok   late rise   0.00 -> 0.15 corpus/3d_00.kiln hit=15
+ok   still       0.44 -> 0.69 corpus/3d_04.kiln
+ok   early spot  0.00 -> 1.00 corpus/3d_04.kiln hit=14
+ok   early rise  0.00 -> -0.15 corpus/3d_04.kiln hit=14
+ok   late spot   0.00 -> 9.00 corpus/3d_04.kiln hit=15
+ok   late rise   0.00 -> 0.14 corpus/3d_04.kiln hit=15
+ok   still       0.79 -> 0.87 corpus/3d_02.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_02.kiln hit=17
+ok   early rise  0.00 -> -0.19 corpus/3d_02.kiln hit=17
+ok   late spot   0.00 -> 10.00 corpus/3d_02.kiln hit=1 (took no hold)
+ok   late rise   0.00 -> 0.01 corpus/3d_02.kiln hit=1 (took no hold)
+ok   still       0.41 -> 0.69 corpus/3d_05.kiln
+ok   early spot  0.00 -> 1.00 corpus/3d_05.kiln hit=7
+ok   early rise  0.00 -> -0.06 corpus/3d_05.kiln hit=7
+ok   late spot   0.00 -> 8.00 corpus/3d_05.kiln hit=14
+ok   late rise   0.00 -> 0.14 corpus/3d_05.kiln hit=14
+ok   still       0.46 -> 0.70 corpus/3d_07.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_07.kiln hit=16
+ok   early rise  0.00 -> -0.15 corpus/3d_07.kiln hit=16
+ok   late spot   0.00 -> 4.00 corpus/3d_07.kiln hit=10
+MISS late rise   0.00 -> -0.00 corpus/3d_07.kiln hit=10
+ok   still       0.42 -> 0.65 corpus/3d_11.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_11.kiln hit=16
+ok   early rise  0.00 -> -0.17 corpus/3d_11.kiln hit=16
+ok   late spot   0.00 -> 9.00 corpus/3d_11.kiln hit=13
+ok   late rise   0.00 -> 0.11 corpus/3d_11.kiln hit=13
+ok   still       0.55 -> 0.76 corpus/3d_18.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_18.kiln hit=14
+ok   early rise  0.00 -> -0.14 corpus/3d_18.kiln hit=14
+ok   late spot   0.00 -> 8.00 corpus/3d_18.kiln hit=11
+ok   late rise   0.00 -> 0.10 corpus/3d_18.kiln hit=11
+ok   still       0.45 -> 0.71 corpus/3d_14.kiln
+ok   early spot  0.00 -> 1.00 corpus/3d_14.kiln hit=15
+ok   early rise  0.00 -> -0.16 corpus/3d_14.kiln hit=15
+ok   late spot   0.00 -> 9.00 corpus/3d_14.kiln hit=9
+ok   late rise   0.00 -> 0.08 corpus/3d_14.kiln hit=9
+ok   still       0.58 -> 0.77 corpus/3d_16.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_16.kiln hit=16
+ok   early rise  0.00 -> -0.29 corpus/3d_16.kiln hit=16
+ok   late spot   0.00 -> 9.00 corpus/3d_16.kiln hit=10
+ok   late rise   0.00 -> 0.08 corpus/3d_16.kiln hit=10
+ok   still       0.60 -> 0.78 corpus/3d_21.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_21.kiln hit=15
+ok   early rise  0.00 -> -0.16 corpus/3d_21.kiln hit=15
+ok   late spot   0.00 -> 9.00 corpus/3d_21.kiln hit=13
+ok   late rise   0.00 -> 0.11 corpus/3d_21.kiln hit=13
+ok   still       0.43 -> 0.66 corpus/3d_30.kiln
+ok   early spot  0.00 -> 1.00 corpus/3d_30.kiln hit=8
+ok   early rise  0.00 -> -0.07 corpus/3d_30.kiln hit=8
+ok   late spot   0.00 -> 9.00 corpus/3d_30.kiln hit=11
+ok   late rise   0.00 -> 0.11 corpus/3d_30.kiln hit=11
+ok   still       0.28 -> 0.62 corpus/platformer_05.kiln
+ok   early spot  0.00 -> 1.00 corpus/platformer_05.kiln hit=15
+ok   early rise  0.00 -> -0.17 corpus/platformer_05.kiln hit=15
+ok   late spot   0.00 -> 8.00 corpus/platformer_05.kiln hit=11
+ok   late rise   0.00 -> 0.09 corpus/platformer_05.kiln hit=11
+ok   still       0.75 -> 0.86 corpus/platformer_31.kiln
+ok   early spot  0.00 -> 1.00 corpus/platformer_31.kiln hit=5
+ok   early rise  0.00 -> -0.04 corpus/platformer_31.kiln hit=5
+ok   late spot   0.00 -> 9.00 corpus/platformer_31.kiln hit=4
+ok   late rise   0.00 -> 0.03 corpus/platformer_31.kiln hit=4
+ok   still       0.40 -> 0.67 corpus/platformer_26.kiln
+ok   early spot  0.00 -> 2.00 corpus/platformer_26.kiln hit=8
+ok   early rise  0.00 -> -0.07 corpus/platformer_26.kiln hit=8
+ok   late spot   0.00 -> 9.00 corpus/platformer_26.kiln hit=4
+ok   late rise   0.00 -> 0.03 corpus/platformer_26.kiln hit=4
+ok   still       0.67 -> 0.83 corpus/puzzle_06.kiln
+MISS early spot  0.00 -> 0.00 corpus/puzzle_06.kiln hit=0 (took no hold)
+MISS early rise  0.00 -> 0.00 corpus/puzzle_06.kiln hit=0 (took no hold)
+ok   late spot   0.00 -> 10.00 corpus/puzzle_06.kiln hit=1 (took no hold)
+ok   late rise   0.00 -> 0.01 corpus/puzzle_06.kiln hit=1 (took no hold)
+ok   still       0.79 -> 0.88 corpus/puzzle_18.kiln
+ok   early spot  0.00 -> 2.00 corpus/puzzle_18.kiln hit=14
+ok   early rise  0.00 -> -0.12 corpus/puzzle_18.kiln hit=14
+ok   late spot   0.00 -> 3.00 corpus/puzzle_18.kiln hit=5
+ok   late rise   0.00 -> 0.01 corpus/puzzle_18.kiln hit=5
+ok   still       0.77 -> 0.87 corpus/puzzle_19.kiln
+ok   early spot  0.00 -> 6.00 corpus/puzzle_19.kiln hit=16
+MISS early rise  0.00 -> 0.78 corpus/puzzle_19.kiln hit=16
+ok   late spot   0.00 -> 8.00 corpus/puzzle_19.kiln hit=4
+ok   late rise   0.00 -> 0.33 corpus/puzzle_19.kiln hit=4
+ok   still       0.52 -> 0.74 corpus/topdown_00.kiln
+ok   early spot  0.00 -> 2.00 corpus/topdown_00.kiln hit=2 (took no hold)
+ok   early rise  0.00 -> -0.02 corpus/topdown_00.kiln hit=2 (took no hold)
+MISS late spot   0.00 -> 0.00 corpus/topdown_00.kiln hit=0 (took no hold)
+MISS late rise   0.00 -> 0.00 corpus/topdown_00.kiln hit=0 (took no hold)
+ok   still       0.60 -> 0.78 corpus/topdown_03.kiln
+MISS early spot  1.00 -> 1.00 corpus/topdown_03.kiln hit=1 (took no hold)
+ok   early rise  -0.02 -> -0.03 corpus/topdown_03.kiln hit=1 (took no hold)
+MISS late spot   1.00 -> 1.00 corpus/topdown_03.kiln hit=0 (took no hold)
+MISS late rise   -0.02 -> -0.02 corpus/topdown_03.kiln hit=0 (took no hold)
+ok   still       0.79 -> 0.88 corpus/puzzle_26.kiln
+ok   early spot  0.00 -> 7.00 corpus/puzzle_26.kiln hit=5
+MISS early rise  0.00 -> 0.04 corpus/puzzle_26.kiln hit=5
+ok   late spot   0.00 -> 10.00 corpus/puzzle_26.kiln hit=1 (took no hold)
+ok   late rise   0.00 -> 0.01 corpus/puzzle_26.kiln hit=1 (took no hold)
+ok   still       0.79 -> 0.88 corpus/topdown_05.kiln
+ok   early spot  0.00 -> 2.00 corpus/topdown_05.kiln hit=13
+ok   early rise  0.00 -> -0.14 corpus/topdown_05.kiln hit=13
+MISS late spot   0.00 -> 0.00 corpus/topdown_05.kiln hit=0 (took no hold)
+MISS late rise   0.00 -> 0.00 corpus/topdown_05.kiln hit=0 (took no hold)
+ok   still       0.65 -> 0.77 corpus/topdown_08.kiln
+ok   early spot  0.00 -> 2.00 corpus/topdown_08.kiln hit=4
+ok   early rise  0.00 -> -0.03 corpus/topdown_08.kiln hit=4
+ok   late spot   0.00 -> 10.00 corpus/topdown_08.kiln hit=1 (took no hold)
+ok   late rise   0.00 -> 0.01 corpus/topdown_08.kiln hit=1 (took no hold)
+ok   still       0.70 -> 0.81 corpus/topdown_09.kiln
+MISS early spot  0.00 -> 0.00 corpus/topdown_09.kiln hit=0 (took no hold)
+MISS early rise  0.00 -> 0.00 corpus/topdown_09.kiln hit=0 (took no hold)
+MISS late spot   0.00 -> 0.00 corpus/topdown_09.kiln hit=0 (took no hold)
+MISS late rise   0.00 -> 0.00 corpus/topdown_09.kiln hit=0 (took no hold)
+ok   still       0.77 -> 0.88 corpus/topdown_04.kiln
+ok   early spot  0.00 -> 2.00 corpus/topdown_04.kiln hit=5
+ok   early rise  0.00 -> -0.04 corpus/topdown_04.kiln hit=5
+MISS late spot   0.00 -> 0.00 corpus/topdown_04.kiln hit=0 (took no hold)
+MISS late rise   0.00 -> 0.00 corpus/topdown_04.kiln hit=0 (took no hold)
+ok   still       0.68 -> 0.78 corpus/topdown_13.kiln
+MISS early spot  0.00 -> 0.00 corpus/topdown_13.kiln hit=0 (took no hold)
+MISS early rise  0.00 -> 0.00 corpus/topdown_13.kiln hit=0 (took no hold)
+MISS late spot   0.00 -> 0.00 corpus/topdown_13.kiln hit=0 (took no hold)
+MISS late rise   0.00 -> 0.00 corpus/topdown_13.kiln hit=0 (took no hold)
+ok   still       0.70 -> 0.80 corpus/topdown_12.kiln
+ok   early spot  0.00 -> 2.00 corpus/topdown_12.kiln hit=13
+ok   early rise  0.00 -> -0.11 corpus/topdown_12.kiln hit=13
+MISS late spot   0.00 -> 0.00 corpus/topdown_12.kiln hit=0 (took no hold)
+MISS late rise   0.00 -> 0.00 corpus/topdown_12.kiln hit=0 (took no hold)
+ok   still       0.57 -> 0.72 corpus/topdown_17.kiln
+MISS safe gap    0.41 -> 0.41 corpus/topdown_17.kiln (took no hold)
+MISS early spot  6.00 -> 6.00 corpus/topdown_17.kiln hit=0 (took no hold)
+MISS early rise  0.09 -> 0.09 corpus/topdown_17.kiln hit=0 (took no hold)
+MISS late spot   6.00 -> 6.00 corpus/topdown_17.kiln hit=0 (took no hold)
+MISS late rise   0.09 -> 0.09 corpus/topdown_17.kiln hit=0 (took no hold)
+ok   still       0.55 -> 0.70 corpus/topdown_21.kiln
+ok   early spot  5.00 -> 2.00 corpus/topdown_21.kiln hit=5
+ok   early rise  -0.02 -> -0.05 corpus/topdown_21.kiln hit=5
+MISS late spot   5.00 -> 5.00 corpus/topdown_21.kiln hit=0 (took no hold)
+MISS late rise   -0.02 -> -0.02 corpus/topdown_21.kiln hit=0 (took no hold)
+ok   still       0.50 -> 0.67 corpus/topdown_27.kiln
+ok   early spot  6.00 -> 2.00 corpus/topdown_27.kiln hit=4
+ok   early rise  0.03 -> -0.01 corpus/topdown_27.kiln hit=4
+MISS late spot   6.00 -> 6.00 corpus/topdown_27.kiln hit=0 (took no hold)
+MISS late rise   0.03 -> 0.03 corpus/topdown_27.kiln hit=0 (took no hold)
+ok   still       0.64 -> 0.79 corpus/3d_19.kiln
+ok   early spot  0.00 -> 2.00 corpus/3d_19.kiln hit=17
+ok   early rise  0.00 -> -0.21 corpus/3d_19.kiln hit=17
+ok   late spot   0.00 -> 8.00 corpus/3d_19.kiln hit=8
+ok   late rise   0.00 -> 0.07 corpus/3d_19.kiln hit=8
+ok   still       0.36 -> 0.67 corpus/3d_27.kiln
+ok   early spot  0.00 -> 1.00 corpus/3d_27.kiln hit=11
+ok   early rise  0.00 -> -0.11 corpus/3d_27.kiln hit=11
+ok   late spot   0.00 -> 9.00 corpus/3d_27.kiln hit=15
+ok   late rise   0.00 -> 0.14 corpus/3d_27.kiln hit=15
+ok   still       0.50 -> 0.67 corpus/topdown_24.kiln
+MISS safe gap    0.61 -> 0.61 corpus/topdown_24.kiln (took no hold)
+MISS early spot  3.00 -> 3.00 corpus/topdown_24.kiln hit=3 (took no hold)
+ok   early rise  -0.20 -> -0.22 corpus/topdown_24.kiln hit=3 (took no hold)
+MISS late spot   3.00 -> 3.00 corpus/topdown_24.kiln hit=0 (took no hold)
+MISS late rise   -0.20 -> -0.20 corpus/topdown_24.kiln hit=0 (took no hold)
+early rise: 27/33, of those that took hold 23/25
+early spot: 26/33, of those that took hold 25/25
+late rise: 21/33, of those that took hold 17/18
+late spot: 22/33, of those that took hold 18/18
+safe gap: 0/2, of those that took hold 0/0
+still: 33/33, of those that took hold 33/33
+# quiet times told, and told wrongly (§8)
+quiet corpus/3d_02.kiln 270-465 (3.3 s) until win exit hero: something else in 3/40
+quiet corpus/3d_19.kiln 0-180 (3.0 s) until gem gem1 hero: something else in 0/40
+scenes=17 told=2 wrong=0
+scenes=3 told=0 wrong=0
+quiet corpus/puzzle_18.kiln 0-255 (4.3 s) until placed pad1 crate1: something else in 0/40
+quiet corpus/puzzle_19.kiln 0-180 (3.0 s) until placed pad1 crate1: something else in 0/40
+quiet corpus/puzzle_26.kiln 0-210 (3.5 s) until placed pad1 crate1: something else in 0/40
+scenes=3 told=3 wrong=0
+quiet corpus/topdown_09.kiln 0-330 (5.5 s) until key key hero: something else in 0/40
+quiet corpus/topdown_12.kiln 0-225 (3.8 s) until coin coin1 hero: something else in 0/40
+quiet corpus/topdown_12.kiln 285-480 (3.3 s) until win exit hero: something else in 0/40
+quiet corpus/topdown_13.kiln 0-240 (4.0 s) until key key hero: something else in 0/40
+scenes=12 told=4 wrong=0
