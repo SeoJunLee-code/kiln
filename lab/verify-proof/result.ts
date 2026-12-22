@@ -38,7 +38,11 @@ export interface Line { n: number; fails: Fail[]; loose: Loose[]; /** Copies tha
 export interface Proof {
   lines: Line[];
   /** Lines whose change changed the play and made no check fail. `looks`: it changes only how things look (a size, a colour, a place on the screen): told, never held against the promise. */
-  unwatched: (Spot & { looks: boolean; /** When it is not that: no play comes to it, a person cannot see it. */ why?: string; paste?: Paste })[];
+  /**
+   * `why`: when it is not that a change of the line goes unnoticed. `mend`: which side is to be changed, the game or the
+   * promise (left out: the promise). `do`: what to do, in one line, to be told as it is.
+   */
+  unwatched: (Spot & { looks: boolean; why?: string; paste?: Paste; mend?: 'game' | 'promise'; do?: string })[];
   /** What is wrong with the game whatever it promises: a file that is not there, a play that comes out otherwise each time. */
   errors?: string[];
   /** Said of the game, held against nothing. */

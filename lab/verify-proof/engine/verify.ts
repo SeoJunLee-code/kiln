@@ -26,7 +26,7 @@ import type { Mend } from './mends.ts';
 import { open } from './plays.ts';
 import type { Case, Promised } from './plays.ts';
 
-export interface Row { n: number; v: 'shown' | 'held' | 'FAIL' | 'loose' | 'none' | 'person'; why: string[]; broke: number; /** copies known to change its plays */ changed?: number; loose?: { why: 'unbroken' | 'no-act' | 'blunt' | 'not-run' | 'blind' | 'off' | 'number' | 'seen'; text?: string; from: string; line: number; to?: string; /** a line that would show it, true of the game as it is */ add?: string }[] }
+export interface Row { n: number; v: 'shown' | 'held' | 'FAIL' | 'loose' | 'none' | 'person'; why: string[]; broke: number; /** copies known to change its plays */ changed?: number; loose?: { why: 'unbroken' | 'no-act' | 'blunt' | 'not-run' | 'blind' | 'off' | 'number' | 'seen'; text?: string; mend?: 'game' | 'promise'; do?: string; from: string; line: number; to?: string; /** a line that would show it, true of the game as it is */ add?: string }[] }
 export interface Verdict {
   answer: 'right by its promise' | 'not proved' | 'wrong';
   rows: Row[];
@@ -76,6 +76,10 @@ const CANNOT = /\bE K130\b/;
 const same = (a: Record_, b: Record_): boolean => a.events.length === b.events.length && a.events.every((e, i) => e[0] === b.events[i][0] && e[1] === b.events[i][1]);
 /** Keys as a play presses them, and as a row names them. */
 const KEYS_SAID: [string, RegExp][] = [['left', /\bleft\b|왼쪽/i], ['right', /\bright\b|오른쪽/i], ['up', /\bup\b(?! (?:by|to|from|the|a|on|in|and is)\b)|위를|위로/i], ['down', /\bdown\b(?! (?:by|to|from|the|a|on|in)\b)|아래/i], ['enter', /\benter\b|엔터/i], ['a', /\bspace\b|스페이스/i], ...'bcdefghijklmnopqrstuvwxyz'.split('').map((k): [string, RegExp] => [k, new RegExp(`(?<![A-Za-z'])${k.toUpperCase()}(?![A-Za-z'])`)])];
+/** A `See` that says that something becomes otherwise. */
+const CHANGES = /\bgo(?:es)?\b|turns?\b|opens?\b|closes?\b|lights?\b|moves?\b|walks?\b|changes?\b|becomes?\b|comes? back|returns?\b|는다|준다|바뀌|꺼|켜|열|돌아|움직|간다|온다/i;
+/** Something on the screen that is not as the row says: what, which side to change, and how. */
+interface Seen { text: string; mend: 'game' | 'promise'; do: string }
 /** A `See` that speaks of a number to be read. */
 const COUNTS = /count|score|goes? (up|down)|one (more|less)|number|\bis \d|again|는다|준다|늘|줄|점수|개수|오른다/i;
 /** Words of a `See` that speak of the screen. */
@@ -293,60 +297,60 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     const labels = (f: string): string => [...(game.files.get(f) ?? '').matchAll(/^ {2}label (\S+)/gm)].map((m) => m[1]).sort().join('|');
     const openedBy = (is: string): Set<string> => new Set(game.cases.filter((c) => c.tags.some((x) => game.rows[x.n]?.is === is)).flatMap((c) => right.get(c.id)!.opened ?? []));
     /** What a person would see of the row on the screen, held against what it says. */
-    const onScreen = (n: number, mine: Case[]): string[] => {
-      const row = game.rows[n], out: string[] = [];
+    const onScreen = (n: number, mine: Case[]): Seen[] => {
+      const row = game.rows[n], out: Seen[] = [], wrong = (text: string, todo: string): void => void out.push({ text, mend: 'game', do: todo }), short = (text: string, todo: string): void => void out.push({ text, mend: 'promise', do: todo });
       if (!row) return out;
       const words = saidWords(row.text), lines = asks(n), plays = mine.map((c) => right.get(c.id)!);
       // The scene it names is the one that opens.
       const named = scenes.filter((f) => words.has(stem(f.replace(/\.kiln$/, ''))) && !mine.some((c) => c.scene === f)), opened = [...new Set(plays.flatMap((p) => p.opened ?? []))];
       const strays = opened.filter((f) => !named.includes(f) && !mine.some((c) => c.scene === f));
-      if (named.length && strays.length && lines.some((l) => /expect (event|count) load\b/.test(l))) out.push(`it speaks of ${named.join(', ')}, and what opens is ${strays.join(', ')}`);
+      if (named.length && strays.length && lines.some((l) => /expect (event|count) load\b/.test(l))) wrong(`it speaks of ${named.join(', ')}, and what opens is ${strays.join(', ')}`, `open ${named[0]} there (load:${named[0]})`);
       if (row.is === 'win' || row.is === 'lose') {
         // The end screen it reads is the one its own play opens.
-        const read = mine.map((c) => c.scene).find((f) => ends0.has(f) && opened.length && !opened.includes(f) && f !== first0 && mine.filter((c) => c.scene === f).every((c) => { const to = right.get(c.id)!.opened; return !to || mine.some((d) => d.scene === to); }));
-        if (read) out.push(`it reads the screen of ${read}, and what its play opens is ${opened.join(', ')}`);
+        const read = mine.map((c) => c.scene).find((f) => ends0.has(f) && opened.length && !opened.includes(f) && f !== first0 && mine.filter((c) => c.scene === f).every((c) => { const to = right.get(c.id)!.opened; return !to || to === first0; }));
+        if (read) wrong(`it reads the screen of ${read}, and what its play opens is ${opened.join(', ')}`, `open ${read} there (load:${read})`);
         const both = [...openedBy('win')].filter((f) => openedBy('lose').has(f) && opened.includes(f) && !mine.some((c) => c.scene === f) && !ends0.has(f));
-        if (both.length) out.push(`winning and losing open the same scene, ${both.join(', ')}`);
+        if (both.length) wrong(`winning and losing open the same scene, ${both.join(', ')}`, 'open a scene of its own for each');
         const alike = [...openedBy('win')].flatMap((f) => [...openedBy('lose')].filter((g) => g !== f && opened.includes(row.is === 'win' ? f : g) && !ends0.has(f) && !ends0.has(g) && labels(f) && labels(f) === labels(g)).map((g) => `${f} and ${g}`));
-        if (alike.length) out.push(`winning and losing end in screens that say the same, ${alike[0]}`);
+        if (alike.length) wrong(`winning and losing end in screens that say the same, ${alike[0]}`, 'let each say how it ended');
         // An end that nobody sees is none: nothing opens, nothing waits for its event, and no text changes after it.
         const of = (re: RegExp): string[] => lines.flatMap((l) => re.exec(l)?.[1] ?? []).filter((e) => e !== 'load'), ends = of(/^expect event ([\w-]+)/).length ? of(/^expect event ([\w-]+)/) : of(/^expect count ([\w-]+) == [1-9]/);
         const waits = (e: string): boolean => [...game.files].some(([f, x]) => f.endsWith('.kiln') && new RegExp(`^ {2}when ${e}\\b|trigger \\S+ ${e} \\S*(?:load|emit|despawn):|(?:then=|timer \\S+ )${e} (?:load|emit)`, 'm').test(x));
-        if (ends.length && !opened.length && ends.every((e) => !waits(e) && !plays.some((p) => p.after?.[e]))) out.push(`'${ends.at(-1)}' comes, and nothing on the screen shows it: no scene opens, no text changes and no line waits for it`);
+        if (ends.length && !opened.length && ends.every((e) => !waits(e) && !plays.some((p) => p.after?.[e]))) wrong(`'${ends.at(-1)}' comes, and nothing on the screen shows it: no scene opens, no text changes and no line waits for it`, `show that it is ${row.is === 'win' ? 'won' : 'lost'}: when ${ends.at(-1)} load: a scene that says so`);
       }
       // A count that goes up is one that can be read, and reads as it is.
       for (const c of mine) for (const x of c.tags.filter((y) => y.n === n)) {
         const m = /^expect at (\d+) ([\w-]+)\.([\w-]+)\.([\w-]+) == (-?\d+)$/.exec(game.files.get(c.from)!.split('\n')[x.line - 1].trim()), texts = m && right.get(c.id)!.texts?.[+m[1]];
         if (!m || !texts || /^(pos|vel|box|sprite|label|timer)$/.test(m[3])) continue;
         const v = +m[5], names = m[3] === 'tally' ? [stem(m[2])] : [stem(m[4])], said = texts.flatMap(pairs).filter(([w]) => names.includes(w));
-        if (said.length && said.every(([, k]) => k !== v)) out.push(`${m[2]}.${m[3]}.${m[4]} is ${v} at ${m[1]}, and the screen says '${said[0][0]} ${said[0][1]}'`);
-        else if (COUNTS.test(row.see) && (m[3] === 'tally' || words.has(stem(m[4]))) && !said.length && !texts.some((t) => new RegExp(`(?<!\\d)${v}(?!\\d)`).test(t))) out.push(`${m[2]}.${m[3]}.${m[4]} is ${v} at ${m[1]}, and no text on the screen says ${v}`);
+        if (said.length && said.every(([, k]) => k !== v)) wrong(`${m[2]}.${m[3]}.${m[4]} is ${v} at ${m[1]}, and the screen says '${said[0][0]} ${said[0][1]}'`, 'write the number that it is');
+        else if (COUNTS.test(row.see) && (m[3] === 'tally' || words.has(stem(m[4]))) && !said.length && !texts.some((t) => new RegExp(`(?<!\\d)${v}(?!\\d)`).test(t))) wrong(`${m[2]}.${m[3]}.${m[4]} is ${v} at ${m[1]}, and no text on the screen says ${v}`, `show it: a label with % on ${m[2]}`);
       }
       // One more is one more, and what is gone is asked to be gone (or where it is then).
       if (/\bone (?:more|less|fewer)\b|\bby one\b|\bone (?:life|coin|point)\b|하나[가를]? ?(?:더 )?(?:는|늘|준|줄)|1[이가]? ?(?:는|늘|준|줄)/i.test(row.see)) {
         const steps = new Map<string, number[]>();
         for (const l of lines) { const m = /^expect at \d+ (\S+\.tally\.n|\S+) == (-?\d+)$/.exec(l); if (m && !/\.(pos|vel|box|sprite|label)\./.test(m[1])) (steps.get(m[1]) ?? steps.set(m[1], []).get(m[1])!).push(+m[2]); }
-        for (const [k, xs] of steps) { const by = xs.slice(1).map((x, i) => Math.abs(x - xs[i])).filter(Boolean); if (by.length && !by.includes(1)) out.push(`it says one more or one less, and ${k} goes from ${xs[0]} to ${xs.find((x) => x !== xs[0])}`); }
+        for (const [k, xs] of steps) { const by = xs.slice(1).map((x, i) => Math.abs(x - xs[i])).filter(Boolean); if (by.length && !by.includes(1)) wrong(`it says one more or one less, and ${k} goes from ${xs[0]} to ${xs.find((x) => x !== xs[0])}`, 'change it by one'); }
       }
-      if (/disappear|vanish|\b(?:is|are) gone\b|사라/i.test(row.see) && !lines.some((l) => /^expect (?:gone|count \S+ == 0|at \d+ \S+\.(?:pos|sprite)\.)/.test(l))) out.push('it says that something is gone, and no expect asks for that (expect gone NAME by N, or where it is then)');
+      if (/disappear|vanish|\b(?:is|are) gone\b|사라/i.test(row.see) && !lines.some((l) => /^expect (?:gone|count \S+ == 0|at \d+ \S+\.(?:pos|sprite)\.)/.test(l))) short('it says that something is gone, and no expect asks for that', 'expect gone NAME by N, or where it is then');
       // A rule or a key does something: what is asked before and after is not all the same.
-      if (/^(rule|control)$/.test(row.is) && !/stay|still|not?\b|stop|remain|same|그대로|않|안 |멈|막/i.test(row.see) && !lines.some((l) => /^expect (?:gone|event|reach)|^expect count \S+ == [1-9]/.test(l))) {
+      if (/^(rule|control)$/.test(row.is) && CHANGES.test(row.see) && !/stay|still|not?\b|stop|remain|same|그대로|않|안 |멈|막/i.test(row.see) && !lines.some((l) => /^expect (?:gone|event|reach)|^expect count \S+ == [1-9]/.test(l))) {
         const seen = new Map<string, Set<string>>();
         for (const l of lines) { const m = /^expect at \d+ (\S+) (?:==|<|>|<=|>=) (\S+)$/.exec(l); if (m) (seen.get(m[1]) ?? seen.set(m[1], new Set()).get(m[1])!).add(/ == /.test(l) ? m[2] : l); }
-        if (seen.size && [...seen.values()].every((x) => x.size === 1) && lines.length > seen.size) out.push('what it asks for is the same before and after: nothing is said to change');
+        if (seen.size && [...seen.values()].every((x) => x.size === 1) && lines.length > seen.size) short('what it asks for is the same before and after: nothing is said to change', 'expect what it is after, where it is another thing than before; if the game does not change it, change the game');
       }
       // A play made for this row alone asks for something after the last thing done in it.
       const own = mine.filter((c) => c.input && c.from === c.input && c.tags.every((x) => x.n === n)).map((c) => ({ c, last: Math.max(-1, ...[...game.files.get(c.input!)!.matchAll(/^\s*(\d+)\s+\S+\s+(?:down|tap)\b/gm)].map((m) => +m[1])) }));
-      if (/^(rule|win|lose)$/.test(row.is) && own.length === mine.length && own.length && own.every(({ c, last }) => last >= 0 && c.tags.every((x) => +(/(?:at|by) (\d+)/.exec(game.files.get(c.from)!.split('\n')[x.line - 1])?.[1] ?? Infinity) <= last))) out.push(`nothing is asked after the last key of its play (at ${own[0].last})`);
+      if (/^(rule|win|lose)$/.test(row.is) && own.length === mine.length && own.length && own.every(({ c, last }) => last >= 0 && c.tags.every((x) => +(/(?:at|by) (\d+)/.exec(game.files.get(c.from)!.split('\n')[x.line - 1])?.[1] ?? Infinity) <= last))) short(`nothing is asked after the last key of its play (at ${own[0].last})`, 'expect what comes of that key');
       // What is to be seen of a key comes after it is pressed.
       for (const [key, name] of KEYS_SAID) if (name.test(row.text)) {
         const at = mine.map((c) => ({ c, t: c.input === undefined ? undefined : [...game.files.get(c.input)!.matchAll(/^\s*(\d+)\s+(\S+)\s+(?:down|tap)\b/gm)].find((m) => m[2] === key)?.[1] })).filter((x) => x.t !== undefined);
-        if (at.length && at.every(({ c, t }) => c.tags.filter((x) => x.n === n).every((x) => +(/(?:at|by) (\d+)/.exec(game.files.get(c.from)!.split('\n')[x.line - 1])?.[1] ?? Infinity) <= +t!))) out.push(`it speaks of the key '${key}', and none of its expects comes after it is pressed (at ${at[0].t})`);
+        if (at.length && at.every(({ c, t }) => c.tags.filter((x) => x.n === n).every((x) => +(/(?:at|by) (\d+)/.exec(game.files.get(c.from)!.split('\n')[x.line - 1])?.[1] ?? Infinity) <= +t!))) short(`it speaks of the key '${key}', and none of its expects comes after it is pressed (at ${at[0].t})`, 'expect what comes of that key');
       }
       // A text that is asked for is one the row speaks of.
       const asked = lines.flatMap((l) => /\.label\.text == (\S+)$/.exec(l)?.[1] ?? []);
-      if (row.is === 'thing' && asked.length && words.size && !asked.some((t) => [...saidWords(t.replace(/_/g, ' '))].some((w) => words.has(w)))) out.push(`it asks for the text '${asked[0].replace(/_/g, ' ')}', and the row does not speak of such a text`);
-      return [...new Set(out)].slice(0, 3);
+      if (row.is === 'thing' && asked.length && words.size && !asked.some((t) => [...saidWords(t.replace(/_/g, ' '))].some((w) => words.has(w)))) wrong(`it asks for the text '${asked[0].replace(/_/g, ' ')}', and the row does not speak of such a text`, 'write the text that the row speaks of, and expect that');
+      return out.filter((x, i) => out.findIndex((y) => y.text === x.text) === i).slice(0, 3);
     };
     const rows = checks.map((n): Row => {
       const mine = game.cases.filter((c) => c.tags.some((x) => x.n === n)), bad = failed.filter((f) => f.check.includes(n)), why: string[] = [];
@@ -361,10 +365,10 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         else if (d.kind === 'about') { const text = `its expects fail on no copy that touches what it speaks of (${d.says})${by ? '' : `; no line that would show it was found, its play ends at ${Math.max(...mine.map((c) => right.get(c.id)!.ticks))}`}`; why.push(text); loose.push({ why: 'off', ...first, ...by, text }); }
         else { const text = `it says ${d.says}, and with ${at.by === 1 ? 'one more' : 'one less'} in ${at.file}:${at.line} '${at.was.trim()}' it holds as well`; why.push(text); loose.push({ why: 'number', ...first, ...by, text }); }
       }
-      for (const v of about.get(n)!.lacks) { const text = `it says ${v}, and neither a rule of the game nor an expect of it has that number`; why.push(text);
+      for (const { v, at } of about.get(n)!.lacks) { const text = at ? `it says ${v}, and ${at.file}:${at.line} '${at.was.trim()}' has another number` : `it says ${v}, and neither a rule of the game nor an expect of it has that number`; why.push(text);
         // Where the game has that number at some tick of the row's own play, that is the line.
         const by = mine.flatMap((c) => Object.entries(right.get(c.id)!.record!.at).flatMap(([t, f]) => Object.entries(f).filter(([k, x]) => x === String(v) && /\.tally\.n$|\.label\.text$/.test(k) && ofRow(n)(k)).map(([k]) => ({ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: `expect at ${t} ${k} == ${v}` }))))[0];
-        loose.push({ why: 'number', ...first, ...by, text }); }
+        loose.push({ why: 'number', ...first, ...by, text, ...(at ? { mend: 'game' as const, do: `make it ${v} in ${at.file}:${at.line}` } : {}) }); }
       // A game is lost by doing nothing as well as by doing wrong.
       if (!none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && offer(x, still.get(x.id)!.record!, ofRow(n))); loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: offer(c, still.get(c.id)!.record!, ofRow(n)) } : first) }); }
       // What is to be seen is said of the screen: a row that speaks of it and whose expects name nothing that is on it says less than it promises.
@@ -373,11 +377,11 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         const by = mine.flatMap((c) => { const r = still.get(c.id)?.record, line = r && tells(right.get(c.id)!.record!, r, undefined, true, ofRow(n)); return line ? [{ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: line }] : []; })[0];
         why.push('it speaks of what is to be seen, and its expects ask of nothing on the screen'); loose.push({ why: 'blind', ...(by ?? first) });
       }
-      for (const text of onScreen(n, mine)) {
+      for (const { text, mend, do: todo } of onScreen(n, mine)) {
         why.push(text);
         // Of what is gone, the line is at hand: a thing the row names (or that its own events are of) that was there and is not.
         const by = !/^it says that something is gone/.test(text) ? undefined : mine.flatMap((c) => { const names = right.get(c.id)!.left ?? [], x = names.find((y) => ofRow(n)(y)), at = right.get(c.id)!.record!.end; return x ? [{ from: c.from, line: c.tags.find((y) => y.n === n)!.line, add: `expect gone ${x} by ${at}` }] : []; })[0];
-        loose.push({ why: 'seen', ...first, ...by, text });
+        loose.push({ why: 'seen', ...first, ...by, text, mend, do: todo });
       }
       for (const x of wide(game, mine, n, notes)) { why.push(x.text); loose.push({ why: 'blunt', from: x.from, line: x.line, to: x.to }); }
       const changed = new Set([...broke.get(n)!, ...mine.flatMap((c) => [...(other.get(c.id) ?? [])])]).size;
