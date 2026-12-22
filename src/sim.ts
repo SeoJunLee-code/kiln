@@ -1,4 +1,4 @@
-import { ONE, fdiv, isqrt, mul, sinCos24, tickShare, wrapDeg } from './fx.ts';
+import { ONE, fdiv, isqrt, mul/*quat*/, sinCos24/*/quat*/, tickShare, wrapDeg } from './fx.ts';
 import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
@@ -135,7 +135,7 @@ export const ask = (...comps: string[]): Ask => {
 export const ANIMS = ask('anim');
 /*arm*/const EYES = ask('eye');/*/arm*/
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
-const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
+const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot')/*quat*/, QUAT = ask('quat')/*/quat*/;
 const DRIFT = ask('solid', 'pos', 'vel');
 /** The box solids that moved this tick: pos, box, vel and `pace` (or nothing), one after another. `SLID`: the ids of the others that did. */
 const DRIFTS: Vals[] = [], SLID: number[] = [];
@@ -419,7 +419,7 @@ export const round: {
  * turned for show, that nothing meets, goes as its box: the step is then the same with or without turnbox.ts, and a game
  * built without it (src/build.ts `turnedMet`, which reads the folder for the same) never needs it.
  */
-export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT)) || turnedMet(w, find(w, QUAT))/*/turned*/);
+export const outlined = (w: World): boolean => !!(w.comps.get('round')?.size || w.comps.get('poly')?.size/*turned*/ || turnedMet(w, find(w, ROT))/*quat*/ || turnedMet(w, find(w, QUAT))/*/quat*//*/turned*/);
 /*turned*/
 function turnedMet(w: World, ids: number[]): boolean {
   const vel = w.comps.get('vel'), rigid = w.comps.get('rigid');
@@ -955,7 +955,7 @@ function shove(w: World, crate: Block, a: number, want: number): number {
   return to - from;
 }
 
-const TURNED: [number, number] = [0, 0];
+/*quat*/const TURNED: [number, number] = [0, 0];
 
 /**
  * Turn a quaternion component by the angle vector (tx, ty, tz), in degrees about the world
@@ -979,7 +979,7 @@ export function spinQuat(q: Vals, tx: number, ty: number, tz: number): void {
   const len = isqrt(px * px + py * py + pz * pz + pw * pw);
   if (len === 0) return;
   q.x = Math.round((px * ONE) / len); q.y = Math.round((py * ONE) / len); q.z = Math.round((pz * ONE) / len); q.w = Math.round((pw * ONE) / len);
-}
+}/*/quat*/
 
 const held = (w: World, action: string, player: number): number => (w.on(action, player) ? 1 : 0);
 const tagOf = (w: World, id: number): string => (w.get(id, 'tag')?.name as string | undefined) ?? '';
@@ -1897,14 +1897,14 @@ export function step(w: World, script?: InputScript): void {
     const r = ROT.r[0][n];
     if (SP[r]) A[r] = wrapDeg(A[r] + part(SP[r]));
   }
-  for (let n = 0, ids = find(w, QUAT), rigid = w.physics ? w.comps.get('rigid') : undefined; n < ids.length; n++) {
+  /*quat*/for (let n = 0, ids = find(w, QUAT), rigid = w.physics ? w.comps.get('rigid') : undefined; n < ids.length; n++) {
     const id = ids[n];
     // A rigid body's turn is the backend's (src/rigid.ts): asked first, before its component is.
     if (rigid?.has(id)) continue;
     const q: Vals = w.get(id, 'quat')!;
     // (A turn of nothing leaves it as it is.)
     spinQuat(q, part(q.sx), part(q.sy), part(q.sz));
-  }
+  }/*/quat*/
   // What a parent carries goes where it is now, turned as it is now (src/kin.ts: a part, there when a
   // scene or script names `parent`; it does nothing in a world without one).
   kin.carry?.(w);

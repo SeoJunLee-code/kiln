@@ -86,6 +86,7 @@ export function isqrt(n: number): number {
   return r;
 }
 
+/*quat*/
 // sin of each whole degree 0..90, scaled by 2^24. A table, not Math.sin: the result must
 // be the same integers on every machine. It is finer than fixed-point so that a small
 // turn per tick, repeated thousands of times, does not add up to a visible error.
@@ -101,11 +102,14 @@ const SIN = [
   16522332, 16570661, 16613941, 16652161, 16685309, 16713374, 16736348, 16754223, 16766996, 16774661,
   16777216,
 ];
-const TURN = 360 * ONE, QUARTER = 90 * ONE, P24 = 16777216;
+const QUARTER = 90 * ONE, P24 = 16777216;
+/*/quat*/
+const TURN = 360 * ONE;
 
 /** An angle in fixed-point degrees brought into 0 <= a < 360. */
 export const wrapDeg = (a: number): number => a - fdiv(a, TURN) * TURN;
 
+/*quat*/
 /**
  * [sin, cos] of an angle in fixed-point degrees, scaled by 2^24. Whole degrees come from
  * the table; the fraction f of a degree is added with sin(a+f) = sin a cos f + cos a sin f,
@@ -125,6 +129,7 @@ export function sinCos24(deg: number, into: [number, number] = [0, 0]): [number,
   into[1] = q === 0 ? c : q === 1 ? -s | 0 : q === 2 ? -c | 0 : s;
   return into;
 }
+/*/quat*/
 
 /*car*/
 /** [sin, cos] of an angle in fixed-point degrees, as fixed-point. */
