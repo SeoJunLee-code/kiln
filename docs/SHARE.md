@@ -62,26 +62,26 @@ Scripts that import each other in a circle need a browser of 2025 or later (Chro
 
 `node bench/linkplay.ts` measures it: a new browser, a phone's screen, a processor four times slower, Chrome's "Fast 4G" and "Slow 4G". "Played" is the first tick whose state the player's finger changed; Play and the first button are pressed the moment they are there, so a person's reading and reaching come on top.
 
-2026-12-22, 4-core cloud machine without a graphics card, the middle of 5 (main on Slow 4G: 3), ms to "played":
+2026-12-22, 4-core cloud machine without a graphics card, the middle of 5 (Slow 4G: 3), ms to "played". Before is main without this page, that morning; now is with #525 and #528 merged in:
 
 | Game | Fast 4G, before | now | Slow 4G, before | now |
 |---|---:|---:|---:|---:|
-| maze (2D) | 2785 | 1042 | 8227 | 2757 |
-| crate pushed (2D, Box2D) | 3667 | 1215 | 11391 | 3005 |
-| platformer template's level (2D, sounds) | 3314 | 1482 | 9703 | 3112 |
-| arena3d | 4186 | 1580 | 12194 | 3480 |
-| glow3d (models) | 4427 | 1904 | 12357 | 3762 |
-| roll3d on Box3D | did not start | 1777 | did not start | 4475 |
-| tumble3d (Rapier) | 7128 | 2760 | over 20 s | 9906 |
-| the longest link (Rapier, 31,973 characters) | 7027 | 2849 | over 20 s | 9805 |
+| maze (2D) | 2785 | 1040 | 8227 | 3070 |
+| crate pushed (2D, Box2D) | 3667 | 1151 | 11391 | 3275 |
+| platformer template's level (2D, sounds) | 3314 | 1332 | 9703 | 3298 |
+| arena3d | 4186 | 1452 | 12194 | 3500 |
+| glow3d (models) | 4427 | 1574 | 12357 | 3834 |
+| roll3d on Box3D | did not start | 1791 | did not start | 4751 |
+| tumble3d (Rapier) | 7128 | 2819 | over 20 s | 10264 |
+| the longest link (Rapier, about 32,000 characters) | 7027 | 2888 | over 20 s | 10469 |
 
-Every example and template whose game fits in a link and answers the pad was measured on Fast 4G (49 games with these): the slowest is roll3d on Rapier, 2855 (its slowest of 5: 2926; the slowest of all runs: quarry3d, 2963). Rapier's 1.18 MB is 1.2 s of that on Fast 4G and 6.6 s on Slow 4G; a new 3D game gets Box3D, which is a fifth of it. The browser slows neither its workers nor what draws; with the worker held back another 200 ms, as on a processor four times slower, the two Rapier games took 2824 and 2841. No real phone, no graphics card, no WebGPU, no Safari or Firefox was measured, and the throttling leaves out finding the server and shaking hands with it.
+Every example and template whose game fits in a link and answers the pad was measured on Fast 4G (49 games with these): the slowest is quarry3d on Rapier, 2947. Single runs of the Rapier games go a little over 3 s (3035 the longest): Rapier's 1.18 MB is 1.2 s on Fast 4G and 6.6 s on Slow 4G; a new 3D game gets Box3D, which is a fifth of it. The browser slows neither its workers nor what draws; with the worker held back another 200 ms, as on a processor four times slower, two Rapier games took no longer (measured before the merge). No real phone, no graphics card, no WebGPU, no Safari or Firefox was measured, and the throttling leaves out finding the server and shaking hands with it.
 
 What made it slow and what was done:
 
 - The player's modules were asked for one after another, each a trip to the server (15 modules for a 2D game, 21 for a 3D one). The frame now asks for all of them at once, before Play; which a game needs beyond the usual is read from its text.
-- Rapier came as 4.4 MB of script with its WebAssembly inside as text. The page sends the same bytes as a file, 1.22 MB instead of 1.68 MB on the line, and asks for it before the frame is there.
-- A 3D game ran on unseen while its view was being made, and its ticks held the view back. No tick is played until the view has drawn once.
+- The WebAssembly of the physics, the largest thing a game waits for (a file of its own also for Rapier since #525), is asked for by the page before the frame is there, and handed over as it comes.
+- A 3D game ran on unseen while its view was being made, and its ticks held the view back. The view is made while the physics arrives (#528), and no tick is played until it has drawn once.
 - The first step of Rapier stood still while the browser compiled it (65 ms on a desktop). A worker steps a small world first; what it compiled, the page has too.
 
 A start that hangs: the page keeps its steps (`performance.getEntriesByType('mark')`: frame, ready, play, running, lost, stopped). A frame or a file of the player that does not arrive is asked for once more half a second later, in a new frame; after that the page says so. Until 2026-12-22 a lost `frame.html` or `page/frame.js`, and no other of the twenty files, left the page standing after Play without a word.
