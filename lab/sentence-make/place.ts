@@ -103,6 +103,9 @@ export function compose(t: Table, seed = 1): Game {
   const named = new Set(rules.flatMap((r) => [...(/^(touch|leave|none|cover)/.test(String(r.when[0])) ? r.when.slice(1) : []), ...r.do.filter((d) => !['add', 'win', 'lose'].includes(String(d[0]))).map((d) => d[1])]).map(String));
   for (const id of ['me', 'shot', 'wall', 'soil', 'exit', 'start']) if (named.has(id) && !get(id)) things.push({ id, at: null, by: 'implied', n: id === 'shot' || id === 'wall' ? 'many' : 1, who: id === 'me' ? 1 : 0, move: id === 'shot' ? 'shot' : id === 'me' ? 'keys-xy' : 'still' });
   const mine = things.filter((x) => x.who), me = mine[0];
+  // A shot that is said to go one way (dropped: down) goes that way, whoever shoots stands at the other end.
+  const flies = get('shot')?.move, way = flies && /^(down|up|left|right)$/.test(flies) ? flies : undefined;
+  if (way) get('shot')!.move = 'shot';
 
   // ---- what the table leaves open ----
   const kinds = (id: string): Thing | undefined => { const src = does('add', id).flatMap((r) => r.when.slice(1).map(String)); return things.find((x) => !x.who && x.id !== 'shot' && src.includes(x.id)); };
@@ -181,7 +184,8 @@ export function compose(t: Table, seed = 1): Game {
     if (!cells) mine.forEach((x, i) => {
       if (ball && (mine.length > 1 || x.move === 'keys-y')) { size.set(x.id, [0.6, 3]); x.move = 'keys-y'; put(x.id, i ? W - 1.6 : 1, H / 2 - 1.5); }
       else if (ball) { size.set(x.id, [4, 0.6]); put(x.id, W / 2 - 2, H - 1.4); }
-      else if (falls.length || lanes || river) put(x.id, W / 2 - 0.5 + (mine.length > 1 ? (i ? 4 : -4) : 0), H - 1.5);
+      else if (way === 'down') put(x.id, W / 2 - 0.5, 0.5);
+      else if (falls.length || lanes || river || way === 'up') put(x.id, W / 2 - 0.5 + (mine.length > 1 ? (i ? 4 : -4) : 0), H - 1.5);
       else if (rises.length) put(x.id, W / 2 - 0.5, 0.5);
       else if (comes.some((o) => o.move === 'left')) put(x.id, 2, H / 2);
       else put(x.id, W / 2 - (guard ? 2.5 : 0.5) + i * 2, H / 2 - 0.5);
@@ -194,7 +198,7 @@ export function compose(t: Table, seed = 1): Game {
       if (lanes && x.move === 'across') { const k = lanes.n ?? 4; for (let l = 0; l < k; l++) for (let j = 0; j < 3; j++) put(x.id, j * 8 + rnd() * 3, 2 + ((l + 0.5) * (H - 4.5)) / k); return; }
       if (['down', 'up', 'left', 'right', 'across'].includes(x.move) || x.move.startsWith('to:')) {
         const side = from(x.id) ?? { down: 'top', up: 'bottom', left: 'right', right: 'left' }[x.move] ?? 'sides';
-        if (x.n === 'many' || x.move === 'down' || x.move === 'up') { streams.set(x.id, { from: side, every: x.move.startsWith('to:') ? 2.2 : 1.1 }); for (let i = 0; i < Math.max(n, 8); i++) put(x.id, -200, my); }
+        if (x.n === 'many' || x.move === 'down' || x.move === 'up') { streams.set(x.id, { from: side, every: x.move.startsWith('to:') ? 2.2 : 1.1 }); const past = x.move === 'across' && me.move === 'keys-x'; for (let i = 0; i < Math.max(n, 8); i++) put(x.id, -200, past ? (my < H / 2 ? H - 2 - (i % 3) * 2 : 1.5 + (i % 3) * 2) : my); }
         else for (let i = 0; i < n; i++) put(x.id, i % 2 ? W - 2 : 1, 1 + rnd() * (H - 3));
         return;
       }
@@ -236,7 +240,7 @@ export function compose(t: Table, seed = 1): Game {
     const wall = does('block', x.id).length || does('open', x.id).length || x.id === 'wall' || (cover && cover.when[1] === x.id) ? ' wall=1' : '', on = streams.has(x.id) || x.id === 'shot' ? ' on=0' : '';
     bind[x.id] = ps.length > 1 ? `#${safe(x.id)}` : safe(x.id);
     const foe = things.find((o) => !o.who && o.id !== 'shot' && when('touch', 'shot').some((r) => r.when.includes(o.id))), up = foe && (foe.move === 'down' || from(foe.id) === 'top');
-    const aim = x.id === 'shot' ? (up ? ' hy=-1' : foe?.move === 'up' ? ' hy=1' : foe?.move === 'left' ? ' hx=1' : '') : x.move === 'bounce' && mine.length === 1 ? ' hy=1' : '';
+    const aim = x.id === 'shot' && way ? { down: ' hy=1', up: ' hy=-1', left: ' hx=-1', right: ' hx=1' }[way] : x.id === 'shot' ? (up ? ' hy=-1' : foe?.move === 'up' ? ' hy=1' : foe?.move === 'left' ? ' hx=1' : '') : x.move === 'bounce' && mine.length === 1 ? ' hy=1' : '';
     ps.forEach((p, n) => {
       const px = p[0] + (cell && p[0] > -100 ? 0.1 : 0), py = p[1] + (cell && p[0] > -100 ? 0.1 : 0), lane = x.move === 'across' && !streams.has(x.id) ? ` hx=${Math.floor(n / 3) % 2 ? -1 : 1}` : '';
       out.push(`entity ${ps.length > 1 ? `${safe(x.id)}_${n + 1}` : safe(x.id)}`, `  pos ${r2(px)} ${r2(on ? (x.id === 'shot' ? -200 : p[1]) : py)}`, `  box ${r2(w)} ${r2(h)}`, `  tag ${safe(x.id)}`,
