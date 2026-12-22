@@ -1,0 +1,15 @@
+0 right down
+10 right up
+20 up down
+30 up up
+
+# check 1
+expect at 0 thief.pos.x == 1
+expect at 10 thief.pos.x > 1.7
+expect at 20 thief.pos.y == 5.5
+expect at 30 thief.pos.y < 5
+
+# check 2
+expect at 0 guard.pos.y == 1
+expect at 60 guard.pos.y > 5
+expect at 150 guard.pos.y < 6

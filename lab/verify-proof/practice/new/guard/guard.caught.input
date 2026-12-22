@@ -1,0 +1,12 @@
+20 right down
+
+# check 3
+expect at 126 tries.tally.n == 3
+expect at 130 tries.tally.n == 2
+expect at 130 thief.pos.x < 2
+
+# check 4
+expect count caught == 2 at 306
+expect count jail == 0 at 306
+expect event jail by 308
+expect event load by 308

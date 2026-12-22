@@ -1,0 +1,13 @@
+5 a tap
+
+# check 1
+expect at 0 question.label.text == Which_one_is_a_fruit?
+expect at 0 a.label.text == A:_Apple
+expect at 0 b.label.text == B:_Brick
+
+# check 4
+expect count apple == 0 at 4
+expect event apple by 7
+
+# check 2
+expect event load by 7

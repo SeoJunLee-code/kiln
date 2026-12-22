@@ -1,5 +1,5 @@
 // How often the prover lets a wrong practice game pass, and how often it holds up a right one.
-//   node lab/verify-proof/practice/score.ts [--second] [--list] [--only GAME]
+//   node lab/verify-proof/practice/score.ts [--second | --third] [--list] [--only GAME]
 // The second set has three public games too: with the kind of each row written in, and their promise filled up by the
 // lines the prover offers (engine/lines.ts) until it is right.
 // Each defect (defects.ts) is judged as three agents would hand it over:
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { verify } from '../engine/verify.ts';
 import type { Verdict } from '../engine/verify.ts';
 import { complete } from '../engine/lines.ts';
-import { DEFECTS, KINDS, PUBLIC, SECOND } from './defects.ts';
+import { DEFECTS, KINDS, PUBLIC, SECOND, THIRD } from './defects.ts';
 import type { Defect } from './defects.ts';
 
 const args = process.argv.slice(2), list = args.includes('--list'), only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined, HERE = fileURLToPath(new URL('.', import.meta.url)), tmp = mkdtempSync(join(tmpdir(), 'kiln-practice-'));
@@ -38,7 +38,7 @@ async function agree(dir: string, way: Way): Promise<void> {
   }
 }
 let n = 0;
-const second = args.includes('--second'), SET = second ? SECOND : DEFECTS, from = new Map<string, string>();
+const second = args.includes('--second'), third = args.includes('--third'), SET = third ? THIRD : second ? SECOND : DEFECTS, ROOT = third ? join(HERE, 'new') : HERE, from = new Map<string, string>();
 if (second) for (const [g, is] of Object.entries(PUBLIC)) if (!only || only === g) {
   const at = join(tmp, `base-${g}`);
   cpSync(join(HERE, '../../../templates', g), at, { recursive: true });
@@ -50,7 +50,7 @@ if (second) for (const [g, is] of Object.entries(PUBLIC)) if (!only || only === 
 }
 async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Verdict> {
   const dir = join(tmp, String(n++));
-  cpSync(from.get(game) ?? join(HERE, game), dir, { recursive: true });
+  cpSync(from.get(game) ?? join(ROOT, game), dir, { recursive: true });
   if (d) {
     let t = readFileSync(join(dir, d.file), 'utf8');
     for (const [a, b] of d.edits) { if (!t.includes(a)) throw new Error(`${d.game}: '${a}' is not in ${d.file}`); t = t.replace(a, () => b); }
@@ -61,7 +61,7 @@ async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Verdi
 }
 const why = (v: Verdict): string => [...v.failed.map((f) => `FAIL ${f.text} (${f.note.slice(0, 40)})`), ...v.rows.filter((r) => r.v === 'loose' || r.v === 'none').map((r) => `check ${r.n}: ${r.why[0]}`), ...v.unpromised.map((k) => `nobody promises ${k.what}`), ...v.untouched.map((k) => `no play comes to ${k.was.trim()}`), ...(v.hidden ?? []).map((h) => `${h.name} is ${h.how}`), ...(v.look?.unseen ?? []), ...(v.look?.errors ?? [])].slice(0, 2).join(' | ').slice(0, 220);
 
-const games = readdirSync(HERE, { withFileTypes: true }).filter((e) => e.isDirectory() && (!only || e.name === only)).map((e) => e.name).concat([...from.keys()]).sort(), right: Record<string, number> = {};
+const games = readdirSync(ROOT, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'new' && (!only || e.name === only)).map((e) => e.name).concat([...from.keys()]).sort(), right: Record<string, number> = {};
 for (const g of games) { const v = await judge(g), a = ANSWER[v.answer]; right[a] = (right[a] ?? 0) + 1; if (a !== 'right') console.log(`right game ${g}: ${a}: ${why(v)}`); }
 console.log(`right games ${games.length}: ${Object.entries(right).map(([k, x]) => `${k} ${x}`).join(', ')}`);
 const rows: { d: Defect; way: Way; a: string; v: Verdict }[] = [];

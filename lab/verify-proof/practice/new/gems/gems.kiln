@@ -1,0 +1,42 @@
+world hz=60 gravity=0,0 seed=1
+
+entity player
+  pos 2 6
+  box 0.8 0.8
+  sprite color=deepskyblue
+  vel
+  ctrl 7 0
+
+prefab gem
+  box 0.6 0.6
+  sprite color=magenta
+  tag gem
+  trigger player gem despawn-self
+entity gem1
+  like gem
+  pos 6 2
+entity gem2
+  like gem
+  pos 12 6
+entity gem3
+  like gem
+  pos 17 10
+
+entity frame
+  pos 0 0
+  box 20 12
+  sprite color=#1b2230
+
+entity bag
+  pin top-left 0.4 0.4
+  label Gems_%/3
+  tally gem hit=3 then=all
+entity clock
+  pin top-right -0.4 0.4
+  label Time_%
+  timer 15 late
+
+entity done
+  when all load:won.kiln
+entity toolate
+  when late load:lost.kiln

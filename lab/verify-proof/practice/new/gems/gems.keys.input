@@ -1,0 +1,16 @@
+0 right down
+10 right up
+20 down down
+30 down up
+40 left down
+50 left up
+60 up down
+70 up up
+
+# check 1
+expect at 0 player.pos.x == 2
+expect at 10 player.pos.x > 3
+expect at 20 player.pos.y == 6
+expect at 30 player.pos.y > 7
+expect at 50 player.pos.x < 2.1
+expect at 70 player.pos.y < 6.1

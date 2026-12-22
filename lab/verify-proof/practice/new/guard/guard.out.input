@@ -1,0 +1,7 @@
+0 right down
+
+# check 5
+expect count caught == 0 at 194
+expect count escape == 0 at 194
+expect event escape by 196
+expect event load by 196

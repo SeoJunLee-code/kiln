@@ -1,0 +1,8 @@
+5 enter down
+
+# check 5
+expect at 0 title.label.text == Open
+
+# check 6
+expect event retry by 6
+expect event load by 6

@@ -112,3 +112,35 @@ export const SECOND: Defect[] = [
   d('roll', 'other', 'the gem ends the game', 'roll.kiln', ['trigger ball gem despawn-self', 'trigger ball win despawn-self']),
   d('roll', 'control', 'up and down are the other way round', 'roll.kiln', ['drive 14 top=7', 'drive -14 top=7']),
 ];
+/**
+ * A third set, on four games of its own (new/), written after the prover was mended by the second: games and defects were
+ * both committed before the prover was run on any of them.
+ */
+export const THIRD: Defect[] = [
+  d('gems', 'edge', 'two gems are enough', 'gems.kiln', ['hit=3', 'hit=2']),
+  d('gems', 'edge', 'twelve seconds', 'gems.kiln', ['timer 15', 'timer 12']),
+  d('gems', 'after', 'time up opens the winning screen', 'gems.kiln', ['when late load:lost.kiln', 'when late load:won.kiln']),
+  d('gems', 'text', 'the bag says 3 of 4', 'gems.kiln', ['Gems_%/3', 'Gems_%/4']),
+  d('gems', 'missing', 'the second gem cannot be taken', 'gems.kiln', ['entity gem2\n  like gem\n', 'entity gem2\n  box 0.6 0.6\n  sprite color=magenta\n'], ['hit=3', 'hit=2']),
+  d('gems', 'control', 'the player goes up when down is pressed', 'gems.kiln', ['ctrl 7 0', 'ctrl -7 0']),
+  d('gems', 'other', 'the clock stops at the first gem', 'gems.kiln', ['entity toolate\n', 'entity stop\n  when gem despawn:clock\nentity toolate\n']),
+  d('guard', 'edge', 'jail at the second time', 'guard.kiln', ['tally caught 3 -1', 'tally caught 2 -1']),
+  d('guard', 'edge', 'jail at the fifth time', 'guard.kiln', ['tally caught 3 -1', 'tally caught 5 -1']),
+  d('guard', 'after', 'caught, and the thief stays there', 'guard.kiln', ['when caught reset:thief', 'when caught reset:guard']),
+  d('guard', 'missing', 'the guard stands still', 'guard.kiln', ['  pace y 1 10 6\n', '']),
+  d('guard', 'after', 'the door leads to jail', 'guard.kiln', ['escape load:out.kiln', 'escape load:jail.kiln']),
+  d('guard', 'text', 'the guard is as dark as the floor', 'guard.kiln', ['sprite color=crimson', 'sprite color=#20242c']),
+  d('guard', 'text', 'the jail screen says escaped', 'jail.kiln', ['label 감옥', 'label 탈출!']),
+  d('quiz', 'other', 'Brick is right and Apple is wrong', 'quiz.kiln', ['apple load:right.kiln', 'apple load:wrong.kiln'], ['brick load:wrong.kiln', 'brick load:right.kiln']),
+  d('quiz', 'other', 'both answers are right', 'quiz.kiln', ['brick load:wrong.kiln', 'brick load:right.kiln']),
+  d('quiz', 'control', 'B takes Apple too', 'quiz.kiln', ['button brick load:wrong.kiln key=b', 'button apple load:right.kiln key=b']),
+  d('quiz', 'text', 'the second answer is not written', 'quiz.kiln', ['  label B:_Brick\n', '']),
+  d('quiz', 'after', 'after a wrong answer there is no way back', 'wrong.kiln', ['  button next load:quiz.kiln key=enter\n', '']),
+  d('order', 'edge', 'shut at the fourth wrong key', 'order.ts', ['>= 5', '>= 4']),
+  d('order', 'edge', 'shut at the sixth wrong key', 'order.ts', ['>= 5', '> 5']),
+  d('order', 'missing', 'a wrong key leaves the lamps lit', 'order.ts', ['else { o.lit = 0; ', 'else { ']),
+  d('order', 'text', 'the text counts the wrong keys', 'order.ts', ['Lit_${o.lit}_of_3', 'Lit_${o.wrong}_of_3']),
+  d('order', 'other', 'any right key lights a lamp, in any order', 'order.ts', ['key === RIGHT[o.lit as number]', "key !== '-'"]),
+  d('order', 'rare', 'after one mistake the right order does not open it', 'order.ts', ['if (o.lit === 3) w', 'if (o.lit === 3 && o.wrong === 0) w']),
+  d('order', 'control', 'the key 3 does nothing', 'order.ts', ["['1', '2', '3'].find", "['1', '2'].find"]),
+];
