@@ -889,6 +889,12 @@
       "kind": "core",
       "lane": "compare3d",
       "state": "queued"
+    },
+    {
+      "title": "Built game tests on Windows fail now and then with 'kiln is not defined' (3 times: 12-18, 12-20, #353 on 12-21): first record what the page was waiting for in those 10 s, then find the cause; no skip, no retry, no longer wait ($0)",
+      "kind": "core",
+      "lane": "speed",
+      "state": "queued"
     }
   ]
 }
