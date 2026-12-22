@@ -173,7 +173,8 @@ export function round(logFile: string, reps: number, audit?: string, engines?: s
 export function planRound(plans: string, game: string, reps: number, audit?: string): Round {
   const runs: Run[] = readdirSync(plans).filter((f) => f.endsWith('.json')).sort().map((f) => ({ kind: 'trial', plan: join(plans, f), planText: readFileSync(join(plans, f), 'utf8'), from: 'disk', recordedMs: 0, recordedShots: new Map() }));
   const run = join(dirname(resolve(plans)), 'run.json');
-  const r = existsSync(run) ? JSON.parse(readFileSync(run, 'utf8')) as { seconds: Record<string, number>; modelSeconds: number } : undefined;
+  const r = existsSync(run) ? JSON.parse(readFileSync(run, 'utf8')) as { seconds: Record<string, number>; secondsBy?: Record<string, number>; modelSeconds: number } : undefined;
+  if (r?.secondsBy) r.seconds = r.secondsBy;
   const tools = r ? Object.values(r.seconds).reduce((a, b) => a + b, 0) : 0;
   const recorded = { trial: r?.seconds.trial ?? 0, play: r?.seconds.playbox ?? 0, otherShell: r?.seconds['shell other'] ?? 0, otherTools: tools - (r?.seconds.trial ?? 0) - (r?.seconds.playbox ?? 0) - (r?.seconds['shell other'] ?? 0) };
   return replay(`${basename(dirname(resolve(plans)))}/plans`, resolve(game), runs, { seconds: (r?.modelSeconds ?? 0) + tools, model: r?.modelSeconds ?? 0, tools, recorded }, reps, audit, ROOT, undefined);
