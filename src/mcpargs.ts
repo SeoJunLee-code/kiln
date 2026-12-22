@@ -73,7 +73,8 @@ export function engineArgs(a: Record<string, unknown>, limitMs: number): CmdArgs
     // apply mode: one property, not three, for the bytes of the tool definition sent every turn.
     preview: a.mode === 'preview' || undefined, keep: a.mode === 'keep' ? 'pass' : undefined, undo: a.mode === 'undo' || undefined,
     watch: a.watch as string | undefined, at: a.at as string | undefined, against: a.against as string | undefined,
-    // A search must end, with its furthest attempt, before the server stops waiting for it.
+    // A search must end, with its furthest attempt, before the server stops waiting for it: 20 s are
+    // for the rest of its call (starting, playing the answer again, near misses).
     budget: typeof a.budget === 'number' ? Math.min(a.budget, Math.max(1, Math.floor(limitMs / 1000) - 20)) : undefined,
     maxStates: a.max_states as number | undefined, out: a.out as string | undefined,
     solve: a.solve as boolean | undefined, focus: a.focus as string | undefined,

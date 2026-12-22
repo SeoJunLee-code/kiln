@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
+import { Game, Player } from '../src/prove.ts';
 import { Requests, type Site, host, openSite, started } from './site.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
@@ -36,6 +37,60 @@ test('png: a picture survives encode and decode, and compare counts what changed
 
   const flat = { width: 2, height: 2, rgba: new Uint8Array(16).fill(20) };
   assert.equal(summarize(flat).box, null);
+});
+
+test('browser: a press keeps the place it was made at when the pointer moves on in the same tick, as src/prove.ts has it', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-press-')), file = join(dir, 'p.kiln');
+  writeFileSync(join(dir, 'p.ts'), "export default (k) => { k.system((w) => { if (w.pointer && w.on('mouse')) w.emit('at'); }); };\n");
+  writeFileSync(file, 'world hz=60\nuse ./p.ts\nentity board\n  pos 0 0\n  box 10 10\n  sprite color=#335577\n');
+  const [A, B, C] = [[400, 200], [500, 260], [620, 320]];
+  // [ticks to run first, what the hand does in that one tick]
+  const turns: [number, [string, number[]?][]][] = [
+    [2, [['move', A]]], [4, [['down', A], ['move', B], ['move', C]]], [7, [['up']]],
+    [9, [['down', B], ['move', C], ['up']]], [12, [['move', A]]], [14, [['down', B], ['move', A]]], [17, [['up'], ['move', C]]], [20, [['move', A], ['down', B]]], [21, [['move', C]]], [23, [['up']]],
+  ];
+  const player = await openPlayer(file, { browser, width: 960, height: 540 });
+  try {
+    const r = await player.page.eval<{ log: string; size: number[] }>(`(() => {
+      const view = document.getElementById('view'), box = view.getBoundingClientRect();
+      const on = (type, [x, y] = [0, 0]) => (type === 'pointerup' ? window : view).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+      for (const [t, acts] of ${JSON.stringify(turns)}) { kiln.runTo(t); for (const [what, at] of acts) on('pointer' + what, at); }
+      kiln.runTo(26);
+      return { log: kiln.inputLog(), size: [view.clientWidth, view.clientHeight] };
+    })()`);
+    const p = Player.open(await Game.open(dir), { width: r.size[0], height: r.size[1] });
+    for (const [t, acts] of turns) {
+      while (p.world.tick < t) p.frame();
+      for (const [what, at] of acts) if (what === 'move') p.move(at![0], at![1]); else if (what === 'down') p.mouseDown(at![0], at![1]); else p.mouseUp(0, 0);
+    }
+    while (p.world.tick < 26) p.frame();
+    assert.equal(r.log, p.evidence().segments.at(-1)!.input.trimEnd());
+    const lines = r.log.split('\n'), first = lines.indexOf('4 mouse down');
+    assert.ok(first > 0 && lines.includes(lines.find((l) => l.startsWith('2 pointer '))!) && !lines.some((l) => l.startsWith('4 pointer ')) && lines.some((l) => l.startsWith('5 pointer ')), r.log);
+  } finally { await player.close(); }
+});
+
+test('browser: a press before the first frame goes in where it was made', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-early-')), file = join(dir, 'p.kiln');
+  writeFileSync(join(dir, 'p.ts'), "export default (k) => { k.system((w) => { if (w.pointer && w.on('mouse')) w.emit('at'); }); };\n");
+  writeFileSync(file, 'world hz=60\nuse ./p.ts\nentity board\n  pos 0 0\n  box 10 10\n  sprite color=#335577\n');
+  // The page asks for its first frame once all its listeners are there: the press is put just before that frame.
+  const init = `{ const raf = window.requestAnimationFrame.bind(window); let first = true;
+    window.requestAnimationFrame = (f) => raf(!first || f.name !== 'frame' ? f : (first = false, (t) => {
+      const view = document.getElementById('view'), box = view.getBoundingClientRect();
+      window.early = [view.clientWidth, view.clientHeight];
+      view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: box.left + 400, clientY: box.top + 200 }));
+      f(t);
+    })); }`;
+  const early = new Proxy(browser, { get: (b, k) => k === 'open' ? (url: string, view: { width: number; height: number }, o: { init?: string }) => b.open(url, view, { ...o, init: `${o.init ?? ''};${init}` }) : Reflect.get(b, k) });
+  const player = await openPlayer(file, { browser: early, width: 960, height: 540 });
+  try {
+    const r = await player.page.eval<{ log: string; size: number[] }>(`(async () => { for (let i = 0; i < 500 && !window.early; i++) await new Promise((r) => setTimeout(r, 10)); kiln.runTo(kiln.world.tick + 2); return { log: kiln.inputLog(), size: window.early }; })()`);
+    const p = Player.open(await Game.open(dir), { width: r.size[0], height: r.size[1] });
+    p.mouseDown(400, 200).wait(0.1);
+    const place = (log: string): string | undefined => /pointer (\S+ \S+)/.exec(log)?.[1];
+    assert.equal(place(r.log), place(p.evidence().segments.at(-1)!.input));
+  } finally { await player.close(); }
 });
 
 test('browser: every example replays to the same hash as headless', { skip }, async () => {
@@ -1227,6 +1282,8 @@ test('browser: clicks made while the new code catches up land where they were ma
   const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
   try {
     for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    // Until its first frame the page does not know how big a unit is, and a click would be put down in pixels (a slow machine, CI's macOS).
+    for (let i = 0; i < 500 && !(await p.eval<number>('kiln.stats().frames')); i++) await new Promise((r) => setTimeout(r, 20));
     // Clicks at places of the world: the view shows the field whole, with half a unit round it (`bounds` in web/player.ts).
     await p.eval(`(() => {
       const c = document.getElementById('view'), s = Math.min(c.clientWidth / 41, c.clientHeight / 31), left = (c.clientWidth - 41 * s) / 2, top = (c.clientHeight - 31 * s) / 2, box = c.getBoundingClientRect();
@@ -1275,6 +1332,104 @@ test('browser: a picture saved again is drawn in the running game, and a save in
     writeFileSync(scene, ''); await wait(30); writeFileSync(scene, text.replace('entity dot', 'entity ball')); await wait(30); writeFileSync(join(game, 'pic.ts'), script(3).replace("'dot'", "'ball'"));
     await until("kiln.world.ids.has('ball') && kiln.world.get(kiln.world.ids.get('ball'), 'vel').x === 3 * 65536");
     assert.equal(await p.eval<string>('document.getElementById("error").textContent'), '');
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
+for (const renderer of ['webgl2', 'webgpu']) test(`browser: a model saved again is drawn in the running game (${renderer})`, { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'model.kiln'), shape = (f: string): Buffer => readFileSync(new URL(`fixtures/shapes/${f}`, import.meta.url));
+  // An OBJ is drawn by both; a glTF model only by WebGPU, where it is a box otherwise. `side.gltf` has its buffer in a file beside it.
+  const text = `world hz=60\nentity a\n  pos -3 0 0\n  box 2 2 2\n  sprite mesh=a.obj\nentity b\n  pos 1 0 0\n  box 2 2 2\n  sprite mesh=b.glb\nentity c\n  pos -1 -3 0\n  box 2 2 2\n  sprite mesh=side.gltf\nentity eye\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -4 12\n`;
+  const flat = (y: number): Buffer => Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, y, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1]).buffer);
+  const side = JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [{ bufferView: 0, componentType: 5126, count: 6, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }], bufferViews: [{ buffer: 0, byteLength: 72 }], buffers: [{ uri: 'side.bin', byteLength: 72 }] });
+  writeFileSync(scene, text); writeFileSync(join(game, 'a.obj'), shape('tetra.obj')); writeFileSync(join(game, 'b.glb'), readFileSync(ex('crate.glb'))); writeFileSync(join(game, 'side.gltf'), side); writeFileSync(join(game, 'side.bin'), flat(1));
+  const query = `renderer=${renderer}`, player = await openPlayer(scene, { browser, watch: true, query }), p = player.page;
+  const shot = (q = p): Promise<{ renderer: string; png: string }> => q.eval('kiln.shot()');
+  try {
+    let last = await shot();
+    if (last.renderer !== renderer) return; // no WebGPU here
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    let seen = 0;
+    const save = async (name: string, data: Buffer): Promise<{ at: number | null; error?: string }> => {
+      writeFileSync(join(game, name), data);
+      for (let i = 0; i < 250 && (await p.eval<number>('kiln.reloads().length')) <= seen; i++) await new Promise((r) => setTimeout(r, 20));
+      return (await p.eval<{ at: number | null; error?: string }[]>('kiln.reloads()'))[seen++];
+    };
+    for (const [name, data] of [['a.obj', shape('bowl.obj')], ...renderer === 'webgpu' ? [['b.glb', readFileSync(ex('ball.glb'))], ['side.bin', flat(0.4)]] : []] as [string, Buffer][]) {
+      const r = await save(name, data), now = await shot();
+      assert.equal(r.at, null); assert.equal(r.error, undefined);
+      assert.notEqual(now.png, last.png, `${name} looks as before`);
+      last = now;
+      // The picture is the one of a page opened now.
+      const fresh = await openPlayer(scene, { browser, query });
+      try { assert.equal((await shot(fresh.page)).png, now.png, `${name}: not the picture of a page opened now`); } finally { await fresh.close(); }
+    }
+    assert.deepEqual(p.errors(), []);
+    if (renderer === 'webgpu') {
+      // One cut short: said, and the model that was there stays.
+      assert.match((await save('b.glb', readFileSync(ex('ball.glb')).subarray(0, 900))).error ?? '', /mesh b\.glb: /);
+      assert.equal((await shot()).png, last.png);
+      assert.match(await p.eval<string>('document.getElementById("error").textContent'), /^reload: mesh b\.glb/);
+    }
+  } finally { await player.close(); }
+});
+
+test('browser: a model that shapes a rigid body, saved again: the game runs again on the new shape, held against the old', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'fall.kiln'), shape = (f: string): string => readFileSync(new URL(`fixtures/shapes/${f}`, import.meta.url), 'utf8');
+  const text = 'world hz=60 gravity=0,30 physics=box3d\nentity floor\n  pos -10 10 -10\n  box 20 1 20\n  solid\nentity t\n  pos 0 4 -1\n  box 2 2 2\n  rigid hull\n  quat 1 0 0 0\n  sprite color=teal mesh=t.obj\nentity eye\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -6 24\n';
+  // The tetrahedron, and one with its tip moved.
+  const tetra = shape('tetra.obj'), other = tetra.replace(/^v .*$/m, 'v 0.9 0.1 0.8');
+  assert.notEqual(other, tetra);
+  writeFileSync(scene, text); writeFileSync(join(game, 't.obj'), tetra);
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  try {
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    const was = await p.eval<string>('kiln.runTo(150)'), { run } = await import('../src/run.ts'), { loadBackend, physicsOf } = await import('../src/physics.ts');
+    const headless = async (): Promise<string> => { await loadBackend(physicsOf(text), scene, text); return run(text, { ticks: 150, file: scene }).hash; };
+    assert.equal(was, await headless());
+    writeFileSync(join(game, 't.obj'), other);
+    for (let i = 0; i < 500 && !(await p.eval<number>('kiln.reloads().length')); i++) await new Promise((r) => setTimeout(r, 20));
+    const [r] = await p.eval<{ tick: number; at: number | null; reached: number; error?: string }[]>('kiln.reloads()'), now = await p.eval<string>('kiln.hash()');
+    assert.equal(r.error, undefined);
+    assert.notEqual(now, was);
+    assert.equal(now, await headless());
+    // They fall alike until one touches: the old shape is still the old one's in the comparison.
+    assert.ok(r.at !== null && r.at > 0 && r.at < 150 && r.reached === 150, JSON.stringify(r));
+    // And back: the first state again.
+    writeFileSync(join(game, 't.obj'), tetra);
+    for (let i = 0; i < 500 && (await p.eval<number>('kiln.reloads().length')) < 2; i++) await new Promise((q) => setTimeout(q, 20));
+    assert.equal(await p.eval<string>('kiln.hash()'), was);
+    assert.equal((await p.eval<{ at: number | null }[]>('kiln.reloads()'))[1].at, r.at);
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
+test('browser: a sound saved again is the one that plays next, and the track that plays goes on with it', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'tune.kiln');
+  // Silence of so many samples at 8000 a second: its length tells which file it is.
+  const wav = (n: number): Buffer => { const b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); return b; };
+  writeFileSync(join(game, 'hit.wav'), wav(800)); writeFileSync(join(game, 'song.wav'), wav(16000));
+  writeFileSync(scene, 'world hz=60\nentity band\n  pos 0 0\n  sound hit:hit.wav song.wav\nentity hero\n  pos 0 0\n  vel 6\n  box 1 1\nentity g1\n  pos 5 0\n  box 1 1\n  trigger hero hit\nentity g2\n  pos 12 0\n  box 1 1\n  trigger hero hit\n');
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  const until = async (what: string): Promise<void> => { for (let i = 0; i < 250 && !(await p.eval<boolean>(what)); i++) await new Promise((r) => setTimeout(r, 20)); assert.ok(await p.eval<boolean>(what), what); };
+  try {
+    await until('kiln.watching()');
+    // Each source as it starts: how long its sound is, whether it loops, how far in it starts.
+    // And a clock to set: the page's own stands still until somebody has clicked in it.
+    await p.eval(`window.clock = 0, Object.defineProperty(BaseAudioContext.prototype, 'currentTime', { get: () => clock }), (() => { const s = AudioBufferSourceNode.prototype.start; window.began = []; AudioBufferSourceNode.prototype.start = function (w, at) { began.push([this.buffer.duration, this.loop, at ?? 0]); return s.call(this, w, at); }; })(), dispatchEvent(new KeyboardEvent('keydown', { key: 'q' })), 0`);
+    await until('began.length === 1');
+    await p.eval('kiln.runTo(60), 0');
+    assert.deepEqual(await p.eval<number[][]>('began.map((b) => b.slice(0, 2))'), [[2, true], [0.1, false]]);
+    writeFileSync(join(game, 'hit.wav'), wav(1600));
+    await until('kiln.reloads().length === 1');
+    assert.equal(await p.eval<number>('kiln.world.tick'), 60);
+    assert.equal(await p.eval<number>('began.length'), 2, 'what is saved does not play by itself');
+    await p.eval('kiln.runTo(130), 0');
+    assert.deepEqual(await p.eval<number[]>('began[2].slice(0, 2)'), [0.2, false]);
+    await p.eval('window.clock = 1.25, 0');
+    writeFileSync(join(game, 'song.wav'), wav(24000));
+    await until('kiln.reloads().length === 2');
+    assert.deepEqual(await p.eval<number[]>('began[3]'), [3, true, 1.25], 'it goes on from where it was');
     assert.deepEqual(p.errors(), []);
   } finally { await player.close(); }
 });

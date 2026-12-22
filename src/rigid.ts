@@ -283,10 +283,10 @@ export function sync(w: World, backend: Backend | null): void {
   // says, something (a script, usually) wrote to it since the last step, and the body follows:
   // that is how a body is put somewhere or given a speed. Parts nobody wrote keep their exact value.
   /*play*/if (probe.check) checkSeen(w, link);/*/play*/
-  // (A 2D backend is not carried by a built game yet, src/build.ts: neither is its mirror.)
-  /*play*/if (world.planarBlock) syncPlane(w, link);
+  // (The mark `block`: only a build with a backend that has such a block carries its mirror, src/build.ts.)
+  /*block*/if (world.planarBlock) syncPlane(w, link);
   else if (world.spaceFixed) syncSpace(w, link);
-  else/*/play*/ syncBodies(w, link);
+  else/*/block*/ syncBodies(w, link);
   if (scan) for (let n = 0, ids = find(w, BOXES); n < ids.length; n++) {
     const id = ids[n], kind = kindOf(w, id);
     if (!kind || kinds.has(id)) continue;
@@ -569,9 +569,9 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // The backend's result, rounded to fixed-point, becomes what the rest of the engine sees.
   // A body asleep now and at the last read has not moved since (whatever moves it wakes it
   // first), so its mirror already holds this and one question replaces four reads and the writing back.
-  /*play*/if (world.planarBlock) mirrorPlane(w, link);
+  /*block*/if (world.planarBlock) mirrorPlane(w, link);
   else if (world.spaceFixed) mirrorSpace(w, link);
-  else/*/play*/ mirrorBodies(w, link);
+  else/*/block*/ mirrorBodies(w, link);
   /*play*/if (probe.check) checkMirror(w, w.link as Link);/*/play*/
 }
 
@@ -598,7 +598,7 @@ function mirrorBodies(w: World, link: Link): void {
   }
 }
 
-/*play*/
+/*block*/
 // ---- 2D backends (`planar`): the bodies' state in one block, the components written column by column ----
 //
 // A planar backend hands over every dynamic body's state after a step in one float32 block (8 values a
@@ -727,7 +727,6 @@ function syncPlane(w: World, link: Link): void {
 }
 
 // ---- 3D backends with a state block (`spaceFixed`): as the 2D mirror above, every value of a 3D body ----
-// (Not carried by a built game yet, as the 2D mirror: src/build.ts does not ship the box3d backend.)
 //
 // After a step the backend hands over every dynamic body's state in one int32 block already in fixed-point (16 values
 // a body: centre x, y, z, quaternion x, y, z, w, velocity x, y, z, spin x, y, z in degrees a second, then awake),
@@ -807,7 +806,7 @@ function syncSpace(w: World, link: Link): void {
   if (!ids.length) return;
   // Nothing wrote to the components since the mirror did: they say what the block says (the cache check looks anyway).
   const skip = untouched(w, sp);
-  if (skip && !probe.check) return;
+  if (skip /*play*/&& !probe.check/*/play*/) return;
   // Put back as the scene began (reset:), a body may have lost the mirrors it gained while running: it is at rest, unturned.
   if (scanning) for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
@@ -830,7 +829,7 @@ function syncSpace(w: World, link: Link): void {
     const sped = VX[rv] !== x[o + 7] || VY[rv] !== x[o + 8] || VZ[rv] !== x[o + 9];
     const spun = SX[rq] !== x[o + 10] || SY[rq] !== x[o + 11] || SZ[rq] !== x[o + 12];
     if (!(moved || turned || sped || spun)) continue;
-    if (skip) throw mirrorError(w, `${w.names[id]}'s components changed with nothing writing to them (the 3D mirror would have skipped it)`);
+    /*play*/if (skip) throw mirrorError(w, `${w.names[id]}'s components changed with nothing writing to them (the 3D mirror would have skipped it)`);/*/play*/
     let rot: number[] | null = null;
     if (turned) {
       const qx = QX[rq] / ONE, qy = QY[rq] / ONE, qz = QZ[rq] / ONE, qw = QW[rq] / ONE, n = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
@@ -844,7 +843,7 @@ function syncSpace(w: World, link: Link): void {
     sp.asleep[i] = 0;
   }
 }
-/*/play*/
+/*/block*/
 
 /** Each joint's body's speed just before the step (x, y, z), while some joint may break. Filled and read within one tick: not saved. */
 const before = new Map<number, Float64Array>();
@@ -912,16 +911,20 @@ function snap(w: World, link: Link): void {
  */
 function pressed(w: World, world: Link['world'], id: number, touched: { key: number; j: number[] }[], nudge: (id: number, a: number, want: number) => number): void {
   const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
+  // Known to be wrong, and kept for now: on Box3D a load on a mover without `body` (a lift, a plate that paces) moves it against
+  // gravity, not along, as while that backend's blows had the wrong sign. The right rule (nothing moves such a mover along
+  // gravity) comes with the rest of what lifts need (#382); alone, or with the load's push the right way, lifts lose more of what they carry.
+  const lifted = world.loadLifts && !w.has(id, 'body');
   for (let i = 0; i < touched.length; i++) {
     const t = touched[i], its = world.mass(t.key), back = VEC;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
     for (let a = 0; a < 3; a++) {
-      const want = toFx(t.j[a] / (mine + its) / w.hz);
+      const j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], want = toFx(j / (mine + its) / w.hz);
       if (want === 0) continue;
       const went = nudge(id, a, want);
       if (went === 0) continue;
-      back[a] = (t.j[a] * its * went) / ((mine + its) * want);
+      back[a] = (j * its * went) / ((mine + its) * want);
       moved = true;
     }
     if (moved) world.push(t.key, back);
