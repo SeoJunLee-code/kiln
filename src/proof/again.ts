@@ -19,6 +19,8 @@ import { registry } from '../world.ts';
 /** What is not said of a game by its numbers: how it is made, and what the engine keeps for itself. */
 const NOT = new Set(['box', 'vel', 'solid', 'tag', 'trigger', 'when', 'button', 'push', 'ctrl', 'pin', 'camera', 'eye', 'sound', 'parent', 'body', 'keep', 'font', 'wrap', 'theme', 'menu', 'focus', 'friction', 'bounce', 'rot', 'quat', 'rigid', 'pace', 'nav', 'light', 'tiles', 'like', 'round', 'poly', 'anim', 'timer']);
 const MANY = 400;
+/** The time is up in the middle of a play (hand.ts). */
+export class Late extends Error {}
 
 export function fields(w: World): Record<string, string> {
   const out: Record<string, string> = {}, many = w.names.length > MANY;
@@ -37,7 +39,7 @@ export function fields(w: World): Record<string, string> {
 }
 
 /** `key`: `NAME.comp.field`. `was`: at the first start. `at`: where it was seen: the scenes that were played, or the key and its tick. */
-export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string; /** the number that is not handed on */ lost?: string; /** what is on the other side of a load, as it is (past.ts) */ past?: { way: string; to: string; /** a number was made another one */ ended: boolean; loose: boolean } }
+export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string; /** the number that is not handed on */ lost?: string; /** wrong whatever was asked for */ plain?: true; /** what is on the other side of a load, as it is (past.ts) */ past?: { way: string; to: string; /** a number was made another one */ ended: boolean; loose: boolean } }
 export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string; /** how long the play is, by its expects */ lasts?: number; /** for `drag`: what is drawn on the screen, x, y, w, h in units */ spots?: number[][] }
 /** Where a thing stands, how it is drawn and what a text says follow from the rest, and a clock runs on. */
 const FOLLOWS = /\.(pos|sprite|label|meter|timer|shape|text)\./;
