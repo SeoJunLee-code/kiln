@@ -125,8 +125,16 @@ function heap(n: number, layers: number): Scene {
     bodies.push({ name: `c${k}_${i}_${j}`, kind: 'dynamic', shape: 'box', half: [0.5, 0.5, 0.5], at: [(i - (n - 1) / 2) * 1.2 + 0.1 * (k % 3), 1 + 1.3 * k, (j - (n - 1) / 2) * 1.2 + 0.1 * (k % 2)] });
   return { id: `heap${n * n * layers}`, about: `${n * n * layers} crates fall in a walled yard, 300 ticks`, ticks: 300, mu: 0.5, bodies, hinges: [], data: {} };
 }
+/** The same for 2D, where a heap n deep would stand in itself: one layer deep, `wide` crates across. */
+function yard(wide: number, rows: number): Scene {
+  const bodies: Body[] = [], w = wide * 0.6 + 1;
+  bodies.push({ name: 'floor', kind: 'static', shape: 'box', half: [w + 1, 0.5, 1], at: [0, -0.5, 0] });
+  for (const s of [-1, 1]) bodies.push({ name: s < 0 ? 'left' : 'right', kind: 'static', shape: 'box', half: [0.5, 100, 1], at: [s * (w + 0.5), 100, 0] });
+  for (let k = 0; k < rows; k++) for (let i = 0; i < wide; i++) bodies.push({ name: `c${k}_${i}`, kind: 'dynamic', shape: 'box', half: [0.5, 0.5, 0.5], at: [(i - (wide - 1) / 2) * 1.2 + 0.1 * (k % 3), 1 + 1.3 * k, 0] });
+  return { id: `yard${wide * rows}`, about: `${wide * rows} crates fall in a walled yard one crate deep, 300 ticks`, ticks: 300, mu: 0.5, bodies, hinges: [], data: {} };
+}
 /** Timed by speed.ts, not measured by the ruler. */
-export const HEAPS: Record<string, () => Scene> = { heap1000: () => heap(10, 10), heap4800: () => heap(20, 12), heap10000: () => heap(25, 16) };
+export const HEAPS: Record<string, () => Scene> = { heap1000: () => heap(10, 10), heap4800: () => heap(20, 12), heap10000: () => heap(25, 16), yard10000: () => yard(200, 50), yard4000: () => yard(40, 100), pyramid70: () => pyramid(70, 'pyramid70', '2,485 crates in a pyramid of 70 rows, for speed', 300, 1) };
 export const SCENES: Record<string, () => Scene> = { slope, bounce, pendulum, chain_light: () => chain(1), chain: () => chain(), tower_light: () => tower(1), tower: () => tower(), tower50, pyramid: () => pyramid(20, 'pyramid', '210 crates in a pyramid of 20 rows stand for 10 s', 600, 1), rest: () => pyramid(5, 'rest', '15 crates in a pyramid left alone for 10 minutes', 36000, 60), motor, limit, cart, platform, lift, doll: () => doll(), bullet };
 /** A scene by its name; `doll@2` is the doll begun the third way. */
 export const sceneOf = (id: string): Scene => { const [name, v] = id.split('@'); return v && name === 'doll' ? doll(Number(v)) : { ...SCENES, ...HEAPS }[name](); };

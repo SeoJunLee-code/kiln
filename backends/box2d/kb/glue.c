@@ -81,6 +81,9 @@ KB_EXPORT( kb_world_create ) int kb_world_create( float gx, float gy, int thread
 {
 	b2WorldDef def = b2DefaultWorldDef();
 	def.gravity = ( b2Vec2 ){ gx, gy };
+	// A contact is a spring: a body under a load sinks in by the load over mass times (2 pi hertz)^2, so a tower of ten crates stood 31 mm
+	// low at Box2D's 30 Hz. 60 needs the contacts pushed three times a sub-step (box2d.patch, solver.c ITERATIONS).
+	def.contactHertz = 60.0f;
 	if ( threaded && g_threads > 1 )
 	{
 		def.workerCount = g_threads;
@@ -483,6 +486,10 @@ static void kbFrame( b2JointDef* base, int ai, int awg, int bi, int bwg, const d
 	base->localFrameB.p = ( b2Vec2 ){ (float)f[4], (float)f[5] };
 	base->localFrameB.q = ( b2Rot ){ (float)f[6], (float)f[7] };
 	base->collideConnected = false;
+	// As stiff as a step carries, which box2d.patch says (joint.c b2PrepareJoint: 120 Hz at 60 ticks a second),
+	// at half Box2D's damping ratio of 2.
+	base->constraintHertz = 240.0f;
+	base->constraintDampingRatio = 1.0f;
 }
 
 /// kind: 0 weld, 1 prismatic, 2 revolute, 3 distance. The frames are scratch[0..7]; a distance joint reads

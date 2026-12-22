@@ -1,7 +1,7 @@
 // What a change to the physics costs, on a machine that is not quiet: two checkouts step the same scene in one process, a tick of the
 // one and a tick of the other in turn, so that whatever else the machine does falls on both. A checkout against itself comes out within 1 to 2%
 // a run, where processes in turn come out within 10 to 20 (#409).
-//   node bench/physversus/turns.ts CHECKOUT_A CHECKOUT_B [--physics box3d|box2d] [--threads 1] [--runs 8] [--scene heap10000]     B's times over A's
+//   node bench/physversus/turns.ts CHECKOUT_A CHECKOUT_B [--physics box3d|box2d] [--threads 1] [--runs 8] [--scene heap10000; in 2D yard10000]     B's times over A's
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,7 +9,7 @@ import { textOf } from './kiln.ts';
 import { sceneOf } from './scenes.ts';
 
 const args = process.argv.slice(2), opt = (n: string, d: string): string => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args.splice(i, 2)[1]!; };
-const physics = opt('physics', 'box3d'), threads = opt('threads', '1'), runs = Number(opt('runs', '8')), scene = opt('scene', 'heap10000'), [a, b] = args as [string, string];
+const physics = opt('physics', 'box3d'), threads = opt('threads', '1'), runs = Number(opt('runs', '8')), scene = opt('scene', physics === 'box2d' ? 'yard10000' : 'heap10000'), [a, b] = args as [string, string];
 if (process.env.TURNS) {
   const from = async (root: string): Promise<() => number> => {
     const at = (p: string): string => pathToFileURL(resolve(root, p)).href, { parseScene } = await import(at('src/scene.ts')), { step } = await import(at('src/sim.ts')), { loadBackend } = await import(at('src/physics.ts'));

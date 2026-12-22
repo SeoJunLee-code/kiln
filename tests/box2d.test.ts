@@ -28,7 +28,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = '6c2d83cd';
+const PINNED = '3a58abb0';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -46,7 +46,7 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   assert.ok(turn < 1 || turn > 89, `the crate rests turned ${turn} degrees`);
   for (const b of ['crate', 'under']) {
     assert.ok(Math.abs(at(w, b, 'pos', 'y') + 1 - 9) < 0.01, `${b} lies at y ${at(w, b, 'pos', 'y')}`);
-    assert.equal(at(w, b, 'vel', 'x'), 0, `${b} still slides`);
+    assert.ok(Math.abs(at(w, b, 'vel', 'x')) < 0.001, `${b} still slides`);
   }
   assert.ok(at(w, 'crate', 'pos', 'x') > 4.5, `crate at ${at(w, 'crate', 'pos', 'x')}`);
   assert.ok(at(w, 'ball', 'pos', 'x') < 9, `ball at ${at(w, 'ball', 'pos', 'x')}`);

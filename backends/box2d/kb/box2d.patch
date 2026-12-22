@@ -1,3 +1,226 @@
+diff --git a/src/body.h b/src/body.h
+index e7b7139..c411cc9 100644
+--- a/src/body.h
++++ b/src/body.h
+@@ -49,6 +49,9 @@ enum b2BodyFlags
+ 
+ 	b2_bodyEnableContactRecycling = 0x00001000,
+ 
++	// Kiln (kb/box2d.patch): this link has more inertia than its own in this step (joint.c b2SteadyLinks). Only on b2BodySim.
++	b2_steadied = 0x00002000,
++
+ 	// These flags are transient per time step. These may be different across b2Body, b2BodySim, and b2BodyState.
+ 	b2_bodyTransientFlags = b2_isSpeedCapped | b2_hadTimeOfImpact,
+ };
+diff --git a/src/contact_solver.c b/src/contact_solver.c
+index 254ee87..868d9fb 100644
+--- a/src/contact_solver.c
++++ b/src/contact_solver.c
+@@ -286,7 +286,6 @@ void b2PushContacts_Overflow( b2StepContext* context )
+ 	b2BodyState* states = awakeSet->bodyStates.data;
+ 
+ 	float inv_h = context->inv_h;
+-	const float contactSpeed = context->world->contactSpeed;
+ 
+ 	// This is a dummy body to represent a static body since static bodies don't have a solver body.
+ 	b2BodyState dummyState = b2_identityBodyState;
+@@ -314,6 +313,10 @@ void b2PushContacts_Overflow( b2StepContext* context )
+ 
+ 		b2Vec2 dp = b2Sub( stateB->deltaPosition, stateA->deltaPosition );
+ 
++		// Kiln (kb/box2d.patch): slower out of what moves unless deep in it, see b2PushContactsW
++		float contactSpeed = context->world->contactSpeed;
++		float shallow = ( mA > 0.0f && mB > 0.0f ? 0.5f : 1.0f ) * contactSpeed;
++
+ 		b2Vec2 normal = constraint->normal;
+ 		b2Softness softness = constraint->softness;
+ 		int pointCount = constraint->pointCount;
+@@ -352,7 +355,8 @@ void b2PushContacts_Overflow( b2StepContext* context )
+ 			else
+ 			{
+ 				// overlap bias is negative
+-				velocityBias = b2MaxFloat( softness.massScale * softness.biasRate * s, -contactSpeed );
++				velocityBias =
++					b2MaxFloat( softness.massScale * softness.biasRate * s, -b2MinFloat( contactSpeed, b2MaxFloat( shallow, -contactSpeed * s ) ) );
+ 				massScale = softness.massScale;
+ 				impulseScale = softness.impulseScale;
+ 			}
+@@ -778,17 +782,17 @@ void b2WarmStartContacts_Wide( b2SolverBlock block, b2StepContext* context )
+ 	b2WarmStartContacts_WideW4( block, context );
+ }
+ 
+-void b2PushContacts_Wide( b2SolverBlock block, b2StepContext* context )
++void b2PushContacts_Wide( b2SolverBlock block, b2StepContext* context, bool again )
+ {
+ #if defined( B2_SIMD_HAS_WIDTH_8 )
+ 	if ( context->world->simdWidth == 8 )
+ 	{
+-		b2PushContacts_WideW8( block, context );
++		b2PushContacts_WideW8( block, context, again );
+ 		return;
+ 	}
+ #endif
+ 
+-	b2PushContacts_WideW4( block, context );
++	b2PushContacts_WideW4( block, context, again );
+ }
+ 
+ void b2SolveContacts_Wide( b2SolverBlock block, b2StepContext* context )
+diff --git a/src/contact_solver.h b/src/contact_solver.h
+index 6d034dc..9a55ac5 100644
+--- a/src/contact_solver.h
++++ b/src/contact_solver.h
+@@ -60,14 +60,14 @@ void b2StoreImpulses_Overflow( b2StepContext* context );
+ // Contacts that live within the constraint graph coloring
+ void b2PrepareContacts_Wide( b2SolverBlock block, b2StepContext* context );
+ void b2WarmStartContacts_Wide( b2SolverBlock block, b2StepContext* context );
+-void b2PushContacts_Wide( b2SolverBlock block, b2StepContext* context );
++void b2PushContacts_Wide( b2SolverBlock block, b2StepContext* context, bool again );
+ void b2SolveContacts_Wide( b2SolverBlock block, b2StepContext* context );
+ void b2ApplyRestitution_Wide( b2SolverBlock block, b2StepContext* context );
+ void b2StoreImpulses_Wide( b2SolverBlock block, b2StepContext* context, int workerIndex );
+ 
+ void b2PrepareContacts_WideW4( b2SolverBlock block, b2StepContext* context );
+ void b2WarmStartContacts_WideW4( b2SolverBlock block, b2StepContext* context );
+-void b2PushContacts_WideW4( b2SolverBlock block, b2StepContext* context );
++void b2PushContacts_WideW4( b2SolverBlock block, b2StepContext* context, bool again );
+ void b2SolveContacts_WideW4( b2SolverBlock block, b2StepContext* context );
+ void b2ApplyRestitution_WideW4( b2SolverBlock block, b2StepContext* context );
+ void b2StoreImpulses_WideW4( b2SolverBlock block, b2StepContext* context, int workerIndex );
+@@ -75,7 +75,7 @@ int b2GetWideContactConstraintByteCountW4( void );
+ 
+ void b2PrepareContacts_WideW8( b2SolverBlock block, b2StepContext* context );
+ void b2WarmStartContacts_WideW8( b2SolverBlock block, b2StepContext* context );
+-void b2PushContacts_WideW8( b2SolverBlock block, b2StepContext* context );
++void b2PushContacts_WideW8( b2SolverBlock block, b2StepContext* context, bool again );
+ void b2SolveContacts_WideW8( b2SolverBlock block, b2StepContext* context );
+ void b2ApplyRestitution_WideW8( b2SolverBlock block, b2StepContext* context );
+ void b2StoreImpulses_WideW8( b2SolverBlock block, b2StepContext* context, int workerIndex );
+diff --git a/src/contact_solver_wide.inl b/src/contact_solver_wide.inl
+index a03a71b..f284583 100644
+--- a/src/contact_solver_wide.inl
++++ b/src/contact_solver_wide.inl
+@@ -1738,15 +1738,19 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
+ 	b2TracyCZoneEnd( warm_start_contact );
+ }
+ 
+-void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context )
++// Kiln (kb/box2d.patch): `again` is the second or third push in one sub-step. Bodies do not move between them, so its bias is the first one's, kept in
++// the restitution's impulses, which nothing uses until the restitution.
++static inline __attribute__( ( always_inline ) ) void b2PushContactsW( b2SolverBlock block, b2StepContext* context, bool again )
+ {
+-	b2TracyCZoneNC( solve_contact, "Solve Contact", b2_colorAliceBlue, true );
+-
+ 	b2BodyState* states = context->states;
+ 	b2GraphColor* color = context->graph->colors + block.colorIndex;
+ 	b2ContactConstraintWide* constraints = color->wideConstraints;
+ 	b2FloatW inv_h = b2SplatW( context->inv_h );
+-	b2FloatW contactSpeed = b2SplatW( -context->world->contactSpeed );
++	// Kiln (kb/box2d.patch): two moving bodies less than half a unit deep are pushed apart half as fast at most as what is deeper, or in what
++	// nothing moves. Pushed three times a sub-step, a heap set down in itself was thrown apart faster than with one push.
++	b2FloatW contactSpeed = b2SplatW( context->world->contactSpeed );
++	b2FloatW fastest = b2SplatW( -context->world->contactSpeed );
++	b2FloatW movingContactSpeed = b2SplatW( -0.5f * context->world->contactSpeed );
+ 	b2FloatW oneW = b2SplatW( 1.0f );
+ 	b2FloatW zeroW = b2ZeroW();
+ 
+@@ -1768,11 +1772,21 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+ 		b2FloatW biasRate = b2BlendW( dynamicBiasRate, staticBiasRate, softMask );
+ 		b2FloatW massScale = b2BlendW( dynamicMassScale, staticMassScale, softMask );
+ 		b2FloatW impulseScale = b2BlendW( dynamicImpulseScale, staticImpulseScale, softMask );
++		b2FloatW bothMove = b2AndW( b2GreaterThanW( c->invMassA, zeroW ), b2GreaterThanW( c->invMassB, zeroW ) );
++		b2FloatW shallow = b2BlendW( fastest, movingContactSpeed, bothMove );
+ 
+ 		b2Vec2W normal = c->normal;
+ 		b2Vec2W dp = { b2SubW( bB.dp.X, bA.dp.X ), b2SubW( bB.dp.Y, bA.dp.Y ) };
+ 
+ 		b2FloatW velocityBias1, massScale1, impulseScale1;
++		if ( again )
++		{
++			velocityBias1 = c->restitutionImpulse1;
++			b2FloatW separated = b2GreaterThanW( velocityBias1, zeroW );
++			massScale1 = b2BlendW( massScale, oneW, separated );
++			impulseScale1 = b2BlendW( impulseScale, zeroW, separated );
++		}
++		else
+ 		{
+ 			// Moving anchors for current separation
+ 			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA1 );
+@@ -1791,16 +1805,25 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+ 			b2FloatW specBias = b2MulW( s, inv_h );
+ 
+ 			// Overlap bias - negative when overlapped
+-			b2FloatW overlapBias = b2MaxW( b2MulW( biasRate, s ), contactSpeed );
++			b2FloatW overlapBias = b2MaxW( b2MulW( biasRate, s ), b2MaxW( fastest, b2MinW( shallow, b2MulW( contactSpeed, s ) ) ) );
+ 
+ 			// velocity bias = s > 0 ? spec : overlap
+ 			velocityBias1 = b2BlendW( overlapBias, specBias, separated );
++			c->restitutionImpulse1 = velocityBias1;
+ 
+ 			massScale1 = b2BlendW( massScale, oneW, separated );
+ 			impulseScale1 = b2BlendW( impulseScale, zeroW, separated );
+ 		}
+ 
+ 		b2FloatW velocityBias2, massScale2, impulseScale2;
++		if ( again )
++		{
++			velocityBias2 = c->restitutionImpulse2;
++			b2FloatW separated = b2GreaterThanW( velocityBias2, zeroW );
++			massScale2 = b2BlendW( massScale, oneW, separated );
++			impulseScale2 = b2BlendW( impulseScale, zeroW, separated );
++		}
++		else
+ 		{
+ 			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA2 );
+ 			b2Vec2W rsB = b2RotateVectorW( bB.dq, c->anchorB2 );
+@@ -1810,8 +1833,9 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+ 
+ 			b2FloatW separated = b2GreaterThanW( s, zeroW );
+ 			b2FloatW specBias = b2MulW( s, inv_h );
+-			b2FloatW overlapBias = b2MaxW( b2MulW( biasRate, s ), contactSpeed );
++			b2FloatW overlapBias = b2MaxW( b2MulW( biasRate, s ), b2MaxW( fastest, b2MinW( shallow, b2MulW( contactSpeed, s ) ) ) );
+ 			velocityBias2 = b2BlendW( overlapBias, specBias, separated );
++			c->restitutionImpulse2 = velocityBias2;
+ 
+ 			massScale2 = b2BlendW( massScale, oneW, separated );
+ 			impulseScale2 = b2BlendW( impulseScale, zeroW, separated );
+@@ -1860,6 +1884,20 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+ 		b2ScatterBodies( states, c->indexA, &bA );
+ 		b2ScatterBodies( states, c->indexB, &bB );
+ 	}
++}
++
++void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context, bool again )
++{
++	b2TracyCZoneNC( solve_contact, "Solve Contact", b2_colorAliceBlue, true );
++
++	if ( again )
++	{
++		b2PushContactsW( block, context, true );
++	}
++	else
++	{
++		b2PushContactsW( block, context, false );
++	}
+ 
+ 	b2TracyCZoneEnd( solve_contact );
+ }
+@@ -1948,6 +1986,7 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 										  b2NegW( c->normalImpulse1 ) );
+ 		c->normalImpulse1 = b2AddW( c->normalImpulse1, normalImpulse1 );
+ 		c->totalNormalImpulse1 = b2AddW( c->totalNormalImpulse1, normalImpulse1 );
++		c->restitutionImpulse1 = zeroW;
+ 
+ 		vn2 = b2MulAddW( vn2, k21, normalImpulse1 );
+ 
+@@ -1955,6 +1994,7 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 										  b2NegW( c->normalImpulse2 ) );
+ 		c->normalImpulse2 = b2AddW( c->normalImpulse2, normalImpulse2 );
+ 		c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, normalImpulse2 );
++		c->restitutionImpulse2 = zeroW;
+ 
+ 		vt1 = b2MulAddW( b2MulAddW( vt1, k31, normalImpulse1 ), k32, normalImpulse2 );
+ 		vt2 = b2MulAddW( b2MulAddW( vt2, k41, normalImpulse1 ), k42, normalImpulse2 );
 diff --git a/src/core.h b/src/core.h
 index c1a89b1..ecc811f 100644
 --- a/src/core.h
@@ -11,6 +234,360 @@ index c1a89b1..ecc811f 100644
  	#define B2_CPU_WASM
  #else
  	#define B2_CPU_UNKNOWN
+diff --git a/src/distance_joint.c b/src/distance_joint.c
+index 986a3f6..70d4d38 100644
+--- a/src/distance_joint.c
++++ b/src/distance_joint.c
+@@ -536,6 +536,19 @@ void b2SolveDistanceJoint( b2JointSim* base, b2StepContext* context, bool useBia
+ 					impulseScale = base->constraintSoftness.impulseScale;
+ 				}
+ 
++				// Kiln (kb/box2d.patch): what hangs on a taut rope goes round a circle, and a sub-step straight on takes it off that circle by
++				// (across h)^2 / 2 length: the rope pulls it in by as much beforehand, or it opens by that at every sub-step.
++				if ( useBias )
++				{
++					float across = b2MaxFloat( b2Dot( vr, vr ) - Cdot * Cdot, 0.0f );
++					float reach = b2MaxFloat( length, B2_LINEAR_SLOP );
++
++					// Not where the pull turns the bodies about each other faster than a sub-step follows (a chain of ropes with a heavy
++					// end): there it would feed what shakes.
++					float swing = context->h * joint->upperImpulse * ( mA + mB ) / reach;
++					bias -= 0.5f * context->h * across / reach * b2ClampFloat( 2.0f - 5.0f * swing, 0.0f, 1.0f );
++				}
++
+ 				float impulse = -massScale * joint->axialMass * ( Cdot + bias ) - impulseScale * joint->upperImpulse;
+ 				float newImpulse = b2MaxFloat( 0.0f, joint->upperImpulse + impulse );
+ 				impulse = newImpulse - joint->upperImpulse;
+diff --git a/src/joint.c b/src/joint.c
+index 94e1d9d..c838ce7 100644
+--- a/src/joint.c
++++ b/src/joint.c
+@@ -1564,10 +1564,57 @@ float b2Joint_GetTorqueThreshold( b2JointId jointId )
+ 	return base->torqueThreshold;
+ }
+ 
++// Kiln (kb/box2d.patch): a link of a taut chain, pulled at `r` from its centre by `impulse` a sub-step at either end, swings across the pull at
++// a rate of w^2 = 2 pull |r| / inertia. Past what a sub-step of `h` follows (w h = 2) it gains energy until the chain flies apart, however
++// well the joints are solved: short light links, strong gravity, a heavy end. Such a link, and only such, is taken for this step to have
++// as much inertia as keeps (w h)^2 at a quarter (geometric stiffness, Andrews et al. 2017), by its joints and by what it touches alike: by
++// its joints alone, a hand caught between a doll's legs whirled it round.
++static void b2SteadyLink( b2World* world, b2SolverSet* awakeSet, int bodyId, b2Vec2 anchor, float impulse, float h )
++{
++	b2Body* body = b2Array_Get( world->bodies, bodyId );
++	if ( body->setIndex != b2_awakeSet )
++	{
++		return;
++	}
++
++	b2BodySim* sim = b2Array_Get( awakeSet->bodySims, body->localIndex );
++	float over = 8.0f * h * impulse * b2Length( b2Sub( anchor, sim->localCenter ) ) * sim->invInertia;
++	if ( over > 1.0f )
++	{
++		// b2FinalizeBodiesTask gives it its own back.
++		sim->invInertia /= over;
++		sim->flags |= b2_steadied;
++	}
++}
++
++void b2SteadyLinks( b2World* world, float h )
++{
++	b2SolverSet* awakeSet = b2Array_Get( world->solverSets, b2_awakeSet );
++	for ( int colorIndex = 0; colorIndex < B2_GRAPH_COLOR_COUNT; ++colorIndex )
++	{
++		b2JointSim* joints = world->constraintGraph.colors[colorIndex].jointSims.data;
++		int jointCount = world->constraintGraph.colors[colorIndex].jointSims.count;
++		for ( int i = 0; i < jointCount; ++i )
++		{
++			b2JointSim* joint = joints + i;
++			if ( joint->type != b2_revoluteJoint )
++			{
++				continue;
++			}
++
++			float impulse = b2Length( joint->revoluteJoint.linearImpulse );
++			b2SteadyLink( world, awakeSet, joint->bodyIdA, joint->localFrameA.p, impulse, h );
++			b2SteadyLink( world, awakeSet, joint->bodyIdB, joint->localFrameB.p, impulse, h );
++		}
++	}
++}
++
+ void b2PrepareJoint( b2JointSim* joint, b2StepContext* context )
+ {
+ 	// Clamp joint hertz based on the time step to reduce jitter.
+-	float hertz = b2MinFloat( joint->constraintHertz, 0.25f * context->inv_h );
++	// Kiln (kb/box2d.patch): up to a half of the sub-steps' rate, not 1/4, as joints are solved three times in one (solver.c
++	// JOINT_ITERATIONS).
++	float hertz = b2MinFloat( joint->constraintHertz, 0.5f * context->inv_h );
+ 	joint->constraintSoftness = b2MakeSoft( hertz, joint->constraintDampingRatio, context->h );
+ 
+ 	switch ( joint->type )
+@@ -1763,6 +1810,17 @@ void b2SolveJoints_Overflow( b2StepContext* context, bool useBias )
+ 	b2TracyCZoneEnd( solve_joints );
+ }
+ 
++// Kiln (kb/box2d.patch): once more (solver.c JOINT_ITERATIONS).
++void b2SolveJointsAgain_Overflow( b2StepContext* context )
++{
++	b2JointSim* joints = context->graph->colors[B2_OVERFLOW_INDEX].jointSims.data;
++	int jointCount = context->graph->colors[B2_OVERFLOW_INDEX].jointSims.count;
++	for ( int i = 0; i < jointCount; ++i )
++	{
++		b2SolveJoint( joints + i, context, true );
++	}
++}
++
+ void b2PrepareJointsTask( b2SolverBlock block, b2StepContext* context )
+ {
+ 	b2TracyCZoneNC( prepare_joints, "PrepJoints", b2_colorOldLace, true );
+diff --git a/src/joint.h b/src/joint.h
+index 9a4774f..770df45 100644
+--- a/src/joint.h
++++ b/src/joint.h
+@@ -325,6 +325,9 @@ b2JointSim* b2GetJointSim( b2World* world, b2Joint* joint );
+ b2JointSim* b2GetJointSimCheckType( b2JointId jointId, b2JointType type );
+ 
+ void b2PrepareJoint( b2JointSim* joint, b2StepContext* context );
++// Kiln (kb/box2d.patch): links that swing too fast for a sub-step get more inertia for this step, and joints solved again (joint.c).
++void b2SteadyLinks( b2World* world, float h );
++void b2SolveJointsAgain_Overflow( b2StepContext* context );
+ void b2WarmStartJoint( b2JointSim* joint, b2StepContext* context );
+ void b2SolveJoint( b2JointSim* joint, b2StepContext* context, bool useBias );
+ 
+diff --git a/src/physics_world.c b/src/physics_world.c
+index 8df95fb..b8f7818 100644
+--- a/src/physics_world.c
++++ b/src/physics_world.c
+@@ -958,7 +958,8 @@ static void b2PrepareStepContext( b2World* world, b2StepContext* context )
+ 	world->inv_dt = context->inv_dt;
+ 
+ 	// Hertz values get reduced for large time steps
+-	float contactHertz = b2MinFloat( world->contactHertz, 0.125f * context->inv_h );
++	// Kiln (kb/box2d.patch): up to 1/4 of the sub-steps' rate, not 1/8, as contacts are pushed three times in one (solver.c ITERATIONS).
++	float contactHertz = b2MinFloat( world->contactHertz, 0.25f * context->inv_h );
+ 	context->contactSoftness = b2MakeSoft( contactHertz, world->contactDampingRatio, context->h );
+ 	context->staticSoftness = b2MakeSoft( 2.0f * contactHertz, world->contactDampingRatio, context->h );
+ 
+@@ -1093,6 +1094,10 @@ static b2TaskBatch b2AdvanceStep( b2World* world )
+ 				context->solveSkipped =
+ 					( context->dt > 0.0f ) == false || world->solverSets.data[b2_awakeSet].bodySims.count == 0;
+ 
++				if ( context->h > 0.0f )
++				{
++					b2SteadyLinks( world, context->h );
++				}
+ 				b2BeginCollide( context );
+ 
+ 				if ( context->treeStaged && ( context->batchTaskCount > 0 || context->solveSkipped ) )
+diff --git a/src/solver.c b/src/solver.c
+index 6c54282..79abee3 100644
+--- a/src/solver.c
++++ b/src/solver.c
+@@ -26,8 +26,12 @@
+ #include <string.h>
+ 
+ // these are useful for solver testing
+-#define ITERATIONS 1
++// Kiln (kb/box2d.patch): in a sub-step, before positions move, contacts are pushed apart three times and joints solved
++// three times. That is what lets both be stiffer (physics_world.c contactHertz, joint.c b2PrepareJoint): pushed once, a pyramid at 60 Hz
++// slides apart.
++#define ITERATIONS 3
+ #define RELAX_ITERATIONS 1
++#define JOINT_ITERATIONS 3
+ 
+ // Integrate velocities and apply damping
+ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* context )
+@@ -679,6 +683,11 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+ 		// cache miss here, however I need the shape list below
+ 		b2Body* body = bodies + sim->bodyId;
+ 		body->bodyMoveIndex = simIndex;
++		if ( sim->flags & b2_steadied )
++		{
++			sim->invInertia = 1.0f / body->inertia;
++			sim->flags &= ~b2_steadied;
++		}
+ 		moveEvents[simIndex].transform = sim->transform;
+ 		moveEvents[simIndex].bodyId = (b2BodyId){ sim->bodyId + 1, worldId, body->generation };
+ 		moveEvents[simIndex].userData = body->userData;
+@@ -947,7 +956,7 @@ static void b2ExecuteBlock( b2SolverStage* stage, b2StepContext* context, b2Solv
+ 		case b2_stageSolve:
+ 			if ( blockType == b2_graphContactBlock )
+ 			{
+-				b2PushContacts_Wide( block, context );
++				b2PushContacts_Wide( block, context, false );
+ 			}
+ 			else if ( blockType == b2_graphJointBlock )
+ 			{
+@@ -956,6 +965,17 @@ static void b2ExecuteBlock( b2SolverStage* stage, b2StepContext* context, b2Solv
+ 			}
+ 			break;
+ 
++		case b2_stagePushAgain:
++			if ( blockType == b2_graphContactBlock )
++			{
++				b2PushContacts_Wide( block, context, true );
++			}
++			break;
++
++		case b2_stageSolveJoints:
++			b2SolveJointsTask( block, context, true, workerIndex );
++			break;
++
+ 		case b2_stageIntegratePositions:
+ 			b2IntegratePositionsTask( block, context );
+ 			break;
+@@ -1147,6 +1167,7 @@ static void b2SolverTask( void* taskContext )
+ 		profile->prepareConstraints += b2GetProfileMillisecondsAndReset( context->world, &ticks );
+ 
+ 		int graphSyncIndex = 1;
++		int jointSolveSyncIndex = 1;
+ 		int subStepCount = context->subStepCount;
+ 		for ( int subStepIndex = 0; subStepIndex < subStepCount; ++subStepIndex )
+ 		{
+@@ -1183,19 +1204,35 @@ static void b2SolverTask( void* taskContext )
+ 			for ( int j = 0; j < ITERATIONS; ++j )
+ 			{
+ 				// Overflow constraints have lower priority. Typically these are dynamic-vs-dynamic.
+-				b2SolveJoints_Overflow( context, useBias );
++				if ( j == 0 )
++				{
++					b2SolveJoints_Overflow( context, useBias );
++				}
+ 				b2PushContacts_Overflow( context );
+ 
+ 				for ( int colorIndex = 0; colorIndex < activeColorCount; ++colorIndex )
+ 				{
+ 					syncBits = ( graphSyncIndex << 16 ) | iterationStageIndex;
+-					B2_ASSERT( stages[iterationStageIndex].type == b2_stageSolve );
++					B2_ASSERT( stages[iterationStageIndex].type == ( j == 0 ? b2_stageSolve : b2_stagePushAgain ) );
+ 					b2ExecuteMainStage( stages + iterationStageIndex, context, syncBits );
+ 					iterationStageIndex += 1;
+ 				}
+ 				graphSyncIndex += 1;
+ 			}
+ 
++			for ( int j = 1; j < JOINT_ITERATIONS; ++j )
++			{
++				b2SolveJointsAgain_Overflow( context );
++
++				for ( int colorIndex = 0; colorIndex < activeColorCount; ++colorIndex )
++				{
++					int jointStageIndex = context->jointSolveStage + ( j - 1 ) * activeColorCount + colorIndex;
++					syncBits = ( jointSolveSyncIndex << 16 ) | jointStageIndex;
++					b2ExecuteMainStage( stages + jointStageIndex, context, syncBits );
++				}
++				jointSolveSyncIndex += 1;
++			}
++
+ 			profile->solveImpulses += b2GetProfileMillisecondsAndReset( context->world, &ticks );
+ 
+ 			// Integrate positions
+@@ -1531,7 +1568,7 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+ 		stageCount += 1;
+ 		// b2_stageWarmStart
+ 		stageCount += activeColorCount;
+-		// b2_stageSolve
++		// b2_stageSolve, b2_stagePushAgain
+ 		stageCount += ITERATIONS * activeColorCount;
+ 		// b2_stageIntegratePositions
+ 		stageCount += 1;
+@@ -1541,6 +1578,8 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+ 		stageCount += activeColorCount;
+ 		// b2_stageStoreImpulses
+ 		stageCount += 1;
++		// b2_stageSolveJoints
++		stageCount += ( JOINT_ITERATIONS - 1 ) * activeColorCount;
+ 
+ 		b2SolverStage* stages = b2StackAlloc( &world->stack, stageCount * sizeof( b2SolverStage ), "stages" );
+ 		b2SyncBlock* bodyBlocks = b2StackAlloc( &world->stack, bodyDim.count * sizeof( b2SyncBlock ), "body blocks" );
+@@ -1548,6 +1587,14 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+ 			b2StackAlloc( &world->stack, contactPrepareDim.count * sizeof( b2SyncBlock ), "contact blocks" );
+ 		b2SyncBlock* jointBlocks =
+ 			b2StackAlloc( &world->stack, jointPrepareDim.count * sizeof( b2SyncBlock ), "joint blocks" );
++		// The joints of each color once more, in blocks of their own: a color without joints then costs nothing to solve again.
++		int jointSolveBlockCount = 0;
++		for ( int i = 0; i < activeColorCount; ++i )
++		{
++			jointSolveBlockCount += graphJointDims[i].count;
++		}
++		b2SyncBlock* jointSolveBlocks =
++			b2StackAlloc( &world->stack, jointSolveBlockCount * sizeof( b2SyncBlock ), "joint solve blocks" );
+ 		b2SyncBlock* graphBlocks =
+ 			b2StackAlloc( &world->stack, graphBlockCount * sizeof( b2SyncBlock ), "graph blocks" );
+ 
+@@ -1586,7 +1633,9 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+ 		stage = b2InitStage( stage, b2_stageIntegrateVelocities, bodyBlocks, bodyDim.count, UINT8_MAX );
+ 		stage = b2InitColorStages( stage, b2_stageWarmStart, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
+ 								   activeColorIndices );
+-		stage = b2InitColorStages( stage, b2_stageSolve, ITERATIONS, activeColorCount, graphColorBlocks,
++		stage = b2InitColorStages( stage, b2_stageSolve, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
++								   activeColorIndices );
++		stage = b2InitColorStages( stage, b2_stagePushAgain, ITERATIONS - 1, activeColorCount, graphColorBlocks,
+ 								   graphBlockCounts, activeColorIndices );
+ 		stage = b2InitStage( stage, b2_stageIntegratePositions, bodyBlocks, bodyDim.count, UINT8_MAX );
+ 		stage = b2InitColorStages( stage, b2_stageRelax, RELAX_ITERATIONS, activeColorCount, graphColorBlocks,
+@@ -1595,6 +1644,22 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+ 								   activeColorIndices );
+ 		stage = b2InitStage( stage, b2_stageStoreImpulses, contactBlocks, contactPrepareDim.count, UINT8_MAX );
+ 
++		stepContext->jointSolveStage = (int)( stage - stages );
++		b2SyncBlock* baseJointBlock = jointSolveBlocks;
++		for ( int i = 0; i < activeColorCount; ++i )
++		{
++			uint8_t colorIndex = (uint8_t)activeColorIndices[i];
++			b2InitBlocks( baseJointBlock, graphJointDims[i], colorJointCounts[i], b2_graphJointBlock, colorIndex );
++			for ( int j = 1; j < JOINT_ITERATIONS; ++j )
++			{
++				b2InitStage( stage + ( j - 1 ) * activeColorCount, b2_stageSolveJoints, baseJointBlock, graphJointDims[i].count,
++							 colorIndex );
++			}
++			stage += 1;
++			baseJointBlock += graphJointDims[i].count;
++		}
++		stage += ( JOINT_ITERATIONS - 2 ) * activeColorCount;
++
+ 		B2_ASSERT( (int)( stage - stages ) == stageCount );
+ 
+ 		B2_ASSERT( workerCount <= B2_MAX_WORKERS );
+@@ -1608,6 +1673,7 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+ 		stepContext->wideContactCount = wideContactCount;
+ 		stepContext->bodyBlocks = bodyBlocks;
+ 		stepContext->contactBlocks = contactBlocks;
++		stepContext->jointSolveBlocks = jointSolveBlocks;
+ 		stepContext->jointBlocks = jointBlocks;
+ 		stepContext->graphBlocks = graphBlocks;
+ 		stepContext->overflowContacts = overflowContacts;
+@@ -1685,6 +1751,7 @@ void b2BeginFinalize( b2World* world, b2StepContext* stepContext )
+ void b2BeginBullets( b2World* world, b2StepContext* stepContext )
+ {
+ 	b2StackFree( &world->stack, stepContext->graphBlocks );
++	b2StackFree( &world->stack, stepContext->jointSolveBlocks );
+ 	b2StackFree( &world->stack, stepContext->jointBlocks );
+ 	b2StackFree( &world->stack, stepContext->contactBlocks );
+ 	b2StackFree( &world->stack, stepContext->bodyBlocks );
+diff --git a/src/solver.h b/src/solver.h
+index a13ab3a..fe0de49 100644
+--- a/src/solver.h
++++ b/src/solver.h
+@@ -102,6 +102,8 @@ typedef enum b2SolverStageType
+ 	b2_stageIntegrateVelocities,
+ 	b2_stageWarmStart,
+ 	b2_stageSolve,
++	b2_stageSolveJoints,
++	b2_stagePushAgain,
+ 	b2_stageIntegratePositions,
+ 	b2_stageRelax,
+ 	b2_stageRestitution,
+@@ -285,6 +287,10 @@ typedef struct b2StepContext
+ 
+ 	b2SolverStage* stages;
+ 	int stageCount;
++
++	// Kiln (kb/box2d.patch): where the stages that solve joints alone begin, and their blocks.
++	int jointSolveStage;
++	b2SyncBlock* jointSolveBlocks;
+ 	int orchestratorIndex;
+ 	bool enableWarmStarting;
+ 
 diff --git a/src/timer.c b/src/timer.c
 index 146e46e..49af5ac 100644
 --- a/src/timer.c
