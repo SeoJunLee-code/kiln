@@ -263,7 +263,7 @@ Colours: art hills sky=#f7b267 land=#7a4a2b lit=#ffd166 (lit: grass tops, window
 image= is still drawn as the image; tiles paint=#:COLOR keeps the colour. Lay no background
 box of your own. A title (the top label of the middle column) is drawn big; font 1.3 sets it.
 It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
-is pinned; the world's look is sky (guide 3d).`,
+is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
   },
   '3d': {
     about: 'lamps, sky, characters',
@@ -336,6 +336,8 @@ entity over
   when dead load:gameover.kiln
 reset:NAME or reset:#tag puts back only those (reset:ball: back to the start, nothing
 else changes). emit:EVENT turns one event into another: when timeout emit:fell.
+trigger #crate on exit=off    a plate: off as each crate leaves it (moved, despawned or put
+                              elsewhere; not by reset:all). entity gate: when off ...
 Actions join with +. Rules answer each other within the same tick. A label on the tally or
 timer entity shows its number where it has %. Check them as anything else:
 expect event dead by 900          expect at 300 lives.tally.n == 2
@@ -573,6 +575,7 @@ PORTING A SCRIPT  the stub lists its nodes, the values set on them, its signals,
   CharacterBody2D + move_and_slide   often no script: ctrl speed jump=N and body (step=)
   Input.is_action_pressed("jump")    w.on('up'): IMPORT.md maps each action to a Kiln one
   velocity, position (pixels)        vel in units/second, pos the corner (not the centre); /px
+  body_exited                        exit=EVENT on that trigger
   body_entered -> _on_x              the import made a trigger that emits _on_x: read w.events,
                                      or give it action=despawn-self, or count it with tally
   queue_free()                       w.despawn(id)

@@ -99,6 +99,8 @@ export interface Box3 {
   /** It never changes (a tile): a renderer may keep what it worked out for it in `m`. */
   fixed?: boolean;
   m?: Float32Array;
+  /** The part `paved` (`art` in a 3D scene): above 0 it stands still and is drawn as laid with slabs, one a unit from its corner. Another number has other slabs warmer. Below 0 it moves or is met, and shows most of its own colour whatever light falls on it. */
+  paved?: number;
 }
 
 /**
