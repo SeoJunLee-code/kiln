@@ -1421,14 +1421,15 @@ test('browser: a sound saved again is the one that plays next, and the track tha
     await p.eval('kiln.runTo(60), 0');
     assert.deepEqual(await p.eval<number[][]>('began.map((b) => b.slice(0, 2))'), [[2, true], [0.1, false]]);
     writeFileSync(join(game, 'hit.wav'), wav(1600));
-    await until('kiln.reloads().length === 1');
+    // A system may tell of one save twice: what is waited for is the file, not how many times the page read one again.
+    await until("kiln.reloads().some((r) => r.files.includes('hit.wav'))");
     assert.equal(await p.eval<number>('kiln.world.tick'), 60);
     assert.equal(await p.eval<number>('began.length'), 2, 'what is saved does not play by itself');
     await p.eval('kiln.runTo(130), 0');
     assert.deepEqual(await p.eval<number[]>('began[2].slice(0, 2)'), [0.2, false]);
     await p.eval('window.clock = 1.25, 0');
     writeFileSync(join(game, 'song.wav'), wav(24000));
-    await until('kiln.reloads().length === 2');
+    await until("kiln.reloads().some((r) => r.files.includes('song.wav'))");
     assert.deepEqual(await p.eval<number[]>('began[3]'), [3, true, 1.25], 'it goes on from where it was');
     assert.deepEqual(p.errors(), []);
   } finally { await player.close(); }
