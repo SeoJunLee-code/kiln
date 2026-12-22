@@ -1,0 +1,87 @@
+world hz=60 gravity=0,0
+use ./life.ts
+
+entity game
+  life
+
+entity cam
+  pos 0 0
+  box 56 30
+  camera 56 30
+
+entity gen
+  pos 47.8 1.6
+  label Generation_0 color=#222
+entity alive
+  pos 47.8 3.6
+  label Alive_0 color=#222
+entity cell
+  pos 47.8 5.6
+  label Cell_- color=#222
+entity speed
+  pos 47.8 7.6
+  label Speed_5/s color=#222
+entity stable
+  pos 47.8 9.6
+  label _ color=#c00
+
+entity play
+  pos 41 11
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Play
+  button play key=space
+entity step
+  pos 48.2 11
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Step
+  button step key=n
+entity clear
+  pos 41 13.5
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Clear
+  button clear key=c
+entity random
+  pos 48.2 13.5
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Random
+  button random key=r
+entity slower
+  pos 41 16
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Slower
+  button slower key=minus
+entity faster
+  pos 48.2 16
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Faster
+  button faster key=plus
+entity undo
+  pos 41 18.5
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Undo
+  button undo key=z
+entity pglider
+  pos 41 22
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Glider
+  button pglider
+entity pblinker
+  pos 48.2 22
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Blinker
+  button pblinker
+entity pblock
+  pos 41 24.5
+  box 6.5 2
+  sprite color=#3a4a6a
+  label Block
+  button pblock

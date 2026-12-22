@@ -153,3 +153,25 @@ test('chrome: once closed it is let go: a process of its own that outlives it do
   assert.equal(code, 0);
   assert.ok(after < 10000, `ended ${after} ms after the browser was closed`);
 });
+
+test('chrome: a browser that is stopped and answers nothing is killed by close, and the process that used it can end', { skip: skip || (process.platform === 'win32' ? 'Windows has no SIGSTOP' : false) }, async () => {
+  const script = `import { execFileSync } from 'node:child_process';
+    const { launch } = await import(${JSON.stringify(new URL('../src/chrome.ts', import.meta.url).href)});
+    const b = await launch({ start: 60000, timeout: 1000 });
+    const pid = Number(execFileSync('ps', ['-A', '-o', 'pid=,ppid=,comm=']).toString().split('\\n').map((l) => l.trim().split(/\\s+/)).find((l) => Number(l[1]) === process.pid && !/(^|\\/)ps$/.test(l[2]))[0]);
+    process.kill(pid, 'SIGSTOP');
+    await b.close();
+    console.log(JSON.stringify({ pid, how: b.closed.how, at: Date.now() }));`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  // Without the kill it never ends: stopped here, so that this test fails and does not hang.
+  const limit = setTimeout(() => child.kill('SIGKILL'), 90000);
+  const code = await new Promise((ok) => child.once('exit', ok));
+  clearTimeout(limit);
+  const said = JSON.parse(out), after = Date.now() - said.at;
+  if (code !== 0) try { process.kill(said.pid, 'SIGKILL'); } catch { /* already gone */ }
+  assert.equal(code, 0, 'the process did not end by itself');
+  assert.equal(said.how, 'kill');
+  assert.ok(after < 10000, `ended ${after} ms after the browser was closed`);
+});
