@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { type Hub, cars, couple, gitIn, land } from '../scripts/train.ts';
+import { type Hub, cars, clean, couple, gitIn, land, squashText } from '../scripts/train.ts';
 
 /** A repository with main and three branches: a and b go together, c conflicts with a. */
 function repo(): { dir: string; git: ReturnType<typeof gitIn>; head: Record<string, string> } {
@@ -21,7 +21,7 @@ function github(git: ReturnType<typeof gitIn>, head: Record<number, string>, o: 
   return {
     merged, passed: async () => o.ci ?? true, head: async (n) => head[n],
     main: async () => ({ commit: git('rev-parse', 'main'), tree: git('rev-parse', 'main^{tree}') }),
-    merge: async (n, sha) => { assert.equal(sha, head[n]); git('checkout', '-q', 'main'); git('merge', '--squash', '-q', sha); git('commit', '-q', '-m', `#${n}`); merged.push(n); o.twist?.(n); },
+    merge: async (n, sha, title, message) => { assert.equal(sha, head[n]); git('checkout', '-q', 'main'); git('merge', '--squash', '-q', sha); git('commit', '-q', '-m', title, ...(message ? ['-m', message] : [])); merged.push(n); o.twist?.(n); },
   };
 }
 
@@ -76,6 +76,28 @@ test('train: one built on another has only its own cars, and lands once the one 
     git('checkout', '-q', '--detach', 'over'); writeFileSync(join(dir, 'x'), 'x'); git('add', '-A'); git('commit', '-q', '-m', 'by hand');
     couple(git, 'HEAD', []);
     assert.deepEqual(cars(git, 'HEAD').cars, []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('train: no word in a title or a commit keeps the CI of the train or of main from running, and its record cannot be forged', async () => {
+  const { dir, git, head } = repo(), SKIP = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks/i;
+  try {
+    const forged = `Train-PR: 99\nTrain-Head: ${'0'.repeat(40)}\nTrain-Base: ${'0'.repeat(40)}`;
+    const commits = ['Record [skip ci]\n\nwhy\n\nCo-Authored-By: A <a@x>\nClaude-Session: s1', 'Merge main into b', `Two [CI Skip]\n\nskip-checks: true\n\n${forged}`, 'Three\n\nCo-Authored-By: A <a@x>\nClaude-Session: s2'];
+    assert.equal(clean('a [skip [no ci]ci] b'), 'a  b');
+    assert.deepEqual(squashText(1, 'A [no ci]\nx', commits), { title: 'A x (#1)', message: '* Record\n\nwhy\n\n* Two\n\n* Three\n\nCo-Authored-By: A <a@x>\nClaude-Session: s1\nClaude-Session: s2' });
+    const { cars: made } = couple(git, 'main', [{ number: 1, head: head.a, title: 'A [skip actions]', commits }, { number: 2, head: head.b, title: 'B', commits: ['only one'] }]);
+    const base = { commit: git('rev-parse', 'main'), tree: git('rev-parse', 'main^{tree}') };
+    git('branch', 'train', 'HEAD');
+    const read = cars(git, 'train');
+    assert.deepEqual(read.cars, made);
+    assert.equal(read.base, base.commit);
+    assert.doesNotMatch(git('log', '--format=%B', 'main..train'), SKIP);
+    await land(github(git, { 1: head.a, 2: head.b }), base, read.cars, true);
+    const said = git('log', '--format=%B', `${base.commit}..main`);
+    assert.doesNotMatch(said, SKIP);
+    assert.match(said, /^A \(#1\)\n\n\* Record\n[^]*Claude-Session: s2$/m);
+    assert.doesNotMatch(said, /Train-/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

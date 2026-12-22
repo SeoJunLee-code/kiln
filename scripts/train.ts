@@ -9,17 +9,36 @@
 //
 // What `land` holds to: the train's own CI passed on its last commit; main is where the train began; each pull request
 // is still at the head that was built; and after every merge main's tree is, by its git hash, the train's tree at that
-// step. The first thing that is not so stops it, before the next merge. So the tree main ends on is the one CI passed.
+// step. A PR is merged with the text its commit on the train has, so main's CI is never skipped by a word in it. The first thing that is not so stops it, before the next merge. So the tree main ends on is the one CI passed.
 // Without --merge it only checks and says what it would do.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export type Car = { number: number; head: string; commit: string; tree: string };
+export type Car = { number: number; head: string; commit: string; tree: string; title: string; message: string };
 export type Git = (...args: string[]) => string;
 export const gitIn = (cwd: string): Git => (...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim();
 
+/** Without what makes GitHub leave out a push's CI (one "[skip ci]" in any commit of a pull request got into the squash's
+ * text, and main's CI did not run), and without lines that look like a train's own record. */
+export function clean(text: string): string {
+  let was: string, now = text.replace(/\r\n?/g, '\n');
+  // Again until nothing changes: taking one out can put another together.
+  do { was = now; now = now.replace(/\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]/gi, '').replace(/^[ \t]*(?:skip-checks|train-(?:pr|head|base))[ \t]*:.*$/gim, ''); } while (now !== was);
+  return now.split('\n').map((l) => l.replace(/[ \t]+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** The text a pull request is merged with: "title (#N)", its commits' messages, and at the end each co-author and session once. */
+export function squashText(n: number, title: string, commits: string[]): { title: string; message: string } {
+  const said: string[] = [], last: string[] = [];
+  for (const c of commits) {
+    const kept = clean(c).split('\n').filter((l) => { if (!/^(?:co-authored-by|claude-session|signed-off-by):/i.test(l)) return true; if (!last.includes(l)) last.push(l); return false; }).join('\n').trim();
+    if (kept && !/^Merge (?:branch|remote-tracking branch|origin\/|main\b)/.test(kept)) said.push(commits.length > 1 ? `* ${kept}` : kept);
+  }
+  return { title: `${clean(title).replace(/\s+/g, ' ').slice(0, 200)} (#${n})`, message: [...said, last.join('\n')].filter(Boolean).join('\n\n') };
+}
+
 /** Squash each head onto `base` in the checkout `git` works in (detached). One that conflicts is left out, and the rest go on. */
-export function couple(git: Git, base: string, prs: { number: number; head: string; title: string }[]): { cars: Car[]; out: { number: number; why: string }[] } {
+export function couple(git: Git, base: string, prs: { number: number; head: string; title: string; commits?: string[] }[]): { cars: Car[]; out: { number: number; why: string }[] } {
   git('checkout', '-q', '--detach', base);
   const from = git('rev-parse', 'HEAD');
   const cars: Car[] = [], out: { number: number; why: string }[] = [];
@@ -31,9 +50,10 @@ export function couple(git: Git, base: string, prs: { number: number; head: stri
       continue;
     }
     if (!git('status', '--porcelain')) { out.push({ number: p.number, why: 'changes nothing here' }); continue; }
-    // The record `land` reads back. The title is a line of text: no newline of it starts a record.
-    git('commit', '-q', '-m', `${p.title.replace(/\s+/g, ' ').slice(0, 200)} (#${p.number})`, '-m', `Train-PR: ${p.number}\nTrain-Head: ${git('rev-parse', p.head)}\nTrain-Base: ${from}`);
-    cars.push({ number: p.number, head: git('rev-parse', p.head), commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}') });
+    // The text it will be merged with, then the record `land` reads back.
+    const text = squashText(p.number, p.title, p.commits ?? []);
+    git('commit', '-q', '--cleanup=verbatim', '-m', text.title, ...(text.message ? ['-m', text.message] : []), '-m', `Train-PR: ${p.number}\nTrain-Head: ${git('rev-parse', p.head)}\nTrain-Base: ${from}`);
+    cars.push({ number: p.number, head: git('rev-parse', p.head), commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}'), ...text });
   }
   return { cars, out };
 }
@@ -42,10 +62,10 @@ export function couple(git: Git, base: string, prs: { number: number; head: stri
 export function cars(git: Git, branch: string): { base: string; cars: Car[] } {
   const list: Car[] = []; let at = git('rev-parse', branch), base = '';
   for (;;) {
-    const m = at === base ? null : /^Train-PR: (\d+)\nTrain-Head: ([0-9a-f]{40})\nTrain-Base: ([0-9a-f]{40})$/m.exec(git('log', '-1', '--format=%b', at));
-    if (!m || (base && m[3] !== base)) { if (base && at !== base) throw new Error(`${branch} was changed since it was built`); return { base: at, cars: list.reverse() }; }
-    base = m[3];
-    list.push({ number: +m[1], head: m[2], commit: at, tree: git('rev-parse', `${at}^{tree}`) });
+    const m = at === base ? null : /^([^]*?)(?:^|\n\n)Train-PR: (\d+)\nTrain-Head: ([0-9a-f]{40})\nTrain-Base: ([0-9a-f]{40})$/.exec(git('log', '-1', '--format=%b', at));
+    if (!m || (base && m[4] !== base)) { if (base && at !== base) throw new Error(`${branch} was changed since it was built`); return { base: at, cars: list.reverse() }; }
+    base = m[4];
+    list.push({ number: +m[2], head: m[3], commit: at, tree: git('rev-parse', `${at}^{tree}`), title: git('log', '-1', '--format=%s', at), message: m[1] });
     at = git('rev-parse', `${at}^`);
   }
 }
@@ -54,7 +74,7 @@ export interface Hub {
   /** Did every check of this commit pass? */ passed(commit: string): Promise<boolean>;
   /** main's commit and its tree, as GitHub has them now. */ main(): Promise<{ commit: string; tree: string }>;
   /** The pull request's head commit now. */ head(n: number): Promise<string>;
-  /** Squash-merge it if its head is still `head`. */ merge(n: number, head: string): Promise<void>;
+  /** Squash-merge it with this text if its head is still `head`. */ merge(n: number, head: string, title: string, message: string): Promise<void>;
 }
 
 /** Merge the cars in order, checking before and after each; throws at the first thing that is not as built. */
@@ -70,7 +90,7 @@ export async function land(hub: Hub, base: { commit: string; tree: string }, lis
   if (!write) return done;
   for (const c of list) {
     if ((await hub.main()).tree !== want) throw new Error(`main moved during the merge, after ${done.map((n) => `#${n}`).join(' ') || 'none'}`);
-    await hub.merge(c.number, c.head);
+    await hub.merge(c.number, c.head, c.title, c.message);
     done.push(c.number); want = c.tree;
     const { tree } = await hub.main();
     if (tree !== want) throw new Error(`STOP: after #${c.number} main's tree is ${tree}, the train's ${want}. Merged: ${done.map((n) => `#${n}`).join(' ')}. The next train starts from main as it is`);
@@ -87,7 +107,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (!numbers.length) throw new Error('which pull requests?');
       if (git('status', '--porcelain')) throw new Error('this checkout has changes: use a worktree of its own');
       git('fetch', '-q', 'origin', 'main');
-      const prs = numbers.map((n) => { const p = api(`pulls/${n}`); if (p.state !== 'open') throw new Error(`#${n} is ${p.state}`); git('fetch', '-q', 'origin', `refs/pull/${n}/head`); return { number: n, head: p.head.sha as string, title: p.title as string }; });
+      const prs = numbers.map((n) => { const p = api(`pulls/${n}`); if (p.state !== 'open') throw new Error(`#${n} is ${p.state}`); git('fetch', '-q', 'origin', `refs/pull/${n}/head`); return { number: n, head: p.head.sha as string, title: p.title as string, commits: (api(`pulls/${n}/commits?per_page=100`) as any[]).map((c) => c.commit.message as string) }; });
       // Back to where this checkout was, whatever happens: the script itself may not be on the train.
       let was = git('rev-parse', '--abbrev-ref', 'HEAD'); if (was === 'HEAD') was = git('rev-parse', 'HEAD');
       let t: ReturnType<typeof couple>, end = '';
@@ -108,7 +128,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         passed: async (c) => { const runs = api(`actions/workflows/ci.yml/runs?head_sha=${c}`).workflow_runs; return runs.length > 0 && runs.every((r: any) => r.status === 'completed' && r.conclusion === 'success'); },
         main: async () => commitOf(api('commits/main')),
         head: async (n) => api(`pulls/${n}`).head.sha,
-        merge: async (n, sha) => { api(`pulls/${n}/merge`, '-X', 'PUT', '-f', 'merge_method=squash', '-f', `sha=${sha}`); },
+        merge: async (n, sha, title, message) => { api(`pulls/${n}/merge`, '-X', 'PUT', '-f', 'merge_method=squash', '-f', `sha=${sha}`, '-f', `commit_title=${title}`, '-f', `commit_message=${message}`); },
       };
       // How long this train waited for macOS runners: the numbers it was chosen by took that as 0.
       for (const r of api(`actions/workflows/ci.yml/runs?head_sha=${t.cars.at(-1)?.commit}`).workflow_runs) for (const j of api(`actions/runs/${r.id}/jobs?per_page=100`).jobs) if (j.name.includes('macos') && j.completed_at) {
