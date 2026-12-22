@@ -1,4 +1,4 @@
-// `kiln check part.glb`: what a 3D part is made of, read before a game takes it in.
+// `kiln check part.glb` (.gltf, .obj): what a 3D part is made of, read before a game takes it in.
 // Its own checks (the shape: holes, edges shared by more than two faces, faces with no area,
 // faces turned the wrong way, separate pieces, inside out) need nothing installed; the Khronos
 // glTF-Validator (the file against the glTF spec) is one optional, pinned package:
@@ -182,7 +182,7 @@ async function triangles(json: any, bin: Uint8Array | undefined, fetchFile: Fetc
 }
 
 /** A PNG's or JPEG's width and height from its header, or nothing for another kind. */
-function imageSize(b: Uint8Array): [number, number] | undefined {
+export function imageSize(b: Uint8Array): [number, number] | undefined {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (b.length >= 24 && dv.getUint32(0) === 0x89504e47 && dv.getUint32(12) === 0x49484452) return [dv.getUint32(16), dv.getUint32(20)];
   if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8) {
@@ -370,8 +370,53 @@ async function validate(bytes: Uint8Array, file: string, fetchFile: Fetch): Prom
   return { version: String(report.validatorVersion ?? v.version()), errors, warnings };
 }
 
-/** Everything `check` says of one GLB or glTF file. */
+/**
+ * An OBJ's triangles as written (its own units), read as the player reads it (parseObj, web/mesh.ts):
+ * a face it would leave out without a word is a fault here, with its line.
+ */
+export function readObj(text: string): { triangles: Float64Array; faults: { line: number; msg: string }[] } {
+  const v: number[][] = [], out: number[] = [], faults: { line: number; msg: string }[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const t = raw.trim().split(/\s+/), bad = (msg: string): void => void faults.push({ line: i + 1, msg: `line ${i + 1}: ${msg}` });
+    if (t[0] === 'v') {
+      const p = [+t[1], +t[2], +t[3]];
+      v.push(p);
+      if (!p.every(Number.isFinite)) bad('a vertex (v) needs three numbers');
+    } else if (t[0] === 'f') {
+      const idx = t.slice(1).map((x) => { const n = parseInt(x, 10); return n < 0 ? v.length + n : n - 1; });
+      const lost = idx.findIndex((n) => !v[n]);
+      if (lost >= 0) return bad(`a face (f) names vertex ${t[lost + 1]}, and ${v.length} are above it, so it is not drawn whole`);
+      if (idx.length < 3) return bad('a face (f) needs three corners or more');
+      for (let k = 1; k + 1 < idx.length; k++) {
+        const tri = [v[idx[0]], v[idx[k]], v[idx[k + 1]]];
+        if (tri.every((p) => p.every(Number.isFinite))) for (const p of tri) out.push(...p);
+      }
+    }
+  });
+  if (!out.length && !faults.length) faults.push({ line: 0, msg: `it has no faces (f), so nothing is drawn` });
+  return { triangles: Float64Array.from(out), faults };
+}
+
+/** `check part.obj`: its shape as a GLB's, and what the player would leave out (K382). */
+function checkObj(bytes: Uint8Array, file: string): MeshCheck {
+  const { triangles: t, faults } = readObj(new TextDecoder().decode(bytes)), s = shape(t, file);
+  // Drawn as separate triangles: three corners of a place and a normal, 4 bytes a number.
+  const geometry = s.stats.triangles * 72, memory = { geometry, textures: 0, total: geometry };
+  const errors: Diag[] = faults.slice(0, 1).map((f) => ({ code: 'K382', file: f.line ? `${file}:${f.line}` : file, line: f.line, msg: f.msg.replace(/^line \d+: /, '') + (faults.length > 1 ? ` (and ${faults.length - 1} more lines)` : ''), hint: 'the player leaves out, without a word, what it cannot read: mend the line, or export the model again' }));
+  return { stats: s.stats, warnings: [...s.warnings, ...over(s.stats, memory, file)], errors, memory, collider: collider(s.stats) };
+}
+
+/** What is over the budget of one part (K380, K381). */
+function over(s: MeshStats, mem: Memory, file: string): Diag[] {
+  const out: Diag[] = [];
+  if (s.triangles > BUDGET.triangles) out.push({ code: 'K380', file, line: 0, msg: `${s.triangles} triangles, over the budget of ${BUDGET.triangles} for one part`, hint: 'make it with fewer faces (a lower segment count), or split it into parts' });
+  if (mem.total > BUDGET.bytes) out.push({ code: 'K381', file, line: 0, msg: `${mb(mem.total)} MB in memory once drawn (geometry ${mb(mem.geometry)}, textures ${mb(mem.textures)}), over the budget of ${mb(BUDGET.bytes)} MB for one part`, hint: 'smaller textures (half the side is a quarter of the bytes), or fewer vertices' });
+  return out;
+}
+
+/** Everything `check` says of one GLB, glTF or OBJ file. */
 export async function checkMesh(bytes: Uint8Array, file: string, fetchFile: Fetch): Promise<MeshCheck> {
+  if (/\.obj$/i.test(file)) return checkObj(bytes, file);
   const warnings: Diag[] = [], errors: Diag[] = [], notes: string[] = [];
   const v = await validate(bytes, file, fetchFile);
   if (v) { errors.push(...v.errors); warnings.push(...v.warnings); }
@@ -390,8 +435,7 @@ export async function checkMesh(bytes: Uint8Array, file: string, fetchFile: Fetc
   for (const note of notes) warnings.push({ code: 'K379', file, line: 0, msg: note });
   const s = shape(t, file);
   warnings.push(...s.warnings);
-  if (s.stats.triangles > BUDGET.triangles) warnings.push({ code: 'K380', file, line: 0, msg: `${s.stats.triangles} triangles, over the budget of ${BUDGET.triangles} for one part`, hint: 'make it with fewer faces (a lower segment count), or split it into parts' });
-  if (mem.total > BUDGET.bytes) warnings.push({ code: 'K381', file, line: 0, msg: `${mb(mem.total)} MB in memory once drawn (geometry ${mb(mem.geometry)}, textures ${mb(mem.textures)}), over the budget of ${mb(BUDGET.bytes)} MB for one part`, hint: 'smaller textures (half the side is a quarter of the bytes), or fewer vertices' });
+  warnings.push(...over(s.stats, mem, file));
   return { stats: s.stats, warnings, errors, validator: v?.version, memory: mem, collider: collider(s.stats) };
 }
 
