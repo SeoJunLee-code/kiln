@@ -39,5 +39,5 @@ Kiln 엔진을 고치는 세션용이다. **목표·100배 지표·개발 원칙
 
 - 수치 집계·로그 분석·비교는 모델이 읽지 말고 스크립트로: `scripts/agentcost.ts`(`--attribute`, `--cache`), `scripts/ledger.ts report`, `bench/mcpsession.ts`.
 - 넓은 탐색은 가벼운 탐색 에이전트에 맡기고 결론만 받는다. 이 세션의 모델은 설계와 고치는 일에 쓴다.
-- 에이전트 실행은 묻지 않고 돌린다(12-16 사용자). 다만 구독이 아니라 저장소 API 키로(12-19), 주 $77 안에서(12-21). `scripts/agentrun.ts --dry`로 먼저 보고, 지출은 `scripts/ledger.ts`에 남기고 HANDOFF에 누계를 적는다.
+- **돈이 드는 실험은 하나씩 시작 전에 사용자 허락**(12-22 사용자, 주 $77 상한과 묶음 허락을 대신함): 무엇을 알게 되는지와 최대 금액 한 줄. 구독이 아니라 저장소 API 키로(12-19). `scripts/agentrun.ts --dry`로 먼저 보고, 지출은 `scripts/ledger.ts`에 남기고 HANDOFF에 누계를 적는다.
 - 효과는 재서 말한다. 절감률을 추정으로 쓰지 않는다(`docs/COST-2026-12-01.ko.md`).

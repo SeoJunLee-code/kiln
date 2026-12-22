@@ -840,6 +840,24 @@
       "kind": "feature",
       "lane": "parity",
       "state": "queued"
+    },
+    {
+      "title": "Fun: measures on top of solve and played runs that say where a game bores or blocks, with place and reason for an agent; checked against a person's choices ($0)",
+      "kind": "feature",
+      "lane": "fun",
+      "state": "queued"
+    },
+    {
+      "title": "Look and sound: how a first screen is told from a person's game, measured, then parts that close the gap ($0)",
+      "kind": "feature",
+      "lane": "look",
+      "state": "queued"
+    },
+    {
+      "title": "Making cost and time: compare ways to cut what a model writes and reads for one game, from saved runs first ($0; paid runs need the owner's yes)",
+      "kind": "research",
+      "lane": "cost",
+      "state": "queued"
     }
   ]
 }
