@@ -215,6 +215,10 @@ export interface Link {
   fixed: Map<number, Int32Array>;
   /** What said which entity is which kind of body when they were last looked over (src/rigid.ts `rescan`). Not saved. */
   scanned?: number[];
+  /** The `writes` of the joints' table when the backend's joints were last made to say what it says (src/rigid.ts `sync`). Not saved. */
+  jointed?: number;
+  /** Whether some joint says when it breaks, as of `jointed`. Not saved. */
+  breaks?: boolean;
   /** A 2D backend's bodies as src/rigid.ts mirrors them (`Plane` there). Not saved. */
   plane?: import('./rigid.ts').Plane;
   /** A 3D block backend's bodies as src/rigid.ts mirrors them. Not saved. */

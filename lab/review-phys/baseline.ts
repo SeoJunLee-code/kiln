@@ -6,11 +6,12 @@
 import { execSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { median, option, r4 } from './engine.ts';
 import { child } from './pool.ts';
 import { ALL } from './scenes.ts';
 
-const HERE = new URL('../..', import.meta.url).pathname, mode = process.argv[2];
+const HERE = fileURLToPath(new URL('../..', import.meta.url)), mode = process.argv[2];
 const sh = (c: string, cwd = HERE): string => { try { return execSync(c, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 /** Time the machine took from this VM, and time it was busy, in ticks of 10 ms. */
 const stat = (): number[] => { try { const v = readFileSync('/proc/stat', 'utf8').split('\n')[0].trim().split(/\s+/).slice(1).map(Number); return [v[7], v.slice(0, 8).reduce((a, b) => a + b, 0)]; } catch { return [0, 1]; } };

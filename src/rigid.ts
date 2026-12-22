@@ -325,7 +325,13 @@ export function sync(w: World, backend: Backend | null): void {
     addTiles(w, world, m);
   }
   /*pass*/if (link.pass || w.comps.get('pass')?.size) passSync(w, link);/*/pass*/
-  jointSync(w, link);
+  // A joint's ends and its values are looked over again only when the bodies were, or something wrote to a joint.
+  const written = w.comps.get('joint')?.writes ?? -1;
+  if (scan || link.jointed !== written) {
+    jointSync(w, link);
+    link.breaks = breakable(w, link);
+    link.jointed = written;
+  }
   link.scanned = stampOf(w, link.scanned ?? []);
 }
 
@@ -605,7 +611,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
     w.drop(id, 'impulse');
   }
   // A joint that may break is weighed by how its body's speed changes in the step: its speed is taken just before.
-  const weighing = breakable(w, link);
+  const weighing = link.breaks!;
   if (weighing) for (let n = 0, ids = tiedOf(link); n < ids.length; n++) {
     const id = ids[n];
     let v = before.get(id);
