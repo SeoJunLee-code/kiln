@@ -7,7 +7,8 @@
 //   node scripts/train.ts halves BRANCH                           a train that failed: the two `build` commands to run next
 //   node scripts/train.ts land BRANCH [--merge]                   after its CI passed: squash-merge its PRs in order
 //
-// What `land` holds to: the train's own CI passed on its last commit; main is where the train began; each pull request
+// What `land` holds to: the train's own CI passed on its last commit, with the tests on each of Ubuntu, macOS and Windows run
+// and passed (a pull request's own CI leaves macOS out, scripts/cios.mjs, and a job left out does not make a run fail); main is where the train began; each pull request
 // is still at the head that was built; and after every merge main's tree is, by its git hash, the train's tree at that
 // step. A PR is merged with the text its commit on the train has, so main's CI is never skipped by a word in it. The first thing that is not so stops it, before the next merge. So the tree main ends on is the one CI passed.
 // Without --merge it only checks and says what it would do.
@@ -70,8 +71,27 @@ export function cars(git: Git, branch: string): { base: string; cars: Car[] } {
   }
 }
 
+export interface Run { status: string; conclusion: string | null; jobs: { name: string; conclusion: string | null }[] }
+/**
+ * What keeps a commit's ci.yml runs from having passed on all three OSes, or ''. A run whose macOS jobs were left out ends in
+ * success all the same, so its jobs are looked at: `test` and `package` on each OS, every part, and the join of the parts.
+ */
+export function unpassed(runs: Run[]): string {
+  if (!runs.length) return 'no run';
+  for (const r of runs) {
+    if (r.status !== 'completed' || r.conclusion !== 'success') return `a run is ${r.conclusion ?? r.status}`;
+    for (const want of ['test (ubuntu', 'test (macos', 'test (windows', 'package (ubuntu', 'package (macos', 'package (windows', 'same-build']) {
+      const js = r.jobs.filter((j) => j.name.startsWith(want));
+      if (!js.length) return `no job ${want.replace('(', '').trim()}`;
+      const bad = js.find((j) => j.conclusion !== 'success');
+      if (bad) return `${bad.name} is ${bad.conclusion ?? 'not done'}`;
+    }
+  }
+  return '';
+}
+
 export interface Hub {
-  /** Did every check of this commit pass? */ passed(commit: string): Promise<boolean>;
+  /** What keeps this commit's CI from having passed on all three OSes (`unpassed`); '' when it has. */ unpassed(commit: string): Promise<string>;
   /** main's commit and its tree, as GitHub has them now. */ main(): Promise<{ commit: string; tree: string }>;
   /** The pull request's head commit now. */ head(n: number): Promise<string>;
   /** Squash-merge it with this text if its head is still `head`. */ merge(n: number, head: string, title: string, message: string): Promise<void>;
@@ -81,7 +101,8 @@ export interface Hub {
 export async function land(hub: Hub, base: { commit: string; tree: string }, list: Car[], write: boolean): Promise<number[]> {
   const last = list.at(-1);
   if (!last) throw new Error('the train is empty');
-  if (!(await hub.passed(last.commit))) throw new Error(`CI has not passed on ${last.commit}`);
+  const why = await hub.unpassed(last.commit);
+  if (why) throw new Error(`CI has not passed on ${last.commit}: ${why}`);
   let want = base.tree;
   if ((await hub.main()).tree !== want) throw new Error('main is not where this train was built: build it again (or land the train under it first)');
   // All of them, before the first merge: half a train on main is a tree nobody tested.
@@ -125,7 +146,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (cmd === 'land') {
       const t = cars(git, argv[0]), commitOf = (c: any): { commit: string; tree: string } => ({ commit: c.sha, tree: c.commit.tree.sha });
       const hub: Hub = {
-        passed: async (c) => { const runs = api(`actions/workflows/ci.yml/runs?head_sha=${c}`).workflow_runs; return runs.length > 0 && runs.every((r: any) => r.status === 'completed' && r.conclusion === 'success'); },
+        unpassed: async (c) => unpassed((api(`actions/workflows/ci.yml/runs?head_sha=${c}`).workflow_runs as any[]).map((r) => ({ status: r.status, conclusion: r.conclusion, jobs: api(`actions/runs/${r.id}/jobs?per_page=100`).jobs }))),
         main: async () => commitOf(api('commits/main')),
         head: async (n) => api(`pulls/${n}`).head.sha,
         merge: async (n, sha, title, message) => { api(`pulls/${n}/merge`, '-X', 'PUT', '-f', 'merge_method=squash', '-f', `sha=${sha}`, '-f', `commit_title=${title}`, '-f', `commit_message=${message}`); },
