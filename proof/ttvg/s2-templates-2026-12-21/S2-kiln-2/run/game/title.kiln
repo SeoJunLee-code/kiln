@@ -1,0 +1,18 @@
+# Title screen: the name and Press Enter.
+world hz=60
+
+entity name
+  pin top 0 2.5
+  label Lap_Race
+
+entity go
+  pin center
+  box 8 1.5
+  sprite color=teal
+  label Press_Enter
+  button start load:game.kiln key=enter
+
+# check 12
+expect at 1 name.label.text == Lap_Race
+expect at 1 go.label.text == Press_Enter
+expect event start by 60
