@@ -25,7 +25,8 @@ Do -> keys in the input; See -> expects on state, on both sides of the act:
   a colour changes      who.sprite.color at two ticks (that it is drawn so: a judge)
   a limit               at N of a long press, and once more later
   twice the same        two NAME.CASE.input files with the same expects
-  a new scene opens     event of the button or trigger that loads it
+  a new scene opens     a NAME.CASE.input goes on after a line "scene OTHER.kiln" in the scene
+                        that is loaded: ask there what it shows, what is handed on, what is 0 again
 A row is shown only when its expects say ALL of it; for the rest write # judge. Always a judge's:
 colours and pictures as seen, readable, smooth, fair, fun, how it sounds, "no warning in the window".
 A field no one draws is not a text on the screen: check the label, not a flag behind it.
