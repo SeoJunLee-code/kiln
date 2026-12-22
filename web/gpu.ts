@@ -138,11 +138,9 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   return ((1.0 - fresnel) * diffuse / PI + specular) * nl;
 }
 /*paved*/fn paved(f: Varying) -> vec3f {
-  let i = vec3i(vec3f(floor(f.q), f.seed));
-  var h = u32(i.x) * 374761393u + u32(i.y) * 668265263u + u32(i.z) * 1440662683u;
-  h = (h ^ (h >> 13u)) * 1274126177u;
-  let w = fwidth(f.q) + 0.0001; let l = (abs(fract(f.q) - 0.5) - 0.48) / w + 0.5;
-  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((f32(h >> 24u) * 0.0004 - 0.051) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  let i = floor(f.q); let w = fwidth(f.q) + 0.0001; let l = (abs(f.q - i - 0.5) - 0.48) / w + 0.5;
+  let t = fract(dot(vec3f(i, f.seed), vec3f(0.7549, 0.5698, 0.618)));
+  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);

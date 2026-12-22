@@ -40,7 +40,7 @@ flat out float v_seed;
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
-//   `vec3 paved() {`: The slabs of a box that has them (`Box3.paved`): one a unit, each a little warmer or cooler than the next and as light
+//   `vec3 paved() {`: The slabs of a box that has them (`Box3.paved`): one a unit, each a little warmer or cooler than the next (by a sequence that spreads evenly) and as light
 //     (vec3(1.0, -0.2, -0.97) adds no luminance to a grey), so that words and things stand out from them as from one colour; darker joints.
 //   `vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;`: Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
 const FS = /*shader*/ `#version 300 es
@@ -58,11 +58,10 @@ out vec4 o;
 /*paved*/in highp vec2 v_q;
 flat in highp float v_seed;
 vec3 paved() {
-  highp ivec3 i = ivec3(vec3(floor(v_q), v_seed));
-  highp uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u + uint(i.z) * 1440662683u;
-  h = (h ^ (h >> 13u)) * 1274126177u;
-  vec2 w = fwidth(v_q) + 0.0001, l = (abs(fract(v_q) - 0.5) - 0.48) / w + 0.5;
-  return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((float(h >> 24u) * 0.0004 - 0.051) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  highp vec2 i = floor(v_q);
+  vec2 w = fwidth(v_q) + 0.0001, l = (abs(v_q - i - 0.5) - 0.48) / w + 0.5;
+  highp float t = fract(dot(vec3(i, v_seed), vec3(0.7549, 0.5698, 0.618)));
+  return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/void main() {
   vec3 n = normalize(v_normal);
