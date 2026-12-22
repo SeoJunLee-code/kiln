@@ -884,7 +884,7 @@
       "title": "3D compare, block 1, arm A: one session owns the whole mission (still objects, 10 phrases; stop at $45 of usage or 6 h; API $0)",
       "kind": "core",
       "lane": "compare3d",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRNQJaGtyjeP9iVSdk"
     },
     {
@@ -935,7 +935,8 @@
       "title": "Physics against Godot and Unity: feature table from their docs and one harness for quality and speed scenes (Godot 2D/3D, Jolt, PhysX); no engine code ($0)",
       "kind": "research",
       "lane": "physics",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPe469sV8RFTX54s4y"
     }
   ]
 }
