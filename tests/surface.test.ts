@@ -52,9 +52,8 @@ for (const [on, deep] of [['box2d', false], ['rapier', false], ['box3d', true], 
     await loadBackend(on);
     // Placed so that, on a body for each cell, its edge was caught by the next cell's (box2d and box3d stopped it half way, Rapier at once).
     for (const y of [-1, -1.1, -1.2]) near(slid(scene(tiles('friction=0.05', '~'.repeat(40)) + crate('', '  vel 6 0\n', 5, y))), 5.69, 0.12, `from y ${y}`);
-    // (Box3D brakes a crate as wide as the map is deep 5% more on a body that is no plain box, also without a surface: tests/tileseams.test.ts.)
-    near(slid(scene(tiles('friction=0.05 chars=~', '#'.repeat(20) + '~'.repeat(30)) + crate())), 1.8, 0.11, 'on the plain cells');
-    near(slid(scene(tiles('friction=0.05 chars=~', '#'.repeat(20) + '~'.repeat(30)) + crate('', '  vel 6 0\n', 22))), 5.69, 0.35, 'on the others');
+    near(slid(scene(tiles('friction=0.05 chars=~', '#'.repeat(20) + '~'.repeat(30)) + crate())), 1.8, 0.03, 'on the plain cells');
+    near(slid(scene(tiles('friction=0.05 chars=~', '#'.repeat(20) + '~'.repeat(30)) + crate('', '  vel 6 0\n', 22))), 5.69, 0.03, 'on the others');
   });
 
   test(`surface (${where}): the greater bounce counts`, { skip }, async () => {
