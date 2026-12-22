@@ -67,7 +67,7 @@ test('--dry sends nothing; a run writes results, a summary and a ledger line per
   assert.equal(code, 0);
   const r = JSON.parse(readFileSync(join(out, 'results.json'), 'utf8'));
   assert.equal(r.results.length, 2);
-  assert.match(readFileSync(join(out, 'summary.md'), 'utf8'), /\| claude-opus-5-5 \| 1\/1 \|/);
+  assert.match(readFileSync(join(out, 'summary.md'), 'utf8'), /\| claude-opus-5-6 \| 1\/1 \|/);
   const rows = readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(rows.map((x) => [x.spec, x.model, x.note]), [['agenteval', 'claude-opus-5-5', 'passed 1/1 tasks'], ['agenteval', 'claude-sonnet-5-5', 'passed 1/1 tasks']]);
+  assert.deepEqual(rows.map((x) => [x.spec, x.model, x.note]), [['agenteval', 'claude-opus-5-6', 'passed 1/1 tasks'], ['agenteval', 'claude-sonnet-5-6', 'passed 1/1 tasks']]);
 });

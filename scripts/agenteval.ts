@@ -6,7 +6,7 @@
 // failure the model gets the engine's words back and may fix it twice. Per task: passed, fixes,
 // tokens and dollars; a table per model; one line per model in the ledger (scripts/ledger.ts).
 //
-//   node scripts/agenteval.ts [--models claude-opus-5-5,claude-sonnet-5-5] [--tasks coin,maze]
+//   node scripts/agenteval.ts [--models claude-opus-5-6,claude-sonnet-5-6] [--tasks coin,maze]
 //        [--max-usd 10] [--effort medium] [--fixes 2] [--out DIR] [--ledger FILE|none] [--dry]
 // A reply that was cut at max_tokens or refused, or a call that failed, says nothing about the game:
 // the same request goes once more, and void again the task has no verdict (not a failure, no fix
@@ -31,8 +31,9 @@ import { LEDGER } from './ledger.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = join(ROOT, 'src', 'cli.ts');
-export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5'];
-export const MAX_TOKENS = 8000;
+export const MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6'];
+/** Thinking counts against it. */
+export const MAX_TOKENS = 16000;
 
 export interface Task { id: string; after: string; text: string; expects: string[] }
 
