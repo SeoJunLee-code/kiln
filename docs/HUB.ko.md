@@ -10,27 +10,33 @@
 
 ## 역할
 
-- **허브(Opus, 클라우드 세션 하나; 2026-12-19 전에는 Fable)**: 일을 쪼개고, 작업자를 열고, 결과(PR)를 검토·병합하고, HANDOFF를 적는다. 코드는 직접 고치지 않는다(문서·HANDOFF·병합 충돌 정리는 예외). 계획의 정본은 `docs/PLAN-2026-12-16.ko.md`(통합 계획)와 `docs/CHARTER-2026-12-09.ko.md`(헌장).
-- **작업자(Opus, `create_session`의 자식 세션)**: `model: "opus"`, effort는 종류별(아래 "동시 작업자 수와 effort"), `source_url` 이 저장소. 하나의 임무 → 자기 브랜치 → 보통 PR(초안 아님). 끝나면 허브에 `send_message`로 한 줄 보고(PR 링크, 잰 값, 남은 것).
-- **질문은 드물게**: 작업자는 웬만한 것은 스스로 정한다. 허브에 묻는 경우는 ① 헌장·계획과 부딪히는 선택 ② 되돌리기 어려운 구조 결정 ③ 비용이 임무 예산을 넘을 때 ④ 같은 문제로 두 번 실패했을 때뿐이다. 질문은 `send_message` 한 번, 선택지 2~3개와 추천을 붙여서. 허브는 짧게 답한다.
+- **허브(Opus, 클라우드 세션 하나)**: 일을 쪼개고, 작업자를 열고, 결과(PR)를 검토·병합하고, HANDOFF를 적는다. 코드는 직접 고치지 않는다(문서·HANDOFF·병합 충돌 정리는 예외). 계획의 정본은 `docs/PLAN-2026-12-16.ko.md`(통합 계획)와 `docs/CHARTER-2026-12-09.ko.md`(헌장).
+- **작업자(Opus, `create_session`의 자식 세션)**: `model: "opus"`, effort는 종류별(아래 "동시 작업자 수와 effort"), `source_url` 이 저장소. 하나의 임무 → 자기 브랜치 → 보통 PR(초안 아님). **큰 일은 나누지 말고 한 세션에 통째로**(12-22 비교: 같은 통과에 사용량이 나눔의 2.6·3.5분의 1, `EXP-MISSIONS-2026-12-22.ko.md`). 나누는 것은 서로 상관없는 일과 검토뿐.
+- **질문은 드물게**: 작업자가 묻는 경우와 방법은 아래 공통 규칙에. 허브는 짧게 답한다.
 
 ## 작업자 공통 규칙(복사용, 허브 14·15가 쓴 것)
 
 프롬프트는 임무 한 문단(목표, 완료 기준, 잴 것, 범위 밖)을 쓰고, 끝에 "## 공통 규칙 (허브 N)" 제목과 함께 이 블록을 그대로 붙인다. 같은 파일을 만지는 임무는 순서대로 연다. 허브 ID만 바꾼다.
 
 ```
-- CLAUDE.md와 HANDOFF.md "여기서 시작"을 먼저 읽는다. push가 되는지 먼저 확인(`git push --dry-run`)하고 안 되면 허브에 알리고 멈춘다. push 전에 `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`, Node 24는 `export PATH=/opt/node24/bin:$PATH`.
+- push가 되는지 먼저 확인(`git push --dry-run`)하고 안 되면 허브에 알리고 멈춘다. push 전에 `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`.
 - 허브: Kiln hub N `<허브 세션 ID>`. 보고·질문은 이 허브에만 `send_message`로. 다른 세션(사용자 채팅, 다른 작업자)에는 메시지를 보내지 않는다.
-- 질문 규칙: `docs/HUB.ko.md` "질문은 드물게"(선택지 2~3개와 추천, 한 번에).
+- 질문은 드물게: 웬만한 것은 스스로 정한다. 허브에 묻는 경우는 ① 헌장·계획과 부딪히는 선택 ② 되돌리기 어려운 구조 결정 ③ 비용이 임무 예산을 넘을 때 ④ 같은 문제로 두 번 실패했을 때뿐이다. 한 번에, 선택지 2~3개와 추천을 붙여서.
 - 후임 세션을 직접 열지 않는다(`create_session` 금지). 문맥이 차면 남은 일을 PR 본문에 적고 허브에 보고한다.
-- 모델을 부르는 실험은 구독(세션·서브에이전트·`claude -p`)이 아니라 저장소 API 키로(`docs/APIKEY-2026-12-18.ko.md`), 상한은 이 카드 금액. 지출은 `scripts/ledger.ts`.
-- PR은 시작할 때 본문에 "통과 조건" 절(시험, 해시, 성능 상한; 사이트·README면 스크린숏·링크)을 적는다. 초안이 아니라 보통 PR로 열고, CI가 끝나면 허브가 검토·병합한다(작업자가 병합하지 않는다).
-- 검증: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`, 그리는 것을 고쳤으면 `node scripts/images.ts`.
-- 봉인 명세(`proof/compare/sealed/`)는 열지 않는다.
+- 모델을 부르는 실험은 구독(세션·서브에이전트·`claude -p`)이 아니라 저장소 API 키로(`docs/APIKEY-2026-12-18.ko.md`), 상한은 이 카드 금액(12-22: 실험마다 시작 전에 사용자 허락). 지출은 `scripts/ledger.ts`.
+- PR은 초안이 아니라 보통 PR로 열고, CI가 끝나면 허브가 검토·병합한다(작업자가 병합하지 않는다).
 - 일수 견적을 쓰지 않는다. 이슈 열기·외부 게시·npm 게시·돈 쓰는 일은 하지 않는다(초안 파일까지).
 - 5시간 한도: 턴마다 `get_session`의 `rate_limit_info`를 보고 `allowed`가 아니면 새 일을 멈추고 커밋·push·PR 본문에 상태를 적은 뒤 허브에 한 줄 보고하고 멈춘다(허브가 깨운다).
 - 끝 보고(한 번): PR 링크, 잰 값, 확인하지 않은 것, 남은 것, API 지출. 세션 사용량은 적지 않는다(허브가 카드를 닫을 때 남긴다).
 ```
+
+## 열차: 여러 PR을 한 번의 CI로 (12-22 허브 20, 허브만 쓴다)
+
+1. 검토가 끝난 PR들로 깨끗한 worktree에서 `node scripts/train.ts build 12 15 18 --push`. main 위에 하나씩 squash한 가지 `claude/train-…`에서 세 OS CI가 돈다. 충돌한 PR은 빠지고 이름이 나온다. 앞 열차 위에 겹치려면 `--on origin/claude/train-…`.
+2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. **처음 세 번은 `--merge` 없이** 견준다.
+3. 떨어지면 `node scripts/train.ts halves 가지`가 반으로 가른 다음 명령을 준다. PR이 새로 push되거나 main이 움직이면 다시 만든다. 병합한 뒤 가지를 지운다.
+
+PR의 CI(macOS 포함)는 그대로다. main push의 CI는 하나씩 돌고, 기다리는 것은 가장 새 커밋만 남는다. main이 떨어지면: ① 그 실행의 실패만 다시(`rerun-failed-jobs`) ② 또 떨어지면 마지막 통과 뒤의 병합들 가운데 커밋의 취소된 실행을 다시(`actions/runs/ID/rerun`) 돌려 반씩 좁힌다. 다시 돌린 것은 가장 새 실행을 밀어내지 않는다.
 
 ## 5시간 한도 넘기기
 
@@ -44,10 +50,8 @@
 
 - 허브는 일을 시작할 때 `get_session`의 `rate_limit_info.resetsAt`을 보고, 그 시각 + 5분에 **자기 세션으로** 깨우는 1회 예약(`create_trigger`, `run_once_at`, 대상 기본값 = 이 세션)을 건다. 깨어나면 HANDOFF·자식 세션 상태(`list_sessions children:true`)를 보고 이어 가고, 다음 예약을 다시 건다. 예약은 하나만 둔다(`list_triggers`로 확인, 남은 것은 지운다).
 - 깨어나면 한도에 걸려 멈춰 있던 작업자에게 `send_message`로 "한도가 풀렸다, 이어 가라"를 보낸다(작업자도 같은 한도를 쓴다).
-- 한도는 예고 없이 걸리므로 상태는 늘 저장해 둔다: PR 병합마다 HANDOFF를 고치고, `get_session`의 `rate_limit_info.status`가 `allowed`가 아니면 새 일을 열기 전에 HANDOFF부터 적는다.
+- 한도는 예고 없이 걸리므로 상태는 늘 저장해 둔다: PR 병합마다 HANDOFF를 고친다.
 - 문맥이 길어지면(`sessioncost --handoff` 종료 코드 2) 허브가 스스로 `create_session`으로 후임을 열고 아래 '새 세션에 줄 말'을 프롬프트로 준다. 사용자가 붙여 넣는 것은 연쇄 깊이 8에 걸렸거나 `create_session`이 실패했을 때뿐이다.
-- `create_new_session_on_fire`는 쓰지 않는다(CLAUDE.md "긴 세션").
-- 연쇄 한도(lineage 8)에 걸리면 CLAUDE.md "긴 세션"의 절차.
 
 ## 폰에서
 
@@ -76,7 +80,6 @@
 
 ```
 Kiln 허브를 이어받아. 이전 허브 세션: <이전 ID>
-0. (여는 쪽) create_session은 model "opus", effort "medium"으로.
 1. CLAUDE.md, HANDOFF.md, docs/HUB.ko.md를 읽고 push가 되는지 먼저 확인해.
 2. list_sessions(mine:true)로 일하는 작업자를 찾아 각각 send_message로 "보고는 이제 새 허브 <이 세션 ID>로"라고 알려.
 3. list_triggers로 이전 허브의 깨우기 예약을 지우고 이 세션에 새로 걸어(한도 풀리는 시각 + 5분).

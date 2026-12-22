@@ -1,0 +1,6 @@
+{"end": 7500, "every": 1000, "shots": [4320, 4420, 4520, 5500, 7000],
+ "events": [{"t": 500, "press": "Enter", "ms": 100},
+ {"t": 4300, "seek": {"see": "Lap 2/3", "keys": ["ArrowUp", "ArrowLeft", "ArrowRight"], "within": 60000}},
+ {"t": 4400, "seek": {"see": "Lap 3/3", "keys": ["ArrowUp", "ArrowLeft", "ArrowRight"], "within": 60000}},
+ {"t": 4500, "seek": {"see": "Finished", "keys": ["ArrowUp", "ArrowLeft", "ArrowRight"], "within": 60000}},
+ {"t": 6000, "press": "Enter", "ms": 100}]}

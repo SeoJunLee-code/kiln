@@ -1,0 +1,214 @@
+# Lap race: three laps, one computer car.
+world hz=60 gravity=0,14,0 physics=rapier
+
+entity sky
+  sky #87ceeb light=1
+
+entity race
+  race laps=3 gates=gate count=3 end=finish
+  keep race
+
+entity over
+  when finish load:finished.kiln
+
+entity player
+  pos 5 -0.6 3.0
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=12 turn=150 road=road low=3 back=spot dir=90
+  rot 90 axis=y
+  eye 0 -2.5 5 wall=1
+  sprite color=dodgerblue
+
+entity spot
+  pos 12 -0.6 3.0
+  box 1.2 0.6 1.2
+
+entity spot2
+  pos 11 -0.6 4.8
+  box 1.2 0.6 1.2
+
+entity rival
+  pos 5 -0.6 4.8
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=9.5 turn=150 road=road low=3 back=spot2 dir=90 path=10,5.4;30,5.4;34.5,8;34.5,11;31,12.5;21,12.5;20.5,17;20.5,21;17,22.5;5,22.5;4.5,15;4.5,6
+  rot 90 axis=y
+  sprite color=crimson
+
+entity hud
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/3___{race.race.time:1}_s___{player.car.place:th}___{player.car.speed:0}
+
+entity call
+  pin center 0 -2
+  label {race.race.call}
+
+entity floorA
+  pos 0 0 0
+  box 20 1 27
+  solid
+  sprite color=#5a7d3a
+entity floorB
+  pos 24 0 0
+  box 15 1 27
+  solid
+  sprite color=#5a7d3a
+entity floorC
+  pos 20 0 7
+  box 4 1 20
+  solid
+  sprite color=#5a7d3a
+entity floorD
+  pos 20 0 0
+  box 4 1 2
+  solid
+  sprite color=#5a7d3a
+
+entity ramp
+  pos 17 -1 3
+  box 3 1 3
+  poly 0,1,3,0,3,1
+  solid
+  sprite color=peru
+
+entity roadmap
+  pos 0 -0.05 0
+  tag road
+  tiles plane=xz depth=0.05 paint=r:#444444
+    .......................................
+    .......................................
+    .......................................
+    ...rrrrrrrrrrrrrrrrr....rrrrrrrrrrrr...
+    ...rrrrrrrrrrrrrrrrr....rrrrrrrrrrrr...
+    ...rrrrrrrrrrrrrrrrr....rrrrrrrrrrrr...
+    ...rrr...........................rrr...
+    ...rrr...........................rrr...
+    ...rrr...........................rrr...
+    ...rrr...........................rrr...
+    ...rrr...........................rrr...
+    ...rrr.............rrrrrrrrrrrrrrrrr...
+    ...rrr.............rrrrrrrrrrrrrrrrr...
+    ...rrr.............rrrrrrrrrrrrrrrrr...
+    ...rrr.............rrr.................
+    ...rrr.............rrr.................
+    ...rrr.............rrr.................
+    ...rrr.............rrr.................
+    ...rrr.............rrr.................
+    ...rrr.............rrr.................
+    ...rrr.............rrr.................
+    ...rrrrrrrrrrrrrrrrrrr.................
+    ...rrrrrrrrrrrrrrrrrrr.................
+    ...rrrrrrrrrrrrrrrrrrr.................
+    .......................................
+    .......................................
+    .......................................
+
+entity walls
+  pos 0 -2 0
+  tiles plane=xz depth=2 solid=# paint=#:#b5483a
+    .......................................
+    .#####################################.
+    .#...................................#.
+    .#...................................#.
+    .#...................................#.
+    .#...................................#.
+    .#...................................#.
+    .#.....#########################.....#.
+    .#.....#########################.....#.
+    .#.....#########################.....#.
+    .#.....###########...................#.
+    .#.....###########...................#.
+    .#.....###########...................#.
+    .#.....###########...................#.
+    .#.....###########...................#.
+    .#.....###########.....###############.
+    .#.....###########.....#...............
+    .#.....###########.....#...............
+    .#.....###########.....#...............
+    .#.....###########.....#...............
+    .#.....................#...............
+    .#.....................#...............
+    .#.....................#...............
+    .#.....................#...............
+    .#.....................#...............
+    .#######################...............
+    .......................................
+
+entity gate1
+  pos 8 -3 2
+  box 0.5 3 5
+  tag gate
+entity gate2
+  pos 33 -3 8
+  box 4 3 0.5
+  tag gate
+entity gate3
+  pos 26 -3 10.5
+  box 0.5 3 4
+  tag gate
+entity gate4
+  pos 19 -3 18
+  box 4 3 0.5
+  tag gate
+entity gate5
+  pos 12 -3 20.5
+  box 0.5 3 4
+  tag gate
+entity gate6
+  pos 2.5 -3 12
+  box 4 3 0.5
+  tag gate
+
+prefab cone
+  box 0.4 0.8 0.4
+  rigid shape=cone density=0.2 friction=0.3 damp=0.4 spin=0.4
+  sprite color=orange
+
+entity cone1
+  like cone
+  pos 12 -1 4.4
+entity cone2
+  like cone
+  pos 28 -1 4.4
+entity cone3
+  like cone
+  pos 35.4 -1 9
+entity cone4
+  like cone
+  pos 35.4 -1 7
+entity cone5
+  like cone
+  pos 28 -1 11.0
+entity cone6
+  like cone
+  pos 24 -1 11.0
+entity cone7
+  like cone
+  pos 19.1 -1 17
+entity cone8
+  like cone
+  pos 19.1 -1 19.5
+entity cone9
+  like cone
+  pos 14 -1 23.4
+entity cone10
+  like cone
+  pos 9 -1 23.4
+entity cone11
+  like cone
+  pos 3.2 -1 15
+entity cone12
+  like cone
+  pos 3.2 -1 10
+
+# check 9
+expect event go by 400
+expect at 60 player.car.speed == 0
+expect at 60 rival.car.speed == 0
+# check 7
+expect event finish by 2000
+# check 8
+expect at 1800 rival.car.lap >= 2

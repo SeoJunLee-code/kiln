@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { commands, gone, testNames } from '../lab/devspeed/checks.ts';
+import { newest } from '../lab/devspeed/mainqueue.ts';
+import { finish } from '../lab/devspeed/queue.ts';
 import { type Job, type Pr, type Run, activeHours, chain, cutIdle, gaps, stagesOf } from '../lab/devspeed/stages.ts';
 
 const at = (m: number): string => new Date(Date.UTC(2026, 11, 21) + m * 60000).toISOString();
@@ -33,17 +35,22 @@ test('hours with nothing happening are not active, and cut out of the clock', ()
   assert.equal(Date.parse(x.merged) - Date.parse(x.created), 1.5 * h);
 });
 
-test('ci.yml: made faster without a check less: every check on three OSes, and only a replaced pull request head is stopped', () => {
+test('ci.yml: made faster without a check less: every check on three OSes, and only a replaced pull request head is stopped while it runs', () => {
   const y = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const jobs = new Map(y.slice(y.indexOf('\njobs:\n')).split(/^ {2}(?=[\w-]+:\n)/m).slice(1).map((j) => [j.split(':')[0], j]));
-  const all = { test: ['tests/*.test.ts', 'scripts/hashes.ts --check', 'scripts/evidence.ts --out'], package: ['tests/desktop.test.ts', 'tests/package.test.ts', "KILN_ELECTRON_TEST: '1'", 'scripts/npxcheck.ts', '--engine --out', '--check'] };
+  const all = { test: ['scripts/testparts.ts --part', 'node --test '], package: ['scripts/hashes.ts --check', 'scripts/evidence.ts --out', 'tests/desktop.test.ts', 'tests/package.test.ts', "KILN_ELECTRON_TEST: '1'", 'scripts/npxcheck.ts', '--engine --out', './.github/actions/bundlecheck'] };
   for (const [name, checks] of Object.entries(all)) {
     const j = jobs.get(name)!;
-    assert.match(j, /os: \[ubuntu-latest, macos-latest, windows-latest\]/, name);
+    for (const os of ['ubuntu', 'macos', 'windows']) assert.match(j, new RegExp(`os: .*${os}-latest`), `${name} ${os}`);
     for (const c of checks) assert.ok(j.includes(c), `${name}: ${c}`);
   }
-  assert.ok(jobs.get('same-build')!.includes('scripts/evidence.ts --same'));
-  assert.match(y, /group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  assert.ok(jobs.get('same-build')!.includes('scripts/evidence.ts --same') && jobs.get('same-build')!.includes('scripts/testparts.ts --join'));
+  // Windows' parts are 1..N of N, each once.
+  const w = [...jobs.get('test')!.matchAll(/windows-latest, part: (\d+), of: (\d+)/g)].map((m) => [+m[1], +m[2]]);
+  assert.deepEqual(w, w.map((_, i) => [i + 1, w.length]));
+  assert.ok(w.length > 1);
+  // Main's pushes share a group in which nothing that runs is stopped; a run started again, and a train, are apart from it.
+  assert.ok(y.includes("\n  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main') || github.sha }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"));
   assert.ok(!y.includes('continue-on-error'));
 });
 
@@ -56,4 +63,15 @@ test('checks.ts sees a command dropped on one OS, and not that jobs were joined'
   assert.deepEqual(gone(apart, joined), []);
   assert.deepEqual(gone(apart, commands(head + job('one', three, a) + job('two', 'ubuntu-latest, windows-latest', b + w))), ["macos | x=1 ; node b.ts [K: '1']"]);
   assert.deepEqual([...testNames("2026-12-22T00:00:00.1Z ✔ one: a (b) (12.5ms)\n✖ two (3ms)\n﹣ three (0.1ms) # SKIP\nℹ pass 1\n")], ['one: a (b)', 'two', 'three']);
+});
+
+test('the queue: jobs wait for places; one pull request alone ends with its longest job', () => {
+  const plan = [{ os: 'macos' as const, min: 10 }, { os: 'windows' as const, min: 4 }];
+  assert.deepEqual(finish(plan, 1, { total: 20, macos: 5 }), [10]);
+  assert.deepEqual(finish(plan, 3, { total: 20, macos: 1 }), [10, 20, 30]);
+});
+
+test("main's queue: the run that runs ends, the newest that waits is next and answers for those before it", () => {
+  assert.deepEqual(newest([0, 2, 4, 6, 100], 10), { merges: [1, 3, 1], waits: [10, 18, 16, 14, 10] });
+  assert.deepEqual(newest([0, 5, 12], 10), { merges: [1, 1, 1], waits: [10, 15, 18] });
 });

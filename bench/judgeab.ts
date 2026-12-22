@@ -10,18 +10,34 @@
 //       judges named SPEC-MODEL-REP (MODEL = opus56, sonnet56, ...; plain opus, sonnet = the 5.5 models), models in turns (MODEL:REPS:USD sets one
 //       model's count and per-judge cap); before each, stops when what was spent
 //       under DIR plus the next judge's own cap (--usd, also its --max-budget-usd) would pass --cap.
+//   node bench/judgeab.ts run --plan FILE.json --out DIR [--only S4x,...] [--dry]
+//       several games in one go, in the file's order, each with its own cap (bench/judge56.json:
+//       {"pilot": {"usd"}, "expect": {GAME: USD}, "games": [{"spec", "cap", "models"}]}). The first judge
+//       is the pilot: void at any try, or dearer than pilot.usd, and the run stops there.
+//       --dry spends nothing: every judge with its cap and expected price, the money by game, and one
+//       command per arm as ttvg.ts would run it.
+//       In both: an arm with two answers of its own that are no verdict is out, the others go on; the
+//       provider's limit or a failed call, twice, stops the run (exit 1). A folder that has its
+//       run.json is not judged again, so the same command goes on after a stop.
+//   node bench/judgeab.ts publish OUT UPLOAD
+//       what a run may show: for ordinary games its table, and its files into UPLOAD. When OUT has judges
+//       of a sealed game (S4x), counts and money only: the answers go locked into UPLOAD/results.locked
+//       and, without the long logs, into the job log as LOCKED-RESULT lines (bench/sealgame.ts unlock).
+//   node bench/judgeab.ts counts OUT --planted S4x:N,M
+//       the planted defects caught, missed, unsure, and the false fails, as numbers alone.
 //   node bench/judgeab.ts plays DIR
 //       every play command of each judge's log, with its machine time and what its seeks said.
-//   node bench/judgeab.ts table DIR... [--json FILE]
+//   node bench/judgeab.ts table DIR... [--json FILE] [--planted S4x:N,M]
 //       every judge under the folders (SPEC-ARM-REP; card ①'s SPEC-A-N read as arm "opus1219"):
 //       per spec and arm the pass rate, price and time medians; agreement per check between arms
 //       and, as the noise floor, between runs of one arm.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { GAMES, median, rowOf, spentUnder } from './judgebatch.ts'
+import { GAMES, median, rowOf, specOf, spentUnder } from './judgebatch.ts'
 import type { Row } from './judgebatch.ts'
+import { lock, toLines } from './sealgame.ts'
 import { isProtocol, PROTOCOL, PROTOCOLS, runUsd } from '../scripts/ttvg.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -71,42 +87,121 @@ export function ownVoids(out: string, arm: string): number {
   return readdirSync(out).filter((n) => armOf(n) === arm).flatMap((n) => { const r = runOf(out, n); return [r?.void, ...(r?.voids ?? []).map((v) => v.void)] }).filter((v) => v && !/^(limit|error)$/.test(v)).length
 }
 
-function run(o: Record<string, string>): number {
-  const out = resolve(o.out), cap = Number(o.cap), spec = o.spec
-  const todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2))
-  if (!GAMES[spec] || todo.some((t) => !(t.usd > 0) || !t.model)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`); return 2 }
+type Todo = ReturnType<typeof plan>
+/** What is wrong with a game's judges, before any runs. */
+function wrong(spec: string, todo: Todo): string | undefined {
+  if (!GAMES[spec] || !todo.length || todo.some((t) => !(t.usd > 0) || !t.model)) return `--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`
   const odd = todo.find((t) => !isProtocol(t.protocol))
-  if (odd) { console.log(`unknown protocol '${odd.protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
+  if (odd) return `unknown protocol '${odd.protocol}': one of ${PROTOCOLS.join(', ')}`
   // A folder that is there is not judged again, so two models under one name would lose the second one's judges without a word.
   const named = new Map<string, string>()
   for (const { model, protocol } of todo) {
     const arm = armName(model, protocol), who = `${model}@${protocol}`
-    if ((named.get(arm) ?? who) !== who) { console.log(`two arms share the name '${arm}': ${named.get(arm)} and ${who}`); return 2 }
+    if ((named.get(arm) ?? who) !== who) return `two arms share the name '${arm}': ${named.get(arm)} and ${who}`
     named.set(arm, who)
   }
+  return undefined
+}
+
+const RESULTS_KEY = join(ROOT, 'proof', 'ttvg', 's4x', 'results.public-key.txt')
+/** Games whose judges' answers must not be read in a public log. */
+export const isSealed = (spec: string): boolean => spec === 'S4x'
+/** KILN_S4X_GAME stands in for the sealed game in the tests. */
+const gameDir = (spec: string): string => isSealed(spec) && process.env.KILN_S4X_GAME ? resolve(process.env.KILN_S4X_GAME) : join(ROOT, GAMES[spec])
+
+/** A game that is not there: S4x is sealed until a run is allowed. Said before any judge is paid. */
+const missing = (spec: string): string | undefined => {
+  if (!existsSync(gameDir(spec))) return `no game at ${GAMES[spec]}${isSealed(spec) ? ' (it is sealed: proof/ttvg/s4x/README.ko.md)' : ''}`
+  // Answers that cannot be locked cannot be published, and would be paid for and lost.
+  if (isSealed(spec)) try { lock({}, readFileSync(RESULTS_KEY, 'utf8')) } catch { return `the results of ${spec} cannot be locked: no usable key at ${relative(ROOT, RESULTS_KEY)}` }
+  return undefined
+}
+
+const judgeCommand = (out: string, spec: string, name: string, t: Todo[number], cap: number): string[] => [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', specOf(spec), ...(specOf(spec) === spec ? [] : ['--label', spec]), '--engine', 'kiln', '--game', gameDir(spec),
+  '--out', out, '--name', name, '--cap', String(cap), '--protocol', t.protocol, '--model', t.model, '--usd', String(t.usd)]
+
+/** Dollars of one game's judges under OUT, the set-aside ones too. */
+const spentOn = (out: string, spec: string): number => existsSync(out) ? readdirSync(out).filter((n) => n.replace(/^unfinished-/, '').startsWith(`${spec}-`)).reduce((s, n) => s + runUsd(runOf(out, n) ?? {}), 0) : 0
+
+/** One game's judges within its cap. 0 done (or at the cap), 1 done without an arm that is out, 2 stopped. */
+function judge(out: string, spec: string, todo: Todo, cap: number, pilot?: { name: string, usd: number }): 0 | 1 | 2 {
+  let left: 0 | 1 = 0
+  for (const t of todo) {
+    const arm = armName(t.model, t.protocol), name = `${spec}-${arm}-${t.rep}`, kept = runOf(out, name)
+    if (!kept || /^(limit|error)$/.test(kept.void ?? '')) {
+      // Two answers of an arm's own that are no verdict (cut, refused, no JSON) and the arm is out; the others go on.
+      if (ownVoids(out, arm) >= 2) { console.log(`skip ${name}: arm ${arm} is out, ${ownVoids(out, arm)} answers without a verdict`); left = 1; continue }
+      if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))
+      const spent = spentOn(out, spec)
+      if (spent + t.usd > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${t.usd} next > cap $${cap}`); return left }
+      console.log(`# ${name}, spent so far $${spent.toFixed(2)} on ${spec}, $${spentUnder(out).toFixed(2)} in all`)
+      // ttvg.ts holds everything under OUT to its --cap, a second try too: what the other games cost is added.
+      const r = spawnSync(process.execPath, judgeCommand(out, spec, name, t, Math.round((spentUnder(out) - spent + cap) * 1e6) / 1e6), isSealed(spec) ? { encoding: 'utf8', maxBuffer: 1 << 28 } : { stdio: 'inherit' })
+      // What a sealed game's judge printed, errors too, is kept with its answers and not shown.
+      if (isSealed(spec)) { mkdirSync(join(out, name), { recursive: true }); writeFileSync(join(out, name, 'printed.txt'), `${r.stdout ?? ''}${r.stderr ?? ''}`) }
+      if (r.status !== 0 && r.status !== 3) { console.log(`stop: ${name} ended with ${r.status}`); return 2 }
+      if (/^(limit|error)$/.test(runOf(out, name)?.void ?? '')) { console.log(`stop: no verdict for ${name}: the provider's limit or a failed call, twice`); return 2 }
+    }
+    const did = runOf(out, name)
+    if (pilot?.name === name && did && (did.void || did.voids?.length || (did.usd ?? 0) > pilot.usd)) { console.log(`stop: the pilot ${name} ${did.void || did.voids?.length ? `gave an answer that was no verdict (${did.void ?? did.voids![0].void})` : `cost $${did.usd!.toFixed(2)}, over $${pilot.usd}`}: look at it before the rest`); return 2 }
+  }
+  return left
+}
+
+function run(o: Record<string, string>): number {
+  const out = resolve(o.out), todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2)), odd = wrong(o.spec, todo) ?? missing(o.spec)
+  if (odd) { console.log(odd); return 2 }
+  const end = judge(out, o.spec, todo, Number(o.cap))
+  if (end !== 2) console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
+  return end ? 1 : 0
+}
+
+export interface PlanFile { pilot?: { usd: number }, expect?: Record<string, number>, games: { spec: string, cap: number, models: string }[] }
+
+function runPlan(file: string, o: Record<string, string>, dry: boolean): number {
+  const p = JSON.parse(readFileSync(file, 'utf8')) as PlanFile, out = resolve(o.out)
+  const only = o.only?.split(','), games = p.games.filter((g) => !only || only.includes(g.spec)).map((g) => ({ ...g, todo: plan(g.models, 1, 0) }))
+  if (!games.length || only?.some((x) => !games.some((g) => g.spec === x))) { console.log(`${file} has the games ${p.games.map((g) => g.spec).join(', ')}, not all of '${o.only ?? ''}'`); return 2 }
+  for (const g of games) { const odd = wrong(g.spec, g.todo) ?? (g.cap > 0 ? undefined : 'a cap in dollars for every game'); if (odd) { console.log(`${file}, ${g.spec}: ${odd}`); return 2 } }
+  const first = games[0].todo[0], pilot = p.pilot && { name: `${games[0].spec}-${armName(first.model, first.protocol)}-${first.rep}`, usd: p.pilot.usd }
+  if (dry) return dryPlan(games, p, out, pilot?.name)
+  const shut = games.map((g) => missing(g.spec)).find(Boolean)
+  if (shut) { console.log(shut); return 2 }
   let left = 0
-  for (const { model, protocol, rep, usd } of todo) {
-    const name = `${spec}-${armName(model, protocol)}-${rep}`
-    const arm = armName(model, protocol), kept = runOf(out, name)
-    if (kept && !/^(limit|error)$/.test(kept.void ?? '')) continue
-    // Two answers of an arm's own that are no verdict (cut, refused, no JSON) and the arm is out; the others go on.
-    if (ownVoids(out, arm) >= 2) { console.log(`skip ${name}: arm ${arm} is out, ${ownVoids(out, arm)} answers without a verdict`); left = 1; continue }
-    if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))
-    const spent = spentUnder(out)
-    if (spent + usd > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${usd} next > cap $${cap}`); return 0 }
-    console.log(`# ${name}, spent so far $${spent.toFixed(2)}`)
-    const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', spec, '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]),
-      '--out', out, '--name', name, '--cap', String(cap), '--protocol', protocol, '--model', model, '--usd', String(usd)], { stdio: 'inherit' })
-    if (r.status !== 0 && r.status !== 3) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
-    if (/^(limit|error)$/.test(runOf(out, name)?.void ?? '')) { console.log(`stop: no verdict for ${name}: the provider's limit or a failed call, twice`); return 1 }
+  for (const g of games) {
+    const end = judge(out, g.spec, g.todo, g.cap, pilot)
+    if (end === 2) return 1
+    left ||= end
   }
   console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
   return left
 }
 
-/** The arm of a judge folder: SPEC-ARM-REP; card ①'s A arm (Opus, v1.3, 2026-12-19) is "opus1219", its B arm (v1.4) is left out. */
+/** What a plan would do, for nothing. Expected: `expect` is Opus's price for the game; Sonnet, at half the list price, is taken as half. */
+function dryPlan(games: (PlanFile['games'][number] & { todo: Todo })[], p: PlanFile, out: string, pilot?: string): number {
+  const expected = (spec: string, t: Todo[number]): number => (p.expect?.[spec] ?? NaN) * (/sonnet/.test(t.model) ? 0.5 : 1), usd = (x: number): string => Number.isFinite(x) ? `$${x.toFixed(2)}` : '-'
+  const sums: string[] = ['| game | judges | expected | cap |', '|---|---:|---:|---:|']
+  let n = 0, all = 0
+  console.log('| # | judge | model | protocol | cap | expected |\n|---:|---|---|---|---:|---:|')
+  for (const g of games) {
+    for (const t of g.todo) { const name = `${g.spec}-${armName(t.model, t.protocol)}-${t.rep}`; console.log(`| ${++n} | ${name}${name === pilot ? ` (pilot, stops over $${p.pilot!.usd})` : ''} | ${t.model} | ${t.protocol} | $${t.usd} | ${usd(expected(g.spec, t))} |`) }
+    const sum = g.todo.reduce((s, t) => s + expected(g.spec, t), 0)
+    all += sum; sums.push(`| ${g.spec} | ${g.todo.length} | ${usd(sum)} | $${g.cap} |`)
+  }
+  console.log(`\n${sums.join('\n')}\n| all | ${n} | ${usd(all)} | $${games.reduce((s, g) => s + g.cap, 0)} |\n`)
+  // Each arm's command through ttvg.ts --dry. Only its first two lines: the rest is the prompt, which holds a sealed spec.
+  for (const g of games) for (const t of g.todo.filter((x) => x.rep === 1)) {
+    const r = spawnSync(process.execPath, [...judgeCommand(out, g.spec, `${g.spec}-${armName(t.model, t.protocol)}-1`, t, g.cap), '--dry'], { encoding: 'utf8' })
+    if (r.status !== 0) { console.log(`${g.spec} ${t.model}: ttvg.ts judge --dry ended with ${r.status}: ${r.stdout.split('\n')[0]}`); return 2 }
+    console.log(r.stdout.split('\n').slice(0, 2).join('\n'))
+  }
+  console.log('dry: nothing sent')
+  return 0
+}
+
+/** The arm of a judge folder: SPEC-ARM-REP (S4x-opus56v14-1 too); card ①'s A arm (Opus, v1.3, 2026-12-19) is "opus1219", its B arm (v1.4) is left out. */
 export function armOf(name: string): string | undefined {
-  const m = /^(S\d)-([A-Za-z0-9]+)-(\d+)$/.exec(name)
+  const m = /^(S\dx?)-([A-Za-z0-9]+)-(\d+)$/.exec(name)
   if (!m) return undefined
   return m[2] === 'A' ? 'opus1219' : m[2] === 'B' ? undefined : m[2]
 }
@@ -130,7 +225,46 @@ export function mode(rows: Row[], id: string): string {
 
 const pctOf = (x: { agree: number, pairs: number }): string => x.pairs ? `${(100 * x.agree / x.pairs).toFixed(1)}% (${x.agree}/${x.pairs})` : '-'
 
-export function table(dirs: string[], json?: string): string {
+/** The planted checks (S4x:N,M) by arm: fail is caught, pass is missed, unsure is neither; a fail on any other check is false. Numbers alone, so the line can be shown where the checks may not. */
+export function counts(rows: (Row & { armName: string })[], planted: string): string {
+  const [game, list] = planted.split(':'), bad = (list ?? '').split(',').filter(Boolean), mine = rows.filter((r) => r.valid && r.spec === game)
+  if (!bad.length) throw new Error('E K002 --planted GAME:N,M: the game and the checks its defects break')
+  if (!mine.length) throw new Error(`E K004 no judge of ${game} with a verdict here (hint: the folder that holds ${game}-ARM-N/run.json and verdict.json)`)
+  const odd = mine.find((r) => bad.some((id) => !(id in r.verdict)))
+  if (odd) throw new Error(`E K002 ${odd.name} has no answer for one of the checks given (no verdict.json, or a check the game does not have)`)
+  const out = ['| game | arm | judges | both caught in | defects caught / missed / unsure | false fails | unsure on sound checks |', '|---|---|---:|---:|---|---:|---:|']
+  for (const arm of [...new Set(mine.map((r) => r.armName))].sort()) {
+    const xs = mine.filter((r) => r.armName === arm), of = (v: string, planted: boolean): number => xs.reduce((s, r) => s + Object.entries(r.verdict).filter(([id, x]) => bad.includes(id) === planted && x === v).length, 0)
+    out.push(`| ${game} | ${arm} | ${xs.length} | ${xs.filter((r) => bad.every((id) => r.verdict[id] === 'fail')).length} | ${of('fail', true)} / ${of('pass', true)} / ${of('unsure', true)} | ${of('fail', false)} | ${of('unsure', false)} |`)
+  }
+  return out.join('\n')
+}
+
+const rowsOf = (dir: string): (Row & { armName: string })[] => readdirSync(dir).sort().flatMap((n) => { const arm = armOf(n), r = arm ? rowOf(dir, n) : undefined; return r && arm ? [{ ...r, armName: arm }] : [] })
+
+/** Every file under a folder but the copies of the game, by relative path. */
+function filesUnder(dir: string, at = dir): string[] {
+  return readdirSync(at).sort().flatMap((n) => { const f = join(at, n); return n === 'judged-game' ? [] : statSync(f).isDirectory() ? filesUnder(dir, f) : [relative(dir, f)] })
+}
+
+export function publish(out: string, upload: string, key = RESULTS_KEY): string {
+  rmSync(upload, { recursive: true, force: true }); mkdirSync(upload, { recursive: true })
+  if (!existsSync(out)) return 'no judges ran'
+  const secret = readdirSync(out).some((n) => isSealed(n.replace(/^unfinished-/, '').split('-')[0]))
+  if (!secret) {
+    cpSync(out, upload, { recursive: true, filter: (f) => !/[\\/]judged-game$/.test(f) })
+    return table([out])
+  }
+  const files = filesUnder(out), read = (list: string[]): Record<string, Buffer> => Object.fromEntries(list.map((f) => [f, readFileSync(join(out, f))])), pem = readFileSync(key, 'utf8')
+  writeFileSync(join(upload, 'results.locked'), lock(read(files), pem))
+  const rows = rowsOf(out), sum = (k: 'pass' | 'fail' | 'unsure'): number => rows.filter((r) => r.valid).reduce((s, r) => s + r[k], 0)
+  return ['| judge | verdict | price $ | time s |', '|---|---|---:|---:|', ...rows.map((r) => `| ${r.name} | ${r.valid ? 'yes' : 'none'} | ${runUsd(r).toFixed(2)} | ${r.seconds} |`), '',
+    `${rows.length} judges, ${rows.filter((r) => r.valid).length} with a verdict, $${spentUnder(out).toFixed(2)}; answers in all: ${sum('pass')} pass, ${sum('fail')} fail, ${sum('unsure')} unsure. Which checks, and why, is locked.`, '',
+    toLines(lock(read(files.filter((f) => /(^|[\\/])(run|verdict)\.json$|ledger-lines\.jsonl$/.test(f))), pem))].join('\n')
+}
+
+/** `planted`: a game's checks that must be judged fail, as S4x:N,M. It is said when the table is read; it is not kept in the repository. */
+export function table(dirs: string[], json?: string, planted?: string): string {
   const all: (Row & { armName: string })[] = []
   for (const dir of dirs) for (const n of readdirSync(dir).sort()) {
     const arm = armOf(n), r = arm ? rowOf(dir, n) : undefined
@@ -150,6 +284,7 @@ export function table(dirs: string[], json?: string): string {
   }
   out.push('', '| arm | n | price $ median | time s median |', '|---|---:|---:|---:|')
   for (const arm of arms) { const xs = rows.filter((r) => r.armName === arm); out.push(`| ${arm} | ${xs.length} | ${median(xs.map((r) => r.usd)).toFixed(2)} | ${median(xs.map((r) => r.seconds))} |`) }
+  if (planted) out.push('', counts(rows, planted))
   // Agreement: every pair of runs, check by check; within an arm it is the noise floor the arms are read against.
   out.push('', '| spec | pair | agreement per check (run pairs × checks) | checks where the majority answers differ |', '|---|---|---|---|')
   for (const spec of specs) {
@@ -176,15 +311,19 @@ export function table(dirs: string[], json?: string): string {
 
 function main(argv: string[]): number {
   const [cmd, ...rest] = argv, o: Record<string, string> = {}, pos: string[] = []
-  for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i]; else pos.push(rest[i]) }
-  if (cmd === 'run' && o.out && Number(o.cap) > 0 && o.spec) return run(o)
+  let dry = false
+  for (let i = 0; i < rest.length; i++) { if (rest[i] === '--dry') dry = true; else if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i]; else pos.push(rest[i]) }
+  if (cmd === 'run' && o.out && o.plan) return runPlan(o.plan, o, dry)
+  if (cmd === 'run' && o.out && Number(o.cap) > 0 && o.spec && !dry) return run(o)
   if (cmd === 'plays' && pos.length) {
     for (const d of readdirSync(pos[0]).sort()) if (existsSync(join(pos[0], d, 'judge.jsonl'))) for (const p of plays(readFileSync(join(pos[0], d, 'judge.jsonl'), 'utf8'))) console.log(`JUDGEAB-PLAY ${d} ${p.ms}ms ${JSON.stringify(p.command)}${p.seeks.map((s) => `\nJUDGEAB-SEEK ${d} ${s}`).join('')}`)
     return 0
   }
-  if (cmd === 'table' && pos.length) { console.log(table(pos, o.json)); return 0 }
-  console.log('bench/judgeab.ts run --out DIR --cap USD --spec S1|S2|S4 [--models A,B] [--reps 3] [--usd 2] | table DIR... [--json FILE]')
+  if (cmd === 'publish' && pos.length === 2) { console.log(publish(resolve(pos[0]), resolve(pos[1]))); return 0 }
+  if (cmd === 'counts' && pos.length && o.planted) { console.log(counts(pos.flatMap(rowsOf), o.planted)); return 0 }
+  if (cmd === 'table' && pos.length) { console.log(table(pos, o.json, o.planted)); return 0 }
+  console.log('bench/judgeab.ts run --plan FILE.json --out DIR [--only GAMES] [--dry] | run --out DIR --cap USD --spec S1|S2|S4|S4x [--models A,B] [--reps 3] [--usd 2] | publish OUT UPLOAD | counts OUT --planted S4x:N,M | table DIR... [--json FILE] [--planted S4x:N,M]')
   return 2
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2))
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) try { process.exitCode = main(process.argv.slice(2)) } catch (e) { console.log((e as Error).message); process.exitCode = 1 }

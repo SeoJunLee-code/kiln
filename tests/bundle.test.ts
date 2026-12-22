@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUNDLE_PLATFORMS, KILN_FILES, NODE, engineProgram, kilnFiles, tarFile, unixStart, windowsStart } from '../src/bundle.ts';
+import { BUNDLE_PLATFORMS, KILN_FILES, NODE, engineProgram, kilnFiles, readme, tarFile, unixStart, windowsStart } from '../src/bundle.ts';
 import { readFileSync } from 'node:fs';
 import { bundled, fromPackage, kilnScript, nodeCommand } from '../src/bundled.ts';
 import { electronArgs, isElectron } from '../src/chrome.ts';
@@ -41,6 +41,14 @@ test('the launchers start the Node beside them on the Kiln beside them', () => {
   assert.match(unixStart, /^#!\/bin\/sh\n/);
   assert.match(unixStart, /exec "\$here\/node\/node" "\$here\/lib\/src\/cli\.ts" "\$@"/);
   assert.equal(windowsStart, '@echo off\r\n"%~dp0node\\node.exe" "%~dp0lib\\src\\cli.ts" %*\r\n');
+});
+
+test("README.txt solves the starter before it tests it: a new game's test fails without an input", () => {
+  for (const p of BUNDLE_PLATFORMS) {
+    const lines = readme(p, false).split(/\r?\n/), at = (c: string): number => lines.findIndex((l) => l.trim().startsWith(`${p.startsWith('win32') ? 'kiln.cmd' : './kiln'} ${c}`));
+    assert.ok(at('new mygame') > 0 && at('new') < at('solve mygame/game.kiln --out mygame/game.input') && at('solve') < at('test mygame'), p);
+    assert.match(lines.join('\n'), /Nothing here is signed/);
+  }
 });
 
 test('the files a bundle takes: what the commands read, no tests or docs', () => {

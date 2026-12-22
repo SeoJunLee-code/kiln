@@ -3,7 +3,7 @@
 // an agent, a browser or Godot (the capped-run test starts a stand-in for the agent: a node script).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -181,7 +181,7 @@ test('the table counts a failed series as infinite time and gives the ratio with
   const r = ratios(cs)
   assert.equal(r[0].ratio, 2)
   assert.equal(r[0].low, null) // the slowest Kiln series never passed
-  assert.match(tableText(all), /\| S1 \| kiln \| v1 \| 3 \| 2\/3 \| 3:20 \[1:40–∞\]/)
+  assert.match(tableText(all), /\| S1 \| kiln \| v1 \| sonnet-5-5 \/ opus-5-5 \| 3 \| 2\/3 \| 3:20 \[1:40–∞\]/)
   assert.equal(ratios(cells(all.slice(0, 5))).length, 0, 'fewer than three series: no ratio')
 })
 
@@ -192,7 +192,15 @@ test('series judged by two protocols share no cell, no median and no ratio', () 
   assert.deepEqual(cells([...kiln, ...old]).map((c) => [c.protocol, c.n, median(c.ttvg)]), [['v1.3', 3, 300], ['v1.4', 3, 100]])
   assert.equal(ratios(cells([...kiln, ...godot])).length, 0, 'Kiln v1.4 against Godot v1.3 is no ratio')
   assert.deepEqual(ratios(cells([...kiln, ...old, ...godot])).map((r) => [r.protocol, r.ratio]), [['v1.3', 2]])
-  assert.match(tableText([...kiln, ...old]), /\| S1 \| kiln \| v1\.3 \| 3 [\s\S]*\| S1 \| kiln \| v1\.4 \| 3 /)
+  assert.match(tableText([...kiln, ...old]), /\| S1 \| kiln \| v1\.3 \| \S+ \/ \S+ \| 3 [\s\S]*\| S1 \| kiln \| v1\.4 \| \S+ \/ \S+ \| 3 /)
+})
+
+test('series by other models share no cell and no ratio; a record that names none is Sonnet 5.5 judged by Opus 5.5', () => {
+  const by = (build: string, judge: string, r: SeriesRecord): SeriesRecord => ({ ...r, build: { model: build, effort: 'medium' }, judge: { model: judge, effort: 'medium' } })
+  const old = [1, 2].map((n) => rec('S1', 'kiln', n, 100)), named = by('claude-sonnet-5-5', 'claude-opus-5-5', rec('S1', 'kiln', 3, 100)), next = [1, 2, 3].map((n) => by('claude-sonnet-5-6', 'claude-opus-5-6', rec('S1', 'godot', n, 300)))
+  const cs = cells([...old, named, ...next])
+  assert.deepEqual(cs.map((c) => [c.engine, c.models, c.n]), [['kiln', 'sonnet-5-5 / opus-5-5', 3], ['godot', 'sonnet-5-6 / opus-5-6', 3]])
+  assert.equal(ratios(cs).length, 0)
 })
 
 const TTVG = fileURLToPath(new URL('../scripts/ttvg.ts', import.meta.url))
@@ -210,6 +218,11 @@ test('judge and series take v1.4 when no protocol is said, v1.3 when it is, and 
   const dry = (args: string[]): string | undefined => /# judge \(protocol (\S+?),/.exec(spawnSync(process.execPath, [TTVG, ...args], { encoding: 'utf8' }).stdout)?.[1]
   assert.equal(dry(series), 'v1.4')
   assert.equal(dry([...series, '--protocol', 'v1.3']), 'v1.3')
+  // The defaults stay 5.5; 5.6 only when named; a model with no price is refused before anything runs.
+  const models = (args: string[]): string[] => [...spawnSync(process.execPath, [TTVG, ...args], { encoding: 'utf8' }).stdout.matchAll(/^timeout .*? --model (\S+)/gm)].map((m) => m[1])
+  assert.deepEqual(models(series), ['claude-sonnet-5-5', 'claude-opus-5-5'])
+  assert.deepEqual(models([...series, '--build-model', 'claude-sonnet-5-6', '--judge-model', 'claude-opus-5-6']), ['claude-sonnet-5-6', 'claude-opus-5-6'])
+  assert.deepEqual([ttvg([...series, '--judge-model', 'claude-opus-9']).status, ttvg([...judge, '--model', 'claude-opus-9']).status], [2, 2])
   for (const args of [judge, series]) for (const p of ['v1.5', '1.4', '']) assert.deepEqual(ttvg([...args, '--protocol', p]), { status: 2, first: `unknown protocol '${p}': one of v1.2, v1.3, v1.4` })
   assert.equal(existsSync(out), false)
 })
@@ -229,8 +242,10 @@ test('every judge record names its protocol: run.json, series.json and the ledge
     assert.equal(ttvg(['judge', '--spec', 'S4', '--engine', 'kiln', '--game', game, '--out', join(out, 'judge'), '--name', 'x', '--cap', '5', '--claude', fake, ...said], env).status, 0)
     assert.equal(ttvg(['series', '--spec', 'S4', '--engine', 'kiln', '--rep', '1', '--out', join(out, 'series'), '--claude', fake, ...said], env).status, 0)
     assert.equal(json(join(out, 'judge', 'x', 'run.json')).protocol, want)
+    assert.deepEqual([typeof json(join(out, 'judge', 'x', 'run.json')).seconds, json(join(out, 'judge', 'x', 'run.json')).secondsBy], ['number', {}], 'the whole time is not written over by the time by call')
     assert.equal(json(join(out, 'series', 'S4-kiln-1', 'series.json')).protocol, want)
     for (const f of [join(out, 'judge', 'x', 'run.json'), join(out, 'series', 'S4-kiln-1', 'series.json')]) assert.equal(json(f).claudeCode, '2.1.354')
+    assert.deepEqual([json(join(out, 'series', 'S4-kiln-1', 'series.json')).build, json(join(out, 'series', 'S4-kiln-1', 'series.json')).judge], [{ model: 'claude-sonnet-5-5', effort: 'medium' }, { model: 'claude-opus-5-5', effort: 'medium' }])
     const lines = readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     assert.deepEqual(lines.map((l) => [l.setup, l.source]), [['judge-kiln-trial', `ttvg-${want}`], ['kiln', `ttvg-${want}`], ['judge-kiln-trial', `ttvg-${want}`]])
   }
@@ -284,13 +299,17 @@ test('the play box sends arrows by the names Godot knows, and minus, equal and p
   assert.throws(() => steps({ ...plan, events: [{ t: 1, press: 'Pluss' }] }), /one of/)
 })
 
-test('facts: a build log says which starter template the builder took with cmd=new', () => {
+test('facts: a starter template counts by the files that were made, not by the from= that was asked', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ttvg-facts-'))
-  mkdirSync(join(dir, 'S4-kiln-1')); mkdirSync(join(dir, 'S1-kiln-1'))
+  mkdirSync(join(dir, 'S4-kiln-1')); mkdirSync(join(dir, 'S2-kiln-1')); mkdirSync(join(dir, 'S1-kiln-1'))
   const use = (input: object, id = 't1'): string => JSON.stringify({ type: 'assistant', message: { model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id, name: 'mcp__kiln__kiln', input }], usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })
-  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' }, 't2')}\n`)
+  const said = (text: string, id: string): string => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text }] }] } })
+  const made = [...readdirSync(new URL('../templates/editor', import.meta.url)), 'AGENTS.md'].join(' ')
+  writeFileSync(join(dir, 'S4-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n${use({ cmd: 'new', file: 'game', from: 'editor' }, 't2')}\n${said(`ok created game from editor: ${made}\n`, 't2')}\n`)
+  // As the tool answered on 2026-12-21: from= dropped, the bare scene made. Then a call that failed.
+  writeFileSync(join(dir, 'S2-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'new', file: 'game', from: 'race' })}\n${said('ok created game: game.kiln kiln.json CHECKS.md AGENTS.md CLAUDE.md .mcp.json\n', 't1')}\n${use({ cmd: 'new', file: 'game', from: 'race' }, 't2')}\n${said("E K004 'game' exists and is not empty", 't2')}\n`)
   writeFileSync(join(dir, 'S1-kiln-1', 'build-0.jsonl'), `${use({ cmd: 'guide' })}\n`)
   writeFileSync(join(dir, 'notes.txt'), 'a file, not a series')
   const f = buildFacts(dir)
-  assert.deepEqual(f.map((x) => [x.series, x.round, x.template, x.cmds]), [['S1-kiln-1', 0, [], 'guide'], ['S4-kiln-1', 0, ['editor'], 'guide new']])
+  assert.deepEqual(f.map((x) => [x.series, x.round, x.template, x.asked, x.cmds]), [['S1-kiln-1', 0, [], [], 'guide'], ['S2-kiln-1', 0, ['(bare)'], ['race', 'race'], 'new new'], ['S4-kiln-1', 0, ['editor'], ['editor'], 'guide new']])
 })

@@ -1,0 +1,74 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 5000.000000000002,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 5600.000000000013,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 6000.00000000002,
+   "e": "down",
+   "key": "ArrowDown"
+  },
+  {
+   "t": 8000.000000000056,
+   "e": "up",
+   "key": "ArrowDown"
+  },
+  {
+   "t": 9000.000000000031,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 14999.999999999813,
+   "e": "up",
+   "key": "ArrowUp"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "03142afb"
+  },
+  {
+   "scene": "race.kiln",
+   "input": "203 left down\n239 left up\n263 down down\n383 down up\n443 up down\n803 up up\n",
+   "ticks": 1223,
+   "hash": "278aeda1"
+  }
+ ],
+ "end": {
+  "ms": 22000.00000000017,
+  "tick": 1223,
+  "hash": "278aeda1",
+  "texts": [
+   "Lap 1/3   17.4 s   2nd   speed 0",
+   "Arrows: drive and steer"
+  ]
+ }
+}

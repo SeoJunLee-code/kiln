@@ -1,0 +1,1984 @@
+{
+ "pyramid": {
+  "bodies": 5050,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [1646300, 1671550, 2525000],
+    "low": 1613370,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 31, 999],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [13183.5, 13977.7, 14274.4],
+    "low": 11784.7,
+    "high": 15673.2,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.026288, 0.0279671, 0.0297963],
+    "low": null,
+    "high": 0.0332759,
+    "one": 0.0382454
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.0237716, 0.02405, 0.0257529],
+    "low": null,
+    "high": 0.0288282,
+    "one": 0.0331911
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.0165016, 0.0181676, 0.0190277],
+    "low": null,
+    "high": 0.0214305,
+    "one": 0.0247846
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00594298, 0.0063932, 0.00690036],
+    "low": null,
+    "high": 0.0077904,
+    "one": 0.00902545
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [3590980, 3618560, 3719810],
+    "low": null,
+    "high": 4091890,
+    "one": 4649960
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [91528.9, 93054.7, 112867],
+    "low": 82222.4,
+    "high": 122173,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [0, 0, 5.87824],
+    "low": -1,
+    "high": 6.87824,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-17492, -17414.1, -17384.3],
+    "low": -19234.4,
+    "high": -15641.9,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [4826.38, 5193.03, 5274.29],
+    "low": null,
+    "high": 5802.72,
+    "one": 6594.86
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [0.0786313, 0.0810682, 0.191587],
+    "low": 0.0685245,
+    "high": 0.201694,
+    "one": null
+   },
+   "shiftMax": {
+    "rule": "most",
+    "ref": [0.323563, 0.344498, 0.761124],
+    "low": null,
+    "high": 0.839236,
+    "one": 0.955405
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [0.344297, 0.344833, 0.346492],
+    "low": 0.307814,
+    "high": 0.382975,
+    "one": null
+   },
+   "tiltMax": {
+    "rule": "most",
+    "ref": [0.926728, 0.998415, 1.31841],
+    "low": null,
+    "high": 1.50025,
+    "one": 1.74801
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0753521, 0.0789963, 0.374263],
+    "low": null,
+    "high": 0.461689,
+    "one": 0.567829
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   }
+  }
+ },
+ "many_pyramids": {
+  "bodies": 22000,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [766260, 768130, 880000],
+    "low": 750935,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 35],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [58000, 58000, 58000],
+    "low": 52199,
+    "high": 63801,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.00166314, 0.00189197, 0.00204436],
+    "low": null,
+    "high": 0.0027488,
+    "one": 0.00355545
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.00160172, 0.00163248, 0.00163262],
+    "low": null,
+    "high": 0.00229588,
+    "one": 0.00304077
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.00160172, 0.00163248, 0.00163262],
+    "low": null,
+    "high": 0.00229588,
+    "one": 0.00304077
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.000607634, 0.000618236, 0.000633823],
+    "low": null,
+    "high": 0.000897205,
+    "one": 0.00119228
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 100,
+    "one": 200
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [130.828, 131.56, 185.902],
+    "low": 116.672,
+    "high": 200.058,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [0, 0, 0],
+    "low": -1,
+    "high": 1,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-769.848, -764.681, -764.292],
+    "low": -847.316,
+    "high": -686.824,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [64.7614, 65.3026, 101.088],
+    "low": null,
+    "high": 112.197,
+    "one": 128.36
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [0.000755182, 0.00077007, 0.00121621],
+    "low": -0.00132182,
+    "high": 0.00329322,
+    "one": null
+   },
+   "shiftMax": {
+    "rule": "most",
+    "ref": [0.00222778, 0.00250244, 0.00302124],
+    "low": null,
+    "high": 0.00532336,
+    "one": 0.00777655
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [0.00347405, 0.00347582, 0.00349931],
+    "low": 0.00112647,
+    "high": 0.00584689,
+    "one": null
+   },
+   "tiltMax": {
+    "rule": "most",
+    "ref": [0.0664441, 0.0821808, 0.0909235],
+    "low": null,
+    "high": 0.150016,
+    "one": 0.213654
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0561509, 0.0601977, 0.0756818],
+    "low": null,
+    "high": 0.13325,
+    "one": 0.194602
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   }
+  }
+ },
+ "smash": {
+  "bodies": 9601,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [2496300, 2496300, 2496300],
+    "low": 2446370,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 30],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [21, 21, 21],
+    "low": null,
+    "high": 33.1,
+    "one": 46.25
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [17036.2, 17215.7, 17342.6],
+    "low": 15313.6,
+    "high": 19065.2,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.347593, 0.385233, 0.451568],
+    "low": null,
+    "high": 0.497225,
+    "one": 0.56546
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.214333, 0.216665, 0.219233],
+    "low": null,
+    "high": 0.241656,
+    "one": 0.275041
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.00355583, 0.00384133, 0.00391025],
+    "low": null,
+    "high": 0.00480128,
+    "one": 0.00588781
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00358378, 0.00379054, 0.00393302],
+    "low": null,
+    "high": 0.00452632,
+    "one": 0.00531627
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [499426, 515764, 526499],
+    "low": null,
+    "high": 579249,
+    "one": 658324
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [70714000, 71471400, 72203600],
+    "low": 63566900,
+    "high": 79350700,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [170172, 174150, 177952],
+    "low": 152756,
+    "high": 195368,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [170172, 174150, 177952],
+    "low": 152756,
+    "high": 195368,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [3432.7, 5340.89, 8944.71],
+    "low": null,
+    "high": 9840.18,
+    "one": 11182.9
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [39.8811, 40.9691, 42.6228],
+    "low": 35.7822,
+    "high": 46.7217,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [-0.771635, -0.0111796, 0.457904],
+    "low": -0.774753,
+    "high": 0.461022,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0685841, 0.0697911, 0.079614],
+    "low": null,
+    "high": 0.137575,
+    "one": 0.199518
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "momentumDrift": {
+    "rule": "most",
+    "ref": [0.00000162836, 0.00000262581, 0.00000529808],
+    "low": null,
+    "high": 0.0000158279,
+    "one": 0.0000266226
+   }
+  }
+ },
+ "spinner": {
+  "bodies": 6077,
+  "joints": 1,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [3038500, 3038500, 3038500],
+    "low": 2977730,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [999, 999, 999],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [11995.2, 12039.9, 12078.6],
+    "low": 10790.2,
+    "high": 13283.6,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [1.08657, 1.09725, 1.09927],
+    "low": null,
+    "high": 1.2097,
+    "one": 1.37509
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.504875, 0.517196, 0.527007],
+    "low": null,
+    "high": 0.580208,
+    "one": 0.659759
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.336424, 0.340048, 0.344765],
+    "low": null,
+    "high": 0.379742,
+    "one": 0.431956
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.049045, 0.0494883, 0.0500169],
+    "low": null,
+    "high": 0.0552186,
+    "one": 0.0629211
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [4466180, 4502320, 4532120],
+    "low": null,
+    "high": 4985430,
+    "one": 5665350
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [1813580, 1839320, 1856150],
+    "low": 1629650,
+    "high": 2040080,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [2940.35, 3071.79, 3293.38],
+    "low": 2632.17,
+    "high": 3601.56,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [4250.73, 4367.87, 4573.78],
+    "low": 3812.94,
+    "high": 5011.57,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [9071.16, 9141.85, 9223.11],
+    "low": null,
+    "high": 10146.4,
+    "one": 11530.9
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [27.7038, 28.5481, 29.0301],
+    "low": 24.847,
+    "high": 31.8869,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [-19.8107, -19.5263, -19.0394],
+    "low": -21.7653,
+    "high": -17.0848,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0708635, 0.0719105, 0.0750741],
+    "low": null,
+    "high": 0.132582,
+    "one": 0.193843
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "jointMax": {
+    "rule": "most",
+    "ref": [0.00919134, 0.00975143, 0.0100258],
+    "low": null,
+    "high": 0.0115284,
+    "one": 0.0135322
+   },
+   "jointMean": {
+    "rule": "most",
+    "ref": [0.00138375, 0.00141831, 0.00147148],
+    "low": null,
+    "high": 0.00181863,
+    "one": 0.00223935
+   },
+   "motorErrorLate": {
+    "rule": "most",
+    "ref": [0.00186698, 0.0020313, 0.00221644],
+    "low": null,
+    "high": 0.00743808,
+    "one": 0.0127706
+   }
+  }
+ },
+ "tumbler": {
+  "bodies": 2029,
+  "joints": 4,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [1521750, 1521750, 1521750],
+    "low": 1491320,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [999, 999, 999],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [3288.89, 3319.8, 3357.87],
+    "low": 2955.91,
+    "high": 3690.85,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.190109, 0.219925, 0.263014],
+    "low": null,
+    "high": 0.289815,
+    "one": 0.329768
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.113394, 0.123109, 0.126876],
+    "low": null,
+    "high": 0.140064,
+    "one": 0.159595
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.0457907, 0.0471294, 0.047735],
+    "low": null,
+    "high": 0.0530085,
+    "one": 0.0606688
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00940594, 0.0095416, 0.0097145],
+    "low": null,
+    "high": 0.010886,
+    "one": 0.0125431
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [1204660, 1220470, 1237140],
+    "low": null,
+    "high": 1360950,
+    "one": 1546630
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [395826, 396862, 397446],
+    "low": 356139,
+    "high": 437133,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [416.445, 472.801, 568.506],
+    "low": 368.165,
+    "high": 616.786,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [370.404, 425.917, 522.87],
+    "low": 326.812,
+    "high": 566.462,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [712.218, 715.551, 720.716],
+    "low": null,
+    "high": 793.788,
+    "one": 902.895
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [4.58318, 4.77686, 5.00972],
+    "low": 4.10349,
+    "high": 5.48941,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [3.42344, 3.64358, 3.82342],
+    "low": 3.05708,
+    "high": 4.18978,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0763923, 0.0793494, 0.200099],
+    "low": null,
+    "high": 0.270109,
+    "one": 0.350124
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "jointMax": {
+    "rule": "most",
+    "ref": [0.021069, 0.0214372, 0.0220551],
+    "low": null,
+    "high": 0.0247606,
+    "one": 0.0285689
+   },
+   "jointMean": {
+    "rule": "most",
+    "ref": [0.00474114, 0.00498282, 0.00517205],
+    "low": null,
+    "high": 0.00588926,
+    "one": 0.00686506
+   },
+   "twistMax": {
+    "rule": "most",
+    "ref": [0.120137, 0.122257, 0.124183],
+    "low": null,
+    "high": 0.156601,
+    "one": 0.195229
+   },
+   "motorErrorLate": {
+    "rule": "most",
+    "ref": [0.0485443, 0.0602631, 0.0676532],
+    "low": null,
+    "high": 0.0794185,
+    "one": 0.0945665
+   }
+  }
+ },
+ "small-e100": {
+  "bodies": 55,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [1925, 1925, 2200],
+    "low": 1886.5,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 35],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [145, 145, 145],
+    "low": 129.5,
+    "high": 160.5,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.00152577, 0.00163263, 0.00173948],
+    "low": null,
+    "high": 0.00241343,
+    "one": 0.00317435
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.00151061, 0.00160215, 0.00167822],
+    "low": null,
+    "high": 0.00234604,
+    "one": 0.00309778
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.00151061, 0.00160213, 0.00167822],
+    "low": null,
+    "high": 0.00234604,
+    "one": 0.00309778
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00058287, 0.00058835, 0.000611488],
+    "low": null,
+    "high": 0.000872637,
+    "one": 0.00116436
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 100,
+    "one": 200
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [0.296376, 0.343177, 0.469909],
+    "low": -0.737942,
+    "high": 1.50423,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [0, 0, 0],
+    "low": -1,
+    "high": 1,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-1.92459, -1.91345, -1.90536],
+    "low": -3.11594,
+    "high": -0.714015,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [0.135613, 0.16473, 0.257484],
+    "low": null,
+    "high": 1.28323,
+    "one": 2.32186
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [0.000616631, 0.000969073, 0.00123247],
+    "low": -0.00148028,
+    "high": 0.00332938,
+    "one": null
+   },
+   "shiftMax": {
+    "rule": "most",
+    "ref": [0.00187683, 0.00219727, 0.0025177],
+    "low": null,
+    "high": 0.00476947,
+    "one": 0.00714712
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [0.0034643, 0.003479, 0.00349926],
+    "low": 0.0011164,
+    "high": 0.00584716,
+    "one": null
+   },
+   "tiltMax": {
+    "rule": "most",
+    "ref": [0.0559529, 0.0664441, 0.0769352],
+    "low": null,
+    "high": 0.134629,
+    "one": 0.196169
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 0.05,
+    "one": 0.1
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   }
+  }
+ },
+ "dummy1000": {
+  "bodies": 1000,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [297925, 298594, 299200],
+    "low": 291967,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 2, 31],
+    "low": null,
+    "high": 39.1,
+    "one": 48.75
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 30],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 1, 3],
+    "low": null,
+    "high": 13.3,
+    "one": 23.75
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [1614.96, 1636.18, 1650.98],
+    "low": 1450.34,
+    "high": 1815.6,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.2444, 0.244669, 0.24502],
+    "low": null,
+    "high": 0.270022,
+    "one": 0.307275
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.23212, 0.232393, 0.232499],
+    "low": null,
+    "high": 0.256249,
+    "one": 0.291624
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.010272, 0.011362, 0.0121494],
+    "low": null,
+    "high": 0.0138643,
+    "one": 0.0161867
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00503695, 0.00509764, 0.00516326],
+    "low": null,
+    "high": 0.00587959,
+    "one": 0.00685408
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [72174, 76143, 80286],
+    "low": null,
+    "high": 88414.6,
+    "one": 100558
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [313909, 314822, 315454],
+    "low": 282426,
+    "high": 346937,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [1.35781, 3.52247, 9.95492],
+    "low": 0.005563,
+    "high": 11.3072,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-35717.5, -35592.1, -35417.4],
+    "low": -39277.7,
+    "high": -31857.2,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [570.844, 571.455, 573.054],
+    "low": null,
+    "high": 631.359,
+    "one": 718.317
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [0.812074, 0.825914, 0.844762],
+    "low": 0.727483,
+    "high": 0.929353,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [2.75794, 2.76987, 2.77862],
+    "low": 2.47895,
+    "high": 3.05761,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0806452, 0.0857143, 0.1],
+    "low": null,
+    "high": 0.16,
+    "one": 0.225
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   }
+  }
+ },
+ "dummy2000": {
+  "bodies": 2000,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [596436, 597515, 598091],
+    "low": 584507,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 10],
+    "low": null,
+    "high": 16,
+    "one": 22.5
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 30],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 1, 5],
+    "low": null,
+    "high": 15.5,
+    "one": 26.25
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [3260.61, 3291.52, 3304.28],
+    "low": 2930.46,
+    "high": 3634.43,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.252047, 0.252397, 0.25269],
+    "low": null,
+    "high": 0.278459,
+    "one": 0.316863
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.235018, 0.235218, 0.235841],
+    "low": null,
+    "high": 0.259925,
+    "one": 0.295801
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.0101693, 0.0111535, 0.012084],
+    "low": null,
+    "high": 0.0137924,
+    "one": 0.016105
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00501269, 0.00503849, 0.00507452],
+    "low": null,
+    "high": 0.00578197,
+    "one": 0.00674315
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [145938, 150280, 153053],
+    "low": null,
+    "high": 168458,
+    "one": 191516
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [614276, 615164, 615763],
+    "low": 552759,
+    "high": 677280,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [2.09076, 3.88133, 12.2046],
+    "low": 0.702627,
+    "high": 13.5927,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-69491.8, -69331.7, -69191.1],
+    "low": -76426,
+    "high": -62256.9,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [1081.23, 1082.24, 1086.6],
+    "low": null,
+    "high": 1196.26,
+    "one": 1360.25
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [0.757121, 0.76723, 0.773724],
+    "low": 0.678398,
+    "high": 0.852447,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [2.6912, 2.69672, 2.70388],
+    "low": 2.41953,
+    "high": 2.97555,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0795455, 0.0824324, 0.098],
+    "low": null,
+    "high": 0.1578,
+    "one": 0.2225
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   }
+  }
+ },
+ "large_pyramid3": {
+  "bodies": 5050,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [1010000, 1010000, 1010000],
+    "low": 989800,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [999, 999, 999],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [13418.2, 14218.6, 14312.3],
+    "low": 11995.3,
+    "high": 15735.2,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.0232227, 0.0261473, 0.0290745],
+    "low": null,
+    "high": 0.032482,
+    "one": 0.0373431
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.0212813, 0.0216444, 0.0223454],
+    "low": null,
+    "high": 0.0250799,
+    "one": 0.0289318
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.0155913, 0.0168972, 0.0177726],
+    "low": null,
+    "high": 0.0200499,
+    "one": 0.0232158
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00539475, 0.00580516, 0.00613936],
+    "low": null,
+    "high": 0.0069533,
+    "one": 0.0080742
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [1342660, 1355310, 1370980],
+    "low": null,
+    "high": 1508180,
+    "one": 1713930
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [7784990, 7924760, 9064320],
+    "low": 6992510,
+    "high": 9856800,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [486.546, 689.812, 2304.63],
+    "low": 416.565,
+    "high": 2374.61,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-1618540, -1617770, -1615950],
+    "low": -1780320,
+    "high": -1454170,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [405973, 436008, 445040],
+    "low": null,
+    "high": 489545,
+    "one": 556302
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [0.0658382, 0.0676889, 0.103714],
+    "low": 0.0570693,
+    "high": 0.112483,
+    "one": null
+   },
+   "shiftMax": {
+    "rule": "most",
+    "ref": [0.287632, 0.305472, 0.648822],
+    "low": null,
+    "high": 0.715704,
+    "one": 0.815028
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [0.320148, 0.320473, 0.320958],
+    "low": 0.286101,
+    "high": 0.355005,
+    "one": null
+   },
+   "tiltMax": {
+    "rule": "most",
+    "ref": [0.809582, 0.963503, 1.20067],
+    "low": null,
+    "high": 1.37074,
+    "one": 1.60084
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0724891, 0.0759366, 0.376346],
+    "low": null,
+    "high": 0.463981,
+    "one": 0.570433
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   }
+  }
+ },
+ "many_pyramids3": {
+  "bodies": 10780,
+  "joints": 0,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [377300, 377355, 431200],
+    "low": 369754,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 30],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [28420, 28420, 28420],
+    "low": 25577,
+    "high": 31263,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.00169353, 0.00176999, 0.00189206],
+    "low": null,
+    "high": 0.00258127,
+    "one": 0.00336508
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.00148024, 0.00151049, 0.00169368],
+    "low": null,
+    "high": 0.00236305,
+    "one": 0.0031171
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.00144996, 0.00149533, 0.00151054],
+    "low": null,
+    "high": 0.00216159,
+    "one": 0.00288818
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.000542317, 0.000552248, 0.000553464],
+    "low": null,
+    "high": 0.00080881,
+    "one": 0.00109183
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 100,
+    "one": 200
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [6528.07, 6571.43, 9458.1],
+    "low": 5869.93,
+    "high": 10116.2,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [0, 0, 0],
+    "low": -1,
+    "high": 1,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-34511.7, -34252.5, -34216.3],
+    "low": -37937.9,
+    "high": -30790.1,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [3594.86, 3732.54, 5964.11],
+    "low": null,
+    "high": 6561.52,
+    "one": 7457.14
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [0.000689952, 0.000708111, 0.00104401],
+    "low": -0.00138086,
+    "high": 0.00311482,
+    "one": null
+   },
+   "shiftMax": {
+    "rule": "most",
+    "ref": [0.00177658, 0.00221678, 0.0025036],
+    "low": null,
+    "high": 0.00475396,
+    "one": 0.0071295
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [0.00317405, 0.00317741, 0.00320145],
+    "low": 0.000856309,
+    "high": 0.00551919,
+    "one": null
+   },
+   "tiltMax": {
+    "rule": "most",
+    "ref": [0.0577014, 0.0699411, 0.075207],
+    "low": null,
+    "high": 0.132728,
+    "one": 0.194009
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0, 0.0643939, 0.0700309],
+    "low": null,
+    "high": 0.127034,
+    "one": 0.187539
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   }
+  }
+ },
+ "joints": {
+  "bodies": 9993,
+  "joints": 9993,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [1998600, 1998600, 1998600],
+    "low": 1958630,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [11, 11, 11],
+    "low": null,
+    "high": 17.1,
+    "one": 23.75
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [999, 999, 999],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [1326.36, 1326.36, 1326.36],
+    "low": 1192.72,
+    "high": 1460,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.202378, 0.202378, 0.202378],
+    "low": null,
+    "high": 0.223116,
+    "one": 0.253972
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.0720907, 0.0720907, 0.0720907],
+    "low": null,
+    "high": 0.0797998,
+    "one": 0.0911134
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.057486, 0.057486, 0.057486],
+    "low": null,
+    "high": 0.0637346,
+    "one": 0.0728575
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.00880037, 0.00880037, 0.00880037],
+    "low": null,
+    "high": 0.00988041,
+    "one": 0.0114005
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [140852, 140852, 140852],
+    "low": null,
+    "high": 155037,
+    "one": 176265
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [98015900, 98015900, 98015900],
+    "low": 88214300,
+    "high": 107817000,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [891789, 891789, 891789],
+    "low": 802609,
+    "high": 980969,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-837679, -837679, -837679],
+    "low": -921448,
+    "high": -753910,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 1,
+    "one": 2
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [4.06172, 4.06172, 4.06172],
+    "low": 3.65355,
+    "high": 4.46989,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [34.4304, 34.4304, 34.4304],
+    "low": 30.9854,
+    "high": 37.8754,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0.0461878, 0.0461878, 0.0461878],
+    "low": null,
+    "high": 0.100807,
+    "one": 0.157735
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "jointMax": {
+    "rule": "most",
+    "ref": [1.39821, 1.39821, 1.39821],
+    "low": null,
+    "high": 1.53853,
+    "one": 1.74876
+   },
+   "jointMean": {
+    "rule": "most",
+    "ref": [0.0071164, 0.0071164, 0.0071164],
+    "low": null,
+    "high": 0.00802804,
+    "one": 0.0092955
+   }
+  }
+ },
+ "probe2": {
+  "bodies": 39,
+  "joints": 22,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [8513, 8513, 8513],
+    "low": 8342.74,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 30],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [14.2267, 14.2267, 14.2267],
+    "low": 11.804,
+    "high": 16.6494,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.0322876, 0.0322876, 0.0322876],
+    "low": null,
+    "high": 0.0360164,
+    "one": 0.0413595
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.0322876, 0.0322876, 0.0322876],
+    "low": null,
+    "high": 0.0360164,
+    "one": 0.0413595
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.0210114, 0.0211028, 0.0211639],
+    "low": null,
+    "high": 0.0237803,
+    "one": 0.0274549
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.0129349, 0.0129561, 0.0129742],
+    "low": null,
+    "high": 0.0144716,
+    "one": 0.0166178
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [3228, 3232, 3233],
+    "low": null,
+    "high": 3656.3,
+    "one": 4241.25
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [440275, 440275, 440275],
+    "low": 396247,
+    "high": 484304,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [1357.82, 1357.82, 1357.82],
+    "low": 1221.04,
+    "high": 1494.6,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-172.31, -172.302, -172.298],
+    "low": -190.54,
+    "high": -154.068,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [167.616, 167.616, 167.617],
+    "low": null,
+    "high": 185.379,
+    "one": 211.521
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [18.2169, 18.2169, 18.2169],
+    "low": 16.3932,
+    "high": 20.0406,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [7.89261, 7.89261, 7.89262],
+    "low": 7.10135,
+    "high": 8.68388,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 0.05,
+    "one": 0.1
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "jointMax": {
+    "rule": "most",
+    "ref": [0.0412402, 0.0412402, 0.0412402],
+    "low": null,
+    "high": 0.0458642,
+    "one": 0.0525502
+   },
+   "jointMean": {
+    "rule": "most",
+    "ref": [0.00964252, 0.00964252, 0.00964252],
+    "low": null,
+    "high": 0.0108068,
+    "one": 0.0124531
+   },
+   "substepsFall": {
+    "rule": "same",
+    "ref": [3.99805, 3.99805, 3.99805],
+    "low": 3.9,
+    "high": 1000000000,
+    "one": null
+   },
+   "holdCreep": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0.001,
+    "one": null
+   },
+   "slideError": {
+    "rule": "same",
+    "ref": [0.00000577698, 0.00000577698, 0.00000577698],
+    "low": 0,
+    "high": 0.01,
+    "one": null
+   },
+   "rebound": {
+    "rule": "same",
+    "ref": [0.632643, 0.632643, 0.632643],
+    "low": 0.61,
+    "high": 0.66,
+    "one": null
+   },
+   "bulletPassed": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "pendulumLoss": {
+    "rule": "most",
+    "ref": [0.00378403, 0.00378403, 0.00378403],
+    "low": null,
+    "high": 0.00516243,
+    "one": 0.00673004
+   },
+   "towerLean": {
+    "rule": "most",
+    "ref": [0.0000610352, 0.00189209, 0.00604248],
+    "low": null,
+    "high": 0.0116467,
+    "one": 0.0175531
+   }
+  }
+ },
+ "probe3": {
+  "bodies": 39,
+  "joints": 22,
+  "values": {
+   "awakeBodyTicks": {
+    "rule": "least",
+    "ref": [8501, 8513, 8525],
+    "low": 8330.98,
+    "high": null,
+    "one": null
+   },
+   "stuck": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 5,
+    "one": 10
+   },
+   "sleepQuietMin": {
+    "rule": "same",
+    "ref": [30, 30, 30],
+    "low": 30,
+    "high": 999,
+    "one": null
+   },
+   "sleepBesideAwake": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 10,
+    "one": 20
+   },
+   "touchingMean": {
+    "rule": "near",
+    "ref": [14.23, 14.23, 14.23],
+    "low": 11.807,
+    "high": 16.653,
+    "one": null
+   },
+   "penMax": {
+    "rule": "most",
+    "ref": [0.078125, 0.078125, 0.078125],
+    "low": null,
+    "high": 0.0864375,
+    "one": 0.0986563
+   },
+   "penP99": {
+    "rule": "most",
+    "ref": [0.078125, 0.078125, 0.078125],
+    "low": null,
+    "high": 0.0864375,
+    "one": 0.0986563
+   },
+   "penP99Late": {
+    "rule": "most",
+    "ref": [0.0167694, 0.016861, 0.016922],
+    "low": null,
+    "high": 0.0191142,
+    "one": 0.0221525
+   },
+   "penMean": {
+    "rule": "most",
+    "ref": [0.010403, 0.010431, 0.0104661],
+    "low": null,
+    "high": 0.0117127,
+    "one": 0.0134826
+   },
+   "overSlopPairs": {
+    "rule": "most",
+    "ref": [3219, 3226, 3238],
+    "low": null,
+    "high": 3661.8,
+    "one": 4247.5
+   },
+   "kineticSum": {
+    "rule": "near",
+    "ref": [497821, 497821, 497821],
+    "low": 448038,
+    "high": 547604,
+    "one": null
+   },
+   "kineticEnd": {
+    "rule": "near",
+    "ref": [1518.53, 1518.53, 1518.53],
+    "low": 1365.68,
+    "high": 1671.38,
+    "one": null
+   },
+   "energyEnd": {
+    "rule": "near",
+    "ref": [-81.712, -81.6927, -81.6849],
+    "low": -90.8813,
+    "high": -72.5156,
+    "one": null
+   },
+   "energyGain": {
+    "rule": "most",
+    "ref": [215.692, 215.692, 215.692],
+    "low": null,
+    "high": 238.261,
+    "one": 271.615
+   },
+   "shiftRms": {
+    "rule": "near",
+    "ref": [21.0467, 21.0467, 21.0467],
+    "low": 18.94,
+    "high": 23.1534,
+    "one": null
+   },
+   "sinkMean": {
+    "rule": "near",
+    "ref": [7.82308, 7.82312, 7.82314],
+    "low": 7.03877,
+    "high": 8.60745,
+    "one": null
+   },
+   "lowBits": {
+    "rule": "most",
+    "ref": [0, 0, 0],
+    "low": null,
+    "high": 0.05,
+    "one": 0.1
+   },
+   "bad": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "jointMax": {
+    "rule": "most",
+    "ref": [0.515132, 0.515132, 0.515132],
+    "low": null,
+    "high": 0.567145,
+    "one": 0.644915
+   },
+   "jointMean": {
+    "rule": "most",
+    "ref": [0.153065, 0.153065, 0.153065],
+    "low": null,
+    "high": 0.168572,
+    "one": 0.191731
+   },
+   "substepsFall": {
+    "rule": "same",
+    "ref": [3.99805, 3.99805, 3.99805],
+    "low": 3.9,
+    "high": 1000000000,
+    "one": null
+   },
+   "holdCreep": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0.001,
+    "one": null
+   },
+   "slideError": {
+    "rule": "same",
+    "ref": [0.00000577698, 0.00000577698, 0.0000116205],
+    "low": 0,
+    "high": 0.01,
+    "one": null
+   },
+   "rebound": {
+    "rule": "same",
+    "ref": [0.633755, 0.633755, 0.633755],
+    "low": 0.61,
+    "high": 0.66,
+    "one": null
+   },
+   "bulletPassed": {
+    "rule": "same",
+    "ref": [0, 0, 0],
+    "low": 0,
+    "high": 0,
+    "one": null
+   },
+   "pendulumLoss": {
+    "rule": "most",
+    "ref": [0.0738305, 0.0738305, 0.0738305],
+    "low": null,
+    "high": 0.0822135,
+    "one": 0.0942881
+   },
+   "towerLean": {
+    "rule": "most",
+    "ref": [0.000244141, 0.00183105, 0.00750732],
+    "low": null,
+    "high": 0.0132581,
+    "one": 0.0193841
+   }
+  }
+ }
+}

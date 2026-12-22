@@ -1,0 +1,15 @@
+shot t=15000 tick=803 hash=57d6206b "Lap 1/3 10.4 s 1st speed 7" "Arrows: drive and steer" | most #3b3f46 | 25 shapes  shot-015000.png
+shot t=15150 tick=812 hash=739373c0 "Lap 2/3 10.5 s 1st speed 7" "Arrows: drive and steer" | most #3b3f46 | 24 shapes  shot-015150.png
+shot t=24900 tick=1397 hash=cdb94bb6 "Lap 2/3 20.3 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 24 shapes  shot-024900.png
+shot t=25000 tick=1403 hash=10b3ecc1 "Lap 3/3 20.4 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 23 shapes  shot-025000.png
+shot t=34900 tick=1997 hash=9ef95473 "Lap 3/3 29.8 s 1st speed 4" "Arrows: drive and steer" | most #8ec5ff | 19 shapes  shot-034900.png
+shot t=35200 tick=5 hash=b05c83c7 "Finished" "1st place Total 29.8 s" "Laps: 10.4 9.9 9.5" "Press Enter" | most #16324f | 4 shapes  shot-035200.png
+shot t=35500 tick=23 hash=7ee1e6c1 "Finished" "1st place Total 29.8 s" "Laps: 10.4 9.9 9.5" "Press Enter" | most #16324f | 4 shapes  shot-035500.png
+shot t=36700 tick=51 hash=fcd44d1d "Lap Race" "Up: drive Down: brake Left/Right: steer" "Three laps: beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 4 shapes  shot-036700.png
+warning: shot-034900.png: the page's state at tick 1997 (hash 7df4b9fa) is not the engine's (9ef95473)
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+warning: shot-035500.png: the page's state at tick 23 (hash 6722f2b7) is not the engine's (7ee1e6c1)
+sheet-1.png: row 1: t=15000, t=15150, t=24900; row 2: t=25000, t=34900, t=35200; row 3: t=35500, t=36700
+errors and warnings: none
+ok trial game_ms=36817 machine_ms=6504 hash=9579cb9e pictures=8 -> e8/plan.json (the play box replays it), e8/evidence.json (kiln prove --replay)

@@ -142,7 +142,7 @@ export function sceneSite(sceneFile: string, inputFile: string | undefined, befo
   const here = (name: string): Buffer | null => { try { return readFileSync(resolve(gameDir, name)); } catch { return null; } };
   const made = new Map<string, Buffer>();
   const send = (res: import('node:http').ServerResponse, status: number, type: string, body: string | Buffer): void => {
-    res.writeHead(status, { 'content-type': /^(image\/(png|jpeg|webp|gif)|audio\/\w+|model\/gltf-binary|application\/octet-stream)$/.test(type) ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store' });
+    res.writeHead(status, { 'content-type': /^(image\/(png|jpeg|webp|gif)|audio\/\w+|model\/gltf-binary|application\/(octet-stream|wasm))$/.test(type) ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store' });
     res.end(body);
   };
   const file = (res: import('node:http').ServerResponse, base: string, rel: string): void => {
@@ -190,7 +190,8 @@ export function sceneSite(sceneFile: string, inputFile: string | undefined, befo
   };
 
   // Pages told of changed game files. The folder is watched while one of them is open; a burst
-  // of writes (an editor saves in steps) goes out as one event once it has been quiet 60 ms.
+  // of writes (an editor saves in steps) goes out as one event once it has been quiet 8 ms, or 60 ms
+  // while a file is empty (cut before it is written). A write that comes later is an event of its own.
   const pages = new Set<import('node:http').ServerResponse>(), changed = new Set<string>();
   let watcher: FSWatcher | undefined, quiet: ReturnType<typeof setTimeout> | undefined;
   const tell = (): void => {
@@ -207,7 +208,7 @@ export function sceneSite(sceneFile: string, inputFile: string | undefined, befo
       if (!rel || !asset(rel, here)) return;
       changed.add(rel);
       clearTimeout(quiet);
-      quiet = setTimeout(tell, 60);
+      quiet = setTimeout(tell, [...changed].some((f) => here(f)?.length === 0) ? 60 : 8);
     }).on('error', () => unwatch());
     req.on('close', () => { pages.delete(res); if (!pages.size) unwatch(); });
   };

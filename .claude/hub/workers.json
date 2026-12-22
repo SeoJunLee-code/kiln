@@ -519,7 +519,7 @@
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSifjPwSpVn47uozak"
     },
     {
@@ -814,7 +814,7 @@
       "title": "Sentence review: 20 sealed sentences and the clock, by someone who makes neither the game nor the checks ($0)",
       "kind": "verify",
       "lane": "sentence",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnPnnhFGqNMfqFDi8pH"
     },
     {
@@ -833,7 +833,7 @@
       "title": "Scoreboard: the six rows that only work get a check in CI that fails when they break ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPvdj3ukNMoAG9xJKv"
     },
     {
@@ -858,7 +858,8 @@
       "title": "Making cost and time: compare ways to cut what a model writes and reads for one game, from saved runs first ($0; paid runs need the owner's yes)",
       "kind": "research",
       "lane": "cost",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQPZj4C5c3m4HVyQJ7"
     },
     {
       "title": "Screen list vs player: src/screen.ts misses the far-background order (parallax under 100) and the font size, so kiln prove says the runner's floor is hidden; make it say what the player draws, test both ($0)",
@@ -876,20 +877,22 @@
       "title": "3D compare, scorer: 20 sealed phrases and one script that scores both arms blind; no part in making ($0)",
       "kind": "verify",
       "lane": "compare3d",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnTMbVBqftqGVHzEGc9"
     },
     {
       "title": "3D compare, block 1, arm A: one session owns the whole mission (still objects, 10 phrases; stop at $45 of usage or 6 h; API $0)",
       "kind": "core",
       "lane": "compare3d",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnRNQJaGtyjeP9iVSdk"
     },
     {
       "title": "3D compare, block 1, arm B: one session splits the same mission into small cards and merges them (stop at $45 of usage or 6 h in all; API $0)",
       "kind": "core",
       "lane": "compare3d",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnPUoUKwNePtVGutFfD"
     },
     {
       "title": "Built game tests on Windows fail now and then with 'kiln is not defined' (3 times: 12-18, 12-20, #353 on 12-21): first record what the page was waiting for in those 10 s, then find the cause; no skip, no retry, no longer wait ($0)",
@@ -908,6 +911,60 @@
       "kind": "mechanical",
       "lane": "release",
       "state": "queued"
+    },
+    {
+      "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
+      "kind": "verify",
+      "lane": "physics",
+      "state": "paused",
+      "id": "session_013tULnPko9KqVTdgXNFK9H6"
+    },
+    {
+      "title": "Godot demos: read the 37 still unknown, a script that makes the order table from the document's rows, then a design for shaders the game writes ($0)",
+      "kind": "feature",
+      "lane": "parity",
+      "state": "queued"
+    },
+    {
+      "title": "Translation tables (lang): one table per game for words, pictures, sounds and right-to-left layout; design on branch claude/godot-order-script, check first what a script already does ($0)",
+      "kind": "feature",
+      "lane": "parity",
+      "state": "queued"
+    },
+    {
+      "title": "Physics against Godot and Unity: feature table from their docs and one harness for quality and speed scenes (Godot 2D/3D, Jolt, PhysX); no engine code ($0)",
+      "kind": "research",
+      "lane": "physics",
+      "state": "active",
+      "id": "session_013tULnPe469sV8RFTX54s4y"
+    },
+    {
+      "title": "3D compare, block 2, arm A: one session owns the whole mission (moving objects; stop at $45 of usage or 6 h; API $0)",
+      "kind": "core",
+      "lane": "forge",
+      "state": "done",
+      "id": "session_013tULnRcUPoGE3HzgDQXosu"
+    },
+    {
+      "title": "3D compare, block 2, arm B: one session splits the same mission into small cards and merges them (stop at $45 of usage or 6 h in all; API $0)",
+      "kind": "core",
+      "lane": "forge",
+      "state": "done",
+      "id": "session_013tULnRzicGzP3P5HeSEwFq"
+    },
+    {
+      "title": "Link to play: from a press on a link to playing in 3 s, change it there and send it again (field goal 7) ($0)",
+      "kind": "feature",
+      "lane": "build",
+      "state": "active",
+      "id": "session_013tULnSWgQYBb3rpUtgeocq"
+    },
+    {
+      "title": "Sponsor page, made again: Korean bank transfer only, the flame idea, motion graphics; a draft the owner sees before anything is public ($0)",
+      "kind": "feature",
+      "lane": "site",
+      "state": "active",
+      "id": "session_013tULnTpDsaafUJkXkLX6zX"
     }
   ]
 }

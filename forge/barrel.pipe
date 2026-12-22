@@ -1,0 +1,3 @@
+# A barrel lying on its side: its axis along Bob's y, which is the scene's z, so that it rolls
+# along x when pushed along x.
+barrel = cyl(0.4, 1, axis=y, segs=24) | mat("steel")

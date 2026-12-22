@@ -21,6 +21,9 @@ enum
 	KB_RING = 1024
 };
 
+/// Brings this thread's idea of the memory's size up to date (libc.c).
+void kbCatchUp( void );
+
 static KbTask g_ring[KB_RING];
 // Counts that only grow (they wrap after 2^32 tasks, which unsigned arithmetic allows).
 static unsigned g_head __attribute__( ( aligned( 64 ) ) );
@@ -54,6 +57,8 @@ static int kbRunOne( void )
 	if ( __atomic_compare_exchange_n( &g_head, &h, h + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE ) )
 	{
 		KbTask* t = g_ring + ( h & ( KB_RING - 1 ) );
+		// What the task reads may be in memory another thread has grown since.
+		kbCatchUp();
 		t->fcn( t->context );
 		__atomic_store_n( &t->done, 1, __ATOMIC_RELEASE );
 	}
@@ -84,6 +89,8 @@ void kbFinish( void* handle, void* user )
 	{
 		kbRunOne();
 	}
+	// And what the task left.
+	kbCatchUp();
 }
 
 /// A worker's loop: run tasks while there are any, spin a while for the next batch (a step enqueues several
