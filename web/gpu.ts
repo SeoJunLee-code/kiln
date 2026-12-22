@@ -716,6 +716,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (!parts.length) return;
       meshes.set(name, parts);
       fresh = 0;
+      /*play*/moving.delete(name);/*/play*/
       if (model.clips.length) moving.set(name, model.poses(
         () => parts.map((p) => ({ ...upload(new Float32Array(p.count * 8), p.material)/*tint*/, tint: p.tint/*/tint*/ })),
         (into, data) => into.forEach((mesh, i) => device.queue.writeBuffer(mesh.buffer, 0, data[i])),
