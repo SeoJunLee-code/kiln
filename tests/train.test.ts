@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { type Hub, type Run, cars, clean, couple, gitIn, land, quick, squashText, unpassed } from '../scripts/train.ts';
+import { type Hub, type Run, cars, clean, couple, gitIn, land, notYet, quick, squashText, unpassed } from '../scripts/train.ts';
 
 /** A repository with main and three branches: a and b go together, c conflicts with a. */
 function repo(): { dir: string; git: ReturnType<typeof gitIn>; head: Record<string, string> } {
@@ -129,6 +129,20 @@ test('ci.yml runs whole on a train', () => {
   assert.match(y, /^on:\n {2}push:\n(?: {4}#.*\n)*? {4}branches: \[main, 'claude\/train-\*'\]\n/m);
   // Only a pull request may be judged docs-only and skip the three OSes.
   assert.match(y, /github\.event_name \}\}" != pull_request \]; then echo docs_only=false/);
+});
+
+test('train: a pull request waits for its own CI when that runs macOS, and never goes on with one that failed', () => {
+  const run = (status: string, conclusion: string | null = null) => ({ status, conclusion }), ok = run('completed', 'success');
+  for (const mac of [true, false]) {
+    assert.equal(notYet([ok], mac), '');
+    for (const c of ['failure', 'cancelled', 'timed_out']) assert.equal(notYet([run('completed', c)], mac), `its own CI is ${c}`);
+    assert.equal(notYet([ok, run('completed', 'failure')], mac), 'its own CI is failure');
+  }
+  assert.match(notYet([run('in_progress')], true), /has not ended/);
+  assert.match(notYet([ok, run('queued')], true), /has not ended/);
+  assert.match(notYet([], true), /has not begun/);
+  // Without macOS the train may start beside it, or before it.
+  for (const runs of [[run('in_progress')], [run('queued')], []]) assert.equal(notYet(runs, false), '');
 });
 
 test('train: a run that ended in success without a test on each OS has not passed', () => {
