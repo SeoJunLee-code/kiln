@@ -8,11 +8,11 @@
 // force: a body pushed by a force F, no gravity, for a second. What the body gains in a tick, F / m / 60, is shared the same way, and
 //   once the two go on together the hero goes at (F / 60) * m / (1 + m) / ... : held to going that way and to never being passed.
 // load: a crate on the hero's head, on a floor: neither moves. plate: a pacing plate with a crate on it against the same empty.
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const argv = process.argv.slice(2), opt = (k: string, or: string): string => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1]! : or; };
-const root = pathToFileURL(resolve(opt('--root', new URL('../../', import.meta.url).pathname))).href.replace(/\/?$/, '/');
+const root = pathToFileURL(resolve(opt('--root', fileURLToPath(new URL('../../', import.meta.url))))).href.replace(/\/?$/, '/');
 const { parseScene } = await import(`${root}src/scene.ts`), { step } = await import(`${root}src/sim.ts`), { freeLink, loadBackend } = await import(`${root}src/physics.ts`);
 const ONE = 65536;
 type Row = { name: string; want: string; got: number[]; ok: (x: number[]) => boolean };

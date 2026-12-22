@@ -34,3 +34,15 @@ for (const backend of ['rapier', 'box3d']) {
     assert.match(cell('two crates, a roof over one'), /deep 0\/6/);
   });
 }
+
+// Box3D's cast took a crate a few thousandths under the hero's feet, or beside a plate, for one ahead of it: 15 of these 60 heroes
+// and 4 of these 18 plates stopped for good at the next crate of a row they stood on (Rapier: none).
+for (const backend of ['rapier', 'box3d']) {
+  test(`${backend}, 3D: a hero walks over a row of crates, and a plate paces just above one, without stopping for good`, { skip: skip(backend) }, () => {
+    const gate = (only: string, runs: string, seed: string): string => spawnSync(process.execPath, [here('../bench/physbench/movergate3.ts'), '--physics', backend, '--only', only, '--runs', runs, '--seed', seed], { encoding: 'utf8', timeout: 120_000 }).stdout;
+    const row = gate('row', '20', '0').trim().split('\n'), plate = gate('plate', '3', '2').trim().split('\n');
+    assert.deepEqual(row, ['flush', 'jump', 'drop'].map((how) => `row, ${how}: stuck 0/20, deep 0/20`));
+    assert.equal(plate.length, 6);
+    for (const l of plate) assert.match(l, /: stopped 0\/3, deep 0\/3/);
+  });
+}
