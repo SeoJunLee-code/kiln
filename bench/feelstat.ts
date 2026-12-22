@@ -5,7 +5,7 @@ import type { Row } from './feel.ts';
 
 const read = (f: string): Row[] => JSON.parse(readFileSync(f, 'utf8'));
 const [a, b] = process.argv.slice(2).map(read);
-const why = (r: Row): string => (!r.feel ? r.why! : r.ticks !== undefined && r.ticks < 300 ? 'short' : r.feel.stuck * 2 > r.feel.plays[1] + r.feel.plays[2] ? 'hands got stuck' : '');
+const why = (r: Row): string => (!r.feel ? r.why! : (r.ticks ?? r.feel.far[0] * 3600) < 300 ? 'short' : r.feel.stuck * 2 > r.feel.plays[1] + r.feel.plays[2] ? 'hands got stuck' : '');
 const count = new Map<string, number>();
 for (const r of a) { const w = why(r).replace(/ .*/, (x) => (x.startsWith(' hero') ? ' hero' : '')); count.set(w || 'measured', (count.get(w || 'measured') ?? 0) + 1); }
 console.log([...count].map(([k, n]) => `${k} ${n}`).join(', '));

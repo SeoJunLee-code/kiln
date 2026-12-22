@@ -55,13 +55,14 @@ async function row(file: string, plays: number, seed: number): Promise<Row> {
 export async function rows(files: string[], plays: number, seed: number, threads = 4, told?: (r: Row) => void): Promise<Row[]> {
   const out: Row[] = [];
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(threads, files.length) }, () => new Promise<void>((ok, no) => {
+  // A thread for each scene: what a game's scripts define would be there still for the next.
+  const one = (i: number): Promise<void> => new Promise((ok, no) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: 'feel' });
-    const give = (): void => { if (next < files.length) { const i = next++; w.postMessage({ i, file: files[i], plays, seed }); } else { ok(); void w.terminate(); } };
-    w.on('message', ({ i, r }: { i: number; r: Row }) => { out[i] = r; told?.(r); give(); });
+    w.on('message', ({ r }: { r: Row }) => { out[i] = r; told?.(r); void w.terminate(); ok(); });
     w.on('error', no);
-    give();
-  })));
+    w.postMessage({ i, file: files[i], plays, seed });
+  });
+  await Promise.all(Array.from({ length: Math.min(threads, files.length) }, async () => { while (next < files.length) await one(next++); }));
   return out;
 }
 
