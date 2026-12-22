@@ -21,4 +21,4 @@ entity goal
   pos 12 5
   box 1 1
   sprite color=gold
-  trigger hero win
+  trigger hero win load:won.kiln

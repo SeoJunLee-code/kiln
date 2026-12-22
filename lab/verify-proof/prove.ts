@@ -10,7 +10,7 @@ import type { Place, Verdict } from './engine/verify.ts';
 import type { Fail, Line, Loose, Proof, Prover, Spot } from './result.ts';
 
 /** Reasons result.ts has no word for: told among the unwatched, with their own. */
-const APART = new Set<string>(['blind', 'off', 'number']);
+const APART = new Set<string>(['blind', 'off', 'number', 'seen']);
 /** The first line of a check, as it is now. */
 const own = (v: Verdict, n: number, line: (f: string, n: number) => Spot): Spot => { const at = v.first?.[n]; return at ? line(at.from, at.line) : { file: '', line: 0, text: '' }; };
 
@@ -65,7 +65,8 @@ export const prove: Prover = async ({ dir, files, checks, still, before: was }, 
       ...v.rows.flatMap((r) => (r.loose ?? []).filter((l) => APART.has(l.why)).map((l) => ({ ...line(l.from, l.line), looks: false, why: `check ${r.n}: ${l.text ?? 'it speaks of what is to be seen, and its expects ask of nothing that is on the screen'}`, ...(l.add ? { paste: { file: l.from, expect: l.add } } : {}) }))),
       ...v.untouched.map((k) => ({ ...spot(k), looks: false, why: 'no play of the promise comes to it' })),
       ...(v.look?.unseen ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'a person cannot see it' })),
-      ...(v.hidden ?? []).map((h) => ({ ...line(h.from, h.line), looks: false, why: `check ${h.n} names '${h.name}', and on the screen it is ${h.how === 'covered' ? 'behind something' : 'outside of what is shown'} then${h.hint ? `; ${h.hint}` : ''}` })),
+      ...(v.unlike ?? []).map((x) => ({ file: '', line: 0, text: x, looks: false, why: 'the promise speaks of them as one kind, and they do not do the same' })),
+      ...(v.hidden ?? []).map((h) => ({ ...line(h.from, h.line), looks: false, why: `check ${h.n} names '${h.name}', and on the screen it is ${h.how === 'covered' ? 'behind something' : h.how === 'blends' ? 'of the colour of what is around it' : 'outside of what is shown'} then${h.hint ? `; ${h.hint}` : ''}` })),
       ...(v.self ?? []).map((f) => ({ ...line(f.from, f.line), looks: false, why: `it does not hold (${f.note}), but the player draws an edge on a control under the pointer by itself, so the state does not say what a person sees` })),
       ...(v.looks ?? []).map((k) => ({ ...spot(k), looks: true })),
     ]),

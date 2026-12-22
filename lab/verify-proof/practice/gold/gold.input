@@ -11,4 +11,5 @@ expect at 60 hero.pos.x > 7
 
 # check 3
 expect count win == 0 at 60
-expect event win by 200
+expect event win by 90
+expect event load by 90

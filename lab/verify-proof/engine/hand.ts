@@ -27,7 +27,7 @@ import type { Case } from './plays.ts';
 /** `self`: it asks for the look of a control that the pointer is on or that is held down, where the player draws an edge of its own (web/player.ts, 'A control under the pointer'): src/screen.ts does not list that, so the state cannot say that nothing shows. */
 export interface Failed { line: number; tick: number; note: string; self?: boolean }
 /** `sig`: how the play ended, to tell whether anything changed at all. */
-export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; record?: Record_ }
+export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; /** by tick, the texts on the screen then */ texts?: Record<number, string[]>; /** the scene it opened */ opened?: string; /** of the events the expects ask of: did a text on the screen change after the last of them? */ after?: Record<string, boolean>; record?: Record_ }
 /** `sigs`: how the right plays ended. `only`: of the play, just the expects of this check. `mend`: does `put` make the expect `first` hold, which others of `bad`, and then does every play hold? */
 export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'twice' | 'mend' | 'look'; cases: number[]; copy?: number; put?: Copy; only?: number; /** to its end, whatever fails, with its record */ whole?: boolean; sigs?: Record<number, string>; first?: { case: number; line: number }; bad?: { case: number; line: number }[]; until: number }
 export interface Reply { id: number; look?: Looked; flips?: boolean; mends?: boolean; turned?: string[]; played: Played[]; still?: Played[]; late: boolean; events?: Record<number, string[]>; lines?: Record<number, Record<string, number[]>>; notes?: Record<number, Record<number, Note>> }
@@ -107,32 +107,40 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     const mods = o.mods ?? (await modsOf(files, c.scene, o.changed)).mods;
     const input = given === undefined || o.keys ? given : given.split('\n').map((l) => (/^\s*(expect\b|#)/.test(l) ? l : '')).join('\n');
     const mine = o.line !== undefined ? new Set([o.line]) : o.stop && !o.all && c.tags.length ? new Set(c.tags.filter((t) => o.only === undefined || t.n === o.only).map((t) => t.line)) : undefined;
-    let own: Expect[] | undefined, end = 0, heard = 0;
+    let own: Expect[] | undefined, end = 0, heard = 0, over = 0;
+    // What an end leads to comes a moment after it: such a play goes on for half a second, with nothing more asked.
+    const tail = o.line === undefined && o.only === undefined && c.tags.some((t) => /^(win|lose)$/.test(game.rows[t.n]?.is ?? '')) ? 30 : 0, ends: Record<string, string> = {};
     const raw = given !== undefined && splitInput(given).expects.length ? splitInput(given).expects : undefined;
     // As `run` plays it (every expect read after every tick, over at the last tick one names or when a scene is loaded),
     // but ended here: `run` closes with a hash of the whole state, which nothing here reads.
-    let asked: Map<number, { line: number; name: string }[]> | undefined, see: ((w: World, a: { line: number; name: string }[]) => Sight[]) | undefined;
-    let marks = new Set<number>();
+    let asked: Map<number, { line: number; name: string }[]> | undefined, see: ReturnType<typeof import('./sight.ts').eyes> | undefined;
+    let marks = new Set<number>(), told = 0;
+    const texts = (w: World): string => w.query('label').map((id) => labelText(w, id)).join('|');
     // An event is counted from the tick it is first there after, which is not always the one written on it.
     const met: Record_['events'] = [], at: Record_['at'] = {}, self = new Set<number>(), eyes = o.sight && c.tags.length ? (await import('./sight.ts')).eyes : undefined;
     const each = (w: World): void => {
       world = w;
       on();
-      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); end = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); heard = w.events.length; start = places(w); marks = ticksOf(own, end); if (eyes) { asked = picked(own, c); if (asked.size) see = eyes(w, dir); } }
-      evalTick(w, own);
+      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); over = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); end = over + tail; heard = w.events.length; start = places(w); told = w.events.length; marks = ticksOf(own, over); if (eyes) { asked = picked(own, c); if (asked.size) see = eyes(w, dir); } }
+      if (w.tick <= over) evalTick(w, own);
       while (met.length < w.events.length) met.push([w.tick, w.events[met.length].name]);
       if (marks.has(w.tick)) at[w.tick] = fields(w);
-      if (see && asked!.has(w.tick)) (out.sight ??= []).push(...see(w, asked!.get(w.tick)!));
+      if (see && asked!.has(w.tick)) { const got = see(w, asked!.get(w.tick)!); (out.sight ??= []).push(...got.sights); (out.texts ??= {})[w.tick] = got.texts; }
+      if (o.sight && tail) for (; told < w.events.length; told++) { const e = w.events[told].name; if (own.some((x) => (x.kind === 'event' || x.kind === 'count') && x.a === e)) ends[e] = texts(w); }
       if (!o.stop) for (const e of own) if (e.kind === 'at' && e.by === w.tick && e.ok === false && ownEdge(w, e)) self.add(e.line);
       if (o.until !== undefined && performance.timeOrigin + performance.now() > o.until) { late = true; throw new Stop(); }
+      if (w.tick === over && tail) finish(own, w);
       if (o.stop === 'all' ? c.tags.length && c.tags.every((t) => own!.some((e) => e.ok === false && c.tags.some((x) => x.n === t.n && x.line === e.line))) : o.stop && own.some((e) => e.ok === false)) { expects = own; throw new Stop(); }
       let load: string | undefined;
       for (; heard < w.events.length && load === undefined; heard++) if (w.events[heard].name === 'load' && w.events[heard].a) load = w.events[heard].a;
       if (w.tick >= end || load !== undefined) { finish(own, w, load); expects = own; throw new Stop(); }
     };
-    try { run(text, { input, inputFile: c.input, file, mods, each }); } catch (e) { if (!(e instanceof Stop)) throw e; }
+    // It ends by `each`; were it to end before, nothing would have been read, which must never pass for holding.
+    try { run(text, { input, inputFile: c.input, file, mods, each, ticks: 10_000_000 }); throw new Error('the play ended before its expects were read'); } catch (e) { if (!(e instanceof Stop)) throw e; }
     out.ticks = world!.tick;
     if (o.whole) out.whole = hash(world!);
+    out.opened = world!.events.find((e) => e.name === 'load' && e.a)?.a as string | undefined;
+    if (o.sight && tail) out.after = Object.fromEntries(Object.entries(ends).map(([e, t]) => [e, t !== texts(world!)]));
     out.record = { end: out.ticks, events: met, at };
     out.failed = expects.filter((e) => e.ok === false).map((e) => ({ line: e.line, tick: Math.min(e.kind === 'never' ? +(/tick (\d+)/.exec(e.note)?.[1] ?? out.ticks) : e.by, out.ticks), note: e.note, ...(self.has(e.line) ? { self: true } : {}) }));
     if (!out.failed.length) out.sig = seen(world!, start);

@@ -35,5 +35,9 @@ export async function look(dir: string): Promise<Looked> {
     errors.push(...m.errors.map((d) => `E ${d.code} ${f} ${d.msg}`)); notes.push(...m.warnings.map((d) => `W ${d.code} ${f} ${d.msg}`));
   } catch (e) { errors.push(`${f}: ${(e as Error).message.split('\n')[0]}`); }
   const s = errors.length ? [] : (await folder(dir, undefined, true)).signals.map((x) => x.replace(/^\w+ /, ''));
-  return { errors, unseen: s.filter((x) => !TASTE.test(x)), notes: [...notes, ...s.filter((x) => TASTE.test(x))] };
+  // A scene that is there and that nothing opens: an end that was made and forgotten, or a load that opens another.
+  const text = (f: string): string => readFileSync(join(dir, f), 'utf8'), scripts = readdirSync(dir).filter((f) => f.endsWith('.ts')).map(text).join('\n'), met = new Set([first]);
+  for (const f of met) for (const x of scenes) if (!met.has(x) && (text(f).includes(`load:${x}`) || scripts.includes(x))) met.add(x);
+  const lost = scenes.filter((f) => !met.has(f)).map((f) => `${f} is opened by no line of the game (from ${first} on)`);
+  return { errors, unseen: [...lost, ...s.filter((x) => !TASTE.test(x))], notes: [...notes, ...s.filter((x) => TASTE.test(x))] };
 }

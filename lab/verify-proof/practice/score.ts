@@ -27,7 +27,7 @@ async function agree(dir: string, way: Way): Promise<void> {
     for (const from of new Set(v.failed.map((f) => f.from))) {
       const ls = readFileSync(join(dir, from), 'utf8').split('\n');
       for (const f of v.failed.filter((x) => x.from === from && x.line)) {
-        const real = /^actual (\S+)/.exec(f.note)?.[1], l = ls[f.line - 1];
+        const real = /^actual ([^,\s]+)/.exec(f.note)?.[1], l = ls[f.line - 1];
         ls[f.line - 1] = way === 'fitted' && real !== undefined && !/no '/.test(f.note) && / == \S+( at \d+)?$/.test(l) ? l.replace(/ == \S+?(?= at |$)/, ` == ${real}`) : '';
       }
       writeFileSync(join(dir, from), ls.join('\n'));

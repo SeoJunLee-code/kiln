@@ -41,20 +41,34 @@ function asked(asks: string[], copies: Copy[]): Set<string> {
   return out;
 }
 
-/** `row`: its cells but for the number and the kind. `asks`: its expects. `plain`: it is of what is there to begin with (a thing, nothing done), not of a rule. */
-export function demands(n: number, row: string, asks: string[], copies: Copy[], plain = false): { list: Demand[]; names: Set<string>; lacks: number[] } {
+/** `row`: its cells but for the number and the kind. `asks`: its expects. `plain`: it is of what is there to begin with (a thing, nothing done), not of a rule. `came`: when the events it asks of came, in seconds. */
+export function demands(n: number, row: string, asks: string[], copies: Copy[], plain = false, came: number[] = []): { list: Demand[]; names: Set<string>; lacks: number[] } {
   const said = new Set(words(row.replace(/`[^`]*`/g, ' ')).filter((w) => !SMALL.has(w))), must = copies.filter((k) => k.kind !== 'script' && k.kind !== 'thing');
   const about = must.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), names = new Set(about.flatMap((k) => [...touches(k)].filter((w) => said.has(w))));
   const list: Demand[] = [{ n, kind: 'any', copies, says: '' }];
   if (plain) return { list, names, lacks: [] };
   const by = asked(asks, copies);
   if (about.length && ![...names].some((w) => by.has(w))) list.push({ n, kind: 'about', copies: about, says: [...names].map((x) => `'${x}'`).join(', ') });
-  const lacks: number[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number), ticks = asks.flatMap((a) => a.match(/(?:at|by) (\d+)/g) ?? []).map((t) => +t.slice(3));
+  const lacks: number[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number);
   for (const v of numbersIn(row)) {
     const has = must.filter((k) => k.kind === 'number' && k.value === v), near = has.filter((k) => [...touches(k)].some((w) => said.has(w))), use = near.length ? near : names.size ? [] : has.filter((k) => k.file.endsWith('.kiln'));
     if (use.length) for (const by of [1, -1] as const) { const one = use.filter((k) => k.by === by); if (one.length) list.push({ n, kind: 'number', copies: one, says: String(v) }); }
-    // The number is nowhere: neither a rule of the game nor what an expect asks for (a time may be asked for by its tick).
-    else if (!has.length && !values.includes(v) && !ticks.some((t) => Math.abs(t - v * 60) <= 30)) lacks.push(v);
+    // The number is nowhere: neither a rule of the game nor what an expect asks for (a time is shown by when its event came).
+    else if (!has.length && !values.includes(v) && !came.some((t) => Math.abs(t - v) <= 0.1)) lacks.push(v);
   }
   return { list, names, lacks };
 }
+
+/**
+ * Things of one kind that do not do the same: ball1 and ball2, of which one has a trigger and the other none. Only of
+ * kinds that the promise speaks of (`said`: its words).
+ */
+export function unlike(text: string, said: string): string[] {
+  const kinds = new Map<string, { name: string; has: Set<string> }[]>(), own = new Set(words(said)), blocks = [...text.matchAll(/^(entity|prefab) (\S+)\n((?: {2}.*\n?)*)/gm)];
+  const compsOf = (body: string): string[] => [...body.matchAll(/^ {2}([a-z]\w*)(?: (\S+))?/gm)].flatMap((m) => (m[1] === 'like' ? compsOf(blocks.find((b) => b[2] === m[2])?.[3] ?? '') : ['trigger', 'solid', 'tally', 'push', 'button', 'rigid'].includes(m[1]) ? [m[1]] : []));
+  for (const b of blocks) { const k = /^([a-z][a-z_-]*?)[-_]?\d+$/i.exec(b[2])?.[1]; if (b[1] === 'entity' && k && own.has(stem(k))) (kinds.get(k) ?? kinds.set(k, []).get(k)!).push({ name: b[2], has: new Set(compsOf(b[3])) }); }
+  return [...kinds].flatMap(([, xs]) => { const all = new Set(xs.flatMap((x) => [...x.has])); return xs.length < 2 ? [] : [...all].flatMap((c) => { const no = xs.filter((x) => !x.has.has(c)); return no.length && no.length <= xs.length / 2 ? [`${no.map((x) => x.name).join(', ')} has no '${c}', and ${xs.filter((x) => x.has.has(c)).map((x) => x.name).slice(0, 3).join(', ')} has`] : []; }); });
+}
+/** Words and numbers of a text on the screen, as they stand: `Caught 3  Missed 0` gives caught 3, missed 0. */
+export const pairs = (text: string): [word: string, n: number][] => [...text.replace(/_/g, ' ').matchAll(/([A-Za-z가-힣]+)\W{1,3}(-?\d+)(?![\d.])/g)].map((m) => [stem(m[1]), +m[2]]);
+export const saidWords = (s: string): Set<string> => new Set(words(s));
