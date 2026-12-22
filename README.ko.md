@@ -60,6 +60,36 @@
 
 Claude Code가 MCP 서버로 연결해 게임을 만든 실행 기록이 있습니다([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). 보류용 명세로 Godot와 비교하는 중이며 승패는 아직 없습니다. 사람이 직접 플레이 테스트한 적은 아직 없습니다. 자세한 상태는 [점수판](docs/PARITY.md)이고, 관리자의 작업 기록과 알려진 한계는 [docs/STATE.md](docs/STATE.md)에 있습니다.
 
+## 내려받기
+
+**[최신 릴리스 받기](https://github.com/SeoJunLee-code/kiln/releases/latest)**: 풀어서 바로 실행합니다. Node가 들어 있어 따로 설치할 것이 없습니다.
+
+| 내 컴퓨터 | Kiln과 Node | 그리기 엔진 포함 |
+|---|---|---|
+| Windows (x64) | `kiln-버전-win32-x64.zip`, 38MB | `kiln-버전-win32-x64-engine.zip`, 197MB |
+| macOS (Apple 실리콘) | `kiln-버전-darwin-arm64.zip`, 43MB | `kiln-버전-darwin-arm64-engine.zip`, 164MB |
+| Linux (x64) | `kiln-버전-linux-x64.zip`, 48MB | `kiln-버전-linux-x64-engine.zip`, 172MB |
+
+Chrome이나 Edge가 있으면 작은 쪽을 받으면 됩니다. 브라우저는 그림을 그리는 명령(`look`, `trial`)에만 필요합니다. `-engine`에는 그때 쓸 Electron이 들어 있습니다. Intel Mac과 arm64 Windows·Linux용 zip은 없으니 저장소를 받아 쓰세요([써 보기](#써-보기)). 푼 폴더에서(Windows는 `./kiln` 대신 `.\kiln.cmd`):
+
+```
+./kiln new mygame
+./kiln solve mygame/game.kiln --out mygame/game.input
+./kiln test mygame
+```
+
+**Kiln은 서명되어 있지 않아** 처음 실행할 때 운영체제가 막을 수 있습니다.
+
+- **Windows**: "Windows의 PC 보호" 창에서 추가 정보, 실행을 차례로 누릅니다. 또는 풀기 전에 zip을 오른쪽 클릭해 속성에서 차단 해제를 켭니다.
+- **macOS**: 푼 곳에서 `xattr -dr com.apple.quarantine kiln-*`를 한 번 실행합니다.
+- **Linux**: 경고가 없습니다. `unzip`으로 풀면 실행 권한이 유지됩니다.
+
+받은 zip이 릴리스의 것과 같은지 보려면 SHA-256을 릴리스에 있는 `SHA256SUMS.txt`의 해당 줄과 견줍니다.
+
+- Windows (PowerShell): `Get-FileHash kiln-*.zip`
+- macOS: `shasum -a 256 kiln-*.zip`
+- Linux: `sha256sum --ignore-missing -c SHA256SUMS.txt` (OK가 나옵니다)
+
 ## 써 보기
 
 Node 24 이상이 필요합니다. 의존성도 빌드 단계도 없습니다. (2D 장면의 강체는 Box2D로 돌고 설치할 것이 없습니다. `physics=rapier` 장면, 곧 모든 3D 물리 장면에는 선택 패키지 하나가 필요합니다: `npm ci --prefix backends/rapier`.)
