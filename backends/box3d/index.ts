@@ -257,7 +257,7 @@ function wrap(st: State): BackendWorld {
       M._k3_world_step(world, st.dt, SUBSTEPS);
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
-    lifts: true,
+    loadLifts: true,
     touching(key: number): { key: number; j: number[] }[] {
       const n = M._k3_body_contacts(h(key));
       if (!n) return NONE;

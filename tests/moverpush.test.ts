@@ -11,11 +11,11 @@ import { fileURLToPath } from 'node:url';
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const skip = (backend: string): string | false => backend === 'rapier' && !existsSync(here('../backends/rapier/node_modules')) ? 'npm ci --prefix backends/rapier' : false;
 // Not right yet, and so held as they are (docs/MOVER-PUSH-2026-12-22.ko.md): Box2D's blow has the wrong sign, so only these come right
-// there; and a load stops a lift and presses it down, or away, on Rapier, and stops it on Box3D.
+// there; and a load stops a lift and presses it away, on Rapier and Box3D (#382).
 const RIGHT: Record<string, string[]> = { box2d: ["load of 1 on the hero's head", 'plate pacing along x (a body', 'three crates, one on another'] };
 const WRONG: Record<string, string[]> = {
   rapier: ['plate pacing along x with', 'plate pacing along y', 'lift with a crate', 'three crates, one on another'],
-  box3d: ['plate pacing along y', 'three crates, one on another'],
+  box3d: ['plate pacing along y', 'lift with a crate', 'three crates, one on another'],
 };
 
 for (const backend of ['rapier', 'box2d', 'box3d']) {

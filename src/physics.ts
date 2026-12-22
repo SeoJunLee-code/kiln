@@ -92,8 +92,8 @@ export interface BackendWorld {
    * and its entries may be the backend's own, written over by the next call: read them before then.
    */
   touching(key: number): { key: number; j: number[] }[];
-  /** What lies on a mover without `body` (a lift, a plate) does not press it along gravity (src/rigid.ts `pressed`). Only Box3D says so yet: docs/MOVER-PUSH-2026-12-22.ko.md. */
-  lifts?: true;
+  /** A load moves a mover without `body` (a lift, a plate) against gravity: wrong, kept for Box3D until #382 (src/rigid.ts `pressed`, docs/MOVER-PUSH-2026-12-22.ko.md). */
+  loadLifts?: true;
   /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`. */
   contacts(key: number, out: number[]): void;
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
