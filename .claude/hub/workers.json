@@ -519,7 +519,7 @@
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnSifjPwSpVn47uozak"
     },
     {
@@ -908,6 +908,13 @@
       "kind": "mechanical",
       "lane": "release",
       "state": "queued"
+    },
+    {
+      "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
+      "kind": "verify",
+      "lane": "physics",
+      "state": "active",
+      "id": "session_013tULnPko9KqVTdgXNFK9H6"
     }
   ]
 }
