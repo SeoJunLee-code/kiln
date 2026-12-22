@@ -2,8 +2,11 @@
 // each start when KILN_PLAYER_TIMES names a file (startLine). Pure: no browser.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { findChrome, launch } from '../src/chrome.ts';
 import { startLine, startReport } from '../src/look.ts';
 import type { StartDiag } from '../src/look.ts';
+import { mount } from '../src/serve.ts';
 import { countConns, parseConns, parseDynamicPort, parseExcluded, parseProcNet, parseReg } from '../bench/tcpstate.ts';
 
 const failed = (): StartDiag => ({
@@ -107,4 +110,16 @@ test('the TCP table and port settings are read from Get-NetTCPConnection, netsh,
   });
   const proc = parseProcNet('  sl  local_address rem_address   st tx_queue\n   0: 0100007F:AD31 00000000:0000 0A 00000000:00000000\n   1: 0100007F:C350 0100007F:AD31 06 00000000:00000000\n');
   assert.deepEqual(proc[1], { state: 'TimeWait', local: '127.0.0.1', lport: 50000, remote: '127.0.0.1', rport: 44337 });
+});
+
+test('player: on a 60 Hz screen each frame has one tick from the start, not none and two in turns', { skip: findChrome() ? false : 'no Chrome or Edge on this machine' }, async () => {
+  // The page's frames come when the test says, a tick's length apart to a twentieth of a millisecond, as a browser gives them.
+  const init = `{ const due = []; let t = 0, n = 0; window.requestAnimationFrame = (f) => due.push(f); window.frame = () => { t += n++ % 2 ? 1000 / 60 + 0.05 : 1000 / 60 - 0.05; for (const f of due.splice(0)) f(t); return kiln.world.tick; }; }`;
+  const site = await mount(fileURLToPath(new URL('../examples/maze.kiln', import.meta.url)), undefined), browser = await launch();
+  try {
+    const page = await browser.open(`http://127.0.0.1:${site.port}${site.base}`, { width: 320, height: 240 }, { init });
+    for (let i = 0; i < 500 && !(await page.eval<boolean>('!!window.kiln')); i++) await new Promise((r) => setTimeout(r, 20));
+    const ticks = await page.eval<number[]>('Array.from({ length: 40 }, () => frame())');
+    assert.deepEqual(ticks.slice(4).map((t, i) => t - ticks[i + 3]), Array(36).fill(1), ticks.join(' '));
+  } finally { await browser.close(); site.close(); }
 });

@@ -946,7 +946,9 @@ try {
     // No tick is played until the 3D view is there and has drawn once, and that drawing's time (shaders are made in it) is not
     // caught up on: the game would run on unseen, and on a slow machine its ticks held the view and the first key back.
     if (view3Asked && view3 === undefined) blind = 3;
-    if (blind && blind--) last = now;
+    // The first tick then falls due half way between two frames: on a 60 Hz screen a frame is as long as a tick, and begun
+    // on the edge between the two the frames had none and two ticks in turns.
+    if (blind && blind--) last = now, acc = 500 / world.hz;
     const ms = Math.min(now - last, 250);
     acc += ms;
     last = now;
