@@ -18,7 +18,7 @@ typedef b2Body* Body;
 typedef b2BodyId Body;
 #endif
 struct B { int dyn, ball; float h[3], p[3], turn, density, e, v[3]; int ccd, axis; float lo, hi, speed; };
-struct H { int a, b, ball; float p[3], limit, speed, torque; };
+struct H { int a, b, kind; float p[3], limit, speed, torque, length, stiff; }; // kind: 0 pin, 1 ball (a pin here), 2 rope, 3 spring
 
 int main( int argc, char** argv )
 {
@@ -34,7 +34,7 @@ int main( int argc, char** argv )
 	for ( B& b : bs )
 		if ( fscanf( in, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %d %d %f %f %f", &b.dyn, &b.ball, b.h, b.h + 1, b.h + 2, b.p, b.p + 1, b.p + 2, &b.turn, &b.density, &b.e, b.v, b.v + 1, b.v + 2, &b.ccd, &b.axis, &b.lo, &b.hi, &b.speed ) != 19 ) return 2;
 	for ( H& h : hs )
-		if ( fscanf( in, "%d %d %f %f %f %f %f %f %d", &h.a, &h.b, h.p, h.p + 1, h.p + 2, &h.limit, &h.speed, &h.torque, &h.ball ) != 9 ) return 2;
+		if ( fscanf( in, "%d %d %f %f %f %f %f %f %d %f %f", &h.a, &h.b, h.p, h.p + 1, h.p + 2, &h.limit, &h.speed, &h.torque, &h.kind, &h.length, &h.stiff ) != 11 ) return 2;
 	const int threads = argc > fixed ? atoi( argv[fixed] ) : 0;
 	std::vector<Body> as( nb );
 	const float dt = 1.0f / 60.0f;
@@ -77,6 +77,21 @@ int main( int argc, char** argv )
 	for ( const H& h : hs )
 	{
 		Body up = h.b < 0 ? ground : as[h.b];
+		if ( h.kind > 1 )
+		{
+#ifdef V2
+			b2DistanceJointDef d; d.bodyA = up; d.bodyB = as[h.a]; d.length = d.maxLength = h.length;
+			if ( h.kind == 2 ) d.minLength = 0; else { d.minLength = 0; d.maxLength = b2_maxFloat; d.stiffness = h.stiff; }
+			world.CreateJoint( &d );
+#else
+			b2DistanceJointDef d = b2DefaultDistanceJointDef(); d.base.bodyIdA = up; d.base.bodyIdB = as[h.a]; d.length = h.length; d.enableSpring = true;
+			const float ma = b2Body_GetMass( up ), mb = b2Body_GetMass( as[h.a] ), w = ( ma > 0 ? 1 / ma : 0 ) + ( mb > 0 ? 1 / mb : 0 );
+			if ( h.kind == 2 ) { d.hertz = 0; d.enableLimit = true; d.minLength = 0; d.maxLength = h.length; }
+			else { d.hertz = sqrtf( h.stiff * w ) / 6.2831853f; d.dampingRatio = 0; }
+			b2CreateDistanceJoint( world, &d );
+#endif
+			continue;
+		}
 #ifdef V2
 		b2RevoluteJointDef d; d.Initialize( up, as[h.a], b2Vec2( h.p[0], h.p[1] ) );
 		if ( h.limit ) { d.enableLimit = true; d.lowerAngle = -h.limit; d.upperAngle = h.limit; }

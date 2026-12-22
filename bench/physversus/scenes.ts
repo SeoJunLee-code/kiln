@@ -2,7 +2,7 @@
 // Each engine's adapter (kiln.ts, physx.cpp) builds the same bodies from this. `mu` and `e` are what the *pair* must
 // have: engines mix two surfaces differently (root, mean, least), so an adapter gives both surfaces what makes the pair so.
 export interface Body { name: string; kind: 'static' | 'dynamic' | 'kinematic'; shape: 'box' | 'ball'; half: number[]; at: number[]; /** about z, degrees */ turn?: number; density?: number; e?: number; vel?: number[]; ccd?: boolean; /** kinematic: to and fro along x (0) or y (1), its middle between the two places, at this speed; at an end it sets off away from it */ pace?: [0 | 1, number, number, number] }
-export interface Hinge { /** a pin about z, unless it is a ball joint */ ball?: boolean; a: string; /** '' is the world */ b: string; /** where it holds, in the world, as placed */ at: number[]; /** degrees either way from as placed */ limit?: number; /** degrees a second about z, and the most torque */ motor?: [number, number] }
+export interface Hinge { /** a pin about z, unless it is a ball joint */ ball?: boolean; a: string; /** '' is the world */ b: string; /** where it holds, in the world, as placed */ at: number[]; /** degrees either way from as placed */ limit?: number; /** degrees a second about z, and the most torque */ motor?: [number, number]; /** instead of a pin, from middle to middle: a rope of this length */ rope?: number; /** or a spring: its length at rest, and its force for a metre */ spring?: [number, number] }
 export interface Scene { id: string; about: string; ticks: number; /** a state is kept every so many ticks (1) */ every?: number; /** has no 2D form */ space?: boolean; /** so touchy that one run says little: this many, each begun a little otherwise (`ID@1`...), and the middle one counts */ runs?: number; mu: number; bodies: Body[]; hinges: Hinge[]; data: Record<string, any> }
 
 export const G = 10, DT = 1 / 60, RAD = Math.PI / 180;
@@ -106,6 +106,24 @@ function doll(v = 0): Scene {
   bodies.find((b) => b.name === 'chest')!.vel = [2 + 0.1 * v, 0, 1 - 0.05 * v];
   return { id: 'doll', about: 'a doll of eleven parts on ball joints falls 2 m, thrown five ways that differ by 0.1 m/s; the middle value', ticks: 900, runs: 5, mu: 0.5, bodies, hinges, data: {} };
 }
+/** Four balls on 2 m ropes, each under something that goes to and fro at 1, 2, 4 and 8 m/s and turns within a tick. */
+function rope(): Scene {
+  const bodies: Body[] = [], hinges: Hinge[] = [], speeds = [1, 2, 4, 8];
+  speeds.forEach((v, i) => {
+    const y = 20 * i;
+    bodies.push({ name: `mover${i}`, kind: 'kinematic', shape: 'box', half: [0.25, 0.25, 0.25], at: [0, y, 0], pace: [0, 0, 4, v] });
+    bodies.push({ name: `ball${i}`, kind: 'dynamic', shape: 'ball', half: [0.25, 0.25, 0.25], at: [0, y - 2, 0] });
+    hinges.push({ a: `ball${i}`, b: `mover${i}`, at: [0, y, 0], rope: 2 });
+  });
+  return { id: 'rope', about: 'balls on 2 m ropes under movers that turn within a tick, at 1, 2, 4 and 8 m/s: a rope may not get longer', ticks: 1200, mu: 0.5, bodies, hinges, data: { speeds, long: 2 } };
+}
+/** Two crates, of 1 and 2 kg, falling freely with a spring between them: how they swing about each other knows no gravity. */
+function spring(): Scene {
+  const k = 40, m = (1 * 2) / 3;
+  return { id: 'spring', about: 'two crates of 1 and 2 kg swing on a spring as they fall: period 2 pi sqrt(m / k) = 0.811 s, and no swing is lost', ticks: 300, mu: 0.5,
+    bodies: [{ name: 'light', kind: 'dynamic', shape: 'box', half: [0.5, 0.5, 0.5], at: [-1.25, 0, 0] }, { name: 'heavy', kind: 'dynamic', shape: 'box', half: [0.5, 0.5, 0.5], at: [1.25, 0, 0], density: 2 }],
+    hinges: [{ a: 'light', b: 'heavy', at: [0, 0, 0], spring: [2, k] }], data: { rest: 2, start: 0.5, period: 2 * Math.PI * Math.sqrt(m / k) } };
+}
 /** Twelve small fast balls, each started a little further back, at a wall thinner than a tick's travel. */
 function bullet(): Scene {
   const bodies: Body[] = [], n = 12;
@@ -137,7 +155,7 @@ function wall2(wide: number, rows: number): Scene {
 export const FLATS: Record<string, () => Scene> = { flat1000: () => wall2(50, 20), flat5000: () => wall2(125, 40), flat10000: () => wall2(200, 50) };
 /** Timed by speed.ts, not measured by the ruler. */
 export const HEAPS: Record<string, () => Scene> = { heap1000: () => heap(10, 10), heap4800: () => heap(20, 12), heap10000: () => heap(25, 16) };
-export const SCENES: Record<string, () => Scene> = { slope, bounce, pendulum, chain_light: () => chain(1), chain: () => chain(), tower_light: () => tower(1), tower: () => tower(), tower50, pyramid: () => pyramid(20, 'pyramid', '210 crates in a pyramid of 20 rows stand for 10 s', 600, 1), rest: () => pyramid(5, 'rest', '15 crates in a pyramid left alone for 10 minutes', 36000, 60), motor, limit, cart, platform, lift, doll: () => doll(), bullet };
+export const SCENES: Record<string, () => Scene> = { slope, bounce, pendulum, chain_light: () => chain(1), chain: () => chain(), tower_light: () => tower(1), tower: () => tower(), tower50, pyramid: () => pyramid(20, 'pyramid', '210 crates in a pyramid of 20 rows stand for 10 s', 600, 1), rest: () => pyramid(5, 'rest', '15 crates in a pyramid left alone for 10 minutes', 36000, 60), motor, limit, cart, platform, lift, doll: () => doll(), rope, spring, bullet };
 /** A scene by its name; `doll@2` is the doll begun the third way. */
 export const sceneOf = (id: string): Scene => { const [name, v] = id.split('@'); return v && name === 'doll' ? doll(Number(v)) : { ...SCENES, ...HEAPS, ...FLATS }[name](); };
 
@@ -149,6 +167,6 @@ export const dynamics = (s: Scene): Body[] => s.bodies.filter((b) => b.kind !== 
 export function plain(s: Scene): string {
   const index = new Map(s.bodies.map((b, i) => [b.name, i])), out = [`${s.ticks} ${s.every ?? 1} ${s.mu} ${s.bodies.length} ${s.hinges.length}`];
   for (const b of s.bodies) out.push([['static', 'dynamic', 'kinematic'].indexOf(b.kind), b.shape === 'ball' ? 1 : 0, ...b.half, ...b.at, (b.turn ?? 0) * RAD, b.density ?? 1, b.e ?? 0, ...(b.vel ?? [0, 0, 0]), b.ccd ? 1 : 0, ...(b.pace ?? [0, 0, 0, 0])].join(' '));
-  for (const h of s.hinges) out.push([index.get(h.a), h.b ? index.get(h.b) : -1, ...h.at, (h.limit ?? 0) * RAD, (h.motor?.[0] ?? 0) * RAD, h.motor?.[1] ?? 0, h.ball ? 1 : 0].join(' '));
+  for (const h of s.hinges) out.push([index.get(h.a), h.b ? index.get(h.b) : -1, ...h.at, (h.limit ?? 0) * RAD, (h.motor?.[0] ?? 0) * RAD, h.motor?.[1] ?? 0, h.ball ? 1 : h.rope ? 2 : h.spring ? 3 : 0, h.rope ?? h.spring?.[0] ?? 0, h.spring?.[1] ?? 0].join(' '));
   return out.join('\n') + '\n';
 }
