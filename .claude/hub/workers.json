@@ -701,7 +701,7 @@
       "title": "make3d 3: the scene",
       "kind": "core",
       "lane": "c3d",
-      "state": "active"
+      "state": "paused"
     },
     {
       "title": "make3d 4: specs never seen, a second ruler",

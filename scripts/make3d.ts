@@ -1,4 +1,5 @@
-// One spec (bench/compare3d/CONTRACT.ko.md) -> OUT/object.glb, checked by measuring the file that was made.
+// One spec (bench/compare3d/CONTRACT.ko.md) -> OUT/object.glb and OUT/scene.kiln, checked by measuring the
+// model that was made and playing the scene that uses it.
 //
 //   node scripts/make3d.ts SPEC.json --out DIR
 //
@@ -9,16 +10,22 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { command } from '../src/commands.ts';
+import { toNum } from '../src/fx.ts';
 import { shape } from '../src/meshcheck.ts';
+import { run } from '../src/run.ts';
 import { writeGlb, type Solid } from './make3d/glb.ts';
 import { layout } from './make3d/layout.ts';
 import { gaps, judge, measure, wantOf, type Want } from './make3d/measure.ts';
+import { sceneOf } from './make3d/scene.ts';
 import { parseSpec, type Spec } from './make3d/spec.ts';
 
 /** Layouts to try before keeping the one with the fewest faults, and the time after which no new one is begun. */
-const ATTEMPTS = 24, SECONDS = 40;
+const ATTEMPTS = 24, SECONDS = 30;
 /** The widest gap between pieces, of the longest side: the contract allows 0.02. */
 const GAP = 0.005;
+/** Seconds solve may take on the scene (it needs well under one), and the longest a run of it may last, in ticks. */
+const SOLVE_S = 20, TICKS = 1800;
 
 const wanted = (w: Want): string => {
   switch (w.k) {
@@ -56,7 +63,38 @@ export function make(spec: Spec, attempts = ATTEMPTS): { glb: Uint8Array; checks
   return best;
 }
 
-function main(args: string[]): number {
+/** What OUT/scene.kiln does, played as it lies there beside its model: nothing is written. */
+export async function checkScene(out: string): Promise<Checked[]> {
+  const file = join(out, 'scene.kiln'), text = readFileSync(file, 'utf8'), checks: Checked[] = [];
+  const say = (ok: boolean, what: string, got: string): void => void checks.push({ ok, line: `${what} got ${got}` });
+  // K375 (more than one piece) is what the gap measures; K379 says the glTF validator is not installed here.
+  let skipped = false;
+  for (const f of ['scene.kiln', 'object.glb']) {
+    const r = await command('check', { file: join(out, f) }), all = r.text.split('\n').filter((l) => /^[WE] /.test(l));
+    const left = all.filter((l) => !/^W K37[59] /.test(l));
+    skipped ||= all.some((l) => l.startsWith('W K379 '));
+    say(!left.length && (r.code === 0 || all.length > 0), `check ${f} 0`, left.length ? `${left.length}: ${left.join('; ')}` : r.code === 0 || all.length ? '0' : `code ${r.code}`);
+  }
+  if (skipped) checks.push({ ok: true, line: 'check K379 skipped: glTF-Validator is not installed here, so the glTF rules are not checked' });
+  const play = (input: string): { reached: boolean; box: (name: string) => number[] } => {
+    const r = run(text, { input, file, ticks: TICKS });
+    return {
+      reached: r.expects[0].ok === true,
+      box: (name) => { const id = r.world.ids.get(name)!, p = r.world.get(id, 'pos')!, b = r.world.get(id, 'box')!; return [p.x, p.y, p.z, b.w, b.h, b.d].map((v) => toNum(v as number)); },
+    };
+  };
+  const idle = play('').reached;
+  say(!idle, 'scene.idle stays', idle ? 'the goal is reached with no key' : 'stays');
+  const right = play('0 right down\n'), me = right.box('player'), it = right.box('object'), gap = Math.abs(it[0] - (me[0] + me[3]));
+  // Stopped is against its left face, feet on the floor.
+  const stopped = !right.reached && gap < 1e-3 && Math.abs(me[1] + me[4]) < 1e-3;
+  say(stopped, 'scene.right stopped', stopped ? 'stopped' : right.reached ? 'the goal is reached' : `${Number(gap.toPrecision(3))} from the object, feet at ${me[1] + me[4]}`);
+  const solved = await command('solve', { file, budget: SOLVE_S, bare: true }), last = solved.text.trim().split('\n').at(-1)!;
+  say(solved.code === 0, 'scene.solve ok', solved.code === 0 ? `ok ${/tick=\d+/.exec(last)?.[0] ?? ''}`.trim() : last);
+  return checks;
+}
+
+async function main(args: string[]): Promise<number> {
   const at = args.indexOf('--out'), out = at < 0 ? undefined : args[at + 1], files = args.filter((_, i) => at < 0 || (i !== at && i !== at + 1));
   if (files.length !== 1 || files[0].startsWith('--') || !out) { console.error('usage: node scripts/make3d.ts SPEC.json --out DIR'); return 1; }
   let json: unknown;
@@ -72,9 +110,14 @@ function main(args: string[]): number {
   if (!made) { console.log('fail layout 모든 조건을 함께 맞추는 자리를 찾지 못했다'); return 2; }
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'object.glb'), made.glb);
-  // scene.kiln goes here: sceneOf(size, spec) from ./make3d/scene.ts.
-  for (const c of made.checks) console.log(`${c.ok ? 'ok' : 'fail'} ${c.line}`);
-  return made.checks.every((c) => c.ok) ? 0 : 2;
+  const checks = made.checks;
+  try {
+    // The box is as big as the model is, measured, not as the spec says: what is drawn is what stands in the way.
+    writeFileSync(join(out, 'scene.kiln'), sceneOf(measure(made.glb).size, spec));
+    checks.push(...await checkScene(out));
+  } catch (e) { checks.push({ ok: false, line: `scene made got ${(e as Error).message.split('\n')[0]}` }); }
+  for (const c of checks) console.log(`${c.ok ? 'ok' : 'fail'} ${c.line}`);
+  return checks.every((c) => c.ok) ? 0 : 2;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
