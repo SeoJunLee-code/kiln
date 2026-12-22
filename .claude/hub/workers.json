@@ -684,6 +684,18 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnTSmHxC7GHmWoMPgYC"
+    },
+    {
+      "title": "make3d 1: read, measure, grade",
+      "kind": "core",
+      "lane": "c3d",
+      "state": "active"
+    },
+    {
+      "title": "make3d 2: layout and GLB",
+      "kind": "core",
+      "lane": "c3d",
+      "state": "active"
     }
   ]
 }
