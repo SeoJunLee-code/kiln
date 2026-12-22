@@ -10,6 +10,7 @@ import './ui.ts';
 import { steps } from './widgets.ts';
 import { samplesOf } from '../web/audio.ts';
 import { padError } from './pad.ts';
+import type { Fault } from './assetcheck.ts';
 
 const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
@@ -56,6 +57,7 @@ const NEEDS: Record<string, string[]> = {
  * nothing. Each is a warning with a code, the entity, and what to add.
  * `exists` answers whether a file next to the scene is there; without it, file checks are skipped.
  * `text` is the scene as written, for what parsing does not keep (comments).
+ * `faults` answers what is wrong with a file that is there (src/assetcheck.ts).
  */
 /** Every event name the scene's own lines can emit. */
 function emitted(w: Scene['world']): Set<string> {
@@ -114,9 +116,18 @@ function menus(w: Scene['world'], id: number, name: string, warn: (code: string,
 /** The engine's own components (scripts define theirs later, when a scene loads them). */
 const ENGINE = new Set(registry.keys());
 
-export function lint(scene: Scene, file: string, exists?: (name: string) => boolean, text = ''): Diag[] {
+export function lint(scene: Scene, file: string, exists?: (name: string) => boolean, text = '', faults?: (name: string) => Fault[]): Diag[] {
   const w = scene.world, out: Diag[] = [];
   const warn = (code: string, msg: string, hint?: string): void => void out.push({ code, file, line: 0, msg, hint });
+  // A file the scene draws or plays (`by` says who): is it there (K312), and is it whole and not too big. The second is said once a file.
+  const read = new Set<string>();
+  const uses = (by: string, f: string, hint?: string): void => {
+    if (!exists) return;
+    if (!exists(f)) return warn('K312', `${by}, ${notHere(f)}`, remote(f) ? REMOTE_HINT : hint);
+    if (read.has(f)) return;
+    read.add(f);
+    for (const d of faults?.(f) ?? []) warn(d.code, `${by}, ${d.msg}`, d.hint);
+  };
 
   w.names.forEach((name, id) => {
     if (name == null) return;
@@ -163,10 +174,10 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     const sp = w.get(id, 'sprite');
     for (const field of ['image', 'mesh']) {
       const f = sp?.[field] as string | undefined;
-      if (f && exists && !exists(f)) warn('K312', `sprite on '${name}' uses ${field} '${f}', ${notHere(f)}`, remote(f) ? REMOTE_HINT : undefined);
+      if (f) uses(`sprite on '${name}' uses ${field} '${f}'`, f);
     }
     const env = w.get(id, 'sky')?.env as string | undefined;
-    if (env && exists && !exists(env)) warn('K312', `sky on '${name}' uses env '${env}', ${notHere(env)}`, remote(env) ? REMOTE_HINT : 'make one with node scripts/envmap.ts');
+    if (env) uses(`sky on '${name}' uses env '${env}'`, env, 'make one with node scripts/envmap.ts');
     const pt = w.get(id, 'particles');
     if (pt) {
       const on = pt.on as string;
@@ -177,7 +188,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       const im = pt.image as string;
       if (im === 'sprite' && !sp?.image) warn('K332', `particles on '${name}' are drawn as its sprite's image, but '${name}' has no sprite image`, `add image=FILE to the sprite of '${name}', or give particles image=FILE`);
       else if (im && im !== 'sprite' && !/\.(svg|png|jpe?g|webp|gif)$/i.test(im)) warn('K332', `particles on '${name}' have image '${im}', which is not a picture (svg, png, jpg, webp, gif) nor sprite`);
-      else if (im && im !== 'sprite' && exists && !exists(im)) warn('K312', `particles on '${name}' use image '${im}', ${notHere(im)}`, remote(im) ? REMOTE_HINT : undefined);
+      else if (im && im !== 'sprite') uses(`particles on '${name}' use image '${im}'`, im);
       if ((pt.hit as number) < 0 || (pt.hit as number) > 65536 || (pt.grow as number) < 0) warn('K332', `particles on '${name}' have hit=${fmtFx(pt.hit as number)} grow=${fmtFx(pt.grow as number)}: hit is a share of speed kept, 0 to 1, and grow is not below 0`);
     }
     const an = w.get(id, 'anim');
@@ -305,7 +316,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       for (const file of [...files, so.music as string]) {
         if (!file) continue;
         if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);
-        else if (exists && !exists(file)) warn('K312', `sound on '${name}' uses '${file}', ${notHere(file)}`, remote(file) ? REMOTE_HINT : undefined);
+        else uses(`sound on '${name}' uses '${file}'`, file);
       }
     }
     const pd = w.get(id, 'pad');
@@ -326,7 +337,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (tl?.paint) for (const [ch, [, image]] of paintOf(tl.paint as string)) {
       if (!(tl.rows as string).includes(ch) && !scripted) warn('K317', `tiles on '${name}' paints '${ch}', which is in none of its rows`);
       if (!image) continue;
-      if (exists && !exists(image)) warn('K312', `tiles on '${name}' paints '${ch}' with image '${image}', ${notHere(image)}`, remote(image) ? REMOTE_HINT : undefined);
+      uses(`tiles on '${name}' paints '${ch}' with image '${image}'`, image);
       if (w.query('eye').length) warn('K318', `tiles on '${name}' paints '${ch}' with an image, but the scene is drawn in 3D, where only colors show`, `use a color, e.g. ${ch}:teal`);
     }
     // One-way platforms and a pause menu (the parts `oneway` and `pause`).

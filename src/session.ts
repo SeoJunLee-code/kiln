@@ -31,7 +31,7 @@ export interface Answer { text: string; code: number; image?: string }
 interface Kept { call: number; text: string; code: number; full: string; image?: string }
 
 /** Commands whose answer depends only on their arguments, the game's files and the engine. */
-const PURE = new Set(['check', 'run', 'test', 'solve', 'diff', 'schema', 'guide', 'map', 'done', 'look']);
+const PURE = new Set(['check', 'run', 'test', 'solve', 'diff', 'schema', 'guide', 'map', 'done', 'look', 'try']);
 
 const sha = (): ReturnType<typeof createHash> => createHash('sha1');
 
