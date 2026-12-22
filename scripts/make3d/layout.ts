@@ -16,6 +16,8 @@ type V3 = [number, number, number];
 const AXES: Axis[] = ['x', 'y', 'z'];
 const DIM = ['width', 'height', 'depth'] as const;
 const A3 = [0, 1, 2];
+/** The words that put a part beyond another on x, y and z. */
+const WORDS_ON = [['left', 'right', 'sides'], ['above', 'below'], ['front', 'back']];
 const round = (v: number): number => Math.round(v * 1e9) / 1e9 + 0;
 
 // ---------------------------------------------------------------------------------------------------------
@@ -485,8 +487,9 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   // One piece whose only size is `thick` is a rod along the axis its neighbours are strung on, else a sheet (-1).
   const rods = P.map((p, i): number => {
     if (p.count > 1 || p.size?.thick === undefined || Object.keys(p.size).length > 1 || holds(i).length || word(p, 'inside')) return -1;
-    if (all.some((q) => refOf(q, 'sides', 'left', 'right').includes(i))) return 0;
     const up = above(i), down = below(i);
+    // Something on it and something under it, in a whole that is more tall than wide: it stands, whatever is beside it.
+    if (all.some((q) => refOf(q, 'sides', 'left', 'right').includes(i)) && !(up.length && down.length && N[1] > N[0])) return 0;
     if ([...up, ...down].some((q) => P[q].count > 1) || !up.length) return -1;
     // Something on it and something under it; or it carries the last thing of a whole that is all height.
     return down.length || (fixed[1] && N[1] >= 1.6 * (fixed[0] ? N[0] : 0) && !up.some((q) => above(q).length)) ? 1 : -1;
@@ -606,7 +609,11 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
     // The middle of a circle of three is not the middle of its box.
     const mid = (i: number, a: number): Lin => (C[i].pat.tie?.includes(a) ? middle(i, a) : C[i].hi[a].add(C[i].lo[a]).mul(0.5));
     const single = (i: number): boolean => P[i].count === 1, moves = (i: number, a: number): boolean => new Set(C[i].pat.k[a]).size > 1;
-    const pole = (i: number): boolean => single(i) && !holds(i).length && !refOf(i).length && N[1] >= 1.6 * N[0] && all.some((q) => refOf(q, 'front', 'back', 'sides', 'left', 'right').includes(i));
+    const pole = (i: number): boolean => single(i) && !holds(i).length && !refOf(i).length && all.some((q) => refOf(q, 'front', 'back', 'sides', 'left', 'right').includes(i))
+      // Much taller than wide, or with a wheel on it; less than that and it is a body with things on its faces.
+      && (N[1] > 3 * N[0] || (N[1] >= 1.6 * N[0] && all.some((q) => refOf(q, 'front', 'back').includes(i) && axisOf(P[q], 'ring').includes(2))));
+    /** The stem of a stack: under the main part, with something under itself. */
+    const stem = (i: number): boolean => single(i) && i !== main && above(i).includes(main) && below(i).length > 0;
 
     const beside = (i: number, q: number, a: number, s: number, pick?: (j: number) => boolean): void => {
       const c = C[i], d = C[q], [l, u] = ends(c.pat.k[a], pick);
@@ -621,9 +628,13 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       for (const b of A3) {
         if (b === a) continue;
         near(mid(i, b), mid(q, b), b === 1 ? 0.5 : 2);
+        // Feet in a circle under a stem stand wider than the stem.
+        if (posts[i] && stem(q) && axisOf(P[i], 'ring').includes(1)) continue;
         // Boards and blades may be wider than the pole they are on.
         if (a !== 1 && b !== 1 && pole(q)) continue;
         if (c.pat.spoke && b !== c.pat.spoke.about) continue;
+        // It spans them all, unless another word of its own puts it to one side.
+        if (single(i) && !single(q) && a === 1 && refOf(i, ...WORDS_ON[b]).some((o) => o !== q)) continue;
         if (single(i) && !single(q) && a === 1) { most(c.lo[b], d.lo[b], 6); least(c.hi[b], d.hi[b], 6); }
         else if (single(i) !== single(q)) { least(c.lo[b], d.lo[b].add(0.004 * fine[b]), 6); most(c.hi[b], d.hi[b].add(-0.004 * fine[b]), 6); }
         else if (!single(i)) { near(c.lo[b], d.lo[b], 1.5); near(c.hi[b], d.hi[b], 1.5); }
@@ -700,16 +711,18 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
           const step = c.pat.apart[a] ? c.spread[a].mul(c.pat.apart[a] * 0.55) : undefined;
           if (posts[i]) {
             const other = [0, 2].find((b) => c.sides.full[b] !== undefined);
-            if (a === 1) near(one, word(p, 'corners') && !word(p, 'below') ? 0.12 : N[1] * 0.8, 0.2);
+            if (a === 1) near(one, (word(p, 'corners') && !word(p, 'below')) || refOf(i).some(stem) ? 0.12 : N[1] * 0.8, refOf(i).some(stem) ? 0.7 : 0.2);
             else { near(one, other !== undefined ? c.sides.full[other]! : 0.08, 1); near(size(i, a), N[a] * 0.9, 0.4); }
           } else if (row && step) { near(one, step, 0.8); if (a !== 1 && p.size?.height !== undefined && !words.some((q) => q.word === 'inside')) most(one, (p.size.height / L) * 0.4, 3); near(size(i, a), N[a] * 0.8, 0.3); }
+          else if (i === main && !words.length && a !== 1) near(one, N[a] * 0.9, 1.5);
           else if (!word(p, 'inside')) near(one, word(p, 'sides') || word(p, 'left') || word(p, 'right') ? (a === 0 ? 0.1 : N[a] * 0.7) : word(p, 'front') || word(p, 'back') ? (a === 2 ? 0.05 : a === 0 ? N[0] * 0.95 : N[1] * 0.3) : a === 1 ? 0.12 : Math.min(0.2, N[a] * 0.5), 0.5);
           continue;
         }
         if (rods[i] >= 0) { if (a !== rods[i]) near(one, p.size!.thick! / L, 3); else near(one, N[a] * 0.7, 0.4); }
         else if (pole(i) && a !== 1) near(one, 0.12 * Math.min(1, 2 * N[0]), 1.5);
-        else if (a === 1 && !held && above(i).some((q) => posts[q] || above(q).length)) near(one, 0.12 * N[1], 0.7);
-        else if (a === 1 && legs && !held) near(one, 0.07, 0.7);
+        else if (a === 1 && !held && above(i).some((q) => posts[q] || (above(q).length && !below(i).length))) near(one, 0.12 * N[1], 0.7);
+        else if (a === 1 && legs && !held && !stem(i)) near(one, 0.07, 0.7);
+        else if (a === 1 && !held && below(i).some(stem)) near(one, 0.15 * N[1], 0.7);
         else if (flat && a === 1 && stack) near(one, above(i).length && below(i).length && !below(i).includes(main) ? N[1] * 0.6 : 0.2 * N[1], above(i).length ? 0.2 : 0.6);
         else if (flat && (word(p, 'front') || word(p, 'back')) && a === 2) near(one, 0.05, 0.8);
         else if (flat && (word(p, 'left') || word(p, 'right')) && a === 0) near(one, N[0] * 0.25, 0.8);

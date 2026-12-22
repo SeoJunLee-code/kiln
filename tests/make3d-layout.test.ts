@@ -203,3 +203,14 @@ test('make3d: the command writes a right spec, and nothing for a wrong one', () 
     assert.deepEqual([moving.code, moving.made], [3, false]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('sizes left open look right: a rod in a stack stands, a tall whole has a body, a stem takes the height', () => {
+  const of = (size: Spec['size'], parts: Part[]): Box[] => { const s = layout({ name: 'thing', size, parts }); return parts.map((_, i) => union(s.filter((o) => o.part === i).map(boxOf))); };
+  const p = (role: string, color: string, count: number, place: Place[] = [], size?: Part['size']): Part => ({ role, count, color, ...(size && { size }), ...(place.length && { place }) });
+  const [mast] = of({ width: 1.2, height: 8 }, [p('a', 'white', 1, [], { thick: 0.08 }), p('b', 'gray', 1, [{ word: 'below', of: 'a' }]), p('c', 'red', 1, [{ word: 'right', of: 'a' }]), p('d', 'yellow', 1, [{ word: 'above', of: 'a' }])]);
+  assert.ok(mast.s[1] > 5, `the rod is ${mast.s[1]} tall`);
+  const [body] = of({ width: 0.7, height: 1.8, depth: 0.7 }, [p('a', 'white', 1), p('b', 'gray', 2, [{ word: 'front', of: 'a' }, { word: 'row', along: 'y' }])]);
+  assert.ok(body.s[0] > 0.5 && body.s[2] > 0.5, `the body is ${body.s}`);
+  const [seat, stem] = of({ width: 0.6, height: 1 }, [p('a', 'black', 1), p('b', 'gray', 1, [{ word: 'below', of: 'a' }]), p('c', 'blue', 5, [{ word: 'below', of: 'b' }, { word: 'ring', about: 'y' }]), p('d', 'red', 1, [{ word: 'above', of: 'a' }])]);
+  assert.ok(stem.s[1] > seat.s[1] && seat.s[0] > stem.s[0], `seat ${seat.s}, stem ${stem.s}`);
+});
