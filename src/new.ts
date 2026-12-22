@@ -51,7 +51,8 @@ expect gone #coin by 600
 expect event win by 600
 `;
 
-const CHECKS = `# What this game must do
+/** The promise a new game starts from: nobody has told it yet. */
+export const CHECKS = `# What this game must do
 
 Your promise: write it before the game. Each row is "do this, see that"; the expect lines under a \`# check N\`
 comment show row N. \`done\` proves it on broken copies of the game (\`guide checks\`).

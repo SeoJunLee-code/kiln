@@ -1,14 +1,15 @@
 // DRAFT (docs/PROOF-PLACE-2026-12-22.ko.md): the proof of a promise comes out of `test DIR` and `done`, and only for a
 // CHECKS.md in the form of a promise.
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { command } from '../src/commands.ts';
-import { promised } from '../src/proof.ts';
+import { newGame } from '../src/new.ts';
+import { promised, proof } from '../src/proof.ts';
 
-process.env.KILN_PROMISES = mkdtempSync(join(tmpdir(), 'kiln-promises-'));
+const KEPT = (process.env.KILN_PROMISES = mkdtempSync(join(tmpdir(), 'kiln-promises-')));
 const NEW = '> request: walk to the flag in time\n| # | Is | Do | See | Words |\n|---|---|---|---|---|\n| 1 | control | press right | it goes right | walk |\n| 2 | win | reach the flag | the next scene opens | to the flag |\n| 3 | lose | none | at two seconds it is over | in time |\n';
 const OLD = '| # | Do | See |\n|---|---|---|\n| 1 | press right | it goes right |\n| 2 | reach the flag | the next scene opens |\n| 3 | none | at two seconds it is over |\n';
 const game = (checks: string, ticks: number): string => {
@@ -47,5 +48,30 @@ test('a promise that is kept: test is quick about it, done gives the proof', asy
   assert.equal(t.code, 0, t.text);
   assert.match(t.text, /every check holds; done proves/);
   const done = await command('done', { file: d });
-  assert.match(done.text, /(ok {3}|FAIL )proof: (right|unproved): .*\(3 checks: /);
+  assert.equal(done.code, 0, done.text);
+  assert.match(done.text, /ok {3}proof: right: .*\(3 checks: /);
+});
+
+test('kept and not proved: done passes and says so on top, or fails, by the one switch', async () => {
+  // Check 2 would hold for any game.
+  const d = game(NEW, 120);
+  writeFileSync(join(d, 'a.kiln'), readFileSync(join(d, 'a.kiln'), 'utf8').replace('expect count win == 1 at 85', 'expect count win >= 0 at 85'));
+  const [soft, hard] = [await proof(d, undefined, false), await proof(d, undefined, true)];
+  assert.equal(soft.ok, true); assert.match(soft.top.join('\n'), /^NOT PROVED, and done passes all the same: unproved[\s\S]*check 2 not shown/);
+  assert.equal(hard.ok, false); assert.deepEqual(hard.top, []); assert.match(hard.detail.join('\n'), /check 2 not shown/);
+  const done = await command('done', { file: d });
+  assert.equal(done.code, 0, done.text);
+  assert.match(done.text, /^NOT PROVED[\s\S]*ok {3}proof: not proved: see the top\nok done .* proof=unproved/);
+});
+
+test('the first promise is kept when apply or check first sees it, and the one of a new game is nobody\'s', async () => {
+  const d = join(mkdtempSync(join(tmpdir(), 'kiln-place-')), 'g'), kept = (): number => readdirSync(KEPT).length, was = kept();
+  newGame(d);
+  await command('check', { file: d });
+  assert.equal(kept(), was);
+  await command('apply', { file: d, files: [{ path: 'CHECKS.md', content: NEW }] });
+  assert.equal(kept(), was + 1);
+  // A game without a promise leaves nothing behind.
+  await command('check', { file: game(OLD, 120) });
+  assert.equal(kept(), was + 1);
 });

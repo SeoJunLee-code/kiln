@@ -36,6 +36,9 @@ const folder = (): string => process.env.KILN_PROMISES ?? join(homedir(), '.kiln
 export const recordOf = (dir: string): string => join(folder(), `${sha(realpathSync(dir))}.jsonl`);
 const markOf = (e: Omit<Entry, 'mark'>): string => sha(JSON.stringify([e.at, e.prev, e.game, e.checks]));
 
+/** Texts of CHECKS.md that nobody told: the one a new game starts from. */
+export const untold = new Set<string>();
+
 /** Tell the promise of a game's folder: kept when it is not as it was told last. */
 export function keep(dir: string, files: Files, when = new Date()): Kept {
   const path = recordOf(dir), checks = checksOf(files), had: Entry[] = [];
@@ -47,13 +50,14 @@ export function keep(dir: string, files: Files, when = new Date()): Kept {
     else had.push(e);
   }
   const last = had.at(-1), game = Object.keys(files).some((f) => /\.ts$/.test(f) || (/\.kiln$/.test(f) && /^entity\s/m.test(files[f])));
-  if (!last || JSON.stringify(last.checks) !== JSON.stringify(checks)) {
+  if ((!last || JSON.stringify(last.checks) !== JSON.stringify(checks)) && (last || !untold.has(files[LIST]))) {
     const e = { at: when.toISOString(), prev: last?.mark ?? '', game, checks }, made: Entry = { ...e, mark: markOf(e) };
-    mkdirSync(folder(), { recursive: true });
-    appendFileSync(path, `${JSON.stringify(made)}\n`);
+    // With no place to write, the proof goes on, and the promise is one first told now.
+    try { mkdirSync(folder(), { recursive: true }); appendFileSync(path, `${JSON.stringify(made)}\n`); } catch { /* said by `first` */ }
     had.push(made);
   }
   // A check is held against its row as first told, and against its expects as first written (they come with the game).
+  if (!had.length) return { first: { at: when.toISOString(), mark: 'none', game }, changes: 0, cut, now: [] };
   const first = had[0], ns = [...new Set(had.flatMap((e) => Object.keys(e.checks)))].map(Number).sort((a, b) => a - b);
   const was = (n: number): string[] => [...(had.find((e) => e.checks[n])?.checks[n].slice(0, 1) ?? []), ...(had.find((e) => (e.checks[n]?.length ?? 0) > 1)?.checks[n].slice(1) ?? [])];
   return {

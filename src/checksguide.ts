@@ -10,8 +10,8 @@ export const CHECKS_TOPIC = {
 Is: control, rule, thing, win or lose (control, win and lose must be there). Do: none, when nothing is
 done. Words: those of the request the row stands for, or (decided). With Is and Words done proves the
 rows in 5 s (--budget S): right; wrong: change the game, at the line it names; unproved: a row would hold
-for a broken game too, or a rule has no row: change the rows and expects. Told before the game, they are
-kept, and a later change shows. A table of only Do and See is not proved, only tested.
+for a broken game too, or a rule has no row: change the rows and expects. apply and check
+keep the rows as first seen (~/.kiln/promises, on this machine), and a later change shows. A table of only Do and See is not proved, only tested.
 A comment above expects says which row they show, in the scene or in a NAME.CASE.input:
   # check 1
   expect at 60 score.tally.n == 0

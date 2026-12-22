@@ -403,7 +403,7 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
   if (!names.length) return { text: `E K001 no .kiln files in ${dir}${scenesBelow(dir)}\nfail done\n`, code: 2 };
-  const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
+  const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [], top: string[] = [];
   const item = (name: string, ok: boolean, say: string, detail: string[] = [], most = 12): void => void items.push({ name, ok, say, detail: ok ? [] : detail.length > most ? [...detail.slice(0, most), `... ${detail.length - most} more lines`] : detail });
   const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
 
@@ -451,13 +451,13 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
 
   // Last, for it is the one that takes seconds: once the rest is in order, is the game what CHECKS.md promises?
   if (promised(dir)) {
-    if (items.every((i) => i.ok)) { const p = await (await import('./proof.ts')).proof(dir, budget === undefined ? undefined : budget * 1000); item('proof', p.ok, p.say, p.detail, 40); }
+    if (items.every((i) => i.ok)) { const p = await (await import('./proof.ts')).proof(dir, budget === undefined ? undefined : budget * 1000); item('proof', p.ok, p.say, p.detail, 40); top.push(...p.top.slice(0, 41)); }
     else item('proof', false, 'not run: something above is open');
   }
 
   const open = items.filter((i) => !i.ok);
-  const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
-  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
+  const lines = [...top, ...items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)])];
+  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first}${top.length ? ' proof=unproved' : ''} (no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
 
@@ -558,6 +558,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}${scenesBelow(a.file!)}`), done(2);
     if (a.set !== undefined) return out.push(`E K002 set needs one scene file, not a folder (hint: its lines name the entities of one scene)`), done(2);
     // The scene the folder starts in: a kiln.json that names none of them is an error where the game is started.
+    if (cmd === 'check' && promised(a.file)) await (await import('./proof.ts')).remember(a.file);
     const start = startScene(a.file);
     if (start.error) return out.push(`E K001 ${start.error}`, `fail scenes=${scenes.length}`), done(2);
     if (a.spec !== undefined && !existsSync(a.spec)) return out.push(`E K001 spec: ${a.spec} does not exist`), done(2);
@@ -713,6 +714,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       writeFileSync(full, content);
     }
     record();
+    for (const full of next.keys()) if (basename(full) === 'CHECKS.md') await (await import('./proof.ts')).remember(dirname(full));
     const finish = (code: number) => {
       if (a.keep !== 'pass' || code === 0) return done(code);
       for (const [full, content] of before) {
