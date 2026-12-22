@@ -1,0 +1,30 @@
+# The good end: out of the house.
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#2f5d7c
+
+entity title
+  pin top 0 1.2
+  font 0.8
+  label You_got_out! color=#fff3b0
+entity line1
+  pin center 0 -2.6
+  label Your_feet_touch_the_road._The_sun_comes_up. color=#d7dbe6
+entity line2
+  pin center 0 -1.7
+  label Behind_you_the_house_is_gone. color=#d7dbe6
+
+entity choices
+  pin bottom 0 -0.5
+  label Choices_made:_% color=#e6eef7
+  tally pick
+  keep tally
+
+entity go
+  pin center 0 1.8
+  box 9 1.3
+  sprite color=#2f7a4b
+  label Enter:_play_again
+  button again load:house.kiln key=enter

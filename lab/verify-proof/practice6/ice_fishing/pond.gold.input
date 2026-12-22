@@ -1,0 +1,21 @@
+# 해파리 사이로 바닥까지 내려가 금빛 물고기를 기다렸다가 끌어 올린다.
+30 down down
+147 down up
+309 up down
+426 up up
+
+# check 1
+expect at 29 hook.pos.y == 3.6
+expect at 90 hook.pos.y > 8
+expect at 200 hook.pos.y > 13
+expect at 300 hook.pos.y > 13
+expect at 300 hook.vel.y == 0
+expect at 380 hook.pos.y < 9
+
+# check 3
+expect at 307 gold.fish.on == 0
+expect at 360 gold.fish.on == 1
+expect at 360 gold.pos.y < 11
+expect at 420 game.fishing.caught == 0
+expect at 430 game.fishing.caught == 2
+expect at 430 say.label.text == 금빛_물고기!_+2

@@ -1,0 +1,37 @@
+# 해파리가 다니는 깊이에서 멈춰 기다린다. 세 번 끊긴 뒤 아래를 눌러 보고, R.
+41 down down
+101 down up
+237 down down
+271 down up
+271 up down
+306 up up
+306 down down
+366 down up
+711 down down
+771 down up
+1268 down down
+1320 down up
+1400 r down
+1404 r up
+
+# check 4
+expect at 230 game.fishing.lines == 3
+expect at 230 hook.pos.y > 8
+expect event snap by 240
+expect at 238 game.fishing.lines == 2
+expect at 237 hook.pos.y < 3.8
+expect at 239 say.label.text == 해파리!_줄이_끊겼다
+
+# check 6
+expect at 1220 game.fishing.lines == 1
+expect event lost by 1230
+expect at 1230 game.fishing.lines == 0
+expect at 1230 say.label.text == 끝!_줄이_세_번_끊겼다
+expect at 1310 hook.pos.y == 3.6
+
+# check 8
+expect at 1390 game.fishing.caught == 1
+expect at 1410 game.fishing.caught == 0
+expect at 1410 game.fishing.lines == 3
+expect at 1410 clock.timer.left > 5380
+expect at 1410 say.label.text == _

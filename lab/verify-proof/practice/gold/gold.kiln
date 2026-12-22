@@ -1,0 +1,24 @@
+world hz=60 gravity=0,0 seed=1
+
+entity view
+  pos 10 6
+  box 0 0
+  camera 20 12
+
+entity hero
+  pos 4 5
+  box 1 1
+  sprite color=tomato
+  ctrl 5 0
+  vel
+  solid
+
+entity help
+  pos 10 1
+  label Arrows_move_the_hero
+
+entity goal
+  pos 12 5
+  box 1 1
+  sprite color=gold
+  trigger hero win load:won.kiln

@@ -1,0 +1,25 @@
+# Nothing is pressed.
+
+# check 5
+expect at 80 alien1.pos.x == 2
+expect at 95 alien1.pos.x > 2.3
+expect at 95 alien15.pos.x > 10.3
+expect at 300 alien1.pos.y == 1.5
+expect at 400 alien1.pos.x > 7
+expect at 450 alien1.pos.y == 2
+expect at 550 alien1.pos.x < 7
+expect at 565 bomb1.pos.y > 10
+
+# check 6
+expect at 571 game.fight.lives == 3
+expect at 574 game.fight.lives == 2
+expect at 574 lives.label.text == Lives_2
+expect at 580 ship.sprite.color == #33405e
+expect at 590 ship.sprite.color == #5ee0ff
+expect at 660 game.fight.lives == 2
+
+# check 8
+expect at 3000 game.fight.lives == 1
+expect count lost == 0 at 3020
+expect event lost by 3022
+expect event load by 3022

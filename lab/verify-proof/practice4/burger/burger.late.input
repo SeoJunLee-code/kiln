@@ -1,0 +1,19 @@
+# 가게만 열어 놓고 아무것도 내지 않는다
+30 enter down
+31 enter up
+
+# check 6
+expect at 40 wait.box.w > 2.5
+expect at 400 wait.box.w < 1.4
+expect at 740 angry.label.text == 화난_손님_0/3
+expect at 760 angry.label.text == 화난_손님_1/3
+expect at 760 say.label.text == 너무_늦어요!
+expect at 830 guestname.label.text == 손님_2
+
+# check 7
+expect at 2300 angry.label.text == 화난_손님_2/3
+expect at 2320 angry.label.text == 화난_손님_3/3
+expect at 2320 say.label.text == 손님_3명이_화났어요._가게_문을_닫습니다
+expect at 2600 guest.sprite.alpha == 0
+expect at 2600 angry.label.text == 화난_손님_3/3
+expect event lost by 2320

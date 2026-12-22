@@ -1,0 +1,6 @@
+20 up down
+
+# check 4
+expect count hit == 0 at 56
+expect event hit by 58
+expect event load by 58

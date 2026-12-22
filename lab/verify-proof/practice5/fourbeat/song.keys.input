@@ -1,0 +1,36 @@
+# F on the beat (150), G 7 ticks late (198), H 8 early (246), then J with no note near; J's own note (294) is let go.
+150 f down
+154 f up
+205 g down
+209 g up
+238 h down
+242 h up
+270 j down
+276 j up
+
+# check 3
+expect at 149 game.play.score == 0
+expect at 149 cap1.sprite.color == #4a5578
+expect at 152 game.play.score == 100
+expect at 152 game.play.combo == 1
+expect at 152 told.label.text == Perfect!
+expect at 152 cap1.sprite.color == #ffd166
+expect at 160 cap1.sprite.color == #4a5578
+
+# check 4
+expect at 204 game.play.score == 100
+expect at 207 game.play.score == 150
+expect at 207 told.label.text == Good
+expect at 207 game.play.combo == 2
+expect at 240 game.play.score == 200
+expect at 240 game.play.combo == 3
+
+# check 6
+expect at 272 game.play.combo == 0
+expect at 272 game.play.score == 200
+expect at 272 life.tally.n == 10
+
+# check 5
+expect at 304 life.tally.n == 10
+expect at 306 life.tally.n == 8
+expect at 306 told.label.text == Miss

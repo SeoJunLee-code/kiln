@@ -1,0 +1,11 @@
+60 enter down
+62 enter up
+
+# check 4
+expect at 1 title.label.text == All_five_crates_are_off._You_win!
+
+# check 7
+expect at 1 again.label.text == Enter:_play_again
+expect count again == 0 at 59
+expect event again by 63
+expect event load by 63

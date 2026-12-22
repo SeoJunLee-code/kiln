@@ -1,0 +1,56 @@
+# the road, the castle, a good place, the same place again; then the cannon without the gold for it
+60 pointer 2.5 2.5
+70 mouse down
+71 mouse up
+100 pointer 17.5 8.5
+110 mouse down
+111 mouse up
+140 pointer 4.5 4.5
+150 mouse down
+151 mouse up
+180 mouse down
+181 mouse up
+200 2 down
+201 2 up
+220 pointer 6.5 5.5
+230 mouse down
+231 mouse up
+260 1 down
+261 1 up
+280 mouse down
+281 mouse up
+300 n down
+301 n up
+360 n down
+361 n up
+900 r down
+901 r up
+
+# check 3
+expect at 75 gold.label.text == Gold_60
+expect at 75 say.label.text == You_can_only_build_on_free_grass
+expect at 75 cursor.sprite.color == #ef4444
+expect at 115 gold.label.text == Gold_60
+expect at 145 cursor.sprite.color == #4ade80
+expect at 155 gold.label.text == Gold_40
+expect at 185 gold.label.text == Gold_40
+expect at 185 say.label.text == You_can_only_build_on_free_grass
+expect at 235 gold.label.text == Gold_40
+expect at 235 say.label.text == Not_enough_gold
+expect count build == 1 at 270
+expect count build == 2 at 290
+
+# check 4
+expect at 299 wave.label.text == Wave_0/5
+expect at 305 wave.label.text == Wave_1/5
+expect at 365 wave.label.text == Wave_1/5
+
+# check 5
+expect at 515 gold.label.text == Gold_20
+expect at 517 gold.label.text == Gold_25
+expect at 804 gold.label.text == Gold_35
+expect at 806 gold.label.text == Gold_45
+
+# check 9
+expect event again by 902
+expect event load by 902

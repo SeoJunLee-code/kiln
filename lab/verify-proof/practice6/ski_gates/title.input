@@ -1,0 +1,7 @@
+30 enter down
+34 enter up
+
+# check 1
+expect at 1 name.label.text == 스키_활강
+expect event start by 32
+expect event load by 32

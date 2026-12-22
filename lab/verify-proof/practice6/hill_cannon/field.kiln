@@ -1,0 +1,96 @@
+# Hill Cannon: five shots over the hill at three targets. Rules in cannon.ts.
+world hz=60
+use ./cannon.ts
+
+entity cam
+  pos 14 8
+  box 0 0
+  camera 28 16
+
+entity heaven
+  pos -20 -10
+  box 70 30
+  sprite color=#a8dadc
+entity ground
+  pos -20 14
+  box 70 12
+  sprite color=#588157
+  trigger ball land
+entity hill
+  pos 9 8.5
+  box 8 5.5
+  poly 0,5.5,2.6,0.8,4,0,5.4,0.8,8,5.5
+  sprite color=#3a5a40
+  trigger ball land
+
+prefab target
+  box 1.2 1.6
+  tag target
+  sprite glyph=T image=target.svg
+  trigger ball hit despawn-self
+entity target1
+  like target
+  pos 18.2 12.4
+entity target2
+  like target
+  pos 21.7 12.4
+entity target3
+  like target
+  pos 25.4 12.4
+
+# the barrel hangs on the pivot, so turning the pivot swings it about the wheel
+entity pivot
+  pos 2 12.5
+  box 0.2 0.2
+  sprite color=#343a40
+  rot -45
+entity barrel
+  parent pivot 0.8 0
+  box 2 0.6
+  sprite color=#343a40
+entity wheel
+  pos 1.4 12.3
+  box 1.4 1.4
+  round
+  sprite color=#6d4c41
+entity ball
+  pos -8 -8
+  box 0.5 0.5
+  round
+  vel
+  sprite color=#111111
+entity puff
+  pos -8 -8
+  box 0.2 0.2
+  sprite color=#a8dadc alpha=0
+  particles on=bang count=24 speed=4 life=0.5 size=0.25 color=#ffb703 to=#fb8500
+
+entity gun
+  gun
+
+entity aim
+  pin top 0 0.4
+  font 0.6
+  label Angle_{gun.gun.angle}___Power_{gun.gun.power} color=#1d3557
+entity count
+  pin top 0 1.3
+  font 0.6
+  label Shots_left_{gun.gun.shots}___Targets_left_{gun.gun.targets} color=#1d3557
+entity result
+  pin center 0 -2.2
+  font 0.8
+  label _ color=#9d0208
+entity help
+  pin bottom 0 -1.1
+  label Up/Down:_angle___Left/Right:_power
+entity help2
+  pin bottom 0 -0.4
+  label Space:_fire___R:_start_over
+entity again
+  when restart reset:all
+entity key
+  pin bottom-right -0.2 -0.2
+  box 1.6 0.8
+  sprite color=#1d3557
+  label R
+  button restart key=r

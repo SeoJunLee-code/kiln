@@ -1,0 +1,141 @@
+# 같은 그림 카드 맞추기: 카드를 눌러 두 장씩 뒤집는다. 규칙은 pairs.ts에 있다.
+world hz=60 seed=5
+use ./pairs.ts
+
+entity game
+  pairs
+entity cam
+  pos 6.5 3.6
+  camera 15 14
+
+entity title
+  pos 6.4 -2
+  font 0.8
+  label 같은_그림_찾기 color=#fde68a
+entity found
+  pos 2.6 -0.7
+  label 맞춘_짝_0/6 color=#86efac
+entity missed
+  pos 10.2 -0.7
+  label 틀린_횟수_0/8 color=#fca5a5
+
+entity card1
+  pos 0.2 0
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card2
+  pos 3.5 0
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card3
+  pos 6.8 0
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card4
+  pos 10.1 0
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card5
+  pos 0.2 2.5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card6
+  pos 3.5 2.5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card7
+  pos 6.8 2.5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card8
+  pos 10.1 2.5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card9
+  pos 0.2 5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card10
+  pos 3.5 5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card11
+  pos 6.8 5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+entity card12
+  pos 10.1 5
+  box 3 2.2
+  tag card
+  card
+  font 1.2
+  sprite color=#1e40af
+  label ? color=white
+  button pick
+
+entity say
+  pos 6.4 8.4
+  label 카드를_두_장_눌러_보세요 color=#e2e8f0
+entity again
+  pos 4.4 8.9
+  box 4 1
+  sprite color=#475569
+  label 다시_하기_(R)
+  button again key=r
+entity deal
+  when again reset:all

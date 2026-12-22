@@ -1,0 +1,29 @@
+# 서서 왼쪽; 앞으로; 브레이크, 뒤로; 달리며 오른쪽, 왼쪽.
+10 left down
+40 left up
+50 up down
+100 up up
+110 down down
+140 down up
+200 up down
+230 right down
+260 right up
+270 left down
+310 left up
+330 up up
+
+# check 2
+expect at 49 car.pos.z == 10.8
+expect at 70 car.car.speed > 1
+expect at 99 car.car.speed > 3
+expect at 99 car.pos.z < 9.5
+expect at 139 car.car.speed < 0
+expect at 160 car.pos.z > 8.5
+
+# check 3
+expect at 45 car.car.dir == 0
+expect at 228 car.car.dir == 0
+expect at 262 car.car.dir > 60
+expect at 262 car.car.dir < 70
+expect at 262 car.pos.x > 3
+expect at 309 car.car.dir > 330

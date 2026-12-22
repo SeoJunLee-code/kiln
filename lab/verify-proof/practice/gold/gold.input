@@ -1,0 +1,15 @@
+0 right down
+200 right up
+
+# check 1
+expect at 0 help.label.text == Arrows_move_the_hero
+expect at 0 view.pos.x == 10
+
+# check 2
+expect at 0 hero.pos.x == 4
+expect at 60 hero.pos.x > 7
+
+# check 3
+expect count win == 0 at 60
+expect event win by 90
+expect event load by 90

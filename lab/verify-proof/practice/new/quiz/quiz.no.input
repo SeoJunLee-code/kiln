@@ -1,0 +1,8 @@
+5 b tap
+
+# check 4
+expect count brick == 0 at 4
+expect event brick by 7
+
+# check 3
+expect event load by 7

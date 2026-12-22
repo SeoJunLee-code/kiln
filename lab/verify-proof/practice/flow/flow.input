@@ -1,0 +1,10 @@
+40 up down
+
+# check 3
+expect at 40 hero.pos.y == 10
+expect at 52 hero.pos.y == 9
+
+# check 5
+expect count win == 0 at 142
+expect event win by 144
+expect event load by 144

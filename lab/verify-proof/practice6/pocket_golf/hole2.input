@@ -1,0 +1,9 @@
+# One long shot past the open gate.
+30 a down
+65 a up
+
+# check 5
+expect at 60 course.hole.n == 2
+expect event holed by 180
+expect event load by 180
+expect count stroke == 1 at 171

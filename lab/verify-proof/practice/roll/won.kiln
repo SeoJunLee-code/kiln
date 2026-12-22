@@ -1,0 +1,8 @@
+world hz=60 gravity=0,0 seed=1
+
+entity text
+  pin center 0 -2
+  label Goal white
+
+# check 6
+expect at 0 text.label.text == Goal

@@ -1,0 +1,39 @@
+# 셋째와 다섯째 문을 놓치고도 끝까지 간다.
+137 left down
+165 left up
+187 left down
+188 left up
+245 right down
+260 right up
+269 left down
+272 left up
+319 right down
+322 right up
+353 right down
+357 right up
+461 right down
+472 right up
+677 left down
+717 left up
+785 right down
+809 right up
+893 right down
+939 right up
+1001 left down
+1021 left up
+1109 left down
+1149 left up
+1217 right down
+1246 right up
+
+# check 4
+expect at 340 missed.tally.n == 0
+expect at 340 passed.tally.n == 2
+expect at 350 missed.tally.n == 1
+expect at 350 passed.tally.n == 2
+expect at 570 missed.tally.n == 2
+expect at 900 missed.tally.n == 2
+expect at 1320 passed.tally.n == 10
+
+# check 5
+expect event goal by 1430

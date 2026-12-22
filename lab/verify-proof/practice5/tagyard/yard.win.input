@@ -1,0 +1,24 @@
+# 지우, 민수, 하나 차례로 잡는다.
+0 down down
+0 right down
+9 down up
+92 up down
+92 right up
+162 left down
+171 up up
+341 down down
+341 left up
+
+# check 4
+expect at 131 left.tally.n == 3
+expect at 133 left.tally.n == 2
+expect gone jiwoo by 132
+expect at 164 left.tally.n == 1
+expect gone minsu by 162
+
+# check 5
+expect gone hana by 348
+expect count won == 0 at 347
+expect event won by 348
+expect event load by 348
+expect count late == 0 at 348

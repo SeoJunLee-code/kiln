@@ -1,0 +1,19 @@
+20 1 down
+23 1 up
+
+# check 2
+expect count pick == 0 at 19
+expect count pick == 1 at 22
+expect event load by 22
+
+# check 3
+expect at 1 title.label.text == The_Kitchen
+expect at 1 one.label.text == 1:_Take_the_lantern
+expect at 1 two.label.text == 2:_Open_the_pantry_door
+
+# check 4
+expect at 19 choices.tally.n == 0
+expect at 21 choices.tally.n == 1
+
+# check 5
+expect count load == 1 at 22

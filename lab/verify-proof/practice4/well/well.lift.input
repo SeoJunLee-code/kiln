@@ -1,0 +1,39 @@
+# 초록 발판까지 올라가서 그대로 서 있는다
+20 right down
+20 up down
+21 up up
+43 right up
+53 right down
+53 up down
+54 up up
+85 up down
+86 up up
+113 right up
+118 left down
+126 up down
+127 up up
+158 left up
+158 right down
+158 up down
+159 up up
+177 right up
+184 left down
+185 left up
+187 left down
+188 left up
+189 left down
+190 left up
+
+# check 4
+expect at 200 hero.pos.y == 19.1
+expect at 200 hero.pos.x > 6.5
+expect at 350 hero.pos.x < 2
+expect at 350 lift.pos.x < 1.5
+expect at 540 hero.pos.x > 7
+expect at 540 hero.pos.y == 19.1
+
+# check 5
+expect at 700 hero.pos.y == 19.1
+expect count drown == 0 at 700
+expect event drown by 760
+expect reach hero water by 760

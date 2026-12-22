@@ -1,0 +1,12 @@
+20 enter down
+23 enter up
+
+# check 5
+expect at 1 title.label.text == 다_잡았다!
+expect at 1 line.label.text == 30초_안에_셋을_모두_잡았어요._이겼어요!
+
+# check 7
+expect at 1 again.label.text == Enter:_다시_하기
+expect count again == 0 at 20
+expect event again by 21
+expect event load by 21

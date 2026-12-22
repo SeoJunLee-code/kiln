@@ -1,0 +1,41 @@
+# Three dots to the left and back, up and down the middle, then stand still and be caught.
+5 left down
+50 left up
+60 right down
+104 right up
+110 up down
+150 up up
+160 down down
+210 down up
+
+# check 2: left, right, up, down; the row is bounded by walls above and below
+expect at 1 hero.pos.x == 7.09999
+expect at 50 hero.pos.x < 4.2
+expect at 50 hero.pos.y < 7.2
+expect at 104 hero.pos.x > 7
+expect at 150 hero.pos.y == 5
+expect at 210 hero.pos.y == 7.2
+expect at 240 hero.pos.y == 7.2
+
+# check 3
+expect at 5 dots.tally.n == 59
+expect at 50 dots.tally.n == 56
+expect count dot == 3 at 104
+expect at 150 dots.tally.n == 54
+
+# check 4
+expect at 104 red.pos.y > 5
+expect at 150 pink.pos.x < 10.5
+expect at 240 red.pos.x > 5
+expect at 240 pink.pos.x < 9
+
+# check 5
+expect at 250 lives.tally.n == 3
+expect event caught by 260
+expect at 260 lives.tally.n == 2
+expect at 260 hero.pos.x == 7.09999
+expect at 260 hero.pos.y == 7.09999
+expect at 260 red.pos.y < 1.5
+expect at 260 pink.pos.x > 13
+expect at 260 dots.tally.n == 54
+expect at 500 dots.tally.n == 54

@@ -1,0 +1,62 @@
+# 가운데부터 지뢰가 없는 칸을 모두 연다(지뢰 자리는 이 입력에서 늘 같다).
+20 pointer 4.5 4.5
+30 mouse down
+33 mouse up
+60 pointer 0.5 0.5
+63 mouse down
+66 mouse up
+72 pointer 4.5 0.5
+75 mouse down
+78 mouse up
+84 pointer 5.5 0.5
+87 mouse down
+90 mouse up
+96 pointer 3.5 1.5
+99 mouse down
+102 mouse up
+108 pointer 4.5 1.5
+111 mouse down
+114 mouse up
+120 pointer 0.5 2.5
+123 mouse down
+126 mouse up
+132 pointer 2.5 2.5
+135 mouse down
+138 mouse up
+144 pointer 3.5 2.5
+147 mouse down
+150 mouse up
+156 pointer 0.5 3.5
+159 mouse down
+162 mouse up
+168 pointer 1.5 3.5
+171 mouse down
+174 mouse up
+180 pointer 0.5 4.5
+183 mouse down
+186 mouse up
+192 pointer 1.5 4.5
+195 mouse down
+198 mouse up
+204 pointer 0.5 5.5
+207 mouse down
+210 mouse up
+216 pointer 0.5 6.5
+219 mouse down
+222 mouse up
+228 pointer 1.5 6.5
+231 mouse down
+234 mouse up
+240 pointer 0.5 7.5
+243 mouse down
+244 mouse up
+
+# check 5
+expect count win == 0 at 243
+expect event win by 244
+expect at 245 told.label.text == 다_찾았어요!_이겼습니다
+expect at 245 clock.label.text == 시간_3초
+expect at 400 clock.label.text == 시간_3초
+
+# check 1
+expect at 149 clock.label.text == 시간_1초

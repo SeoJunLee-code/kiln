@@ -1,0 +1,23 @@
+# 채를 끝까지 올리고, 내리고, 놓고, R로 처음부터
+10 a down
+11 a up
+20 up down
+80 up up
+90 down down
+170 down up
+400 r down
+401 r up
+
+# check 2
+expect at 19 me.pos.y == 3.5
+expect at 30 me.pos.y < 3
+expect at 80 me.pos.y == 0
+expect at 120 me.pos.y > 3
+expect at 169 me.pos.y == 7
+expect at 200 me.pos.y == 7
+
+# check 8
+expect at 399 score.label.text == 나_0_:_2_컴퓨터
+expect at 403 score.label.text == 나_0_:_0_컴퓨터
+expect at 403 ball.pos.x == 7.75
+expect at 480 ball.pos.x < 7

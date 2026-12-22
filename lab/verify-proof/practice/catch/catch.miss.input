@@ -1,0 +1,8 @@
+0 right down
+60 right up
+
+# check 4
+expect count miss == 2 at 360
+expect count lose == 0 at 362
+expect event lose by 364
+expect event load by 365

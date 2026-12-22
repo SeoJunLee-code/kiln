@@ -1,0 +1,9 @@
+0 left down
+10 left up
+30 right down
+40 right up
+
+# check 1
+expect at 0 cat.pos.x == 9
+expect at 10 cat.pos.x == 7.5
+expect at 40 cat.pos.x == 9

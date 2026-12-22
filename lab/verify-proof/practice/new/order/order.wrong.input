@@ -1,0 +1,9 @@
+10 2 down
+14 2 up
+20 1 down
+24 1 up
+
+# check 2
+expect at 15 lamp2.sprite.color == gold
+expect at 25 lamp2.sprite.color == #444444
+expect at 25 state.order.lit == 0

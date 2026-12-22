@@ -1,0 +1,41 @@
+# The same for red: along the top, then down at blue.
+20 j down
+259 j up
+262 k down
+266 k up
+270 f down
+274 f up
+340 j down
+579 j up
+582 k down
+586 k up
+590 f down
+594 f up
+660 j down
+899 j up
+902 k down
+906 k up
+910 f down
+914 f up
+980 j down
+1219 j up
+1222 k down
+1226 k up
+1230 f down
+1234 f up
+1300 j down
+1539 j up
+1542 k down
+1546 k up
+1550 f down
+1554 f up
+
+# check 5
+expect at 305 duel.duel.red == 1
+expect at 305 duel.duel.blue == 0
+expect at 305 red.pos.x == 17.5
+
+# check 6
+expect at 1570 duel.duel.red == 4
+expect event won by 1585
+expect at 1585 result.label.text == Red_wins!

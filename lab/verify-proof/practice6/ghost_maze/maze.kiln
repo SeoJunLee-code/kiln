@@ -1,0 +1,69 @@
+# Ghost Maze: eat all 59 dots while two ghosts walk after you. Scene only, no script.
+world hz=60
+
+entity cam
+  pos 7.5 4.5
+  box 0 0
+  camera 15 12
+
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+  anim 1
+  sprite glyph=@ image=hero.svg
+prefab dot
+  box 0.25 0.25
+  tag dot
+  round
+  sprite color=#ffe8a3
+  trigger hero dot despawn-self
+prefab red
+  box 0.8 0.8
+  vel
+  tag ghost
+  nav hero 2.7
+  sprite glyph=R image=red.svg
+  trigger hero caught
+prefab pink
+  box 0.8 0.8
+  vel
+  tag ghost
+  nav hero 2.1
+  sprite glyph=P image=pink.svg
+  trigger hero caught
+
+entity maze
+  pos 0 0
+  tiles spawn=@:hero,o:dot,R:red,P:pink paint=#:#3a0ca3
+    ###############
+    #RoooooooooooP#
+    #o##o##o##o##o#
+    #ooooooooooooo#
+    #o##o#####o##o#
+    #o##ooooooo##o#
+    #o##o##o##o##o#
+    #oooooo@oooooo#
+    ###############
+
+entity dots
+  pin top-left 0.4 0.3
+  font 0.55
+  label Dots_left_%
+  tally dot 59 -1 then=clear
+entity lives
+  pin top-right -0.4 0.3
+  font 0.55
+  label Lives_%
+  tally caught 3 -1 then=dead
+entity help
+  pin bottom 0 -0.4
+  label Arrow_keys:_eat_every_dot,_keep_away_from_the_ghosts
+
+# a ghost got you: everyone back to the start, the dots eaten stay eaten
+entity again
+  when caught reset:hero+reset:#ghost
+entity won
+  when clear load:win.kiln
+entity lost
+  when dead load:lose.kiln

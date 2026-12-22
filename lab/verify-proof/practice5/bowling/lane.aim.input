@@ -1,0 +1,24 @@
+# Left to the end, right to the end, let go; roll and try to steer.
+20 left down
+120 left up
+140 right down
+300 right up
+320 space down
+323 space up
+330 left down
+400 left up
+
+# check 2
+expect at 20 ball.pos.x > -0.4
+expect at 40 ball.pos.x < -0.8
+expect at 119 ball.pos.x < -1.8
+expect at 119 ball.pos.x > -1.9
+expect at 299 ball.pos.x > 1.1
+expect at 299 ball.pos.x < 1.2
+expect at 315 ball.pos.x > 1.1
+
+# check 3
+expect at 319 ball.pos.z > 2.1
+expect at 380 ball.pos.z < -6
+expect at 380 ball.pos.x > 1.1
+expect count roll == 1 at 380

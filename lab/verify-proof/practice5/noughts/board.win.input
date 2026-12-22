@@ -1,0 +1,36 @@
+# 1, 9, 7 make two threats at once; 8 finishes. Then a second round.
+20 1 down
+23 1 up
+60 9 down
+63 9 up
+100 7 down
+103 7 up
+140 8 down
+143 8 up
+180 2 down
+183 2 up
+220 enter down
+223 enter up
+260 5 down
+263 5 up
+
+# check 4
+expect at 55 game.round.cells == X...O....
+expect at 135 mark4.label.text == O
+
+# check 5
+expect count win == 0 at 140
+expect event win by 141
+expect at 145 told.label.text == You_win!__Enter:_next_round
+expect at 145 cell7.sprite.color == #ffe28a
+expect at 145 cell8.sprite.color == #ffe28a
+expect at 145 cell9.sprite.color == #ffe28a
+expect at 145 cell1.sprite.color == #f6f1e7
+expect at 145 score.label.text == You_1___Computer_0___Draws_0
+expect at 190 mark2.label.text == _
+
+# check 8
+expect at 225 game.round.cells == .........
+expect at 225 told.label.text == Your_turn:_press_1_to_9
+expect at 225 score.label.text == You_1___Computer_0___Draws_0
+expect at 265 mark5.label.text == X

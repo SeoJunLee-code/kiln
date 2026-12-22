@@ -1,0 +1,24 @@
+# Nothing is pressed: the first five notes go by.
+
+# check 2
+expect at 100 score.label.text == Score_{game.play.score}
+expect at 100 game.play.score == 0
+expect at 100 life.tally.n == 10
+expect at 60 note1.pos.x == 0.1
+expect at 110 note2.pos.x == 2.1
+expect at 60 note1.pos.y < 4
+expect at 150 note1.pos.y > 10.6
+expect at 150 note1.pos.y < 10.8
+
+# check 5
+expect at 160 life.tally.n == 10
+expect at 162 life.tally.n == 8
+expect at 162 told.label.text == Miss
+expect at 162 game.play.miss == 1
+expect at 162 game.play.combo == 0
+
+# check 7
+expect at 306 life.tally.n == 2
+expect count failed == 0 at 353
+expect event failed by 354
+expect event load by 354

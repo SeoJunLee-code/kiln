@@ -1,0 +1,13 @@
+world hz=60 gravity=0,0 seed=1
+
+entity text
+  pin center 0 -2
+  label You_were_hit white
+
+entity again
+  pos 8 7
+  box 4 1
+  sprite color=#335577
+  label Press_Enter
+  button again load:title.kiln key=enter
+

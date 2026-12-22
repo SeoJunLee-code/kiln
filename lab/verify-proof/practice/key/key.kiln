@@ -1,0 +1,27 @@
+world hz=60 gravity=0,0 seed=1
+
+entity hero
+  pos 9.5 5.5
+  box 0.8 0.8
+  sprite color=tomato
+  vel
+  ctrl 6 0
+
+entity key
+  pos 3 5.6
+  box 0.6 0.6
+  sprite color=gold
+  trigger hero key despawn-self
+
+entity bars
+  pos 14 4
+  box 0.4 4
+  sprite color=slategray
+  solid
+  when key despawn-self
+
+entity chest
+  pos 17 5.4
+  box 1.2 1
+  sprite color=saddlebrown
+  trigger hero win load:won.kiln

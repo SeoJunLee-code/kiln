@@ -1,0 +1,53 @@
+# Both slimes fall to the sword, then through the door.
+0 right down
+0 up down
+45 up up
+137 right up
+137 down down
+168 down up
+168 right down
+187 right up
+187 left down
+193 left up
+193 down down
+195 down up
+195 right down
+196 right up
+196 a down
+197 a up
+197 down down
+199 down up
+216 up down
+227 up up
+227 right down
+228 right up
+228 a down
+229 a up
+229 up down
+232 up up
+233 down down
+238 down up
+238 up down
+242 up up
+254 a down
+255 a up
+255 down down
+257 right down
+266 down up
+
+# check 3
+expect at 195 slime2.slime.hp == 2
+expect at 200 slime2.slime.hp == 1
+expect at 200 room.room.left == 2
+expect at 236 room.room.left == 2
+expect gone slime2 by 240
+expect at 240 room.room.left == 1
+expect count kill == 2 at 256
+
+# check 4
+expect at 250 door.pos.x == 15
+expect gone door by 260
+expect event clear by 260
+expect event leave by 410
+expect event load by 410
+expect at 401 hero.life.n == 4

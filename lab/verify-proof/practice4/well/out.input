@@ -1,0 +1,11 @@
+60 enter down
+62 enter up
+
+# check 6
+expect at 1 title.label.text == 성공!_우물을_빠져나왔어요
+
+# check 7
+expect at 1 again.label.text == Enter:_다시_하기
+expect count again == 0 at 59
+expect event again by 63
+expect event load by 63

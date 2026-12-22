@@ -1,0 +1,106 @@
+# 둘이서 하는 줄다리기: 왼쪽 사람은 F, 오른쪽 사람은 J를 빨리 두드린다. 규칙은 tug.ts에.
+use ./tug.ts
+world hz=60
+
+entity game
+  match
+
+entity sky
+  pos 0 0
+  box 22 9
+  sprite color=#9fd3f0
+entity ground
+  pos 0 9
+  box 22 4
+  sprite color=#5d9b4c
+entity leftline
+  pos 6.95 9
+  box 0.15 1.3
+  sprite color=#d94141
+entity rightline
+  pos 14.95 9
+  box 0.15 1.3
+  sprite color=#2f5fd0
+
+entity rope
+  pos 6 8
+  home 6
+  tag rope
+  box 10 0.2
+  sprite color=#a9793d
+entity flag
+  pos 10.85 7.4
+  home 10.85
+  tag rope
+  box 0.4 1.6
+  sprite color=#ffffff
+entity leftman
+  pos 5 7
+  home 5
+  tag rope
+  box 1 2.4
+  sprite color=#d94141
+entity lefthead
+  pos 5.1 6.1
+  home 5.1
+  tag rope
+  box 0.8 0.8
+  round
+  sprite color=#ffd9b3
+entity rightman
+  pos 16 7
+  home 16
+  tag rope
+  box 1 2.4
+  sprite color=#2f5fd0
+entity righthead
+  pos 16.1 6.1
+  home 16.1
+  tag rope
+  box 0.8 0.8
+  round
+  sprite color=#ffd9b3
+
+entity title
+  pos 11 1.6
+  font 0.9
+  label 줄다리기 color=#1c2b3a
+entity call
+  pos 11 4.2
+  font 1.2
+  label 3 color=#b3261e
+entity leftname
+  pos 3.6 2.2
+  font 0.6
+  label 왼쪽_{game.match.left} color=#b3261e
+entity leftkey
+  pos 3.6 3
+  font 0.5
+  label F_연타 color=#1c2b3a
+entity rightname
+  pos 18.4 2.2
+  font 0.6
+  label 오른쪽_{game.match.right} color=#1f47a8
+entity rightkey
+  pos 18.4 3
+  font 0.5
+  label J_연타 color=#1c2b3a
+entity how
+  pos 11 11.2
+  font 0.5
+  label 흰_깃발을_자기_선까지_끌어오면_한_판! color=#ffffff
+entity hint
+  pos 11 12.2
+  font 0.5
+  label 두_판을_먼저_이기면_끝 color=#ffffff
+
+# check 1
+expect at 1 title.label.text == 줄다리기
+expect at 1 leftkey.label.text == F_연타
+expect at 1 rightkey.label.text == J_연타
+expect at 1 call.label.text == 3
+expect at 70 call.label.text == 2
+expect at 130 call.label.text == 1
+expect at 181 call.label.text == 당겨!
+expect at 400 game.match.pull == 0
+expect at 400 flag.pos.x == 10.85

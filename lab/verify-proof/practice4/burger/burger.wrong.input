@@ -1,0 +1,48 @@
+# 네 재료를 다 넣어 보고, 비우고, 거꾸로 쌓아서 낸다. 그다음 손님 때 R
+30 enter down
+31 enter up
+60 1 down
+61 1 up
+80 2 down
+81 2 up
+100 3 down
+101 3 up
+120 4 down
+121 4 up
+140 1 down
+141 1 up
+160 c down
+161 c up
+180 3 down
+181 3 up
+200 1 down
+201 1 up
+220 enter down
+221 enter up
+320 r down
+321 r up
+
+# check 2
+expect at 59 platename1.label.text != 고기
+expect at 65 platename1.label.text == 고기
+expect at 85 platename2.label.text == 치즈
+expect at 105 platename3.label.text == 양상추
+expect at 125 platename4.label.text == 토마토
+expect at 125 platename1.label.text == 고기
+
+# check 3
+expect at 165 plate1.sprite.alpha == 0
+expect at 165 plate4.sprite.alpha == 0
+
+# check 5
+expect at 205 platename1.label.text == 양상추
+expect at 205 platename2.label.text == 고기
+expect at 215 angry.label.text == 화난_손님_0/3
+expect at 225 angry.label.text == 화난_손님_1/3
+expect at 225 happy.label.text == 만족한_손님_0/8
+expect at 225 say.label.text == 주문한_게_아니에요!
+expect at 300 guestname.label.text == 손님_2
+
+# check 9
+expect at 325 angry.label.text == 화난_손님_0/3
+expect at 325 say.label.text == Enter:_가게_열기

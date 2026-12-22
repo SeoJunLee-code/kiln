@@ -1,0 +1,35 @@
+# 세는 동안 두드리기; F 한 번, J 두 번, F 꾹 누르기.
+60 f down
+63 f up
+66 f down
+69 f up
+72 f down
+75 f up
+90 j down
+93 j up
+96 j down
+99 j up
+200 f down
+203 f up
+220 j down
+223 j up
+230 j down
+233 j up
+260 f down
+380 f up
+
+# check 4
+expect at 179 game.match.pull == 0
+expect at 199 flag.pos.x == 10.85
+
+# check 2
+expect at 210 flag.pos.x == 10.6
+expect at 210 leftman.pos.x == 4.75
+expect at 225 game.match.pull == 0
+expect at 240 game.match.pull == 1
+expect at 240 flag.pos.x == 11.1
+
+# check 3
+expect at 259 game.match.pull == 1
+expect at 265 game.match.pull == 0
+expect at 380 game.match.pull == 0

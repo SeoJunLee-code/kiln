@@ -1,0 +1,28 @@
+# 두 단계를 다 주차했다.
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#1f5f3a
+entity name
+  pin center 0 -2.6
+  font 1.1
+  label 주차_성공! color=#ffd400
+entity line
+  pin center 0 -0.8
+  font 0.55
+  label 두_단계를_모두_해냈어요 color=#ffffff
+entity again
+  pin center 0 2.6
+  box 6 1.3
+  sprite color=#2f8f57
+  label Enter:_다시_하기
+  button again load:title.kiln key=enter
+
+# check 6
+expect at 1 name.label.text == 주차_성공!
+expect at 1 again.label.text == Enter:_다시_하기
+expect count again == 0 at 20
+expect event again by 21
+expect event load by 21

@@ -1,0 +1,23 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#1d3557
+entity name
+  pin center 0 -2.6
+  font 1.2
+  label 스키_활강
+entity how1
+  pin center 0 -0.9
+  font 0.5
+  label 좌우_화살표로_깃발_문_12개를_통과하세요
+entity how2
+  pin center 0 -0.1
+  font 0.5
+  label 나무에_부딪히거나_문을_3개_놓치면_끝!
+entity start
+  pin center 0 2.2
+  box 6 1.2
+  sprite color=#d00000
+  label 출발_(Enter)
+  button start load:slope.kiln key=enter

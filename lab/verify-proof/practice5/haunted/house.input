@@ -1,0 +1,11 @@
+30 enter down
+33 enter up
+
+# check 1
+expect at 1 title.label.text == The_House_on_Crow_Hill
+expect at 1 line2.label.text == Find_the_one_way_out_of_the_house.
+expect at 1 line3.label.text == Pick_what_to_do_with_the_keys_1_and_2.
+expect at 1 go.label.text == Enter:_go_in
+expect count begin == 0 at 29
+expect event begin by 32
+expect event load by 32

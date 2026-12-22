@@ -1,0 +1,22 @@
+# 시작만 하고 채를 움직이지 않는다
+10 a down
+11 a up
+
+# check 1
+expect at 5 say.label.text == 스페이스를_누르면_시작
+expect at 50 ball.pos.x == 7.75
+expect at 90 ball.pos.x < 6
+
+# check 4
+expect at 139 score.label.text == 나_0_:_0_컴퓨터
+expect at 142 score.label.text == 나_0_:_1_컴퓨터
+expect at 160 ball.pos.x == 7.75
+expect at 230 ball.pos.x < 6
+
+# check 7
+expect at 660 score.label.text == 나_0_:_4_컴퓨터
+expect at 666 score.label.text == 나_0_:_5_컴퓨터
+expect at 666 say.label.text == 졌어요..._스페이스:_한_판_더
+expect at 900 score.label.text == 나_0_:_5_컴퓨터
+expect at 900 ball.pos.x == 7.75
+expect event lost by 666

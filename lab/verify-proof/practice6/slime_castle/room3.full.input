@@ -1,0 +1,8 @@
+# Up to the heart with all four hearts still red.
+5 up down
+60 up up
+
+# check 6
+expect at 40 hero.life.n == 4
+expect gone food1 by 60
+expect at 60 hero.life.n == 4

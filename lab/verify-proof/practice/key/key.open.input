@@ -1,0 +1,11 @@
+0 left down
+70 left up
+71 right down
+
+# check 3
+expect count key == 0 at 58
+expect gone key by 60
+expect gone bars by 60
+expect count win == 0 at 208
+expect event win by 210
+expect event load by 210

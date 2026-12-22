@@ -1,0 +1,9 @@
+
+# check 5
+expect at 60 clock.label.text == Time_%
+expect at 60 clock.timer.left == 840
+
+# check 4
+expect count late == 0 at 899
+expect event late by 900
+expect event load by 900

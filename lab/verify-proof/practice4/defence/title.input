@@ -1,0 +1,10 @@
+60 enter down
+62 enter up
+
+# check 1
+expect at 1 name.label.text == Hold_the_Castle
+expect at 1 how2.label.text == Click_the_grass_to_build_a_tower_with_your_gold.
+expect at 1 start.label.text == Enter:_start
+expect count start == 0 at 59
+expect event start by 63
+expect event load by 63

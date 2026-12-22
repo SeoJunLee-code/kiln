@@ -1,0 +1,82 @@
+
+#B1 827494183/scratchpad/effort/x/S1-kiln-3/run/game run.kiln:123 `when crash load:over.kiln` to title.kiln => `when crash load:title.kiln`
+  before 5: title.kiln shows game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played ;; over menu > title reads "Sky Dash" "Hold Space (or Up) to fly u..." ;; run crash > title reads "Sky Dash" "Best: 0 m" ;; title start > run reads "0 m Coins: 0" "Space/Up: fly P: pause" ;; over again > run reads "Space/Up: fly P: pause" "P: pause"
+  after 5: title.kiln shows game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played ;; over menu > title reads "Sky Dash" "Hold Space (or Up) to fly u..." ;; run crash > title reads "Sky Dash" "Best: 0 m" ;; title start > run reads "0 m Coins: 0" "Space/Up: fly P: pause" ;; over again > run reads "Space/Up: fly P: pause" "P: pause"
+
+#B2 827494183/scratchpad/effort/x/S1-kiln-5/run/game over.kiln:38 `button again load:run.kiln key=enter` to title.kiln => `button again load:title.kiln key=enter`
+  before 2: over again > title reads "Sky Dash" "Hold Space (or Up) to fly u..." ;; title start > run reads "Space/Up: fly P: pause" "P: pause"
+  after 2: over again > title reads "Sky Dash" "Hold Space (or Up) to fly u..." ;; title start > run reads "Space/Up: fly P: pause" "P: pause"
+
+#B3 /home/user/kiln/lab/verify-proof/practice/dodge lost.kiln:12 `button again load:dodge.kiln key=enter` taken out => ``
+  before 1: won again > dodge reads "Left 10"
+  after 3: lost.kiln says "Press Enter", and Enter does nothing there, whenever it was tried ;; lost.kiln: at tick 70 nothing moves, and no key and no button does anything any more ("Hit Press Enter"): nothing leads out of there ;; won again > dodge reads "Left 10"
+
+#B4 x/proof/compare/runs-2026-12-03/H3-noroll-2/game level1.kiln:23 `trigger ball won load:level2.kiln` to level1.kiln => `trigger ball won load:level1.kiln`
+  before 5: level1 won or menu go > level1 ;; level2 won > level3 reads "Lives: 3" "Score: 5" "Time: 60" ;; level3 won > win reads "You win" "Final score: 9" ;; level1.kiln:23 `trigger ball won load:level1.kiln` ;; seen, not judged: gameover.kiln:12 'go', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound go:kit/start music=kit/calm` (no file needed: guide audio) (3 more after this one)
+  after 4: level1 won or menu go > level1 ;; level2 won > level3 reads "Lives: 3" "Score: 5" "Time: 60" ;; level3 won > win reads "You win" "Final score: 9" ;; level1.kiln:23 `trigger ball won load:level1.kiln`
+
+#B5 827494183/scratchpad/effort/x/S1-kiln-3/run/game title.kiln:32 `button start load:run.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 5: not done, and CHECKS.md has only the rows the starter 'runner' came with, so nothing says what of the request is not tested: write the request into it, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load again; give it an input
+  after 5: not done, and CHECKS.md has only the rows the starter 'runner' came with, so nothing says what of the request is not tested: write the request into it, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load again; give it an input that moves on) ;; why=play-through ;; next: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of thes
+
+#B6 roof/compare/runs-2026-12-03/H3-norecipes-3/game level1.kiln:24 `trigger ball win load:level2.kiln` to menu.kiln => `trigger ball win load:menu.kiln`
+  before 7: level1 win or win back > menu reads "Rolling Ball" "Press Enter" ;; menu start > level1 ;; level2 win > level3 reads "Lives: 3" "Score: 5" "Time: 60" ;; level3 win > win reads "You win" "Final score: 8" ;; level1.kiln:24 `trigger ball win load:menu.kiln` ;; level2.kiln:30 `trigger ball win load:level3.kiln` ;; seen, not judged: gameover.kiln:10 'back', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound back:kit/start music=kit/calm` (no file
+  after 6: level1 win or win back > menu reads "Rolling Ball" "Press Enter" ;; menu start > level1 ;; level2 win > level3 reads "Lives: 3" "Score: 5" "Time: 60" ;; level3 win > win reads "You win" "Final score: 8" ;; level1.kiln:24 `trigger ball win load:menu.kiln` ;; level2.kiln:30 `trigger ball win load:level3.kiln`
+
+#B7 roof/compare/runs-2026-12-03/H3-norecipes-2/game win.kiln:15 `button back load:menu.kiln key=enter` to level3.kiln => `button back load:level3.kiln key=enter`
+  before 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x1, level2.kiln x1, level3.kiln x31, win.kiln x30; last level3.kiln > win.kiln > level3.kiln (hint: a scene that loads itself with a kept value that always changes never ends
+  after 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x1, level2.kiln x1, level3.kiln x31, win.kiln x30; last level3.kiln > win.kiln > level3.kiln (hint: a scene that loads itself with a kept value that always changes never ends) ;; why=play-through ;; next: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x1, level2.kiln x1, level3.kiln x31, win.kiln x30; last level3.kiln > win.kiln > level3.k
+
+#B8 827494183/scratchpad/effort/x/S1-kiln-3/run/game run.kiln:107 `keep tally` taken out => ``
+  before 2: over.kiln shows game.run.last, coins.tally.n, game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played ;; run crash > over reads "Run over" "0 m Coins: 0" "Best: 0 m"
+  after 2: over.kiln shows game.run.last, coins.tally.n, game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played ;; run crash > over reads "Run over" "0 m Coins: 0" "Best: 0 m"
+
+#B9 f/ttvg/s2-template-2026-12-22/S2-kiln-1/run/game race.kiln:231 `keep race` taken out => ``
+  before 3: finished.kiln shows race.race.total, race.race.times: nothing after the one play that leads there, as if nothing had been played ;; race finish > finished reads "Finished" "1st place Total 0.0 s" ;; finished.kiln:7 `race laps=3 gates=gate`
+  after 0: 
+
+#B10 x/proof/compare/runs-2026-12-03/H3-noroll-1/game level1.kiln:85 `when dead load:gameover.kiln` to menu.kiln => `when dead load:menu.kiln`
+  before 1: level1.kiln:85 `when dead load:menu.kiln`
+  after 1: level1.kiln:85 `when dead load:menu.kiln`
+
+#B11 827494183/scratchpad/effort/x/S1-kiln-1/run/game over.kiln:38 `button again load:run.kiln key=enter` to over.kiln => `button again load:over.kiln key=enter`
+  before 2: over again or run crash > over reads "Run over" "0 m Coins: 1" "Best: 0 m" ;; title start > run reads "0 m Coins: 0" "Space/Up: fly P: pause"
+  after 2: over again or run crash > over reads "Run over" "0 m Coins: 1" "Best: 0 m" ;; title start > run reads "0 m Coins: 0" "Space/Up: fly P: pause"
+
+#B12 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-2/run/game race.kiln:15 `when finish load:finished.kiln` taken out => ``
+  before 1: finished.kiln:33 `button back load:title.kiln key=enter`
+  after 2: finished.kiln:33 `button back load:title.kiln key=enter` ;;  (time for 0 of 4 such lines and conditions)
+
+#B13 /home/user/kiln/lab/verify-proof/practice/dodge dodge.kiln:42 `when hit load:lost.kiln` to dodge.kiln => `when hit load:dodge.kiln`
+  before 3: dodge hit or won again > dodge ;; lost again > dodge reads "Left 10" ;; seen, not judged: lost.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one)
+  after 2: dodge hit or won again > dodge ;; lost again > dodge reads "Left 10"
+
+#B14 roof/compare/runs-2026-12-03/H3-norecipes-2/game level2.kiln:31 `trigger ball won load:level3.kiln` to level1.kiln => `trigger ball won load:level1.kiln`
+  before 6: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from level3.kiln: E K132 still loading after 64 scenes: level3.kiln x1, win.kiln x1, menu.kiln x1, level1.kiln x31, level2.kiln x30; last level1.kiln > level2.kiln > level1.kiln (hint: a scene that loads itself with a kept value that always changes never
+  after 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from level3.kiln: E K132 still loading after 64 scenes: level3.kiln x1, win.kiln x1, menu.kiln x1, level1.kiln x31, level2.kiln x30; last level1.kiln > level2.kiln > level1.kiln (hint: a scene that loads itself with a kept value that always changes never ends) ;; why=play-through ;; next: from level3.kiln: E K132 still loading after 64 scenes: level3.kiln x1, win.kiln x1, menu.kiln x1, level1.kiln x31, level2.kiln x30; last level1.kiln > level2.kiln 
+
+#B15 827494183/scratchpad/effort/x/S1-kiln-5/run/game run.kiln:113 `when crash load:over.kiln` to thrust.kiln => `when crash load:thrust.kiln`
+  before 1: run crash > thrust reads "THRUST RUNNER" "Press Enter"
+  after 1: run crash > thrust reads "THRUST RUNNER" "Press Enter"
+
+#B16 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game race.kiln:5 `keep race` taken out => ``
+  before 4: finished.kiln shows race.race.place, race.race.total, race.race.times: nothing after the one play that leads there, as if nothing had been played ;; race finish > finished reads "Finished" "Laps:" ;; finished.kiln:30 `race laps=3 gates=none count=0 end=none over=1` ;;  (time for 5 of 6 such lines and conditions)
+  after 3: finished.kiln shows race.race.place, race.race.total, race.race.times: nothing after the one play that leads there, as if nothing had been played ;; race finish > finished reads "Finished" "Laps:" ;;  (time for 4 of 6 such lines and conditions)
+
+#B17 /home/user/kiln/lab/verify-proof/practice/jump jump.kiln:40 `trigger hero win load:won.kiln` to lost.kiln => `trigger hero win load:lost.kiln`
+  before 4: jump win > lost reads "Game over" "Press Enter" ;; lost again > jump ;; won again > jump reads "Lives 3" ;; seen, not judged: won.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one)
+  after 3: jump win > lost reads "Game over" "Press Enter" ;; lost again > jump ;; won again > jump reads "Lives 3"
+
+#B18 /scratchpad/nx/proof/ttvg/v12/S2-kiln-3/run/game main.kiln:11 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 2: main start > title reads "Lap Race" "Press Enter" ;; title start > race reads "Lap 1/3" "0.0" "1st" "0"
+  after 2: main start > title reads "Lap Race" "Press Enter" ;; title start > race reads "Lap 1/3" "0.0" "1st" "0"
+
+#B19 roof/compare/runs-2026-12-03/H3-norecipes-1/game win.kiln:18 `button back load:menu.kiln key=enter` to level1.kiln => `button back load:level1.kiln key=enter`
+  before 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x16, level2.kiln x16, level3.kiln x16, win.kiln x15; last level1.kiln > level2.kiln > level3.kiln (hint: a scene that loads itself with a kept value that always changes never
+  after 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x16, level2.kiln x16, level3.kiln x16, win.kiln x15; last level1.kiln > level2.kiln > level3.kiln (hint: a scene that loads itself with a kept value that always changes never ends) ;; why=play-through ;; next: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x16, level2.kiln x16, level3.kiln x16, win.kiln x15; last level1.kiln > level2.kiln 
+
+#B20 827494183/scratchpad/effort/x/S1-kiln-6/run/game over.kiln:35 `button again load:run.kiln key=enter` to over.kiln => `button again load:over.kiln key=enter`
+  before 1: over again or run crash > over reads "Run over" "Press Enter"
+  after 1: over again or run crash > over reads "Run over" "Press Enter"
+
+done B 20

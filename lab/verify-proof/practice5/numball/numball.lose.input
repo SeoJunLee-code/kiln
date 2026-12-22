@@ -1,0 +1,85 @@
+# 아홉 번 다 틀린다(답은 251).
+20 1 down
+23 1 up
+30 2 down
+33 2 up
+40 3 down
+43 3 up
+50 enter down
+53 enter up
+70 3 down
+73 3 up
+80 4 down
+83 4 up
+90 6 down
+93 6 up
+100 enter down
+103 enter up
+120 7 down
+123 7 up
+130 8 down
+133 8 up
+140 9 down
+143 9 up
+150 enter down
+153 enter up
+170 2 down
+173 2 up
+180 1 down
+183 1 up
+190 5 down
+193 5 up
+200 enter down
+203 enter up
+220 5 down
+223 5 up
+230 2 down
+233 2 up
+240 1 down
+243 1 up
+250 enter down
+253 enter up
+270 1 down
+273 1 up
+280 5 down
+283 5 up
+290 2 down
+293 2 up
+300 enter down
+303 enter up
+320 5 down
+323 5 up
+330 1 down
+333 1 up
+340 2 down
+343 2 up
+350 enter down
+353 enter up
+370 1 down
+373 1 up
+380 2 down
+383 2 up
+390 5 down
+393 5 up
+400 enter down
+403 enter up
+420 2 down
+423 2 up
+430 5 down
+433 5 up
+440 3 down
+443 3 up
+450 enter down
+453 enter up
+480 5 down
+483 5 up
+
+# check 6
+expect at 410 left.label.text == 남은_기회_1
+expect count lose == 0 at 449
+expect event lose by 451
+expect at 455 row9.label.text == 9회__2_5_3__2스트라이크_0볼
+expect at 455 left.label.text == 남은_기회_0
+expect at 455 say.label.text == 졌어요._답은_2_5_1._Enter:_새_판
+expect at 490 slot1.label.text == _
+expect count win == 0 at 490

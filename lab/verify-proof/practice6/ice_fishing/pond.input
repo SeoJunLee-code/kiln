@@ -1,0 +1,64 @@
+# 얕은 물의 두 마리를 번갈아 낚아 10마리를 채운다.
+0 down down
+24 down up
+132 up down
+157 up up
+163 down down
+204 down up
+255 up down
+297 up up
+303 down down
+328 down up
+637 up down
+638 up up
+840 up down
+865 up up
+871 down down
+912 down up
+946 up down
+989 up up
+995 down down
+1020 down up
+1345 up down
+1346 up up
+1548 up down
+1574 up up
+1580 down down
+1621 down up
+1639 up down
+1682 up up
+1688 down down
+1713 down up
+2054 up down
+2055 up up
+2257 up down
+2283 up up
+2289 down down
+2330 down up
+2331 up down
+2373 up up
+2379 down down
+2404 down up
+2763 up down
+2764 up up
+2966 up down
+2991 up up
+2997 down down
+3031 down up
+3031 up down
+3066 up up
+
+# check 2
+expect at 150 game.fishing.caught == 0
+expect at 150 fish1.fish.on == 1
+expect at 150 fish2.fish.on == 0
+expect event landed by 160
+expect at 160 game.fishing.caught == 1
+expect at 160 say.label.text == 잡았다!_+1
+
+# check 5
+expect at 3060 game.fishing.caught == 9
+expect event won by 3070
+expect at 3070 game.fishing.caught == 10
+expect at 3070 say.label.text == 성공!_물고기_10마리를_낚았다
+expect at 3070 game.fishing.lines == 3

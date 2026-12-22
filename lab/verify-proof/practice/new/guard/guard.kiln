@@ -1,0 +1,36 @@
+world hz=60 gravity=0,0 seed=1
+
+entity floor
+  pos 0 0
+  box 20 12
+  sprite color=#20242c
+
+entity thief
+  pos 1 5.5
+  box 0.8 0.8
+  sprite color=white
+  vel
+  ctrl 5 0
+
+entity guard
+  pos 9 1
+  box 1 1
+  sprite color=crimson
+  vel
+  pace y 1 10 6
+  trigger thief caught
+
+entity door
+  pos 18 5
+  box 1 2
+  sprite color=gold
+  trigger thief escape load:out.kiln
+
+entity tries
+  pin top 0 0.4
+  label Tries_left_%
+  tally caught 3 -1 then=jail
+entity back
+  when caught reset:thief
+entity cell
+  when jail load:jail.kiln

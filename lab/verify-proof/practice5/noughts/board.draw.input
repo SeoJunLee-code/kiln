@@ -1,0 +1,19 @@
+# 5, 9, 2, 4, 7: every line is blocked.
+20 5 down
+23 5 up
+60 9 down
+63 9 up
+100 2 down
+103 2 up
+140 4 down
+143 4 up
+180 7 down
+183 7 up
+
+# check 7
+expect count draw == 0 at 180
+expect event draw by 181
+expect at 185 told.label.text == A_draw__Enter:_next_round
+expect at 185 score.label.text == You_0___Computer_0___Draws_1
+expect count win == 0 at 185
+expect count lose == 0 at 185

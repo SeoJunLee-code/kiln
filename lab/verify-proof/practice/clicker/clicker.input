@@ -1,0 +1,15 @@
+10 cookie tap
+20 cookie tap
+30 cookie tap
+40 cookie tap
+50 cookie tap
+
+# check 1
+expect at 9 count.tally.n == 0
+expect at 12 count.tally.n == 1
+
+# check 2
+expect at 45 count.tally.n == 4
+expect count full == 0 at 49
+expect event full by 52
+expect event load by 52

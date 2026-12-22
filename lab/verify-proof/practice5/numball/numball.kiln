@@ -1,0 +1,107 @@
+# 숫자야구: 컴퓨터가 정한 서로 다른 숫자 세 개를 아홉 번 안에 맞힌다. 규칙은 numball.ts에.
+use ./numball.ts
+world hz=60 seed=20
+
+entity game
+  game
+
+entity paper
+  pos 0 0
+  box 18 16
+  sprite color=#20362b
+entity title
+  pos 9 1.6
+  font 0.9
+  label 숫자야구 color=#ffe08a
+entity how
+  pos 9 2.5
+  font 0.45
+  label 1~9_중_서로_다른_숫자_세_개를_아홉_번_안에_맞혀요 color=#cfe3d6
+entity how2
+  pos 9 3.2
+  font 0.45
+  label 자리까지_맞으면_스트라이크,_숫자만_맞으면_볼 color=#cfe3d6
+entity how3
+  pos 9 15.6
+  font 0.45
+  label 숫자_키:_쓰기___Backspace:_지우기___Enter:_던지기 color=#cfe3d6
+entity box1
+  pos 1.2 5.4
+  box 1.6 2
+  sprite color=#f4f1e4
+entity slot1
+  pos 2 7.3
+  font 1.2
+  label _ color=#20362b
+entity box2
+  pos 3.1 5.4
+  box 1.6 2
+  sprite color=#f4f1e4
+entity slot2
+  pos 3.9 7.3
+  font 1.2
+  label _ color=#20362b
+entity box3
+  pos 5 5.4
+  box 1.6 2
+  sprite color=#f4f1e4
+entity slot3
+  pos 5.8 7.3
+  font 1.2
+  label _ color=#20362b
+entity left
+  pos 3.9 9.2
+  font 0.6
+  label 남은_기회_9 color=#ffe08a
+entity say
+  pos 9 14.4
+  font 0.6
+  label 숫자_세_개를_누르고_Enter color=#ffffff
+entity board
+  pos 7.4 4.2
+  box 9.8 9.2
+  sprite color=#16271f
+entity row1
+  pos 12.3 5.1
+  font 0.5
+  label _ color=#e9f3ec
+entity row2
+  pos 12.3 6.08
+  font 0.5
+  label _ color=#e9f3ec
+entity row3
+  pos 12.3 7.06
+  font 0.5
+  label _ color=#e9f3ec
+entity row4
+  pos 12.3 8.04
+  font 0.5
+  label _ color=#e9f3ec
+entity row5
+  pos 12.3 9.02
+  font 0.5
+  label _ color=#e9f3ec
+entity row6
+  pos 12.3 10
+  font 0.5
+  label _ color=#e9f3ec
+entity row7
+  pos 12.3 10.98
+  font 0.5
+  label _ color=#e9f3ec
+entity row8
+  pos 12.3 11.96
+  font 0.5
+  label _ color=#e9f3ec
+entity row9
+  pos 12.3 12.94
+  font 0.5
+  label _ color=#e9f3ec
+
+# check 1
+expect at 1 title.label.text == 숫자야구
+expect at 1 how.label.text == 1~9_중_서로_다른_숫자_세_개를_아홉_번_안에_맞혀요
+expect at 1 how3.label.text == 숫자_키:_쓰기___Backspace:_지우기___Enter:_던지기
+expect at 1 left.label.text == 남은_기회_9
+expect at 60 slot1.label.text == _
+expect at 60 game.game.tries == 0

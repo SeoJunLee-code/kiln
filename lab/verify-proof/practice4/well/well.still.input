@@ -1,0 +1,5 @@
+# 바닥에서 움직이지 않는다
+
+# check 5
+expect count drown == 0 at 150
+expect event drown by 240

@@ -1,0 +1,40 @@
+# The song played to its end.
+use ./beat.ts
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#1d3b34
+entity game
+  play
+  keep play
+entity name
+  pin center 0 -3.4
+  font 1
+  label Song_cleared! color=#7bed9f
+entity score
+  pin center 0 -1.8
+  font 0.7
+  label Score_{game.play.score} color=#ffffff
+entity counts
+  pin center 0 -0.8
+  font 0.5
+  label Perfect_{game.play.perfect}___Good_{game.play.good}___Miss_{game.play.miss} color=#ffffff
+entity best
+  pin center 0 0
+  font 0.5
+  label Longest_combo_{game.play.best} color=#ffffff
+entity again
+  pin center 0 2.2
+  box 6 1.3
+  sprite color=#2f8f6b
+  label Enter:_play_again
+  button again load:song.kiln key=enter
+
+# check 8
+expect at 1 name.label.text == Song_cleared!
+expect at 1 again.label.text == Enter:_play_again
+expect count again == 0 at 20
+expect event again by 21
+expect event load by 21

@@ -1,0 +1,41 @@
+# 제목: 무엇을 하는지, 키, Enter로 시작.
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#27323f
+entity name
+  pin center 0 -3.2
+  font 1.3
+  label 주차왕 color=#ffd400
+entity how1
+  pin center 0 -1.6
+  font 0.5
+  label 파란_차를_노란_칸_한가운데까지_넣으세요 color=#ffffff
+entity how2
+  pin center 0 -0.8
+  font 0.5
+  label 위:_앞으로___아래:_브레이크,_뒤로 color=#ffffff
+entity how3
+  pin center 0 0
+  font 0.5
+  label 왼쪽/오른쪽:_핸들 color=#ffffff
+entity how4
+  pin center 0 0.8
+  font 0.5
+  label 세워_둔_차를_세_번_박거나_시간이_다_되면_실패 color=#ffb3a7
+entity start
+  pin center 0 2.6
+  box 6 1.3
+  sprite color=#1e6fe0
+  label Enter:_시작
+  button start load:lot1.kiln key=enter
+
+# check 1
+expect at 1 name.label.text == 주차왕
+expect at 1 how1.label.text == 파란_차를_노란_칸_한가운데까지_넣으세요
+expect at 1 start.label.text == Enter:_시작
+expect count start == 0 at 20
+expect event start by 21
+expect event load by 21

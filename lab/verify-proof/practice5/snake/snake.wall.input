@@ -1,0 +1,20 @@
+# Up, then left (straight back, right, does nothing), into the left wall.
+20 up down
+23 up up
+40 left down
+43 left up
+60 right down
+63 right up
+
+# check 2
+expect at 19 snake.snake.body == 101,100,99
+expect at 22 snake.snake.body == 85,101,100
+expect at 34 snake.snake.body == 69,85,101
+expect at 46 snake.snake.body == 68,69,85
+expect at 70 snake.snake.body == 66,67,68
+
+# check 6
+expect count crash == 0 at 104
+expect event crash by 105
+expect at 110 told.label.text == Crash!_You_lose__-__Enter:_again
+expect at 200 snake.snake.body == 64,65,66

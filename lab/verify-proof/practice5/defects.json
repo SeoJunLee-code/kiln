@@ -1,0 +1,582 @@
+[
+ {
+  "game": "bowling",
+  "kind": "edge",
+  "what": "After the third throw there is still a fourth one before the game ends (\"Throw 4 of 3\").",
+  "file": "bowling.ts",
+  "edits": [
+   [
+    "g.throw === THROWS",
+    "g.throw > THROWS"
+   ]
+  ]
+ },
+ {
+  "game": "bowling",
+  "kind": "rare",
+  "what": "Pins that fell over sideways, to the left or right, are not counted and stay lying on the lane.",
+  "file": "bowling.ts",
+  "edits": [
+   [
+    "k.mul(q.x, q.x) + k.mul(q.z, q.z) > k.fx(0.05)",
+    "k.mul(q.x, q.x) > k.fx(0.05)"
+   ]
+  ]
+ },
+ {
+  "game": "bowling",
+  "kind": "after",
+  "what": "After a throw the fallen pins are not cleared away; they lie in the way of the next ball.",
+  "file": "bowling.ts",
+  "edits": [
+   [
+    "        for (const id of pins) if (fallen(w, id)) w.despawn(id);\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "game": "bowling",
+  "kind": "control",
+  "what": "Left and Right are swapped: holding Left slides the ball to the right.",
+  "file": "bowling.ts",
+  "edits": [
+   [
+    "(w.on('right') ? 1 : 0) - (w.on('left') ? 1 : 0)",
+    "(w.on('left') ? 1 : 0) - (w.on('right') ? 1 : 0)"
+   ]
+  ]
+ },
+ {
+  "game": "farm",
+  "kind": "rare",
+  "what": "비가 와서 젖은 밭에 씨를 심으면 그 밭이 말라 버려 물을 또 주어야 한다.",
+  "file": "farm.ts",
+  "edits": [
+   [
+    "plot.kind = f.seed; plot.age = 0;",
+    "plot.kind = f.seed; plot.age = 0; plot.wet = 0;"
+   ]
+  ]
+ },
+ {
+  "game": "farm",
+  "kind": "edge",
+  "what": "일곱째 밤을 자도 끝나지 않고 8일째가 온다.",
+  "file": "farm.ts",
+  "edits": [
+   [
+    "f.day >= DAYS",
+    "f.day > DAYS"
+   ]
+  ]
+ },
+ {
+  "game": "farm",
+  "kind": "other",
+  "what": "호박을 팔아도 당근 값인 15원밖에 들어오지 않는다.",
+  "file": "farm.ts",
+  "edits": [
+   [
+    "f.pumpkins * CROPS[2].price",
+    "f.pumpkins * CROPS[1].price"
+   ]
+  ]
+ },
+ {
+  "game": "farm",
+  "kind": "missing",
+  "what": "물을 주지 않아도 자고 나면 작물이 자란다.",
+  "file": "farm.ts",
+  "edits": [
+   [
+    "if (p.kind > 0 && p.wet) p.age += 1;",
+    "if (p.kind > 0) p.age += 1;"
+   ]
+  ]
+ },
+ {
+  "game": "fourbeat",
+  "kind": "edge",
+  "what": "A miss takes only a tenth of the life bar, so it takes ten misses to fail instead of five.",
+  "file": "beat.ts",
+  "edits": [
+   [
+    "life.n - 2",
+    "life.n - 1"
+   ]
+  ]
+ },
+ {
+  "game": "fourbeat",
+  "kind": "after",
+  "what": "Played again, the song goes on counting from the score of the last play instead of 0.",
+  "file": "beat.ts",
+  "edits": [
+   [
+    "for (const name of ['score', 'combo', 'best',",
+    "for (const name of ['combo', 'best',"
+   ]
+  ]
+ },
+ {
+  "game": "fourbeat",
+  "kind": "other",
+  "what": "A \"Good\" hit sets the combo back to 0 instead of adding 1 to it.",
+  "file": "beat.ts",
+  "edits": [
+   [
+    "p.good += 1; p.score += 50;",
+    "p.good += 1; p.score += 50; p.combo = 0;"
+   ]
+  ]
+ },
+ {
+  "game": "fourbeat",
+  "kind": "control",
+  "what": "The G and H keys are mixed up: the notes in the lane marked G only answer to H, and the other way round.",
+  "file": "beat.ts",
+  "edits": [
+   [
+    "const KEYS = ['f', 'g', 'h', 'j'];",
+    "const KEYS = ['f', 'h', 'g', 'j'];"
+   ]
+  ]
+ },
+ {
+  "game": "haunted",
+  "kind": "other",
+  "what": "Climbing the stairs with the lantern in hand still ends in the fall in the dark.",
+  "file": "lantern.kiln",
+  "edits": [
+   [
+    "load:attic.kiln",
+    "load:dark.kiln"
+   ]
+  ]
+ },
+ {
+  "game": "haunted",
+  "kind": "text",
+  "what": "The good ending tells you that the house keeps you and to try another way.",
+  "file": "out.kiln",
+  "edits": [
+   [
+    "Behind_you_the_house_is_gone.",
+    "The_house_keeps_you._Try_another_way."
+   ]
+  ]
+ },
+ {
+  "game": "haunted",
+  "kind": "control",
+  "what": "In the attic the key 2 does nothing, so the rope cannot be taken with the keys.",
+  "file": "attic.kiln",
+  "edits": [
+   [
+    "load:out.kiln key=2",
+    "load:out.kiln key=1"
+   ]
+  ]
+ },
+ {
+  "game": "haunted",
+  "kind": "missing",
+  "what": "The number of choices made is lost in the kitchen: it shows 0 there although a choice was made, and the way on starts from 0 again.",
+  "file": "kitchen.kiln",
+  "edits": [
+   [
+    "  tally pick\n  keep tally\n",
+    "  tally pick\n"
+   ]
+  ]
+ },
+ {
+  "game": "invasion",
+  "kind": "after",
+  "what": "Playing again after a fight, the new one begins at the wave where the last one ended, not at wave 1.",
+  "file": "invasion.ts",
+  "edits": [
+   [
+    "g.wave = 1; g.score = 0;",
+    "g.wave = g.wave || 1; g.score = 0;"
+   ]
+  ]
+ },
+ {
+  "game": "invasion",
+  "kind": "rare",
+  "what": "When the aliens come all the way down, only the first of them is looked at: the lower rows march past the ship and the game goes on.",
+  "file": "invasion.ts",
+  "edits": [
+   [
+    "|| left.some((id)",
+    "|| left.slice(0, 1).some((id)"
+   ]
+  ]
+ },
+ {
+  "game": "invasion",
+  "kind": "missing",
+  "what": "The ship does not stop at the edge of the field; it flies on out of sight.",
+  "file": "invasion.ts",
+  "edits": [
+   [
+    "at.x = Math.max(LEFT, Math.min(RIGHT - w.get(ship, 'box').w, at.x + go * fx(0.13)));",
+    "at.x += go * fx(0.13);"
+   ]
+  ]
+ },
+ {
+  "game": "invasion",
+  "kind": "edge",
+  "what": "The third hit does not end the game: it goes on with 0 lives until a fourth.",
+  "file": "invasion.ts",
+  "edits": [
+   [
+    "g.lives <= 0",
+    "g.lives < 0"
+   ]
+  ]
+ },
+ {
+  "game": "mines",
+  "kind": "rare",
+  "what": "첫 클릭에 지뢰가 터질 때가 있다.",
+  "file": "mines.ts",
+  "edits": [
+   [
+    "if (i !== first && !near.includes(i)) free.push(i);",
+    "free.push(i);"
+   ]
+  ]
+ },
+ {
+  "game": "mines",
+  "kind": "missing",
+  "what": "깃발이 선 칸도 클릭하면 지뢰가 터진다: 깃발이 칸을 지켜 주지 않는다.",
+  "file": "mines.ts",
+  "edits": [
+   [
+    "if (click && g.flag[cell] === '0' && g.open[cell] === '0')",
+    "if (click && g.open[cell] === '0')"
+   ]
+  ]
+ },
+ {
+  "game": "mines",
+  "kind": "control",
+  "what": "F를 다시 눌러도 깃발이 없어지지 않는다.",
+  "file": "mines.ts",
+  "edits": [
+   [
+    "g.flag[cell] === '1' ? '0' : '1'",
+    "'1'"
+   ]
+  ]
+ },
+ {
+  "game": "mines",
+  "kind": "other",
+  "what": "숫자가 위아래와 양옆 네 칸의 지뢰만 세고 대각선 칸은 세지 않는다.",
+  "file": "mines.ts",
+  "edits": [
+   [
+    "if (!dx && !dy) continue;",
+    "if ((dx && dy) || (!dx && !dy)) continue;"
+   ]
+  ]
+ },
+ {
+  "game": "noughts",
+  "kind": "rare",
+  "what": "Three in a row on the diagonal 3-5-7 is not noticed; the round goes on.",
+  "file": "rules.ts",
+  "edits": [
+   [
+    "[0, 4, 8], [2, 4, 6]]",
+    "[0, 4, 8], [2, 4, 8]]"
+   ]
+  ]
+ },
+ {
+  "game": "noughts",
+  "kind": "after",
+  "what": "Enter for the next round also sets the score back to 0.",
+  "file": "rules.ts",
+  "edits": [
+   [
+    "      r.cells = '.........';\n      r.mode = 0;\n",
+    "      r.cells = '.........';\n      r.mode = 0;\n      r.won = 0; r.lost = 0; r.drawn = 0;\n"
+   ]
+  ]
+ },
+ {
+  "game": "noughts",
+  "kind": "text",
+  "what": "A draw is announced as \"The computer wins\".",
+  "file": "rules.ts",
+  "edits": [
+   [
+    "who === 'O' ? 'The_computer_wins' : 'A_draw'",
+    "'The_computer_wins'"
+   ]
+  ]
+ },
+ {
+  "game": "noughts",
+  "kind": "other",
+  "what": "The computer blocks your line even when it could finish its own three and win.",
+  "file": "rules.ts",
+  "edits": [
+   [
+    "for (const who of ['O', 'X'])",
+    "for (const who of ['X', 'O'])"
+   ]
+  ]
+ },
+ {
+  "game": "numball",
+  "kind": "edge",
+  "what": "기회가 아홉 번이 아니라 여덟 번뿐이다.",
+  "file": "numball.ts",
+  "edits": [
+   [
+    "const MAX = 9;",
+    "const MAX = 8;"
+   ]
+  ]
+ },
+ {
+  "game": "numball",
+  "kind": "text",
+  "what": "판에 스트라이크 수와 볼 수가 뒤바뀌어 적힌다.",
+  "file": "numball.ts",
+  "edits": [
+   [
+    "s + '스트라이크_' + b + '볼'",
+    "b + '스트라이크_' + s + '볼'"
+   ]
+  ]
+ },
+ {
+  "game": "numball",
+  "kind": "missing",
+  "what": "같은 숫자를 두 번 적어 넣고 던질 수 있다.",
+  "file": "numball.ts",
+  "edits": [
+   [
+    "if (g.guess.includes(key)) say('say', '같은_숫자는_두_번_못_써요');\n        else { g.guess += key;",
+    "{ g.guess += key;"
+   ]
+  ]
+ },
+ {
+  "game": "numball",
+  "kind": "rare",
+  "what": "컴퓨터가 정한 숫자에 같은 숫자가 두 번 들어 있을 때가 있다.",
+  "file": "numball.ts",
+  "edits": [
+   [
+    "pool.splice((w.rand() % 1000 + w.tick) % pool.length, 1)[0]",
+    "pool[(w.rand() % 1000 + w.tick) % pool.length]"
+   ]
+  ]
+ },
+ {
+  "game": "parking",
+  "kind": "control",
+  "what": "실패 화면에서 Enter를 눌러도 다시 시작되지 않는다(R에만 반응한다).",
+  "file": "lost.kiln",
+  "edits": [
+   [
+    "key=enter",
+    "key=r"
+   ]
+  ]
+ },
+ {
+  "game": "parking",
+  "kind": "text",
+  "what": "2단계 화면에도 1단계라고 적혀 있다.",
+  "file": "lot2.kiln",
+  "edits": [
+   [
+    "label 2단계_/_2단계",
+    "label 1단계_/_2단계"
+   ]
+  ]
+ },
+ {
+  "game": "parking",
+  "kind": "missing",
+  "what": "2단계에서는 다른 차를 박아도 남은 범퍼가 줄지 않는다.",
+  "file": "lot2.kiln",
+  "edits": [
+   [
+    "  box 2.12 0.9 2.72\n  trigger car bump\n",
+    "  box 2.12 0.9 2.72\n"
+   ]
+  ]
+ },
+ {
+  "game": "parking",
+  "kind": "after",
+  "what": "1단계에서 박은 것이 이어지지 않고 2단계가 범퍼 3으로 새로 시작한다.",
+  "file": "lot2.kiln",
+  "edits": [
+   [
+    "  tally bump 3 -1 then=wrecked\n  keep tally\n",
+    "  tally bump 3 -1 then=wrecked\n"
+   ]
+  ]
+ },
+ {
+  "game": "snake",
+  "kind": "missing",
+  "what": "The snake never gets faster, however many apples it eats.",
+  "file": "snake.ts",
+  "edits": [
+   [
+    "12 - Math.trunc(eaten / 2)",
+    "12"
+   ]
+  ]
+ },
+ {
+  "game": "snake",
+  "kind": "rare",
+  "what": "A new apple can appear on a square the snake itself covers, where it cannot be seen.",
+  "file": "snake.ts",
+  "edits": [
+   [
+    "if (!body.includes(c)) free.push(c);",
+    "free.push(c);"
+   ]
+  ]
+ },
+ {
+  "game": "snake",
+  "kind": "after",
+  "what": "After a crash and Enter the snake does not wait for an arrow but runs off at once the way it last went.",
+  "file": "snake.ts",
+  "edits": [
+   [
+    "s.dir = 'right'; s.next = '';",
+    "s.dir = 'right';"
+   ]
+  ]
+ },
+ {
+  "game": "snake",
+  "kind": "edge",
+  "what": "The right wall is one square off: the snake runs into it without a crash and comes out on the left side.",
+  "file": "snake.ts",
+  "edits": [
+   [
+    "x >= W",
+    "x > W"
+   ]
+  ]
+ },
+ {
+  "game": "tagyard",
+  "kind": "edge",
+  "what": "시간이 30초가 아니라 20초 만에 끝난다.",
+  "file": "yard.kiln",
+  "edits": [
+   [
+    "timer 30 late",
+    "timer 20 late"
+   ]
+  ]
+ },
+ {
+  "game": "tagyard",
+  "kind": "text",
+  "what": "남은 아이 수가 \"잡은 아이\"라고 적혀 있어, 잡을수록 잡은 아이가 준다.",
+  "file": "yard.kiln",
+  "edits": [
+   [
+    "label 남은_아이:_%",
+    "label 잡은_아이:_%"
+   ]
+  ]
+ },
+ {
+  "game": "tagyard",
+  "kind": "control",
+  "what": "위와 아래 방향키가 듣지 않는다: 술래가 옆으로만 뛴다.",
+  "file": "yard.kiln",
+  "edits": [
+   [
+    "ctrl 6",
+    "ctrl 6 10"
+   ]
+  ]
+ },
+ {
+  "game": "tagyard",
+  "kind": "other",
+  "what": "아이에게 닿으면 아이가 아니라 술래가 사라진다.",
+  "file": "yard.kiln",
+  "edits": [
+   [
+    "trigger me caught despawn-self",
+    "trigger me caught despawn-other"
+   ]
+  ]
+ },
+ {
+  "game": "tug",
+  "kind": "after",
+  "what": "한 판이 끝난 뒤 줄이 가운데로 돌아오지 않아, 다음 판이 시작하자마자 같은 쪽이 이긴다.",
+  "file": "tug.ts",
+  "edits": [
+   [
+    "m.mode = COUNT; m.wait = 3 * w.hz; m.pull = 0; m.round += 1;",
+    "m.mode = COUNT; m.wait = 3 * w.hz; m.round += 1;"
+   ]
+  ]
+ },
+ {
+  "game": "tug",
+  "kind": "other",
+  "what": "키를 꾹 누르고만 있어도 줄이 계속 끌려온다. 두드릴 필요가 없다.",
+  "file": "tug.ts",
+  "edits": [
+   [
+    "if (f && !m.wasf) m.pull -= 1;",
+    "if (f) m.pull -= 1;"
+   ],
+   [
+    "if (j && !m.wasj) m.pull += 1;",
+    "if (j) m.pull += 1;"
+   ]
+  ]
+ },
+ {
+  "game": "tug",
+  "kind": "control",
+  "what": "오른쪽 사람의 키가 J가 아니라 K다. 화면에 적힌 J는 듣지 않는다.",
+  "file": "tug.ts",
+  "edits": [
+   [
+    "w.on('j')",
+    "w.on('k')"
+   ]
+  ]
+ },
+ {
+  "game": "tug",
+  "kind": "text",
+  "what": "한 판이 끝나면 이긴 쪽이 아니라 진 쪽의 이름이 승리라고 나온다.",
+  "file": "tug.ts",
+  "edits": [
+   [
+    "winner === 'left' ? '왼쪽' : '오른쪽'",
+    "winner === 'left' ? '오른쪽' : '왼쪽'"
+   ]
+  ]
+ }
+]

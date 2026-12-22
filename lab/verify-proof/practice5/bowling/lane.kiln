@@ -1,0 +1,120 @@
+# Bowling in 3D: three throws for ten pins. Ball and pins are rigid bodies (rapier); bowling.ts has the rules.
+use ./bowling.ts
+world hz=60 gravity=0,20 physics=rapier
+
+entity game
+  bowl
+entity sky
+  sky #20293a light=1 fog=60
+entity view
+  pos 0 -0.5 -4
+  eye 0 -3.4 11.5 fov=50
+
+entity lane
+  pos -2 0 -14.5
+  box 4 1 20
+  solid
+  sprite color=#c89b63
+entity stripe
+  pos -2 -0.01 1.6
+  box 4 0.02 0.1
+  sprite color=#4a2f1b
+entity pitfloor
+  pos -6 2 -17
+  box 12 1 24
+  solid
+  sprite color=#2c3444
+entity leftwall
+  pos -4 -1.5 -17
+  box 0.5 3.5 24
+  solid
+  sprite color=#3c4660
+entity rightwall
+  pos 3.5 -1.5 -17
+  box 0.5 3.5 24
+  solid
+  sprite color=#3c4660
+entity backwall
+  pos -4 -3 -17
+  box 8 5 0.5
+  solid
+  sprite color=#7a3b3b
+
+entity ball
+  pos -0.35 -0.7 2.2
+  box 0.7 0.7 0.7
+  vel
+  quat
+  rigid ball density=2.2 friction=0.3 damp=0.02
+  sprite color=#2a6fdb mesh=ball.obj
+
+prefab pin
+  box 0.36 1.1 0.36
+  quat
+  tag pin
+  rigid cylinder density=0.7 friction=0.4 bounce=0.2
+  sprite color=#f8f6ef mesh=pin.obj
+entity pin1
+  like pin
+  pos -0.18 -1.1 -9
+entity pin2
+  like pin
+  pos -0.605 -1.1 -9.74
+entity pin3
+  like pin
+  pos 0.245 -1.1 -9.74
+entity pin4
+  like pin
+  pos -1.03 -1.1 -10.48
+entity pin5
+  like pin
+  pos -0.18 -1.1 -10.48
+entity pin6
+  like pin
+  pos 0.67 -1.1 -10.48
+entity pin7
+  like pin
+  pos -1.455 -1.1 -11.22
+entity pin8
+  like pin
+  pos -0.605 -1.1 -11.22
+entity pin9
+  like pin
+  pos 0.245 -1.1 -11.22
+entity pin10
+  like pin
+  pos 1.095 -1.1 -11.22
+
+entity score
+  pin top-left 0.4 0.4
+  font 0.6
+  label Pins_down_0_/_10
+entity throws
+  pin top-right -0.4 0.4
+  font 0.6
+  label Throw_1_of_3
+entity told
+  pin top 0 1.6
+  font 0.55
+  label Left_/_Right:_aim____Space:_roll color=#ffe28a
+entity goal
+  pin top 0 2.3
+  font 0.45
+  label All_10_pins_in_3_throws_wins
+entity again
+  pin bottom-right -0.4 -0.3
+  box 4 0.9
+  sprite color=#7a3b3b
+  font 0.4
+  label Enter:_new_game
+  button again load:lane.kiln key=enter
+
+# check 1
+expect at 1 score.label.text == Pins_down_0_/_10
+expect at 1 throws.label.text == Throw_1_of_3
+expect at 1 told.label.text == Left_/_Right:_aim____Space:_roll
+expect at 1 goal.label.text == All_10_pins_in_3_throws_wins
+expect at 300 game.bowl.down == 0
+expect at 300 pin1.pos.y < -1
+expect at 300 pin10.pos.y < -1
+expect at 300 ball.pos.z > 2.1

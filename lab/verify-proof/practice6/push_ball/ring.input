@@ -1,0 +1,124 @@
+# 빨간 공을 하나씩 판 밖으로 민다.
+0 up down
+116 up up
+116 down down
+120 down up
+120 up down
+124 up up
+124 down down
+132 down up
+132 up down
+136 up up
+136 down down
+204 down up
+204 right down
+204 up down
+224 right up
+232 left down
+248 up up
+248 down down
+292 left up
+300 down up
+300 left down
+300 up down
+320 up up
+324 left up
+324 down down
+340 down up
+340 left down
+340 up down
+376 up up
+380 left up
+380 right down
+380 down down
+392 right up
+392 down up
+392 left down
+408 up down
+428 up up
+444 left up
+444 right down
+444 down down
+448 right up
+448 left down
+452 left up
+452 right down
+456 right up
+456 left down
+460 left up
+460 right down
+464 right up
+464 down up
+464 left down
+468 left up
+468 right down
+472 right up
+472 left down
+476 left up
+476 right down
+476 up down
+480 up up
+480 down down
+508 right up
+508 down up
+508 up down
+512 left down
+568 left up
+568 up up
+568 right down
+568 down down
+600 down up
+604 right up
+604 up down
+612 left down
+652 left up
+656 up up
+656 right down
+656 down down
+680 right up
+680 down up
+680 up down
+688 left down
+728 left up
+728 right down
+732 up up
+732 down down
+748 right up
+748 down up
+748 up down
+764 left down
+792 left up
+796 up up
+796 down down
+800 down up
+800 up down
+804 up up
+804 down down
+808 down up
+808 right down
+808 up down
+812 up up
+812 down down
+820 down up
+820 up down
+824 right up
+824 up up
+824 down down
+828 down up
+
+# check 1
+expect at 1 reds.tally.n == 3
+expect at 1 lives.tally.n == 3
+
+# check 4
+expect at 150 reds.tally.n == 3
+expect gone red2 by 200
+expect at 200 reds.tally.n == 2
+expect gone red3 by 540
+expect at 540 reds.tally.n == 1
+
+# check 6
+expect gone #red by 870
+expect event clear by 870
+expect event load by 870
+expect count fell == 0 at 862

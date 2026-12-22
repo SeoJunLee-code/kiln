@@ -1,0 +1,87 @@
+#C1 827494183/scratchpad/effort/x/S1-kiln-5/run/game run.kiln:17 `keep run` taken out => ``
+  before 0: 
+  after 0: 
+#C2 /home/user/kiln/lab/verify-proof/practice/jump won.kiln:12 `button again load:jump.kiln key=enter` to lost.kiln => `button again load:lost.kiln key=enter`
+  before 0: 
+  after 2: jump dead or won again > lost reads "Game over" "Press Enter" ;; lost again > jump reads "Lives 3"
+#C3 /scratchpad/nx/proof/ttvg/v12/S2-kiln-1/run/game main.kiln:10 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 1:  (time for 66 of 100 such lines and conditions)
+  after 3: main start > title reads "Lap Race" "Press Enter" ;; title start > race reads "Lap 1/3" "0.0" "2nd" "0 km/h" ;;  (time for 70 of 100 such lines and conditions)
+#C4 /ttvg/s2-templates-2026-12-21/S2-kiln-2/run/game finished.kiln:33 `button back load:title.kiln key=enter` to finished.kiln => `button back load:finished.kiln key=enter`
+  before 1: finished.kiln opens nothing but itself: there is no way back from it
+  after 2: finished.kiln opens nothing but itself: there is no way back from it ;; finished.kiln:33 `button back load:finished.kiln key=enter`
+#C5 roof/compare/runs-2026-12-03/H3-norecipes-3/game level2.kiln:30 `trigger ball win load:level3.kiln` to level1.kiln => `trigger ball win load:level1.kiln`
+  before 1: seen, not judged: gameover.kiln:10 'back', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound back:kit/start music=kit/calm` (no file needed: guide audio) (3 more after this one)
+  after 4: seen, not judged: gameover.kiln:10 'back', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound back:kit/start music=kit/calm` (no file needed: guide audio) (3 more after this one) ;; level1 win > level2 ;; level2 win or menu start > level1 ;; level3 win > win reads "You win" "Final score: 3"
+#C6 roof/compare/runs-2026-12-03/H3-norecipes-3/game level3.kiln:38 `trigger ball win load:win.kiln` to level3.kiln => `trigger ball win load:level3.kiln`
+  before 1: seen, not judged: win.kiln:2 the first screen: 95% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (4 more after this one)
+  after 4: seen, not judged: win.kiln:2 the first screen: 95% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (4 more after this one) ;; level1 win > level2 ;; level2 win or level3 win > level3 ;; menu start > level1
+#C7 /scratchpad/nx/proof/ttvg/v12/S2-kiln-1/run/game title.kiln:10 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 2: title.kiln opens nothing but itself: there is no way back from it ;;  (time for 69 of 100 such lines and conditions)
+  after 3: title.kiln opens nothing but itself: there is no way back from it ;; title start > title reads "Lap Race" "Press Enter" ;;  (time for 60 of 100 such lines and conditions)
+#C8 chpad/nx/proof/compare/runs-2026-12-03/S2-3/game title.kiln:13 `button begin load:race.kiln key=enter` to title.kiln => `button begin load:title.kiln key=enter`
+  before 3: seen, not judged: title.kiln:13 'begin', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound begin:kit/start music=kit/calm` (no file needed: guide audio) (1 more after this one) ;; title.kiln opens nothing but itself: there is no way back from it ;;  (time for 13 of 105 such lines and conditions)
+  after 4: seen, not judged: title.kiln:13 'begin', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound begin:kit/start music=kit/calm` (no file needed: guide audio) (1 more after this one) ;; title.kiln opens nothing but itself: there is no way back from it ;; title begin > title reads "LAP RACE" "Press Enter" ;;  (time for 14 of 105 such lines and conditions)
+#C9 /home/user/kiln/lab/verify-proof/practice/dodge dodge.kiln:44 `when survived load:won.kiln` to dodge.kiln => `when survived load:dodge.kiln`
+  before 1: seen, not judged: won.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one)
+  after 3: seen, not judged: won.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one) ;; dodge survived or lost again > dodge ;; won again > dodge reads "Left 10"
+#C10 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/run/game title.kiln:11 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load again; give it an input that moves on) ;; why=play-through ;; next: 
+  after 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load again; give it an input that moves on) ;; why=play-through ;; next: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load aga
+#C11 /home/user/kiln/lab/verify-proof/practice/key key.kiln:27 `trigger hero win load:won.kiln` to key.kiln => `trigger hero win load:key.kiln`
+  before 1: seen, not judged: won.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (2 more after this one)
+  after 2: seen, not judged: won.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (2 more after this one) ;; key win or won again > key
+#C12 home/user/kiln/lab/verify-proof/practice/clicker clicker.kiln:24 `when full load:full.kiln` to clicker.kiln => `when full load:clicker.kiln`
+  before 1: seen, not judged: full.kiln:3 the first screen: 100% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (1 more after this one)
+  after 2: seen, not judged: full.kiln:3 the first screen: 100% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (1 more after this one) ;; clicker full > clicker reads "Clear (C)"
+#C13 827494183/scratchpad/effort/x/S1-kiln-3/run/game over.kiln:38 `button again load:run.kiln key=enter` to over.kiln => `button again load:over.kiln key=enter`
+  before 0: 
+  after 2: over again or run crash > over reads "Run over" "0 m Coins: 1" "Best: 0 m" ;; title start > run reads "0 m Coins: 0" "Space/Up: fly P: pause"
+#C14 chpad/nx/proof/compare/runs-2026-12-03/S2-1/game title.kiln:13 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 3: seen, not judged: title.kiln:13 'start', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound start:kit/start music=kit/calm` (no file needed: guide audio) (1 more after this one) ;; title.kiln opens nothing but itself: there is no way back from it ;;  (time for 33 of 101 such lines and conditions)
+  after 4: seen, not judged: title.kiln:13 'start', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound start:kit/start music=kit/calm` (no file needed: guide audio) (1 more after this one) ;; title.kiln opens nothing but itself: there is no way back from it ;; title start > title reads "Lap Race" "Press Enter" ;;  (time for 30 of 101 such lines and conditions)
+#C15 x/proof/compare/runs-2026-12-03/H3-noroll-3/game menu.kiln:10 `button start load:level1.kiln key=enter` to level2.kiln => `button start load:level2.kiln key=enter`
+  before 2: seen, not judged: level1.kiln:9 the first screen: 81% of it is one colour. To change it: an entity with `sky #87b5e8` (4 more after this one) ;; score.tally.n was 3 at the first start and is another one after level1.kiln > level2.kiln > level3.kiln > win.kiln > menu.kiln > level2.kiln
+  after 3: seen, not judged: level1.kiln:9 the first screen: 81% of it is one colour. To change it: an entity with `sky #87b5e8` (4 more after this one) ;; score.tally.n was 3 at the first start and is another one after level1.kiln > level2.kiln > level3.kiln > win.kiln > menu.kiln > level2.kiln ;; menu start > level2 reads "Score: 0" "Lives: 3" "Time: 60"
+#C16 827494183/scratchpad/effort/x/S1-kiln-6/run/game run.kiln:12 `keep run` taken out => ``
+  before 1: over.kiln shows game.run.last, game.run.coins, game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played
+  after 1: over.kiln shows game.run.last, game.run.coins, game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played
+#C17 /scratchpad/nx/proof/ttvg/v12/S2-kiln-2/run/game title.kiln:11 `button start load:race.kiln key=enter` to main.kiln => `button start load:main.kiln key=enter`
+  before 1: seen, not judged: main.kiln:5 'boot', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound boot:kit/coin music=kit/calm` (no file needed: guide audio) (1 more after this one)
+  after 2: seen, not judged: main.kiln:5 'boot', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound boot:kit/coin music=kit/calm` (no file needed: guide audio) (1 more after this one) ;; title start > main is left at once for title
+#C18 827494183/scratchpad/effort/x/S1-kiln-5/run/game run.kiln:97 `keep tally` taken out => ``
+  before 1: over.kiln shows game.run.last, coins.tally.n, game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played
+  after 1: over.kiln shows game.run.last, coins.tally.n, game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played
+#C19 827494183/scratchpad/effort/x/S1-kiln-5/run/game over.kiln:44 `button menu load:title.kiln key=escape` to run.kiln => `button menu load:run.kiln key=escape`
+  before 0: 
+  after 1: over again or title start > run reads "Space/Up: fly P: pause" "P: pause"
+#C20 roof/compare/runs-2026-12-03/H3-norecipes-2/game menu.kiln:10 `button start load:level1.kiln key=enter` to win.kiln => `button start load:win.kiln key=enter`
+  before 1: seen, not judged: gameover.kiln:10 'back', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound back:kit/start music=kit/calm` (no file needed: guide audio) (3 more after this one)
+  after 2: seen, not judged: gameover.kiln:10 'back', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound back:kit/start music=kit/calm` (no file needed: guide audio) (3 more after this one) ;; menu start > win reads "You win" "Final score: 0"
+#C21 827494183/scratchpad/effort/x/S1-kiln-6/run/game run.kiln:110 `when crash load:over.kiln` to title.kiln => `when crash load:title.kiln`
+  before 1: title.kiln shows game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played
+  after 3: title.kiln shows game.run.best: 0 after each of the 3 plays that lead there, as if nothing had been played ;; over again or title start > run reads "Space: thrust P: pause" "P: pause" ;; run crash > title reads "Thrust Runner" "Hold Space to thrust up, le..."
+#C22 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game finished.kiln:31 `keep race` taken out => ``
+  before 1: race.race.place is 0 in finished.kiln whatever it was when race.kiln opened it
+  after 2: race.race.place is 0 in finished.kiln whatever it was when race.kiln opened it ;; race finish > finished reads "Finished" "Laps:"
+#C23 x/proof/compare/runs-2026-12-03/H3-noroll-3/game level3.kiln:112 `when dead load:gameover.kiln` to win.kiln => `when dead load:win.kiln`
+  before 0: 
+  after 0: 
+#C24 827494183/scratchpad/effort/x/S1-kiln-4/run/game title.kiln:25 `keep run` taken out => ``
+  before 0: 
+  after 0: 
+#C25 /scratchpad/nx/proof/ttvg/v12/S2-kiln-3/run/game title.kiln:11 `button start load:race.kiln key=enter` to main.kiln => `button start load:main.kiln key=enter`
+  before 1: seen, not judged: title.kiln:2 the first screen: 97% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one)
+  after 2: seen, not judged: title.kiln:2 the first screen: 97% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one) ;; title start > main reads "Lap Race" "Press Enter"
+#C26 roof/compare/runs-2026-12-03/H3-norecipes-3/game level1.kiln:68 `when dead load:gameover.kiln` to win.kiln => `when dead load:win.kiln`
+  before 0: 
+  after 1: level1.kiln:68 `when dead load:win.kiln`
+#C27 chpad/nx/proof/compare/runs-2026-12-03/S2-2/game title.kiln:10 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 2: seen, not judged: title.kiln:10 'start', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound start:kit/start music=kit/calm` (no file needed: guide audio) (1 more after this one) ;; title.kiln opens nothing but itself: there is no way back from it
+  after 3: seen, not judged: title.kiln:10 'start', as every event, is a plain beep, and there is no music. To change it: an entity in each scene with `sound start:kit/start music=kit/calm` (no file needed: guide audio) (1 more after this one) ;; title.kiln opens nothing but itself: there is no way back from it ;; title start > title reads "LAP RACE" "Press Enter"
+#C28 f/ttvg/v13-s2-2026-12-17-void/S2-kiln-1/run/game finished.kiln:27 `button back load:title.kiln key=enter` to race.kiln => `button back load:race.kiln key=enter`
+  before 1: race.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played
+  after 2: race.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played ;; finished back > race
+#C29 x/proof/compare/runs-2026-12-03/H3-noroll-3/game win.kiln:16 `button back load:menu.kiln key=enter` to level1.kiln => `button back load:level1.kiln key=enter`
+  before 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x16, level2.kiln x16, level3.kiln x16, win.kiln x15; last level1.kiln > level2.kiln > level3.kiln (hint: a scene that loads itself with a kept value that always changes never
+  after 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x16, level2.kiln x16, level3.kiln x16, win.kiln x15; last level1.kiln > level2.kiln > level3.kiln (hint: a scene that loads itself with a kept value that always changes never ends) ;; why=play-through ;; next: from menu.kiln: E K132 still loading after 64 scenes: menu.kiln x1, level1.kiln x16, level2.kiln x16, level3.kiln x16, win.kiln x15; last level1.kiln > l

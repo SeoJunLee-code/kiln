@@ -1,0 +1,33 @@
+# 온 손님마다 1초 만에 시킨 음료를 내준다.
+120 1 down
+121 1 up
+241 2 down
+242 2 up
+362 3 down
+363 3 up
+483 1 down
+484 1 up
+604 2 down
+605 2 up
+725 2 down
+726 2 up
+846 3 down
+847 3 up
+967 3 down
+968 3 up
+1088 2 down
+1089 2 up
+1209 3 down
+1210 3 up
+
+# check 5
+expect at 1200 shop.shop.served == 9
+expect at 1200 say.label.text == _
+expect event won by 1215
+expect at 1215 shop.shop.served == 10
+expect at 1215 say.label.text == 성공!_손님_10명에게_음료를_내줬다
+expect at 1215 shop.shop.missed == 0
+
+# check 2
+expect at 300 shop.shop.served == 2
+expect at 400 shop.shop.served == 3

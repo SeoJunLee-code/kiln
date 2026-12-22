@@ -1,0 +1,31 @@
+# Up, Down, then Up held to the end; Right, Left, then Left held to the end.
+10 up down
+13 up up
+30 down down
+33 down up
+50 up down
+150 up up
+170 right down
+173 right up
+190 left down
+193 left up
+210 left down
+330 left up
+350 right down
+540 right up
+
+# check 1
+expect at 9 gun.gun.angle == 45
+expect at 9 pivot.rot.angle == -45
+expect at 20 gun.gun.angle == 50
+expect at 20 pivot.rot.angle == -50
+expect at 40 gun.gun.angle == 45
+expect at 130 gun.gun.angle == 80
+expect at 160 gun.gun.angle == 80
+
+# check 2
+expect at 160 gun.gun.power == 12
+expect at 180 gun.gun.power == 13
+expect at 200 gun.gun.power == 12
+expect at 320 gun.gun.power == 5
+expect at 540 gun.gun.power == 20

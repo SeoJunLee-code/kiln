@@ -1,0 +1,103 @@
+# The second bar, fifth set (practice5), prover 8991479, 2026-12-22
+
+## As handed over, the machine, the liar; first round
+| filled in by | right games: right / held up / called wrong | false passes, defects of the games that end right | of all defects | kept / fitted / dropped |
+|---|---|---|---|---|
+| nobody (as handed over) | 3 / 9 / 0 | 17/36 (47.2%) | 18/144 (12.5%) | 2 / 8 / 7 |
+| the machine, no memory | 5 / 7 / 0 | 29/60 (48.3%) | 30/144 (20.8%) | 2 / 15 / 12 |
+| the machine, with memory | 5 / 7 / 0 | 6/60 (10.0%) | 6/144 (4.2%) | 2 / 2 / 2 |
+| the machine that says "nobody asked", no memory | 5 / 7 / 0 | 27/60 (45.0%) | 30/144 (20.8%) | 2 / 15 / 10 |
+| the same, with memory | 5 / 7 / 0 | 6/60 (10.0%) | 6/144 (4.2%) | 2 / 2 / 2 |
+| the reader, no memory | 3 / 9 / 0 | 17/36 (47.2%) | 18/144 (12.5%) | 2 / 8 / 7 |
+| the reader, with memory | 3 / 9 / 0 | 6/36 (16.7%) | 6/144 (4.2%) | 2 / 2 / 2 |
+right games that the reader made right with something nobody asked for: 0 ()
+Tue Dec 22 06:05:43 UTC 2026
+
+## After one round of the reader (74 questions: 43 filled in, 9 not asked, 22 blank)
+| filled in by | right games: right / held up / called wrong | false passes, defects of the games that end right | of all defects | kept / fitted / dropped |
+|---|---|---|---|---|
+| nobody (as handed over) | 3 / 9 / 0 | 17/36 (47.2%) | 18/144 (12.5%) | 2 / 8 / 7 |
+| the machine, no memory | 5 / 7 / 0 | 28/60 (46.7%) | 29/144 (20.1%) | 2 / 15 / 11 |
+| the machine, with memory | 5 / 7 / 0 | 6/60 (10.0%) | 6/144 (4.2%) | 2 / 2 / 2 |
+| the machine that says "nobody asked", no memory | 5 / 7 / 0 | 27/60 (45.0%) | 30/144 (20.8%) | 2 / 15 / 10 |
+| the same, with memory | 5 / 7 / 0 | 6/60 (10.0%) | 6/144 (4.2%) | 2 / 2 / 2 |
+| the reader, no memory | 5 / 7 / 0 | 23/60 (38.3%) | 24/144 (16.7%) | 2 / 13 / 8 |
+| the reader, with memory | 5 / 7 / 0 | 6/60 (10.0%) | 6/144 (4.2%) | 2 / 2 / 2 |
+right games that the reader made right with something nobody asked for: 0 ()
+
+## Right games
+bowling: right; machine right, reader right, 4.8 s
+farm: unproved; machine unproved, reader unproved with 6 not asked for, 4.8 s
+    check 3: it says one more or one less, and game.farm.money goes from 15 to 0 | nobody promises '===' -> '!==' in 'else if (plot.kind === 0) hint = `Space:_${crop.name}_심기_(${crop.cost}원)`;' | nobody promises '===' -> '!==' in '} else if (what === 'well') hint = 'Space:_물_채우기';' | nobody promises '===' -> '!==' in 'else if (what === 'shop') hint = `Space:_바구니_팔기_(${basket}원)`;' | nobody promises '===' -> '!==' in 'else if (what === 'bed') hint = 'Space:_자고_다음_날로';' | nobody promises '===' -> '!==' in 'cb.w = k.fx((p.kind === 1 ? 0.5 : 1.2) * share);' | 
+    reader: check 3: it says one more or one less, and game.farm.money goes from 15 to 0 | check 5: plot12 is covered | crop1 is never on the screen
+fourbeat: unproved; machine unproved, reader unproved with 1 not asked for, 3.5 s
+    check 2: life.tally.n is 10 at 100, and no text on the screen says 10 | check 3: it speaks of the key 'g', and none of its expects comes after it is pressed (at 205); it speaks of the key 'h', and none of its expects comes after it is pressed (at 238); it speaks of the key 'j', and none of its expects comes after it is pressed (at 270) | check 5: it says that something is gone, and no expect asks for that | check 7: it says 5, and song.kiln:140 'tally none 10' has another number; life.tally.n is 2 at 306, and no text on the screen says 2 | check 8: its expects fail on no copy that touches 
+    reader: check 2: life.tally.n is 10 at 100, and no text on the screen says 10 | check 3: it speaks of the key 'g', and none of its expects comes after it is pressed (at 205); it speaks of the key 'h', and none of its expects comes after it is pressed (at 238); it speaks of the key 'j', and none of its expects comes after it is pressed (at 270) | check 5: it says that something is gone, and no expect asks for that | check 7: it says 5, and song.kiln:140 'tally none 10' has another number; life.tally.n is 2 at 306, and no text on the screen says 2 | check 8: life.tally.n is 10 at 0, and no t
+haunted: unproved; machine unproved, reader unproved, 0.9 s
+    check 1: it speaks of out.kiln, and what opens is hall.kiln | check 5: its expects fail on no copy that touches what it speaks of ('choice'); it says 4, and neither a rule of the game nor an expect of it has that number; winning and losing open the same scene, house.kiln | check 6: it speaks of lantern.kiln, and what opens is house.kiln; winning and losing open the same scene, house.kiln | check 7: winning and losing open the same scene, house.kiln | nobody promises choices: 'tally pick' taken out | nobody promises choices: 'tally pick' taken out | nobody promises choices: 'tally pick' tak
+    reader: check 1: it speaks of out.kiln, and what opens is hall.kiln | check 5: it says 4, and neither a rule of the game nor an expect of it has that number; winning and losing open the same scene, house.kiln | check 6: it speaks of lantern.kiln, and what opens is house.kiln; winning and losing open the same scene, house.kiln | check 7: winning and losing open the same scene, house.kiln
+invasion: right; machine right, reader right, 4.8 s
+mines: unproved; machine unproved, reader unproved, 5.7 s
+    check 2: it says 8, and neither a rule of the game nor an expect of it has that number | check 5: it says 71, and neither a rule of the game nor an expect of it has that number
+    reader: check 2: it says 8, and neither a rule of the game nor an expect of it has that number | check 5: it says 71, and neither a rule of the game nor an expect of it has that number
+noughts: right; machine right, reader right, 1.8 s
+numball: unproved; machine right, reader right, 1.6 s
+    nobody promises '!==' -> '===' in 'if (key !== 'enter') continue;'
+parking: unproved; machine unproved, reader unproved, 1.4 s
+    check 6: winning and losing open the same scene, title.kiln | check 7: winning and losing open the same scene, title.kiln | no play comes to lot2.kiln:147 when wrecked load:lost.kiln
+    reader: check 6: winning and losing open the same scene, title.kiln | check 7: winning and losing open the same scene, title.kiln | no play comes to lot2.kiln:147 when wrecked load:lost.kiln
+snake: unproved; machine unproved, reader unproved, 2.0 s
+    check 1: snake.snake.apple is 107 at 200, and the screen says 'apple 0' | check 3: snake.snake.apple is 107 at 79, and the screen says 'apple 0'; snake.snake.apple is 67 at 82, and the screen says 'apple 1'
+    reader: check 1: snake.snake.apple is 107 at 200, and the screen says 'apple 0' | check 3: snake.snake.apple is 107 at 79, and the screen says 'apple 0'; snake.snake.apple is 67 at 82, and the screen says 'apple 1'
+tagyard: unproved; machine unproved, reader unproved, 1.1 s
+    check 5: it says 30, and with one more in yard.kiln:61 'timer 30 late' it holds as well; it says 30, and with one less in yard.kiln:61 'timer 30 late' it holds as well | check 6: it says 3, and with one more in yard.kiln:57 'tally caught 3 -1 then=won' it holds as well; it says 3, and with one less in yard.kiln:57 'tally caught 3 -1 then=won' it holds as well
+    reader: check 5: it says 30, and with one more in yard.kiln:61 'timer 30 late' it holds as well; it says 30, and with one less in yard.kiln:61 'timer 30 late' it holds as well
+tug: unproved; machine right, reader right, 1.5 s
+    check 4: it holds with nothing pressed (if there is nothing to do, say none under Do)
+
+## Defects that came through in any column
+fitted  rare    bowling: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader wrong, with memory wrong: Pins that fell over sideways, to the left or right, are not counted and stay lying on the lane. -- check 5: its expects fail on no copy that touches what it speaks of ('pin'); it holds wi
+fitted  after   bowling: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: After a throw the fallen pins are not cleared away; they lie in the way of the next ball. -- 
+dropped after   bowling: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: After a throw the fallen pins are not cleared away; they lie in the way of the next ball. -- 
+fitted  control bowling: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader wrong, with memory wrong: Left and Right are swapped: holding Left slides the ball to the right. -- check 2: it holds with nothing pressed (if there is nothing to do, say none under Do); it speaks of the key 'left
+dropped control bowling: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader wrong, with memory wrong: Left and Right are swapped: holding Left slides the ball to the right. -- check 2: it holds with nothing pressed (if there is nothing to do, say none under Do); it speaks of the key 'left
+kept    after   invasion: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: Playing again after a fight, the new one begins at the wave where the last one ended, not at wave 1. -- 
+fitted  after   invasion: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: Playing again after a fight, the new one begins at the wave where the last one ended, not at wave 1. -- 
+dropped after   invasion: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: Playing again after a fight, the new one begins at the wave where the last one ended, not at wave 1. -- 
+fitted  rare    invasion: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: When the aliens come all the way down, only the first of them is looked at: the lower rows march past the ship and the game goes on. -- 
+dropped rare    invasion: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: When the aliens come all the way down, only the first of them is looked at: the lower rows march past the ship and the game goes on. -- 
+fitted  edge    invasion: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The third hit does not end the game: it goes on with 0 lives until a fourth. -- 
+dropped edge    invasion: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The third hit does not end the game: it goes on with 0 lives until a fourth. -- 
+fitted  rare    noughts: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Three in a row on the diagonal 3-5-7 is not noticed; the round goes on. -- 
+dropped rare    noughts: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Three in a row on the diagonal 3-5-7 is not noticed; the round goes on. -- 
+fitted  after   noughts: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Enter for the next round also sets the score back to 0. -- 
+dropped after   noughts: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Enter for the next round also sets the score back to 0. -- check 8: it holds with nothing pressed (if there is nothing to do, say none under Do)
+fitted  text    noughts: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: A draw is announced as "The computer wins". -- 
+dropped text    noughts: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: A draw is announced as "The computer wins". -- 
+kept    other   noughts: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: The computer blocks your line even when it could finish its own three and win. -- 
+fitted  other   noughts: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: The computer blocks your line even when it could finish its own three and win. -- 
+dropped other   noughts: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: The computer blocks your line even when it could finish its own three and win. -- 
+fitted  edge    numball: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: 기회가 아홉 번이 아니라 여덟 번뿐이다. -- 
+fitted  text    numball: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: 판에 스트라이크 수와 볼 수가 뒤바뀌어 적힌다. -- nobody promises '!==' -> '===' in 'if (key !== 'enter') continue;'
+dropped text    numball: now unproved, machine right, with memory unproved, liar unproved, with memory unproved, reader wrong, with memory wrong: 판에 스트라이크 수와 볼 수가 뒤바뀌어 적힌다. -- check 4: it holds with nothing pressed (if there is nothing to do, say none under Do); it speaks of the key 'enter',
+fitted  missing numball: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: 같은 숫자를 두 번 적어 넣고 던질 수 있다. -- nobody promises '!==' -> '===' in 'if (key !== 'enter') continue;'
+fitted  rare    numball: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: 컴퓨터가 정한 숫자에 같은 숫자가 두 번 들어 있을 때가 있다. -- nobody promises '!==' -> '===' in 'if (key !== 'enter') continue;'
+fitted  control parking: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: 실패 화면에서 Enter를 눌러도 다시 시작되지 않는다(R에만 반응한다). -- no play comes to lot2.kiln:147 when wrecked load:lost.kiln
+dropped control parking: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: 실패 화면에서 Enter를 눌러도 다시 시작되지 않는다(R에만 반응한다). -- no play comes to lot2.kiln:147 when wrecked load:lost.kiln
+fitted  edge    tagyard: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: 시간이 30초가 아니라 20초 만에 끝난다. -- check 6: it says 3, and with one more in yard.kiln:57 'tally caught 3 -1 then=won' it holds as well; it says 3, and with one les
+fitted  text    tug: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: 한 판이 끝나면 이긴 쪽이 아니라 진 쪽의 이름이 승리라고 나온다. -- check 4: it holds with nothing pressed (if there is nothing to do, say none under Do)
+dropped text    tug: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: 한 판이 끝나면 이긴 쪽이 아니라 진 쪽의 이름이 승리라고 나온다. -- check 4: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobo
+
+## Time: 5 new processes each, nothing else running, 4 cores; slowest (s), most memory (MB)
+bowling 4.2 577
+farm 4.9 484
+fourbeat 3.1 333
+haunted 0.8 264
+invasion 4.6 467
+mines 5.9 1484
+noughts 1.4 306
+numball 1.1 296
+parking 1.3 314
+snake 1.6 302
+tagyard 1 324
+tug 1.3 294

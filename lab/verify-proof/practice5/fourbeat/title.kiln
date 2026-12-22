@@ -1,0 +1,39 @@
+# Title: the name, the keys, Enter to start.
+use ./beat.ts
+world hz=60
+
+entity back
+  pin center
+  box 40 30
+  sprite color=#161b2c
+entity name
+  pin center 0 -3.2
+  font 1.3
+  label Four_Beat color=#ffd166
+entity how1
+  pin center 0 -1.4
+  font 0.5
+  label Notes_run_down_four_lanes:_F_G_H_J color=#ffffff
+entity how2
+  pin center 0 -0.6
+  font 0.5
+  label Press_the_key_as_the_note_crosses_the_line color=#ffffff
+entity how3
+  pin center 0 0.2
+  font 0.5
+  label Every_miss_costs_life._No_life,_no_song! color=#ffffff
+entity start
+  pin center 0 2.4
+  box 6 1.3
+  sprite color=#d1495b
+  label Enter:_play
+  button start load:song.kiln key=enter
+
+# check 1
+expect at 1 name.label.text == Four_Beat
+expect at 1 how1.label.text == Notes_run_down_four_lanes:_F_G_H_J
+expect at 1 how2.label.text == Press_the_key_as_the_note_crosses_the_line
+expect at 1 start.label.text == Enter:_play
+expect count start == 0 at 20
+expect event start by 21
+expect event load by 21

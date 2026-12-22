@@ -1,0 +1,11 @@
+60 enter down
+62 enter up
+
+# check 7
+expect at 1 title.label.text == The_castle_stands!_You_win.
+
+# check 9
+expect at 1 again.label.text == Enter:_play_again
+expect count again == 0 at 59
+expect event again by 63
+expect event load by 63

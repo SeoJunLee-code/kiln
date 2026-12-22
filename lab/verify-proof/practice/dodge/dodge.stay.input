@@ -1,0 +1,8 @@
+0 right down
+40 right up
+
+# check 2
+expect count survived == 0 at 599
+expect event survived by 600
+expect event load by 600
+expect count hit == 0 at 600

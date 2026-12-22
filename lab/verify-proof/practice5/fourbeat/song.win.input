@@ -1,0 +1,97 @@
+# Every note of the song on the beat.
+150 f down
+154 f up
+198 g down
+202 g up
+246 h down
+250 h up
+294 j down
+298 j up
+342 f down
+346 f up
+390 g down
+394 g up
+438 h down
+442 h up
+486 j down
+490 j up
+534 f down
+538 f up
+558 f down
+562 f up
+582 g down
+586 g up
+630 h down
+634 h up
+654 h down
+658 h up
+678 j down
+682 j up
+726 f down
+730 f up
+750 g down
+754 g up
+774 h down
+778 h up
+822 j down
+826 j up
+846 h down
+850 h up
+870 g down
+874 g up
+918 f down
+922 f up
+966 j down
+970 j up
+1014 g down
+1018 g up
+1062 h down
+1066 h up
+1110 f down
+1114 f up
+1134 j down
+1138 j up
+1158 f down
+1162 f up
+1182 j down
+1186 j up
+1206 g down
+1210 g up
+1230 h down
+1234 h up
+1254 g down
+1258 g up
+1278 h down
+1282 h up
+1302 f down
+1306 f up
+1350 h down
+1354 h up
+1398 g down
+1402 g up
+1446 j down
+1450 j up
+1494 f down
+1498 f up
+1518 g down
+1522 g up
+1542 h down
+1546 h up
+1566 j down
+1570 j up
+1590 h down
+1594 h up
+1614 g down
+1618 g up
+1638 f down
+1642 f up
+
+# check 8
+expect at 1700 game.play.score == 4300
+expect at 1700 game.play.perfect == 43
+expect at 1700 game.play.best == 43
+expect count miss == 0 at 1700
+expect count finished == 0 at 1720
+expect event finished by 1724
+expect event load by 1724
+expect count failed == 0 at 1724

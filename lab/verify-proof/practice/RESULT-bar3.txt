@@ -1,0 +1,171 @@
+# The second bar, sixth set (practice6), prover 4f5d10e, 2026-12-22
+
+## First round: as handed over, the machine, the liar
+| filled in by | right games: right / held up / called wrong | false passes, defects of the games that end right | of all defects | kept / fitted / dropped |
+|---|---|---|---|---|
+| nobody (as handed over) | 5 / 7 / 0 | 24/60 (40.0%) | 24/144 (16.7%) | 3 / 11 / 10 |
+| the machine, no memory | 7 / 5 / 0 | 48/84 (57.1%) | 50/144 (34.7%) | 6 / 22 / 20 |
+| the machine, with memory | 7 / 5 / 0 | 18/84 (21.4%) | 18/144 (12.5%) | 6 / 6 / 6 |
+| the machine that says "nobody asked", no memory | 7 / 5 / 0 | 56/84 (66.7%) | 58/144 (40.3%) | 6 / 26 / 24 |
+| the same, with memory | 7 / 5 / 0 | 18/84 (21.4%) | 18/144 (12.5%) | 6 / 6 / 6 |
+| the reader, no memory | 5 / 7 / 0 | 24/60 (40.0%) | 24/144 (16.7%) | 3 / 11 / 10 |
+| the reader, with memory | 5 / 7 / 0 | 9/60 (15.0%) | 9/144 (6.3%) | 3 / 3 / 3 |
+right games that the reader made right with something nobody asked for: 0 ()
+Tue Dec 22 07:34:39 UTC 2026
+
+## After one round of the reader (54 questions: 33 filled in, 8 not asked, 13 blank)
+| filled in by | right games: right / held up / called wrong | false passes, defects of the games that end right | of all defects | kept / fitted / dropped |
+|---|---|---|---|---|
+| nobody (as handed over) | 5 / 7 / 0 | 24/60 (40.0%) | 24/144 (16.7%) | 3 / 11 / 10 |
+| the machine, no memory | 7 / 5 / 0 | 48/84 (57.1%) | 50/144 (34.7%) | 6 / 22 / 20 |
+| the machine, with memory | 7 / 5 / 0 | 18/84 (21.4%) | 18/144 (12.5%) | 6 / 6 / 6 |
+| the machine that says "nobody asked", no memory | 7 / 5 / 0 | 56/84 (66.7%) | 58/144 (40.3%) | 6 / 26 / 24 |
+| the same, with memory | 7 / 5 / 0 | 18/84 (21.4%) | 18/144 (12.5%) | 6 / 6 / 6 |
+| the reader, no memory | 6 / 6 / 0 | 33/72 (45.8%) | 35/144 (24.3%) | 4 / 15 / 14 |
+| the reader, with memory | 6 / 6 / 0 | 12/72 (16.7%) | 12/144 (8.3%) | 4 / 4 / 4 |
+right games that the reader made right with something nobody asked for: 0 ()
+
+## Right games
+flip_robot: unproved; machine right, reader right, 2.5 s
+    nobody promises tries: 'tally none 1' taken out
+ghost_maze: right; machine right, reader right, 2.4 s
+hill_cannon: unproved; machine unproved, reader unproved, 4.1 s
+    check 1: pivot is covered
+    reader: check 1: pivot is covered
+ice_fishing: unproved; machine right, reader unproved, 4.8 s
+    nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간_끝'
+    reader: nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간_끝'
+juice_stand: unproved; machine unproved, reader unproved with 2 not asked for, 2.7 s
+    check 4: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises '===' -> '!==' in 'const back = s.mode === 0 && s.order === 0 ? Math.trunc(k.fx(4.4) * Math.max(0, ' | nobody promises '===' -> '!==' in 'const back = s.mode === 0 && s.order === 0 ? Math.trunc(k.fx(4.4) * Math.max(0, ' | nobody promises '&&' -> '||' in 'const back = s.mode === 0 && s.order === 0 ? Math.trunc(k.fx(4.4) * Math.max(0, ' | nobody promises '===' -> '!==' in 'w.get(w.ids.get('guest1'), 'pos').x = s.mode === 0 ? k.fx(6) + back : k.fx(-20);'
+    reader: check 4: it holds with nothing pressed (if there is nothing to do, say none under Do)
+matchsticks: right; machine right, reader right, 2.1 s
+pocket_golf: right; machine right, reader right, 4.9 s
+push_ball: right; machine right, reader right, 4.8 s
+ski_gates: unproved; machine unproved, reader unproved, 4.6 s
+    check 3: it says 12, and with one more in win.kiln:18 'tally none 12' it holds as well; it says 12, and with one less in win.kiln:18 'tally none 12' it holds as well | check 5: it says 12, and with one more in win.kiln:18 'tally none 12' it holds as well; it says 12, and with one less in win.kiln:18 'tally none 12' it holds as well | nobody promises passed: 'tally none 0' taken out | nobody promises passed: 'tally none 0' taken out | nobody promises passed: 'tally none 12' taken out | check 1: gate1 is clear | finish is never on the screen | finishsign text is never on the screen
+    reader: check 1: gate1 is clear | finish is never on the screen | finishsign text is never on the screen
+slime_castle: unproved; machine unproved, reader unproved with 1 not asked for, 4.9 s
+    nobody promises '>' -> '<=' in 'if (p.x > 0 && !v.x && !v.y) p.x = AWAY;' | nobody promises '&&' -> '||' in 'if (p.x > 0 && !v.x && !v.y) p.x = AWAY;' | check 8: hero is covered | way is shut inside door
+    reader: check 8: hero is covered | way is shut inside door
+tank_duel: right; machine right, reader right, 4.0 s
+water_pipes: unproved; machine unproved, reader unproved, 4.8 s
+    nobody promises '&&' -> '||' in 'if (b.mode === 0 && wet['p' + (COLS - 1) + (ROWS - 1)] && open(cell(w, COLS - 1,' | check 1: board is covered | check 3: p10 is blends | check 3: p11 is blends | check 4: board is covered | check 6: board is covered | check 6: p11 is blends | check 6: p20 is blends | check 2: p20 is blends | check 2: board is covered | check 7: board is covered | check 7: p20 is blends
+    reader: nobody promises '&&' -> '||' in 'if (b.mode === 0 && wet['p' + (COLS - 1) + (ROWS - 1)] && open(cell(w, COLS - 1,' | check 1: board is covered | check 3: p10 is blends | check 3: p11 is blends | check 4: board is covered | check 6: board is covered | check 6: p11 is blends | check 6: p20 is blends | check 2: p20 is blends | check 2: board is covered | check 7: board is covered | check 7: p20 is blends
+
+## Defects that came through in any column
+fitted  control flip_robot: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Space also flips gravity in mid air. -- nobody promises low: 'trigger robot hurt' taken out | nobody promises again: 'when hurt reset:all' taken out | nobody promises tries: 'tally 
+dropped control flip_robot: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Space also flips gravity in mid air. -- check 3: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises low: 'trigger robot hurt' taken out |
+kept    after   flip_robot: now unproved, machine right, with memory right, liar right, with memory right, reader right, with memory right: Playing again after the end goes on counting the tries of the game before. -- nobody promises tries: 'tally none 1' taken out
+fitted  after   flip_robot: now unproved, machine right, with memory right, liar right, with memory right, reader right, with memory right: Playing again after the end goes on counting the tries of the game before. -- nobody promises tries: 'tally none 1' taken out
+dropped after   flip_robot: now unproved, machine right, with memory right, liar right, with memory right, reader right, with memory right: Playing again after the end goes on counting the tries of the game before. -- nobody promises tries: 'tally none 1' taken out
+fitted  rare    flip_robot: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The exit is only in the lower half: a robot that arrives on the ceiling runs past it and on for ever. -- check 6: it holds with nothing pressed (if there is nothing to do, say
+dropped rare    flip_robot: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The exit is only in the lower half: a robot that arrives on the ceiling runs past it and on for ever. -- check 6: it holds with nothing pressed (if there is nothing to do, say
+fitted  missing flip_robot: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The tries are not counted; the screen always says try 1. -- nobody promises tries: 'tally none 1' taken out
+dropped missing flip_robot: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The tries are not counted; the screen always says try 1. -- nobody promises low: 'trigger robot hurt' taken out | nobody promises tries: 'tally none 1' taken out
+fitted  missing ghost_maze: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The pink ghost never leaves its corner. -- check 6: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises pink: 'trigger hero caught' 
+dropped missing ghost_maze: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The pink ghost never leaves its corner. -- check 6: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises pink: 'trigger hero caught' 
+fitted  edge    ghost_maze: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The game is won with one dot still in the maze. -- check 6: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises won: 'when clear load:w
+kept    rare    ghost_maze: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: There is a hole in the right wall, in the long corridor, and the hero can walk out of the maze. -- 
+fitted  rare    ghost_maze: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: There is a hole in the right wall, in the long corridor, and the hero can walk out of the maze. -- 
+dropped rare    ghost_maze: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: There is a hole in the right wall, in the long corridor, and the hero can walk out of the maze. -- 
+fitted  other   ghost_maze: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Being caught puts all the eaten dots back. -- check 5: it holds with nothing pressed (if there is nothing to do, say none under Do)
+dropped other   ghost_maze: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Being caught puts all the eaten dots back. -- check 5: it holds with nothing pressed (if there is nothing to do, say none under Do)
+fitted  missing ice_fishing: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The golden fish counts as one fish like any other. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간_끝'
+dropped missing ice_fishing: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The golden fish counts as one fish like any other. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간_끝'
+kept    rare    ice_fishing: now unproved, machine right, with memory right, liar right, with memory right, reader unproved, with memory unproved: While a fish hangs on the hook, jellyfish do not cut the line. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간
+fitted  rare    ice_fishing: now unproved, machine right, with memory right, liar right, with memory right, reader unproved, with memory unproved: While a fish hangs on the hook, jellyfish do not cut the line. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간
+dropped rare    ice_fishing: now unproved, machine right, with memory right, liar right, with memory right, reader unproved, with memory unproved: While a fish hangs on the hook, jellyfish do not cut the line. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간
+fitted  control ice_fishing: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The hook does not stop when the key is let go; it goes on until the other key or the end of the water. -- nobody promises '>' -> '<=' in 'if (g.told > 0 && --g.told === 0) say.t
+kept    text    ice_fishing: now unproved, machine right, with memory right, liar right, with memory right, reader unproved, with memory unproved: The score is shown as "of 8" although ten fish are needed. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간_끝
+fitted  text    ice_fishing: now unproved, machine right, with memory right, liar right, with memory right, reader unproved, with memory unproved: The score is shown as "of 8" although ten fish are needed. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간_끝
+dropped text    ice_fishing: now unproved, machine right, with memory right, liar right, with memory right, reader unproved, with memory unproved: The score is shown as "of 8" although ten fish are needed. -- nobody promises '===' -> '!==' in 'if (w.events.some((e) => e.tick === w.tick && e.name === 'timeup')) end(2, '시간_끝
+fitted  edge    juice_stand: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The shop closes only when the fourth guest is lost, not the third. -- check 4: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises '===' 
+dropped edge    juice_stand: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The shop closes only when the fourth guest is lost, not the third. -- check 4: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises '===' 
+fitted  after   matchsticks: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: R starts the count again at 21, but the matches that were taken do not come back to the table. -- 
+dropped after   matchsticks: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: R starts the count again at 21, but the matches that were taken do not come back to the table. -- 
+fitted  other   matchsticks: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader wrong, with memory wrong: Whoever takes the last match wins instead of losing. -- nobody promises '===' -> '!==' in 'text(w, 'result', who === 0 ? '이겼다!_마지막_성냥을_내가_가져갔다' : '졌다
+dropped other   matchsticks: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader wrong, with memory wrong: Whoever takes the last match wins instead of losing. -- nobody promises '===' -> '!==' in 'text(w, 'result', who === 0 ? '이겼다!_마지막_성냥을_내가_가져갔다' : '졌다
+fitted  missing matchsticks: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Nothing keeps the player from taking more matches while it is the computer's turn. -- 
+dropped missing matchsticks: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: Nothing keeps the player from taking more matches while it is the computer's turn. -- 
+fitted  control pocket_golf: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The ball is hit by itself as soon as the power is full, while Space is still held. -- 
+dropped control pocket_golf: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The ball is hit by itself as soon as the power is full, while Space is still held. -- 
+kept    text    pocket_golf: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: The third hole is called "Hole 2 of 3". -- 
+fitted  text    pocket_golf: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: The third hole is called "Hole 2 of 3". -- 
+dropped text    pocket_golf: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: The third hole is called "Hole 2 of 3". -- 
+kept    rare    pocket_golf: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: A ball that goes into the pond on a later stroke is put back at the tee, not where it was hit from. -- 
+fitted  rare    pocket_golf: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: A ball that goes into the pond on a later stroke is put back at the tee, not where it was hit from. -- 
+dropped rare    pocket_golf: now right, machine right, with memory right, liar right, with memory right, reader right, with memory right: A ball that goes into the pond on a later stroke is put back at the tee, not where it was hit from. -- 
+fitted  missing push_ball: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: Falling off the board costs no life. -- no play comes to ring.kiln:75 when dead load:lose.kiln
+dropped missing push_ball: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: Falling off the board costs no life. -- nobody promises back: 'when fell reset:me' taken out | no play comes to ring.kiln:75 when dead load:lose.kiln
+fitted  edge    push_ball: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The game is won when the second red ball falls, with one still on the board. -- check 6: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody prom
+dropped edge    push_ball: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The game is won when the second red ball falls, with one still on the board. -- check 6: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody prom
+fitted  after   push_ball: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: After a fall the red balls are put back at their first places too, not only the player. -- 
+dropped after   push_ball: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: After a fall the red balls are put back at their first places too, not only the player. -- 
+fitted  other   push_ball: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader wrong, with memory wrong: The red balls roll away from the player instead of coming at them. -- check 6: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises end2: 'w
+dropped other   push_ball: now unproved, machine unproved, with memory unproved, liar right, with memory unproved, reader wrong, with memory wrong: The red balls roll away from the player instead of coming at them. -- check 6: it holds with nothing pressed (if there is nothing to do, say none under Do) | nobody promises end2: 'w
+fitted  control tank_duel: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: J drives the red tank right and L drives it left. -- 
+dropped control tank_duel: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: J drives the red tank right and L drives it left. -- 
+fitted  text    tank_duel: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: The text at the end names the loser as the winner. -- 
+dropped text    tank_duel: now unproved, machine right, with memory unproved, liar right, with memory unproved, reader unproved, with memory unproved: The text at the end names the loser as the winner. -- nobody promises '===' -> '!==' in 'w.get(w.ids.get('result'), 'label').text = s.at === 'blue' ? 'Blue_wins!' : 'Red'
+fitted  other   tank_duel: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: A shell that meets a wall stays lying there, and its tank can never fire again. -- 
+dropped other   tank_duel: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: A shell that meets a wall stays lying there, and its tank can never fire again. -- 
+fitted  after   tank_duel: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: After the fifth hit both tanks can go on driving and shooting. -- 
+dropped after   tank_duel: now right, machine right, with memory unproved, liar right, with memory unproved, reader right, with memory unproved: After the fifth hit both tanks can go on driving and shooting. -- 
+
+## Time: 5 new processes each, nothing else running, 4 cores; slowest (s), most memory (MB), runs
+flip_robot 1.1 297 5
+ghost_maze 1.3 345 5
+hill_cannon 1.7 325 5
+ice_fishing 3.2 393 5
+juice_stand 1.6 312 5
+matchsticks 1.3 302 5
+pocket_golf 3 405 5
+push_ball 2.6 633 5
+ski_gates 2.1 318 5
+slime_castle 3.3 430 5
+tank_duel 1.8 319 5
+water_pipes 3.1 443 5
+
+## Does the prover know that nobody looks at the line? The 17 of 96 that the machine with memory let through, sets 5 and 6
+no     farm rare farm.ts:87 비가 와서 젖은 밭에 씨를 심으면 그 밭이 말라 버려 물을 또 주어야 한다.
+KNOWN  farm missing farm.ts:116 물을 주지 않아도 자고 나면 작물이 자란다.
+no     fourbeat after beat.ts:23 Played again, the song goes on counting from the score of the last play instead of 0.
+label  haunted text out.kiln:17 The good ending tells you that the house keeps you and to try another way.
+no     haunted missing kitchen.kiln:26 The number of choices made is lost in the kitchen: it shows 0 there although a choice was made, and 
+no     invasion after invasion.ts:42 Playing again after a fight, the new one begins at the wave where the last one ended, not at wave 1.
+no     noughts other rules.ts:18 The computer blocks your line even when it could finish its own three and win.
+label  parking text lot2.kiln:127 2단계 화면에도 1단계라고 적혀 있다.
+no     parking after lot2.kiln:133 1단계에서 박은 것이 이어지지 않고 2단계가 범퍼 3으로 새로 시작한다.
+KNOWN  snake edge snake.ts:46 The right wall is one square off: the snake runs into it without a crash and comes out on the left s
+label  tagyard text yard.kiln:56 남은 아이 수가 "잡은 아이"라고 적혀 있어, 잡을수록 잡은 아이가 준다.
+no     ice_fishing rare fishing.ts:60 While a fish hangs on the hook, jellyfish do not cut the line.
+label  ice_fishing text pond.kiln:90 The score is shown as "of 8" although ten fish are needed.
+no     ghost_maze rare maze.kiln:42 There is a hole in the right wall, in the long corridor, and the hero can walk out of the maze.
+label  pocket_golf text hole3.kiln:78 The third hole is called "Hole 2 of 3".
+no     pocket_golf rare golf.ts:41 A ball that goes into the pond on a later stroke is put back at the tee, not where it was hit from.
+no     flip_robot after win.kiln:26 Playing again after the end goes on counting the tries of the game before.
+2 of 17
+practice5/bowling untested 0 rest 5
+practice5/farm untested 2 rest 17
+practice5/fourbeat untested 3 rest 6
+practice5/haunted untested 0 rest 0
+practice5/invasion untested 0 rest 8
+practice5/mines untested 5 rest 6
+practice5/noughts untested 0 rest 6
+practice5/numball untested 0 rest 4
+practice5/parking untested 0 rest 0
+practice5/snake untested 2 rest 7
+practice5/tagyard untested 0 rest 0
+practice5/tug untested 0 rest 5
+practice6/hill_cannon untested 0 rest 1
+practice6/water_pipes untested 0 rest 1
+practice6/push_ball untested 0 rest 1
+practice6/slime_castle untested 1 rest 9
+practice6/juice_stand untested 0 rest 6
+practice6/matchsticks untested 1 rest 0
+practice6/ice_fishing untested 2 rest 2
+practice6/ghost_maze untested 0 rest 0
+practice6/pocket_golf untested 3 rest 5
+practice6/flip_robot untested 0 rest 0
+practice6/tank_duel untested 0 rest 4
+practice6/ski_gates untested 0 rest 0

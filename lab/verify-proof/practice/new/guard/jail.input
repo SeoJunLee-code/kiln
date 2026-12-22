@@ -1,0 +1,8 @@
+5 enter down
+
+# check 6
+expect at 0 title.label.text == 감옥
+
+# check 7
+expect event retry by 6
+expect event load by 6

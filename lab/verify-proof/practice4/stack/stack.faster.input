@@ -1,0 +1,20 @@
+# six blocks, watching how far the slider goes in ten ticks
+67 a down
+68 a up
+122 a down
+123 a up
+189 a down
+190 a up
+252 a down
+253 a up
+312 a down
+313 a up
+361 a down
+362 a up
+
+# check 5
+expect at 20 slider.pos.x < -5.1
+expect at 30 slider.pos.x > -4.6
+expect at 40 slider.pos.x > -3.9
+expect at 362 slider.pos.x == -6.5
+expect at 382 slider.pos.x > -4.6

@@ -1,0 +1,27 @@
+# 한 장을 두 번 누르고, 다른 그림을 누르고, 덮이기 전에 셋째 장을 누른다
+20 card1 tap
+50 card1 tap
+80 card2 tap
+100 card5 tap
+
+# check 1
+expect at 5 card1.label.text == ?
+expect at 5 card7.label.text == ?
+expect at 5 card12.label.text == ?
+expect at 5 found.label.text == 맞춘_짝_0/6
+expect at 5 missed.label.text == 틀린_횟수_0/8
+
+# check 2
+expect at 19 card1.label.text == ?
+expect at 25 card1.label.text == ★
+expect at 25 card2.label.text == ?
+expect at 60 card1.label.text == ★
+expect at 60 missed.label.text == 틀린_횟수_0/8
+
+# check 4
+expect at 85 card2.label.text == ▲
+expect at 85 missed.label.text == 틀린_횟수_1/8
+expect at 120 card1.label.text == ★
+expect at 120 card5.label.text == ?
+expect at 160 card1.label.text == ?
+expect at 160 card2.label.text == ?

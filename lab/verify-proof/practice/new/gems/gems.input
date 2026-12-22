@@ -1,0 +1,24 @@
+0 right down
+34 right up
+34 up down
+69 up up
+69 right down
+120 right up
+120 down down
+155 down up
+155 right down
+198 right up
+198 down down
+230 down up
+
+# check 2
+expect at 30 bag.tally.n == 0
+expect count gem == 1 at 68
+expect gone gem1 by 66
+
+# check 3
+expect count gem == 2 at 225
+expect count all == 0 at 225
+expect count gem == 3 at 226
+expect event all by 240
+expect event load by 240

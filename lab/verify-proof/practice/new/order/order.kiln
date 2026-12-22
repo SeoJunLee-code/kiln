@@ -1,0 +1,28 @@
+world hz=60 gravity=0,0 seed=1
+use ./order.ts
+
+entity lamp1
+  pos 4 5
+  box 2 2
+  sprite color=#444444
+entity lamp2
+  pos 9 5
+  box 2 2
+  sprite color=#444444
+entity lamp3
+  pos 14 5
+  box 2 2
+  sprite color=#444444
+
+entity help
+  pin bottom 0 -0.5
+  label Press_1,_2,_3_in_the_right_order
+entity state
+  pin top 0 0.5
+  label Lit_0_of_3
+  order
+
+entity opened
+  when open load:open.kiln
+entity shut
+  when shut load:shut.kiln

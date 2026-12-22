@@ -1,0 +1,36 @@
+# Up over the first spike with a press in mid air, into the second one on the ceiling;
+# the second time up, down again, and into the third on the floor.
+70 a down
+74 a up
+85 a down
+89 a up
+240 a down
+244 a up
+300 a down
+304 a up
+
+# check 3
+expect at 69 robot.pos.y == 6.1
+expect at 69 robot.rot.angle == 0
+expect at 120 robot.pos.y == 2
+expect at 120 robot.rot.angle == 180
+expect at 295 robot.pos.y == 2
+expect at 340 robot.pos.y == 6.1
+expect at 340 robot.rot.angle == 0
+
+# check 4
+expect at 84 robot.pos.y < 6
+expect at 84 robot.pos.y > 4
+expect at 95 robot.pos.y < 4
+expect count flip == 1 at 160
+
+# check 5
+expect at 160 robot.pos.x > 20
+expect at 160 tries.tally.n == 1
+expect at 170 robot.pos.x < 3
+expect at 170 robot.pos.y == 6.1
+expect at 170 robot.rot.angle == 0
+expect at 170 tries.tally.n == 2
+expect at 390 robot.pos.x > 28
+expect at 400 robot.pos.x < 3
+expect at 400 tries.tally.n == 3

@@ -1,0 +1,24 @@
+# 곧장 앞의 빨간 차를 박고, 물러났다가 다시, 세 번.
+10 up down
+200 up up
+210 down down
+260 down up
+270 up down
+360 up up
+370 down down
+420 down up
+430 up down
+520 up up
+
+# check 5
+expect at 137 bumps.tally.n == 3
+expect at 139 bumps.tally.n == 2
+expect at 200 car.pos.z > 3.19
+expect at 200 car.car.speed == 0
+
+# check 7
+expect at 345 bumps.tally.n == 1
+expect count wrecked == 0 at 500
+expect event wrecked by 501
+expect event load by 501
+expect count bump == 3 at 501

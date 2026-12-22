@@ -1,0 +1,10 @@
+60 enter down
+62 enter up
+
+# check 1
+expect at 1 name.label.text == 우물_탈출
+expect at 1 how2.label.text == 왼쪽/오른쪽_(A/D):_걷기_____위_(W):_뛰기
+expect at 1 start.label.text == Enter:_시작
+expect count start == 0 at 59
+expect event start by 63
+expect event load by 63

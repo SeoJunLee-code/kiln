@@ -1,0 +1,18 @@
+world hz=60 gravity=0,0 seed=1
+
+entity question
+  pin center 0 -3
+  label Which_one_is_a_fruit?
+
+entity a
+  pin center -4 0
+  box 5 2
+  sprite color=#335577
+  label 1:_Apple
+  button apple load:right.kiln key=1
+entity b
+  pin center 4 0
+  box 5 2
+  sprite color=#335577
+  label 2:_Brick
+  button brick load:wrong.kiln key=2

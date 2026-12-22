@@ -1,0 +1,25 @@
+# Two apples, then round in a tight ring.
+20 right down
+21 right up
+92 up down
+93 up up
+104 left down
+105 left up
+200 up down
+201 up up
+212 right down
+213 right up
+256 down down
+257 down up
+289 left down
+292 left up
+295 up down
+298 up up
+301 right down
+304 right up
+
+# check 7
+expect count crash == 0 at 311
+expect event crash by 312
+expect at 320 told.label.text == Crash!_You_lose__-__Enter:_again
+expect at 600 snake.snake.body == 102,118,119,103,87

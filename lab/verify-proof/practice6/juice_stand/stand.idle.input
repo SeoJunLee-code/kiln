@@ -1,0 +1,21 @@
+# 아무 음료도 내주지 않는다. 문을 닫은 뒤에 눌러 본다.
+1700 1 down
+1704 1 up
+
+# check 4: 첫 손님은 59에 와서 539에 간다(8초)
+expect at 535 order.label.text == 커피_주세요
+expect at 535 shop.shop.missed == 0
+expect at 300 patience.box.w > 1.5
+expect at 300 patience.box.w < 1.7
+expect at 545 order.label.text == _
+expect at 545 shop.shop.missed == 1
+expect at 545 say.label.text == 너무_늦어요!_(손님이_갔다)
+
+# check 6
+expect at 1100 shop.shop.missed == 2
+expect at 1610 say.label.text == _
+expect event lost by 1625
+expect at 1630 shop.shop.missed == 3
+expect at 1630 say.label.text == 가게_문_닫음..._손님_3명을_놓쳤다
+expect at 1720 shop.shop.served == 0
+expect at 1720 order.label.text == _

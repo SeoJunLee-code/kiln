@@ -1,0 +1,48 @@
+# Five balls into the hill, a press in mid flight, a sixth press, then R.
+10 a down
+14 a up
+40 a down
+44 a up
+200 a down
+204 a up
+400 a down
+404 a up
+600 a down
+604 a up
+800 a down
+804 a up
+1000 a down
+1004 a up
+1060 r down
+1064 r up
+
+# check 3
+expect at 9 gun.gun.shots == 5
+expect at 9 ball.pos.x < 0
+expect at 12 gun.gun.shots == 4
+expect at 12 ball.pos.x > 3
+expect at 12 ball.vel.y < 0
+expect at 30 ball.pos.x > 5
+expect at 30 ball.pos.x < 8
+expect at 50 gun.gun.shots == 4
+expect count fire == 1 at 60
+
+# check 4
+expect event land by 120
+expect at 190 ball.pos.x < 0
+expect at 190 gun.gun.targets == 3
+expect count hit == 0 at 1040
+
+# check 7
+expect at 802 gun.gun.shots == 0
+expect at 802 result.label.text == _
+expect event lost by 960
+expect at 990 result.label.text == Out_of_shots_-_you_lose
+expect count fire == 5 at 1050
+
+# check 8
+expect at 1070 gun.gun.shots == 5
+expect at 1070 gun.gun.targets == 3
+expect at 1070 result.label.text == _
+expect at 1070 gun.gun.angle == 45
+expect at 1070 gun.gun.power == 12

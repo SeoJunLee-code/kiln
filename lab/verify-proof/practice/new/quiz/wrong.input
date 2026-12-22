@@ -1,0 +1,8 @@
+5 enter down
+
+# check 3
+expect at 0 title.label.text == No,_a_brick_is_not_a_fruit
+
+# check 5
+expect event next by 6
+expect event load by 6

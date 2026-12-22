@@ -1,0 +1,16 @@
+# 끝 화면
+world hz=60
+entity back
+  pin center
+  box 40 30
+  sprite color=#0c4a6e
+entity title
+  pin center 0 -1.5
+  font 0.9
+  label 실패..._물에_잠겼어요 color=#bae6fd
+entity again
+  pin center 0 1.2
+  box 6 1.2
+  sprite color=#0369a1
+  label Enter:_다시_하기
+  button again load:well.kiln key=enter

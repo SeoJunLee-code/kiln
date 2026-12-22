@@ -1,0 +1,104 @@
+# Pocket Golf, hole 3: past the pond. The rules are in golf.ts.
+world hz=60
+use ./golf.ts
+
+entity cam
+  pos 10 6
+  box 0 0
+  camera 20 13
+
+entity walls
+  pos 0 1
+  tiles paint=#:#7f5539,.:#52b788
+    ####################
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    ####################
+prefab pond
+  tag water
+  sprite color=#219ebc
+entity pond1
+  like pond
+  pos 6 5
+  box 8 5
+
+entity cup
+  pos 16.1 8.1
+  box 0.8 0.8
+  round
+  sprite color=#081c15
+entity flag
+  pos 16.45 7
+  box 0.1 1.5
+  sprite color=#f8f9fa
+entity cloth
+  pos 16.55 7
+  box 0.8 0.5
+  sprite color=#e63946
+
+prefab dot
+  box 0.16 0.16
+  sprite color=#fefae0
+entity aim1
+  like dot
+  pos -50 0
+entity aim2
+  like dot
+  pos -50 0
+entity aim3
+  like dot
+  pos -50 0
+entity aim4
+  like dot
+  pos -50 0
+entity ball
+  pos 2.75 8.25
+  box 0.5 0.5
+  round
+  vel
+  bounce 0.75
+  friction 5
+  sprite color=#ffffff
+
+entity course
+  hole 3
+entity card
+  golf
+  keep golf
+
+entity title
+  pin top-left 0.4 0.2
+  font 0.55
+  label Hole_3_of_3
+entity strokes
+  pin top-right -0.4 0.2
+  font 0.55
+  label Strokes_{card.golf.strokes}/12
+entity help
+  pin bottom 0 -0.95
+  label Left/Right:_aim___Hold_Space:_power,_let_go:_hit
+entity frame
+  pin bottom-left 0.35 -0.25
+  box 6.1 0.5
+  sprite color=#343a40
+entity bar
+  pin bottom-left 0.4 -0.3
+  box 0 0.4
+  sprite color=#ffb703
+entity again
+  pin bottom-right -0.3 -0.2
+  box 4 0.65
+  sprite color=#1d3557
+  label New_round_(R)
+  button again load:hole1.kiln key=r
+
+entity next
+  when holed load:win.kiln
+entity over
+  when out load:lose.kiln

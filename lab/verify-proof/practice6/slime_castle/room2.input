@@ -1,0 +1,48 @@
+# Four slimes, no bite, on to room 3.
+0 right down
+0 down down
+14 right up
+39 down up
+39 right down
+40 right up
+43 a down
+44 a up
+98 a down
+99 a up
+99 right down
+99 up down
+143 right up
+150 up up
+150 right down
+151 right up
+171 a down
+172 a up
+226 a down
+227 a up
+227 right down
+227 down down
+230 down up
+231 right up
+231 down down
+232 down up
+285 a down
+286 a up
+316 a down
+317 a up
+317 down down
+322 down up
+372 a down
+373 a up
+373 right down
+373 up down
+378 up up
+
+# check 3
+expect at 1 room.room.left == 4
+expect at 400 room.room.left == 0
+expect count kill == 4 at 400
+
+# check 4
+expect gone door by 380
+expect event leave by 535
+expect event load by 535

@@ -1,0 +1,11 @@
+0 right down
+
+# check 3
+expect at 90 lives.tally.n == 3
+expect at 200 lives.tally.n == 2
+
+# check 4
+expect count fell == 2 at 305
+expect count dead == 0 at 305
+expect event dead by 307
+expect event load by 307

@@ -1,0 +1,17 @@
+# 문 세 개를 놓친다.
+137 right down
+141 right up
+245 right down
+261 right up
+353 left down
+382 left up
+461 right down
+471 right up
+569 right down
+602 right up
+
+# check 7
+expect at 660 missed.tally.n == 2
+expect event lost by 670
+expect event load by 670
+expect count crash == 0 at 668

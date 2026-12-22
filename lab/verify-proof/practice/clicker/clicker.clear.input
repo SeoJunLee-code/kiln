@@ -1,0 +1,8 @@
+10 cookie tap
+20 cookie tap
+30 c down
+31 c up
+
+# check 3
+expect at 29 count.tally.n == 2
+expect at 35 count.tally.n == 0

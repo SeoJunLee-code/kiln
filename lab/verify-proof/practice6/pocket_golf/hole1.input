@@ -1,0 +1,70 @@
+# Over the block with a full shot, then up to the cup: two strokes.
+30 left down
+31 left up
+32 left down
+33 left up
+34 left down
+35 left up
+36 left down
+37 left up
+38 left down
+39 left up
+40 left down
+41 left up
+42 left down
+43 left up
+44 left down
+45 left up
+46 a down
+96 a up
+291 right down
+292 right up
+293 right down
+294 right up
+295 right down
+296 right up
+297 right down
+298 right up
+299 right down
+300 right up
+301 right down
+302 right up
+303 right down
+304 right up
+305 right down
+306 right up
+307 right down
+308 right up
+309 right down
+310 right up
+311 right down
+312 right up
+313 right down
+314 right up
+315 right down
+316 right up
+317 a down
+342 a up
+
+# check 1: 40 degrees to the left
+expect at 29 course.hole.aim == 0
+expect at 45 course.hole.aim == 64
+expect at 45 aim4.pos.y < 6.5
+
+# check 2
+expect at 46 bar.box.w == 0
+expect at 70 bar.box.w > 2.5
+expect at 97 bar.box.w == 0
+expect at 110 ball.pos.x > 4.5
+expect at 110 ball.pos.y < 6.5
+expect at 280 ball.vel.x == 0
+
+# check 3
+expect at 95 card.golf.strokes == 0
+expect at 98 card.golf.strokes == 1
+expect at 345 card.golf.strokes == 2
+
+# check 5
+expect at 395 course.hole.done == 0
+expect event holed by 400
+expect event load by 400

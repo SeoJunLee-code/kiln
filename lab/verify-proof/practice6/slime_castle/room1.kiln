@@ -1,0 +1,95 @@
+# Slime Castle, room 1: two slimes. The rules are in castle.ts.
+world hz=60
+use ./castle.ts
+
+entity cam
+  pos 8 5
+  box 0 0
+  camera 16 13
+
+entity walls
+  pos 0 0
+  tiles paint=#:#6c757d,.:#e9dcc9
+    ################
+    #..............#
+    #..............#
+    #...##....##...#
+    #...............
+    #...............
+    #...............
+    #...##....##...#
+    #..............#
+    #..............#
+    ################
+
+entity room
+  room
+entity door
+  pos 15 4
+  box 1 3
+  solid
+  sprite color=#7f4f24
+entity way
+  pos 15.7 4
+  box 0.3 3
+  sprite color=#ffd60a
+  trigger hero leave load:room2.kiln
+
+entity hero
+  pos 1.6 5.1
+  box 0.8 0.8
+  vel
+  ctrl 4.5
+  knight
+  life
+  keep life
+  sprite image=hero.svg
+entity sword
+  pos -50 0
+  box 0.35 0.3
+  sprite color=#495057
+
+prefab slime
+  box 0.9 0.8
+  vel
+  tag slime
+  slime
+  sprite image=slime.svg
+entity slime1
+  like slime
+  pos 10 2
+entity slime2
+  like slime
+  pos 11 8
+
+# what is on the screen: hearts, the room, the slimes left
+entity heart1
+  pin top-left 0.4 0.3
+  box 0.8 0.72
+  sprite image=heart.svg
+entity heart2
+  pin top-left 1.3 0.3
+  box 0.8 0.72
+  sprite image=heart.svg
+entity heart3
+  pin top-left 2.2 0.3
+  box 0.8 0.72
+  sprite image=heart.svg
+entity heart4
+  pin top-left 3.1 0.3
+  box 0.8 0.72
+  sprite image=heart.svg
+entity where
+  pin top 0.6 0.35
+  font 0.5
+  label Room_1_of_3
+entity count
+  pin top-right -0.4 0.35
+  font 0.5
+  label Slimes_{room.room.left}
+entity help
+  pin bottom 0 -0.4
+  label Arrows:_walk___Space:_sword___Kill_every_slime
+
+entity over
+  when dead load:lose.kiln

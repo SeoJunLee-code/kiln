@@ -1,0 +1,24 @@
+# All three holes done.
+world hz=60
+use ./golf.ts
+entity back
+  pin center
+  box 60 40
+  sprite color=#2d6a4f
+entity card
+  golf 7
+  keep golf
+entity name
+  pin center 0 -1.6
+  font 1.1
+  label Round_finished!
+entity how
+  pin center 0 0
+  font 0.55
+  label You_win_with_{card.golf.strokes}_strokes_(12_at_most)
+entity again
+  pin center 0 2.2
+  box 6 1.2
+  sprite color=#e76f51
+  label New_round_(Enter)
+  button again load:hole1.kiln key=enter

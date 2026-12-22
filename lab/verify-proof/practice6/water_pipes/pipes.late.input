@@ -1,0 +1,40 @@
+# 하나만 돌려 두고 60초를 흘려보낸 뒤 또 눌러 보고, 다시 시작을 누른다.
+100 pointer 7 3
+104 mouse down
+150 mouse up
+160 mouse down
+163 mouse up
+200 pointer 15.5 3
+204 mouse down
+207 mouse up
+3700 pointer 7 3
+3704 mouse down
+3707 mouse up
+3760 again tap
+
+# check 2
+expect at 100 p20.rot.angle == 90
+expect at 100 board.board.turns == 0
+expect at 106 p20.rot.angle == 180
+expect at 106 board.board.turns == 1
+expect at 150 p20.rot.angle == 180
+expect at 170 p20.rot.angle == 270
+expect at 170 board.board.turns == 2
+expect at 220 board.board.turns == 2
+
+# check 5
+expect at 1800 clock.timer.left == 1800
+expect at 3590 result.label.text == 파이프를_눌러_돌리세요
+expect event lost by 3610
+expect at 3620 result.label.text == 시간_끝!_물이_탱크에_닿지_못했다
+
+# check 6
+expect at 3750 board.board.turns == 2
+expect at 3750 p20.rot.angle == 270
+
+# check 7
+expect event again by 3762
+expect at 3770 board.board.turns == 0
+expect at 3770 p20.rot.angle == 90
+expect at 3770 clock.timer.left > 3580
+expect at 3770 result.label.text == 파이프를_눌러_돌리세요

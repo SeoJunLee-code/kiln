@@ -1,0 +1,7 @@
+# 하나도 안 잡고 기다린다.
+
+# check 6
+expect count late == 0 at 1799
+expect event late by 1800
+expect event load by 1800
+expect count won == 0 at 1800

@@ -1,0 +1,23 @@
+# 오른쪽 끝까지 갔다가 위아래를 눌러 보고, 왼쪽으로 돌아오다 나무에 부딪힌다.
+10 right down
+100 right up
+105 up down
+112 up up
+115 down down
+122 down up
+165 left down
+
+# check 2
+expect at 9 skier.pos.x == 7.5
+expect at 30 skier.pos.x > 9
+expect at 95 skier.pos.x == 15.1
+expect at 104 skier.pos.x == 15.1
+expect at 112 skier.pos.y == 2.4
+expect at 122 skier.pos.y == 2.4
+expect at 160 skier.pos.x == 15.1
+expect at 175 skier.pos.x < 14.5
+
+# check 6
+expect event crash by 215
+expect event load by 215
+expect count lost == 0 at 180

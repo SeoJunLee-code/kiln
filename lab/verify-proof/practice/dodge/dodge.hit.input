@@ -1,0 +1,7 @@
+0 left down
+4 left up
+
+# check 3
+expect count hit == 0 at 60
+expect event hit by 62
+expect event load by 62

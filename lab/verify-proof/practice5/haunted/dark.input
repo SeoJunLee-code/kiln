@@ -1,0 +1,11 @@
+30 enter down
+33 enter up
+
+# check 6
+expect at 1 title.label.text == You_fell_in_the_dark
+
+# check 8
+expect at 1 go.label.text == Enter:_play_again
+expect count again == 0 at 29
+expect event again by 32
+expect event load by 32

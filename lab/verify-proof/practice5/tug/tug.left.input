@@ -1,0 +1,120 @@
+# 왼쪽이 두 판을 내리 이긴다(오른쪽도 조금 두드린다). 끝난 뒤에도 두드리고, Enter로 다시.
+190 j down
+193 j up
+210 j down
+213 j up
+230 j down
+233 j up
+250 j down
+253 j up
+192 f down
+195 f up
+198 f down
+201 f up
+204 f down
+207 f up
+210 f down
+213 f up
+216 f down
+219 f up
+222 f down
+225 f up
+228 f down
+231 f up
+234 f down
+237 f up
+240 f down
+243 f up
+246 f down
+249 f up
+252 f down
+255 f up
+258 f down
+261 f up
+264 f down
+267 f up
+270 f down
+273 f up
+276 f down
+279 f up
+282 f down
+285 f up
+288 f down
+291 f up
+294 f down
+297 f up
+300 f down
+303 f up
+306 f down
+309 f up
+620 f down
+623 f up
+626 f down
+629 f up
+632 f down
+635 f up
+638 f down
+641 f up
+644 f down
+647 f up
+650 f down
+653 f up
+656 f down
+659 f up
+662 f down
+665 f up
+668 f down
+671 f up
+674 f down
+677 f up
+680 f down
+683 f up
+686 f down
+689 f up
+692 f down
+695 f up
+698 f down
+701 f up
+704 f down
+707 f up
+710 f down
+713 f up
+740 f down
+743 f up
+746 f down
+749 f up
+752 f down
+755 f up
+758 f down
+761 f up
+764 f down
+767 f up
+800 enter down
+803 enter up
+
+# check 5
+expect at 306 game.match.left == 0
+expect at 307 game.match.left == 1
+expect at 307 flag.pos.x == 6.85
+expect at 320 call.label.text == 1판은_왼쪽_승!
+expect at 420 call.label.text == 1판은_왼쪽_승!
+expect at 430 game.match.pull == 0
+expect at 430 flag.pos.x == 10.85
+expect at 430 call.label.text == 3
+
+# check 6
+expect count over == 0 at 710
+expect event over by 711
+expect at 720 game.match.left == 2
+expect at 720 call.label.text == 왼쪽_최종_승리!
+expect at 720 flag.pos.x == 6.85
+expect at 790 flag.pos.x == 6.85
+expect at 790 game.match.left == 2
+
+# check 7
+expect at 790 hint.label.text == Enter:_다시_하기
+expect event again by 801
+expect at 805 game.match.left == 0
+expect at 805 flag.pos.x == 10.85
+expect at 805 call.label.text == 3
+expect at 990 call.label.text == 당겨!

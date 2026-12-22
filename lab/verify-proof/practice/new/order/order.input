@@ -1,0 +1,7 @@
+10 2 down
+14 2 up
+
+# check 1
+expect at 9 lamp2.sprite.color == #444444
+expect at 15 lamp2.sprite.color == gold
+expect at 15 state.label.text == Lit_1_of_3

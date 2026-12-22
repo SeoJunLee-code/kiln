@@ -1,0 +1,12 @@
+world hz=60 gravity=0,0 seed=1
+
+entity title
+  pin center 0 -1.5
+  label 탈출! white
+
+entity retry
+  pin center 0 1
+  box 5 1.2
+  sprite color=#2f8f5b
+  label Enter:_again
+  button retry load:guard.kiln key=enter

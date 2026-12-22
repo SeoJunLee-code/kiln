@@ -1,0 +1,33 @@
+# 집에서 잠만 잔다. 사흘째에 비가 온다.
+20 left down
+58 left up
+60 space down
+64 space up
+180 space down
+184 space up
+300 space down
+304 space up
+420 space down
+424 space up
+540 space down
+544 space up
+660 space down
+664 space up
+780 space down
+784 space up
+
+# check 5
+expect at 59 game.farm.day == 1
+expect at 63 game.farm.day == 2
+expect at 170 plot1.plot.wet == 0
+expect at 190 plot1.plot.wet == 1
+expect at 190 plot12.plot.wet == 1
+expect at 190 news.label.text == 3일째_아침._비가_와서_밭이_다_젖었어요
+expect at 310 plot1.plot.wet == 0
+
+# check 8
+expect at 670 game.farm.day == 7
+expect count lost == 0 at 780
+expect event lost by 781
+expect event load by 782
+expect count won == 0 at 782

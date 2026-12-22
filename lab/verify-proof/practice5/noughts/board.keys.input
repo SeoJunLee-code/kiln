@@ -1,0 +1,26 @@
+# X on 5; 3 while the computer thinks; then 1, which the computer took; then 9.
+20 5 down
+23 5 up
+35 3 down
+38 3 up
+70 1 down
+73 1 up
+90 9 down
+93 9 up
+
+# check 2
+expect at 19 mark5.label.text == _
+expect at 22 mark5.label.text == X
+expect at 22 mark5.label.color == #e4572e
+expect at 95 mark9.label.text == X
+
+# check 3
+expect at 45 mark3.label.text == _
+expect at 80 mark1.label.text == O
+expect at 80 game.round.cells == O...X....
+
+# check 4
+expect at 49 mark1.label.text == _
+expect at 40 told.label.text == The_computer_thinks...
+expect at 55 mark1.label.text == O
+expect at 55 told.label.text == Your_turn:_press_1_to_9

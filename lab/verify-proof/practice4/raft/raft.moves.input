@@ -1,0 +1,30 @@
+# tap right, left, up and down, one after another
+30 right down
+42 right up
+80 left down
+100 left up
+120 right down
+130 right up
+180 up down
+195 up up
+220 down down
+245 down up
+
+# check 1
+expect at 1 left.tally.n == 5
+expect at 1 clock.timer.seconds == 45
+expect at 29 crate1.pos.y < -0.9
+expect at 29 crate2.pos.y < -0.9
+expect at 29 crate3.pos.y < -0.9
+expect at 29 crate4.pos.y < -0.9
+expect at 29 crate5.pos.y < -0.9
+expect at 29 ball.pos.y < -1.1
+
+# check 2
+expect at 29 ball.pos.x < -0.5
+expect at 45 ball.pos.x > -0.4
+expect at 79 ball.pos.x > 0.7
+expect at 119 ball.pos.x < 0.1
+expect at 179 ball.pos.z > 2.5
+expect at 219 ball.pos.z < 1.5
+expect at 300 ball.pos.z > 3

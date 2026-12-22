@@ -1,0 +1,490 @@
+[
+ {
+  "game": "pong",
+  "kind": "edge",
+  "what": "The match does not end at 5 points; a side needs 6 to win.",
+  "file": "pong.ts",
+  "edits": [
+   [
+    "if (g.me >= WIN)",
+    "if (g.me > WIN)"
+   ],
+   [
+    "if (g.cpu >= WIN)",
+    "if (g.cpu > WIN)"
+   ]
+  ]
+ },
+ {
+  "game": "pong",
+  "kind": "after",
+  "what": "After a win, the next match starts with the player's old points still on the board.",
+  "file": "pong.ts",
+  "edits": [
+   [
+    "g.mode = 1; g.me = 0; g.cpu = 0;",
+    "g.mode = 1; g.cpu = 0;"
+   ]
+  ]
+ },
+ {
+  "game": "pong",
+  "kind": "control",
+  "what": "The keys are the wrong way round: up moves the paddle down and down moves it up.",
+  "file": "pong.ts",
+  "edits": [
+   [
+    "(w.on('down') ? 1 : 0) - (w.on('up') ? 1 : 0)",
+    "(w.on('up') ? 1 : 0) - (w.on('down') ? 1 : 0)"
+   ]
+  ]
+ },
+ {
+  "game": "pong",
+  "kind": "missing",
+  "what": "The ball never gets faster, however often it is hit back.",
+  "file": "pong.ts",
+  "edits": [
+   [
+    "          g.speed = Math.min(FASTEST, k.mul(g.speed, k.fx(1.08))); // 받아칠수록 빨라진다\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "game": "pong",
+  "kind": "other",
+  "what": "When the computer misses the ball, the point goes to the computer instead of the player.",
+  "file": "pong.ts",
+  "edits": [
+   [
+    "{ g.me += 1; w.emit('mypoint', 0, 0); serve(1); }",
+    "{ g.cpu += 1; w.emit('mypoint', 0, 0); serve(1); }"
+   ]
+  ]
+ },
+ {
+  "game": "well",
+  "kind": "edge",
+  "what": "The water rises only about half as fast and stops halfway up the well.",
+  "file": "well.kiln",
+  "edits": [
+   [
+    "tween pos.y 4 26 linear",
+    "tween pos.y 18 26 linear"
+   ]
+  ]
+ },
+ {
+  "game": "well",
+  "kind": "control",
+  "what": "On the screen after drowning, Enter does nothing; only Space plays again.",
+  "file": "drowned.kiln",
+  "edits": [
+   [
+    "button again load:well.kiln key=enter",
+    "button again load:well.kiln key=a"
+   ]
+  ]
+ },
+ {
+  "game": "well",
+  "kind": "text",
+  "what": "The seconds shown until the water is at the top are wrong: 40 are shown while the water needs 26.",
+  "file": "well.kiln",
+  "edits": [
+   [
+    "timer 26 full",
+    "timer 40 full"
+   ]
+  ]
+ },
+ {
+  "game": "well",
+  "kind": "rare",
+  "what": "The green moving platform cannot be jumped through from below like the others; the hero bumps his head on it.",
+  "file": "well.kiln",
+  "edits": [
+   [
+    "  solid\n  oneway\n  pace x 1 8.5 2",
+    "  solid\n  pace x 1 8.5 2"
+   ]
+  ]
+ },
+ {
+  "game": "well",
+  "kind": "missing",
+  "what": "The green platform does not move.",
+  "file": "well.kiln",
+  "edits": [
+   [
+    "  pace x 1 8.5 2\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "game": "pairs",
+  "kind": "edge",
+  "what": "The game is only lost at the ninth wrong pair, not at the eighth.",
+  "file": "pairs.ts",
+  "edits": [
+   [
+    "if (g.missed === MISSES)",
+    "if (g.missed > MISSES)"
+   ]
+  ]
+ },
+ {
+  "game": "pairs",
+  "kind": "after",
+  "what": "After the game is lost the cards still answer to clicks and the counts go on.",
+  "file": "pairs.ts",
+  "edits": [
+   [
+    "if (g.mode === 0 && g.wait === 0) {",
+    "if (g.mode !== 1 && g.wait === 0) {"
+   ]
+  ]
+ },
+ {
+  "game": "pairs",
+  "kind": "text",
+  "what": "The count of wrong tries shows how many are left instead: it starts at 8/8 and goes down.",
+  "file": "pairs.ts",
+  "edits": [
+   [
+    "`틀린_횟수_${g.missed}/${MISSES}`",
+    "`틀린_횟수_${MISSES - g.missed}/${MISSES}`"
+   ]
+  ]
+ },
+ {
+  "game": "pairs",
+  "kind": "rare",
+  "what": "A pair that was already found can be clicked again and is counted once more.",
+  "file": "pairs.ts",
+  "edits": [
+   [
+    "if (c.up !== 0) continue;",
+    "if (c.up === 1) continue;"
+   ]
+  ]
+ },
+ {
+  "game": "pairs",
+  "kind": "other",
+  "what": "A wrong try covers every card again, also the pairs already found.",
+  "file": "pairs.ts",
+  "edits": [
+   [
+    "if (card(id).up === 1) card(id).up = 0;",
+    "card(id).up = 0;"
+   ]
+  ]
+ },
+ {
+  "game": "burger",
+  "kind": "edge",
+  "what": "Ten happy customers are needed to win the day instead of eight.",
+  "file": "burger.ts",
+  "edits": [
+   [
+    "const HAPPY = 8,",
+    "const HAPPY = 10,"
+   ]
+  ]
+ },
+ {
+  "game": "burger",
+  "kind": "after",
+  "what": "What was on the plate stays there after serving, so the next burger starts with the old layers.",
+  "file": "burger.ts",
+  "edits": [
+   [
+    "      g.plate = '';\n      g.left = PATIENCE * w.hz;",
+    "      g.left = PATIENCE * w.hz;"
+   ],
+   [
+    "g.order = ''; g.plate = '';\n      if (g.happy",
+    "g.order = '';\n      if (g.happy"
+   ]
+  ]
+ },
+ {
+  "game": "burger",
+  "kind": "control",
+  "what": "The C key does not empty the plate, although the button says C.",
+  "file": "burger.kiln",
+  "edits": [
+   [
+    "button empty key=c",
+    "button empty key=e"
+   ]
+  ]
+ },
+ {
+  "game": "burger",
+  "kind": "text",
+  "what": "In the order and on the plate, lettuce is called tomato and tomato is called lettuce, unlike on the buttons.",
+  "file": "burger.ts",
+  "edits": [
+   [
+    "3: ['양상추', '#16a34a'], 4: ['토마토', '#dc2626']",
+    "3: ['토마토', '#16a34a'], 4: ['양상추', '#dc2626']"
+   ]
+  ]
+ },
+ {
+  "game": "burger",
+  "kind": "missing",
+  "what": "Customers never lose patience: when the bar is empty they just go on waiting.",
+  "file": "burger.ts",
+  "edits": [
+   [
+    " else if (g.left <= 0) leave(false, '너무_늦어요!');",
+    ""
+   ]
+  ]
+ },
+ {
+  "game": "raft",
+  "kind": "edge",
+  "what": "The clock gives 30 seconds instead of 45.",
+  "file": "raft.kiln",
+  "edits": [
+   [
+    "timer 45 late load:late.kiln",
+    "timer 30 late load:late.kiln"
+   ]
+  ]
+ },
+ {
+  "game": "raft",
+  "kind": "after",
+  "what": "After falling off, Enter on the end screen only opens the same end screen again.",
+  "file": "fell.kiln",
+  "edits": [
+   [
+    "button again load:raft.kiln key=enter",
+    "button again load:fell.kiln key=enter"
+   ]
+  ]
+ },
+ {
+  "game": "raft",
+  "kind": "rare",
+  "what": "One of the crates, the one at the front right, is not counted when it falls off.",
+  "file": "raft.kiln",
+  "edits": [
+   [
+    "entity crate4\n  like crate\n",
+    "entity crate4\n  like crate\n  tag box\n"
+   ]
+  ]
+ },
+ {
+  "game": "raft",
+  "kind": "missing",
+  "what": "When the last crate is off nothing happens; there is no win.",
+  "file": "raft.kiln",
+  "edits": [
+   [
+    "entity cleared\n  when clear load:won.kiln\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "game": "raft",
+  "kind": "other",
+  "what": "Falling off does not lose the game; the ball is put back on the platform.",
+  "file": "raft.kiln",
+  "edits": [
+   [
+    "  trigger ball fell load:fell.kiln\n",
+    "  trigger ball fell\nentity back\n  when fell reset:ball\n"
+   ]
+  ]
+ },
+ {
+  "game": "defence",
+  "kind": "edge",
+  "what": "The castle holds until the eleventh enemy is through, not the tenth.",
+  "file": "defence.ts",
+  "edits": [
+   [
+    "if (g.lives <= 0) { g.lives = 0;",
+    "if (g.lives < 0) { g.lives = 0;"
+   ]
+  ]
+ },
+ {
+  "game": "defence",
+  "kind": "control",
+  "what": "N calls the next wave at once, even while the last one is still on the road.",
+  "file": "defence.ts",
+  "edits": [
+   [
+    "if (now.has('next') && !g.left && !w.query('foe').length) {",
+    "if (now.has('next') && g.wave < WAVES.length) {"
+   ]
+  ]
+ },
+ {
+  "game": "defence",
+  "kind": "text",
+  "what": "The cannon button says 40 gold, but a cannon costs 50.",
+  "file": "field.kiln",
+  "edits": [
+   [
+    "label 2:_Cannon_50_gold",
+    "label 2:_Cannon_40_gold"
+   ]
+  ]
+ },
+ {
+  "game": "defence",
+  "kind": "rare",
+  "what": "The dark brutes, every fourth enemy, pay only 5 gold like the others instead of 10.",
+  "file": "defence.ts",
+  "edits": [
+   [
+    "pays: brute ? PAYS * 2 : PAYS,",
+    "pays: PAYS,"
+   ]
+  ]
+ },
+ {
+  "game": "defence",
+  "kind": "other",
+  "what": "An enemy that walks into the castle pays gold as if it had been stopped.",
+  "file": "defence.ts",
+  "edits": [
+   [
+    "          g.lives -= 1;\n",
+    "          g.lives -= 1; g.gold += f.pays;\n"
+   ]
+  ]
+ },
+ {
+  "game": "lander",
+  "kind": "after",
+  "what": "R after a crash puts the ship back, but it stays wrecked: the message stays, the fuel is not refilled and no engine answers.",
+  "file": "lander.kiln",
+  "edits": [
+   [
+    "when again reset:all",
+    "when again reset:ship"
+   ]
+  ]
+ },
+ {
+  "game": "lander",
+  "kind": "control",
+  "what": "Up does not fire the main engine; only Space does.",
+  "file": "lander.ts",
+  "edits": [
+   [
+    "main = w.on('up') && g.fuel > 0;",
+    "main = w.on('a') && g.fuel > 0;"
+   ]
+  ]
+ },
+ {
+  "game": "lander",
+  "kind": "text",
+  "what": "The sideways speed is shown in green however fast the ship drifts to the left.",
+  "file": "lander.ts",
+  "edits": [
+   [
+    "show('side', `Sideways_${tenths(v.x)}`, Math.abs(v.x) <= SAFE_SIDE);",
+    "show('side', `Sideways_${tenths(v.x)}`, v.x <= SAFE_SIDE);"
+   ]
+  ]
+ },
+ {
+  "game": "lander",
+  "kind": "rare",
+  "what": "Coming down with the ship hanging over the right edge of the pad counts as a landing.",
+  "file": "lander.ts",
+  "edits": [
+   [
+    "const on = p.x >= pp.x && p.x + b.w <= pp.x + pb.w;",
+    "const on = p.x >= pp.x && p.x <= pp.x + pb.w;"
+   ]
+  ]
+ },
+ {
+  "game": "lander",
+  "kind": "other",
+  "what": "Fuel runs out by itself all the time, also when no engine fires.",
+  "file": "lander.ts",
+  "edits": [
+   [
+    " - (left ? BURN_JET : 0) - (right ? BURN_JET : 0));",
+    " - BURN_JET);"
+   ]
+  ]
+ },
+ {
+  "game": "stack",
+  "kind": "after",
+  "what": "The best height is wiped when a new tower is started.",
+  "file": "stack.ts",
+  "edits": [
+   [
+    "g.over = 0; g.height = 0; g.record = 0; g.cheer = 0;",
+    "g.over = 0; g.height = 0; g.best = 0; g.record = 0; g.cheer = 0;"
+   ]
+  ]
+ },
+ {
+  "game": "stack",
+  "kind": "control",
+  "what": "One press of Space drops block after block for as long as the key is down.",
+  "file": "stack.ts",
+  "edits": [
+   [
+    "const press = w.on('a') && !g.was;",
+    "const press = w.on('a');"
+   ]
+  ]
+ },
+ {
+  "game": "stack",
+  "kind": "text",
+  "what": "Nothing says the game is over when the tower was not a new best.",
+  "file": "stack.ts",
+  "edits": [
+   [
+    "`Game_over_-_new_best:_${g.best}!` : 'Game_over')",
+    "`Game_over_-_new_best:_${g.best}!` : '')"
+   ]
+  ]
+ },
+ {
+  "game": "stack",
+  "kind": "rare",
+  "what": "A block that hangs over on the left side is not cut; it stays whole and the tower moves over.",
+  "file": "stack.ts",
+  "edits": [
+   [
+    "let left = Math.max(slider.p.x, g.x), right",
+    "let left = slider.p.x, right"
+   ]
+  ]
+ },
+ {
+  "game": "stack",
+  "kind": "missing",
+  "what": "The blocks do not get faster as the tower grows.",
+  "file": "stack.ts",
+  "edits": [
+   [
+    "Math.min(FAST, SLOW + g.height * MORE)",
+    "SLOW"
+   ]
+  ]
+ }
+]

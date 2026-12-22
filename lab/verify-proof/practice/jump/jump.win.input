@@ -1,0 +1,8 @@
+0 right down
+70 up down
+80 up up
+
+# check 5
+expect count win == 0 at 182
+expect event win by 184
+expect event load by 184

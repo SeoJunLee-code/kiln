@@ -1,0 +1,48 @@
+# Tower stacker: Space sets the sliding block down on the tower. The rules are in stack.ts,
+# which also makes the blocks (block1, block2, ...) as the tower grows.
+world hz=60
+use ./stack.ts
+
+entity game
+  tower
+entity cam
+  pos 0 -2
+  camera 15 15
+
+entity ground
+  pos -30 1
+  box 60 30
+  sprite color=#1f2937
+entity base
+  pos -2 0
+  box 4 1
+  sprite color=#94a3b8
+entity slider
+  pos -6.5 -1
+  box 4 1
+  sprite color=#f87171
+entity scrap
+  pos 0 40
+  box 1 1
+  sprite color=#64748b
+
+entity height
+  pin top-left 0.3 0.4
+  font 0.7
+  label Height_0 color=white
+entity best
+  pin top-right -0.3 0.4
+  font 0.7
+  label Best_0 color=#fde047
+entity say
+  pin top 0 2
+  font 0.8
+  label _ color=#fde047
+entity bar
+  pin bottom
+  box 40 1.2
+  sprite color=#0b0f17
+entity help
+  pin bottom 0 -0.35
+  font 0.5
+  label Space:_drop_the_block color=#e5e7eb

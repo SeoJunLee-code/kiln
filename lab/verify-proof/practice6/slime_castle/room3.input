@@ -1,0 +1,207 @@
+# Hit by two blobs, healed by both hearts, then the two slimes and the king.
+0 right down
+69 right up
+92 up down
+93 up up
+93 down down
+94 down up
+94 up down
+95 up up
+95 down down
+96 down up
+96 up down
+97 up up
+97 down down
+98 down up
+98 up down
+99 up up
+99 down down
+100 down up
+100 up down
+101 up up
+101 down down
+102 down up
+102 up down
+103 up up
+103 down down
+104 down up
+104 up down
+105 up up
+105 down down
+106 down up
+106 up down
+107 up up
+107 down down
+108 down up
+108 up down
+109 up up
+109 down down
+110 down up
+110 up down
+111 up up
+111 down down
+112 down up
+112 up down
+113 up up
+113 down down
+114 down up
+114 up down
+115 up up
+115 down down
+116 down up
+116 up down
+117 up up
+117 down down
+118 down up
+118 up down
+119 up up
+119 down down
+120 down up
+120 up down
+121 left down
+190 up up
+205 left up
+205 right down
+205 down down
+229 right up
+284 down up
+284 right down
+285 right up
+285 a down
+286 a up
+286 down down
+292 down up
+292 left down
+293 left up
+293 down down
+294 down up
+294 left down
+295 left up
+295 down down
+296 down up
+296 left down
+297 left up
+297 down down
+298 down up
+298 left down
+299 left up
+299 down down
+300 down up
+300 left down
+301 left up
+301 down down
+302 down up
+302 left down
+303 left up
+303 down down
+304 down up
+304 left down
+306 left up
+306 down down
+307 down up
+307 left down
+308 left up
+308 down down
+309 down up
+309 left down
+310 left up
+310 down down
+311 down up
+311 left down
+312 left up
+312 down down
+313 down up
+313 left down
+314 left up
+314 down down
+350 down up
+350 right down
+351 right up
+351 a down
+352 a up
+352 down down
+357 left down
+378 left up
+449 down up
+449 right down
+449 up down
+464 up up
+529 right up
+529 down down
+530 down up
+530 right down
+531 right up
+531 down down
+532 down up
+532 right down
+539 right up
+539 up down
+540 up up
+540 right down
+549 right up
+549 up down
+550 up up
+550 a down
+551 a up
+551 right down
+563 right up
+563 down down
+564 down up
+564 right down
+565 right up
+565 down down
+566 down up
+566 right down
+591 right up
+591 up down
+592 up up
+592 a down
+593 a up
+593 down down
+594 down up
+594 right down
+610 right up
+610 up down
+611 up up
+611 a down
+612 a up
+612 down down
+613 down up
+613 right down
+629 right up
+629 up down
+630 up up
+630 a down
+631 a up
+631 down down
+632 down up
+648 a down
+649 a up
+666 a down
+667 a up
+684 a down
+685 a up
+690 right down
+696 right up
+702 a down
+
+# check 5
+expect at 120 hero.life.n == 4
+expect at 125 hero.life.n == 3
+expect at 125 heart4.sprite.alpha == 20
+
+# check 6
+expect at 200 hero.life.n == 3
+expect gone food1 by 210
+expect at 210 hero.life.n == 4
+expect at 210 heart4.sprite.alpha == 100
+
+# check 7
+expect at 1 king.slime.hp == 8
+expect at 340 king.slime.hp == 8
+expect at 360 king.slime.hp == 7
+expect at 600 king.slime.hp == 6
+expect at 700 king.slime.hp == 1
+expect gone king by 705
+expect event clear by 705
+expect event load by 705
