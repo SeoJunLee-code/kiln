@@ -7,7 +7,7 @@ import type { SpecCheck } from '../../../src/speccheck.ts';
 import { splitInput } from '../../../src/run.ts';
 
 export interface Case { id: number; scene: string; input?: string; from: string; tags: { n: number; line: number }[] }
-export interface Promised { dir: string; files: Map<string, string>; cases: Case[]; checks: SpecCheck[]; /** Each row: its kind, what it says is to be seen, and all it says. */ rows: Record<number, { is: string; see: string; text: string }> }
+export interface Promised { /** the text the rows are read of */ list: string; dir: string; files: Map<string, string>; cases: Case[]; checks: SpecCheck[]; /** Each row: its kind, what it says is to be seen, and all it says. */ rows: Record<number, { is: string; see: string; text: string }> }
 
 /** Each row by its number: the cell under `See` (a list without that column: its last), and all cells but the number, the kind and what stands in brackets. */
 function rowsIn(text: string): Promised['rows'] {
@@ -38,5 +38,5 @@ export function open(dir: string, row?: number): Promised {
     }
   }
   const spec = checksFile(dir), text = spec && existsSync(spec) ? readFileSync(spec, 'utf8') : '';
-  return { dir, files, cases, checks: text ? checksIn(text) : [], rows: rowsIn(text) };
+  return { dir, files, cases, checks: text ? checksIn(text) : [], rows: rowsIn(text), list: text };
 }

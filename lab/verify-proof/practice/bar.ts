@@ -3,7 +3,7 @@
 //   machine   with what the game does now (the worst case), without and with the memory of what failed (engine/memory.ts)
 //   reader    by someone who sees the request, the table and the plays, and not the game: --answers FILE
 // The questions that have no answer yet are written out for the reader; run again with them answered until none is left.
-//   node lab/verify-proof/practice/bar.ts DIR [--answers FILE] [--questions OUT] [--part I/N] [--list]
+//   node lab/verify-proof/practice/bar.ts DIR [--answers FILE] [--questions OUT] [--part I/N] [--right] [--list]
 // DIR holds the right games, a folder each, and defects.json: [{ game, kind, what, file, edits: [[from, to]] }].
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -51,26 +51,28 @@ async function reader(dir: string, game: string, first: Verdict): Promise<Verdic
   let v = first;
   for (let round = 0; round < 5 && v.answer === 'not proved'; round++) {
     const p = open(dir), list = readFileSync(join(dir, 'CHECKS.md'), 'utf8'), request = /^>\s*request\s*:\s*(.*)$/im.exec(list)?.[1] ?? '', put: { file: string; after?: number; replace?: number; line: string }[] = [];
-    const say = (file: string, row: number | undefined, q: { expect: string; ask: string }, at: { after?: number; replace?: number }): void => {
+    const say = (file: string, row: number | undefined, q: { expect: string; ask: string }, at: { after?: number; replace?: number }, none?: () => void): void => {
       const text = p.files.get(file)!, play = text.split('\n').filter((l) => /^\s*(\d+ |expect |# check)/.test(l)).slice(0, 80).join('\n'), rowText = row === undefined ? '(a rule of the game that no row speaks of yet)' : `${row}: ${p.rows[row]?.text ?? ''}`, key = JSON.stringify([game, rowText, file, q.expect, q.ask]);
       const got = answers[key];
       if (got === undefined) questions.set(key, { key, request, row: rowText, play, ...q });
+      else if (got === 'not asked') none?.();
       else if (got !== null && /^expect /.test(got) && !got.includes('?')) put.push({ file, line: got, ...at });
     };
     for (const r of v.rows) for (const l of r.loose ?? []) {
       const now = p.files.get(l.from)!.split('\n')[l.line - 1].trim(), row = p.rows[r.n]?.text ?? '';
       if (l.to) say(l.from, r.n, / say by /.test(l.to) ? { expect: now.replace(/ by \d+$/, ' by ?'), ask: 'by which tick is it to have come, at the latest?' } : { expect: now.replace(/ (?:>=|<=|>|<|!=) \S+/, ' == ?'), ask: 'exactly which value is it to be?' }, { replace: l.line });
-      else if (l.add) { const m = /^expect at (\d+) (\S+) == /.exec(l.add); say(l.from, r.n, asked(l.add, row, m ? v.idle?.[l.from]?.[+m[1]]?.[m[2]] : undefined, list), { after: l.line }); }
+      else if (l.add) say(l.from, r.n, asked(l.add, row, v.bases?.[l.from], list), { after: l.line });
     }
-    for (const a of v.adds ?? []) say(a.to, undefined, asked(a.line, '', undefined, list), {});
-    if (!put.length) break;
+    const free: string[] = [];
+    for (const a of v.adds ?? []) say(a.to, undefined, asked(a.line, '', v.bases?.[a.to], list), {}, () => free.push(...a.of));
+    if (!put.length && !free.length) break;
     // From the end of each file up, so that no line moves before it is used; a rule of its own gets a row of its own.
     const files = new Map(p.files);
     for (const x of put.filter((y) => y.after ?? y.replace).sort((a, b) => (b.after ?? b.replace)! - (a.after ?? a.replace)!)) { const ls = files.get(x.file)!.split('\n'); if (x.replace) ls[x.replace - 1] = x.line; else ls.splice(x.after!, 0, x.line); files.set(x.file, ls.join('\n')); }
     let rows = list.trimEnd().split('\n');
     for (const x of put.filter((y) => !(y.after ?? y.replace))) { const last = rows.findLastIndex((l) => /^\|\s*\d+\s*\|/.test(l)), k = Math.max(...rows.map((l) => +(/^\|\s*(\d+)\s*\|/.exec(l)?.[1] ?? 0))) + 1; rows = [...rows.slice(0, last + 1), `| ${k} | rule | none | it does its part | (decided) |`, ...rows.slice(last + 1)]; files.set(x.file, `${files.get(x.file)!.trimEnd()}\n\n# check ${k}\n${x.line}\n`); }
     for (const [f, t] of files) if (/\.(kiln|input)$/.test(f)) writeFileSync(join(dir, f), t);
-    writeFileSync(join(dir, 'CHECKS.md'), `${rows.join('\n')}\n`);
+    writeFileSync(join(dir, 'CHECKS.md'), `${rows.join('\n')}\n${free.map((x) => `> not asked: "${x}": the request does not speak of it\n`).join('')}`);
     v = await verify(dir, { budget: 5 });
   }
   return v;
@@ -99,7 +101,7 @@ async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Judge
 const [part, parts] = (opt('--part') ?? '0/1').split('/').map(Number), games = readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(DIR, e.name, 'CHECKS.md'))).map((e) => e.name).sort().filter((_, i) => i % parts === part);
 const all: { d?: Defect; game: string; way: Way; now: Answer; machine: Answer; memory: Answer; reader: Answer }[] = [], short = (j: Judged): Omit<(typeof all)[number], 'game' | 'way'> => ({ now: ANSWER[j.now.answer], machine: j.machine, memory: j.memory, reader: j.reader });
 for (const g of games) { const j = await judge(g); all.push({ game: g, way: 'kept', ...short(j) }); console.log(`${g}: ${ANSWER[j.now.answer]}; machine ${j.machine}, reader ${j.reader}, ${(j.now.ms.all / 1000).toFixed(1)} s${j.now.answer === 'right by its promise' ? '' : `\n    ${why(j.now)}`}${j.reader === 'right' ? '' : `\n    reader: ${why(j.by)}`}`); }
-for (const d of (JSON.parse(readFileSync(join(DIR, 'defects.json'), 'utf8')) as Defect[]).filter((x) => games.includes(x.game))) for (const way of WAYS) {
+if (!process.argv.includes('--right')) for (const d of (JSON.parse(readFileSync(join(DIR, 'defects.json'), 'utf8')) as Defect[]).filter((x) => games.includes(x.game))) for (const way of WAYS) {
   const j = await judge(d.game, d, way), r = { d, game: d.game, way, ...short(j) };
   all.push(r);
   if (list || [r.now, r.machine, r.reader].includes('right')) console.log(`${way.padEnd(7)} ${d.kind.padEnd(7)} ${d.game}: now ${r.now}, machine ${r.machine}, with memory ${r.memory}, reader ${r.reader}: ${d.what} -- ${why(j.now).slice(0, 220)}`);

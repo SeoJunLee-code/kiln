@@ -12,12 +12,14 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setFlagsFromString } from 'node:v8';
 import { Worker } from 'node:worker_threads';
-import { demands, pairs, saidWords, stem, unlike } from './about.ts';
+import { demands, pairs, saidWords, stem, unlike, wordOf } from './about.ts';
 import type { Demand } from './about.ts';
+import type { Bases } from './ask.ts';
 import { copiesOf } from './copies.ts';
 import type { Copy } from './copies.ts';
 import type { Job, Note, Played, Reply } from './hand.ts';
 import type { Looked } from './look.ts';
+import { notAsked } from './memory.ts';
 import { tells } from './record.ts';
 import type { Record_ } from './record.ts';
 import { startScene } from '../../../src/gamemap.ts';
@@ -32,6 +34,8 @@ export interface Verdict {
   rows: Row[];
   /** rules whose taking out changed a play and failed no promise; rules no play comes to */
   unpromised: Copy[]; untouched: Copy[];
+  /** rules that CHECKS.md says nobody asked for */
+  extra?: Copy[];
   /** those whose taking out changed only how it looks: told, never held against the promise */
   looks?: Copy[];
   copies: { all: number; played: number; must: number; late: number; seen: number; changed: number; same: number; idle: number; hung: number };
@@ -49,7 +53,9 @@ export interface Verdict {
   copyStates?: [number, string][];
   hidden?: Hidden[]; adds?: Add[];
   /** by case file, tick and field: what it is with nothing pressed */
-  idle?: Record<string, Record<number, Record<string, string>>>;
+  bases?: Record<string, Bases>;
+  /** expects that let more pass than what came, of rows that say no number */
+  wide?: string[];
   /** of each check, where its first expect is */
   first?: Record<number, { from: string; line: number }>;
   /** rules whose taking out a person would notice and no expect can say */
@@ -62,7 +68,7 @@ export interface Verdict {
   self?: Verdict['failed'];
 }
 /** A line to put under a check of its own in `to`, for the rule at `file`:`at` that nobody promises. */
-export interface Add { file: string; at: number; to: string; line: string }
+export interface Add { file: string; at: number; to: string; line: string; /** the rules it would promise, as they stand in the game */ of: string[] }
 /** A thing that check `n` names, and that is not to be seen on the screen whenever it does. */
 export interface Hidden { n: number; from: string; line: number; name: string; how: string; hint?: string }
 export interface Place { file: string; line: number; text: string; what: string; now?: string }
@@ -291,14 +297,15 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     const seen = await looking;
     lap('look');
     const late = must.filter((k) => !state.has(k.id)).length, count = (s: string): number => [...state.values()].filter((x) => x === s).length;
-    const offer = (c: Case, r: Record_, of?: (name: string) => boolean): string | undefined => tells(right.get(c.id)!.record!, r, still.get(c.id)?.record, false, of);
+    const wides: string[] = [], says = (n?: number) => (v: string): boolean => n !== undefined && /^\d+$/.test(v) && wordOf(game.rows[n]?.text ?? '', +v) !== undefined;
+    const offer = (c: Case, r: Record_, n?: number, of?: (name: string) => boolean): string | undefined => tells(right.get(c.id)!.record!, r, still.get(c.id)?.record, false, of, says(n));
     // A line for a demand that is not met: true of the game, and false of a copy that breaks the very thing. None is offered when there is none.
     const lineFor = new Map<Demand, { from: string; line: number; add: string } | undefined>();
     await each(wants.filter((d) => !met(d)), async (d) => {
       const own = ofRow(d.n);
       for (const k of d.copies.filter((x) => !['same', 'idle', 'hung'].includes(state.get(x.id) ?? '')).slice(0, d.kind === 'number' ? 4 : 12)) for (const c of byLength.filter((x) => x.tags.some((t) => t.n === d.n) && cases.get(k.id)!.includes(x))) {
         if (lineFor.has(d)) return;
-        const r = await hands.do({ id: id++, what: 'copy', copy: k.id, cases: [c.id], whole: true, until: Infinity }), rec = r === 'hung' || r.played[0]?.error ? undefined : r.played[0]?.record, add = rec && offer(c, rec, d.kind === 'any' ? own : undefined);
+        const r = await hands.do({ id: id++, what: 'copy', copy: k.id, cases: [c.id], whole: true, until: Infinity }), rec = r === 'hung' || r.played[0]?.error ? undefined : r.played[0]?.record, add = rec && offer(c, rec, d.n, d.kind === 'any' ? own : undefined);
         if (add) lineFor.set(d, { from: c.from, line: c.tags.find((x) => x.n === d.n)!.line, add });
       }
     });
@@ -349,9 +356,9 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       }
       if (/disappear|vanish|\b(?:is|are) gone\b|사라/i.test(row.see) && !lines.some((l) => /^expect (?:gone|count \S+ == 0|at \d+ \S+\.(?:pos|sprite)\.)/.test(l))) short('it says that something is gone, and no expect asks for that', 'expect gone NAME by N, or where it is then');
       // A rule or a key does something: what is asked before and after is not all the same.
-      if (/^(rule|control)$/.test(row.is) && CHANGES.test(row.see) && !/stay|still|not?\b|stop|remain|same|그대로|않|안 |멈|막/i.test(row.see) && !lines.some((l) => /^expect (?:gone|event|reach)|^expect count \S+ == [1-9]/.test(l))) {
+      if (/^(rule|control)$/.test(row.is) && CHANGES.test(row.see) && !/stay|still|not?\b|stop|remain|same|그대로|않|안 |멈|막/i.test(row.see) && !lines.some((l) => /^expect (?:gone|event|reach)|^expect count \S+ (?:== [1-9]|>)/.test(l))) {
         const seen = new Map<string, Set<string>>();
-        for (const l of lines) { const m = /^expect at \d+ (\S+) (?:==|<|>|<=|>=) (\S+)$/.exec(l); if (m) (seen.get(m[1]) ?? seen.set(m[1], new Set()).get(m[1])!).add(/ == /.test(l) ? m[2] : l); }
+        for (const l of lines) { const m = /^expect at \d+ (\S+) (?:==|!=|<|>|<=|>=) (\S+)$/.exec(l); if (m) (seen.get(m[1]) ?? seen.set(m[1], new Set()).get(m[1])!).add(/ == /.test(l) ? m[2] : l); }
         if (seen.size && [...seen.values()].every((x) => x.size === 1) && lines.length > seen.size) short('what it asks for is the same before and after: nothing is said to change', 'expect what it is after, where it is another thing than before; if the game does not change it, change the game');
       }
       // A play made for this row alone asks for something after the last thing done in it.
@@ -385,11 +392,11 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         const by = mine.flatMap((c) => Object.entries(right.get(c.id)!.record!.at).flatMap(([t, f]) => Object.entries(f).filter(([k, x]) => x === String(v) && /\.tally\.n$|\.label\.text$/.test(k) && ofRow(n)(k)).map(([k]) => ({ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: `expect at ${t} ${k} == ${v}` }))))[0];
         loose.push({ why: 'number', ...first, ...by, text, ...(at ? { mend: 'game' as const, do: `make it ${v} in ${at.file}:${at.line}` } : {}) }); }
       // A game is lost by doing nothing as well as by doing wrong.
-      if (!none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && offer(x, still.get(x.id)!.record!, ofRow(n))); loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: offer(c, still.get(c.id)!.record!, ofRow(n)) } : first) }); }
+      if (!none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && offer(x, still.get(x.id)!.record!, n, ofRow(n))); loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: offer(c, still.get(c.id)!.record!, n, ofRow(n)) } : first) }); }
       // What is to be seen is said of the screen: a row that speaks of it and whose expects name nothing that is on it says less than it promises.
       const see = game.rows[n]?.see ?? '';
       if (ON_SCREEN.test(see) && !mine.some((c) => (right.get(c.id)!.sight ?? []).some((x) => x.how !== 'nothing to see' && tags(c, x.line).includes(n)) || c.tags.some((x) => x.n === n && /expect (gone|event load|count load)\b/.test(game.files.get(c.from)!.split('\n')[x.line - 1])))) {
-        const by = mine.flatMap((c) => { const r = still.get(c.id)?.record, line = r && tells(right.get(c.id)!.record!, r, undefined, true, ofRow(n)); return line ? [{ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: line }] : []; })[0];
+        const by = mine.flatMap((c) => { const r = still.get(c.id)?.record, line = r && tells(right.get(c.id)!.record!, r, undefined, true, ofRow(n), says(n)); return line ? [{ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: line }] : []; })[0];
         why.push('it speaks of what is to be seen, and its expects ask of nothing on the screen'); loose.push({ why: 'blind', ...(by ?? first) });
       }
       for (const { text, mend, do: todo } of onScreen(n, mine)) {
@@ -398,17 +405,19 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         const by = !/^it says that something is gone/.test(text) ? undefined : mine.flatMap((c) => { const names = right.get(c.id)!.left ?? [], x = names.find((y) => ofRow(n)(y)), at = right.get(c.id)!.record!.end; return x ? [{ from: c.from, line: c.tags.find((y) => y.n === n)!.line, add: `expect gone ${x} by ${at}` }] : []; })[0];
         loose.push({ why: 'seen', ...first, ...by, text, mend, do: todo });
       }
-      for (const x of wide(game, mine, n, notes)) { why.push(x.text); loose.push({ why: 'blunt', from: x.from, line: x.line, to: x.to }); }
+      // An expect that lets more pass than what came is too wide where the row says the very number; elsewhere it is told.
+      for (const x of wide(game, mine, n, notes)) if (says(n)(x.was)) { why.push(x.text); loose.push({ why: 'blunt', from: x.from, line: x.line, to: x.to }); } else wides.push(x.where);
       const changed = new Set([...broke.get(n)!, ...mine.flatMap((c) => [...(other.get(c.id) ?? [])])]).size;
       return { n, v: why.length ? 'loose' : 'shown', why, broke: broke.get(n)!.size, changed, loose };
     });
     const unpromised: Copy[] = [], missed = copies.filter((k) => (k.kind === 'cond' || (k.kind === 'rule' && SAYS.test(k.was))) && state.get(k.id) === 'changed' && !looks.has(k.id)), onlyLooks = copies.filter((k) => (k.kind === 'cond' || (k.kind === 'rule' && SAYS.test(k.was))) && state.get(k.id) === 'changed' && looks.has(k.id)), fed = (k: Copy): boolean => { const e = /^ {2}(?:tally|when) ([\w-]+)/.exec(k.was)?.[1]; return !e || [...game.files].some(([f, x]) => (f.endsWith('.kiln') ? new RegExp(`^ {2}(trigger \\S+ ${e}\\b|button ${e}\\b|.*(emit:|then=)${e}\\b)`, 'm') : new RegExp(`['"\`]${e}['"\`]`)).test(x)); }, untouched = copies.filter((k) => fed(k) && k.kind === 'rule' && SAYS.test(k.was) && (state.get(k.id) === 'idle' || (/^ {2}timer\b/.test(k.was) && state.get(k.id) === 'changed' && [...(others.get(k.id) ?? [])].every(([c, r]) => same(r, right.get(c)!.record!)))));
     // For each rule nobody promises, the line that would: true of the game as it is, and not of the game without the rule.
     // Where no expect can tell the two apart (a label that the engine fills in as it draws), that is said and not held against it.
-    const adds: Add[] = [], unsaid: Copy[] = [];
-    for (const k of missed) if (!untouched.includes(k)) {
+    // What CHECKS.md says nobody asked for is told and not held against it.
+    const adds: Add[] = [], unsaid: Copy[] = [], free = notAsked(game.list), let_ = (k: Copy): boolean => free.has(k.was.trim().replace(/\s+/g, ' ')), extra = [...missed, ...untouched].filter(let_);
+    for (const k of missed) if (!untouched.includes(k) && !let_(k)) {
       const by = [...(others.get(k.id) ?? [])].flatMap(([id, r]) => { const line = offer(game.cases[id], r); return line ? [{ c: game.cases[id], line }] : []; })[0];
-      if (!by) unsaid.push(k); else { unpromised.push(k); if (!adds.some((a) => a.line === by.line && a.to === by.c.from)) adds.push({ file: k.file, at: k.line, to: by.c.from, line: by.line }); }
+      if (!by) unsaid.push(k); else { unpromised.push(k); const same = adds.find((a) => a.line === by.line && a.to === by.c.from); if (!same) adds.push({ file: k.file, at: k.line, to: by.c.from, line: by.line, of: [k.was.trim()] }); else if (!same.of.includes(k.was.trim())) same.of.push(k.was.trim()); }
     }
     // Nothing says which scene comes first, and the one that would is only an end: one that no line opens any more.
     const start = startScene(dir), firstOnly = !start.declared && scenes.length > 1 && start.scene && !scenes.some((f) => game.files.get(f)!.includes(`load:${start.scene}`)) ? [...new Set(game.cases.filter((c) => c.scene === start.scene).flatMap((c) => c.tags.map((x) => game.rows[x.n]?.is ?? '')))] : [];
@@ -417,27 +426,28 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     lap('rows');
     ms.all = Math.round(now() - began);
     return {
-      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || odd.length || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.length || late || !rows.length ? 'not proved' : 'right by its promise',
-      look: seen, unlike: odd, twice, rows, unpromised, untouched, looks: onlyLooks, failed, hidden, self, adds, unsaid, idle: Object.fromEntries([...still].flatMap(([i, p]) => (p.record ? [[game.cases[i].from, p.record.at]] : []))), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
+      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || odd.length || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.some((k) => !let_(k)) || late || !rows.length ? 'not proved' : 'right by its promise',
+      look: seen, unlike: odd, twice, rows, unpromised, untouched: untouched.filter((k) => !let_(k)), extra, looks: onlyLooks, failed, hidden, self, adds, unsaid, wide: [...new Set(wides)], bases: Object.fromEntries(game.cases.map((c) => { const at = right.get(c.id)?.record?.at ?? {}; return [c.from, { idle: still.get(c.id)?.record?.at, start: at[Math.min(...Object.keys(at).map(Number))] }]; })), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
       copies: { all: must.length + more.length, played: state.size, must: must.length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }
 }
 
+interface Wide { from: string; line: number; /** the number that came */ was: string; where: string; text: string; to: string }
 /**
  * A promise wider than what it is about, by what it held at in the right play: another value than one
  * (!=), more than one of a thing that is counted (>= 3 where it was 3 would let 4 pass), and a time far
  * later than the thing came. A place or a speed may be
  * said by a bound: it is a measure, not a count. But a bound at the very value it had says nothing that == does not say better.
  */
-function wide(game: Promised, mine: Case[], n: number, notes: Map<number, Record<number, Note>>): { from: string; line: number; text: string; to: string }[] {
-  const out: { from: string; line: number; text: string; to: string }[] = [];
+function wide(game: Promised, mine: Case[], n: number, notes: Map<number, Record<number, Note>>): Wide[] {
+  const out: Wide[] = [];
   for (const c of mine) for (const x of c.tags.filter((y) => y.n === n)) {
     const text = game.files.get(c.from)!.split('\n')[x.line - 1].trim(), e = notes.get(c.id)?.[x.line];
     if (!e) continue;
     const real = /^actual (-?[\d.]+)$/.exec(e.note)?.[1], at = /^tick (\d+)/.exec(e.note)?.[1], where = `${c.from}:${x.line} '${text}'`;
-    if (real !== undefined && (e.op === '!=' || ((e.op === '>=' || e.op === '<=') && (e.whole || +real === +text.split(' ').at(-1)!)) || (e.counts && e.op !== '=='))) out.push({ from: c.from, line: x.line, text: `${where} lets more than one value pass, and it was ${real}: say == ${real}`, to: `it was ${real}, so say == ${real}` });
-    if (at !== undefined && Number.isFinite(e.by) && e.by > 3 * +at + 60) { const by = Math.ceil((+at + 30) / 10) * 10; out.push({ from: c.from, line: x.line, text: `${where} and it came at ${at}: say by ${by}`, to: `it came at ${at}, so say by ${by}` }); }
+    if (real !== undefined && (e.op === '!=' || ((e.op === '>=' || e.op === '<=') && (e.whole || +real === +text.split(' ').at(-1)!)) || (e.counts && e.op !== '=='))) out.push({ from: c.from, line: x.line, was: real, where: `${where} lets more than one value pass`, text: `${where} lets more than one value pass, and it was ${real}: say == ${real}`, to: `it was ${real}, so say == ${real}` });
+    if (at !== undefined && Number.isFinite(e.by) && e.by > 3 * +at + 60) { const by = Math.ceil((+at + 30) / 10) * 10; out.push({ from: c.from, line: x.line, was: /\bseconds?\b|\bsec\b|초/i.test(game.rows[n]?.text ?? '') ? String(Math.round(+at / 60)) : '', where: `${where} asks for it long after it came`, text: `${where} and it came at ${at}: say by ${by}`, to: `it came at ${at}, so say by ${by}` }); }
   }
   return out;
 }
@@ -459,6 +469,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const k of v.unpromised) console.log(`${k.kind === 'cond' ? 'condition' : 'rule'} nobody promises  ${k.file}:${k.line}  ${k.kind === 'cond' ? k.what : k.was.trim()}`);
     for (const a of v.adds ?? []) console.log(`  to promise ${a.file}:${a.at}, under a new check in ${a.to}:  ${a.line}`);
     for (const r of v.rows) for (const l of r.loose ?? []) if (l.add) console.log(`  to show check ${r.n}, under it in ${l.from}:  ${l.add}`);
+    for (const k of v.extra ?? []) console.log(`note  the game does this, and CHECKS.md says that nobody asked for it  ${k.file}:${k.line}  ${k.was.trim()}`);
+    for (const w of v.wide ?? []) console.log(`note  ${w}`);
     for (const k of v.untested ?? []) console.log(`note  no play tells this condition from its opposite  ${k.file}:${k.line}  ${k.what}`);
     for (const k of v.unsaid ?? []) console.log(`note  no expect can say what this does, a person has to look  ${k.file}:${k.line}  ${k.was.trim()}`);
     for (const k of v.looks ?? []) console.log(`note  only the look changes and nobody promises it  ${k.file}:${k.line}  ${k.kind === 'cond' ? k.what : k.was.trim()}`);

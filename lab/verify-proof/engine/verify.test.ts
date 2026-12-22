@@ -10,7 +10,7 @@ import { prove } from '../prove.ts';
 import { asked } from './ask.ts';
 import { demands, numbersIn, unlike } from './about.ts';
 import { copiesOf } from './copies.ts';
-import { letGo, remember } from './memory.ts';
+import { letGo, notAsked, remember } from './memory.ts';
 import { verify } from './verify.ts';
 
 const HERE = fileURLToPath(new URL('..', import.meta.url));
@@ -108,7 +108,12 @@ test('what the game does now is not told: a line that is offered has a blank, an
   assert.equal(asked('expect gone coin by 40', 'x').expect, 'expect gone ? by 40');
   assert.equal(asked('expect at 90 say.label.text == Score_12', 'The score goes up.').expect, 'expect at 90 say.label.text == Score_?');
   assert.equal(asked('expect at 90 say.label.text == Pionts_12', 'The score goes up.').expect, 'expect at 90 say.label.text == ?');
-  assert.equal(asked('expect at 90 hero.pos.x == 141.5', 'It goes right.', '100').expect, 'expect at 90 hero.pos.x ? 100');
+  // A value is held against what it is when nothing is pressed, or at the start: the question is the same whether it changed or not.
+  const bases = { idle: { 90: { 'hero.pos.x': '100' } }, start: { 'hero.pos.x': '40', 'coin.pos.x': '3' } };
+  for (const op of ['>', '<', '==']) assert.equal(asked(`expect at 90 hero.pos.x ${op} 100`, 'It goes right.', bases).expect, 'expect at 90 hero.pos.x ? 100');
+  assert.match(asked('expect at 90 hero.pos.x > 40', 'x', bases).ask, /^at the start of this play hero.pos.x is 40; /);
+  for (const l of ['expect count win > 0 at 40', 'expect count win == 0 at 40']) assert.equal(asked(l, 'x').expect, 'expect count win ? 0 at 40');
+  assert.match(asked('expect gone coin by 40', 'x', bases).ask, /at the start: hero, coin/);
   assert.ok(!JSON.stringify(asked('expect at 90 hero.pos.x == 141.5', 'It goes right.')).includes('141'));
 });
 
@@ -140,4 +145,15 @@ test('a promise that failed and was made to fit the game is remembered, until it
     writeFileSync(file, readFileSync(file, 'utf8').replace('it was 2', 'it was 3'));
     assert.equal(remember(dir, [was], [], list).cut, true);
   } finally { if (old === undefined) delete process.env.KILN_PROMISES; else process.env.KILN_PROMISES = old; rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a rule nobody promised is asked about, and let go when the list says that nobody asked for it', async () => {
+  assert.deepEqual([...notAsked('> not asked: "trigger hero  win": mine\n> not asked: "x"')], ['trigger hero win'], 'with a reason, or not at all');
+  const more: [string, string, string][] = [['coins.kiln', 'entity door\n', 'entity bird\n  pos 6 2\n  box 0.5 0.5\n  sprite color=skyblue\n  when coin despawn-self\n\nentity door\n']];
+  const v = await answer('coins', more), rules = [...new Set([...v.unpromised, ...v.untouched].map((k) => k.was.trim()))];
+  assert.equal(v.answer, 'not proved'); assert.ok(rules.some((x) => /when coin/.test(x)), JSON.stringify(rules));
+  assert.ok(v.adds!.some((a) => a.of.some((x) => rules.includes(x))));
+  const let_ = await answer('coins', [...more, ['CHECKS.md', '> no lose:', `${rules.map((x) => `> not asked: "${x}": a bird of my own`).join('\n')}\n> no lose:`]]);
+  assert.equal(let_.answer, 'right by its promise', JSON.stringify({ rows: let_.rows, un: let_.unpromised, look: let_.look }));
+  assert.ok(let_.extra!.length > 0, 'and it is told');
 });
