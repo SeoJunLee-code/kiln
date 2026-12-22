@@ -222,6 +222,9 @@ K3 int k3_world_create( float gx, float gy, float gz, int workers )
 		w = worldCount++;
 	b3WorldDef def = b3DefaultWorldDef();
 	def.gravity = (b3Vec3){ gx, gy, gz };
+	// A contact is a spring: a body under a load W sinks in by W / (mass * (2 pi hertz)^2), so a tower of ten crates stood 25 mm low at
+	// Box3D's 30 Hz. 45 needs the contacts pushed twice a sub-step (box3d.patch, solver.c ITERATIONS).
+	def.contactHertz = 45.0f;
 	def.workerCount = workers < 1 ? 1 : (uint32_t)workers;
 #ifdef __EMSCRIPTEN_PTHREADS__
 	// Kiln's pool (above) runs the tasks; with one worker they run in the enqueue itself.

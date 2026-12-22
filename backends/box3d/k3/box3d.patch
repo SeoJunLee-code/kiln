@@ -54,6 +54,20 @@ index bfdbed9..9f21ca2 100644
  	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
+diff --git a/src/physics_world.c b/src/physics_world.c
+index 9e696a3..44ce60e 100644
+--- a/src/physics_world.c
++++ b/src/physics_world.c
+@@ -1128,7 +1128,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
+ 	world->inv_dt = context->inv_dt;
+ 
+ 	// Hertz values get reduced for large time steps
+-	float contactHertz = b3MinFloat( world->contactHertz, 0.125f * context->inv_h );
++	// Kiln (k3/box3d.patch): up to 3/16 of the sub-steps' rate, not 1/8, as contacts are pushed twice in one (solver.c ITERATIONS).
++	float contactHertz = b3MinFloat( world->contactHertz, 0.1875f * context->inv_h );
+ 	context->contactSoftness = b3MakeSoft( contactHertz, world->contactDampingRatio, context->h );
+ 	context->staticSoftness = b3MakeSoft( 2.0f * contactHertz, 0.5f * world->contactDampingRatio, context->h );
+ 
 diff --git a/src/scheduler.c b/src/scheduler.c
 index 314580f..f6963f2 100644
 --- a/src/scheduler.c
@@ -91,12 +105,17 @@ index 314580f..f6963f2 100644
  
  		if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
 diff --git a/src/solver.c b/src/solver.c
-index 7f5306c..5442395 100644
+index 7f5306c..72b4e09 100644
 --- a/src/solver.c
 +++ b/src/solver.c
-@@ -28,6 +28,9 @@
+@@ -26,8 +26,13 @@
+ #include <stdio.h>
+ 
  // these are useful for solver testing
- #define ITERATIONS 1
+-#define ITERATIONS 1
++// Kiln (k3/box3d.patch): contacts are pushed apart twice in a sub-step. The second push is what lets a contact be stiffer
++// (physics_world.c, contactHertz): pushed once, a pyramid at 45 Hz slides apart.
++#define ITERATIONS 2
  #define RELAX_ITERATIONS 1
 +// Kiln (k3/box3d.patch): how many times joints are solved in a sub-step before positions move, contacts once. A joint can be as stiff as
 +// this carries it (joint.c b3PrepareJoint): solved once, a chain with a weight on its end flies apart at 120 Hz.
@@ -104,7 +123,7 @@ index 7f5306c..5442395 100644
  
  #if ( defined( __GNUC__ ) || defined( __clang__ ) ) && ( defined( __i386__ ) || defined( __x86_64__ ) )
  static void b3Pause( void )
-@@ -479,6 +482,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
+@@ -479,6 +484,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
  }
  
  // Continuous collision of dynamic versus static
@@ -115,7 +134,7 @@ index 7f5306c..5442395 100644
  static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext* taskContext, float dt )
  {
  	b3TracyCZoneNC( ccd, "CCD", b3_colorDarkGoldenRod, true );
-@@ -593,6 +600,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -593,6 +602,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  		// The move event was written before CCD, so correct it with the impact pose
  		b3BodyMoveEvent* event = b3Array_Get( world->bodyMoveEvents, bodySimIndex );
  		event->transform = fastBodySim->transform;
@@ -126,7 +145,7 @@ index 7f5306c..5442395 100644
  
  		// Prepare AABBs for broad-phase.
  		// Even though a body is fast, it may not move much. So the AABB may not need enlargement.
-@@ -756,6 +767,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -756,6 +769,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  		moveEvents[simIndex].transform = sim->transform;
  		moveEvents[simIndex].bodyId = (b3BodyId){ sim->bodyId + 1, worldId, body->generation };
  		moveEvents[simIndex].fellAsleep = false;
@@ -137,7 +156,25 @@ index 7f5306c..5442395 100644
  
  		// reset applied force and torque
  		sim->force = b3Vec3_zero;
-@@ -1233,6 +1248,7 @@ static void b3SolverTask( void* taskContext )
+@@ -1027,6 +1044,17 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
+ 			}
+ 			break;
+ 
++		case b3_stagePushAgain:
++			if ( blockType == b3_graphWideContactBlock )
++			{
++				b3PushContacts_Convex( block, context );
++			}
++			else if ( blockType == b3_graphContactBlock )
++			{
++				b3PushContacts_MeshWide( block, context );
++			}
++			break;
++
+ 		case b3_stageIntegratePositions:
+ 			b3IntegratePositionsTask( block, context );
+ 			break;
+@@ -1233,6 +1261,7 @@ static void b3SolverTask( void* taskContext )
  		profile->prepareConstraints += b3GetMillisecondsAndReset( &ticks );
  
  		int graphSyncIndex = 1;
@@ -145,7 +182,25 @@ index 7f5306c..5442395 100644
  		int subStepCount = context->subStepCount;
  		for ( int subStepIndex = 0; subStepIndex < subStepCount; ++subStepIndex )
  		{
-@@ -1285,6 +1301,19 @@ static void b3SolverTask( void* taskContext )
+@@ -1272,19 +1301,35 @@ static void b3SolverTask( void* taskContext )
+ 			for ( int j = 0; j < ITERATIONS; ++j )
+ 			{
+ 				// Overflow constraints have lower priority. Typically these are dynamic-vs-dynamic.
+-				b3SolveJoints_Overflow( context, useBias );
++				if ( j == 0 )
++				{
++					b3SolveJoints_Overflow( context, useBias );
++				}
+ 				b3PushContacts_Overflow( context );
+ 
+ 				for ( int colorIndex = 0; colorIndex < activeColorCount; ++colorIndex )
+ 				{
+ 					syncBits = ( graphSyncIndex << 16 ) | iterationStageIndex;
+-					B3_ASSERT( stages[iterationStageIndex].type == b3_stageSolve );
++					B3_ASSERT( stages[iterationStageIndex].type == ( j == 0 ? b3_stageSolve : b3_stagePushAgain ) );
+ 					b3ExecuteMainStage( stages + iterationStageIndex, context, syncBits );
+ 					iterationStageIndex += 1;
+ 				}
  				graphSyncIndex += 1;
  			}
  
@@ -165,7 +220,7 @@ index 7f5306c..5442395 100644
  			profile->solveImpulses += b3GetMillisecondsAndReset( &ticks );
  
  			// Integrate positions
-@@ -1361,7 +1390,7 @@ static void b3SolverTask( void* taskContext )
+@@ -1361,7 +1406,7 @@ static void b3SolverTask( void* taskContext )
  		// Signal workers to finish
  		b3AtomicStoreU32( &context->atomicSyncBits, UINT_MAX );
  
@@ -174,7 +229,16 @@ index 7f5306c..5442395 100644
  		return;
  	}
  
-@@ -1774,6 +1803,8 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1762,7 +1807,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+ 		stageCount += 1;
+ 		// b3_stageWarmStart
+ 		stageCount += activeColorCount;
+-		// b3_stageSolve
++		// b3_stageSolve, b3_stagePushAgain
+ 		stageCount += ITERATIONS * activeColorCount;
+ 		// b3_stageIntegratePositions
+ 		stageCount += 1;
+@@ -1774,6 +1819,8 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stageCount += 1;
  		// b3_stageStoreImpulses
  		stageCount += 1;
@@ -183,7 +247,7 @@ index 7f5306c..5442395 100644
  
  		b3SolverStage* stages = b3StackAlloc( &world->stack, stageCount * sizeof( b3SolverStage ), "stages" );
  		b3SyncBlock* bodyBlocks = b3StackAlloc( &world->stack, bodyDim.count * sizeof( b3SyncBlock ), "body blocks" );
-@@ -1781,6 +1812,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1781,6 +1828,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  			b3StackAlloc( &world->stack, convexPrepareDim.count * sizeof( b3SyncBlock ), "convex blocks" );
  		b3SyncBlock* meshBlocks = b3StackAlloc( &world->stack, meshPrepareDim.count * sizeof( b3SyncBlock ), "mesh blocks" );
  		b3SyncBlock* jointBlocks = b3StackAlloc( &world->stack, jointPrepareDim.count * sizeof( b3SyncBlock ), "joint blocks" );
@@ -198,7 +262,18 @@ index 7f5306c..5442395 100644
  		b3SyncBlock* graphBlocks = b3StackAlloc( &world->stack, graphBlockCount * sizeof( b3SyncBlock ), "graph blocks" );
  
  		// Prepare body blocks
-@@ -1833,6 +1872,16 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1823,7 +1878,9 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+ 		stage = b3InitStage( stage, b3_stageIntegrateVelocities, bodyBlocks, bodyDim.count, UINT8_MAX );
+ 		stage = b3InitColorStages( stage, b3_stageWarmStart, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
+ 								   activeColorIndices );
+-		stage = b3InitColorStages( stage, b3_stageSolve, ITERATIONS, activeColorCount, graphColorBlocks, graphBlockCounts,
++		stage = b3InitColorStages( stage, b3_stageSolve, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
++								   activeColorIndices );
++		stage = b3InitColorStages( stage, b3_stagePushAgain, ITERATIONS - 1, activeColorCount, graphColorBlocks, graphBlockCounts,
+ 								   activeColorIndices );
+ 		stage = b3InitStage( stage, b3_stageIntegratePositions, bodyBlocks, bodyDim.count, UINT8_MAX );
+ 		stage = b3InitColorStages( stage, b3_stageRelax, RELAX_ITERATIONS, activeColorCount, graphColorBlocks, graphBlockCounts,
+@@ -1833,6 +1890,16 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stage = b3InitStage( stage, b3_stageStoreWideImpulses, convexBlocks, convexPrepareDim.count, UINT8_MAX );
  		stage = b3InitStage( stage, b3_stageStoreImpulses, meshBlocks, meshPrepareDim.count, UINT8_MAX );
  
@@ -215,7 +290,7 @@ index 7f5306c..5442395 100644
  		B3_ASSERT( (int)( stage - stages ) == stageCount );
  
  		B3_ASSERT( workerCount <= B3_MAX_WORKERS );
-@@ -1846,6 +1895,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1846,6 +1913,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stepContext->convexBlocks = convexBlocks;
  		stepContext->meshBlocks = meshBlocks;
  		stepContext->jointBlocks = jointBlocks;
@@ -223,7 +298,7 @@ index 7f5306c..5442395 100644
  		stepContext->graphBlocks = graphBlocks;
  		stepContext->wideConstraints = wideConstraints;
  		stepContext->wideContactCount = wideContactCount;
-@@ -1929,6 +1979,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
+@@ -1929,6 +1997,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
  	b3GraphColor* overflow = world->constraintGraph.colors + B3_OVERFLOW_INDEX;
  
  	b3StackFree( &world->stack, stepContext->graphBlocks );
@@ -232,10 +307,18 @@ index 7f5306c..5442395 100644
  	b3StackFree( &world->stack, stepContext->meshBlocks );
  	b3StackFree( &world->stack, stepContext->convexBlocks );
 diff --git a/src/solver.h b/src/solver.h
-index bc61563..37e16b6 100644
+index bc61563..ba53afb 100644
 --- a/src/solver.h
 +++ b/src/solver.h
-@@ -316,6 +316,10 @@ typedef struct b3StepContext
+@@ -105,6 +105,7 @@ typedef enum b3SolverStageType
+ 	b3_stageIntegrateVelocities,
+ 	b3_stageWarmStart,
+ 	b3_stageSolve,
++	b3_stagePushAgain,
+ 	b3_stageIntegratePositions,
+ 	b3_stageRelax,
+ 	b3_stageRestitution,
+@@ -316,6 +317,10 @@ typedef struct b3StepContext
  
  	b3SolverStage* stages;
  	int stageCount;
