@@ -54,9 +54,16 @@ export function ofText(p: Picture, r: Rect, color: number[]): { wide: number; ed
   return off && by && { wide: ratio(color, off), edge: ratio(color, by) };
 }
 
-/** A thing in the box `r`: its body against what is around it, and the most of body, rim and surroundings against one another across its edge. */
-export function ofThing(p: Picture, r: Rect): { wide: number; edge: number } | null {
-  const body = middle(p, { x: r.x + r.w * 0.25, y: r.y + r.h * 0.25, w: r.w / 2, h: r.h / 2 }, () => true), around = middle(p, grown(r, 10), (x, y) => !inside(r, x, y, 3));
+/**
+ * A thing in the box `r`: its body against what is around it, and the most of body, rim and surroundings against one another across its edge.
+ * `over`: the words of the screen that lie over it. Their letters, edge and shade are not the thing: what is within 13 pixels of them is left out,
+ * and with less than a quarter of its body or of its surroundings left it cannot be told (null).
+ */
+export function ofThing(p: Picture, r: Rect, over: Rect[] = []): { wide: number; edge: number } | null {
+  const free = (x: number, y: number): boolean => !over.some((t) => inside(t, x, y, 13)), mid = { x: r.x + r.w * 0.25, y: r.y + r.h * 0.25, w: r.w / 2, h: r.h / 2 }, ring = (x: number, y: number): boolean => !inside(r, x, y, 3);
+  const share = (at: Rect, of: (x: number, y: number) => boolean): number => { let n = 0, k = 0; for (let y = Math.ceil(at.y); y < at.y + at.h; y++) for (let x = Math.ceil(at.x); x < at.x + at.w; x++) if (of(x, y)) { n++; if (free(x, y)) k++; } return k / n; };
+  if (over.length && (share(mid, () => true) < 0.25 || share(grown(r, 10), ring) < 0.25)) return null;
+  const body = middle(p, mid, free), around = middle(p, grown(r, 10), (x, y) => ring(x, y) && free(x, y));
   if (!body || !around) return null;
   // Its rim: walking in from each side at mid height, the pixel furthest from the surroundings within a fifth of the box.
   const rims: number[] = [], rows = [0.35, 0.5, 0.65];
@@ -109,6 +116,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const scr = screenOf(world, bounds, picture), sizes = new Map<string, Rect[]>();
         for (const i of scr.items) if (i.id >= 0 && i.kind !== 'text' && !i.pinned && i.depth === undefined) { const k = `${i.w.toFixed(2)} ${i.h.toFixed(2)}`; if (!sizes.has(k)) sizes.set(k, []); sizes.get(k)!.push(i); }
         for (const cells of sizes.values()) { const b = ofBoard(picture, cells); if (b) console.log(`${label} ${name} board cells=${cells.length} line=${b.line.toFixed(2)} even=${b.even.toFixed(2)}`); }
+        const words = scr.items.filter((t) => t.kind === 'text' && t.pinned && t.text!.trim());
         for (const i of scr.items) {
           if (i.x < 0 || i.y < 0 || i.x + i.w > picture.width || i.y + i.h > picture.height) continue;
           // In 3D: the box its corners reach on the screen, when it is what is seen at its middle.
@@ -118,7 +126,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           // The list takes every character for 0.6 of the size wide, and a proportional face is narrower: the middle 0.8 of the
           // box is read, or its first or last when the text begins or ends at an edge of the screen.
           const pin = String(world.get(i.id, 'pin')?.where ?? ''), cut = { x: i.x + i.w * (pin.includes('left') ? 0 : pin.includes('right') ? 0.2 : 0.1), y: i.y, w: i.w * 0.8, h: i.h };
-          const r = what === 'text' && i.text!.trim() ? ofText(picture, cut, rgbOf(i.color)) : what === 'thing' ? ofThing(picture, i) : null;
+          const r = what === 'text' && i.text!.trim() ? ofText(picture, cut, rgbOf(i.color)) : what === 'thing' ? ofThing(picture, i, words) : null;
+          if (!r && what === 'thing' && each) console.log(`${label} ${name} covered ${world.names[i.id]}`);
           if (!what || !r) continue;
           got[what].push(r);
           if (each) console.log(`${label} ${name} ${what} ${world.names[i.id]} wide=${r.wide.toFixed(1)} edge=${r.edge.toFixed(1)}`);
