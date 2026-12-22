@@ -398,9 +398,9 @@ try {
   const exact = [0, 0, 0];
   const place = (id: number): number[] => {
     const v = (c: string, f: string): number => ((world.get(id, c)?.[f] as number) ?? 0) / ONE;
-    const r = world.get(id, 'rot'), q = world.get(id, 'quat');
+    const r = world.get(id, 'rot')/*quat*/, q = world.get(id, 'quat')/*/quat*/;
     // A rigid body of a 2D scene turns about z only: its quaternion is that angle.
-    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = q ? Math.atan2(v('quat', 'z'), v('quat', 'w')) * 114.59 : r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
+    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = /*quat*/q ? Math.atan2(v('quat', 'z'), v('quat', 'w')) * 114.59 : /*/quat*/r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
     // What is pinned to the screen is where its pin says.
     if (world !== seenWorld || world.has(id, 'pin')) return exact;
     let e = past.get(id);
@@ -904,7 +904,8 @@ try {
     downs.set(id, gives);
     for (const a of gives) press(a, true);
   });
-  // One key let go, or all: what is held when the window loses the focus (another window, another tab) never comes up here.
+  // One key let go, or all: what is held when the window loses the focus (another window, another tab) never comes up here,
+  // nor, on a Mac, what is let go while Cmd is down.
   const letGo = (one?: string): void => {
     for (const [id, gives] of downs) if (!one || id === one) {
       downs.delete(id);
@@ -912,7 +913,7 @@ try {
       for (const a of gives) if (![...downs.values()].flat().includes(a)) press(a, false);
     }
   };
-  addEventListener('keyup', (e) => letGo(e.code || e.key));
+  addEventListener('keyup', (e) => letGo(e.key === 'Meta' ? '' : e.code || e.key));
   addEventListener('blur', () => letGo());
   // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
   // recorded as `TICK pointer X Y` at most once a tick, and replayed.
