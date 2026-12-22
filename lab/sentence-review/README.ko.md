@@ -17,6 +17,7 @@
 export PATH=/opt/node24/bin:$PATH KILN_CHROME=/opt/pw-browsers/chromium
 node lab/sentence-review/selftest.ts
 node lab/sentence-review/shown.ts --runs 5
+node lab/sentence-review/shown.ts --runs 5 --tick 1200 --only value3d,life,lifescript
 node lab/sentence-review/answer.ts --cases CASES.json --runs 5
 ```
 
@@ -34,7 +35,15 @@ node lab/sentence-review/answer.ts --cases CASES.json --runs 5
 
 - 그림 파일을 고쳐도 돌고 있는 장면에는 뜨지 않았다. 다른 장면으로 넘어가면 뜬다.
 - `src/serve.ts`는 파일이 바뀐 뒤 60ms 동안 조용해야 창에 알린다(`setTimeout(tell, 60)`). 0.1초 가운데 60ms가 이 기다림이다.
-- 다섯 가지 모두 하던 틱에서 이어졌다. 게임을 1초 돌린 뒤 고친 값이다. 이어 가려고 처음부터 다시 돌리므로 오래 돌린 게임은 더 걸릴 수 있고, 그것은 재지 않았다.
+- 화면에 뜬 것은 모두 하던 틱에서 이어졌다.
+
+**오래 돌린 게임**(`--tick N`, `results/shown-eddb7ec-long.jsonl`, 새 창 5번, 가장 느린 ms / 중앙값 ms). 창이 고친 것을 받으면 게임을 처음부터 그 틱까지 두 번(옛 코드와 새 코드로) 다시 돌리므로, 돌린 만큼 늦어진다.
+
+| 고친 것 | 약 60틱 | 1,200틱(20초) | 3,600틱(1분) |
+|---|---:|---:|---:|
+| 3D 레이스의 값 하나 | 201 / 178 | 994 / 848 | 2,141 / 1,621 |
+| S4 생명 게임(960칸, 재생 중)의 값 하나 | 670 / 520 | 4,968 / 4,542 | **16,473** / 14,971 |
+| S4의 스크립트 한 줄 | 796 / 544 | 5,431 / 4,379 | 재지 않음 |
 
 ## 비공개 게임 40개
 
@@ -56,7 +65,7 @@ node lab/sentence-review/answer.ts --cases OUT/cases.json --runs 5
 
 ## 봉인한 문장
 
-문장마다 꼭 있어야 할 것, 고치는 문장, 한 조각만 바꾼 짝을 함께 봉인했다. M1·P1의 코드를 보기 전에 썼다. 짧은 문장은 후보를 넣어 보면 해시로 맞힐 수 있어 소금을 섞었다. 쓰고 나면 원문과 소금을 이 폴더에 올리고, 누구든 `seal.ts check`로 같은 것인지 본다. 원문은 검토자 세션의 기록에도 남아 있어, 만드는 세션과 허브는 그 기록을 열지 않는다.
+문장마다 꼭 있어야 할 것, 고치는 문장, 한 조각만 바꾼 짝을 함께 봉인했다. M1·P1의 코드를 보기 전에 썼다. 짧은 문장은 후보를 넣어 보면 해시로 맞힐 수 있어 소금을 섞었다. 원문과 소금은 `sentences.sealed`에 암호로 묶여 있고(다른 열쇠, 허브만 받음), 쓰고 나면 이 폴더에 그대로 올려 누구든 `seal.ts check`로 같은 것인지 본다. 원문은 검토자 세션의 기록에도 남아 있어, 만드는 세션과 허브는 그 기록을 열지 않는다.
 
 ## 도구의 한계
 
