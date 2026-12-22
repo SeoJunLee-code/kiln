@@ -1,13 +1,14 @@
 // The lines of the request that no expect speaks of (src/proof/asked.ts): `done` says them first, and stops for none of it.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { command } from '../src/commands.ts';
-import { newGame } from '../src/new.ts';
+import { expectsOf, newGame } from '../src/new.ts';
 import { asked, empty } from '../src/proof/asked.ts';
 import { open } from '../src/proof/plays.ts';
+import { specOf } from '../src/speccheck.ts';
 
 const GAME = `world hz=60 gravity=0,0
 
@@ -85,5 +86,24 @@ test('a request that is written nowhere, one beside the game, and the rows a sta
     // The starter's comments number the starter's rows, not the request's.
     writeFileSync(join(top, 'SPEC.md'), '1. A runner in the rain.\n2. Umbrellas to pick up.\n');
     assert.match((await asked(dir))!.first, /^2 of 2 lines of the request \(SPEC\.md\) .* CHECKS\.md and its "# check" comments are the starter 'runner''s/);
+    // A row of its own among the starter's: only that one is asked about, and an expect still as the starter had it is no answer.
+    const at = join(dir, 'CHECKS.md'), run = join(dir, 'run.kiln'), of = readFileSync(at, 'utf8'), old = expectsOf(readFileSync(run, 'utf8'))[0];
+    writeFileSync(at, `${of.trimEnd()}\n| 12 | Open an umbrella. | The rain stops. |\n`);
+    assert.match((await asked(dir))!.first, /^1 of 1 lines of the request \(CHECKS\.md\) .*: 12 "Open an umbrella\. -> The rain stops\."\. Rows and expects still as the starter 'runner' had them are not counted$/);
+    writeFileSync(run, `${readFileSync(run, 'utf8').trimEnd()}\n\n# check 12\n${old}\n`);
+    assert.match((await asked(dir))!.first, /^1 of 1 /);
+    writeFileSync(run, `${readFileSync(run, 'utf8').trimEnd()}\nexpect event rain by 12\n`);
+    assert.equal(await asked(dir), undefined);
   } finally { rmSync(top, { recursive: true, force: true }); }
+});
+
+test('a SPEC.md where the command runs is the request of a game in there, and of no other', () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'kiln-asked-'))), was = process.cwd();
+  for (const d of ['here', 'here/a', 'here/a/game', 'away', 'away/a', 'away/a/game']) mkdirSync(join(top, d));
+  writeFileSync(join(top, 'here', 'SPEC.md'), '1. A coin.\n');
+  try {
+    process.chdir(join(top, 'here'));
+    assert.equal(specOf(join('a', 'game')), 'SPEC.md');
+    assert.equal(specOf(join(top, 'away', 'a', 'game')), undefined);
+  } finally { process.chdir(was); rmSync(top, { recursive: true, force: true }); }
 });
