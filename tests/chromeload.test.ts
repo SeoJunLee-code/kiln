@@ -6,7 +6,6 @@
 // Chrome or Edge on the machine this is skipped.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,14 +16,19 @@ import { COLD_START, findChrome, launch, launches } from '../src/chrome.ts';
 const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
 
 test('chrome: a page that never finishes loading fails in the time limit; a closed page answers nothing', { skip }, async () => {
-  // The response is begun and never ended, so the page's load event never fires.
-  const server = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.write('<p>still loading'); });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  const port = (server.address() as { port: number }).port;
+  // The page is there, and a picture in it is asked for and never answered, so its load event never fires. Both come over
+  // DevTools: from a server on this machine the page itself was sometimes not there in the 10 s (Windows CI, three times
+  // since 12-18), and then it was Page.navigate that did not answer, which is not what is tested here.
+  let asked = 0;
+  const serve = { prefix: 'http://127.0.0.1/', answer: async (url: string) => {
+    if (url.endsWith('.png')) { asked++; return new Promise<never>(() => {}); }
+    return { status: 200, headers: { 'content-type': 'text/html' }, body: Buffer.from('<p>still loading<img src="never.png">') };
+  } };
   // Starting the browser gets its own, longer limit: a busy CI machine has taken most of 10 s.
   const browser = await launch({ timeout: 10000, start: 60000 });
   try {
-    await assert.rejects(browser.open(`http://127.0.0.1:${port}/`), /did not load in 10000ms/);
+    await assert.rejects(browser.open(serve.prefix, undefined, { serve }), /did not load in 10000ms/);
+    assert.equal(asked, 1);
     const page = await browser.open('data:text/html,<p>ready</p>');
     assert.equal(await page.eval('document.body.textContent'), 'ready');
     await page.close();
@@ -33,8 +37,6 @@ test('chrome: a page that never finishes loading fails in the time limit; a clos
     await page.close();
   } finally {
     await browser.close();
-    server.closeAllConnections();
-    server.close();
   }
 });
 

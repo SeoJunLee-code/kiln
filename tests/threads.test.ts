@@ -29,15 +29,19 @@ test('solve threads: 1 and 3 threads give the same input, to the letter, for are
   }
 });
 
-test('solve threads: in rounds of states, 1, 2 and 4 threads give what solve gives with the same options', { timeout: 60000 }, async () => {
-  for (const name of ['examples/crypt3d.kiln', 'tests/fixtures/solve/island3d.kiln', 'proof/standard/game/level3.kiln']) {
-    const file = root(name), text = readFileSync(file, 'utf8'), opts = { file, rounds: 2000, maxStates: 32000 };
-    const alone = solve(text, opts);
+// A test for each scene and number of threads: in one, all nine together went past its 60 s on a busy machine.
+for (const name of ['examples/crypt3d.kiln', 'tests/fixtures/solve/island3d.kiln', 'proof/standard/game/level3.kiln']) {
+  const file = root(name), text = readFileSync(file, 'utf8'), opts = { file, rounds: 2000, maxStates: 32000 };
+  let alone: ReturnType<typeof solve>;
+  test(`solve threads: in rounds of states, ${name} is solved`, { timeout: 60000 }, () => {
+    alone = solve(text, opts);
     assert.ok(alone.ok, `${name}: ${alone.note}`);
-    for (const threads of [1, 2, 4]) assert.deepEqual(await solveInThreads(text, opts, threads), alone, `${name}, ${threads} threads`);
     if (name.includes('level3')) assert.equal(alone.states, 3642, 'level 3: holds of 20 fail at 2,000 states, holds of 10 then solve it');
-  }
-});
+  });
+  for (const threads of [1, 2, 4]) test(`solve threads: in rounds of states, ${threads} of them give what solve gives with the same options (${name})`, { timeout: 60000 }, async () => {
+    assert.deepEqual(await solveInThreads(text, opts, threads), alone ??= solve(text, opts));
+  });
+}
 
 test('solve threads: the first success in the order of the plan is the answer, not the first to finish', async () => {
   const plan = { tries: [{ stepTicks: 20, share: 1 }, { stepTicks: 10, share: 1 }, { stepTicks: 5, share: 1 }], kind: 'a 3D walker' as const, rounds: false };

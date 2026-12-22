@@ -28,7 +28,7 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 
 const hook = `(() => {
   const raf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (cb) => raf((t) => { cb(t); if (window.firstFrame === undefined && window.kiln) window.firstFrame = performance.now(); });
+  window.requestAnimationFrame = (cb) => raf((t) => { if (window.holdFrames) { window.heldFrame = cb; return; } cb(t); if (window.firstFrame === undefined && window.kiln) window.firstFrame = performance.now(); });
 })()`;
 
 /** `heap`: JavaScript objects; `buffers`: what typed arrays and WebAssembly memories hold outside it. Both in bytes, after a collection. */
@@ -64,6 +64,11 @@ export async function start(dir: string, args: string[]): Promise<Start> {
     if (ms === undefined) throw new Error(`no frame within 20 s: ${page.errors().join('; ')}`);
     // What arrives after the first frame (images, sounds) belongs to the load too.
     await new Promise((r) => setTimeout(r, 1000));
+    // The memory is read with the game standing still. While it runs, each frame between the collection and the reading
+    // leaves its own garbage, and a busy machine puts more frames there: with 16 starts at once 13 of 64 read over 1.6 MB,
+    // up to 1.99, and the next collection took it away. Held, 134 starts read 1.47 to 1.50 (Lite level 3, 2026-12-22).
+    // The frame that waits is kept, so that all the game holds is counted.
+    await page.eval('window.holdFrames = true');
     await page.send('HeapProfiler.collectGarbage');
     const use = (await page.send('Runtime.getHeapUsage')) as { usedSize: number; backingStorageSize?: number };
     const files = [...asked].map((f) => readFileSync(f));
