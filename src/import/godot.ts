@@ -133,7 +133,7 @@ const LOST_WHY: Record<string, string> = {
   CPUParticles2D: 'particles (guide view) is close: set it by hand',
   NavigationRegion2D: 'nav (guide nav) finds its way on tiles: set it by hand',
   NavigationAgent2D: 'nav (guide nav) finds its way on tiles: set it by hand',
-  RayCast2D: 'no ray casts in the scene: a script can test boxes',
+  RayCast2D: 'no ray casts in the scene: a script calls w.ray (guide rays)',
   PointLight2D: 'no 2D lights',
   DirectionalLight2D: 'no 2D lights',
   Line2D: 'no lines: a sprite or a poly solid',

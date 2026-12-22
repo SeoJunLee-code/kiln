@@ -130,7 +130,7 @@ test('pass: a world saved and put back goes on to the same state, groups and all
 test('pass: more kinds than a backend tells apart is said, not guessed', { skip: noRapier }, () => {
   const many = (n: number, b: string): string => `world hz=60 gravity=0,20 physics=${b}\n` + Array.from({ length: n }, (_, i) => `entity r${i}\n  pos ${2 * i} 0\n  box 1 1\n  rigid\n  pass r${(i + 1) % n}\n`).join('');
   run(many(15, 'rapier'), 2);
-  assert.throws(() => run(many(16, 'rapier'), 2), (e: { diags?: { code: string; msg: string }[] }) => e.diags?.[0].code === 'K132' && /more than 15 kinds of bodies/.test(e.diags[0].msg));
+  assert.throws(() => run(many(16, 'rapier'), 2), (e: { diags?: { code: string; msg: string }[] }) => e.diags?.[0].code === 'K141' && /more than 15 kinds of bodies/.test(e.diags[0].msg));
 });
 
 test('pass: check says how to write a name that is a #tag, a tag nothing has, a pair that never blocked, and Godot\'s words', async () => {
@@ -149,7 +149,7 @@ test('pass: on Box2D and Box3D movers, solids and tiles have it, and a rigid bod
     const w = run(text('g'), 90);
     assert.deepEqual([at(w, 'g').x, at(w, 'h').x], [9, 4], b);
     for (const bad of [text('g,crate'), text('g', '  pass g\n')]) {
-      assert.throws(() => run(bad, 2), (e: { diags?: { code: string; msg: string }[] }) => e.diags?.[0].code === 'K132' && /'crate' is rigid .* cannot do yet/.test(e.diags[0].msg), b);
+      assert.throws(() => run(bad, 2), (e: { diags?: { code: string; msg: string }[] }) => e.diags?.[0].code === 'K141' && /'crate' is rigid .* cannot do yet/.test(e.diags[0].msg), b);
       assert.match((await command('check', { scene: bad })).text, /^W K387 .*'crate' is rigid .*physics=rapier/m);
     }
     assert.doesNotMatch((await command('check', { scene: text('g') })).text, /K387/);

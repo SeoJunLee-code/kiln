@@ -406,7 +406,7 @@ function passSync(w: World, link: Link): void {
     const n = w.names[id]!, r = names ? tags!.at(id) : -1, by = (refs.has(n) ? n : '') + (r < 0 ? '' : hashed.get(names![r]) ?? ''), g = groups.indexOf(by);
     return g < 0 ? groups.push(by) - 1 : g;
   };
-  const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K132', file: 'scene', line: 0, msg, hint }]); };
+  const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K141', file: 'scene', line: 0, msg, hint }]); };
   const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
   if (groups.length > (world.groups ?? Infinity)) fail(`pass lists more than ${world.groups! - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
   all.forEach((id, i) => {
@@ -1062,7 +1062,8 @@ function checkMirror(w: World, link: Link): void {
     if (kind !== 'dynamic') continue;
     link.world.read(id, fresh);
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat')!, v = w.get(id, 'vel')!;
-    const want = [(toFx(fresh[0]) - ((b.w as number) >> 1)) | 0, (toFx(fresh[1]) - ((b.h as number) >> 1)) | 0, (toFx(fresh[2]) - ((b.d as number) >> 1)) | 0,
+    // (No 2D backend's z is written back: it is held against the corner the body was described by, half its depth not cut to a whole number.)
+    const want = [(toFx(fresh[0]) - ((b.w as number) >> 1)) | 0, (toFx(fresh[1]) - ((b.h as number) >> 1)) | 0, link.world.planar ? toFx(fresh[2] - num(b, 'd') / 2) : (toFx(fresh[2]) - ((b.d as number) >> 1)) | 0,
       toFx(fresh[3]), toFx(fresh[4]), toFx(fresh[5]), toFx(fresh[6]), toFx(fresh[7]), toFx(fresh[8]), toFx(fresh[9]),
       toFx(fresh[10] / DEG), toFx(fresh[11] / DEG), toFx(fresh[12] / DEG)];
     const have = [p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, q.sx, q.sy, q.sz];
