@@ -374,10 +374,6 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     // One-way platforms and a pause menu (the parts `oneway` and `pause`).
     const ow = w.get(id, 'oneway');
     if (ow && !(tl ? ow.chars : w.has(id, 'solid'))) warn('K369', tl ? `'oneway' on '${name}' names no characters, so none of its tiles is one-way` : `'oneway' on '${name}', which is not solid, does nothing`, tl ? `e.g. oneway chars=- (the tiles that block only from above)` : `add solid to '${name}'`);
-    // Box2D and Box3D cannot keep a rigid body apart from what it goes through yet: the run stops (src/rigid.ts).
-    if (w.has(id, 'rigid') && (w.physics === 'box2d' || w.physics === 'box3d') && (w.has(id, 'pass') || w.query('pass').some((o) => refsOf(w.get(o, 'pass')!.what as string).some((r) => w.match(r).includes(id))))) {
-      warn('K387', `'${name}' is rigid and ${w.has(id, 'pass') ? 'has pass' : 'a pass lists it'}, which physics=${w.physics} cannot do yet: the run stops there`, 'write physics=rapier on the world line, or drop the pass (movers, solids and tiles can have it on any backend)');
-    }
     if (w.has(id, 'blocked')) {
       if (w.ids.has('none')) warn('K389', `blocked on '${name}': an expect reads none as nothing in the way, and an entity here is called none`, 'give that entity another name');
       if (w.has(id, 'rigid')) warn('K389', `'${name}' is rigid, and blocked cannot say what stops a rigid body yet: the run stops there`, 'put blocked on the mover that meets it, or drop it');

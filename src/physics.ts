@@ -87,10 +87,10 @@ export interface BackendWorld {
    * hears it right loses a capsule more often, till #382.
    */
   cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift?: boolean): { dist: number; key: number } | null;
-  /** How many groups of bodies `filter` can tell apart; without the two, a rigid body cannot have `pass` or be listed by one yet (src/rigid.ts says so and stops). */
-  groups?: number;
+  /** How many groups of bodies `filter` can tell apart. */
+  groups: number;
   /** From now on this body (one that is there, else nothing happens) meets only what its filter and the other's both let meet. What touched it is woken. */
-  filter?(key: number, as: Lets): void;
+  filter(key: number, as: Lets): void;
   /** Change a dynamic body's motion by an impulse through its centre of mass. */
   /** `at`: the world point it acts on; left out, the centre of mass (no turning). */
   push(key: number, impulse: number[], at?: number[]): void;

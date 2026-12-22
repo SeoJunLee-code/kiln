@@ -135,6 +135,16 @@ KB_EXPORT( kb_world_restore ) int kb_world_restore( int w, const uint8_t* image,
 	return b2World_RestoreFromSnapshot( kbWorld( w ), image, size ) ? 1 : 0;
 }
 
+/// What the next kb_body_filter gives a body, and what a cast is made as: Box2D's category (one bit: the group it is in)
+/// and mask (the groups it meets). The host puts Box2D's defaults back after each use.
+static uint64_t g_category = B2_DEFAULT_CATEGORY_BITS, g_mask = B2_DEFAULT_MASK_BITS;
+
+KB_EXPORT( kb_filter ) void kb_filter( int categoryLow, int categoryHigh, int maskLow, int maskHigh )
+{
+	g_category = (uint64_t)(uint32_t)categoryLow | (uint64_t)(uint32_t)categoryHigh << 32;
+	g_mask = (uint64_t)(uint32_t)maskLow | (uint64_t)(uint32_t)maskHigh << 32;
+}
+
 typedef struct KbCast
 {
 	double* out;
@@ -261,8 +271,8 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 	{
 		c.twice = 2.0 * B2_LINEAR_SLOP / way;
 	}
-	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, b2DefaultQueryFilter(), kbCastHit,
-					   &c );
+	b2QueryFilter filter = { g_category, g_mask };
+	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, filter, kbCastHit, &c );
 	return c.count;
 }
 
@@ -306,6 +316,32 @@ void kb_body_create( int w, int type, float x, float y, float c, float s, float 
 KB_EXPORT( kb_body_destroy ) void kb_body_destroy( int i, int wg )
 {
 	b2DestroyBody( kbBody( i, wg ) );
+}
+
+/// Gives every shape of the body the filter of kb_filter. What touched it is woken first: a body asleep on something
+/// that no longer holds it has to fall.
+KB_EXPORT( kb_body_filter ) void kb_body_filter( int i, int wg )
+{
+	b2BodyId id = kbBody( i, wg );
+	int touching = b2Body_GetContactCapacity( id ), count = b2Body_GetShapeCount( id );
+	b2ContactData* data = malloc( sizeof( b2ContactData ) * (size_t)( touching + 1 ) );
+	touching = b2Body_GetContactData( id, data, touching );
+	for ( int k = 0; k < touching; ++k )
+	{
+		b2Body_SetAwake( b2Shape_GetBody( data[k].shapeIdA ), true );
+		b2Body_SetAwake( b2Shape_GetBody( data[k].shapeIdB ), true );
+	}
+	free( data );
+	b2ShapeId* shapes = malloc( sizeof( b2ShapeId ) * (size_t)( count + 1 ) );
+	count = b2Body_GetShapes( id, shapes, count );
+	for ( int k = 0; k < count; ++k )
+	{
+		b2Filter filter = b2Shape_GetFilter( shapes[k] );
+		filter.categoryBits = g_category;
+		filter.maskBits = g_mask;
+		b2Shape_SetFilter( shapes[k], filter );
+	}
+	free( shapes );
 }
 
 static b2ShapeDef kbShapeDef( float density, float friction, float restitution )

@@ -432,7 +432,7 @@ function passSync(w: World, link: Link): void {
   };
   const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K141', file: 'scene', line: 0, msg, hint }]); };
   const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
-  if (groups.length > (world.groups ?? Infinity)) fail(`pass lists more than ${world.groups! - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
+  if (groups.length > world.groups) fail(`pass lists more than ${world.groups - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
   all.forEach((id, i) => {
     const had = of.get(id), own = pass?.has(id) ? refsOf(w.get(id, 'pass')!.what as string) : [];
     let low = -1, high = -1;
@@ -443,11 +443,10 @@ function passSync(w: World, link: Link): void {
     });
     if (had ? had.group === group[i] && had.low === low && had.high === high : !group[i] && low === high && low === -1) return;
     // (Movers, solids and tiles go through each other in the step itself: only what a rigid body meets is the backend's.)
-    if (!world.filter) return kinds.get(id) === 'dynamic' ? fail(`'${w.names[id]}' is rigid and has pass or is listed by one, which physics=${w.physics} cannot do yet`, 'write physics=rapier on the world line, or drop the pass') : undefined;
     const as: Lets = { group: group[i], low, high };
     of.set(id, as);
     if (kinds.has(id)) world.filter(id, as);
-    if (maps.has(id)) eachCell(w, id, (key) => world.filter!(key, as));
+    if (maps.has(id)) eachCell(w, id, (key) => world.filter(key, as));
   });
 }
 
