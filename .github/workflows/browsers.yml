@@ -31,4 +31,5 @@ jobs:
           node-version: 24
       - if: matrix.browser == 'safari'
         run: sudo safaridriver --enable
-      - run: node scripts/browsers.ts ${{ matrix.browser }}
+      # One thread and as many as the page takes, in turn: the slowest tick is to be no worse for the threads.
+      - run: node scripts/browsers.ts ${{ matrix.browser }} --cores 1,0,1,0,1,0

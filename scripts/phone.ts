@@ -64,7 +64,7 @@ async function measure(info: { id: string; backend: string; title: string; want:
       }
       const rest = ms.slice(1), sorted = rest.slice().sort((a, b) => a - b), p = (q: number): string => sorted[Math.ceil(q * sorted.length) - 1]!.toFixed(1), worst = sorted[sorted.length - 1]!, h = hash(w);
       const { THREADS: threads } = await import(new URL(`./engine/backends/${s.backend}/index.js`, location.href).href);
-      return [`■ ${s.title}, 강체 ${bodies}개 (${s.backend}, ${threads}스레드): ${worst <= LIMIT ? '목표에 닿음' : '목표에 못 닿음'}`,
+      return [`■ ${s.title}, 강체 ${bodies}개 (${s.backend}, ${threads}스레드${threads > 1 ? '까지' : ''}): ${worst <= LIMIT ? '목표에 닿음' : '목표에 못 닿음'}`,
         `가장 느린 틱: ${worst.toFixed(1)} ms, ${rest.indexOf(worst) + 2}틱째 (목표 16.7 ms 이하, 2~${TICKS}틱)`,
         `몸체 만들기(1틱째): ${ms[0]!.toFixed(1)} ms`,
         `16.7 ms를 넘은 틱: ${rest.filter((x) => x > LIMIT).length} / ${rest.length}, 95%: ${p(0.95)} ms, 가운데값: ${p(0.5)} ms`,

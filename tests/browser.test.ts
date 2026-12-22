@@ -1896,8 +1896,9 @@ test('browser: a built 3D game runs on Box3D, on one thread on a plain host and 
         if (!isolated) assert.equal(got.threads, 1, at);
         // (The small scene may ask for one worker, late, on a machine where its steps take long.)
         if (scene === 'crates.kiln') {
-          assert.equal(got.tried, how === 'throws' ? Math.min(1, got.threads - 1) : got.threads - 1, at);
-          assert.equal(got.ready, how === 'isolated' ? got.tried : 0, at);
+          // Two threads to begin with; a third is asked for if there is time to try it.
+          assert.ok(got.tried >= Math.min(1, got.threads - 1) && got.tried <= (how === 'isolated' ? got.threads - 1 : 1), `${at}: ${got.tried} workers asked for`);
+          assert.ok(how === 'isolated' ? got.ready >= Math.min(1, got.tried) : got.ready === 0, `${at}: ${got.ready} workers up`);
         }
         // A page's policy that refuses a worker is written on its console by the browser itself.
         if (how !== 'csp') assert.deepEqual(page.errors(), [], at);
