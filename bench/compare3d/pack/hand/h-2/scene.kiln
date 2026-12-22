@@ -1,0 +1,38 @@
+world hz=60 gravity=0,30
+
+use ./move.ts
+
+entity player
+  pos 1 -1 4.6
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 0 xz
+  eye 0 -6 8
+  sprite color=dodgerblue
+
+entity floor
+  pos 0 0 0
+  box 12 1 10
+  solid
+  sprite color=dimgray
+
+entity object
+  pos 5.9 -1.2 4.9
+  box 0.2 1.2 0.2
+  solid
+  sprite mesh=fixed.glb
+
+entity object_moving
+  pos 5.3 -0.87 5.1
+  box 1.4 0.15 0.2
+  solid
+  sprite mesh=part.glb
+  rot 0 axis=y
+
+entity goal
+  pos 9 -1 4.4
+  box 1.2 1 1.2
+  sprite color=limegreen
+
+expect reach player goal by 600
