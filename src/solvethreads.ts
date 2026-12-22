@@ -119,14 +119,14 @@ export function pack(w: World): Packed | null {
   for (let i = 0; i < arrays.length; i++) u.set(new Uint8Array(arrays[i].buffer, arrays[i].byteOffset, arrays[i].byteLength), at[i]);
   const ids: unknown[] = [];
   for (const [k, v] of w.ids) ids.push(k, v);
-  return { m: [w.tick, w.hz, w.players, w.gx, w.gy, w.gz, w.seed, w.physics, w.origin, w.names, ids, [...w.pressed], w.pointer, [...w.overlaps], ev, tabs], b };
+  return { m: [w.tick, w.hz, w.players, w.gx, w.gy, w.gz, w.seed, w.physics, w.origin, w.names, ids, [...w.pressed], w.pointer, [...w.overlaps], ev, tabs, w.paused], b };
 }
 
 /** The world `pack` made, with the scripts of `like`. */
 export function unpack(p: Packed, like: World): World {
-  const [tick, hz, players, gx, gy, gz, seed, physics, origin, names, ids, pressed, pointer, overlaps, ev, tabs] = p.m as [number, number, number, number, number, number, number, string, string | undefined, (string | null)[], unknown[], string[], { x: number; y: number } | null, string[], unknown[], unknown[]];
+  const [tick, hz, players, gx, gy, gz, seed, physics, origin, names, ids, pressed, pointer, overlaps, ev, tabs, paused] = p.m as [number, number, number, number, number, number, number, string, string | undefined, (string | null)[], unknown[], string[], { x: number; y: number } | null, string[], unknown[], unknown[], number];
   const w = new World();
-  w.tick = tick; w.hz = hz; w.players = players; w.gx = gx; w.gy = gy; w.gz = gz; w.seed = seed; w.physics = physics; w.origin = origin;
+  w.tick = tick; w.hz = hz; w.players = players; w.gx = gx; w.gy = gy; w.gz = gz; w.seed = seed; w.physics = physics; w.origin = origin; w.paused = paused;
   w.names = names;
   for (let i = 0; i < ids.length; i += 2) w.ids.set(ids[i] as string, ids[i + 1] as number);
   w.pressed = new Set(pressed);

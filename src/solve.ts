@@ -19,7 +19,7 @@ import { World, registry } from './world.ts';
 /** Independent copy of a world. Script systems are shared, so scripts must keep their state in components. */
 export function cloneWorld(w: World): World {
   const c = new World();
-  c.tick = w.tick; c.hz = w.hz; c.players = w.players; c.gx = w.gx; c.gy = w.gy; c.gz = w.gz; c.seed = w.seed; c.physics = w.physics; c.origin = w.origin;
+  c.tick = w.tick; c.hz = w.hz; c.players = w.players; c.gx = w.gx; c.gy = w.gy; c.gz = w.gz; c.seed = w.seed; c.physics = w.physics; c.origin = w.origin; c.paused = w.paused;
   c.names = [...w.names];
   c.ids = new Map(w.ids);
   // Each table's columns copied as they are: no object per component.
@@ -492,6 +492,7 @@ export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard 
     // When it matters (see `timely` below): the same place at another tick is another state.
     if (timely) for (let i = 0; i < n.ex.length; i++) if (early[i] && n.ex[i].ok === undefined) { K.ch(64); K.val(n.w.tick); break; }
     if (n.w.gx !== world.gx || n.w.gy !== world.gy || n.w.gz !== world.gz) { K.ch(103); K.val(n.w.gx); K.ch(44); K.val(n.w.gy); K.ch(44); K.val(n.w.gz); }
+    if (n.w.paused) K.ch(112);
     for (const id of walls0) if (n.w.names[id] == null) { K.ch(45); K.val(id); }
     // Held or not is the same world, but only one of the two can press a button's key next.
     for (const k of keyed) if (n.w.pressed.has(k as string)) { K.ch(94); K.str(`${k}`); }
