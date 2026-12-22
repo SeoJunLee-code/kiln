@@ -7,10 +7,8 @@
 // tests/browser.test.ts is.
 import assert from 'node:assert/strict';
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { needs } from '../scripts/gamesize.ts';
@@ -18,6 +16,7 @@ import { EVERY, build } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
+import { type Site, type SiteAnswer, listen, openSite } from './site.ts';
 import { loadMods } from '../src/load.ts';
 import { GPU_SWITCHES } from '../src/look.ts';
 import { loadBackend, physicsOf } from '../src/physics.ts';
@@ -37,25 +36,17 @@ interface Play { name: string; dir: string; scene: string; input: string | null;
 
 // A host that serves each play under its own path, with the built folder's config.json naming that play's scene and
 // input, so the scenes of one built game share the build.
-async function host(plays: Play[]): Promise<{ url: (i: number) => string; close: () => void }> {
-  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-  const server = createServer((req, res) => {
-    const m = /^\/p(\d+)\/(.*)$/.exec(decodeURIComponent(new URL(req.url!, 'http://x').pathname));
-    const p = m ? plays[Number(m[1])] : undefined;
+async function host(plays: Play[]): Promise<{ site: (i: number) => Site; close: () => void }> {
+  const answer: SiteAnswer = (url) => {
+    const m = /^\/p(\d+)\/(.*)$/.exec(decodeURIComponent(new URL(url, 'http://x').pathname)), p = m ? plays[Number(m[1])] : undefined;
     const path = (m?.[2] ?? '').replace(/\.\./g, '') || 'index.html';
-    try {
-      if (!p) throw new Error('no play');
-      let body: string | Buffer;
-      if (path === 'input') body = p.input ?? '';
-      else if (path === 'config.json') body = JSON.stringify({ ...JSON.parse(readFileSync(join(p.dir, path), 'utf8')), scene: p.scene, input: p.input !== null });
-      else body = readFileSync(join(p.dir, path));
-      res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' });
-      res.end(body);
-    } catch { res.writeHead(404); res.end(); }
-  });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  const port = (server.address() as AddressInfo).port;
-  return { url: (i) => `http://127.0.0.1:${port}/p${i}/`, close: () => { server.close(); server.closeAllConnections(); } };
+    if (!p) return undefined;
+    if (path === 'input') return { path, body: p.input ?? '' };
+    if (path === 'config.json') return { path, body: JSON.stringify({ ...JSON.parse(readFileSync(join(p.dir, path), 'utf8')), scene: p.scene, input: p.input !== null }) };
+    return { path, body: readFileSync(join(p.dir, path)) };
+  };
+  const all = await listen(answer);
+  return { site: (i) => ({ ...all, url: `${all.files.prefix}p${i}/` }), close: all.close };
 }
 
 /** The game's folder built as its own smallest game, and under the editions asked for (Lite only for a Lite game). */
@@ -126,9 +117,9 @@ test('edition: every example and demo scene reaches its headless hash built alon
     const worker = async (): Promise<void> => {
       for (let i = next++; i < plays.length; i = next++) {
         const p = plays[i];
-        const page = await browser.open(`${site.url(i)}?paused&offscreen`, { width: 640, height: 400 });
+        const page = await openSite(browser, site.site(i), '?paused&offscreen', { width: 640, height: 400 }, { wait: 30 });
         try {
-          const got = await page.eval<string>(`(async () => { for (let i = 0; i < 1500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20)); return kiln.runTo(${p.tick}); })()`);
+          const got = await page.eval<string>(`kiln.runTo(${p.tick})`);
           if (got !== p.hash) wrong.push(`${p.name}: ${got}, headless ${p.hash} at tick ${p.tick}`);
           if (page.errors().length) wrong.push(`${p.name}: ${page.errors().join(' | ')}`);
         } finally { await page.close(); }

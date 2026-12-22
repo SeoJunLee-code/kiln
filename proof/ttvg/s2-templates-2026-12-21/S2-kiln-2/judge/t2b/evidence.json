@@ -1,0 +1,76 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 500.0000000000002,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 600,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 4499.999999999993,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 11999.999999999922,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 15999.999999999776,
+   "e": "down",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 16999.999999999807,
+   "e": "up",
+   "key": "ArrowLeft"
+  },
+  {
+   "t": 17499.999999999844,
+   "e": "down",
+   "key": "ArrowDown"
+  },
+  {
+   "t": 21000.0000000001,
+   "e": "up",
+   "key": "ArrowDown"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "30 enter down\n",
+   "ticks": 31,
+   "hash": "481bca33"
+  },
+  {
+   "scene": "game.kiln",
+   "input": "202 up down\n652 up up\n892 left down\n952 left up\n982 down down\n1192 down up\n",
+   "ticks": 1252,
+   "hash": "8285b6ae"
+  }
+ ],
+ "end": {
+  "ms": 22000.00000000017,
+  "tick": 1252,
+  "hash": "8285b6ae",
+  "texts": [
+   "Lap 1/3",
+   "17.8 s",
+   "2nd",
+   "Speed 0"
+  ]
+ }
+}

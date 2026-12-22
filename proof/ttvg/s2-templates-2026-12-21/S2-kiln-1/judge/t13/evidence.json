@@ -1,0 +1,43 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "53990d9d"
+  },
+  {
+   "scene": "game.kiln",
+   "input": "",
+   "ticks": 1703,
+   "hash": "f935b2fc"
+  }
+ ],
+ "end": {
+  "ms": 30000.000000000753,
+  "tick": 1703,
+  "hash": "f935b2fc",
+  "texts": [
+   "Lap 1/3   25.4 s   2nd   0"
+  ]
+ }
+}

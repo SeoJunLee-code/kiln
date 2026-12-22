@@ -1,0 +1,31 @@
+# Starter level. Change the picture, keep the expects true.
+world hz=60
+
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+  sprite @
+prefab coin
+  box 0.5 0.5
+  tag coin
+  trigger hero coin despawn-self
+  sprite o gold
+prefab exit
+  box 0.8 0.8
+  trigger hero win
+  sprite E limegreen
+
+entity map
+  pos 0 0
+  tiles spawn=@:hero,o:coin,E:exit
+    #########
+    #@..#..o#
+    #.#.#.#.#
+    #o#...#E#
+    #########
+
+# check 1
+expect gone #coin by 600
+# check 2
+expect event win by 600
