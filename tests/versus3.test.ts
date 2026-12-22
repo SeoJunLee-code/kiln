@@ -14,7 +14,7 @@ import { defects } from '../bench/versus3/plant.ts';
 import { WAYS } from '../bench/versus3/player.ts';
 import { draw, requestFile, sha } from '../bench/versus3/pool.ts';
 import { records } from '../bench/versus3/records.ts';
-import { answered, capOf, pairPrompt, pairsOf, parseLook, plan, report, SETS, sign, verdict, type Look, type Row } from '../bench/versus3/run.ts';
+import { answered, capOf, LOOKS, pairPrompt, pairsOf, parseLook, plan, report, SETS, sign, verdict, type Look, type Row } from '../bench/versus3/run.ts';
 import { checksOf, score } from '../bench/versus3/score.ts';
 import { findChrome } from '../src/chrome.ts';
 
@@ -30,7 +30,7 @@ test('versus3: the draw and the requests are the ones that were fixed before a r
 });
 
 test('versus3: every way is asked the same, side by side, and the most it can cost is what it says', () => {
-  for (const set of ['small', 'large'] as const) {
+  for (const set of ['small', 'step', 'large'] as const) {
     const p = plan(set), s = SETS[set];
     assert.equal(p.length, 3 * s.games * s.reps);
     for (let i = 0; i < p.length; i += 3) assert.deepEqual([...p.slice(i, i + 3).map((g) => g.way)].sort(), [...WAYS].sort());
@@ -63,6 +63,7 @@ test('versus3: colours are told by hue, light or dark, and grey is none', () => 
 
 test('versus3: with few pairs apart nothing is said to win', () => {
   assert.deepEqual([sign(5, 0), sign(6, 0), sign(0, 6), sign(12, 4), sign(13, 4), sign(9, 9), sign(0, 0)], ['cannot tell', 'wins', 'loses', 'cannot tell', 'wins', 'cannot tell', 'cannot tell']);
+  assert.deepEqual([sign(6, 0, LOOKS[0]), sign(7, 1, LOOKS[0]), sign(11, 1, LOOKS[1]), sign(10, 2, LOOKS[1]), sign(15, 3, LOOKS[2]), sign(14, 4, LOOKS[2])], ['wins', 'cannot tell', 'wins', 'cannot tell', 'wins', 'cannot tell'], 'read after each step');
   const row = (game: string, way: string, usd: number, kept: number): Row => ({ run: { game, way, rep: 1, usd, seconds: 100, wall: 700, turns: 1, output: 1, cacheRead: 0, cut: false, peeked: false, model: 'm' }, score: { starts: true, kept, of: 8, checks: [], errors: [], playable: kept ? 50 : null, verify: 'ok' } }) as unknown as Row;
   const rows = 'abcdef'.split('').flatMap((g) => [row(g, 'kiln', 1, 8), row(g, 'godot', 1.05, 7), row(g, 'web', 0.5, 8)]), v = verdict(rows, []), of = (value: string, against: string): string => v.find((x) => x.value === value && x.against === against)!.says;
   assert.equal(of('dollars', 'web'), 'loses'); assert.equal(of('dollars', 'godot'), 'cannot tell', '5% apart is the same');

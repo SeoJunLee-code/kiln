@@ -3,13 +3,13 @@
 // The rules, written before any run: docs/VERSUS-3WAY-2026-12-22.ko.md. `run` and `pairs` cost money unless --fake; the rest costs nothing.
 //   node bench/versus3/run.ts setup                                         once per machine: Godot, the tool servers, Kiln's npm package
 //   --first with plan, run or all adds the fourth arm: Kiln with the request written down as checks before there is a game
-//   node bench/versus3/run.ts plan [--set small|large]                      the runs in their order, the requests' hashes, the most it can cost
+//   node bench/versus3/run.ts plan [--set small|step|large]                      the runs in their order, the requests' hashes, the most it can cost
 //   node bench/versus3/run.ts all --out DIR --fake [--only GAME,GAME] [--way W,W]   every step with a made-up model: what the test does
 //   node bench/versus3/run.ts selftest [--part 1/4]                          the right games pass every check, the broken ones do not
 //   node bench/versus3/run.ts run --out DIR [--set S] [--way W,W] [--dry] [--fake]
 //   node bench/versus3/run.ts score DIR [--plant N]                         plays the games, asks `verify`, plants defects
 //   node bench/versus3/run.ts pairs DIR [--fake]                            the covered pairs, each both ways round
-//   node bench/versus3/run.ts report DIR                                    the tables, and what the rules say of them
+//   node bench/versus3/run.ts report DIR [--look 1|2|3]                     (--look: after so many steps of --set step)  the tables, and what the rules say of them
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
@@ -28,17 +28,21 @@ import { score, type Score } from './score.ts';
 /** `each` and `cap` are dollars: one run at most, and all of the set together. `pair`: one covered look at two games. */
 export const SETS = {
   small: { games: 4, reps: 1, each: 1.5, cap: 12, pair: 0.12, pairCap: 2.5 },
+  /** One repetition of all six at a time, `--rep 1`, 2, 3: after each the tables are read by LOOKS, and it stops when they say enough. Three cost what `large` does. */
+  step: { games: 6, reps: 1, each: 1.5, cap: 20, pair: 0.12, pairCap: 3.67 },
   large: { games: 6, reps: 3, each: 1.5, cap: 60, pair: 0.12, pairCap: 11 },
 } as const;
 export type SetName = keyof typeof SETS;
+/** The level of the sign test when the tables are read after one, two and three steps: 6:0, 11:1, 15:3. Together 3.8% by chance; reading at 5% after every pair would be more than 19%. */
+export const LOOKS = [0.035, 0.0065, 0.008];
 const SECONDS = 2400;
 
 export interface Go { game: string; way: Way; rep: number; /** The fourth arm: Kiln, with the request written down as checks first (kit.ts FIRST). */ first?: true }
 /** The ways of one game and repetition side by side, in an order by lot, so that no way has the good hour to itself. */
-export function plan(set: SetName, first = false): Go[] {
+export function plan(set: SetName, first = false, from = 1): Go[] {
   // The fourth arm has a lot of its own: with it or without, the order of the three stays the same.
-  const { games, reps } = SETS[set], next = rng(`${SEED} order ${set}`), place = rng(`${SEED} first ${set}`), out: Go[] = [];
-  for (let rep = 1; rep <= reps; rep++) for (const { game } of draw().slice(0, games)) { const left: Way[] = [...WAYS]; while (left.length) out.push({ game, way: left.splice(Math.floor(next() * left.length), 1)[0], rep }); if (first) out.splice(out.length - Math.floor(place() * 4), 0, { game, way: 'kiln', rep, first: true }); }
+  const { games, reps } = SETS[set], lot = from > 1 ? ` ${from}` : '', next = rng(`${SEED} order ${set}${lot}`), place = rng(`${SEED} first ${set}${lot}`), out: Go[] = [];
+  for (let rep = from; rep < from + reps; rep++) for (const { game } of draw().slice(0, games)) { const left: Way[] = [...WAYS]; while (left.length) out.push({ game, way: left.splice(Math.floor(next() * left.length), 1)[0], rep }); if (first) out.splice(out.length - Math.floor(place() * 4), 0, { game, way: 'kiln', rep, first: true }); }
   return out;
 }
 export const nameOf = (g: Go): string => `${g.game}-${g.way}${g.first ? '-first' : ''}-${g.rep}`;
@@ -74,7 +78,7 @@ function watchFolder(dir: string, snaps: string): () => void {
 export const capOf = (set: SetName, ways: Way[], first: boolean): number => SETS[set].cap * (ways.length + (first && ways.includes('kiln') ? 1 : 0)) / WAYS.length;
 const looksCap = (set: SetName, first: boolean): number => SETS[set].pairCap * (first ? 4 : 3) / 3;
 
-interface Options { out: string; set: SetName; fake: boolean; dry: boolean; only?: string[]; ways: Way[]; first: boolean; model: string; effort: string }
+interface Options { out: string; set: SetName; fake: boolean; dry: boolean; only?: string[]; ways: Way[]; first: boolean; rep: number; model: string; effort: string }
 const FAKE = fileURLToPath(new URL('fake.ts', import.meta.url));
 const claude = (fake: boolean): string => (fake ? FAKE : process.env.KILN_CLAUDE ?? 'claude');
 
@@ -85,7 +89,7 @@ async function runAll(o: Options): Promise<number> {
   // Each way may run on a machine of its own: then it has a third of the money.
   const cap = capOf(o.set, o.ways, o.first);
   let stopped = 0;
-  for (const g of plan(o.set, o.first)) {
+  for (const g of plan(o.set, o.first, o.rep)) {
     if ((o.only && !o.only.includes(g.game)) || !o.ways.includes(g.way)) continue;
     const dir = join(o.out, nameOf(g)), run = join(dir, 'run');
     if (existsSync(join(dir, 'run.json'))) continue;
@@ -182,7 +186,7 @@ async function pairs(out: string, o: Options): Promise<number> {
 const median = (a: number[]): number | undefined => { const s = [...a].sort((x, y) => x - y); return s.length ? s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 : undefined; };
 export interface Row { run: RunRecord; score: GameScore }
 /** The four values, each as numbers of which more or less is better, and what the rules of the document say of Kiln against each other way. */
-export function verdict(rows: Row[], looks: Look[]): { value: string; against: Arm; kiln: string; other: string; says: 'wins' | 'loses' | 'cannot tell' }[] {
+export function verdict(rows: Row[], looks: Look[], level = 0.05): { value: string; against: Arm; kiln: string; other: string; says: 'wins' | 'loses' | 'cannot tell' }[] {
   const out: ReturnType<typeof verdict> = [], of = (w: Arm, g: string, rep: number): Row | undefined => rows.find((r) => armOf(r.run) === w && r.run.game === g && r.run.rep === rep), kiln = rows.filter((r) => armOf(r.run) === 'kiln');
   for (const w of ['web', 'godot', ...(rows.some((r) => r.run.first) ? ['kiln-first'] : [])] as Arm[]) {
     const both = kiln.map((k) => [k, of(w, k.run.game, k.run.rep)] as const).filter((p): p is [Row, Row] => !!p[1]);
@@ -191,7 +195,7 @@ export function verdict(rows: Row[], looks: Look[]): { value: string; against: A
       let k = 0, o = 0;
       for (const [a, b] of both) { const x = one(a) ?? (less ? Infinity : -Infinity), y = one(b) ?? (less ? Infinity : -Infinity); if (x === y || Math.abs(x - y) <= apart * Math.max(Math.abs(x), Math.abs(y))) continue; if (x < y === less) k++; else o++; }
       const show = (n: number | undefined): string => (n === undefined || !Number.isFinite(n) ? 'none' : String(Math.round(n * 100) / 100));
-      out.push({ value, against: w, kiln: `${show(median(both.map(([a]) => one(a) ?? Infinity)))}, better in ${k}`, other: `${show(median(both.map(([, b]) => one(b) ?? Infinity)))}, better in ${o}`, says: sign(k, o) });
+      out.push({ value, against: w, kiln: `${show(median(both.map(([a]) => one(a) ?? Infinity)))}, better in ${k}`, other: `${show(median(both.map(([, b]) => one(b) ?? Infinity)))}, better in ${o}`, says: sign(k, o, level) });
     };
     tally('dollars', (r) => r.run.usd, true, 0.1);
     tally('seconds until a game starts', (r) => r.score.playable, true, 0.1);
@@ -201,17 +205,17 @@ export function verdict(rows: Row[], looks: Look[]): { value: string; against: A
     tally('planted defects found, of 1', (r) => (r.score.planted?.planted ? r.score.planted.caught / r.score.planted.planted : 0), false, 0);
     let k = 0, o = 0;
     for (const [a] of both) { const l = looks.filter((x) => x.game === a.run.game && x.rep === a.run.rep && [x.a, x.b].includes('kiln') && [x.a, x.b].includes(w) && x.answer), won = l.map((x) => (x.answer!.better === 'same' ? '' : x.answer!.better === 'A' ? x.a : x.b)); if (won.length === 2 && won[0] === won[1] && won[0]) { if (won[0] === 'kiln') k++; else o++; } }
-    out.push({ value: 'chosen by a covered look, both ways round', against: w, kiln: String(k), other: String(o), says: sign(k, o) });
+    out.push({ value: 'chosen by a covered look, both ways round', against: w, kiln: String(k), other: String(o), says: sign(k, o, level) });
   }
   return out;
 }
-/** A sign test, both sides, at 5%: with fewer than six pairs apart it can never tell. */
-export function sign(k: number, o: number): 'wins' | 'loses' | 'cannot tell' {
+/** A sign test, both sides, at 5% or `level`: with fewer than six pairs apart it can never tell. */
+export function sign(k: number, o: number, level = 0.05): 'wins' | 'loses' | 'cannot tell' {
   const n = k + o; let p = 0, c = 1;
   for (let i = 0; i <= Math.min(k, o); i++) { p += c; c = c * (n - i) / (i + 1); }
-  return n && 2 * p / 2 ** n <= 0.05 && k !== o ? (k > o ? 'wins' : 'loses') : 'cannot tell';
+  return n && 2 * p / 2 ** n <= level && k !== o ? (k > o ? 'wins' : 'loses') : 'cannot tell';
 }
-export function report(rows: Row[], looks: Look[]): string {
+export function report(rows: Row[], looks: Look[], level = 0.05): string {
   const l: string[] = ['| game | way | $ | s to a game | s to done | kept | verify | planted found | why not kept |', '|---|---|---|---|---|---|---|---|---|'];
   for (const { run: r, score: s } of rows) l.push(`| ${r.game} ${r.rep} | ${armOf(r)}${s.expects ? ` (expects ${s.expects.first} at first, ${s.expects.end})` : ''} | ${r.usd.toFixed(3)} | ${s.playable ?? 'never'} | ${r.seconds}${r.capped ? ` (cut: ${r.capped})` : ''}${r.peeked ? ' (VOID: it looked at the checkers)' : ''} | ${s.kept}/${s.of} | ${s.verify} | ${s.planted ? `${s.planted.caught}/${s.planted.planted}` : '-'} | ${s.checks.filter((c) => c.v !== 'pass').map((c) => `${c.n} ${c.why}`).join('; ').replaceAll('|', '/')} |`);
   l.push('', '| way | $ in all | requests kept whole | said to be done and is not | own faults its verify saw | planted found |', '|---|---|---|---|---|---|');
@@ -220,7 +224,7 @@ export function report(rows: Row[], looks: Look[]): string {
     if (!m.length) continue;
     l.push(`| ${w} | ${m.reduce((n, r) => n + r.run.usd, 0).toFixed(2)} | ${m.filter((r) => r.score.kept === r.score.of).length}/${m.length} | ${done.filter((r) => r.score.kept < r.score.of).length}/${done.length} | ${bad.filter((r) => r.score.verify === 'wrong').length}/${bad.length} | ${p.reduce((n, x) => n + x!.caught, 0)}/${p.reduce((n, x) => n + x!.planted, 0)} |`);
   }
-  l.push('', '| value | against | Kiln | the other | Kiln |', '|---|---|---|---|---|', ...verdict(rows, looks).map((v) => `| ${v.value} | ${v.against} | ${v.kiln} | ${v.other} | ${v.says} |`));
+  l.push('', '| value | against | Kiln | the other | Kiln |', '|---|---|---|---|---|', ...verdict(rows, looks, level).map((v) => `| ${v.value} | ${v.against} | ${v.kiln} | ${v.other} | ${v.says} |`));
   const twice = looks.filter((x) => x.answer && x.a < x.b).map((x) => [x, looks.find((y) => y.game === x.game && y.rep === x.rep && y.a === x.b && y.b === x.a && y.answer)] as const).filter((p) => p[1]);
   const way = (x: Look, k: keyof typeof QUESTIONS): string => (x.answer![k] === 'same' ? 'same' : x.answer![k] === 'A' ? x.a : x.b);
   if (twice.length) l.push('', `The judge against itself, the same two games the other way round: ${Object.keys(QUESTIONS).map((k) => `${k} ${twice.filter(([x, y]) => way(x, k as 'better') === way(y!, k as 'better')).length}/${twice.length}`).join(', ')}. Ways it guessed right: ${looks.reduce((n, x) => n + (x.guess?.A === x.a ? 1 : 0) + (x.guess?.B === x.b ? 1 : 0), 0)}/${2 * looks.filter((x) => x.guess).length} (a third by chance).`);
@@ -246,14 +250,14 @@ async function selftest(part: number, parts: number): Promise<number> {
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...a] = argv, flag = (k: string): boolean => { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); return i >= 0; }, of = (k: string): string | undefined => { const i = a.indexOf(k); return i < 0 ? undefined : a.splice(i, 2)[1]; };
-  const o: Options = { fake: flag('--fake'), dry: flag('--dry'), first: flag('--first'), set: (of('--set') ?? 'small') as SetName, only: of('--only')?.split(','), ways: (of('--way')?.split(',') ?? [...WAYS]) as Way[], model: of('--model') ?? BUILD.model, effort: of('--effort') ?? BUILD.effort, out: '' }, want = Number(of('--plant') ?? 5);
+  const o: Options = { fake: flag('--fake'), dry: flag('--dry'), first: flag('--first'), rep: Number(of('--rep') ?? 1), set: (of('--set') ?? 'small') as SetName, only: of('--only')?.split(','), ways: (of('--way')?.split(',') ?? [...WAYS]) as Way[], model: of('--model') ?? BUILD.model, effort: of('--effort') ?? BUILD.effort, out: '' }, want = Number(of('--plant') ?? 5), look = Number(of('--look') ?? 0);
   o.out = resolve(of('--out') ?? a[0] ?? '');
   if (!SETS[o.set] || o.ways.some((w) => !WAYS.includes(w))) { console.log(`--set ${Object.keys(SETS).join('|')}, --way ${WAYS.join(',')}`); return 2; }
   const part = of('--part')?.split('/').map(Number);
   if (cmd === 'setup') { await setupDeps(); return 0; }
   if (cmd === 'selftest') return selftest(part?.[0] ?? 1, part?.[1] ?? 1);
   if (cmd === 'plan') {
-    const s = SETS[o.set], runs = plan(o.set, o.first), looks = runs.length * 2, cap = capOf(o.set, [...WAYS], o.first), pair = looksCap(o.set, o.first), games = [...new Set(runs.map((r) => r.game))];
+    const s = SETS[o.set], runs = plan(o.set, o.first, o.rep), looks = runs.length * 2, cap = capOf(o.set, [...WAYS], o.first), pair = looksCap(o.set, o.first), games = [...new Set(runs.map((r) => r.game))];
     for (const g of games) console.log(`${g.padEnd(18)} ${sha(readFileSync(requestFile(g), 'utf8'))}`);
     for (const r of runs) console.log(nameOf(r));
     console.log(`${runs.length} runs, at most $${s.each} each and $${cap.toFixed(2)} together; ${looks} covered looks, at most $${pair.toFixed(2)} together: $${(cap + pair).toFixed(2)} at most`);
@@ -263,7 +267,7 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === 'run' && at) { mkdirSync(o.out, { recursive: true }); return runAll(o); }
   if (cmd === 'score' && at) { await scoreAll(o.out, want); return 0; }
   if (cmd === 'pairs' && at) return pairs(o.out, o);
-  if (cmd === 'report' && at) { const c = collect(o.out); console.log(report(c.rows, c.looks)); return 0; }
+  if (cmd === 'report' && at) { const c = collect(o.out); console.log(report(c.rows, c.looks, look ? LOOKS[look - 1] : undefined)); return 0; }
   if (cmd === 'all' && at && o.fake) { mkdirSync(o.out, { recursive: true }); const r = await runAll(o); if (r) return r; await scoreAll(o.out, want); const p = await pairs(o.out, o); const c = collect(o.out); console.log(report(c.rows, c.looks)); return p; }
   console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//   node')).map((l) => l.slice(5)).join('\n'));
   return 2;

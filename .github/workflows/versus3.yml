@@ -11,8 +11,11 @@ on:
         description: The commit every run is made at
         required: true
       set:
-        description: small (first run) or large
+        description: small (four games once), step (six games once, with rep 1, 2, 3 in turn) or large (six games three times)
         default: small
+      rep:
+        description: Which step this is (set step)
+        default: '1'
       first:
         description: yes adds the fourth arm, Kiln with the request written down as checks first (a third more money)
         default: 'no'
@@ -60,7 +63,7 @@ jobs:
           if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
           git rev-parse HEAD
           # Outside the checkout: an agent that looks around its folder does not meet the checkers.
-          node bench/versus3/run.ts run --out /tmp/versus3 --set "${{ inputs.set }}" --way ${{ matrix.way }} $FIRST $FAKE || echo "stopped (exit $?)"
+          node bench/versus3/run.ts run --out /tmp/versus3 --set "${{ inputs.set }}" --rep "${{ inputs.rep }}" --way ${{ matrix.way }} $FIRST $FAKE || echo "stopped (exit $?)"
       - name: Play them
         run: node bench/versus3/run.ts score /tmp/versus3
       - uses: actions/upload-artifact@v4
