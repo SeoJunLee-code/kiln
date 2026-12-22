@@ -86,6 +86,17 @@ jobs:
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       # The optional glTF-Validator for `check part.glb` (K377, K378): one pinned package, 0.4 MB, no dependencies.
       - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
+      # Kiln Forge (scripts/forge.ts, tests/forge.test.ts): on Linux the pinned Bob binary (the only one Bob
+      # ships), checked by its SHA-256, so that the parts are remade there and must equal the committed GLBs.
+      # Other OSes start from those GLBs.
+      - name: Bob for Kiln Forge (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bob" https://github.com/Bndrwe/bob/releases/download/v0.1.10/bob-linux-x86_64
+          echo "9eb178a38ede664475ca8f418aff7edff4cf656fd2012c720fd19670e1b212fb  $RUNNER_TEMP/bob" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bob"
+          echo "KILN_BOB=$RUNNER_TEMP/bob" >> "$GITHUB_ENV"
       # The 2D Box2D backend (physics=box2d) needs nothing installed: backends/box2d/kbox2d.wasm is committed
       # (physgate checks it is what backends/box2d/kb/build.sh makes). tests/box2d.test.ts checks 1 and 4
       # threads give one hash on every OS.
