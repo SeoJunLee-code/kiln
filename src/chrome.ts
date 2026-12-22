@@ -159,7 +159,7 @@ export function launchArgs(options: LaunchOptions, profile: string): string[] {
     '--force-device-scale-factor=1', '--force-color-profile=srgb', ...AWAKE,
     // A page answered over DevTools (OpenOptions `serve`) has no address of its own, and Chrome kept it from
     // opening a socket to 127.0.0.1 (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS): the relay of a network game.
-    '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets',
+    `--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets${process.env.X_CLONE === 'off' ? ',MacAppCodeSignClone' : ''}`,
     // A CI container has no user namespace for the sandbox; the pages opened here are the engine's own.
     ...(process.env.CI ? ['--no-sandbox'] : []),
     ...(options.args ?? []),
@@ -234,7 +234,8 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       const found = /DevTools listening on (ws:\/\/\S+)/.exec(seen);
       if (found) { listening = true; listenedAt = at; clearTimeout(timer); ok(found[1]); }
     });
-    child.once('exit', (code) => { clearTimeout(timer); fail(new Error(`browser exited with ${code}: ${seen.slice(-300)}`)); });
+    // By a signal, not a code: SIGTRAP and SIGABRT are its own doing, SIGKILL another's (or the system's: macOS kills what it finds badly signed).
+    child.once('exit', (code, signal) => { clearTimeout(timer); fail(new Error(`browser exited with ${signal ?? code} ${Math.round(performance.now() - spawned)}ms after its start: ${seen.slice(-300) || '(it printed nothing)'}`)); });
   }).catch(abandon);
 
   // The handshake gets the same limit: a browser that printed its address and then stalls answered nothing before.
