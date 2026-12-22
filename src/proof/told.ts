@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startScene } from '../gamemap.ts';
+import { tapped } from './again.ts';
 import type { Left } from './again.ts';
 import type { Played } from './hand.ts';
 import { Hands } from './hands.ts';
@@ -51,7 +52,15 @@ export async function told(where: string, ms: number): Promise<string[]> {
     if (first && [...g.files.keys()].some((f) => f.endsWith('.kiln') && keeps(f))) go([], first);
     const into = [...g.files.keys()].filter((f) => f.endsWith('.kiln') && keeps(f)).map((f) => ({ f, by: cases.filter((c) => c.scene !== f && right.get(c.id)!.opened === f).slice(0, 6).map((c) => c.id) })).filter((x) => x.by.length);
     const WON = /^(win|won|victory|cleared?)$/i, LOST = /^(lose|lost|dead|died|gameover|failed)$/i;
-    const jobs = [...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
+    // Each key once in a scene, by the play that taps it first; the walls once a scene.
+    const holds = new Map<number, string[]>(), taken = new Set<string>(), walled = [...g.files].filter(([f, t]) => f.endsWith('.kiln') && /^ {2}tiles\b/m.test(t) && /^ {2}ctrl\b/m.test(t)).flatMap(([f]) => cases.find((c) => c.scene === f)?.id ?? []);
+    for (const c of cases) if (c.input) for (const k of tapped(g.files.get(c.input)!)) if (!taken.has(`${c.scene} ${k}`)) { taken.add(`${c.scene} ${k}`); (holds.get(c.id) ?? holds.set(c.id, []).get(c.id)!).push(k); }
+    // A scene that others open, and that opens nothing but itself.
+    for (const [f, t] of g.files) {
+      const to = [...t.matchAll(/\bload:([^+\s]+)/g)].map((m) => m[1]);
+      if (f.endsWith('.kiln') && to.length && to.every((x) => x === f) && !/^use |^ {2}(ctrl|drive|car)\b/m.test(t) && [...g.files].some(([o, x]) => o !== f && x.includes(`load:${f}`))) left.push({ key: `${f} itself`, was: '', at: '', scene: f, text: `${f} opens nothing but itself: there is no way back from it` });
+    }
+    const jobs = [...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
       const p = right.get(c.id)!, own = p.events.find(([, n]) => WON.test(n) || LOST.test(n)), others = own && [...new Set([...g.files.values()].flatMap((t) => [...t.matchAll(/\b(\w+)\b/g)].map((m) => m[1])))].filter((n) => (WON.test(own[1]) ? LOST : WON).test(n));
       return hands.do({ what: 'again', cases: [c.id], until, ...(own && others!.length && !p.opened ? { ends: { over: own[0], others: others! } } : {}) }, 5000);
     })];

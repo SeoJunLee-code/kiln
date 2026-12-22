@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { command } from '../src/commands.ts';
+import { told } from '../src/proof/told.ts';
 
 const memory = mkdtempSync(join(tmpdir(), 'kiln-told-memory-'));
 process.env.KILN_PROMISES = memory;
@@ -101,4 +102,24 @@ test('what is told is short, and the answer comes within 5 s', async () => {
     assert.ok(more < 1800, `${t}: ${more} characters`);
     assert.ok(performance.now() - began < 12_000);
   }
+});
+
+test('told without an answer to compare with: a key held that does it again and again, a gap in the walls, an end that opens only itself', async () => {
+  const script = (once: boolean): string => `export default (k) => {
+  k.component('g', 'state', [{ name: 'was', type: 'int', def: 0 }]);
+  k.system((w) => { const g = w.get(w.ids.get('n'), 'g'), on = w.on('a'); if (on${once ? ' && !g.was' : ''}) w.emit('drop', 0, 0); g.was = on ? 1 : 0; });
+};
+`, scene = 'use ./n.ts\nworld hz=60\n\nentity n\n  g\n  pin top-left 0 0\n  label %\n  tally drop 0\n', input = [10, 30, 50].map((t) => `${t} a down\n${t + 1} a up\n`).join('');
+  for (const once of [true, false]) await folder({ 'n.kiln': scene, 'n.ts': script(once), 'n.input': `${input}\nexpect at 60 n.tally.n == 3\n` }, async (dir) => {
+    const said = (await told(dir, 8000)).join('\n');
+    if (once) assert.doesNotMatch(said, /held down/); else assert.match(said, /n\.kiln: 'a' is only tapped in the plays, and held down for 80 ticks it gives 'drop' 80 times \(tapped once: 1\)/);
+  });
+  const room = (row: string, more = ''): string => `world hz=60\n\nprefab hero\n  box 0.8 0.8\n  vel\n  ctrl 4\n\nentity maze\n  pos 0 0\n  tiles spawn=@:hero paint=#:gray\n    ########\n    #@.....#\n    #......${row}\n    ########\n${more}\nexpect at 5 hero.pos.x > 0\n`;
+  for (const [text, open] of [[room('#'), false], [room('.'), true], [room('.', '\nentity door\n  pos 7 2\n  box 1 1\n  trigger hero out emit:out\n'), false]] as const) await folder({ 'm.kiln': text }, async (dir) => {
+    const said = (await told(dir, 8000)).join('\n');
+    if (open) assert.match(said, /m\.kiln: the walls of 'maze' are open at row 3, column 8, where nothing stands, and 'hero' can walk there/); else assert.doesNotMatch(said, /the walls of/);
+  });
+  const end = (to: string): Record<string, string> => ({ 'game.kiln': 'world hz=60\n\nentity t\n  timer 0.1 late load:end.kiln\n\nexpect event late by 10\n', 'end.kiln': `world hz=60\n\nentity again\n  pos 0 0\n  box 2 1\n  button again load:${to} key=enter\n\nexpect at 5 again.pos.x == 0\n` });
+  await folder(end('end.kiln'), async (dir) => assert.match((await told(dir, 8000)).join('\n'), /end\.kiln opens nothing but itself/));
+  await folder(end('game.kiln'), async (dir) => assert.doesNotMatch((await told(dir, 8000)).join('\n'), /nothing but itself/));
 });
