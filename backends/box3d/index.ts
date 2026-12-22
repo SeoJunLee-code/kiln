@@ -135,13 +135,18 @@ interface State {
   joints: Map<number, Joint>;
   /** A static body for joints that hold a body to a point in the world. */
   ground?: number;
+  /** Where each kinematic body was last sent, and which of them have a speed since, to be taken from them when they stop (`hold`). Box3D keeps
+   * the speed, so a world put back without these would let one that stops drift on. */
+  sent?: Map<number, Float32Array>; moving?: Set<number>;
 }
+
+const copied = (m?: Map<number, Float32Array>): Map<number, Float32Array> => new Map([...(m ?? [])].map(([k, v]) => [k, v.slice()]));
 
 function wrap(st: State): BackendWorld {
   const { world, handles, kinds, slots } = st;
   const keyOf = new Map<number, number>();
   for (const [k, h] of handles) keyOf.set(h, k);
-  const sent = new Map<number, Float32Array>(), moving = new Set<number>();
+  const sent = copied(st.sent), moving = new Set(st.moving);
   const reslot = (key: number): void => { const slot = slots.get(key); if (slot !== undefined) M._k3_block_update_slot(world, slot); };
   const touched: { key: number; j: number[] }[] = [], pool: { key: number; j: number[] }[] = [];
   const h = (key: number): number => handles.get(key)!;
@@ -312,7 +317,7 @@ function wrap(st: State): BackendWorld {
       const p = M._k3_world_save(world), n = f64()[S];
       const image = M.HEAPU8.slice(p, p + n);
       M._free(p);
-      return { bytes: n, state: { image, dt: st.dt, handles: new Map(handles), kinds: new Map(kinds), slots: new Map(slots), joints: new Map(st.joints), ground: st.ground } };
+      return { bytes: n, state: { image, dt: st.dt, handles: new Map(handles), kinds: new Map(kinds), slots: new Map(slots), joints: new Map(st.joints), ground: st.ground, sent: copied(sent), moving: new Set(moving) } };
     },
     spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return M.HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
     slot: (key: number): number => slots.get(key) ?? -1,
@@ -327,7 +332,7 @@ const backend: Backend = {
     return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, handles: new Map(), kinds: new Map(), slots: new Map(), joints: new Map() });
   },
   restore(state: unknown): BackendWorld {
-    const st = state as { image: Uint8Array; dt: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>; joints: Map<number, Joint>; ground?: number };
+    const st = state as { image: Uint8Array; dt: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>; joints: Map<number, Joint>; ground?: number; sent: Map<number, Float32Array>; moving: Set<number> };
     const p = M._malloc(st.image.length);
     M.HEAPU8.set(st.image, p);
     const world = M._k3_world_restore(p, st.image.length);
@@ -341,7 +346,7 @@ const backend: Backend = {
     for (const kind of st.kinds.values()) if (kind === 'dynamic') dynamic++;
     const threaded = THREADS > 1 && dynamic >= PAR_MIN;
     if (threaded) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); }
-    return wrap({ world, dt: st.dt, threaded, handles, kinds: new Map(st.kinds), slots: new Map(st.slots), joints, ground: st.ground === undefined ? undefined : move(st.ground) });
+    return wrap({ world, dt: st.dt, threaded, handles, kinds: new Map(st.kinds), slots: new Map(st.slots), joints, ground: st.ground === undefined ? undefined : move(st.ground), sent: st.sent, moving: st.moving });
   },
 };
 export default backend;
