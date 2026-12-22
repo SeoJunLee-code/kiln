@@ -1,0 +1,20 @@
+# Left at rest; then Up held, right, and left off the road.
+182 left down
+189 left up
+190 up down
+212 right down
+218 right up
+224 left down
+244 left up
+
+# check 4
+expect at 189 player.car.dir == 8
+expect at 211 player.car.dir == 8
+expect at 219 player.car.dir > 17
+expect at 219 player.car.dir < 19
+expect at 245 player.car.dir > 330
+
+# check 5: the road's top speed is 12 (race.drive.input)
+expect at 320 player.car.speed == 6
+expect at 340 player.car.speed == 6
+expect at 340 player.pos.x < 2

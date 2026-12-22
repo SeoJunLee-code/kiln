@@ -1,0 +1,35 @@
+# Up held through the countdown and into the far wall (its face is at z 0.5 with the car's middle on it): the car is turned aside along it, never through. Then Down.
+10 up down
+340 up up
+340 down down
+420 down up
+
+# check 2
+expect at 30 race.race.call == 3
+expect at 90 race.race.call == 2
+expect at 150 race.race.call == 1
+expect at 181 race.race.call == Go
+expect at 180 player.pos.z == 18
+expect at 180 rival.pos.z == 21.5
+
+# check 3
+expect at 200 player.car.speed > 2
+expect at 240 player.car.speed > 7
+expect at 280 player.car.speed == 12
+expect at 300 player.car.speed == 12
+expect at 400 player.car.speed < -2
+expect at 450 player.car.speed > -4
+expect at 500 player.car.speed == 0
+expect at 600 player.car.speed == 0
+
+# check 6
+expect at 300 player.car.speed == 12
+expect at 340 player.car.speed < 4
+expect at 340 player.pos.z == 0
+expect at 340 player.car.dir == 90
+expect at 400 player.pos.z == 0
+
+# check 9
+expect at 900 rival.car.lap == 1
+expect at 1300 rival.car.lap == 2
+expect at 2300 rival.car.lap == 3

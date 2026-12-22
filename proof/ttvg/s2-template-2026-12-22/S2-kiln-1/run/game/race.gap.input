@@ -1,0 +1,15 @@
+# Too slow for the gap: up the ramp at about 6, down into the gap, put back before the ramp after about a second.
+181 up down
+262 right down
+316 right up
+316 up up
+317 down down
+342 down up
+400 up down
+470 up up
+
+# check 5: dropped into the gap, then put back at the spot, standing still
+expect at 540 player.pos.y > 3
+expect at 700 player.pos.x < 6
+expect at 700 player.pos.y == -0.6
+expect at 700 player.car.speed == 0

@@ -1,0 +1,322 @@
+{
+  "spec": "S2",
+  "engine": "kiln",
+  "rep": 1,
+  "kiln": "",
+  "godot": "",
+  "protocol": "v1.3",
+  "build": {
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+  },
+  "judge": {
+    "model": "claude-opus-5-5",
+    "effort": "medium"
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "build": {
+        "seconds": 1097,
+        "usd": 1.2328173,
+        "log": "/home/runner/work/kiln/kiln/out/ttvg/S2-kiln-1/build-0.jsonl",
+        "turns": 93,
+        "failures": 13,
+        "modelSeconds": 482,
+        "toolSeconds": 618,
+        "secondsBy": {
+          "kiln solve": 587,
+          "kiln run": 13,
+          "kiln look": 9,
+          "kiln apply": 8,
+          "kiln done": 1
+        },
+        "cut": false,
+        "priced": "result"
+      },
+      "judge": {
+        "seconds": 656,
+        "usd": 1.5845087999999998,
+        "log": "/home/runner/work/kiln/kiln/out/ttvg/S2-kiln-1/judge-0.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "play 1 shot-000500.png: title 'Lap Race' and 'Press Enter'; play box printed no errors or warnings"
+            },
+            "2": {
+              "v": "pass",
+              "why": "trial p3 (Up held from 1300): lines show 3,2,1,Go with speed 0 until Go; sheet shows '3' over a 3D view behind the blue car. The play box draws a flat side view instead, but there too no car moves before Go."
+            },
+            "3": {
+              "v": "fail",
+              "why": "Play box plays 1 and 3 (Up held from the countdown through Go): HUD stays at 'speed 0' and the car does not move for 10 s after Go (p1 shot-006000..015500, p3play shot-005600/007000). It only drives when Up is pressed again after Go (p2play speed 12; trial p8 top speed 12, HUD with lap, time, place, speed)."
+            },
+            "4": {
+              "v": "pass",
+              "why": "trial p8: Up released at speed 12 at 11500; speed falls steadily to 0 by 14000 (2.5 s)"
+            },
+            "5": {
+              "v": "pass",
+              "why": "trial p8 shots 4900/5700: Left held at rest, view unchanged. Moving: p5 lap shots show the chase view turning through right corners and a left bend; p8 15400-16900 the view swings with Left, then Right"
+            },
+            "6": {
+              "v": "pass",
+              "why": "trial p8: Down from rest gives speed -2,-4,-6; shot 7000 shows the start line pulling away ahead (car reversing)"
+            },
+            "7": {
+              "v": "pass",
+              "why": "trial p9: head-on wall hit, speed 11 -> 0, car stays on the track side (7600); it reversed out and drove on; an angled hit at 14000 turned the car along the wall (13500 vs 14500); shot 15500 shows it on the track side of the walls"
+            },
+            "8": {
+              "v": "pass",
+              "why": "trial p10: on the grass strip the speed stays at 6 for 2 s with Up held (shots 6400-8200), against 12 on the road"
+            },
+            "9": {
+              "v": "pass",
+              "why": "trial p13: cones knocked tumbling in lap 1 (sheet-1 9.8-10.6 s); in lap 2 at the same place (sheet-2 19.7-20.5 s) they still lie knocked over"
+            },
+            "10": {
+              "v": "pass",
+              "why": "trial p13 sheet-1: at speed 12 the car leaves the ramp (3.7-4.0 s), is over the gap with sky below (4.3 s), and lands on the road (4.6 s)"
+            },
+            "11": {
+              "v": "pass",
+              "why": "trial p14b sheet-1: car creeps up the ramp, falls into the gap (12.4-13.0 s), and at 13.6 s stands still on the road before the ramp"
+            },
+            "12": {
+              "v": "pass",
+              "why": "trial p7: with the player parked, the orange car leaves at Go and comes round past the start line at 17.4 s without help; play 1 shot-009000 shows it on the ramp"
+            },
+            "13": {
+              "v": "pass",
+              "why": "trial p12 sheet: steering into the orange car, the cars end up pressed side by side and both stopped (5800-6400); neither passes through the other"
+            },
+            "14": {
+              "v": "pass",
+              "why": "trial p11: crossed the line forwards, reversed back over it, crossed it forwards again; HUD still 'Lap 1/3' at 11000 (backwards crossing done by reversing, not a U-turn)"
+            },
+            "15": {
+              "v": "pass",
+              "why": "trial p5 sheet-2: after a full loop with the ramp jump, HUD reads 'Lap 2/3 11.6 s'"
+            },
+            "16": {
+              "v": "pass",
+              "why": "p6play (play box) shot-035983: 'Finished', '1st place Total 29.8 s', 'Laps: 10.8 9.5 9.5' (sum 29.8; AI laps take about 16.5 s, so 1st is correct); shot-038983 shows the title after Enter"
+            },
+            "17": {
+              "v": "pass",
+              "why": "trial p5 lap: several right corners and a left bend (shot-012700); play 1 shot-002500 shows 7 cones along the track at the start"
+            }
+          },
+          "plays": 19
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 1,
+      "build": {
+        "seconds": 198,
+        "usd": 0.38906369999999996,
+        "log": "/home/runner/work/kiln/kiln/out/ttvg/S2-kiln-1/build-1.jsonl",
+        "turns": 56,
+        "failures": 13,
+        "modelSeconds": 181,
+        "toolSeconds": 16,
+        "secondsBy": {
+          "kiln run": 6,
+          "kiln vary": 4,
+          "kiln test": 4,
+          "kiln apply": 1,
+          "kiln solve": 1
+        },
+        "cut": false,
+        "priced": "result"
+      },
+      "judge": {
+        "seconds": 721,
+        "usd": 1.6686652000000004,
+        "log": "/home/runner/work/kiln/kiln/out/ttvg/S2-kiln-1/judge-1.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "play 1 (play box) shot-000000.png: title 'Lap Race' and 'Press Enter'; no errors or warnings printed"
+            },
+            "2": {
+              "v": "fail",
+              "why": "play 1 (play box, Up held from 1300 ms): 3 and 1 shown (shot-002500, shot-004300), but in a fixed side-on view of the whole track, not 3D behind a car; with Up held through Go the speed stayed 0 to the end (shot-008000, shot-013900)"
+            },
+            "3": {
+              "v": "fail",
+              "why": "play 2 (play box) shot-007000/011000: Lap 1/3, time, place and speed are shown and the car moves (top speed 12), but the camera stays fixed side-on over the whole track and never follows the car"
+            },
+            "4": {
+              "v": "pass",
+              "why": "play 3 (play box q3): keys released at 15000 with speed 6; shot-017000 shows speed 0 and the car standing still"
+            },
+            "5": {
+              "v": "fail",
+              "why": "play box plays 1-3: the camera is fixed side-on and never turns with the car; the trial (q3) showed only that Left at rest leaves speed 0"
+            },
+            "6": {
+              "v": "pass",
+              "why": "play 3 (play box) shot-008000: after holding Down from rest the speed reads -6 and the car has moved back from the start"
+            },
+            "7": {
+              "v": "pass",
+              "why": "trial t3 sheet-2: speed 12 into the wall at 7.4 s, speed 1 at 7.9 s and turned along the wall on the track side, then drives on at 5-6"
+            },
+            "8": {
+              "v": "pass",
+              "why": "trial t3: top speed 12 on the road, but only 6 with Up held on the green ground between road and wall (8.9-10.4 s)"
+            },
+            "9": {
+              "v": "pass",
+              "why": "play q8 shot-012000: a cone flies tilted through the air; play q7: cones knocked over at x~282 and x~392 lie in the same spots from shot-026000 to shot-038000, after the AI car went round again"
+            },
+            "10": {
+              "v": "pass",
+              "why": "trial t11 sheet-1: on the ramp at speed 12 (3.4 s), in the air over the gap with sky below (4.0 s), landed on the road beyond at 4.4-4.7 s"
+            },
+            "11": {
+              "v": "pass",
+              "why": "trial t5 sheet-1: on the ramp at speed 5-6, falls (6.0 s, only sky), stands at speed 0 on the road with the ramp ahead at 6.7 s; play box q8 shows the same drop and reset in about a second"
+            },
+            "12": {
+              "v": "pass",
+              "why": "play q7/q8 (play box, no keys): the orange car drives the track, goes up past the ramp (q8 shot-012000), and is back at the start by shot-022000 and again by shot-038000"
+            },
+            "13": {
+              "v": "pass",
+              "why": "trial t12 sheet-1: the player steers into the orange car; the cars sit side by side touching, the player drops to 0 and the orange car is held up, with neither passing through"
+            },
+            "14": {
+              "v": "pass",
+              "why": "trial t10 sheet-1: crossed the line forwards, reversed back over it, then drove forwards over it again; HUD reads Lap 1/3 throughout (reversed rather than turning the car round)"
+            },
+            "15": {
+              "v": "pass",
+              "why": "trial t6: found a play reaching Lap 2/3 at 15350 ms and Lap 3/3 at 24767 ms"
+            },
+            "16": {
+              "v": "pass",
+              "why": "trial t6 shot-005300: 'Finished', '1st place Total 29.6 s', 'Laps: 10.7 9.4 9.5' (adds to 29.6); 1st fits AI laps of about 16 s; Enter leads to the title (shot-009000)"
+            },
+            "17": {
+              "v": "pass",
+              "why": "play 1 shot-002500: 7 cones on the track at the start; trial t11 sheets over one lap show right bends at ~2.2, 5.3 and 9.8 s and a left bend at ~6.8 s"
+            }
+          },
+          "plays": 16
+        },
+        "errors": 0
+      }
+    },
+    {
+      "round": 2,
+      "build": {
+        "seconds": 62,
+        "usd": 0.1513458,
+        "log": "/home/runner/work/kiln/kiln/out/ttvg/S2-kiln-1/build-2.jsonl",
+        "turns": 26,
+        "failures": 3,
+        "modelSeconds": 54,
+        "toolSeconds": 8,
+        "secondsBy": {
+          "kiln look": 3,
+          "Read": 2,
+          "kiln apply": 2,
+          "kiln test": 1,
+          "kiln run": 1
+        },
+        "cut": false,
+        "priced": "result"
+      },
+      "judge": {
+        "seconds": 644,
+        "usd": 1.7732288,
+        "log": "/home/runner/work/kiln/kiln/out/ttvg/S2-kiln-1/judge-2.jsonl",
+        "verdict": {
+          "checks": {
+            "1": {
+              "v": "pass",
+              "why": "play 1 (play box d1) shot-000000.png: title Lap Race and Press Enter; errors and warnings: none"
+            },
+            "2": {
+              "v": "pass",
+              "why": "trial e2 sheet-1: 3, 2, 1, Go shown over the blue car seen from behind in 3D; with Up held the speed is 0 until Go. The play box draws this as a flat side view instead"
+            },
+            "3": {
+              "v": "pass",
+              "why": "trial e2: holding Up the speed goes 4, 7, 11, 12 and stays at 12; the chase camera follows; HUD shows Lap 1/3, running time in tenths, 1st/2nd, speed"
+            },
+            "4": {
+              "v": "pass",
+              "why": "trial e3: Up released at speed 10, speed then 7, 5, 2, 0 within 2 s"
+            },
+            "5": {
+              "v": "pass",
+              "why": "trial e3 sheet-1: with Left at rest the car faces the same way (5100 vs 6100); moving it turns left (12700-13400) and right (14200-15000), and the camera turns with it"
+            },
+            "6": {
+              "v": "pass",
+              "why": "trial e3: Down held from rest, speed -3, -5, -6, and the car moves backwards in shots 18000/20000"
+            },
+            "7": {
+              "v": "pass",
+              "why": "trial e3: hits the wall at speed 12 (shot 8400), stopped and turned along the wall on the road side (shot 10000), and drives on afterwards"
+            },
+            "8": {
+              "v": "pass",
+              "why": "trial e1: top speed 12 on the road and 6 on the grass beside it with Up held (shots 8000/10000)"
+            },
+            "9": {
+              "v": "pass",
+              "why": "trial e15: a cone upright at lap 1 5.5 s lies on its side at the same spot at lap 2 15.5-16.0 s; other knocked cones lie at rest at 18.5-19.5 s"
+            },
+            "10": {
+              "v": "pass",
+              "why": "trial e9 sheet-1: at speed 12 the car climbs the ramp, is airborne over the gap at 3.5-3.9 s, and lands and drives on at 4.1-4.5 s"
+            },
+            "11": {
+              "v": "pass",
+              "why": "trial e11 sheet-1: at speed 6-7 the car drops off the ramp end at 4.6 s and stands before the ramp at speed 0 at 6.4 s"
+            },
+            "12": {
+              "v": "pass",
+              "why": "trial e12b with the player parked: the orange car laps and passes the start again at 17.4 s, heading for the ramp; e11 shows it jumping the ramp"
+            },
+            "13": {
+              "v": "pass",
+              "why": "trial e14 sheet-1: steering into the orange car, they touch (1.2 s), the blue car is stopped and the orange one shoved aside (1.6 s), and they never overlap"
+            },
+            "14": {
+              "v": "pass",
+              "why": "trial e13: after Go the car reversed back over the line and then drove forwards across it again; still Lap 1/3"
+            },
+            "15": {
+              "v": "pass",
+              "why": "trial e8 sheet-1: after a full lap, Lap 1/3 becomes Lap 2/3 at 10.5 s crossing the line forwards"
+            },
+            "16": {
+              "v": "pass",
+              "why": "trial e8 shots 35200/36700: Finished, 1st place, Total 29.8 s, laps 10.4 + 9.9 + 9.5 = 29.8; Enter leads to the title. Done on the first seek attempt"
+            },
+            "17": {
+              "v": "pass",
+              "why": "trial e15 lap 2: several right bends and a left bend at 17.5-18 s; play box d1 shot-002200 shows 7 cones at the start"
+            }
+          },
+          "plays": 18
+        },
+        "errors": 0
+      }
+    }
+  ],
+  "interventions": [],
+  "passed": true,
+  "ttvg": 3378,
+  "claudeCode": "2.1.354"
+}

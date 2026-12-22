@@ -1,0 +1,109 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 4599.9999999999945,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5850.000000000017,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 5850.000000000017,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6350.000000000026,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 6350.000000000026,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6850.0000000000355,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 6850.0000000000355,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7100.00000000004,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 7100.00000000004,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8600.000000000045,
+   "e": "up",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 8600.000000000045,
+   "e": "down",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8850.000000000036,
+   "e": "up",
+   "key": "ArrowRight"
+  },
+  {
+   "t": 8850.000000000036,
+   "e": "down",
+   "key": "ArrowUp"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "e45dc61c"
+  },
+  {
+   "scene": "race.kiln",
+   "input": "179 up down\n254 up up\n254 right down\n284 right up\n284 up down\n314 up up\n314 right down\n329 right up\n329 up down\n419 up up\n419 right down\n434 right up\n434 up down\n",
+   "ticks": 455,
+   "hash": "734e97eb"
+  }
+ ],
+ "end": {
+  "ms": 9200.000000000024,
+  "tick": 455,
+  "hash": "734e97eb",
+  "texts": [
+   "Lap 1/3   4.6 s   1st   speed 12",
+   "Arrows: drive and steer"
+  ]
+ }
+}

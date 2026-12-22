@@ -1,0 +1,18 @@
+shot t=8300 tick=401 hash=158af664 "Lap 1/3 3.7 s 1st speed 8" "Arrows: drive and steer" | most #3b3f46 | 34 shapes  shot-008300.png
+shot t=8600 tick=419 hash=dbb7d36e "Lap 1/3 4.0 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 32 shapes  shot-008600.png
+shot t=8900 tick=437 hash=99b5d88f "Lap 1/3 4.3 s 2nd speed 6" "Arrows: drive and steer" | most #2f6b2a | 34 shapes  shot-008900.png
+shot t=9200 tick=455 hash=0c078b21 "Lap 1/3 4.6 s 2nd speed 6" "Arrows: drive and steer" | most #d9b44a | 34 shapes  shot-009200.png
+shot t=14400 tick=767 hash=b7cfbb42 "Lap 1/3 9.8 s 2nd speed 10" "Arrows: drive and steer" | most #d9b44a | 37 shapes  shot-014400.png
+shot t=14800 tick=791 hash=ef83f104 "Lap 1/3 10.2 s 2nd speed 7" "Arrows: drive and steer" | most #2f6b2a | 37 shapes  shot-014800.png
+shot t=15200 tick=815 hash=9194cf75 "Lap 1/3 10.6 s 2nd speed 6" "Arrows: drive and steer" | most #2f6b2a | 37 shapes  shot-015200.png
+shot t=23500 tick=1313 hash=f85a12ce "Lap 1/3 18.9 s 2nd speed 9" "Arrows: drive and steer" | most #3b3f46 | 31 shapes  shot-023500.png
+shot t=23900 tick=1337 hash=c033ef06 "Lap 1/3 19.3 s 2nd speed 10" "Arrows: drive and steer" | most #3b3f46 | 32 shapes  shot-023900.png
+shot t=24300 tick=1361 hash=70092cd9 "Lap 1/3 19.7 s 2nd speed 5" "Arrows: drive and steer" | most #3b3f46 | 37 shapes  shot-024300.png
+shot t=24700 tick=1385 hash=324b9f65 "Lap 1/3 20.1 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 39 shapes  shot-024700.png
+shot t=25100 tick=1409 hash=7a00ac8c "Lap 1/3 20.5 s 2nd speed 4" "Arrows: drive and steer" | most #3b3f46 | 39 shapes  shot-025100.png
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+sheet-1.png: row 1: t=8300, t=8600, t=8900; row 2: t=9200, t=14400, t=14800; row 3: t=15200, t=23500, t=23900
+sheet-2.png: row 1: t=24300, t=24700, t=25100
+errors and warnings: none
+ok trial game_ms=26000 machine_ms=12598 hash=7e3c7132 pictures=12 -> t13/plan.json (the play box replays it), t13/evidence.json (kiln prove --replay)
