@@ -82,16 +82,20 @@ kiln test SCENE --input FILE</pre>
 <script>
   // Before the game runs, a file of it that did not arrive (Windows now and then refuses a connection to this very
   // machine) opens the page once more: the mark kept for the tab makes it once. The second time, or where the browser
-  // keeps nothing, the page says so. Saves are not touched. player.ts calls it too, and takes the mark away at the start.
-  window.kilnLost = (what) => {
-    let again = false;
-    try { again = !sessionStorage.getItem('kiln again'); again ? sessionStorage.setItem('kiln again', '1') : sessionStorage.removeItem('kiln again'); } catch { again = false; }
-    if (again) { console.warn(`kiln: ${what}; opening the page once more`); location.reload(); }
-    else document.getElementById('error').textContent = 'the player did not start: one of its files did not arrive. Load the page again.';
+  // keeps nothing, the page says so. Saves are not touched. player.ts calls it with what stopped the start, and with
+  // nothing when the game has started. It stands here, not there: the engine's bytes are counted (src/build.ts BUDGET).
+  window.kilnLost = (e) => {
+    let first = false;
+    try { first = !!e && !sessionStorage.getItem('kiln again'); } catch { /* nothing kept */ }
+    // What fetch and import say of such a file in Chrome, Firefox and Safari. Anything else is the game's own error.
+    if (e && !(e instanceof TypeError && /fetch|dynamically imported|Load failed|Importing a module/.test(e.message))) return;
+    try { first ? sessionStorage.setItem('kiln again', '1') : sessionStorage.removeItem('kiln again'); } catch { first = false; }
+    if (first) { console.warn(`kiln: ${e.message}; opening the page once more`); location.reload(); }
+    else if (e) document.getElementById('error').textContent = 'the player did not start: one of its files did not arrive. Load the page again.';
   };
   try { if (sessionStorage.getItem('kiln again')) console.warn('kiln: a file did not arrive, so this page was opened once more'); } catch { /* nothing kept */ }
   // The player's modules load whole or not at all, and the browser tells only this event of it.
-  addEventListener('error', (e) => { if (e.target.type === 'module') kilnLost('a file of the player did not arrive'); }, true);
+  addEventListener('error', (e) => { if (e.target.type === 'module') kilnLost(new TypeError('Importing a module of the player failed')); }, true);
 </script>
 <!-- The optional physics backend imports its engine by package name; this says where that file is. -->
 <script type="importmap">{ "imports": { "@dimforge/rapier3d-deterministic-compat": "./engine/backends/rapier/node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs" } }</script>
