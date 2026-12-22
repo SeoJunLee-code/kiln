@@ -156,12 +156,20 @@ ${node} ${cli} share .          # a link that holds the whole game (guide share)
 - A game of several scenes can be played through by one input: \`scene NAME.kiln\` lines split it, and the lines after one are played in that scene when the game loads it, ticks from 0 there (\`guide levels\`). \`test game.kiln --input game.input --follow\` plays it to the end; \`play . --input game.input\` replays it, and \`play\`'s copied input is in this form.
 `;
 
-/** The starter whose rows a CHECKS.md has and no other: it says nothing of what was asked for. */
-export function starterOf(checks: string): string | undefined {
-  const rows = (t: string): string[] => t.split(/\r?\n/).filter((l) => /^\|\s*\d+\s*\|/.test(l)).map((l) => l.replace(/\s+/g, ' ').trim()), mine = rows(checks);
-  if (!mine.length) return undefined;
-  const all = [['new', CHECKS], ...Object.keys(STARTERS).map((n) => [n, join(TEMPLATES, n, 'CHECKS.md')]).filter(([, f]) => existsSync(f)).map(([n, f]) => [n, readFileSync(f, 'utf8')])];
-  return all.find(([, t]) => { const its = new Set(rows(t)); return mine.every((r) => its.has(r)); })?.[0];
+export interface Starter { name: string; rows: Set<string>; expects: Set<string> }
+const plain = (l: string): string => l.replace(/\s+/g, ' ').trim();
+/** The numbered rows of a table, each as one line. */
+export const rowsOf = (t: string): string[] => t.split(/\r?\n/).filter((l) => /^\|\s*\d+\s*\|/.test(l)).map(plain);
+export const expectsOf = (t: string): string[] => t.split(/\r?\n/).filter((l) => /^\s*expect\s/.test(l)).map(plain);
+/** The starter a CHECKS.md came with: the one that has the most of its rows, word for word. What is still as it came says nothing of what was asked for. */
+export function starterOf(checks: string): Starter | undefined {
+  const mine = rowsOf(checks), all: [string, string, string[]][] = [['new', CHECKS, [SCENE, WON]]];
+  for (const n of Object.keys(STARTERS)) {
+    const d = join(TEMPLATES, n);
+    if (existsSync(join(d, 'CHECKS.md'))) all.push([n, readFileSync(join(d, 'CHECKS.md'), 'utf8'), readdirSync(d).filter((f) => /\.(kiln|input)$/.test(f)).map((f) => readFileSync(join(d, f), 'utf8'))]);
+  }
+  const best = all.map(([name, rows, files]) => ({ name, rows: new Set(rowsOf(rows)), files })).map((s) => ({ ...s, n: mine.filter((r) => s.rows.has(r)).length })).sort((a, b) => b.n - a.n)[0];
+  return best.n ? { name: best.name, rows: best.rows, expects: new Set(best.files.flatMap(expectsOf)) } : undefined;
 }
 
 /** Create a game folder that an agent can start working in: a starter scene (or, with `from`, a

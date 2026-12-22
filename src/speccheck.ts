@@ -8,7 +8,7 @@
 // Nothing here reads what a check means. Whether the expects under `# check 5` say what check 5 says
 // is for whoever writes and reviews them; a check nobody tagged is listed as open, never as passed.
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 
 export interface SpecCheck { n: number; text: string }
 export interface Tag { n: number; kind: 'check' | 'judge'; file: string; line: number; why: string; expects: number[] }
@@ -63,6 +63,12 @@ export function ofList(tags: Tag[], checks: SpecCheck[], own: SpecCheck[]): [Tag
 
 /** The file that lists the game's checks: CHECKS.md in the game folder, else the SPEC.md `done` reads. */
 export const checksFile = (dir: string): string | undefined => [join(dir, 'CHECKS.md'), join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md')].find((f) => existsSync(f));
+
+/** The SPEC.md a game was written from: in its folder, one up, or where the command runs when the game is in there. */
+export function specOf(dir: string): string | undefined {
+  const at = relative(process.cwd(), resolve(dir)), inside = at !== '' && !at.startsWith('..') && !isAbsolute(at);
+  return [join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md'), ...(inside ? ['SPEC.md'] : [])].find((f) => existsSync(f));
+}
 
 /** A note cut to a line's length. */
 export const shortNote = (s: string): string => (s.length > 110 ? `${s.slice(0, 107)}...` : s);

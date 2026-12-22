@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { command, segments } from '../src/commands.ts';
+import { told } from '../src/proof/told.ts';
 
 const ex = (name: string): string => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
 const SCENES = ['title.kiln', 'level1.kiln', 'level2.kiln'];
@@ -86,4 +87,46 @@ test('one input: an input without scene lines is one scene\'s, as before', () =>
     { scene: '', line: 0, text: '0 a down\n\n\n' },
     { scene: 'b.kiln', line: 2, text: '\n\n3 a up\n' },
   ]);
+});
+
+test('test DIR plays an input that goes on in the next scenes through them, with what is handed on', async () => {
+  // Three lives, one lost on the way, and the next scene takes them over, or does not. Alone, each scene passes.
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-seg-dir-')), put = (f: string, s: string): void => writeFileSync(join(dir, f), s);
+  const way = (n: number, to: string, keep = true): string => `world hz=60 gravity=0,0\n\nentity hero\n  pos 1 5\n  box 1 1\n  vel\n  ctrl 6 0\nentity pit\n  pos 3 5\n  box 1 1\n  trigger hero hurt\nentity exit\n  pos 6 5\n  box 1 1\n  trigger hero out load:${to}\nentity lives\n  pin top-left 0 0\n  label Lives:_%\n  tally hurt 3 -1\n${keep ? '  keep tally\n' : ''}\nexpect at 1 lives.tally.n == ${n}\n`;
+  put('one.kiln', way(3, 'two.kiln'));
+  put('two.kiln', way(3, 'one.kiln'));
+  put('one.input', '2 right down\n');
+  put('kiln.json', '{"start": "one.kiln"}');
+  put('one.through.input', '2 right down\n\nscene two.kiln\n# check 1\nexpect at 1 lives.tally.n == 2\n');
+  const ok = await command('test', { file: dir });
+  assert.equal(ok.code, 0, ok.text);
+  assert.match(ok.text, /^one\.through\.input ok tick=1 .* passed=1 failed=0 path=one\.kiln>two\.kiln$/m);
+  assert.doesNotMatch(ok.text, /K300/, 'the first part has nothing to ask, and that is said of no scene');
+  // The lives are not handed on: every scene by itself is as it was, and only the play through both notices.
+  put('two.kiln', way(3, 'one.kiln', false));
+  const bad = await command('test', { file: dir, why: true });
+  assert.equal(bad.code, 1, bad.text);
+  assert.match(bad.text, /^one\.kiln ok /m);
+  assert.match(bad.text, /^two\.kiln ok /m);
+  assert.match(bad.text, /^one\.through\.input FAIL .*one\.through\.input:5 at 1 lives\.tally\.n == 2 -- actual 3$/m);
+  assert.match(bad.text, /^why one\.through\.input:5 /m);
+  // It does not come to the scene the input goes on in: before, the first part alone passed for the whole.
+  put('two.kiln', way(3, 'one.kiln'));
+  put('one.through.input', '2 left down\n\nscene two.kiln\nexpect at 1 lives.tally.n == 2\n');
+  const never = await command('test', { file: dir });
+  assert.equal(never.code, 2, never.text);
+  assert.match(never.text, /^one\.through\.input E K137 the input goes on in 'two\.kiln' \(line 3\), but the game ended in one\.kiln/m);
+});
+
+test('done plays such an input when it tries a line of the game', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-seg-told-')), put = (f: string, s: string): void => writeFileSync(join(dir, f), s);
+  const room = (more: string, asks: string): string => `world hz=60\n\nentity go\n  pos 0 0\n  box 1 1\n  button go ${more}\nentity n\n  pin top-left 0 0\n  label N:_%\n  tally go 0\n  keep tally\n${asks}`;
+  put('a.kiln', room('load:b.kiln key=enter', '\nexpect event go by 6\n'));
+  put('b.kiln', room('key=enter', '\nexpect at 1 n.tally.n == 0\n'));
+  put('a.input', '5 enter down\n');
+  put('kiln.json', '{"start": "a.kiln"}');
+  const keep = async (): Promise<boolean> => /a\.kiln:10 `tally go 0`/.test((await told(dir, 8000)).join('\n'));
+  assert.ok(await keep(), 'no expect asks for the count');
+  put('a.on.input', '5 enter down\n\nscene b.kiln\nexpect at 1 n.tally.n == 1\n');
+  assert.ok(!(await keep()), 'the play through both does');
 });
