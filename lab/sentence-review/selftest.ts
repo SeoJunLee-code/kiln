@@ -14,7 +14,8 @@ for (const [stub, first, key, proof] of [['--game 20 --proof 300', 20, 20, 300],
   const out = await win(stub), c = cells(out);
   say(near(c[2], first) && near(c[3], key) && near(c[4], proof), `${stub}: first ${c[2]}, key ${c[3]}, proof ${c[4]} ms`, out);
 }
-// Faults, side by side.
+{ const out = await win('', '1', []); say(/시계 통과/.test(out), 'a good window passes, its edit too', out); }
+// Faults, side by side: none of these turns on a few milliseconds.
 const add = (p: () => Promise<string>, want: RegExp, what: string): void => { todo.push([p, want, what]); }, todo: [() => Promise<string>, RegExp, string][] = [];
 add(() => win('--game 150'), /0\.1초 넘음/, 'a game after 150 ms is late');
 add(() => win('--dead'), /누른 키가 아무것도 안 바꿈/, 'keys that do nothing');
@@ -26,7 +27,6 @@ add(() => win('--proof 5300'), /5초 넘음/, 'a proof after 5.3 s is late');
 add(() => win('--game 300 --blank 1'), /\| 1 \| 3\d\d \|/, 'an empty canvas is not a first picture');
 add(() => win('--swap 500 --proof 900'), /바꿔 끼움 5\d\d ms.*\| 1[34]\d\d \|/, 'a game put in place of the first: the proof is the last one\'s');
 add(() => win('', 'x1'), /거절 \d+ ms/, 'senseless words refused');
-add(() => win('', '1', []), /시계 통과/, 'a good window passes, its edit too');
 add(() => mcp(''), /글만으로 끝까지: 1\/1/, 'text that says everything');
 for (const l of ['game', 'key', 'win', 'lose', 'unread', 'proof pass', 'proved', 'changed']) add(() => mcp(`--leave-out '${l}'`), /글만으로 끝까지: 0\/1/, `text without its '${l}' lines`);
 let next = 0;
