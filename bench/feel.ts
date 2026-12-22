@@ -46,6 +46,8 @@ async function row(file: string, plays: number, seed: number): Promise<Row> {
     const o = await open(file);
     if (!o.scene) return { scene: file, from: o.from, why: o.why, ms: 0 };
     const { all, ...f } = feel(o.scene, plays, seed);
+    // The way is a play that comes to the end. A hand that makes no mistake and does not get there says nothing of the game.
+    if (o.scene.way && !f.won[0]) return { scene: file, from: o.from, why: 'lost its way', ticks: o.scene.way.ticks, ms: Math.round(performance.now() - t) };
     return { scene: file, from: o.from, ticks: o.scene.way?.ticks, hero: o.scene.hero, feel: f, ms: Math.round(performance.now() - t) };
   } catch (e) { return { scene: file, from: '', why: `error ${(e as Error).message.split('\n')[0]}`, ms: Math.round(performance.now() - t) }; }
 }
@@ -64,7 +66,7 @@ export async function rows(files: string[], plays: number, seed: number, threads
 }
 
 const n = (x: number | undefined): string => (x === undefined || Number.isNaN(x) ? '-' : x.toFixed(2));
-export const line = (r: Row): string => (r.feel ? `${r.scene} from=${r.from} ticks=${r.ticks ?? '-'} hero=${r.hero} empty=${n(r.feel.empty.share)} [${r.feel.empty.spans.map((s) => `${s.from}-${s.to}`).join(' ') ?? ''}] far=${r.feel.far.map(n).join('/')} won=${r.feel.won.map((w, i) => `${w}/${r.feel!.plays[i]}`).join(' ')} gap=${n(r.feel.gap)} spot=${n(r.feel.spot)}@${r.feel.spotAt} rise=${n(r.feel.rise)} lost=${r.feel.parts.map((p) => `${p.lost}/${p.came}`).join(' ')} ${r.ms}ms` : `${r.scene} not measured: ${r.why}`);
+export const line = (r: Row): string => (r.feel ? `${r.scene} from=${r.from} ticks=${r.ticks ?? '-'} hero=${r.hero} empty=${n(r.feel.empty.share)} [${r.feel.empty.spans.map((s) => `${s.from}-${s.to}`).join(' ') ?? ''}] far=${r.feel.far.map(n).join('/')} won=${r.feel.won.map((w, i) => `${w}/${r.feel!.plays[i]}`).join(' ')} gap=${n(r.feel.gap)} spot=${n(r.feel.spot)}@${r.feel.spotAt} rise=${n(r.feel.rise)} stuck=${r.feel.stuck} lost=${r.feel.parts.map((p) => `${p.lost}/${p.came}`).join(' ')} ${r.ms}ms` : `${r.scene} not measured: ${r.why}`);
 
 if (workerData === 'feel') parentPort!.on('message', async (j: { i: number; file: string; plays: number; seed: number }) => parentPort!.postMessage({ i: j.i, r: await row(j.file, j.plays, j.seed) }));
 else if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {

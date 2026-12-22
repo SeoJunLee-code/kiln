@@ -236,7 +236,7 @@ export function playOnce(s: Scene, hand: Hand, seed: number, cap = 3600): Played
   const end = way ? way.ticks * 2 + 600 : cap, out: Played = { hand: hand.name, seed, ticks: 0, point: 0, won: false, lost: [], keys: '' };
   const guide = way && parseInput(way.input), held: string[][] = [];
   if (guide) { const h = new Set<string>(); for (let t = 0; t <= way.ticks; t++) { for (const [k, d] of guide.get(t + s.start) ?? []) { if (d) h.add(k); else h.delete(k); } held.push([...h].filter((k) => INPUTS.includes(k))); } }
-  let point = 0, plan: Plan = { k: [], on: AHEAD, then: [] }, since = 0, until = 0, again = 0, live = false, ended = false, on = 0, quiet = 0, before = places(w), last = at(w, s.hero), pace = 0.5;
+  let point = 0, plan: Plan = { k: way ? 0 : [], on: AHEAD, then: [] }, since = 0, until = 0, again = 0, live = false, ended = false, on = 0, quiet = 0, before = places(w), last = at(w, s.hero), pace = 0.5;
   const waits: { t: number; plan: Plan }[] = [], told: string[] = [], ends = new Set<string>(), visits = new Map<string, number>();
   const steer = s.steer;
   const cell = (h?: P): string => (h ? h.map((v) => Math.floor(v / ONE)).join() : '');
@@ -259,7 +259,8 @@ export function playOnce(s: Scene, hand: Hand, seed: number, cap = 3600): Played
   const choose = (): Plan => {
     const was = save(w), h0 = last, gate = way?.taken.find(([q, n]) => q > point && w.ids.has(n));
     let best: Plan = { k: [], on: AHEAD, then: [] }, score = -Infinity, came = point, safe = false;
-    const look = (plan: Plan): void => {
+    /** Tries it. Of the way's own keys: do they still take it along the way? */
+    const look = (plan: Plan): boolean => {
       let prev = h0, p = point, bad = AHEAD, still = false, still0 = 0, x = 0, close = 7;
       for (let i = 0; i < AHEAD; i++) {
         const heard = w.events.length;
@@ -278,11 +279,17 @@ export function playOnce(s: Scene, hand: Hand, seed: number, cap = 3600): Played
       if (way) x = p * 8 - close; else x = -(visits.get(cell(prev)) ?? 0) / 16 + (r() % 64) / 64;
       const v = bad * 1e5 - (live && still && !way ? 2e6 : !live && still ? 1e3 : 0) + x + (typeof plan.k === 'number' ? 0.01 : 0);
       restore(w, was);
+      const to = way && typeof plan.k === 'number' ? way.at[Math.min(Math.round((plan.k + AHEAD) / GRID), way.at.length - 1)] : undefined, keeps = !!to && bad === AHEAD && (p >= way!.at.length || (!!prev && far(prev, to) < near));
       if (v > score) { score = v; best = plan; came = p; safe = bad === AHEAD; }
+      return keeps;
     };
     // The way's own keys, from where it was next to here: the last time, and each time before.
+    // What it does goes on as long as it keeps to the way: a play in step with the way stays in step.
     if (way) {
-      look({ k: point * GRID, on: AHEAD, then: [] });
+      const go: Plan = { k: typeof plan.k === 'number' ? plan.k + w.tick - s.start - since : point * GRID, on: AHEAD, then: [] };
+      if (look(go) && typeof plan.k === 'number') return go;
+      const next: Plan = { k: point * GRID, on: AHEAD, then: [] };
+      if (look(next) && came > point) return next;
       if (h0) for (let j = Math.min(point + ONWARD, way.at.length - 1), n = 0; j >= 0 && n < 6; j--) if (j !== point && far(h0, way.at[j]) < near) { look({ k: j * GRID, on: AHEAD, then: [] }); n++; j--; }
     }
     // Each key held all the time, and let go of after a third of it: to stop short of a thing is a choice, too.
@@ -374,6 +381,8 @@ export interface Feel {
   /** exact less clumsy */
   gap: number;
   /** the ordinary and the clumsy hand: of each part of the way, the plays that came into it and those that lost there */
+  /** plays that ended because they got no further, with nothing lost: the hand may be what did not find the way */
+  stuck: number;
   parts: { came: number; lost: number; of: Lost[] }[];
   /** the largest share of plays that lost in one part, and which */
   spot: number; spotAt: number;
@@ -403,5 +412,5 @@ export function feel(s: Scene, plays = 40, seed = 1, hands = HANDS): Feel & { al
   const f = hands.map((h) => mean(of(h).map(how)));
   // With no way: of the longest play of the exact hand.
   const longest = of(hands[0]).reduce((a, b) => (b.ticks > a.ticks ? b : a));
-  return { far: f, won: hands.map((h) => of(h).filter((p) => p.won).length), plays: hands.map((h) => of(h).length), gap: f[0] - f[hands.length - 1], parts, spot: parts[spotAt].lost / Math.max(1, rest.length), spotAt, rise: half(PARTS / 2, PARTS) - half(0, PARTS / 2), empty: empties(s, s.way ?? wayOf(s, longest.keys, longest.ticks)), all };
+  return { far: f, won: hands.map((h) => of(h).filter((p) => p.won).length), plays: hands.map((h) => of(h).length), gap: f[0] - f[hands.length - 1], stuck: all.filter((p) => p.stuck).length, parts, spot: parts[spotAt].lost / Math.max(1, rest.length), spotAt, rise: half(PARTS / 2, PARTS) - half(0, PARTS / 2), empty: empties(s, s.way ?? wayOf(s, longest.keys, longest.ticks)), all };
 }
