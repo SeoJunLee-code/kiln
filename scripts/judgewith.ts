@@ -4,7 +4,8 @@
 // else: no files, no game source, no engine state.
 //
 //   node scripts/judgewith.ts [--claude PATH] [--model ID] [--dry] PACKET_DIR
-//       prints one JSON object {"1":"pass","2":"unsure",...} (autojudge reads the first one).
+//       prints one JSON object {"1":"pass","2":"unsure",...} (autojudge reads the first one),
+//       or {"void":"limit"} when the reply has no answer: why, in the words of scripts/answers.ts.
 //       --claude: the Claude Code executable (default $KILN_CLAUDE, else `claude`).
 //       --model: default claude-sonnet-5-5. --dry: print the message instead of calling.
 //       Beside the packet it writes answer.json: the judge's full reply (after the JSON, the
@@ -20,6 +21,8 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { logVoid, packetAnswer } from './answers.ts'
+import type { Void } from './answers.ts'
 
 export interface Packet { intro: string, pictures: { file: string, what: string }[], checks: string }
 export type Block = { type: 'text', text: string } | { type: 'image', source: { type: 'base64', media_type: 'image/png', data: string } }
@@ -57,17 +60,16 @@ export function message(dir: string, md: string, read: (f: string) => Buffer = r
   return out
 }
 
-/** The judge's reply and price from a stream-json log; the reply's first JSON object, or `{}`. */
-export function answerFrom(log: string): { reply: string, json: string, usd: number } {
+/** The judge's reply and price from a stream-json log; the reply's answers as JSON, or `{}` and why there are none. `cut`: the call was stopped at its time cap. */
+export function answerFrom(log: string, cut = false): { reply: string, json: string, usd: number, void?: Void } {
   let reply = '', usd = 0
   for (const line of log.split(/\r?\n/)) {
     if (!line.includes('"result"')) continue
     try { const m = JSON.parse(line); if (m.type === 'result') { reply = String(m.result ?? ''); usd = Number(m.total_cost_usd ?? 0) } } catch { /* not a line of the log */ }
   }
-  const m = /\{[^{}]*\}/.exec(reply)
-  let json = '{}'
-  try { if (m) json = JSON.stringify(JSON.parse(m[0])) } catch { /* not JSON: autojudge reads it as all unsure */ }
-  return { reply, json, usd }
+  const answer = packetAnswer(reply), ended = logVoid(log, cut)
+  if (answer && ended !== 'refused') return { reply, json: JSON.stringify(answer), usd }
+  return { reply, json: '{}', usd, void: ended ?? 'no json' }
 }
 
 function main(argv: string[]): number {
@@ -86,11 +88,12 @@ function main(argv: string[]): number {
     '--model', model, '--tools', '', '--setting-sources', '', '--strict-mcp-config',
     '--mcp-config', '{"mcpServers":{}}', '--disable-slash-commands', '--no-session-persistence',
   ], { input: JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n', encoding: 'utf8', timeout: 300_000, maxBuffer: 64 << 20 })
-  if (r.error || r.status !== 0) { console.error(`E K005 ${claude}: ${r.error?.message ?? `exit ${r.status}`} ${(r.stderr ?? '').slice(0, 400)}`); return 1 }
-  const a = answerFrom(r.stdout)
-  writeFileSync(join(dir, 'answer.json'), JSON.stringify({ model, usd: a.usd, reply: a.reply }, null, 2) + '\n')
+  const a = answerFrom(r.stdout ?? '', (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT')
+  // A call that failed before it had a log line is the machine's problem; one with a log says what ended it.
+  if ((r.error || r.status !== 0) && !(r.stdout ?? '').includes('"type":"result"') && a.void !== 'cut') { console.error(`E K005 ${claude}: ${r.error?.message ?? `exit ${r.status}`} ${(r.stderr ?? '').slice(0, 400)}`); return 1 }
+  writeFileSync(join(dir, 'answer.json'), JSON.stringify({ model, usd: a.usd, valid: !a.void, ...(a.void ? { void: a.void } : {}), reply: a.reply }, null, 2) + '\n')
   console.error(`${model} $${a.usd.toFixed(4)}`)
-  console.log(a.json)
+  console.log(a.void ? JSON.stringify({ void: a.void }) : a.json)
   return 0
 }
 

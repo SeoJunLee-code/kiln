@@ -110,7 +110,7 @@ test('desktop: the console flag of a Windows executable is the one field changed
   }
 });
 
-// Building needs Node 25.5; CI has a job with it (.github/workflows/ci.yml, `desktop`).
+// Building needs Node 25.5; CI has a job with it (.github/workflows/ci.yml, `package`).
 test('desktop: one executable file that carries the whole game', { skip: canBuildSea(process.execPath) ? false : 'this Node cannot build one' }, () => {
   const dir = temp();
   try {
