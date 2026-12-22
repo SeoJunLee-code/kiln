@@ -1,0 +1,236 @@
+# Lap race: a closed track, a ramp over a gap, cones, a computer car, three laps.
+world hz=60 gravity=0,30,0 physics=rapier
+
+entity sky
+  sky #87ceeb
+
+entity player
+  pos 5 -0.6 3
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=12 road=road low=3 back=spot dir=90
+  rot 90 axis=y
+  eye 0 -2.5 5
+  sprite color=dodgerblue
+
+entity rival
+  pos 3 -0.6 4.8
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=12 road=road low=3 back=spot dir=90 path=18,4;18,14;32,14;32,24;4,24;4,4
+  rot 90 axis=y
+  sprite color=crimson
+
+entity spot
+  pos 27 -0.6 24
+  box 1.2 0.6 1.2
+  rot 270 axis=y
+
+entity race
+  race laps=3 gates=gate count=3 end=finish
+  keep race
+
+entity over
+  when finish load:finished.kiln
+
+# judge 1: the camera follows behind and above (seen in look)
+# judge 2: steering, reversing and slowing felt by driving
+# judge 3: the loop has six corners, five right and one left, walls both sides
+# judge 4: walls and rough ground checked by driving
+# judge 5: ramp fast clears the gap, slow drops and returns after about a second
+# judge 6: nine loose cones
+# judge 7: lap counting through six gates in order
+# judge 8: the other car and the push between cars
+# judge 11: the Finished scene shows place, total and lap times
+# check 9
+expect at 30 race.race.call == 3
+expect at 90 race.race.call == 2
+expect at 150 race.race.call == 1
+expect at 200 race.race.call == Go
+# check 9
+expect at 170 player.pos.x == 5
+expect at 170 rival.pos.x == 3
+# check 2
+expect at 220 player.car.speed > 3
+expect at 220 player.pos.x > 5
+expect at 300 player.car.lap == 1
+# check 10
+expect at 300 hudlap.label.text == Lap_{player.car.lap}/3
+expect at 300 hudplace.label.text == {player.car.place:th}
+
+# hud
+entity hudlap
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/3
+entity hudtime
+  pin top 0 0.3
+  label {race.race.time:1}_s
+entity hudplace
+  pin top-right -0.3 0.3
+  label {player.car.place:th}
+entity hudspeed
+  pin bottom-right -0.3 -0.3
+  label Speed_{player.car.speed:0}
+entity call
+  pin center 0 -2
+  label {race.race.call}
+
+# ground: rough everywhere, with a gap in the bottom straight (x17..20)
+entity floor1
+  pos 0 0 0
+  box 16 1 28
+  solid
+  sprite color=darkolivegreen
+entity floor2
+  pos 20 0 0
+  box 16 1 28
+  solid
+  sprite color=darkolivegreen
+entity floor3
+  pos 16 0 0
+  box 4 1 21
+  solid
+  sprite color=darkolivegreen
+entity floor4
+  pos 16 0 27
+  box 4 1 1
+  solid
+  sprite color=darkolivegreen
+
+# road
+prefab roadp
+  tag road
+  sprite color=dimgray
+entity road1
+  like roadp
+  pos 2 -0.05 2
+  box 18 0.05 4
+entity road2
+  like roadp
+  pos 2 -0.05 2
+  box 4 0.05 24
+entity road3
+  like roadp
+  pos 16 -0.05 2
+  box 4 0.05 14
+entity road4
+  like roadp
+  pos 16 -0.05 12
+  box 18 0.05 4
+entity road5
+  like roadp
+  pos 30 -0.05 12
+  box 4 0.05 14
+entity road6
+  like roadp
+  pos 16 -0.05 22
+  box 18 0.05 4
+entity road7
+  like roadp
+  pos 2 -0.05 22
+  box 14 0.05 4
+
+# ramp up to the west, lip at x20, then the gap
+entity ramp
+  pos 20 -1 21
+  box 3 1 6
+  poly 0,0,3,1,0,1
+  solid
+  sprite color=peru
+
+# walls
+entity walls
+  pos 0 -1.5 0
+  tiles solid=# depth=1.5 paint=#:slategray plane=xz
+    ######################..............
+    #....................#..............
+    #....................#..............
+    #....................#..............
+    #....................#..............
+    #....................#..............
+    #....................#..............
+    #......########......#..............
+    #......#......#......#..............
+    #......#......#......#..............
+    #......#......#......###############
+    #......#......#....................#
+    #......#......#....................#
+    #......#......#....................#
+    #......#......#....................#
+    #......#......#....................#
+    #......#......#....................#
+    #......#......###############......#
+    #......#....................#......#
+    #......#....................#......#
+    #......######################......#
+    #..................................#
+    #..................................#
+    #..................................#
+    #..................................#
+    #..................................#
+    #..................................#
+    ####################################
+
+# gates: first is the line
+prefab gatep
+  tag gate
+  sprite color=white
+entity gate1
+  like gatep
+  pos 8 -0.3 2
+  box 0.5 0.3 4
+entity gate2
+  like gatep
+  pos 16 -0.3 8
+  box 4 0.3 0.5
+entity gate3
+  like gatep
+  pos 26 -0.3 12
+  box 0.5 0.3 4
+entity gate4
+  like gatep
+  pos 30 -0.3 22
+  box 4 0.3 0.5
+entity gate5
+  like gatep
+  pos 10 -0.3 22
+  box 0.5 0.3 4
+entity gate6
+  like gatep
+  pos 2 -0.3 14
+  box 4 0.3 0.5
+
+# cones
+prefab cone
+  box 0.6 0.8 0.6
+  rigid cone
+  sprite color=orange
+entity cone1
+  like cone
+  pos 11 -0.8 2.4
+entity cone2
+  like cone
+  pos 14 -0.8 5
+entity cone3
+  like cone
+  pos 16.4 -0.8 8
+entity cone4
+  like cone
+  pos 24 -0.8 12.4
+entity cone5
+  like cone
+  pos 29 -0.8 15
+entity cone6
+  like cone
+  pos 30.4 -0.8 20
+entity cone7
+  like cone
+  pos 33 -0.8 17
+entity cone8
+  like cone
+  pos 13 -0.8 22.4
+entity cone9
+  like cone
+  pos 2.2 -0.8 15

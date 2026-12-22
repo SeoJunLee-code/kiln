@@ -23,6 +23,12 @@ on:
       protocol:
         description: Judge protocol (v1.2, v1.3, v1.4); the default is scripts/ttvg.ts's
         default: 'v1.4'
+      build_model:
+        description: Building model; series.json names it, and the table keeps other models apart
+        default: claude-sonnet-5-5
+      judge_model:
+        description: Judging model, the same rule
+        default: claude-opus-5-5
 
 permissions:
   contents: read
@@ -56,7 +62,7 @@ jobs:
         if: steps.key.outputs.has == 'yes'
         run: |
           npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-          npm i -g @anthropic-ai/claude-code@2.1.353 --no-audit --no-fund
+          npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
           claude --version
           google-chrome --version
       - name: Series
@@ -72,7 +78,7 @@ jobs:
         run: |
           if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
           for s in ${{ inputs.specs }}; do
-            node scripts/ttvg.ts series --spec "$s" --engine kiln --rep "${{ inputs.rep }}" --out "$OUT" --protocol "${{ inputs.protocol }}" || echo "series $s stopped (exit $?)"
+            node scripts/ttvg.ts series --spec "$s" --engine kiln --rep "${{ inputs.rep }}" --out "$OUT" --protocol "${{ inputs.protocol }}" --build-model "${{ inputs.build_model }}" --judge-model "${{ inputs.judge_model }}" || echo "series $s stopped (exit $?)"
           done
       - name: Summary
         if: always() && steps.key.outputs.has == 'yes'

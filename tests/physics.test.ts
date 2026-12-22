@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from '../src/build.ts';
+import { build, stamp } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, restoreLink, saveLink } from '../src/physics.ts';
@@ -38,22 +38,69 @@ test('physics: the scene names its backend, and mistakes are errors or warnings'
   assert.deepEqual(codes(() => parseScene('world physics=havok\n')), ['K104']);
   assert.deepEqual(codes(() => parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid pyramid\n')), ['K104']);
   // A 2D scene with a rigid body (or a prefab that brings one) and no backend named runs on Box2D, written out when saved;
-  // a 3D one, or one without rigid bodies, has none.
+  // a 3D one on Box3D (2026-12-19); one without rigid bodies has none.
   const two = parseScene('entity a\n  pos 0 0\n  box 1 1\n  rigid\n').world;
   assert.equal(two.physics, 'box2d');
   assert.match(serialize(two), /^world hz=60 gravity=0,0 physics=box2d\n/);
   assert.equal(parseScene('prefab p\n  box 1 1\n  rigid\nentity a\n  pos 0 0\n').world.physics, 'box2d');
   assert.equal(parseScene('entity a\n  pos 0 0\n  box 1 1\n  vel\n').world.physics, '');
-  assert.equal(parseScene('entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\n').world.physics, '');
+  const three = parseScene('entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\n').world;
+  assert.equal(three.physics, 'box3d');
+  assert.match(serialize(three), /^world hz=60 gravity=0,0 physics=box3d\n/);
+  assert.equal(parseScene('entity e\n  pos 0 0\n  eye 0 -5 10\nentity a\n  pos 0 0\n  box 1 1 1\n  rigid\n').world.physics, 'box3d');
   assert.equal(parseScene('world physics=rapier\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n').world.physics, 'rapier');
-  // Asked before a scene's scripts are loaded (a component they define is unknown yet), the text decides: no eye, box2d.
+  // Asked before a scene's scripts are loaded (a component they define is unknown yet), the text decides: no eye, box2d;
+  // an eye, box3d.
   const { physicsOf } = await import('../src/physics.ts');
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
-  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  eye 0 -5 10\n  patrol2 0 4\n'), '');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  eye 0 -5 10\n  patrol2 0 4\n'), 'box3d');
   assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n'), 'box2d');
+  // Judged as flatScene judges a parsed scene, without an eye too: off z = 0 (a prefab's rigid counts), gravity along z,
+  // a quaternion on what is not rigid; a mover that is not rigid may stand off z = 0 in a 2D scene.
+  assert.equal(physicsOf('entity a\n  pos 0 -3 2\n  box 1 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('prefab c\n  box 1 1 1\n  rigid\nentity a\n  like c\n  pos 0 -3 2\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('world gravity=0,0,10\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\nentity m\n  pos 0 0 1\n  quat 0 0 0 1\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\nentity m\n  pos 0 0 1\n  vel\n  patrol2 0 4\n'), 'box2d');
+  // What the parser reads without the script (2026-12-21): any indent, `pos z=`, a comment inside a block or after a
+  // number; a prefab no entity takes is not in the world, one a tile map spawns is, where the map puts it.
+  assert.equal(physicsOf('entity a\n\tpos 0 -3 2\n\tbox 1 1 1\n\trigid\n\tpatrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n    pos 0 -3 2\n    box 1 1 1\n    rigid\n    patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos x=0 y=-3 z=2\n  box 1 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n# up next\n  pos 0 -3 2\n  box 1 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos 0 0 # z=5\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
+  assert.equal(physicsOf('prefab q\n  quat 0 0 0.38 0.92\nprefab v\n  eye 0 -5 10\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\n'), 'box2d');
+  assert.equal(physicsOf('prefab q\n  quat 0 0 0.38 0.92\n  box 1 1\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\nentity map\n  pos 0 0\n  tiles 1 spawn=q:q\n    q.\n'), 'box3d');
+  const plan = 'prefab c\n  box 1 1 1\n  rigid\n  patrol2 0 4\nentity map\n  pos 0 0\n  tiles 1 plane=xz spawn=c:c\n    .c\n    c.\n';
+  assert.equal(physicsOf(plan), 'box3d');
+  assert.equal(physicsOf(plan.replace(' plane=xz', '')), 'box2d');
+  assert.equal(physicsOf(plan.replace('    .c\n    c.\n', '    .c\n')), 'box2d', 'one row of a floor plan at z = 0');
+  assert.equal(physicsOf('entity a\n  pos z=0 1 2 3\n  box 1 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos 0 -3 2# up\n  box 1 1 1\n  rigid\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('prefab c\n  box 1 1\n  rigid\nentity map\n  pos 0 0 2\n  vel\n  tiles 1 spawn=c:c\n    .c\n  patrol2 0 4\n'), 'box3d');
+  assert.equal(physicsOf('entity a\n  pos 0 0\n  box 1 1\n  rigid\n  patrol2 0 4\nentity map\n  pos 0 0\n  tiles 1\n    quat\n    ..\n'), 'box2d');
+  // A field a script adds to a component the engine has (K103) is skipped as well.
+  assert.equal(physicsOf('entity a\n  pos 0 -3 2\n  box 1 1 1\n  rigid\n  vel grip=2\n'), 'box3d');
   const lint = (await command('check', { scene: 'entity a\n  pos 0 0 2\n  box 1 1 1\n  rigid\nentity b\n  pos 0 0\n  rigid\n' })).text;
-  assert.match(lint, /^W K316 scene 'a' has 'rigid' but the world has no physics backend/m);
+  assert.doesNotMatch(lint, /K316/, 'a 3D scene has a backend unasked');
   assert.match(lint, /^W K310 scene 'b' has 'rigid' but no 'box'/m);
+});
+
+// The backend a build chose, written into the built scene so its page reads it (src/build.ts, 2026-12-21): on the world
+// line, or on a new one at the end so no line moves; a scene that names one, or has no backend, is left as it is. The
+// stamped scene parses to the same world as the scene did.
+test('physics: build writes its backend on the built scene\'s world line', () => {
+  const scene = 'world hz=60 gravity=0,15\nentity a\n  pos 0 0\n  box 1 1\n  rigid\n';
+  assert.equal(stamp(scene, 'box2d'), scene.replace('world hz', 'world physics=box2d hz'));
+  assert.equal(stamp('world\r\nentity a\r\n', 'box3d'), 'world physics=box3d\r\nentity a\r\n');
+  assert.equal(stamp('entity a\n  rigid', 'box3d'), 'entity a\n  rigid\nworld physics=box3d\n');
+  assert.equal(stamp('# world hz=30\nentity a\n  rigid\n', 'box2d'), '# world hz=30\nentity a\n  rigid\nworld physics=box2d\n');
+  assert.equal(stamp('world physics=rapier\n', 'box3d'), 'world physics=rapier\n');
+  assert.equal(stamp(scene, ''), scene);
+  for (const text of [scene, scene.replace(/^world.*\n/, ''), 'kiln 1\n' + scene.replace('pos 0 0', 'pos 0 0 2')]) {
+    const a = parseScene(text).world, b = parseScene(stamp(text, a.physics)).world;
+    assert.equal(serialize(b), serialize(a));
+  }
 });
 
 test('physics: a scene that asks for a backend nobody loaded says so', () => {
@@ -643,4 +690,14 @@ test('physics: the floor plan (--top) shows the floor as ground though rigid bod
   const floor = rows.slice(first + 2, first + 10);
   assert.equal(floor.join('').replace(/[^#]/g, '').length <= 1, true, r.text);
   assert.match(floor[0], /^\.+$/, r.text);
+});
+
+// A built game ships the backend its scene runs on, also when the scene needs its script to parse: a 3D scene without an
+// eye (#290's check: it shipped box2d, and the page stopped with K130 'box3d is not loaded').
+test('physics: a built 3D game whose scene needs its script ships box3d', () => {
+  const src = mkdtempSync(join(tmpdir(), 'kiln-build3d-')), out = mkdtempSync(join(tmpdir(), 'kiln-build3d-out-'));
+  writeFileSync(join(src, 'pace.ts'), "export default (k: any): void => { k.component('pace', 'walks', [{ name: 'speed', type: 'fx' }]); };\n");
+  writeFileSync(join(src, 'game.kiln'), 'world hz=60 gravity=0,15,0\nuse ./pace.ts\nentity floor\n  pos -5 0 -5\n  box 10 1 10\n  solid\nentity guard\n  pos 0 -1 0\n  box 1 1 1\n  vel\n  pace 2\nentity crate\n  pos 0 -3 2\n  box 1 1 1\n  rigid\n');
+  const made = build(join(src, 'game.kiln'), out);
+  assert.ok(made.parts.includes('box3d') && !made.parts.includes('box2d'), made.parts.join(' '));
 });

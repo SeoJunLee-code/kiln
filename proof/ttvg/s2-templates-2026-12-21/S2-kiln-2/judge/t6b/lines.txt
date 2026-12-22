@@ -1,0 +1,12 @@
+shot t=6300 tick=310 hash=729fdeb6 "Lap 1/3" "2.1 s" "2nd" "Speed 5" | most #696969 | 163 shapes  shot-006300.png
+shot t=6600 tick=328 hash=2208257f "Lap 1/3" "2.4 s" "2nd" "Speed 6" | most #708090 | 129 shapes  shot-006600.png
+shot t=6900 tick=346 hash=30c9ff4f "Lap 1/3" "2.8 s" "2nd" "Speed 4" | most #708090 | 114 shapes  shot-006900.png
+shot t=7200 tick=364 hash=3be18264 "Lap 1/3" "3.0 s" "2nd" "Speed 3" | most #708090 | 108 shapes  shot-007200.png
+shot t=7500 tick=382 hash=928254b7 "Lap 1/3" "3.3 s" "2nd" "Speed 1" | most #708090 | 108 shapes  shot-007500.png
+shot t=8000 tick=412 hash=1caf5260 "Lap 1/3" "3.8 s" "2nd" "Speed 0" | most #708090 | 105 shapes  shot-008000.png
+shot t=9000 tick=472 hash=15e4d84a "Lap 1/3" "4.8 s" "2nd" "Speed 0" | most #708090 | 106 shapes  shot-009000.png
+shot t=20000 tick=1132 hash=32d52365 "Lap 1/3" "15.8 s" "2nd" "Speed 0" | most #708090 | 114 shapes  shot-020000.png
+shot t=30000 tick=1732 hash=3f278a06 "Lap 1/3" "25.8 s" "2nd" "Speed 0" | most #708090 | 94 shapes  shot-030000.png
+sheet-1.png: row 1: t=6300, t=6600, t=6900; row 2: t=7200, t=7500, t=8000; row 3: t=9000, t=20000, t=30000
+errors and warnings: none
+ok trial game_ms=30000 machine_ms=6756 hash=3f278a06 pictures=9 -> t6b/plan.json (the play box replays it), t6b/evidence.json (kiln prove --replay)

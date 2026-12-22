@@ -28,9 +28,9 @@ test('autojudge: the packet holds the pictures and the checks, and asks for unsu
   assert.doesNotMatch(text, /hash|component|entity/i, 'nothing of the engine inside is shown to the judge');
 });
 
-test('autojudge: an answer is read strictly; anything else is unsure', () => {
-  assert.deepEqual(parseAnswer('Here you go: {"1":"pass","2":"fail","3":"maybe","9":"pass"} done', CHECKS), { 1: 'pass', 2: 'fail', 3: 'unsure' });
-  assert.deepEqual(parseAnswer('I could not tell.', CHECKS), { 1: 'unsure', 2: 'unsure', 3: 'unsure' });
+test('autojudge: an answer is read strictly, a check it leaves out is unsure; no answer at all is void', () => {
+  assert.deepEqual(parseAnswer('Here you go: {"1":"pass","2":"fail","3":"maybe","9":"pass"} done', CHECKS), { checks: { 1: 'pass', 2: 'fail', 3: 'unsure' } });
+  assert.deepEqual(parseAnswer('I could not tell.', CHECKS), { checks: {}, void: 'no json' });
 });
 
 test('autojudge: agreement counts only what both judged, and says which way it leans', () => {

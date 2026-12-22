@@ -1,0 +1,2 @@
+{"end":12000,"every":500,"shots":[5500,6300,7000,7700,8500,9200,10000,11000],"events":[{"t":1000,"press":"Enter","ms":100},
+{"t":4800,"down":"ArrowDown"},{"t":6000,"down":"ArrowLeft"},{"t":7500,"up":"ArrowLeft"},{"t":8500,"up":"ArrowDown"},{"t":8600,"down":"ArrowUp"},{"t":8800,"down":"ArrowRight"},{"t":10000,"up":"ArrowRight"}]}

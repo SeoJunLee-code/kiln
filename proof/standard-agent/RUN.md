@@ -40,7 +40,7 @@ node proof/standard-agent/run.ts --go       # the three real runs
 which spawns the agent, keeps its log, asks the engine's `done`, and adds a ledger line
 (`bench/agent-runs.jsonl`). Options: `--rev REV` (engine commit, default `HEAD`), `--out DIR`
 (default `../kiln-runs/standard-agent` beside the repository; a series needs a new one),
-`--repeat N` (3), `--models` (`sonnet:medium`, the model of every comparison so far),
+`--repeat N` (3), `--models` (`sonnet55:medium`, the model of every comparison so far),
 `--budget` ($8 a run) and `--timeout` (3,600 s), the ceilings of the comparison runs.
 
 | | |

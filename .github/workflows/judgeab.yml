@@ -9,6 +9,8 @@ name: judgeab
 # One job per spec, in parallel. Each job's spending stops at cap_per_spec: before every judge,
 # what was spent plus that judge's own cap (usd_per_judge, which is also Claude Code's
 # --max-budget-usd) must fit. So the whole run spends at most cap_per_spec × the number of specs.
+# With `plan` there is one job: the file's games in order, each within the cap it names, the first judge a pilot.
+#   gh api -X POST repos/seojunlee-code/kiln/actions/workflows/judgeab.yml/dispatches -f ref=main -f 'inputs[plan]=bench/judge56.json'
 # The table also goes to the job log; judgeabread.yml prints every judge's answers from the artifacts.
 on:
   workflow_dispatch:
@@ -19,6 +21,12 @@ on:
       models:
         description: Judging models in turn order, comma-separated; MODEL:REPS:USD sets one model's count and per-judge cap, MODEL@v1.3:REPS:USD its judge protocol (scripts/ttvg.ts's default, v1.4, when not said)
         default: claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2
+      plan:
+        description: A plan file (bench/judge56.json) run in one job, in its own order and within its own caps; the other inputs are then not read
+        default: ''
+      only:
+        description: With plan, only these of its games (S4x), comma-separated
+        default: ''
       reps:
         description: Judges per model and spec
         default: '3'
@@ -37,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spec: ${{ fromJSON(inputs.specs) }}
+        spec: ${{ fromJSON(inputs.plan != '' && '["plan"]' || inputs.specs) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
@@ -65,18 +73,23 @@ jobs:
         if: steps.key.outputs.has == 'yes'
         run: |
           npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-          npm i -g @anthropic-ai/claude-code@2.1.353 --no-audit --no-fund
+          npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
           claude --version
           google-chrome --version
       - name: Judges
         if: steps.key.outputs.has == 'yes'
+        # Below the job's limit, so what was judged by then is still summed up and kept.
+        timeout-minutes: 335
         shell: bash
         env:
+          PLAN: ${{ inputs.plan }}
+          ONLY: ${{ inputs.only }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
         run: |
           # A key not scoped to a workspace names it on every request (scripts/batch/judgebatch.ts clientOptions).
           if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          if [ -n "$PLAN" ]; then node bench/judgeab.ts run --plan "$PLAN" ${ONLY:+--only "$ONLY"} --out "$OUT"; exit $?; fi
           node bench/judgeab.ts run --out "$OUT" --spec "${{ matrix.spec }}" --models "${{ inputs.models }}" \
             --reps "${{ inputs.reps }}" --cap "${{ inputs.cap_per_spec }}" --usd "${{ inputs.usd_per_judge }}"
       - name: Summary
@@ -85,11 +98,11 @@ jobs:
         run: |
           mkdir -p "$OUT"
           git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- > "$OUT/ledger-lines.jsonl" || true
-          { echo "## judgeab ${{ matrix.spec }}"; echo; node bench/judgeab.ts table "$OUT" || true; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Only what publish puts in out/upload leaves this machine: a sealed game's answers go locked.
+          { echo "## judgeab ${{ matrix.spec }}"; echo; node bench/judgeab.ts publish "$OUT" out/upload || echo "publish failed: nothing was uploaded"; } > out/summary.md 2>/dev/null
+          cat out/summary.md; grep -v '^LOCKED-RESULT ' out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always() && steps.key.outputs.has == 'yes'
         with:
           name: judgeab-${{ matrix.spec }}
-          path: |
-            out/judgeab
-            !out/judgeab/*/judged-game
+          path: out/upload

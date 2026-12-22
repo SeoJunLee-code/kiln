@@ -57,7 +57,6 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   freeLink(w);
 });
 
-// Four threads take a world from PAR_MIN dynamic bodies on (1000; 1 here, so the room's world moves onto them at its first step).
 // A ball falls on a mover: the mover takes its share of the blow after the step, and gives the ball back the rest.
 const PRESSED = `world hz=60 gravity=0,30 physics=box2d
 entity floor
@@ -89,6 +88,7 @@ test('box2d: a body pushed back by a mover it ran into has its new speed the sam
   assert.equal(sim.hash(b), hash(w));
 });
 
+// Four threads take a world from PAR_MIN dynamic bodies on (1000; 1 here, so the room's world moves onto them at its first step).
 test('box2d: one thread and four, and the build without SIMD, give the same hash', { skip }, () => {
   const runs = [{}, { KILN_PHYS_THREADS: '4' }, { KILN_PHYS_THREADS: '4', KILN_BOX2D_PAR_MIN: '1' }, { KILN_BOX2D_BUILD: 'compat' }].map((extra) => {
     const r = spawnSync(process.execPath, [root('tests/fixtures/box2d-hash.ts'), ROOM_FILE, '400', '180'], { encoding: 'utf8', env: { ...process.env, ...extra } });

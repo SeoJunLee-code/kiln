@@ -1,0 +1,1 @@
+{"v": "pass", "why": "trial 12: right after Go the car backs out round the corner behind the start (shot 7000 looks down the previous straight), then drives forward back across the line; shot 11000 at speed 12 still reads Lap 1/3. Tested by reversing rather than a U-turn; a U-turn attempt (trial 11) hit the wall."}
