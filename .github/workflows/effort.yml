@@ -65,6 +65,7 @@ jobs:
         run: |
           node scripts/ttvg.ts facts "$OUT" || true
           for f in "$OUT"/*/build-0.jsonl; do echo "== $f"; node scripts/makecost.ts --log "$f" | sed 's/^/EFFORT /'; done || true
+          for s in S1 S4; do node scripts/blackbox.ts $s "$OUT"/$s-kiln-*/run/game || true; done
           git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- | sed 's/^/TTVG-LEDGER /' || true
       - uses: actions/upload-artifact@v4
         if: always()
