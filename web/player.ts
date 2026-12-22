@@ -877,10 +877,12 @@ try {
   };
   const pointed = (x: number, y: number): void => {
     /*play*/if (late(() => pointed(x, y), true)) return;/*/play*/
-    const now = script.get(world.tick)?.find((s) => s[0][0] === '@');
-    if (now ? now[0] === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
+    // The tick the button goes down in keeps the place it went down at: a move after it is the next tick's (src/prove.ts `point`).
+    const w = world.tick, t = w + +!!script.get(w)?.some(([a, d]) => a === 'mouse' && d);
+    const seen = (n: number): string | undefined => script.get(n)?.find((s) => s[0][0] === '@')?.[0], now = seen(t) ?? seen(w);
+    if (now ? now === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
     cut();
-    const t = world.tick, at = `${t} pointer `;
+    const at = `${t} pointer `;
     log = log.filter((l) => !l.startsWith(at));
     log.push(`${at}${(x / ONE).toFixed(5)} ${(y / ONE).toFixed(5)}`);
     const list = (script.get(t) ?? []).filter((s) => s[0][0] !== '@');
@@ -950,6 +952,8 @@ try {
     hud();
     requestAnimationFrame(frame);
   };
+  // Drawn before anything can be pressed: a place in the view is read by how it was last drawn.
+  draw();
   requestAnimationFrame(frame);
 
   /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, spot: (x, y) => [(x - ox) / scale, (y - oy) / scale], canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], ground: (x, y, at) => view3?.ground?.(x, y, at), scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/

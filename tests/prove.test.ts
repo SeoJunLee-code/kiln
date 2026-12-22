@@ -245,6 +245,33 @@ test('prove, page v2 (since #146): every key reaches the game by name, a quick t
   assert.doesNotMatch(r.evidence().segments.at(-1)!.input, /pointer|mouse/);
 });
 
+test('prove: the tick the button goes down in keeps the place it went down at; a move after it in that tick is the next tick\'s', async () => {
+  const seen = POINTER.replace('s.down++; }', 's.down++; s.log = (s.log ? s.log + " " : "") + w.tick + (w.on("mouse") ? "down" : "up") + (w.pointer ? Math.floor(w.pointer.x / 65536) : "none"); }').replace("default: 0 }]);", "default: 0 }, { name: 'log', type: 'str', default: '' }]);");
+  const g = await Game.open(folder({ 'board.kiln': BOARD.replace('world hz=60', 'world hz=60\nuse ./seen.ts') + 'entity eye\n  seen 0 0 at\n', 'seen.ts': seen }));
+  const at = (p: Player): string => { const id = p.world.ids.get('eye')!; return String((p.world.get(id, 'seen') as { log: string }).log); };
+  const open = (): { p: Player; b: NonNullable<ReturnType<ReturnType<Player['screen']>['lattice']>> } => { const p = Player.open(g); return { p, b: p.screen().lattice()! }; };
+  const input = (p: Player): string[] => p.evidence().segments.at(-1)!.input.trim().split('\n').filter((l) => /pointer|mouse/.test(l)).map((l) => l.replace(/(\d+)\.\d+ .*/, '$1'));
+  const T = 6, press = (go: (p: Player, m: (c: number) => [number, number]) => void): Player => { const { p, b } = open(); p.wait(0.05).move(...b.middle(1, 0)).wait(0.05); go(p, (c) => b.middle(c, 0)); p.wait(0.1); return p; };
+  // Down at 0, on to 2 and 3 in the same tick: down at 0, then at 3.
+  let p = press((q, m) => q.mouseDown(...m(0)).move(...m(2)).move(...m(3)));
+  assert.deepEqual(input(p).slice(1, 4), [`${T} pointer 0`, `${T} mouse down`, `${T + 1} pointer 3`]);
+  assert.match(at(p), / 5up1 6down0 7down3( |$)/, 'the game sees the press where it was');
+  // Back to where the pointer was before the press: that is a move too.
+  p = press((q, m) => q.mouseDown(...m(0)).move(...m(1)));
+  assert.deepEqual(input(p).slice(1, 4), [`${T} pointer 0`, `${T} mouse down`, `${T + 1} pointer 1`]);
+  // Down where it already is, then away: the press stays there.
+  p = press((q, m) => q.mouseDown(...m(1)).move(...m(3)));
+  assert.deepEqual(input(p).slice(1, 3), [`${T} mouse down`, `${T + 1} pointer 3`]);
+  // Down, away and up in one tick: up at the next, at the place it was let go.
+  p = press((q, m) => q.mouseDown(...m(0)).move(...m(3)).mouseUp(...m(3)));
+  assert.deepEqual(input(p).slice(1, 5), [`${T} pointer 0`, `${T} mouse down`, `${T + 1} pointer 3`, `${T + 1} mouse up`]);
+  // Nothing waits when nothing went down: a move is this tick's, also one before the press and one a tick after it.
+  p = press((q, m) => q.move(...m(2)).move(...m(3)));
+  assert.deepEqual(input(p).slice(1), [`${T} pointer 3`]);
+  p = press((q, m) => { q.move(...m(3)).mouseDown(...m(0)); q.frame(); q.move(...m(2)); });
+  assert.deepEqual(input(p).slice(1, 4), [`${T} pointer 0`, `${T} mouse down`, `${T + 1} pointer 2`]);
+});
+
 test('prove: running out of wall clock is unknown, never a verdict; a search is bounded by counts; --page takes v1 or v2', async () => {
   const dir = folder({ 'level.kiln': LEVEL });
   writeFileSync(join(dir, 'slow.ts'), `import { OutOfTime } from '${new URL('../src/prove.ts', import.meta.url).href}';

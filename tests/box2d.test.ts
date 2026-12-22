@@ -86,6 +86,12 @@ test('box2d: a body pushed back by a mover it ran into has its new speed the sam
   const b = scene.parseScene(PRESSED).world;
   for (let t = 0; t < 300; t++) sim.step(b);
   assert.equal(sim.hash(b), hash(w));
+  // It reads the block too (since 2026-12-22; body by body before, two to three times as long a tick at 10,000 bodies);
+  // a game on Rapier, which has none, does not carry that code.
+  const rigid = (out: string): string => readFileSync(join(dir, out, 'engine/src/rigid.js'), 'utf8');
+  writeFileSync(join(dir, 'pressed.kiln'), PRESSED.replace('physics=box2d', 'physics=rapier'));
+  if (existsSync(root('backends/rapier/node_modules'))) { build(join(dir, 'pressed.kiln'), join(dir, 'rapier')); assert.ok(!rigid('rapier').includes('planarBlock')); }
+  assert.ok(rigid('out').includes('planarBlock'));
 });
 
 // Four threads take a world from PAR_MIN dynamic bodies on (1000; 1 here, so the room's world moves onto them at its first step).
