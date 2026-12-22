@@ -1,0 +1,12 @@
+shot t=0 tick=1 hash=8e4045d0 "Lap Race" "Press Enter" | most #14161a | 1 shapes  shot-000000.png
+shot t=1500 tick=90 hash=eb0d201f "Lap Race" "Press Enter" | most #14161a | 1 shapes  shot-001500.png
+shot t=2300 tick=41 hash=8fb65fad "Lap 1/3" "0.0 s" "1st" "3" "Speed 0" | most #708090 | 167 shapes  shot-002300.png
+shot t=3300 tick=101 hash=ba73cd8a "Lap 1/3" "0.0 s" "1st" "2" "Speed 0" | most #708090 | 167 shapes  shot-003300.png
+shot t=4300 tick=161 hash=d62aec8d "Lap 1/3" "0.0 s" "1st" "1" "Speed 0" | most #708090 | 167 shapes  shot-004300.png
+shot t=5000 tick=203 hash=a6b3344d "Lap 1/3" "0.4 s" "1st" "Go" "Speed 3" | most #708090 | 165 shapes  shot-005000.png
+shot t=8000 tick=383 hash=2d56f9ae "Lap 1/3" "3.4 s" "2nd" "Speed 0" | most #708090 | 68 shapes  shot-008000.png
+shot t=11900 tick=617 hash=d3143b83 "Lap 1/3" "7.3 s" "2nd" "Speed 0" | most #708090 | 67 shapes  shot-011900.png
+warning: shot-001500.png: the page's state at tick 90 (hash 0f4a77ca) is not the engine's (eb0d201f)
+sheet-1.png: row 1: t=0, t=1500, t=2300; row 2: t=3300, t=4300, t=5000; row 3: t=8000, t=11900
+errors and warnings: none
+ok trial game_ms=12000 machine_ms=6163 hash=0a7ea990 pictures=8 -> t1b/plan.json (the play box replays it), t1b/evidence.json (kiln prove --replay)

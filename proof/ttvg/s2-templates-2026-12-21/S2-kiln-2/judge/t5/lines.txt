@@ -1,0 +1,42 @@
+line t=0 tick=1 hash=8e4045d0 "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=250 tick=15 hash=9540c837 "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=500 tick=30 hash=d11902ce "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=750 tick=45 hash=0cc6c7fe "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=1000 tick=60 hash=708a516b "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=1250 tick=7 hash=654ffca1 "Lap 1/3" "0.0 s" "1st" "3" "Speed 0" | most #708090 | 167 shapes
+line t=1500 tick=22 hash=64118e2f "Lap 1/3" "0.0 s" "1st" "3" "Speed 0" | most #708090 | 167 shapes
+line t=1750 tick=37 hash=06a6b750 "Lap 1/3" "0.0 s" "1st" "3" "Speed 0" | most #708090 | 167 shapes
+line t=2000 tick=52 hash=5c722c0c "Lap 1/3" "0.0 s" "1st" "3" "Speed 0" | most #708090 | 167 shapes
+line t=2250 tick=67 hash=530866bf "Lap 1/3" "0.0 s" "1st" "2" "Speed 0" | most #708090 | 167 shapes
+line t=2500 tick=82 hash=224c2d3f "Lap 1/3" "0.0 s" "1st" "2" "Speed 0" | most #708090 | 167 shapes
+line t=2750 tick=97 hash=6bf201d7 "Lap 1/3" "0.0 s" "1st" "2" "Speed 0" | most #708090 | 167 shapes
+line t=3000 tick=112 hash=baf6ee85 "Lap 1/3" "0.0 s" "1st" "2" "Speed 0" | most #708090 | 167 shapes
+line t=3250 tick=127 hash=30f97184 "Lap 1/3" "0.0 s" "1st" "1" "Speed 0" | most #708090 | 167 shapes
+line t=3500 tick=142 hash=e2d6d0b2 "Lap 1/3" "0.0 s" "1st" "1" "Speed 0" | most #708090 | 167 shapes
+line t=3750 tick=157 hash=1c9b4672 "Lap 1/3" "0.0 s" "1st" "1" "Speed 0" | most #708090 | 167 shapes
+line t=4000 tick=172 hash=d3e028c4 "Lap 1/3" "0.0 s" "1st" "1" "Speed 0" | most #708090 | 167 shapes
+shot t=4200 tick=184 hash=5f289a04 "Lap 1/3" "0.0 s" "1st" "Go" "Speed 0" | most #708090 | 167 shapes  shot-004200.png
+line t=4250 tick=187 hash=3d7d5285 "Lap 1/3" "0.1 s" "1st" "Go" "Speed 0" | most #708090 | 167 shapes
+line t=4500 tick=202 hash=52fb5292 "Lap 1/3" "0.3 s" "2nd" "Go" "Speed 2" | most #696969 | 167 shapes
+line t=4750 tick=217 hash=98533360 "Lap 1/3" "0.6 s" "2nd" "Go" "Speed 4" | most #696969 | 163 shapes
+shot t=5000 tick=232 hash=761f225c "Lap 1/3" "0.8 s" "2nd" "Go" "Speed 6" | most #708090 | 133 shapes  shot-005000.png
+line t=5250 tick=247 hash=295da0b7 "Lap 1/3" "1.1 s" "2nd" "Speed 1" | most #708090 | 129 shapes
+line t=5500 tick=262 hash=c767fdf8 "Lap 1/3" "1.3 s" "2nd" "Speed -2" | most #708090 | 132 shapes
+line t=5750 tick=277 hash=9f45162d "Lap 1/3" "1.6 s" "2nd" "Speed -4" | most #708090 | 132 shapes
+shot t=6000 tick=292 hash=af32ae61 "Lap 1/3" "1.8 s" "2nd" "Speed -6" | most #696969 | 166 shapes  shot-006000.png
+line t=6250 tick=307 hash=03a895dd "Lap 1/3" "2.1 s" "2nd" "Speed -6" | most #708090 | 149 shapes
+line t=6500 tick=322 hash=115eb1e4 "Lap 1/3" "2.3 s" "2nd" "Speed -6" | most #708090 | 156 shapes
+line t=6750 tick=337 hash=e6032aef "Lap 1/3" "2.6 s" "2nd" "Speed -5" | most #708090 | 162 shapes
+shot t=7000 tick=352 hash=72820675 "Lap 1/3" "2.8 s" "2nd" "Speed 0" | most #708090 | 162 shapes  shot-007000.png
+line t=7250 tick=367 hash=8cdd836d "Lap 1/3" "3.1 s" "2nd" "Speed 2" | most #708090 | 161 shapes
+shot t=7500 tick=382 hash=d60a0d90 "Lap 1/3" "3.3 s" "2nd" "Speed 4" | most #708090 | 158 shapes  shot-007500.png
+line t=7750 tick=397 hash=19b2528f "Lap 1/3" "3.6 s" "2nd" "Speed 6" | most #708090 | 154 shapes
+shot t=8000 tick=412 hash=6ed9ab01 "Lap 1/3" "3.8 s" "2nd" "Speed 8" | most #696969 | 167 shapes  shot-008000.png
+line t=8250 tick=427 hash=fd860187 "Lap 1/3" "4.1 s" "2nd" "Speed 7" | most #708090 | 132 shapes
+line t=8500 tick=442 hash=ffef6540 "Lap 1/3" "4.3 s" "2nd" "Speed 6" | most #708090 | 128 shapes
+line t=8750 tick=457 hash=f2059cf1 "Lap 1/3" "4.6 s" "2nd" "Speed 4" | most #708090 | 118 shapes
+shot t=8900 tick=466 hash=28a25a66 "Lap 1/3" "4.8 s" "2nd" "Speed 4" | most #708090 | 115 shapes  shot-008900.png
+line t=9000 tick=472 hash=3c7bcf92 "Lap 1/3" "4.8 s" "2nd" "Speed 3" | most #708090 | 115 shapes
+sheet-1.png: row 1: t=4200, t=5000, t=6000; row 2: t=7000, t=7500, t=8000; row 3: t=8900
+errors and warnings: none
+ok trial game_ms=9000 machine_ms=6212 hash=3c7bcf92 pictures=7 -> t5/plan.json (the play box replays it), t5/evidence.json (kiln prove --replay)
