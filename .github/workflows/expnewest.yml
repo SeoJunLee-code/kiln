@@ -1,0 +1,14 @@
+name: expnewest
+on:
+  push:
+    branches: [claude/exp-newest]
+permissions:
+  contents: read
+concurrency:
+  group: exp-${{ github.event.pull_request.number || (github.ref == 'refs/heads/claude/exp-newest' && github.run_attempt == 1 && 'main') || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 100
