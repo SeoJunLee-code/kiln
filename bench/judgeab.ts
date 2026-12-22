@@ -7,7 +7,7 @@
 //   node bench/judgeab.ts run --out DIR --cap USD --spec S4 [--models claude-opus-5-5:1:2,claude-sonnet-5-5:3:1.2] [--reps 3] [--usd 2]
 //       An entry may name its protocol, MODEL@v1.3:REPS:USD (else ttvg.ts's default, v1.4 since 2026-12-21): the judge protocol A/B of
 //       docs/EXP-JUDGEBATCH-2026-12-19.ko.md section 7, both arms on this checkout's engine.
-//       judges named SPEC-MODEL-REP (MODEL = sonnet, opus), models in turns (MODEL:REPS:USD sets one
+//       judges named SPEC-MODEL-REP (MODEL = opus56, sonnet56, ...; plain opus, sonnet = the 5.5 models), models in turns (MODEL:REPS:USD sets one
 //       model's count and per-judge cap); before each, stops when what was spent
 //       under DIR plus the next judge's own cap (--usd, also its --max-budget-usd) would pass --cap.
 //   node bench/judgeab.ts plays DIR
@@ -22,10 +22,15 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GAMES, median, rowOf, spentUnder } from './judgebatch.ts'
 import type { Row } from './judgebatch.ts'
-import { isProtocol, PROTOCOL, PROTOCOLS } from '../scripts/ttvg.ts'
+import { isProtocol, PROTOCOL, PROTOCOLS, runUsd } from '../scripts/ttvg.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-export const short = (model: string): string => /opus/.test(model) ? 'opus' : /sonnet/.test(model) ? 'sonnet' : /haiku/.test(model) ? 'haiku' : model.replace(/[^a-z0-9]/gi, '')
+/** A model's name in an arm: family and version (opus56, sonnet56), its date left out. The 5.5 models keep the bare names (opus, sonnet) the folders and rows of 2026-12-19 and 12-21 were written with. */
+export const short = (model: string): string => {
+  const m = /^claude-(opus|sonnet|haiku)-(\d+(?:-\d{1,2})?)(?:-\d{8})?$/.exec(model)
+  if (!m) return model.replace(/[^a-z0-9]/gi, '')
+  return m[1] + (m[2] === '5-5' ? '' : m[2].replace('-', ''))
+}
 
 /** --models entries: MODEL, MODEL:REPS or MODEL:REPS:USD (that model's own judge count and per-judge cap); MODEL@v1.3 judges by that protocol, ttvg.ts's default when not said. */
 export function plan(models: string, reps: number, usd: number): { model: string, protocol: string, rep: number, usd: number }[] {
@@ -57,25 +62,46 @@ export function plays(log: string): { command: string, ms: number, seeks: string
   return [...by.values()]
 }
 
+interface Kept { usd?: number, void?: string, voids?: { void: string, usd: number }[] }
+const runOf = (out: string, name: string): Kept | undefined => { const f = join(out, name, 'run.json'); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : undefined }
+
+/** An arm's answers under OUT that were no verdict through its own doing: not the provider's limit, not a failed call. */
+export function ownVoids(out: string, arm: string): number {
+  if (!existsSync(out)) return 0
+  return readdirSync(out).filter((n) => armOf(n) === arm).flatMap((n) => { const r = runOf(out, n); return [r?.void, ...(r?.voids ?? []).map((v) => v.void)] }).filter((v) => v && !/^(limit|error)$/.test(v)).length
+}
+
 function run(o: Record<string, string>): number {
   const out = resolve(o.out), cap = Number(o.cap), spec = o.spec
   const todo = plan(o.models ?? 'claude-sonnet-5-5,claude-opus-5-5', Number(o.reps ?? 3), Number(o.usd ?? 2))
   if (!GAMES[spec] || todo.some((t) => !(t.usd > 0) || !t.model)) { console.log(`--spec ${Object.keys(GAMES).join('|')} and each judge's usd > 0`); return 2 }
   const odd = todo.find((t) => !isProtocol(t.protocol))
   if (odd) { console.log(`unknown protocol '${odd.protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
+  // A folder that is there is not judged again, so two models under one name would lose the second one's judges without a word.
+  const named = new Map<string, string>()
+  for (const { model, protocol } of todo) {
+    const arm = armName(model, protocol), who = `${model}@${protocol}`
+    if ((named.get(arm) ?? who) !== who) { console.log(`two arms share the name '${arm}': ${named.get(arm)} and ${who}`); return 2 }
+    named.set(arm, who)
+  }
+  let left = 0
   for (const { model, protocol, rep, usd } of todo) {
     const name = `${spec}-${armName(model, protocol)}-${rep}`
-    if (existsSync(join(out, name, 'run.json'))) continue
+    const arm = armName(model, protocol), kept = runOf(out, name)
+    if (kept && !/^(limit|error)$/.test(kept.void ?? '')) continue
+    // Two answers of an arm's own that are no verdict (cut, refused, no JSON) and the arm is out; the others go on.
+    if (ownVoids(out, arm) >= 2) { console.log(`skip ${name}: arm ${arm} is out, ${ownVoids(out, arm)} answers without a verdict`); left = 1; continue }
     if (existsSync(join(out, name))) renameSync(join(out, name), join(out, `unfinished-${name}-${Date.now()}`))
     const spent = spentUnder(out)
     if (spent + usd > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${usd} next > cap $${cap}`); return 0 }
     console.log(`# ${name}, spent so far $${spent.toFixed(2)}`)
     const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', spec, '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]),
       '--out', out, '--name', name, '--cap', String(cap), '--protocol', protocol, '--model', model, '--usd', String(usd)], { stdio: 'inherit' })
-    if (r.status !== 0) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
+    if (r.status !== 0 && r.status !== 3) { console.log(`stop: ${name} ended with ${r.status}`); return 1 }
+    if (/^(limit|error)$/.test(runOf(out, name)?.void ?? '')) { console.log(`stop: no verdict for ${name}: the provider's limit or a failed call, twice`); return 1 }
   }
   console.log(`done: $${spentUnder(out).toFixed(2)} spent under ${out}`)
-  return 0
+  return left
 }
 
 /** The arm of a judge folder: SPEC-ARM-REP; card ①'s A arm (Opus, v1.3, 2026-12-19) is "opus1219", its B arm (v1.4) is left out. */
@@ -112,6 +138,7 @@ export function table(dirs: string[], json?: string): string {
   }
   const rows = all.filter((r) => r.valid), out: string[] = []
   for (const r of all) if (!r.valid) out.push(`left out: ${r.armName} ${r.name} (${r.why})`)
+  for (const r of rows) for (const v of r.voids) out.push(`asked twice: ${r.armName} ${r.name} (first ${v.void}, $${v.usd.toFixed(2)})`)
   if (json) writeFileSync(json, JSON.stringify(rows, null, 1) + '\n')
   const arms = [...new Set(rows.map((r) => r.armName))].sort(), specs = [...new Set(rows.map((r) => r.spec))].sort()
   out.push('| spec | arm | protocol | n | all pass | pass/fail/unsure (sum) | price $ median [min-max] | time s median [min-max] | turns median |', '|---|---|---|---:|---|---|---|---|---:|')
@@ -143,7 +170,7 @@ export function table(dirs: string[], json?: string): string {
       if (new Set(per.flatMap(([, s]) => s.split(' '))).size > 1) out.push(`| ${spec} | ${id} | ${per.map(([a, s]) => `${a}: ${s}`).join('; ')} |`)
     }
   }
-  out.push('(checks where every run gave the same answer are left out)', '', `spent: $${all.filter((r) => r.armName !== 'opus1219').reduce((s, r) => s + r.usd, 0).toFixed(2)} over ${all.filter((r) => r.armName !== 'opus1219').length} new judges (API list price, each run's result line)`)
+  out.push('(checks where every run gave the same answer are left out)', '', `spent: $${all.filter((r) => r.armName !== 'opus1219').reduce((s, r) => s + runUsd(r), 0).toFixed(2)} over ${all.filter((r) => r.armName !== 'opus1219').length} new judges (API list price, each run's result line)`)
   return out.join('\n')
 }
 
