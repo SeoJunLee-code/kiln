@@ -88,10 +88,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (git('status', '--porcelain')) throw new Error('this checkout has changes: use a worktree of its own');
       git('fetch', '-q', 'origin', 'main');
       const prs = numbers.map((n) => { const p = api(`pulls/${n}`); if (p.state !== 'open') throw new Error(`#${n} is ${p.state}`); git('fetch', '-q', 'origin', `refs/pull/${n}/head`); return { number: n, head: p.head.sha as string, title: p.title as string }; });
-      const t = couple(git, on, prs), name = `claude/train-${numbers.join('-').slice(0, 60)}-${git('rev-parse', '--short', 'HEAD')}`;
+      // Back to where this checkout was, whatever happens: the script itself may not be on the train.
+      let was = git('rev-parse', '--abbrev-ref', 'HEAD'); if (was === 'HEAD') was = git('rev-parse', 'HEAD');
+      let t: ReturnType<typeof couple>, end = '';
+      try { t = couple(git, on, prs); end = git('rev-parse', 'HEAD'); } finally { git('checkout', '-q', was); }
+      const name = `claude/train-${t.cars.map((c) => c.number).join('-').slice(0, 60)}-${end.slice(0, 7)}`;
       for (const o of t.out) console.log(`left out #${o.number}: ${o.why}`);
       if (!t.cars.length) throw new Error('no car is left');
-      git('branch', '-f', name, 'HEAD');
+      git('branch', '-f', name, end);
       if (argv.includes('--push')) git('push', '-q', 'origin', name);
       console.log(`ok train ${name} cars=${t.cars.map((c) => `#${c.number}`).join(' ')} commit=${t.cars.at(-1)!.commit}${argv.includes('--push') ? '' : ' (not pushed)'}`);
     } else if (cmd === 'halves') {
