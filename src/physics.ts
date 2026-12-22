@@ -92,6 +92,11 @@ export interface BackendWorld {
    * and its entries may be the backend's own, written over by the next call: read them before then.
    */
   touching(key: number): { key: number; j: number[] }[];
+  /**
+   * `touching` says the push of the whole step, the way it goes: a mover without `body` (a lift, a plate) then leaves its load to
+   * the backend (src/rigid.ts `rests`). Without it such a mover stops at its load as at any body.
+   */
+  lifts?: true;
   /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`. */
   contacts(key: number, out: number[]): void;
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
@@ -218,8 +223,8 @@ export function physicsSync(w: World): void {
   const backend = w.link ? null : backendOf(w);
   rigid!.sync(w, backend);
 }
-export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null =>
-  rigid!.sweep(w, cur, size, a, want, pace);
+export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, lift = -1): { go: number; id: number } | null =>
+  rigid!.sweep(w, cur, size, a, want, pace, lift);
 export const physicsStep = (w: World, nudge: (id: number, a: number, want: number) => number): void => rigid!.advance(w, nudge);
 
 /** The backend's exact state as 8 hex digits, or '' when the world has no physics running. */

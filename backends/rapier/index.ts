@@ -277,6 +277,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       steps++;
       moved = false;
     },
+    lifts: true,
     touching(key: number): { key: number; j: number[] }[] {
       const h = handles.get(key)!, quiet = stayed.has(key) && allAsleep();
       if (quiet && untouched.get(key) === steps - 1) { untouched.set(key, steps); return NONE; }

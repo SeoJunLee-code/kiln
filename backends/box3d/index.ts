@@ -255,6 +255,7 @@ function wrap(st: State): BackendWorld {
       M._k3_world_step(world, st.dt, SUBSTEPS);
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
+    lifts: true,
     touching(key: number): { key: number; j: number[] }[] {
       const n = M._k3_body_contacts(h(key));
       if (!n) return NONE;
@@ -265,10 +266,10 @@ function wrap(st: State): BackendWorld {
         if (s[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
         const other = keyOf.get(s[aMine ? r + 1 : r])!, k = s[r + 7];
         if (!k) continue;
-        // As the box2d backend: the normal points from A to B.
+        // As the box2d backend: the normal points from A to B, so what B gives A goes against it, and what A gives B along it.
         const sign = aMine ? -1 : 1;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = s[r + 4] * k * -sign; t.j[1] = s[r + 5] * k * -sign; t.j[2] = s[r + 6] * k * -sign;
+        t.key = other; t.j[0] = s[r + 4] * k * sign; t.j[1] = s[r + 5] * k * sign; t.j[2] = s[r + 6] * k * sign;
         touched[count++] = t;
       }
       if (!count) return NONE;
