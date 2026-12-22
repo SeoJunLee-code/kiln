@@ -1,0 +1,4 @@
+{"end": 9500, "shots": [6000,6200,6400,6600,6800,7000,7200,7400,7600,7800,8000,8300,8600,9000,9400],
+ "events": [{"t": 1000, "press": "Enter", "ms": 100}, {"t": 4800, "down": "ArrowUp"},
+  {"t": 5900, "seek": {"see": "Lap 1/3 [34]\\.\\d s \\S+ speed (\\d+)", "least": 11, "keys": ["ArrowUp", "ArrowLeft", "ArrowRight"], "within": 6000}},
+  {"t": 5950, "down": "ArrowUp"}]}

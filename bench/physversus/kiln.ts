@@ -7,7 +7,7 @@ import { parseScene } from '../../src/scene.ts';
 import { step } from '../../src/sim.ts';
 import { loadBackend } from '../../src/physics.ts';
 import '../../src/round.ts';
-import { HEAPS, SCENES, dynamics } from './scenes.ts';
+import { dynamics, sceneOf } from './scenes.ts';
 import type { Scene } from './scenes.ts';
 
 const n = (x: number): string => String(+x.toFixed(6));
@@ -17,19 +17,24 @@ export function textOf(s: Scene, backend: string): string {
   for (const b of s.bodies) {
     const c = [b.at[0], -b.at[1], b.at[2]], a = -(b.turn ?? 0), k = flat ? 2 : 3;
     out.push(`entity ${b.name}`, `  pos ${c.slice(0, k).map((x, i) => n(x - b.half[i])).join(' ')}`, `  box ${b.half.map((h) => n(2 * h)).join(' ')}`);
+    if (b.pace) {
+      const [axis, lo, hi, v] = b.pace, at = (x: number): number => (axis ? -x : x) - b.half[axis];
+      out.push('  vel', `  pace ${'xy'[axis]} ${n(Math.min(at(lo), at(hi)))} ${n(Math.max(at(lo), at(hi)))} ${n(v)}`, '  solid');
+      continue;
+    }
     if (b.kind === 'static') { if (a) out.push(`  rot ${n(a)}`); out.push('  solid'); continue; }
     if (a) out.push(flat ? `  rot ${n(a)}` : `  quat 0 0 ${n(Math.sin((a * Math.PI) / 360))} ${n(Math.cos((a * Math.PI) / 360))}`);
     if (b.vel) out.push(`  vel ${n(b.vel[0])} ${n(-b.vel[1])}${flat ? '' : ` ${n(b.vel[2])}`}`);
     out.push(`  rigid ${b.shape} density=${n(b.density ?? 1)} bounce=${n(b.e ?? 0)} friction=${s.mu}${b.ccd ? ' ccd=1' : ''}`);
     const h = s.hinges.find((x) => x.a === b.name);
-    if (h) out.push(`  joint hinge ${h.b ? by.get(h.b)!.name : 'world'} ${n(h.at[0] - b.at[0])} ${n(b.at[1] - h.at[1])} axis=z${h.limit ? ` min=${-h.limit} max=${h.limit}` : ''}${h.motor ? ` motor=${n(-h.motor[0])} power=${n(h.motor[1])}` : ''}`);
+    if (h) out.push(`  joint ${h.ball ? 'ball' : 'hinge'} ${h.b ? by.get(h.b)!.name : 'world'} ${n(h.at[0] - b.at[0])} ${n(b.at[1] - h.at[1])}${flat ? '' : ` ${n(h.at[2] - b.at[2])}`}${h.ball ? '' : ' axis=z'}${h.limit ? ` min=${-h.limit} max=${h.limit}` : ''}${h.motor ? ` motor=${n(-h.motor[0])} power=${n(h.motor[1])}` : ''}`);
   }
   // Off z = 0 on purpose and far away, so that a 3D backend takes the scene as 3D.
   if (!flat) out.push('entity deep', '  pos 0 500 50', '  box 1 1 1', '  solid');
   return out.join('\n') + '\n';
 }
 if (import.meta.main) {
-  const s = { ...SCENES, ...HEAPS }[process.argv[2]](), time = process.argv[4] === 'time', ms: number[] = [], awake: number[] = [], backend = process.argv[3];
+  const s = sceneOf(process.argv[2]), time = process.argv[4] === 'time', ms: number[] = [], awake: number[] = [], backend = process.argv[3];
   await loadBackend(backend);
   const w = parseScene(textOf(s, backend)).world as any, ONE = 65536, DEG = Math.PI / 180, list = dynamics(s);
   const ids = list.map((b) => w.ids.get(b.name)), rows: number[][] = [];
@@ -37,7 +42,7 @@ if (import.meta.main) {
     const t0 = performance.now(); step(w); ms.push(performance.now() - t0);
     if (time) awake.push(ids.reduce((a: number, id: number) => a + (w.link.world.asleep(id) ? 0 : 1), 0));
     if (time ? t === s.ticks - 1 : (t + 1) % (s.every ?? 1) === 0) rows.push(ids.flatMap((id: number, i: number) => {
-      const p = w.get(id, 'pos'), q = w.get(id, 'quat'), v = w.get(id, 'vel'), h = list[i].half, f = (x: number): number => (x ?? 0) / ONE;
+      const p = w.get(id, 'pos'), q = w.get(id, 'quat') ?? { w: ONE }, v = w.get(id, 'vel'), h = list[i].half, f = (x: number): number => (x ?? 0) / ONE;
       return [f(p.x) + h[0], -(f(p.y) + h[1]), f(p.z) + (backend === 'box2d' ? 0 : h[2]), -f(q.x), f(q.y), -f(q.z), f(q.w), f(v.x), -f(v.y), f(v.z), -f(q.sx) * DEG, f(q.sy) * DEG, -f(q.sz) * DEG];
     }));
   }

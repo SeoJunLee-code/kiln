@@ -1,0 +1,22 @@
+shot t=5700 tick=245 hash=c9d86fbf "Lap 1/3 1.1 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 30 shapes  shot-005700.png
+shot t=6400 tick=287 hash=76771131 "Lap 1/3 1.8 s 2nd speed 8" "Arrows: drive and steer" | most #3b3f46 | 32 shapes  shot-006400.png
+shot t=7100 tick=329 hash=39df97e6 "Lap 1/3 2.5 s 1st speed 10" "Arrows: drive and steer" | most #3b3f46 | 34 shapes  shot-007100.png
+shot t=7800 tick=371 hash=5c01179e "Lap 1/3 3.2 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 29 shapes  shot-007800.png
+shot t=8500 tick=413 hash=ec9bd477 "Lap 1/3 3.9 s 1st speed 12" "Arrows: drive and steer" | most #d9b44a | 32 shapes  shot-008500.png
+shot t=9200 tick=455 hash=e0e8c029 "Lap 1/3 4.6 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 23 shapes  shot-009200.png
+shot t=9900 tick=497 hash=c9636fc7 "Lap 1/3 5.3 s 1st speed 10" "Arrows: drive and steer" | most #3b3f46 | 24 shapes  shot-009900.png
+shot t=10600 tick=539 hash=a246ff38 "Lap 1/3 6.0 s 1st speed 9" "Arrows: drive and steer" | most #3b3f46 | 26 shapes  shot-010600.png
+shot t=11300 tick=581 hash=557705de "Lap 1/3 6.7 s 1st speed 9" "Arrows: drive and steer" | most #3b3f46 | 32 shapes  shot-011300.png
+shot t=12000 tick=623 hash=24441646 "Lap 1/3 7.4 s 1st speed 9" "Arrows: drive and steer" | most #3b3f46 | 37 shapes  shot-012000.png
+shot t=12700 tick=665 hash=e0284a23 "Lap 1/3 8.1 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 33 shapes  shot-012700.png
+shot t=13400 tick=707 hash=36b77f2c "Lap 1/3 8.8 s 1st speed 12" "Arrows: drive and steer" | most #3b3f46 | 26 shapes  shot-013400.png
+shot t=14100 tick=749 hash=58adfb6e "Lap 1/3 9.5 s 1st speed 10" "Arrows: drive and steer" | most #3b3f46 | 22 shapes  shot-014100.png
+shot t=14800 tick=791 hash=23423e0a "Lap 1/3 10.2 s 1st speed 9" "Arrows: drive and steer" | most #3b3f46 | 27 shapes  shot-014800.png
+shot t=15500 tick=833 hash=5c045ea1 "Lap 1/3 10.9 s 1st speed 9" "Arrows: drive and steer" | most #3b3f46 | 30 shapes  shot-015500.png
+shot t=16200 tick=875 hash=2666aded "Lap 2/3 11.6 s 1st speed 5" "Arrows: drive and steer" | most #3b3f46 | 26 shapes  shot-016200.png
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+sheet-1.png: row 1: t=5700, t=6400, t=7100; row 2: t=7800, t=8500, t=9200; row 3: t=9900, t=10600, t=11300
+sheet-2.png: row 1: t=12000, t=12700, t=13400; row 2: t=14100, t=14800, t=15500; row 3: t=16200
+errors and warnings: none
+ok trial game_ms=40600 machine_ms=16482 hash=c56621f9 pictures=16 -> p5/plan.json (the play box replays it), p5/evidence.json (kiln prove --replay)

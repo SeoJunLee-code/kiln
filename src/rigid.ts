@@ -912,16 +912,20 @@ function snap(w: World, link: Link): void {
  */
 function pressed(w: World, world: Link['world'], id: number, touched: { key: number; j: number[] }[], nudge: (id: number, a: number, want: number) => number): void {
   const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
+  // Known to be wrong, and kept for now: on Box3D a load on a mover without `body` (a lift, a plate that paces) moves it against
+  // gravity, not along, as while that backend's blows had the wrong sign. The right rule (nothing moves such a mover along
+  // gravity) comes with the rest of what lifts need (#382); alone, or with the load's push the right way, lifts lose more of what they carry.
+  const lifted = world.loadLifts && !w.has(id, 'body');
   for (let i = 0; i < touched.length; i++) {
     const t = touched[i], its = world.mass(t.key), back = VEC;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
     for (let a = 0; a < 3; a++) {
-      const want = toFx(t.j[a] / (mine + its) / w.hz);
+      const j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], want = toFx(j / (mine + its) / w.hz);
       if (want === 0) continue;
       const went = nudge(id, a, want);
       if (went === 0) continue;
-      back[a] = (t.j[a] * its * went) / ((mine + its) * want);
+      back[a] = (j * its * went) / ((mine + its) * want);
       moved = true;
     }
     if (moved) world.push(t.key, back);

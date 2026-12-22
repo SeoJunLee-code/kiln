@@ -1,0 +1,16 @@
+line t=0 tick=1 hash=b3c4b711 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=2000 tick=23 hash=47b00fb9 "Lap 1/3 0.0 s 1st speed 0" "3" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=4000 tick=143 hash=81d219e3 "Lap 1/3 0.0 s 1st speed 0" "1" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+seek "Lap 2/3" from t=5000: seen at 15350 ms (found after 3701 plays); later times count from 15350 ms
+seek "Lap 3/3" from t=5100 (15450): seen at 24767 ms (found after 3349 plays); later times count from 24767 ms
+seek "Finished" from t=5200 (24867): seen at 34917 ms (found after 3637 plays); later times count from 34917 ms
+shot t=5300 (35017) tick=6 hash=d9e5dfa8 "Finished" "1st place Total 29.6 s" "Laps: 10.7 9.4 9.5" "Press Enter" | most #16324f | 4 shapes  shot-005300.png
+shot t=6000 (35717) tick=48 hash=4179d940 "Finished" "1st place Total 29.6 s" "Laps: 10.7 9.4 9.5" "Press Enter" | most #16324f | 4 shapes  shot-006000.png
+shot t=8000 (37717) tick=168 hash=16e2e0ea "Finished" "1st place Total 29.6 s" "Laps: 10.7 9.4 9.5" "Press Enter" | most #16324f | 4 shapes  shot-008000.png
+shot t=9000 (38717) tick=10 hash=5079e07d "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes  shot-009000.png
+line t=10000 (39717) tick=70 hash=85497377 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+shot t=11000 (40717) tick=130 hash=dca717ce "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes  shot-011000.png
+line t=12000 (41717) tick=190 hash=99f64f88 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+sheet-1.png: row 1: t=5300, t=6000, t=8000; row 2: t=9000, t=11000
+errors and warnings: none
+ok trial game_ms=41717 machine_ms=32454 hash=99f64f88 pictures=5 -> t6/plan.json (the play box replays it), t6/evidence.json (kiln prove --replay)

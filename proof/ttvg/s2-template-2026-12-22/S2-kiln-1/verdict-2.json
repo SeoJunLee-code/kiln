@@ -1,0 +1,74 @@
+{
+  "valid": true,
+  "checks": {
+    "1": {
+      "v": "pass",
+      "why": "play 1 (play box d1) shot-000000.png: title Lap Race and Press Enter; errors and warnings: none"
+    },
+    "2": {
+      "v": "pass",
+      "why": "trial e2 sheet-1: 3, 2, 1, Go shown over the blue car seen from behind in 3D; with Up held the speed is 0 until Go. The play box draws this as a flat side view instead"
+    },
+    "3": {
+      "v": "pass",
+      "why": "trial e2: holding Up the speed goes 4, 7, 11, 12 and stays at 12; the chase camera follows; HUD shows Lap 1/3, running time in tenths, 1st/2nd, speed"
+    },
+    "4": {
+      "v": "pass",
+      "why": "trial e3: Up released at speed 10, speed then 7, 5, 2, 0 within 2 s"
+    },
+    "5": {
+      "v": "pass",
+      "why": "trial e3 sheet-1: with Left at rest the car faces the same way (5100 vs 6100); moving it turns left (12700-13400) and right (14200-15000), and the camera turns with it"
+    },
+    "6": {
+      "v": "pass",
+      "why": "trial e3: Down held from rest, speed -3, -5, -6, and the car moves backwards in shots 18000/20000"
+    },
+    "7": {
+      "v": "pass",
+      "why": "trial e3: hits the wall at speed 12 (shot 8400), stopped and turned along the wall on the road side (shot 10000), and drives on afterwards"
+    },
+    "8": {
+      "v": "pass",
+      "why": "trial e1: top speed 12 on the road and 6 on the grass beside it with Up held (shots 8000/10000)"
+    },
+    "9": {
+      "v": "pass",
+      "why": "trial e15: a cone upright at lap 1 5.5 s lies on its side at the same spot at lap 2 15.5-16.0 s; other knocked cones lie at rest at 18.5-19.5 s"
+    },
+    "10": {
+      "v": "pass",
+      "why": "trial e9 sheet-1: at speed 12 the car climbs the ramp, is airborne over the gap at 3.5-3.9 s, and lands and drives on at 4.1-4.5 s"
+    },
+    "11": {
+      "v": "pass",
+      "why": "trial e11 sheet-1: at speed 6-7 the car drops off the ramp end at 4.6 s and stands before the ramp at speed 0 at 6.4 s"
+    },
+    "12": {
+      "v": "pass",
+      "why": "trial e12b with the player parked: the orange car laps and passes the start again at 17.4 s, heading for the ramp; e11 shows it jumping the ramp"
+    },
+    "13": {
+      "v": "pass",
+      "why": "trial e14 sheet-1: steering into the orange car, they touch (1.2 s), the blue car is stopped and the orange one shoved aside (1.6 s), and they never overlap"
+    },
+    "14": {
+      "v": "pass",
+      "why": "trial e13: after Go the car reversed back over the line and then drove forwards across it again; still Lap 1/3"
+    },
+    "15": {
+      "v": "pass",
+      "why": "trial e8 sheet-1: after a full lap, Lap 1/3 becomes Lap 2/3 at 10.5 s crossing the line forwards"
+    },
+    "16": {
+      "v": "pass",
+      "why": "trial e8 shots 35200/36700: Finished, 1st place, Total 29.8 s, laps 10.4 + 9.9 + 9.5 = 29.8; Enter leads to the title. Done on the first seek attempt"
+    },
+    "17": {
+      "v": "pass",
+      "why": "trial e15 lap 2: several right bends and a left bend at 17.5-18 s; play box d1 shot-002200 shows 7 cones at the start"
+    }
+  },
+  "plays": 18
+}
