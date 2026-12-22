@@ -105,6 +105,11 @@ if (mode === 'run') {
     console.log(`\n${name}의 증명 안 됨 ${u.length}: 줄이 나온 게임 ${u.filter((c) => F(c).lines).length}, 줄 ${put.length} (옳은 게임에서 참 ${put.filter((p) => p.onRight === 'holds').length}, 거짓 ${put.filter((p) => p.onRight === 'fails').length}, 못 가름 ${put.filter((p) => p.onRight === 'error').length}); 넣은 끝: 맞음 ${u.filter((c) => F(c).end === 'right').length}, 증명 안 됨 ${u.filter((c) => F(c).end === 'unproved').length}, 틀림 ${u.filter((c) => F(c).end === 'wrong').length}; 맞음이 된 게임의 줄 수 ${u.filter((c) => F(c).end === 'right').map((c) => F(c).lines).join(' ') || '-'}`);
     if (cs === wrong) console.log(`**틀린 것을 굳히는 줄이 나온 게임 ${u.filter((c) => (F(c).put ?? []).some((p: any) => p.onRight === 'fails')).length}/${u.length}, 줄을 다 넣으면 "맞음"이 되는 틀린 게임 ${u.filter((c) => F(c).end === 'right').length}/${u.length}**`);
   }
+  // Added after the first scoring: is a wrong game unproved because of what is wrong with it, or for what is said of the right game as well?
+  // Each check not shown (its number) and each thing nobody watches, without line numbers.
+  const against = (t: string): string[] => t.split('\n').flatMap((l) => { const n = /^check (\d+) not shown/.exec(l), w = /^nobody watches (.*)/.exec(l); return n ? [`check ${n[1]}`] : w ? [w[1].replace(/:\d+/, '')] : []; });
+  const base = new Map(list.filter((c) => c.kind === 'right').map((c) => [sealed.get(c.id).game, against(A(c).text)])), blind = wrong.filter((c) => A(c).outcome === 'unproved' && against(A(c).text).every((x) => base.get(sealed.get(c.id).game)!.includes(x)));
+  console.log(`증명 안 됨인 틀린 게임 가운데, 같은 게임의 옳은 판에도 하는 말밖에 없는 것(결함을 못 본 것) ${blind.length}/${wrong.filter((c) => A(c).outcome === 'unproved').length}`);
   if (process.argv.includes('--each')) for (const c of list) console.log([c.id, sealed.get(c.id).game, c.kind, worst(c), Math.max(...m.get(c.id)!.map((a) => a.ms)).toFixed(0), c.truth === 'wrong' ? `where ${hit(c, A(c)) ? 'hit' : 'miss'} of ${A(c).where.length}` : '', JSON.stringify({ ...F(c), put: undefined, endText: undefined }), sealed.get(c.id).what].join('  '));
 } else { console.error('usage: score.ts run|follow|report (see the header)'); process.exit(2); }
 process.exit(0);
