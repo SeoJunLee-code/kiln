@@ -1,5 +1,6 @@
-// What a mover (a hero, a moving platform) does among 2D rigid bodies, in one run: the pass conditions of #325's reviews.
-//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|rowload|carry|skim|joint|sleep] [--seed 0] [--list]
+// What a mover (a hero, a moving platform) does among 2D rigid bodies, in one run: the scenes of #325's six reviews.
+// What main and four other versions gave, and why: docs/BOX2D-MOVERS-2026-12-22.ko.md.
+//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|rowload|carry|skim|push|rooms|joint|sleep] [--seed 0] [--list]
 //   row    a hero walks right over 8 or 4 touching crates, put exactly on them, jumping up onto them, or dropped on them;
 //          gravity 20-40, crate height 0.5-1.3, density 1 or 4. stuck: not moved 0.01 in the last 100 ticks, not at the
 //          wall, feet above the floor; deep: more than 0.1 inside a crate at some tick (least overlap of the two boxes over
@@ -8,10 +9,13 @@
 //          script, past a crate on a ledge, under a low ceiling. fell: a crate left it; sunk: it got more than 0.1 into one
 //   rowload  a platform with a crate on it pacing over ten crates 0.01-0.6 apart: stopped for good, sank to the floor, lost it
 //   skim   a mover passing 1-19 mm over crates: did it move one 0.05, and 0.5
+//   push   a hero pushing, climbing and walking back among crates (swap2d scenes, bodies shifted): was it inside one by 0.02
+//   rooms  rooms of random crates and random keys: inside a crate by 0.02, by 0.1; leapt 0.15 in a tick
 //   joint  a body joined to a hero (every kind; a spring with its stiffness) that walks off at tick 2, 30, 120, 300, the
 //          body asleep by then: left behind
 //   sleep  median ms a tick of a mover pacing just over 392 crates asleep
 // Prints counts; exit 0 (it measures, it does not judge).
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -144,6 +148,49 @@ if (!only || only === 'skim') {
     if (most > 0.05) moved++; if (most > 0.5) far++;
   }
   console.log(`skim runs=${n} moved a crate 0.05=${moved} 0.5=${far}`);
+}
+
+if (!only || only === 'push') {
+  // The swap2d scenes push, climb and pile, their bodies moved on by eight distances: is the hero ever inside a body?
+  let inside = 0, n = 0;
+  for (const name of ['push', 'climb', 'pile']) for (let k = 0; k < 8; k++) {
+    const by = 0.173 * k + 0.011 * k * k, at = new URL(`swap2d/${name}`, import.meta.url); let who = '', deep = 0;
+    const text = readFileSync(`${fileURLToPath(at)}.kiln`, 'utf8').split('\n').filter((l) => !l.startsWith('expect')).map((l) => {
+      if (l.startsWith('entity ')) who = l.slice(7);
+      const m = /^ {2}pos (\S+) (\S+)$/.exec(l);
+      return l.startsWith('world') ? `${l} physics=${physics}` : m && who !== 'map' && who !== 'hero' ? `  pos ${(Number(m[1]) + by).toFixed(4)} ${m[2]}` : l;
+    }).join('\n');
+    play(text, 400, readFileSync(`${fileURLToPath(at)}.input`, 'utf8'), (w) => {
+      const x = val(w, 'hero', 'pos', 'x'), y = val(w, 'hero', 'pos', 'y');
+      for (const id of w.query('rigid')) { const b = w.names[id]!, bw = val(w, b, 'box', 'w'), bh = val(w, b, 'box', 'h'); deep = Math.max(deep, depth(x, y, val(w, b, 'pos', 'x') + bw / 2, val(w, b, 'pos', 'y') + bh / 2, bw, bh, angle(w, b))); }
+    });
+    n++; if (deep > 0.02) inside++;
+  }
+  console.log(`push runs=${n} hero inside a body=${inside}`);
+}
+
+if (!only || only === 'rooms') {
+  // Rooms of 3-9 crates of random size and weight, a hero with random keys, 300 ticks.
+  const rnd = random(77 + seed * 1009); let some = 0, deep = 0, leaps = 0; const n = runs * 5;
+  for (let k = 0; k < n; k++) {
+    const crates = 3 + Math.floor(rnd() * 7), size: number[][] = []; let text = `${room(30)}entity hero\n  pos 1.2 8\n  box 0.8 1\n  vel\n  body\n  ctrl 4 12\n`;
+    for (let i = 0; i < crates; i++) {
+      const w = +(0.5 + rnd()).toFixed(2), h = +(0.5 + rnd()).toFixed(2); size.push([w, h]);
+      text += `entity c${i}\n  pos ${(2.5 + rnd() * 14.5).toFixed(3)} ${(1.2 + rnd() * 5.5).toFixed(3)}\n  box ${w} ${h}\n  rigid density=${(0.5 + rnd() * 4).toFixed(1)}\n`;
+    }
+    const keys: [number, string][] = [];
+    for (let t = 1; t < 290; t += 10 + Math.floor(rnd() * 50)) {
+      const key = rnd() < 0.7 ? 'right' : 'left', len = 10 + Math.floor(rnd() * 40); keys.push([t, `${key} down`], [t + len, `${key} up`]);
+      if (rnd() < 0.6) { const u = t + Math.floor(rnd() * 15); keys.push([u, 'up down'], [u + 12, 'up up']); }
+    }
+    let most = 0, leap = 0, was = NaN;
+    play(text, 300, `${keys.sort((a, b) => a[0] - b[0]).map((e) => e.join(' ')).join('\n')}\n`, (w) => {
+      const x = val(w, 'hero', 'pos', 'x'), y = val(w, 'hero', 'pos', 'y'); if (!Number.isNaN(was)) leap = Math.max(leap, Math.abs(x - was)); was = x;
+      for (let i = 0; i < crates; i++) most = Math.max(most, depth(x, y, val(w, `c${i}`, 'pos', 'x') + size[i]![0]! / 2, val(w, `c${i}`, 'pos', 'y') + size[i]![1]! / 2, size[i]![0]!, size[i]![1]!, angle(w, `c${i}`)));
+    });
+    if (most > 0.02) some++; if (most > 0.1) deep++; if (leap > 0.15) leaps++;
+  }
+  console.log(`rooms runs=${n} inside a crate 0.02=${some} 0.1=${deep} hero leapt over 0.15 in a tick=${leaps}`);
 }
 
 if (!only || only === 'joint') for (const [kind, reach] of [['rope', 3.3], ['spring', 3.3], ['hinge', 3.3], ['fixed', 3.3], ['ball', 3.3], ['slider', 5.2]] as const) for (const go of [2, 30, 120, 300]) {

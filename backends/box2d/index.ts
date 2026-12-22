@@ -43,7 +43,6 @@ interface Kb {
   kb_world_create(gx: number, gy: number, threaded: number): number; kb_world_threads(w: number): void;
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
-  kb_body_wake_near(i: number, wg: number): void;
   kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number): number;
   kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, user: number): void;
   kb_body_destroy(i: number, wg: number): void;
@@ -116,17 +115,6 @@ function spawn(): number {
 const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads')).Worker : null;
 
 const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
-/** Box2D's B2_LINEAR_SLOP (0.005 m, one length unit a metre): how far apart its shape cast stops (see `cast`). */
-const SLOP = 0.005;
-/** Box2D's slop and a quarter (b2CastShape's target and tolerance): a body the cast's box passes nearer than this is met,
- * and one it starts nearer than this is an overlap, which kb/glue.c kbCastHit sorts out. */
-const BLIND = SLOP * 1.25;
-/** Doubles in a row of kb_world_cast_box's hits (kb/glue.c KB_CAST_ROW). */
-const CAST_ROW = 7;
-/** How much thinner across its way the cast's box is (see `cast`): a hair more than BLIND. */
-const THIN = BLIND + 0.00025;
-/** A body met this little beyond the reach still counts (one fixed-point unit: a float32 fraction can come out that far). */
-const END = 1 / 65536;
 // KILN_BOX2D_PROFILE=1: Box2D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX2D_PROFILE ? new Float64Array(23) : null;
 let profiled = 0;
@@ -366,8 +354,6 @@ function wrap(s: State): BackendWorld {
       had[0] = at[0]; had[1] = at[1]; had[2] = CS[0]; had[3] = CS[1];
       zs.set(key, at[2]);
       if (put) {
-        // What touches it or is joined to it would sleep on where it was, in the air.
-        X.kb_body_wake_near(b.index1, b.wg);
         X.kb_body_set_transform(b.index1, b.wg, at[0], at[1], CS[0], CS[1]);
         if (moving.delete(key)) { X.kb_body_set_velocity(b.index1, b.wg, 0, 0); X.kb_body_set_spin(b.index1, b.wg, 0); }
         return;
@@ -376,23 +362,13 @@ function wrap(s: State): BackendWorld {
       moving.add(key);
     },
     cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
-      // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals.
-      // src/rigid.ts `sweep` reads the distance to contact, as Rapier gives it. Box2D's cast stops where the shapes are
-      // its linear slop apart (b2CastShape's target), and meets a body the box passes nearer than that. So:
-      // - The slop is added back (exact for a side met head on, as an unturned box going along an axis meets one), and
-      //   a body the box would not reach is not met (as backends/box3d, #302).
-      // - The box is THIN thinner across its way, so a body beside it (one it slides along, or a step's corner it
-      //   passes over) is not met by a hair; one it would strike overlaps it more than that.
-      // - A body the box starts within BLIND of (touching, or pressed into it by a wall) is met by kb/glue.c kbCastHit
-      //   at the gap there, 0 if they overlap, when the contact's normal says the box goes on into it.
-      const dx = dir[0], dy = dir[1];
-      const hx = Math.max(half[0] / 2, half[0] - THIN * (1 - Math.abs(dx))), hy = Math.max(half[1] / 2, half[1] - THIN * (1 - Math.abs(dy)));
-      const n = X.kb_world_cast_box(world, hx, hy, at[0], at[1], dx * max, dy * max, dx, dy), h = scratch();
+      // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
+      // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
+      const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
-        const r = S + CAST_ROW * i, f = h[r + 3], key = keyOf.get(h[r])!;
-        let dist = f > 0 ? f * max + SLOP : h[r + 6];
-        if (dist > max) { if (dist > max + END) continue; dist = max; }
+        const r = S + 6 * i;
+        const dist = h[r + 3] * max, key = keyOf.get(h[r])!;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;
@@ -439,7 +415,7 @@ function wrap(s: State): BackendWorld {
         const sign = aMine ? -1 : 1;
         if (!k) continue;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = h[r + 4] * k * sign; t.j[1] = h[r + 5] * k * sign; t.j[2] = 0;
+        t.key = other; t.j[0] = h[r + 4] * k * -sign; t.j[1] = h[r + 5] * k * -sign; t.j[2] = 0;
         touched[count++] = t;
       }
       if (!count) return NONE;
