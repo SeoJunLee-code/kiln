@@ -10,8 +10,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f: string): string => readFileSync(join(root, f), 'utf8');
 const session = (date: string, body = 'short'): string => `## ${date} session\n${body}\n`;
 
-test('context budget: the repo CLAUDE.md and HANDOFF.md are inside budget', () => {
-  assert.deepEqual(problems(measure(read('CLAUDE.md'), read('HANDOFF.md'))), []);
+test('context budget: the repo CLAUDE.md, HANDOFF.md and docs/HUB.ko.md are inside budget', () => {
+  assert.deepEqual(problems(measure(read('CLAUDE.md'), read('HANDOFF.md'), read('docs/HUB.ko.md'))), []);
 });
 
 test('context budget: each limit is flagged with the file or section it is about', () => {
@@ -33,6 +33,11 @@ test('context budget: each limit is flagged with the file or section it is about
   const longClaude = problems(measure('x'.repeat(BUDGET.claude + 1), ok));
   assert.equal(longClaude.length, 1);
   assert.match(longClaude[0], /^CLAUDE\.md 3501 chars > 3500/);
+
+  assert.deepEqual(problems(measure('', ok, '가'.repeat(BUDGET.hub))), []);
+  const longHub = problems(measure('', ok, '가'.repeat(BUDGET.hub + 1)));
+  assert.equal(longHub.length, 1);
+  assert.match(longHub[0], /^docs\/HUB\.ko\.md 8001 chars > 8000/);
 });
 
 test('context budget: characters not bytes, and only dated sections are sessions', () => {

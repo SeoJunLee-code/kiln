@@ -5,7 +5,7 @@ import { apply } from '../scripts/hub.ts';
 import type { Registry } from '../scripts/hub.ts';
 
 const require = createRequire(import.meta.url);
-const { decide } = require('../.claude/hooks/hub-rules.cjs');
+const { MAX, decide } = require('../.claude/hooks/hub-rules.cjs');
 
 const reg = (active: number): Registry => ({
   max: 5,
@@ -23,6 +23,25 @@ test('the sixth active worker is refused (the 2026-12-16 nine-worker case)', () 
   const r = decide(reg(5), { title: 'new', effort: 'high', model: 'opus' });
   assert.equal(r.ok, false);
   assert.match(r.why, /5 workers active/);
+});
+
+test('a hub takes no slot: the active command counts as the hook does (3 workers and 2 hubs under max 5)', () => {
+  const r: Registry = { max: 5, workers: [...reg(3).workers, { title: 'h1', kind: 'hub', state: 'active' }, { title: 'h2', kind: 'hub', state: 'active' }, { title: 'h3', kind: 'hub', state: 'paused' }] };
+  assert.equal(apply(r, 'active', 'new', {}).workers.find((w) => w.title === 'new')!.state, 'active');
+  assert.equal(decide(r, { title: 'new', effort: 'high', model: 'opus' }).ok, true);
+  assert.throws(() => apply(reg(5), 'active', 'new', {}), /max 5 active/);
+  const full: Registry = { max: 5, workers: [...reg(5).workers, { title: 'h3', kind: 'hub', state: 'paused' }] };
+  assert.equal(apply(full, 'active', 'h3', {}).workers.at(-1)!.state, 'active', 'a hub starts when every worker slot is taken');
+});
+
+test('without a max in the registry there are eight slots, in the hook and in the command', () => {
+  assert.equal(MAX, 8);
+  assert.equal(load(join(tmpdir(), 'no-such-registry.json')).max, 8);
+  const r = (n: number): Registry => ({ workers: reg(n).workers }) as Registry;
+  assert.equal(decide(r(7), { title: 'new', effort: 'high', model: 'opus' }).ok, true);
+  assert.match(decide(r(8), { title: 'new', effort: 'high', model: 'opus' }).why, /8 workers active \(max 8\)/);
+  assert.equal(apply(r(7), 'active', 'new', {}).workers.at(-1)!.state, 'active');
+  assert.throws(() => apply(r(8), 'active', 'new', {}), /max 8 active/);
 });
 
 test('effort must match the kind of work', () => {
@@ -53,8 +72,9 @@ test('a successor hub opens on opus at medium, not on fable', () => {
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeCard } from '../scripts/hub.ts';
+import { closeCard, load } from '../scripts/hub.ts';
 import { appendLine, cardsReport, readAudit, weekOf } from '../scripts/audit.ts';
+import type { Line } from '../scripts/audit.ts';
 
 // A get_session result as the hub sees it, wrapper and all (trimmed from a real 2026-12-19 worker).
 const worker = (id: string, cost: number, created: string, updated: string) => `<other-session nonce="x" untrusted="true">
@@ -91,6 +111,28 @@ test('a get_session without usage is refused unless the card is the session itse
   const r: Registry = { max: 5, workers: [{ title: 'x', kind: 'feature', state: 'active' }] };
   assert.throws(() => closeCard(r, 'x', { usage: '{"ccr":{"id":"s","external_metadata":{}}}' }), /no usage/);
   assert.equal(closeCard(r, 'x', { usage: 'self' }).line.kind, 'card');
+});
+
+test('a card closed without model or effort warns; the effort is filled from the kind and marked', () => {
+  const r: Registry = { max: 5, workers: [{ title: 'x', kind: 'core', state: 'active' }] };
+  const bare = closeCard(r, 'x', { usage: '{"cache_read_tokens":5,"input_tokens":1,"output_tokens":2,"cost_usd":1}' });
+  assert.equal(bare.line.effort, 'high');
+  assert.equal(bare.line.effortFrom, 'kind');
+  assert.equal(bare.line.model, undefined, 'the model is not guessed');
+  assert.equal(bare.warn.length, 2);
+  assert.match(bare.warn.join(' '), /no model .* no effort .* filled high from kind core/);
+  const full = closeCard(r, 'x', { usage: worker('s', 1, '2026-12-21T01:00:00Z', '2026-12-21T02:00:00Z') });
+  assert.deepEqual(full.warn, []);
+  assert.equal(full.line.effortFrom, undefined);
+});
+
+test('report --cards keeps models apart and counts the lines that name none', () => {
+  const c = (model: string | undefined, listUsd: number): Line => ({ kind: 'card', card: 'c', stage: 'card', cardKind: 'core', start: '2026-12-21T01:00:00Z', end: '2026-12-21T02:00:00Z', ms: 3600000, calls: 0, tokensIn: 0, tokensOut: 0, usd: 0, listUsd, ...(model ? { model, effort: 'high' } : {}) });
+  const t = cardsReport([c('claude-opus-5-5', 10), c('claude-opus-5-6', 4), c('claude-opus-5-6', 6), c(undefined, 1)], '2026-12-21');
+  assert.match(t, /\| claude-opus-5-5, core \| 1 \| .* \| 10\.00 \/ 10\.00 \|/);
+  assert.match(t, /\| claude-opus-5-6, core \| 2 \| .* \| 10\.00 \/ 5\.00 \|/);
+  assert.match(t, /\| not recorded, core \| 1 \|/);
+  assert.match(t, /1 card\(s\) without a model, 1 without an effort, 0 with the effort filled/);
 });
 
 test('report --cards sums and takes medians by kind within the week', () => {
