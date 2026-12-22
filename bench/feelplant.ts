@@ -50,11 +50,11 @@ function there(s: Scene, f: Feel, part: number): boolean {
   return lost.length > 0 && lost.sort((a, b) => a - b)[lost.length >> 1] < 1;
 }
 
-export interface Planted { scene: string; what: string; was: number; now: number; ok: boolean }
+export interface Planted { scene: string; what: string; was: number; now: number; ok: boolean; /** plays, of the ordinary and the clumsy hand, that what was planted ended */ hit?: number }
 async function planted(file: string, plays: number): Promise<Planted[]> {
   const o = await open(file), s = o.scene;
   if (!s?.way) return [];
-  const base = feel(s, plays, 1), out: Planted[] = [], say = (what: string, was: number, now: number, ok: boolean): void => { out.push({ scene: file, what, was, now, ok }); };
+  const base = feel(s, plays, 1), out: Planted[] = [], say = (what: string, was: number, now: number, ok: boolean, f?: ReturnType<typeof feel>): void => { out.push({ scene: file, what, was, now, ok, ...(f ? { hit: f.all.filter((p) => p.hand !== 'exact' && p.lost.some((l) => l.what.some((x) => x.startsWith('planted')))).length } : {}) }); };
   // A tick in which nothing just happened.
   const from = Math.floor(s.way.ticks / 2), e = empties(still(s, from, 300)), hit = e.spans.find((x) => x.from - s.start <= from + 60 && x.to - s.start >= from + 240 - 180);
   say('still', base.empty.share, e.share, !!hit && e.share > base.empty.share);
@@ -65,10 +65,10 @@ async function planted(file: string, plays: number): Promise<Planted[]> {
   if (base.gap > 0.1 && names.size) say('safe gap', base.gap, calm.gap, calm.gap < base.gap);
   // Into the game without its own dangers, so that what is put in is the one there is.
   const early = feel(bridge(safe, 2), plays, 1), late = feel(bridge(safe, 9), plays, 1);
-  say('early spot', calm.spotAt, early.spotAt, there(s, early, 2));
-  say('early rise', calm.rise, early.rise, early.rise < calm.rise);
-  say('late spot', calm.spotAt, late.spotAt, there(s, late, 9));
-  say('late rise', calm.rise, late.rise, late.rise > calm.rise);
+  say('early spot', calm.spotAt, early.spotAt, there(s, early, 2), early);
+  say('early rise', calm.rise, early.rise, early.rise < calm.rise, early);
+  say('late spot', calm.spotAt, late.spotAt, there(s, late, 9), late);
+  say('late rise', calm.rise, late.rise, late.rise > calm.rise, late);
   return out;
 }
 
@@ -78,9 +78,9 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(4, args.length) }, () => new Promise<void>((ok, no) => {
     const w = new Worker(fileURLToPath(import.meta.url)), give = (): void => { if (next < args.length) w.postMessage({ file: args[next++], plays }); else { ok(); void w.terminate(); } };
-    w.on('message', (r: Planted[]) => { all.push(...r); for (const x of r) console.log(`${x.ok ? 'ok  ' : 'MISS'} ${x.what.padEnd(11)} ${x.was.toFixed(2)} -> ${x.now.toFixed(2)} ${x.scene}`); give(); });
+    w.on('message', (r: Planted[]) => { all.push(...r); for (const x of r) console.log(`${x.ok ? 'ok  ' : 'MISS'} ${x.what.padEnd(11)} ${x.was.toFixed(2)} -> ${x.now.toFixed(2)} ${x.scene}${x.hit === undefined ? '' : ` hit=${x.hit}`}`); give(); });
     w.on('error', no);
     give();
   })));
-  for (const k of [...new Set(all.map((x) => x.what))].sort()) { const of = all.filter((x) => x.what === k); console.log(`${k}: ${of.filter((x) => x.ok).length}/${of.length}`); }
+  for (const k of [...new Set(all.map((x) => x.what))].sort()) { const of = all.filter((x) => x.what === k); const hit = of.filter((x) => x.hit); console.log(`${k}: ${of.filter((x) => x.ok).length}/${of.length}${hit.length ? `, of those it took hold in ${hit.filter((x) => x.ok).length}/${hit.length}` : ''}`); }
 }

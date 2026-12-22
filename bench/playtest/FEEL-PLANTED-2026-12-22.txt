@@ -1,0 +1,74 @@
+ok   still       0.52 -> 0.71 proof/lite/game/level1.kiln
+MISS early spot  0.00 -> 0.00 proof/lite/game/level1.kiln hit=0
+MISS early rise  0.00 -> 0.00 proof/lite/game/level1.kiln hit=0
+ok   late spot   0.00 -> 9.00 proof/lite/game/level1.kiln hit=3
+ok   late rise   0.00 -> 0.02 proof/lite/game/level1.kiln hit=3
+ok   still       0.00 -> 0.33 proof/demos/rpg/game.kiln
+ok   early spot  1.00 -> 2.00 proof/demos/rpg/game.kiln hit=9
+ok   early rise  -0.03 -> -0.13 proof/demos/rpg/game.kiln hit=9
+MISS late spot   1.00 -> 1.00 proof/demos/rpg/game.kiln hit=0
+MISS late rise   -0.03 -> -0.03 proof/demos/rpg/game.kiln hit=0
+ok   still       0.03 -> 0.19 proof/demos/dodge/play.kiln
+MISS early spot  11.00 -> 11.00 proof/demos/dodge/play.kiln hit=4
+ok   early rise  0.16 -> 0.15 proof/demos/dodge/play.kiln hit=4
+ok   late spot   11.00 -> 7.00 proof/demos/dodge/play.kiln hit=18
+ok   late rise   0.16 -> 0.46 proof/demos/dodge/play.kiln hit=18
+ok   still       0.25 -> 0.45 proof/lite/game/level2.kiln
+ok   safe gap    0.52 -> 0.00 proof/lite/game/level2.kiln
+ok   early spot  0.00 -> 1.00 proof/lite/game/level2.kiln hit=10
+ok   early rise  0.00 -> -0.10 proof/lite/game/level2.kiln hit=10
+ok   late spot   0.00 -> 10.00 proof/lite/game/level2.kiln hit=3
+ok   late rise   0.00 -> 0.01 proof/lite/game/level2.kiln hit=3
+ok   still       0.08 -> 0.44 proof/lite/rerun/level2.kiln
+ok   safe gap    0.56 -> 0.05 proof/lite/rerun/level2.kiln
+ok   early spot  0.00 -> 2.00 proof/lite/rerun/level2.kiln hit=4
+ok   early rise  0.00 -> -0.03 proof/lite/rerun/level2.kiln hit=4
+ok   late spot   0.00 -> 8.00 proof/lite/rerun/level2.kiln hit=6
+ok   late rise   0.00 -> 0.06 proof/lite/rerun/level2.kiln hit=6
+ok   still       0.50 -> 0.75 proof/lite/game/test_crate.kiln
+ok   safe gap    0.47 -> 0.00 proof/lite/game/test_crate.kiln
+ok   early spot  0.00 -> 2.00 proof/lite/game/test_crate.kiln hit=7
+ok   early rise  0.00 -> -0.06 proof/lite/game/test_crate.kiln hit=7
+MISS late spot   0.00 -> 0.00 proof/lite/game/test_crate.kiln hit=0
+MISS late rise   0.00 -> 0.00 proof/lite/game/test_crate.kiln hit=0
+ok   still       0.24 -> 0.36 proof/standard-agent/run1/game/level3.kiln
+MISS early spot  0.00 -> 0.00 proof/standard-agent/run1/game/level3.kiln hit=0
+MISS early rise  0.00 -> 0.00 proof/standard-agent/run1/game/level3.kiln hit=0
+MISS late spot   0.00 -> 0.00 proof/standard-agent/run1/game/level3.kiln hit=0
+MISS late rise   0.00 -> 0.00 proof/standard-agent/run1/game/level3.kiln hit=0
+ok   still       0.31 -> 0.52 proof/lite/game/level3.kiln
+ok   safe gap    0.58 -> 0.04 proof/lite/game/level3.kiln
+ok   early spot  0.00 -> 2.00 proof/lite/game/level3.kiln hit=13
+ok   early rise  0.00 -> -0.11 proof/lite/game/level3.kiln hit=13
+ok   late spot   0.00 -> 9.00 proof/lite/game/level3.kiln hit=14
+ok   late rise   0.00 -> 0.14 proof/lite/game/level3.kiln hit=14
+ok   still       0.17 -> 0.40 proof/compare/h2-start/kiln/level3.kiln
+ok   safe gap    0.81 -> 0.35 proof/compare/h2-start/kiln/level3.kiln
+ok   early spot  0.00 -> 2.00 proof/compare/h2-start/kiln/level3.kiln hit=4
+ok   early rise  0.00 -> -0.04 proof/compare/h2-start/kiln/level3.kiln hit=4
+ok   late spot   0.00 -> 6.00 proof/compare/h2-start/kiln/level3.kiln hit=8
+ok   late rise   0.00 -> 0.18 proof/compare/h2-start/kiln/level3.kiln hit=8
+ok   still       0.17 -> 0.40 proof/lite/rerun/level3.kiln
+ok   safe gap    0.81 -> 0.35 proof/lite/rerun/level3.kiln
+ok   early spot  0.00 -> 2.00 proof/lite/rerun/level3.kiln hit=4
+ok   early rise  0.00 -> -0.04 proof/lite/rerun/level3.kiln hit=4
+ok   late spot   0.00 -> 6.00 proof/lite/rerun/level3.kiln hit=8
+ok   late rise   0.00 -> 0.18 proof/lite/rerun/level3.kiln hit=8
+ok   still       0.56 -> 0.64 proof/standard/game/level3.kiln
+MISS safe gap    0.60 -> 0.60 proof/standard/game/level3.kiln
+MISS early spot  0.00 -> 0.00 proof/standard/game/level3.kiln hit=10
+MISS early rise  -0.13 -> 0.55 proof/standard/game/level3.kiln hit=10
+MISS late spot   0.00 -> 1.00 proof/standard/game/level3.kiln hit=12
+ok   late rise   -0.13 -> -0.03 proof/standard/game/level3.kiln hit=12
+ok   still       0.11 -> 0.46 proof/standard/game/level1.kiln
+MISS safe gap    0.32 -> 0.62 proof/standard/game/level1.kiln
+ok   early spot  0.00 -> 1.00 proof/standard/game/level1.kiln hit=1
+ok   early rise  0.00 -> -0.01 proof/standard/game/level1.kiln hit=1
+ok   late spot   0.00 -> 9.00 proof/standard/game/level1.kiln hit=3
+ok   late rise   0.00 -> 0.10 proof/standard/game/level1.kiln hit=3
+early rise: 9/12, of those it took hold in 9/10
+early spot: 8/12, of those it took hold in 8/10
+late rise: 9/12, of those it took hold in 9/9
+late spot: 8/12, of those it took hold in 8/9
+safe gap: 6/8
+still: 12/12
