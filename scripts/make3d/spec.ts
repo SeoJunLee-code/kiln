@@ -122,14 +122,28 @@ export function checkSpec(raw: unknown): { spec?: Spec; faults: Fault[] } {
     const w = p.with === undefined ? undefined : parts.find((q) => q.role === p.with);
     if (w && !w.move) bad(`parts[${i}].with`, `${say(p.with)} does not move`);
   });
+  circles(spec, bad);
   numbers(spec, bad);
   return faults.length ? { faults } : { spec, faults };
+}
+
+/** Places that go round: A above B and B above A. Said at the place that closes the circle. */
+function circles(spec: Spec, bad: (field: string, why: string) => void): void {
+  const way: Record<string, [number, number]> = { above: [1, 1], below: [1, -1], right: [0, 1], left: [0, -1], front: [2, 1], back: [2, -1] };
+  const by = new Map(spec.parts.map((p, i) => [p.role, i])), past: Set<number>[][] = [0, 1, 2].map(() => spec.parts.map(() => new Set<number>()));
+  const reaches = (a: number, from: number, to: number, seen = new Set<number>()): boolean => from === to || (!seen.has(from) && (seen.add(from), [...past[a][from]].some((n) => reaches(a, n, to, seen))));
+  spec.parts.forEach((p, i) => p.place.forEach((w, k) => {
+    if (!('of' in w) || !way[w.word]) return;
+    const [a, side] = way[w.word], q = by.get(w.of)!, [far, near] = side > 0 ? [i, q] : [q, i];
+    if (reaches(a, near, far)) bad(`parts[${i}].place[${k}].word`, `${w.word} ${say(w.of)} goes against the other places: they put it on the other side`);
+    else past[a][far].add(near);
+  }));
 }
 
 /** Numbers that cannot be together, seen field by field. What only shows in the layout is layout.ts's to say. */
 function numbers(spec: Spec, bad: (field: string, why: string) => void): void {
   const total = DIMS.map((d) => spec.size[d]), said = total.filter((v) => v !== undefined) as number[];
-  const over = (a: number, b: number): boolean => a > b * (1 + 1e-6);
+  const over = (a: number, b: number): boolean => a > b * 1.01;
   const m = (v: number): string => String(Number(v.toPrecision(6)));
   spec.parts.forEach((p, i) => {
     const at = `parts[${i}]`, s = p.size;

@@ -19,7 +19,7 @@ import { checkMesh } from '../src/meshcheck.ts';
 import { clash, layouts, type Extra } from './make3d/layout.ts';
 import { CONTRACT, measure, piecesOf, STRICT } from './make3d/measure.ts';
 import { sceneText } from './make3d/scene.ts';
-import { draw, glb, LEVELS } from './make3d/shapes.ts';
+import { draw, glb, plainer } from './make3d/shapes.ts';
 import { fmtFault, readSpec, type Color, type Spec } from './make3d/spec.ts';
 
 export interface Made { bytes: Uint8Array; size: number[]; pieces: number; extras: Extra[]; tried: number; strict: boolean }
@@ -30,23 +30,28 @@ export async function makeObject(spec: Spec, seconds = 45): Promise<{ made?: Mad
   const spare = (['gray', 'brown', 'black', 'white', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'red'] as Color[]).find((c) => !spec.parts.some((p) => p.color === c));
   const one: Extra[] = ['plate', 'back', 'beam', 'post'];
   // First with the spec's own parts alone; then with one more that joins them, then two.
-  const stages: Extra[][] = [[], ...(spare ? [...one.map((e) => [e]), ...one.flatMap((e, i) => one.slice(i + 1).map((f) => [e, f]))] : [])];
+  const stages: { extras: Extra[]; loose: number }[] = [{ extras: [], loose: 0 }, { extras: [], loose: 0.04 }];
+  if (spare) for (const extras of [...one.map((e) => [e]), ...one.flatMap((e, i) => one.slice(i + 1).map((f) => [e, f]))]) stages.push({ extras, loose: 0 });
+  if (spare) for (const e of one) stages.push({ extras: [e], loose: 0.04 });
   let tried = 0, problems = ['no layout keeps the spec'], fair: Made | undefined;
-  for (const extras of stages) {
+  for (const { extras, loose } of stages) {
     if (left() <= 0) break;
     let seen = 0;
-    for (const l of layouts(spec, { extras, nodes: 2500, until: performance.now() + Math.min(left(), 12000) })) {
-      for (let level = 0; level < LEVELS; level++) {
-        const { bytes, size } = glb(draw(spec, l, spare ?? 'gray', level), l.long);
+    for (const l of layouts(spec, { extras, loose, nodes: 1500, until: performance.now() + Math.min(left(), 6000) })) {
+      for (const plain of plainer(l)) {
+        const { bytes, size } = glb(draw(spec, l, spare ?? 'gray', plain), l.long);
         tried++;
+        // The quick question first: most tries end there.
+        const pieces = piecesOf(bytes), off = measure(spec, pieces), rough = off.length ? measure(spec, pieces, CONTRACT) : [];
+        if (tried === 1 || (off.length && off.length < problems.length)) problems = off;
+        if (rough.length || (off.length && fair)) continue;
         const mesh = await checkMesh(bytes, 'object.glb', async () => { throw new Error('a file of its own'); });
         // K375 (several pieces) is how an object of parts is; whether they touch is measured below.
         const faults = [...mesh.errors, ...mesh.warnings].filter((d) => d.code !== 'K375' && d.code !== 'K379').map((d) => `${d.code} ${d.msg}`);
-        const pieces = piecesOf(bytes), wrong = [...faults, ...measure(spec, pieces)];
         const made: Made = { bytes, size, pieces: pieces.length, extras, tried, strict: true };
-        if (!wrong.length) return { made, problems: [] };
-        if (!fair && !faults.length && !measure(spec, pieces, CONTRACT).length) fair = { ...made, strict: false };
-        if (tried === 1 || wrong.length < problems.length) problems = wrong;
+        if (faults.length) { problems = faults; continue; }
+        if (!off.length) return { made, problems: [] };
+        fair = { ...made, strict: false };
       }
       if (++seen >= 25 || left() <= 0) break;
     }

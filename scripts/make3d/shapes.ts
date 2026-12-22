@@ -104,20 +104,23 @@ function axisOf(b: Box): number {
   return best;
 }
 
-/**
- * How plainly the parts are drawn. 0: by what their roles suggest; 1: the parts others stand on are
- * boxes; 2: every part is a box; 3: with sharp edges, and nothing hollow but what must be.
- */
-export const LEVELS = 4;
+/** Which parts are drawn as plain boxes, whatever their roles suggest, and whether edges are sharp. */
+export interface Plain { boxed: Set<number>; sharp?: boolean }
+/** The ways to draw a layout, best first: as the roles suggest, then ever more parts as boxes, which touch wherever their boxes do. */
+export function plainer(l: Layout): Plain[] {
+  const round = l.parts.filter((p) => p.hint.shape && p.hint.shape !== 'box').map((p) => p.part), out: Plain[] = [{ boxed: new Set() }];
+  for (const a of round) out.push({ boxed: new Set([a]) });
+  if (round.length > 2) for (const [i, a] of round.entries()) for (const b of round.slice(i + 1)) out.push({ boxed: new Set([a, b]) });
+  if (round.length > 1) out.push({ boxed: new Set(round) });
+  return [...out, { boxed: new Set(round), sharp: true }];
+}
 
 export interface Drawn { color: Color; role: string; solid: Solid }
 
-export function draw(spec: Spec, l: Layout, extra: Color, level: number): Drawn[] {
+export function draw(spec: Spec, l: Layout, extra: Color, plain: Plain): Drawn[] {
   const out: Drawn[] = [];
-  const held = (role: string): boolean => spec.parts.some((q) => q.place.some((w) => 'of' in w && w.of === role && !(w.word === 'inside' && !q.size.width && !q.size.depth)));
   const profileOf = (p: Placed): Profile | undefined => {
-    const role = spec.parts[p.part]?.role;
-    if (p.open || !p.hint.shape || p.hint.shape === 'box' || level >= 2 || (level === 1 && role !== undefined && held(role))) return undefined;
+    if (p.open || !p.hint.shape || p.hint.shape === 'box' || plain.boxed.has(p.part)) return undefined;
     return PROFILES[p.hint.shape];
   };
   for (const p of l.parts) {
@@ -134,9 +137,13 @@ export function draw(spec: Spec, l: Layout, extra: Color, level: number): Drawn[
         const wideBox: Box = { lo: [...b.lo], hi: [...b.hi] };
         for (const a of [0, 2]) { const m = (o.lo[a] + o.hi[a]) / 2, half = ((o.hi[a] - o.lo[a]) / 2) * wide + proud; wideBox.lo[a] = m - half; wideBox.hi[a] = m + half; }
         solid = turned(wideBox, cut, 1);
+      } else if (p.open === 'top' && p.hint.shape === 'round' && !plain.boxed.has(p.part)) {
+        const s = b.lo.map((v, a) => b.hi[a] - v), r = 1 - (2 * WALL) / Math.min(s[0], s[2]);
+        solid = turned(b, [[1, 0], [1, 1], [r, 1], [r, WALL / s[1]]], 1);
       } else if (p.open) solid = tub(b, p.open as Exclude<Open, undefined>);
+      else if (!profile && holder?.open === 'top' && holder.hint.shape === 'round' && !plain.boxed.has(holder.part) && p.boxes.length === 1) solid = turned(b, PROFILES.round, 1);
       else if (profile) solid = turned(b, profile, p.hint.shape === 'round' ? axisOf(b) : 1);
-      else solid = block(b, level >= 3 ? 0 : 0.006);
+      else solid = block(b, plain.sharp ? 0 : 0.006);
       out.push({ color, role, solid });
     }
   }

@@ -15,11 +15,12 @@ const HINTS: [RegExp, Hint][] = [
   [/\b(cones?|spires?|funnels?|tips?)\b|고깔|원뿔|콘$/i, { shape: 'cone', build: 'tall' }],
   [/\b(balls?|globes?|spheres?|orbs?|bulbs?|berr(y|ies)|scoops?)\b|공$|구슬|전구|방울|열매/i, { shape: 'ball' }],
   [/\b(domes?|caps?|mounds?)\b|돔|반구/i, { shape: 'dome', build: 'flat' }],
-  [/\b(wheels?|tyres?|tires?|discs?|disks?|dials?|coins?|rims?|hubs?|knobs?|buttons?|gears?|bolts?|rivets?|burners?|drums?|barrels?|cans?|cups?|mugs?|bottles?|pots?|tanks?|buckets?|vases?|candles?|logs?|trunks?|stems?)\b|바퀴|원판|단추|버튼|손잡이|볼트|냄비|컵|병$|화분|드럼|통$|줄기|기둥|초$|양동이/i, { shape: 'round' }],
-  [/\b(legs?|poles?|posts?|columns?|pillars?|masts?|rods?|shafts?|stands?|necks?|stalks?|chimneys?|spokes?|rungs?|bars?)\b|다리|장대|봉$|막대|굴뚝|목$/i, { shape: 'round', build: 'tall' }],
+  [/\b(cups?|mugs?|pots?|buckets?|vases?|bowls?|wells?|basins?|baskets?)\b|냄비|컵|병$|화분|양동이|바구니|대야|그릇|우물/i, { shape: 'round', open: 'top' }],
+  [/\b(wheels?|tyres?|tires?|discs?|disks?|dials?|coins?|rims?|hubs?|knobs?|buttons?|gears?|bolts?|rivets?|burners?|drums?|barrels?|cans?|bottles?|tanks?|candles?|logs?|trunks?|stems?)\b|바퀴|원판|단추|버튼|손잡이|볼트|드럼|(?<!몸)통$|초$/i, { shape: 'round' }],
+  [/\b(legs?|poles?|posts?|columns?|pillars?|masts?|rods?|shafts?|stands?|necks?|stalks?|chimneys?|rungs?)\b|다리$|기둥|줄기|장대|봉$|막대|굴뚝|목$/i, { shape: 'round', build: 'tall' }],
   [/\b(seats?|stools?|plates?|trays?)\b|방석|접시|쟁반/i, { build: 'flat' }],
   [/\b(bases?|tops?|lids?|covers?|boards?|shelf|shelves|slabs?|decks?|floors?|feet|foot|steps?|mats?|cushions?|pads?|platforms?|counters?|brims?)\b|받침|판$|상판|뚜껑|덮개|선반|앉는|발$|바닥|계단|매트|쿠션|덮개/i, { build: 'flat' }],
-  [/\b(crates?|planters?|baskets?|bins?|troughs?|tubs?|basins?|sinks?|pools?|bowls?|boxes|box)\b|바구니|상자|욕조|대야|수조|그릇|함$/i, { open: 'top' }],
+  [/\b(crates?|planters?|bins?|troughs?|tubs?|sinks?|pools?|boxes|box)\b|상자|욕조|수조|함$/i, { open: 'top' }],
   [/\b(cabinets?|cupboards?|bookcases?|shel(f|ving) units?|frames?|lockers?|wardrobes?|racks?|case|carcass|body)\b|몸통|장$|틀$|진열대|본체/i, { open: 'front' }],
 ];
 
