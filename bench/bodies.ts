@@ -9,8 +9,8 @@
 //
 // Every run is a new process, and the runs go round the cases in turn, so that a slow minute of the machine is
 // shared by all of them. A run warms up for 60 ticks and times 240, as bench/physics.ts does. A tick is `step`: the
-// whole of Kiln's tick and the backend's, nothing drawn. The first second, in which the pile lands, is the 60 ticks
-// left out: `first` is the worst of those. One loop of integer work is timed before and after every run (`loop`):
+// whole of Kiln's tick and the backend's, nothing drawn. Of the 60 ticks left out, the first makes every body in the
+// backend (`make`), and in the rest the pile falls and lands (`land`: the slowest of ticks 2 to 60). One loop of integer work is timed before and after every run (`loop`):
 // where it differs between runs, the machine was not equally fast. Stages come from a second pass over the same
 // scene in the same process (`probe.at`, the marks of `kiln profile`), and the two passes must end in the same state.
 //
@@ -68,7 +68,7 @@ const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 
 interface Row {
   backend: string; n: number; threads: number; run: number; hash: string; awake: number;
-  p50: number; p95: number; max: number; first: number;
+  p50: number; p95: number; max: number; make: number; land: number;
   /** Median and p95 of each stage over the timed ticks, in ms. */
   stages: Record<string, [number, number]>;
   loop: [number, number]; node: string; cpu: string; cores: number; when: string;
@@ -103,7 +103,7 @@ async function one(backend: string, n: number, threads: number, run: number): Pr
   const stages: Row['stages'] = {};
   for (const [k, xs] of Object.entries(seen)) stages[k] = [r3(pct(xs, 0.5)), r3(pct(xs, 0.95))];
   return {
-    backend, n, threads, run, hash: h, awake, p50: r3(pct(timed, 0.5)), p95: r3(pct(timed, 0.95)), max: r3(Math.max(...timed)), first: r3(Math.max(...ticks.slice(0, WARM))),
+    backend, n, threads, run, hash: h, awake, p50: r3(pct(timed, 0.5)), p95: r3(pct(timed, 0.95)), max: r3(Math.max(...timed)), make: r3(ticks[0]), land: r3(Math.max(...ticks.slice(1, WARM))),
     stages, loop: [r3(before), r3(after)], node: process.version, cpu: cpus()[0]?.model.trim() ?? '?', cores: availableParallelism(), when: new Date().toISOString(),
   };
 }
@@ -117,14 +117,15 @@ export function table(rows: Row[], against?: Row[]): string {
   for (const r of rows) by.set(key(r), [...(by.get(key(r)) ?? []), r]);
   const all = rows.flatMap((r) => r.loop);
   const out = [`${rows[0].cpu}, ${rows[0].cores} cores, Node ${rows[0].node}. The loop of integer work: ${Math.min(...all).toFixed(0)} to ${Math.max(...all).toFixed(0)} ms over all runs.`, '',
-    `| Backend | Bodies | Threads | p95 ms (lowest to highest run) | median ms | worst tick | first second, worst | solver p95 | Kiln p95 | p95 within ${MS.toFixed(1)} ms | runs | awake at the end | hash |${against ? ' p95 before | change |' : ''}`,
-    `|---|---|---|---|---|---|---|---|---|---|---|---|---|${against ? '---|---|' : ''}`];
+    `| Backend | Bodies | Threads | p95 ms (lowest to highest run) | median ms | worst tick | tick 1 (bodies made) | slowest of ticks 2 to 60 (falls, lands) | solver p95 | Kiln p95 | p95 within ${MS.toFixed(1)} ms | runs | awake at the end | hash |${against ? ' p95 before | change |' : ''}`,
+    `|---|---|---|---|---|---|---|---|---|---|---|---|---|---|${against ? '---|---|' : ''}`];
   const cases = [...by.values()].sort((a, b) => a[0].backend.localeCompare(b[0].backend) || a[0].n - b[0].n || a[0].threads - b[0].threads);
   for (const rs of cases) {
-    const r = rs[0], p95 = rs.map((x) => x.p95), of = (f: (x: Row) => number): string => med(rs.map(f)).toFixed(2);
+    // (A row without `make` and `land` is from before they were told apart: a dash.)
+    const r = rs[0], p95 = rs.map((x) => x.p95), of = (f: (x: Row) => number): string => med(rs.map(f))?.toFixed(2) ?? '-';
     const hashes = new Set(rows.filter((x) => x.backend === r.backend && x.n === r.n).map((x) => x.hash));
     const kiln = (x: Row): number => Object.entries(x.stages).reduce((s, [k, v]) => s + (k === 'solver' ? 0 : v[1]), 0);
-    let line = `| ${r.backend} | ${r.n} | ${r.threads} | ${med(p95).toFixed(2)} (${Math.min(...p95).toFixed(2)} to ${Math.max(...p95).toFixed(2)}) | ${of((x) => x.p50)} | ${of((x) => x.max)} | ${of((x) => x.first)} | ${of((x) => x.stages.solver?.[1] ?? 0)} | ${of(kiln)} | ${p95.filter((x) => x <= MS).length} of ${rs.length} | ${rs.length} | ${r.awake} | ${hashes.size === 1 ? r.hash : `DIFFER: ${[...hashes].join(' ')}`} |`;
+    let line = `| ${r.backend} | ${r.n} | ${r.threads} | ${med(p95).toFixed(2)} (${Math.min(...p95).toFixed(2)} to ${Math.max(...p95).toFixed(2)}) | ${of((x) => x.p50)} | ${of((x) => x.max)} | ${of((x) => x.make)} | ${of((x) => x.land)} | ${of((x) => x.stages.solver?.[1] ?? 0)} | ${of(kiln)} | ${p95.filter((x) => x <= MS).length} of ${rs.length} | ${rs.length} | ${r.awake} | ${hashes.size === 1 ? r.hash : `DIFFER: ${[...hashes].join(' ')}`} |`;
     if (against) {
       const old = against.filter((x) => key(x) === key(r)).map((x) => x.p95);
       line += old.length ? ` ${med(old).toFixed(2)} (${Math.min(...old).toFixed(2)} to ${Math.max(...old).toFixed(2)}) | ${((med(p95) / med(old) - 1) * 100).toFixed(0)}% |` : ' - | - |';
