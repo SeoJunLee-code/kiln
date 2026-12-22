@@ -2,10 +2,14 @@
 // tells a right folder from wrong ones. The GLBs here are made by the small writer below, not by make3d's
 // own, so a mistake shared by the maker and the measure would show.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { gradeBad, gradeFolder, type Made } from '../bench/compare3d/grade.ts';
 import { encodePng } from '../src/png.ts';
 import { colorName, gaps, hexLinear, judge, measure, Unmeasured, wantOf, type Verdict, type Want } from '../scripts/make3d/measure.ts';
+import { validatorInstalled } from '../src/meshcheck.ts';
 import { COLORS } from '../scripts/make3d/spec.ts';
 
 type Any = any;
@@ -261,4 +265,141 @@ test('make3d measure: gaps is the widest gap left when every piece is joined to 
   close([g(a, { color: 'blue', at: [1.3, 1.4, 0], size: [1, 1, 1] })], [0.5 / 2.4]); // edge to edge: 0.3 and 0.4
   // A crumb in the air is a piece in the air.
   assert.ok(g(a, { color: 'blue', at: [0, 0.6, 0], size: [0.01, 0.01, 0.01] }) > 0.08);
+});
+
+// ---- the grader ----
+
+const stool = practice.words[0];
+/** The first practice spec, made by hand: a red seat on three black legs. */
+const legs = (n: number, color = 'black'): Block[] => Array.from({ length: n }, (_, i) => {
+  const a = (i / n) * 2 * Math.PI;
+  return { color, at: [0.13 * Math.sin(a), 0.23, 0.13 * Math.cos(a)], size: [0.05, 0.46, 0.05] };
+});
+const seat = (width = 0.4, color = 'red'): Block => ({ color, at: [0, 0.48, 0], size: [width, 0.04, 0.4] });
+const STOOL = [seat(), ...legs(3)];
+interface Scene { player?: string; object?: string; goal?: string; more?: string; expect?: string }
+const sceneText = (o: Scene = {}): string => `world hz=60 gravity=0,30
+
+entity player
+  pos ${o.player ?? '-2 -1 -0.3'}
+  box 0.6 1 0.6
+  vel
+  body
+  ctrl 3 0 xz
+  eye 0 -4 5
+  sprite @ dodgerblue
+
+entity floor
+  pos -5 0 -4
+  box 10 1 8
+  solid
+  sprite color=dimgray
+
+${o.object ?? `entity object
+  pos -0.2 -0.5 -0.2
+  box 0.4 0.5 0.4
+  solid
+  sprite mesh=object.glb`}
+
+entity goal
+  pos ${o.goal ?? '2 -1 -0.5'}
+  box 1 1 1
+  sprite color=limegreen
+${o.more ?? ''}
+expect ${o.expect ?? 'reach player goal by 900'}
+`;
+/** Which items fail for a folder with these files. */
+async function failing(files: Record<string, string | Uint8Array>, made?: Made, want: Want[] = stool.want): Promise<{ items: string; why: string }> {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-grade-test-'));
+  try {
+    for (const [f, data] of Object.entries(files)) { mkdirSync(join(dir, f, '..'), { recursive: true }); writeFileSync(join(dir, f), data); }
+    const items = await gradeFolder(dir, want, 'scene.kiln' in files ? 'all' : 'object', made);
+    if (!validatorInstalled()) items[2] = []; // nothing can be said about item 2 without it
+    return { items: Object.entries(items).filter(([, why]) => why.length).map(([k]) => k).join(''), why: JSON.stringify(items) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const glb = (list: Block[]): Record<string, Uint8Array> => ({ 'object.glb': boxes(list) });
+
+test('make3d grade: a folder with a right object passes, and each wrong one fails where it is wrong', async () => {
+  const cases: [string, Block[], string, RegExp?][] = [
+    ['right', STOOL, ''],
+    ['one colour wrong', [seat(0.4, 'pink'), ...legs(3)], '4', /"has","color":"red"/],
+    ['one leg short', [seat(), ...legs(2)], '4', /2조각/],
+    ['one leg too many', [seat(), ...legs(4)], '4', /4조각/],
+    ['more than 5% too wide', [seat(0.43), ...legs(3)], '4', /"size","axis":"x"/],
+    ['the seat under the legs', STOOL.map((b) => ({ ...b, at: [b.at[0], 0.5 - b.at[1], b.at[2]] })), '4', /"above"/],
+    ['a piece in the air', [...STOOL, { color: 'blue', at: [0, 0.2, 0], size: [0.03, 0.03, 0.03] }], '3', /떨어져/],
+  ];
+  for (const [name, list, want, why] of cases) {
+    const r = await failing(glb(list));
+    assert.equal(r.items, want, `${name}: ${r.why}`);
+    if (why) assert.match(r.why.replaceAll('\\', ''), why, name);
+  }
+  // A hole in the surface is a warning of kiln check; the size and the colours are still right.
+  const holed = boxes(STOOL), json = JSON.parse(new TextDecoder().decode(holed.subarray(20, 20 + new DataView(holed.buffer).getUint32(12, true))));
+  json.accessors[1].count -= 3;
+  const text = new TextEncoder().encode(JSON.stringify(json)), at = 20 + new DataView(holed.buffer).getUint32(12, true);
+  holed.fill(32, 20, at); holed.set(text, 20);
+  assert.match((await failing({ 'object.glb': holed })).why, /K371/);
+  // How the command ended, and what it left.
+  assert.equal((await failing(glb(STOOL), { code: 2, out: '', late: false })).items, '1');
+  assert.equal((await failing(glb(STOOL), { code: null, out: '', late: true })).items, '1');
+  assert.equal((await failing({ 'object.glb': 'not a glb' })).items.includes('1'), true);
+  assert.match((await failing({})).items, /^1.*4$/);
+});
+
+test('make3d grade: the validator finds what is wrong in any GLB of the folder', { skip: validatorInstalled() ? false : 'the validator is not installed (npm ci --prefix tools/gltf-validator)' }, async () => {
+  // No min and max on the corners is an error of glTF.
+  const r = await failing({ ...glb(STOOL), 'more/part.glb': cube() });
+  assert.equal(r.items, '2', r.why);
+});
+
+test('make3d grade: a right scene passes, and each wrong one fails item 5', { timeout: 600000 }, async () => {
+  const right = await failing({ ...glb(STOOL), 'scene.kiln': sceneText() });
+  assert.equal(right.items, '', right.why);
+  const object = (more: string, box = '0.4 0.5 0.4', mesh = 'object.glb'): string => `entity object\n  pos -0.2 -0.5 -0.2\n  box ${box}\n  ${more}\n  sprite mesh=${mesh}`;
+  const split = `entity object\n  pos -0.2 -0.5 -0.2\n  box 0.4 0.04 0.4\n  solid\n  sprite mesh=seat.glb\nentity object_legs\n  pos -0.1376 -0.46 -0.09\n  box 0.2752 0.46 0.245\n  solid\n  sprite mesh=legs.glb`;
+  const cases: [string, Scene, string, RegExp?, Record<string, Uint8Array>?][] = [
+    ['in two entities', { object: split }, '', undefined, { 'seat.glb': boxes([seat()]), 'legs.glb': boxes(legs(3)) }],
+    ['in two entities, a leg short', { object: split }, '5', /black 조각이 2개/, { 'seat.glb': boxes([seat()]), 'legs.glb': boxes([legs(3)[0], { ...legs(3)[1], size: [0.05, 0.46, 0.05] }]) }],
+    ['a wall beside it', { object: `${object('solid')}\nentity object_wall\n  pos -0.2 -1 -0.2\n  box 0.4 0.5 0.4\n  solid` }, ''],
+    ['nothing in the way', { object: object('tag a') }, '5', /막지 않는다/],
+    ['stopped by something else', { object: object('tag a'), more: 'entity wall\n  pos -0.6 -1 -2\n  box 0.2 1 3\n  solid\n  sprite color=gray\n' }, '5', /막지 않는다/],
+    ['turned', { object: object('solid\n  rot 90 axis=y') }, '5', /돌아가/],
+    ['a box of another size', { object: object('solid', '0.4 0.5 0.6') }, '5', /크기/],
+    ['no object', { object: '' }, '5', /object…/],
+    ['a goal on the left', { goal: '-4 -1 -0.5' }, '5', /오른쪽이 아니다/],
+    ['a goal that comes by itself', { goal: '2 -1 0.25\n  vel -1' }, '5', /아무 키도/],
+    ['a player on the right', { player: '0.7 -1 -0.3' }, '5', /왼쪽에서/],
+    ['too much time', { expect: 'reach player goal by 2000' }, '5', /1800/],
+    ['another promise', { expect: 'never player floor' }, '5', /expect reach/],
+    ['too little time to get there', { expect: 'reach player goal by 30' }, '56', /solve/],
+  ];
+  for (const [name, o, want, why, more] of cases) {
+    const r = await failing({ ...glb(STOOL), ...more, 'scene.kiln': sceneText(o) });
+    if (why) assert.match(r.why, why, name);
+    assert.ok(want ? r.items.includes('5') : r.items === '', `${name}: ${r.why}`);
+    assert.ok(!/[124]/.test(r.items), `${name}: ${r.why}`);
+  }
+  // A spec whose parts move is not passed by a grader that does not look at the movement.
+  const moves = [...stool.want, { k: 'move', how: 'spin', axis: 'y', colors: ['red'], n: 1 }];
+  assert.equal((await failing({ ...glb(STOOL), 'scene.kiln': sceneText() }, undefined, moves)).items, '5');
+});
+
+test('make3d grade: a wrong spec is refused with the field to fix, and nothing made', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-grade-test-'));
+  try {
+    const told = (code: number | null, out: string, late = false): number => gradeBad(dir, ['parts[1].shape'], { code, out, late }).length;
+    assert.equal(told(1, 'E parts[1].shape 모르는 칸이다\n'), 0);
+    assert.equal(told(0, 'E parts[1].shape 모르는 칸이다\n'), 1);
+    assert.equal(told(1, 'E parts[0].shape 모르는 칸이다\n'), 1);
+    assert.equal(told(1, 'parts[1].shape 모르는 칸이다\n'), 1);
+    assert.equal(told(null, '', true), 2);
+    writeFileSync(join(dir, 'object.glb'), '');
+    assert.equal(told(1, 'E parts[1].shape 모르는 칸이다\n'), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
