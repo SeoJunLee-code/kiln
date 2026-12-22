@@ -3,6 +3,7 @@
 //   node lab/review-phys/quality.ts --scene ID --backend B [--threads K] [--root DIR] [--variant V] [--seed S] [--series FILE]
 // Prints one JSON line of summary values; --series writes the values of every tick as TSV.
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { bodiesHash, engine, option, pct } from './engine.ts';
 import { bodies, pairs, separation, turn } from './geometry.ts';
 import { scene, textOf, vary } from './scenes.ts';
@@ -14,7 +15,7 @@ const s = scene(option('scene')!), backend = option('backend')!;
 process.env.KILN_PHYS_THREADS = option('threads', '1');
 const variant = option('variant', 'none')!, seed = Number(option('seed', '1'));
 const text = vary(textOf(s), variant, seed).replace('physics=rapier', `physics=${backend}`);
-const e = await engine(option('root', new URL('../..', import.meta.url).pathname)!);
+const e = await engine(option('root', fileURLToPath(new URL('../..', import.meta.url)))!);
 await e.loadBackend(backend);
 const w = e.parse(text), num = (c: any, k: string, d = 0): number => (c ? (c[k] as number) / ONE : d);
 

@@ -435,6 +435,10 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
         const kill = setTimeout(() => { how ??= 'kill'; child.kill(); ok(); }, 3000);
         child.once('exit', () => { clearTimeout(kill); how ??= 'exit'; ok(); });
       });
+      // Let go of it, as `abandon` does: one of its own processes can outlive it with the pipe it was given in hand, and
+      // this process then stayed alive for as long as that one, with all its work done.
+      child.stderr.destroy();
+      child.unref();
       ended = lastClosed = { how: how ?? 'exit', ms: Math.round(performance.now() - began), asked, answered };
       // The browser can hold the profile open for a moment after it exits.
       try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temp folder left behind is harmless */ }

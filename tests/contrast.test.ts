@@ -30,3 +30,12 @@ test('contrast: a thing is told by its body or by its rim', () => {
   const rim = ofThing(picture((x, y) => (inside(x, y, 3) ? W : inside(x, y, 0) ? K : W)), r)!;
   assert.deepEqual([rim.wide, rim.edge], [1, 21]);
 });
+
+test('contrast: words of the screen over a thing are no part of it, and one they cover cannot be told', () => {
+  // A grey thing on black, with white words across its lower half.
+  const r = { x: 30, y: 5, w: 40, h: 50 }, words = { x: 25, y: 44, w: 50, h: 8 }, inside = (q: typeof r, x: number, y: number): boolean => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h;
+  const bare = picture((x, y) => (inside(r, x, y) ? G : K)), under = picture((x, y) => (y >= 28 && inside(r, x, y) ? W : inside(r, x, y) ? G : K));
+  assert.equal(ofThing(bare, r)!.wide, ofThing(under, r, [words])!.wide);
+  assert.notEqual(ofThing(bare, r)!.wide, ofThing(under, r)!.wide);
+  assert.equal(ofThing(bare, r, [{ x: 20, y: 0, w: 60, h: 60 }]), null);
+});

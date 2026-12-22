@@ -154,6 +154,7 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
           const v = fd.type === 'str' ? said(t[4]) : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
           if (v === null || Number.isNaN(v)) err('K104', `'${t[4]}' is not a valid value for ${comp}.${field}`);
           else e.val = v;
+          /*blocked*/if (comp === 'blocked' && (v === 'none' || v === '""')) e.val = '';/*/blocked*/
         }
       }
       if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
@@ -296,7 +297,7 @@ export function evalTick(w: World, es: Expect[]): void {
       if (!c) { e.ok = false; e.note = `${name} has no '${comp}' at tick ${w.tick}`; continue; }
       const v = c[field];
       e.ok = OPS[e.op](v, e.val);
-      e.note = `actual ${typeof v === 'number' && registry.get(comp)!.fields.find((x) => x.name === field)!.type === 'fx' ? fmtFx(v) : v}`;
+      e.note = `actual ${typeof v === 'number' && registry.get(comp)!.fields.find((x) => x.name === field)!.type === 'fx' ? fmtFx(v) : v/*blocked*/ || (comp === 'blocked' ? 'none' : v)/*/blocked*/}`;
       /*play*/ if (typeof v === 'string' && typeof e.val === 'string') e.note += meantText(e, v); /*/play*/
     }
   }
