@@ -255,7 +255,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), fresh: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -273,7 +273,7 @@ export function sync(w: World, backend: Backend | null): void {
   if (scan) for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n], kind = kinds.get(id);
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);
+      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); link.fresh.delete(id); placed.delete(id); held.delete(id);
       link.order = undefined;
       // The backend let go of the joints that held it.
       for (const [owner, tie] of joints) if (owner === id || tie.to === id) { joints.delete(owner); link.tied = undefined; }
@@ -297,6 +297,7 @@ export function sync(w: World, backend: Backend | null): void {
     }
     world.addBody(id, describe(w, id, kind));
     kinds.set(id, kind);
+    if (kind === 'dynamic') link.fresh.add(id);
     link.order = undefined;
   }
   for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
@@ -455,12 +456,14 @@ function into(w: World, key: number, at: ArrayLike<number>, half: ArrayLike<numb
 export type Clear = (id: number, cur: number[], size: number[], a: number, want: number) => number;
 /**
  * How far up, to `want`, a load can be taken: to what is solid over it, or to a body over it and as far as that one can go, and so on.
- * Asked as the box that holds it, a little narrower: what it leans on at its side is not over it.
+ * Asked as the box that holds it, a little narrower: what it leans on at its side is not over it. `pace`: it and those over it that no
+ * step has moved yet are given this speed up: a backend may find no contact in a body's first step (Rapier).
  */
-function room(w: World, key: number, want: number, clear: Clear, more = 8): number {
-  const { world } = w.link as Link, cur = [0, 0, 0], size = [0, 0, 0], at = [0, 0, 0], half = [0, 0, 0];
+function room(w: World, key: number, want: number, clear: Clear, more = 8, pace = 0): number {
+  const { world, fresh } = w.link as Link, cur = [0, 0, 0], size = [0, 0, 0], at = [0, 0, 0], half = [0, 0, 0];
   world.read(key, out);
-  const top = extent(w, key, fall, up);
+  const top = extent(w, key, fall, up), slow = pace - out[7 + fall] * up;
+  if (pace > 0 && slow > 0 && fresh.has(key)) world.push(key, AXES[fall].map((x) => x * up * slow * world.mass(key)));
   for (let k = 0; k < 3; k++) {
     if (k === fall) { half[k] = RESTS / 2; at[k] = out[k] + up * (top + RESTS / 2 + 1 / 1024); cur[k] = toFx(up > 0 ? out[k] : out[k] - top); size[k] = toFx(top); continue; }
     const lo = extent(w, key, k, -1), hi = extent(w, key, k, 1), thin = Math.min(RESTS, (lo + hi) / 4);
@@ -469,7 +472,7 @@ function room(w: World, key: number, want: number, clear: Clear, more = 8): numb
   let far = Math.abs(clear(key, cur, size, fall, up * toFx(want))) / ONE;
   if (far > 0 && more > 0) {
     const hit = world.cast(half, at, AXES[fall].map((x) => x * up), far);
-    if (hit && hit.key !== key) far = Math.min(far, hit.dist + room(w, hit.key, far - hit.dist, clear, more - 1));
+    if (hit && hit.key !== key) far = Math.min(far, hit.dist + room(w, hit.key, far - hit.dist, clear, more - 1, pace));
   }
   return far;
 }
@@ -547,7 +550,11 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   if (!hit) return null;
   if (lift >= 0 && world.lifts && upOf(w) && rests(w, hit.key, from, half)) {
     if (a === fall) {
-      if (sign === up) return lifted(w, lift, hit.key, from, half, (want * sign) / ONE, clear!);
+      if (sign === up) {
+        const less = lifted(w, lift, hit.key, from, half, (want * sign) / ONE, clear!);
+        if (!less && (w.link as Link).fresh.has(hit.key)) room(w, hit.key, (want * sign) / ONE, clear!, 8, (pace * sign * w.hz) / ONE);
+        return less;
+      }
     } else {
       thin ??= [half[0], half[1], half[2]];
       const at = [from[0], from[1], from[2]];
@@ -664,6 +671,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.
   /*play*/probe.at?.('feed');/*/play*/
   world.step();
+  link.fresh.clear();
   /*play*/probe.at?.('solver');/*/play*/
   if (weighing) snap(w, link);
 

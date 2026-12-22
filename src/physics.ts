@@ -184,6 +184,8 @@ export interface Link {
   seen: Map<number, Float64Array>;
   /** Rigid bodies that were asleep when the last step read them: `seen` still holds what they are. Not saved. */
   still: Set<number>;
+  /** Rigid bodies put in this tick, that no step has moved yet: empty between ticks. */
+  fresh: Set<number>;
   /**
    * The keys of `kinds` and of `joints` in their order, so that a tick walks them without an
    * iterator or an entry for each; undefined after either changes, and made again when asked. Not saved.
@@ -240,7 +242,7 @@ export function saveLink(w: World): SavedLink | null {
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), fresh: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {
