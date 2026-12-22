@@ -1,0 +1,48 @@
+line t=0 tick=1 hash=b3c4b711 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=200 tick=12 hash=5a0305c7 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=400 tick=24 hash=7a7c5d36 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=600 tick=36 hash=ea05b365 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=800 tick=48 hash=ecfa5038 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=1000 tick=60 hash=3227585e "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=1200 tick=72 hash=565ab02d "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=1400 tick=84 hash=5fa58e70 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=1600 tick=96 hash=911136e3 "Lap Race" "Up: drive Down: brake, then reverse Left/Right: steer" "Three laps, pass every gate in order, beat the orange car" "Grass is slow, walls turn you aside" "Press Enter" | most #16324f | 3 shapes
+line t=1800 tick=11 hash=daced183 "Lap 1/3 0.0 s 1st speed 0" "3" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=2000 tick=23 hash=ed3b1530 "Lap 1/3 0.0 s 1st speed 0" "3" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=2200 tick=35 hash=c76dd60a "Lap 1/3 0.0 s 1st speed 0" "3" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=2400 tick=47 hash=15681ae8 "Lap 1/3 0.0 s 1st speed 0" "3" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=2600 tick=59 hash=45bfab86 "Lap 1/3 0.0 s 1st speed 0" "3" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=2800 tick=71 hash=bb1f09ed "Lap 1/3 0.0 s 1st speed 0" "2" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=3000 tick=83 hash=ab8677c3 "Lap 1/3 0.0 s 1st speed 0" "2" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=3200 tick=95 hash=6fb23af9 "Lap 1/3 0.0 s 1st speed 0" "2" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=3400 tick=107 hash=62157c41 "Lap 1/3 0.0 s 1st speed 0" "2" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=3600 tick=119 hash=4adab01d "Lap 1/3 0.0 s 1st speed 0" "2" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=3800 tick=131 hash=5017b288 "Lap 1/3 0.0 s 1st speed 0" "1" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=4000 tick=143 hash=399ad210 "Lap 1/3 0.0 s 1st speed 0" "1" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=4200 tick=155 hash=9ec462f4 "Lap 1/3 0.0 s 1st speed 0" "1" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=4400 tick=167 hash=ff991604 "Lap 1/3 0.0 s 1st speed 0" "1" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=4600 tick=179 hash=8aa3dc90 "Lap 1/3 0.0 s 1st speed 0" "1" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=4800 tick=191 hash=269df760 "Lap 1/3 0.2 s 1st speed 0" "Go" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=5000 tick=203 hash=33db3b57 "Lap 1/3 0.4 s 1st speed 0" "Go" "Arrows: drive and steer" | most #3b3f46 | 31 shapes
+line t=5200 tick=215 hash=8935025a "Lap 1/3 0.6 s 2nd speed 2" "Go" "Arrows: drive and steer" | most #3b3f46 | 33 shapes
+line t=5400 tick=227 hash=cfb72fac "Lap 1/3 0.8 s 2nd speed 3" "Go" "Arrows: drive and steer" | most #3b3f46 | 30 shapes
+line t=5600 tick=239 hash=9edf7960 "Lap 1/3 1.0 s 2nd speed 5" "Go" "Arrows: drive and steer" | most #3b3f46 | 27 shapes
+shot t=5800 tick=251 hash=345bec30 "Lap 1/3 1.2 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 24 shapes  shot-005800.png
+line t=6000 tick=263 hash=5c256d3d "Lap 1/3 1.4 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 23 shapes
+line t=6200 tick=275 hash=7a60a4d8 "Lap 1/3 1.6 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 29 shapes
+shot t=6400 tick=287 hash=bb707758 "Lap 1/3 1.8 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 28 shapes  shot-006400.png
+line t=6600 tick=299 hash=dbdfa2a7 "Lap 1/3 2.0 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 24 shapes
+line t=6800 tick=311 hash=dfc6f4e6 "Lap 1/3 2.2 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 25 shapes
+shot t=7000 tick=323 hash=fed8768d "Lap 1/3 2.4 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 24 shapes  shot-007000.png
+line t=7200 tick=335 hash=b86a1295 "Lap 1/3 2.6 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 25 shapes
+line t=7400 tick=347 hash=b9f0d7c0 "Lap 1/3 2.8 s 2nd speed 6" "Arrows: drive and steer" | most #3b3f46 | 25 shapes
+shot t=7600 tick=359 hash=0a9fff12 "Lap 1/3 3.0 s 2nd speed 6" "Arrows: drive and steer" | most #8ec5ff | 23 shapes  shot-007600.png
+line t=7800 tick=371 hash=04573038 "Lap 1/3 3.2 s 2nd speed 6" "Arrows: drive and steer" | most #8ec5ff | 18 shapes
+line t=8000 tick=383 hash=528b6849 "Lap 1/3 3.4 s 2nd speed 6" "Arrows: drive and steer" | most #c8553d | 16 shapes
+shot t=8200 tick=395 hash=1479af54 "Lap 1/3 3.6 s 2nd speed 6" "Arrows: drive and steer" | most #8ec5ff | 17 shapes  shot-008200.png
+line t=8400 tick=407 hash=90f8395d "Lap 1/3 3.8 s 2nd speed 6" "Arrows: drive and steer" | most #8ec5ff | 15 shapes
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+sheet-1.png: row 1: t=5800, t=6400, t=7000; row 2: t=7600, t=8200
+errors and warnings: none
+ok trial game_ms=8500 machine_ms=5200 hash=10e08707 pictures=5 -> p10/plan.json (the play box replays it), p10/evidence.json (kiln prove --replay)

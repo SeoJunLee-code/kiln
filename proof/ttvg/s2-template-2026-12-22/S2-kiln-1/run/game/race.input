@@ -1,0 +1,169 @@
+# A full three-lap drive, found with the solver and by hand. Lap 1 ends at 962, lap 2 at 1641, lap 3 (finish) at 2322.
+181 up down
+200 left down
+205 left up
+262 right down
+316 right up
+450 right down
+504 right up
+536 up up
+536 down down
+556 down up
+557 right down
+577 right up
+577 up down
+592 up up
+592 right down
+597 right up
+597 up down
+607 up up
+607 right down
+632 right up
+632 up down
+652 up up
+652 right down
+657 right up
+657 up down
+677 up up
+677 right down
+682 right up
+682 up down
+697 up up
+697 right down
+702 right up
+702 up down
+747 up up
+748 left down
+758 left up
+758 up down
+763 up up
+763 left down
+768 left up
+769 up down
+794 up up
+794 left down
+804 left up
+805 up down
+825 up up
+825 right down
+830 right up
+830 up down
+835 up up
+841 right down
+904 right up
+904 up down
+990 right down
+1044 right up
+1161 right down
+1215 right up
+1247 up up
+1247 down down
+1267 down up
+1268 right down
+1288 right up
+1288 up down
+1303 up up
+1303 right down
+1308 right up
+1308 up down
+1318 up up
+1318 right down
+1343 right up
+1343 up down
+1363 up up
+1363 right down
+1368 right up
+1368 up down
+1388 up up
+1388 right down
+1393 right up
+1393 up down
+1408 up up
+1408 right down
+1413 right up
+1413 up down
+1458 up up
+1459 left down
+1469 left up
+1469 up down
+1474 up up
+1474 left down
+1479 left up
+1480 up down
+1505 up up
+1505 left down
+1515 left up
+1516 up down
+1536 up up
+1536 right down
+1541 right up
+1541 up down
+1566 right down
+1629 right up
+1669 right down
+1723 right up
+1840 right down
+1894 right up
+1926 up up
+1926 down down
+1946 down up
+1947 right down
+1967 right up
+1967 up down
+1982 up up
+1982 right down
+1987 right up
+1987 up down
+1997 up up
+1997 right down
+2022 right up
+2022 up down
+2042 up up
+2042 right down
+2047 right up
+2047 up down
+2067 up up
+2067 right down
+2072 right up
+2072 up down
+2087 up up
+2087 right down
+2092 right up
+2092 up down
+2137 up up
+2138 left down
+2148 left up
+2148 up down
+2153 up up
+2153 left down
+2158 left up
+2159 up down
+2184 up up
+2184 left down
+2194 left up
+2195 up down
+2215 up up
+2215 right down
+2220 right up
+2220 up down
+2245 right down
+2308 right up
+
+# check 7: the car knocks a cone away
+expect at 1 cone1.pos.x == 12
+expect at 2300 cone1.pos.x > 12.5
+
+# check 5: the ramp taken at speed is flown (the car is up on it at 380) and landed
+expect at 380 player.pos.y < -1.5
+expect at 430 player.pos.y == -0.6
+
+# check 8: a lap counts only through every gate in order
+expect at 900 player.car.lap == 1
+expect at 1000 player.car.lap == 2
+expect at 1700 player.car.lap == 3
+
+# check 10: the player finishes three laps first
+expect event finish by 2400
+expect event load by 2400
+expect at 2322 rival.car.lap == 3
+# judge 10: the place, the total and the lap times on the panel are the race's

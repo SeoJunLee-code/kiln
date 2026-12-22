@@ -1,0 +1,9 @@
+seek "Lap 2/3" from t=4600: seen at 15100 ms (found after 3721 plays); later times count from 15100 ms
+shot t=4700 (15200) tick=815 hash=489baf0b "Lap 2/3 10.6 s 1st speed 6" "Arrows: drive and steer" | most #3b3f46 | 27 shapes  shot-004700.png
+shot t=6000 (16500) tick=893 hash=994a33b4 "Lap 2/3 11.9 s 1st speed 0" "Arrows: drive and steer" | most #3b3f46 | 22 shapes  shot-006000.png
+shot t=7900 (18400) tick=1007 hash=dde9c517 "Lap 2/3 13.8 s 1st speed 0" "Arrows: drive and steer" | most #3b3f46 | 20 shapes  shot-007900.png
+page: wasm streaming compile failed: TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+page: falling back to ArrayBuffer instantiation
+sheet-1.png: row 1: t=4700, t=6000, t=7900
+errors and warnings: none
+ok trial game_ms=18500 machine_ms=14864 hash=985d92a9 pictures=3 -> e4/plan.json (the play box replays it), e4/evidence.json (kiln prove --replay)
