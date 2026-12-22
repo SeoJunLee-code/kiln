@@ -99,7 +99,8 @@ export const windowsStart = '@echo off\r\n"%~dp0node\\node.exe" "%~dp0lib\\src\\
 export const engineProgram = (platform: string): string =>
   platform.startsWith('darwin') ? 'Electron.app/Contents/MacOS/Electron' : platform.startsWith('win32') ? 'electron.exe' : 'electron';
 
-const readme = (platform: string, engine: boolean): string => {
+/** README.txt at the top of a bundle: the first commands, in an order that works, and the first-start warning. */
+export const readme = (platform: string, engine: boolean): string => {
   const win = platform.startsWith('win32');
   const kiln = win ? 'kiln.cmd' : './kiln';
   return [
@@ -107,7 +108,8 @@ const readme = (platform: string, engine: boolean): string => {
     '',
     'Nothing to install: unzip and run, from this folder:',
     `  ${kiln} new mygame`,
-    `  ${kiln} test mygame`,
+    `  ${kiln} solve mygame/game.kiln --out mygame/game.input   (finds the keys that win it)`,
+    `  ${kiln} test mygame                                      (plays them and checks the game)`,
     `  ${kiln} guide`,
     '',
     `The MCP server: ${kiln} mcp. \`kiln new\` writes a .mcp.json that starts it with this folder's Node.`,
