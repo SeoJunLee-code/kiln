@@ -942,14 +942,14 @@
       "title": "3D compare, block 2, arm A: one session owns the whole mission (moving objects; stop at $45 of usage or 6 h; API $0)",
       "kind": "core",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRcUPoGE3HzgDQXosu"
     },
     {
       "title": "3D compare, block 2, arm B: one session splits the same mission into small cards and merges them (stop at $45 of usage or 6 h in all; API $0)",
       "kind": "core",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRzicGzP3P5HeSEwFq"
     }
   ]
